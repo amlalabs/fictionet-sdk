@@ -47,7 +47,7 @@ private theorem settleForm_latest (l : List TcpSettleEv) :
   | nil => rfl
   | cons e rest ih => exact congrArg (max _) ih
 
-private theorem settleForm_clock (l : List TcpSettleEv) (now : U64) :
+theorem settleForm_clock (l : List TcpSettleEv) (now : U64) :
     (settleForm config key cookieKey deviceMtu).clock l now = (tcpForm config key cookieKey deviceMtu).clock l now :=
   congrArg (max _) (settleForm_latest l)
 

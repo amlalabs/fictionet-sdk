@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+import TcpLayer.Effect.Tcp.ClearDeferred
+import Library
 
 /-! # `Tcp::unblocked`, the one place proofs read it
 
@@ -23,5 +25,23 @@ theorem Tcp.layer_unblocked_eq
       then Tcp.clear_deferred memoryMemoryInst self
       else ok self
       ) : Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)) := rfl
+
+/-- Once the layer below lets go nothing is put off. -/
+theorem Tcp.layer_unblocked_free {M Bf Rn Rw Ow : Type _} {mem : memory.Memory M Bf Rn Rw Ow}
+    {s free : Tcp M Bf Rn Rw Ow}
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok free) :
+    free.deferred_mask = 0#u8 := by
+  rw [Tcp.layer_unblocked_eq] at run
+  split at run
+  · rw [Tcp.clear_deferred_eq] at run
+    simp only [lift, bind_ok] at run
+    split at run
+    · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+      rw [← Library.ok_inj run]
+    · rw [← Library.ok_inj run]
+  · rename_i none_
+    rw [← Library.ok_inj run]
+    exact UScalar.eq_of_val_eq (by simpa using none_)
 
 end TcpEffect
