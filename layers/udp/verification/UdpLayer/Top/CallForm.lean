@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Refused
 import UdpLayer.Top.ResolutionArrive
 import UdpLayer.Top.ResolutionBind
 import UdpLayer.Top.ResolutionSend
@@ -186,7 +187,7 @@ theorem udp_meets_rfc_with_relation
         (fun _ => related.recoverable hRows' hf_send _),
         (fun hH => (notHeld hH).elim),
         fun x _ why _ => ?_⟩⟩
-      exact ⟨next, [.ordinary .upperRefusal], rfl, ⟨after, tags, related.upper_refusal hRows' why, sound stable⟩,
+      exact ⟨next, [.ordinary .upperRefusal], UdpEffect.refused_eq mem next now why, ⟨after, tags, related.upper_refusal hRows' why, sound stable⟩,
         (fun _ _ _ ht => nomatch ht),
         (fun _ => (related.upper_refusal hRows' why).recoverable hRows' hf_send _)⟩
     · intro s l h now command _ ⟨q, tags, rel, stable⟩
@@ -259,7 +260,7 @@ theorem udp_meets_rfc_with_relation
         fun x up why _ => ?_⟩
       subst p
       have refused := kept.upper_refusal hRows' why
-      refine ⟨next, [.ordinary .upperRefusal], rfl, ⟨after, tagged', ?_, sound⟩,
+      refine ⟨next, [.ordinary .upperRefusal], UdpEffect.refused_eq mem next now why, ⟨after, tagged', ?_, sound⟩,
         (fun _ _ _ ht => nomatch ht), (fun _ => refused.recoverable hRows' hf_send _)⟩
       simpa only [pulled, List.append_assoc, List.singleton_append] using refused
     · intro s l h now ⟨q, tagged, rel, stable⟩

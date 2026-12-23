@@ -1,6 +1,7 @@
+import UdpLayer.Effect.Learned
+import UdpLayer.Effect.Refused
 import LayerJoin.PairLessons
 import UdpLayer.Inv.CallRel
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLearnsTooBig_learned
 
 /-! # UDP's Too Big lesson
 
@@ -32,21 +33,21 @@ theorem udp_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usi
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
       (udpLearns mem) (fun s h => ∃ l q, CallRel mem c facts n s l h q) valid
       (fun s => s.too_big) (fun s => { s with too_big := none }) where
-  learned _ := rfl
+  learned := UdpEffect.learned_eq mem
   keeps := fun ⟨l, q, h⟩ => ⟨l, q, h.clear_report mem⟩
   valid_of := fun ⟨l, q, h⟩ read => good _ l _ q h _ read
-  held _ := rfl
-  held_refused _ _ := rfl
+  held s := (UdpEffect.held_eq mem _).trans (UdpEffect.held_eq mem s).symm
+  held_refused s why := (UdpEffect.held_refused_eq mem _ why).trans (UdpEffect.held_refused_eq mem s why).symm
   release := by
     intro s now k r done
-    change ok s = ok r at done
+    rw [UdpEffect.release_eq] at done
     obtain rfl := Result.ok_injective done
-    exact ⟨rfl, rfl⟩
+    exact ⟨UdpEffect.release_eq mem _ now k, rfl⟩
   refused := by
     intro s now why r done
-    change ok s = ok r at done
+    rw [UdpEffect.refused_eq] at done
     obtain rfl := Result.ok_injective done
-    exact ⟨rfl, rfl⟩
+    exact ⟨UdpEffect.refused_eq mem _ now why, rfl⟩
 
 /-- Clearing the Too Big lesson also retains the indexed resolution history. -/
 theorem udp_resolution_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize}
@@ -57,24 +58,24 @@ theorem udp_resolution_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Fact
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
       (udpLearns mem) (fun s h => ∃ l q tagged, StableCallRel mem c facts n s l h q tagged)
       valid (fun s => s.too_big) (fun s => { s with too_big := none }) where
-  learned _ := rfl
+  learned := UdpEffect.learned_eq mem
   keeps := fun ⟨l, q, tagged, related, stable⟩ => by
     refine ⟨l, q, tagged, { related with sim := ?_ }, stable⟩
     cases related.sim
     constructor <;> assumption
   valid_of := fun ⟨l, q, tagged, related⟩ read => good _ l _ q tagged related _ read
-  held _ := rfl
-  held_refused _ _ := rfl
+  held s := (UdpEffect.held_eq mem _).trans (UdpEffect.held_eq mem s).symm
+  held_refused s why := (UdpEffect.held_refused_eq mem _ why).trans (UdpEffect.held_refused_eq mem s why).symm
   release := by
     intro s now k r done
-    change ok s = ok r at done
+    rw [UdpEffect.release_eq] at done
     obtain rfl := Result.ok_injective done
-    exact ⟨rfl, rfl⟩
+    exact ⟨UdpEffect.release_eq mem _ now k, rfl⟩
   refused := by
     intro s now why r done
-    change ok s = ok r at done
+    rw [UdpEffect.refused_eq] at done
     obtain rfl := Result.ok_injective done
-    exact ⟨rfl, rfl⟩
+    exact ⟨UdpEffect.refused_eq mem _ now why, rfl⟩
 
 #print axioms udp_learns_quiet
 #print axioms udp_resolution_learns_quiet
