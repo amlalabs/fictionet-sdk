@@ -290,7 +290,7 @@ theorem no_unsent {s : Settings} {r : Records} {g : Program} {noRoom : Prop}
   | source gone => exact gone ⟨_, by rw [source4, held]; exact List.mem_singleton.mpr rfl, source.symm⟩
   | tentative v6 => have v6 := v6.1; rw [source4] at v6; cases v6
   | noRoute far =>
-    refine far ⟨(3221225985, 24), ?_, ?_⟩
+    refine far ⟨(3221225985, 24), ?_, fun _ => source.symm, ?_⟩
     · rw [remote, show isV6 there.address = false from rfl, held]; exact List.mem_singleton.mpr rfl
     · rw [remote, show isV6 there.address = false from rfl]
       unfold Shares widthOf
