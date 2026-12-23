@@ -32,7 +32,7 @@ def NoRemote : addresses.Address → Prop
   | .V4 octets => let a := (core.num.U32.from_be_bytes octets).val
       a / 2 ^ 24 = 0 ∨ a / 2 ^ 24 = 127 ∨ a / 2 ^ 28 = 14 ∨ a = 2 ^ 32 - 1
   | .V6 octets => let a := (core.num.U128.from_be_bytes octets).val
-      a = 0 ∨ a / 2 ^ 120 = 255
+      a = 0 ∨ a = 1 ∨ a / 2 ^ 120 = 255
 
 /-- An ephemeral port (RFC 6335 6). -/
 def Ephemeral (port : U16) : Prop := 49152 ≤ port.val
