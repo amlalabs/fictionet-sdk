@@ -75,7 +75,7 @@ theorem SizedRel.read_made (given : SizedRel mem laws c s l h) {who : TcpName} {
       { s with rows := back (some row') } :=
   given.made_in_place present owned rfl (.of_write laws select rfl same)
     (fun _ arenas => arenas.of_frame (count_some laws select _) rfl (ticks_some laws select stored))
-    (receive_in_place_open given.1.1 (Slice.new U8) select owned ran)
+    (receive_in_place_open (now := 0#u64) (Nat.zero_le _) given.1.1 (Slice.new U8) select owned ran)
 
 /-- A row whose octets were taken, and that owes nothing, leaves the wake as it was. -/
 theorem tablesAlike_of_taken {place : Usize} {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}

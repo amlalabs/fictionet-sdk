@@ -30,6 +30,7 @@ theorem send_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} (passed : callTime now ≤ s.clock.val)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -45,10 +46,10 @@ theorem send_in_place_plus
     ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Taken, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) es ∧
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64)
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) := by
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have related := H.toRel
   obtain ⟨read, wrote⟩ := selected_row laws place
@@ -64,12 +65,12 @@ theorem send_in_place_plus
     have open_ := (none_.mp (Library.ok_inj (is.symm.trans (taken rfl).1))).2
     intro closed
     rcases open_ with state | state | state | state <;> cases closed.symm.trans state
-  obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last 0#u64 related reads rows slot owned live
+  obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last now related reads rows slot owned live
   have id_ : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
   obtain ⟨es, after, timed, onTime, step⟩ := send_written_live_step (s2 := { s with rows := back (some row') }) (now1 := s.clock)
-    (at_ := row.now) 0#u64 nm (Slice.len data) false data related reads rows notBefore due
-    (by simp [callTime]) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count
+    (at_ := row.now) now nm (Slice.len data) false data related reads rows notBefore due
+    (max_eq_right passed).symm rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count
     others slot owned live ran there id_ matched positive split trace time (Nat.le_refl _)
     (related.clock_inv.row_now_le nm.row row slot)
     (fun r seen _ _ _ => by
@@ -83,6 +84,7 @@ theorem send_refused_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} (passed : callTime now ≤ s.clock.val)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {nm : fictionet_interface_streams.tcp.TcpName} {data : Slice U8}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -96,22 +98,22 @@ theorem send_refused_in_place_plus
     ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.SendWritten nm (Slice.len data) false, data)), .up (.answer (.Refused te, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) es ∧
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64)
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) := by
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have related := H.toRel
   obtain ⟨read, wrote⟩ := selected_row laws place
   obtain ⟨count, others, there⟩ := wrote row'
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_row_some laws (let ⟨n, counted, _⟩ := rows.count_ok; ⟨n, counted⟩) read
-  obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last 0#u64 related reads rows slot owned live
+  obtain ⟨init, last, split, matched, positive, trace, time⟩ := live_last now related reads rows slot owned live
   have id_ : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
   obtain ⟨es, after, timed, onTime, step⟩ := send_refused_live_step (s2 := { s with rows := back (some row') })
-    (now1 := s.clock) (at_ := row.now) 0#u64 nm (Slice.len data) false data related reads rows notBefore due
-    (by simp [callTime]) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count others slot owned.1 live ran there id_ matched
+    (now1 := s.clock) (at_ := row.now) now nm (Slice.len data) false data related reads rows notBefore due
+    (max_eq_right passed).symm rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count others slot owned.1 live ran there id_ matched
     positive split trace time (Nat.le_refl _) (related.clock_inv.row_now_le nm.row row slot) e rfl told
   exact ⟨es, .of_step after step records, timed, onTime⟩
 

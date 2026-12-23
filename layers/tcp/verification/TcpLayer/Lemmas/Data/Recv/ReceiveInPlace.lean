@@ -50,6 +50,7 @@ theorem receive_in_place_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} (passed : callTime now ≤ s.clock.val)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {nm : fictionet_interface_streams.tcp.TcpName} {asked : Usize} (data : Slice U8)
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -60,10 +61,10 @@ theorem receive_in_place_plus
     ∃ es, TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := back (some row') } (l ++ es)
       (h ++ [.above (.call (.ReceiveRead nm asked, data)), .up (.answer x)]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) es ∧
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64)
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l 0#u64) ∧
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
       ∀ e ∈ es, e.receiveQuiet = false → es = [e] ∧ ∀ row,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
         TcpEffect.ownsName row nm.generation → tcpNameId nm ∉ names (toHostLog l) := by
@@ -74,8 +75,8 @@ theorem receive_in_place_plus
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_row_some laws (let ⟨n, is, _⟩ := rows.count_ok; ⟨n, is⟩) read
   have inClock := related.clock_inv.row_now_le nm.row row slot
-  have clock : s.clock.val = max (callTime 0#u64) s.clock.val := by simp [callTime]
-  have step : ReceiveStep mem laws config key cookieKey deviceMtu s cs l h 0#u64 nm (.ReceiveRead nm asked, data)
+  have clock : s.clock.val = max (callTime now) s.clock.val := (max_eq_right passed).symm
+  have step : ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm (.ReceiveRead nm asked, data)
       x { s with rows := back (some row') } := by
     by_cases closed : row.state = .Closed
     · have ends : RowEnd (bufLaw laws) row (cs (tcpNameId nm)) := by
@@ -115,8 +116,8 @@ theorem receive_in_place_plus
           (fun accepts => by rw [refusal] at accepts; cases accepts)
           (by rw [ringBytes_of_refusal (by rw [refusal]; nofun)]) fun _ => rfl
     · obtain ⟨init, last, split, matched, positive, trace, time⟩ :=
-        live_last 0#u64 related reads rows slot owned closed
-      have live : LiveReceive mem laws config key cookieKey deviceMtu s l h 0#u64 nm cs s.clock row.now
+        live_last now related reads rows slot owned closed
+      have live : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs s.clock row.now
           { s with rows := back (some row') } row init last :=
         ⟨related, reads, rows, notBefore, due, clock, slot, owned, closed, split, matched, positive, trace, time,
           Nat.le_refl _, inClock, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, counted, other, rfl, rfl, rfl, rfl⟩

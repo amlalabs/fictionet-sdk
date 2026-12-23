@@ -37,7 +37,7 @@ theorem TcpHostRan.related {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih (live.of_rowsHeld held)
   | sent place owned ran written _ ih =>
-    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open live place owned ran written
+    obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
     obtain ⟨steps, done⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done⟩
   | received place owned some_ held consumed _ ih =>

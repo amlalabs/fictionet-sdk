@@ -16,9 +16,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
-/-- A read on the row itself, CLOSED rows included, is the RECEIVE of what it gives. -/
+/-- A read on the row itself, CLOSED rows included, is the RECEIVE of what it gives, at any time `now`
+that the table's clock has reached, `s.clock` among them. -/
 theorem receive_in_place_open
     {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv} {h : List LayerEvSettle}
+    {now : U64} (passed : callTime now ≤ s.clock.val)
     (related : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h)
     {nm : fictionet_interface_streams.tcp.TcpName} {asked : Usize} (data : Slice U8)
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -30,22 +32,22 @@ theorem receive_in_place_open
       { s with rows := back (some row') } (log ++ es)
       (h ++ [.above (.call (.inl (.ReceiveRead nm asked, data))), .up (.answer (.inl x))]) ∧
       (openResolutionFormWithSettle config deviceMtu key cookieKey).At
-        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) es ∧
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) es ∧
       OnTime (openResolutionFormWithSettle config deviceMtu key cookieKey) log es
-        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64)
-        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log 0#u64) := by
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now)
+        ((openResolutionFormWithSettle config deviceMtu key cookieKey).clock log now) := by
   have same : SameHolder row row' := by
     cases ran with
     | given _ _ consumed => exact .of_waiter (TcpEffect.consume_keeps_waiter consumed)
     | nothing | refused => exact .refl row
   have kept : RowsKept mem s { s with rows := back (some row') } := .of_write laws place rfl same
-  refine related.of_in_place 0#u64 kept fun lasting base names => ?_
+  refine related.of_in_place now kept fun lasting base names => ?_
   obtain ⟨_, _, rows, _⟩ := base.witness
   have slot : SlotSome mem s nm.row row :=
     slotSome_of_read laws (rows.1.count_ok.imp fun _ is => is.1)
       (TcpLayerTopDataUserHelpers.selected_row laws place).1
   have id_ : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId tcpNameId; rw [owned.1]
-  obtain ⟨es, after, timed, onTime, off⟩ := TcpLayerTopDataRecv.receive_in_place_plus base data
+  obtain ⟨es, after, timed, onTime, off⟩ := TcpLayerTopDataRecv.receive_in_place_plus passed base data
     (fun given => id_ ▸ names.named slot given) place owned ran
   exact ⟨es, after, timed, onTime, names.of_row_step lasting base.toRel (.inr ⟨_, _, rfl⟩) after.toRel kept timed
     fun _ _ same => by cases same; exact off⟩
@@ -66,7 +68,7 @@ theorem consume_in_place_open
       { s with rows := back (some row') } (log ++ es)
       (h ++ [.above (.call (.inl (.ReceiveRead nm count, data))),
         .up (.answer (.inl (.Received count, ringBytes (bufLaw laws) row.recv_buffer)))]) :=
-  let ⟨es, after, _⟩ := receive_in_place_open related data place owned
+  let ⟨es, after, _⟩ := receive_in_place_open (now := 0#u64) (Nat.zero_le _) related data place owned
     (.given some_ (Nat.min_eq_left held).symm consumed rfl)
   ⟨es, after⟩
 
