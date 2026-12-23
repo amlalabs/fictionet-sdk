@@ -67,7 +67,7 @@ theorem new_tcp {p : PublicProfile} {n n' : NetOf p} {answer}
   | Err e =>
     simp [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      fictionet_net.net.error.Error.Insts.CoreConvertFromFull.from] at ran
+      error_from_full_eq] at ran
     obtain ⟨rfl, rfl⟩ := ran
     exact .full next added
   | Ok h =>
