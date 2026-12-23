@@ -4,7 +4,8 @@ import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 
 The host that counts an IPv4 address it takes in as its own is the configured host that also
 holds it, alone on its network and with its own sources accepted. So what is known of the
-configured hosts is known of it. -/
+configured hosts is known of it. The one setting that differs is the loopback one, which no rule
+of IPv4 reads. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_ip
@@ -40,7 +41,8 @@ theorem isBcast4_withTaken4 {x : U32} : IsBcast4 (withTaken4 e4 d) x ↔ IsBcast
     exact ⟨e, List.mem_append_left _ inside, rest⟩
 
 theorem hostOf_withTaken4 (free : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.val) = false) :
-    hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6 = hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some d } := by
+    hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6 =
+      { hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some d } with loopback := true } := by
   have localOf : (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6).local4 =
       fun a => (hostOf c e4 e6 g4 g6).local4 a || a == natBytes 4 d.val := by
     funext a; simp [hostOf, RfcFormIpReading.ipHostOf, withTaken4]
@@ -87,6 +89,21 @@ theorem hostOf_withTaken4 (free : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.va
     dsimp only at own6 reject ⊢
     rw [own6, reject]; rfl
   · rw [maskOf]; rfl
+
+/-- No first hop depends on the loopback setting. -/
+theorem firstHop_loopback {cfg : HostConfig} {on : Bool} {paths : HostPaths} {k : PathKey} {hop : List UInt8} :
+    FirstHop { cfg with loopback := on } paths k hop ↔ FirstHop cfg paths k hop := by
+  constructor <;> intro first <;> cases first with
+  | onLink here => exact .onLink here
+  | cached e remote found usable legal => exact .cached e remote found usable legal
+  | byDefault _ remote noEntry listed usable legal => exact .byDefault _ remote noEntry listed usable legal
+
+/-- Nor does the answer to an ICMPv4 message. -/
+theorem answer4_loopback {cfg : HostConfig} {on : Bool} {ch : Whole.Choices} {now : Nat} {paths next : HostPaths}
+    {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} :
+    Whole.Answer4 { cfg with loopback := on } ch now paths p link act owe next ↔ Whole.Answer4 cfg ch now paths p link act owe next := by
+  simp only [Whole.Answer4, RedirectReceived4, RedirectAcceptable4, firstHop_loopback]
+  exact Iff.rfl
 
 /-- It is validly configured when `d` is a unicast address, not held, and no broadcast
 address of the host. -/

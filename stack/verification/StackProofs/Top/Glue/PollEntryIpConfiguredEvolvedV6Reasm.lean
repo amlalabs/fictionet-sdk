@@ -607,7 +607,7 @@ theorem v6_reassembled_taking
           have hno58_err : ¬ ∃ pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire unit1.val) 58 pos := by
             rintro ⟨pos, ha⟩
             rcases reasm_not_acc_of_decode_err c e4 (withTaken6 e6 taken) g4 g6 (wire unit1.val) refusal
-                (by cases refusal <;> exact hdec_spec) 58 pos ((accepted6_withTaken6 haddr1).2 ha) with h | h <;> omega
+                (by cases refusal <;> exact hdec_spec) 58 pos ((accepted6_withTaken6 haddr1 rfl).2 ha) with h | h <;> omega
           exact hcomp6_none hno58_err (by
             rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
               hdec_ok, bind_ok, hop_ok, r_mut, hfree])

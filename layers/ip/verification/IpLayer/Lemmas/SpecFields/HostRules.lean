@@ -47,24 +47,25 @@ structure Addressed6Fields (cfg : HostConfig) (p : List UInt8) : Prop where
   src_not_multicast : multicast6 (source6 p) = false
   src_not_loopback : loopback6 (source6 p) = false
   dst_scope_nonzero : scopeZero6 (destination6 p) = false
+  dst_interface_local : interfaceLocal6 (destination6 p) = true → cfg.loopback = true
 
 /-- `Addressed6`, read by name. -/
 theorem Addressed6.fields {cfg : HostConfig} {p : List UInt8}
     (hview : Addressed6 cfg p) :
     Addressed6Fields cfg p := by
   obtain ⟨x_dst_not_loopback, x_dst_ours, x_src_not_multicast, x_src_not_loopback,
-      x_dst_scope_nonzero⟩ := hview
+      x_dst_scope_nonzero, x_dst_interface_local⟩ := hview
   exact ⟨x_dst_not_loopback, x_dst_ours, x_src_not_multicast, x_src_not_loopback,
-      x_dst_scope_nonzero⟩
+      x_dst_scope_nonzero, x_dst_interface_local⟩
 
 /-- `Addressed6`, from its named facts. -/
 theorem Addressed6Fields.spec {cfg : HostConfig} {p : List UInt8}
     (hview : Addressed6Fields cfg p) :
     Addressed6 cfg p := by
   obtain ⟨x_dst_not_loopback, x_dst_ours, x_src_not_multicast, x_src_not_loopback,
-      x_dst_scope_nonzero⟩ := hview
+      x_dst_scope_nonzero, x_dst_interface_local⟩ := hview
   exact ⟨x_dst_not_loopback, x_dst_ours, x_src_not_multicast, x_src_not_loopback,
-      x_dst_scope_nonzero⟩
+      x_dst_scope_nonzero, x_dst_interface_local⟩
 
 section HostAcceptance
 open FictionetSpec.Ip (Ipv4DestinedForHost Ipv4SourceInvalid Ipv4HostAccepts Ipv4HostDelivery

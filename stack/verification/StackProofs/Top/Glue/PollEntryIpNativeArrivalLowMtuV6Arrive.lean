@@ -131,7 +131,8 @@ theorem v6_arrive_native_of_lt_576
               addressed6_iff { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 (wire p.val),
               source6_eq (wire p.val) h40w, destination6_eq (wire p.val) h40w, ← hsw, ← hdw]
             exact ⟨hsrc_ok_iff.mp hsok, by
-              change ((hostOf c e4 e6 g4 g6).own6 _ || (hostOf c e4 e6 g4 g6).groups6 _) = true
+              change ((!interfaceLocal6 _ || (hostOf c e4 e6 g4 g6).loopback) &&
+                ((hostOf c e4 e6 g4 g6).own6 _ || (hostOf c e4 e6 g4 g6).groups6 _)) = true
               rw [← hus_val, hus]⟩
           obtain ⟨op, hop_ok, _⟩ := (⟨_, IpEffect.problem_of_eq refusal, trivial⟩ :
             ∃ op, v6.problem_of refusal = ok op ∧ True)
@@ -351,7 +352,8 @@ theorem v6_arrive_native_of_lt_576
             addressed6_iff { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 (wire p.val),
             source6_eq _ hcond.1, destination6_eq _ hcond.1, ← hsrc_w, ← hdst_w]
           exact ⟨hsrc_ok_iff.mp hsok, by
-            change ((hostOf c e4 e6 g4 g6).own6 _ || (hostOf c e4 e6 g4 g6).groups6 _) = true
+            change ((!interfaceLocal6 _ || (hostOf c e4 e6 g4 g6).loopback) &&
+                ((hostOf c e4 e6 g4 g6).own6 _ || (hostOf c e4 e6 g4 g6).groups6 _)) = true
             rw [← hus_val, hus]⟩
         cases htl : h.tail with
         | Fragment at_f =>
@@ -425,8 +427,9 @@ theorem v6_arrive_native_of_lt_576
           rw [← hostOf_with_mtu_addressed6 c 576#usize e4 e6 g4 g6 (wire p.val),
             addressed6_iff { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 (wire p.val),
             destination6_eq _ hcond.1, ← hdst_w] at ha
-          have h2 : ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 h.destination.val) ||
-              (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 h.destination.val)) = true := ha.2
+          have h2 : ((!interfaceLocal6 (natBytes 16 h.destination.val) || (hostOf c e4 e6 g4 g6).loopback) &&
+              ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 h.destination.val) ||
+                (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 h.destination.val))) = true := ha.2
           rw [← hus_val, Bool.eq_false_iff.mpr hus] at h2; cases h2
         exact hquiet_done ⟨Or.inl ⟨fun ⟨_, _, ha, _⟩ => hna ha.2.1, fun ⟨_, ha⟩ => hna ha.2.1⟩, rfl⟩ (by
           unfold v6.arrive; refine v6_low_bind hdec_ok (v6_low_bind hends_ok ?_)

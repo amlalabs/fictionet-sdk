@@ -143,7 +143,10 @@ theorem native_v4_deliver_icmp_taken
         exact ⟨pr, spec, te, quoted.delivered, quoted.not_icmp, quoted.spec_dest, quoted.up_eq, quoted.read⟩)
     (fun checksum length => ⟨(quiet checksum length).1, fun ⟨kind, _⟩ => (quiet checksum length).2 kind⟩)
   rw [cfgEq] at result
-  exact result
+  obtain ⟨a, h', out, act, run, ⟨protocol, accepted, received, paths, owed, answer, rerouted, after⟩, rest⟩ := result
+  exact ⟨a, h', out, act, run,
+    ⟨protocol, accepted, received, paths, owed, answer4_loopback.mp answer,
+      by simpa only [Rerouted, firstHop_loopback] using rerouted, after⟩, rest⟩
 
 #print axioms native_v4_deliver_icmp_taken
 

@@ -54,12 +54,14 @@ theorem asTaken4_taking {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvo
   have all := takenFor4_taking inv host anyIp addresses routes (p := w) none (fun _ no => by cases no)
   ⟨all.v4, fun _ no => (nomatch no), fun _ _ no => (nomatch no)⟩
 
-/-- That host is the configured one with the address taken in. -/
+/-- That host is the configured one with the address taken in, up to the loopback setting, which no rule of
+IPv4 reads. -/
 theorem AcceptedAs4.host_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8}
     (as_ : AcceptedAs4 c e4 s.host w cM e4M) :
-    hostOf cM e4M e6 g4 g6 = hostConfigTaking (hostOf c e4 e6 g4 g6) (asTaken4 s.host w) := by
+    hostOf cM e4M e6 g4 g6 =
+      { hostConfigTaking (hostOf c e4 e6 g4 g6) (asTaken4 s.host w) with loopback := cM.loopback } := by
   cases as_ with
-  | configured none_ => rw [asTaken4, none_, hostConfigTaking_none]
+  | configured none_ => rw [asTaken4, none_, hostConfigTaking_none]; rfl
   | taken d named =>
     rw [asTaken4, named]
     exact hostOf_withTaken4 (takenFor4_free inv named)

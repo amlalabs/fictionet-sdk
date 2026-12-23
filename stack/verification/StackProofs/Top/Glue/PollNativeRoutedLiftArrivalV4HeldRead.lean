@@ -92,13 +92,15 @@ theorem routed_v4_held_read
     have all := asTaken4_taking invRel (hostQ rfl rfl rfl rfl) anyIp base.addrs4Eq base.routes4Eq w
     rw [host0] at all; exact all
   have hostM : hostOf held.cM held.e4M e6 st.groups4 st.groups6 =
-      hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w) := by
+      { hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w) with
+        loopback := held.cM.loopback } := by
     have judged := held.judged
     rw [← host0] at judged ⊢
     exact judged.host_eq invRel
   -- the completion event that hands the held unit up
   obtain ⟨ev, up, stepC, ordinary, quiet, belowW, aboveW, upW, downW, timeW, reads⟩ : ∃ ev up,
-      TakenStep (hostOf held.cM held.e4M e6 st.groups4 st.groups6) (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev qRel ∧ ¬ ev.Reconfig ∧
+      TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) (asTaken4 s.host w))
+        (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev qRel ∧ ¬ ev.Reconfig ∧
       arrivingDatagram ev = none ∧
       ipNativeRoutedBelow c₀ (.evolved (.normal ev)) = [] ∧ ipNativeRoutedAbove c₀ (.evolved (.normal ev)) = [] ∧
       ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [up] ∧ ipNativeRoutedDown c₀ (.evolved (.normal ev)) = [] ∧
@@ -108,16 +110,18 @@ theorem routed_v4_held_read
         held.z.header.length held.n := by rw [hostM]; exact held.fitLimit
     rcases held.outcome with ⟨notIcmp, out, recv, pr, d, rfl, reads⟩ |
       ⟨icmp, accepted, out, recv, ⟨pr, e, rfl, reads⟩, answers⟩
-    · exact ⟨.completeReasm4 held.k (wire held.unit.val) (castOf held.cast) (.transport pr d), .upward (.transport pr d),
+    · rw [hostM] at fits recv
+      exact ⟨.completeReasm4 held.k (wire held.unit.val) (castOf held.cast) (.transport pr d), .upward (.transport pr d),
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
           held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, recv, (fun h => notIcmp h.1),
           by simp [qRel, held.heldEq]⟩,
         by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl, Or.inl rfl, reads⟩
     · obtain ⟨act, answer⟩ := answers t q.paths
+      rw [hostM] at fits recv accepted answer
       exact ⟨.completeReasmIcmp4 t held.k (wire held.unit.val) (castOf held.cast) (.error pr e) act [],
         .upward (.error pr e),
         ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV4, held.finished, fits,
-          held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, icmp, accepted.1, recv, q.paths, q.owed, answer,
+          held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, icmp, accepted.1, recv, q.paths, q.owed, answer4_loopback.mp answer,
           IpLayerRedirect.rerouted_refl _ _ _, by simp [qRel, held.heldEq, RfcFormIpReading.ipHostChoices]⟩,
         by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl, Or.inr rfl, reads⟩
   let evC := arrivalEv4 ev s.host.now (asTaken4 s.host w) none
@@ -133,7 +137,7 @@ theorem routed_v4_held_read
   have routedC : IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qRel } :=
     arrivalEv4_step (hostQ rfl rfl rfl rfl) ordinary (.inl (atClock.trans agedHere.symm))
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_])
-      (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) (by rw [hostM] at stepC; exact stepC)
+      (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) stepC
       (endsReasm4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
       (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
   have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by

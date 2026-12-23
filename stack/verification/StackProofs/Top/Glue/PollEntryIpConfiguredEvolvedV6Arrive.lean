@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollAnyIpNoneTaken6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Deliver
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import IpLayer.Lemmas.V6.Arrive.V6ArriveCarried
+import Ipv6InterfaceLocal
 
 /-! Evolved IPv6 arrival (`v6.arrive`) directly on `IpEvolvedInv` with arbitrary
 live static routes `r4`/`r6`, combining malformed/parameter-problem handling,
@@ -45,7 +46,9 @@ private theorem for_us6_loop_ev
     (hg6_le : host.groups6_len.val ≤ 8)
     (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
-      v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
@@ -59,7 +62,9 @@ private theorem for_us6_loop_ev
              (decide (d.val / 2 ^ 120 = 255) &&
               (host.groups6.val.take host.groups6_len.val).any (fun g => decide (g = d)))) ⦄ := by
   have hbase : ∀ (k : Usize), host.v6_len.val ≤ k.val →
-      v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
@@ -137,15 +142,29 @@ theorem for_us6_native_addr_groups
     (addresses : ∃ addrs,
       (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok addrs ∧
       s.host.v6_len.val ≤ addrs.length ∧ addrs.val.take s.host.v6_len.val = e6)
-    (off : s.host.config.any_ip = false)
+    (off : s.host.config.any_ip = false) (loopback : s.host.config.loopback = c.loopback)
     (groupsLen : s.host.groups6_len.val ≤ 8)
     (groupsTake : s.host.groups6.val.take s.host.groups6_len.val = g6)
     (multicast : ∀ g ∈ g6, g.val / 2 ^ 120 = 255) (d : U128) :
     v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
-      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
+      b = ((!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) &&
+        ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
+          (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val))) ⦄ := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := addresses
   unfold v6.Host.for_us6
+  obtain ⟨top, shifted, test⟩ := IpAddress.interfaceLocal6_test d
+  rw [shifted]
+  simp only [bind_ok, lift]
+  have here : (!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) =
+      !(decide (top &&& 65295#u128 = 65281#u128) && decide (¬ s.host.config.loopback = true)) := by
+    rw [test, loopback]; show (_ || c.loopback) = _
+    cases interfaceLocal6 (natBytes 16 d.val) <;> cases c.loopback <;> rfl
+  rw [here]
+  cases decide (top &&& 65295#u128 = 65281#u128) && decide (¬ s.host.config.loopback = true) with
+  | true => simp
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
   have hall1 : (d = v6.ALL_NODES_1) ↔ natBytes 16 d.val = allNodes1 := by
     rw [← natBytes_allNodes1_ev]
     have hc1 : v6.ALL_NODES_1.val = 338958331222012082418099330867817086977 := by unfold v6.ALL_NODES_1; rfl
@@ -165,7 +184,9 @@ theorem for_us6_native_addr_groups
   · simp only [ha, Bool.false_eq_true, ↓reduceIte]
     change (do
       let addresses ← mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6
-      v6.Host.for_us6_loop mem s.host.config s.host.v4 s.host.v4_len s.host.v6 s.host.v6_len
+      v6.Host.for_us6_loop mem s.host.config.gateway4 s.host.config.gateway6 s.host.config.hop_limit
+        s.host.config.mtu s.host.config.path_mtu_expiry_ms s.host.config.reassembly_timeout_ms
+        s.host.config.any_ip s.host.config.loopback s.host.v4 s.host.v4_len s.host.v6 s.host.v6_len
         s.host.last4 s.host.last6 s.host.limit s.host.limit4 s.host.icmp s.host.payload_max
         s.host.routes4_len s.host.routes6_len s.host.now s.host.last4_until s.host.last6_until
         s.host.routes4 s.host.routes6 s.host.want_wake s.host.redirect4_src s.host.redirect4_dst
@@ -206,11 +227,14 @@ theorem for_us6_native_not_taken
     (groupsLen : s.host.groups6_len.val ≤ 8)
     (groupsTake : s.host.groups6.val.take s.host.groups6_len.val = g6)
     (multicast : ∀ g ∈ g6, g.val / 2 ^ 120 = 255) (d : U128)
-    (none : (ipAdmissionView s.host).takes6 d = false) :
+    (none : (ipAdmissionView s.host).takes6 d = false)
+    (loopback : s.host.config.loopback = c.loopback) :
     v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
-      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
+      b = ((!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) &&
+        ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
+          (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val))) ⦄ := by
   obtain ⟨answer, run, value⟩ := ok_of_spec (for_us6_native_addr_groups (c := c) (e4 := e4)
-    (g4 := g4) (s := { s with host := anyIpOff s.host }) addresses rfl groupsLen groupsTake multicast d)
+    (g4 := g4) (s := { s with host := anyIpOff s.host }) addresses rfl loopback groupsLen groupsTake multicast d)
   obtain ⟨addrs4, read4, fits4, _⟩ := addresses4
   obtain ⟨addrs6, read6, fits6, _⟩ := addresses
   have whole4 : addrs4 = s.host.v4.to_slice := (Library.ok_inj read4).symm
@@ -226,11 +250,14 @@ theorem for_us6_evolved
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (plain6 : c.any_ip = false ∨ r6 = []) (d : U128) :
     v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
-      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ :=
+      b = ((!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) &&
+        ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
+          (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val))) ⦄ :=
   for_us6_native_not_taken hinv.addr6 hinv.addr4 hinv.groups6Len hinv.groups6Take
     (fun g member => (hinv.cfgOk.groups6_ok g member).1) d
     (plain6.elim (fun off => IpAdmissionView.takes6_off (by rw [← hinv.cfgEq] at off; exact off) d)
       fun noRoute => IpAdmissionView.takes6_no_route (hinv.routes6Take.trans noRoute) d)
+    (by rw [hinv.cfgEq])
 
 /-- Combined evolved postcondition of `v6.arrive` on `IpEvolvedInv`. -/
 def ArriveBody6Evolved

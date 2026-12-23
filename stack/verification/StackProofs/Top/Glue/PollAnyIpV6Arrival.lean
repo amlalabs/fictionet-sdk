@@ -78,10 +78,14 @@ theorem addressed6_taking {cfg : HostConfig} {taken : TakenAddress} {p : List UI
         have single := unicast d which
         unfold unicastSource6 at single
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at single
-        refine ⟨?_, ?_, group, sourceLoop, ?_⟩
+        refine ⟨?_, ?_, group, sourceLoop, ?_, ?_⟩
         · rw [at_, loopback6_natBytes _ (u128_lt d)]; simpa using single.1.2
         · simp [hostConfigTaking, named]
         · rw [at_, scopeZero6_natBytes _ (u128_lt d), decide_eq_false single.2, Bool.false_and]
+        · intro local_
+          unfold interfaceLocal6 at local_
+          rw [at_, multicast6_natBytes _ (u128_lt d), decide_eq_false single.2, Bool.false_and] at local_
+          cases local_
 
 /-- The native answer for a destination is the wider host's, at either setting of `any_ip`. -/
 theorem for_us6_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -89,16 +93,24 @@ theorem for_us6_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (reads : IpAdmissionReads mem host view) {cfg : HostConfig} {destination : U128}
     (held : view.holds6 destination = cfg.own6 (natBytes 16 destination.val))
     (off : v6.Host.for_us6 mem (anyIpOff host) destination =
-      ok (cfg.own6 (natBytes 16 destination.val) || cfg.groups6 (natBytes 16 destination.val))) :
+      ok ((!interfaceLocal6 (natBytes 16 destination.val) || cfg.loopback) &&
+        (cfg.own6 (natBytes 16 destination.val) || cfg.groups6 (natBytes 16 destination.val)))) :
     v6.Host.for_us6 mem host destination =
-      ok ((hostConfigTaking cfg (view.taken destination)).own6 (natBytes 16 destination.val) ||
-        (hostConfigTaking cfg (view.taken destination)).groups6 (natBytes 16 destination.val)) := by
+      ok ((!interfaceLocal6 (natBytes 16 destination.val) ||
+          (hostConfigTaking cfg (view.taken destination)).loopback) &&
+        ((hostConfigTaking cfg (view.taken destination)).own6 (natBytes 16 destination.val) ||
+          (hostConfigTaking cfg (view.taken destination)).groups6 (natBytes 16 destination.val))) := by
   rw [for_us6_any_ip reads off]
   congr 1
   unfold hostConfigTaking IpAdmissionView.taken TakenAddress.names6
   rw [held]
-  cases own : cfg.own6 (natBytes 16 destination.val) <;> cases view.takes6 destination <;>
-    cases cfg.groups6 (natBytes 16 destination.val) <;> simp [own]
+  cases group : interfaceLocal6 (natBytes 16 destination.val) with
+  | true =>
+    rw [takes6_interface_local group]
+    cases own : cfg.own6 (natBytes 16 destination.val) <;> simp [own]
+  | false =>
+    cases own : cfg.own6 (natBytes 16 destination.val) <;> cases view.takes6 destination <;>
+      cases cfg.groups6 (natBytes 16 destination.val) <;> simp [own]
 
 /-! ## The branches of `v6.arrive` -/
 

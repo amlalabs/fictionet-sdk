@@ -55,8 +55,10 @@ variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : 
 theorem for_us6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
     {destination : U128} (same : destination.val = v6Dst p) :
     v6.Host.for_us6 (ipMem R MB) s.host destination =
-      ok ((hostTaking6 c e4 e6 g4 g6 s.host p).own6 (natBytes 16 destination.val) ||
-        (hostTaking6 c e4 e6 g4 g6 s.host p).groups6 (natBytes 16 destination.val)) := by
+      ok ((!interfaceLocal6 (natBytes 16 destination.val) ||
+          (hostTaking6 c e4 e6 g4 g6 s.host p).loopback) &&
+        ((hostTaking6 c e4 e6 g4 g6 s.host p).own6 (natBytes 16 destination.val) ||
+          (hostTaking6 c e4 e6 g4 g6 s.host p).groups6 (natBytes 16 destination.val))) := by
   obtain ⟨addrs, readAddrs, fits, taken⟩ := inv.addr6
   have whole : addrs = s.host.v6.to_slice := (Library.ok_inj readAddrs).symm
   subst whole
@@ -82,7 +84,8 @@ theorem for_us6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {
     exact ⟨fun h => by rw [h], fun h =>
       UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (u128_lt _) h.symm)⟩
   obtain ⟨answer, run, value⟩ := ok_of_spec (for_us6_native_addr_groups (c := c) (e4 := e4)
-    (g4 := g4) (s := { s with host := anyIpOff s.host }) inv.addr6 rfl inv.groups6Len inv.groups6Take
+    (g4 := g4) (s := { s with host := anyIpOff s.host }) inv.addr6 rfl
+    (by show s.host.config.loopback = c.loopback; rw [inv.cfgEq]) inv.groups6Len inv.groups6Take
     (fun g member => (inv.cfgOk.groups6_ok g member).1) destination)
   subst value
   have answer := for_us6_taking reads held run
@@ -94,8 +97,24 @@ destination is yes. -/
 theorem addressed6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (p : Bytes) :
     Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host p) p ↔
       (multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false) ∧
-      ((hostTaking6 c e4 e6 g4 g6 s.host p).own6 (destination6 p) ||
-        (hostTaking6 c e4 e6 g4 g6 s.host p).groups6 (destination6 p)) = true := by
+      ((!interfaceLocal6 (destination6 p) || (hostTaking6 c e4 e6 g4 g6 s.host p).loopback) &&
+        ((hostTaking6 c e4 e6 g4 g6 s.host p).own6 (destination6 p) ||
+          (hostTaking6 c e4 e6 g4 g6 s.host p).groups6 (destination6 p))) = true := by
+  have apart : (takenFor6 s.host p).names6 (destination6 p) = true →
+      interfaceLocal6 (destination6 p) = false := by
+    intro named
+    cases which : (takenFor6 s.host p).v6 with
+    | none => simp [TakenAddress.names6, which] at named
+    | some d =>
+      have at_ : destination6 p = natBytes 16 d.val := by simpa [TakenAddress.names6, which] using named
+      obtain ⟨_, takes, _⟩ := IpAdmissionView.taken_v6 which
+      cases group : interfaceLocal6 (destination6 p) with
+      | false => rfl
+      | true =>
+        rw [at_] at group
+        obtain ⟨rfl, _, _⟩ := IpAdmissionView.taken_v6 which
+        rw [takes6_interface_local group] at takes
+        cases takes
   have plain := addressed6_iff { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6
     { hop_limit_pos := inv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
@@ -109,11 +128,15 @@ theorem addressed6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   unfold hostTaking6 at *
   rw [addressed6_taking fun d named => takes6_unicast (by
     obtain ⟨rfl, takes, _⟩ := IpAdmissionView.taken_v6 named; exact takes), plain]
-  show _ ∨ _ ↔ _ ∧ (((hostOf c e4 e6 g4 g6).own6 (destination6 p) ||
-    (takenFor6 s.host p).names6 (destination6 p)) || (hostOf c e4 e6 g4 g6).groups6 (destination6 p)) = true
-  show (_ ∧ ((hostOf c e4 e6 g4 g6).own6 (destination6 p) ||
-    (hostOf c e4 e6 g4 g6).groups6 (destination6 p)) = true) ∨ _ ↔ _
-  cases (hostOf c e4 e6 g4 g6).own6 (destination6 p) <;>
+  show _ ∨ _ ↔ _ ∧ ((!interfaceLocal6 (destination6 p) || (hostOf c e4 e6 g4 g6).loopback) &&
+    (((hostOf c e4 e6 g4 g6).own6 (destination6 p) || (takenFor6 s.host p).names6 (destination6 p)) ||
+      (hostOf c e4 e6 g4 g6).groups6 (destination6 p))) = true
+  show (_ ∧ ((!interfaceLocal6 (destination6 p) || (hostOf c e4 e6 g4 g6).loopback) &&
+    ((hostOf c e4 e6 g4 g6).own6 (destination6 p) ||
+      (hostOf c e4 e6 g4 g6).groups6 (destination6 p))) = true) ∨ _ ↔ _
+  revert apart
+  cases interfaceLocal6 (destination6 p) <;> cases (hostOf c e4 e6 g4 g6).loopback <;>
+    cases (hostOf c e4 e6 g4 g6).own6 (destination6 p) <;>
     cases (takenFor6 s.host p).names6 (destination6 p) <;>
     cases (hostOf c e4 e6 g4 g6).groups6 (destination6 p) <;> simp
 

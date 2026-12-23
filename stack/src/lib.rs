@@ -521,6 +521,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Sets whether this stack receives its own transmissions over the link.
+    /// With it on, IP takes a datagram from one of its own IPv4 addresses and
+    /// an IPv6 packet to an interface-local group (`ff01::/16`); with it off,
+    /// it drops both.
     pub const fn set_loopback(&mut self, loopback: bool) {
         self.ip.set_loopback(loopback);
     }

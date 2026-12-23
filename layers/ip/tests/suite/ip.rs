@@ -282,6 +282,41 @@ fn own_ipv4_sources_are_allowed_only_on_a_loopback_link() {
     ));
 }
 
+/// RFC 4291 section 2.7 with erratum 3480: a packet to an interface-local
+/// group is for this host only on a loopback link, and only to the all-nodes
+/// one, the only one it is in. No error is owed about any other.
+#[test]
+fn a_loopback_link_takes_a_packet_to_the_interface_local_all_nodes_group() {
+    const ALL_NODES: u128 = 0xff01 << 112 | 1;
+    // An option of action 10 earns an error even about a packet to a group.
+    let refused = [17, 0, 0x80, 4, 0, 0, 0, 0];
+    for loopback in [false, true] {
+        let mut l = layer_with(Config {
+            loopback,
+            ..Config::new(1500)
+        });
+        for destination in [ALL_NODES, 0xff01 << 112 | 2, 0xff11 << 112 | 0x101] {
+            assert!(!l.host.join_group6(destination));
+            let taken = loopback && destination == ALL_NODES;
+            if loopback {
+                let p = v6(17, YOU6, destination, &[1; 8]);
+                assert_eq!(matches!(arrive6(&mut l, &p), Arrival::Up(_)), taken);
+            }
+            let p = v6(60, YOU6, destination, &refused);
+            assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+            let owed = l.prepare(0).map(|h| h.len);
+            if let Some(len) = owed {
+                l.emit(0, &mut vec![0; len]);
+            }
+            assert_eq!(
+                owed.is_some(),
+                taken,
+                "an error about one to {destination:#x}, loopback {loopback}"
+            );
+        }
+    }
+}
+
 #[test]
 fn what_ip_says_of_a_datagram_follows_rfc_1122() {
     let mut l = ip();

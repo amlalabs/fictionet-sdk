@@ -460,22 +460,21 @@ theorem v4_reassembled_routed
         Answer4 (hostOf cM e4M e6 g4 g6) ipChoices t q.paths (wire unit1.val) (castOf sl.cast) act [] q.paths →
         v4.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r1 }) →
         ∃ a s', V4ReassembledRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := fun act hp1v hacc1 hri_none hans hrun => by
-      have hstep_ic : Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q
+      rw [hostM] at hacc1 hri_none hans hfitM
+      have hstep_ic : Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) (asTaken4 s.host (wire unit1.val))) ipChoices q
           (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act []) { q with reasm := qrRest } :=
         StepCompleteReasmIcmp4Facts.step {
           r := r, n := sl.total.val, z := z, body := body, code := ecn.val, mem := hmem, key_v4 := hk_v4
           finished := hfin, fits := hfitM, reassembles := hreasm_body, ecn := hecn_rfc, full_eq := hfull_eq
           link_group := hlg_eq.symm, icmp_protocol := hp1v, accepted := hacc1, recv_icmp := hri_none
-          paths := q.paths, owed' := q.owed, answer := hans, rerouted := IpLayerRedirect.rerouted_refl _ _ _
+          paths := q.paths, owed' := q.owed, answer := answer4_loopback.mp hans, rerouted := IpLayerRedirect.rerouted_refl _ _ _
           state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn, RfcFormIpReading.ipHostChoices] }
       exact ⟨.Done, { s with reasm := r1 }, {
         run := hrun, limit_last := rfl, now_kept := rfl
         outcome := Or.inr (doneOf ({
           not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
           address_ok := .inr ⟨wire unit1.val, .inl rfl⟩, quiet := rfl, other := rfl
-          step := by
-            have step := IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
-            rw [hostM] at step; exact step
+          step := IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
           below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
           inv := hinv_drop, no_stale := id, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s _ q t k
                   (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act []) (asTaken4 s.host (wire unit1.val)) none { q with reasm := qrRest })) }⟩
@@ -685,7 +684,7 @@ theorem v4_reassembled_routed
                   keeps6, told⟩ := (native_v4_redirect_taking hinv_drop hns
                     (wire unit1.val) hwf1 hrejoin.whole hclean1 hp1v (castOf sl.cast) (asked := asTaken4 s.host (wire unit1.val))
                     rfl (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_]) (fun d named => takenFor4_sent hinv hinv_drop (.inr rfl) named)
-                    (by rw [← hostM]; exact haddr1)
+                    (by rw [hostM] at haddr1; exact haddr1)
                     d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 s.host.now.val s.host.now).event hinv_drop
                 have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                   change v4.handle_redirect mem s.host h1.source msg = ok h' at hrr

@@ -124,7 +124,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport
         ⟨proto.val, offset.val,
           (accepted6_withTaken6 (by
             rw [datagram.packet_eq]
-            exact addressed6_take (by unfold limit6; omega) acceptedPacket)).1 datagram.accepted⟩
+            exact addressed6_take (by unfold limit6; omega) acceptedPacket) (by rfl)).1 datagram.accepted⟩
         datagram.limit_le nativeRefusal (by cases which <;> exact observed)
     exact ⟨s', es', actual, related, timed, onTime⟩
   refine ⟨.Up native, s1, run, trivial, Or.inl ⟨es, fun _ => ⟨c, e4, e6, r4, r6, _, reached⟩,

@@ -69,7 +69,9 @@ theorem v6.Host.for_us6_loop_rounds_le
   : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
   Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6) (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
+  Clause0_PathMtu6) (gw4 : Std.U32) (gw6 : Std.U128) (hops : Std.U8)
+  (mtu : Std.Usize) (expiry : (Std.U64 × Std.U64)) (patience : Std.U64) (any : Bool)
+  (own : Bool) (t : Clause0_Addresses4) (i : Std.Usize)
   (t1 : Clause0_Addresses6) (i1 : Std.Usize)
   (p : (Std.U32 × (Option Std.U32)))
   (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
@@ -86,7 +88,7 @@ theorem v6.Host.for_us6_loop_rounds_le
   (b2 : Bool) (ids4 : id4.Identifications) (idWake : Std.U64) (i15 : Std.U32) (configured : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (destination : Std.U128) (addresses : Slice Cidr6) (j : Std.Usize) :
-    Bounded (v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 configured a2 t6 p3 p4 destination addresses j)
+    Bounded (v6.Host.for_us6_loop memoryMemoryInst gw4 gw6 hops mtu expiry patience any own t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 configured a2 t6 p3 p4 destination addresses j)
       ((i1.val - j.val) * (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val) + (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val)) := by
   generalize hk : i1.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
@@ -98,7 +100,7 @@ theorem v6.Host.for_us6_loop_rounds_le
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i1 (by scalar_tac)
       have hstep := Counted.mul_step (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val) hnxtv (by scalar_tac : j.val < i1.val)
       have IH : Bounded
-          (v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 configured a2 t6 p3 p4 destination addresses nxt)
+          (v6.Host.for_us6_loop memoryMemoryInst gw4 gw6 hops mtu expiry patience any own t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 configured a2 t6 p3 p4 destination addresses nxt)
           ((i1.val - nxt.val) * (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val) + (40 + 2 * i14.val + 4 * i4.val + 2 * i1.val)) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih

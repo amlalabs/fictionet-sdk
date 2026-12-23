@@ -23,11 +23,11 @@ theorem recvIcmp6_withTaken6 {taken : TakenAddress} {p : List UInt8}
   | transport _ _ => exact received
   | error _ _ =>
     unfold RecvIcmp6 at received ⊢
-    simp only [accepted6_withTaken6 (c' := c) accepted, SpecDest, ↓reduceIte] at received ⊢
+    simp only [accepted6_withTaken6 (c' := c) accepted rfl, SpecDest, ↓reduceIte] at received ⊢
     exact received
   | none =>
     unfold RecvIcmp6 at received ⊢
-    simp only [accepted6_withTaken6 (c' := c) accepted] at received ⊢
+    simp only [accepted6_withTaken6 (c' := c) accepted rfl] at received ⊢
     exact received
 
 theorem answer6_up_withTaken6 {taken : TakenAddress} {q : Whole.State} {now : Nat} {st : HostPaths}
@@ -79,9 +79,9 @@ theorem v6_held_taking (ok_ : ConfigOk c e4 e6 g4 g6) {taken : TakenAddress} (fi
               (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
           Icmp6Reads (wire unit.val) pos x) := by
   dsimp only
-  have same {protocol pos : Nat} := accepted6_withTaken6 (c' := c) accepted (protocol := protocol) (pos := pos)
+  have same {protocol pos : Nat} := accepted6_withTaken6 (c' := c) accepted rfl (protocol := protocol) (pos := pos)
   obtain ⟨ou, run, post⟩ := v6_held_spec c e4 (withTaken6 e6 taken) g4 g6 (configOk_fits6 ok_ fits) cast unit
-    (addressed6_withTaken6 accepted)
+    (addressed6_withTaken6 accepted rfl)
   refine ⟨ou, run, ?_⟩
   cases ou with
   | none =>

@@ -1,5 +1,6 @@
 import DatagramsInterface.Effect.ErroredCoherence
 import Ipv6Carries
+import Ipv6InterfaceLocal
 import Ipv6Walk
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Redirect
@@ -344,11 +345,13 @@ theorem source_ok_spec (s : U128) :
 
 private theorem for_us6_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (none6 : ∀ a, v6.Host.any_ip_ours6 mem host a = ok false)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hg6_le : host.groups6_len.val ≤ 8)
-    (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
+    (d : U128) (none6 : v6.Host.any_ip_ours6 mem host d = ok false) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
-      v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
@@ -379,9 +382,9 @@ private theorem for_us6_loop_spec
       by_cases hb2t : b2 = true
       · simp only [hb2t, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
         rw [← hb2, hb2t]
-      · simp only [hb2t, Bool.false_eq_true, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
+      · simp only [hb2t, Bool.false_eq_true, none6, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
         rw [← hb2]; exact (Bool.eq_false_iff.mpr hb2t).symm
-    · simp only [h255, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
+    · simp only [h255, none6, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
       have hne255 : d.val / 2 ^ 120 ≠ 255 := fun e => h255 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
       simp only [hne255, decide_false, Bool.false_and]
   | succ n ih =>
@@ -434,23 +437,43 @@ private theorem for_us6_loop_spec
         by_cases hb2t : b2 = true
         · simp only [hb2t, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
           rw [← hb2, hb2t]
-        · simp only [hb2t, Bool.false_eq_true, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
+        · simp only [hb2t, Bool.false_eq_true, none6, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
           rw [← hb2]; exact (Bool.eq_false_iff.mpr hb2t).symm
-      · simp only [h255, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
+      · simp only [h255, none6, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
         have hne255 : d.val / 2 ^ 120 ≠ 255 := fun e => h255 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
         simp only [hne255, decide_false, Bool.false_and]
 
+/-- `v6::Host::for_us6`, for a destination that is not only taken in (`any_ip`): the host's own
+address or a group it is in, and no interface-local group but on a loopback link. -/
 theorem for_us6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (d : U128) :
-    v6.Host.for_us6 mem s.host d ⦃ b =>
-      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
-  obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
-  have hg6_le := hinv.groups6Len
-  have hg6_eq := hinv.groups6Take
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (loopback : host.config.loopback = c.loopback)
+    (addresses : ∃ held, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok held ∧
+      host.v6_len.val ≤ held.length ∧ held.val.take host.v6_len.val = e6)
+    (groupsLen : host.groups6_len.val ≤ 8)
+    (groupsTake : host.groups6.val.take host.groups6_len.val = g6)
+    (multicast : ∀ g ∈ g6, g.val / 2 ^ 120 = 255) (d : U128)
+    (none : v6.Host.any_ip_ours6 mem host d = ok false) :
+    v6.Host.for_us6 mem host d ⦃ b =>
+      b = ((!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) &&
+        ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
+          (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val))) ⦄ := by
+  obtain ⟨s6, hs6, hs6le, hs6eq⟩ := addresses
   unfold v6.Host.for_us6
+  obtain ⟨top, shifted, test⟩ := IpAddress.interfaceLocal6_test d
+  rw [shifted]
+  simp only [bind_ok, lift]
+  have here : (!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) =
+      !(decide (top &&& 65295#u128 = 65281#u128) && decide (¬ host.config.loopback = true)) := by
+    rw [test, loopback]; show (_ || c.loopback) = _
+    cases interfaceLocal6 (natBytes 16 d.val) <;> cases c.loopback <;> rfl
+  rw [here]
+  cases decide (top &&& 65295#u128 = 65281#u128) && decide (¬ host.config.loopback = true) with
+  | true => simp
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
   have hall1 : (d = v6.ALL_NODES_1) ↔ natBytes 16 d.val = allNodes1 := by
     rw [← natBytes_allNodes1]
     have hc1 : v6.ALL_NODES_1.val = 338958331222012082418099330867817086977 := by unfold v6.ALL_NODES_1; rfl
@@ -471,10 +494,10 @@ theorem for_us6_spec
     have hna : natBytes 16 d.val ≠ allNodes1 ∧ natBytes 16 d.val ≠ allNodes2 := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha
       exact ha
-    refine WP.spec_mono (for_us6_loop_spec mem s.host hinv.none_taken6
-      hg6_le d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
+    refine WP.spec_mono (for_us6_loop_spec mem host
+      groupsLen d none s6 hs6le host.v6_len.val 0#usize (by simp)) ?_
     intro b hb
-    rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, hg6_eq, hostOf_own6, hostOf_groups6]
+    rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, groupsTake, hostOf_own6, hostOf_groups6]
     rw [Bool.eq_iff_iff]
     simp only [Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true, beq_iff_eq, decide_eq_true_eq, hna.1, hna.2, false_or]
     constructor
@@ -487,25 +510,33 @@ theorem for_us6_spec
       · exact Or.inl ⟨x, hx, Or.inr h2⟩
       · have hgd' : g = d := UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (u128_lt _) hgd).symm
         subst hgd'
-        exact Or.inr ⟨(hinv.cfgOk.groups6_ok g hg).1, g, hg, rfl⟩
+        exact Or.inr ⟨multicast g hg, g, hg, rfl⟩
 
 theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6) (P : List UInt8) :
     Addressed6 (hostOf c e4 e6 g4 g6) P ↔
       (multicast6 (source6 P) = false ∧ loopback6 (source6 P) = false) ∧
-      ((hostOf c e4 e6 g4 g6).own6 (destination6 P) || (hostOf c e4 e6 g4 g6).groups6 (destination6 P)) = true := by
+      ((!interfaceLocal6 (destination6 P) || (hostOf c e4 e6 g4 g6).loopback) &&
+        ((hostOf c e4 e6 g4 g6).own6 (destination6 P) ||
+          (hostOf c e4 e6 g4 g6).groups6 (destination6 P))) = true := by
   have hv6 := hok.addrs6_ok
   have hg6 := hok.groups6_ok
   constructor
   · intro haddr
     have hf := haddr.fields
     have hdg := hf.dst_ours; have hms := hf.src_not_multicast; have hls := hf.src_not_loopback
-    refine ⟨⟨hms, hls⟩, ?_⟩
+    refine ⟨⟨hms, hls⟩, Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩⟩
+    · cases h : interfaceLocal6 (destination6 P) with
+      | false => rfl
+      | true => exact hf.dst_interface_local h
     simp only [Bool.or_eq_true, Bool.and_eq_true] at hdg ⊢
     rcases hdg with h | ⟨_, h⟩
     · exact Or.inl h
     · exact Or.inr h
   · rintro ⟨⟨hms, hls⟩, hdg⟩
+    obtain ⟨hil, hdg⟩ := Bool.and_eq_true_iff.mp hdg
+    have hil' : interfaceLocal6 (destination6 P) = true → (hostOf c e4 e6 g4 g6).loopback = true :=
+      fun h => by simpa [h] using hil
     simp only [Bool.or_eq_true] at hdg
     rcases hdg with hown | hgrp
     · rw [hostOf_own6] at hown
@@ -520,7 +551,7 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
         unfold scopeZero6; rw [hnmc]; rfl
       refine Addressed6Fields.spec
         { dst_not_loopback := hnlb, dst_ours := ?_, src_not_multicast := hms,
-          src_not_loopback := hls, dst_scope_nonzero := hnsz }
+          src_not_loopback := hls, dst_interface_local := hil', dst_scope_nonzero := hnsz }
       rw [hostOf_own6]; simp only [Bool.or_eq_true, List.any_eq_true, beq_iff_eq]
       exact Or.inl ⟨e, he, hde⟩
     · rw [hostOf_groups6] at hgrp
@@ -528,12 +559,12 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
       rcases hgrp with ((h1 | h2) | ⟨e, he, hs⟩) | ⟨g, hg, hgd⟩
       · refine Addressed6Fields.spec
           { dst_not_loopback := by rw [h1]; decide, dst_ours := ?_, src_not_multicast := hms,
-            src_not_loopback := hls, dst_scope_nonzero := by rw [h1]; decide }
+            src_not_loopback := hls, dst_interface_local := hil', dst_scope_nonzero := by rw [h1]; decide }
         rw [h1, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
         exact Or.inr ⟨by decide, Or.inl (Or.inl (Or.inl trivial))⟩
       · refine Addressed6Fields.spec
           { dst_not_loopback := by rw [h2]; decide, dst_ours := ?_, src_not_multicast := hms,
-            src_not_loopback := hls, dst_scope_nonzero := by rw [h2]; decide }
+            src_not_loopback := hls, dst_interface_local := hil', dst_scope_nonzero := by rw [h2]; decide }
         rw [h2, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq]
         exact Or.inr ⟨by decide, Or.inl (Or.inl (Or.inr trivial))⟩
       · have hsol_b0 : byteAt (solicitedOf e.address) 0 = 255 := rfl
@@ -546,7 +577,7 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
           have : byteAt (List.replicate 15 (0 : UInt8) ++ [1]) 0 = 0 := rfl; omega
         refine Addressed6Fields.spec
           { dst_not_loopback := by rw [hs]; exact hsol_lb, dst_ours := ?_, src_not_multicast := hms,
-            src_not_loopback := hls, dst_scope_nonzero := by rw [hs]; exact hsol_sz }
+            src_not_loopback := hls, dst_interface_local := hil', dst_scope_nonzero := by rw [hs]; exact hsol_sz }
         rw [hs, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
         exact Or.inr ⟨hsol_mc, Or.inl (Or.inr ⟨e, he, rfl⟩)⟩
       · obtain ⟨hg_mc, hg_sc, _⟩ := hg6 g hg
@@ -560,7 +591,7 @@ theorem addressed6_iff (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : Li
           simp only [hg_mc, decide_true, Bool.true_and, h1, decide_false]
         refine Addressed6Fields.spec
           { dst_not_loopback := by rw [hgd]; exact hlb_g, dst_ours := ?_, src_not_multicast := hms,
-            src_not_loopback := hls, dst_scope_nonzero := by rw [hgd]; exact hsz_g }
+            src_not_loopback := hls, dst_interface_local := hil', dst_scope_nonzero := by rw [hgd]; exact hsz_g }
         rw [hgd, hostOf_groups6]; simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.any_eq_true]
         exact Or.inr ⟨hmc_g, Or.inr ⟨g, hg, rfl⟩⟩
 
@@ -575,13 +606,8 @@ theorem addressed6_of_source_and_current_destination (c : Config) (e4 : List Cid
     (sameDestination : destination6 stored = destination6 current) :
     Addressed6 (hostOf c e4 e6 g4 g6) stored := by
   apply (addressed6_iff c e4 e6 g4 g6 hok stored).mpr
-  refine ⟨sourceLegal, ?_⟩
   rw [sameDestination]
-  have currentDestination := isAdmitted.fields.dst_ours
-  simp only [Bool.or_eq_true, Bool.and_eq_true] at currentDestination ⊢
-  rcases currentDestination with own | ⟨_, group⟩
-  · exact Or.inl own
-  · exact Or.inr group
+  exact ⟨sourceLegal, ((addressed6_iff c e4 e6 g4 g6 hok current).mp isAdmitted).2⟩
 
 
 theorem addressed6_of_current_destination (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -642,7 +668,16 @@ theorem addressed6_dst_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
     · rw [hdst_eq, multicast6_natBytes _ hdst_lt] at hmc
       have h255 := of_decide_eq_true hmc
       intro h0; rw [h0] at h255; simp [v6Unspecified] at h255
-  refine ⟨hne0, fun ⟨_, h1⟩ => hne1 h1, hnsc0, ?_⟩
+  have hil : ¬ (true = true ∧ ¬ (nodeAddresses (hostOf c e4 e6 g4 g6)).loopback ∧
+      v6IsMulticast (v6Dst p) = true ∧ v6MulticastScope (v6Dst p) = 1) := by
+    rintro ⟨_, other, multicast, scope⟩
+    refine other (haddr.fields.dst_interface_local ?_)
+    unfold v6IsMulticast at multicast
+    unfold v6MulticastScope at scope
+    rw [hdst_eq, IpAddress.interfaceLocal6_octets _ hdst_lt]
+    simp only [decide_eq_true_eq] at multicast
+    exact ⟨multicast, by omega⟩
+  refine ⟨hne0, fun ⟨_, h1⟩ => hne1 h1, hnsc0, hil, ?_⟩
   rcases hd with hown | ⟨hmc, hgrp⟩
   · left
     show (hostOf c e4 e6 g4 g6).own6 (natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat) = true

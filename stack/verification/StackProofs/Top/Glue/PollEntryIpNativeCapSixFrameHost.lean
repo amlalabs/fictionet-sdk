@@ -244,12 +244,14 @@ theorem v4_host_addressed4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
 
 private theorem v6_for_us6_loop_sixLim_fuel
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
+    {gw4 gw6 hops mtu expiry patience any own t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
       c1 c1' a2 t6 p3 p3' p4 dst addrs} :
     ∀ n (at_ : Usize), i1.val - at_.val ≤ n →
-      v6.Host.for_us6_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
+      v6.Host.for_us6_loop mem gw4 gw6 hops mtu expiry patience any own
+        t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
         a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 dst addrs at_ =
-      v6.Host.for_us6_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
+      v6.Host.for_us6_loop mem gw4 gw6 hops mtu expiry patience any own
+        t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
         a a1 t5 p2 b1 b2 i15 i16 i17 c1' a2 t6 p3' p4 dst addrs at_ := by
   intro n
   induction n with

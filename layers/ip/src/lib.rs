@@ -2214,7 +2214,8 @@ impl<M: Memory> Ip<M> {
 
     /// Sets whether the link loops the host's own transmissions back: with
     /// it on, one of the host's IPv4 addresses may be the source of an
-    /// arriving datagram.
+    /// arriving datagram, and an IPv6 packet to an interface-local group
+    /// (`ff01::/16`) may arrive; with it off, both are dropped.
     pub const fn set_loopback(&mut self, loopback: bool) {
         self.host.config.loopback = loopback;
     }

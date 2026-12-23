@@ -166,7 +166,9 @@ theorem v6_arrive_carried_spec
       have h40p : 40 ≤ p.length := by simpa [wire_length] using h40w
       obtain ⟨bsok, hsrc_ok_eq, hsrc_ok_iff⟩ := ok_of_spec (source_ok_spec fixed.source)
       by_cases hsok : bsok = true
-      · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_spec mem c e4 e6 g4 g6 s q hinv fixed.destination)
+      · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_spec mem c e4 e6 g4 g6 s.host
+          (by rw [hinv.cfgEq]) hinv.addr6 hinv.groups6Len hinv.groups6Take
+          (fun g joined => (hinv.cfgOk.groups6_ok g joined).1) fixed.destination (hinv.none_taken6 _))
         by_cases hus : b_us = true
         · have haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
             have h40w' : 40 ≤ (wire p.val).length := h40w
@@ -406,7 +408,9 @@ theorem v6_arrive_carried_spec
     have hends_ok : v6.ends (.Ok h) p = ok (some (h.source, h.destination)) := rfl
     obtain ⟨bsok, hsrc_ok_eq, hsrc_ok_iff⟩ := ok_of_spec (source_ok_spec h.source)
     by_cases hsok : bsok = true
-    · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_spec mem c e4 e6 g4 g6 s q hinv h.destination)
+    · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_spec mem c e4 e6 g4 g6 s.host
+          (by rw [hinv.cfgEq]) hinv.addr6 hinv.groups6Len hinv.groups6Take
+          (fun g joined => (hinv.cfgOk.groups6_ok g joined).1) h.destination (hinv.none_taken6 _))
       by_cases hus : b_us = true
       · have haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
           have h40w' : 40 ≤ (wire p.val).length := hcond.1

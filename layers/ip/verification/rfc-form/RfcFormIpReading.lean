@@ -146,6 +146,7 @@ def ipHostAt (hopLimit : U8) (mtu : Usize)
   discover4 := false
   discover6 := true
   pmtuPath6 := ipPmtuPath6
+  loopback := loopback
   rejectOwnSource4 := !loopback
 
 /-- The IPv6 addresses and default router of the IP layer's configuration at
@@ -224,6 +225,7 @@ def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (r
   discover4 := false
   discover6 := true
   pmtuPath6 := ipPmtuPath6
+  loopback := loopback
   rejectOwnSource4 := !loopback
 
 /-- The host choices fixed by `layers/ip`. -/

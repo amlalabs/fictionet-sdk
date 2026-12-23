@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpTakes
+import Ipv6InterfaceLocal
 
 /-! Whether an IPv6 packet is for a host with `any_ip` on or off: one of its addresses, one
 of its groups, or an address it takes in. -/
@@ -14,20 +15,29 @@ namespace StackGlue.Poll
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- The settings, put together again from their fields as the translated loop passes them. -/
+private theorem config_of_fields (config : Config) :
+    Config.mk config.gateway4 config.gateway6 config.hop_limit config.mtu config.path_mtu_expiry_ms
+      config.reassembly_timeout_ms config.any_ip config.loopback = config := rfl
+
 /-- The walk over the addresses with `any_ip` at its own setting, from the one with it off. -/
 private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {taken : Bool} {destination : U128}
     (ours : v6.Host.any_ip_ours6 mem host destination = ok taken)
     (setting : host.config.any_ip = false → taken = false) (addresses : Slice Cidr6) :
     ∀ (n : Nat) (at_ : Usize) (known : Bool), host.v6_len.val - at_.val ≤ n →
-      v6.Host.for_us6_loop mem { host.config with any_ip := false } host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        false host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok known →
-      v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
@@ -35,14 +45,18 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok (known || taken) := by
   have last (at_ : Usize) (known : Bool) (done : ¬ at_ < host.v6_len) :
-      v6.Host.for_us6_loop mem { host.config with any_ip := false } host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        false host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
         host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries
         host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok known →
-      v6.Host.for_us6_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
+      v6.Host.for_us6_loop mem host.config.gateway4 host.config.gateway6 host.config.hop_limit
+        host.config.mtu host.config.path_mtu_expiry_ms host.config.reassembly_timeout_ms
+        host.config.any_ip host.config.loopback host.v4 host.v4_len host.v6 host.v6_len
         host.last4 host.last6 host.limit host.limit4 host.icmp host.payload_max host.routes4_len
         host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6 host.want_wake
         host.redirect4_src host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
@@ -51,7 +65,7 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         host.pmtu4 host.address_limits host.route_limits destination addresses at_ = ok (known || taken) := by
     intro run
     rw [v6.Host.for_us6_loop.eq_def] at run ⊢
-    simp only [done, ↓reduceIte, host_of_fields, host_of_fields_off] at run ⊢
+    simp only [done, ↓reduceIte, config_of_fields, host_of_fields, host_of_fields_off] at run ⊢
     obtain ⟨top, shifted, run⟩ := Library.bind_ok_inv run
     rw [shifted, bind_ok]
     have same : Host.has_group6 mem (anyIpOff host) destination = Host.has_group6 mem host destination := rfl
@@ -99,6 +113,15 @@ private theorem for_us6_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         exact ih at1 known (by scalar_tac) run
     · exact last at_ known more run
 
+/-- An interface-local group is no address the host takes in. -/
+theorem takes6_interface_local {view : IpAdmissionView} {destination : U128}
+    (group : interfaceLocal6 (natBytes 16 destination.val) = true) :
+    view.takes6 destination = false := by
+  have top := ((IpAddress.interfaceLocal6_octets _ (u128_lt destination)).1 group).1
+  unfold IpAdmissionView.takes6 unicastSource6
+  rw [top]
+  simp
+
 /-- `v6::Host::for_us6` at either setting of `any_ip`, from its answer with it off. -/
 theorem for_us6_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
@@ -106,6 +129,20 @@ theorem for_us6_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (off : v6.Host.for_us6 mem (anyIpOff host) destination = ok known) :
     v6.Host.for_us6 mem host destination = ok (known || view.takes6 destination) := by
   unfold v6.Host.for_us6 at off ⊢
+  obtain ⟨top, shifted, test⟩ := IpAddress.interfaceLocal6_test destination
+  rw [shifted] at off ⊢
+  simp only [bind_ok, lift] at off ⊢
+  split at off
+  · rename_i dropped
+    have dropped_ : (decide (top &&& 65295#u128 = 65281#u128) &&
+        decide (¬ host.config.loopback = true)) = true := dropped
+    cases Library.ok_inj off
+    rw [ite_eq_left dropped_, takes6_interface_local (test.symm.trans (Bool.and_eq_true_iff.1 dropped_).1),
+      Bool.or_false]
+  rename_i heard
+  have heard_ : ¬ (decide (top &&& 65295#u128 = 65281#u128) &&
+      decide (¬ host.config.loopback = true)) = true := heard
+  rw [ite_eq_right heard_]
   split at off
   · rename_i all
     cases Library.ok_inj off

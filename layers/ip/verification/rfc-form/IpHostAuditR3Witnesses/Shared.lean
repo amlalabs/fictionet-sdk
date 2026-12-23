@@ -49,6 +49,7 @@ def testCfg : HostConfig where
   unreachable6 := true
   discover4 := true
   discover6 := true
+  loopback := false
 
 /-- The host of `testCfg` whatever its IPv6 addresses and router, with none
 configured at the start. -/

@@ -285,7 +285,7 @@ theorem v6_gather_marked_taking
       have := hbs3_dt pos hpos; rw [hstart0] at this; simp [hend_eq, hstart0] at this; exact this
     obtain ⟨r5, ss5, bs4, hkz⟩ :=
       v6_gather_keep_zero_spec mem c e4 (withTaken6 e6 taken) g4 g6 cast p h at_f i1 f h40_atf hatf_128 hi1_val
-        hatf8_le hend_le hlim_eq hfld_pos hv6 (addressed6_withTaken6 haddr) hf_next hinv_insp hinv_fext hinv_shift
+        hatf8_le hend_le hlim_eq hfld_pos hv6 (addressed6_withTaken6 haddr rfl) hf_next hinv_insp hinv_fext hinv_shift
         data hdata_val hdata_len atIdx r0 r3 (by rw [hdm0]; exact hdl_le_dm)
         key hkey_v6 k hkey_eq r_new hrnew_z
         g hg_start0 (by rw [hg_finish, hend_eq, hstart0]; simp) (by rw [hg_more, hf_more]; exact hfm_t)

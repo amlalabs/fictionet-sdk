@@ -1,6 +1,7 @@
 import RfcRequirements.Command
 import Ip.Facts.HostRules
 import Ip.Facts.ProtoSpec
+import Ip.Spec.LinkAddresses
 import Link.Facts.HostRules
 import Link.Facts.NdHost
 import Link.Facts.Core

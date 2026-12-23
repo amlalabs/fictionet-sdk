@@ -442,12 +442,14 @@ theorem v6_for_us6_of_lt_1280
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280) (d : U128) :
     v6.Host.for_us6 (ipMem R MB) s.host d ⦃ b =>
-      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
-           (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ :=
+      b = ((!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) &&
+        ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
+          (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val))) ⦄ :=
   for_us6_native_not_taken hinv.addr6 hinv.addr4 hinv.groups6Len hinv.groups6Take
     (fun g member => (hinv.cfgOk.groups6_ok g member).1) d
     (IpAdmissionView.takes6_no_address (by
       simp [ipAdmissionView, (hinv.e6_nil_and_v6_len_zero_of_lt_1280 hlt).2]) d)
+    (by rw [hinv.cfgEq])
 
 /-- Unaddressed IPv6 packet (`¬ Addressed6`) across low-MTU `68..575` states
 (covering every unicast IPv6 packet and every bad-source or truncated packet,

@@ -113,9 +113,15 @@ impl<M: Memory> Host<M> {
 
     /// Whether `destination` is this node: one of its addresses, the
     /// all-nodes groups `ff01::1` and `ff02::1`, or the solicited-node
-    /// group of one of them (RFC 4291 section 2.8).
+    /// group of one of them (RFC 4291 section 2.8). An interface-local group
+    /// only on a loopback link: "Packets with interface-local scope received
+    /// from another node must be discarded" (RFC 4291 section 2.7, erratum
+    /// 3480; Linux `ip6_rcv_core`).
     #[must_use]
     pub fn for_us6(&self, destination: u128) -> bool {
+        if (destination >> 112 & 0xff0f == 0xff01) & !self.config.loopback {
+            return false;
+        }
         if (destination == ALL_NODES_1) | (destination == ALL_NODES_2) {
             return true;
         }

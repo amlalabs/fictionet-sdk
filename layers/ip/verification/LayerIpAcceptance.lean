@@ -165,7 +165,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 8541002805176612004)
+  (pin := 2918601311264147748)
 
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
@@ -299,6 +299,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
   FictionetSpec.Ip.Ipv4HostConfig.memberOf => not covered
   FictionetSpec.Ip.Ipv4HostConfig.ownAddress => not covered -- Layer configuration, used through Ipv4DestinedForHost: proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean), where hostAddresses sets ownAddress to the configured local4 addresses, with the bridge addressed4_iff (rfc/ip/Ip/Spec/HostRules.lean). RFC 1122 3.2.1.3: "An incoming datagram is destined for the host if the datagram's destination address field is: (1) (one of) the host's IP address(es)".
   FictionetSpec.Ip.Ipv6Error.AllowedReport => not covered
+  FictionetSpec.Ip.Ipv6NodeAddresses.loopback => not covered -- Layer configuration, read by Ipv6DestinedForNode: whether the interface the packet arrived on is a loopback one. nodeAddresses (rfc/ip/Ip/Spec/HostRules.lean) sets it to HostConfig.loopback. RFC 4291 2.7 as erratum 3480 corrects it: "Packets with interface-local scope received from another node must be discarded."
   FictionetSpec.Ip.Ipv6NodeAddresses.memberOf => not covered -- Layer configuration, used through Ipv6DestinedForNode: proved by IpLayerTop.ip_meets_rfc (layers/ip/verification/IpLayer/Top/Rfc/Reasm6Delivers.lean) via Addressed6 and addressed6_iff (rfc/ip/Ip/Spec/HostRules.lean), only for the fixed groups6 of ipHostOf (the all-nodes groups and each address's solicited-node group; the layer cannot join others). RFC 4291 2.8: a host recognizes as itself the "Multicast addresses of all other groups to which the node belongs".
   FictionetSpec.Ip.Ipv6NodeAddresses.ownAnycast => not covered
   FictionetSpec.Ip.Ipv6NodeAddresses.ownUnicast => not covered

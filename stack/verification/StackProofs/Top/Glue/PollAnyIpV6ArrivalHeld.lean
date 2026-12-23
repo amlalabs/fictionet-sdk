@@ -58,6 +58,8 @@ theorem accepted6_held (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : B
   unfold Accepted6
   rw [read, addressed6_hostTaking6 inv, addressed6_iff _ _ _ _ _ config, own]
   refine and_congr_right fun wf => and_congr_left fun _ => and_congr_right fun _ => ?_
+  rw [Bool.and_eq_true, Bool.and_eq_true]
+  refine and_congr Iff.rfl ?_
   rw [Bool.or_eq_true, Bool.or_eq_true]
   refine ⟨fun wider => wider.imp id fun joined => groups6_withTaken6 (c := c) joined, ?_⟩
   rintro (named | joined)

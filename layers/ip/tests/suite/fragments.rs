@@ -179,6 +179,13 @@ fn frag6(id: u32, offset: u16, more: bool, next: u8, data: &[u8]) -> Vec<u8> {
     v6(44, YOU6, ME6, &payload)
 }
 
+/// `frag6` to `destination`.
+fn frag6_to(destination: u128, offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
+    let mut p = frag6(7, offset, more, 17, data);
+    p[24..40].copy_from_slice(&destination.to_be_bytes());
+    p
+}
+
 fn checksum6(source: u128, destination: u128, next: u8, message: &[u8]) -> u16 {
     let mut pseudo = [0u8; 40];
     pseudo[..16].copy_from_slice(&source.to_be_bytes());
@@ -222,6 +229,30 @@ fn done(a: Arrival<Above<'_>, Taken>) -> bool {
 /// Octets 0, 1, 2, ... of `n` octets.
 fn counting(n: usize) -> Vec<u8> {
     (0..n).map(|i| i as u8).collect()
+}
+
+/// RFC 4291 section 2.7 with erratum 3480: a packet to an interface-local
+/// group from another node is discarded in fragments too, and no fragment of
+/// one is kept.
+#[test]
+fn fragments_to_an_interface_local_group_are_taken_only_on_a_loopback_link() {
+    const ALL_NODES: u128 = 0xff01 << 112 | 1;
+    for loopback in [false, true] {
+        let mut l = ip();
+        l.set_loopback(loopback);
+        assert!(done(
+            l.arrive(0, v6in(&frag6_to(ALL_NODES, 0, true, &[1; 16])))
+        ));
+        let last = frag6_to(ALL_NODES, 2, false, &[1; 8]);
+        assert_eq!(
+            matches!(l.arrive(0, v6in(&last)), Arrival::Held),
+            loopback,
+            "loopback {loopback}"
+        );
+        // No Time Exceeded: nothing was kept, or the packet was completed.
+        l.release(0, None);
+        assert!(drain(&mut l, 60_001).is_empty());
+    }
 }
 
 #[test]
@@ -635,6 +666,26 @@ fn overlapping_ipv6_fragments_abandon_the_packet_silently() {
     assert!(drain(&mut l, 1).is_empty(), "no ICMP error");
     assert!(drain(&mut l, 60_000).is_empty(), "nor at the timeout");
     assert!(l.reasm.slots.iter().all(|s| s.phase == Phase::Free));
+}
+
+/// RFC 4291 section 2.7, erratum 3480: "Packets with interface-local scope received from
+/// another node must be discarded."
+#[test]
+fn a_packet_from_the_link_to_an_interface_local_group_is_dropped_silently() {
+    const HERE: u128 = 0xff01_0000_0000_0000_0000_0000_0000_0001;
+    let mut l = ip();
+    let mut echo = vec![128, 0, 0, 0, 0, 7, 0, 1, b'h', b'i'];
+    let sum = checksum6(YOU6, HERE, 58, &echo);
+    echo[2..4].copy_from_slice(&sum.to_be_bytes());
+    for (next, body) in [(17, &[0x10, 0, 0, 0x35, 0, 8, 0, 0][..]), (58, &echo[..])] {
+        let p = v6(next, YOU6, HERE, body);
+        let input = ToIp::Packet(IpInput::Ipv6 {
+            bytes: &p[..],
+            multicast: true,
+        });
+        assert!(done(l.arrive(0, input)), "{next} to ff01::1 went up");
+        assert!(drain(&mut l, 0).is_empty(), "{next} to ff01::1");
+    }
 }
 
 #[test]

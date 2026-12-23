@@ -73,9 +73,9 @@ theorem ipv6DestinedForNode_taking (ok_ : ConfigOk c e4 e6 g4 g6) {taken : Taken
     (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p) :
     Ipv6DestinedForNode (errorAddresses6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)
       (hostOf c e4 e6 g4 g6)) true (BitVec.ofNat 128 (v6Dst p)) := by
-  obtain ⟨_, _, some_, loop, zero, _⟩ := addressed6_dst_props c e4 (withTaken6 e6 taken) g4 g6
-    (configOk_fits6 ok_ fits) p long (addressed6_withTaken6 accepted)
-  refine ⟨some_, loop, zero, ?_⟩
+  obtain ⟨_, _, some_, loop, zero, inside, _⟩ := addressed6_dst_props c e4 (withTaken6 e6 taken) g4 g6
+    (configOk_fits6 ok_ fits) p long (addressed6_withTaken6 accepted rfl)
+  refine ⟨some_, loop, zero, inside, ?_⟩
   have bytes : natBytes 16 (BitVec.ofNat 128 (v6Dst p)).toNat = destination6 p := by
     have small : v6Dst p < 2 ^ 128 := beNat_lt p 24 16
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, destination6_eq p long]

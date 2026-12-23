@@ -143,12 +143,16 @@ theorem configOk_fits6 (ok_ : ConfigOk c e4 e6 g4 g6) {taken : TakenAddress}
   groups4_ok := ok_.groups4_ok
   groups6_ok := ok_.groups6_ok
 
-/-- A packet the host accepts with the address taken in, it accepts with the address held. -/
+/-- A packet the host accepts with the address taken in, it accepts with the address held, on the same
+kind of link. -/
 theorem addressed6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UInt8}
-    (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p) :
+    (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p)
+    (loopback : c'.loopback = c.loopback) :
     Addressed6 (hostOf c' e4 (withTaken6 e6 taken) g4 g6) p := by
   obtain ⟨loop, ours, rest⟩ := accepted
-  refine ⟨loop, ?_, rest⟩
+  have inside : (hostOf c' e4 (withTaken6 e6 taken) g4 g6).loopback =
+      (hostConfigTaking (hostOf c e4 e6 g4 g6) taken).loopback := loopback
+  refine ⟨loop, ?_, by rw [inside]; exact rest⟩
   rw [own6_withTaken6 (c := c')]
   rw [Bool.or_eq_true] at ours ⊢
   rcases ours with own | joined
@@ -158,14 +162,15 @@ theorem addressed6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UIn
 
 /-- For a packet to such an address the two hosts accept the same protocols. -/
 theorem accepted6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UInt8}
-    (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p) {protocol pos : Nat} :
+    (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p)
+    (loopback : c'.loopback = c.loopback) {protocol pos : Nat} :
     Accepted6 (hostOf c' e4 (withTaken6 e6 taken) g4 g6) p protocol pos ↔
       Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p protocol pos := by
   unfold Accepted6
   rw [walkFrom_same (cfg := hostOf c' e4 (withTaken6 e6 taken) g4 g6)
     (other := hostConfigTaking (hostOf c e4 e6 g4 g6) taken) rfl rfl]
   exact and_congr_right fun _ => and_congr_left fun _ =>
-    ⟨fun _ => accepted, fun _ => addressed6_withTaken6 accepted⟩
+    ⟨fun _ => accepted, fun _ => addressed6_withTaken6 accepted loopback⟩
 
 /-- A header with a source that may send, and the destination of a packet the host accepts, is one the
 host accepts. -/
