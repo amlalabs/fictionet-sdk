@@ -1,7 +1,8 @@
 import LinkLayer.Effect.Entry
 import LinkLayer.Lemmas.Arp.EmptySpaced
+import LinkLayer.Top.Broadcasts
 
-/-! # The calls that write the ARP table leave the link's clock and settings
+/-! # The calls that write the ARP table leave the link's clock, settings and directed broadcasts
 
 Together with `StepKept`, whose steps move the clock as `ClockOn` says and keep the settings, this makes
 any fact of the clock that `ClockOn` keeps, and any fact of the settings, one that every call keeps
@@ -16,18 +17,24 @@ namespace LinkLayerArp
 
 variable {a b : ArrayLink}
 
-/-- The link's clock and its settings. -/
-def clockParts (s : ArrayLink) := (s.now, settingParts s)
+/-- The link's clock, its settings and its directed broadcasts. -/
+def clockParts (s : ArrayLink) := (s.now, heldParts s)
 
 private theorem clockParts_kept {changed : List LinkRecord.Part} (keep : LinkRecord.Keeps changed a b)
     (now : LinkRecord.Part.now ∉ changed := by decide) (mtu : LinkRecord.Part.deviceMtu ∉ changed := by decide)
-    (room : LinkRecord.Part.broadcastsCapacity ∉ changed := by decide) : clockParts b = clockParts a := by
-  simp only [clockParts, settingParts, keep.now now, keep.device_mtu mtu, keep.broadcasts_capacity room]
+    (room : LinkRecord.Part.broadcastsCapacity ∉ changed := by decide)
+    (list : LinkRecord.Part.ipv4Broadcasts ∉ changed := by decide)
+    (count : LinkRecord.Part.broadcastsLen ∉ changed := by decide) : clockParts b = clockParts a := by
+  simp only [clockParts, heldParts, settingParts, broadcastParts, keep.now now, keep.device_mtu mtu,
+    keep.broadcasts_capacity room, keep.ipv4_broadcasts list, keep.broadcasts_len count]
 
 theorem clock_of_clockParts (same : clockParts b = clockParts a) : b.now = a.now := congrArg (·.1) same
 
 theorem settings_of_clockParts (same : clockParts b = clockParts a) : settingParts b = settingParts a :=
-  congrArg (·.2) same
+  congrArg (·.2.1) same
+
+theorem broadcasts_of_clockParts (same : clockParts b = clockParts a) : broadcastParts b = broadcastParts a :=
+  congrArg (·.2.2) same
 
 private theorem remember_clockParts {i : Usize} (ran : Link.remember_neighbour Mem a i = ok b) : clockParts b = clockParts a := by
   cases (remember_neighbour_effect Mem a b i).mp ran
@@ -92,25 +99,11 @@ theorem destination_for_send_clockParts {hop : fictionet_core.addresses.Address}
   | kept => rfl
   | remembered _ _ remember => exact (remember_clockParts remember :)
 
-private theorem broadcasts_loop_clockParts {at_ : Usize} (run : SetIpv4BroadcastsLoopRun Mem a at_ b) :
-    clockParts b = clockParts a := by
-  induction run with
-  | done _ => rfl
-  | @clear _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ forget _ _ _ _ ih =>
-    rw [forget_neighbour_hint_eq, ok.injEq] at forget
-    subst forget
-    exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
-
-theorem set_ipv4_broadcasts_clockParts {broadcasts : Slice U32}
-    (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) : clockParts b = clockParts a := by
-  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem a broadcasts b).mp ran
-  have looped := broadcasts_loop_clockParts run.loopRun
-  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
-  rw [run.outEq]
-  generalize w.afterTrim = afterTrim at trimmed
-  cases trimmed
-  exact looped
+/-- A new list of broadcasts leaves the clock and the settings. -/
+theorem set_ipv4_broadcasts_settings {broadcasts : Slice U32}
+    (ran : Link.set_ipv4_broadcasts Mem a broadcasts = ok b) : b.now = a.now ∧ settingParts b = settingParts a := by
+  rw [LinkLayerTop.set_ipv4_broadcasts_frame ran]
+  exact ⟨rfl, rfl⟩
 
 /-- Every step keeps a fact of the clock that `ClockOn` keeps. -/
 theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn before after → R before → R after) :
@@ -121,7 +114,7 @@ theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn b
   requestHeader old run := clock_of_clockParts (request_header_clockParts run) ▸ old
   writeRequest old run := clock_of_clockParts (write_request_clockParts run) ▸ old
   failDueArp old _ run := clock_of_clockParts (fail_due_arp_clockParts run) ▸ old
-  arp old run := clock_of_clockParts (arp_clockParts run) ▸ old
+  arp _ old run := clock_of_clockParts (arp_clockParts run) ▸ old
 
 /-- Every step keeps a fact of the settings. -/
 theorem settingsKeeper {R : U32 × Usize → Prop} : Keeper fun s => R (settingParts s) where
@@ -131,6 +124,6 @@ theorem settingsKeeper {R : U32 × Usize → Prop} : Keeper fun s => R (settingP
   requestHeader old run := settings_of_clockParts (request_header_clockParts run) ▸ old
   writeRequest old run := settings_of_clockParts (write_request_clockParts run) ▸ old
   failDueArp old _ run := settings_of_clockParts (fail_due_arp_clockParts run) ▸ old
-  arp old run := settings_of_clockParts (arp_clockParts run) ▸ old
+  arp _ old run := settings_of_clockParts (arp_clockParts run) ▸ old
 
 end LinkLayerArp

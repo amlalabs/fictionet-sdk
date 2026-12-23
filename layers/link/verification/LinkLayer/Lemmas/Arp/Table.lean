@@ -231,7 +231,7 @@ theorem neighbourReadyKeeper : Keeper fun l => LinkCoherent l ∧ Distinct l whe
         (by rw [rows]; exact written _) rfl id⟩
   failDueArp ready clock ran := ⟨coherentKeeper.failDueArp ready.1 clock ran,
     fail_due_arp_distinct ready.2 ran⟩
-  arp ready ran := ⟨coherentKeeper.arp ready.1 ran, arp_distinct ready ran⟩
+  arp heard ready ran := ⟨coherentKeeper.arp heard ready.1 ran, arp_distinct ready ran⟩
 
 /-- A new link has no row in use. -/
 theorem new_table {config : memory.Config} {arenas : ArrayArenas} {medium : Medium} {address : Std.Array U8 6#usize}

@@ -24,7 +24,7 @@ theorem coherentKeeper : Keeper LinkCoherent where
   requestHeader coh h := request_header_preserves_coherent coh h
   writeRequest coh h := write_request_preserves_coherent coh h
   failDueArp coh _ h := fail_due_arp_preserves_coherent coh h
-  arp coh h := arp_preserves_coherent coh h
+  arp _ coh h := arp_preserves_coherent coh h
 
 theorem wrap_resolved_preserves_coherent {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}

@@ -1,0 +1,95 @@
+import LinkLayer.Top.Called
+import LinkLayer.Top.Learned
+
+/-! # What a link was told of its neighbours, and the station an IPv4 packet goes to
+
+`LinkTold told s`: calls lead from `Link::new` to `s`, and `told` has a pair for each call of
+`Link::learn` and for each ARP frame that `arrive` took, with the addresses it named. No other call
+adds a pair.
+
+RFC 826, verbatim: "the 48.bit Ethernet address" of the sender is `ar$sha`, its protocol address
+`ar$spa`; behind the 14 octets of the Ethernet header they are at octets 22 and 28.
+
+RFC 1112 section 6.4, verbatim: "An IP host group address is mapped to an Ethernet multicast address
+by placing the low-order 23-bits of the IP address into the low-order 23 bits of the Ethernet
+multicast address 01-00-5E-00-00-00 (hex)." -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState
+
+set_option autoImplicit false
+
+namespace LinkLayerTop
+
+/-- The octet at `at_`, 0 past the end. -/
+def octet (frame : List U8) (at_ : Nat) : Nat := ((frame[at_]?).map (·.val)).getD 0
+
+/-- Two octets as a number. -/
+def word (frame : List U8) (at_ : Nat) : Nat := octet frame at_ * 256 + octet frame (at_ + 1)
+
+/-- The IPv4 address and the hardware address of the sender in an ARP frame (EtherType 0806). -/
+def claim (frame : List U8) : Option (Nat × List U8) :=
+  if word frame 12 = 0x0806 then
+    some (word frame 28 * 65536 + word frame 30, (frame.drop 22).take 6)
+  else none
+
+/-- A call that names no neighbour: every call of `LinkCalled` but `new`, `arrive` and `learn`. -/
+inductive OtherCall : ArrayLink → ArrayLink → Prop
+  | advance {s now s_} (ran : Link.advance Mem s now = ok s_) : OtherCall s s_
+  | refused {s now why s_} (ran : linkTakes.refused s now why = ok s_) : OtherCall s s_
+  | pull {s now answer s_} (ran : linkTakes.pull s now = ok (answer, s_)) : OtherCall s s_
+  | prepare {s now answer s_} (ran : linkLayer.prepare s now = ok (answer, s_)) : OtherCall s s_
+  | emit {s now out s_ out_} (ran : linkLayer.emit s now out = ok (s_, out_)) : OtherCall s s_
+  | unsent {s now why s_} (ran : linkLayer.unsent s now why = ok s_) : OtherCall s s_
+  | deferred {s now s_} (ran : linkLayer.deferred s now = ok s_) : OtherCall s s_
+  | unblocked {s s_} (ran : linkLayer.unblocked s = ok s_) : OtherCall s s_
+  | want {s now request s_} (ran : linkLayer.want s now request = ok s_) : OtherCall s s_
+  | want_retry {s now request answer s_} (ran : linkLayer.want_retry s now request = ok (answer, s_)) :
+      OtherCall s s_
+  | header {s request answer s_} (ran : linkLayer.header s request = ok (answer, s_)) : OtherCall s s_
+  | wrap {s now request out s_ out_} (ran : linkLayer.wrap s now request out = ok (s_, out_)) : OtherCall s s_
+  | send_to {s request answer s_} (ran : Link.send_to Mem s request = ok (answer, s_)) : OtherCall s s_
+  | wrap_resolved {s now request mac out s_ out_}
+      (ran : Link.wrap_resolved Mem s now request mac out = ok (s_, out_)) : OtherCall s s_
+  | call {s now request answer s_} (ran : Link.call Mem s now request = ok (answer, s_)) : OtherCall s s_
+  | address4 {s request s_} (ran : Link.address4 Mem s request = ok s_) : OtherCall s s_
+  | request {s now request s_} (ran : discovery.Link.request Mem s now request = ok s_) : OtherCall s s_
+  | set_ipv4_broadcasts {s broadcasts s_} (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s_) :
+      OtherCall s s_
+  | set_hardware_addr {s address taken s_} (ran : Link.set_hardware_addr Mem s address = ok (taken, s_)) :
+      OtherCall s s_
+  | set_receive_limit {s limit s_} (ran : Link.set_receive_limit Mem s limit = ok s_) : OtherCall s s_
+
+/-- Calls lead from `Link::new` to the link, and named the pairs in the list, the latest first. -/
+inductive LinkTold : List (Nat × List U8) → ArrayLink → Prop
+  | new {config arenas medium address sources deviceMtu s}
+      (ran : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) : LinkTold [] s
+  | learn {told s address mac now insert announced merged s_} (before : LinkTold told s)
+      (ran : Link.learn Mem s address mac now insert announced = ok (merged, s_)) :
+      LinkTold ((address.val, mac.val) :: told) s_
+  | arrive {told s now frame answer s_} (before : LinkTold told s)
+      (ran : linkTakes.arrive s now frame = ok (answer, s_)) :
+      LinkTold ((claim frame.bytes.val).toList ++ told) s_
+  | other {told s s_} (before : LinkTold told s) (call : OtherCall s s_) : LinkTold told s_
+
+/-- `address` is a broadcast address of the interface: 255.255.255.255, or a directed broadcast set for
+it whose host number, of two bits or more, is all ones (RFC 1122 section 3.2.1.3). -/
+def ToAll (s : ArrayLink) (address : U32) : Prop :=
+  address.val = 2 ^ 32 - 1 ∨
+    address.val % 4 = 3 ∧ address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val
+
+instance (s : ArrayLink) (address : U32) : Decidable (ToAll s address) := by
+  unfold ToAll
+  infer_instance
+
+/-- `station` is the hardware address an IPv4 packet to the next hop `hop` goes to: that of the group
+for 224.0.0.0/4, all ones for a broadcast address, else the one in the row of `hop` in the ARP table,
+in date at the time of the link, which `told` names too. -/
+def Station (told : List (Nat × List U8)) (s : ArrayLink) (hop : U32) (station : List U8) : Prop :=
+  if hop.val / 2 ^ 28 = 14 then
+    station.map (·.val) = [1, 0, 0x5e, hop.val / 2 ^ 16 % 128, hop.val / 2 ^ 8 % 256, hop.val % 256]
+  else if ToAll s hop then station.map (·.val) = List.replicate 6 255
+  else ∃ row ∈ LinkLearn.rows s, row.address = hop ∧ LinkLearn.Live row s.now ∧ row.link.val = station ∧
+    (hop.val, station) ∈ told
+
+end LinkLayerTop

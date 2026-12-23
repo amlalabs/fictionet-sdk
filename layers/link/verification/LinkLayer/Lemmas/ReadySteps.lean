@@ -103,7 +103,7 @@ theorem linkReadyKeeper : Keeper LinkReady where
   requestHeader := request_header_ready
   writeRequest := write_request_ready
   failDueArp ready _ run := fail_due_arp_ready ready run
-  arp := arp_ready
+  arp _ := arp_ready
 
 namespace LinkReady
 

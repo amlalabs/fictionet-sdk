@@ -1,0 +1,93 @@
+import LinkLayer.Lemmas.Arp.Emit
+import LinkLayer.Lemmas.Arp.Told
+import LinkLayer.Lemmas.Receive.Octets
+import LinkLayer.Top.Told
+
+/-! # `Link::arp` teaches the pair of the sender in its packet -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkEffect LinkLayerState LinkLayerTop
+
+set_option autoImplicit false
+
+namespace LinkLayerArp
+
+/-- The sender in an ARP packet: `ar$spa` at octet 14 and `ar$sha` at octet 8. -/
+def packetClaim (p : List U8) : Nat × List U8 := (word p 14 * 65536 + word p 16, (p.drop 8).take 6)
+
+private theorem four_octets (l : List U8) (i : Nat) (room : i + 4 ≤ l.length) :
+    Wire.beNat ((l.drop i).take 4) = word l i * 65536 + word l (i + 2) := by
+  rw [List.drop_eq_getElem_cons (by omega), List.drop_eq_getElem_cons (by omega),
+    List.drop_eq_getElem_cons (by omega), List.drop_eq_getElem_cons (by omega)]
+  simp only [List.take_succ_cons, List.take_zero, Wire.beNat, List.foldl_cons, List.foldl_nil, word, octet,
+    List.getElem?_eq_getElem (show i < l.length by omega),
+    List.getElem?_eq_getElem (show i + 1 < l.length by omega),
+    List.getElem?_eq_getElem (show i + 2 < l.length by omega),
+    List.getElem?_eq_getElem (show i + 2 + 1 < l.length by omega), Option.map_some, Option.getD_some,
+    Nat.add_assoc, Nat.reduceAdd]
+  omega
+
+private theorem reads {s : ArrayLink} {p : Slice U8} {d : fictionet_proto_link.arp.Decoded} {hardware protocol : U16}
+    {mac : Std.Array U8 6#usize} {sender : U32} (header : ArpHeader s p d hardware protocol mac)
+    (spa : be32 p d.sender_protocol.start = ok sender) : (sender.val, mac.val) = packetClaim p.val := by
+  have accepted := header.accepted
+  simp only [arpHeaderRefused, Bool.or_eq_false_iff, bne_eq_false_iff_eq] at accepted
+  obtain ⟨⟨-, six_⟩, four⟩ := accepted
+  obtain ⟨decoded, -, shaLen, spaLen, hwIn, hwSpan, prIn, prSpan, -⟩ := arp_decode_spans p d header.decode
+  have six_ : d.header.hardware_len.val = 6 := by rw [six_]; rfl
+  have four : d.header.protocol_len.val = 4 := by rw [four]; rfl
+  rw [six_] at shaLen hwIn hwSpan
+  rw [four] at spaLen prIn prSpan
+  rw [hwSpan, prSpan] at decoded
+  unfold _root_.Link.Arp.decode at decoded
+  split at decoded
+  · cases decoded
+  simp only at decoded
+  split at decoded
+  · cases decoded
+  rename_i room
+  simp only [Except.ok.injEq, _root_.Link.Arp.Packet.mk.injEq] at decoded
+  obtain ⟨-, -, -, sha, spa_, -⟩ := decoded
+  simp only [List.length_map] at room
+  have lens := congrArg List.length sha
+  have lens_ := congrArg List.length spa_
+  simp only [_root_.Link.slice, List.length_take, List.length_drop, List.length_map] at lens lens_
+  have hln : _root_.Link.byteAt (p.val.map _root_.Link.ofWire) 4 = 6 := by omega
+  have pln : _root_.Link.byteAt (p.val.map _root_.Link.ofWire) 5 = 4 := by omega
+  rw [hln, pln] at room
+  rw [hln] at sha spa_
+  rw [pln] at spa_
+  simp only [_root_.Link.slice, ← List.map_drop, ← List.map_take, Nat.reduceAdd] at sha spa_
+  obtain ⟨v, run, octets⟩ := LinkStationSend.ok_of_spec
+    (LinkStationSend.six_spec p d.sender_hardware.start (by simp only [Slice.length]; omega))
+  obtain rfl := Library.ok_inj (run.symm.trans header.link)
+  obtain ⟨w, run, octets_⟩ := be32_spec p d.sender_protocol.start prIn
+  obtain rfl := Library.ok_inj (run.symm.trans spa)
+  have number : Wire.beBytes 4 w.val = (p.val.drop 14).take 4 :=
+    LinkLayerReceive.map_ofWire_inj (octets_.trans spa_.symm)
+  have value : w.val = Wire.beNat ((p.val.drop 14).take 4) := by
+    rw [← number, Wire.beNat_beBytes]
+    exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
+  rw [packetClaim, value, four_octets _ _ (by omega), octets, LinkLayerReceive.map_ofWire_inj sha]
+
+theorem ToldRows.arp {told : List (Nat × List U8)} {a b : ArrayLink} {now : U64} {p : Slice U8}
+    (h : ToldRows told a) (ready : LinkCoherent a ∧ Distinct a) (named : packetClaim p.val ∈ told)
+    (ran : Link.arp Mem a now p = ok b) : ToldRows told b := by
+  cases (arp_effect Mem a now p b).mp ran with
+  | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
+  | groupTarget _ _ _ _ _ _ => exact h
+  | elsewhere header _ spa _ _ _ merge _ => exact h.learn ready (reads header spa ▸ named) merge
+  | @toUs _ _ _ _ _ _ _ s1 s2 _ header _ spa _ _ _ merge _ add answer =>
+    have pair := reads header spa ▸ named
+    have first := h.learn ready pair merge
+    have second : ToldRows told s2 := by
+      cases add with
+      | merged => exact first
+      | added more => exact first.learn (learn_table ready merge) pair more
+    cases answer with
+    | other _ _ => exact second
+    | request _ owe =>
+      have kept := owe_step_kept owe
+      exact second.step kept.clock.not_back kept.broadcasts fun n member => .inl (kept.unchanged.1 ▸ member)
+
+end LinkLayerArp

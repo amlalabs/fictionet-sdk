@@ -299,7 +299,7 @@ theorem rangeToEnd (b : Slice U8) (start : Usize) (valid : start.val ≤ b.val.l
   rw [equalLength, ← List.length_drop, List.take_length]
   simp [Slice.drop]
 
-private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.val.length < 60) :
+theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.val.length < 60) :
     ∃ out, Dispatched s b out (Link.arrive_short Mem s b) ∧
       _root_.Link.Eth.Receives (b.val.map _root_.Link.ofWire) (LinkEthDecode.resultOf b.val out) ∧
       (∀ f kind span, out = .Ok f → f.payload = .Typed kind span →

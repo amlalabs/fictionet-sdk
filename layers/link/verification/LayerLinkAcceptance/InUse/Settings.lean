@@ -73,7 +73,7 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     rw [room] at after
     exact ⟨s', own, clock, after, keeps.trans rel.2.1,
       .set_ipv4_broadcasts rel.2.2.called own,
-      (settings_of_clockParts (set_ipv4_broadcasts_clockParts own)).trans rel.2.2.settings⟩
+      (set_ipv4_broadcasts_settings own).2.trans rel.2.2.settings⟩
   request := by
     intro limit s t l h request rel
     obtain ⟨x, time, addresses, reports, ticks, ran, clock, one_time, early, on, after⟩ := kind.request request rel.1

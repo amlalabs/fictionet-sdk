@@ -66,7 +66,7 @@ theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
   | request _ ran ih => exact K.step ih (request_step_kept ran)
   | set_ipv4_broadcasts _ ran ih =>
     exact ⟨ih.1.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table ih.2.1 ih.2.2.1 ran,
-      ih.2.2.1.set_ipv4_broadcasts ran, clock_of_clockParts (set_ipv4_broadcasts_clockParts ran) ▸ ih.2.2.2⟩
+      ih.2.2.1.set_ipv4_broadcasts ran, (set_ipv4_broadcasts_settings ran).1 ▸ ih.2.2.2⟩
   | set_hardware_addr _ ran ih =>
     rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
     split at ran
@@ -77,7 +77,8 @@ theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
   | set_receive_limit _ ran ih =>
     have keep := set_receive_limit_keeps_parts Mem ran
     refine K.step ih (.kept ?_)
-    simp only [keptParts, settingParts, readyParts, keep.device_mtu, keep.broadcasts_capacity, keep.neighbours,
+    simp only [keptParts, heldParts, settingParts, broadcastParts, readyParts, keep.device_mtu,
+      keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 

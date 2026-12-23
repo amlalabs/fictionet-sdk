@@ -52,16 +52,23 @@ theorem ArpCacheUnchanged.trans {s1 s2 s3 : ArrayLink}
 /-- What `Link::new` sets and no call changes: the device's MTU and the room for directed broadcasts. -/
 def settingParts (s : ArrayLink) := (s.device_mtu, s.broadcasts_capacity)
 
-/-- A step that leaves the ARP table and the settings, and moves the link's clock as `ClockOn` says. -/
+/-- The directed broadcasts of the interface, which only `Link::set_ipv4_broadcasts` changes. -/
+def broadcastParts (s : ArrayLink) := (s.ipv4_broadcasts, s.broadcasts_len)
+
+/-- The settings and the directed broadcasts. -/
+def heldParts (s : ArrayLink) := (settingParts s, broadcastParts s)
+
+/-- A step that leaves the ARP table, the settings and the directed broadcasts, and moves the link's clock as `ClockOn` says. -/
 def TableKept (a b : ArrayLink) : Prop :=
-  ArpCacheUnchanged a b ∧ ClockOn a.now b.now ∧ settingParts b = settingParts a
+  ArpCacheUnchanged a b ∧ ClockOn a.now b.now ∧ heldParts b = heldParts a
 
 theorem TableKept.refl (a : ArrayLink) : TableKept a a := ⟨.refl a, .refl _, rfl⟩
 
 theorem TableKept.trans {a b c : ArrayLink} (first : TableKept a b) (next : TableKept b c) : TableKept a c :=
   ⟨first.1.trans next.1, first.2.1.trans next.2.1, next.2.2.trans first.2.2⟩
 
-/-- What a step that does not write the ARP table keeps: the table, the settings, the link's clock as
+/-- What a step that does not write the ARP table keeps: the table, the settings, the
+directed broadcasts, the link's clock as
 `ClockOn` says, and a ready link. -/
 structure StepKept (a b : ArrayLink) : Prop where
   table : TableKept a b
@@ -72,7 +79,10 @@ theorem StepKept.unchanged {a b : ArrayLink} (step : StepKept a b) : ArpCacheUnc
 theorem StepKept.clock {a b : ArrayLink} (step : StepKept a b) : ClockOn a.now b.now := step.table.2.1
 
 theorem StepKept.settings {a b : ArrayLink} (step : StepKept a b) : settingParts b = settingParts a :=
-  step.table.2.2
+  congrArg (·.1) step.table.2.2
+
+theorem StepKept.broadcasts {a b : ArrayLink} (step : StepKept a b) : broadcastParts b = broadcastParts a :=
+  congrArg (·.2) step.table.2.2
 
 theorem StepKept.refl (a : ArrayLink) : StepKept a a := ⟨.refl a, id⟩
 
@@ -81,7 +91,7 @@ theorem StepKept.trans {a b c : ArrayLink} (first : StepKept a b) (next : StepKe
 
 /-- The parts `StepKept` reads. -/
 def keptParts (s : ArrayLink) :=
-  (s.neighbours, s.neighbours_used, s.neighbour_hint, s.now, settingParts s, readyParts s)
+  (s.neighbours, s.neighbours_used, s.neighbour_hint, s.now, heldParts s, readyParts s)
 
 /-- A step that changes none of them. -/
 theorem StepKept.kept {a b : ArrayLink} (same : keptParts b = keptParts a) : StepKept a b := by
@@ -119,7 +129,8 @@ private theorem owed_step_kept {a b : ArrayLink} (keep : LinkRecord.Keeps [.owed
       Mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut a.owed = ok (places, back) ∧
         b.owed_len.val ≤ places.len.val) : StepKept a b := by
   refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
-    by simp only [settingParts, keep.device_mtu, keep.broadcasts_capacity]⟩, fun ready => ?_⟩
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+      keep.ipv4_broadcasts, keep.broadcasts_len]⟩, fun ready => ?_⟩
   have len : b.owed_len.val ≤ 8 := by
     rcases room with same | ⟨places, back, read, most⟩
     · rw [same]; exact ready.owed_len
@@ -148,14 +159,16 @@ theorem owe_nd_step_kept {s s' : ArrayLink} {out : ndwire.NdOut} {b : Bool}
 theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s at_ = ok s') : StepKept s s' := by
   have keep := ask_at_keeps_parts Mem h
   refine .kept ?_
-  simp only [keptParts, settingParts, readyParts, keep.device_mtu, keep.broadcasts_capacity, keep.neighbours,
+  simp only [keptParts, heldParts, settingParts, broadcastParts, readyParts, keep.device_mtu,
+    keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
     keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 theorem address4_step_kept {s s' : ArrayLink} {req : fictionet_interface_packets.Address4Request}
     (h : Link.address4 Mem s req = ok s') : StepKept s s' := by
   have keep := address4_keeps_parts Mem h
   refine .kept ?_
-  simp only [keptParts, settingParts, readyParts, keep.device_mtu, keep.broadcasts_capacity, keep.neighbours,
+  simp only [keptParts, heldParts, settingParts, broadcastParts, readyParts, keep.device_mtu,
+    keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
     keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
 
 theorem address4_arp_unchanged {s s' : ArrayLink} {req : fictionet_interface_packets.Address4Request}
@@ -210,7 +223,8 @@ theorem queue_up_step_kept {s s' : ArrayLink} {item : OwedUp} {limit : Usize} {b
     (h : Link.queue_up Mem s item limit = ok (b, s')) (places : LinkReady s → limit.val ≤ 32) : StepKept s s' := by
   have keep := queue_up_keeps_parts Mem h
   refine ⟨⟨queue_up_arp_unchanged h, by rw [keep.now],
-    by simp only [settingParts, keep.device_mtu, keep.broadcasts_capacity]⟩, fun ready => ?_⟩
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+      keep.ipv4_broadcasts, keep.broadcasts_len]⟩, fun ready => ?_⟩
   cases (queue_up_effect Mem s item limit b s').mp h with
   | full _ => exact ready
   | @queued _ _ len _ _ _ room _ _ _ _ _ count =>

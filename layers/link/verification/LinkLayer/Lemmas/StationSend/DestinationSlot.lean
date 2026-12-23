@@ -55,6 +55,30 @@ theorem destination_slot_broadcast (mem : memory.Memory M A N O N6 R6 D6 Ow OU) 
   unfold Link.destination_slot
   simp only [lift, Std.bind_ok, all, cold, ↓reduceIte]
 
+/-- An IPv4 group is answered with its Ethernet group unless the hint holds it. -/
+theorem destination_slot_v4_group (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
+    (a : Std.Array U8 4#usize) (group : (a.val[0]'(by rw [a.property]; decide)).val / 16 = 14)
+    (limited : core.num.U32.from_be_bytes a ≠ core.num.U32.MAX)
+    (cold : Link.cached_link mem s (core.num.U32.from_be_bytes a) s.now = ok none) :
+    Link.destination_slot mem s (.V4 a) =
+      ok (some (Std.Array.make 6#usize [1#u8, 0#u8, 94#u8, a.val[1]'(by rw [a.property]; decide) &&& 127#u8,
+        a.val[2]'(by rw [a.property]; decide), a.val[3]'(by rw [a.property]; decide)]), core.num.Usize.MAX) := by
+  have read (i : Usize) (inside : i.val < a.val.length) : Array.index_usize a i = ok (a.val[i.val]) := by
+    obtain ⟨b, run, value⟩ := Library.ok_of_spec (Array.index_usize_spec a i inside)
+    rw [run, value]
+  have length : a.val.length = 4 := a.property
+  obtain ⟨top, shift, value, _⟩ := Library.ok_of_spec
+    (U8.ShiftRight_IScalar_spec (a.val[0]'(by rw [length]; decide)) 4#i32 (by decide) (by decide))
+  have is : top = 14#u8 := UScalar.eq_of_val_eq (by
+    rw [value, Nat.shiftRight_eq_div_pow]
+    exact group)
+  have first : Array.index_usize a 0#usize = ok (a.val[0]'(by rw [length]; decide)) :=
+    read 0#usize (by rw [length]; decide)
+  unfold Link.destination_slot
+  simp only [lift, Std.bind_ok, cold, limited, ↓reduceIte, first, shift, is, read 1#usize (by rw [length]; decide),
+    read 2#usize (by rw [length]; decide), read 3#usize (by rw [length]; decide)]
+  rfl
+
 /-- An IPv6 group is answered with the Ethernet group of its last four octets. -/
 theorem destination_slot_v6_group (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
     (a : Std.Array U8 16#usize) (on : Link.ipv6_disabled mem s = ok false)
