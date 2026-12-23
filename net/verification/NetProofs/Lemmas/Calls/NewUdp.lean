@@ -60,6 +60,43 @@ theorem new_udp_options_taken {p : PublicProfile} {ss next : p.Sockets} {h : soc
   | zeroHop _ _ zero => rw [hop] at zero; cases zero
   | set => rfl
 
+/-- `new_udp` is these calls of the stack, whether or not they return. -/
+theorem new_udp_eq {p : PublicProfile} (n : NetOf p) :
+    fictionet_net.net.Net.new_udp p.tcp p.udp n = (do
+      let told ← iface.InterfaceOf.sync_sockets p.tcp p.udp n.iface.core n.sockets
+      let r ← sockets.SocketSet.add_udp p.tcp p.udp told
+      match r.1 with
+      | .Err _ => ok (.Err .Full, { n with sockets := r.2 })
+      | .Ok h => do
+        let read ← sockets.udp_calls.UdpSockets.options p.udp r.2.udp h
+        match read with
+        | .Ok options => ok (.Ok (h, options), { n with sockets := r.2 })
+        | .Err _ => do
+          let left ← sockets.SocketSet.remove_udp p.tcp p.udp r.2 h
+          ok (.Err .InvalidHandle, { n with sockets := left.2 })) := by
+  unfold fictionet_net.net.Net.new_udp
+  simp only [interface_core_eq, socket_set_udp_eq, Std.bind_ok]
+  congr 1
+  funext told
+  congr 1
+  funext ⟨r, next⟩
+  cases r with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      fictionet_net.net.error.Error.Insts.CoreConvertFromFull.from]
+  | Ok h =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry_apply_pair, Std.bind_ok]
+    congr 1
+    funext read
+    cases read with
+    | Ok options => rfl
+    | Err e =>
+      dsimp only
+      congr 1
+      funext ⟨_, _⟩
+      simp [core.convert.IntoFrom.into, fictionet_net.net.error.Error.Insts.CoreConvertFromInvalidHandle.from]
+
 /-- The stack calls of `new_udp`, what it answered and the network it left. -/
 inductive NewUdp {p : PublicProfile} (n : NetOf p) :
     core.result.Result (sockets.UdpHandle × sockets.udp.UdpOptions) fictionet_net.net.error.Error → NetOf p → Prop

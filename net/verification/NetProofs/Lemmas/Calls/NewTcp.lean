@@ -45,6 +45,40 @@ theorem new_tcp_options_read {p : PublicProfile} {ss next : p.Sockets} {h : sock
     rw [given.hop_limit, settings slot entry at_]
     simp [sockets.tcp.Settings.NEW, sockets.tcp.Settings.OPENED]
 
+/-- `new_tcp` is these calls of the stack, whether or not they return. -/
+theorem new_tcp_eq {p : PublicProfile} (n : NetOf p) :
+    fictionet_net.net.Net.new_tcp p.tcp p.udp n = (do
+      let r ← sockets.SocketSet.add_tcp p.tcp p.udp n.sockets
+      match r.1 with
+      | .Err _ => ok (.Err .Full, { n with sockets := r.2 })
+      | .Ok h => do
+        let read ← sockets.tcp.TcpSockets.options p.tcp r.2.tcp h
+        match read with
+        | .Ok options => ok (.Ok (h, options), { n with sockets := r.2 })
+        | .Err _ => do
+          let left ← sockets.SocketSet.remove_tcp p.tcp p.udp r.2 h
+          ok (.Err .InvalidHandle, { n with sockets := left.2 })) := by
+  unfold fictionet_net.net.Net.new_tcp
+  simp only [socket_set_tcp_eq, Std.bind_ok]
+  congr 1
+  funext ⟨r, next⟩
+  cases r with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      fictionet_net.net.error.Error.Insts.CoreConvertFromFull.from]
+  | Ok h =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry_apply_pair, Std.bind_ok]
+    congr 1
+    funext read
+    cases read with
+    | Ok options => rfl
+    | Err e =>
+      dsimp only
+      congr 1
+      funext ⟨_, _⟩
+      simp [core.convert.IntoFrom.into, fictionet_net.net.error.Error.Insts.CoreConvertFromInvalidHandle.from]
+
 /-- The stack calls of `new_tcp`, what it answered and the network it left. -/
 inductive NewTcp {p : PublicProfile} (n : NetOf p) :
     core.result.Result (sockets.TcpHandle × sockets.tcp.TcpOptions) fictionet_net.net.error.Error → NetOf p → Prop

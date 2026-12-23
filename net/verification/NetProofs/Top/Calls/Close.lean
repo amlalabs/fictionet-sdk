@@ -76,6 +76,20 @@ theorem close_udp {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {socket : fic
   obtain ⟨rfl, rfl⟩ := rest
   exact ⟨r.1, r.2, run, rfl, rfl⟩
 
+/-- Closing a socket that looks for an address runs the stack's `remove_udp` on its row and nothing else. -/
+theorem close_bootstrap_eq {p : PublicProfile} (n : NetOf p) (socket : fictionet_net.net.handles.BootstrapSocket) :
+    fictionet_net.net.Net.close p.tcp p.udp
+        fictionet_net.net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesSocket n socket = (do
+      let r ← sockets.SocketSet.remove_udp p.tcp p.udp n.sockets socket.h
+      ok (closeAnswer socket r.1, { n with sockets := r.2 })) := by
+  simp only [fictionet_net.net.Net.close,
+    fictionet_net.net.handles.BootstrapSocket.Insts.Fictionet_netNetHandlesPrivateSealed.give_up, Std.bind_assoc]
+  congr 1
+  funext ⟨a, ss⟩
+  cases a <;> simp [core.result.Result.Insts.CoreOpsTry.branch, closeAnswer,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+    fictionet_net.net.error.Error.Insts.CoreConvertFromInvalidHandle.from, fictionet_net.net.error.SocketError.new]
+
 /-! ## A listener -/
 
 /-- What the native test for SYN-RECEIVED answers. -/

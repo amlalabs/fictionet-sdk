@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.Calls.Endpoints
 import NetProofs.Lemmas.Calls.NewTcp
+import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.InterfaceContext
 import StackProofs.Effect.SocketSetMut
 
@@ -22,6 +23,64 @@ private theorem connectError_eq (e : sockets.tcp.ConnectError) :
     core.convert.IntoFrom.into fictionet_net.net.error.Error.Insts.CoreConvertFromConnectError e =
       ok (connectError e) := by
   cases e <;> rfl
+
+/-- `net.connect(remote, local)` is these calls, whether or not they return. -/
+theorem connect_eq {p : PublicProfile} {T S : Type} (intoRemote : core.convert.Into T fictionet_net.wire.IpEndpoint)
+    (into : core.convert.Into S fictionet_net.wire.IpListenEndpoint) (n : NetOf p) (remote : T) («local» : S) :
+    fictionet_net.net.Net.connect p.tcp p.udp intoRemote into n remote «local» = (do
+      let to_ ← intoRemote.into remote
+      let named ← into.into «local»
+      let r ← fictionet_net.net.Net.new_tcp p.tcp p.udp n
+      match r.1 with
+      | .Err e => ok (.Err e, r.2)
+      | .Ok (h, options) => do
+        let made := r.2
+        let set ← sockets.tcp.TcpSockets.set_options p.tcp made.sockets.tcp h options
+        match set.1 with
+        | .Err e => do
+          let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := set.2 } h
+          ok (.Err (tcpSettingsError e), { made with sockets := left.2 })
+        | .Ok _ => do
+          let opened ← sockets.tcp_calls.TcpSockets.connect p.tcp set.2 h made.iface.core.cx (stackEndpoint to_)
+            (stackListenEndpoint named)
+          match opened.1 with
+          | .Err e => do
+            let left ← sockets.SocketSet.remove_tcp p.tcp p.udp { made.sockets with tcp := opened.2.1 } h
+            ok (.Err (connectError e), { iface := { core := { made.iface.core with cx := opened.2.2 } }, sockets := left.2 })
+          | .Ok _ => ok (.Ok { h }, { iface := { core := { made.iface.core with cx := opened.2.2 } }, sockets := { made.sockets with tcp := opened.2.1 } })) := by
+  unfold fictionet_net.net.Net.connect
+  congr 1
+  funext to_
+  simp only [endpoint_into_eq, Std.bind_ok]
+  congr 1
+  funext named
+  simp only [listen_endpoint_into_eq, Std.bind_ok]
+  congr 1
+  funext ⟨r, made⟩
+  cases r with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  | Ok new =>
+    obtain ⟨h, options⟩ := new
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry_apply_pair, Std.bind_ok]
+    unfold fictionet_net.net.Net.connect_row
+    simp only [socket_set_tcp_mut_eq, Std.uncurry_apply_pair, Std.bind_ok]
+    congr 1
+    funext ⟨set, kept⟩
+    cases set with
+    | Err e =>
+      simp only [tcpSettingsError_eq, Std.bind_ok]
+      congr 1
+    | Ok u =>
+      simp only [fictionet_net.iface.InterfaceOf.context, interface_context_eq, Std.uncurry_apply_pair, Std.bind_ok]
+      congr 1
+      funext ⟨opened, last, context⟩
+      cases opened with
+      | Err e =>
+        simp only [connectError_eq, Std.bind_ok]
+        congr 1
+      | Ok u => rfl
 
 /-- The stack calls of `net.connect(remote, local)`, in order, and the user's answer: one case for
 each path the code takes. `to_` and `named` are the endpoints the user named. `h` is the row

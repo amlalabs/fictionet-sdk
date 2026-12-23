@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.Calls.Endpoints
 import NetProofs.Lemmas.Calls.NewUdp
+import NetProofs.Lemmas.Calls.SettingsError
 import StackProofs.Effect.SocketSetMut
 
 /-! # The stack calls of `net.bind_udp(local)` -/
@@ -22,6 +23,59 @@ def bindError : sockets.udp.BindError → fictionet_net.net.error.Error
 private theorem bindError_eq (e : sockets.udp.BindError) :
     core.convert.IntoFrom.into fictionet_net.net.error.Error.Insts.CoreConvertFromBindError e = ok (bindError e) := by
   cases e <;> rfl
+
+/-- `net.bind_udp(local)` is these calls, whether or not they return. -/
+theorem bind_udp_eq {p : PublicProfile} {T : Type} (into : core.convert.Into T fictionet_net.wire.IpListenEndpoint)
+    (n : NetOf p) («local» : T) :
+    fictionet_net.net.Net.bind_udp p.tcp p.udp into n «local» = (do
+      let named ← into.into «local»
+      let r ← fictionet_net.net.Net.new_udp p.tcp p.udp n
+      match r.1 with
+      | .Err e => ok (.Err e, r.2)
+      | .Ok (h, options) => do
+        let made := r.2
+        let set ← sockets.udp_calls.UdpSockets.set_options p.udp made.sockets.udp h options
+        match set.1 with
+        | .Err e => do
+          let left ← sockets.SocketSet.remove_udp p.tcp p.udp { made.sockets with udp := set.2 } h
+          ok (.Err (udpSettingsError e), { made with sockets := left.2 })
+        | .Ok _ => do
+          let opened ← sockets.udp_calls.UdpSockets.bind p.udp set.2 h (stackListenEndpoint named)
+          match opened.1 with
+          | .Err e => do
+            let left ← sockets.SocketSet.remove_udp p.tcp p.udp { made.sockets with udp := opened.2 } h
+            ok (.Err (bindError e), { made with sockets := left.2 })
+          | .Ok _ => ok (.Ok { h }, { made with sockets := { made.sockets with udp := opened.2 } })) := by
+  unfold fictionet_net.net.Net.bind_udp
+  congr 1
+  funext named
+  simp only [listen_endpoint_into_eq, Std.bind_ok]
+  congr 1
+  funext ⟨r, made⟩
+  cases r with
+  | Err e =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+  | Ok new =>
+    obtain ⟨h, options⟩ := new
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.uncurry_apply_pair, Std.bind_ok]
+    unfold fictionet_net.net.Net.bind_row
+    simp only [socket_set_udp_mut_eq, Std.uncurry_apply_pair, Std.bind_ok]
+    congr 1
+    funext ⟨set, kept⟩
+    cases set with
+    | Err e =>
+      simp only [udpSettingsError_eq, Std.bind_ok]
+      congr 1
+    | Ok u =>
+      simp only [Std.uncurry_apply_pair]
+      congr 1
+      funext ⟨opened, last⟩
+      cases opened with
+      | Err e =>
+        simp only [bindError_eq, Std.bind_ok]
+        congr 1
+      | Ok u => rfl
 
 /-- The stack calls of `net.bind_udp(local)`, in order, and the user's answer: one case for each
 path the code takes. `named` is the endpoint the user named. `h` is the row `addUdp` gave, and its
