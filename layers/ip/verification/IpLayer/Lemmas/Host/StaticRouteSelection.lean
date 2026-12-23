@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Host.IsDirect4
-import IpLayer.Top.Routes.AnyIp
+import IpLayer.Top.Routes.Lookup4Loop
 
 /-! Next-hop selection, without and with configured static routes: the bodies of
 `Host::next_hop4_for_at`, `next_hop4_for`, `next_hop6_at` and `next_hop6` are read here only. -/

@@ -746,4 +746,21 @@ theorem linkLocal4_natBytes (x : U32) :
   simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
   omega
 
+theorem is_unicast6_spec (a : U128) :
+    routes.is_unicast6 a ⦃ b => b = true ↔ validUnicast6 a.bv ⦄ := by
+  unfold routes.is_unicast6 validUnicast6
+  step as ⟨i, hi, _⟩
+  have h1 : i.val = a.val / 2 ^ 120 := by rw [hi, Nat.shiftRight_eq_div_pow]
+  have hbv : a.bv.toNat = a.val := rfl
+  simp only [Bool.and_eq_true, bne_iff_ne, hbv]
+  constructor
+  · rintro ⟨⟨hne0, hne1⟩, hne255⟩
+    refine ⟨fun e => hne0 (UScalar.eq_of_val_eq (by show a.bv.toNat = (0#128).toNat; rw [e])),
+            fun e => hne1 (UScalar.eq_of_val_eq (by show a.bv.toNat = (1#128).toNat; rw [e])),
+            fun e => hne255 (UScalar.eq_of_val_eq (by rw [h1, e]; rfl))⟩
+  · rintro ⟨h0, h1', h255⟩
+    refine ⟨⟨fun e => h0 (by rw [e]; rfl),
+             fun e => h1' (by rw [e]; rfl)⟩,
+            fun e => h255 (by rw [← h1, e]; rfl)⟩
+
 end IpLayerHost

@@ -2,10 +2,11 @@ import FictionetLayerIp
 import Ip.Facts.Routing
 import IpLayer.Lemmas.SpecFields.Routing
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Effect.Host.AnyIp
 
-/-! # Static CIDR Routing (LPM + Expiry) and RFC 6724 Source Selection
+/-! # Static CIDR Routing (LPM + Expiry), `any_ip`, and RFC 6724 Source Selection
 
-This file: `ok_of_spec`, `mask4_bv`, `mask6_bv`, `is_unicast4_spec`, `is_unicast6_spec`, `toRoute4`, and more. -/
+This file: `ok_of_spec`, `mask4_bv`, `mask6_bv`, `is_unicast4_spec`, `toRoute4`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -48,23 +49,6 @@ theorem is_unicast4_spec (a : U32) :
     refine ⟨⟨fun e => h0 (by rw [← h1, e]; rfl),
              fun e => h127 (by rw [← h1, e]; rfl)⟩,
             by scalar_tac⟩
-
-theorem is_unicast6_spec (a : U128) :
-    routes.is_unicast6 a ⦃ b => b = true ↔ validUnicast6 a.bv ⦄ := by
-  unfold routes.is_unicast6 validUnicast6
-  step as ⟨i, hi, _⟩
-  have h1 : i.val = a.val / 2 ^ 120 := by rw [hi, Nat.shiftRight_eq_div_pow]
-  have hbv : a.bv.toNat = a.val := rfl
-  simp only [Bool.and_eq_true, bne_iff_ne, hbv]
-  constructor
-  · rintro ⟨⟨hne0, hne1⟩, hne255⟩
-    refine ⟨fun e => hne0 (UScalar.eq_of_val_eq (by show a.bv.toNat = (0#128).toNat; rw [e])),
-            fun e => hne1 (UScalar.eq_of_val_eq (by show a.bv.toNat = (1#128).toNat; rw [e])),
-            fun e => hne255 (UScalar.eq_of_val_eq (by rw [h1, e]; rfl))⟩
-  · rintro ⟨h0, h1', h255⟩
-    refine ⟨⟨fun e => h0 (by rw [e]; rfl),
-             fun e => h1' (by rw [e]; rfl)⟩,
-            fun e => h255 (by rw [← h1, e]; rfl)⟩
 
 /-! ## Static IPv4 CIDR Routing (LPM + Expiry, RFC 1812 §5.2.4.3 / RFC 4632 §5.1) -/
 
@@ -515,6 +499,96 @@ theorem lookup6_rfc (s : Slice routes.Route6) (len : Usize) (dst : U128) (now : 
     | false => simpa [WP.spec_ok] using hp
     | true => simpa [WP.spec_ok] using hp
   exact ok_of_spec hspec
+
+/-! ## `any_ip` non-local routed unicast acceptance (IPv4 & IPv6) -/
+
+/-- An address is among the configured ones exactly when its bits are. -/
+private theorem any_address4 (held : List Cidr4) (a : U32) :
+    held.any (fun c => decide (c.address = a)) = true ↔ a.bv ∈ held.map (fun c => c.address.bv) := by
+  simp only [List.any_eq_true, List.mem_map, decide_eq_true_eq]
+  exact ⟨fun ⟨c, inside, same⟩ => ⟨c, inside, congrArg _ same⟩,
+    fun ⟨c, inside, same⟩ => ⟨c, inside, UScalar.eq_of_val_eq (congrArg BitVec.toNat same)⟩⟩
+
+/-- An address is among the configured ones exactly when its bits are. -/
+private theorem any_address6 (held : List Cidr6) (a : U128) :
+    held.any (fun c => decide (c.address = a)) = true ↔ a.bv ∈ held.map (fun c => c.address.bv) := by
+  simp only [List.any_eq_true, List.mem_map, decide_eq_true_eq]
+  exact ⟨fun ⟨c, inside, same⟩ => ⟨c, inside, congrArg _ same⟩,
+    fun ⟨c, inside, same⟩ => ⟨c, inside, UScalar.eq_of_val_eq (congrArg BitVec.toNat same)⟩⟩
+
+/-- IPv4 `any_ip` acceptance (`v4.Host.any_ip_ours4`): accepts a valid unicast
+destination iff `any_ip` is enabled and its longest-prefix unexpired static
+route points to one of this host's own IPv4 addresses. -/
+theorem any_ip_ours4_rfc
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s4 : Slice Cidr4) (sr4 : Slice routes.Route4)
+    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hsr4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok sr4)
+    (hle4 : h.v4_len.val ≤ s4.length) (dst : U32) :
+    ∃ b, v4.Host.any_ip_ours4 mem h dst = ok b ∧
+      AnyIpAccepts4 h.config.any_ip
+        ((s4.val.take h.v4_len.val).map (fun c => c.address.bv))
+        ((sr4.val.take h.routes4_len.val).map (fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
+        dst.bv h.now.val false b := by
+  obtain ⟨unicast, isUnicast, valid⟩ := ok_of_spec (is_unicast4_spec dst)
+  obtain ⟨gateway, lookedUp, longest⟩ := lookup4_rfc sr4 h.routes4_len dst h.now
+  choose own holds held using fun g => ok_of_spec (IpLayerHost.holds4_spec mem h s4 hs4 hle4 g)
+  refine ⟨_, IpEffect.any_ip_ours4_answers mem isUnicast hsr4 lookedUp fun g _ => holds g, ?_⟩
+  refine AnyIpAccepts4Fields.spec ⟨fun accepted => ?_, fun routed => ?_⟩
+  · simp only [Bool.and_eq_true] at accepted
+    obtain ⟨⟨anyIp, isValid⟩, found⟩ := accepted
+    cases gateway with
+    | none => simp at found
+    | some gw => exact
+        { any_ip := anyIp, not_link_broadcast := rfl, unicast := valid.mp isValid,
+          routed_own := ⟨gw.bv, longest, (any_address4 _ gw).mp ((Bool.eq_iff_iff.mp (held gw)).mp found)⟩ }
+  · rw [show h.config.any_ip = true from routed.any_ip, valid.mpr routed.unicast]
+    cases gateway with
+    | none =>
+      obtain ⟨gw, best⟩ := routed.routed
+      obtain ⟨r, best⟩ := best.best
+      exact absurd best.route_matches (longest r best.mem)
+    | some gw =>
+      exact (Bool.eq_iff_iff.mp (held gw)).mpr ((any_address4 _ gw).mpr (routed.routes_own gw.bv longest))
+
+/-- IPv6 `any_ip` acceptance (`v6.Host.any_ip_ours6`): accepts a valid unicast
+destination iff `any_ip` is enabled and its longest-prefix unexpired static
+route points to one of this node's own IPv6 addresses. -/
+theorem any_ip_ours6_rfc
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s6 : Slice Cidr6) (sr6 : Slice routes.Route6)
+    (hs6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
+    (hsr6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok sr6)
+    (hle6 : h.v6_len.val ≤ s6.length) (dst : U128) :
+    ∃ b, v6.Host.any_ip_ours6 mem h dst = ok b ∧
+      AnyIpAccepts6 h.config.any_ip
+        ((s6.val.take h.v6_len.val).map (fun c => c.address.bv))
+        ((sr6.val.take h.routes6_len.val).map (fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
+        dst.bv h.now.val b := by
+  obtain ⟨unicast, isUnicast, valid⟩ := ok_of_spec (IpLayerHost.is_unicast6_spec dst)
+  obtain ⟨gateway, lookedUp, longest⟩ := lookup6_rfc sr6 h.routes6_len dst h.now
+  choose own holds held using fun g => ok_of_spec (IpLayerHost.own6_spec mem h s6 hs6 hle6 g)
+  refine ⟨_, IpEffect.any_ip_ours6_answers mem isUnicast hsr6 lookedUp fun g _ => holds g, ?_⟩
+  refine AnyIpAccepts6Fields.spec ⟨fun accepted => ?_, fun routed => ?_⟩
+  · simp only [Bool.and_eq_true] at accepted
+    obtain ⟨⟨anyIp, isValid⟩, found⟩ := accepted
+    cases gateway with
+    | none => simp at found
+    | some gw => exact
+        { any_ip := anyIp, unicast := valid.mp isValid,
+          routed_own := ⟨gw.bv, longest, (any_address6 _ gw).mp ((Bool.eq_iff_iff.mp (held gw)).mp found)⟩ }
+  · rw [show h.config.any_ip = true from routed.any_ip, valid.mpr routed.unicast]
+    cases gateway with
+    | none =>
+      obtain ⟨gw, best⟩ := routed.routed
+      obtain ⟨r, best⟩ := best.best
+      exact absurd best.route_matches (longest r best.mem)
+    | some gw =>
+      exact (Bool.eq_iff_iff.mp (held gw)).mpr ((any_address6 _ gw).mpr (routed.routes_own gw.bv longest))
 
 /-! ## RFC 6724 IPv6 Source Address Selection (Rules 1, 2, and 8) -/
 

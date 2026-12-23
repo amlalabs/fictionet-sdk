@@ -1,165 +1,63 @@
-import IpLayer.Top.Routes.Lookup4Loop
+import IpLayer.Lemmas.Host.IsDirect4Loop
 import Library
 
 /-! # `Host::any_ip_ours4` and `Host::any_ip_ours6` (`layers/ip/src/v4.rs`, `v6.rs`)
 
-Which addresses `any_ip` takes in (`any_ip_ours4_accepts`, `any_ip_ours6_accepts`): none
-with it off or without a static route (`IpInv0.routes4Empty`, `routes6Empty`). -/
+The one place in the IP layer that opens them: what they answer, from what the calls they
+make answer; what an address taken in shows; nothing with `any_ip` off, as in the host
+`Ip::build` makes (`IpLayerHost.ConfigOk`); and what they read of the host. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
-open FictionetSpec.Ip
 set_option autoImplicit false
 
 namespace IpEffect
-open IpLayerRoutes
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- An address is among the configured ones exactly when its bits are. -/
-private theorem any_address4 (held : List Cidr4) (a : U32) :
-    held.any (fun c => decide (c.address = a)) = true ↔ a.bv ∈ held.map (fun c => c.address.bv) := by
-  simp only [List.any_eq_true, List.mem_map, decide_eq_true_eq]
-  exact ⟨fun ⟨c, inside, same⟩ => ⟨c, inside, congrArg _ same⟩,
-    fun ⟨c, inside, same⟩ => ⟨c, inside, UScalar.eq_of_val_eq (congrArg BitVec.toNat same)⟩⟩
+/-- What `any_ip_ours4` answers, from what the calls it makes answer: `any_ip` is on, the address
+is unicast, and the gateway of its route is an address the host holds. -/
+theorem any_ip_ours4_answers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {a : U32} {unicast : Bool} {table : Slice routes.Route4}
+    {gateway : Option U32} {own : U32 → Bool} (isUnicast : routes.is_unicast4 a = ok unicast)
+    (tableRead : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
+    (lookedUp : routes.lookup4 table h.routes4_len a h.now = ok gateway)
+    (holds : ∀ g, gateway = some g → Host.holds4 mem h g = ok (own g)) :
+    v4.Host.any_ip_ours4 mem h a = ok (h.config.any_ip && unicast && gateway.any own) := by
+  unfold v4.Host.any_ip_ours4
+  cases h.config.any_ip <;> cases unicast <;> cases gateway <;> simp_all
 
-/-- An address is among the configured ones exactly when its bits are. -/
-private theorem any_address6 (held : List Cidr6) (a : U128) :
-    held.any (fun c => decide (c.address = a)) = true ↔ a.bv ∈ held.map (fun c => c.address.bv) := by
-  simp only [List.any_eq_true, List.mem_map, decide_eq_true_eq]
-  exact ⟨fun ⟨c, inside, same⟩ => ⟨c, inside, congrArg _ same⟩,
-    fun ⟨c, inside, same⟩ => ⟨c, inside, UScalar.eq_of_val_eq (congrArg BitVec.toNat same)⟩⟩
+/-- What `any_ip_ours6` answers, from what the calls it makes answer: `any_ip` is on, the address
+is unicast, and the gateway of its route is an address the host holds. -/
+theorem any_ip_ours6_answers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {a : U128} {unicast : Bool} {table : Slice routes.Route6}
+    {gateway : Option U128} {own : U128 → Bool} (isUnicast : routes.is_unicast6 a = ok unicast)
+    (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok table)
+    (lookedUp : routes.lookup6 table h.routes6_len a h.now = ok gateway)
+    (holds : ∀ g, gateway = some g → v6.Host.own6 mem h g = ok (own g)) :
+    v6.Host.any_ip_ours6 mem h a = ok (h.config.any_ip && unicast && gateway.any own) := by
+  unfold v6.Host.any_ip_ours6
+  cases h.config.any_ip <;> cases unicast <;> cases gateway <;> simp_all
 
-/-- IPv4 `any_ip` acceptance (`v4.Host.any_ip_ours4`): accepts a valid unicast
-destination iff `any_ip` is enabled and its longest-prefix unexpired static
-route points to one of this host's own IPv4 addresses. -/
-theorem any_ip_ours4_accepts
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s4 : Slice Cidr4) (sr4 : Slice routes.Route4)
-    (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
-    (hsr4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok sr4)
-    (hle4 : h.v4_len.val ≤ s4.length) (dst : U32) :
-    ∃ b, v4.Host.any_ip_ours4 mem h dst = ok b ∧
-      AnyIpAccepts4 h.config.any_ip
-        ((s4.val.take h.v4_len.val).map (fun c => c.address.bv))
-        ((sr4.val.take h.routes4_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv h.now.val false b := by
-  have hspec : v4.Host.any_ip_ours4 mem h dst ⦃ b =>
-      AnyIpAccepts4 h.config.any_ip
-        ((s4.val.take h.v4_len.val).map (fun c => c.address.bv))
-        ((sr4.val.take h.routes4_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv h.now.val false b ⦄ := by
-    unfold v4.Host.any_ip_ours4
-    by_cases hany : h.config.any_ip = true
-    · simp only [hany, ↓reduceIte]
-      step with is_unicast4_spec dst as ⟨bu, hbu⟩
-      by_cases hbu_t : bu = true
-      · simp only [hbu_t, ↓reduceIte, hsr4, bind_ok]
-        have huni : validUnicast4 dst.bv := hbu.mp hbu_t
-        obtain ⟨res, hres, hlpm⟩ := lookup4_rfc sr4 h.routes4_len dst h.now
-        change LongestPrefixRoute4 ((sr4.val.take h.routes4_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-          dst.bv h.now.val (res.map UScalar.bv) at hlpm
-        rw [hres, bind_ok]
-        cases res with
-        | none =>
-          simp only [WP.spec_ok]
-          refine AnyIpAccepts4Fields.spec ⟨fun hf => Bool.noConfusion hf, fun hq => ?_⟩
-          obtain ⟨gw, hgw⟩ := hq.routed
-          obtain ⟨r, hbest⟩ := hgw.best
-          exact absurd hbest.route_matches (hlpm r hbest.mem)
-        | some gw =>
-          apply WP.spec_mono (IpLayerHost.holds4_spec mem h s4 hs4 hle4 gw)
-          intro b value
-          have hb := (Bool.eq_iff_iff.mp value).trans (any_address4 _ gw)
-          exact AnyIpAccepts4Fields.spec
-            ⟨fun hbt => { any_ip := rfl, not_link_broadcast := rfl, unicast := huni,
-                          routed_own := ⟨gw.bv, hlpm, hb.mp hbt⟩ },
-             fun hq => hb.mpr (hq.routes_own gw.bv hlpm)⟩
-      · simp only [hbu_t, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts4]
-        refine ⟨fun hf => False.elim hf, ?_⟩
-        rintro ⟨_, _, huni, _⟩
-        exact absurd (hbu.mpr huni) hbu_t
-    · have hany_f : h.config.any_ip = false := Bool.eq_false_iff.mpr hany
-      simp only [hany_f, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts4]
-      exact ⟨fun hf => False.elim hf, fun ⟨ha, _⟩ => False.elim ha⟩
-  exact ok_of_spec hspec
+end IpEffect
 
-/-- IPv6 `any_ip` acceptance (`v6.Host.any_ip_ours6`): accepts a valid unicast
-destination iff `any_ip` is enabled and its longest-prefix unexpired static
-route points to one of this node's own IPv6 addresses. -/
-theorem any_ip_ours6_accepts
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s6 : Slice Cidr6) (sr6 : Slice routes.Route6)
-    (hs6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
-    (hsr6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref h.routes6 = ok sr6)
-    (hle6 : h.v6_len.val ≤ s6.length) (dst : U128) :
-    ∃ b, v6.Host.any_ip_ours6 mem h dst = ok b ∧
-      AnyIpAccepts6 h.config.any_ip
-        ((s6.val.take h.v6_len.val).map (fun c => c.address.bv))
-        ((sr6.val.take h.routes6_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv h.now.val b := by
-  have hspec : v6.Host.any_ip_ours6 mem h dst ⦃ b =>
-      AnyIpAccepts6 h.config.any_ip
-        ((s6.val.take h.v6_len.val).map (fun c => c.address.bv))
-        ((sr6.val.take h.routes6_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-        dst.bv h.now.val b ⦄ := by
-    unfold v6.Host.any_ip_ours6
-    by_cases hany : h.config.any_ip = true
-    · simp only [hany, ↓reduceIte]
-      step with is_unicast6_spec dst as ⟨bu, hbu⟩
-      by_cases hbu_t : bu = true
-      · simp only [hbu_t, ↓reduceIte, hsr6, bind_ok]
-        have huni : validUnicast6 dst.bv := hbu.mp hbu_t
-        obtain ⟨res, hres, hlpm⟩ := lookup6_rfc sr6 h.routes6_len dst h.now
-        change LongestPrefixRoute6 ((sr6.val.take h.routes6_len.val).map (fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
-          dst.bv h.now.val (res.map UScalar.bv) at hlpm
-        rw [hres, bind_ok]
-        cases res with
-        | none =>
-          simp only [WP.spec_ok]
-          refine AnyIpAccepts6Fields.spec ⟨fun hf => Bool.noConfusion hf, fun hq => ?_⟩
-          obtain ⟨gw, hgw⟩ := hq.routed
-          obtain ⟨r, hbest⟩ := hgw.best
-          exact absurd hbest.route_matches (hlpm r hbest.mem)
-        | some gw =>
-          apply WP.spec_mono (IpLayerHost.own6_spec mem h s6 hs6 hle6 gw)
-          intro b value
-          have hb := (Bool.eq_iff_iff.mp value).trans (any_address6 _ gw)
-          exact AnyIpAccepts6Fields.spec
-            ⟨fun hbt => { any_ip := rfl, unicast := huni, routed_own := ⟨gw.bv, hlpm, hb.mp hbt⟩ },
-             fun hq => hb.mpr (hq.routes_own gw.bv hlpm)⟩
-      · simp only [hbu_t, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts6]
-        refine ⟨fun hf => False.elim hf, ?_⟩
-        rintro ⟨_, huni, _⟩
-        exact absurd (hbu.mpr huni) hbu_t
-    · have hany_f : h.config.any_ip = false := Bool.eq_false_iff.mpr hany
-      simp only [hany_f, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, AnyIpAccepts6]
-      exact ⟨fun hf => False.elim hf, fun ⟨ha, _⟩ => False.elim ha⟩
-  exact ok_of_spec hspec
+namespace IpLayerAnyIpOff
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- `any_ip` off takes nothing in. -/
-theorem any_ip_ours4_closed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U32)
+theorem any_ip_ours4_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U32)
     (off : h.config.any_ip = false) : v4.Host.any_ip_ours4 mem h a = ok false := by
   unfold v4.Host.any_ip_ours4
   simp [off]
 
 /-- `any_ip` off takes nothing in. -/
-theorem any_ip_ours6_closed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U128)
+theorem any_ip_ours6_off (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (a : U128)
     (off : h.config.any_ip = false) : v6.Host.any_ip_ours6 mem h a = ok false := by
   unfold v6.Host.any_ip_ours6
   simp [off]
 
-end IpEffect
+end IpLayerAnyIpOff
 
 namespace IpLayerRoutes
 
@@ -216,47 +114,6 @@ theorem any_ip_ours6_taken (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   · simp at taken
 
 end IpLayerRoutes
-
-namespace IpLayerNoRoutes
-open IpLayerRoutes
-
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-theorem lookup4_none (table : Slice routes.Route4) (a : U32) (now : U64) :
-    routes.lookup4 table 0#usize a now = ok none := by
-  obtain ⟨found, run, longest⟩ := lookup4_rfc table 0#usize a now
-  cases found with
-  | none => exact run
-  | some gateway => obtain ⟨_, inside, _⟩ := longest; simp at inside
-
-theorem any_ip_ours4_noRoutes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (laws : IpLayerWire.MemLaws mem) {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (empty : h.routes4_len = 0#usize) (a : U32) : v4.Host.any_ip_ours4 mem h a = ok false := by
-  obtain ⟨table, _, read, _⟩ := laws.lawR4 h.routes4
-  obtain ⟨b, unicast, _⟩ := ok_of_spec (is_unicast4_spec a)
-  unfold v4.Host.any_ip_ours4
-  rw [unicast, read, empty]
-  simp only [bind_ok, lookup4_none]
-  split <;> first | rfl | (split <;> rfl)
-
-theorem lookup6_none (table : Slice routes.Route6) (a : U128) (now : U64) :
-    routes.lookup6 table 0#usize a now = ok none := by
-  obtain ⟨found, run, longest⟩ := lookup6_rfc table 0#usize a now
-  cases found with
-  | none => exact run
-  | some gateway => obtain ⟨_, inside, _⟩ := longest; simp at inside
-
-theorem any_ip_ours6_noRoutes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (laws : IpLayerWire.MemLaws mem) {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (empty : h.routes6_len = 0#usize) (a : U128) : v6.Host.any_ip_ours6 mem h a = ok false := by
-  obtain ⟨table, _, read, _⟩ := laws.lawR6 h.routes6
-  obtain ⟨b, unicast, _⟩ := ok_of_spec (is_unicast6_spec a)
-  unfold v6.Host.any_ip_ours6
-  rw [unicast, read, empty]
-  simp only [bind_ok, lookup6_none]
-  split <;> first | rfl | (split <;> rfl)
-
-end IpLayerNoRoutes
 
 namespace IpLayerHost
 

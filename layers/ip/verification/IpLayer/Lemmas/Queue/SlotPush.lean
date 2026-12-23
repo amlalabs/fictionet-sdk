@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.Queue.PhysicalMessage
 import IpLayer.Lemmas.Host.NoRoutes
-import IpLayer.Effect.Host.SendsFrom6
+import IpLayer.Lemmas.Host.SendsFrom6
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Owes

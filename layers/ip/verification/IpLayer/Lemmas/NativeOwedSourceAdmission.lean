@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.NativeOwedPacket
-import IpLayer.Top.Routes.AnyIp
+import IpLayer.Top.Routes.Lookup4Loop
 import Library
 
 /-! Source admission on a successful native owed-packet recheck. -/

@@ -48,14 +48,6 @@ theorem bv128_ofNat_val (x : U128) : BitVec.ofNat 128 x.val = x.bv := by
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u128_lt x)]
   rfl
 
-private theorem k_mld_all_nodes :
-    mld.ALL_NODES = 338963523518870617245727861364146307073#u128 := by
-  rw [IpEffect.mld_ALL_NODES_eq]
-
-private theorem k_mld_all_routers :
-    mld.ALL_MLDV2_ROUTERS = 338963523518870617245727861364146307094#u128 := by
-  rw [IpEffect.mld_ALL_MLDV2_ROUTERS_eq]
-
 theorem igmp_all_hosts_bv : igmp.ALL_HOSTS.bv = igmpAllSystems :=
   BitVec.eq_of_toNat_eq (by unfold igmpAllSystems; rw [IpEffect.igmp_ALL_HOSTS_eq]; decide)
 
@@ -63,10 +55,10 @@ theorem igmp_all_routers_bv : igmp.ALL_ROUTERS.bv = igmpAllRouters :=
   BitVec.eq_of_toNat_eq (by unfold igmpAllRouters; rw [IpEffect.igmp_ALL_ROUTERS_eq]; decide)
 
 theorem mld_all_nodes_bv : mld.ALL_NODES.bv = mldAllNodes :=
-  BitVec.eq_of_toNat_eq (by unfold mldAllNodes; rw [k_mld_all_nodes]; decide)
+  BitVec.eq_of_toNat_eq (by unfold mldAllNodes; rw [IpEffect.mld_ALL_NODES_eq]; decide)
 
 theorem mld_all_routers_bv : mld.ALL_MLDV2_ROUTERS.bv = mldAllMldv2Routers :=
-  BitVec.eq_of_toNat_eq (by unfold mldAllMldv2Routers; rw [k_mld_all_routers]; decide)
+  BitVec.eq_of_toNat_eq (by unfold mldAllMldv2Routers; rw [IpEffect.mld_ALL_MLDV2_ROUTERS_eq]; decide)
 
 theorem wr_append_left (p q w : List U8) (a : Nat) (h : a + w.length ≤ p.length) :
     Ipv4Write.wr (p ++ q) a w = Ipv4Write.wr p a w ++ q := by

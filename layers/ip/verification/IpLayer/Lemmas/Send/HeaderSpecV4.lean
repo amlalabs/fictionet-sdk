@@ -1,5 +1,4 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
-import IpLayer.Top.Routes.AnyIp
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.StepSend

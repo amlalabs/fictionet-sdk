@@ -1,6 +1,6 @@
 import Library
 import IpLayer.Lemmas.V4.Base.Taken
-import IpLayer.Top.Routes.AnyIp
+import IpLayer.Top.Routes.Lookup4Loop
 import IpLayer.Lemmas.Host.BroadcastHop4
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 

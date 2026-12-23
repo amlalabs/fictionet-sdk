@@ -1,4 +1,4 @@
-import IpLayer.Top.Routes.AnyIp
+import IpLayer.Lemmas.Host.NoRoutes
 import Library
 
 /-! `Host::sends_from6` (`layers/ip/src/lib.rs`): the host may send from an address it holds, or
