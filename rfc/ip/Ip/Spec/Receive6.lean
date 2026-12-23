@@ -36,26 +36,31 @@ def softOk (e : Ipv6Error) : Bool := !e.mandatory && walkKind e
 /-- An error that stops the walk must be rejected for. -/
 def hardOk (e : Ipv6Error) : Bool := e.mandatory && walkKind e
 
-/-- RFC 8200 3 and 4: the fixed header (40 octets, version 6, any early
-Hop-by-Hop option error when Payload Length is 0, the Payload Length arrived),
-then the extension headers strictly in order. Octets past the Payload Length
+/-- RFC 8200 3 and 4 with the receive option limits (`ipv6OptionLimitAt cfg 8`):
+rejects packets exceeding the option count, consecutive padding, or zero-PadN
+limits, then checks the fixed header (40 octets, version 6, any early
+Hop-by-Hop option error when Payload Length is 0, the Payload Length arrived)
+and the extension headers strictly in order. Octets past the Payload Length
 are link padding. -/
-def decode6 (cfg : Ipv6Config) (b : Bytes) : Except Ipv6Error Ipv6Packet :=
-  if b.length < 40 then .error .truncated
-  else if v6Version b ≠ 6 then .error .badVersion
-  else
-    match v6EarlyHbhError cfg b with
-    | some e => .error e
-    | none =>
-      if b.length < 40 + v6PacketPayloadLength b then .error .truncated
-      else
-        match (ipv6Walk cfg b).result with
-        | .error (e :: _) => .error e
-        | .error [] => .error .truncated
-        | .ok _ =>
-          match ipv6Meaning cfg b with
-          | some p => .ok p
-          | none => .error .truncated
+def decode6 (cfg : Ipv6Config) (b : Bytes) : Except Ipv6ReceiveError Ipv6Packet :=
+  match ipv6OptionLimitAt cfg 8 b with
+  | some q => .error (.optionLimit q)
+  | none =>
+    if b.length < 40 then .error (.rfc .truncated)
+    else if v6Version b ≠ 6 then .error (.rfc .badVersion)
+    else
+      match v6EarlyHbhError cfg b with
+      | some e => .error (.rfc e)
+      | none =>
+        if b.length < 40 + v6PacketPayloadLength b then .error (.rfc .truncated)
+        else
+          match (ipv6Walk cfg b).result with
+          | .error (e :: _) => .error (.rfc e)
+          | .error [] => .error (.rfc .truncated)
+          | .ok _ =>
+            match ipv6Meaning cfg b with
+            | some p => .ok p
+            | none => .error (.rfc .truncated)
 
 /-! ## A packet it accepts, and the receiver that rejects everything -/
 

@@ -1,4 +1,4 @@
-import Ip.Spec.WireSpec
+import Ip.Spec.Ipv6OptionLimits
 
 section
 

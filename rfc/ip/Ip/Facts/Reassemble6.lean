@@ -37,8 +37,8 @@ theorem frag6b_valid : Ipv6Valid cfg6 frag6b :=
 theorem fragA_of : Ipv6FragmentOf cfg6 fragA.wire fragA := by
   rw [fragA_wire]
   have valid := frag6a_valid
-  obtain ⟨q, hq⟩ := (decode6_contract cfg6).accepts_valid _ valid
-  have meaning := (decode6_contract cfg6).accepts_with_meaning _ q hq
+  obtain ⟨q, hq⟩ := (decode6_contract cfg6).accepts_valid _ valid (by decide +kernel)
+  have meaning := ((decode6_contract cfg6).accepts_with_meaning _ q hq).1
   have shape : (ipv6Meaning cfg6 frag6a).map
       (fun p => (p.exts, p.tail, p.header.src, p.header.dst, p.body)) =
       some ([⟨40, .fragment 0 true 7, 58⟩], .fragmentData 48, doc6a, doc6b, echo6.take 8) := by
@@ -46,7 +46,7 @@ theorem fragA_of : Ipv6FragmentOf cfg6 fragA.wire fragA := by
   rw [meaning] at shape
   simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at shape
   obtain ⟨exts, tail, src, dst, body⟩ := shape
-  refine ⟨(decode6_accepts_iff cfg6 frag6a).mp ⟨q, hq⟩, q, ⟨40, .fragment 0 true 7, 58⟩, meaning,
+  refine ⟨((decode6_accepts_iff cfg6 frag6a).mp ⟨q, hq⟩).1, q, ⟨40, .fragment 0 true 7, 58⟩, meaning,
     by rw [exts]; simp, rfl, tail, src.symm, dst.symm, by decide +kernel, rfl, body.symm, ?_⟩
   rw [exts]
   rfl
@@ -54,8 +54,8 @@ theorem fragA_of : Ipv6FragmentOf cfg6 fragA.wire fragA := by
 theorem fragB_of : Ipv6FragmentOf cfg6 fragB.wire fragB := by
   rw [fragB_wire]
   have valid := frag6b_valid
-  obtain ⟨q, hq⟩ := (decode6_contract cfg6).accepts_valid _ valid
-  have meaning := (decode6_contract cfg6).accepts_with_meaning _ q hq
+  obtain ⟨q, hq⟩ := (decode6_contract cfg6).accepts_valid _ valid (by decide +kernel)
+  have meaning := ((decode6_contract cfg6).accepts_with_meaning _ q hq).1
   have shape : (ipv6Meaning cfg6 frag6b).map
       (fun p => (p.exts, p.tail, p.header.src, p.header.dst, p.body)) =
       some ([⟨40, .fragment 1 false 7, 58⟩], .fragmentData 48, doc6a, doc6b, echo6.drop 8) := by
@@ -63,7 +63,7 @@ theorem fragB_of : Ipv6FragmentOf cfg6 fragB.wire fragB := by
   rw [meaning] at shape
   simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at shape
   obtain ⟨exts, tail, src, dst, body⟩ := shape
-  refine ⟨(decode6_accepts_iff cfg6 frag6b).mp ⟨q, hq⟩, q, ⟨40, .fragment 1 false 7, 58⟩, meaning,
+  refine ⟨((decode6_accepts_iff cfg6 frag6b).mp ⟨q, hq⟩).1, q, ⟨40, .fragment 1 false 7, 58⟩, meaning,
     by rw [exts]; simp, rfl, tail, src.symm, dst.symm, by decide +kernel, rfl, body.symm, ?_⟩
   rw [exts]
   rfl

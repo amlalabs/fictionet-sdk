@@ -250,3 +250,35 @@
   family (`ADDRESSES = 4`); refusing excess entries at `set_ip_addrs` avoids
   silently dropping addresses beyond table capacity.
 - **Goes away** No.
+
+## IPv6 option count, consecutive padding, and PadN payload limits
+
+- **Does** The IPv6 decoder silently discards any Hop-by-Hop Options or
+  Destination Options header carrying more than eight non-padding options,
+  more than seven consecutive octets of Pad1/PadN padding, or a PadN option
+  whose data octets are not all zero (`ipv6::Error::OptionLimit`, dropped with
+  no ICMPv6 error). An earlier option error in the same header still takes
+  precedence; an unrecognized action-10 or action-11 option at or after the
+  first limit violation (for example, as the ninth non-padding option) is
+  dropped silently with no Parameter Problem.
+- **RFC 8504 section 5.3, RFC 4942 section 2.1.9.5, RFC 8200 section 4.2**
+  RFC 8504 section 5.3 allows hosts to cap non-padding options per header with
+  a recommended default of eight; RFC 8200 section 4.2 specifies zero-valued
+  PadN data; RFC 4942 section 2.1.9.5 recommends checking PadN data and
+  limiting consecutive padding.
+- **Kind** Follows RFC 8504 section 5.3, RFC 4942 section 2.1.9.5, and Linux
+  v6.12 (adds a receive limit beyond RFC 8200 section 4.2).
+- **Why** Follow Linux v6.12 (`net/ipv6/exthdrs.c` `ip6_parse_tlv`, lines
+  136-170; `include/net/ipv6.h` lines 90-91: `IP6_DEFAULT_MAX_HBH_OPTS_CNT = 8`,
+  `IP6_DEFAULT_MAX_DST_OPTS_CNT = 8`) so hostile option headers cannot force
+  unbounded per-packet option processing or carry covert data in PadN. All three
+  checks and their silent drop match Linux v6.12 `ip6_parse_tlv`:
+  - consecutive padding over 7 octets (`IPV6_TLV_PAD1`: `padlen++; if (padlen > 7) goto bad;`;
+    `IPV6_TLV_PADN`: `padlen += optlen; if (padlen > 7) goto bad;`),
+  - nonzero PadN data (`for (i = 2; i < optlen; i++) { if (nh[off + i] != 0) goto bad; }`),
+  - more than 8 non-padding options (`tlv_count++; if (tlv_count > max_count) goto bad;`
+    before `switch (nh[off])` / `ip6_tlvopt_unknown`),
+  - silent drop on `bad:` (`kfree_skb_reason(skb, SKB_DROP_REASON_IP_INHDR); return false;`),
+    preserving earlier option errors while silently discarding violations at or
+    after the limit.
+- **Goes away** No.

@@ -1277,34 +1277,42 @@ the node "MUST discard the packet and SHOULD originate an ICMPv6 Parameter
 Problem message", Code 0, here pointing at the Opt Data Len, or at the Option
 Type when the header ends before the length octet
 (`FictionetSpec.Ip.Ipv6Error.optionOverrun`). -/
-def options (cfg : HostConfig) (p : List UInt8) (multicastDestination hopByHop : Bool) :
+def optionsRaw (cfg : HostConfig) (p : List UInt8) (multicastDestination hopByHop : Bool) :
     Nat → Nat → Nat → OptionWalk
   | 0, position, finish => if finish ≤ position then .ok else .discard
   | fuel + 1, position, finish =>
       if finish ≤ position then .ok
-      else if byteAt p position = 0 then options cfg p multicastDestination hopByHop fuel (position + 1) finish
-      else if finish < position + 2 + byteAt p (position + 1) then
-        .malformed (if finish < position + 2 then position else position + 1)
+      else if byteAt p position = 0 then optionsRaw cfg p multicastDestination hopByHop fuel (position + 1) finish
+      else if finish < position + 2 + byteAt p (position + 1) then .malformed (if finish < position + 2 then position else position + 1)
       else
-        let kind := byteAt p position
-        let next := position + 2 + byteAt p (position + 1)
+        let kind := byteAt p position; let next := position + 2 + byteAt p (position + 1)
         if kind = 5 ∧ hopByHop then
-          if byteAt p (position + 1) ≠ 2 then .malformed (position + 1)
-          else options cfg p multicastDestination hopByHop fuel next finish
+          if byteAt p (position + 1) ≠ 2 then .malformed (position + 1) else optionsRaw cfg p multicastDestination hopByHop fuel next finish
         else if kind = 194 then
-          if ¬ hopByHop then
-            if multicastDestination then .discard else .problem position false
+          if ¬ hopByHop then (if multicastDestination then .discard else .problem position false)
           else if byteAt p (position + 1) ≠ 4 then .malformed (position + 1)
           else if v6PayloadLength p ≠ 0 then .malformed position
           else if be32 p (position + 2) ≤ 65535 then .malformed (position + 2)
-          else options cfg p multicastDestination hopByHop fuel next finish
-        else if kind = 1 ∨ cfg.knownOption6 kind = true then
-          options cfg p multicastDestination hopByHop fuel next finish
-        else if kind / 64 = 0 then options cfg p multicastDestination hopByHop fuel next finish
+          else optionsRaw cfg p multicastDestination hopByHop fuel next finish
+        else if kind = 1 ∨ cfg.knownOption6 kind = true then optionsRaw cfg p multicastDestination hopByHop fuel next finish
+        else if kind / 64 = 0 then optionsRaw cfg p multicastDestination hopByHop fuel next finish
         else if kind / 64 = 1 then .discard
         else if kind / 64 = 2 then .problem position true
-        else if multicastDestination then .discard
-        else .problem position false
+        else if multicastDestination then .discard else .problem position false
+
+/-- Options walk with RFC 8504 section 5.3 / RFC 4942 section 2.1.9.5 / Linux
+`net/ipv6/exthdrs.c` `ip6_parse_tlv` and `include/net/ipv6.h`
+`IP6_DEFAULT_MAX_HBH_OPTS_CNT` / `IP6_DEFAULT_MAX_DST_OPTS_CNT` receive limits:
+at most 8 non-padding options, at most 7 consecutive octets of padding, and
+all-zero PadN data. A limit violation is discarded silently unless an earlier
+option already caused an error. -/
+def options (cfg : HostConfig) (p : List UInt8) (multicastDestination hopByHop : Bool)
+    (fuel position finish : Nat) : OptionWalk :=
+  let res := optionsRaw cfg p multicastDestination hopByHop fuel position finish
+  match FictionetSpec.Ip.optionLimitStop 8 position 0 0 (slice p position (finish - position)), res with
+  | none, _ => res
+  | some rejected, .malformed ptr | some rejected, .problem ptr _ => if ptr < rejected then res else .discard
+  | some _, _ => .discard
 
 /- RFC text (verbatim):
 RFC 8200 4:

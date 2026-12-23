@@ -228,6 +228,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv4MinReassembly 13170320095300501833
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinReassembly 8914078261431228845
 spec Ip.Spec.WireSpec FictionetSpec.Ip.natBytes 12803945949596345581
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop 13207502284981184670
 spec Ip.Spec.WireSpec FictionetSpec.Ip.overwrite 7787566175185407790
 spec Ip.Spec.WireSpec FictionetSpec.Ip.slice 9068627772660598341
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6JumboField 7180917571026904649
@@ -252,7 +253,8 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.legacyMtu 2005195429581741163
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.limit6 1705498017336974025
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.loopback6 7065943252373268921
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.multicast6 16824584450773028537
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options 9993134343413897759
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options 12206192217286518921
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.optionsRaw 8397585562197240741
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.payloadLength6 5111549122107970852
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.scopeZero6 10388777882220971029
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.source6 1291160227432307800
@@ -275,6 +277,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Fragment.stop 15543804659528149608
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary 14637052213202512241
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_1 14825616039269046332
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_3 13552944835411726077
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary 1215326557720658960
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.groups6 1619976799251070119
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.knownOption6 12754822409740680320
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.loopback 4187355549232631073
@@ -282,6 +285,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.mk 16887501065478467984
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.own6 8244515402069709743
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.HostConfig.upper6 921694438383665671
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.OptionWalk.casesOn 17378835070133528879
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.OptionWalk.ctorIdx 10237761209732411813
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.OptionWalk.discard 1866222774848585768
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.OptionWalk.malformed 12165906625406141737
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.OptionWalk.ok 1866222774848585768
@@ -295,9 +299,13 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Walk.noNext 13536246806183909978
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Walk.problem 66408320827743669
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Walk.upper 7538946795742379687
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.jumboFieldFrom.match_1 3790880995189824553
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options._f 13489196516291643958
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options._sparseCasesOn_1 11541310074882970614
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.options.match_1 17933602671982368738
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.optionsRaw._f 13489196516291643958
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk._f 11747803616138875774
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk.match_1 4826728167613080073
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.walk.match_3 1204316073682876118
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_2 17952411718379555067
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary._proof_1 15897065154387651960
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary._proof_2 1759091724133705513

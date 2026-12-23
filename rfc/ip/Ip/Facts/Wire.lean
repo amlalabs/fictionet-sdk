@@ -187,20 +187,22 @@ theorem timestamp_partial_slot :
 
 /-! ## IPv6 -/
 
-/-- Encoding then decoding: every packet a sender encodes is accepted by every
-receiver that meets the contract, with the packet encoded. -/
-theorem ipv6_encode_decode {cfg : Ipv6Config} {dec : Bytes → Except Ipv6Error Ipv6Packet}
-    (c : Ipv6ReceiverContract cfg dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b) :
+/-- Encoding then decoding: every packet a sender encodes within the receive
+option limits is accepted by every receiver that meets the contract, with the
+packet encoded. -/
+theorem ipv6_encode_decode {cfg : Ipv6Config} {dec : Bytes → Except Ipv6ReceiveError Ipv6Packet}
+    (c : Ipv6ReceiverContract cfg dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b)
+    (hlim : ipv6OptionLimitAt cfg 8 b = none) :
     dec b = .ok p := by
-  obtain ⟨p', hp⟩ := c.accepts_valid b h.1
-  have := (c.accepts_with_meaning b p' hp).symm.trans h.2.2.1
+  obtain ⟨p', hp⟩ := c.accepts_valid b h.1 hlim
+  have := (c.accepts_with_meaning b p' hp).1.symm.trans h.2.2.1
   cases Option.some.inj this
   exact hp
 
-theorem ipv6_one_meaning {cfg : Ipv6Config} {dec dec' : Bytes → Except Ipv6Error Ipv6Packet}
+theorem ipv6_one_meaning {cfg : Ipv6Config} {dec dec' : Bytes → Except Ipv6ReceiveError Ipv6Packet}
     (c : Ipv6ReceiverContract cfg dec) (c' : Ipv6ReceiverContract cfg dec') {b : Bytes}
     {p p' : Ipv6Packet} (h : dec b = .ok p) (h' : dec' b = .ok p') : p = p' :=
-  Option.some.inj ((c.accepts_with_meaning b p h).symm.trans (c'.accepts_with_meaning b p' h'))
+  Option.some.inj ((c.accepts_with_meaning b p h).1.symm.trans (c'.accepts_with_meaning b p' h').1)
 
 end Witness
 end FictionetSpec.Ip

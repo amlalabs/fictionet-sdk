@@ -2205,7 +2205,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy._f 202184577705651976
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.quotedUpperBy.match_1 5441581423548654932
 
 theorem Ipv6Valid.ipv6_datagram_decode
-statement 350385228
+statement 119058299
 spec Ip.Spec.WireSpec FictionetSpec.Ip.AhPacket 11508607237982443027
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChainWalk 4719908041659480023
@@ -2230,6 +2230,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize 18389953136963361377
 spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.ipv6OptionLimitAt 17574228155443751895
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
@@ -2239,9 +2240,12 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.nhIcmpv6 12102342844354171112
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhNoNext 6119792416524857155
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhRouting 1450784798990071595
 spec Ip.Spec.WireSpec FictionetSpec.Ip.optionAction 4049548180618601246
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore 7933839076331354354
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop 13207502284981184670
 spec Ip.Spec.WireSpec FictionetSpec.Ip.slice 9068627772660598341
 spec Ip.Spec.WireSpec FictionetSpec.Ip.upperHeaderSize 15495450359114379690
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6EarlyHbhError 8828572454735766733
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.v6EarlyHbhLimit 3340671127177960644
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6JumboField 7180917571026904649
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6NextHeader 9335049769955462396
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6PacketPayloadLength 9317919681765973137
@@ -2250,6 +2254,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v6PayloadLength 2083641178019971720
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6ValidJumboField 9346628763538414667
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6Version 5646866959497999997
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain 2700352666014912593
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit 4266191978130185156
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions 2167940687840969923
 spec Ip.Spec.WireSpec FictionetSpec.Ip.AhPacket.mk 9923685342593838925
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChainWalk.exts 3919900690017019803
@@ -2305,21 +2310,33 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize._unary 747684229382648741
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary 14637052213202512241
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_1 14825616039269046332
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_3 13552944835411726077
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore._sparseCasesOn_1 6659370951090924265
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore._sparseCasesOn_2 16494695930186149905
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore.match_1 1605092453665038389
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary 1215326557720658960
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.v6EarlyHbhLimit.match_1 17855742350068796651
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary 229705129883101401
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain.match_1 5402370003049231735
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary 2251356364385912589
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit.match_1 5402370003049231735
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary 10371295922543667815
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Error.mandatory._sparseCasesOn_1 10074532463151856071
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Ipv6Error.mandatory.match_1 5504690997676487172
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize._unary._proof_1 590192061400349512
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_2 17952411718379555067
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary._proof_1 15897065154387651960
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary._proof_2 1759091724133705513
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary._proof_1 17221637881050947535
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary._proof_2 12000114873177983425
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary._proof_1 17221637881050947535
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary._proof_2 17221637881050947535
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary._proof_3 12000114873177983425
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_2 17952411718379555067
 
 theorem Ipv6Walk.ipv6_packet_decode
-statement 123600900
+statement 3533131936
 spec Ip.Spec.WireSpec FictionetSpec.Ip.AhPacket 11508607237982443027
 spec Ip.Spec.WireSpec FictionetSpec.Ip.Bytes 12941251537485941222
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChainWalk 4719908041659480023
@@ -2345,6 +2362,7 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.espMeaning 10961904906579875940
 spec Ip.Spec.WireSpec FictionetSpec.Ip.extSize 4865660315720809259
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload 17594639741085502039
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Meaning 10845999936677105785
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.ipv6OptionLimitAt 17574228155443751895
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Walk 13851782734601590216
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhAuth 13011530551232885831
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhDestination 16754581421812884872
@@ -2354,10 +2372,13 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.nhIcmpv6 12102342844354171112
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhNoNext 6119792416524857155
 spec Ip.Spec.WireSpec FictionetSpec.Ip.nhRouting 1450784798990071595
 spec Ip.Spec.WireSpec FictionetSpec.Ip.optionAction 4049548180618601246
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore 7933839076331354354
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop 13207502284981184670
 spec Ip.Spec.WireSpec FictionetSpec.Ip.slice 9068627772660598341
 spec Ip.Spec.WireSpec FictionetSpec.Ip.upperHeaderSize 15495450359114379690
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6Dst 8956711940327009441
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6EarlyHbhError 8828572454735766733
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.v6EarlyHbhLimit 3340671127177960644
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6FlowLabel 15935830954014293843
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6HopLimit 5482447449967445735
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6JumboField 7180917571026904649
@@ -2370,9 +2391,9 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.v6TrafficClass 11482257803933016220
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6ValidJumboField 9346628763538414667
 spec Ip.Spec.WireSpec FictionetSpec.Ip.v6Version 5646866959497999997
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain 2700352666014912593
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit 4266191978130185156
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions 2167940687840969923
-own Ipv6Walk Ipv6Walk.decode_tail_spec.match_3 15950308618648041756
-own Ipv6Walk Ipv6Walk.spec6.match_1 11580416296823306018
+own Ipv6Walk Ipv6Walk.ipv6_packet_decode.match_1 6460171493793029375
 own Ipv6Walk Ipv6Walk.tailSpec.match_1 215888318280227502
 spec Ip.Spec.WireSpec FictionetSpec.Ip.AhPacket.mk 9923685342593838925
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ChainWalk.exts 3919900690017019803
@@ -2434,15 +2455,27 @@ spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary 14637052213202512
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_1 14825616039269046332
 spec Ip.Spec.WireSpec FictionetSpec.Ip.frameIpv4Options.match_3 13552944835411726077
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6Meaning.match_1 12440029522966226225
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore._sparseCasesOn_1 6659370951090924265
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore._sparseCasesOn_2 16494695930186149905
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionErrorBefore.match_1 1605092453665038389
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary 1215326557720658960
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.v6EarlyHbhLimit.match_1 17855742350068796651
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary 229705129883101401
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain.match_1 5402370003049231735
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary 2251356364385912589
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit.match_1 5402370003049231735
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary 10371295922543667815
 spec Ip.Spec.WireSpec FictionetSpec.Ip.chainHeaderSize._unary._proof_1 590192061400349512
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.findJumboPayload._unary._proof_2 17952411718379555067
 spec Ip.Spec.WireSpec FictionetSpec.Ip.instReprIpv6Tail.repr.match_1 13067876740956799642
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary._proof_1 15897065154387651960
+spec Ip.Spec.WireSpec FictionetSpec.Ip.optionLimitStop._unary._proof_2 1759091724133705513
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary._proof_1 17221637881050947535
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkChain._unary._proof_2 12000114873177983425
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary._proof_1 17221637881050947535
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary._proof_2 17221637881050947535
+spec Ip.Spec.Ipv6OptionLimits FictionetSpec.Ip.walkChainOptionLimit._unary._proof_3 12000114873177983425
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_1 11015626927529640207
 spec Ip.Spec.WireSpec FictionetSpec.Ip.walkOptions._unary._proof_2 17952411718379555067
 

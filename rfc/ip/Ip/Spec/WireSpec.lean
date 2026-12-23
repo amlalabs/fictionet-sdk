@@ -3450,6 +3450,10 @@ def Ipv6Error.report : Ipv6Error → ErrorReport
   | .fragmentCut p => .parameterProblem 0 p
   | .optionOverrun p => .parameterProblem 0 p
   | .optionUnrecognized p a => if a ≥ 2 then .parameterProblem 2 p else .silent
+  -- RFC 8200 / 4443 treats nonzero PadN data as a soft error (Parameter Problem
+  -- code 0 if reported); the receive option-limit rule (`optionLimitStop`,
+  -- `ipv6OptionLimitAt`, `Host.options`, `Ipv6ReceiverContract`, following Linux
+  -- `net/ipv6/exthdrs.c` `ip6_parse_tlv` and RFC 4942 2.1.9.5) drops it silently.
   | .padNonzero p => .parameterProblem 0 p
   | .hopByHopMisplaced p => .parameterProblem 1 p
   | .routingUnrecognized p => .parameterProblem 0 p
@@ -3635,7 +3639,7 @@ of eight. This profile also checks the seven-octet bound for padding and
 requires zero PadN data. -/
 /-- The first violation of the receive limits, observing the option lengths
 before inspecting their contents. -/
-private def optionLimitStop (most pos count padding : Nat) : Bytes → Option Nat
+def optionLimitStop (most pos count padding : Nat) : Bytes → Option Nat
   | [] => none
   | t :: rest =>
     if t.toNat = 0 then
@@ -3656,33 +3660,10 @@ decreasing_by
   all_goals simp_wf
   all_goals omega
 
-private def optionErrorBefore (offset : Nat) : Option Ipv6Error → Bool
+def optionErrorBefore (offset : Nat) : Option Ipv6Error → Bool
   | some (.optionOverrun at') | some (.optionUnrecognized at' _) | some (.jumboMalformed at') =>
     decide (at' < offset)
   | _ => false
-
-/-- Read one IPv6 options header with the configured option count and
-padding limits. A limit violation calls for a silent drop unless an earlier
-option already stopped the ordinary walk. -/
-def walkOptionsWithLimit (cfg : Ipv6Config) (hopByHop : Bool) (maxOptions : Nat)
-    (headerStart basePayloadLength pos : Nat) (area : Bytes) : Option OptionsWalk :=
-  let walked := walkOptions cfg hopByHop headerStart basePayloadLength pos area
-  match optionLimitStop maxOptions pos 0 0 area with
-  | none => some walked
-  | some rejected =>
-      if optionErrorBefore rejected walked.stop then some walked else none
-
-theorem walkOptionsWithLimit_read {cfg : Ipv6Config} {hopByHop : Bool}
-    {maxOptions headerStart basePayloadLength pos : Nat} {area : Bytes} {read : OptionsWalk}
-    (h : walkOptionsWithLimit cfg hopByHop maxOptions headerStart basePayloadLength pos area = some read) :
-    read = walkOptions cfg hopByHop headerStart basePayloadLength pos area := by
-  unfold walkOptionsWithLimit at h
-  split at h
-  · exact (Option.some.inj h).symm
-  · dsimp only at h
-    split at h
-    · exact (Option.some.inj h).symm
-    · cases h
 
 /-! ## IPv6 extension headers (RFC 8200 4.3-4.7) -/
 
@@ -4799,26 +4780,6 @@ def ipv6Meaning (cfg : Ipv6Config) (b : Bytes) : Option Ipv6Packet :=
           body := slice b tail.offset (40 + v6PacketPayloadLength b - tail.offset) }
     | .error _ => none
   else none
-
-/- RFC text (verbatim):
-RFC 8200 3:
-  Hop Limit           8-bit unsigned integer.  Decremented by 1 by
-                      each node that forwards the packet.  When
-                      forwarding, the packet is discarded if Hop
-                      Limit was zero when received or is decremented
-                      to zero.  A node that is the destination of a
-                      packet should not discard a packet with Hop
-                      Limit equal to zero; it should process the
-                      packet normally.
--/
-/-- A destination node's receiver for packets addressed to it. "A node that is the
-destination of a packet should not discard a packet with Hop Limit equal to zero;
-it should process the packet normally" (RFC 8200 3): Hop Limit plays no part. -/
-structure Ipv6ReceiverContract (cfg : Ipv6Config) (dec : Bytes → Except Ipv6Error Ipv6Packet) : Prop where
-  rejects_for_real_errors : ∀ b e, dec b = .error e → Ipv6HasError cfg b e
-  rejects_when_required : ∀ b, Ipv6MustReject cfg b → ∃ e, dec b = .error e
-  accepts_with_meaning : ∀ b p, dec b = .ok p → ipv6Meaning cfg b = some p
-  accepts_valid : ∀ b, Ipv6Valid cfg b → ∃ p, dec b = .ok p
 
 /-! ## IPv6 addresses at a node (RFC 4291 2.5.2, 2.5.3, 2.5.6, 2.7, 2.7.1, 2.8)
 

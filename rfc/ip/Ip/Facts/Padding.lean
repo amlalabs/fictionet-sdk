@@ -319,16 +319,82 @@ theorem meaning6_pad : ipv6Meaning cfg (b ++ pad) = ipv6Meaning cfg b := by
       simp only [z, slice, List.take_zero]
   · rfl
 
+theorem optionLimit6_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = ipv6OptionLimitAt cfg 8 b := by
+  obtain ⟨ver, -, -, pl, nh, -⟩ := fields6_pad h pad
+  have ppl := packetLength6_pad h pad
+  have ear := early6_pad h pad
+  have declared := encodes6_declares_length h
+  have len := encodes6_len h
+  have total := h.2.1
+  have v6 : v6Version b = 6 := by
+    have := h.1 .badVersion
+    simp only [Ipv6HasError, not_and, Decidable.not_not] at this
+    exact this (by omega)
+  have early_lim : v6EarlyHbhLimit cfg 8 (b ++ pad) = v6EarlyHbhLimit cfg 8 b := by
+    unfold v6EarlyHbhLimit
+    rw [pl, nh]
+    by_cases zero : v6PayloadLength b = 0
+    · by_cases hbh : v6NextHeader b = nhHopByHop
+      · have some : v6ValidJumboField b ≠ none := fun n => declared ⟨zero, hbh, n⟩
+        have field : v6JumboField b ≠ none := by intro n; apply some; simp [v6ValidJumboField, n]
+        unfold v6JumboField at field
+        have hfit : b.length ≥ 48 + 8 * byteAt b 41 := by
+          by_contra hlt
+          exact field (ite_eq_right_of_eq_false _ _ (eq_false fun c => hlt c.2))
+        have hb41 : byteAt (b ++ pad) 41 = byteAt b 41 := byteAt_pad pad (by omega)
+        have hlen_pad : (b ++ pad).length ≥ 48 + 8 * byteAt b 41 := by simp; omega
+        simp only [hb41, zero, hbh, nhHopByHop, hfit, hlen_pad, and_self, ↓reduceIte]
+        rw [slice_pad pad (by omega)]
+      · simp [hbh]
+    · simp [zero]
+  have notSpecial : ¬ (v6PayloadLength (b ++ pad) = 0 ∧ v6NextHeader (b ++ pad) = nhHopByHop ∧
+      v6ValidJumboField (b ++ pad) = none) := by
+    rintro ⟨z, hb, n⟩
+    rw [pl] at z
+    rw [nh] at hb
+    apply declared ⟨z, hb, ?_⟩
+    cases v : v6ValidJumboField b with
+    | none => rfl
+    | some _ =>
+      have : v6ValidJumboField (b ++ pad) = v6ValidJumboField b := by
+        have hv : v6ValidJumboField b ≠ none := by simp [v]
+        have hf : v6JumboField b ≠ none := fun hn => hv (by simp [v6ValidJumboField, hn])
+        unfold v6JumboField at hf
+        have hfit : b.length ≥ 48 + 8 * byteAt b 41 := by
+          by_contra hlt
+          exact hf (ite_eq_right_of_eq_false _ _ (eq_false fun c => hlt c.2))
+        have hb41 : byteAt (b ++ pad) 41 = byteAt b 41 := byteAt_pad pad (by omega)
+        have hlen_pad : (b ++ pad).length ≥ 48 + 8 * byteAt b 41 := by simp; omega
+        unfold v6ValidJumboField v6JumboField
+        simp only [nh, hb41, hfit, hlen_pad]
+        rw [slice_pad pad (by omega)]
+      rw [this, v] at n; cases n
+  unfold ipv6OptionLimitAt
+  simp only [List.length_append, ver, v6, ne_eq, not_true_eq_false, or_false,
+    show ¬ (b.length + pad.length < 40) by omega, show ¬ (b.length < 40) by omega,
+    ↓reduceIte, early_lim]
+  cases v6EarlyHbhLimit cfg 8 b with
+  | some _ => rfl
+  | none =>
+    simp only [ear, ppl, show ¬ (b.length + pad.length < 40 + v6PacketPayloadLength b) by omega,
+      show ¬ (b.length < 40 + v6PacketPayloadLength b) by omega, or_false]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false notSpecial),
+      ite_eq_right_of_eq_false _ _ (eq_false declared), nh, pl]
+    unfold v6Payload
+    rw [ppl, slice_pad pad (by omega)]
+
 end
 
-/-- A packet a sender encodes, followed by any link padding, is accepted by
-every receiver that meets the contract with the packet encoded. -/
-theorem ipv6_encode_decode_pad {cfg : Ipv6Config} {dec : Bytes → Except Ipv6Error Ipv6Packet}
+/-- A packet a sender encodes within the receive option limits, followed by any
+link padding, is accepted by every receiver that meets the contract with the
+packet encoded. -/
+theorem ipv6_encode_decode_pad {cfg : Ipv6Config} {dec : Bytes → Except Ipv6ReceiveError Ipv6Packet}
     (c : Ipv6ReceiverContract cfg dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b)
-    (pad : Bytes) : dec (b ++ pad) = .ok p := by
+    (hlim : ipv6OptionLimitAt cfg 8 b = none) (pad : Bytes) : dec (b ++ pad) = .ok p := by
   have valid : Ipv6Valid cfg (b ++ pad) := fun e he => h.1 e ((hasError6_pad h pad e).mp he)
-  obtain ⟨p', hp⟩ := c.accepts_valid _ valid
-  have := (c.accepts_with_meaning _ p' hp).symm.trans ((meaning6_pad h pad).trans h.2.2.1)
+  have lim_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = none := by rw [optionLimit6_pad h pad, hlim]
+  obtain ⟨p', hp⟩ := c.accepts_valid _ valid lim_pad
+  have := (c.accepts_with_meaning _ p' hp).1.symm.trans ((meaning6_pad h pad).trans h.2.2.1)
   cases Option.some.inj this
   exact hp
 

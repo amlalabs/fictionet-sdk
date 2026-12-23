@@ -1,5 +1,6 @@
 import Ip.Spec.EncodeUnique
 import Ip.Spec.Icmp6Report
+import Ip.Spec.Ipv6OptionLimits
 import Ip.Spec.LinkAddresses
 import Ip.Spec.Machines
 import Ip.Spec.Multicast
