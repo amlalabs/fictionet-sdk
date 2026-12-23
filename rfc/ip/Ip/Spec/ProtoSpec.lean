@@ -3641,7 +3641,7 @@ protocol, not facts inferable from equal output bytes; callers must supply those
 actual results. Locally configured routes remain permitted. -/
 def Ipv6ResponseRouting (cfg : Ipv6Config) (out : Bytes)
     (reversedReceivedRoute sourceAndRouteAuthenticated : Bool) : Prop :=
-  ∃ p, ipv6Meaning cfg out = some p ∧
+  ∃ p, ipv6Meaning cfg.withIpsec out = some p ∧
     ((∃ e ∈ p.exts, ∃ t s d, e.ext = .routing t s d) →
       reversedReceivedRoute = true → sourceAndRouteAuthenticated = true)
 
