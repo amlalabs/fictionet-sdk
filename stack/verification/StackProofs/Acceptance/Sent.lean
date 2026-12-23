@@ -201,6 +201,11 @@ def endsOf : QueuedReply → List UInt8 × List UInt8
   | .reply a _ _ => (wireOf a.destination, wireOf a.source)
   | .conn source destination _ _ => (wireOf source, wireOf destination)
 
+/-- The type of service a reset that waits is sent with: that of its connection, which is part of its path. -/
+def serviceOf : QueuedReply → Nat
+  | .reply .. => 0
+  | .conn _ _ _ more => more.diffserv
+
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   syns : ∀ d ∈ g.dials, SynGone o s r g noRoom addressing clock d ∧ SynAgain o s r g noRoom addressing clock d
@@ -211,7 +216,7 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   /-- Resets leave in order: the first one left cannot go. -/
   resets : ∀ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st →
     ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest →
-      Held s r noRoom (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 0)
+      Held s r noRoom (msOf clock) (pathOf (endsOf q).1 (endsOf q).2 (serviceOf q))
   /-- So do the datagrams of a socket. One waits while its source is under test, or every IPv6
   address of the interface when the source was left to it. One whose source the host lost is
   refused, and does not wait. It is a duty of one poll: under the condition at the head of this file (one frame a poll, and
