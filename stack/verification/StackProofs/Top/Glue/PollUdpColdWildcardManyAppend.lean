@@ -256,7 +256,7 @@ theorem coldWildcardMany_of_send_slice
     (hRowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (hAddrNone : row.address = none)
-    (hLocNone : to_.local = none)
+    (hLocNone : UdpNamesEvery row to_)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.UdpSourced
 import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
@@ -183,9 +184,10 @@ theorem UdpRowsExtEq.preserves_retainedUdpStable {mem : memory.Memory UM U P Row
       ⟨hRec', pres.run, pres.kept⟩
       (by rw [ext.sameFields]; exact hUnblk)
 
-/-- Explicit send-source provenance classification for `ends_of` on a bound UDP
+/-- Explicit send-source provenance classification for a send on a bound UDP
 socket row, keeping pre-sync wildcard placeholders, acquiring IPv4 bootstrap
-sends, bound-row sources, and explicit sources strictly distinct. -/
+sends, bound-row sources, explicit sources, and sources the host chose strictly
+distinct. -/
 inductive UdpSendProvenanceClass (row : Socket U P) (to_ : sockets.udp.UdpTo)
     (loc : fictionet_core.addresses.Address) (sc : SourceCheck) : Prop where
   | wildcardPlaceholder
@@ -216,6 +218,13 @@ inductive UdpSendProvenanceClass (row : Socket U P) (to_ : sockets.udp.UdpTo)
       (hSc : sc = .Unchecked ∨
         ((toAddress loc).isV4 = true ∧ sc = row.checked4) ∨
         ((toAddress loc).isV4 = false ∧ sc = row.checked6)) :
+      UdpSendProvenanceClass row to_ loc sc
+  /-- Neither the call nor the socket names a source, and the host chose one it held. -/
+  | hostChosen
+      (hBound : row.port ≠ 0#u16)
+      (hNoLocal : to_.local = none) (hNoRowAddr : row.address = none)
+      (hNonzero : (toAddress loc).zero = false)
+      (hSc : sc = .Unchecked) :
       UdpSendProvenanceClass row to_ loc sc
 
 /-- Never-bound UDP rows (`row.port = 0#u16`) are strictly refused by `ends_of`
@@ -390,6 +399,26 @@ theorem ends_of_classify
           rcases socket_source_of_classify hSrc with ⟨_, hEq, _⟩ | ⟨hNot, hSc⟩
           · cases hEq
           · exact ⟨hBound, hRemP, rfl, .explicitSource hBound hLoc hNot hSc⟩
+
+/-- `ends_of_classify`, for a public send: its source may also be the host's choice. -/
+theorem udpEndsFrom_classify
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    {row : Socket U P} {to_ : sockets.udp.UdpTo} {sz : Usize} {lim : Usize × Usize}
+    {loc rem : fictionet_core.addresses.Address} {sc : SourceCheck}
+    (hEnds : udpEndsFrom
+      (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
+      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ sz lim =
+      ok (.Ok (loc, rem, sc))) :
+    row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧
+    UdpSendProvenanceClass row to_ loc sc := by
+  obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv hEnds
+  cases sourced with
+  | named | nothing => exact ends_of_classify ends
+  | chosen unnamed free picked =>
+    obtain ⟨rfl, remote, rfl, _, bound, remotePort⟩ := ends_of_explicit_unchecked free rfl picked.nonzero ends
+    exact ⟨bound, remotePort, remote, .hostChosen bound unnamed free picked.nonzero rfl⟩
 
 private theorem udp_bind_row_retained_readback
     {mem : memory.Memory UM U P Rows Addr}
@@ -616,7 +645,7 @@ theorem udpSockets_send_slice_retained_outcome
     show UdpRowsExtEq (udpMemOf udp) us.udp us'.udp
     rw [frame]; exact UdpRowsExtEq.of_row_write_same udpLaws.rows read mutRow
   | @queued _ slot entry row q loc sc selected found _ push rows entries _ =>
-    obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := ends_of_classify (udpSendEnds_taken found)
+    obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := udpEndsFrom_classify (udpSendEnds_taken found)
     refine ⟨clears selected entries, slot, row, loc, _, sc, q, entry, selected.selected, rows.read, rows.wrote,
       rows.count, rows.other, hBound, hRemP, hRemEq, hProv, push, fun esQ met pay view => ?_⟩
     obtain ⟨_, _, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain udpLaws.metas) (Lawful.of_chain udpLaws.payload)
@@ -632,6 +661,7 @@ end ActiveUdpRetainedOps
 #print axioms UdpRowsExtEq.preserves_retainedUdpStable
 #print axioms ends_of_never_bound_unaddressable
 #print axioms ends_of_classify
+#print axioms udpEndsFrom_classify
 #print axioms udpSockets_bind_retained_outcome
 #print axioms udpSockets_send_slice_retained_outcome
 

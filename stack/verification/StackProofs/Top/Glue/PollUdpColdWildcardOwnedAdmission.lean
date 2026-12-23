@@ -58,7 +58,7 @@ theorem owned_cold_wildcard_admission
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       LayerFactsOf c₀ facts₀ ∧
       occ.slot = 0#usize ∧ occ.family = .v4 ∧ occ.srcPort = portA ∧ occ.dstPort = portB ∧
@@ -66,7 +66,7 @@ theorem owned_cold_wildcard_admission
       ColdWildcardAdmissionRel ownedUdpMem c₀ facts₀ 2#usize queued.udp.udp l h occ 0 .unchecked
         [.enqueueUnchecked occ 0] := by
   obtain ⟨s₃, s₄, rowA, rowB, hBind1, hBind2, rows4, hPortA, _, _, _, _, hTxA, hTxB,
-    hAddrA, hCheckedA, _, _, _, _, _, _, hLookupA4, _, _, _, hRemoteA, _,
+    hAddrA, hCheckedA, _, _, _, _, _, _, hLookupA4, _, _, _, hRemoteA, _, hOrdinaryA,
     rowEmpty, rows2, hFree, rows3, hLookupA2, hLookupB3⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB distinctPorts
   obtain ⟨s₃', s₄', queued, rowQueued, other, mPre, met, pay, _, hBind1', hBind2', hSend,
@@ -107,7 +107,7 @@ theorem owned_cold_wildcard_admission
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
   have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
       sockets.udp_calls.UdpSockets.send_slice ownedUdpSockMem s₄.udp st a data
-        ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), queued.udp) := by
+        ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued.udp) := by
     intro RS MS st hSrc
     have hSend := hSend RS MS st hSrc
     unfold ownedUdpSend at hSend
@@ -171,7 +171,7 @@ theorem owned_cold_wildcard_admission
     ⟨⟨Array.repeat 32#usize 0#u8⟩, ⟨Array.repeat 32#usize 0#u8⟩⟩ ⟨Array.repeat 32#usize 0#u8⟩ ⟨0#i64⟩
   obtain ⟨occ, pos, hSlot, hSrc, hDst, hRem, hPay, hRel, _⟩ :=
     coldWildcardAdmission_of_send_slice storage (vecUdpEntriesLawful .Off) hRet4 hLookupA4
-      (by decide) hRow40 hAddrA rfl ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩
+      (by decide) hRow40 hAddrA ⟨rfl, hOrdinaryA⟩ ⟨fun _ _ => hCheckedA, fun _ impossible => by cases impossible⟩
       (hSendSock _ _ { anyIface.stack with sources := (1#u32, 0#u128) } (show (1#u32 : U32) ≠ 0#u32 by decide))
   have hFamily : occ.family = .v4 := by
     cases hF : occ.family with

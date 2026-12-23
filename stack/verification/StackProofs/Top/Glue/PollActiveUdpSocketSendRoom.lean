@@ -146,7 +146,7 @@ theorem udpSockets_send_room_retained_outcome
       obtain ⟨now, readNow, here⟩ := entries.now
       refine ⟨⟨⟨slot, row, tx, loc, check, place, es, met, pay, pay', named, (entries.selects selected rfl).selected,
         rows.read, rows.wrote, rows.other, rows.count, by rw [filled.queue]; exact ⟨rfl, rfl, rfl, rfl⟩,
-        (ends_of_classify (udpSendEnds_taken found)).2.2.2, udpPlace_placement view placed, view, view', octets,
+        (udpEndsFrom_classify (udpSendEnds_taken found)).2.2.2, udpPlace_placement view placed, view, view', octets,
         writtenLen, inside, now, _, readNow, here, rfl⟩⟩, fun cNow q n tagged accepted j sock hj at_ => ?_⟩
       by_cases own : j = slot
       · subst own
@@ -231,7 +231,7 @@ theorem udpSockets_send_written_retained_outcome
     refine ⟨tx, met', udpSplitMeta rec.row e loc check, check, rows.wrote, rows.count, rows.other, ?_, held, ?_,
       ?_, ?_, ?_, view, rec.keepsLive, ?_⟩
     · rw [pending] at found
-      exact (ends_of_classify (udpSendEnds_taken found)).2.2.2
+      exact (udpEndsFrom_classify (udpSendEnds_taken found)).2.2.2
     · show e.pending.to.remote.address = _; rw [pending]
     · show e.pending.to.remote.port = _; rw [pending]
     · show e.pending.place = _; rw [pending]

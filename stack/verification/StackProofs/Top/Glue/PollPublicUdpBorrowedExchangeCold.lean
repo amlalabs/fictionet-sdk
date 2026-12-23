@@ -387,7 +387,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ =
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
         ok (.Ok (), s₅)) ∧
       mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
       mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧
@@ -543,7 +543,7 @@ theorem concrete_borrowed_cold_udp_bare_ip_loopback_exchange_hi
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        borrowedUdpSend s₄ st hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, none⟩ =
+        borrowedUdpSend s₄ st hA payload ⟨⟨.V4 borrowedBareIpLoopbackOctets, 5001#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
         ok (.Ok (), s₅)) ∧
       mPre.local = .V4 (Array.repeat 4#usize 0#u8) ∧
       mPre.entry = .Outbound 5000#u16 .Unchecked 0#u8 none .Want ∧

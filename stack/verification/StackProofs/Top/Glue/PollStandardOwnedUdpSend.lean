@@ -114,18 +114,20 @@ private theorem send_slice_first (s : OwnedUdp) (h : sockets.UdpHandle) (row : R
     (q' : TxQueue)
     (handle : sockets.udp.UdpSockets.row_of udpMemory s h = ok (.Ok 0#usize))
     (entryRead : s.entries.slice.val[0]? = some entry)
-    (rowRead : s.udp.rows.slice.val[0]? = some row) (mode : entry.df_mode ≠ .Do)
+    (rowRead : s.udp.rows.slice.val[0]? = some row) (loc : row.address = none) (ordinary : row.bootstrap = .Off)
+    (mode : entry.df_mode ≠ .Do)
     (ends : sockets.udp_calls.ends_of metaRead metaWrite payloadRead payloadWrite row
       ⟨⟨.V4 ip, toPort⟩, none⟩ data.len (s.payload4_max, s.payload6_max) =
       ok (.Ok (wildcardAddress, .V4 ip, .Unchecked)))
     (push : Queue.push metaRead metaWrite payloadRead payloadWrite row.tx wildcardAddress
       (.V4 ip) toPort (.Outbound row.port .Unchecked 0#u8 entry.hop_limit entry.df_mode) data =
       ok (true, q')) {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32) :
-    sockets.udp_calls.UdpSockets.send_slice udpMemory s st h data ⟨⟨.V4 ip, toPort⟩, none⟩ =
+    sockets.udp_calls.UdpSockets.send_slice udpMemory s st h data ⟨⟨.V4 ip, toPort⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ =
       ok (.Ok (), afterSend s row entry q') := by
   have mutRow := mutable_row s row rowRead
   exact udpSockets_send_slice_of_push (es := s.entries.slice) (entriesBack := alloc.vec.Vec.mk) handle rfl entryRead
-    (.of_not_do mode (rowsLawful_row_of_row_mut (vecUdpStorageLaws .Off).rows mutRow) ends
+    (.of_not_do mode (rowsLawful_row_of_row_mut (vecUdpStorageLaws .Off).rows mutRow)
+      ((udpEndsFrom_every (asked := ⟨⟨.V4 ip, toPort⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩) loc ⟨rfl, ordinary⟩).trans ends)
       (.inr (udpStackHolds_v4_zero hSrc))) mutRow push
 
 /-- Call public `send_slice` through the owned socket set's mutable UDP view. -/
@@ -170,7 +172,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
+        ownedUdpSend s₄ st a data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
       s₅.udp.udp.rows.slice.val = [rowA, rowB] ∧
       rowA.port = portA ∧ rowB.port = portB ∧
       UdpQueue.View metaRead payloadRead rowA.tx [m] met pay ∧
@@ -187,7 +189,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
       m.len = data.len ∧ OwnedSocketIdle s₅ ∧ s₅.udp.count = 2#usize ∧
       rowA.remote = none ∧ OwnedUdpReceiveSpace rowB := by
   obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyRxA, emptyRxB, emptyTxA, emptyTxB,
-    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB, idle, count, remoteA, spaceB, _⟩ :=
+    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB, idle, count, remoteA, spaceB, ordinaryA, _⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by rw [entries, pair.entries]; rfl
@@ -206,7 +208,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     unfold sockets.UdpEntry.EMPTY
     nofun
   have run := fun (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS) (hSrc : st.sources.1 ≠ 0#u32) =>
-    send_slice_first s₄.udp a rowA e data ip portB q' lookupA firstEntry firstRow notDo ends push st hSrc
+    send_slice_first s₄.udp a rowA e data ip portB q' lookupA firstEntry firstRow addrA ordinaryA notDo ends push st hSrc
   have afterRows : s₅.udp.udp.rows.slice.val = [rowA', rowB] := by
     change (s₄.udp.udp.rows.slice.set_opt 0#usize (some rowA')).val = _
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, rows]

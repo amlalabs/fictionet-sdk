@@ -78,7 +78,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       borrowedUdpBind s₂ hA portA = ok (.Ok (), s₃) ∧
       borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
       (∀ (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
           (sendOut : Slice U8), req.options.val = [] →
         Udp.call (borrowUdpMemory .Off) s₄.udp.udp now (.Send req) sendOut =
@@ -283,10 +283,10 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
   have hSend : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-      borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅) := by
+      borrowedUdpSend s₄ st hA data ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅) := by
     intro RS MS st hSrc
     have hRun : sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMem s₄.udp st hA data
-        ⟨⟨.V4 ip, portB⟩, none⟩ = ok (.Ok (), s₅.udp) := by
+        ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅.udp) := by
       have hM0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s₄.udp.udp.rows 0#usize =
           ok (some rowA0, fun o => s₄.udp.udp.rows.set_opt 0#usize o) := by
         apply borrow_mutable_row s₄.udp 0#usize rowA0; simp [s₄, mkSlice_val]
@@ -309,7 +309,8 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
         simpa [rowA0, concreteEmptySocket, e1, sockets.UdpEntry.EMPTY, outbound] using hPushEq
       have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s₄.udp) (st := st) (es := es2) (entriesBack := _root_.id)
         (entry := e1) (hRowOfA _) rfl (by simp [es2, mkSlice_val])
-        (.of_not_do (by simp [e1, sockets.UdpEntry.EMPTY]) (borrow_rows_get0 rowA0 rowB0) hEnds
+        (.of_not_do (by simp [e1, sockets.UdpEntry.EMPTY]) (borrow_rows_get0 rowA0 rowB0)
+          ((udpEndsFrom_every (asked := ⟨⟨.V4 ip, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩) rfl ⟨rfl, rfl⟩).trans hEnds)
           (.inr (udpStackHolds_v4_zero hSrc))) hM0 hPush'
       have hNoPend : udpEntryGivenUp e1 = e1 := by
         simp [udpEntryReserved, e1, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]

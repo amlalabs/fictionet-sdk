@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.UdpSourced
 import FictionetStack.Groups.sockets_udp_calls_ends_of
 import FictionetStack.Groups.sockets_udp_calls_unheld
 import FictionetStack.Groups.sockets_udp_calls_path_limits
@@ -246,19 +247,20 @@ theorem ends_of_v6_ok_inv {row : Socket M P} {to_ : sockets.udp.UdpTo} {size : U
   exact ⟨nzAddr, nzLim, fits⟩
 
 /-- The addresses and the source check native code finds for a datagram of `len` octets to `to_` from
-`row`, whose entry has the DF mode `mode`, under the limits it finds for that remote. -/
+`row`, whose entry has the DF mode `mode`, under the limits it finds for that remote. A send that names
+no source has the one the host chooses now (`UdpSourced`). -/
 abbrev udpSendEnds {UM UE U Q Rows Addr : Type} (udp : sockets.UdpMemory UM UE U Q Rows Addr)
     (table : sockets.udp.UdpSockets UM UE U Q Rows Addr) {R MB : Usize} (stack : Stack R MB)
     (mode : fictionet_interface_datagrams.DfMode) (row : Socket U Q) (to_ : sockets.udp.UdpTo) (len : Usize) :
     Result (core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError) := do
   let limits ← sockets.udp_calls.UdpSockets.limits_to udp table stack mode to_.remote.address
-  sockets.udp_calls.ends_of
+  udpEndsFrom
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
     udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-    udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst row to_ len limits
+    udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst stack row to_ len limits
 
-/-- The limits native code found, and what `ends_of` answered under them. The table may differ in its
+/-- The limits native code found, and what was answered under them. The table may differ in its
 entries, which are not read. -/
 theorem udpSendEnds_of {UM UE U Q Rows Addr : Type} {udp : sockets.UdpMemory UM UE U Q Rows Addr}
     {table : sockets.udp.UdpSockets UM UE U Q Rows Addr} {entries : UE} {R MB : Usize} {stack : Stack R MB}
@@ -267,11 +269,11 @@ theorem udpSendEnds_of {UM UE U Q Rows Addr : Type} {udp : sockets.UdpMemory UM 
     {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
     (found : sockets.udp_calls.UdpSockets.limits_to udp { table with entries := entries } stack mode
       to_.remote.address = ok limits)
-    (run : sockets.udp_calls.ends_of
+    (run : udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst row to_ len limits = ok answer) :
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst stack row to_ len limits = ok answer) :
     udpSendEnds udp table stack mode row to_ len = ok answer := by
   have same : sockets.udp_calls.UdpSockets.limits_to udp table stack mode to_.remote.address = ok limits := by
     cases mode <;> exact found
@@ -285,13 +287,16 @@ theorem udpSendEnds_taken {UM UE U Q Rows Addr : Type} {udp : sockets.UdpMemory 
     {mode : fictionet_interface_datagrams.DfMode} {row : Socket U Q} {to_ : sockets.udp.UdpTo} {len : Usize}
     {ends : addresses.Address × addresses.Address × SourceCheck}
     (run : udpSendEnds udp table stack mode row to_ len = ok (.Ok ends)) :
-    sockets.udp_calls.ends_of
+    udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst row to_ len
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst stack row to_ len
       (table.payload4_max, table.payload6_max) = ok (.Ok ends) := by
   obtain ⟨limits, found, run⟩ := Library.bind_ok_inv run
+  obtain ⟨to_, sourced, run⟩ := Library.bind_ok_inv run
+  unfold udpEndsFrom
+  rw [sourced, Std.bind_ok]
   exact ends_of_mono (limits_to_le found) run
 
 end Ends

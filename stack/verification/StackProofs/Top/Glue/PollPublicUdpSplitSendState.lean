@@ -67,13 +67,15 @@ abbrev udpSplitPlace (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket
     row.tx len
 
 /-- The addresses and the source check the native code finds for a datagram of `len`
-octets to `to_` from `row`, under the sizes `table` keeps. -/
-abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) (row : Socket U P)
+octets to `to_` from `row`, under the sizes `table` keeps. A send that names no source has
+the one the host chooses now (`UdpSourced`). -/
+abbrev udpSplitEnds (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks) {RS MS : Usize}
+    (st : fictionet_stack.Stack RS MS) (row : Socket U P)
     (to_ : sockets.udp.UdpTo) (len : Usize) :
     Result (core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError) :=
-  sockets.udp_calls.ends_of (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+  udpEndsFrom (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
     (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row to_ len (table.payload4_max, table.payload6_max)
+    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len (table.payload4_max, table.payload6_max)
 
 /-- The entry with the reservation `pending`. -/
 def udpEntryReserved (entry : sockets.UdpEntry) (pending : sockets.udp.Pending) : sockets.UdpEntry :=

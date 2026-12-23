@@ -124,7 +124,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
     ∃ slot row entry loc sc tx' es met at' met', ∃ pay pay' : Slice U8,
-      UdpReadySendInput udp set.udp handle data to_ slot row entry loc sc ∧
+      UdpReadySendInput udp set.udp st handle data to_ slot row entry loc sc ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
@@ -251,7 +251,7 @@ theorem publicSource_send_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
     ∃ slot row entry loc sc tx' es met at' met', ∃ pay pay' : Slice U8,
-      UdpReadySendInput udp set.udp handle data to_ slot row entry loc sc ∧
+      UdpReadySendInput udp set.udp st handle data to_ slot row entry loc sc ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧

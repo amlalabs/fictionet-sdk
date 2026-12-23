@@ -54,11 +54,11 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : sockets.udp.UdpS
 /-- A socket that does not ask for `Do` is judged under the table's own sizes. -/
 theorem UdpEndsNow.of_not_do {row : Socket U P} {ends : addresses.Address × addresses.Address × SourceCheck}
     (other : mode ≠ .Do) (read : (rowsOf udp).row table.udp.rows slot = ok (some row))
-    (found : sockets.udp_calls.ends_of
+    (found : udpEndsFrom
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst row to_ len
+      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst st row to_ len
       (table.payload4_max, table.payload6_max) = ok (.Ok ends))
     (held : ends.2.2 = .Unspecified ∨ udpStackHolds st ends.1 = true) :
     UdpEndsNow udp table st slot mode to_ len (.Ok ends) :=
@@ -71,6 +71,7 @@ theorem UdpEndsNow.refusal {why : sockets.udp.UdpSendError}
   | noRow => exact .inl rfl
   | ends _ refused =>
     obtain ⟨⟨_, _⟩, _, ends⟩ := Library.bind_ok_inv refused
+    obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
     exact .inr (ends_of_err_inv ends)
   | unheld => exact .inr (.inl rfl)
 
@@ -102,8 +103,9 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
       exact .noRow limitsAt read
     | some row =>
       dsimp only at ran
+      obtain ⟨to', sourced, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨r, run, ran⟩ := Library.bind_ok_inv ran
-      have found := udpSendEnds_of (entries := table.entries) limitsAt run
+      have found := udpSendEnds_of (entries := table.entries) limitsAt (by unfold udpEndsFrom; rw [sourced, Std.bind_ok]; exact run)
       clear run
       cases r with
       | Err why =>
@@ -141,13 +143,15 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
     | noRow found missing => simp only [found, missing, Std.bind_ok]
     | ends read refused =>
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv refused
-      simp only [limitsAt, read, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      obtain ⟨to', sourced, ends⟩ := Library.bind_ok_inv ends
+      simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
         Std.bind_tc_ok]
     | @unheld row ends read found named unheld =>
       obtain ⟨loc, rem, check⟩ := ends
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
-      simp only [limitsAt, read, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      obtain ⟨to', sourced, ends⟩ := Library.bind_ok_inv ends
+      simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         uncurry_apply_pair]
       cases check with
       | Unspecified => exact absurd rfl named
@@ -155,7 +159,8 @@ theorem ends_now_iff : sockets.udp_calls.UdpSockets.ends_now udp table st slot m
     | @taken row ends read found held =>
       obtain ⟨loc, rem, check⟩ := ends
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
-      simp only [limitsAt, read, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+      obtain ⟨to', sourced, ends⟩ := Library.bind_ok_inv ends
+      simp only [limitsAt, read, sourced, ends, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
         uncurry_apply_pair]
       rcases held with picked | holds
       · obtain rfl : check = .Unspecified := picked

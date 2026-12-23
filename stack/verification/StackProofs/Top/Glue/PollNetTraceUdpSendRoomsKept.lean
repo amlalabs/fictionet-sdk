@@ -97,14 +97,17 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
   exact ⟨_, now, rfl, rfl, fun _ held => held⟩
 
 /-- The place `send_room` takes says it, on a row whose own checks are plain. -/
-theorem udpSplitEnds_made {table : UdpSocks} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
+theorem udpSplitEnds_made {table : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len place : Usize}
     {loc rem : addresses.Address} {check : SourceCheck} (plain : UdpRowPlain row)
-    (found : udpSplitEnds udp table row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
     UdpRoomMade row ⟨to_, place, len, udpFromZero check⟩ := by
-  obtain ⟨srcPort, dstPort, rfl, family, _, source⟩ := udpSplitEnds_source found
+  obtain ⟨srcPort, dstPort, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   obtain ⟨zero, _, _⟩ := udpSplitEnds_unspecified plain found
   refine ⟨srcPort, dstPort, fun a named => ?_, ?_, fun marked => ?_⟩
   · have is_ : a = loc := by
+      have named_ : to_.local ≠ none ∨ row.address ≠ none := by
+        rcases named with h | ⟨_, h⟩ <;> [exact .inl fun none_ => nomatch h.symm.trans none_; exact .inr fun none_ => nomatch h.symm.trans none_]
+      obtain rfl := sourced.kept named_
       cases source with
       | inCall asked =>
         rcases named with h | ⟨h, _⟩ <;> rw [asked] at h <;> [exact (Option.some.inj h).symm; cases h]
@@ -113,10 +116,13 @@ theorem udpSplitEnds_made {table : UdpSocks} {row : Socket U P} {to_ : sockets.u
       | wildcard asked own =>
         rcases named with h | ⟨_, h⟩ <;> [(rw [asked] at h; cases h); (rw [own] at h; cases h)]
     rw [is_]; exact family
-  · unfold udpSplitEnds sockets.udp_calls.ends_of at found
+  · obtain ⟨given, sourced, found⟩ := udpEndsFrom_inv found
+    change udpNonzero to_.remote.address
+    rw [← sourced.remote]
+    unfold sockets.udp_calls.ends_of at found
     split at found
     · cases Library.ok_inj found
-    cases remote : to_.remote.address <;> simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at found <;> split at found
+    cases remote : given.remote.address <;> simp only [remote, lift, Std.bind_ok, uncurry_apply_pair] at found <;> split at found
     · cases Library.ok_inj found
     · rename_i nonzero; simpa [udpNonzero] using nonzero
     · cases Library.ok_inj found

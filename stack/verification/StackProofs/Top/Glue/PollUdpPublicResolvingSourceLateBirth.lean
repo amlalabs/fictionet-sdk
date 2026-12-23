@@ -29,17 +29,17 @@ def UdpRowHeldTrue (mem : memory.Memory UM U P Rows Addr) (u : Udp UM U P Rows A
 
 /-- Native code finds the check `.Held` for a datagram only when the native check answers it
 at that moment. -/
-theorem udpSockets_send_held {before : UdpSocks} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
+theorem udpSockets_send_held {before : UdpSocks} {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}
     {loc rem : addresses.Address} (true_ : UdpRowHeldTrue (memOf udp) before.udp row)
-    (found : udpSplitEnds udp before row to_ len = ok (.Ok (loc, rem, .Held))) :
+    (found : udpSplitEnds udp before st row to_ len = ok (.Ok (loc, rem, .Held))) :
     udpCheckNow (memOf udp) before.udp loc = ok .Held ∧ same_family loc rem = ok true := by
-  obtain ⟨_, _, _, family, _, source⟩ := udpSplitEnds_source found
+  obtain ⟨_, _, _, family, _, given, _, source⟩ := udpSplitEnds_source found
   refine ⟨?_, by cases loc <;> cases rem <;> first | rfl | exact family.elim⟩
   cases source with
   | bound _ at_ checked => exact true_ loc (.inl at_) checked.symm
   | wildcard _ at_ zero checked =>
     refine true_ loc (.inr ⟨at_, ?_⟩) checked.symm
-    rw [zero]; cases to_.remote.address <;> simp [udpZeroLike, unspecified, lift] <;> decide
+    rw [zero]; cases given.remote.address <;> simp [udpZeroLike, unspecified, lift] <;> decide
   | inCall _ checked =>
     have done_ : ∀ bound, (row.address = none → unspecified loc = ok bound) →
         (∀ x, row.address = some x → bound_to (some x) loc = ok bound) →

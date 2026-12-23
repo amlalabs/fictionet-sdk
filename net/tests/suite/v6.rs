@@ -19,7 +19,7 @@ use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream, UdpMetadata};
 type V6Net = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(9000) }, { message_arena(9000) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint,
@@ -537,16 +537,20 @@ fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
         "TCP deferred during DAD must wake at t=1000 ms when sync6() succeeds"
     );
 
-    // 2. UDP: the datagram is queued from an assigned address, which the host
-    //    gives up and is given back before a poll, so it waits for the test
+    // 2. UDP: the datagram names the unspecified address and is queued while
+    //    the host has an assigned one, which it gives up and is given back
+    //    before a poll, so the datagram waits for the test
     //    that starts at t=1000 ms. The poll that ends the test at t=2000 ms
     //    gives UDP the address (sync6() -> sync_sockets_slow()) before UDP's
-    //    turn, and emits an NS for B at once.
+    //    turn, and emits an NS for B at once. The one before it names no
+    //    source: it goes from the address given up or not at all.
     let mut w_udp = World::new(Medium::Ethernet);
     let uh = w_udp.a.bind_udp(5000).unwrap();
     w_udp.a.poll(Instant::from_millis(0), &mut w_udp.da);
     w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
     let to = IpEndpoint::from((v6(B), 5001));
+    w_udp.a.udp_mut(&uh).send_to(b"no", to).unwrap();
+    let to = UdpMetadata::new(to, Some(v6(0)));
     w_udp.a.udp_mut(&uh).send_to(b"hi", to).unwrap();
     let own = w_udp.a.ip_addrs();
     w_udp.a.set_ip_addrs(&[]).unwrap();
@@ -561,6 +565,10 @@ fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
         ns_for_b(&w_udp),
         "UDP deferred during DAD must see source6 from sync6() in the same poll"
     );
+    let lost = UdpError::Refused(SendRefusal::Arguments);
+    let told = w_udp.a.udp_mut(&uh).take_error();
+    assert_eq!(told, Ok(Some(lost)), "the datagram that named no source");
+    assert_eq!(w_udp.a.udp(&uh).status().unwrap().send_queue, 2, "b\"hi\"");
 }
 
 #[test]
@@ -825,7 +833,6 @@ fn router_advertisement_mtu_above_interface_is_ignored() {
 /// `EMSGSIZE` with the MTU): it is not lost without a word.
 #[test]
 fn a_queued_datagram_the_link_no_longer_carries_is_a_refusal_its_socket_reads() {
-    use fictionet_interface_datagrams::SendRefusal;
     let mut w = World::new(Medium::Ethernet);
     w.run(2000, 100);
     let ua = w.a.bind_udp(5000).unwrap();

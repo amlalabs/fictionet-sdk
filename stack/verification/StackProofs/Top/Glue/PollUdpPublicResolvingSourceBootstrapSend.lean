@@ -86,35 +86,51 @@ private theorem source_of_unspecified
         refine no (fun h => zero ?_) (kept ran)
         rw [addresses.Address.V4.inj h.2]; exact read_zero
 
+private theorem bootstrapUdpZero_zero : (UdpLayerRfc.toAddress bootstrapUdpZero).zero = true := by
+  unfold bootstrapUdpZero
+  rw [UdpLayerTop.toAddress_v4_zero, read_zero]
+  rfl
+
 /-- When native code gives a send the check `.Unspecified`: exactly when the socket
 holds the permission and the caller names 0.0.0.0. -/
 theorem udpSplitEnds_unspecified {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks}
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address} {check : SourceCheck}
     (plain : UdpRowChecksPlain row)
-    (found : udpSplitEnds udp table row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
     (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
       check ≠ .Revoked ∧
       (check = .Unspecified → loc = bootstrapUdpZero ∧ ∃ r, to_.remote.address = .V4 r ∧ rem = .V4 r ∧
         core.num.U32.from_be_bytes r ≠ 0#u32) := by
-  obtain ⟨_, _, rfl, family, _, source⟩ := udpSplitEnds_source found
+  obtain ⟨_, _, rfl, family, _, given, sourced, source⟩ := udpSplitEnds_source found
   have which : (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
       check ≠ .Revoked ∧ (check = .Unspecified → loc = bootstrapUdpZero) := by
-    have kept : to_.local = none → check = udpKeptCheck row loc →
+    have kept : given.local = none → check = udpKeptCheck row loc →
         (check = .Unspecified ↔ row.bootstrap = .Acquiring ∧ to_.local = some bootstrapUdpZero) ∧
           check ≠ .Revoked ∧ (check = .Unspecified → loc = bootstrapUdpZero) := by
-      intro asked is_
+      intro unnamed is_
+      have asked : to_.local = none := by
+        cases sourced with
+        | named | nothing => exact unnamed
+        | chosen => cases unnamed
       have two : check = .Unchecked ∨ check = .Held := by
         rw [is_]; cases loc <;> [exact plain.1; exact plain.2]
       rcases two with rfl | rfl <;> simp [asked]
     cases source with
     | inCall asked checked =>
       obtain ⟨iff_, no⟩ := source_of_unspecified plain checked
-      refine ⟨iff_.trans (by rw [asked, Option.some.injEq]), no, fun h => (iff_.mp h).2⟩
+      refine ⟨⟨fun h => ?_, fun h => iff_.mpr ⟨h.1, ?_⟩⟩, no, fun h => (iff_.mp h).2⟩
+      · obtain ⟨boot, rfl⟩ := iff_.mp h
+        exact ⟨boot, sourced.zero_asked asked bootstrapUdpZero_zero⟩
+      · obtain rfl := sourced.kept (.inl (by simp [h.2]))
+        exact Option.some.inj (asked.symm.trans h.2)
     | bound asked _ checked => exact kept asked checked
     | wildcard asked _ _ checked => exact kept asked checked
   refine ⟨which.1, which.2.1, fun is_ => ⟨which.2.2 is_, ?_⟩⟩
   have zero := which.2.2 is_
-  unfold udpSplitEnds sockets.udp_calls.ends_of at found
+  obtain ⟨given, sourced, found⟩ := udpEndsFrom_inv found
+  unfold sockets.udp_calls.ends_of at found
+  rw [sourced.remote] at found
   split at found
   · cases Library.ok_inj found
   cases remote : to_.remote.address with

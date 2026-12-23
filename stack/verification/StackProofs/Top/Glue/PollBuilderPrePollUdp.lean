@@ -299,14 +299,14 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
     change core.num.Usize.MAX.val < x.val at hx
     have hM : core.num.Usize.MAX.val = Usize.max := rfl
     rw [hM] at hx; scalar_tac
-  have hEndsNotTooLarge : ∀ (row : Socket U P) (r1 : core.result.Result _ sockets.udp.UdpSendError),
+  have hEndsNotTooLarge : ∀ (row : Socket U P) (to_ : sockets.udp.UdpTo) (r1 : core.result.Result _ sockets.udp.UdpSendError),
       sockets.udp_calls.ends_of (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
         (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
         row to_ data.len (ss.udp.payload4_max, ss.udp.payload6_max) = ok r1 →
       r1 ≠ .Err .TooLarge := by
-    intro row r1 hEnds hEq
+    intro row to_ r1 hEnds hEq
     subst hEq
     unfold sockets.udp_calls.ends_of at hEnds
     rw [hMax4, hMax6] at hEnds
@@ -392,7 +392,8 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
       obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
       rw [limits_to_of_not_do _ _ mode] at limitsAt
       obtain rfl := Library.ok_inj limitsAt
-      exact hEndsNotTooLarge _ _ ends rfl
+      obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
+      exact hEndsNotTooLarge _ _ _ ends rfl
 
 end PrePollUdpMatchesAndRefusals
 

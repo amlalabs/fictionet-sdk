@@ -152,8 +152,8 @@ theorem udpSplitRowWritten_of_back {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The addresses and the check do not depend on the row's send queue. -/
 theorem udpSplitEnds_tx {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {row : Socket U P}
-    {to_ : sockets.udp.UdpTo} {len : Usize} (tx : Queue U P) :
-    udpSplitEnds udp table { row with tx := tx } to_ len = udpSplitEnds udp table row to_ len := rfl
+    {RS MS : Usize} {st : fictionet_stack.Stack RS MS} {to_ : sockets.udp.UdpTo} {len : Usize} (tx : Queue U P) :
+    udpSplitEnds udp table st { row with tx := tx } to_ len = udpSplitEnds udp table st row to_ len := rfl
 
 /-- What native code finds for a send depends on the table's sizes and on the row without its
 send queue. -/
