@@ -41,9 +41,8 @@ theorem IpNativeUnifiedAt.wrap_v6
   intro r
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have view : SendView c₀ c e4 e6 r4 r6 st.groups4 st.groups6 shadow := atSt.shadowSendView
-  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
-    rwa [host_header_for_sixLim]
+  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
+    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   obtain ⟨selected, sSh', out', wrapSh, wroteLen, suffix, clock, freshSh, redirect, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
       view destination headerShadow now admitted out length

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerPayload
 import Ipv4Write
 import Ipv6Write
+import IpLayer.Top.NotOwnAnswer6
 
 /-! # IP's `wrap` writes its own header and nothing behind it
 
@@ -156,7 +157,7 @@ theorem ip_ready_header_six {host : _} {rq : IpSend U32 Unit} {hd : layer.Header
       cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lookup => cases lookup
+        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
   | _ => simp_all
 
 /-- What IP was given behind the header it announced is in the packet it wrote, behind that header. -/

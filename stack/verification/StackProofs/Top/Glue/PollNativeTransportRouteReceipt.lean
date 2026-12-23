@@ -29,9 +29,8 @@ private theorem transport_route_shadow_config
 private theorem transport_route_shadow_header {s : StackDriven.IpState R MB} {e6 : List Cidr6}
     {rq : IpSend U32 Unit} {hd : layer.Header (Frame U32)}
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
-    Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
-  change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = _
-  rwa [host_header_for_sixLim]
+    Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
+  IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
 
 private theorem transport_route_restore_six
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}

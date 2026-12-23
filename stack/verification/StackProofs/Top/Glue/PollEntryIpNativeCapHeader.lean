@@ -31,24 +31,13 @@ private theorem cap_forall₂_snoc {α β : Type} {P : α → β → Prop} {xs :
   | nil => exact .cons hxy .nil
   | cons h1 _ ih => exact .cons h1 ih
 
-private theorem sixLim_preserves_state {f : StackDriven.IpState R MB → Result (StackDriven.IpState R MB)}
-    (hFrame : ∀ s x lim, f (withSixLimIp s x lim) = Std.bind (f s) (fun r => ok (withSixLimIp r x lim)))
-    {s s' : StackDriven.IpState R MB} (hRun : f s = ok s') :
-    s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits := by
-  have h1 := hFrame s s.host.six s.host.address_limits
-  rw [show withSixLimIp s s.host.six s.host.address_limits = s by rfl, hRun, Std.bind_ok] at h1
-  have heq := Result.ok_injective h1
-  exact ⟨congrArg (fun u => u.host.six) heq, congrArg (fun u => u.host.address_limits) heq⟩
-
-private theorem sixLim_preserves {α : Type}
-    {f : StackDriven.IpState R MB → Result (α × StackDriven.IpState R MB)}
-    (hFrame : ∀ s x lim, f (withSixLimIp s x lim) = Std.bind (f s) (fun p => ok (p.1, withSixLimIp p.2 x lim)))
-    {s s' : StackDriven.IpState R MB} {a : α} (hRun : f s = ok (a, s')) :
-    s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits := by
-  have h1 := hFrame s s.host.six s.host.address_limits
-  rw [show withSixLimIp s s.host.six s.host.address_limits = s by rfl, hRun, Std.bind_ok] at h1
-  have heq := Result.ok_injective h1
-  exact ⟨congrArg (fun u => u.2.host.six) heq, congrArg (fun u => u.2.host.address_limits) heq⟩
+private theorem wrap_keeps_six {s s' : StackDriven.IpState R MB} {now : U64} {rq : IpSend U32 Unit}
+    {out out' : Slice U8} (run : (ipTakes R MB).LayerInst.wrap s now rq out = ok (s', out')) :
+    s'.host.six = s.host.six := by
+  have framed := ip_layer_wrap_sixLim (ipMem R MB) s now rq out s.host.six s.host.address_limits
+  change (ipTakes R MB).LayerInst.wrap s now rq out = Std.bind ((ipTakes R MB).LayerInst.wrap s now rq out) _ at framed
+  rw [run, Std.bind_ok] at framed
+  exact congrArg (fun u => u.1.host.six) (Result.ok_injective framed)
 
 private theorem ipNativeCapEvolvedRel_header_of_rfcPost
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -57,8 +46,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hrfc : IpNativeHeaderRfcPost c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6)
-      (withShadowQSix st.q s.host.six e6) rq o) :
+    (hrfc : IpNativeHeaderRfcPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o) :
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     let Rel := IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
@@ -90,33 +78,20 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hclk (now : U64) : r.clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, r, atSt.now_eq]
-  have hHdrReal : Host.header_for (ipMem R MB) s.host rq = ok o := by
-    have h0 : Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok o := hrfc.header_eq
-    rw [host_header_for_sixLim] at h0
-    exact h0
-  refine ⟨hHdrReal, ?_, ?_, ?_⟩
+  refine ⟨hrfc.header_eq, ?_, hrfc.later, ?_⟩
   · intro hd ho
     obtain ⟨_, _, hbytes, hwrapSpec, hunsentSpec⟩ := hrfc.now hd ho
     refine ⟨?_, ?_⟩
     · intro now hMono out hfit hsized
       have houtLen : out.length = hd.requested.bytes.val := by omega
       have ht_eq : r.clock l now = max (callTime now) s.host.now.val := hclk now
-      obtain ⟨sSh', out', e, q1Sh, hwrapSh, _, hdrop, hStep1Sh, hNr1, hBel1, hAbv1, hUp1, hDwn1,
-          hTime1, hs'NowSh, hq1Reasm, hq1Aged, hInv1Sh⟩ :=
+      obtain ⟨s', out', e, q1, hwrapReal, _, hdrop, hStep1, hNr1, hBel1, hAbv1, hUp1, hDwn1,
+          hTime1, hs'Now, hq1Reasm, hq1Aged, hInv1⟩ :=
         hwrapSpec now (r.clock l now) out ht_eq houtLen
-      obtain ⟨s', hwrapReal, hSix', hLim', hShEq'⟩ :=
-        sixLim_transport_swap (f := fun s0 => (ipTakes R MB).LayerInst.wrap s0 now rq out)
-          (fun s0 x lim => ip_layer_wrap_sixLim (ipMem R MB) s0 now rq out x lim) hwrapSh
-      have hs'Now : s'.host.now.val = r.clock l now := by
-        have : (withShadowSix s' e6).host.now = sSh'.host.now := congrArg (·.host.now) hShEq'
-        rw [← hs'NowSh]; exact congrArg (·.val) this
+      have hSix' := wrap_keeps_six hwrapReal
       have hle_t : st.q.aged ≤ r.clock l now := by rw [atSt.aged, ht_eq]; exact Nat.le_max_right _ _
-      obtain ⟨keep4, keep6, q2Sh, hStep2Sh, hInv2Sh, hq2Eq⟩ :=
-        hInv1Sh.age_step (r.clock l now) (by rw [hq1Aged]; exact hle_t) (by rw [hs'NowSh])
-      have ⟨hq1Six, hStep1⟩ := wholeStep_lift_six hStep1Sh st.q.six
-      have ⟨hq2Six, hStep2⟩ := wholeStep_lift_six hStep2Sh st.q.six
-      let q1 := { q1Sh with six := st.q.six }
-      let q2 := { q2Sh with six := st.q.six }
+      obtain ⟨keep4, keep6, q2, hStep2, hInv2, hq2Eq⟩ :=
+        hInv1.age_step (r.clock l now) (by rw [hq1Aged]; exact hle_t) (by rw [hs'Now])
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [.normal e, eva]
       have hRuns1 := atSt.snoc_normal hStep1 hNr1 (by cases e <;> first | exact id | cases hAbv1)
@@ -133,8 +108,6 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
           hRuns2
-      have hInvCap2 : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q2 :=
-        atSt.inv.of_shadowStep (s' := s') (qSh' := q2Sh) hSix' hLim' (hq2Six.trans hq1Six) (hShEq'.symm ▸ hInv2Sh)
       have hB1 : ipEvolvedBelow c₀ (.normal e) = [] := hBel1
       have hA1 : ipEvolvedAbove c₀ (.normal e) = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] := hAbv1
       have hU1 : ipEvolvedUp c₀ (.normal e) = [] := hUp1
@@ -173,18 +146,17 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
             IpLayerTop.latest_singleton_some r eva (r.clock l now) hTA, Nat.max_self]
         rw [hEsLat, ← atSt.now_eq, ht_eq]; omega
       exact ⟨s', out', es, hwrapReal, hSix', hdrop, ⟨c, e4, e6, r4, r6, { st with q := q2 }, { atSt with
-        places := atSt.places.kept (by keeps_places), runs := hRuns2, inv := hInvCap2
-        v6_entries := by show ReasmV6Inv _ q2Sh.reasm; rw [hq2Eq, hq1Reasm]; exact atSt.v6_entries
+        places := atSt.places.kept (by keeps_places), runs := hRuns2, inv := hInv2.toCap
+        v6_entries := by show ReasmV6Inv _ q2.reasm; rw [hq2Eq, hq1Reasm]; exact atSt.v6_entries
         kept := hKept2
         now_eq := by rw [hs'Now, hLatest2]
-        aged := by show q2Sh.aged = s'.host.now.val; rw [hq2Eq, hs'Now] }⟩, hAt2,
+        aged := by show q2.aged = s'.host.now.val; rw [hq2Eq, hs'Now] }⟩, hAt2,
         ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
-          hRunsInit2 hInv2Sh.heldNone (fun f0 hf0 => by rw [← hMtu]; exact hInv2Sh.owedWire f0 hf0) hAt2⟩
+          hRunsInit2 hInv2.heldNone (fun f0 hf0 => by rw [← hMtu]; exact hInv2.owedWire f0 hf0) hAt2⟩
     · intro f selected
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
-      obtain ⟨ev, hStepSh, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
-      have hStep := (wholeStep_lift_six hStepSh st.q.six).2
+      obtain ⟨ev, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
       have hRuns' := atSt.snoc_normal hStep hNr (by cases ev <;> first | exact id | cases hAbv)
       have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev]) st :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
@@ -217,53 +189,8 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
         now_eq := by rw [atSt.now_eq, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none r (.normal ev) hT, Nat.max_zero] }⟩, hAt,
         ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           hRunsInit' atSt.inv.shadowInv.heldNone (fun f0 hf0 => by rw [← hMtu]; exact atSt.inv.shadowInv.owedWire f0 hf0) hAt⟩
-  · intro hLat now s'' hWant hPre
-    obtain ⟨hSix'', hLim''⟩ :=
-      sixLim_preserves_state (f := fun s0 => m.LayerInst.want s0 now rq)
-        (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) hWant
-    have hWantSh : m.LayerInst.want (withShadowSix s e6) now rq = ok (withShadowSix s'' e6) := by
-      have h1 := ip_layer_want_sixLim (ipMem R MB) s now rq
-        (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes) s.host.address_limits
-      rw [hWant, Std.bind_ok] at h1
-      simpa only [withShadowSix, hSix'', hLim''] using h1
-    have hPreSh : (∃ s₀, m.LayerInst.prepare s₀ now = ok (none, withShadowSix s e6)) ∨
-        ∃ waiting, m.LayerInst.header (withShadowSix s'' e6) rq = ok (.Later, waiting) := by
-      rcases hPre with ⟨s₀, hPrep⟩ | ⟨w, hHdr⟩
-      · left
-        have h1 := ip_layer_prepare_sixLim (ipMem R MB) s₀ now
-          (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes) s.host.address_limits
-        rw [hPrep, Std.bind_ok] at h1
-        exact ⟨withSixLimIp s₀ (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes)
-          s.host.address_limits, h1⟩
-      · right
-        have h1 := ip_layer_header_sixLim (ipMem R MB) s'' rq
-          (shadowSixOf e6 s''.host.six.gateway s''.host.six.router s''.host.six.changes) s''.host.address_limits
-        rw [hHdr, Std.bind_ok] at h1
-        exact ⟨_, h1⟩
-    obtain ⟨hBusySh, hWakeSh⟩ := hrfc.later hLat now (withShadowSix s'' e6) hWantSh hPreSh
-    have hBusy : Busy m s'' now := by
-      rcases hBusySh with ⟨w, hW, hNe⟩ | ⟨hd, s3Sh, hP⟩
-      · exact Or.inl ⟨w, sixLim_transport_read (f := fun s0 => m.LayerInst.wake s0)
-          (fun s0 x lim => ip_layer_wake_sixLim (ipMem R MB) s0 x lim) hW, hNe⟩
-      · obtain ⟨s3, hPReal, _, _, _⟩ :=
-          sixLim_transport (f := fun s0 => m.LayerInst.prepare s0 now)
-            (fun s0 x lim => ip_layer_prepare_sixLim (ipMem R MB) s0 now x lim) hP
-        exact Or.inr ⟨hd, s3, hPReal⟩
-    refine ⟨hBusy, fun s3 hPrep3 => ?_⟩
-    obtain ⟨hSix3, hLim3⟩ :=
-      sixLim_preserves (f := fun s0 => m.LayerInst.prepare s0 now)
-        (fun s0 x lim => ip_layer_prepare_sixLim (ipMem R MB) s0 now x lim) hPrep3
-    have hPrep3Sh : m.LayerInst.prepare (withShadowSix s'' e6) now = ok (none, withShadowSix s3 e6) := by
-      have h1 := ip_layer_prepare_sixLim (ipMem R MB) s'' now
-        (shadowSixOf e6 s''.host.six.gateway s''.host.six.router s''.host.six.changes) s''.host.address_limits
-      rw [hPrep3, Std.bind_ok] at h1
-      simpa only [withShadowSix, hSix3, hLim3] using h1
-    obtain ⟨w, hWSh, hNe⟩ := hWakeSh _ hPrep3Sh
-    exact ⟨w, sixLim_transport_read (f := fun s0 => m.LayerInst.wake s0)
-      (fun s0 x lim => ip_layer_wake_sixLim (ipMem R MB) s0 x lim) hWSh, hNe⟩
   · intro f hf now
-    obtain ⟨ev, hStepSh, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f hf (r.clock l now)
-    have hStep := (wholeStep_lift_six hStepSh st.q.six).2
+    obtain ⟨ev, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hrfc.never f hf (r.clock l now)
     have hRuns' := atSt.snoc_normal hStep hNr (by cases ev <;> first | exact id | cases hAbv)
     have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev]) st :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
@@ -336,10 +263,10 @@ theorem ipNativeCapEvolvedRel_header_of_empty_routes
   subst hR4Nil; subst hR6Nil
   cases hdst : rq.destination with
   | V4 da =>
-    obtain ⟨o, hrfc⟩ := ipNativeEvolvedInv_header_v4_rfc atSt.inv.shadowInv atSt.aged hdst
+    obtain ⟨o, hrfc⟩ := ipNativeEvolvedInv_header_v4_rfc atSt.inv.toNativeInv atSt.aged hdst
     exact ⟨o, ipNativeCapEvolvedRel_header_of_rfcPost atSt hrfc⟩
   | V6 da =>
-    obtain ⟨o, hrfc⟩ := ipNativeEvolvedInv_header_v6_rfc atSt.inv.shadowInv atSt.aged hdst
+    obtain ⟨o, hrfc⟩ := ipNativeEvolvedInv_header_v6_rfc atSt.inv.toNativeInv atSt.aged hdst
     exact ⟨o, ipNativeCapEvolvedRel_header_of_rfcPost atSt hrfc⟩
 
 end CapHeader

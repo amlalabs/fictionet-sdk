@@ -263,6 +263,7 @@ public import FictionetLayerIp.Groups.Host_next_hop4_for
 public import FictionetLayerIp.Groups.Host_cache_hop4
 public import FictionetLayerIp.Groups.Host_next_hop4
 public import FictionetLayerIp.Groups.Host_next_hop6
+public import FictionetLayerIp.Groups.Host_testing6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.Host_hop6
 public import FictionetLayerIp.Groups.Host_route6_for

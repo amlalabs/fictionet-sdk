@@ -28,6 +28,13 @@ theorem IpNativeUnifiedAt.shadowSendView {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
   rows6 := atSt.routes6Eq
   held := rfl
 
+/-- The reached state has the settings, addresses and routes of the configured host. -/
+theorem IpNativeUnifiedAt.sendView {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    SendView c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st :=
+  ⟨atSt.hostConfig_eq, by rw [atSt.cfgBase], atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq, atSt.inv.six.held⟩
+
 #print axioms IpNativeUnifiedAt.shadowSendView
+#print axioms IpNativeUnifiedAt.sendView
 
 end StackGlue.Poll

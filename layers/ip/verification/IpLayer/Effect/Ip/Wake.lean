@@ -435,4 +435,91 @@ theorem IpWakeRun.finite_of_armed {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : 
     rw [ite_eq_right nonzero] at bound
     omega
 
+/-- `Ip.want` writes the two wakeups of the host and nothing else. -/
+theorem want_only_updates_wakes (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {tick : U64} {req : fictionet_interface_datagrams.IpSend U32 Unit}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+      mem s tick req = ok s') :
+    ∃ ww iw, s' = { s with host := { s.host with want_wake := ww, ident4_wake := iw } } := by
+  have hFallback : ∀ (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (eff : U64),
+      (∃ iw, h = { s.host with ident4_wake := iw }) →
+      (do
+        let i3 ← core.num.U64.MAX - 1000#u64
+        if eff < i3 then do
+          let i4 ← eff + 1000#u64
+          ok { s with host := { h with want_wake := i4 } }
+        else ok { s with host := { h with want_wake := 0#u64 } }) = ok s' →
+      ∃ ww iw, s' = { s with host := { s.host with want_wake := ww, ident4_wake := iw } } := by
+    rintro h eff ⟨iw, rfl⟩ hRun
+    obtain ⟨cut, _, hRun⟩ := Library.bind_ok_inv hRun
+    by_cases hLt : eff < cut
+    · simp only [hLt, ↓reduceIte] at hRun
+      obtain ⟨w, _, hEq⟩ := Library.bind_ok_inv hRun
+      exact ⟨w, iw, (Library.ok_inj hEq).symm⟩
+    · simp only [hLt, ↓reduceIte] at hRun
+      exact ⟨0#u64, iw, (Library.ok_inj hRun).symm⟩
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    at ran
+  obtain ⟨now1, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨ans, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨b, _, ran⟩ := Library.bind_ok_inv ran
+  cases b with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at ran
+    exact ⟨s.host.want_wake, s.host.ident4_wake, (Library.ok_inj ran).symm⟩
+  | true =>
+    simp only [↓reduceIte] at ran
+    obtain ⟨eff, _, ran⟩ := Library.bind_ok_inv ran
+    cases hSrc : req.source with
+    | V6 _ =>
+      simp only [hSrc] at ran
+      exact hFallback s.host eff ⟨s.host.ident4_wake, rfl⟩ ran
+    | V4 _ =>
+      simp only [hSrc] at ran
+      cases hDst : req.destination with
+      | V6 _ =>
+        simp only [hDst] at ran
+        exact hFallback s.host eff ⟨s.host.ident4_wake, rfl⟩ ran
+      | V4 _ =>
+        simp only [hDst] at ran
+        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+        obtain ⟨o, _, ran⟩ := Library.bind_ok_inv ran
+        obtain ⟨⟨c, p, i2⟩, hTriple, ran⟩ := Library.bind_ok_inv ran
+        have hCP : c = s.host.config ∧ p = s.host.path_mtu_entries := by
+          cases o with
+          | none =>
+            obtain ⟨hc, hpi⟩ := Prod.mk.inj (Library.ok_inj hTriple)
+            exact ⟨hc.symm, (Prod.mk.inj hpi).1.symm⟩
+          | some wake =>
+            rcases hPmtu : s.host.path_mtu_entries with ⟨count, count6⟩
+            simp only [hPmtu] at hTriple
+            obtain ⟨b1, _, hTriple⟩ := Library.bind_ok_inv hTriple
+            obtain ⟨⟨c1, wake1⟩, hC1, hTriple⟩ := Library.bind_ok_inv hTriple
+            obtain ⟨i3, _, hEq⟩ := Library.bind_ok_inv hTriple
+            obtain ⟨hc, hpi⟩ := Prod.mk.inj (Library.ok_inj hEq)
+            have hp : (count, count6) = p := (Prod.mk.inj hpi).1
+            have hC1Eq : c1 = s.host.config := by
+              cases b1 with
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte] at hC1
+                exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
+              | true =>
+                simp only [↓reduceIte] at hC1
+                by_cases hCnt : (count != 0#usize) = true
+                · simp only [hCnt, ↓reduceIte] at hC1
+                  obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1; obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
+                  obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1; obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
+                  obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1; obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
+                  exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
+                · simp only [hCnt] at hC1; exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
+            exact ⟨hc.symm.trans hC1Eq, hp.symm⟩
+        obtain ⟨rfl, rfl⟩ := hCP
+        by_cases hEff : eff < i2
+        · simp only [uncurry_apply_pair, hEff, ↓reduceIte] at ran
+          exact ⟨s.host.want_wake, i2, (Library.ok_inj ran).symm⟩
+        · simp only [uncurry_apply_pair, hEff, ↓reduceIte] at ran
+          exact hFallback { s.host with ident4_wake := i2 } eff ⟨i2, rfl⟩ ran
+
 end IpEffect

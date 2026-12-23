@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpPayload
 import StackProofs.Top.Glue.PollTransportMatch
 import IpLayer.Top.Pads
+import IpLayer.Top.NotOwnAnswer6
 
 /-! # The length TCP asks of IP, read from a ready IP header
 
@@ -61,7 +62,7 @@ theorem ip_ready_header_least_length {host : _} {rq : IpSend U32 Unit} {hd : lay
       cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lookup => cases lookup
+        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 private theorem send_of_with_length {net : fictionet_proto_tcp.segment.Network} {len : Usize} {tos : U8}
     {hop : Option U8} {request : IpSend U32 Unit}

@@ -205,17 +205,6 @@ theorem ip_expire_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   rw [ip_expire_loop_sixLim_fuel mem x lim now1 s.reasm.count.val s 0#usize (by scalar_tac)]
   frame_steps
 
-theorem ip_layer_header_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (rq : IpSend U32 Unit)
-    (x : Configured6) (lim : Usize × Usize) :
-    (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem).header
-        (withSixLimIp s x lim) rq =
-      Std.bind ((Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem).header s rq)
-        (fun p => ok (p.1, withSixLimIp p.2 x lim)) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-  frame_steps [host_header_for_sixLim]
-
 private theorem host_cache_hop4_sixLim_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {h1 h2 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s d tos x lim} (hEq : h1 = withSixLimHost h2 x lim) :
     Host.cache_hop4 mem h1 s d tos = Std.bind (Host.cache_hop4 mem h2 s d tos) (fun r => ok (withSixLimHost r x lim)) := by
@@ -274,17 +263,6 @@ theorem ip_layer_wrap_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
              (intro _; frame_steps [wrap6_sixLim]) ])
     | (apply bind_congr_sixLim (wrap := fun p => (withSixLimHost p.1 x lim, p.2))
        <;> [ (apply wrap6_sixLim_eq mem (x := x) (lim := lim); rfl); (intro _; frame_steps) ])
-
-theorem ip_layer_want_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (rq : IpSend U32 Unit)
-    (x : Configured6) (lim : Usize × Usize) :
-    (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem).want
-        (withSixLimIp s x lim) now rq =
-      Std.bind ((Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem).want s now rq)
-        (fun r => ok (withSixLimIp r x lim)) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-  frame_steps [host_header_for_sixLim]
 
 theorem ip_layer_unblocked_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (x : Configured6) (lim : Usize × Usize) :

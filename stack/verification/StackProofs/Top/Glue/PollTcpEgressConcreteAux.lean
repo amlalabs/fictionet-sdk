@@ -1,7 +1,9 @@
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
 import StackProofs.Top.Glue.PollLowerLive
 import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Top.SameHeader
 import LinkLayer.Effect.Header
+import IpLayer.Top.NotOwnAnswer6
 
 /-! Unconditional native dispatch helpers for concrete active TCP steps:
 IPv6-disabled next-hop classification, `Ip.want` preservation of
@@ -186,171 +188,7 @@ theorem ip_ready_v6_next_hop_disabled
       cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lk => cases lk
-
-private theorem host_header4_with_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : IpSend U32 Unit) (src dst : U32) (hop : Option addresses.Address) (ww iw : U64) :
-    fictionet_layer_ip.Host.header4 mem { h with want_wake := ww, ident4_wake := iw } send src dst hop =
-      fictionet_layer_ip.Host.header4 mem h send src dst hop := by
-  have hPm : fictionet_layer_ip.Host.payload_max4 mem { h with want_wake := ww, ident4_wake := iw } dst =
-      fictionet_layer_ip.Host.payload_max4 mem h dst := rfl
-  have hDf : fictionet_layer_ip.Host.send_df4 mem { h with want_wake := ww, ident4_wake := iw } send.df_mode dst =
-      fictionet_layer_ip.Host.send_df4 mem h send.df_mode dst := rfl
-  unfold fictionet_layer_ip.Host.header4
-  simp only [hPm, hDf]
-
-private theorem host_header_any_ip4_with_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : IpSend U32 Unit) (src dst : U32) (ww iw : U64) :
-    fictionet_layer_ip.Host.header_any_ip4 mem { h with want_wake := ww, ident4_wake := iw } send src dst =
-      fictionet_layer_ip.Host.header_any_ip4 mem h send src dst := by
-  have hNh : fictionet_layer_ip.Host.next_hop4_for_at mem { h with want_wake := ww, ident4_wake := iw }
-      src dst send.tos h.now = fictionet_layer_ip.Host.next_hop4_for_at mem h src dst send.tos h.now := rfl
-  have hWide : fictionet_layer_ip.v4.broadcast_hop4 mem { h with want_wake := ww, ident4_wake := iw } src =
-      fictionet_layer_ip.v4.broadcast_hop4 mem h src := rfl
-  unfold fictionet_layer_ip.Host.header_any_ip4
-  simp only [hNh, hWide, host_header4_with_wakes]
-
-private theorem host_hop6_for_with_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : IpSend U32 Unit) (dst : U128) (ww iw : U64) :
-    fictionet_layer_ip.Host.hop6_for mem { h with want_wake := ww, ident4_wake := iw } send dst =
-      fictionet_layer_ip.Host.hop6_for mem h send dst := by
-  have hH6 : ∀ s, fictionet_layer_ip.Host.holds6 mem { h with want_wake := ww, ident4_wake := iw } s =
-      fictionet_layer_ip.Host.holds6 mem h s := fun _ => rfl
-  have hA6 : ∀ s, fictionet_layer_ip.v6.Host.any_ip_ours6 mem { h with want_wake := ww, ident4_wake := iw } s =
-      fictionet_layer_ip.v6.Host.any_ip_ours6 mem h s := fun _ => rfl
-  have hN6 : fictionet_layer_ip.Host.next_hop6 mem { h with want_wake := ww, ident4_wake := iw } dst =
-      fictionet_layer_ip.Host.next_hop6 mem h dst := rfl
-  have hP6 : fictionet_layer_ip.Host.payload_max6 mem { h with want_wake := ww, ident4_wake := iw } dst =
-      fictionet_layer_ip.Host.payload_max6 mem h dst := rfl
-  unfold fictionet_layer_ip.Host.hop6_for fictionet_layer_ip.Host.route6_for
-  cases send.source <;> simp only [hH6, hA6, hN6, hP6]
-
-private theorem host_header_for_with_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (req : IpSend U32 Unit) (ww iw : U64) :
-    fictionet_layer_ip.Host.header_for mem { h with want_wake := ww, ident4_wake := iw } req =
-      fictionet_layer_ip.Host.header_for mem h req := by
-  have hH4 : ∀ s, fictionet_layer_ip.Host.holds4 mem { h with want_wake := ww, ident4_wake := iw } s =
-      fictionet_layer_ip.Host.holds4 mem h s := fun _ => rfl
-  have hA4 : ∀ s, fictionet_layer_ip.v4.Host.any_ip_ours4 mem { h with want_wake := ww, ident4_wake := iw } s =
-      fictionet_layer_ip.v4.Host.any_ip_ours4 mem h s := fun _ => rfl
-  have hN4 : ∀ s d t tk,
-      fictionet_layer_ip.Host.next_hop4_for_at mem { h with want_wake := ww, ident4_wake := iw } s d t tk =
-        fictionet_layer_ip.Host.next_hop4_for_at mem h s d t tk := fun _ _ _ _ => rfl
-  have hH4L : ∀ (s : IpSend U32 Unit) (src dst : U32) (hop : Option addresses.Address) p,
-      fictionet_layer_ip.Host.header4 mem
-          { { h with want_wake := ww, ident4_wake := iw } with last4 := p } s src dst hop =
-        fictionet_layer_ip.Host.header4 mem { h with last4 := p } s src dst hop :=
-    fun s src dst hop p => host_header4_with_wakes mem { h with last4 := p } s src dst hop ww iw
-  unfold fictionet_layer_ip.Host.header_for
-  cases req.destination with
-  | V6 _ => simp only [host_hop6_for_with_wakes]
-  | V4 _ =>
-    cases req.source with
-    | V6 _ => rfl
-    | V4 _ =>
-      cases req.hop_limit <;>
-        simp only [bind_ok, uncurry_apply_pair, hN4, hH4, hA4, host_header_any_ip4_with_wakes,
-          hH4L]
-
-private theorem ip_want_only_updates_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {tick : U64} {req : IpSend U32 Unit}
-    (ran : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-      mem s tick req = ok s') :
-    ∃ ww iw, s' = { s with host := { s.host with want_wake := ww, ident4_wake := iw } } := by
-  have hFallback : ∀ (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (eff : U64),
-      (∃ iw, h = { s.host with ident4_wake := iw }) →
-      (do
-        let i3 ← core.num.U64.MAX - 1000#u64
-        if eff < i3 then do
-          let i4 ← eff + 1000#u64
-          ok { s with host := { h with want_wake := i4 } }
-        else ok { s with host := { h with want_wake := 0#u64 } }) = ok s' →
-      ∃ ww iw, s' = { s with host := { s.host with want_wake := ww, ident4_wake := iw } } := by
-    rintro h eff ⟨iw, rfl⟩ hRun
-    obtain ⟨cut, _, hRun⟩ := Library.bind_ok_inv hRun
-    by_cases hLt : eff < cut
-    · simp only [hLt, ↓reduceIte] at hRun
-      obtain ⟨w, _, hEq⟩ := Library.bind_ok_inv hRun
-      exact ⟨w, iw, (Library.ok_inj hEq).symm⟩
-    · simp only [hLt, ↓reduceIte] at hRun
-      exact ⟨0#u64, iw, (Library.ok_inj hRun).symm⟩
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-    at ran
-  obtain ⟨now1, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨ans, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨b, _, ran⟩ := Library.bind_ok_inv ran
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at ran
-    exact ⟨s.host.want_wake, s.host.ident4_wake, (Library.ok_inj ran).symm⟩
-  | true =>
-    simp only [↓reduceIte] at ran
-    obtain ⟨eff, _, ran⟩ := Library.bind_ok_inv ran
-    cases hSrc : req.source with
-    | V6 _ =>
-      simp only [hSrc] at ran
-      exact hFallback s.host eff ⟨s.host.ident4_wake, rfl⟩ ran
-    | V4 _ =>
-      simp only [hSrc] at ran
-      cases hDst : req.destination with
-      | V6 _ =>
-        simp only [hDst] at ran
-        exact hFallback s.host eff ⟨s.host.ident4_wake, rfl⟩ ran
-      | V4 _ =>
-        simp only [hDst] at ran
-        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨o, _, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨⟨c, p, i2⟩, hTriple, ran⟩ := Library.bind_ok_inv ran
-        have hCP : c = s.host.config ∧ p = s.host.path_mtu_entries := by
-          cases o with
-          | none =>
-            obtain ⟨hc, hpi⟩ := Prod.mk.inj (Library.ok_inj hTriple)
-            exact ⟨hc.symm, (Prod.mk.inj hpi).1.symm⟩
-          | some wake =>
-            rcases hPmtu : s.host.path_mtu_entries with ⟨count, count6⟩
-            simp only [hPmtu] at hTriple
-            obtain ⟨b1, _, hTriple⟩ := Library.bind_ok_inv hTriple
-            obtain ⟨⟨c1, wake1⟩, hC1, hTriple⟩ := Library.bind_ok_inv hTriple
-            obtain ⟨i3, _, hEq⟩ := Library.bind_ok_inv hTriple
-            obtain ⟨hc, hpi⟩ := Prod.mk.inj (Library.ok_inj hEq)
-            have hp : (count, count6) = p := (Prod.mk.inj hpi).1
-            have hC1Eq : c1 = s.host.config := by
-              cases b1 with
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at hC1
-                exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
-              | true =>
-                simp only [↓reduceIte] at hC1
-                by_cases hCnt : (count != 0#usize) = true
-                · simp only [hCnt, ↓reduceIte] at hC1
-                  obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1; obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
-                  obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1; obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
-                  obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1; obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
-                  exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
-                · simp only [hCnt] at hC1; exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
-            exact ⟨hc.symm.trans hC1Eq, hp.symm⟩
-        obtain ⟨rfl, rfl⟩ := hCP
-        by_cases hEff : eff < i2
-        · simp only [uncurry_apply_pair, hEff, ↓reduceIte] at ran
-          exact ⟨s.host.want_wake, i2, (Library.ok_inj ran).symm⟩
-        · simp only [uncurry_apply_pair, hEff, ↓reduceIte] at ran
-          exact hFallback { s.host with ident4_wake := i2 } eff ⟨i2, rfl⟩ ran
+        | lookup _ _ lk => cases lk with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 /-- After an IP `.Later` header answer, `Ip.want` updates only wake fields, so
 `Chain.resolving_v6` on `(Link, waitingIp)` still sees `.Later` from IP and
@@ -362,20 +200,8 @@ theorem ip_want_keeps_resolving_v6_none
     (want : (ipLayer R MB).want ip tick req = ok waitingIp) :
     (networkTakes R MB).LayerInst.resolving_v6 ⟨link, waitingIp, pending⟩ req =
       ok (none, ⟨link, waitingIp, pending⟩) := by
-  obtain ⟨ww, iw, rfl⟩ := ip_want_only_updates_wakes (ipMem R MB) want
-  have hStillLater : (ipLayer R MB).header
-      { ip with host := { ip.host with want_wake := ww, ident4_wake := iw } } req =
-      ok (.Later, { ip with host := { ip.host with want_wake := ww, ident4_wake := iw } }) := by
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      (ipMem R MB) ip req = _ at waiting
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      at waiting
-    obtain ⟨ans, hFor, hEq⟩ := Library.bind_ok_inv waiting
-    cases (Prod.mk.inj (Library.ok_inj hEq)).1
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      (ipMem R MB) _ req = _
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-    rw [host_header_for_with_wakes, hFor, bind_ok]
+  have hStillLater : (ipLayer R MB).header waitingIp req = ok (.Later, waitingIp) :=
+    IpLayerTop.want_keeps_header want waiting
   change layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6 (ipTakes R MB) (ipLayer R MB)
     linkTakes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns R MB)
     ⟨link, _, pending⟩ req = _

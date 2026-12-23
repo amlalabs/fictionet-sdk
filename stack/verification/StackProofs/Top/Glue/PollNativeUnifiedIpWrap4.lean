@@ -46,9 +46,8 @@ theorem IpNativeUnifiedAt.wrap_v4
     change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
-  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
-    rwa [host_header_for_sixLim]
+  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
+    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   obtain ⟨selected, sSh', out', dg, evicted, wrapSh, wroteLen, suffix, clock, selectedRoute,
       _, _, _, _, last6, last6Until, inv, noStale, clean, _, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged

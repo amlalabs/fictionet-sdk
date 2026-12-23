@@ -7,6 +7,7 @@ import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Lemmas.Queue.SlotPush
 import IpLayer.Effect.Constants
+import IpLayer.Top.NotOwnAnswer6
 
 /-! # IP asks the link for no padding
 
@@ -140,7 +141,7 @@ theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       cases (IpEffect.route6_for_effect mem _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lookup => cases lookup
+        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 /-- Every header IP answers has least length zero. -/
 theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

@@ -65,9 +65,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
   let sSh := withShadowSix s e6
   let sClear : StackDriven.IpState R MB :=
     { sSh with host := { sSh.host with redirect4_set := false, last4 := (0#u32, none) } }
-  have headerSh : Host.header_for (ipMem R MB) sSh.host rq = ok (.Now hd) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
-    rwa [host_header_for_sixLim]
+  have headerSh : Host.header_for (ipMem R MB) sSh.host rq = ok (.Now hd) :=
+    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   have headerClear : Host.header_for (ipMem R MB) sClear.host rq = ok (.Now hd) :=
     (header_for_v6_eq_cleared sSh rq da destination).trans headerSh
   obtain ⟨selected, refused6⟩ := atSt.shadowSendView.unsent6_step atSt.inv.shadowRouted.toEvolvedV6Only

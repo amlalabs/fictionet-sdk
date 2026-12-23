@@ -40,7 +40,9 @@ theorem IpNativeEvolvedInv.tooLarge_arguments6 {q : Whole.State}
         cases (IpEffect.route6_for_effect (ipMem R MB) s.host rq _ _).mp route with
         | checked _ _ _ _ _ _ _ pick =>
           cases pick with
-          | lookup _ _ answer => cases answer
+          | lookup _ _ answer =>
+            cases answer with
+            | later _ _ turned => split at turned <;> cases turned
       | tooLarge route => exact ⟨_, route⟩
   obtain ⟨_, route⟩ := route
   exact inv.sendArguments6 destination route

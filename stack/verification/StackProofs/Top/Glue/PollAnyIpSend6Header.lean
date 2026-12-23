@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollAnyIpSend6Event
 import StackProofs.Top.Glue.PollEntryIpNativeHeader
+import IpLayer.Top.NotOwnAnswer6
 
 /-! The header the host gives an IPv6 send, from any source it sends from: what the header says,
 and the one event of the relation when the packet is then not sent. -/
@@ -74,7 +75,7 @@ theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
         cases hrtRun with
         | checked _ _ _ _ _ _ _ hpick =>
           cases hpick with
-          | lookup _ _ hlu => cases hlu
+          | lookup _ _ hlu => cases hlu with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
   obtain ⟨nextHop, limit, hrt0, hlim0, hleLim, hleLink⟩ := hRouteAndLim
   obtain ⟨r6cap, hr6cap, hr6capv⟩ := inv.payload_max6_at s.host.now (fun _ => aged) dst (wire sa.val) rq.tos.val
   have hLimEq : r6cap = limit := Library.ok_inj (hr6cap.symm.trans hlim0)

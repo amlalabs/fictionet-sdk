@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeCapInv
+import IpLayer.Top.SameHeader
 
 /-! # Host-level parametric framing over `host.six` and `host.address_limits`
 
@@ -141,30 +142,6 @@ theorem host_next_hop4_for_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     Host.next_hop4_for mem (withSixLimHost h x lim) s d tos = Host.next_hop4_for mem h s d tos := by
   unfold Host.next_hop4_for
   frame_steps [host_next_hop4_for_at_sixLim]
-
-theorem host_header4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : IpSend U32 Unit) (s d : U32)
-    (hop : Option addresses.Address) (x : Configured6) (lim : Usize × Usize) :
-    Host.header4 mem (withSixLimHost h x lim) send s d hop = Host.header4 mem h send s d hop := rfl
-
-theorem host_header_any_ip4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : IpSend U32 Unit) (s d : U32)
-    (x : Configured6) (lim : Usize × Usize) :
-    Host.header_any_ip4 mem (withSixLimHost h x lim) send s d = Host.header_any_ip4 mem h send s d := by
-  unfold Host.header_any_ip4
-  frame_steps [host_next_hop4_for_at_sixLim, host_header4_sixLim]
-
-theorem host_hop6_for_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : IpSend U32 Unit) (d : U128)
-    (x : Configured6) (lim : Usize × Usize) :
-    Host.hop6_for mem (withSixLimHost h x lim) send d = Host.hop6_for mem h send d := rfl
-
-theorem host_header_for_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : IpSend U32 Unit)
-    (x : Configured6) (lim : Usize × Usize) :
-    Host.header_for mem (withSixLimHost h x lim) send = Host.header_for mem h send := by
-  unfold Host.header_for
-  frame_steps [host_next_hop4_for_at_sixLim, host_header4_sixLim, host_header_any_ip4_sixLim, host_hop6_for_sixLim]
 
 private theorem v4_source_for_error4_loop_sixLim_fuel
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

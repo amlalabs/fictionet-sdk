@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollAnyIpSend6Arguments
 import StackProofs.Top.Glue.PollNativeStaticRoute6WrapReplay
+import IpLayer.Top.NotOwnAnswer6
 
 /-! Native IPv6 `Now`-header wrap replay across initialization and all native
 route branches (on-link, static override, and default fallback). Derives
@@ -64,7 +65,7 @@ theorem ipNative_header6_now_route_and_arguments
         cases hrtRun with
         | checked _ _ _ _ _ _ _ hpick =>
           cases hpick with
-          | lookup _ _ hlu => cases hlu
+          | lookup _ _ hlu => cases hlu with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
   obtain ⟨nextHop, hrt0⟩ := hroute0
   obtain ⟨hop, _, hopEq, _, _, _, _, _, _, _⟩ :=
     ipNative_header6_now_at_poll_clock inv ready destination header

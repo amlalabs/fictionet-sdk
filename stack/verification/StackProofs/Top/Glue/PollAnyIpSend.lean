@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpTakes
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Route6For
+import IpLayer.Top.NotOwnAnswer6
 
 /-! The source rule of a transport's SEND with `any_ip` on or off: IP makes a header from an
 address the host holds and from one it takes in, and from no other; never from a broadcast
@@ -80,7 +81,8 @@ theorem IpAdmissionReads.header4_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re
   | v6Refused other => rw [destination] at other; cases other
 
 /-- The IPv6 route of a SEND from a source that is not `::`: the host's next hop from an
-address it holds or takes in, and not yet from any other. -/
+address it holds or takes in; from any other it waits while the link tests that address,
+and is refused when it does not. -/
 theorem IpAdmissionReads.lookup6_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) {source destination : U128}
@@ -88,7 +90,7 @@ theorem IpAdmissionReads.lookup6_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal)}
     (found : IpEffect.Lookup6 mem host source destination answer) :
     (view.sends6 source = true ∧ ∃ hop, Host.next_hop6 mem host destination = ok hop ∧ answer = .Ok hop) ∨
-    (view.sends6 source = false ∧ answer = .Err .Later) := by
+    (view.sends6 source = false ∧ answer = .Err (notOwnAnswer6 host.six source)) := by
   cases found with
   | held holds route =>
     have held := Library.ok_inj ((reads.holds6_run source).symm.trans holds)
@@ -96,10 +98,10 @@ theorem IpAdmissionReads.lookup6_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re
   | anyIp holds ours route =>
     have taken := Library.ok_inj ((reads.takes6_run source).symm.trans ours)
     exact .inl ⟨by rw [IpAdmissionView.sends6_eq, taken, Bool.or_true], _, route, rfl⟩
-  | later holds ours =>
+  | later holds ours turned =>
     have held := Library.ok_inj ((reads.holds6_run source).symm.trans holds)
     have taken := Library.ok_inj ((reads.takes6_run source).symm.trans ours)
-    exact .inr ⟨by rw [IpAdmissionView.sends6_eq, held, taken]; rfl, rfl⟩
+    exact .inr ⟨by rw [IpAdmissionView.sends6_eq, held, taken]; rfl, congrArg _ turned.symm⟩
 
 #print axioms IpAdmissionReads.header4_source
 #print axioms IpAdmissionReads.lookup6_source

@@ -25,9 +25,7 @@ theorem IpNativeUnifiedAt.record_header_never
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (rq : IpSend U32 Unit) (why : SendRefusal) (now : U64) (e : IpEvolvedEv)
-    (step : let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-      IpEvolvedStep c₀ sh e sh)
-    (six : e.PreservesSix) (below : ipEvolvedBelow c₀ e = [])
+    (step : IpEvolvedStep c₀ st e st) (below : ipEvolvedBelow c₀ e = [])
     (above : ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)])
     (up : ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)]) (down : ipEvolvedDown c₀ e = [])
     (untimed : ipEvolvedTime c₀ e = none) :
@@ -37,29 +35,30 @@ theorem IpNativeUnifiedAt.record_header_never
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   let ev : IpNativeRoutedEv := .evolved e
-  let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-  let xs : List IpEv := [.above (.request rq), .up (.never why)]
-  have localRun : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [ev] sh := by
-    have initial : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [] sh := .nil rfl
-    exact .snoc initial ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩
+  have runs := atSt.runs.snoc (show IpNativeRoutedStep c₀ st ev st from
+    ⟨step, IpEvolvedEv.noEnd4 (IpEvolvedEv.endsReasm4_of_above above)⟩)
+  have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
+    runs_start_imp (fun _ hi =>
+      ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
   have timed : r.At (r.clock l now) [ev] := by
     intro event member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
-  have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun
-    (fun _ member => by obtain rfl := List.mem_singleton.mp member; exact six)
-    atSt.inv.shadowRouted rfl rfl rfl rfl atSt.v6_entries
-    (by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq)
-    atSt.aged
-    (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = [] from below]; rfl)
-    (by rw [List.flatMap_singleton, show ipNativeRoutedAbove c₀ ev = _ from above]; rfl)
-    (by rw [List.flatMap_singleton, show ipNativeRoutedUp c₀ ev = _ from up]
-        exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil)
-    (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from down]; exact .nil)
+  have reached : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [ev])
+      (h ++ [.above (.request rq), .up (.never why)]) st := { atSt with
+    runs
+    now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none r ev untimed, Nat.max_zero]; exact atSt.now_eq
+    kept := kept_native_routed_append runsInit atSt.kept
+      (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = [] from below]; rfl)
+      (by rw [List.flatMap_singleton, show ipNativeRoutedAbove c₀ ev = _ from above]; rfl)
+      (by rw [List.flatMap_singleton, show ipNativeRoutedUp c₀ ev = _ from up]
+          exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil)
+      (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from down]; exact .nil) }
+  have inv := atSt.inv.toRoutedInv
   exact ⟨[ev], ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
-      reached.runsInit atSt.inv.shadowRouted.heldNone
-      (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
+    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => inv.sound k a member)
+      runsInit inv.heldNone
+      (fun frame member => by rw [← atSt.mtu_eq_base]; exact inv.owedWire frame member) timed⟩
 
 private theorem header_never_v6_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -149,13 +148,9 @@ theorem IpNativeUnifiedAt.header_never_v6
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Never why) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Never why)
-    rwa [host_header_for_sixLim]
-  obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    header_never_v6_event (shadow := sh) atSt.inv.shadowRouted atSt.shadowSendView atSt.aged destination shadow
-  exact atSt.record_header_never rq why now ev step six below above up down untimed
+  obtain ⟨ev, step, _, below, above, up, down, untimed⟩ :=
+    header_never_v6_event atSt.inv.toRoutedInv atSt.sendView atSt.aged destination header
+  exact atSt.record_header_never rq why now ev step below above up down untimed
 
 #print axioms IpNativeUnifiedAt.header_never_v6
 

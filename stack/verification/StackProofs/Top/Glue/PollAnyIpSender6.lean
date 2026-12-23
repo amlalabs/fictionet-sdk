@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollAnyIpSender
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import IpLayer.Lemmas.Send.Ipv6BuiltOfWrite
+import IpLayer.Top.NotOwnAnswer6
 
 /-! An IPv6 send from any source the host sends from, with `any_ip` on or off: which sources get a
 header, what the host answers for them, and that the packet it writes is one it may send. A source
@@ -119,10 +120,11 @@ theorem IpNativeEvolvedInv.pick6_of_sendSource (inv : IpNativeEvolvedInv c e4 e6
       | true => exact .anyIp holdsRun takesRun route
       | false => cases is
 
-/-- From any other source the header waits: a notice of the link may still bring the address. -/
+/-- From any other source there is no header: the send waits while the link tests the address, and is
+refused when it does not. -/
 theorem IpNativeEvolvedInv.later6_of_not_sendSource (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {src dst : U128} (set : src ≠ 0#u128) (not : ¬ SendSource6 c e6 r6 s.host.now rq src) :
-    IpEffect.Pick6 (ipMem R MB) s.host rq src dst (.Err .Later) := by
+    IpEffect.Pick6 (ipMem R MB) s.host rq src dst (.Err (notOwnAnswer6 s.host.six src)) := by
   obtain ⟨takes, holds, takesRun, holdsRun, holdsIs, is⟩ := inv.takenSender6_run src
   have nonzero : src.val ≠ 0 := fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl))
   have notHeld : e6.any (fun e => e.address == src) = false :=
@@ -134,7 +136,7 @@ theorem IpNativeEvolvedInv.later6_of_not_sendSource (inv : IpNativeEvolvedInv c 
   rw [notTaken] at is
   have noTake : takes = false := by simpa using is.symm
   subst noTake
-  refine .lookup set ?_ (.later holdsRun takesRun)
+  refine .lookup set ?_ (.later holdsRun takesRun rfl)
   rcases stored : s.host.last6 with ⟨source, target, found⟩
   cases found with
   | none => simp only [IpEffect.cachedHop6, stored]

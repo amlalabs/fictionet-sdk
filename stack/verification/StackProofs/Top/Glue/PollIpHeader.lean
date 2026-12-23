@@ -6,6 +6,7 @@ import StackProofs.Top.Driven.Call
 import StackProofs.Top.Driven.IfaceChain
 import IpLayer.Top.Pads
 import LayerRfc.Form
+import IpLayer.Top.NotOwnAnswer6
 
 /-! The IP header and wrap receipts used by a prepared transport send. -/
 
@@ -88,7 +89,7 @@ theorem ip_ready_next_hop_enabled
       cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lookup => cases lookup
+        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 private theorem ipv6_address_some {value : U128} {address : addresses.Address}
     (run : (do
@@ -192,7 +193,7 @@ theorem ip_ready_v6_next_hop
       cases (IpEffect.route6_for_effect (ipMem R MB) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ found => cases found
+        | lookup _ _ found => cases found with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 theorem ip_ready_next_hop_disabled
     {s : fictionet_stack.Stack R MB} {ip : StackDriven.IpState R MB}

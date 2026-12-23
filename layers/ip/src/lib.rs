@@ -1691,6 +1691,21 @@ impl<M: Memory> Host<M> {
         false
     }
 
+    /// Whether `address` is configured and the link has not reported it
+    /// unique: no datagram goes from it yet (RFC 4862 section 5.4: a
+    /// tentative address is not assigned to an interface).
+    const fn testing6(&self, address: u128) -> bool {
+        let six = &self.six;
+        let mut at = 0;
+        while (at < six.len) & (at < CONFIGURED6) {
+            if six.addresses[at].address == address {
+                return !six.assigned[at];
+            }
+            at += 1;
+        }
+        false
+    }
+
     /// The IPv6 next hop for a datagram from `source` to `destination`, as a
     /// raw IPv6 address: none from an address the interface does not hold.
     #[must_use]
@@ -1754,9 +1769,9 @@ impl<M: Memory> Host<M> {
     /// The IPv6 next hop for `send` to `destination`, or what `header_for`
     /// answers instead: never for a source of the other family, an
     /// extension-header or `IPsec` next-header value, the unspecified source
-    /// outside address initialization, or a source the interface does not
-    /// hold (RFC 4862 5.4: a tentative address is not assigned to an
-    /// interface) and does not take datagrams for under `any_ip`.
+    /// outside address initialization, or a source the interface neither
+    /// holds nor takes datagrams for under `any_ip` (RFC 1122 3.2.1.3);
+    /// later for a configured one still tested (`testing6`).
     fn route6_for(
         &self,
         send: &Send,
@@ -1789,7 +1804,10 @@ impl<M: Memory> Host<M> {
                 return Ok(Some(Address::v6(hop)));
             }
             if !self.holds6(source) && !self.any_ip_ours6(source) {
-                return Err(Sending::Later);
+                if self.testing6(source) {
+                    return Err(Sending::Later);
+                }
+                return Err(Sending::Never(SendRefusal::Arguments));
             }
         }
         Ok(self.next_hop6(destination))

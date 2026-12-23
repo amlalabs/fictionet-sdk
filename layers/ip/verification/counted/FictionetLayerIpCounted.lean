@@ -56,6 +56,7 @@ public import FictionetLayerIpCounted.Host_sends_from6
 public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.Host_settle_owed
 public import FictionetLayerIpCounted.Host_take_redirect4
+public import FictionetLayerIpCounted.Host_testing6_loop
 public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.Host_too_big6
 public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerHoldsOptionRefused_release

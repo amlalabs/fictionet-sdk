@@ -29,19 +29,10 @@ theorem IpNativeUnifiedAt.header_never_v4
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-  have host : sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 sh.q.six).now sh.q = _
-    rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
-  have shadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Never why) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Never why)
-    rwa [host_header_for_sixLim]
-  obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
-    ipNativeRoutedInv_header_never4_event (st := sh) atSt.inv.shadowRouted atSt.aged host
-      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination shadow
-  exact atSt.record_header_never rq why now ev step six below above up down untimed
+  obtain ⟨ev, step, _, below, above, up, down, untimed⟩ :=
+    ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq
+      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
+  exact atSt.record_header_never rq why now ev step below above up down untimed
 
 theorem IpNativeUnifiedAt.headerRefusal_v4
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -67,9 +58,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
   let sSh := withShadowSix s e6
-  have headerSh : Host.header_for (ipMem R MB) sSh.host rq = ok (.Now hd) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
-    rwa [host_header_for_sixLim]
+  have headerSh : Host.header_for (ipMem R MB) sSh.host rq = ok (.Now hd) :=
+    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀

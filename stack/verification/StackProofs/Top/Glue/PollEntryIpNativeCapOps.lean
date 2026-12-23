@@ -601,6 +601,18 @@ theorem ipNativeCapEvolvedRel_wake_spec
   have hwe := hrun.le_earliest
   exact ⟨fun h => by omega, by omega⟩
 
+/-- `want` writes two wakeups, which the invariant bounds and nothing else reads. -/
+theorem IpNativeEvolvedInv.with_wakes
+    {c e4 e6 r4 r6 g4 g6 s q}
+    (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {wake deadline : U64}
+    (bound : deadline.val ≤ s.host.now.val + U64.max / 2) :
+    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
+      { s with host := { s.host with want_wake := wake, ident4_wake := deadline } } q :=
+  { inv with
+    pmax := inv.pmax.frame rfl rfl rfl
+    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
+    ident4Deadline := bound }
+
 theorem ipNativeCapEvolvedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -618,37 +630,15 @@ theorem ipNativeCapEvolvedRel_want_of_header
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
   obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have rawHeaderSh : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok hd := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok hd
-    rw [host_header_for_sixLim]; exact rawHeader
-  obtain ⟨sSh', wantedSh, frame⟩ :=
-    ip_want_of_header (q := withShadowQSix st.q s.host.six e6)
-      now rq atSt.inv.shadowInv.cfgEq atSt.inv.shadowInv.nowBelowMax atSt.inv.shadowInv.ident4Clock
-      atSt.inv.shadowInv.ident4Deadline atSt.inv.shadowInv.pmtu4 ⟨_, rawHeaderSh⟩
-  obtain ⟨s', wanted, hSix', hLim', hShEq'⟩ :=
-    sixLim_transport_state (f := fun s0 => (ipTakes R MB).LayerInst.want s0 now rq)
-      (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) wantedSh
-  have hInvSh' : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sSh' (withShadowQSix st.q s.host.six e6) := by
-    rcases frame with rfl | ⟨wake, deadline, bound, updated⟩
-    · exact atSt.inv.shadowInv
-    · rw [updated]
-      exact { atSt.inv.shadowInv with
-        pmax := atSt.inv.shadowInv.pmax.frame rfl rfl rfl
-        routeCache := ⟨atSt.inv.shadowInv.routeCache.last4_empty, atSt.inv.shadowInv.routeCache.last6_valid⟩
-        ident4Deadline := bound }
-  have hnow' : s'.host.now = s.host.now := by
-    have h1 : (withShadowSix s' e6).host.now = sSh'.host.now := congrArg (·.host.now) hShEq'
-    rcases frame with rfl | ⟨_, _, _, updated⟩
-    · exact h1
-    · rw [updated] at h1; exact h1
-  have hInvCap' : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s' st.q :=
-    atSt.inv.of_shadowStep (qSh' := withShadowQSix st.q s.host.six e6) hSix' hLim' rfl (hShEq'.symm ▸ hInvSh')
-  exact ⟨s', [], wanted, hSix', by
-      rw [List.append_nil]
-      exact ⟨c, e4, e6, r4, r6, st, { atSt with
-        places := atSt.places.kept hLim'
-        inv := hInvCap', now_eq := by rw [hnow']; exact atSt.now_eq, aged := by rw [hnow']; exact atSt.aged }⟩,
-    (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
+  have inv := atSt.inv.toNativeInv
+  obtain ⟨s', wanted, frame⟩ :=
+    ip_want_of_header now rq inv.cfgEq inv.nowBelowMax inv.ident4Clock inv.ident4Deadline inv.pmtu4 ⟨_, rawHeader⟩
+  refine ⟨s', [], wanted, ?_, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
+  · rcases frame with rfl | ⟨_, _, _, rfl⟩ <;> rfl
+  · rw [List.append_nil]
+    rcases frame with rfl | ⟨_, _, bound, rfl⟩
+    · exact ⟨c, e4, e6, r4, r6, st, atSt⟩
+    · exact ⟨c, e4, e6, r4, r6, st, { atSt with places := atSt.places.kept rfl, inv := (inv.with_wakes bound).toCap }⟩
 
 end CapCoreOps
 

@@ -13,6 +13,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6
 public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.Host_next_hop6
+public import FictionetLayerIp.Groups.Host_testing6_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -117,8 +118,15 @@ def Host.route6_for
                   let o1 ← Host.next_hop6 memoryMemoryInst self destination
                   ok (core.result.Result.Ok o1)
                 else
-                  ok (core.result.Result.Err
-                    fictionet_core.layer.Sending.Later)
+                  let b3 ← Host.testing6 memoryMemoryInst self source
+                  if b3
+                  then
+                    ok (core.result.Result.Err
+                      fictionet_core.layer.Sending.Later)
+                  else
+                    ok (core.result.Result.Err
+                      (fictionet_core.layer.Sending.Never
+                      fictionet_interface_datagrams.SendRefusal.Arguments))
             | some hop =>
               if ((i4 = source) && (i5 = destination)) && (self.now <
                 self.last6_until)
@@ -138,7 +146,14 @@ def Host.route6_for
                     let o1 ← Host.next_hop6 memoryMemoryInst self destination
                     ok (core.result.Result.Ok o1)
                   else
-                    ok (core.result.Result.Err
-                      fictionet_core.layer.Sending.Later)
+                    let b3 ← Host.testing6 memoryMemoryInst self source
+                    if b3
+                    then
+                      ok (core.result.Result.Err
+                        fictionet_core.layer.Sending.Later)
+                    else
+                      ok (core.result.Result.Err
+                        (fictionet_core.layer.Sending.Never
+                        fictionet_interface_datagrams.SendRefusal.Arguments))
 
 end fictionet_layer_ip

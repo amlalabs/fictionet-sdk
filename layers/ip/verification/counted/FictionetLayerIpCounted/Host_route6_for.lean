@@ -5,6 +5,7 @@ import all FictionetLayerIp.Groups.Host_route6_for
 public import FictionetCoreCounted.addresses_Address_v6
 public import FictionetLayerIpCounted.Host_holds6_loop
 public import FictionetLayerIpCounted.Host_next_hop6
+public import FictionetLayerIpCounted.Host_testing6_loop
 public import FictionetLayerIpCounted.initialization6
 public import FictionetLayerIpCounted.v6_Host_any_ip_ours6
 public import CoreProofs.Lemmas.CountedBound
@@ -102,8 +103,15 @@ def Host.route6_for
                   let o1 ← Host.next_hop6 memoryMemoryInst self destination
                   _root_.Counted.C.pure (core.result.Result.Ok o1)
                 else
-                  _root_.Counted.C.pure (core.result.Result.Err
-                    fictionet_core.layer.Sending.Later)
+                  let b3 ← Host.testing6 memoryMemoryInst self source
+                  if b3
+                  then
+                    _root_.Counted.C.pure (core.result.Result.Err
+                      fictionet_core.layer.Sending.Later)
+                  else
+                    _root_.Counted.C.pure (core.result.Result.Err
+                      (fictionet_core.layer.Sending.Never
+                      fictionet_interface_datagrams.SendRefusal.Arguments))
             | some hop =>
               if ((i4 = source) && (i5 = destination)) && (self.now <
                 self.last6_until)
@@ -123,8 +131,15 @@ def Host.route6_for
                     let o1 ← Host.next_hop6 memoryMemoryInst self destination
                     _root_.Counted.C.pure (core.result.Result.Ok o1)
                   else
-                    _root_.Counted.C.pure (core.result.Result.Err
-                      fictionet_core.layer.Sending.Later)
+                    let b3 ← Host.testing6 memoryMemoryInst self source
+                    if b3
+                    then
+                      _root_.Counted.C.pure (core.result.Result.Err
+                        fictionet_core.layer.Sending.Later)
+                    else
+                      _root_.Counted.C.pure (core.result.Result.Err
+                        (fictionet_core.layer.Sending.Never
+                        fictionet_interface_datagrams.SendRefusal.Arguments))
 
 theorem Host.route6_for.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -145,6 +160,7 @@ theorem Host.route6_for.up
   have := @fictionet_layer_ip.Counted.Host.next_hop6.up
   have := @fictionet_layer_ip.Counted.Host.holds6.up
   have := @fictionet_layer_ip.Counted.v6.Host.any_ip_ours6.up
+  have := @fictionet_layer_ip.Counted.Host.testing6.up
   have := @fictionet_core.Counted.addresses.Address.v6.up
   unfold fictionet_layer_ip.Host.route6_for Host.route6_for
   count_walk
@@ -168,6 +184,7 @@ theorem Host.route6_for.down
   have := @fictionet_layer_ip.Counted.Host.next_hop6.down
   have := @fictionet_layer_ip.Counted.Host.holds6.down
   have := @fictionet_layer_ip.Counted.v6.Host.any_ip_ours6.down
+  have := @fictionet_layer_ip.Counted.Host.testing6.down
   have := @fictionet_core.Counted.addresses.Address.v6.down
   unfold fictionet_layer_ip.Host.route6_for Host.route6_for
   count_walk

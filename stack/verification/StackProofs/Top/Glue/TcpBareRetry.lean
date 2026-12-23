@@ -6,6 +6,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.PayloadMax4
 import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.PrepareTcpEth
+import IpLayer.Top.NotOwnAnswer6
 
 /-! # The bare IP Link decision
 
@@ -132,7 +133,7 @@ theorem ip_ready_bytes_le (s : Stack R MB) (request : IpSend U32 Unit) (header :
       cases (IpEffect.route6_for_effect (StackEffect.Tx.ipMem R MB) _ _ _ _).mp route with
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lookup => cases lookup
+        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
 
 /-- With the IP payload limit and Link MTU aligned, a supported bare
 next hop adds a zero-length header to an IP-ready packet. -/

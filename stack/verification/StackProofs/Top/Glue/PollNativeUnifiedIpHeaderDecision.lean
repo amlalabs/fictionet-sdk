@@ -24,10 +24,7 @@ theorem ipNativeUnifiedRel_header_totality
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨o, decision⟩ := ipNativeRoutedInv_header_totality atSt.inv.shadowRouted rq
-  refine ⟨o, ?_⟩
-  change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok o at decision
-  rwa [host_header_for_sixLim] at decision
+  exact ipNativeRoutedInv_header_totality atSt.inv.toRoutedInv rq
 
 theorem ipNativeUnifiedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

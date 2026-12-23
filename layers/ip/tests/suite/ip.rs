@@ -2096,7 +2096,10 @@ fn any_ip_answers_from_the_address_it_took() {
         l.header(&reply),
         Sending::Never(SendRefusal::Arguments)
     ));
-    assert!(matches!(l.header(&reply6), Sending::Later));
+    assert!(matches!(
+        l.header(&reply6),
+        Sending::Never(SendRefusal::Arguments)
+    ));
 
     let mut l = routed(Config::new(1500));
     l.set_any_ip(0, true);

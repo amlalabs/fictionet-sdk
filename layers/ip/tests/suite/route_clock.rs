@@ -390,7 +390,10 @@ fn an_address_change_leaves_no_ipv6_next_hop() {
     let mut l = layer();
     cache_hop6(&mut l);
     l.configure6(60_000, &[], 0);
-    assert!(matches!(l.header(&send6()), Sending::Later));
+    assert!(matches!(
+        l.header(&send6()),
+        Sending::Never(SendRefusal::Arguments)
+    ));
     assert_eq!(l.host.hop6(&Address::v6(ME6), FAR6), None);
     assert!(l.host.add6(Cidr6 {
         address: ME6,

@@ -1,11 +1,12 @@
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
+import IpLayer.Top.NotOwnAnswer6
 
 /-! # What IP answers for a source it does not send from
 
-IPv4 refuses it. IPv6 answers `Later`: the address may be one whose duplicate test still
-runs. The unspecified address is refused in both, outside address acquisition. -/
+IPv4 refuses it. IPv6 answers `Later` for an address whose duplicate test still runs, and
+refuses any other. The unspecified address is refused in both, outside address acquisition. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip
 
@@ -59,7 +60,12 @@ private theorem route6_not_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
       cases lookup with
       | held holds => cases Library.ok_inj (holds.symm.trans off)
       | anyIp _ ours => cases Library.ok_inj (ours.symm.trans off')
-      | later => exact .inr ⟨rfl, s, source, assigned⟩
+      | later _ _ turned =>
+        obtain rfl : IpLayerTop.notOwnAnswer6 host.six (core.num.U128.from_be_bytes s) = _ := turned
+        rcases IpLayerTop.notOwnAnswer6_cases host.six (core.num.U128.from_be_bytes s) with ⟨answer, _⟩ | answer <;>
+          rw [answer]
+        · exact .inr ⟨rfl, s, source, assigned⟩
+        · exact .inl rfl
 
 /-- A transport's SEND from such a source never gets a header. -/
 theorem ipHeaderFor_not_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

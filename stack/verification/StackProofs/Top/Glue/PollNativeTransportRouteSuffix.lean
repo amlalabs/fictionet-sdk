@@ -57,9 +57,8 @@ private theorem transport_wrap_v4_suffix
     change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six (atSt.inv.shadowRouted.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) atSt.inv.shadowRouted.loopback atSt.inv.shadowRouted.timeout4
-  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
-    rwa [host_header_for_sixLim]
+  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
+    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   obtain ⟨selected, sSh', out', dg, evicted, wrapSh, wroteLen, suffix, clock, _,
       _, _, _, _, _, _, inv, noStale, clean, _, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
@@ -171,9 +170,8 @@ private theorem transport_wrap_v6_suffix
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have view : SendView c₀ c e4 e6 r4 r6 st.groups4 st.groups6 shadow := atSt.shadowSendView
-  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
-    rwa [host_header_for_sixLim]
+  have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) :=
+    IpLayerTop.header_now_any_table (ipMem R MB) s.host _ _ header
   obtain ⟨selected, sSh', out', wrapSh, wroteLen, suffix, clock, _, redirect, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
       view destination headerShadow now admitted out length

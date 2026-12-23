@@ -6,9 +6,10 @@ import StackProofs.Top.Glue.PollUdpRetryOperations
 /-! # What egress does with a late entry, on both media
 
 UDP does not ask the host again: an entry marked `.Held` goes to IP when it fits. IP has
-the last word. Nothing is written to the device. An IPv4 source and the unspecified one
-are refused, and the socket is owed the report. An IPv6 source is put off: the datagram
-stays first on its row, so nothing behind it on that row goes either. -/
+the last word. Nothing is written to the device. An IPv4 source, the unspecified one
+and an IPv6 source the link does not test are refused, and the socket is owed the report. An
+IPv6 source the link still tests is put off: the datagram stays first on its row, so nothing
+behind it on that row goes either. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage StackEffect.StorageSliceVec

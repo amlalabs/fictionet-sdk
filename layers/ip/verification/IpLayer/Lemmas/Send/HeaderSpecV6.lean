@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Send.HeaderSpecV4
+import IpLayer.Top.NotOwnSource6
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Ip.Wake
@@ -8,6 +9,7 @@ import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Constants
+import IpLayer.Top.NotOwnAnswer6
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -383,7 +385,7 @@ private theorem header_spec_v6
               have hf : boot6 = false := hs0_noinit.2
               simp only [boot6] at hf
               rw [hf] at this; cases this)
-          · -- Check whether source is unheld non-zero (`Sending.Later`)!
+          · -- A source that is set and not held: waits while the link tests it, else refused.
             by_cases hsrc_later : src128 ≠ 0#u128 ∧ e6.any (fun e => e.address == src128) = false
             · obtain ⟨hsne0, hnotheld⟩ := hsrc_later
               obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec mem s.host s6 hs6 hs6le src128)
@@ -406,11 +408,15 @@ private theorem header_spec_v6
                       simpa [beq_iff_eq] using hh
                     rw [hnotheld] at hhh; cases hhh
                   · rfl
-              have hhf : Host.header_for mem s.host rq = ok .Later :=
-                refusedBy _ (checked _ (.lookup hsne0 hcache (.later (by rw [hb, hb_false])
-                  (hinv.none_taken6 src128))))
-              refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
-              exact fun _ => header_spec_later mem s rq hhf hinv.owed
+              have hhf := refusedBy _ (checked _ (.lookup hsne0 hcache (.later
+                (answer := IpLayerTop.notOwnAnswer6 s.host.six src128) (by rw [hb, hb_false]) (hinv.none_taken6 src128) rfl)))
+              rcases IpLayerTop.notOwnAnswer6_cases s.host.six src128 with ⟨answer, _⟩ | answer <;> rw [answer] at hhf
+              · refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
+                exact fun _ => header_spec_later mem s rq hhf hinv.owed
+              · refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
+                intro f hf; injection hf with hf; subst hf
+                exact mkNever6Arg hv6_send
+                  (fun pay _ => IpLayerTop.not_built6_of_not_held hsrc_eq hsne0 hnotheld pay)
             · -- Source is valid (`0` with `initializing = true`, or held in `e6`):
               have hs_ok : (src128.val = 0 ∧ boot6 = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by

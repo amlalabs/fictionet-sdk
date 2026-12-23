@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Effect.Host.Route6For
 import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Top.NotOwnAnswer6
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_interface_datagrams
@@ -203,7 +204,7 @@ theorem ipNative_header6_now_at_poll_clock
     cases route with
     | checked _ _ _ _ _ _ _ pick =>
         cases pick with
-        | lookup _ _ lookup => cases lookup
+        | lookup _ _ lookup => cases lookup with | later _ _ turned => exact absurd turned IpLayerTop.notOwnAnswer6_ne_now
   · cases hImpossible
   · cases hGateway : hop6Of
         ((selectRoute6 r6 (core.num.U128.from_be_bytes dest) (callNow s.last_now)).getD c.gateway6)

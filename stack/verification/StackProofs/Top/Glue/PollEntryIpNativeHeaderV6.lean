@@ -1,6 +1,8 @@
+import IpLayer.Top.NotOwnSource6
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4
 import StackProofs.Top.Glue.PollAnyIpSender6
+import IpLayer.Top.NotOwnAnswer6
 
 /-! Full native `68..65535` IPv6 `header` / `wrap` / `headerRefusal` / `Later` /
 `Never` specification and unconditional `Host.header_for` totality on
@@ -196,15 +198,18 @@ theorem ipNativeEvolvedInv_header_v6_both
                 · exact absurd ⟨zero, h⟩ hs0_noinit
                 · exact h⟩)
               have hhf := refusedBy _ (checked _ (hinv.later6_of_not_sendSource hsne0 hs_ok))
-              exact ⟨.Later,
-                { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
-                  now := fun _ h => nomatch h
-                  later := fun _ => ipNativeEvolvedInv_header_later_clause hinv hhf
-                  never := fun _ h => nomatch h },
-                fun _ =>
-                { header_eq := hhf, now := fun _ h => nomatch h
-                  later := fun _ => ipNativeEvolvedInv_header_later_clause hinv hhf
-                  never := fun _ h => nomatch h }⟩
+              rcases notOwnAnswer6_cases s.host.six src128 with ⟨answer, _⟩ | answer <;> rw [answer] at hhf
+              · exact ⟨.Later,
+                  { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                    now := fun _ h => nomatch h
+                    later := fun _ => ipNativeEvolvedInv_header_later_clause hinv hhf
+                    never := fun _ h => nomatch h },
+                  fun _ =>
+                  { header_eq := hhf, now := fun _ h => nomatch h
+                    later := fun _ => ipNativeEvolvedInv_header_later_clause hinv hhf
+                    never := fun _ h => nomatch h }⟩
+              · refine mkArg6 hhf (fun pay _ => not_built6_of_not_held hsrc_eq hsne0 (Bool.eq_false_iff.mpr fun held => ?_) pay)
+                exact hs_ok (.inr ⟨fun zero => hsne0 (UScalar.eq_of_val_eq (by rw [zero]; rfl)), .inl held⟩)
             · have hs_held (nil : r6 = []) : (src128.val = 0 ∧ boot6 = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
                 rw [nil] at hs_ok; exact hs_ok.held_of_nil

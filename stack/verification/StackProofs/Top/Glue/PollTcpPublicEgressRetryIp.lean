@@ -31,40 +31,14 @@ theorem IpNativeUnifiedRel.want_keeps {c₀ : Config} {e4₀ : List Cidr4} {g4 :
   obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
   obtain ⟨answer, header, _⟩ := Library.bind_ok_inv asked
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := live
-  have headerSh : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok answer := by
-    change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok answer
-    rw [host_header_for_sixLim]; exact header
-  obtain ⟨shadow, wantedSh, frame⟩ :=
-    ip_want_of_header_within (q := withShadowQSix st.q s.host.six e6)
-      now rq atSt.inv.shadowRouted.nowBelowMax
-      atSt.inv.shadowRouted.ident4Clock atSt.inv.shadowRouted.ident4Deadline
-      atSt.inv.shadowRouted.pmtu4 ⟨_, headerSh⟩
-  obtain ⟨_, wanted', six, limit, same⟩ :=
-    sixLim_transport_state (f := fun s0 => (StackDriven.Prepare.ipTakes R MB).LayerInst.want s0 now rq)
-      (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) wantedSh
+  have inv := atSt.inv.toRoutedInv
+  obtain ⟨_, wanted', frame⟩ :=
+    ip_want_of_header_within now rq inv.nowBelowMax inv.ident4Clock inv.ident4Deadline inv.pmtu4 ⟨_, header⟩
   cases Library.ok_inj (wanted'.symm.trans wanted)
-  have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 shadow (withShadowQSix st.q s.host.six e6) := by
-    rcases frame with rfl | ⟨_, _, bound, updated⟩
-    · exact atSt.inv.shadowRouted
-    · rw [updated]
-      exact { atSt.inv.shadowRouted with
-        pmax := atSt.inv.shadowRouted.pmax.frame rfl rfl rfl
-        routeCache := ⟨atSt.inv.shadowRouted.routeCache.last4_empty, atSt.inv.shadowRouted.routeCache.last6_valid⟩
-        ident4Deadline := bound }
-  have clock : next.host.now = s.host.now := ip_want_keeps_now wanted
-  have redirect : redirOf next.host = redirOf s.host := by
-    have read : redirOf (withShadowSix next e6).host = redirOf shadow.host :=
-      congrArg (fun x => redirOf x.host) same
-    rcases frame with rfl | ⟨_, _, _, updated⟩
-    · exact read
-    · rw [updated] at read; exact read
-  exact ⟨c, e4, e6, r4, r6, st, { atSt with
-    places := atSt.places.kept limit
-    inv := atSt.inv.of_shadowStep (qSh' := withShadowQSix st.q s.host.six e6) six limit rfl (same.symm ▸ inv)
-    noStale4 := by rw [redirect]; exact atSt.noStale4
-    lt1280NoV6 := fun small => by rw [six]; exact atSt.lt1280NoV6 small
-    now_eq := by rw [clock]; exact atSt.now_eq
-    aged := by rw [clock]; exact atSt.aged }⟩
+  rcases frame with rfl | ⟨_, _, bound, rfl⟩
+  · exact ⟨c, e4, e6, r4, r6, st, atSt⟩
+  · exact ⟨c, e4, e6, r4, r6, st,
+      { atSt with places := atSt.places.kept rfl, inv := IpNativeRoutedInv.toUnified (IpNativeEvolvedInv.with_wakes inv bound) }⟩
 
 #print axioms IpNativeUnifiedRel.want_keeps
 

@@ -1,5 +1,6 @@
 import FictionetLayerIp
 import CodecMeaning
+import IpLayer.Effect.Host.Testing6
 
 /-! # `Host::route6_for`, the one place proofs read it
 
@@ -11,10 +12,11 @@ is allowed only for an initialization message (`initialization6`); then the
 next hop is the route table's. Otherwise the host's last-route cache answers
 when it names this source and destination and has not expired; if not, a
 source the host holds, or one it accepts under its any-IP rule, gets the route
-table's next hop, and any other source is not usable yet (`Later`).
+table's next hop. Any other source waits while the link tests it (`Later`),
+else it is refused (`Arguments`).
 
-`route6_for_effect` states a run as `Route6ForRun`. It is the only proof that
-unfolds `Host.route6_for`. -/
+`route6_for_effect` states a run as `Route6ForRun`. It is the only proof of this
+layer that unfolds `Host.route6_for`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -67,10 +69,13 @@ inductive Lookup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destinat
       (holds : Host.holds6 mem host source = ok false)
       (ours : v6.Host.any_ip_ours6 mem host source = ok true)
       (route : Host.next_hop6 mem host destination = ok hop) : Lookup6 host source destination (.Ok hop)
-  /-- Any other source: not usable yet. -/
-  | later (holds : Host.holds6 mem host source = ok false)
-      (ours : v6.Host.any_ip_ours6 mem host source = ok false) :
-      Lookup6 host source destination (.Err .Later)
+  /-- Any other source: later while the link tests it, else refused. -/
+  | later {answer : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
+        fictionet_interface_datagrams.SendRefusal}
+      (holds : Host.holds6 mem host source = ok false)
+      (ours : v6.Host.any_ip_ours6 mem host source = ok false)
+      (turned : (if stillTested host.six source then .Later else .Never .Arguments) = answer) :
+      Lookup6 host source destination (.Err answer)
 
 /-- The next hop for a source and destination `route6_for` admits. -/
 inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -167,9 +172,13 @@ local macro "lookup6_to_run" : tactic => `(tactic| (
       subst run
       exact .anyIp holds ours route
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at run
-      subst run
-      exact .later holds ours))
+      simp only [Bool.false_eq_true, ↓reduceIte, testing6_effect, bind_ok] at run
+      have answer : (.Err (if stillTested host.six (core.num.U128.from_be_bytes s) then .Later
+          else .Never .Arguments) : Answer6) = r := by
+        cases tested : stillTested host.six (core.num.U128.from_be_bytes s) <;>
+          simpa only [tested, Bool.false_eq_true, ↓reduceIte, ok.injEq] using run
+      subst answer
+      exact .later holds ours rfl))
 
 set_option hygiene false in
 /-- The route table's next hop, written back into the translation. -/
@@ -178,7 +187,10 @@ local macro "lookup6_of_run" : tactic => `(tactic| (
   | held holds route => simp only [holds, ↓reduceIte, route, bind_ok]
   | anyIp holds ours route =>
     simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, route, bind_ok]
-  | later holds ours => simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, bind_ok]))
+  | later holds ours turned =>
+    subst turned
+    simp only [holds, Bool.false_eq_true, ↓reduceIte, ours, testing6_effect, bind_ok]
+    split <;> rfl))
 
 theorem route6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U128} {r : Answer6}

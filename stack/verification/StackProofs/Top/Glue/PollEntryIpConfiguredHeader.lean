@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
+import IpLayer.Top.NotOwnSource6
+import IpLayer.Top.NotOwnAnswer6
 
 /-! Exact configured IPv6 and unified `header` / `wrap` / `headerRefusal` /
 `Later` / `Never` specifications on `IpConfiguredSendInv` with nonempty live
@@ -190,14 +192,17 @@ theorem ipConfiguredSendInv_header_v6
                       simpa [beq_iff_eq] using (hinv.cache.last6Cache src128 ldst nh0 hlast6_eq).1
                     rw [hnotheld] at hhh; cases hhh
                   · rfl
-              have hhf := refusedBy _ (checked _ (.lookup hsne0 hcache (.later (by rw [hb, hb_false])
-                (IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)))))
-              exact ⟨.Later, {
-                header_eq := hhf, layer_header_eq := layer_header_of_host hhf
-                now := fun _ h => nomatch h
-                later := fun _ now s' hwant =>
-                  by simpa [Machines.callTime] using header_spec_later (ipMem R MB) s rq hhf hinv.owed now s' hwant
-                never := fun _ h => nomatch h }⟩
+              have hhf := refusedBy _ (checked _ (.lookup hsne0 hcache (.later
+                (answer := notOwnAnswer6 s.host.six src128) (by rw [hb, hb_false])
+                (IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)) rfl)))
+              rcases notOwnAnswer6_cases s.host.six src128 with ⟨answer, _⟩ | answer <;> rw [answer] at hhf
+              · exact ⟨.Later, {
+                  header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                  now := fun _ h => nomatch h
+                  later := fun _ now s' hwant =>
+                    by simpa [Machines.callTime] using header_spec_later (ipMem R MB) s rq hhf hinv.owed now s' hwant
+                  never := fun _ h => nomatch h }⟩
+              · exact mkArg6 hhf (fun pay _ => not_built6_of_not_held hsrc_eq hsne0 hnotheld pay)
             · have hs_ok : (src128.val = 0 ∧ boot6 = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
                 by_cases hz : src128 = 0#u128
@@ -430,7 +435,7 @@ private theorem header_v6_total
               cases b with
               | false =>
                 exact refusedBy _ (checked _ (.lookup hz hch (.later hb
-                  (IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128 (by rw [hinv.cfgEq]; exact hinv.anyIpOff)))))
+                  (IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128 (by rw [hinv.cfgEq]; exact hinv.anyIpOff)) rfl)))
               | true =>
                 exact hfinish _ (checked _ (.lookup hz hch (.held hb hnh6)))
 
