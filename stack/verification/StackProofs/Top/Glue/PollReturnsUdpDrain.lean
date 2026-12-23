@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpReturns
-import StackProofs.Top.Glue.PollEntryUdpSizeNative
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Top.Glue.SocketUdpDrains
 import UdpLayer.Lemmas.NoHangs.Measure
@@ -99,83 +98,6 @@ private theorem burst_rows {n : Usize} {u v : UdpState} (alike : v.rows = u.rows
   congr 1
   refine List.map_congr_left fun j _ => rowTxLen_same fun _ => by rw [alike]
 
-private theorem fits_returns (remote : fictionet_core.addresses.Address) (len z4 z6 : Usize) :
-    ∃ b, fits_family remote len z4 z6 = ok b :=
-  let ⟨b, fit, _⟩ := fits_family_ok remote len z4 z6; ⟨b, fit⟩
-
-theorem udp_drop_unfit_returns (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState}
-    (table : UdpTableReads mem n u) (free : u.send_error = none) :
-    ∃ next, Udp.drop_unfit mem u = ok next ∧ UdpScanned mem n u next := by
-  have loop : ∀ (k : Nat) (at_ : Usize), n.val - at_.val = k → at_.val ≤ n.val →
-      ∃ out, Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses u.size4_max
-        u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap
-        u.too_big u.config n at_ = ok out := by
-    intro k
-    induction k with
-    | zero =>
-      intro at_ left le
-      have stop : ¬ at_ < n := by scalar_tac
-      exact ⟨_, by rw [Udp.drop_unfit_loop.eq_def, ite_eq_right stop]⟩
-    | succ k ih =>
-      intro at_ left le
-      have more : at_ < n := by scalar_tac
-      obtain ⟨at1, added, value⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      obtain ⟨out, rest⟩ := ih at1 (by scalar_tac) (by scalar_tac)
-      obtain ⟨o, _, acc⟩ := rows.law.agree u.rows at_
-      rw [Udp.drop_unfit_loop.eq_def, ite_eq_left more, acc.row, Std.bind_ok]
-      cases o with
-      | none => exact ⟨out, by simp only [added, Std.bind_ok, rest]⟩
-      | some sock =>
-        obtain ⟨es, met, pay, view⟩ := table.views at_ sock (by scalar_tac) acc.row
-        cases wait : sock.wait_v6 with
-        | Failed => exact ⟨out, by simp [wait, added, rest]⟩
-        | None | Resolving _ =>
-          cases es with
-          | nil =>
-            have none_ : sock.tx.len = 0#usize := UScalar.eq_of_val_eq (by simpa using view.len)
-            exact ⟨out, by simp [wait, Queue.front, none_, added, rest]⟩
-          | cons m tail =>
-            have front := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-              mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst view
-            simp only [wait, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, front]
-            obtain ⟨fit, fits⟩ := fits_returns m.remote m.len u.size4_max u.size6_max
-            cases fit with
-            | true => exact ⟨out, by simp [fits, added, rest]⟩
-            | false =>
-              obtain ⟨_, refused, _⟩ := udp_refuse_returns rows table (by scalar_tac) acc.row (by
-                intro zero
-                have := view.len
-                rw [zero] at this
-                simp at this)
-              have lengths : ∀ limit, ∃ said, fictionet_interface_datagrams.length limit = ok said := by
-                intro limit
-                unfold fictionet_interface_datagrams.length
-                simp only [lift, Std.bind_ok]
-                split <;> exact ⟨_, rfl⟩
-              obtain ⟨_, length4⟩ := lengths u.size4_max
-              obtain ⟨_, length6⟩ := lengths u.size6_max
-              simp only [fits, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-              erw [refused]
-              cases m.remote <;> simp [length4, length6]
-  obtain ⟨next, run⟩ : ∃ next, Udp.drop_unfit mem u = ok next := by
-    obtain ⟨out, run⟩ := loop n.val 0#usize (by simp) (by simp)
-    unfold Udp.drop_unfit
-    rw [table.count, Std.bind_ok, run, Std.bind_ok]
-    exact ⟨_, rfl⟩
-  refine ⟨next, run, ?_⟩
-  cases drop_unfit_exact mem table.count run with
-  | none _ alike => subst alike; exact ⟨table, .inl ⟨free, rfl⟩⟩
-  | dropped i sock m popped _ _ inside _ unfit refuse _ _ eq =>
-    have queued : sock.tx.len ≠ 0#usize := fun zero => by
-      have := unfit.front
-      unfold Queue.front at this
-      simp only [zero, ↓reduceIte] at this
-      cases Library.ok_inj this
-    obtain ⟨rows', refused, after, fewer⟩ := udp_refuse_returns rows table inside unfit.row queued
-    obtain rfl := Library.ok_inj (refused.symm.trans refuse)
-    subst eq
-    exact ⟨⟨after.count, after.views, after.addresses, after.bootstrap⟩, .inr ((burst_rows rfl).trans_lt fewer)⟩
-
 theorem udp_queue_failed_scanned (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState}
     (table : UdpTableReads mem n u) (free : u.send_error = none) :
     ∃ next, Udp.queue_failed_v6 mem u = ok next ∧ UdpScanned mem n u next := by
@@ -195,35 +117,8 @@ theorem pull_owed_returns (rows : RowsOk (rowsDr mem)) {n : Usize} {u : UdpState
   have cleared : UdpTableReads mem n { u with send_error := none } :=
     ⟨table.count, table.views, table.addresses, table.bootstrap⟩
   have alike : burst mem n { u with send_error := none } = burst mem n u := burst_rows rfl
-  by_cases unfit : u.send_error_at = UNFIT
-  · obtain ⟨mid, drops, dropped⟩ := udp_drop_unfit_returns rows cleared rfl
-    obtain ⟨next, fails, scanned⟩ : ∃ next, Udp.queue_failed_v6 mem mid = ok next ∧ UdpScanned mem n u next := by
-      rcases dropped.fewer with ⟨free, kept⟩ | fewer
-      · obtain ⟨next, run, last⟩ := udp_queue_failed_scanned rows dropped.table free
-        refine ⟨next, run, last.table, ?_⟩
-        rw [← alike, ← kept]
-        exact last.fewer
-      · cases slot : mid.send_error with
-        | none =>
-          obtain ⟨next, run, last⟩ := udp_queue_failed_scanned rows dropped.table slot
-          refine ⟨next, run, last.table, .inr ?_⟩
-          rw [← alike]
-          rcases last.fewer with ⟨_, kept⟩ | less <;> omega
-        | some _ =>
-          refine ⟨mid, ?_, dropped.table, .inr (alike ▸ fewer)⟩
-          unfold Udp.queue_failed_v6
-          simp [slot, core.option.Option.is_some]
-    refine ⟨.Up (.Sent (.Refused .DoesNotFit)), next, ?_, scanned⟩
-    change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem u now = _
-    unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    simp only [owed]
-    rw [ite_eq_left unfit, drops, Std.bind_ok, fails, Std.bind_ok]
-  · obtain ⟨next, fails, scanned⟩ := udp_queue_failed_scanned rows cleared rfl
-    refine ⟨.Up (.IpResult (some u.send_error_at) (.Refused why)), next, ?_, scanned.table, alike ▸ scanned.fewer⟩
-    have pulled := pull_ip_refusal_effect mem u now owed unfit
-    rw [fails, Std.bind_ok] at pulled
-    exact pulled
+  obtain ⟨next, fails, scanned⟩ := udp_queue_failed_scanned rows cleared rfl
+  exact ⟨_, next, (pull_ip_refusal_effect mem u now owed).trans (by rw [fails, Std.bind_ok]), scanned.table, alike ▸ scanned.fewer⟩
 
 /-- From any table, the drain reaches a state that owes nothing. -/
 theorem udp_send_error_drain_returns (rows : RowsOk (rowsDr mem)) {n : Usize} (now : U64) {u : UdpState}
@@ -241,7 +136,6 @@ theorem udp_send_error_drain_returns (rows : RowsOk (rowsDr mem)) {n : Usize} (n
       · obtain ⟨_, last, rest, done⟩ := ih _ (by omega) after rfl
         exact ⟨_, last, .step owed pull rest, done⟩
 
-#print axioms udp_drop_unfit_returns
 #print axioms udp_send_error_drain_returns
 
 end StackGlue.Poll

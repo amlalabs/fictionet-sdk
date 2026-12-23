@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundleEgress
-import StackProofs.Top.Glue.PollUdpRetainedBundleSync
+import StackProofs.Top.Glue.PollUdpRetainedBundleCheck
 import UdpLayer.Step.Wake
 import UdpLayer.Lemmas.NoHangs.Measure
 import UdpLayer.Lemmas.Sim.ResolutionFailure
@@ -175,7 +175,7 @@ theorem retainedUdpBundleRel_unblocked {mem : memory.Memory UM U P Rows Addr}
     ∃ s', (UdpTakes mem).LayerInst.unblocked s = ok s' ∧
       RetainedUdpBundleRel mem c₀ facts₀ n s' l h := by
   obtain ⟨q, tagged, st⟩ := rel
-  obtain ⟨s', hRun, st', _⟩ := st.unblocked_step hRows
+  obtain ⟨s', hRun, st', _⟩ := st.unblocked_step (udpRowsOkOfLawful hRows)
   exact ⟨s', hRun, q, tagged, st'⟩
 
 /-- Complete `MeetsRfc.prepare` clause on `RetainedUdpBundleRel`. -/

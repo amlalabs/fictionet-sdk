@@ -63,8 +63,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
     {at' : Usize} {sock : Socket U P} {met : Slice Meta} {pay : Slice U8} {m : Meta} {rest : List Meta}
     {addrR : fictionet_core.addresses.Address} {initializing : Bool}
     {pay2 : List U8} {packet : Udp.Host.PendingSend}
-    (config : SimConfig mem c s1.source4 s1.source6 s1.size4_max s1.size6_max s1.addresses s1.send_error
-      s1.send_error_at)
+    (config : SimConfig mem c s1.source4 s1.source6 s1.size4_max s1.size6_max s1.addresses)
     (bootstrapMode : s1.bootstrap.mode = c.boot) (boot : BootOk mem c s1.rows q.udp.host.bootstrap n)
     (hReady : RetainedReady mem s1 n hd)
     (hch : s1.chosen = at') (hsock : (uRowsOd mem).row s1.rows at' = ok (some sock))

@@ -47,7 +47,7 @@ theorem publicSource_waiting_entry_on_rows (storage : UdpStorageLaws (udpMemOf u
     have none_ : es = [] := List.eq_nil_of_length_eq_zero (by rw [← queue.view.len, empty]; rfl)
     rw [none_] at get; cases get
   obtain ⟨written, next⟩ := PublicSourceState.waits_entry storage
-    (st.moved st.body.settled rfl rfl (fun _ _ h => h) st.checks) queued head chosen ipv6
+    (st.moved st.body.settled rfl (fun _ _ h => h) st.checks) queued head chosen ipv6
     (by rw [chosen]; exact read) live run
   have waits := logged.settled.waits (List.mem_map_of_mem (f := (·.settled)) queued) (e.settled_pos.trans head)
     (e.sendSource set.udp.udp) hop
@@ -112,7 +112,6 @@ theorem publicSource_waiting_ordinary_on_rows (storage : UdpStorageLaws (udpMemO
       (earlier ++ (set.udp.udp.chosen, udpPacketWaiting packet hop) :: later) (history.entries.map (·.settled))
       history.lookups history.refusal :=
     ⟨ran, publicUdpReading_append_layer (step := [.waiting hop.val]) st.kept ⟨_, ran⟩ rfl rfl .nil .nil,
-      by rw [written.fields]; exact st.notUnfit,
       body.with_ups (handlePort_layer_quiet _ (step := [.waiting hop.val]) rfl),
       fun free => (st.slotSound (by rw [written.fields] at free; exact free)).waiting step.2,
       fun free => st.lookupSound (by rw [written.fields] at free; exact free),

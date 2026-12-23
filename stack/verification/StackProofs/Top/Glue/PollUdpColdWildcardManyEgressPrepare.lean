@@ -81,7 +81,7 @@ private theorem prepare_tracked_head {mem : memory.Memory UM U P Rows Addr}
   have chose := b.settled.with_deferrals (deferredAt := s1.deferred_at) (turn := s1.turn)
     (chosen := occ.slot) laws prepared.select.count prepared.select.rows
   refine ⟨rfl, by rw [b.config.source4, b.config.source6]; exact fallback, ⟨s1, prepared⟩,
-    fun t ht => ?_, fun idle t ht => ?_, q, tagged, st.run, st.kept, ?_, ?_, st.slotSound⟩
+    fun t ht => ?_, fun idle t ht => ?_, q, tagged, st.run, st.kept, ?_, st.slotSound⟩
   · obtain ⟨lt, old, readOld⟩ := b.present t ht
     obtain ⟨es, met, pay, tx⟩ := (b.fifo _ old lt readOld).tx
     obtain ⟨m, check, at_, checked, entry⟩ := tx.wildcards t ht rfl
@@ -101,7 +101,6 @@ private theorem prepare_tracked_head {mem : memory.Memory UM U P Rows Addr}
       · have := coldWildcard_behind_head b.ordered rfl _ ht (hChosen.symm.trans hSame)
         dsimp only at this hPos; omega
     | _ => rfl
-  · rw [state]; exact Or.inl noError
   · rw [state]
     rw [List.map_append, List.map_cons] at chose
     have all : ∀ ts : List ColdWildcardTracked, List.Forall₂ ColdWildcardTracked.SameEntry ts ts :=

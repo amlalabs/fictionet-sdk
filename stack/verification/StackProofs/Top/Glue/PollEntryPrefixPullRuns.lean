@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.SocketUdpDrains
 import CoreProofs.Lemmas.Loop.Admissible
 import TcpLayer.Top.Calls.FailedV6
 import TcpLayer.Lemmas.Close.Pull
-import UdpLayer.Effect.Unsendable
+import UdpLayer.Top.Pull
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import FictionetStack.Groups.sockets_tcp_icmp_message
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
@@ -159,147 +159,6 @@ theorem tcp_failed_v6_keeps_too_big
     next.too_big = s.too_big := by
   rw [(TcpLayerTop.failed_v6_frame h).1]
 
-private theorem udp_refuse_keeps_too_big
-    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {at_ : Usize}
-    (h : fictionet_layer_udp.Udp.refuse mem u at_ = ok u') :
-    u'.too_big = u.too_big := by
-  unfold fictionet_layer_udp.Udp.refuse at h
-  obtain ⟨⟨o, back⟩, _, h⟩ := Library.bind_ok_inv h
-  cases o with
-  | none => rw [← Library.ok_inj h]
-  | some s =>
-    obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-    rw [← Library.ok_inj h]
-
-private theorem udp_queue_failed_v6_keeps_too_big
-    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    (h : fictionet_layer_udp.Udp.queue_failed_v6 mem u = ok u') :
-    u'.too_big = u.too_big := by
-  unfold fictionet_layer_udp.Udp.queue_failed_v6 at h
-  dsimp only at h
-  split at h
-  · rw [← Library.ok_inj h]
-  · obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
-    have hloop : ∀ at_ res,
-        fictionet_layer_udp.Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6
-          u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-          u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count at_ = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.too_big := by
-      apply fictionet_layer_udp.Udp.queue_failed_v6_loop.fixpoint_induct mem u.rows u.turn u.chosen
-        u.source4 u.source6 u.addresses u.size4_max u.size6_max u.send_error u.send_error_at
-        u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count
-        (motive := fun loop => ∀ at_ res, loop at_ = ok res →
-          res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.too_big)
-      · exact Loop.answers_admissible1
-          (fun (_ : Usize)
-            (res : UdpRows × Usize × Usize × U32 × U128 × Addresses × Usize × Usize ×
-              Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize ×
-              U64 × U64 × fictionet_layer_udp.BootstrapMode UM ×
-              Option fictionet_interface_datagrams.TooBig ×
-        fictionet_layer_udp.memory.Config) =>
-            res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.too_big)
-      · intro loop ih at_ res hrun
-        dsimp only at hrun
-        split at hrun
-        · obtain ⟨o2, _, hrun⟩ := Library.bind_ok_inv hrun
-          cases o2 with
-          | none =>
-            obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-            exact ih at1 res hrun
-          | some s =>
-            obtain ⟨b, _, hrun⟩ := Library.bind_ok_inv hrun
-            split at hrun
-            · split at hrun
-              · obtain ⟨self1, href, hrun⟩ := Library.bind_ok_inv hrun
-                have htb := udp_refuse_keeps_too_big mem href
-                cases Library.ok_inj hrun
-                exact htb
-              · obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-                exact ih at1 res hrun
-            · obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-              exact ih at1 res hrun
-        · cases Library.ok_inj hrun; rfl
-    obtain ⟨res, hres, h⟩ := Library.bind_ok_inv h
-    have htb := hloop 0#usize res hres
-    cases Library.ok_inj h
-    exact htb
-
-theorem udp_drop_unfit_case
-    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    (h : fictionet_layer_udp.Udp.drop_unfit mem u = ok u') :
-    u' = u ∨ ∃ at_ dropped limit,
-      fictionet_layer_udp.Udp.refuse mem u at_ = ok dropped ∧
-      u' = { dropped with send_error := some (.TooLarge limit), send_error_at := fictionet_layer_udp.UNFIT } := by
-  let finish (res : UdpRows × Usize × Usize × U32 × U128 × Addresses × Usize × Usize ×
-      Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize ×
-      U64 × U64 × fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
-        fictionet_layer_udp.memory.Config) :
-      fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses :=
-    let (a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p) := res
-    ⟨a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p⟩
-  let post := fun v => v = u ∨ ∃ at_ dropped limit,
-    fictionet_layer_udp.Udp.refuse mem u at_ = ok dropped ∧
-    v = { dropped with send_error := some (.TooLarge limit), send_error_at := fictionet_layer_udp.UNFIT }
-  unfold fictionet_layer_udp.Udp.drop_unfit at h
-  obtain ⟨count, _, h⟩ := Library.bind_ok_inv h
-  have hloop : ∀ at_ res,
-      fictionet_layer_udp.Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6
-        u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count at_ = ok res →
-      post (finish res) := by
-    apply fictionet_layer_udp.Udp.drop_unfit_loop.fixpoint_induct mem u.rows u.turn u.chosen
-      u.source4 u.source6 u.addresses u.size4_max u.size6_max u.send_error u.send_error_at
-      u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count
-      (motive := fun loop => ∀ at_ res, loop at_ = ok res →
-        post (finish res))
-    · exact Loop.answers_admissible1 (fun (_ : Usize) res => post (finish res))
-    · intro loop ih at_ res hrun
-      dsimp only at hrun
-      split at hrun
-      · obtain ⟨o2, _, hrun⟩ := Library.bind_ok_inv hrun
-        cases o2 with
-        | none =>
-          obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-          exact ih at1 res hrun
-        | some s =>
-          obtain ⟨b, _, hrun⟩ := Library.bind_ok_inv hrun
-          split at hrun
-          · obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-            exact ih at1 res hrun
-          · obtain ⟨o3, _, hrun⟩ := Library.bind_ok_inv hrun
-            cases o3 with
-            | none =>
-              obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-              exact ih at1 res hrun
-            | some m =>
-              obtain ⟨b1, _, hrun⟩ := Library.bind_ok_inv hrun
-              split at hrun
-              · obtain ⟨at1, _, hrun⟩ := Library.bind_ok_inv hrun
-                exact ih at1 res hrun
-              · obtain ⟨limit, _, hrun⟩ := Library.bind_ok_inv hrun
-                obtain ⟨self1, href, hrun⟩ := Library.bind_ok_inv hrun
-                obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun
-                cases Library.ok_inj hrun
-                exact .inr ⟨at_, self1, _, href, rfl⟩
-      · cases Library.ok_inj hrun
-        exact .inl rfl
-  obtain ⟨res, hres, h⟩ := Library.bind_ok_inv h
-  cases Library.ok_inj h
-  exact hloop 0#usize res hres
-
-theorem udp_drop_unfit_keeps_too_big
-    (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
-    {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    (h : fictionet_layer_udp.Udp.drop_unfit mem u = ok u') :
-    u'.too_big = u.too_big := by
-  rcases udp_drop_unfit_case mem h with rfl | ⟨_, _, _, refused, rfl⟩
-  · rfl
-  · have kept := udp_refuse_keeps_too_big mem refused
-    exact kept
-
 /-- UDP `unblocked` preserves `too_big`. -/
 theorem udp_unblocked_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
@@ -321,81 +180,16 @@ theorem udp_failed_v6_keeps_too_big
     {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now hop : U64}
     (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
       mem u now hop = ok u') :
-    u'.too_big = u.too_big := by
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  have htb := udp_queue_failed_v6_keeps_too_big mem h
-  exact htb
+    u'.too_big = u.too_big :=
+  (UdpLayerTop.udp_failed_v6_keeps_host mem h).tooBig
 
 /-- UDP pull preserves `too_big`. -/
 theorem udp_pull_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
     {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now : U64} {p : _}
     (h : (udpLayerTakes mem).pull u now = ok (p, u')) :
-    u'.too_big = u.too_big := by
-  dsimp only [udpLayerTakes,
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at h
-  unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at h
-  cases he : u.send_error with
-  | some why =>
-    simp only [he] at h
-    split at h
-    · obtain ⟨s1, hd, h⟩ := Library.bind_ok_inv h
-      obtain ⟨s2, hq, h⟩ := Library.bind_ok_inv h
-      cases (Library.ok_pair_inj h).2
-      have h1 := udp_drop_unfit_keeps_too_big mem hd
-      have h2 := udp_queue_failed_v6_keeps_too_big mem hq
-      exact h2.trans h1
-    · obtain ⟨s1, hq, h⟩ := Library.bind_ok_inv h
-      cases (Library.ok_pair_inj h).2
-      have h1 := udp_queue_failed_v6_keeps_too_big mem hq
-      exact h1
-  | none =>
-    simp only [he] at h
-    obtain ⟨⟨self1, atOpt⟩, hsel, h⟩ := Library.bind_ok_inv h
-    have htb1 : self1.too_big = u.too_big := by
-      split at hsel
-      · obtain ⟨_, _, hsel⟩ := Library.bind_ok_inv hsel
-        cases (Library.ok_pair_inj hsel).1; rfl
-      · obtain ⟨⟨_, s2⟩, hmd, hsel⟩ := Library.bind_ok_inv hsel
-        cases (Library.ok_pair_inj hsel).1
-        unfold fictionet_layer_udp.Udp.next_sender_maybe_deferred at hmd
-        split at hmd
-        · obtain ⟨s3, hcd, hmd⟩ := Library.bind_ok_inv hmd
-          obtain ⟨_, _, hmd⟩ := Library.bind_ok_inv hmd
-          cases (Library.ok_pair_inj hmd).2
-          unfold fictionet_layer_udp.Udp.clear_deferred at hcd
-          obtain ⟨_, _, hcd⟩ := Library.bind_ok_inv hcd
-          obtain ⟨_, _, hcd⟩ := Library.bind_ok_inv hcd
-          rw [← Library.ok_inj hcd]
-        · obtain ⟨_, _, hmd⟩ := Library.bind_ok_inv hmd
-          cases (Library.ok_pair_inj hmd).2; rfl
-    cases atOpt with
-    | none => cases (Library.ok_pair_inj h).2; exact htb1
-    | some at1 =>
-      obtain ⟨o, _, h⟩ := Library.bind_ok_inv h
-      cases o with
-      | none => cases (Library.ok_pair_inj h).2; exact htb1
-      | some m =>
-        obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨sendable, _, h⟩ := Library.bind_ok_inv h
-        split at h
-        · cases (Library.ok_pair_inj h).2; exact htb1
-        · cases UdpLayerSim.unsendable_to_run mem h with
-          | deferred _ hdef =>
-            unfold fictionet_layer_udp.Udp.deferred_chosen at hdef
-            obtain ⟨_, _, hdef⟩ := Library.bind_ok_inv hdef
-            split at hdef
-            · obtain ⟨⟨o2, back⟩, _, hdef⟩ := Library.bind_ok_inv hdef
-              obtain ⟨_, _, hdef⟩ := Library.bind_ok_inv hdef
-              obtain ⟨_, _, hdef⟩ := Library.bind_ok_inv hdef
-              split at hdef <;> (cases Library.ok_inj hdef; exact htb1)
-            · cases Library.ok_inj hdef; exact htb1
-          | checked _ hdrop _ =>
-            cases hdrop with
-            | kept => exact htb1
-            | dropped href => exact (udp_refuse_keeps_too_big mem href).trans htb1
+    u'.too_big = u.too_big :=
+  (UdpLayerTop.udp_pull_keeps_host mem h).tooBig
 
 /-- Finite sequence of TCP pulls ending at an empty pull. -/
 inductive TcpPullRun (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed) (now : U64) :
@@ -567,7 +361,6 @@ theorem udp_pull_all_to_run
 #print axioms tcp_failed_v6_keeps_too_big
 #print axioms udp_unblocked_keeps_too_big
 #print axioms udp_failed_v6_keeps_too_big
-#print axioms udp_drop_unfit_case
 #print axioms udp_pull_keeps_too_big
 #print axioms tcp_pull_reports_fields
 #print axioms tcp_pull_reports_to_run

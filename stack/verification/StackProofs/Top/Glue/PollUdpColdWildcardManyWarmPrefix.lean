@@ -23,7 +23,6 @@ theorem FirstSocketSync.reaches_indexed_udp
     (addresses : UdpAddressesLawful udp)
     {cfg : iface.InterfaceOf R MB} {before synced : Socks}
     {c₀ : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
-    (layerFacts : LayerFactsOf c₀ facts)
     (valid : StackUdpSourcesValid cfg.stack)
     (live : history.At udp c₀ facts n before)
     (sync : FirstSocketSync tcp udp cfg before synced) :
@@ -31,7 +30,7 @@ theorem FirstSocketSync.reaches_indexed_udp
   cases sync with
   | matched _ => exact history.reaches_self live
   | regular _ _ native =>
-    exact coldWildcardMany_sync_sockets_of_run storage addresses layerFacts.send_facts valid live native
+    exact coldWildcardMany_sync_sockets_of_run storage addresses valid live native
   | @bootstrap _ needs _ _ _ native =>
     cases needs with
     | false =>
@@ -40,7 +39,7 @@ theorem FirstSocketSync.reaches_indexed_udp
       exact history.reaches_self live
     | true =>
       simp only [↓reduceIte] at native
-      exact coldWildcardMany_sync_sockets_of_run storage addresses layerFacts.send_facts valid live native
+      exact coldWildcardMany_sync_sockets_of_run storage addresses valid live native
 
 /-- Carry reached indexed UDP through the actual public poll prefix without
 a cold generation premise. The same Link history records the device frames. -/
@@ -96,7 +95,7 @@ theorem public_indexed_udp_poll_to_staged_egress
     exact (pollBeforeEgress_medium_and_isIp beforeEgress).2.1
   obtain ⟨hSync, esSync, reached, syncEq⟩ :=
     FirstSocketSync.reaches_indexed_udp (before := clockedSockets start.sockets timed.stack.last_now)
-      storage addresses layerFacts valid' live sync
+      storage addresses valid' live sync
   obtain ⟨frames, le, lhe, ie, ihe, trace, flag, frameReads, last, validEgress, after⟩ :=
     coldWildcardMany_staged_first_sync_to_egress_device_frames storage entries addresses layerFacts hands ipMtu
       readMedium (Or.inl staged) valid' reached next

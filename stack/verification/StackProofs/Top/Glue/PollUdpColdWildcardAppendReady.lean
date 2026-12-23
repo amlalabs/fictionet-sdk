@@ -314,7 +314,7 @@ theorem coldWildcardAdmission_append_ready_from_send_slice
     ready.resolution append).with_ups handles
   have hEq := readback.eq
   subst hEq
-  refine ⟨runs, kept, by rw [w.udpFrame]; exact st.notUnfit, by rw [w.udpFrame]; exact body, ?_⟩
+  refine ⟨runs, kept, by rw [w.udpFrame]; exact body, ?_⟩
   intro hErr p hp
   rcases List.mem_append.mp hp with old | new
   · exact st.slotSound hErr p old

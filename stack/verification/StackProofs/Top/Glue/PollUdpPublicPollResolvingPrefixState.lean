@@ -34,7 +34,7 @@ structure ColdWildcardResolvingFollows (history final : ColdWildcardResolvingHis
   waited no longer fits and that was reported. -/
   gone : ∀ t ∈ history.base.tracked, t.pos = 0 → ∀ hop, history.lookups t.occ.slot = .resolving hop →
     final.lookups t.occ.slot = .resolving hop ∨ .failed t.occ hop ∈ lookupAdded ∨
-      .udp (.Sent (.Refused .DoesNotFit)) ∈ reports
+      ∃ destination, .udp (.Unsent t.occ.slot .DoesNotFit destination) ∈ reports
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -43,52 +43,38 @@ local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Ad
 /-- The history after one native `sync_sockets_slow`, as in
 `ColdWildcardResolvingSynced.at_`. -/
 def ColdWildcardResolvingHistory.afterSync (history : ColdWildcardResolvingHistory)
-    (s : iface.InterfaceOf R MB) (ss : Socks) (pre post : List ColdWildcardManyDrop)
-    (esPre esPost : List RetainedUdpEvent) (oldAddrs : UdpEffect.AddressLists) : ColdWildcardResolvingHistory :=
+    (s : iface.InterfaceOf R MB) (ss : Socks) (oldAddrs : UdpEffect.AddressLists) : ColdWildcardResolvingHistory :=
   history.next
-    ⟨esPre ++ [.configured (.configure
-        { s4 := ss.udp.udp.source4, s6 := ss.udp.udp.source6, addrs := oldAddrs
-          z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 })] ++
-      esPost ++ [.refresh (udpSyncLive s.stack)],
-      pullHistoryOfReports (coldWildcardOrdinaryReports
-        (coldWildcardOwed ss.udp.udp history.base.refusal ++ coldWildcardDropReports (pre ++ post))),
-      coldWildcardResolvingSyncEvents (udpSyncLive s.stack) ss.udp.udp history.base.refusal pre post
-        history.base.tracked⟩
-    (coldWildcardSynced (udpSyncLive s.stack) (pre ++ post) history.base.tracked) none
-    (history.lookups.left (coldWildcardGone (pre ++ post)))
-    (coldWildcardFailedLog history.lookups pre)
+    ⟨udpSyncEvents s.stack ss.udp.udp oldAddrs, [],
+      coldWildcardSyncEvents (udpSyncLive s.stack) history.base.tracked⟩
+    (coldWildcardSynced (udpSyncLive s.stack) history.base.tracked) history.base.refusal history.lookups []
 
-/-- A place where the native code syncs the sockets or leaves them. `reports` are
-the ones both drains of the sync handed up. -/
+/-- A place where the native code syncs the sockets or leaves them. Neither hands a
+report up. -/
 inductive ColdWildcardResolvingSyncCall (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (s : iface.InterfaceOf R MB) (history : ColdWildcardResolvingHistory) (before : Socks) :
-    ColdWildcardResolvingHistory → Socks → List TransportReport → Prop
+    ColdWildcardResolvingHistory → Socks → Prop
   | kept (at_ : history.At udp c₀ facts₀ n before) :
-      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before history before []
-  | synced {after : Socks} {pre post : List ColdWildcardManyDrop} {esPre esPost : List RetainedUdpEvent}
-      {oldAddrs : UdpEffect.AddressLists}
+      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before history before
+  | synced {after : Socks} {oldAddrs : UdpEffect.AddressLists}
       (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after)
-      (receipt : ColdWildcardResolvingSynced tcp udp s before after c₀ facts₀ n history pre post esPre esPost
-        oldAddrs) :
-      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before
-        (history.afterSync s before pre post esPre esPost oldAddrs) after
-        (((coldWildcardOwed before.udp.udp history.base.refusal ++ coldWildcardDropReports pre).map Prod.fst ++
-          (coldWildcardDropReports post).map Prod.fst).map .udp)
+      (receipt : ColdWildcardResolvingSynced tcp udp s before after c₀ facts₀ n history oldAddrs) :
+      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before (history.afterSync s before oldAddrs) after
 
 /-- Native `prepare_sockets_bootstrap`: the sync when the generation asks for it,
 then the read of the acquisition flag. -/
 inductive ColdWildcardResolvingPrepared (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (s : iface.InterfaceOf R MB) (history : ColdWildcardResolvingHistory) (before : Socks) (active : Bool) :
-    ColdWildcardResolvingHistory → Socks → List TransportReport → Prop
-  | mk {needs : Bool} {synced after : Socks} {final : ColdWildcardResolvingHistory} {reports : List TransportReport}
+    ColdWildcardResolvingHistory → Socks → Prop
+  | mk {needs : Bool} {synced after : Socks} {final : ColdWildcardResolvingHistory}
       (test : facade.needs_config_sync before.config_gen s.stack.config_gen = ok needs)
       (run : (if needs then iface.InterfaceOf.sync_sockets_slow tcp udp s before else ok before) = ok synced)
-      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before final synced reports)
+      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before final synced)
       (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (active, after))
       (at_ : final.At udp c₀ facts₀ n after) :
-      ColdWildcardResolvingPrepared tcp udp c₀ facts₀ n s history before active final after reports
+      ColdWildcardResolvingPrepared tcp udp c₀ facts₀ n s history before active final after
 
 /-- Native `pull_transports`, with TCP's reports and then UDP's. -/
 structure ColdWildcardResolvingTransportsPulled (tcp : sockets.TcpMemory TM TE B G C O)
@@ -117,18 +103,18 @@ inductive ColdWildcardResolvingPullPhase (tcp : sockets.TcpMemory TM TE B G C O)
     Bool → iface.InterfaceOf R MB → ColdWildcardResolvingHistory → Socks → List TransportReport → Prop
   | mk {lower : Stack R MB} {final : iface.InterfaceOf R MB} {notified pulled after : Socks} {changed : Bool}
       {noticed taken last : ColdWildcardResolvingHistory} {tagged' : List (Usize × Udp.Host.PendingSend)}
-      {notices : List Ab} {transports synced : List TransportReport}
+      {notices : List Ab} {transports : List TransportReport}
       (notice : ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n start.stack history tagged before
         lower noticed tagged' notified notices)
-      (entries : UdpEntriesNoted udp before.udp notified.udp (udpReportNotes notices))
+      (entries : ∀ sizes, UdpEntriesNoted udp before.udp notified.udp (udpReportNotes sizes notices))
       (transport : ColdWildcardResolvingTransportsPulled tcp udp c₀ facts₀ n lower.last_now noticed notified taken
         pulled transports)
       (refreshed : Stack.sync6 lower = ok (changed, final.stack))
       (fields : final = { start with stack := final.stack })
       (native : PullPhaseSocketSync tcp udp final pulled changed after)
-      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n final taken pulled last after synced) :
+      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n final taken pulled last after) :
       ColdWildcardResolvingPullPhase tcp udp c₀ facts₀ n start history tagged before
-        pulled.udp_quiet final last after (notices.map .udp ++ transports ++ synced)
+        pulled.udp_quiet final last after (notices.map .udp ++ transports)
 
 /-- The public poll from the sockets its first sync left to the literal input of
 egress, on the usual path and while an IPv4 address is acquired. -/
@@ -159,7 +145,7 @@ inductive ColdWildcardResolvingToEgress (driver : device.Device D) (tcp : socket
       {beforeRxIface rxIface finalIface : iface.InterfaceOf R MB} {rxDev : D} {acquiring cleared : Stack R MB}
       {firstTagged tagged : List (Usize × Udp.Host.PendingSend)}
       {events : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
-      {pulled prepared final : ColdWildcardResolvingHistory} {first middle last : List TransportReport}
+      {pulled prepared final : ColdWildcardResolvingHistory} {first last : List TransportReport}
       (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (firstActive, firstSockets))
       (firstPull : iface.InterfaceOf.pull_phase tcp udp cfg firstSockets =
         ok (beforeRx, beforeRxIface, beforeRxSockets))
@@ -168,7 +154,7 @@ inductive ColdWildcardResolvingToEgress (driver : device.Device D) (tcp : socket
       (prepare : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp beforeRxIface beforeRxSockets =
         ok (active, waiting))
       (ready : ColdWildcardResolvingPrepared tcp udp c₀ facts₀ n beforeRxIface pulled beforeRxSockets active
-        prepared waiting middle)
+        prepared waiting)
       (acquire : Stack.set_acquiring4 beforeRxIface.stack active = ok acquiring)
       (rx : iface.ingress.InterfaceOf.receive_frames false true driver tcp udp
         { beforeRxIface with stack := acquiring } eff dev waiting = ok (received, rxIface, rxDev, rxSockets))
@@ -181,6 +167,6 @@ inductive ColdWildcardResolvingToEgress (driver : device.Device D) (tcp : socket
         rxSockets afterRx finalIface final after last)
       (medium : Stack.is_ip_medium finalIface.stack = ok isIp) :
       ColdWildcardResolvingToEgress driver tcp udp c₀ facts₀ n cfg eff dev history synced
-        ⟨⟨finalIface, rxDev, after⟩, eff, isIp, received, false⟩ final (first ++ middle ++ last)
+        ⟨⟨finalIface, rxDev, after⟩, eff, isIp, received, false⟩ final (first ++ last)
 
 end StackGlue.Poll

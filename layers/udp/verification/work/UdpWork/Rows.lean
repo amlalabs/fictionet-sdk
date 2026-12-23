@@ -18,11 +18,9 @@ import UdpWork.Loops.UdpWakeDeferredLoop
 import UdpWork.Loops.UdpClearDeferredLoop
 import UdpWork.Loops.UdpNextSenderLoop
 import UdpWork.Loops.UdpNextSenderDeferredLoop
-import UdpWork.Loops.UdpDropUnfitLoop
 import UdpWork.Loops.UdpPortSharedLoop
 import UdpWork.Loops.MemoryQueuesFitLoop
 import FictionetLayerUdpCounted.Udp_port_overlaps_loop
-import FictionetLayerUdpCounted.Udp_drop_unfit_loop
 import FictionetLayerUdpCounted.Udp_set_sizes
 import FictionetLayerUdpCounted.Udp_first_boots
 
@@ -49,8 +47,6 @@ counted_work fictionet_layer_udp.Counted.Udp.next_sender {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.next_sender_deferred {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
-counted_work fictionet_layer_udp.Counted.Udp.drop_unfit {n : Usize}
-  (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.port_shared {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.memory.queues_fit {n : Usize}
@@ -58,6 +54,4 @@ counted_work fictionet_layer_udp.Counted.memory.queues_fit {n : Usize}
 counted_work fictionet_layer_udp.Counted.Udp.boots {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
 counted_work fictionet_layer_udp.Counted.Udp.first_boots {n : Usize}
-  (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
-counted_work fictionet_layer_udp.Counted.Udp.set_sizes {n : Usize}
   (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)

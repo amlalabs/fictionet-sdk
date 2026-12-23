@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
-import StackProofs.Top.Glue.PollUdpRetainedMixedComplete
 import StackProofs.Top.Glue.PollPublicMixedLifecycle
 
 /-! Non-bootstrap `InterfaceOf.poll` slow-sync factorization and `UdpSocketTableInv`
@@ -438,7 +437,7 @@ theorem poll_preserves_tableInv_nonbootstrap
   have hFr1 : UdpSocketsPollFrame udp start.sockets.udp hFac.preSynced.udp := by
     rcases hFac.location1 with ⟨_, hEq1⟩ | ⟨_, _, hSync1⟩
     · rw [hEq1, clockedSockets_udp]; exact .refl _
-    · have frame := sync_sockets_slow_pollFrame udpRows entries
+    · have frame := sync_sockets_slow_pollFrame udpRows
         ⟨n0, by rw [clockedSockets_udp]; exact hCnt0⟩ hSync1
       rw [clockedSockets_udp] at frame
       exact frame

@@ -14,8 +14,8 @@ def unblockedBound (n : Nat) : Nat := 2 * n + 3
 /-- `wake`: one scan of the rows. -/
 def wakeBound (n : Nat) : Nat := 2 * n + 3
 
-/-- `set_sizes`: drops the datagrams that no longer fit, one scan of the rows. -/
-def setSizesBound (n : Nat) : Nat := 13 * n + 3
+/-- `set_sizes`: the two sizes stored. -/
+def setSizesBound : Nat := 1
 
 /-- `deferred`, `unsent`: a fixed number of steps. -/
 def deferredBound : Nat := 4

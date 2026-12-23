@@ -108,7 +108,7 @@ inductive ColdWildcardOwedRefill (mem : memory.Memory UM U P Rows Addr)
   | lookupFailed (d : ColdWildcardManyDrop) (packet : Udp.Host.PendingSend) (token : Nat)
       (earlier later : List (Usize × Udp.Host.PendingSend))
       (inside : d.slot.val < n.val) (first : NoFailedLookupBelow mem u.rows d.slot.val)
-      (gone : ColdWildcardDropAt mem u.size4_max u.size6_max u.rows tracked d u'.rows
+      (gone : ColdWildcardDropAt mem u.rows tracked d u'.rows
         (tracked.map fun t => if t.occ.slot = d.slot then { t with pos := t.pos - 1 } else t))
       (ordinary : d.occ = none)
       (report : d.report = .IpResult (some d.slot) (.Refused .AddressUnreachable6))

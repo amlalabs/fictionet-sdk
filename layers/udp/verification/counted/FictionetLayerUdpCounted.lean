@@ -47,7 +47,6 @@ public import FictionetLayerUdpCounted.Udp_check_sources_loop
 public import FictionetLayerUdpCounted.Udp_choose_source
 public import FictionetLayerUdpCounted.Udp_clear_deferred_loop
 public import FictionetLayerUdpCounted.Udp_deferred_chosen
-public import FictionetLayerUdpCounted.Udp_drop_unfit_loop
 public import FictionetLayerUdpCounted.Udp_end_bootstrap
 public import FictionetLayerUdpCounted.Udp_find_acquiring_loop
 public import FictionetLayerUdpCounted.Udp_find_free_row_loop

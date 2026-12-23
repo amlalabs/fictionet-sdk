@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
 
 Wires `ipNativeEvolvedRel_admittedClockSpec_full_range`, `ipConfigureCommitStep_native`,
 `configuredLinkBundlePack_of_iface_new`, `OpenResolutionRelWithSettle`, and
-`UdpConfiguredStableRel` into route-capable public lifecycle headlines starting from
+`RetainedUdpBundleRel` into route-capable public lifecycle headlines starting from
 `InterfaceOf.new` (initial empty routes) across arbitrary interleaved accepted
 nonempty-route `InterfaceOf.configure`, refused `InterfaceOf.configure`, and public
 `InterfaceOf.poll` calls.
@@ -64,12 +64,12 @@ def AdmittedRouteLifecycleStagedOutcome
     (linkPack : LinkBundlePack freshLink s.cx.device_ip_mtu LinkConfigEv)
     (ipCfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop)
     (udpCfgLive : UdpLayerSim.Cfg) (udpFacts : Udp.Host.Facts) (udpCount : Usize)
-    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp UdpConfiguredEvent),
+    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp RetainedUdpEvent),
     linkCfg.deviceMtu = s.cx.device_ip_mtu.val ∧
     linkPack.r₁ = linkConfigRfc linkCfg ∧
     linkPack.Rel₁ = linkRelOf linkCfg ∧
-    udpPack.r₄ = udpConfiguredForm udpFacts udpCfgLive ∧
-    udpPack.Rel₄ = UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
+    udpPack.r₄ = retainedUdpForm udpFacts udpCfgLive ∧
+    udpPack.Rel₄ = RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst
       udpCfgLive udpFacts udpCount ∧
     ∃ _ : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst s.cx.device_ip_mtu)
@@ -122,12 +122,12 @@ def AdmittedRouteLifecycleOutcome
     (linkPack : LinkBundlePack freshLink s.cx.device_ip_mtu LinkConfigEv)
     (ipCfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop)
     (udpCfgLive : UdpLayerSim.Cfg) (udpFacts : Udp.Host.Facts) (udpCount : Usize)
-    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp UdpConfiguredEvent),
+    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp RetainedUdpEvent),
     linkCfg.deviceMtu = s.cx.device_ip_mtu.val ∧
     linkPack.r₁ = linkConfigRfc linkCfg ∧
     linkPack.Rel₁ = linkRelOf linkCfg ∧
-    udpPack.r₄ = udpConfiguredForm udpFacts udpCfgLive ∧
-    udpPack.Rel₄ = UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
+    udpPack.r₄ = retainedUdpForm udpFacts udpCfgLive ∧
+    udpPack.Rel₄ = RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst
       udpCfgLive udpFacts udpCount ∧
     ∃ bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst s.cx.device_ip_mtu)
@@ -297,8 +297,8 @@ theorem public_full_range_route_lifecycle_sequence_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -326,7 +326,10 @@ theorem public_full_range_route_lifecycle_sequence_native_tx
       ipConfigure := ipConfigureCommitStep_native
       ipCommitReadback := ipNativeEvolvedRel_commitReadback
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -354,7 +357,7 @@ theorem public_full_range_route_lifecycle_sequence_native_tx
       (fun ethernet related => (media related).2 ethernet) seed seq
   have hIpEq : final.lower.upper = out.ifaceState.stack.ip := by rw [rows.2]; rfl
   obtain ⟨c, e4, e6, st, atSt⟩ := ipNativeEvolvedRel_at_live_routes hIpRel hIpEq
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq, obs,
     hInst, hChg, hZero, rows, reach, g₂, h₂, c, e4, e6, st, atSt⟩
 
@@ -402,8 +405,8 @@ theorem public_full_range_route_lifecycle_then_poll_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -431,7 +434,10 @@ theorem public_full_range_route_lifecycle_then_poll_native_tx
       ipConfigure := ipConfigureCommitStep_native
       ipCommitReadback := ipNativeEvolvedRel_commitReadback
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -459,7 +465,7 @@ theorem public_full_range_route_lifecycle_then_poll_native_tx
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
       (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hIpEq : final.lower.upper = out.ifaceState.stack.ip := by rw [rows.2]; rfl
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, lastObs⟩, hInst, hChg, hZero, rows, reach, live,
     g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rL, ipNativeEvolvedRel_at_live_routes rI hIpEq,

@@ -1,5 +1,4 @@
-import StackProofs.Top.Glue.PollUdpRetainedMixedComplete
-import StackProofs.Top.Glue.PollUdpRetainedSizeReport
+import StackProofs.Top.Glue.PollUdpRetainedMixedProvenance
 
 /-! Live entry-level invariant (`RetainedSendOf`) and permutation/history
 helpers for the snapshot-free retained UDP bundle. -/

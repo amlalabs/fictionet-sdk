@@ -48,6 +48,8 @@ def Udp.report_taken
       _root_.Counted.C.pure (a, { self with too_big := o })
     | fictionet_interface_datagrams_with_ports.FromUdp.IpResult _ _ =>
       _root_.Counted.C.pure (a, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Unsent _ _ _ =>
+      _root_.Counted.C.pure (a, self)
     | fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall _ _ =>
       _root_.Counted.C.pure (a, self)
     | fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap _ _ =>

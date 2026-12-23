@@ -87,8 +87,7 @@ inductive ColdWildcardManyPullOutcome (mem : memory.Memory UM U P Rows Addr)
   /-- `packet`, the first native entry of row `i`, is dropped and reported. -/
   | ordinaryRefused (i : Usize) (s1 : UdpState) (earlier later : List (Usize × Udp.Host.PendingSend))
       (packet : Udp.Host.PendingSend) (why : Udp.Host.SendRefusal) (q' : RunWithConfig)
-      (answer : (p = .Up (.Sent (.Refused .DoesNotFit)) ∧ why = .doesNotFit) ∨
-        (p = .Up (.Sent (.Refused .SourceNotLocal)) ∧ why = .sourceNotLocal))
+      (answer : UdpRefusalAnswer p i packet why)
       (select : UdpSelectRun mem n u now s1 (some i))
       (split : tagged = earlier ++ (i, packet) :: later) (first : pendingAtRow i earlier = [])
       (behind : ∀ t ∈ tracked, t.occ.slot = i → 0 < t.pos)
@@ -101,7 +100,7 @@ inductive ColdWildcardManyPullOutcome (mem : memory.Memory UM U P Rows Addr)
   /-- `t`, the first native entry of its row, is dropped. The ordinary run and
   history never held it, so they stay, and `p` carries its refusal. -/
   | wildcardRefused (t : ColdWildcardTracked) (s1 : UdpState) (before after : List ColdWildcardTracked)
-      (answer : p = .Up (.Sent (.Refused .DoesNotFit)))
+      (answer : p = .Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote))
       (select : UdpSelectRun mem n u now s1 (some t.occ.slot))
       (split : tracked = before ++ t :: after) (head : t.pos = 0)
       (others : ∀ w ∈ before, w.occ.slot ≠ t.occ.slot)

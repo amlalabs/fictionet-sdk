@@ -704,4 +704,27 @@ theorem wake_deferred_ready {s : Udp X M P R AD} {n i : Usize} {sock : Socket M 
   unfold Udp.wake_deferred
   rw [count, bind_ok, wake_deferred_loop_ready mem reads inside read holds free _ 0#usize false rfl (by simp)]
 
+/-- `clear_deferred` writes the rows and the time of the deferral alone. -/
+theorem clear_deferred_writes {s s' : Udp X M P R AD} (run : Udp.clear_deferred mem s = ok s') :
+    ∃ rows, s' = { s with rows, deferred_at := core.num.U64.MAX } := by
+  unfold Udp.clear_deferred at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨rows, _, run⟩ := Library.bind_ok_inv run
+  exact ⟨rows, (Library.ok_inj run).symm⟩
+
+/-- The choice of a sender writes no more than that. -/
+theorem next_sender_maybe_deferred_writes {s s' : Udp X M P R AD} {now : U64} {o : Option Usize}
+    (run : Udp.next_sender_maybe_deferred mem s now = ok (o, s')) :
+    ∃ rows deferred_at, s' = { s with rows, deferred_at } := by
+  unfold Udp.next_sender_maybe_deferred at run
+  split at run
+  · obtain ⟨_, cleared, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases (Library.ok_pair_inj run).2
+    obtain ⟨rows, rfl⟩ := clear_deferred_writes mem cleared
+    exact ⟨rows, _, rfl⟩
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases (Library.ok_pair_inj run).2
+    exact ⟨_, _, rfl⟩
+
 end UdpLayerSim

@@ -37,7 +37,7 @@ theorem PublicSourceHistory.OnRows.same_rows {udp : sockets.UdpMemory UM UE U P 
   obtain ⟨logged, q, tagged, st⟩ := initial
   have error : us'.udp.send_error = set.udp.udp.send_error ∧ us'.udp.send_error_at = set.udp.udp.send_error_at := by
     rw [same_.sameFields]; exact ⟨rfl, rfl⟩
-  exact ⟨logged, q, tagged, st.run, st.kept, by rw [error.1, error.2]; exact st.notUnfit, st.body.same_rows same_,
+  exact ⟨logged, q, tagged, st.run, st.kept, st.body.same_rows same_,
     fun free => st.slotSound (error.1.symm.trans free), fun free => st.lookupSound (error.1.symm.trans free),
     fun i sock read => st.checks i sock ((same_.rowEq i).symm.trans read)⟩
 

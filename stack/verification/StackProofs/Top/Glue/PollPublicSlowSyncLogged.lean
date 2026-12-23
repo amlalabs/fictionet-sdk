@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 
 /-! # What `sync_sockets_slow` logs
 
-UDP alone logs settings. Three of its events copy them, each a fixed function of the stack and of the
-sizes UDP held before. The events between them hand up the reports of datagrams that leave. -/
+UDP alone logs settings, in three events. Each is a fixed function of the stack and of the sizes UDP
+held before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerTop
@@ -13,20 +13,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- One of the four events by which UDP hands up the report of a datagram that leaves: the pull, a failed
-lookup's report put in the slot, the slot's report handed up, and a refusal because it does not fit. -/
-inductive UdpReportEvent : RetainedUdpEvent → Prop where
-  | pull : UdpReportEvent (.configured (.pull (.reportPull none)))
-  | refill : UdpReportEvent (.configured (.pull (.base .refill)))
-  | handUp (why) : UdpReportEvent (.configured (.pull (.base (.ordinary (.deliverError why)))))
-  | unfit (fNow req rep ended) : UdpReportEvent (.retainedRefuse fNow req rep ended .doesNotFit)
-
 /-- What UDP logs in one slow sync with `stack`, from the sizes `z4` and `z6`: the new sources and
 addresses at the old sizes, the same at the stack's sizes, then the sources the check leaves. -/
 def SlowSyncRun {R MB : Usize} (stack : Stack R MB) (z4 z6 : Usize) (run : List RetainedUdpEvent) : Prop :=
-  ∃ atOld atNew, (∀ e ∈ atOld, UdpReportEvent e) ∧ (∀ e ∈ atNew, UdpReportEvent e) ∧
-    run = .refresh (udpSyncTold stack z4 z6) :: atOld ++
-      [.configured (.configure (udpSyncTold stack stack.sizes.1 stack.sizes.2))] ++ atNew ++ [.refresh (udpSyncLive stack)]
+  run = [.refresh (udpSyncTold stack z4 z6), .configured (.configure (udpSyncTold stack stack.sizes.1 stack.sizes.2)),
+    .refresh (udpSyncLive stack)]
 
 variable {p : PublicProfile}
 

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
+import StackProofs.Top.Glue.PollUdpRetainedBundleDeferrals
 import StackProofs.Top.Glue.PollUdpRetainedMixedStable
 
 /-! # Active UDP socket transitions and refusals over retained history
@@ -122,16 +123,8 @@ theorem UdpRowsExtEq.preserves_configuredStable {mem : memory.Memory UM U P Rows
     (ext : UdpRowsExtEq mem u u')
     (st : UdpConfiguredStable mem c₀ facts₀ n u l h q tagged) :
     UdpConfiguredStable mem c₀ facts₀ n u' l h q tagged := by
-  have hNotUnfit : u'.send_error = none ∨ u'.send_error_at ≠ UNFIT := by
-    rw [ext.sameFields]; exact st.notUnfit
-  refine ⟨st.run, st.kept, hNotUnfit,
-    ⟨ext.preserves_sim st.body.sim, st.body.agrees, st.body.queueMap, ?_, ?_,
-      st.body.tailsReady, ?_, ?_⟩, st.slotSound⟩
-  · intro j sock hj hR; exact st.body.heads j sock hj ((ext.rowEq j).symm.trans hR)
-  · intro j sock hj hR; exact st.body.fifo j sock hj ((ext.rowEq j).symm.trans hR)
-  · intro e he; obtain ⟨hj, sock, hR⟩ := st.body.tagPresent e he
-    exact ⟨hj, sock, (ext.rowEq e.1).trans hR⟩
-  · intro j sock hj hR; exact st.body.emptyReady j sock hj ((ext.rowEq j).symm.trans hR)
+  exact { st with
+    body := st.body.with_deferrals ext.sameFields ext.countEq fun j => .inl (ext.rowEq j) }
 
 theorem UdpRowsExtEq.preserves_retainedTableAccepted {mem : memory.Memory UM U P Rows Addr}
     {cNow : Cfg} {q : Udp.Host.RunWithResolution} {n : Usize}
@@ -152,7 +145,7 @@ theorem UdpRowsExtEq.preserves_retainedUdpStable {mem : memory.Memory UM U P Row
   cases st.body with
   | configured lCfg hMap stCfg =>
     exact .configured lCfg hMap (ext.preserves_configuredStable stCfg)
-  | refreshed cOld lvNew uPre lPre qPre hOkOld hCntPre hPreTags hLog hQ pres hQuiet hUnblk =>
+  | refreshed cOld lvNew uPre lPre qPre hOkOld hCntPre hPreTags hLog hQ pres hUnblk =>
     have hRec := pres.receipt
     have hSlots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst u'.rows =
         (cfgWithLive c₀ (some lvNew)).slotCount :=
@@ -188,7 +181,6 @@ theorem UdpRowsExtEq.preserves_retainedUdpStable {mem : memory.Memory UM U P Row
         fun j sock' hj hR => hRec.rowSome j sock' hj ((ext.rowEq j).symm.trans hR)⟩
     exact .refreshed cOld lvNew uPre lPre qPre hOkOld hCntPre hPreTags hLog hQ
       ⟨hRec', pres.run, pres.kept⟩
-      (by rw [ext.sameFields]; exact hQuiet)
       (by rw [ext.sameFields]; exact hUnblk)
 
 /-- Explicit send-source provenance classification for `ends_of` on a bound UDP

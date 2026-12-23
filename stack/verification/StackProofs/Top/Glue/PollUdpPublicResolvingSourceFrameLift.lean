@@ -106,11 +106,10 @@ theorem PublicSourceState.framed {mem : memory.Memory UM U P Rows Addr} (laws : 
       (entries.map (·.settled)) lookups refusal := by
     rw [frame.fields]; exact { selected with }
   have error : u'.send_error = u.send_error := by rw [frame.fields]
-  have at_ : u'.send_error_at = u.send_error_at := by rw [frame.fields]
   have checks := (udpTableChecks_native_iff body.config body.bootstrapMode).mpr
     (((udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp st.checks).kept (frame.checks laws st.body.count))
-  exact ⟨st.moved body error at_ (fun _ _ failed => failed) checks, fun chosen =>
-    st.moved (body.of_settled fun e he => by rw [chosen, error]; exact st.body.queuedPhase e he) error at_
+  exact ⟨st.moved body error (fun _ _ failed => failed) checks, fun chosen =>
+    st.moved (body.of_settled fun e he => by rw [chosen, error]; exact st.body.queuedPhase e he) error
       (fun _ _ failed => failed) checks⟩
 
 end Frame

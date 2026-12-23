@@ -9,10 +9,10 @@ import FictionetLayerUdpCounted.Udp_unsendable
 
 /-! # The work of `pull` and `unsendable`
 
-`pull` hands up a pending IP SEND error (after dropping the datagrams that
-no longer fit: one scan of the rows) or finds the next sender (one or two
-scans) and, when its datagram may not go, `unsendable` refuses it and checks
-its socket's sources again (`A` the host's address lists, `E` the send
+`pull` hands up a pending IP SEND error and looks for the next failed lookup
+(one scan of the rows), or finds the next sender (one or two scans) and, when
+its datagram may not go, `unsendable` refuses it and checks its socket's
+sources again (`A` the host's address lists, `E` the send
 queues). -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -116,10 +116,6 @@ theorem
   have hMDa6 := fun o s2 c h => (hMD o s2 c h).2.2.1
   have hMDe := fun o s2 c h => (hMD o s2 c h).2.2.2
   have hRefill := Udp.queue_failed_v6.work memoryMemoryInst { self with send_error := none } hc
-  have hDroppedCount : ∀ s1 c,
-      (Udp.drop_unfit memoryMemoryInst { self with send_error := none }).run = ok (s1, c) →
-      memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count s1.rows = ok n :=
-    fun s1 c run => (Udp.drop_unfit_count memoryMemoryInst { self with send_error := none } hRows run).trans hc
   unfold
       Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   bound_done_split

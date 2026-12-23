@@ -74,7 +74,7 @@ theorem ColdWildcardManyResolvingBody.refill {mem : memory.Memory UM U P Rows Ad
   cases readback.1 with
   | unchanged =>
     have noneFailed := readback.2 rfl
-    refine .empty noneFailed rfl ⟨ran, kept, .inl rfl, b, fun _ => bp.slotSound fun i sock inside read nonempty failed => ?_,
+    refine .empty noneFailed rfl ⟨ran, kept, b, fun _ => bp.slotSound fun i sock inside read nonempty failed => ?_,
       fun _ i hop failed => ?_⟩
     · obtain ⟨old, here, rfl⟩ := cleared.back read
       cases l : lookups i with
@@ -141,7 +141,7 @@ theorem ColdWildcardManyResolvingBody.refill {mem : memory.Memory UM U P Rows Ad
       refine .wildcard before after occ phase hop split_ was firstBelow
         ⟨taken.count, ⟨sock, tx', m, es, met, check, pay, hRow, taken.rowAt, queue.view, entry, taken.view⟩,
           taken.rowOther⟩ (by conv_lhs => rw [frame]) ?_
-      refine ColdWildcardManyOwingState.of_ready rows ⟨ran, kept, .inr (ne_unfit inside), owed, fun h0 => by cases h0⟩
+      refine ColdWildcardManyOwingState.of_ready rows ⟨ran, kept, owed, fun h0 => by cases h0⟩
         last (kept_.lookupHead fun j some_ => b.lookupHead j ((ColdWildcardLookups.set_none_some some_).2 ▸ some_))
         fun h0 => by cases h0
     · have untracked : coldWildcardAt tracked i 0 = false := Bool.eq_false_iff.mpr top
@@ -154,8 +154,7 @@ theorem ColdWildcardManyResolvingBody.refill {mem : memory.Memory UM U P Rows Ad
         Nat.pos_of_ne_zero fun hPos => top (coldWildcardAt_iff.mpr ⟨t, ht, hSlot, hPos⟩)
       obtain ⟨earlier, packet, later, split, noEarlier, status, sent, body⟩ :=
         bp.pop_ordinary inside rowP queueP untracked takenP (some .AddressUnreachable6) i
-          (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp) (.inr (ne_unfit inside))
-          (.inr phases)
+          (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp) (.inr phases)
       rw [idle] at status
       change HeadResolution sock.wait_v6 _ at status
       rw [failed] at status
@@ -187,7 +186,7 @@ theorem ColdWildcardManyResolvingBody.refill {mem : memory.Memory UM U P Rows Ad
       refine .ordinary i packet token earlier later inside firstBelow untracked split noEarlier debt taken.rowOther
         (by conv_lhs => rw [frame]) ?_
       exact ColdWildcardManyOwingState.of_ready rows
-        ⟨ran', kept', .inr (ne_unfit inside), body, fun h0 => by cases h0⟩
+        ⟨ran', kept', body, fun h0 => by cases h0⟩
         last (keptHeads.lookupHead b.lookupHead) fun h0 => by cases h0
 
 end ResolvingRefill

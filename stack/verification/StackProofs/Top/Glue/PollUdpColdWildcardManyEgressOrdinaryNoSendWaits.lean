@@ -108,7 +108,7 @@ theorem coldWildcardMany_waits_ordinary_state {mem : memory.Memory UM U P Rows A
       (h ++ [.waiting hop.val]) (udpRunWaiting q (earlier ++ (s.chosen, udpPacketWaiting packet hop) :: later))
       (earlier ++ (s.chosen, udpPacketWaiting packet hop) :: later) tracked none wcLog := by
     refine ⟨run', kept_append_retained_base_events (events := [.notice (.waiting hop.val)]) st.kept
-      ⟨_, run'⟩ rfl rfl .nil .nil, by rw [fields]; exact Or.inl noError, marks.with_ups fun i => ?_,
+      ⟨_, run'⟩ rfl rfl .nil .nil, marks.with_ups fun i => ?_,
       st.slotSound.waiting step.2⟩
     rw [projectUdpHistory_append, ups_append]
     change handlePort (ups (projectUdpHistory h) ++ []) _ = _
@@ -139,7 +139,7 @@ theorem coldWildcardMany_waits_ordinary_state {mem : memory.Memory UM U P Rows A
       · exact (put.other j hj).trans absent,
      fun sk h => let ⟨d, hd⟩ := rows j; ⟨d sk, hd sk h⟩⟩
   refine ⟨rfl, fun t ht => ?_, ?_, earlier, packet, later, src, addrs, sent, sel, final.run, ?_,
-    final.notUnfit, final.body.with_ups fun i => ?_, final.slotSound⟩
+    final.body.with_ups fun i => ?_, final.slotSound⟩
   · obtain ⟨ltT, old, hOld⟩ := b.present t ht
     obtain ⟨es, metT, payT, txT⟩ := (b.fifo _ old ltT hOld).tx
     obtain ⟨mT, check, at_, checked, entryT⟩ := txT.wildcards t ht rfl

@@ -207,7 +207,7 @@ theorem coldWildcardManyTable_append_ready_from_send_slice
   have runs := Rfc.Runs.snoc st.run
     (nativeReadyTake_step st.body.agrees accepted.ready.resolution accepted.fresh accepted.allowed)
   refine ⟨tx', es, met, met', pay, pay', at', w, append, runs, accepted.history.kept st.kept runs,
-    by rw [w.udpFrame]; exact st.notUnfit, body.with_ups accepted.history.handles, ?_⟩
+    body.with_ups accepted.history.handles, ?_⟩
   intro hErr p hp
   rcases List.mem_append.mp hp with old | new
   · exact st.slotSound hErr p old

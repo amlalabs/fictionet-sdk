@@ -9,8 +9,7 @@ import StackProofs.Effect.Tx.SendUdpEth
 /-! # `pull_phase`, `turn`, and `PollFrameInvariant` over `UdpSocketsPollFrame`
 
 Lifts `UdpSocketsPollFrame` across `pull_phase` and `turn`, and packages
-`PollFrameInvariant` covering `UdpCountInvariant`, `UdpSocketTableInv`,
-`UdpAllRowsTxEmpty`, and their conjunctions. -/
+`PollFrameInvariant` covering `UdpSocketTableInv`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -110,7 +109,7 @@ theorem pull_phase_pollFrame
       simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, _, rfl⟩ := run
       obtain ⟨n, hn⟩ := hRead
-      exact hMidFr.trans (sync_sockets_slow_pollFrame udpRows entries ⟨n, hMidFr.2.2.2.1.trans hn⟩ hsync)
+      exact hMidFr.trans (sync_sockets_slow_pollFrame udpRows ⟨n, hMidFr.2.2.2.1.trans hn⟩ hsync)
 
 private theorem tcp_step_keeps_udp_eq {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
@@ -358,29 +357,14 @@ theorem turn_pollFrame {isIp : Bool}
         have hEq := hTcpRun hRun
         rw [hEq]; exact h1
 
-/-- Predicate invariance under `UdpSocketsPollFrame`: strictly generalizes
-`UdpCountInvariant` to cover `UdpSocketTableInv`, `UdpAllRowsTxEmpty`, any
-`UdpCountInvariant` predicate, and their conjunctions. -/
+/-- Predicate invariance under `UdpSocketsPollFrame`, as `UdpSocketTableInv` has it. -/
 def PollFrameInvariant (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (P : Socks → Prop) : Prop :=
   ∀ {ss ss' : Socks}, P ss → UdpSocketsPollFrame udp ss.udp ss'.udp → P ss'
 
-theorem PollFrameInvariant.of_udpCountInvariant {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {P : Socks → Prop} (h : UdpCountInvariant P) : PollFrameInvariant udp P :=
-  fun hp hFr => h hp hFr.2.1
-
 theorem PollFrameInvariant.of_tableInv (udp : sockets.UdpMemory UM UE U P Rows Addr) :
     PollFrameInvariant udp (fun ss : Socks => UdpSocketTableInv udp ss.udp) :=
   fun inv hFr => hFr.preserves_tableInv inv
-
-theorem PollFrameInvariant.of_allRowsTxEmpty (udp : sockets.UdpMemory UM UE U P Rows Addr) :
-    PollFrameInvariant udp (fun ss : Socks => UdpAllRowsTxEmpty udp ss.udp.udp) :=
-  fun hEmp hFr => hFr.preserves_allRowsTxEmpty hEmp
-
-theorem PollFrameInvariant.and {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {P Q : Socks → Prop} (hP : PollFrameInvariant udp P) (hQ : PollFrameInvariant udp Q) :
-    PollFrameInvariant udp (fun ss => P ss ∧ Q ss) :=
-  fun ⟨hp, hq⟩ hFr => ⟨hP hp hFr, hQ hq hFr⟩
 
 end PollPhaseFrames
 
@@ -396,6 +380,5 @@ end PollPhaseFrames
 #print axioms pull_phase_pollFrame
 #print axioms turn_pollFrame
 #print axioms PollFrameInvariant.of_tableInv
-#print axioms PollFrameInvariant.of_allRowsTxEmpty
 
 end StackGlue.Poll

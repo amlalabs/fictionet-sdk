@@ -138,8 +138,8 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
     bare_ip_loopback_sync_sockets_slow configured
       (clockedSockets queued configured.stack.last_now) aRow bRow m met pay ready.sources ready.sizes rows
-      idle.udpError idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
-      outbound loc routedPeerOctets remote length
+      idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
+      outbound loc routedPeerOctets remote
   let held := { m with entry := .Outbound portA .Held 0#u8 none .Want }
   obtain ⟨read, _, heldOctets⟩ :=
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite syncedView

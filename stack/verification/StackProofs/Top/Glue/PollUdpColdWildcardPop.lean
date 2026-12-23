@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 
-/-! # Cold UDP wildcard row pop, `drop_unfit`, and `queue_failed_v6` steps
+/-! # Popping a row with a cold UDP wildcard queued
 
 Provides the foundational table-level operations on `ColdWildcardBody` (in
 `.unchecked` or `.syncedHeld`):
@@ -9,9 +9,7 @@ Provides the foundational table-level operations on `ColdWildcardBody` (in
   `Udp.refuse`, producing an ordinary `RetainedUdpNormalBody` on
   `{ uRef with send_error := none }`;
 - `pop_ordinary_at_row`: pops an ordinary head on any row `i ≠ occ.slot`, or on
-  row `occ.slot` when `pos > 0` (shifting `pos` to `pos - 1`);
-- `ColdWildcardSizeMode` (`.normal`, `.unfitOrdinary`, `.unfitWildcard`),
-  `drop_unfit_mode`, and `queue_failed_v6_step`. -/
+  row `occ.slot` when `pos > 0` (shifting `pos` to `pos - 1`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -69,9 +67,8 @@ theorem ColdWildcardBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
     let c' : Cfg := { c with z4 := z4, z6 := z6 }
     ColdWildcardBody mem c' { s with size4_max := z4, size6_max := z6 } q ups n tagged occ pos phase := by
   intro c'
-  have hCfg' : SimConfig mem c' s.source4 s.source6 z4 z6 s.addresses s.send_error s.send_error_at :=
-    ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, b.config.send_error,
-      { b.config.cfg_ok with }⟩
+  have hCfg' : SimConfig mem c' s.source4 s.source6 z4 z6 s.addresses :=
+    ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, { b.config.cfg_ok with }⟩
   have hRowRet : ∀ {i sk pend}, RetainedRow mem c q.udp ups i sk pend → RetainedRow mem c' q.udp ups i sk pend := by
     intro i sk pend r
     obtain ⟨es, met, pay, hTx⟩ := r.tx
@@ -125,7 +122,7 @@ theorem ColdWildcardBody.with_sources {mem : memory.Memory UM U P Rows Addr}
     (h4 : v4 = c.s4) (h6 : v6 = c.s6) (ha : UdpEffect.ReadsAs mem.AddressListInst ad c.addrs) :
     ColdWildcardBody mem c { s with source4 := v4, source6 := v6, addresses := ad } q ups n tagged occ pos phase :=
   { slotLt := b.slotLt,
-    config := ⟨h4, h6, b.config.size4_max, b.config.size6_max, ha, b.config.send_error, b.config.cfg_ok⟩,
+    config := ⟨h4, h6, b.config.size4_max, b.config.size6_max, ha, b.config.cfg_ok⟩,
     bootstrapMode := b.bootstrapMode, ephemeral := b.ephemeral, count := b.count, slots := b.slots,
     ports := b.ports, nodup := b.nodup, apart := b.apart, heldPorts := b.heldPorts,
     errs := by rcases hPhase with rfl | rfl <;> exact b.errs,
@@ -244,7 +241,7 @@ theorem ColdWildcardBody.pop_wildcard_at_head {mem : memory.Memory UM U P Rows A
       rw [ite_eq_right hc] at ht
       exact ht hp
   refine ⟨m, pay, hFront, hTx.entry,
-    { config := { b.config with send_error := Or.inl rfl },
+    { config := b.config,
       bootstrapMode := b.bootstrapMode, ephemeral := b.ephemeral,
       count := hwrit.count.trans b.count, slots := hSlots.trans b.slots,
       ports := fun p => by
@@ -303,7 +300,7 @@ theorem ColdWildcardBody.pop_ordinary_at_row {mem : memory.Memory UM U P Rows Ad
     (hne : sock.tx.len ≠ 0#usize) (href : Udp.refuse mem s i = ok uRef)
     (se' : Option Nr) (sea' : Usize) (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT) :
+    (hbound' : errs'.length ≤ sent') :
     let pos' := if i = occ.slot then pos - 1 else pos
     ∃ earlier packet later m, ∃ pay : Slice U8,
       tagged = earlier ++ (i, packet) :: later ∧
@@ -510,7 +507,7 @@ theorem ColdWildcardBody.pop_ordinary_at_row {mem : memory.Memory UM U P Rows Ad
         pending := tagged'.map Prod.snd }
     refine ⟨earlier, packet, later, m0, pay, hSplit, hNoEarlier, hHR, hFront, hSendM0, hBounds,
       { slotLt := b.slotLt,
-        config := { b.config with send_error := hsea' },
+        config := b.config,
         bootstrapMode := b.bootstrapMode, ephemeral := b.ephemeral,
         count := hwrit.count.trans b.count, slots := hSlots.trans b.slots,
         ports := fun p => by

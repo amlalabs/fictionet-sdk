@@ -91,7 +91,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     PublicUdpOn m u' (h ++ pulled a) := by
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-  obtain ⟨rfl, owner, drops, entries', lookups', q', tagged', scan, causes, tags, state⟩ :=
+  obtain ⟨rfl, owner, drops, entries', lookups', q', tagged', scan, tags, state⟩ :=
     at_.state.pull_owed laws owed run
   obtain ⟨id, entry, accepted₁, atId, row, aligned₁, ledger₁⟩ := at_.reported owed owner
   let report : Ab := .IpResult (some u.send_error_at) (.Refused why)
@@ -107,7 +107,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     change PublicUdpLog.model (next.log ++ added) = _
     simp only [added, PublicUdpLog.model_append, publicSourceLeftLogs_model, List.append_nil, readModel]
   obtain ⟨accepted', owing', aligned, ledger, owes⟩ := ledger₁.scanned (u := { u with send_error := none })
-    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan causes tags
+    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan tags
     rfl rfl sends
   obtain ⟨ordinary, ran⟩ := at_.run
   refine ⟨after, log ++ added, accepted', ends ++ [(id, .reported why)], owing', q', tagged', {
@@ -116,7 +116,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     crossing := by
       have crossed := (at_.crossing.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).expiredDrops
-        scan causes
+        scan
       rw [List.append_assoc] at crossed
       exact crossed
     ledger

@@ -380,7 +380,7 @@ theorem coldWildcardAdmission_of_send_slice
       obtain rfl := Option.some.inj (now.symm.trans hAt')
       rfl
     refine ⟨occ, es0.length, rfl, rfl, rfl, rfl, rfl,
-      ⟨q0, tagged0, ⟨st0.run, st0.kept, st0.notUnfit, hBody', st0.slotSound⟩⟩,
+      ⟨q0, tagged0, ⟨st0.run, st0.kept, hBody', st0.slotSound⟩⟩,
       hRowOther, hPendClr,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩

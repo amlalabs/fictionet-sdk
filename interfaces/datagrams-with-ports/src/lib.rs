@@ -497,6 +497,18 @@ pub enum FromUdp<H, B, M> {
         /// The result.
         result: SendResult,
     },
+    /// The oldest datagram the receive port `handle` queued, to
+    /// `destination`, which UDP dropped unsent for `why`: its source is not
+    /// the host's, or it does not fit (RFC 1122 sections 3.3.4.2, 4.1.3.6
+    /// and 4.1.4: UDP passes to the application the errors of a send).
+    Unsent {
+        /// The receive port's handle.
+        handle: H,
+        /// Why it was not sent.
+        why: SendRefusal,
+        /// The datagram's destination.
+        destination: Address,
+    },
     /// A receive operation whose caller-supplied buffer was shorter than the
     /// oldest datagram held on `handle` (`needed` octets: data plus received IP
     /// options); the datagram remains held unchanged (`Udp.Result.receiveTooSmall`).

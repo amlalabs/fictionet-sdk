@@ -54,12 +54,12 @@ inductive UdpOutcome where
   /-- UDP wrote it, as these octets. -/
   | sent (wire : List U8)
   /-- IP or Link refused it, or the IPv6 lookup it waited for failed, for this reason. UDP
-  passed the reason to the socket set, which discards it. Only for the failed lookup
-  (`AddressUnreachable6`) does a socket still open show the program an error, through
-  `take_error`. -/
+  passed the reason to the socket set. A socket still open keeps it as its last error, and
+  `take_error` gives that to the program. -/
   | reported (why : fictionet_interface_datagrams.SendRefusal)
-  /-- UDP refused it: it does not fit, or the host does not hold its source. The socket set
-  discards the reason inside the poll, and the program does not learn of it. -/
+  /-- UDP refused it: it does not fit, or the host does not hold its source. UDP passed the
+  reason to the socket set. A socket still open keeps it as its last error, and `take_error`
+  gives that to the program. -/
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal)
 
 structure PublicModel (p : PublicProfile) where

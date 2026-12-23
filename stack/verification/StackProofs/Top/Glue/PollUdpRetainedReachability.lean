@@ -122,7 +122,7 @@ theorem RetainedSendEntry.compat_iff_no_drift_or_lost {cOld cNew : Cfg} {pay : L
   · rintro ⟨hNoDrift, hNoLost⟩
     rcases ent.status with
       ⟨o, hE, hB, _⟩ | ⟨o, hE, hR, _⟩ | ⟨o, hE, _, _, hMem, _, hSrc, _⟩ |
-      ⟨o, hE, hNz, _, hNone, _, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, hCheck, _, _⟩
+      ⟨o, hE, hNz, _, hNone, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, hCheck, _, _⟩
     · exact ⟨toAddress m'.local, ent.reported, Or.inl ⟨hB.asked, hB.v4, hB.zero⟩⟩
     · exact ⟨toAddress m'.local, ent.reported, Or.inl ⟨hR.boot.asked, hR.boot.v4, hR.boot.zero⟩⟩
     · exact ⟨toAddress m'.local, ent.reported, Or.inr ⟨hMem, hSrc⟩⟩
@@ -139,7 +139,7 @@ theorem RetainedSendEntry.compatible_tripartition {cOld cNew : Cfg} {pay : List 
     ent.status.IsBootstrapActive ∨ ent.status.IsBootstrapRevoked ∨ ent.status.IsOrdinaryHeldCurrent := by
   rcases ent.status with
     ⟨o, hE, hB, hNE⟩ | ⟨o, hE, hR, hEnd⟩ | ⟨o, hE, hNz, _, hMem, _, hSrc, _⟩ |
-    ⟨o, hE, hNz, _, hNone, _, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, hCheck, _, _⟩
+    ⟨o, hE, hNz, _, hNone, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, hCheck, _, _⟩
   · exact Or.inl ⟨o, hE, hB, hNE⟩
   · exact Or.inr (Or.inl ⟨o, hE, hR, hEnd⟩)
   · exact Or.inr (Or.inr ⟨o, hE, hNz, hMem, hSrc⟩)
@@ -195,6 +195,69 @@ private theorem mem_sending_in_row {mem : memory.Memory UM U P Rows Addr}
     exact ⟨j, sock', k, hkp, by rw [hjv]; exact hidxLt, hrow', by rw [hkEq, hTaken]⟩
   · cases heEq
 
+/-- `NoDriftOrLostOnReceipt`, asked only of the queued sends that fit under the new settings. -/
+def FittingNoDriftOrLostOnReceipt {mem : memory.Memory UM U P Rows Addr}
+    {cOld cNew : Cfg} {s s' : UdpState} {q : Udp.Host.RunWithResolution}
+    {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (_ : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged) : Prop :=
+  ∀ j sock', j.val < n.val → (uRowsReach mem).row s'.rows j = ok (some sock') →
+    ∃ sock, (uRowsReach mem).row s.rows j = ok (some sock) ∧
+      ∃ es es' met met' pay,
+        View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          sock.tx es met pay ∧
+        View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          sock'.tx es' met' pay ∧
+        es.length = (pendingAtRow j tagged).length ∧
+        es'.length = (pendingAtRow j tagged).length ∧
+        ∀ k (hk1 : k < es.length) (hk2 : k < es'.length) (hkp : k < (pendingAtRow j tagged).length),
+          ∃ ent : RetainedSendEntry cOld cNew pay.val (es[k]'hk1) (es'[k]'hk2) ((pendingAtRow j tagged)[k]'hkp),
+            Udp.Host.SendFits (sendFactsOf cNew [] [] ((pendingAtRow j tagged)[k]'hkp).request)
+                ((pendingAtRow j tagged)[k]'hkp).request →
+              ¬ ent.status.IsOrdinaryHeldImplicitDrift ∧ ¬ ent.status.IsOrdinaryLost
+
+/-- For the queued sends whose request `Asked` holds of: the new settings give the reported source
+exactly when no entry drifted or lost its source. -/
+private theorem compatible_where_iff
+    {mem : memory.Memory UM U P Rows Addr} {cOld cNew : Cfg} {s s' : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
+    {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged)
+    (Asked : Udp.Host.SendRequest → Prop) :
+    (∀ p ∈ q.udp.sending, Asked p.req → ∃ a, p.source = some a ∧ SourceSuits cNew p.req a) ↔
+  ∀ j sock', j.val < n.val → (uRowsReach mem).row s'.rows j = ok (some sock') →
+    ∃ sock, (uRowsReach mem).row s.rows j = ok (some sock) ∧
+      ∃ es es' met met' pay,
+        View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          sock.tx es met pay ∧
+        View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          sock'.tx es' met' pay ∧
+        es.length = (pendingAtRow j tagged).length ∧
+        es'.length = (pendingAtRow j tagged).length ∧
+        ∀ k (hk1 : k < es.length) (hk2 : k < es'.length) (hkp : k < (pendingAtRow j tagged).length),
+          ∃ ent : RetainedSendEntry cOld cNew pay.val (es[k]'hk1) (es'[k]'hk2) ((pendingAtRow j tagged)[k]'hkp),
+            Asked ((pendingAtRow j tagged)[k]'hkp).request →
+              ¬ ent.status.IsOrdinaryHeldImplicitDrift ∧ ¬ ent.status.IsOrdinaryLost := by
+  constructor
+  · intro hCompat j sock' hj hrow'
+    obtain ⟨sock, hrow, hrc⟩ := rec.rowSome j sock' hj hrow'
+    obtain ⟨es, es', met, met', pay, hV, hV', _, hL1, hL2, _, _, hEntries⟩ := hrc.txReadback
+    refine ⟨sock, hrow, es, es', met, met', pay, hV, hV', hL1, hL2, fun k hk1 hk2 hkp => ?_⟩
+    have ent := hEntries k hk1 hk2 hkp
+    refine ⟨ent, fun asked => (ent.compat_iff_no_drift_or_lost).mp (hCompat _ ?_ asked)⟩
+    rw [← rec.agrees, ← rec.queueMap, List.map_map]
+    have hMemRow : (pendingAtRow j tagged)[k]'hkp ∈ pendingAtRow j tagged := List.getElem_mem hkp
+    obtain ⟨e, heMem, heEq⟩ := List.mem_filterMap.mp hMemRow
+    split at heEq
+    · have hEq2 : e.2 = (pendingAtRow j tagged)[k]'hkp := Option.some.inj heEq
+      rw [← hEq2]; exact List.mem_map.mpr ⟨e, heMem, rfl⟩
+    · cases heEq
+  · intro hNo p hp asked
+    obtain ⟨j, sock', k, hkp, hj, hrow', hTakenEq⟩ := mem_sending_in_row rec hp
+    obtain ⟨_, _, es, es', _, _, _, _, _, hL1, hL2, hAll⟩ := hNo j sock' hj hrow'
+    obtain ⟨ent, hExcl⟩ := hAll k (by omega) (by omega) hkp
+    subst hTakenEq
+    exact (ent.compat_iff_no_drift_or_lost).mpr (hExcl asked)
+
 /-- Whole-table bidirectional characterization: on any `RetainedCheckSourcesReceipt`,
 `QueueSourcesCompatible cNew q.udp` holds if and only if every surviving entry
 excludes `ordinaryHeldImplicitDrift` and `ordinaryLost`. -/
@@ -204,28 +267,27 @@ theorem RetainedCheckSourcesReceipt.queueSourcesCompatible_iff_no_drift_or_lost
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged) :
     QueueSourcesCompatible cNew q.udp ↔ NoDriftOrLostOnReceipt rec := by
+  have all := compatible_where_iff rec fun _ => True
   constructor
-  · intro hCompat j sock' hj hrow'
-    obtain ⟨sock, hrow, hrc⟩ := rec.rowSome j sock' hj hrow'
-    obtain ⟨es, es', met, met', pay, hV, hV', _, hL1, hL2, _, _, hEntries⟩ := hrc.txReadback
-    refine ⟨sock, hrow, es, es', met, met', pay, hV, hV', hL1, hL2, fun k hk1 hk2 hkp => ?_⟩
-    have ent := hEntries k hk1 hk2 hkp
-    refine ⟨ent, (ent.compat_iff_no_drift_or_lost).mp ?_⟩
-    apply hCompat
-    rw [← rec.agrees, ← rec.queueMap, List.map_map]
-    have hMemRow : (pendingAtRow j tagged)[k]'hkp ∈ pendingAtRow j tagged := List.getElem_mem hkp
-    obtain ⟨e, heMem, heEq⟩ := List.mem_filterMap.mp hMemRow
-    split at heEq
-    · have hEq2 : e.2 = (pendingAtRow j tagged)[k]'hkp := Option.some.inj heEq
-      rw [← hEq2]; exact List.mem_map.mpr ⟨e, heMem, rfl⟩
-    · cases heEq
-  · intro hNo p hp
-    obtain ⟨j, sock', k, hkp, hj, hrow', hTakenEq⟩ := mem_sending_in_row rec hp
-    obtain ⟨_, _, es, es', _, _, _, _, _, hL1, hL2, hAll⟩ := hNo j sock' hj hrow'
-    obtain ⟨ent, hNoDrift, hNoLost⟩ := hAll k (by omega) (by omega) hkp
-    have hCompat := (ent.compat_iff_no_drift_or_lost).mpr ⟨hNoDrift, hNoLost⟩
-    rw [← hTakenEq]
-    exact hCompat
+  · intro compatible j sock' below at_
+    obtain ⟨sock, before, es, es', met, met', pay, view, view', len, len', entries⟩ :=
+      all.mp (fun p queued _ => compatible p queued) j sock' below at_
+    exact ⟨sock, before, es, es', met, met', pay, view, view', len, len', fun k h h' own =>
+      let ⟨ent, excluded⟩ := entries k h h' own; ⟨ent, excluded trivial⟩⟩
+  · intro excluded p queued
+    refine all.mpr (fun j sock' below at_ => ?_) p queued trivial
+    obtain ⟨sock, before, es, es', met, met', pay, view, view', len, len', entries⟩ := excluded j sock' below at_
+    exact ⟨sock, before, es, es', met, met', pay, view, view', len, len', fun k h h' own =>
+      let ⟨ent, free⟩ := entries k h h' own; ⟨ent, fun _ => free⟩⟩
+
+/-- The same for the queued sends that fit. -/
+theorem RetainedCheckSourcesReceipt.fittingQueueSourcesCompatible_iff_no_drift_or_lost
+    {mem : memory.Memory UM U P Rows Addr} {cOld cNew : Cfg} {s s' : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
+    {tagged : List (Usize × Udp.Host.PendingSend)}
+    (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged) :
+    FittingQueueSourcesCompatible cNew q.udp ↔ FittingNoDriftOrLostOnReceipt rec :=
+  compatible_where_iff rec fun req => Udp.Host.SendFits (sendFactsOf cNew [] [] req) req
 
 end StatusPredicates
 
@@ -298,22 +360,6 @@ theorem noImplicitDrift_of_explicit_source
   rintro ⟨_, _, _, hNone, _, _⟩
   exact hExplicit hNone
 
-/-- Preserving primary default sources (`cNew.s4 = cOld.s4 ∧ cNew.s6 = cOld.s6`)
-unconditionally excludes `ordinaryHeldImplicitDrift` on every surviving entry. -/
-theorem noImplicitDrift_of_same_defaults
-    {cOld cNew : Cfg} {pay : List U8} {m m' : Meta} {ps : Udp.Host.PendingSend}
-    (ent : RetainedSendEntry cOld cNew pay m m' ps)
-    (hS4 : cNew.s4 = cOld.s4) (hS6 : cNew.s6 = cOld.s6) :
-    ¬ ent.status.IsOrdinaryHeldImplicitDrift := by
-  rintro ⟨_, _, _, hNone, _, hDrift⟩
-  have hChosenEq : (sendFactsOf cNew [] [] ps.request).chosenSource =
-      (sendFactsOf cOld [] [] ps.request).chosenSource := by
-    unfold sendFactsOf; rw [hS4, hS6]
-  have hHist := ent.histSend.source
-  simp only [Udp.Host.sendSource, Udp.Host.PendingSend.taken, hNone] at hHist
-  rw [← ent.localEq] at hHist
-  exact hDrift (hChosenEq.trans hHist)
-
 /-- Minimal symbolic discharge on a `RetainedCheckSourcesReceipt`: if every
 surviving nonzero ordinary source remains in `hostAddressesOf cNew` AND every
 surviving implicit-source ordinary send matches `chosenSource` under `cNew`
@@ -352,36 +398,20 @@ theorem noDriftOrLost_of_retained_and_default_or_explicit
   exact ⟨hNo, hCompat, rec.toNormalBody_of_compatible hCompat⟩
 
 /-- Unchanged sources and addresses (`cNew.s4 = cOld.s4`, `cNew.s6 = cOld.s6`,
-`cNew.addrs = cOld.addrs`) unconditionally discharge `NoDriftOrLostOnReceipt`,
-`QueueSourcesCompatible`, and `UdpSizeNormalBody` for arbitrary queued sends. -/
+`cNew.addrs = cOld.addrs`) discharge `NoDriftOrLostOnReceipt`, `QueueSourcesCompatible`, and
+`UdpSizeNormalBody` when the old settings gave every queued send its source. -/
 theorem noDriftOrLost_of_same_sources
     {mem : memory.Memory UM U P Rows Addr} {cOld cNew : Cfg} {s s' : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (rec : RetainedCheckSourcesReceipt mem cOld cNew s s' q ups n tagged)
+    (hOld : QueueSourcesCompatible cOld q.udp)
     (hS4 : cNew.s4 = cOld.s4) (hS6 : cNew.s6 = cOld.s6) (hAddrs : cNew.addrs = cOld.addrs) :
     NoDriftOrLostOnReceipt rec ∧
     QueueSourcesCompatible cNew q.udp ∧
-    UdpSizeNormalBody mem cNew s' q ups n tagged := by
-  have hHostsEq : hostAddressesOf cNew = hostAddressesOf cOld :=
-    hostAddressesOf_congr hS4 hS6 hAddrs
-  have hNo : NoDriftOrLostOnReceipt rec := by
-    intro j sock' hj hrow'
-    obtain ⟨sock, hrow, hrc⟩ := rec.rowSome j sock' hj hrow'
-    obtain ⟨es, es', met, met', pay, hV, hV', _, hL1, hL2, _, _, hEntries⟩ := hrc.txReadback
-    refine ⟨sock, hrow, es, es', met, met', pay, hV, hV', hL1, hL2, fun k hk1 hk2 hkp => ?_⟩
-    have ent := hEntries k hk1 hk2 hkp
-    refine ⟨ent, noImplicitDrift_of_same_defaults ent hS4 hS6, ?_⟩
-    rintro ⟨_, _, hNz, hAbs⟩
-    obtain ⟨o, ho⟩ := ent.histSend.outbound
-    rcases ho.source with hcs | hbs | hrv
-    · obtain ⟨_, hsf⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
-      rw [hHostsEq, ent.localEq] at hAbs
-      exact hAbs hsf.host
-    · rw [ent.localEq, hbs.zero] at hNz; cases hNz
-    · rw [ent.localEq, hrv.boot.zero] at hNz; cases hNz
-  have hCompat := (rec.queueSourcesCompatible_iff_no_drift_or_lost).mpr hNo
-  exact ⟨hNo, hCompat, rec.toNormalBody_of_compatible hCompat⟩
+    UdpSizeNormalBody mem cNew s' q ups n tagged :=
+  have hCompat := queueSourcesCompatible_of_same_sources hS4 hS6 hAddrs hOld
+  ⟨(rec.queueSourcesCompatible_iff_no_drift_or_lost).mp hCompat, hCompat, rec.toNormalBody_of_compatible hCompat⟩
 
 /-- Selected-head compatibility corollary: whenever `NoDriftOrLostOnReceipt rec`
 holds, any non-empty head selected by `retainedCheckSourcesReceipt_select_head`
@@ -443,7 +473,6 @@ end SymbolicExclusionConditions
 #print axioms noBootstrap_on_receipt_of_boot_off
 #print axioms noOrdinaryLost_of_retained_host_addresses
 #print axioms noImplicitDrift_of_explicit_source
-#print axioms noImplicitDrift_of_same_defaults
 #print axioms noDriftOrLost_of_retained_and_default_or_explicit
 #print axioms noDriftOrLost_of_same_sources
 #print axioms selectedHead_excludes_drift_and_lost_of_receipt

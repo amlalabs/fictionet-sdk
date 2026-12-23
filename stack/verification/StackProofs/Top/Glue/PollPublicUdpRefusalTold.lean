@@ -49,7 +49,7 @@ theorem poll_egress_told
     rw [udpBootstrapRead_same prepare]
     cases needs with
     | false => cases Library.ok_inj synced; exact pull_phase_told pull
-    | true => exact sync_sockets_slow_told synced
+    | true => exact (sync_sockets_slow_keeps_send_error synced).trans (pull_phase_told pull)
 
 #print axioms poll_told
 #print axioms poll_egress_told

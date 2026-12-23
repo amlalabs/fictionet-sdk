@@ -147,7 +147,6 @@ theorem routed_mixed_empty_six_fit_recovers_mixed_lifecycle_native_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     PublicRoutedMixedSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid ∧
@@ -159,7 +158,7 @@ theorem routed_mixed_empty_six_fit_recovers_mixed_lifecycle_native_tx
   ⟨.of_mixed_sequence prefixSeq,
    closed_full_range_mixed_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj udpLaws
      entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq
-     finalSyncAdm returned⟩
+     returned⟩
 
 /-- Exact-TX recovery of the closed empty-route six-fit mixed TCP + UDP outcome
 (`AdmittedClosedMixedOutcome`, zero route obligations) together with the
@@ -193,7 +192,6 @@ theorem routed_mixed_empty_six_fit_recovers_mixed_lifecycle_exact_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     PublicRoutedMixedSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid ∧
@@ -205,7 +203,7 @@ theorem routed_mixed_empty_six_fit_recovers_mixed_lifecycle_exact_tx
   ⟨.of_mixed_sequence prefixSeq,
    closed_full_range_mixed_lifecycle_then_poll_exact_tx tcpLaws tcpEntriesLaw tcpBufInj udpLaws
      entries udpAddresses exactTx ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq
-     finalSyncAdm returned⟩
+     returned⟩
 
 end RoutedMixedRecovery
 

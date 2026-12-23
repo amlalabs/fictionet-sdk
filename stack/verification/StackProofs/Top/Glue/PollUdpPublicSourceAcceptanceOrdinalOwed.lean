@@ -171,9 +171,8 @@ theorem publicSource_pull_reports_owed_ordinal {udp : sockets.UdpMemory UM UE U 
   obtain ⟨_, _, _, st⟩ := initial
   have slot := st.body.report
   rw [owed] at slot
-  have notUnfit := st.notUnfit.resolve_left (by rw [slot.1]; simp)
   change (udpLayerTakes (udpMemOf udp)).pull set.udp.udp now = _ at run
-  rw [pull_ip_refusal_effect (udpMemOf udp) set.udp.udp now slot.1 notUnfit] at run
+  rw [pull_ip_refusal_effect (udpMemOf udp) set.udp.udp now slot.1] at run
   obtain ⟨_, scan, ran⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨by rw [slot.2.1]; rfl, scan, aligned.owed_id owed⟩

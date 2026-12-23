@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpRetainedBundleSync
+import StackProofs.Top.Glue.PollUdpRetainedBundleCheck
 import UdpLayer.Effect.Arrive
 import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Inv.SendQueues
@@ -288,7 +288,6 @@ theorem RetainedUdpNormalBody.of_nonTxSim {mem : memory.Memory UM U P Rows Addr}
     { config := ⟨hCfg.1.trans sim0'.config.source4, hCfg.2.1.trans sim0'.config.source6,
         hCfg.2.2.1.trans sim0'.config.size4_max, hCfg.2.2.2.1.trans sim0'.config.size6_max,
         hCfg.2.2.2.2.1.symm ▸ sim0'.config.addresses,
-        by rw [hCfg.2.2.2.2.2.1, hCfg.2.2.2.2.2.2.1]; exact sim0'.config.send_error,
         sim0'.config.cfg_ok⟩
       bootstrapMode := by rw [hCfg.2.2.2.2.2.2.2.1]; exact sim0'.bootstrapMode
       ephemeral := ⟨hCfg.2.2.2.2.2.2.2.2.1.trans sim0'.ephemeral.1,
@@ -551,14 +550,16 @@ theorem kept_append_retained_base_events {facts₀ : Udp.Host.Facts} {c₀ : Cfg
     rw [List.flatMap_map]; exact down
 
 /-- Every `RetainedSendOf` entry admits either a non-ended retained send or a
-retained refusal step under `RetainedSendAllowed` at the live configuration `c`. -/
+retained refusal step under `RetainedSendAllowed` at the live configuration `c`; one refused for
+anything but its size fits. -/
 theorem RetainedSendOf.exists_retained_drain {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
     (h : RetainedSendOf c ports boots pay m ps) :
     let f := sendFactsOf c ports boots ps.request
     (ps.taken.ended = false ∧
       ∃ out : Udp.Host.IpSend, RetainedSendAllowed f ps.taken (.sent out (some (toAddress m.local)))) ∨
-    (∃ r : Udp.Host.SendRefusal, RetainedSendAllowed f ps.taken (.refused r)) := by
+    (∃ r : Udp.Host.SendRefusal, (r = .doesNotFit ∨ Udp.Host.SendFits f ps.request) ∧
+      RetainedSendAllowed f ps.taken (.refused r)) := by
   intro f
   obtain ⟨fAcc, _, hw0, _, hWire0⟩ := h.accepted.accepted
   have hRel := RetainedSendRel.of_witness (fNow := f) hw0
@@ -571,7 +572,7 @@ theorem RetainedSendOf.exists_retained_drain {c : Cfg} {ports boots : List Udp.H
         ((retainedSendAllowed_agrees_with_existing_on_compatible hw0.reported).2.1 hReq _).mpr
           (by rw [hNotEnded]; exact hAll)⟩
     | bootstrapRevoked hReq _ hZero _ hRevoked =>
-      exact Or.inr ⟨.sourceNotLocal,
+      exact Or.inr ⟨.sourceNotLocal, .inr hFit,
         ((retainedSendAllowed_agrees_with_existing_on_compatible hw0.reported).2.1 hReq _).mpr
           (current_rfc_replay_bootstrapRevoked_refuse hw0.reported hReq hZero hRevoked).1⟩
     | ordinaryCurrent hZero hGrp hNotEnded hHeld _ =>
@@ -581,9 +582,9 @@ theorem RetainedSendOf.exists_retained_drain {c : Cfg} {ports boots : List Udp.H
       exact Or.inl ⟨hNotEnded,
         retainedSendAllowed_allows_implicit_held_drift hw0 hWire0 hZero hGrp hNotEnded hHeld rfl hFit⟩
     | ordinaryLost hZero _ _ hLost =>
-      exact Or.inr ⟨.sourceNotLocal,
+      exact Or.inr ⟨.sourceNotLocal, .inr hFit,
         retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal hw0.reported hZero hLost⟩
-  · exact Or.inr ⟨.doesNotFit,
+  · exact Or.inr ⟨.doesNotFit, .inl rfl,
       (retainedSendAllowed_agrees_with_existing_on_compatible hw0.reported).1.mpr
         (current_rfc_replay_unfit_doesNotFit hFit).1⟩
 

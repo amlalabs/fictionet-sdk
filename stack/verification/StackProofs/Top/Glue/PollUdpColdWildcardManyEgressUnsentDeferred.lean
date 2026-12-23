@@ -64,7 +64,7 @@ private theorem deferred_tracked {mem : memory.Memory UM U P Rows Addr}
       · rw [row.idle early]; exact ⟨id, fun sock hSock => ⟨sock.deferred, hSock⟩⟩
     · refine ⟨fun hNone => (row.other j hj).trans hNone, fun sock hSock => ⟨sock.deferred, (row.other j hj).trans hSock⟩⟩
   have free : s'.send_error = none := by rw [frame]; exact noError
-  refine ⟨rfl, free, row, fun t ht => ?_, q, tagged, st.run, st.kept, Or.inl free, ?_, st.slotSound⟩
+  refine ⟨rfl, free, row, fun t ht => ?_, q, tagged, st.run, st.kept, ?_, st.slotSound⟩
   · obtain ⟨lt, old, readOld⟩ := b.present t ht
     obtain ⟨es, met, pay, tx⟩ := (b.fifo _ old lt readOld).tx
     obtain ⟨m, check, at_, checked, entry⟩ := tx.wildcards t ht rfl

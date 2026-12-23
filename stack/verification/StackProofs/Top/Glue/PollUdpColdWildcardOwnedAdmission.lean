@@ -85,7 +85,7 @@ theorem owned_cold_wildcard_admission
   have count2 := owned_udp_layer_two_rows s₂.udp.udp rowEmpty rowEmpty rows2
   have hn : n = 2#usize := by
     obtain ⟨_, _, body⟩ := hRel2
-    exact Library.ok_inj (body.body.sim.count.symm.trans count2)
+    exact Library.ok_inj (body.body.count.symm.trans count2)
   subst n
   have hBind1Sock : sockets.udp_calls.UdpSockets.bind ownedUdpSockMem s₂.udp a { address := none, port := portA } =
       ok (.Ok (), s₃.udp) := by
@@ -158,23 +158,12 @@ theorem owned_cold_wildcard_admission
   have hNextB : nextB = s₄.udp.udp :=
     congrArg (fun x => x.2.1) (Library.ok_inj (nativeB.symm.trans hCallBind2))
   subst nextB
-  have hAcc4 : RetainedTableAccepted ownedUdpMem (cfgWithLive c₀ q4.live) q4.res 2#usize s₄.udp.udp tagged4 := by
-    intro i sock hi hR
-    have hTx0 : sock.tx.len = 0#usize := by
-      rcases owned_cold_rows_read rows4 hR with ⟨_, rfl⟩ | ⟨_, rfl⟩
-      · exact hTxA
-      · exact hTxB
-    obtain ⟨es, met4, pay4, hTx4⟩ := (st4.body.fifo i sock hi hR).tx
-    have hEsLen : es.length = 0 := by have := hTx4.view.len; rw [hTx0] at this; exact this.symm
-    have hPendLen : (pendingAtRow i tagged4).length = 0 := by
-      simpa only [List.length_map, hEsLen] using (List.Forall₂.length_eq hTx4.sends).symm
-    exact ⟨es, met4, pay4, hTx4.view, by omega, fun k hk => by omega⟩
   let l₄ : List RetainedUdpEvent := (evA ++ evB).map RetainedUdpEvent.configured
   let h₄ : List UdpPullHistoryItem :=
     [.above (.call (.inl (.Bind reqA, out))), .up (.answer (.inl (ansA, out))),
      .above (.call (.inl (.Bind reqB, out))), .up (.answer (.inl (ansB, out)))]
   have hRet4 : RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l₄ h₄ :=
-    ⟨q4, tagged4, RetainedUdpBundleState.of_configuredStable st4 hAcc4⟩
+    ⟨q4, tagged4, RetainedUdpBundleState.of_configuredStable st4⟩
 
   have hRow40 := owned_udp_layer_row_at s₄.udp.udp 0#usize rowA (by rw [rows4]; rfl)
   -- The send is the same for every stack; any stack serves, here a bare IP loopback interface's.

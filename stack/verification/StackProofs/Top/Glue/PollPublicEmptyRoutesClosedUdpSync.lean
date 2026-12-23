@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
+import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollEgressPathNoticeReplay
 import StackProofs.Top.Glue.PollEgressUdpLive
 import StackProofs.Top.Glue.PollEntryMaintenance
@@ -9,9 +9,8 @@ import StackProofs.Effect.Stack.ConfigGen
 
 /-! # Zero-named-socket UDP sync discharge and `udp.count` preservation across `InterfaceOf.poll`
 
-Proves that every queued send fits the new sources (via
-`survivor_monotone_preserves_queue_invariants` and
-`sync_sockets_slow_preserves_evolved_udp_survivors`) whenever `ss.udp.count = 0#usize`
+Proves that every queued send that fits also fits the new sources (via
+`sync_sockets_slow_preserves_evolved_udp`) whenever `ss.udp.count = 0#usize`
 (zero named UDP sockets, as seeded by `SocketSet.new` and preserved across every
 `InterfaceOf.configure` and `InterfaceOf.poll` call):
 1. `udpConfiguredStable_sending_nil_of_zero_named`: `PrefixUdp mem 0#usize u`
@@ -69,79 +68,43 @@ theorem udpConfiguredStable_sending_nil_of_zero_named
     obtain ⟨entry, hEntMem, hEntSnd⟩ := List.mem_map.mp hMemTag
     obtain ⟨hLt, sock, hRow⟩ := stable.body.tagPresent entry hEntMem
     have hTxZero : sock.tx.len = 0#usize :=
-      ready.empty n stable.body.sim.count rfl entry.1 sock hLt hRow
+      ready.empty n stable.body.count rfl entry.1 sock hLt hRow
     have hFifo := stable.body.fifo entry.1 sock hLt hRow
     obtain ⟨_, _, _, tx⟩ := hFifo.tx
     have hLenEq : sock.tx.len.val =
-        ((pendingAtRow entry.1 tagged).map Udp.Host.PendingSend.taken).length :=
+        (pendingAtRow entry.1 tagged).length :=
       tx.view.len.trans tx.sends.length_eq
     have hInRow : entry.2 ∈ pendingAtRow entry.1 tagged := by
       unfold pendingAtRow
       exact List.mem_filterMap.mpr ⟨entry, hEntMem, by simp⟩
     have hPos : 0 < (pendingAtRow entry.1 tagged).length := List.length_pos_of_mem hInRow
-    rw [List.length_map, hTxZero] at hLenEq
+    rw [hTxZero] at hLenEq
     change 0 = (pendingAtRow entry.1 tagged).length at hLenEq
     omega
 
-/-- Socket-aware staged UDP sync law allowing the readiness predicate to depend
-on both the interface stack and the live socket set. -/
-def StagedUdpSyncBatchStepWhenSocket
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (readyPred : Stack R MB → Socks → Prop)
-    {E₄ : Type}
-    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop) : Prop :=
-  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {h₄ : List UdpPullHistoryItem},
-    LowerStackReady s.stack →
-    PrefixUdp.socketReady udp ss →
-    readyPred s.stack ss →
-    (∃ log, Rel₄ ss.udp.udp log h₄) →
-    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-    ∃ reports : List Ab, ∃ log',
-      Rel₄ ss'.udp.udp log' (h₄ ++ pullHistoryOfReports reports)
-
-/-- Any stack-only `StagedUdpSyncBatchStepWhen` lifts trivially to
-`StagedUdpSyncBatchStepWhenSocket`. -/
-theorem StagedUdpSyncBatchStepWhen.toSocket
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {sourceReady : Stack R MB → Prop} {E₄ : Type}
-    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
-      List UdpPullHistoryItem → Prop}
-    (h : StagedUdpSyncBatchStepWhen (R := R) (MB := MB) tcp udp sourceReady Rel₄) :
-    StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
-      (fun st _ => sourceReady st) Rel₄ :=
-  fun low sock src live ran => h low sock src live ran
-
 /-- **Zero-UDP-premise native socket synchronization discharge**: when
 `ss.udp.count = 0#usize` (zero named UDP sockets), `q.res.udp.sending = []`
-and `survivor_monotone_preserves_queue_invariants` discharges
-`QueueSourcesCompatible` vacuously, with no source
+and `FittingQueueSourcesCompatible` holds with no source
 premise. -/
 theorem stagedUdpSyncBatchStep_of_zero_named
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp)
-    (layerFacts : LayerFactsOf c facts) :
+    (addresses : UdpAddressesLawful udp) :
     StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
       (fun st ss => StackUdpSourcesValid st ∧ ss.udp.count = 0#usize)
       (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c facts n) := by
   intro s ss ss' history ready socket ⟨sources, hZero⟩ ⟨log, stable⟩ returned
   have hZeroReady : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst 0#usize ss.udp.udp :=
     hZero ▸ socket
-  obtain ⟨events, reports, kept, _⟩ :=
-    sync_sockets_slow_preserves_evolved_udp_survivors storage layerFacts stable
+  obtain ⟨events, kept, _⟩ :=
+    sync_sockets_slow_preserves_evolved_udp storage stable
       (fun _ wrote => addresses _ _ _ wrote)
-      (fun state => sources.targetCfgOk state.body.sim.config.cfg_ok.min_receive_buffer)
-      (fun {q _ _ _ _ _ _ _ _ _ _ _} state _ _ _ hSub => by
-        have hNil : q.res.udp.sending = [] :=
-          udpConfiguredStable_sending_nil_of_zero_named hZeroReady state
-        have hNil' := (survivor_monotone_preserves_queue_invariants hSub).1 hNil
-        intro p hp
-        rw [hNil'] at hp
-        cases hp)
-      initControl returned
-  exact ⟨reports, log ++ events, kept⟩
+      (fun state => ⟨sources.targetCfgOk state.body.config.cfg_ok.min_receive_buffer, fun p hp _ => by
+        rw [udpConfiguredStable_sending_nil_of_zero_named hZeroReady state] at hp
+        cases hp⟩)
+      returned
+  exact ⟨log ++ events, kept⟩
 
 end ZeroNamedUdpDischarge
 

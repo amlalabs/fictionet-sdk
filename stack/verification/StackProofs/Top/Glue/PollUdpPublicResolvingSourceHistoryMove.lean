@@ -26,11 +26,11 @@ theorem PublicSourceState.moved {mem : memory.Memory UM U P Rows Addr} {c₀ : C
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal)
     (body : PublicSourceBody mem (cfgWithLive c₀ q.live) u' q.res (publicUdpPortHistory h) n tagged entries'
       lookups' refusal')
-    (error : u'.send_error = u.send_error) (at_ : u'.send_error_at = u.send_error_at)
+    (error : u'.send_error = u.send_error)
     (sound : ∀ i hop, lookups' i = .failed hop → lookups i = .failed hop)
     (checks : UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u') :
     PublicSourceState mem c₀ facts₀ n u' l h q tagged entries' lookups' refusal' :=
-  ⟨st.run, st.kept, by rw [error, at_]; exact st.notUnfit, body, by rw [error]; exact st.slotSound,
+  ⟨st.run, st.kept, body, by rw [error]; exact st.slotSound,
     fun free i hop failed => st.lookupSound (error.symm.trans free) i hop (sound i hop failed), checks⟩
 
 theorem set_none_failed {lookups : ColdWildcardLookups} {k i : Usize} {hop : U64}
@@ -55,7 +55,7 @@ theorem PublicSourceState.with_selection {mem : memory.Memory UM U P Rows Addr} 
   have eq : u' = { u with rows := u'.rows, deferred_at := u'.deferred_at, turn := u'.turn, chosen := u'.chosen } :=
     frame
   rw [← eq] at body
-  refine st.moved body (by rw [eq]) (by rw [eq]) (fun _ _ h => h) fun i sock read => ?_
+  refine st.moved body (by rw [eq]) (fun _ _ h => h) fun i sock read => ?_
   have inside : i.val < n.val := by
     by_contra past
     cases Library.ok_inj (read.symm.trans (laws.past _ _ i count (Nat.le_of_not_lt past)))
@@ -97,13 +97,8 @@ theorem PublicSourceBody.owes {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {
       { s with turn := turn, chosen := chosen, send_error := some why, send_error_at := occ.slot } q ups n tagged
       entries lookups (some (occ, why)) := by
   have noErrors : q.udp.errors = [] := by have := b.report; unfold PublicSourceReport at this; rwa [idle] at this
-  have row : occ.slot ≠ UNFIT := by
-    intro eq
-    have top : UNFIT.val = Usize.max := by unfold UNFIT; rfl
-    rw [eq, top] at inside
-    scalar_tac
   exact { b with
-    config := { b.config with send_error := .inr row }
+    config := b.config
     report := ⟨rfl, rfl, noErrors, inside, live⟩
     queuedPhase := fun e he => by
       rw [← settled] at he

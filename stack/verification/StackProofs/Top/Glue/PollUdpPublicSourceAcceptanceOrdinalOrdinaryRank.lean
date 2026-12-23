@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalOrdinary
-import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalSync
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -55,23 +54,22 @@ theorem publicOrdinaryFrom_get_at_rank {entries : List PublicSourceEntry} {slot 
   rw [ordinarySplit, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
   rfl
 
-variable {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+variable {UM U P Rows Addr : Type}
 
 /-- Recover the ordinary identity of an actual descriptor at a native FIFO
 index using the exact tagged witness of this returned state. -/
-theorem publicSource_ordinary_rank_ordinal {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {set : Sockets}
+theorem publicSource_ordinary_rank_ordinal {mem : memory.Memory UM U P Rows Addr}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u : Udp UM U P Rows Addr}
     {history : PublicSourceHistory} {ledger : List PublicUdpOrdinalEntry}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    (state : PublicSourceState (udpMemOf udp) c₀ facts₀ n set.udp.udp history.ordinary history.log.model
+    (state : PublicSourceState mem c₀ facts₀ n u history.ordinary history.log.model
       q tagged history.entries history.lookups history.refusal)
     (aligned : PublicUdpOrdinalAlignment ledger history tagged)
     {slot : Usize} {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     {k : Nat} {m : Meta}
-    (inside : slot.val < n.val) (row : (udpRowsOf udp).row set.udp.udp.rows slot = ok (some sock))
-    (view : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
+    (inside : slot.val < n.val) (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows slot = ok (some sock))
+    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
     (read : es[k]? = some m) (ordinary : publicSourceAt history.entries slot k = false) :
     let rank := (publicOrdinaryFrom history.entries slot 0 (es.take k)).length
     ∃ (packet : Udp.Host.PendingSend) (id : Nat) (entry : PublicUdpOrdinalEntry),

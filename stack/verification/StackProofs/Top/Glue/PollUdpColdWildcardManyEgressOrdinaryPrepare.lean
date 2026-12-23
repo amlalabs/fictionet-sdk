@@ -58,8 +58,7 @@ theorem coldWildcardMany_prepare_ordinary_state {mem : memory.Memory UM U P Rows
     | some r => have := b.report.1; rw [noError] at this; cases this
   subst noRefusal
   have next : ColdWildcardManyTableState mem c₀ facts₀ n s' l h q tagged (tracked.map (·.settled)) none wcLog := by
-    refine ⟨st.run, st.kept, ?_, ?_, st.slotSound⟩
-    · rw [state]; exact Or.inl noError
+    refine ⟨st.run, st.kept, ?_, st.slotSound⟩
     · rw [state]
       exact b.settled.with_deferrals (deferredAt := s1.deferred_at) (turn := s1.turn)
         (chosen := s'.chosen) laws prepared.select.count prepared.select.rows

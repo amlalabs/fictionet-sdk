@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Pull
 import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Effect.ResolutionWaiting
 import UdpLayer.Lemmas.Sim.Prepare
@@ -220,18 +221,13 @@ theorem deliver_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
     let cleared : Udp.Host.Run :=
       { q with host := { q.host with sent := q.host.sent - 1 }, errors := [] }
     Udp.Host.RunStep (Message := Msg) q (.deliverError (ipSendRefusalOf reason)) cleared ∧
-    Sim mem c { s with send_error := none } cleared (ups ++ [.record report]) n ∧
-    s.send_error_at ≠ UNFIT := by
+    Sim mem c { s with send_error := none } cleared (ups ++ [.record report]) n := by
   intro report cleared
   have errors : q.errors = [ipSendRefusalOf reason] := by rw [sim.errs, pending]
   have sent : 0 < q.host.sent := by
     have bound := sim.sentBound
     rw [errors, List.length_singleton] at bound
     omega
-  have ipReport : s.send_error_at ≠ UNFIT := by
-    rcases sim.config.send_error with empty | named
-    · rw [pending] at empty; cases empty
-    · exact named
   have delivered : Udp.Host.RunStep (Message := Msg) q
       (.deliverError (ipSendRefusalOf reason)) cleared :=
     Udp.Host.runStep_deliverError_iff.mpr
@@ -240,7 +236,6 @@ theorem deliver_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
     obtain ⟨queues, someRow, emptyRow, perm⟩ := sim.rows
     refine sim_frame sim [.sendError] [.sent, .errors, .handles] (by sim_same) (by sim_kept) ?_
     sim_rest
-    case config => exact { sim.config with send_error := Or.inl rfl }
     case sentBound => exact Nat.zero_le _
     case rows =>
       refine ⟨queues, ?_, ?_, perm⟩
@@ -253,7 +248,7 @@ theorem deliver_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
       intro i outside
       rw [handlePort_append]
       exact sim.far i outside
-  exact ⟨delivered, after, ipReport⟩
+  exact ⟨delivered, after⟩
 
 /-- A pending IP report is returned before any refill. A refill is reflected in
 the updated send queue, and the pull reduces the pending-send and report rank. -/
@@ -281,12 +276,12 @@ theorem pull_pending_ip_refusal_sim {c : Cfg} {s : Udp X M P R AD}
                               errors := [.addressUnreachable6] }) ∧
       2 * next.sending.length + next.errors.length < 2 * q.sending.length + q.errors.length := by
   intro report cleared
-  obtain ⟨delivered, after, ipReport⟩ := deliver_pending_ip_refusal_sim mem sim pending
+  obtain ⟨delivered, after⟩ := deliver_pending_ip_refusal_sim mem sim pending
   have errors : q.errors = [ipSendRefusalOf reason] := by rw [sim.errs, pending]
   obtain ⟨s', refill⟩ := queue_failed_resolution_returns mem rows after
   have run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
       mem).pull s now = ok (.Up report, s') := by
-    rw [pull_ip_refusal_effect mem s now pending ipReport, refill, Std.bind_ok]
+    rw [pull_ip_refusal_effect mem s now pending, refill, Std.bind_ok]
   refine ⟨delivered, s', ?_⟩
   rcases queue_failed_resolution_sim mem rows after refill with unchanged | ⟨popped, split, next, failed⟩
   · exact ⟨cleared, run, by rw [unchanged]; exact after, Or.inl rfl, by simp [cleared, errors]⟩

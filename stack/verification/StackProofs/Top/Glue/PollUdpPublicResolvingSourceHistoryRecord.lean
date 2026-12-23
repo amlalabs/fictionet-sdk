@@ -52,7 +52,7 @@ inductive PublicNamedPull (c : Cfg) (history : PublicSourceHistory) (t : Explici
           history.refusal history.lookups)
   | refused (m : Meta) (why : fictionet_interface_datagrams_with_ports.SendRefusal)
       (reason : ExplicitUdpRefusal c t.occ t.check m why) :
-      PublicNamedPull c history t (.Up (.Sent (.Refused why)))
+      PublicNamedPull c history t (.Up (.Unsent t.occ.slot why t.occ.remote))
         (history.next [] (.source (.named (.refuse t.occ why)) ::
             publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot))
           (publicSourceDropped c history.entries t.occ.slot) history.refusal
@@ -132,7 +132,7 @@ theorem publicSource_pull_named_on_rows {udp : sockets.UdpMemory UM UE U P Rows 
     (select : UdpSelectRun (udpMemOf udp) n set.udp.udp now s1 (some t.occ.slot))
     (run : udpPull (udpMemOf udp) set.udp.udp now = ok (p, u')) :
     ∃ c after, SimConfig (udpMemOf udp) c set.udp.udp.source4 set.udp.udp.source6 set.udp.udp.size4_max
-        set.udp.udp.size6_max set.udp.udp.addresses set.udp.udp.send_error set.udp.udp.send_error_at ∧
+        set.udp.udp.size6_max set.udp.udp.addresses ∧
       PublicNamedPull c history t p after ∧
       after.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := u' } } := by
   obtain ⟨logged, q, tagged, st⟩ := initial

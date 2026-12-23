@@ -47,7 +47,7 @@ theorem PublicSourceBody.toNonTx {mem : memory.Memory UM U P Rows Addr} {c : Cfg
         row := fun i sock hi hR => ⟨(b.fifo i sock hi hR).handle, (b.fifo i sock hi hR).rx⟩ }
     | some r =>
       exact { b with
-        config := { b.config with send_error := .inl rfl }
+        config := b.config
         errs := b.report.2.2.1
         emptyRow := fun i hi hN => (b.emptyRow i hi hN).2
         row := fun i sock hi hR => ⟨(b.fifo i sock hi hR).handle, (b.fifo i sock hi hR).rx⟩ }
@@ -74,7 +74,7 @@ private theorem PublicSourceBody.with_nonTx_report {mem : memory.Memory UM U P R
     let ⟨sk, read', _⟩ := sameSendQueues_row_after sameTx read
     ⟨sk, read'⟩
   { b with
-    config := { t.config with send_error := by rw [sameError.1, sameError.2]; exact b.config.send_error }
+    config := t.config
     bootstrapMode := t.bootstrapMode, ephemeral := t.ephemeral
     count := t.count, slots := t.slots, ports := t.ports, nodup := t.nodup, apart := t.apart
     heldPorts := t.heldPorts, report := report, sentBound := t.sentBound

@@ -36,7 +36,7 @@ theorem coldWildcardManyOwing_socketUdpIngress
     obtain ⟨q, tagged, state⟩ := state
     obtain ⟨_, _, _, error, body⟩ :=
       state.body.unblocked storage.rows (socket_unblock_udp_run tcp udp run)
-    exact ⟨q, tagged, state.run, state.kept, by rw [error.1, error.2]; exact state.notUnfit, body,
+    exact ⟨q, tagged, state.run, state.kept, body,
       fun empty => state.slotSound (error.1.symm.trans empty)⟩
   learn := by
     intro before after l h lesson initial run
@@ -52,7 +52,7 @@ theorem coldWildcardManyOwing_socketUdpIngress
         state.body.arrive storage layerFacts state.run state.kept (evidence routed) native
       have error := rx.sendError
       exact ⟨[.configured (.pull (.base (.ordinary event)))], _, { q with res := { q.res with udp := udp' } },
-        tagged, runs, kept, by rw [error.1, error.2]; exact state.notUnfit, body,
+        tagged, runs, kept, body,
         fun empty => sound (state.slotSound (error.1.symm.trans empty))⟩
     · exact ⟨[], [], by simpa [preserved] using state⟩
 

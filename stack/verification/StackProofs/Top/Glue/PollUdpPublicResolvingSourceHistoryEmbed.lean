@@ -141,10 +141,10 @@ theorem publicSourceState_wildcards_iff {mem : memory.Memory UM U P Rows Addr}
   constructor
   · intro st
     obtain ⟨body, plain⟩ := publicSourceBody_wildcards_iff.mp (publicUdpPortHistory_layer h ▸ st.body)
-    exact ⟨⟨st.run, publicUdpReading_layer_iff.mp st.kept.toKept, st.notUnfit, body, st.slotSound, st.lookupSound⟩,
+    exact ⟨⟨st.run, publicUdpReading_layer_iff.mp st.kept.toKept, body, st.slotSound, st.lookupSound⟩,
       st.checks, plain, (allTaken_layer h).symm.trans st.kept.tookAll⟩
   · rintro ⟨st, checks, plain, taken⟩
-    exact ⟨st.run, .of_layer st.kept taken, st.notUnfit,
+    exact ⟨st.run, .of_layer st.kept taken,
       (publicUdpPortHistory_layer h).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨st.body, plain⟩, st.slotSound,
       st.lookupSound, checks⟩
 

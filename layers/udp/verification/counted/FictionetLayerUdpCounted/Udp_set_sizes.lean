@@ -2,7 +2,6 @@
 module
 public import FictionetLayerUdp.Groups.Udp_set_sizes
 import all FictionetLayerUdp.Groups.Udp_set_sizes
-public import FictionetLayerUdpCounted.Udp_drop_unfit_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,10 +23,7 @@ def Udp.set_sizes
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := counted_do
   _root_.Counted.tick.{0}
-  let b := core.option.Option.is_none self.send_error
-  if b
-  then Udp.drop_unfit memoryMemoryInst { self with size4_max, size6_max }
-  else _root_.Counted.C.pure { self with size4_max, size6_max }
+  _root_.Counted.C.pure { self with size4_max, size6_max }
 
 theorem Udp.set_sizes.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -36,7 +32,6 @@ theorem Udp.set_sizes.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (size4_max : Std.Usize) (size6_max : Std.Usize)  :
     Up (fictionet_layer_udp.Udp.set_sizes memoryMemoryInst self size4_max size6_max) (Udp.set_sizes memoryMemoryInst self size4_max size6_max) := by
-  have := @fictionet_layer_udp.Counted.Udp.drop_unfit.up
   unfold fictionet_layer_udp.Udp.set_sizes Udp.set_sizes
   count_walk
 
@@ -47,7 +42,6 @@ theorem Udp.set_sizes.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (size4_max : Std.Usize) (size6_max : Std.Usize)  :
     Down (fictionet_layer_udp.Udp.set_sizes memoryMemoryInst self size4_max size6_max) (Udp.set_sizes memoryMemoryInst self size4_max size6_max) := by
-  have := @fictionet_layer_udp.Counted.Udp.drop_unfit.down
   unfold fictionet_layer_udp.Udp.set_sizes Udp.set_sizes
   count_walk
 
@@ -61,3 +55,5 @@ theorem Udp.set_sizes.erase
   Erases.of (Udp.set_sizes.up memoryMemoryInst self size4_max size6_max) (Udp.set_sizes.down memoryMemoryInst self size4_max size6_max)
 
 end fictionet_layer_udp.Counted
+
+counted_cost fictionet_layer_udp.Counted.Udp.set_sizes

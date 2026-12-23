@@ -220,14 +220,6 @@ theorem perm_flatMap_tail {α : Type} (g : Nat → List α) (n k : Nat) (x : α)
     exact h1.symm.trans List.perm_middle
   exact (List.perm_cons x).1 h2
 
-/-- A row's place is not `UNFIT`, the mark of a datagram `set_sizes` dropped. -/
-theorem ne_unfit {at' n : Usize} (h : at'.val < n.val) : at' ≠ UNFIT := by
-  intro e
-  rw [e] at h
-  have hn := n.hBounds
-  simp only [UNFIT, core.num.Usize.MAX] at h
-  scalar_tac
-
 /-- A datagram `fits_family` refuses fits no `rfc/udp` send. -/
 theorem not_fits_rfc (r : fictionet_core.addresses.Address) (len s4 s6 : Usize)
     (hf : fits_family r len s4 s6 ≠ ok true) :
@@ -317,7 +309,7 @@ theorem sim_tx_pop_from_rows
     (turn' chosen' : Usize) (se' : Option Nr) (sea' : Usize)
     (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
+    (hbound' : errs'.length ≤ sent')
     (wait_v6' : WaitV6 := .None) :
     ∃ (o : TxPop) (remaining : List Udp.Host.Taken),
       let next : Udp X M P R AD :=
@@ -374,7 +366,6 @@ theorem sim_tx_pop_from_rows
       ⟨hsend, hsplit, ?_⟩, nextRows⟩
     refine sim_frame hs [.rows, .turn, .chosen, .sendError, .sendErrorAt] [.sent, .sending, .errors] (by sim_same) (by sim_kept) ?_
     sim_rest
-    case config => exact { hs.config with send_error := hsea' }
     case count => exact by show mem.fictionet_corelayerRowsSelf_RowsSocketInst.count (back (some sock1)) = ok n; rw [hcnt, hs.count]
     case slots => exact by show Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst (back (some sock1)) = c.slotCount
                            rw [udpSlotCount_row_mut mem.fictionet_corelayerRowsSelf_RowsSocketInst hRows hs.count hrow hrm, hs.slots]
@@ -429,14 +420,14 @@ theorem sim_tx_pop
     (turn' chosen' : Usize) (se' : Option Nr) (sea' : Usize)
     (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
+    (hbound' : errs'.length ≤ sent')
     (wait_v6' : WaitV6 := .None) :
     ∃ o : TxPop, TxPopOut mem c pay m q
       ({ s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
       { q with host := { q.host with sent := sent' }, errors := errs' } ups n o := by
   obtain ⟨g, rowView⟩ := hs.rows
   obtain ⟨popped, _, _, read, _⟩ := sim_tx_pop_from_rows mem hRows hs (g := g) rowView
-    hatn hrow hrm hv hv' turn' chosen' se' sea' sent' errs' herrs' hbound' hsea' wait_v6'
+    hatn hrow hrm hv hv' turn' chosen' se' sea' sent' errs' herrs' hbound' wait_v6'
   exact ⟨popped, read⟩
 
 /-- A chain of factual `rfc/udp` steps from `q` to `q'`. -/
@@ -634,7 +625,7 @@ theorem queue_failed_resolution_sim {c : Cfg} {s s' : Udp X M P R AD}
       subst popped
       obtain ⟨removed, result⟩ := sim_tx_pop mem rows sim within read access.row_mut tx.view tail
         s.turn s.chosen (some .AddressUnreachable6) at_ (q.host.sent + 1)
-        [.addressUnreachable6] rfl (by simp) (Or.inr (ne_unfit within))
+        [.addressUnreachable6] rfl (by simp)
       exact Or.inr ⟨removed, result.split, result.sim, at_, sock, rfl, within, read, failed, nonempty⟩
 
 
