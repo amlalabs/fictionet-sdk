@@ -322,7 +322,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
   have events : [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] = es := by
     rw [amount]
   rw [← events]
-  refine passive_reset_report_step_rel (cs' := final) (endedInc := ending) (nextInc := next) rel reads rows notBefore due oldSlot state oldRecord matched action
+  refine passive_reset_report_step_rel (cs' := final) (endedInc := ending) (nextInc := next) (nextAgreed := rfl) rel reads rows notBefore due oldSlot state oldRecord matched action
     update arrivalClock stampActual reportFlag (fun a => by rwa [adviceFlag])
     (by subst same; rfl) (by subst same; rfl) (by subst same; rfl) (by subst same; rfl)
     (by subst same; exact clear)

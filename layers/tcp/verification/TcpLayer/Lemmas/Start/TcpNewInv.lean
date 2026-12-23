@@ -112,6 +112,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         cases f
         case key_eq => rfl
         case non_decreasing => exact .nil
+        case arrivals_dated => exact .nil
         case clock_eq => rfl
         case host_time_le => exact fun _ hm => by simp [toHostLog] at hm
         case owed_cap_pos => exact howed_pos
@@ -188,6 +189,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
         reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm
         listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm
         all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
+        paws_used := PawsUsed.of_no_names rfl
+        sends_covered := SendsCovered.of_no_names rfl
         slot_wf := fun i row hslot => by
           have facts := hrow_facts i row _ hslot rfl
           refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,

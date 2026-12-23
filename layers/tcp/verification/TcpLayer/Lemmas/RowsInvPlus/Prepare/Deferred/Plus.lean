@@ -283,21 +283,23 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           exact TcpLayerTopTimersReset.calls_time_le_clock hRel_mid.clock_inv e he ta hta)
         (by rw [sameEvent]; rfl)
     have hClk_after : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (mid ++ [event]) :=
-      { hRel_mid.clock_inv with
-        non_decreasing := hnd_after
-        clock_eq := by
+      hRel_mid.clock_inv.frame [.log] (by rw [sameEvent]; clock_same) <| by
+        clock_rest
+        case non_decreasing => exact hnd_after
+        case clock_eq =>
           rw [hs''_clk, TcpLayerTopTimersReset.latest_append,
             TcpLayerTopTimersReset.latest_singleton _ _ tick.val (by rw [sameEvent]; rfl),
             ← hRel_mid.clock_inv.clock_eq, hs''_clk]
           dsimp only [tick]
           omega
-        host_time_le := fun e he ta hta => by
+        case host_time_le =>
+          intro e he ta hta
           rw [toHostLog_append, List.mem_append] at he
           rcases he with he1 | he2
           · exact hRel_mid.clock_inv.host_time_le e he1 ta hta
           · rw [sameEvent] at he2
             simp only [toHostLog, List.mem_singleton] at he2
-            subst he2; cases hta; rw [hs''_clk]; exact Nat.le_refl _ }
+            subst he2; cases hta; rw [hs''_clk]; exact Nat.le_refl _
     have hQ_after : HostQueueInv mem laws s'' (mid ++ [event]) :=
       { owed_match := by
           obtain ⟨ost, host0, r1, r2, r3, r4, r5⟩ := hRel_mid.host_queue.owed_match
@@ -334,7 +336,8 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hCP : TcpLayerTopFrameHost.ChangedPairs mem s'' at_ marked :=
       TcpLayerTopFrameHost.changedPairs_of_same hStep hRows_mid rfl rfl
     have hRows_after : RowsInv mem laws config key cookieKey deviceMtu s'' cs' (mid ++ [event]) :=
-      TcpLayerTopFrameHostRows.rowsInv_after hStep hR_mid hRows_mid hR_mid_ev hClk_after hCR hCP
+      TcpLayerTopFrameHostRows.rowsInv_after (way := by rw [sameEvent]; exact Or.inl rfl)
+        hStep hR_mid hRows_mid hR_mid_ev hClk_after hCR hCP
         (hmarked_state ▸ hlive) (fun _ => rfl) (by
           intro n x t present
           rw [sameEvent] at present

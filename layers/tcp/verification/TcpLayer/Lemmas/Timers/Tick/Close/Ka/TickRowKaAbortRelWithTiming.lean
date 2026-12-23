@@ -820,6 +820,7 @@ theorem tick_row_ka_abort_rel_with_timing
         obtain rfl := (HostEv.conn.inj same).2
         simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at present
         rcases present with rfl | rfl | rfl | rfl <;> cases impossible)
+      (way := by rw [hes_host]; exact Or.inl rfl)
       (hdtw := fun _ _ live _ => absurd hst live)
       (recordsFit := fun found => found = cs') hRel hslot hup raiseFlags_ro raiseFlags_ao
       hgen1 hends1 hbound (Or.inr postOwed) hlive (Or.inr hst)

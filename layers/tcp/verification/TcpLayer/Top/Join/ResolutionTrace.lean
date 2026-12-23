@@ -92,10 +92,11 @@ private theorem record_waiting
     · simpa [r, tcpHostForm, form, Rfc.madeUp, List.flatMap_append, event, CallsEv.up] using related.kept.up
     · simpa [r, tcpHostForm, form, Rfc.madeDown, List.flatMap_append, event, CallsEv.down] using related.kept.down
   have clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s (log ++ [event]) :=
-    { related.clock_inv with
-      non_decreasing := kept.allowed.2.2.2.1
-      clock_eq := related.clock_inv.clock_eq.trans sameLatest.symm
-      host_time_le := by rw [sameHost]; exact related.clock_inv.host_time_le }
+    related.clock_inv.frame [.log] (by clock_same) <| by
+      clock_rest
+      case non_decreasing => exact kept.allowed.2.2.2.1
+      case clock_eq => exact related.clock_inv.clock_eq.trans sameLatest.symm
+      case host_time_le => rw [sameHost]; exact related.clock_inv.host_time_le
   have sameOwed := TcpLayerTopCloseLog.owedState_neutral neutral log []
   have sameReports := TcpLayerTopCloseLog.pendingReports_neutral neutral log []
   simp only [List.append_nil] at sameOwed sameReports

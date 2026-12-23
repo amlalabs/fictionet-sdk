@@ -116,6 +116,7 @@ theorem seat_rowsInv
     (hs2_gen : s2.generation = s.generation)
     -- The final row.
     (hr'_gen : c'.generation = row.generation) (hft' : HasFourTuple c'.state)
+    (hns' : c'.state ≠ .SynSent)
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
@@ -310,7 +311,11 @@ theorem seat_rowsInv
   refine hrows.keep (gen := hs2_gen)
     (complete := hthl.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       hrows.handOffs_complete noHandoff)
-    (recipient := handoffRecipient) (floor := handoffFloor) (fun _ hn => (hnames' _).mp hn)
+    (recipient := handoffRecipient) (floor := handoffFloor)
+    (paws := hrows.paws_used.last_used (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other (hok.paws hft' hns'))
+    (sends := hrows.sends_covered.last (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other fun _ => by
+      rw [hproto']; exact TcpProtoSpec.HostCalls.SendsCover.of_opening synTaken)
+    (fun _ hn => (hnames' _).mp hn)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := reopenNoSynData,
       listen_start_clean := listenStartClean, all_syns_ws := allSynsWs, slot_wf := ?_,
       closed_inc_ended := ?_, unique_tcb := ?_, reopen_saved_sync := ?_ }

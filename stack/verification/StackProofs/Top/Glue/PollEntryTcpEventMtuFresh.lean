@@ -418,6 +418,9 @@ theorem fresh_open_dynamicClockInv {mem : memory.Memory M Bf Rn Rw Ow}
   refine
     { key_eq := by rw [hs'_eq]; exact hi_k.trans clk.key_eq
       non_decreasing := hnd'
+      arrivals_dated := clk.arrivals_dated.append (.of_times (List.forall_mem_singleton.mpr hev_t) (by
+        rw [List.append_cancel_left ((toHostLog_append l [ev]).symm.trans hthl)]
+        exact List.forall_mem_singleton.mpr fun _ time => Option.some.inj (time.symm.trans htg_t)))
       clock_eq := by rw [hs'_clk]; exact hclk_eq
       host_time_le := fun e he' ta hta => by
         rw [hs'_clk]; rw [hthl, List.mem_append, List.mem_singleton] at he'

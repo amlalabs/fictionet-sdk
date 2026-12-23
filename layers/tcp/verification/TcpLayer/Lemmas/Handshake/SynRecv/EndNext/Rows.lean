@@ -213,6 +213,37 @@ theorem endNext_listenClean (H : EndNextStep mem laws config key cookieKey devic
       (by rw [H.d_not_ended]; intro h; cases h)
   · exact hRows.listen_start_clean _ hnm_l inc0 hold hns
 
+/-- The ended log gains the reset that returned the row to LISTEN. -/
+theorem endNext_ended_proto (inc : Inc Msg) (x : Rx) (m : RecvMore) :
+    (endInc inc x m).proto = inc.proto ++ [.received x] := by
+  change proj (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) = _
+  rw [← List.append_assoc, TcpProtoSpec.HostCalls.Uniq.entries_append,
+    TcpProtoSpec.HostCalls.Uniq.proj_append]
+  rfl
+
+/-- The next log starts in LISTEN with no protocol event. -/
+theorem endNext_next_proto (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d) :
+    d.proto = [] := by
+  have next : ∀ before, nextStart (endInc inc x m).toConn before = .listen := by
+    intro before
+    unfold nextStart
+    rw [show (endInc inc x m).toConn.proto = _ from endNext_ended_proto inc x m, List.getLast?_concat]
+    exact ite_eq_left H.act
+  obtain ⟨_, starts, carried⟩ := H.follows
+  have empty : proj (entries d.carried) = [] := by
+    rcases starts with same | ⟨_, fresh⟩
+    · rw [next] at same
+      rw [same] at carried
+      rw [show d.carried = listenCarried _ _ from carried,
+        TcpProtoSpec.HostCalls.Uniq.proj_listenCarried]
+      exact H.start_clean (next none)
+    · rw [fresh] at carried
+      rw [show d.carried = [] from carried]
+      rfl
+  change proj (entries (d.carried ++ d.own)) = []
+  rw [H.d_own, List.append_nil]
+  exact empty
+
 theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row row' init inc x m d)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -314,7 +345,24 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
     · rw [hslot_cs i r other] at chosen
       exact ⟨i, r, c, old, rfl, rfl, id, chosen⟩
   refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient)
-    (floor := floor) (fun _ hnm => (endNext_names H _).mp hnm)
+    (floor := floor)
+    (paws := hRows.paws_used.step (fun n named c member => by
+      have old := (endNext_names H _).mp named
+      rcases endNext_mem_cases H member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨prior, _⟩
+      · exact Or.inl ⟨_, old, inc, by rw [H.cs_nm]; simp, rfl⟩
+      · exact Or.inl ⟨_, old, inc, by rw [H.cs_nm]; simp, H.d_agreed⟩
+      · exact Or.inl ⟨_, old, c, prior, rfl⟩))
+    (sends := hRows.sends_covered.step (fun n named c member => by
+      have old := (endNext_names H _).mp named
+      rcases endNext_mem_cases H member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨prior, _⟩
+      · refine Or.inr ?_
+        rw [endNext_ended_proto]
+        exact (hRows.sends_covered.of_last old H.cs_nm).append_quiet (es := [.received x])
+      · refine Or.inr ?_
+        rw [endNext_next_proto H]
+        exact TcpProtoSpec.HostCalls.SendsCover.nil
+      · exact Or.inl ⟨_, old, c, prior, rfl, rfl⟩))
+    (fun _ hnm => (endNext_names H _).mp hnm)
     { count_ok := ?_, rows := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
       all_syns_ws := ?_, slot_wf := ?_,

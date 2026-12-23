@@ -529,6 +529,9 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       · clock_same
         case clockLe => rw [clockRead, heff]; exact Nat.le_max_left _ _
         case count => rw [step.count, clockRows]
+        case resets =>
+          rw [logSplit]
+          exact fun before => (before.append (.of_none rfl)).append (.of_hosts _ _)
         case cookies => dsimp only [final]; split <;> rfl
         case cookieAckMtu => dsimp only [final]; split <;> rfl
         case deviceMtu => dsimp only [final]; split <;> rfl
@@ -610,7 +613,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     have postRows : RowsInv mem laws config key cookieKey deviceMtu final csNext
         (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
-      exact TcpLayerTopFrameHostRows.rowsInv_after step pathReads pathRows.1
+      exact TcpLayerTopFrameHostRows.rowsInv_after (way := by cases current <;> exact Or.inl rfl)
+        step pathReads pathRows.1
         batchReads (logSplit ▸ postClock) rowChecks changedPairs
         selectedLive (fun _ => by rw [rowShape]) (by
           intro n x stamp member closes

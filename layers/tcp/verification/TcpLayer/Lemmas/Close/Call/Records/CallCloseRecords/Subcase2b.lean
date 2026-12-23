@@ -554,7 +554,11 @@ theorem call_close_early_subcase2b
     obtain ⟨different, old⟩ := hactBack j rr c active
     rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
     exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
-  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (names_back_of_conns hhost_eq hm.in_names)
+  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor)
+      (paws := hrows.paws_used.last (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
+        (fun n ne _ => hcs'_ne n ne) rfl)
+      (sends := hrows.sends_covered.quiet (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
+        (fun n ne _ => hcs'_ne n ne) rfl (hinc2_proto.trans (List.append_assoc _ _ _))) (names_back_of_conns hhost_eq hm.in_names)
                                                                 {
     count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
     rows := fun j r' hsl => by

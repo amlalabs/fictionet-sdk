@@ -47,7 +47,9 @@ theorem RowsInv.with_flows (inv : RowsInv mem laws config key cookieKey deviceMt
     gen_given := inv.gen_given
     handOffs_complete := inv.handOffs_complete
     handoff_recipient := inv.handoff_recipient
-    handoff_isn_floor := inv.handoff_isn_floor }
+    handoff_isn_floor := inv.handoff_isn_floor
+    paws_used := inv.paws_used
+    sends_covered := inv.sends_covered }
 
 theorem NotBeforeInv.with_flows (inv : NotBeforeInv deviceMtu mem laws s cs l) (f : FlowTable) :
     NotBeforeInv deviceMtu mem laws { s with flows := f } cs l := by

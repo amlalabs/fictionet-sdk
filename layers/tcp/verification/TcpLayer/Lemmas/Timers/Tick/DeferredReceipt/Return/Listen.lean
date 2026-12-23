@@ -488,8 +488,15 @@ theorem deferred_return_listen_branch
   let records := csEnd cs nm pre endedRecord [listenAfter inc]
   let suffix := retListenEvs at_ row now fresh
   have hlastN : (records nm).getLast? = some (listenAfter inc) := by simp [records, csEnd]
+  have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
+    TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
   have framed := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
     (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
+    (paws := have used := hRows.paws_used.of_last hnm hcs; ⟨used, used⟩)
+    (sends := ⟨by
+        rw [endProto]
+        exact (hRows.sends_covered.of_last hnm hcs).append_quiet (es := [.closed t .toListenTimeout]),
+      by rw [hprotoN]; exact TcpProtoSpec.HostCalls.SendsCover.nil⟩)
     (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
     hRel hR hRows oldNotBefore oldDue
     hslot hup0 raiseFlags_ro raiseFlags_ao hR_gen hR_ends hR_bound hR_reset hst (Or.inl rfl)
@@ -564,8 +571,6 @@ theorem deferred_return_listen_branch
         hRel.clock_inv hR hRows clockBound recoverable
     have oldActive : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
       ⟨hslot, ne_closed_of_ft hft, hlast, hm⟩
-    have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
-      TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
     have timedEnded : AckDeadlinesOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto ∧
         FinishedAckOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto := by
       change AckDeadlinesOkCalls (l ++ suffix) nm inc.agreed endedRecord.proto ∧

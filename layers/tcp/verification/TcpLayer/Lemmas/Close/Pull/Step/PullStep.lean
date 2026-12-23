@@ -679,7 +679,7 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
     simpa [pulled, List.append_assoc] using h1
   refine ⟨s', [.upperRefusal t'], rfl, ?_, ?_, ?_⟩
   · exact frame laws config hrel' (step_refl hrel')
-      ⟨hh, ho, hp', fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1⟩
+      ⟨hh, ho, hp', fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1, by arrivals_kept⟩
       hclk_eq hrel'.clock_inv.clock_lt_far hk'
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

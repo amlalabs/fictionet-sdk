@@ -144,11 +144,12 @@ theorem pathAndReceiveOk_of_recoverable
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- **Master Shared Finisher (`recoverable_of_rel_at`):**
+/-- **Master Shared Finisher (`finished_of_rel_at`):**
 Every `TcpTopRel` state with `s.clock.val ≤ t`, `AckDeadlinesOkCalls` on all incarnations,
 `FinishedAckOkCalls` on all closed incarnations, `no_abort_call` on live incarnations,
-and no missed `needsAck` deadline by `t` on any active row is `Recoverable l t`! -/
-theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
+and no missed `needsAck` deadline by `t` on any active row is finished by events at `t`, which end
+every connection log (`Finishes`). -/
+theorem finished_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
@@ -169,7 +170,14 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
-    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t := by
+    ∃ (ext : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)),
+      (∀ e ∈ ext, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e ∧
+        e.time = some t) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+        (toHostLog (l ++ ext)) cs' (tcpCookieTags cookieKey) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ ext) ∧
+      ∀ nm ∈ names (toHostLog (l ++ ext)), nm ∈ names (toHostLog l) ∧
+        ∀ c' ∈ cs' nm, ∃ c ∈ cs nm, Finishes c c' := by
   classical
   -- Step 1: Drain all owed resets and pending reports via `drainAll t ost prs`.
   obtain ⟨ost, host, -⟩ := hQ.owed_match
@@ -204,26 +212,14 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     nonDecreasing_append_const (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key)
       (tolPpm := 0) (cfg := tcpEndpointConfig) hClk.non_decreasing hlat_l (drainAll_time t ost prs)
   have hlat1 : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l1 ≤ t := by
-    have hgo : ∀ (xs : List (CallsEv Msg)),
-        (∀ e ∈ xs, ∀ ta, e.time = some ta → ta ≤ t) →
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest xs ≤ t := by
-      intro xs
-      induction xs with
-      | nil => intro _; exact Nat.zero_le _
-      | cons a r ih =>
-        intro hall
-        simp only [Rfc.latest, tcpHostForm, HostCalls.form]
-        have hr := ih (fun e he => hall e (List.mem_cons_of_mem _ he))
-        cases ha : a.time with
-        | none => exact Nat.max_le.mpr ⟨Nat.zero_le _, hr⟩
-        | some ta => exact Nat.max_le.mpr ⟨hall a List.mem_cons_self ta ha, hr⟩
-    apply hgo l1
-    intro e he ta hta
-    rcases List.mem_append.mp he with h1 | h2
-    · exact Nat.le_trans (latest_ge_of_mem (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu)
-        (secret := key) (tolPpm := 0) (cfg := tcpEndpointConfig) h1 hta) hlat_l
-    · have hte := drainAll_time t ost prs e h2
-      rw [hte] at hta; cases hta; exact Nat.le_refl _
+    show Machines.Rfc.latest _ (l ++ dr) ≤ t
+    rw [Machines.Calls.latest_append]
+    refine Nat.max_le.mpr ⟨hlat_l, ?_⟩
+    rcases Machines.Calls.latest_le_of_at (r := tcpHostForm config.receive_bytes deviceMtu key
+        (tcpCookieTags cookieKey)) (t := t) (es := dr) (fun e he ta hta =>
+          Option.some.inj (hta.symm.trans (drainAll_time t ost prs e he))) with le | none_
+    · exact le
+    · rw [none_]; exact Nat.zero_le _
   have hth1 : ∀ e ∈ toHostLog l1, ∀ ta, e.time = some ta → ta ≤ t := by
     rw [hhost1]
     intro e he ta hta
@@ -289,7 +285,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hrow_eq, hieq]
   let finishedOn (l' : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)) (nm : Nat) (c : Inc Msg) :=
     IncFinishedCalls (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' nm c
-      (hostStaleOffer (toHostLog l') cs' nm c) (hostHandedOff (toHostLog l') cs' nm c)
+      (hostStaleOffer (toHostLog l') cs' nm c) (hostHandedOff (toHostLog l') cs' nm c) ∧
+      ∃ before ∈ cs nm, Finishes before c
   have hclosed_fin : ∀ (l' : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)) (nm : Nat),
       nm ∈ names (toHostLog l) → ∀ c ∈ cs nm, ¬ ActiveRowOwns deviceMtu mem laws s l nm c →
       (∀ c' ∈ cs nm, AckDeadlinesOkCalls l' nm c'.agreed c'.proto) →
@@ -308,8 +305,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       rcases h0 i r hi hneeds with ⟨k, tx, hik, hk, htime, hacks⟩ | ⟨k, e, hik, hk, htime, hend⟩
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef_mono r), hacks⟩
       · exact Or.inr ⟨k, e, hik, hk, htime.imp id (hdef_mono r), hend⟩
-    exact ⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c,
-      hret_c, hact_c⟩
+    exact ⟨⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c,
+      hret_c, hact_c⟩, c, hc, hcl.1, .inl rfl⟩
   -- Step 3: Induct over `todo ⊆ liveNms` (with `todo.Nodup`), finishing each active record in turn!
   have hstep_all : ∀ (todo done : List Nat), todo.Nodup →
       (∀ nm ∈ todo, nm ∈ liveNms) →
@@ -385,7 +382,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef nm r), hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (hdef nm r hdb))
-      obtain ⟨ext1, c', hext1_own, hR1, how1', hpr1', hnd1', hth1', hlat1', hnames1', hack_c', hfin_c', complete1⟩ :=
+      obtain ⟨ext1, c', hext1_own, hR1, how1', hpr1', hnd1', hth1', hlat1', hnames1', hack_c', hfin_c', complete1, ends1⟩ :=
         finish_one_live_record hR_c complete how_c hpr_c hnd_c hlat_c hth_c hnm_in_cur hcs_cur_split
           hm_i.not_ended hm_i.not_awaiting_rst hm_i.not_pending_abort hm_i.no_owed_rst
           hm_i.no_pending_obl hm_i.no_abort_call hack_nm hno_missed_nm
@@ -446,7 +443,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
                 (hdef1 nm) hR1 ((hnames1' nm).mpr hnm_in_cur)
                 (by simpa only [cs_next, ↓reduceIte] using hd)
             · obtain rfl := List.mem_singleton.mp current
-              exact hfin_c'
+              exact ⟨hfin_c', inc, by rw [hsplit]; simp, ends1⟩
         · have hne_nm : n ≠ nm := fun heq => by subst heq; exact hnm_not_done hndn
           simp only [cs_next, hne_nm, ↓reduceIte]
           obtain ⟨h1, h2⟩ := hdone_c n hndn
@@ -456,8 +453,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           have namedOriginal : n ∈ names (toHostLog l) := by
             simpa only [recordId] using active.in_names
           have named := (hnames1' n).mpr ((hnames_c n).mpr namedOriginal)
-          exact incFinishedCalls_append_right (h2 c0 hc0)
-            ((hR1.1 n named).incOk c0 (by simp only [cs_next, hne_nm, ↓reduceIte]; exact hc0))
+          exact ⟨incFinishedCalls_append_right (h2 c0 hc0).1
+            ((hR1.1 n named).incOk c0 (by simp only [cs_next, hne_nm, ↓reduceIte]; exact hc0)), (h2 c0 hc0).2⟩
       have hnd_rest : rest.Nodup := (List.nodup_cons.mp hnd_td).2
       have hnm_not_rest : nm ∉ rest := (List.nodup_cons.mp hnd_td).1
       obtain ⟨ext2, cs_fin, hext2_own, hR2, how2, hpr2, hnd2, hnames2, hsame2, hdone2, hdef2⟩ :=
@@ -503,17 +500,50 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       l1 cs (fun nm r hr => ackDeferredBelow_append_right hr) (by rw [hhost1]; exact hR)
       (by rw [hhost1]; exact hRows.handOffs_complete) how1 hpr1 hnd1 hth1 hlat1 (fun n => by rw [hhost1]) (fun _ _ => rfl) (fun _ h => by cases h)
   -- Combine `dr ++ ext_live`!
-  refine ⟨dr ++ ext_live, ?_, ?_, ?_⟩
+  have allFin : ∀ nm ∈ names (toHostLog (l1 ++ ext_live)), ∀ c ∈ cs_fin nm,
+      finishedOn (l1 ++ ext_live) cs_fin nm c := by
+    intro nm hnm
+    by_cases hlv : nm ∈ liveNms
+    · exact (hdone_fin nm (by simp [hlv])).2
+    · have hsame : cs_fin nm = cs nm := hsame_fin nm (by simp [hlv])
+      intro c member
+      have hc : c ∈ cs nm := by rwa [← hsame]
+      have hna : ¬ ActiveRowOwns deviceMtu mem laws s l nm c := by
+        rintro ⟨i, row, hslot, hne, hnm_eq, hm⟩
+        apply hlv
+        rw [hlive_iff]
+        have hwf := hRows.slot_wf i row hslot
+        have hex_inc : ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
+            RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
+          cases hst : row.state with
+          | Closed => exact absurd hst hne
+          | Listen =>
+            obtain ⟨inc, hgl, hm', -⟩ := (hwf.listener hst).2
+            exact ⟨inc, hgl, hm'⟩
+          | _ =>
+            have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
+            obtain ⟨inc, hgl, hm', -⟩ := (hRows.connected hslot h4).matched
+            exact ⟨inc, hgl, hm'⟩
+        obtain ⟨inc, hgl, hm'⟩ := hex_inc
+        exact ⟨i, row, inc, ⟨hslot, hne, hgl, hm'⟩, hnm_eq⟩
+      exact hclosed_fin (l1 ++ ext_live) cs_fin nm ((hnames_fin nm).mp hnm) c hc hna
+        (fun c0 hc0 => by
+          have h0 := hack_all nm ((hnames_fin nm).mp hnm) c0 hc0
+          intro idx j r hij hi hna0 hge
+          rcases h0 idx j r hij hi hna0 hge with h1 | h2
+          · exact Or.inl h1
+          · exact Or.inr (hdef_fin nm r h2))
+        (hdef_fin nm) hR_fin hnm member
+  refine ⟨dr ++ ext_live, cs_fin, ?_, by rw [← List.append_assoc]; exact hR_fin, ?_,
+    fun nm hnm => ?_⟩
+  rotate_right
+  · rw [← List.append_assoc] at hnm
+    exact ⟨(hnames_fin nm).mp hnm, fun c hc => (allFin nm hnm c hc).2⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
-        (cfg := tcpEndpointConfig) t ost prs e h1
-    · exact (hext_own e h2).1
-  · intro e he ta hta
-    change e.time = some ta at hta
-    rcases List.mem_append.mp he with h1 | h2
-    · rw [drainAll_time t ost prs e h1] at hta; cases hta; exact Nat.le_refl _
-    · rw [(hext_own e h2).2] at hta; cases hta; exact Nat.le_refl _
+    · exact ⟨drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key)
+        (tolPpm := 0) (cfg := tcpEndpointConfig) t ost prs e h1, drainAll_time t ost prs e h1⟩
+    · exact hext_own e h2
   · have hle_eq : l ++ (dr ++ ext_live) = l1 ++ ext_live := (List.append_assoc l dr ext_live).symm
     rw [hle_eq]
     have safe : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -551,39 +581,35 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         rcases h0 idx j r hij hi hna hge with h1 | h2
         · exact Or.inl h1
         · exact Or.inr (hdef_fin nm r h2)
-    · intro nm hnm
-      by_cases hlv : nm ∈ liveNms
-      · exact incLive_of_forall (hdone_fin nm (by simp [hlv])).2
-      · have hsame : cs_fin nm = cs nm := hsame_fin nm (by simp [hlv])
-        apply incLive_of_forall
-        intro c member
-        have hc : c ∈ cs nm := by rwa [← hsame]
-        have hna : ¬ ActiveRowOwns deviceMtu mem laws s l nm c := by
-          rintro ⟨i, row, hslot, hne, hnm_eq, hm⟩
-          apply hlv
-          rw [hlive_iff]
-          have hwf := hRows.slot_wf i row hslot
-          have hex_inc : ∃ inc, (cs (slotRecordId i row)).getLast? = some inc ∧
-              RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
-            cases hst : row.state with
-            | Closed => exact absurd hst hne
-            | Listen =>
-              obtain ⟨inc, hgl, hm', -⟩ := (hwf.listener hst).2
-              exact ⟨inc, hgl, hm'⟩
-            | _ =>
-              have h4 : HasFourTuple row.state := by simp [HasFourTuple, hst]
-              obtain ⟨inc, hgl, hm', -⟩ := (hRows.connected hslot h4).matched
-              exact ⟨inc, hgl, hm'⟩
-          obtain ⟨inc, hgl, hm'⟩ := hex_inc
-          exact ⟨i, row, inc, ⟨hslot, hne, hgl, hm'⟩, hnm_eq⟩
-        exact hclosed_fin (l1 ++ ext_live) cs_fin nm ((hnames_fin nm).mp hnm) c hc hna
-          (fun c0 hc0 => by
-            have h0 := hack_all nm ((hnames_fin nm).mp hnm) c0 hc0
-            intro idx j r hij hi hna0 hge
-            rcases h0 idx j r hij hi hna0 hge with h1 | h2
-            · exact Or.inl h1
-            · exact Or.inr (hdef_fin nm r h2))
-          (hdef_fin nm) hR_fin hnm member
+    · exact fun nm hnm => incLive_of_forall fun c hc => (allFin nm hnm c hc).1
+
+/-- `finished_of_rel_at`, without what the finishing events are. -/
+theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hQ : HostQueueInv mem laws s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (ht : s.clock.val ≤ t)
+    (hack_all : ∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm,
+      AckDeadlinesOkCalls l nm c.agreed c.proto)
+    (hfin_closed : ∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm,
+      ¬ ActiveRowOwns deviceMtu mem laws s l nm c → FinishedAckOkCalls l nm c.agreed c.proto)
+    (hno_missed : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
+      ∀ idx r, inc.proto[idx]? = some (.received r) →
+        needsAck inc.agreed (inc.proto.take idx) r = true →
+        (∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
+          (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) ∧
+          acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
+        t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t := by
+  obtain ⟨ext, _, own, _, finished, _⟩ :=
+    finished_of_rel_at hClk hQ hR hRows ht hack_all hfin_closed hno_missed icmp pathOk
+  exact ⟨ext, fun e he => (own e he).1,
+    fun e he ta hta => Nat.le_of_eq (Option.some.inj ((own e he).2.symm.trans hta)), finished⟩
 
 end FinishRecords
 
@@ -604,8 +630,6 @@ open TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
-
-#print axioms recoverable_of_rel_at
 
 end OnTimeHelpers
 

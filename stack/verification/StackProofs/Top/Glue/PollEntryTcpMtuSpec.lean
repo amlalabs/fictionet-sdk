@@ -12,8 +12,6 @@ import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Tcp.StepClock
-import TcpLayer.Top.Join.InPlace.Names
-import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
 
 /-! Dynamic TCP `device_mtu` configuration write (`Tcp.set_device_mtu`) for
 `oldMtu ≠ newMtu`:
@@ -24,8 +22,7 @@ import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
    counterexample (`1500#u32` vs `576#u32`).
 3. Dynamic-MTU extensions `DynamicClockInv` and `DynamicMtuOpenRelWithSettle`
    (preserving prior RFC events under the MTU effective when produced, leaving
-   fixed-MTU `OpenResolutionRelWithSettle` available, plus direct empty-log
-   transfer `openResolutionRelWithSettle_empty_set_device_mtu`).
+   fixed-MTU `OpenResolutionRelWithSettle` available).
 
 Boundary note: `DynamicMtuOpenRelWithSettle` proves preservation across the
 `Tcp.set_device_mtu` write frame cleanly (keeping prior RFC events governed by
@@ -385,7 +382,7 @@ theorem tcpHostForm_latest_mtu_indep
   | nil => rfl
   | cons _ _ ih => simp only [Rfc.latest]; exact congrArg (max _) ih
 
-/-- Dynamic-MTU extension of `ClockInv`: keeps all 16 clock, owed-ring, turn,
+/-- Dynamic-MTU extension of `ClockInv`: keeps all clock, owed-ring, turn,
 deferred, fresh-ISN, and cookie-codec invariants while decoupling live
 `s.device_mtu = curMtu` (`ValidDeviceMtu curMtu`) from any fixed historical MTU. -/
 structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
@@ -394,6 +391,7 @@ structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
     (curMtu : U32) (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq : s.key = key
   non_decreasing : NonDecreasing l
+  arrivals_dated : ArrivalsDated l
   clock_eq : s.clock.val = (tcpHostForm receiveBytes 0#u32 key (tcpCookieTags cookieKey)).latest l
   host_time_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos : 0 < ((owedLaw laws).view s.owed).length
@@ -416,21 +414,13 @@ structure DynamicClockInv (mem : memory.Memory M Bf Rn Rw Ow)
 theorem DynamicClockInv.of_clockInv {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (c : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) :
     DynamicClockInv mem laws receiveBytes key cookieKey deviceMtu s l :=
-  ⟨c.key_eq, c.non_decreasing,
-    c.clock_eq.trans (tcpHostForm_latest_mtu_indep receiveBytes deviceMtu 0#u32 key _ l),
-    c.host_time_le, c.owed_cap_pos, c.owed_cap_ok, c.owed_len_le, c.owed_start_lt, c.turn_bound,
-    c.deferred_clock, c.row_now_le, c.row_ecn_hold_clock, c.row_fresh_isn, c.clock_lt_far,
-    c.cookie_key_sync, c.cookie_ack_mtu_zero, c.device_mtu_eq, c.device_mtu_range⟩
+  { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep receiveBytes deviceMtu 0#u32 key _ l) }
 
 /-- Recover fixed-MTU `ClockInv` from `DynamicClockInv` at `curMtu`. -/
 theorem DynamicClockInv.to_clockInv {curMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (c : DynamicClockInv mem laws receiveBytes key cookieKey curMtu s l) :
     ClockInv mem laws receiveBytes key cookieKey curMtu s l :=
-  ⟨c.key_eq, c.non_decreasing,
-    c.clock_eq.trans (tcpHostForm_latest_mtu_indep receiveBytes 0#u32 curMtu key _ l),
-    c.host_time_le, c.owed_cap_pos, c.owed_cap_ok, c.owed_len_le, c.owed_start_lt, c.turn_bound,
-    c.deferred_clock, c.row_now_le, c.row_ecn_hold_clock, c.row_fresh_isn, c.clock_lt_far,
-    c.cookie_key_sync, c.cookie_ack_mtu_zero, c.device_mtu_eq, c.device_mtu_range⟩
+  { c with clock_eq := c.clock_eq.trans (tcpHostForm_latest_mtu_indep receiveBytes 0#u32 curMtu key _ l) }
 
 /-- `DynamicClockInv` is preserved unconditionally across `Tcp.set_device_mtu`
 for any `ValidDeviceMtu newMtu` (including `oldMtu ≠ newMtu`). -/
@@ -441,102 +431,6 @@ theorem DynamicClockInv.set_device_mtu {oldMtu newMtu : U32} {s s' : Tcp M Bf Rn
     DynamicClockInv mem laws receiveBytes key cookieKey newMtu s' l := by
   rw [tcp_set_device_mtu_eq] at run; subst run
   exact { c with device_mtu_eq := rfl, device_mtu_range := hValid }
-
-private theorem empty_log_all_rows_closed {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow}
-    {cs : Nat → List (Inc Msg)}
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs []) :
-    ∀ i row, SlotSome mem s i row → row.state = conn.State.Closed := by
-  intro i row hslot
-  have hwf := rows.slot_wf i row hslot
-  cases hst : row.incarnation.state with
-  | Closed => exact hst
-  | Listen =>
-    obtain ⟨_, _, _, hmatch, _⟩ := hwf.listener hst
-    have hin := hmatch.in_names; simp [toHostLog, names] at hin
-  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
-    obtain ⟨_, _, hmatch, _⟩ := (hwf.connected hft).matched
-    have hin := hmatch.in_names; simp [toHostLog, names] at hin
-
-/-- Direct fixed-to-fixed `OpenResolutionRelWithSettle` transfer at empty log
-(`log = []`, `h = []`) for any `ValidDeviceMtu newMtu` (including `oldMtu ≠ newMtu`). -/
-theorem openResolutionRelWithSettle_empty_set_device_mtu {oldMtu newMtu : U32}
-    {s s' : Tcp M Bf Rn Rw Ow}
-    (rel : OpenResolutionRelWithSettle mem laws config key cookieKey oldMtu s [] [])
-    (hValid : ValidDeviceMtu newMtu) (run : Tcp.set_device_mtu mem s newMtu = ok s') :
-    OpenResolutionRelWithSettle mem laws config key cookieKey newMtu s' [] [] := by
-  rw [tcp_set_device_mtu_eq] at run; subst run
-  obtain ⟨_, hBase, topInv, named, waits, trace, agrees, accounted, held⟩ := rel
-  obtain ⟨cs, _, rowsPlus, notBefore, due⟩ := topInv.witness
-  have hAllClosed := empty_log_all_rows_closed rowsPlus.1
-  have hRunRefl : Tcp.set_device_mtu mem s newMtu = ok { s with device_mtu := newMtu } :=
-    tcp_set_device_mtu_eq.mpr rfl
-  have hClock' := ((DynamicClockInv.of_clockInv topInv.clock_inv).set_device_mtu hValid hRunRefl).to_clockInv
-  have hReads' : HostReads (tcpLocalConfigOf config.receive_bytes newMtu) key 0 tcpEndpointConfig
-      (toHostLog ([] : List (CallsEv Msg))) (fun _ => []) (tcpCookieTags cookieKey) := by
-    refine ⟨fun _ hm => by simp [toHostLog, names] at hm, ?_⟩
-    refine ⟨fun _ _ hi => by simp [toHostLog] at hi,
-      ⟨fun _ _ _ hi => by simp [toHostLog] at hi, fun _ _ _ _ hi => by simp [toHostLog] at hi⟩,
-      fun _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
-      fun _ _ _ _ _ _ _ _ hi => by simp [toHostLog] at hi,
-      fun _ hm => by simp [toHostLog, names] at hm, .nil, fun _ _ _ _ hi => by simp [toHostLog] at hi,
-      ⟨fun _ _ _ _ _ hi => by simp [toHostLog] at hi, fun _ _ _ _ hi => by simp [toHostLog] at hi⟩⟩
-  have hNoAct : ∀ i row inc,
-      ActiveRowInc newMtu mem laws { s with device_mtu := newMtu } (fun _ => []) [] i row inc → False :=
-    fun i row _ hact => hact.2.1 (hAllClosed i row hact.1)
-  have hRows' : RowsInv mem laws config key cookieKey newMtu { s with device_mtu := newMtu } (fun _ => []) [] :=
-    { count_ok := rowsPlus.1.count_ok,
-      names_given := rowsPlus.1.names_given,
-      gen_given := rowsPlus.1.gen_given,
-      rows := rowsPlus.1.rows,
-      reopen_no_syn_data := fun _ hm => by simp [toHostLog, names] at hm,
-      listen_start_clean := fun _ hm => by simp [toHostLog, names] at hm,
-      all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm,
-      slot_wf := fun i row hslot =>
-        (rowsPlus.1.slot_wf i row hslot).frame rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          (rowsPlus.1.slot_wf i row hslot).closed
-          (fun hlis => by rw [hAllClosed i row hslot] at hlis; cases hlis)
-          (fun hft => by rw [hAllClosed i row hslot] at hft; exact False.elim hft),
-      closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm,
-      unique_tcb := rowsPlus.1.unique_tcb,
-      reopen_saved_sync := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      handOffs_complete := rowsPlus.1.handOffs_complete,
-      handoff_recipient := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      handoff_isn_floor := fun _ _ _ _ _ _ _ _ _ close => by simp [toHostLog] at close }
-  have hNotBefore' : NotBeforeInv newMtu mem laws { s with device_mtu := newMtu } (fun _ => []) [] :=
-    { rto_floor := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      persist_floor := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      persist_at_una := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      time_wait_exact := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      time_wait_only := notBefore.time_wait_only,
-      user_timeout_valid := notBefore.user_timeout_valid,
-      idle_positive_and_eligible := notBefore.idle_positive_and_eligible,
-      idle_deadlines_exact := notBefore.idle_deadlines_exact,
-      rtt_min_floor := notBefore.rtt_min_floor, timers_wake_eq := notBefore.timers_wake_eq }
-  have hDue' : DueInv newMtu mem laws { s with device_mtu := newMtu } (fun _ => []) [] :=
-    { owed_conn_replies := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      active_open_syn_due := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      ack_deadline_armed := fun i row inc _ _ hact => False.elim (hNoAct i row inc hact),
-      unacked_rto_armed := fun i row inc _ hact _ => False.elim (hNoAct i row inc hact),
-      unacked_retransmit_armed := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      zwp_armed := fun i row inc _ hact _ => False.elim (hNoAct i row inc hact),
-      fin_queued_progress := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      fin_queued_ready := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      unsent_progress := fun i row inc hact => False.elim (hNoAct i row inc hact),
-      pending_reset_tracked := due.pending_reset_tracked,
-      pending_report_pullable := fun i row inc hact => False.elim (hNoAct i row inc hact) }
-  have hRecords' : RecordsInv newMtu laws { s with device_mtu := newMtu } (fun _ => []) := fun i row slot =>
-    ⟨.of_not_four (by rw [hAllClosed i row slot]; exact id), (rowsPlus.2.ends i row slot).of_empty⟩
-  have hTop' : TcpTopInvPlus mem laws config key cookieKey newMtu { s with device_mtu := newMtu } [] hBase :=
-    ⟨⟨HostCalls.form_allowed_nil, topInv.kept.below, topInv.kept.above, topInv.kept.up, topInv.kept.down⟩,
-      hClock', tcp_set_device_mtu_keeps_hostQueueInv hRunRefl topInv.host_queue,
-      ⟨fun _ => [], hReads', ⟨hRows', hRecords'⟩, hNotBefore', hDue'⟩,
-      topInv.only_logged, topInv.open_first⟩
-  have hBaseRel' : OpenResolutionRelOf mem laws config key cookieKey newMtu (SettledBefore [])
-      { s with device_mtu := newMtu } [] hBase :=
-    ⟨hTop', named.of_same_log (RowsKept.holders (before := s) (.of_rows rfl)),
-      waits, trace, agrees, accounted, held.of_same_log (.of_rows rfl)⟩
-  exact ⟨kept_empty_with_settle ⟨HostCalls.form_allowed_nil, waits, trace⟩, hBase, hBaseRel'⟩
 
 /-- Extended TCP log event recording `setDeviceMtu` alongside `TcpSettleEv`. -/
 inductive TcpDynamicMtuEv where

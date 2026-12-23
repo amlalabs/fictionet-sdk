@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainCore
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Calls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Step
@@ -259,6 +260,9 @@ theorem lost_unsent_step
   have clockB : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu S2 (L ++ esB) := by
     refine P.clock.frame [.log] ?_ ?_
     · clock_same
+      case resets =>
+        exact fun dated => ArrivalsDated.append
+          (fun time n pair x m tx more member => dated time n pair x m tx more (by simp [member])) (.of_none rfl)
     · clock_rest
       case non_decreasing => exact hndB
       case clock_eq => exact hlatB.symm
@@ -336,8 +340,13 @@ theorem lost_unsent_step
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
     simp [TcpLayerSizeRefusal.sizeReductionTags] at tagged
     rcases tagged with rfl | rfl | rfl <;> intro hc <;> cases hc
+  have nextProto : inc2.proto = inc.proto ++ [.pathMtuReduced t limit.val, .sent tx] := by
+    rw [P.proto, out1.proto]
+    simp
   have rowsB : RowsInv mem laws config key cookieKey deviceMtu S2 cs2 (L ++ esB) :=
-    TcpLayerTopFrameHostRows.rowsInv_after_handoff stepB hR hRows hR_B clockB rowChecks pairsB
+    TcpLayerTopFrameHostRows.rowsInv_after_handoff
+      (way := TcpLayerTopFrameHost.oneWay_of_proto_append stepB hR hR_B nextProto)
+      stepB hR hRows hR_B clockB rowChecks pairsB
       live retainedB missingB ordinaryB
   have notBeforeB : NotBeforeInv deviceMtu mem laws S2 cs2 (L ++ esB) :=
     notBefore_after stepB hRows hNB
@@ -391,9 +400,6 @@ theorem lost_unsent_step
     exact TcpLayerTopTimersTickShared.at_of_time_list _ evTimes
   have ownsB : ActiveRowOwns deviceMtu mem laws S2 (L ++ esB) nm inc2 :=
     ⟨at_, rowF, slotF, P.live', nmF, matchF⟩
-  have nextProto : inc2.proto = inc.proto ++ [.pathMtuReduced t limit.val, .sent tx] := by
-    rw [P.proto, out1.proto]
-    simp
   have hOnTime : OnTime r L esB (r.clock L now) (r.clock L now) := by
     rw [hclk_form]
     apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step_path hci hR hRows clockB queueB hR_B

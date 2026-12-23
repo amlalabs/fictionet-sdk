@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -519,7 +520,9 @@ theorem timer_row_emit_plus
     cases floorEq
     rfl
   have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ evs) :=
-    TcpLayerTopFrameHostRows.rowsInv_after_handoff hStep hR hRows hR' hClk'' hC_rows hPairs
+    TcpLayerTopFrameHostRows.rowsInv_after_handoff
+      (way := TcpLayerTopFrameHost.oneWay_of_proto_append hStep hR hR' hproto_ext)
+      hStep hR hRows hR' hClk'' hC_rows hPairs
       liveBefore retainedReopen missingIssReopen ordinary
   have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ evs) :=
     TcpLayerTopFrameHostDue.notBefore_after hStep hRows hNB hC_nb

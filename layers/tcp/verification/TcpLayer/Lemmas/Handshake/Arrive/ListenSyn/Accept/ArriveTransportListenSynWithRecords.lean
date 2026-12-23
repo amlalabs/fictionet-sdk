@@ -429,7 +429,11 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ [.host he]) :=
-    (hrows.keep (fun _ hmem => (hnames' _).mp hmem)
+    (hrows.keep (paws := hrows.paws_used.last_used (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
+        (ite_eq_left rfl) priorRecord rfl)
+      (sends := hrows.sends_covered.last (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
+        (ite_eq_left rfl) priorRecord fun _ => by
+          rw [hproto']; exact TcpProtoSpec.HostCalls.SendsCover.nil.append_quiet (es := [.received _])) (fun _ hmem => (hnames' _).mp hmem)
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩

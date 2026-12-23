@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import RfcFormTcpCalls.SendsCover
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
@@ -231,6 +232,14 @@ theorem proto_extendMany (c : Inc Message) (es : List (Ev Message)) :
   rw [show (extendMany c es).toConn.log = c.log ++ es from extendMany_log c es,
     TcpLayerTopRecoverable.entries_append]
   exact List.filterMap_append
+
+/-- A log that grows by events that send nothing but resets keeps `SendsCover`. -/
+theorem sendsCover_extendMany {c : Inc Message} {es : List (Ev Message)}
+    (covers : TcpProtoSpec.HostCalls.SendsCover c.agreed c.proto)
+    (quiet : (proj (entries es)).any TcpProtoSpec.HostCalls.plainSend = false := by rfl) :
+    TcpProtoSpec.HostCalls.SendsCover (extendMany c es).agreed (extendMany c es).proto := by
+  rw [proto_extendMany]
+  exact covers.append_quiet quiet
 
 theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
     (extendMany c es).own = c.own ++ es := rfl

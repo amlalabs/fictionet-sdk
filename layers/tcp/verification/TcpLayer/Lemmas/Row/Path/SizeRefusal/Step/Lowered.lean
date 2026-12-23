@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.NativeRun
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Match
@@ -301,6 +302,7 @@ theorem size_refusal_send_lowered_step
   have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' ((l ++ es) ++ es') := by
     refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
     · clock_same
+      case resets => exact fun before => before.append (.of_none (by cases current <;> rfl))
     · clock_rest
       case clock_lt_far => exact hci.clock_lt_far
       case non_decreasing => exact hnd'
@@ -349,7 +351,9 @@ theorem size_refusal_send_lowered_step
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
     rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
   have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' ((l ++ es) ++ es') :=
-    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR'' hClk'' rowChecks changedPairs
+    TcpLayerTopFrameHostRows.rowsInv_after
+      (way := TcpLayerTopFrameHost.oneWay_of_proto_append step hR hR'' (sizeNext_proto inc t limit.val current))
+      step hR hRows hR'' hClk'' rowChecks changedPairs
       selectedLive (fun _ => by rw [rowShape]) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
   have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=

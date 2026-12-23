@@ -280,7 +280,23 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       omega
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
-      (floor := hfloor') (fun _ hg => hg)
+      (floor := hfloor')
+      (paws := hRows.paws_used.fresh (nm := nm') (inc := inc')
+        (fun n named => by
+          rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append] at named
+          exact named.symm.imp_left (fun new => by simpa [names] using new))
+        (by simp [cs_comb]) (fun n _ old => hcomb_old n old)
+        (hRows_rel'.paws_used nm'
+          (by rw [hthl, TcpLayerTopRecoverable.names_append]; exact List.mem_append_right _ (by simp [names]))
+          inc' (by rw [hcs_rel'_nm]; simp)))
+      (sends := hRows.sends_covered.fresh (nm := nm') (inc := inc')
+        (fun n named => by
+          rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append] at named
+          exact named.symm.imp_left (fun new => by simpa [names] using new))
+        (by simp [cs_comb]) (fun n _ old => hcomb_old n old)
+        (hRows_rel'.sends_covered nm'
+          (by rw [hthl, TcpLayerTopRecoverable.names_append]; exact List.mem_append_right _ (by simp [names]))
+          inc' (by rw [hcs_rel'_nm]; simp))) (fun _ hg => hg)
     { count_ok := hRows_rel'.count_ok
       rows := hRows_rel'.rows
       reopen_no_syn_data := hreop'

@@ -296,7 +296,7 @@ theorem finished_of_base {l : List (CallsEv Msg)} {settled : Nat → Nat → Pro
     (openResolutionForm config deviceMtu key cookieKey settled).Finished l :=
   finished_mono (fun _ _ => False.elim) finished
 
-private theorem own_list_eq_map_base {ext : List TcpSettleEv}
+theorem own_list_eq_map_base {ext : List TcpSettleEv}
     (hown : ∀ e ∈ ext, (openResolutionFormWithSettle config deviceMtu key cookieKey).Own e) :
     ∃ ext₀ : List (CallsEv Msg), ext = ext₀.map TcpSettleEv.base ∧
       ∀ e ∈ ext₀, (openResolutionForm config deviceMtu key cookieKey).Own e := by

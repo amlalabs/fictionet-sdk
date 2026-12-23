@@ -584,6 +584,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     (TcpLayerTopFrameHostRows.changedRows_now_owes H rows hlive oldClock matchedReply hsyns)
     (TcpLayerTopFrameHost.changedPairs_of_same H rows rfl rfl) hlive (fun _ => rfl)
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
+    (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst)
   have notBeforeA := TcpLayerTopFrameHostDue.notBefore_after H rows notBefore
     (TcpLayerTopFrameHostDue.changedNotBefore_now H notBefore oldClock
       (fun htw => by rw [state] at htw; cases htw))

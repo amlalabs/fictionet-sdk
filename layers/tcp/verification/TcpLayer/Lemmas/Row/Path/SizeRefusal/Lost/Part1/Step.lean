@@ -1,4 +1,5 @@
 import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Out
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Record
@@ -240,7 +241,7 @@ theorem lost_part1
   have hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s1 ((l ++ es) ++ es1) := by
     refine hci.frame [.log, .rows] ?_ ?_
     · clock_same
-      exact step.count
+      case count => exact step.count
     · clock_rest
       case non_decreasing => exact hnd'
       case clock_eq => exact hlat'.symm
@@ -278,7 +279,9 @@ theorem lost_part1
     obtain ⟨_, rfl⟩ := HostEv.conn.inj same
     rcases sizeReductionHostTags_mem tagged with rfl | rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
   have hRows1 : RowsInv mem laws config key cookieKey deviceMtu s1 cs1 ((l ++ es) ++ es1) :=
-    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR'' hClk rowChecks changedPairs
+    TcpLayerTopFrameHostRows.rowsInv_after
+      (way := TcpLayerTopFrameHost.oneWay_of_proto_append step hR hR'' (sizeNext_proto inc t limit.val none))
+      step hR hRows hR'' hClk rowChecks changedPairs
       selectedLive (fun _ => rfl) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
   have hNB1 : NotBeforeInv deviceMtu mem laws s1 cs1 ((l ++ es) ++ es1) :=

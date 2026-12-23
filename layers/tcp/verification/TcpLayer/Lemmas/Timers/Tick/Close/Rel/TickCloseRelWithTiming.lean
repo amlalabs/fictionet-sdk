@@ -240,6 +240,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       (receiveQuiet := fun e he => CallsEv.receiveQuiet_of_above_nil (hsilent e he).2.1)
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection hproj notHandOff))
+      (way := closeEvs_oneWay (by rw [hproj]; exact Or.inl rfl))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
       (ClockInv mem laws config.receive_bytes key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ events.map

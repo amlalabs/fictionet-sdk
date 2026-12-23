@@ -237,10 +237,11 @@ theorem failed_v6_keeps_open
   have kept : Kept r tcpReading after (h ++ [.failed token.val]) :=
     kept_resolution_failed related.kept
   have clockAfter : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu next after :=
-    { clock with
-      non_decreasing := kept.allowed.2.2.2.1
-      clock_eq := clock.clock_eq.trans sameLatest.symm
-      host_time_le := by rw [sameHost]; exact clock.host_time_le }
+    clock.frame [.log] (by clock_same) <| by
+      clock_rest
+      case non_decreasing => exact kept.allowed.2.2.2.1
+      case clock_eq => exact clock.clock_eq.trans sameLatest.symm
+      case host_time_le => rw [sameHost]; exact clock.host_time_le
   have recBack (recover : r.Recoverable after (r.latest after)) : r.Recoverable log (r.latest log) := by
     rw [sameLatest] at recover
     exact recoverable_of_report_queue related.kept.allowed (Nat.le_refl _) sameHost.symm sameOwed.symm

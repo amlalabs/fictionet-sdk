@@ -117,6 +117,8 @@ theorem seated_clockInv
   refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
   · clock_same
     case clockLe => rw [hs'_clk]; omega
+    case resets => exact fun before =>
+      before.append (.of_times (time_open synAt synAckAt hrest) (time_of_quiet hquiet))
   · clock_rest
     case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
     case non_decreasing => exact hnd'

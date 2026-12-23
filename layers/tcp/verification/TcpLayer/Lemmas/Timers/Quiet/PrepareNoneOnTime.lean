@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
+import TcpLayer.Lemmas.Timers.Wake.AcksQuiet
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -45,6 +46,40 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- `prepare` that gives nothing leaves no ACK due at its time. -/
+theorem prepare_none_acks {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h : List LayerEv} {cs' : Nat → List (Inc Msg)}
+    (now : U64) (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
+    (queue : HostQueueInv mem laws s' l') (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs' l') :
+    AcksQuiet deviceMtu laws s' cs' l' (max s.clock.val (callTime now) + 1) := by
+  obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
+  obtain ⟨count, hcnt, _⟩ := hRows.count_ok
+  have hcl := prepare_none_inv mem laws.rows s s' now count hcnt hRel.clock_inv.clock_lt_far hprep
+  obtain ⟨_, _, _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
+    hRel.clock_inv.clock_lt_far hcl
+  obtain ⟨_, _, hdef_clk', _, _⟩ := hnone rfl
+  intro i row inc hact
+  by_cases hdef : isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row
+  · left
+    have hdm_ne : s'.deferred_mask ≠ 0#u8 := by
+      intro h0; have := hdef.1; rw [h0] at this
+      have h0' : (0#u8 &&& DEFERRED_ROWS) = 0#u8 := by
+        apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; change (0 &&& DEFERRED_ROWS.val) = 0; simp
+      rw [h0'] at this; simp at this
+    rw [← (hdef_clk' hdm_ne).2]
+    exact queue.deferred_row_logged i row hact.1 hact.2.1 hdef.2
+  · right
+    obtain ⟨how, _, hack⟩ := prepare_none_quiet mem now hRel hprep i row hact.1 hdef
+    refine ⟨fun hcl _ _ ⟨_, ready⟩ => ?_, fun hne => hack hne⟩
+    have ho := ready.resolve_right fun bit =>
+      hdef ⟨bne_iff_ne.mpr (queue.deferred_rows_sync ⟨i, row, hact.1, hcl, bit⟩), bit⟩
+    rcases how with how | hreset
+    · rw [how] at ho; cases ho
+    · -- A row that owes its abort reset is CLOSED.
+      exact absurd (rows.live_no_reset i row hact.1 hcl) hreset.1
+
 /-- For the `o = none` branch of `prepare_step`: `OnTime r l es (r.clock l now + 1) (r.clock l now)`
 follows directly from `prepare_none_quiet` + `recoverable_of_rel_due_at_sync`. -/
 theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
@@ -68,7 +103,7 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
   have hcl := prepare_none_inv mem laws.rows s s' now count hcnt hRel.clock_inv.clock_lt_far hprep
   obtain ⟨_, _, _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
     hRel.clock_inv.clock_lt_far hcl
-  obtain ⟨hclk'_le, _, hdef_clk', _, _⟩ := hnone rfl
+  obtain ⟨hclk'_le, _, _, _, _⟩ := hnone rfl
   have hrclk : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = max s.clock.val (callTime now) := by
     unfold Machines.Rfc.clock; rw [← hRel.clock_inv.clock_eq]; omega
   have hclk'_le_r : s'.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
@@ -78,24 +113,8 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
     recoverable_mono_le (by rw [← hRel'.clock_inv.clock_eq]; exact hclk'_le_r) hrec'
   apply recoverable_of_rel_due_at_sync hRel'.clock_inv hRel'.host_queue hR' hRows' hDue'
     (by omega) hrec_lat
-  intro i row inc hact
-  by_cases hdef : isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row
-  · left
-    have hdm_ne : s'.deferred_mask ≠ 0#u8 := by
-      intro h0; have := hdef.1; rw [h0] at this
-      have h0' : (0#u8 &&& DEFERRED_ROWS) = 0#u8 := by
-        apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; change (0 &&& DEFERRED_ROWS.val) = 0; simp
-      rw [h0'] at this; simp at this
-    have hda_eq := (hdef_clk' hdm_ne).2
-    rw [← hda_eq]
-    exact hRel'.host_queue.deferred_row_logged i row hact.1 hact.2.1 hdef.2
-  · right
-    obtain ⟨how, _, hack⟩ := prepare_none_quiet mem now hRel hprep i row hact.1 hdef
-    refine ⟨fun hcl _ _ ⟨_, ho⟩ => ?_, fun hne => by rw [hrclk]; have := hack hne; omega⟩
-    rcases how with how | hreset
-    · rw [how] at ho; cases ho
-    · -- A row that owes its abort reset is CLOSED.
-      exact absurd (hRows'.live_no_reset i row hact.1 hcl) hreset.1
+  rw [hrclk]
+  exact (prepare_none_acks now hRel hprep hRel'.host_queue hRows').rows
 
 #print axioms prepare_none_onTime
 end TcpLayerTopTimersQuiet

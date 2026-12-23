@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Inv.TopInv.OneWay
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseLog`): what a closing tick logs
@@ -103,6 +104,18 @@ theorem closeEvs_no_handoff {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
   obtain rfl := (HostEv.conn.inj same).2
   obtain ⟨e, included, rfl⟩ := List.mem_map.mp present
   exact ordinary u ((Ev.entry.inj closes) ▸ included)
+
+/-- The events of a closing tick go one way when its entries do. -/
+theorem closeEvs_oneWay {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address} {E : List (Entry Msg)}
+    (way : OneWay (proj E)) : HostOneWay (toHostLog (E.map (closeEv nm p))) := by
+  have entries_ : ∀ es : List (Entry Msg), entries ((es.map (tickTag p)).map Tagged.ev) = es := by
+    intro es
+    induction es with
+    | nil => rfl
+    | cons e rest ih => exact congrArg (e :: ·) ih
+  unfold HostOneWay
+  rw [toHostLog_closeEvs, hostEvents_conns, entries_]
+  exact way
 
 theorem closeEvs_only_logged {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
     {es : List (Entry Msg)} (own : ∀ e ∈ es, neverLogged e = false) :

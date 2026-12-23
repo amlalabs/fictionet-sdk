@@ -544,6 +544,7 @@ private theorem early_release_frame
   have result := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (xs := tags) (recordsFit := fun result => result = records)
     (stillReopen := fun nonclosed => (nonclosed rfl).elim)
+    (way := by cases report <;> exact Or.inl rfl)
     (ordinary := by
       intro i tag t present impossible
       rw [hostLog] at present

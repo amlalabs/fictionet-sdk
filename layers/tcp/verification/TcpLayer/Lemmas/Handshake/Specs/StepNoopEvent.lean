@@ -199,6 +199,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hclock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
     · clock_same
+      case resets => exact fun before => before.append (.of_unrecorded hthl)
     · clock_rest
       case clock_lt_far => show eff.val < seq.FAR.val; rw [heff]; exact hRel.clock_inv.max_call_lt_far now
       case non_decreasing => exact hnd'

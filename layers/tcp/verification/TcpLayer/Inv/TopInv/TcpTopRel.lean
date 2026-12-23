@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.ArrivalsDated
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import TcpProtoSpec.WireRoundTrip
@@ -169,6 +170,7 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
+  arrivals_dated  : ArrivalsDated l
   clock_eq        : s.clock.val = (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
@@ -645,7 +647,9 @@ theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     gen_given := h.gen_given
     handOffs_complete := h.handOffs_complete
     handoff_recipient := h.handoff_recipient
-    handoff_isn_floor := h.handoff_isn_floor }
+    handoff_isn_floor := h.handoff_isn_floor
+    paws_used := h.paws_used
+    sends_covered := h.sends_covered }
 
 /-- Replacing `s.too_big` leaves `NotBeforeInv` unchanged. -/
 theorem NotBeforeInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}

@@ -492,7 +492,8 @@ input_file layerTcpAcceptanceReleasePins where
 @[default_target] lean_lib layerTcpAcceptance where
   srcDir := "layers/tcp/verification"
   roots := #[`LayerTcpAcceptance, `LayerTcpAcceptanceCongestion, `LayerTcpAcceptanceTier1,
-    `LayerTcpAcceptanceTop, `LayerTcpAcceptanceRelease]
+    `LayerTcpAcceptanceTop, `LayerTcpAcceptanceRelease, `LayerTcpAcceptance.PawsAndRetryMutants,
+    `LayerTcpAcceptance.PawsAndRetryProof]
   needs := #[libraries, layerTcpAcceptancePins, layerTcpAcceptanceCongestionPins,
     layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins, layerTcpAcceptanceReleasePins]
   plugins := #[`@fictionet/FragileLint:shared]
@@ -503,8 +504,8 @@ input_file layerTcpAcceptanceReleasePins where
     `RfcFormTcpHost, `RfcFormTcpHost.Facts1, `RfcFormTcpHost.Facts2, `RfcFormTcpHost.Facts3, `RfcFormTcpHost.Facts4,
     `RfcFormTcpCalls, `RfcFormTcpCalls.Bridge, `RfcFormTcpCalls.PathAndReceive, `RfcFormTcpCalls.Witnesses, `RfcFormTcpReplyPorts,
     `RfcFormTcpUniqProtoRel, `RfcFormTcpUniqAcks, `RfcFormTcpUniqAnswers, `RfcFormTcpUniqAccepted, `RfcFormTcpUniqStartPrefix,
-    `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqPlaces, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,
-    `RfcFormTcpUniqDeadlines, `RfcFormTcpUniq,
+    `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqPlaces, `RfcFormTcpUniqOwnSyns, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,
+    `RfcFormTcpUniqDeadlines, `RfcFormTcpUniqPaws, `RfcFormTcpUniq,
     `RfcFormTcpReading, `RfcFormTcpCookieTag, `RfcFormTcpSettled, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt, `RfcFormTcpKept,
     `RfcFormTcpHeldListen, `RfcFormTcpHeldActiveOpen, `RfcFormTcpHeldListenAgain,
     `RfcFormTcpHeldReadback,

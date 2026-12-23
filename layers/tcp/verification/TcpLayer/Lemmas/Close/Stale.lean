@@ -198,7 +198,7 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     have hp := pendingReports_neutral hne l []
     simp only [List.append_nil] at hh ho hp
     refine frame_with laws config hrel hreads hrows hnb hdue hstep
-      ⟨hh, ho, hp, fun _ _ hx => List.mem_append_left _ hx, hk.allowed.2.2.2.1⟩ ?_
+      ⟨hh, ho, hp, fun _ _ hx => List.mem_append_left _ hx, hk.allowed.2.2.2.1, by arrivals_kept⟩ ?_
       (by rw [hclk]; exact hrel.clock_inv.max_call_lt_far now) hk
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq

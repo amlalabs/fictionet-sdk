@@ -438,6 +438,7 @@ theorem synSent_due_tick_plus
             (receiveQuiet := fun x found => CallsEv.receiveQuiet_of_above_nil (quiet x found).2.1)
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
+            (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
             (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSs]; intro h0; cases h0))
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao

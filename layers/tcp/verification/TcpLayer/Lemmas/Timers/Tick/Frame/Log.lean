@@ -189,7 +189,9 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
-    (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet) :
+    (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet)
+    (way : HostOneWay (toHostLog es) := by
+      first | exact Or.inl rfl | exact Or.inr rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -290,6 +292,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       case count => exact hup.count
       case deferredMask => exact hup.deferred_mask
       case deferredAt => exact hup.deferred_at
+      case resets => exact fun before => before.append (.of_times htime (hhost ▸
+        List.forall_mem_map.mpr fun tag found _ time => Option.some.inj (time.symm.trans (hxtime tag found))))
     · clock_rest
       case clock_lt_far => rw [hup.clock]; exact hci.clock_lt_far
       case non_decreasing => exact hnd'
@@ -441,7 +445,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · exact TcpLayerTopFrameHost.changedPairs_of_same step hRows hends same
     · exact ⟨fun _ _ _ _ four _ => by rw [closed] at four; exact four.elim⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
-    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hClk' changed pairs hlive stillReopen ordinary
+    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hClk' changed pairs hlive stillReopen ordinary way
   have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2

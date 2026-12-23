@@ -18,6 +18,9 @@ the settlement `settle`, in every state the calls reach and under every reading 
 * no connection of the log is ended by a request for resources (`NothingReclaimed`): this host has no
   call that makes one, and with the event allowed a log could end a connection nothing ended.
 
+`SettledGone` and `NothingReclaimed` are rules about our own call and our own host, not RFC 9293's; they
+stand beside `tcpForm` in `settleForm`.
+
 `SettleAnswers tcpTakes Tcp.settle` is what must be proved. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp

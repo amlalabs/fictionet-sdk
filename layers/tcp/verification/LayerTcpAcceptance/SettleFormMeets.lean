@@ -41,7 +41,7 @@ private theorem prepared_base (rel : OpenResolutionRelWithSettle mem laws config
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj (read'.symm.trans read)
   exact ⟨_, hBase, es₀, base.1.toRel, kept.1.toRel⟩
 
-private theorem settleForm_latest (l : List TcpSettleEv) :
+theorem settleForm_latest (l : List TcpSettleEv) :
     (settleForm config key cookieKey deviceMtu).latest l = (tcpForm config key cookieKey deviceMtu).latest l := by
   induction l with
   | nil => rfl

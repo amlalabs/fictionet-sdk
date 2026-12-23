@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.AgreedSame.Base
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
@@ -246,6 +247,7 @@ structure SynRecvCrossingLog (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Named: what is left of the crossing step past the host's own update. On
 the marked run (the premises of `SynRecvCrossingArm`), some `Agreed` (the one
 the crossing SYN,ACK's options complete, RFC 7323 sections 2.2 and 3.2) reads
+the old log as before (`Same`) and
 the record's last log with the decision appended (`SynRecvCrossingLog`), and
 the row `crossing_syn_ack` leaves meets every per-slot clause at its slot
 against that log (`ProcRowOk`) in the host state the take leaves. -/
@@ -316,6 +318,7 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.
         (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
     ∃ a' : Agreed,
+      TcpLayerTopAgreedSameBase.Same inc.agreed a' inc.proto ∧
       SynRecvCrossingLog mem config key cookieKey deviceMtu l now cs (slotRecordId at_ row) init inc
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip
@@ -347,7 +350,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
     hack_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hseg hrep hopen hce' hgen
     crossing hfin hchallenge
-  obtain ⟨a', hlog, hok⟩ := stepOk F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of
+  obtain ⟨a', hsame, hlog, hok⟩ := stepOk F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of
     hbytes hsyns hce hce_eq hunicast hack_hdr hloc_eq hret hbelow_eq hnet_pair wr hrw
     hnot env hseg hrep hopen hce' hgen crossing hfin hchallenge
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -371,6 +374,8 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
         have past' : row.send.iss.val < ack.val := past
         have within' : ack.val ≤ row.send.max.val := within
         omega))
+      (pawsKept := hok.paws (by rw [hst'']; trivial) (by rw [hst'']; nofun))
+      (agreedKept := fun _ => hsame)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'

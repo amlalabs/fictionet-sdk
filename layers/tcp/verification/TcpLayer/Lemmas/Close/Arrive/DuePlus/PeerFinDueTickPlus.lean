@@ -405,6 +405,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (recordsFit := fun cs' => cs' = records)
               (stillReopen := fun _ => fields.reopen_eq)
               (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
+              (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay)
               (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
                 rw [hstate]; intro htw
                 exact (Nat.ne_of_lt hbranch.retransmit_due.2)

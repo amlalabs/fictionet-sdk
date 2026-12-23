@@ -310,6 +310,7 @@ theorem connRst_step_records_rstTx
     (TcpLayerTopFrameHostRows.changedRows_now_owes Hstep hRows hlive hn hmatch'' hsyns)
     (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl) hlive (fun _ => rfl)
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
+    (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hn
       (fun htw => by rw [hst] at htw; cases htw))
@@ -611,6 +612,8 @@ theorem synSent_crossing_step_records
     | true => exact Bool.or_true _
     | false => rw [hrel.host_queue.advice_owed_sound hro at_ row hslot]; rfl
   refine arrive_process_step_records (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (rest := []) (urg := none)
+    (pawsKept := hok.paws (by rw [hst']; trivial) (by rw [hst']; nofun))
+    (agreedKept := fun seen => by rw [hps] at seen; cases seen)
     (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))
     (inc' := crossingInc inc a' x m)

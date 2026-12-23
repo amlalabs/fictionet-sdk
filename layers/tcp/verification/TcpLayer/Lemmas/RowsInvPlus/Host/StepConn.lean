@@ -40,7 +40,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
@@ -355,7 +355,9 @@ theorem step_status_or_setting_conn_plus
         exact ⟨hpres.state.trans state, hpres.opened.trans opened,
           TcpLayerTopInv.ReopenSeatIss.of_eqs seat hpres.send hpres.reopen hpres.isn⟩ }
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) :=
-    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hRel'.clock_inv changed
+    TcpLayerTopFrameHostRows.rowsInv_after
+      (way := TcpLayerTopFrameHost.oneWay_of_proto_append step hR hR' (added := []) (by rw [hinc'_proto, List.append_nil]))
+      step hR hRows hR' hRel'.clock_inv changed
       (TcpLayerTopFrameHost.changedPairs_of_same step hRows hpres.ends hpres.state) hne_cl
       (fun _ => hpres.reopen)
       (fun n x u member same => by

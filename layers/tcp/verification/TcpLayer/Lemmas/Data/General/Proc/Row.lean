@@ -161,4 +161,12 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   -- ClockInv.row_fresh_isn, at slot `at_`
   fresh_isn : FreshIsnClock key row' s'.clock
 
+/-- The record of a row past SYN-SENT has PAWS on. -/
+theorem ProcRowOk.paws {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
+    {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
+    (ok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc')
+    (tuple : HasFourTuple row'.state) (sent : row'.state ≠ .SynSent) : inc'.agreed.pawsEnabled = true :=
+  ((ok.slot_wf.connected tuple).matched.1.agreed_sync tuple sent).2.2.2.2.1
+
 end TcpLayerTopDataGeneralProcRow

@@ -566,6 +566,7 @@ theorem mtu_listen_syn_clock_and_queue {mem : memory.Memory M Bf Rn Rw Ow}
   · exact
       { key_eq := finalKey.trans clk.key_eq
         non_decreasing := hnd'
+        arrivals_dated := clk.arrivals_dated.append (.of_none (by rw [hev_eq]; rfl))
         clock_eq := by rw [finalClock, hlat_eq, ← ht_eff]
         host_time_le := fun e he' ta hta => by
           rw [finalClock]; rw [hthl, List.mem_append, List.mem_singleton] at he'

@@ -546,6 +546,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
       case cookies => show (stepped s now).cookies = s.cookies; simp only [TcpLayerStepClock.stepped_eq]
       case cookieAckMtu => show (stepped s now).cookie_ack_mtu = s.cookie_ack_mtu; simp only [TcpLayerStepClock.stepped_eq]
       case deviceMtu => show (stepped s now).device_mtu = s.device_mtu; simp only [TcpLayerStepClock.stepped_eq]
+      case resets => exact fun before => before.append (.of_unrecorded hev_host)
     · clock_rest
       case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
       case owed_len_le =>

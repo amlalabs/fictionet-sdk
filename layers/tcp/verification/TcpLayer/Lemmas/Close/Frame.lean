@@ -95,6 +95,7 @@ structure LogStep (l l' : List (CallsEv Msg)) :
   reports : pendingReports l' = pendingReports l
   sub : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l'
   nd : NonDecreasing l'
+  dated : ArrivalsDated l → ArrivalsDated l'
 
 section rows
 
@@ -239,6 +240,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       case count => exact hs.count
       case deferredMask => exact hs.deferred_mask
       case deferredAt => exact hs.deferred_at
+      case resets => exact hl.dated
     · clock_rest
       case clock_lt_far => exact hfar
       case non_decreasing => exact hl.nd

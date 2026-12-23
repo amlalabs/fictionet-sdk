@@ -348,7 +348,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     { slot := hslot, syn_recv := hst, cs_nm := hcs_nm, match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
       inc1_pending := hinc1_pending, inc1_syns_ws := hinc1_syns,
-      d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop x m,
+      d_own := rfl, d_pair := rfl, d_agreed := rfl, d_not_ended := listenNext_not_ended hm hst hop x m,
       follows := follows_listenNext _ x m hact,
       d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes deviceMtu) key net hm hst hop hnet x m rfl hv0
         hloc,

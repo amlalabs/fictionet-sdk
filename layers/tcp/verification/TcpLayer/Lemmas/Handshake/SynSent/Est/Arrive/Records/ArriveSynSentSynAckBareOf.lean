@@ -765,7 +765,7 @@ theorem arrive_synSent_synAck_bare_records_of
     (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2
   obtain ⟨related, atTime, onTime, records⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := b)
-      (hss := Or.inr (fun h0 => nomatch hf.state.symm.trans h0))
+      (hss := Or.inr ⟨(fun h0 => nomatch hf.state.symm.trans h0), (fun h0 => nomatch hf.state.symm.trans h0)⟩)
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
       (fun rr => ⟨TcpLayerTopHandshakeSynSentEstRecords.rowRecords_synAck

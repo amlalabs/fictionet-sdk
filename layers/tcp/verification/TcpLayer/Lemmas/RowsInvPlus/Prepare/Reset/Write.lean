@@ -229,6 +229,7 @@ theorem pop_owed_host_queue_and_clock
     · clock_same
       case clockLe => rw [hs''_clk]; exact hclk_le
       case count => rw [hs''_rows]
+      case resets => exact fun before => before.append (.of_unrecorded hev_host)
     · clock_rest
       case owed_len_le => rw [hs''_ow, hdv]; have := hci.owed_len_le; omega
       case clock_lt_far => rw [hs''_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far

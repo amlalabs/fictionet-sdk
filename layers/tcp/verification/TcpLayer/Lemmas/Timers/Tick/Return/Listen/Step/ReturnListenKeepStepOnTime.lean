@@ -554,8 +554,15 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     simp [csEnd]
   let records := csEnd cs nm pre endedRecord [listenAfter inc]
   let suffix := retListenEvs at_ row now fresh
+  have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
+    TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
   have framed := (TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
       (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
+    (paws := have used := hRows.paws_used.of_last hnm hcs; ⟨used, used⟩)
+    (sends := ⟨by
+        rw [endProto]
+        exact (hRows.sends_covered.of_last hnm hcs).append_quiet (es := [.closed t .toListenTimeout]),
+      by rw [hprotoN]; exact TcpProtoSpec.HostCalls.SendsCover.nil⟩)
       (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
@@ -629,8 +636,6 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       refine ⟨hslot, ?_, ?_, hm⟩
       · rw [hst]; intro impossible; cases impossible
       · rw [hcs]; simp
-    have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
-      TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
     have timedEnded : AckDeadlinesOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto ∧
         FinishedAckOkCalls (l ++ suffix) nm endedRecord.agreed endedRecord.proto := by
       change AckDeadlinesOkCalls (l ++ suffix) nm inc.agreed endedRecord.proto ∧

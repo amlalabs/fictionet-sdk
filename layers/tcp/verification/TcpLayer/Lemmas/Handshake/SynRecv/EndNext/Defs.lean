@@ -125,6 +125,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   -- The next log.
   d_own : d.own = []
   d_pair : d.pair = inc.pair
+  d_agreed : d.agreed = inc.agreed
   d_not_ended : ended d.proto = false
   follows : Follows (init.getLast?.map Inc.toConn) (endInc inc x m).toConn d.toConn
   d_ok : d.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

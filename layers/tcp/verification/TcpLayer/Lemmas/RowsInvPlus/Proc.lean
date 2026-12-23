@@ -136,6 +136,9 @@ theorem arrive_process_step_records
       RowRecords deviceMtu (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc']))
+    (pawsKept : inc'.agreed.pawsEnabled = true)
+    (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
+      TcpLayerTopAgreedSameBase.Same inc.agreed inc'.agreed inc.proto)
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
@@ -155,7 +158,7 @@ theorem arrive_process_step_records
       hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
       hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow'
-      hdef' hrep_row hurgent_row hadv_row hdtw hok
+      hdef' hrep_row hurgent_row hadv_row hdtw hok pawsKept agreedKept
       (TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0
         handoffIssued)
   refine ⟨rel, at_t, on, cs', hR', rows, notBefore, due, fun hold => ?_⟩
@@ -213,7 +216,7 @@ theorem arrive_process_step_records_of_out
       TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc']))
-    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
+    (hss : row.state ≠ .SynSent ∨ (row'.state ≠ .TimeWait ∧ row'.state ≠ .SynSent) := by proc_ss)
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
@@ -229,6 +232,9 @@ theorem arrive_process_step_records_of_out
   refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     (handoffIssued := handoffIssued)
+    (pawsKept := TcpLayerTopDataGeneralGo.procOut_paws hRows hft hcs_nm hmatch0 hout hss)
+    (agreedKept := fun seen => by
+      rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
     (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
         have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := cookieKey) (deviceMtu := deviceMtu) (receiveBytes := config.receive_bytes)

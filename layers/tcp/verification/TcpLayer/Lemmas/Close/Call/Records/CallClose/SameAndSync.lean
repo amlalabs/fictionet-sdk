@@ -689,10 +689,12 @@ private theorem fold_release_close
       unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatched,
       by unfold HostChallengeThrottleOk at *; rwa [host],
       pathAndReceiveOk_fold_release l tail t n path⟩
+  have dated : ArrivalsDated final := rel.clock_inv.arrivals_dated.append (.of_below fun e member =>
+    (List.mem_cons.mp member).elim (fun same => same ▸ rfl) fun inTail => (silent e inTail).1)
   obtain ⟨records, reads, rows, nb, due, carry⟩ := recordStep
   obtain ⟨related, postReads, postRows, postNb, postDue⟩ :=
     TcpLayerTopCloseFrame.frame_with laws config staged reads rows nb due (step_same staged (Nat.le_refl _))
-      ⟨host, owed, reported, defer, nd⟩ (staged.clock_inv.clock_eq.trans latest.symm)
+      ⟨host, owed, reported, defer, nd, fun _ => dated⟩ (staged.clock_inv.clock_eq.trans latest.symm)
       staged.clock_inv.clock_lt_far kept
   exact ⟨related, records, postReads, postRows, postNb, postDue, carry⟩
 

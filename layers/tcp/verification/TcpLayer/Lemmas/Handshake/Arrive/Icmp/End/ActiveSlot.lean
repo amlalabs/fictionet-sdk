@@ -264,8 +264,14 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       subst e
       cases setting : row.settings.reports <;>
         simp [reported, setting, openingHardIcmpEntries] at he
+  have covers := TcpLayerTopTimersTickReads.sendsCover_extendMany
+    (rows.sends_covered.of_last matched.in_names oldRecord)
+    (openingHardIcmpEntries_quiet s.clock.val ie false reported)
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
-    (ie := cE) (cn := cE) (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
+    (ie := cE) (cn := cE)
+    (paws := have used := rows.paws_used.of_last matched.in_names oldRecord; ⟨used, used⟩)
+    (sends := ⟨covers, covers⟩)
+    (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
     (fun live => (live closed).elim) host noWire noOpen tagTime atTime owed pend pending
     history

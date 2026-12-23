@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
+import TcpLayer.Lemmas.Frame.SendsCovered
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Recoverable
@@ -141,6 +142,9 @@ theorem arrive_process_step_rel_with
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
+    (pawsKept : inc'.agreed.pawsEnabled = true)
+    (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
+      TcpLayerTopAgreedSameBase.Same inc.agreed inc'.agreed inc.proto)
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
@@ -235,6 +239,7 @@ theorem arrive_process_step_rel_with
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
+      case resets => exact fun before => before.append (.of_times (time_burst hrest) (time_of_quiet hquiet))
     · clock_rest
       case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
       case non_decreasing => exact hnd'
@@ -477,6 +482,10 @@ theorem arrive_process_step_rel_with
       rw [receive.2] at closes
       cases closes
     · exact internalConnEvs_no_handoff hrest n tag time internal closes
+  have sendsNothing : ((toHostLog es).flatMap hostEvents).any plainSend = false := by
+    rw [show es = [procEv nm inc.pair x m] ++ rest from rfl, toHostLog_append, List.flatMap_append,
+      List.any_append, internalConnEvs_quiet hrest]
+    rfl
   have complete := TcpLayerTopFrameToListen.handOffsComplete_append_safe
     hRows.handOffs_complete ordinary
   have grown := hR'.1 nm ((hnames_eq nm).mpr hmatch0.in_names)
@@ -617,7 +626,16 @@ theorem arrive_process_step_rel_with
       exact (ordinary _ tag time (List.mem_of_getElem? atTag) closes).elim
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) := by
     refine hRows.keep (gen := hs'_gen) (complete := (toHostLog_append l es).symm ▸ complete)
-      (recipient := handoffRecipient) (floor := floor) (fun _ hnm => (hnames_eq _).mp hnm)
+      (recipient := handoffRecipient) (floor := floor)
+      (paws := hRows.paws_used.last_used (fun n => (hnames_eq n).mp) hcs_nm hcs'_nm
+        (fun n ne _ => hcs'_other n ne) pawsKept)
+      (sends := hRows.sends_covered.last (fun n => (hnames_eq n).mp) hcs_nm hcs'_nm
+        (fun n ne _ => hcs'_other n ne) fun covers => by
+          obtain ⟨_, _, events⟩ := TcpLayerTopFrameSends.events_of_reads hR'
+            ((hnames_eq nm).mpr hmatch0.in_names) (inc := inc') (by rw [hcs'_nm]; simp)
+          rw [protoAppend] at events ⊢
+          exact TcpLayerTopFrameSends.covers_of_arrival covers events agreedKept
+            (quiet_record sendsNothing nm)) (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 hs0

@@ -404,6 +404,8 @@ theorem deferred_r2_abort_branch
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff
       (TcpLayerTopTimersTickCloseLog.no_handoff_of_close_projection
         (proj_closeEntries now.val true fresh true .timeout .aborted) (by decide)))
+    (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay (by
+      rw [proj_closeEntries now.val true fresh true .timeout .aborted]; exact Or.inl rfl))
     (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
       (ClockInv mem laws config.receive_bytes key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })

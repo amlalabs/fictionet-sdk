@@ -407,6 +407,7 @@ theorem lastAck_close_step
   have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
+      case resets => exact fun before => before.append (.append (.of_hosts _ _) (.of_none rfl))
     · clock_rest
       case clock_lt_far => show now1.val < seq.FAR.val; rw [hnow1_clk]; exact hClk.call_lt_far now
       case non_decreasing => exact hnd'
@@ -616,7 +617,11 @@ theorem lastAck_close_step
     rw [hcs'_ne _ neName] at chosen
     exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
-    (hRows.keep (grown := ⟨_, toHostLog_append l es⟩) (complete := complete) (recipient := recipient) (floor := floor) hnames_sub
+    (hRows.keep (grown := ⟨_, toHostLog_append l es⟩) (complete := complete) (recipient := recipient) (floor := floor)
+      (paws := hRows.paws_used.last hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) rfl)
+      (sends := hRows.sends_covered.quiet hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) rfl
+        (hincF_proto.trans (List.append_assoc _ _ _)))
+      hnames_sub
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       rows := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩

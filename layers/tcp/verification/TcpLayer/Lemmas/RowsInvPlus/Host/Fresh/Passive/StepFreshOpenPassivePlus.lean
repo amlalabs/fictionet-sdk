@@ -405,6 +405,16 @@ theorem step_fresh_open_passive_plus
       handOffs_complete := complete
       handoff_recipient := recipient
       handoff_isn_floor := floor
+      paws_used := hrows.paws_used.fresh (nm := nm) (inc := inc)
+        (fun n named => by
+          rw [hnames_eq, List.mem_append, List.mem_singleton] at named
+          exact named.symm)
+        (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
+      sends_covered := hrows.sends_covered.fresh (nm := nm) (inc := inc)
+        (fun n named => by
+          rw [hnames_eq, List.mem_append, List.mem_singleton] at named
+          exact named.symm)
+        (by simp [cs']) (fun n ne _ => by simp [cs', ne]) TcpProtoSpec.HostCalls.SendsCover.nil
       names_given := fun n member => by
         rw [hnames_eq] at member
         rcases List.mem_append.mp member with old | new

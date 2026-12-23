@@ -877,6 +877,9 @@ theorem deferred_backoff_branch
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         rw [hentriesB]
         exact TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff))
+      (way := TcpLayerTopTimersTickCloseLog.closeEvs_oneWay (by
+        rw [hentriesB]
+        exact TcpLayerTopTimersTickRtoRmiLog.backoff_oneWay))
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
         hwf.tw_at_far)
       (recordsFit := fun records =>

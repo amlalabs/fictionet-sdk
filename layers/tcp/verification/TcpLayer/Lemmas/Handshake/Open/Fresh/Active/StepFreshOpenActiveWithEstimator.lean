@@ -465,6 +465,16 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           handOffs_complete := complete
           handoff_recipient := recipient
           handoff_isn_floor := floor
+          paws_used := hrows0.paws_used.fresh (nm := nm) (inc := inc)
+            (fun n named => by
+              rw [hnames_eq, List.mem_append, List.mem_singleton] at named
+              exact named.symm)
+            (by simp [cs']) (fun n ne member => by simp [cs', ne, cs, member]) rfl
+          sends_covered := hrows0.sends_covered.fresh (nm := nm) (inc := inc)
+            (fun n named => by
+              rw [hnames_eq, List.mem_append, List.mem_singleton] at named
+              exact named.symm)
+            (by simp [cs']) (fun n ne member => by simp [cs', ne, cs, member]) TcpProtoSpec.HostCalls.SendsCover.nil
           names_given := fun n member => by
             rw [hnames_eq] at member
             rcases List.mem_append.mp member with old | new

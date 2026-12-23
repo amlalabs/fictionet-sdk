@@ -215,6 +215,7 @@ theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (reads : RowReads deviceMtu row inc) :
     ∃ a' : Agreed,
+      TcpLayerTopAgreedSameBase.Same inc.agreed a' inc.proto ∧
       SynRecvCrossingLog mem config key cookieKey deviceMtu l now cs (slotRecordId at_ row) init inc
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip
@@ -240,7 +241,7 @@ theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
       traceOld.congestion_records
       (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
-  exact ⟨crossingAgreed inc.agreed c', hlog,
+  exact ⟨crossingAgreed inc.agreed c', hsame, hlog,
     TcpLayerTopHandshakeSynRecvCrossingRowArm.synRecvCrossing_procRowOk_of_arm (hnoCong := hnoCong) F hRel hRows hNB hDue hslot
       hsr hcs_nm hm env hseg hgen crossing hfin rfl rfl rfl rfl env.paws hsame hcross aw.active
       reads.awaited_quiet⟩

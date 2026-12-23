@@ -75,6 +75,16 @@ theorem noHandOff_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : R
     intro impossible
     cases impossible
 
+/-- A segment answered with a reset: nothing else is sent. -/
+theorem oneWay_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
+    {tx : Tx} {more : SendMore} (reset : tx.seg.header.flags.rst = true) :
+    TcpLayerTopInv.HostOneWay (toHostLog [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) := by
+  refine .inr ?_
+  rw [toHostLog_connRst]
+  change (false || (!tx.seg.header.flags.rst || false)) = false
+  rw [reset]
+  rfl
+
 theorem owedState_snoc_connRst {L : List (CallsEv Msg)} {ost : OwedState}
     (h : owedState L = some ost) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
     (tx : Tx) (more : SendMore) :

@@ -262,6 +262,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     refine hclk.frame [.log, .clock, .owed, .owedLen, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
+      case resets => exact fun before => before.append (.connRst hxt)
     · clock_rest
       case clock_lt_far => rw [hs'_clk_t, ht_val]; exact hclk.call_max_lt_far now
       case owed_cap_pos => rw [hs'_cap]; exact hclk.owed_cap_pos
@@ -366,6 +367,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     (TcpLayerTopFrameHostRows.changedRows_now_owes H hRows hlive hn hmatch'' hsyns)
     (changedPairs_of_same H hRows rfl rfl) hlive (fun _ => rfl)
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
+    (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn
       (fun htw => by rcases hst with h0 | h0 <;> rw [h0] at htw <;> cases htw))

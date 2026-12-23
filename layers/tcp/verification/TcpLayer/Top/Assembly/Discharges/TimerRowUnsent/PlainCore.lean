@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -759,7 +760,9 @@ theorem plain_unsent_core
     cases floorEq
     rfl
   have hRows'' : RowsInv mem laws config key cookieKey deviceMtu s'' cs' (L ++ [ev]) :=
-    TcpLayerTopFrameHostRows.rowsInv_after_handoff hStep hR hRows hR' hClk'' hC_rows hPairs
+    TcpLayerTopFrameHostRows.rowsInv_after_handoff
+      (way := TcpLayerTopFrameHost.oneWay_of_proto_append hStep hR hR' hproto_ext)
+      hStep hR hRows hR' hClk'' hC_rows hPairs
       liveBefore retainedReopen missingIssReopen ordinary
   have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' (L ++ [ev]) :=
     notBefore_after hStep hRows hNB hC_nb

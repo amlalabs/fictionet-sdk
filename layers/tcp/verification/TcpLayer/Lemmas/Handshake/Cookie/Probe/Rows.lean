@@ -80,7 +80,7 @@ theorem probe_rowsInv
   rw [hnil] at hreads' hclk' hok ⊢
   exact TcpLayerCookieRows.seat_rowsInv (es := []) hreads hrows hslot hlis hcs hclean htakes hnet_of hp
     confirms synSeg synAckSeg synAt synAckAt synTaken hproto' (fun e he => by cases he) hreads' hclk'
-    hs2_cnt hs2_at hs2_ne hs2_gen hr'_gen (by rw [hsr]; trivial) hok
+    hs2_cnt hs2_at hs2_ne hs2_gen hr'_gen (by rw [hsr]; trivial) (by rw [hsr]; nofun) hok
 
 #print axioms probe_rowsInv
 

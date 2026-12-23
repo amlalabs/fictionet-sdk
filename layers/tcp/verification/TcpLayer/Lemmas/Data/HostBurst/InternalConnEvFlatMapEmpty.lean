@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+import TcpLayer.Inv.TopInv.OneWay
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Cookie.NoRebuilt
@@ -91,6 +92,20 @@ theorem internalConnEvs_only_logged {nm t : Nat} {es : List (CallsEv Msg)}
     rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
     exact (internalConnEv_only_logged (events event List.mem_cons_self)).append
       (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
+
+/-- Internal burst events send nothing. -/
+theorem internalConnEvs_quiet {nm t : Nat} {es : List (CallsEv Msg)}
+    (events : ∀ e ∈ es, IsInternalConnEv nm t e) :
+    ((toHostLog es).flatMap hostEvents).any plainSend = false := by
+  induction es with
+  | nil => rfl
+  | cons event rest ih =>
+    rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append, List.flatMap_append,
+      List.any_append, ih (fun e member => events e (List.mem_cons_of_mem _ member)), Bool.or_false]
+    rcases events event List.mem_cons_self with ⟨en, rfl, _, kind⟩ | ⟨report, rfl⟩ | ⟨advice, rfl⟩
+    · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    · rfl
+    · rfl
 
 /-- Internal burst events may close with a timeout, but do not emit a handoff close. -/
 theorem internalConnEvs_no_handoff {nm t : Nat} {es : List (CallsEv Msg)}

@@ -332,7 +332,13 @@ theorem call_abort_sends_finish
   have hst1 : r1.state = .Closed := by rw [hr1_eq]
   have htim1 : r1.timers = conn.Timers.NONE := by rw [hr1_eq]
   have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
-    (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (names_back_of_conns hhost_eq hm.in_names)
+    (hrows.keep (complete := complete) (recipient := recipient) (floor := floor)
+      (paws := hrows.paws_used.last (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
+        (fun n ne _ => hcs'_ne n ne) hinc3_agreed)
+      (sends := TcpLayerTopFrameSends.sendsCovered_step (added := [.sent tx, .closed t .abort])
+        hrows.sends_covered hR3 hm hne_cl (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
+        (fun n ne _ => hcs'_ne n ne) hinc3_agreed
+        (by rw [hinc3_proto, hinc2_proto, List.append_assoc]; rfl)) (names_back_of_conns hhost_eq hm.in_names)
     {
       count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩
       rows := fun j r' hsl => by

@@ -134,9 +134,11 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept)
     (ends : RowEnd (bufLaw laws) row (init ++ [inc]) →
-      RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept) :
+      RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept)
+    (way : HostOneWay (toHostLog evs) := by
+      first | exact Or.inl rfl | exact Or.inr rfl | assumption) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
-  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
+  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary way,
     recordsInv_after H hRows.2 hnew arming retry ends⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their

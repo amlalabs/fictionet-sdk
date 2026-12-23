@@ -494,8 +494,19 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       subst e
       cases setting : row.settings.reports <;> cases hab : passiveHardIcmpAbandon row <;>
         simp [reported, setting, hab, passiveHardIcmpEntries, openingHardIcmpEntries] at he
+  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened
+  have emptyProto : d.proto = [] := by
+    show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
+    rw [List.append_nil]
+    exact listenProto
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
-    (ie := cE) (cn := d) (hdtw := fun _ _ h => (h deferred).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
+    (ie := cE) (cn := d)
+    (paws := have used := rows.paws_used.of_last matched.in_names prior; ⟨used, used⟩)
+    (sends := ⟨TcpLayerTopTimersTickReads.sendsCover_extendMany
+      (rows.sends_covered.of_last matched.in_names prior)
+      (passiveHardIcmpEntries_quiet s.clock.val ie reported (passiveHardIcmpAbandon row)),
+      by rw [emptyProto]; exact TcpProtoSpec.HostCalls.SendsCover.nil⟩)
+    (hdtw := fun _ _ h => (h deferred).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset (by rw [state]; trivial) stateFinal
     (fun _ h => (h deferred).elim) host noWire noOpen tagTime atTime owed pend pending
     history
@@ -525,11 +536,6 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       TcpLayerTopDataRfc.proj_append]
     change inc.proto ++ proj (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)) = _
     cases reported <;> cases passiveHardIcmpAbandon row <;> rfl
-  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened
-  have emptyProto : d.proto = [] := by
-    show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
-    rw [List.append_nil]
-    exact listenProto
   refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_,
     ⟨final, readback, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords

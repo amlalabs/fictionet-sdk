@@ -74,7 +74,7 @@ theorem seated_rowsInv
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) :=
   seat_rowsInv hreads hrows hslot hlis hcs hclean htakes hnet_of hp confirms synSeg synAckSeg
     synAt synAckAt synTaken (TcpLayerCookieHost2.openInc_proto hclean.1) hrest hreads' hclk' hs2_cnt hs2_at hs2_ne hs2_gen hr'_gen
-    (by rw [hest]; trivial) hok
+    (by rw [hest]; trivial) (by rw [hest]; nofun) hok
 
 #print axioms seated_rowsInv
 

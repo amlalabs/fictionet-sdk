@@ -40,25 +40,12 @@ theorem tcpTopInvPlus_of_rowsAgree
   have hslot : ∀ i r, TcpLayerTopInv.SlotSome mem s' i r ↔ TcpLayerTopInv.SlotSome mem s i r :=
     TcpLayerTopRowsInvPlusHost.slotSome_iff_of_rows (s := s) (s' := s') hAgree.count hAgree.row
   have hClock : TcpLayerTopInv.ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l :=
-    { key_eq := H.clock_inv.key_eq
-      non_decreasing := H.clock_inv.non_decreasing
-      clock_eq := H.clock_inv.clock_eq
-      host_time_le := H.clock_inv.host_time_le
-      owed_cap_pos := H.clock_inv.owed_cap_pos
-      owed_cap_ok := H.clock_inv.owed_cap_ok
-      owed_len_le := H.clock_inv.owed_len_le
-      owed_start_lt := H.clock_inv.owed_start_lt
+    { H.clock_inv with
       turn_bound := fun n hcnt hpos => H.clock_inv.turn_bound n (hAgree.count.symm.trans hcnt) hpos
-      deferred_clock := H.clock_inv.deferred_clock
       row_now_le := fun i row hs => H.clock_inv.row_now_le i row ((hslot i row).mp hs)
       row_ecn_hold_clock := fun i row hs =>
         H.clock_inv.row_ecn_hold_clock i row ((hslot i row).mp hs)
-      row_fresh_isn := fun i row hs => H.clock_inv.row_fresh_isn i row ((hslot i row).mp hs)
-      clock_lt_far := H.clock_inv.clock_lt_far
-      cookie_key_sync := H.clock_inv.cookie_key_sync
-      cookie_ack_mtu_zero := H.clock_inv.cookie_ack_mtu_zero
-      device_mtu_eq := H.clock_inv.device_mtu_eq
-      device_mtu_range := H.clock_inv.device_mtu_range }
+      row_fresh_isn := fun i row hs => H.clock_inv.row_fresh_isn i row ((hslot i row).mp hs) }
   have hQueue : TcpLayerTopInv.HostQueueInv mem laws s' l := by
     obtain ⟨ost, host1, host2, host3, host4, host5, host6⟩ := H.host_queue.owed_match
     obtain ⟨prs, hprs1, hprs2, hprs3, hprs4⟩ := H.host_queue.pending_reports_match

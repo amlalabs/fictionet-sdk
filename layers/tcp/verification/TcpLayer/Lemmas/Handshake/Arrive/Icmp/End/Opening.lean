@@ -142,6 +142,12 @@ def openingHardIcmpEntries (t : Nat) (ie : IcmpError Msg) (passive reported : Bo
   [.icmp t ie, .wire (.closed t (.hardIcmp passive))] ++
     if reported then [.report t (.icmp ie.ipv6 ie.type ie.code)] else []
 
+/-- The hard ICMP response sends nothing. -/
+theorem openingHardIcmpEntries_quiet (t : Nat) (ie : IcmpError Msg) (passive reported : Bool) :
+    (proj (entries ((openingHardIcmpEntries t ie passive reported).map Ev.entry))).any
+      TcpProtoSpec.HostCalls.plainSend = false := by
+  cases reported <;> rfl
+
 /-- Every event of the hard ICMP response has its actual host readback in the
 batch, including the quoted tuple and the close's adjacent ICMP. -/
 theorem opening_hard_icmp_batch_entry_ok {mmsS : TcpProtoSpec.IpVersion → Nat} {dropSynFin : Bool}

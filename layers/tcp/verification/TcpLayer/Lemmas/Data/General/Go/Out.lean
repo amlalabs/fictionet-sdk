@@ -322,6 +322,30 @@ theorem twAnchor_arrival_react (a : Agreed) (p : List Event) (x : Rx) (ws : List
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- The log of a row past SYN-SENT holds the peer's SYN. -/
+theorem peerSyn_of_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hft : HasFourTuple row.state) (hnss : row.state ≠ .SynSent)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) :
+    (peerSyn inc.proto).isSome = true := by
+  have hph : phase inc.agreed inc.proto = .synchronized ∨
+      phase inc.agreed inc.proto = .synReceived := by
+    rw [hmatch0.phase_eq]; unfold rowPhase
+    cases hst : row.state with
+    | SynSent => exact absurd hst hnss
+    | Closed => rw [hst] at hft; exact hft.elim
+    | Listen => rw [hst] at hft; exact hft.elim
+    | SynReceived => exact Or.inr rfl
+    | _ => exact Or.inl rfl
+  cases hps : (peerSyn inc.proto).isSome
+  · have he : established inc.agreed inc.proto = false := by
+      unfold established; rw [hps]; rfl
+    unfold phase at hph
+    rw [he, hps] at hph
+    simp only [Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
+    rcases hph with hph | hph <;> (split at hph <;> cases hph)
+  · rfl
+
 /-- A `.process` arrival keeps `DeferredTwLive` of its row: a row in TIME-WAIT after it has its
 2 MSL anchor at the arrival (whose time is at least the clock, so at least `deferred_at`) or
 was in TIME-WAIT before with the same anchor (the old row's `deferred_tw_live`). The SYN-SENT
@@ -342,14 +366,14 @@ theorem procOut_deferredTwLive
     (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row row' init inc x m rest inc' urg)
     (hclk : s.clock.val ≤ t)
-    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait) :
+    (hss : row.state ≠ .SynSent ∨ (row'.state ≠ .TimeWait ∧ row'.state ≠ .SynSent)) :
     (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by
   intro hbit htw'
   have hnss : row.state ≠ .SynSent := by
     rcases hss with h0 | h0
     · exact h0
-    · exact absurd htw' h0
+    · exact absurd htw' h0.1
   have hbit0 : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
     rw [← hout.deferred]; exact hbit
   have hne_cl : row.state ≠ .Closed := by
@@ -383,24 +407,7 @@ theorem procOut_deferredTwLive
   · rw [hA]
     -- The row was synchronized or SYN-RECEIVED: the peer's SYN is in the log, so the
     -- arrival kept `Agreed`.
-    have hpeer : (peerSyn inc.proto).isSome = true := by
-      have hph : phase inc.agreed inc.proto = .synchronized ∨
-          phase inc.agreed inc.proto = .synReceived := by
-        rw [hmatch0.phase_eq]; unfold rowPhase
-        cases hst : row.state with
-        | SynSent => exact absurd hst hnss
-        | Closed => rw [hst] at hft; exact hft.elim
-        | Listen => rw [hst] at hft; exact hft.elim
-        | SynReceived => exact Or.inr rfl
-        | _ => exact Or.inl rfl
-      cases hps : (peerSyn inc.proto).isSome
-      · have he : established inc.agreed inc.proto = false := by
-          unfold established; rw [hps]; rfl
-        unfold phase at hph
-        rw [he, hps] at hph
-        simp only [Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
-        rcases hph with hph | hph <;> (split at hph <;> cases hph)
-      · rfl
+    have hpeer : (peerSyn inc.proto).isSome = true := peerSyn_of_row hft hnss hmatch0
     have hag : inc'.agreed = inc.agreed := hout.agreed hpeer
     rw [hag] at hold ⊢
     have hrowTw : row.state = .TimeWait := by
@@ -415,10 +422,37 @@ theorem procOut_deferredTwLive
       (hrel.host_queue.deferred_tw_live at_ row hslot hne_cl hbit0) hrowTw
       (hNB.time_wait_exact at_ row inc hact hrowTw)
 
+/-- A `.process` arrival leaves PAWS on in its record: the row it leaves is past SYN-SENT and
+agrees with its log (`agreed_sync`), or the row was past SYN-SENT and the record keeps its
+`Agreed`. -/
+theorem procOut_paws
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
+    {at_ : Usize} {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
+    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hft : HasFourTuple row.state)
+    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hout : ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row row' init inc x m rest inc' urg)
+    (hss : row.state ≠ .SynSent ∨ (row'.state ≠ .TimeWait ∧ row'.state ≠ .SynSent)) :
+    inc'.agreed.pawsEnabled = true := by
+  by_cases waits : row'.state = .SynSent
+  · have hnss : row.state ≠ .SynSent := hss.resolve_right (fun h => h.2 waits)
+    rw [hout.agreed (peerSyn_of_row hft hnss hmatch0)]
+    exact hRows.paws_used.of_last hmatch0.in_names hcs_nm
+  · refine hout.ok.paws ?_ waits
+    have closed := hout.not_closed
+    have listens := hout.not_listen
+    revert closed listens
+    cases row'.state <;> simp [HasFourTuple]
+
 /-- The `hss` premise of `arrive_process_step_rel_of_out`, from a state fact in scope. -/
 macro "proc_ss" : tactic => `(tactic| first
   | exact Or.inl (by intro h0; simp only [h0, reduceCtorEq] at *)
-  | exact Or.inr (by intro h0; simp only [h0, reduceCtorEq] at *))
+  | exact Or.inr ⟨by intro h0; simp only [h0, reduceCtorEq] at *,
+      by intro h0; simp only [h0, reduceCtorEq] at *⟩)
 
 /-- The `handoffIssued` premise of `arrive_process_step_rel_of_out`, from a state fact in
 scope (only a SYN-RECEIVED row holds an inherited sequence floor) or from the hypotheses. -/
@@ -469,7 +503,7 @@ theorem arrive_process_step_rel_of_out
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
+    (hss : row.state ≠ .SynSent ∨ (row'.state ≠ .TimeWait ∧ row'.state ≠ .SynSent) := by proc_ss)
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
@@ -489,7 +523,11 @@ theorem arrive_process_step_rel_of_out
       hrel.clock_inv.clock_eq.symm
     change max (callTime now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
-  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (cs' :=
+  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel
+    (pawsKept := procOut_paws hRows hft hcs_nm hmatch0 hout hss)
+    (agreedKept := fun seen => by
+      rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
+    (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns

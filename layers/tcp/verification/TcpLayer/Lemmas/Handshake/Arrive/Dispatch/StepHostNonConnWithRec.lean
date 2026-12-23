@@ -248,6 +248,9 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
           · clock_same
             case clockLe => rw [hs'_clk]; exact hclk_le
             case count => rw [hs'_rows]
+            case resets => exact fun before => before.append (.of_times
+              (List.forall_mem_singleton.mpr htime_ev) (hthl_ev ▸ List.forall_mem_singleton.mpr fun _ time =>
+                Option.some.inj (time.symm.trans htime_he)))
           · clock_rest
             case clock_lt_far => rw [hs'_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case owed_cap_pos => rw [hs'_cap]; exact hRel.clock_inv.owed_cap_pos

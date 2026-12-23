@@ -1,4 +1,3 @@
-import TcpLayer.Inv.TopInv.PawsUsed
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Cookie.Tag
@@ -39,6 +38,8 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
       row.reopen.from_tw = true → hostHandedOff (toHostLog l') cs' (slotRecordId i row) inc = true := by
         first | exact h.handoff_recipient | assumption)
     (floor : HandoffIsnFloor deviceMtu mem laws s' cs' l' := by first | exact h.handoff_isn_floor | assumption)
+    (paws : PawsUsed cs' l' := by first | exact h.paws_used | assumption)
+    (sends : SendsCovered cs' l' := by first | exact h.sends_covered | assumption)
     (grown : ∃ more, toHostLog l' = toHostLog l ++ more := by
       first | exact ⟨_, toHostLog_append ..⟩ | exact ⟨[], (List.append_nil _).symm⟩) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
@@ -51,7 +52,9 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
       exact ⟨i, same ▸ TcpLayerTopFrameToListen.mem_names_append.mpr (.inl given)⟩
     handOffs_complete := complete
     handoff_recipient := recipient
-    handoff_isn_floor := floor }
+    handoff_isn_floor := floor
+    paws_used := paws
+    sends_covered := sends }
 
 /-- An append with no handoff close keeps the paired handoffs of the old log
 when record histories and the active row's handoff fields are preserved. -/
@@ -69,6 +72,8 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs l' :=
   h.keep namesBack body (gen := gen) (grown := ⟨suffix, appended⟩)
+    (paws := h.paws_used.same_records namesBack)
+    (sends := h.sends_covered.same_records namesBack)
     (complete := appended.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       h.handOffs_complete noHandoff)
     (recipient := by

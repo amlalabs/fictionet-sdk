@@ -2,6 +2,8 @@ import TcpLayer.Inv.TopInv.RowDefs.ActiveRow
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
 import TcpLayer.Inv.TopInv.RowDefs.SlotWf
 import TcpLayer.Inv.TopInv.RowDefs.TsOffset
+import TcpLayer.Inv.TopInv.PawsUsed
+import TcpLayer.Inv.TopInv.SendsCovered
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -305,6 +307,11 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     row.reopen.from_tw = true →
     hostHandedOff (toHostLog l) cs (slotRecordId i row) inc = true
   handoff_isn_floor : HandoffIsnFloor deviceMtu mem laws s cs l
+  /-- Every incarnation of every record runs PAWS (RFC 7323 Section 5). -/
+  paws_used : PawsUsed cs l
+  /-- Every segment sent, a reset apart, answers every ACK owed when it goes
+  (RFC 9293 Section 3.10.7.4). -/
+  sends_covered : SendsCovered cs l
 
 /-- The generation of a name of the log is at most the host's. -/
 theorem RowsInv.gen_mono {mem : memory.Memory M Bf Rn Rw Ow}

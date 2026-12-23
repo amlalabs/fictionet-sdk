@@ -115,6 +115,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     {cs' : Nat → List (Inc Msg)} {endedInc nextInc : Inc Msg}
     (endedRecord : endedInc = TcpLayerTopTimersTickReturnReads.endIncWith inc [.received x m]
       (.report x.t (.abandoned after.reports.abandoned.val)))
+    (nextAgreed : nextInc.agreed = inc.agreed)
     (closedRecord : after.state = .Closed → nextInc = endedInc)
     (closes : after.state = .Closed → RowEnd (bufLaw laws) after (cs' (slotRecordId slot row)))
     (history : TcpLayerTopTimersTickFrameRe.ReincarnationHistory (toHostLog l)
@@ -198,7 +199,21 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     exact TcpLayerTopDataKept.kept_snoc_arrive_burst
       (burst := [.queueReport nm x.t (.abandoned after.reports.abandoned.val)]) rel.kept b nm inc.pair x m
       lower rfl rfl rfl rfl allowed
+  have used := rows.paws_used.of_last matched.in_names oldRecord
+  have endedCovers : TcpProtoSpec.HostCalls.SendsCover endedInc.agreed endedInc.proto := by
+    rw [endedRecord]
+    exact TcpLayerTopTimersTickReads.sendsCover_extendMany
+      (rows.sends_covered.of_last matched.in_names oldRecord)
+  have nextCovers : TcpProtoSpec.HostCalls.SendsCover nextInc.agreed nextInc.proto := by
+    rcases settled with listening | closed
+    · have next := histories.2.2.2.2.2.2.2.1 (by rw [listening]; nofun)
+      rw [(next.listen_sync listening).2.2.1]
+      exact TcpProtoSpec.HostCalls.SendsCover.nil
+    · rw [closedRecord closed]
+      exact endedCovers
   have out := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_arrival_clock
+    (paws := ⟨by rw [endedRecord]; exact used, by rw [nextAgreed]; exact used⟩)
+    (sends := ⟨endedCovers, nextCovers⟩)
     (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc)
     (hdtw := fun _ _ hb => (hb deferred).elim) rel reads rows notBefore due oldSlot update clk latest
     (by rw [arrivalClock]; exact rel.clock_inv.call_max_lt_far now)
