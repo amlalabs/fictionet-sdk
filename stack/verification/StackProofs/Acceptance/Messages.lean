@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.Program
+import StackProofs.Acceptance.NextHop
 
 /-! # The messages of IP that a frame makes owed, by the octets on the wire
 
@@ -12,7 +12,9 @@ import StackProofs.Acceptance.Program
 * A packet of a protocol that nobody takes has a Protocol Unreachable (RFC 1122 3.2.2.1).
 
 `MessagesAnswered` is about the plain case, over bare IPv4: a poll finds a host that owed nothing, and all that came
-is up to four such packets (IP holds four messages) from neighbours to addresses of the interface. Then the ICMP
+is up to four such packets (IP holds four messages) from neighbours to addresses of the interface. A packet whose
+answer has no first hop is passed over: with no route that is one from a neighbour on another network of the interface
+than the one the packet was for (RFC 1122 3.3.1.1: "the destination is accessible only through a gateway"). Then the ICMP
 messages that go out in the poll are the answers, one for each packet, in order, and no other. The answer to a
 packet may stay behind only from the first one on that the device refused in that poll: one of a length it refused.
 
@@ -99,7 +101,8 @@ inductive Replies (refused : Nat → Prop) : Bool → List (List U8) → List (L
       (why : behind = true ∨ ∃ f, Answers4 p f ∧ refused f.length)
       (rest : Replies refused true asked sent) : Replies refused behind (p :: asked) sent
 
-/-- The packets that this poll read are answered in it, in order, and no other ICMP message goes out. `g` is what
+open Classical in
+/-- The packets that this poll read and whose answer has a first hop are answered in it, in order, and no other ICMP message goes out. `g` is what
 the program knew before it. No fragment ever came, so no reassembly ends in the poll, and the host is in no group and
 has no IPv6 address, so it owes no report. -/
 def MessagesAnswered (s : Settings) (g : Program) (step : Step) : Prop :=
@@ -110,6 +113,7 @@ def MessagesAnswered (s : Settings) (g : Program) (step : Step) : Prop :=
   (∀ p ∈ step.read, PlainEcho held most p ∨
     ((NoReceiver g held most p ∨ NoProtocol held most p) ∧
       ((g.got.map Prod.snd ++ step.read).filter fun f => ¬ (octet f 9 = 1 ∧ octet f 20 = 8)).length ≤ 10)) →
-    Replies (· ∈ step.refused) false step.read (step.wrote.filter isIcmp4)
+    Replies (· ∈ step.refused) false
+      (step.read.filter fun p => ∃ hop, NextHop held g.routes step.now (long p 16) (long p 12) hop) (step.wrote.filter isIcmp4)
 
 end StackAccept
