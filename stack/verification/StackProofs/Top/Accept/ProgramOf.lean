@@ -1,0 +1,188 @@
+import StackProofs.Acceptance.Refused
+import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
+
+/-! # What the program knows, the native socket set and the records
+
+`ProgramOf o s state g r` relates the ledger `g` of the text of the whole-stack statement (`Program`) to the native
+state and
+to the records `r`. Every part of the ledger that a clause of `Tells`, `Refused` or `Reads` compares with
+a native answer is here, against the place that holds it.
+
+Against the stack's own entries (`sockets.TcpEntry`, `sockets.UdpEntry`), found as `row_of` finds them:
+`tcps`, `udps`, `nm`, `listens`, `icmp`, `abandoned`, `options`, `room`, `udpOptions`, `udpError`, `draft`,
+`leaving`, `tcpRows`, `udpRows`.
+
+Against the interface: `limit`, `anyIp`, `now`, `addrs`, and `tcpNow` (the clock of the TCP table).
+
+Against TCP's record: `over` (a connection said over takes no more data) and `shown` (what was shown is
+what a RECEIVE may give).
+
+Against UDP's record, because the UDP layer holds them in its rows and its Top speaks of them through
+its record alone: `port` and `bound` (the last bind since the last close of the slot), `permitted` (the
+last answer about the slot's permission), `next` (a RECEIVE may give it), `drafted`.
+
+WHERE THE TEXT AND THE CODE PART: `draft` is stated both ways (a datagram is placed exactly when the
+entry holds one). `end_ipv4_bootstrap` gives a placed datagram up and the text's ledger keeps it.
+So the relation is not kept over that call; nothing here is worded around it.
+
+NOT STATED, because no read exists for it:
+* The octets of the draft and of the room: they lie in the layers' buffers. Missing: a Top read of UDP
+  ("the place `send_room` lent holds what was written", NET_CALLS) and of TCP (the same for the send
+  buffer, TCP_TOP). Only the lengths and the ends are here.
+* That `next` is the oldest datagram: NET_CALLS' `receive_gives_oldest` (15749c4e820) is not on this base.
+
+NOT CHECKED by a run: `settled` (part 4 runs it), `tcpNow`, `udpWaits`, `permitted` (that the public permission calls come on UDP's
+record as `PermitBootstrap` and `EndBootstrap` items), `over` for a reset, `room` (the epoch is an open question).
+
+The parts of the ledger that are not here, and why no clause needs them kept against the native state:
+each is set by `Tells` or `Program.after` as a function of the ledger before, the call and the records,
+and no clause compares it with an answer.
+* `sent`, `got`: the frames of the calls. `tcpConnect` copies their lengths into a `Dial`.
+* `dials`, `moved`, `answered`, `gave`: read by `Sent` and `PollDoes` to say which frames may go.
+* `stale`: written by `udpPermission`, read by `NothingLeft`.
+* `named`, `groups`, `asked`, `routes`, `routesSet`, `idle`: the settings clauses, each against the
+  records of its layer. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open UdpLayerSim UdpLayerTop
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- The entry of a TCP row. -/
+def TcpEntryAt (set : p.Sockets) (row : U32) (e : sockets.TcpEntry) : Prop :=
+  ∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es ∧
+    es.val[row.val]? = some e
+
+/-- The entry of a UDP row. -/
+def UdpEntryAt (set : p.Sockets) (row : U32) (e : sockets.UdpEntry) : Prop :=
+  ∃ es, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref set.udp.entries = ok es ∧
+    es.val[row.val]? = some e
+
+/-- The entry a TCP handle names: the one `row_of` reads for it. -/
+def TcpNamed (set : p.Sockets) (h : sockets.TcpHandle) (e : sockets.TcpEntry) : Prop :=
+  h.tag ≠ 0#u64 ∧ TcpEntryAt set h.row e ∧ e.tag = h.tag
+
+/-- The entry a UDP handle names. -/
+def UdpNamed (set : p.Sockets) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : Prop :=
+  h.tag ≠ 0#u64 ∧ UdpEntryAt set h.row e ∧ e.tag = h.tag
+
+/-- The settings the stack makes of the options a program asked for (`set_options`). -/
+structure SettingsOf (asked : sockets.tcp.TcpOptions) (kept : sockets.tcp.Settings) : Prop where
+  ackDelay : kept.ack_delay_ms.val = min 200 (asked.ack_delay.elim 0 (·.micros.val / 1000))
+  timestamps : kept.timestamps = asked.timestamps
+  nagle : kept.nagle = asked.nagle_enabled
+  hopLimit : kept.hop_limit = asked.hop_limit
+  tos : kept.tos = asked.tos
+  algorithm : kept.algorithm = asked.congestion_control
+  userTimeout : kept.user_timeout_ms.val = millisOf asked.timeout
+  keepAlive : kept.keep_alive_ms.val = millisOf asked.keep_alive
+
+/-- The entry `e` of the handle `h` holds what the program knows of its TCP socket. -/
+structure TcpSocketOf (set : p.Sockets) (g : Program) (h : sockets.TcpHandle) (e : sockets.TcpEntry) : Prop where
+  named : e.state = .Named
+  /-- The connection it last opened: the row with the generation the entry keeps. -/
+  nm : g.nm h = e.opened.map fun generation => ⟨UScalar.cast .Usize h.row, generation⟩
+  listens : e.listen = (g.listens h).getD ⟨none, 0#u16⟩
+  icmp : e.icmp = g.icmp h
+  abandoned : e.abandoned.val = min (g.abandoned h) U64.max
+  options : SettingsOf (g.options h) e.settings
+  /-- The room it was given since the last poll that ended the rooms. -/
+  room : (g.room h).length = if e.room_epoch = set.tcp.epoch then e.room.val else 0
+
+/-- The entry `e` of the handle `h` holds what the program knows of its UDP socket. -/
+structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : Prop where
+  named : e.state = .Named
+  options : g.udpOptions h = ⟨e.hop_limit, e.df_mode⟩
+  error : g.udpError h = e.error
+  /-- A bound handle is bound in its own row. -/
+  slot : ∀ slot port, g.port h = some (slot, port) → slot.val = h.row.val
+  /-- A datagram is placed exactly when the entry holds one (`Pending::NONE` has the length
+  `usize::MAX`). It is not kept over `end_ipv4_bootstrap`. -/
+  placed : (g.draft h).isSome ↔ e.pending.len ≠ core.num.Usize.MAX
+  /-- The placed datagram has the length and the remote end the entry keeps. -/
+  draft : ∀ data to_, g.draft h = some (data, to_) → e.pending.len.val = data.length ∧
+    e.pending.remote = to_.remote.address ∧ e.pending.port = to_.remote.port
+
+/-- What the slot is bound to by the calls on record: the last bind since its last close. -/
+def boundAt (slot : Usize) (calls : List UdpCall) : Option (Option addresses.Address × U16) :=
+  calls.foldl (fun now call => match call with
+    | .bound _ port at_ => if at_ = slot then some (port.address, port.port) else now
+    | .closed at_ => if at_ = slot then none else now
+    | .received .. => now) none
+
+/-- Whether the slot may send from 0.0.0.0 by the answers on record: the last one about its
+permission, and none since its last bind or close. -/
+def permittedAt (slot : Usize) : List UdpEv → Bool → Bool
+  | .above (.call (.inl (.inl call))) :: .up (.answer (.inl (.inl answer))) :: rest, now =>
+    permittedAt slot rest (match call, answer with
+      | (.PermitBootstrap _, _), (some (.Bootstrap at_ .Permitted), _) => if at_ = slot then true else now
+      | (.EndBootstrap _, _), (some (.Bootstrap at_ .Ended), _) => if at_ = slot then false else now
+      | (.Bind _, _), (some (.Bound (.Bound _) (some at_)), _) => if at_ = slot then false else now
+      | (.Close _, _), (some (.Closed at_), _) => if at_ = slot then false else now
+      | _, _ => now)
+  | _ :: rest, now => permittedAt slot rest now
+  | [], now => now
+
+/-- What the program gave the interface, as the interface answers it: the groups it joined, and the
+addresses and the routes it set last. -/
+structure GivenOf {R MB : Usize} (face : iface.InterfaceOf R MB) (g : Program) : Prop where
+  groups4 : ∀ n, (false, n) ∈ g.groups ↔
+    ∃ group : U32, group.val = n ∧ Stack.has_group4 face.stack group = ok true
+  groups6 : ∀ n, (true, n) ∈ g.groups ↔
+    ∃ group : U128, group.val = n ∧ Stack.has_group6 face.stack group = ok true
+  asked : ∃ list, iface.InterfaceOf.ip_addrs face = ok list ∧ list.val = g.asked
+  routes : ∃ list, iface.InterfaceOf.routes face = ok list ∧ list.val = g.routes
+
+/-- The native state and the records hold what the program knows. -/
+structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program) (r : Records) : Prop where
+  tcps : ∀ h, h ∈ g.tcps ↔ ∃ e, TcpNamed state.sockets h e
+  tcpOnce : g.tcps.Nodup
+  tcp : ∀ h e, TcpNamed state.sockets h e → TcpSocketOf state.sockets g h e
+  /-- A row left by its socket, till its connection is over. -/
+  leaving : ∀ row e, TcpEntryAt state.sockets row e → (e.state = .Leaving ↔ ∃ x ∈ g.leaving, x.1 = row)
+  /-- A row was given out as often as its entry counts. -/
+  tcpRows : ∀ row e, TcpEntryAt state.sockets row e → e.generation.val = g.tcpRows.count row
+  /-- A connection the program ended, or that the peer reset, is over or closed by the user on record. -/
+  over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
+    ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
+  /-- What was shown and not taken is what a RECEIVE may give. -/
+  shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+  udps : ∀ h, h ∈ g.udps ↔ ∃ e, UdpNamed state.sockets h e
+  udpOnce : g.udps.Nodup
+  udp : ∀ h e, UdpNamed state.sockets h e → UdpSocketOf g h e
+  udpRows : ∀ row e, UdpEntryAt state.sockets row e → e.generation.val = g.udpRows.count row
+  /-- A row left by its socket still has a datagram that has not ended. -/
+  udpWaits : ∀ row e (slot : Usize), UdpEntryAt state.sockets row e → slot.val = row.val → e.state = .Leaving →
+    waiting r slot ≠ []
+  /-- The port and the address of a socket are those of the last bind of its slot on record. -/
+  bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
+    boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)
+  unbound : ∀ h, g.port h = none → g.bound h = none
+  permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
+    g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
+  /-- The datagram shown and not taken is one a RECEIVE may give. -/
+  next : ∀ h octets from_, g.next h = some (octets, from_) → ∃ slot port, g.port h = some (slot, port) ∧
+    ReceivableDatagram s r slot octets from_
+  drafted : ∀ h, g.drafted h ≤ r.ended.length
+  limit : g.limit = state.ifaceState.stack.link.receive_limit
+  anyIp : g.anyIp = state.ifaceState.stack.ip.host.config.any_ip
+  now : ∃ clock, iface.InterfaceOf.impl.now state.ifaceState = ok clock ∧ g.now = clock.micros.val
+  addrs : ∃ addressing, iface.InterfaceOf.addressing state.ifaceState = ok addressing ∧ g.addrs = heldBy addressing
+  given : GivenOf state.ifaceState g
+  /-- The clock of the TCP table, in milliseconds. -/
+  tcpNow : g.tcpNow = state.sockets.tcp.now.val
+  /-- The last poll left nothing to do at its time: it was at the interface's time, and the wake the
+  stack selects is past the stack's clock. Part 4's statement; not run, not proved kept. -/
+  settled : ∀ polled, g.settledAt = some polled →
+    polled = state.ifaceState.now.micros.val ∧
+    ∀ wake, PublicWakeSelected p.tcp p.udp state.ifaceState state.sockets wake →
+      state.ifaceState.stack.last_now.val < wake.val
+
+end StackAccept
