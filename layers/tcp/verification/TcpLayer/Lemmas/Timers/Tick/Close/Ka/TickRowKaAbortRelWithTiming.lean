@@ -775,18 +775,12 @@ theorem tick_row_ka_abort_rel_with_timing
       unfold crossingSyns; rw [hos, hrxs']
     rw [hcr] at hc; rw [hos]
     exact hRows.all_syns_ws nm hnm inc hmem hc
-  have hwire : NoWireClose (toHostLog es) := by
+  have hlogged : OnlyLogged (toHostLog es) := by
     rw [hes_host]
-    apply NoWireClose.taggedList
-    intro tag member t0 hcl
+    apply OnlyLogged.taggedList
+    intro tag member entry hcl
     simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl | rfl <;> cases hcl
-  have hwire_nrc : NoRttClearLog (toHostLog es) := by
-    rw [hes_host]
-    apply NoRttClearLog.taggedList
-    intro tag member t0 hrc
-    simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl | rfl <;> cases hrc
+    rcases member with rfl | rfl | rfl | rfl <;> cases hcl <;> rfl
   have hback_act : ∀ j r' c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r' c →
       j ≠ at_ ∧ slotRecordId j r' ≠ nm ∧ ActiveRowInc deviceMtu mem laws s cs l j r' c := by
     intro j r' c ha
@@ -829,7 +823,7 @@ theorem tick_row_ka_abort_rel_with_timing
       (hdtw := fun _ _ live _ => absurd hst live)
       (recordsFit := fun found => found = cs') hRel hslot hup raiseFlags_ro raiseFlags_ao
       hgen1 hends1 hbound (Or.inr postOwed) hlive (Or.inr hst)
-      (fun live => (live hst).elim) hes_host hwire hwire_nrc hxopen hxtime
+      (fun live => (live hst).elim) hes_host hlogged hxopen hxtime
       (SlotLogObservation.silent hRel.kept hsilent) htime
       (fun same => by rw [hreset_eq, hlive_nr] at same; cases same)
       hprs ⟨fun _ => List.ne_nil_of_mem ((hrpr .aborted).2 (Or.inl rfl)), fun _ => hpend⟩

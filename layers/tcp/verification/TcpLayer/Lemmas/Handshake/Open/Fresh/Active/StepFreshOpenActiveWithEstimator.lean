@@ -763,12 +763,9 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
-        no_wire_close := by
+        only_logged := by
           rw [hthl]
-          exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
-        no_rtt_cleared := by
-          rw [hthl]
-          exact hRel.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
+          exact hRel.only_logged.append (OnlyLogged.entry rfl)
         open_first := by
           rw [hthl]
           exact hRel.open_first.fresh hfresh

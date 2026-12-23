@@ -2,6 +2,8 @@ import RfcAcceptance
 import LayerTcpAcceptance.ReleaseMutants
 import LayerTcpAcceptance.HeapStorage
 import LayerTcpAcceptance.ConstructorMeets
+import LayerTcpAcceptance.HeldNamesProof
+import LayerTcpAcceptance.SettleAnswersHold
 
 /-! # RFC acceptance: TCP's release theorem
 

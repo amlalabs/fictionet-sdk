@@ -287,7 +287,7 @@ theorem finish_open_due_closed_rst_plus
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
     ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
      ⟨cs0, reads1, ⟨rows2, rec0⟩, nb2, due2⟩,
-     rel2.no_wire_close, rel2.no_rtt_cleared, rel2.open_first⟩
+     rel2.only_logged, rel2.open_first⟩
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime
@@ -437,7 +437,7 @@ theorem finish_open_due_listener_ignored_plus
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
     ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
-     rel2.no_wire_close, rel2.no_rtt_cleared, rel2.open_first⟩
+     rel2.only_logged, rel2.open_first⟩
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
     arrived obs hplus2 atTime onTime

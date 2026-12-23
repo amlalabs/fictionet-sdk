@@ -535,7 +535,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [← F.sg_fields.2.2.1]; exact hrstF
       · rw [← F.sg_fields.2.2.1]; exact hackF
       · exact unsent_arm_replyRst0_full_plus F ⟨hRel.kept, hRel.clock_inv, hRel.host_queue,
-          ⟨cs, hR, hRowsPlus, hNB, hDue⟩, hRel.no_wire_close, hRel.no_rtt_cleared, hRel.open_first⟩ hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
+          ⟨cs, hR, hRowsPlus, hNB, hDue⟩, hRel.only_logged, hRel.open_first⟩ hslot hsr hprep hfull hwr0 hrec_raw hflags hbytes_eq
           hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The carried unsent arrival on a row whose wake is not due. -/
@@ -655,7 +655,7 @@ theorem synRecv_unsent_quiet_selected_plus
       rw [F.eff_eq]
       exact Nat.le_trans (hRel.clock_inv.row_now_le slot row selected) (Nat.le_max_right _ _)
     obtain ⟨rs, uenv⟩ := TcpLayerTopHandshakeSynRecvUnsentEnv.unsentEnv_of_slot hRows hR
-      hRel.no_wire_close selected state hgl hm unsent hwnd eff
+      hRel.only_logged selected state hgl hm unsent hwnd eff
     have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows selected) hn
     obtain ⟨reply, c', hopen⟩ :=

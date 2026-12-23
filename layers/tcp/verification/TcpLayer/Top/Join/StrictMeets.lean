@@ -51,12 +51,12 @@ theorem meets_strict
     intro s l h rel
     obtain ⟨_, _, rows, _⟩ := (toRel rel).witness
     exact rows.count_ok.imp fun _ found => found.1
-  -- A step with no call of the program in it, from the frame of its rows.
+  -- A step with no call of the program in it, from who holds its rows after it.
   have quiet : ∀ {s s' l es h xs}, WithNames mem settled Rel s l h → Rel s' (l ++ es) (h ++ xs) →
-      (∀ a ∈ tookAbove tcpReading h xs, a = .call 0 .abort) → RowsKept mem s s' → ∀ {t},
+      (∀ a ∈ tookAbove tcpReading h xs, a = .call 0 .abort) → HoldersKept mem s s' → ∀ {t},
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At t es →
       WithNames mem settled Rel s' (l ++ es) (h ++ xs) := fun before after none_ rows _ timed =>
-    ⟨after, before.2.of_quiet lasting (toRel before.1).kept (toRel after).kept none_ rows.holders
+    ⟨after, before.2.of_quiet lasting (toRel before.1).kept (toRel after).kept none_ rows
       (before.2.opened.of_quiet (toRel before.1).kept (toRel after) none_ timed)⟩
   have time : ∀ {s l es h t t'}, WithNames mem settled Rel s (l ++ es) h →
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t' →
@@ -76,7 +76,7 @@ theorem meets_strict
   · intro s l h now b rel evidence
     obtain ⟨a, s', run, hands, steps⟩ := wide.arrive now b rel.1 evidence
     obtain rfl := TcpEffect.takes_arrive_answer_done mem run
-    have rows : RowsKept mem s s' := (RowsKept.refl s).of_arrive (laws := laws) run
+    have rows : HoldersKept mem s s' := ((RowsKept.refl s).of_arrive (laws := laws) run).holders
     refine ⟨.Done, s', run, hands, ?_⟩
     simp only [strict_clock]
     rcases steps with ⟨es, after, atTime, onTime, _, _⟩ | ⟨_, owes, control, es, after, atTime, onTime⟩
@@ -118,7 +118,7 @@ theorem meets_strict
     obtain ⟨p, s', es, run, after, atTime, onTime, refused⟩ := wide.pull now rel.1
     obtain ⟨_, count⟩ := counted rel.1
     have next := quiet rel after (by cases p <;> simp [tookAbove, pulled])
-      ((RowsKept.refl s).of_pull laws count run) atTime
+      ((RowsKept.refl s).of_pull laws count run).holders atTime
     refine ⟨p, s', es, run, next, atTime, time next onTime, fun x up why back => ?_⟩
     obtain ⟨s'', es', run', after', atTime', onTime'⟩ := refused x up why back
     subst up
@@ -127,7 +127,7 @@ theorem meets_strict
         (h ++ pulled (.Up x)) ++ [.above (.refusal why)] := by
       simp only [pulled, List.append_assoc, List.singleton_append]
     rw [split] at after' ⊢
-    have next' := quiet next after' (by simp [tookAbove, tcpReading]) (.of_rows (congrArg Tcp.rows same)) atTime'
+    have next' := quiet next after' (by simp [tookAbove, tcpReading]) (RowsKept.of_rows (congrArg Tcp.rows same)).holders atTime'
     exact ⟨s'', es', run', next', atTime', time next' onTime'⟩
   · intro s l h rq _
     cases rq
@@ -137,7 +137,7 @@ theorem meets_strict
     simp only [strict_clock, strict_latest]
     obtain ⟨o, prepared, es, read, after, atTime, send, nothing⟩ := wide.prepare now rel.1
     have next : WithNames mem settled Rel prepared (l ++ es) h := by
-      have rows := (RowsKept.refl s).of_prepare (laws := laws) read
+      have rows := ((RowsKept.refl s).of_prepare (laws := laws) read).holders
       simpa only [List.append_nil] using quiet (xs := []) rel (by simpa only [List.append_nil] using after)
         (by simp [tookAbove]) rows atTime
     refine ⟨o, prepared, es, read, next, atTime, ?_, ?_⟩
@@ -148,16 +148,17 @@ theorem meets_strict
       · intro out len
         obtain ⟨s'', out', es', run, sameLen, after', atTime', onTime'⟩ := emit out len
         have next' := quiet next after' (by simp [tookAbove])
-          ((RowsKept.refl prepared).of_emit (laws := laws) (toRel rel.1) read (toRel after) len run) atTime'
+          ((RowsKept.refl prepared).of_emit (laws := laws) (toRel rel.1) read (toRel after) len run).holders atTime'
         exact ⟨s'', out', es', run, sameLen, next', atTime', time next' onTime'⟩
       · intro why
         obtain ⟨s'', es', run, after', atTime', onTime'⟩ := unsent why
         have next' := quiet next after' (by simp [tookAbove])
-          ((RowsKept.refl prepared).of_unsent (laws := laws) (toRel rel.1) read (toRel after) run) atTime'
+          ((RowsRel.of_unsent (laws := laws) (toRel rel.1) read (toRel after) run).mono
+            fun _ _ _ => RefusedRow.held) atTime'
         exact ⟨s'', es', run, next', atTime', time next' onTime'⟩
       · obtain ⟨s'', es', run, ⟨after', defers⟩, atTime', onTime'⟩ := deferred
         have next' := quiet next after' (by simp [tookAbove])
-          ((RowsKept.refl prepared).of_deferred (laws := laws) (toRel rel.1) read run) atTime'
+          ((RowsKept.refl prepared).of_deferred (laws := laws) (toRel rel.1) read run).holders atTime'
         exact ⟨s'', es', run, ⟨next', by rw [strict_clock]; exact defers⟩, atTime', time next' onTime'⟩
     · intro none_
       obtain ⟨onTime, wake⟩ := nothing none_

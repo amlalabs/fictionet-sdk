@@ -117,8 +117,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (hKept : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
-    (hNWC : NoWireClose (toHostLog l))
-    (hNWC_nrc : NoRttClearLog (toHostLog l))
+    (hLogged : OnlyLogged (toHostLog l))
     (hOF : OpenFirstLog (toHostLog l))
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -826,12 +825,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
-      no_wire_close := by
+      only_logged := by
         rw [hthl]
-        exact hNWC.append (NoWireClose.conn (by intro _ equal; cases equal))
-      no_rtt_cleared := by
-        rw [hthl]
-        exact hNWC_nrc.append (NoRttClearLog.conn (by intro _ equal; cases equal))
+        exact hLogged.append (OnlyLogged.entry rfl)
       open_first := by
         rw [hthl]
         exact hOF.append (NoActiveOpen.conn (by intro _ _ _ _ impossible; cases impossible)) }

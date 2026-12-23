@@ -747,7 +747,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
     (hs'_gen := by split <;> rfl) (hs'_ck := by split <;> rfl) (hs'_am := by split <;> rfl) (hs'_dev := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
-    hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue
+    hRel.host_queue hRel.only_logged hRel.open_first hreads hrows hnb hdue
     (fun inc last => ((hrec.records at_ row hslot).last inc last).2.2.1) heff
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt
     htotal_read hihl_read hpmtu_run noCut noRetry

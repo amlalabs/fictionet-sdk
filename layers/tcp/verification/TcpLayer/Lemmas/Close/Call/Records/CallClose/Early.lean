@@ -556,15 +556,10 @@ private theorem early_release_frame
     rfl rfl rfl (Or.inl rfl) notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
     hostLog
     (by
-      rw [hostLog]; apply NoWireClose.taggedList
-      intro x hx at_
+      rw [hostLog]; apply OnlyLogged.taggedList
+      intro x hx _
       rcases tagCases x hx with equal | equal | equal | equal <;> rw [equal] <;>
-        (intro impossible; cases impossible))
-    (by
-      rw [hostLog]; apply NoRttClearLog.taggedList
-      intro x hx at_
-      rcases tagCases x hx with equal | equal | equal | equal <;> rw [equal] <;>
-        (intro impossible; cases impossible))
+        (intro impossible; cases impossible; rfl))
     (by intro x hx; rcases tagCases x hx with equal | equal | equal | equal <;> rw [equal] <;> rfl)
     (by intro x hx; rw [ht]; rcases tagCases x hx with equal | equal | equal | equal <;> rw [equal] <;> rfl)
     observed (by rw [ht]; exact times1)

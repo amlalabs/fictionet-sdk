@@ -410,7 +410,7 @@ theorem tcpTopRel_snoc_hostRefused_with
       · exact hdue.pending_reset_tracked i row' hs hrst
       · exact hdue.pending_reset_tracked i row0 hs0 hrst
   exact ⟨⟨hkept', hclock'_clean, hqueue', ⟨cs, hreads', hrows', hnb', hdue'⟩,
-    hto_eq.symm ▸ hrel.no_wire_close, hto_eq.symm ▸ hrel.no_rtt_cleared,
+    hto_eq.symm ▸ hrel.only_logged,
     hto_eq.symm ▸ hrel.open_first⟩, hat', hontime', hreads', hrows', hnb', hdue'⟩
 
 #print axioms tcpTopRel_snoc_hostRefused_with

@@ -89,17 +89,6 @@ theorem opening_hard_icmp_entries_quiet (t : Nat) (ie : IcmpError Msg)
   · rcases member with rfl | rfl | rfl <;>
       simp [TagOk, Fits, OpensOk, tickTag, Ev.addressed, Ev.ends, Ev.openCall, Entry.event?, Entry.time, Event.time, Ev.Ok]
 
-/-- The hard-error response clears no RTT estimate. -/
-theorem opening_hard_icmp_no_rtt_cleared
-    (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
-    (passive reported : Bool) :
-    NoRttClearLog (toHostLog ((openingHardIcmpEntries t ie passive reported).map
-      (TcpLayerTopTimersTickCloseLog.closeEv nm p))) := by
-  apply TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared
-  intro e he t' impossible
-  subst impossible
-  cases reported <;> simp [openingHardIcmpEntries] at he
-
 /-- The hard-error response consists of host events and a possible queue
 update, all at the arrival clock. -/
 theorem opening_hard_icmp_call_frame
@@ -109,7 +98,7 @@ theorem opening_hard_icmp_call_frame
     let xs := es.map (tickTag p)
     let logs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm p)
     toHostLog logs = xs.map (HostEv.conn nm) ∧
-      logs.flatMap CallsEv.below = [.icmp ie] ∧ NoWireClose (toHostLog logs) ∧
+      logs.flatMap CallsEv.below = [.icmp ie] ∧ OnlyLogged (toHostLog logs) ∧
       (∀ x ∈ xs, x.ev.isOpen = false) ∧ (∀ x ∈ xs, x.ev.time = some t) ∧
       (∀ e ∈ logs, e.above = [] ∧ e.up = [] ∧ e.down = []) ∧
       (∀ e ∈ logs, e.time = some t) ∧ (∀ st, ∀ e ∈ logs, owedStep st e = some st) := by
@@ -123,9 +112,9 @@ theorem opening_hard_icmp_call_frame
     · exact he
   refine ⟨TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm p es, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · cases reported <;> rfl
-  · apply TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close
-    intro e he t' impossible
-    rcases classification e he with rfl | rfl | rfl <;> cases impossible
+  · apply TcpLayerTopTimersTickCloseLog.closeEvs_only_logged
+    intro e he
+    rcases classification e he with rfl | rfl | rfl <;> rfl
   · intro x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
     rcases classification e he with rfl | rfl | rfl <;> rfl
@@ -263,21 +252,6 @@ theorem passive_hard_icmp_entries_quiet (t : Nat) (ie : IcmpError Msg)
       simp [TagOk, Fits, OpensOk, tickTag, Ev.addressed, Ev.ends, Ev.openCall, Entry.event?,
         Entry.time, Ev.Ok]
 
-theorem passive_hard_icmp_no_rtt_cleared
-    (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
-    (reported : Bool) (abandoned : Option Nat) :
-    NoRttClearLog (toHostLog ((passiveHardIcmpEntries t ie reported abandoned).map
-      (TcpLayerTopTimersTickCloseLog.closeEv nm p))) := by
-  apply TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared
-  intro e he t' impossible
-  subst impossible
-  unfold passiveHardIcmpEntries at he
-  rcases List.mem_append.mp he with old | extra
-  · cases reported <;> simp [openingHardIcmpEntries] at old
-  · cases abandoned with
-    | none => simp at extra
-    | some n => simp at extra
-
 theorem passive_hard_icmp_call_frame
     (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
     (reported : Bool) (abandoned : Option Nat) :
@@ -285,7 +259,7 @@ theorem passive_hard_icmp_call_frame
     let xs := es.map (tickTag p)
     let logs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm p)
     toHostLog logs = xs.map (HostEv.conn nm) ∧
-      logs.flatMap CallsEv.below = [.icmp ie] ∧ NoWireClose (toHostLog logs) ∧
+      logs.flatMap CallsEv.below = [.icmp ie] ∧ OnlyLogged (toHostLog logs) ∧
       (∀ x ∈ xs, x.ev.isOpen = false) ∧ (∀ x ∈ xs, x.ev.time = some t) ∧
       (∀ e ∈ logs, e.above = [] ∧ e.up = [] ∧ e.down = []) ∧
       (∀ e ∈ logs, e.time = some t) ∧ (∀ st, ∀ e ∈ logs, owedStep st e = some st) := by
@@ -303,12 +277,12 @@ theorem passive_hard_icmp_call_frame
     · simp only [logs, es, passiveHardIcmpEntries, List.map_append, List.flatMap_append]
       rw [base.2.1]
       rfl
-    · apply TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close
-      intro e he t' impossible
+    · apply TcpLayerTopTimersTickCloseLog.closeEvs_only_logged
+      intro e he
       rcases classification e he with old | rfl
       · cases reported <;> simp [openingHardIcmpEntries] at old <;>
-          rcases old with rfl | rfl | rfl <;> cases impossible
-      · cases impossible
+          rcases old with rfl | rfl | rfl <;> rfl
+      · rfl
     · intro x hx
       obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
       rcases classification e he with old | rfl

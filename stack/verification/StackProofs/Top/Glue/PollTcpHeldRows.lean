@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Frame.SendHeldRecords
 import TcpLayer.Top.Join.InPlace.Names
+import TcpLayer.Top.Join.RowsKeptSendHeld
 import TcpLayer.Top.Join.SettleRel
 
 /-! # A write in free room alone keeps the TCP relation -/
@@ -28,32 +29,20 @@ theorem openResolutionRelWithSettle_of_rowsHeld
     (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s log h) :
     OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
       { s with rows := rows₁ } log h := by
-  obtain ⟨hKept, hBase, hTop, names, waits, hTrace, hResHist, hWaiters⟩ := rel
+  obtain ⟨hKept, hBase, hTop, names, waits, hTrace, hResHist, hWaiters, hHeld⟩ := rel
   obtain ⟨cs, hReads, ⟨hRows, hRec⟩, hNb, hDue⟩ := hTop.witness
   have hBaseRel : TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s
       (TcpLayerTopJoin.project log) hBase :=
     ⟨hTop.kept, hTop.clock_inv, hTop.host_queue, ⟨cs, hReads, hRows, hNb, hDue⟩,
-      hTop.no_wire_close, hTop.no_rtt_cleared, hTop.open_first⟩
+      hTop.only_logged, hTop.open_first⟩
   obtain ⟨hRel', hRows', hNb', hDue'⟩ :=
     tcpTopRel_of_rowsHeld held hBaseRel hReads hRows hNb hDue
   have hRec' := recordsInv_of_rowsHeld held hRec
-  have hWaiters' : TcpLayerTopJoin.WaitersAccounted (mem := mem) { s with rows := rows₁ } waits := by
-    intro i r₁ hs hMark
-    obtain ⟨r, hs0, t, hEq, _, _⟩ := held.slot_back hs
-    have hW : r₁.incarnation.wait_v6 = r.incarnation.wait_v6 := by rw [hEq]
-    have hId : TcpLayerTopInv.slotRecordId i r₁ = TcpLayerTopInv.slotRecordId i r := by
-      unfold TcpLayerTopInv.slotRecordId; rw [hEq]
-    rw [hId, hW]
-    exact hWaiters i r hs0 (by rw [← hW]; exact hMark)
+  have kept := TcpLayerTopJoin.RowsKept.of_rowsHeld held
   exact ⟨hKept, hBase,
     ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs, hReads, ⟨hRows', hRec'⟩, hNb', hDue'⟩,
-      hTop.no_wire_close, hTop.no_rtt_cleared, hTop.open_first⟩,
-    names.of_same_log ⟨fun i r₁ slot => (held.slot_back slot).imp fun _ found => ⟨found.1, by
-        obtain ⟨_, _, rfl, _⟩ := found; exact ⟨rfl, rfl, id⟩⟩,
-      fun i r slot => (held.slot_fwd slot).imp fun _ found => ⟨found.1, by
-        obtain ⟨_, _, rfl, _⟩ := found; exact ⟨rfl, rfl⟩⟩⟩,
-    waits, hTrace, hResHist, hWaiters'⟩
-
-#print axioms openResolutionRelWithSettle_of_rowsHeld
+      hTop.only_logged, hTop.open_first⟩,
+    names.of_same_log kept.holders, waits, hTrace, hResHist, hWaiters.of_rowsKept kept,
+    hHeld.of_same_log kept⟩
 
 end StackGlue.Poll

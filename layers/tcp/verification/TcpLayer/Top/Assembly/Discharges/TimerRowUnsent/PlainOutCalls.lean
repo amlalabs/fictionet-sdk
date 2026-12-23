@@ -94,7 +94,7 @@ theorem plain_out_calls
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let ev : CallsEv Msg := .unsentSeg nm inc.pair tx more reason
     Kept r tcpReading (L ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
-      NoWireClose (toHostLog (L ++ [ev])) ∧ NoRttClearLog (toHostLog (L ++ [ev])) ∧
+      OnlyLogged (toHostLog (L ++ [ev])) ∧
       OpenFirstLog (toHostLog (L ++ [ev])) ∧
       r.At (r.clock L now) [ev] ∧ OnTime r L [ev] (r.clock L now) (r.clock L now) := by
   intro r ev
@@ -131,10 +131,8 @@ theorem plain_out_calls
     · simp [r, tcpHostForm, HostCalls.form, CallsEv.below, tookBelow, tcpReading, ev, refusalRead]
     · simp [r, tcpHostForm, HostCalls.form, CallsEv.above, tookAbove, ev]
     · simp [r, ups, Machines.Calls.Ev.asUp, tcpHostForm, HostCalls.form, CallsEv.up, ev]
-  have hnw'' : NoWireClose (toHostLog (L ++ [ev])) :=
-    rel'.no_wire_close.appendCalls (NoWireClose.conn (fun _ hc => by cases hc))
-  have hnw''_nrc : NoRttClearLog (toHostLog (L ++ [ev])) :=
-    rel'.no_rtt_cleared.appendCalls (NoRttClearLog.conn (fun _ hc => by cases hc))
+  have hlogged'' : OnlyLogged (toHostLog (L ++ [ev])) :=
+    rel'.only_logged.appendCalls (OnlyLogged.entry rfl)
   have hof'' : OpenFirstLog (toHostLog (L ++ [ev])) :=
     rel'.open_first.appendCalls (NoActiveOpen.conn (fun _ _ _ _ hc => by cases hc))
   have hAt : r.At (r.clock L now) [ev] := by
@@ -159,6 +157,6 @@ theorem plain_out_calls
         fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc⟩,
         recordId_eq hStep⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
-  exact ⟨hKept'', hnw'', hnw''_nrc, hof'', hAt, hOnTime⟩
+  exact ⟨hKept'', hlogged'', hof'', hAt, hOnTime⟩
 
 end TcpLayerTopAssemblyDischarges

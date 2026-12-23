@@ -46,7 +46,7 @@ invariant does not carry:
   after a simultaneous open, as for an open row
   (`TcpLayerTopDataGeneralEnvTrace`).
 
-and `noWire` (`TcpTopRel.no_wire_close`), which with `relistens_of_row` gives
+and `onlyLogged` (`TcpTopRel.only_logged`), which with `relistens_of_row` gives
 `relistens_row`.
 
 Every other field comes from `RowsInv.slot_wf`, `RowMatchesInc`,
@@ -96,7 +96,7 @@ private theorem ourFinSeq_none_of_sr (a : Agreed) (p : List Event) (hph : phase 
 theorem synRecvEnv_of_slot
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (noWire : NoWireClose (toHostLog l))
+    (onlyLogged : OnlyLogged (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -217,7 +217,7 @@ theorem synRecvEnv_of_slot
       rw [ourFinSeq_none_of_sr _ _ hph] at h1
       cases h1
   have back := relistens_of_row hm hsr
-    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
+    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hm.in_names
       (List.mem_of_getLast? hlast))
   obtain ⟨peer, recorded, peerNext⟩ := hm.syn_ack_peer_sync hft hsr huna
   have noFin := TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)

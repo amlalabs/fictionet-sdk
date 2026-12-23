@@ -281,8 +281,7 @@ theorem call_abort_sends_finish
     (hend3 : ended inc3.proto = true) (gone3 : gaveUp inc3 = true)
     (hno3_inc3 : NoPendingEndpointObligations tcpEndpointConfig inc3.agreed (entries inc3.log) inc3.start.isReopened (inc3.own.any Ev.isRebuilt))
     (htx_time : tx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (hno_wc_es : NoWireClose ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
-    (hno_rtt_es : NoRttClearLog ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
+    (logged_es : OnlyLogged ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
     (hopen_first_es : NoActiveOpen ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
     (hR3 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])) cs' (tcpCookieTags cookieKey))
@@ -521,12 +520,9 @@ theorem call_abort_sends_finish
         clock_inv := hclk'
         host_queue := hq'
         witness := ⟨cs', hR3, hrows', hnbdue.1, hnbdue.2⟩
-        no_wire_close := by
+        only_logged := by
           rw [hhost_eq]
-          exact hrel.no_wire_close.append hno_wc_es
-        no_rtt_cleared := by
-          rw [hhost_eq]
-          exact hrel.no_rtt_cleared.append hno_rtt_es
+          exact hrel.only_logged.append logged_es
         open_first := by
           rw [hhost_eq]
           exact hrel.open_first.append hopen_first_es }

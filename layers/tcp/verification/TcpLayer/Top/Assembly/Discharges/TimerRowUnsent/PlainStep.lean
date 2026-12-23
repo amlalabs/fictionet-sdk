@@ -1,5 +1,6 @@
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsent.PlainOutCalls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.SetPathFrame
+import TcpLayer.Lemmas.Timers.RowUnsent.Told
 
 /-! # The plain step of `Layer.unsent` on a chosen row, assembled
 
@@ -88,7 +89,8 @@ theorem plain_unsent_step
             turn := turn', prepared := .Nothing }
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' := by
   intro r
   have hRows := hRowsP.1
   have rel' := H'.toRel
@@ -117,7 +119,7 @@ theorem plain_unsent_step
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc [.entry (.sent tx more)]
   have hclk_form : r.clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
-  obtain ⟨hKept'', hnw'', hnw''_nrc, hof'', hAt, hOnTime⟩ :=
+  obtain ⟨hKept'', hnw'', hof'', hAt, hOnTime⟩ :=
     plain_out_calls now hd f (tcpRefusalOf f) rfl H' rfl hR hRows P.step P.reads P.rows P.clock P.queue
       P.live P.proto P.owns htx (le_refl _) downOk
       (fun cs₀ hr₀ => sized cs₀ tx more hr₀) hclk_form
@@ -155,7 +157,7 @@ theorem plain_unsent_step
       deviceMtu { s'' with rows := back (some (TcpLayerSentFrame.setPath pm row')) } ((l ++ es) ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) :=
     ⟨hKept'', clock2, queue2, ⟨cs', P.reads, ⟨rows2, records2⟩, notBefore2, due2⟩,
-      hnw'', hnw''_nrc, hof''⟩
-  exact ⟨[ev], by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
+      hnw'', hof''⟩
+  exact ⟨[ev], by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime, .unsentSeg⟩
 
 end TcpLayerTopAssemblyDischarges

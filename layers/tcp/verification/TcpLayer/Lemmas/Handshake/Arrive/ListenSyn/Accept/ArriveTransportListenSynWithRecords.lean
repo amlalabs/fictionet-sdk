@@ -550,7 +550,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         exact una.trans maxEq.symm)
   have hRel2 : TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
-      hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)), hRel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; cases equal)),
+      hRel.only_logged.appendCalls (OnlyLogged.entry rfl),
       hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
   refine ⟨[.host he], cs', hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩

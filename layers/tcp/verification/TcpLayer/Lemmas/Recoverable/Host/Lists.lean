@@ -136,7 +136,7 @@ theorem established_no_close_requested
   have record := reads.1 _ matched.in_names
   obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin record
     (List.mem_of_getLast? last) wire
-  exact rel.no_wire_close _ tag t (mem_subLog member) shape
+  exact rel.only_logged.no_wire_close _ tag t (mem_subLog member) shape
 
 #print axioms established_no_close_requested
 

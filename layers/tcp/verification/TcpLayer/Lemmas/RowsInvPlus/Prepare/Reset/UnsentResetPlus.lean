@@ -186,7 +186,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       pending_reports_match := hq1.pending_reports_match }
   exact ⟨s'', es, hdef_eq,
     ⟨hPlus1.kept, hClk'', hQ'', ⟨cs, hR1, hRows'', hnb'', hdue''⟩,
-      hPlus1.no_wire_close, hPlus1.no_rtt_cleared, hPlus1.open_first⟩,
+      hPlus1.only_logged, hPlus1.open_first⟩,
     hAt, hOn⟩
 
 /-- Unconditional `Layer.unsent` on `Prepared.Reset` over `TcpTopInvPlus`. -/
@@ -311,7 +311,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu { s_tk with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.request rq), .unsent f]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.only_logged, hsame.symm ▸ H.open_first⟩
     have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
       intro e he t' ht'
@@ -383,7 +383,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu { s_tk with prepared := .Nothing } (l ++ [ev])
         (h ++ [.down (.request rq), .unsent f]) :=
       ⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-        hsame.symm ▸ H.no_wire_close, hsame.symm ▸ H.no_rtt_cleared, hsame.symm ▸ H.open_first⟩
+        hsame.symm ▸ H.only_logged, hsame.symm ▸ H.open_first⟩
     have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
       intro e he t' ht'

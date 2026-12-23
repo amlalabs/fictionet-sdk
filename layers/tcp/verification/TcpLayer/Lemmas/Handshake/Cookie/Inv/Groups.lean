@@ -50,13 +50,12 @@ confirmation. -/
 theorem seated_log_fields {l : List (CallsEv Msg)}
     {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore}
     {y : Rx} {ym : RecvMore} {rest : List (CallsEv Msg)}
-    (noWire : NoWireClose (toHostLog l)) (noRtt : NoRttClearLog (toHostLog l))
+    (logged : OnlyLogged (toHostLog l))
     (openFirst : OpenFirstLog (toHostLog l))
     (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
-    NoWireClose (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
-      NoRttClearLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
+    OnlyLogged (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
       OpenFirstLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) :=
-  ⟨noWire.appendCalls (noWireClose_open hrest), noRtt.appendCalls (noRttClear_open hrest),
+  ⟨logged.appendCalls (onlyLogged_open hrest),
     openFirst.appendCalls (noActiveOpen_open hrest)⟩
 
 /-- **The host groups after a seated cookie confirmation.** See the module
@@ -122,8 +121,7 @@ theorem seated_groups
       DueInv deviceMtu mem laws s'
         (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
         (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) ∧
-      NoWireClose (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
-      NoRttClearLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
+      OnlyLogged (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) ∧
       OpenFirstLog (toHostLog (l ++ (openEvs nm p r rm sx sm y ym ++ rest))) := by
   have hclk_le : s.clock.val ≤ s'.clock.val := by rw [hs'_clk]; omega
   exact ⟨seated_clockInv hrel.clock_inv hxt synAt synAckAt hrest hs'_clk hs'_key hs'_owed
@@ -134,7 +132,7 @@ theorem seated_groups
       (hok.live_no_reset hst'_cl) hdef0 hadv' hrep_row hurgent_row,
     seated_notBefore hRows hNB hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
     seated_due hRows hDue hnm hclk_le hs'_cnt hs'_other hs'_at hgen hok,
-    seated_log_fields hrel.no_wire_close hrel.no_rtt_cleared hrel.open_first hrest⟩
+    seated_log_fields hrel.only_logged hrel.open_first hrest⟩
 
 #print axioms seated_groups
 

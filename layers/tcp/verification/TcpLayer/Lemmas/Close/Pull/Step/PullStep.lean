@@ -193,8 +193,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
              clock_inv := clock
              host_queue := queue
              witness := ⟨cs, reads, rows, notBefore, due⟩
-             no_wire_close := hhost.symm ▸ hrel.no_wire_close
-             no_rtt_cleared := hhost.symm ▸ hrel.no_rtt_cleared
+             only_logged := hhost.symm ▸ hrel.only_logged
              open_first := hhost.symm ▸ hrel.open_first },
       reads, rows, notBefore, due, update⟩
   refine ⟨?_, ?_, ?_, ?_, ?_⟩

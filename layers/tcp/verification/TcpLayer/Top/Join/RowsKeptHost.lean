@@ -40,7 +40,7 @@ theorem RowsKept.of_clear_deferred (laws : TcpStorageLaws mem) {count : Usize}
     intro b row
     obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
     rw [shaped]
-    exact ⟨rfl, rfl, .inr rfl, id⟩
+    exact ⟨⟨rfl, rfl, id, id⟩, .inr rfl⟩
   refine held.trans ⟨fun i row present => ?_, fun i old present => ?_⟩
   · obtain ⟨prior, slot, rfl⟩ := (slots i row).mp present
     exact ⟨prior, slot, walked _ prior⟩
@@ -91,7 +91,7 @@ theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {count : Usize} {now : U64}
       | some old =>
         simp only [TcpLayerTopClosePull.skim] at late
         split at late
-        · exact .inr ⟨old, _, read, late, rfl, rfl, .inr rfl, id⟩
+        · exact .inr ⟨old, _, read, late, ⟨rfl, rfl, id, id⟩, .inr rfl⟩
         · exact .inl (late.trans read.symm)
     · exact .inl ((skim.2 i).2 inside)
   have spec := TcpLayerTopClosePull.takes_pull_spec mem before now
@@ -117,7 +117,7 @@ theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {count : Usize} {now : U64}
     · refine held.trans (.of_reads (counted.trans skim.1) fun j => ?_)
       by_cases chosen : j = i
       · subst chosen
-        exact .inr ⟨row, { row with reports }, read, (reads j).trans (ite_eq_left rfl), rfl, rfl, .inr rfl, id⟩
+        exact .inr ⟨row, { row with reports }, read, (reads j).trans (ite_eq_left rfl), ⟨rfl, rfl, id, id⟩, .inr rfl⟩
       · rcases skimmed skim j with same | ⟨old, next, prior, late, holder⟩
         · exact .inl ((reads j).trans ((ite_eq_right chosen).trans same))
         · exact .inr ⟨old, next, prior, (reads j).trans ((ite_eq_right chosen).trans late), holder⟩

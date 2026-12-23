@@ -135,8 +135,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (hhost : toHostLog es = xs.map (HostEv.conn (slotRecordId at_ row)))
-    (hwire : NoWireClose (toHostLog es))
-    (hwire_nrc : NoRttClearLog (toHostLog es))
+    (hlogged : OnlyLogged (toHostLog es))
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
     (observed : SlotLogObservation config.receive_bytes key cookieKey deviceMtu l es h')
@@ -475,7 +474,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
       pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 quiet receiveQuiet⟩
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
-    hRel.no_wire_close.appendCalls hwire, hRel.no_rtt_cleared.appendCalls hwire_nrc,
+    hRel.only_logged.appendCalls hlogged,
     hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,
     cs', hR', hRows', hnb', hdue', hcs_ne, hsFit⟩
 

@@ -3,6 +3,7 @@ import TcpLayer.Top.Join.ResolutionFailed
 import TcpLayer.Top.Join.RowsKeptResolution
 import TcpLayer.Top.Join.StrictForm
 import TcpLayer.Top.Join.Waiters
+import TcpLayer.Top.Join.WaitersHeld
 import TcpLayer.Top.Join.ResolutionRecoverable
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import LayerOnTime
@@ -119,6 +120,12 @@ theorem kept_resolution_failed {Secret : Type} {cfgOf : Secret → TcpProtoSpec.
   · simpa [ups_append, Rfc.madeUp, List.flatMap_append, TcpProtoSpec.HostCalls.form, CallsEv.up] using kept.up
   · simpa [downs_append, Rfc.madeDown, List.flatMap_append, TcpProtoSpec.HostCalls.form, CallsEv.down] using kept.down
 
+/-- `names` are the connections whose row waits for `token` and has its reports on. -/
+def ToldFrom (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (token : U64)
+    (names : List Nat) : Prop :=
+  ∀ nm, nm ∈ names ↔ ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧
+    row.incarnation.wait_v6 = token ∧ row.settings.reports = .On
+
 /-- The native failure can extend the trace with the reported record
 names, then consume the delivered token without losing the origin of
 any remaining marker. -/
@@ -131,7 +138,7 @@ theorem failed_v6_extends_resolution_trace
     (trace : ResolutionTrace history waits) (agrees : ResolutionHistoryAgrees history h)
     (accounted : WaitersAccounted (mem := mem) s waits) :
     ∃ next pending names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
-      pendingReports log = some pending ∧
+      ToldFrom mem s token names ∧ pendingReports log = some pending ∧
       HostQueueInv mem laws next (log ++ [.resolution (.failed token.val names)]) ∧
       ResolutionTrace (history ++ [.failed token.val names])
         (resolutionWaitStep waits (.failed token.val names)) ∧
@@ -158,7 +165,7 @@ theorem failed_v6_extends_resolution_trace
     (by unfold owedState; rw [owedFrom_append]; cases owedFrom OwedState.empty log <;> rfl)
     (fun _ _ member => List.mem_append_left _ member)
     (pendingReports_resolution_failed log token.val names pending old)
-  refine ⟨next, pending, names, run, old, queueAfter, trace.snoc valid, crossed, ?_, noDup, flags, members⟩
+  refine ⟨next, pending, names, run, matched, old, queueAfter, trace.snoc valid, crossed, ?_, noDup, flags, members⟩
   intro i row present marked
   obtain ⟨prior, seen, rfl⟩ := (slots i row).mp present
   by_cases matched : prior.incarnation.wait_v6 = token
@@ -181,7 +188,7 @@ theorem failed_v6_keeps_open
     (trace : ResolutionTrace (resolutions log) waits)
     (agrees : ResolutionHistoryAgrees (resolutions log) h)
     (accounted : WaitersAccounted (mem := mem) s waits) :
-    ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
+    ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧ ToldFrom mem s token names ∧
       let after := log ++ [.resolution (.failed token.val names)]
       TcpTopInvPlus mem laws config key cookieKey deviceMtu next after (h ++ [.failed token.val]) ∧
       ResolutionTrace (resolutions after) (resolutionWaitStep waits (.failed token.val names)) ∧
@@ -190,7 +197,7 @@ theorem failed_v6_keeps_open
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   obtain ⟨cs, reads, rows, notBefore, due⟩ := related.witness
   obtain ⟨count, countRead, _⟩ := rows.1.count_ok
-  obtain ⟨next, _, names, run, _, queue, traceAfter, agreesAfter, stillAccounted, _⟩ :=
+  obtain ⟨next, _, names, run, told, _, queue, traceAfter, agreesAfter, stillAccounted, _⟩ :=
     failed_v6_extends_resolution_trace now token nonzero countRead related.host_queue trace agrees accounted
   obtain ⟨native, result, shaped, countAfter, _, reported⟩ :=
     TcpEffect.failed_v6_effect mem laws.rows s now nonzero countRead
@@ -247,22 +254,22 @@ theorem failed_v6_keeps_open
   have witness := TcpLayerTopRowsInvPlusHost.rowsWitnessAt_of_same_rows_same_hostLog
     (s := next) (s' := next) (cs := cs) ⟨reads, ⟨rowsAfter, recordsAfter⟩, notBeforeAfter, dueAfter⟩
     rfl (fun _ _ => Iff.rfl) sameHost (Nat.le_refl _) keepsDeferred recBack
-  refine ⟨next, names, run, ?_, ?_, ?_, stillAccounted⟩
-  · exact ⟨kept, clockAfter, queue, ⟨cs, witness⟩, sameHost.symm ▸ related.no_wire_close,
-      sameHost.symm ▸ related.no_rtt_cleared, sameHost.symm ▸ related.open_first⟩
+  refine ⟨next, names, run, told, ?_, ?_, ?_, stillAccounted⟩
+  · exact ⟨kept, clockAfter, queue, ⟨cs, witness⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.open_first⟩
   · rw [resolutions_append]; exact traceAfter
   · rw [resolutions_append]; exact agreesAfter
 
 /-- The open TCP relation over names settled as `settled` says: the host's invariant, the names
-it gave (`NamesOk`), and each native resolution marker beside a local RFC trace that authorizes
-reports for those markers. -/
+it gave (`NamesOk`), each native resolution marker beside a local RFC trace that authorizes
+reports for those markers, and the marker of every connection that waits by the log
+(`WaitersHeld`). -/
 def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (deviceMtu : U32) (settled : Nat → Nat → Prop)
     (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (h : List LayerEv) : Prop :=
   TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h ∧ NamesOk mem settled s log ∧
     ∃ waits, ResolutionTrace (resolutions log) waits ∧ ResolutionHistoryAgrees (resolutions log) h ∧
-      WaitersAccounted (mem := mem) s waits
+      WaitersAccounted (mem := mem) s waits ∧ WaitersHeld mem s log
 
 /-- The open TCP relation of a host that no row settled of: no name is settled. -/
 abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -300,12 +307,24 @@ theorem OpenResolutionRelOf.of_ordinary
       (log ++ es) (h ++ crossed))
     (quiet : crossed.filterMap crossedResolution = [])
     (preserves : ∀ {waits}, WaitersAccounted (mem := mem) s waits →
-      WaitersAccounted (mem := mem) next waits) :
+      WaitersAccounted (mem := mem) next waits)
+    (waiting : WaitersHeld mem s log → (∀ token nm, .resolution (.waiting token (some nm)) ∉ es) →
+      WaitersHeld mem next (log ++ es)) :
     OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) := by
-  obtain ⟨base, _, waits, trace, _, accounted⟩ := before
+  obtain ⟨base, _, waits, trace, _, accounted, held⟩ := before
   have noResolution := resolutions_of_ordinary base after.1 quiet
-  refine ⟨after.1, after.2, waits, ?_, ResolutionHistoryAgrees.of_kept after.1, preserves accounted⟩
+  refine ⟨after.1, after.2, waits, ?_, ResolutionHistoryAgrees.of_kept after.1, preserves accounted,
+    waiting held (unwaiting_of_resolutions noResolution)⟩
   simpa only [resolutions_append, noResolution, List.append_nil] using trace
+
+/-- An ordinary step that keeps the rows. -/
+theorem OpenResolutionRelOf.of_rowsKept
+    (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
+    (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
+      (log ++ es) (h ++ crossed))
+    (quiet : crossed.filterMap crossedResolution = []) (rows : RowsKept mem s next) :
+    OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) :=
+  before.of_ordinary after quiet (·.of_rowsKept rows) (·.of_rowsKept · rows)
 
 theorem OpenResolutionRelOf.onTime {t t' : Nat}
     (after : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s (log ++ es) h)
@@ -325,16 +344,22 @@ theorem OpenResolutionRelOf.failed
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     (lasting : Lasting settled) (now token : U64) (nonzero : token ≠ 0#u64)
     (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
-    ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
+    ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧ ToldFrom mem s token names ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
         (log ++ [.resolution (.failed token.val names)]) (h ++ [.failed token.val]) := by
-  obtain ⟨base, named, waits, trace, agrees, accounted⟩ := related
-  obtain ⟨next, names, run, kept, afterTrace, crossing, written⟩ :=
+  obtain ⟨base, named, waits, trace, agrees, accounted, held⟩ := related
+  obtain ⟨next, names, run, told, kept, afterTrace, crossing, written⟩ :=
     failed_v6_keeps_open now token nonzero base trace agrees accounted
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
-  exact ⟨next, names, run, kept, named.of_quiet lasting base.kept kept.kept (by simp [tookAbove])
-    ((RowsKept.refl s).of_failed laws counted run).holders (named.opened.of_hostless rfl), _, afterTrace, crossing, written⟩
+  have rows := RowsRel.of_failed laws counted run
+  refine ⟨next, names, run, told, kept, named.of_quiet lasting base.kept kept.kept (by simp [tookAbove])
+    (rows.mono fun _ _ _ => And.left) (named.opened.of_hostless rfl), _, afterTrace, crossing, written, ?_⟩
+  -- The marks that are gone are those of the lookup that failed.
+  refine held.of_rel (by simp) rows fun _ old _ _ _ ⟨same, mark⟩ _ => ⟨same, ?_⟩
+  by_cases ended : old.incarnation.wait_v6 = token
+  · exact .inr (.inl ⟨names, by rw [ended]; exact List.mem_singleton_self _⟩)
+  · exact .inl (mark.trans (ite_eq_right ended))
 
 /-- The local failure records an untimed event and keeps the TCP log
 finishable at the same call. -/
@@ -350,7 +375,7 @@ theorem tcp_resolution_failed_within
       Within (OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled)
         (openResolutionForm config deviceMtu key cookieKey settled) g T next (h ++ [.failed token.val]) := by
   obtain ⟨log, ready, stamped⟩ := related
-  obtain ⟨next, names, run, after⟩ := ready.failed lasting T token nonzero
+  obtain ⟨next, names, run, _, after⟩ := ready.failed lasting T token nonzero
   let event : CallsEv Msg := .resolution (.failed token.val names)
   let r := tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled
   let time := (openResolutionForm config deviceMtu key cookieKey settled).clock log T

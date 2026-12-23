@@ -257,33 +257,19 @@ theorem path_reduction_keeps_lifecycle (error : IcmpError Msg)
         ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
         (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
     let log := tags.map (HostEv.conn recordId)
-    NoWireClose log ∧ NoActiveOpen log := by
+    OnlyLogged log ∧ NoActiveOpen log := by
   intro tags log
   constructor
-  · apply NoWireClose.taggedList
-    intro tag member t impossible
+  · apply OnlyLogged.taggedList
+    intro tag member entry same
     cases current <;> simp [tags] at member
-    · rcases member with rfl | rfl <;> cases impossible
-    · rcases member with rfl | rfl | rfl <;> cases impossible
+    · rcases member with rfl | rfl <;> cases same <;> rfl
+    · rcases member with rfl | rfl | rfl <;> cases same <;> rfl
   · apply NoActiveOpen.taggedList
     intro tag member t address bound peer impossible
     cases current <;> simp [tags] at member
     · rcases member with rfl | rfl <;> cases impossible
     · rcases member with rfl | rfl | rfl <;> cases impossible
-
-theorem path_reduction_no_rtt_cleared (error : IcmpError Msg)
-    (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
-    let tags : List (Tagged Msg) :=
-      [⟨some pair, none, .entry (.icmp time error)⟩,
-        ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
-        (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
-    NoRttClearLog (tags.map (HostEv.conn recordId)) := by
-  intro tags
-  apply NoRttClearLog.taggedList
-  intro tag member t impossible
-  cases current <;> simp [tags] at member
-  · rcases member with rfl | rfl <;> cases impossible
-  · rcases member with rfl | rfl | rfl <;> cases impossible
 
 theorem path_reduction_queue_to
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -722,7 +708,6 @@ theorem path_reduction_row_checks
         (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
     exact ⟨by rw [rowShape]; exact state,
       by rw [rowShape]; exact start, by rw [rowShape]; exact seat⟩
-
 
 theorem path_reduction_not_before_checks
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

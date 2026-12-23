@@ -414,7 +414,7 @@ theorem deferred_r2_abort_branch
     (by rw [hrowF]; exact rr.ends) (by rw [hrowF]; exact rr.bound)
     (Or.inl (by rw [hrowF]; exact rr.reset)) hlive (Or.inr hstClosed)
     (fun h0 => absurd hstClosed h0) hhost
-    (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
+    (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro hold
@@ -439,7 +439,7 @@ theorem deferred_r2_abort_branch
         cases hst : row.state with
         | SynReceived =>
           have hrl := TcpLayerTopInv.relistens_of_row hrmi hst
-            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close hrmi.in_names hmem)
+            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged hrmi.in_names hmem)
           rw [hrl]
           cases hretl : TcpLayerReturnsToListen.returnsToListen row with
           | false => rfl

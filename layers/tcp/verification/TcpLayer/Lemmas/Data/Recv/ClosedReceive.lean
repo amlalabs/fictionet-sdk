@@ -282,17 +282,11 @@ theorem closed_receive
         traced wrote.generation wrote.cookies wrote.cookieMtu wrote.deviceMtu
     obtain ⟨keeps, timed⟩ := kept allowed
     refine ⟨_,
-      ⟨keeps, clock', queue', ⟨_, reads', rows', notBefore', due'⟩, ?_, ?_, ?_⟩, timed, onTime,
+      ⟨keeps, clock', queue', ⟨_, reads', rows', notBefore', due'⟩, ?_, ?_⟩, timed, onTime,
       ⟨_, reads', rows', notBefore', due', fun records => ?_⟩,
       fun e listed loud => on_record e listed loud⟩
-    · exact hrel.no_wire_close.appendCalls (NoWireClose.conn (by
-        intro _ bad
-        rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
-          simp at bad))
-    · exact hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by
-        intro _ bad
-        rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
-          simp at bad))
+    · exact hrel.only_logged.appendCalls (OnlyLogged.entry (by
+        rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl))
     · exact hrel.open_first.appendCalls (NoActiveOpen.conn (by
         intro _ _ _ _ bad
         rcases entry with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
@@ -380,5 +374,4 @@ theorem closed_receive
     · intro allowed
       exact kept_snoc_call_receive hrel.kept t nm count data _ n allowed
 
-#print axioms closed_receive
 end TcpLayerTopDataRecv

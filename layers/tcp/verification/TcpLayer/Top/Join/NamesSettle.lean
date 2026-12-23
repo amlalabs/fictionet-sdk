@@ -49,51 +49,103 @@ private theorem Cleared.of_write (laws : TcpStorageLaws mem) {old row : conn.Con
   ⟨.of_write laws select written, fun found slot => by
     rw [((slot_write laws select written).2.1 found slot).1]; exact fresh⟩
 
-theorem cleared_of_settle (laws : TcpStorageLaws mem) {did : Bool}
+/-- The place `at_` is over: its row is CLOSED, has no report to pull, and owes no reset or has room
+in the host's ring for it. -/
+def PlaceOver (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) : Prop :=
+  ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) ∧
+    row.state = .Closed ∧ row.reports.pending = false ∧
+    (row.reset = .None ∨ ∃ ring, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring ∧
+      s.owed_len.val < ring.val.length)
+
+private theorem closed_of_read {row : conn.Conn Bf Rn} {b : Bool}
+    (read : (match row.incarnation.state with
+      | .Closed => ok true
+      | .Listen | .SynSent | .SynReceived | .Established | .FinWait1 | .FinWait2 | .CloseWait
+      | .Closing | .LastAck | .TimeWait => ok false : Result Bool) = ok b) :
+    b = true ↔ row.state = .Closed := by
+  cases state : row.incarnation.state <;> rw [state] at read <;> obtain rfl := Library.ok_inj read <;>
+    simp [conn.Conn.state, state]
+
+/-- `true` is the answer exactly when the place is over; `false` changes nothing, and `true` clears
+the row of the place. -/
+theorem settle_rows (laws : TcpStorageLaws mem) {did : Bool}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     (run : Tcp.settle mem before at_ = ok (did, after)) :
-    RowsKept mem before after ∨ Cleared mem at_ before after := by
+    (did = false ∧ after = before ∧ ¬ PlaceOver mem before at_) ∨
+      (did = true ∧ Cleared mem at_ before after ∧ PlaceOver mem before at_) := by
   rw [TcpEffect.Tcp.settle_eq] at run
-  obtain ⟨o, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨o, read, run⟩ := Library.bind_ok_inv run
   cases o with
   | none =>
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact .inl (.refl _)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact .inl ⟨rfl, rfl, fun ⟨_, found, _⟩ => by cases Library.ok_inj (read.symm.trans found)⟩
   | some row =>
-    obtain ⟨b, -, run⟩ := Library.bind_ok_inv run
+    -- A place that reads a row gives it to the write.
+    have filled : ∀ {s : Tcp M Bf Rn Rw Ow} {back : Option (conn.Conn Bf Rn) → Rw},
+        (∃ held, SlotSome mem s at_ held) →
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ ≠ ok (none, back) := by
+      rintro s back ⟨held, _, _, _, seen⟩ empty
+      obtain ⟨entry, _, seen', again⟩ := laws.rows.1 s.rows at_
+      obtain rfl : entry = none := congrArg Prod.fst (Library.ok_inj (again.symm.trans empty))
+      cases Library.ok_inj (seen.symm.trans seen')
+    have slot := slotSome_of_read laws counted read
+    have same : ∀ {found}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows at_ =
+        ok (some found) → found = row := fun again =>
+      (Option.some.inj (Library.ok_inj (read.symm.trans again))).symm
+    obtain ⟨b, closed, run⟩ := Library.bind_ok_inv run
+    have closed := closed_of_read closed
     split at run
-    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact .inl (.refl _)
-    · obtain ⟨b1, -, run⟩ := Library.bind_ok_inv run
+    · rename_i busy
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      refine .inl ⟨rfl, rfl, fun ⟨_, found, shut, told, _⟩ => ?_⟩
+      obtain rfl := same found
+      simp [closed.mpr shut, told] at busy
+    · rename_i quiet
+      obtain ⟨shut, told⟩ : row.state = .Closed ∧ row.reports.pending = false := by
+        rw [← closed]; simpa using quiet
+      obtain ⟨b1, unowed, run⟩ := Library.bind_ok_inv run
       split at run
       · obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
         obtain ⟨⟨o1, back⟩, select, run⟩ := Library.bind_ok_inv run
         cases o1 with
-        | none =>
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-          exact .inl (.of_vacant laws select rfl)
+        | none => exact (filled ⟨row, slot⟩ select).elim
         | some old =>
           obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-          exact .inr (.of_write laws select rfl (reset_generation reset))
-      · obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+          refine .inr ⟨rfl, Cleared.of_write laws select rfl (reset_generation reset),
+            row, read, shut, told, .inl ?_⟩
+          rename_i none_ _ _ _ _ _
+          cases owes : row.reset <;> simp_all
+      · obtain ⟨ring, taken, run⟩ := Library.bind_ok_inv run
         dsimp only at run
         split at run
-        · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-          exact .inl (.refl _)
-        · obtain ⟨s1, flush, run⟩ := Library.bind_ok_inv run
+        · rename_i full
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+          refine .inl ⟨rfl, rfl, fun ⟨_, found, _, _, room⟩ => ?_⟩
+          obtain rfl := same found
+          rcases room with none_ | ⟨ring', taken', room⟩
+          · rw [none_] at unowed; cases Library.ok_inj unowed; contradiction
+          · obtain rfl := Library.ok_inj (taken.symm.trans taken')
+            have full := (UScalar.le_equiv _ _).mp full
+            rw [Slice.len_val] at full
+            exact absurd room (Nat.not_lt.mpr full)
+        · rename_i room
+          obtain ⟨s1, flush, run⟩ := Library.bind_ok_inv run
           obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
           obtain ⟨⟨o1, back⟩, select, run⟩ := Library.bind_ok_inv run
           have first := (rowsKept_flush_row_reset laws flush).1
           cases o1 with
           | none =>
-            obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-            exact .inl (first.trans (.of_vacant laws select rfl))
+            exact (filled ((first.forth at_ row slot).imp fun _ found => found.1) select).elim
           | some old =>
             obtain ⟨fresh, reset, run⟩ := Library.bind_ok_inv run
-            obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-            exact .inr (.after_rowsKept first (.of_write laws select rfl (reset_generation reset)))
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+            refine .inr ⟨rfl, .after_rowsKept first (Cleared.of_write laws select rfl (reset_generation reset)),
+              row, read, shut, told, .inr ⟨ring, taken, ?_⟩⟩
+            refine Nat.not_le.mp fun full => room ((UScalar.le_equiv _ _).mpr ?_)
+            rw [Slice.len_val]; exact full
 
 variable {settled : Nat → Nat → Prop} {l es : List (CallsEv Msg)} {h : List LayerEv}
   {receiveBytes : Usize} {deviceMtu : U32} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}

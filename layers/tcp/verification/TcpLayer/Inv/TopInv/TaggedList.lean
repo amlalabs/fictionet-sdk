@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.OnlyLogged
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -570,65 +571,6 @@ theorem QueuedOutputTimer.clock_mono {Bf Rn : Type} {row : conn.Conn Bf Rn}
   prior.of_frame id le_rfl clock
 
 /-! ## Top-level frozen relational invariant `TcpTopInv` / `TcpTopRel` -/
-
-/-- CLOSE requests in the native history are stored as application calls. -/
-def NoWireClose (log : List (HostEv Msg)) : Prop :=
-  ∀ nm (tag : Tagged Msg) t, HostEv.conn nm tag ∈ log →
-    tag.ev ≠ .entry (.wire (.closeRequested t))
-
-theorem NoWireClose.nil : NoWireClose [] := by
-  intro _ _ _ member
-  cases member
-
-theorem NoWireClose.append {l r : List (HostEv Msg)}
-    (left : NoWireClose l) (right : NoWireClose r) : NoWireClose (l ++ r) := by
-  intro nm tag t member
-  rcases List.mem_append.mp member with inLeft | inRight
-  · exact left nm tag t inLeft
-  · exact right nm tag t inRight
-
-theorem NoWireClose.nonConn {event : HostEv Msg}
-    (other : ∀ nm tag, event ≠ .conn nm tag) : NoWireClose [event] := by
-  intro nm tag _ member
-  exact False.elim (other nm tag (List.mem_singleton.mp member).symm)
-
-/-- No record event of the native history clears the RTT estimate: the layer never
-logs `.rttCleared` (RFC 6298 section 5 leaves the clear a MAY; the native
-estimator never forgets its estimate, and `layers/tcp` calls no `Estimator::clear`). -/
-def NoRttClearLog (log : List (HostEv Msg)) : Prop :=
-  ∀ nm (tag : Tagged Msg) t, HostEv.conn nm tag ∈ log → tag.ev ≠ .entry (.rttCleared t)
-
-theorem NoRttClearLog.nil : NoRttClearLog [] := by
-  intro _ _ _ member
-  cases member
-
-theorem NoRttClearLog.append {l r : List (HostEv Msg)}
-    (left : NoRttClearLog l) (right : NoRttClearLog r) : NoRttClearLog (l ++ r) := by
-  intro nm tag t member
-  rcases List.mem_append.mp member with inLeft | inRight
-  · exact left nm tag t inLeft
-  · exact right nm tag t inRight
-
-theorem NoRttClearLog.conn {nm : Nat} {tag : Tagged Msg}
-    (wellFormed : ∀ t, tag.ev ≠ .entry (.rttCleared t)) :
-    NoRttClearLog [.conn nm tag] := by
-  intro _ tag' t member
-  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
-  rw [same]
-  exact wellFormed t
-
-theorem NoRttClearLog.nonConn {event : HostEv Msg}
-    (other : ∀ nm tag, event ≠ .conn nm tag) : NoRttClearLog [event] := by
-  intro nm tag _ member
-  exact False.elim (other nm tag (List.mem_singleton.mp member).symm)
-
-theorem NoRttClearLog.taggedList {nm : Nat} {tags : List (Tagged Msg)}
-    (safe : ∀ tag ∈ tags, ∀ t, tag.ev ≠ .entry (.rttCleared t)) :
-    NoRttClearLog (tags.map (HostEv.conn nm)) := by
-  intro _ tag t member
-  obtain ⟨event, present, equal⟩ := List.mem_map.mp member
-  rw [← (HostEv.conn.inj equal).2]
-  exact safe event present t
 
 /-- No record event of the log is an accepted active OPEN that names its
 connection (an `opens` tag). -/

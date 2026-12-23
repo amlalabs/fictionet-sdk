@@ -805,12 +805,9 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
-      no_wire_close := by
+      only_logged := by
         rw [hthl]
-        exact hRel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
-      no_rtt_cleared := by
-        rw [hthl]
-        exact hRel.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
+        exact hRel.only_logged.append (OnlyLogged.entry rfl)
       open_first := by
         rw [hthl]
         exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }

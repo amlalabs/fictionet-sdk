@@ -27,7 +27,7 @@ theorem NamesOk.of_same_log (ok : NamesOk mem settled before l) (kept : HoldersK
     exact id_ ▸ ok.numbered i old prior (same ▸ given)
   opened := ok.opened
   released i row slot gone := by
-    obtain ⟨old, prior, _, owned, over⟩ := kept.back i row slot
+    obtain ⟨old, prior, _, owned, over, _⟩ := kept.back i row slot
     exact over (ok.released i old prior (owned.symm.trans gone))
 
 /-- The calls that the table makes on a row itself. -/

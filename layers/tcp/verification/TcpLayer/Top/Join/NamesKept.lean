@@ -45,35 +45,22 @@ theorem NamesOk.named {settled : Nat → Nat → Prop} {s : Tcp M Bf Rn Rw Ow} {
     (given : row.generation ≠ 0#u64) : slotRecordId i row ∈ HostForm.names (toHostLog l) :=
   mem_names_of_nameGiven (ok.numbered i row slot given)
 
-/-- The rows keep their generations and their releases, whatever their resolution markers, and a
-send side that was over stays over. -/
-structure HoldersKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop where
-  back : ∀ i row, SlotSome mem after i row → ∃ old, SlotSome mem before i old ∧ row.generation = old.generation ∧
-    row.orphaned = old.orphaned ∧ (TcpEffect.SendShut old → TcpEffect.SendShut row)
-  forth : ∀ i old, SlotSome mem before i old → ∃ row, SlotSome mem after i row ∧
-    row.generation = old.generation ∧ row.orphaned = old.orphaned
+/-- Whoever held each row holds it, whatever it waits for. -/
+abbrev HoldersKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
+  RowsRel mem fun _ => HeldAs
 
 theorem RowsKept.holders {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKept mem before after) :
-    HoldersKept mem before after where
-  back i row slot := (kept.back i row slot).imp fun _ found => ⟨found.1, found.2.generation, found.2.orphaned, found.2.shut⟩
-  forth i old slot := (kept.forth i old slot).imp fun _ found =>
-    ⟨found.1, found.2.generation, found.2.orphaned⟩
+    HoldersKept mem before after :=
+  kept.mono fun _ _ _ => SameHolder.toHeldAs
 
 theorem HoldersKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : HoldersKept mem a b)
-    (second : HoldersKept mem b c) : HoldersKept mem a c where
-  back i row slot := by
-    obtain ⟨mid, midSlot, late, owned', over'⟩ := second.back i row slot
-    obtain ⟨old, oldSlot, early, owned, over⟩ := first.back i mid midSlot
-    exact ⟨old, oldSlot, late.trans early, owned'.trans owned, fun shut => over' (over shut)⟩
-  forth i old slot := by
-    obtain ⟨mid, midSlot, early, owned⟩ := first.forth i old slot
-    obtain ⟨row, newSlot, late, owned'⟩ := second.forth i mid midSlot
-    exact ⟨row, newSlot, late.trans early, owned'.trans owned⟩
+    (second : HoldersKept mem b c) : HoldersKept mem a c :=
+  first.comp second fun _ _ _ _ => .trans
 
 theorem RowHolds.of_kept {before after : Tcp M Bf Rn Rw Ow} {nm : Nat}
     (held : RowHolds mem before nm) (kept : HoldersKept mem before after) : RowHolds mem after nm := by
   obtain ⟨i, row, slot, named, owned⟩ := held
-  obtain ⟨next, late, generation, orphaned⟩ := kept.forth i row slot
+  obtain ⟨next, late, generation, orphaned, _⟩ := kept.forth i row slot
   refine ⟨i, next, late, ?_, orphaned.trans owned⟩
   rw [← named]; unfold slotRecordId; rw [generation]
 
@@ -120,7 +107,7 @@ theorem NamesOk.of_holders {before after : Tcp M Bf Rn Rw Ow} {l es : List (Call
   ok.step lasting quiet unnamed (fun _ holds => .inr (holds.of_kept kept))
     (fun i row slot _ => (kept.back i row slot).imp fun _ found => ⟨found.1, found.2.1⟩)
     (fun i row slot gone => by
-      obtain ⟨old, prior, _, owned, over⟩ := kept.back i row slot
+      obtain ⟨old, prior, _, owned, over, _⟩ := kept.back i row slot
       exact over (ok.released i old prior (owned.symm.trans gone))) opened
 
 /-- What stays given up when other settled names are read. -/

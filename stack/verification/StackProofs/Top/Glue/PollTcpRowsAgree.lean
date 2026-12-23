@@ -91,7 +91,7 @@ theorem tcpTopInvPlus_of_rowsAgree
   obtain ⟨cs, hw⟩ := H.witness
   have hw' := TcpLayerTopRowsInvPlusHost.rowsWitnessAt_of_same_rows_same_hostLog
     (s := s) (s' := s') hw hAgree.count hslot rfl (Nat.le_refl _) (fun _ _ hm => hm) id rfl
-  exact ⟨H.kept, hClock, hQueue, ⟨cs, hw'⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩
+  exact { H with clock_inv := hClock, host_queue := hQueue, witness := ⟨cs, hw'⟩ }
 
 /-- Row-agreement transfer of `OpenResolutionRelOf`. -/
 theorem openResolutionRel_of_rowsAgree
@@ -110,15 +110,11 @@ theorem openResolutionRel_of_rowsAgree
     (H : TcpLayerTopJoin.OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s l h) :
     TcpLayerTopJoin.OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled
       { s with rows := rows' } l h := by
-  obtain ⟨base, names, waits, trace, agrees, accounted⟩ := H
-  have hslot := TcpLayerTopRowsInvPlusHost.slotSome_iff_of_rows
-    (s := s) (s' := { s with rows := rows' }) hAgree.count hAgree.row
-  refine ⟨tcpTopInvPlus_of_rowsAgree hAgree base, names.of_same_log
-    ⟨fun i row slot => ⟨row, (hslot i row).mp slot, rfl, rfl, id⟩,
-      fun i row slot => ⟨row, (hslot i row).mpr slot, rfl, rfl⟩⟩,
-    waits, trace, agrees, ?_⟩
-  intro i row hs hnz
-  exact accounted i row ((hslot i row).mp hs) hnz
+  obtain ⟨base, names, waits, trace, agrees, accounted, held⟩ := H
+  have kept : TcpLayerTopJoin.RowsKept mem s { s with rows := rows' } :=
+    .of_reads hAgree.count fun i => .inl (hAgree.row i)
+  exact ⟨tcpTopInvPlus_of_rowsAgree hAgree base, names.of_same_log kept.holders, waits, trace, agrees,
+    accounted.of_rowsKept kept, held.of_same_log kept⟩
 
 /-- Row-agreement transfer of `OpenResolutionRelWithSettle`. -/
 theorem openResolutionRelWithSettle_of_rowsAgree

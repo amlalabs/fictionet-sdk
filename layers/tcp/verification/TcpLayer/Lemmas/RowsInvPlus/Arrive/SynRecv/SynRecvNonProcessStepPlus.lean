@@ -492,7 +492,7 @@ theorem synRecv_nonProcess_step_plus
           (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq))
       (fun _ => .of_four (by change HasFourTuple row.state; rw [hsr]; trivial))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.only_logged, hRel'.open_first⟩, hAt, hOT⟩
 
 end HostStepPlusHelpers
 

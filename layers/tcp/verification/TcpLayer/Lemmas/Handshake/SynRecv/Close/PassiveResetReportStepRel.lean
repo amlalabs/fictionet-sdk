@@ -204,26 +204,10 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (by rw [arrivalClock]; exact rel.clock_inv.call_max_lt_far now)
     (fun _ => flag) adviceFlag generation ends bound reset (by rw [state]; trivial)
     (settled.imp_right Or.inr) (fun _ impossible => (impossible deferred).elim) rfl
-    (by
-      intro n tag t member
-      change HostEv.conn n tag ∈ toHostLog es at member
-      simp only [es, endEv, toHostLog, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false,
-        HostEv.conn.injEq] at member
-      rcases member with h | h
-      · rw [h.2]
-        nofun
-      · rw [h.2]
-        nofun)
-    (by
-      intro n tag t member
-      change HostEv.conn n tag ∈ toHostLog es at member
-      simp only [es, endEv, toHostLog, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false,
-        HostEv.conn.injEq] at member
-      rcases member with h | h
-      · rw [h.2]
-        nofun
-      · rw [h.2]
-        nofun)
+    (OnlyLogged.taggedList (tags := tags) fun tag member e shape => by
+      change tag ∈ [_, _] at member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> cases shape <;> rfl)
     (by intro tag h; change tag ∈ [_, _] at h; simp only [List.mem_cons, List.mem_singleton,
         List.not_mem_nil, or_false] at h; rcases h with rfl | rfl <;> rfl)
     (by intro tag h; change tag ∈ [_, _] at h; simp only [List.mem_cons, List.mem_singleton,

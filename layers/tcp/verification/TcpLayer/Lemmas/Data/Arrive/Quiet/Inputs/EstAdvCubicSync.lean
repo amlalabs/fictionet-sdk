@@ -196,7 +196,7 @@ theorem tcpTopInvPlus_of_obsEq
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     tcpTopRel_of_obsEq_with_records hobs hRel.toRel hR hRows hNb hDue
   exact ⟨relA.kept, relA.clock_inv, relA.host_queue,
-    ⟨cs, hR, ⟨rowsA, recordsInv_of_obsEq hobs hRec⟩, nbA, dueA⟩, relA.no_wire_close, relA.no_rtt_cleared, relA.open_first⟩
+    ⟨cs, hR, ⟨rowsA, recordsInv_of_obsEq hobs hRec⟩, nbA, dueA⟩, relA.only_logged, relA.open_first⟩
 
 section OpenGoUniversal
 

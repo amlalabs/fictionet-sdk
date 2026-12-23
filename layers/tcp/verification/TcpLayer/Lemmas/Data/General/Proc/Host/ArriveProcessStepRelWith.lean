@@ -464,10 +464,10 @@ theorem arrive_process_step_rel_with
       have hgl : (cs (slotRecordId i r0)).getLast? = some inc0 := by
         rw [← hcs_eq]; exact hact_i.2.2.1
       exact ⟨hne_i, hs, hact_i.2.1, hgl, activeRowInc_old hRows hs hact_i.2.1 hgl⟩
-  have noWireReceive : NoWireClose (toHostLog [procEv nm inc.pair x m]) :=
-    NoWireClose.conn (by intro _ equal; cases equal)
-  have noWireClose : NoWireClose (toHostLog es) :=
-    noWireReceive.appendCalls (internalConnEvs_no_wire_close hrest)
+  have receiveLogged : OnlyLogged (toHostLog [procEv nm inc.pair x m]) :=
+    OnlyLogged.entry rfl
+  have stepLogged : OnlyLogged (toHostLog es) :=
+    receiveLogged.appendCalls (internalConnEvs_only_logged hrest)
   have ordinary : ∀ n tag time, HostEv.conn n tag ∈ toHostLog es →
       tag.ev ≠ .entry (.wire (.closed time .handOff)) := by
     intro n tag time member closes
@@ -904,16 +904,12 @@ theorem arrive_process_step_rel_with
         have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
         rw [hm0.not_ended] at hend_t; cases hend_t
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
-  have noWireReceive_nrc : NoRttClearLog (toHostLog [procEv nm inc.pair x m]) :=
-    NoRttClearLog.conn (by intro _ equal; cases equal)
   have noOpenReceive : NoActiveOpen (toHostLog [procEv nm inc.pair x m]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
-  have noWireClose_nrc : NoRttClearLog (toHostLog es) :=
-    noWireReceive_nrc.appendCalls (internalConnEvs_no_rtt_cleared hrest)
   have noActiveOpen : NoActiveOpen (toHostLog es) :=
     noOpenReceive.appendCalls (internalConnEvs_no_active_open hrest)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
+    hrel.only_logged.appendCalls stepLogged,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩
 
 

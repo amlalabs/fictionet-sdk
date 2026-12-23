@@ -232,7 +232,7 @@ theorem synRecv_unsent_due_tick_plus
               (TcpLayerPathRetry.retry_ecn_release hinv hecnBr hhf hrun0)
         have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+            ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
         exact ⟨out, events, cs', hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime', fun no => (no hret).elim,
           fun branch => by
             have pending := branch.1.2
@@ -256,7 +256,7 @@ theorem synRecv_unsent_due_tick_plus
             ⟨rows', recStep hRec⟩
           have plus : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
             ⟨kept.kept, kept.clock_inv, kept.host_queue, ⟨cs', reads', records, nb', due'⟩,
-              kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+              kept.only_logged, kept.open_first⟩
           exact ⟨out, events, cs', plus, reads', records, nb', due', atNow, timed,
             (fun no => (no hret).elim), fun _ => rfl⟩
   · -- 4. Calm tick (`events = []`).
@@ -378,7 +378,7 @@ theorem synRecv_unsent_due_tick_plus
     have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ []) h := by
       simpa only [List.append_nil] using
         (⟨kept.kept, kept.clock_inv, kept.host_queue,
-          ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
+          ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩ :
           TcpTopInvPlus mem laws config key cookieKey deviceMtu after l h)
     exact ⟨out, [], cs, hplus',
       by simpa only [List.append_nil] using hR,

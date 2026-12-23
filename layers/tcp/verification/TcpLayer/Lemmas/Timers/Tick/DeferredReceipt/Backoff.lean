@@ -891,7 +891,7 @@ theorem deferred_backoff_branch
             (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
           rw [hwf.cold_mask]; exact hcmMarked.2
         rwa [← hbit]⟩)
-      hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
+      hhost (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged_of_close hE) hxopen
       (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend'
       hR hRows oldNotBefore oldDue (by
         intro _

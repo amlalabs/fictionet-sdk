@@ -290,8 +290,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       clock_inv := ?_
       host_queue := ?_
       witness := ⟨cs, ?_, ?_, ?_, ?_⟩
-      no_wire_close := hh.symm ▸ hrel.no_wire_close
-      no_rtt_cleared := hh.symm ▸ hrel.no_rtt_cleared
+      only_logged := hh.symm ▸ hrel.only_logged
       open_first := hh.symm ▸ hrel.open_first }
   · refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same

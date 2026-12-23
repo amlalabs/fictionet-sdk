@@ -363,7 +363,7 @@ private theorem arrive_synSent_unsent_due_plus
       simpa only [events, List.append_assoc] using
         (⟨relAfter.kept, relAfter.clock_inv, relAfter.host_queue,
           ⟨cs', readsAfter, rowsPlusAfter, nbAfter, dueAfter⟩,
-          relAfter.no_wire_close, relAfter.no_rtt_cleared, relAfter.open_first⟩ :
+          relAfter.only_logged, relAfter.open_first⟩ :
           TcpTopInvPlus mem laws config key cookieKey deviceMtu after ((l ++ clockEvents) ++ tickEvents) h)
     have hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h := hPlus_after.toRel
     by_cases hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
@@ -568,7 +568,7 @@ private theorem arrive_synSent_unsent_due_plus
     have hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ clockEvents) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs, steppedReads, rowsPlusAfter, nbAfter, dueAfter⟩,
-        kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+        kept.only_logged, kept.open_first⟩
     have hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ clockEvents) h := hPlus_after.toRel
     have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At (effNow s now).val clockEvents := by
       rw [← clockTimeS] at atClock; exact atClock

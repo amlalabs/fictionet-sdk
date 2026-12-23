@@ -48,12 +48,12 @@ theorem tcp_resolution_unblocked
     (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
     ∃ next, (tcpTakes mem).LayerInst.unblocked s = ok next ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next log h := by
-  obtain ⟨base, named, waits, trace, agrees, accounted⟩ := related
+  obtain ⟨base, named, waits, trace, agrees, accounted, held⟩ := related
   obtain ⟨next, run, kept⟩ := TcpLayerTopRowsInvPlusHost.unblocked_step_plus base
   obtain ⟨_, _, rows, _⟩ := base.witness
   obtain ⟨_, counted, _⟩ := rows.1.count_ok
   have frame : RowsKept mem s next := (RowsKept.refl s).of_unblocked laws counted run
-  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame⟩
+  refine ⟨next, run, kept, ?_, waits, trace, agrees, accounted.of_rowsKept frame, held.of_same_log frame⟩
   simpa only [List.append_nil] using named.of_holders (es := []) lasting (by simp)
     (fun _ => not_nameGiven_nil) frame.holders (by simpa only [List.append_nil] using named.opened)
 
@@ -112,8 +112,7 @@ private theorem record_waiting
     (fun _ _ => List.mem_append_left _)
     (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key neutral
       (fun _ _ h => nomatch h) (Nat.le_of_eq sameLatest.symm))
-  exact ⟨kept, clock, queue, ⟨cs, after⟩, sameHost.symm ▸ related.no_wire_close,
-    sameHost.symm ▸ related.no_rtt_cleared, sameHost.symm ▸ related.open_first⟩
+  exact ⟨kept, clock, queue, ⟨cs, after⟩, sameHost.symm ▸ related.only_logged, sameHost.symm ▸ related.open_first⟩
 
 /-- Register the actual output that deferred. Only a connection row can
 own a waiter; a reset still records the lower layer's wait receipt. -/
@@ -142,17 +141,23 @@ theorem waiting_v6_extends_resolution_trace
       r.At (r.clock log now) (events ++ [.resolution (.waiting token.val record)]) ∧
       OnTime r log (events ++ [.resolution (.waiting token.val record)])
         (r.clock log now) (r.clock log now) := by
-  obtain ⟨ready, named, waits, trace, _, accounted⟩ := related
+  obtain ⟨ready, named, waits, trace, _, accounted, held⟩ := related
   obtain ⟨marked, next, waited, deferred, events, kept, atTime, onTime, effect⟩ :=
     tcp_waiting_plus prepareKeeps token before prepared ready
   have noResolution := resolutions_of_ordinary ready kept (quiet := rfl)
-  have holders : HoldersKept mem offered next := by
+  have chosen : offered.prepared = .Reset ∨ ∃ i row, offered.prepared = .Row i ∧
+      SlotSome mem offered i row ∧ HasFourTuple row.state := by
     obtain ⟨_, start⟩ := before
     obtain ⟨_, _, chosen⟩ := TcpLayerTopTimersBurstHost.prepare_retry_flight_spec now start.toRel prepared
-    exact .of_waiting laws ((chosen hd rfl).imp_right fun ⟨i, row, selected, present, _⟩ =>
-      ⟨i, row, selected, present⟩) waited deferred
+    exact (chosen hd rfl).imp_right fun ⟨i, row, selected, present, ready⟩ =>
+      ⟨i, row, selected, present, ready.live⟩
+  have holders : HoldersKept mem offered next :=
+    .of_waiting laws (chosen.imp_right fun ⟨i, row, selected, present, _⟩ => ⟨i, row, selected, present⟩)
+      waited deferred
+  have unwaiting := unwaiting_of_resolutions noResolution
   have recordWait (record : Option Nat)
-      (stillAccounted : WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record))) :
+      (stillAccounted : WaitersAccounted (mem := mem) next (resolutionWaitStep waits (.waiting token.val record)))
+      (stillHeld : WaitersHeld mem next (log ++ events ++ [.resolution (.waiting token.val record)])) :
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
         (log ++ events ++ [.resolution (.waiting token.val record)])
         (h ++ [.waiting token.val, .deferred (callTime now)]) := by
@@ -162,7 +167,7 @@ theorem waiting_v6_extends_resolution_trace
       exact named.of_quiet lasting ready.kept extended.kept (by simp [tookAbove]) holders (by
         rw [← List.append_assoc]
         exact (named.opened.of_quiet ready.kept kept.toRel (by simp [tookAbove]) atTime).of_hostless rfl)
-    refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted⟩
+    refine ⟨extended, namedAfter, _, ?_, ResolutionHistoryAgrees.of_kept extended, stillAccounted, stillHeld⟩
     rw [resolutions_append, resolutions_append, noResolution, List.append_nil]
     exact trace.snoc (fun zero => nonzero (UScalar.eq_of_val_eq zero))
   have timed (record : Option Nat)
@@ -218,13 +223,25 @@ theorem waiting_v6_extends_resolution_trace
   | Nothing => simp [selected] at effect
   | Reset =>
     have same : next.rows = offered.rows := by simpa only [selected] using effect
-    exact ⟨marked, next, events, none, waited, deferred, (fun _ eq => by cases eq),
-      recordWait none (WaitersAccounted.of_same_rows same accounted),
-      timed none (recordWait none (WaitersAccounted.of_same_rows same accounted))⟩
+    have stillHeld : WaitersHeld mem next (log ++ events ++ [.resolution (.waiting token.val none)]) :=
+      (held.of_rowsKept unwaiting (.of_rows same)).of_rowsKept (by simp) (.refl next)
+    have keptWait := recordWait none (WaitersAccounted.of_same_rows same accounted) stillHeld
+    exact ⟨marked, next, events, none, waited, deferred, (fun _ eq => by cases eq), keptWait, timed none keptWait⟩
   | Row i =>
     simp only [selected] at effect
     obtain ⟨⟨row, present, stored, event⟩, other⟩ := effect
+    -- The record of the row that begins to wait is in the log: the row is that of an open connection.
+    have named : slotRecordId i row ∈ TcpProtoSpec.HostForm.names (toHostLog log) := by
+      obtain reset | ⟨j, old, chose, prior, live⟩ := chosen
+      · cases selected.symm.trans reset
+      · cases selected.symm.trans chose
+        obtain ⟨_, _, ⟨rows, _⟩, _⟩ := ready.witness
+        obtain ⟨_, _, matched, _⟩ := ((rows.slot_wf i old prior).connected live).matched
+        obtain ⟨found, there, same⟩ := holders.back i row present
+        rw [same.id_eq i, SlotSome.unique there prior]
+        exact matched.in_names
     have keptWait := recordWait (some (slotRecordId i row)) (accounted.marked present stored other)
+      (held.of_waiting unwaiting present stored named other)
     refine ⟨marked, next, events, some (slotRecordId i row), waited, deferred, ?_,
       keptWait, timed _ keptWait⟩
     intro _ eq

@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Changed
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Queue
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Order.Table
 import TcpLayer.Lemmas.Timers.Row.Emit.ChosenRowPathMss
+import TcpLayer.Lemmas.Timers.RowUnsent.Told
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Tcp.Prepare
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
 
@@ -110,7 +111,8 @@ theorem lost_unsent_step
             turn := turn', prepared := .Nothing }
           (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
-        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+        OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+        TcpLayerTopTimersRowUnsentCond.RefusedIn (slotRecordId at_ row) es' := by
   intro r
   have rel := H.toRel
   have rel' := H'.toRel
@@ -376,13 +378,10 @@ theorem lost_unsent_step
     rw [toHostLog_append L esB, hostLogB]
   have lifecycle :=
     TcpLayerSizeRefusal.size_reduction_keeps_lifecycle nm t limit.val inc.pair true tx more none
-  have rtt :=
-    TcpLayerSizeRefusal.size_reduction_no_rtt_cleared nm t limit.val inc.pair true tx more none
   have hPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu S2 (L ++ esB)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨keptB, clockB, queueB, ⟨cs2, hR_B, ⟨rowsB, P.records⟩, notBeforeB, dueB⟩,
-      by rw [hostLogAll]; exact rel'.no_wire_close.append lifecycle.1,
-      by rw [hostLogAll]; exact rel'.no_rtt_cleared.append rtt,
+      by rw [hostLogAll]; exact rel'.only_logged.append lifecycle.1,
       by rw [hostLogAll]; exact rel'.open_first.append lifecycle.2⟩
   -- the step's time
   have hclk_form : r.clock L now = t := by
@@ -421,6 +420,6 @@ theorem lost_unsent_step
           rcases he with rfl | rfl <;> intro hc <;> cases hc⟩,
         recordId_eq stepB⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
-  exact ⟨esB, hPlus, hAt, hOnTime⟩
+  exact ⟨esB, hPlus, hAt, hOnTime, .lost⟩
 
 end TcpLayerTopAssemblyDischarges

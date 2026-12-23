@@ -104,43 +104,21 @@ theorem closeEvs_no_handoff {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
   obtain ⟨e, included, rfl⟩ := List.mem_map.mp present
   exact ordinary u ((Ev.entry.inj closes) ▸ included)
 
-theorem closeEvs_no_wire_close {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
-    {es : List (Entry Msg)}
-    (safe : ∀ e ∈ es, ∀ t, e ≠ .wire (.closeRequested t)) :
-    NoWireClose (toHostLog (es.map (closeEv nm p))) := by
+theorem closeEvs_only_logged {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {es : List (Entry Msg)} (own : ∀ e ∈ es, neverLogged e = false) :
+    OnlyLogged (toHostLog (es.map (closeEv nm p))) := by
   rw [toHostLog_closeEvs]
-  apply NoWireClose.taggedList
-  intro tag member t
+  apply OnlyLogged.taggedList
+  intro tag member e same
   obtain ⟨entry, present, rfl⟩ := List.mem_map.mp member
-  intro same
-  exact safe entry present t (Ev.entry.inj same)
+  exact Ev.entry.inj same ▸ own entry present
 
-theorem closeEvs_no_rtt_cleared {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+theorem closeEvs_only_logged_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
     {es : List (Entry Msg)}
-    (safe : ∀ e ∈ es, ∀ t, e ≠ .rttCleared t) :
-    NoRttClearLog (toHostLog (es.map (closeEv nm p))) := by
-  rw [toHostLog_closeEvs]
-  apply NoRttClearLog.taggedList
-  intro tag member t
-  obtain ⟨entry, present, rfl⟩ := List.mem_map.mp member
-  intro same
-  exact safe entry present t (Ev.entry.inj same)
-
-theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
-    {es : List (Entry Msg)}
-    (closes : ∀ e ∈ es, CloseEntry t e) : NoWireClose (toHostLog (es.map (closeEv nm p))) := by
-  apply closeEvs_no_wire_close
-  intro e member _
-  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
-    intro equal <;> cases equal
-
-theorem closeEvs_no_rtt_cleared_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
-    {es : List (Entry Msg)}
-    (closes : ∀ e ∈ es, CloseEntry t e) : NoRttClearLog (toHostLog (es.map (closeEv nm p))) := by
-  apply closeEvs_no_rtt_cleared
-  intro e member _
-  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
-    intro equal <;> cases equal
+    (closes : ∀ e ∈ es, CloseEntry t e) : OnlyLogged (toHostLog (es.map (closeEv nm p))) := by
+  apply closeEvs_only_logged
+  intro e member
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> rfl
 
 theorem closeEvs_no_active_open {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
     {es : List (Entry Msg)}

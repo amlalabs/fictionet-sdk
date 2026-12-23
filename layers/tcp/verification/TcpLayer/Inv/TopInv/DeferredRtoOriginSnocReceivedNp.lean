@@ -608,54 +608,6 @@ end TcpLayerTopInv
 
 namespace TcpLayerTopInv
 
-theorem NoWireClose.conn {nm : Nat} {tag : Tagged Msg}
-    (wellFormed : ∀ t, tag.ev ≠ .entry (.wire (.closeRequested t))) :
-    NoWireClose [.conn nm tag] := by
-  intro _ tag' t member
-  have same := (HostEv.conn.inj (List.mem_singleton.mp member)).2
-  rw [same]
-  exact wellFormed t
-
-theorem NoWireClose.taggedList {nm : Nat} {tags : List (Tagged Msg)}
-    (safe : ∀ tag ∈ tags, ∀ t, tag.ev ≠ .entry (.wire (.closeRequested t))) :
-    NoWireClose (tags.map (HostEv.conn nm)) := by
-  intro _ tag t member
-  obtain ⟨event, present, equal⟩ := List.mem_map.mp member
-  rw [← (HostEv.conn.inj equal).2]
-  exact safe event present t
-
-theorem NoWireClose.appendCalls {l es : List (CallsEv Msg)}
-    (before : NoWireClose (toHostLog l)) (added : NoWireClose (toHostLog es)) :
-    NoWireClose (toHostLog (l ++ es)) := by
-  rw [toHostLog_append]
-  exact before.append added
-
-theorem NoWireClose.call {event : CallsEv Msg}
-    (safe : ∀ nm (tag : Tagged Msg) t, event = .host (.conn nm tag) →
-      tag.ev ≠ .entry (.wire (.closeRequested t))) : NoWireClose (toHostLog [event]) := by
-  cases event
-  case host native =>
-    intro nm tag t member
-    exact safe nm tag t (congrArg CallsEv.host (List.mem_singleton.mp member).symm)
-  all_goals simp [NoWireClose, toHostLog]
-  all_goals aesop
-
-theorem NoRttClearLog.appendCalls {l es : List (CallsEv Msg)}
-    (before : NoRttClearLog (toHostLog l)) (added : NoRttClearLog (toHostLog es)) :
-    NoRttClearLog (toHostLog (l ++ es)) := by
-  rw [toHostLog_append]
-  exact before.append added
-
-theorem NoRttClearLog.call {event : CallsEv Msg}
-    (safe : ∀ nm (tag : Tagged Msg) t, event = .host (.conn nm tag) →
-      tag.ev ≠ .entry (.rttCleared t)) : NoRttClearLog (toHostLog [event]) := by
-  cases event
-  case host native =>
-    intro nm tag t member
-    exact safe nm tag t (congrArg CallsEv.host (List.mem_singleton.mp member).symm)
-  all_goals simp [NoRttClearLog, toHostLog]
-  all_goals aesop
-
 theorem NoActiveOpen.appendCalls {l es : List (CallsEv Msg)}
     (before : NoActiveOpen (toHostLog l)) (added : NoActiveOpen (toHostLog es)) :
     NoActiveOpen (toHostLog (l ++ es)) := by

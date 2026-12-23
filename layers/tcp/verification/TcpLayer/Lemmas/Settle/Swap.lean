@@ -106,7 +106,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     · exact absurd hc.closed hne
   have hq := H.host_queue
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
-  refine ⟨H.kept, ?_, ?_, ⟨cs, hR, ⟨?_, ?_⟩, ?_, ?_⟩, H.no_wire_close, H.no_rtt_cleared,
+  refine ⟨H.kept, ?_, ?_, ⟨cs, hR, ⟨?_, ?_⟩, ?_, ?_⟩, H.only_logged,
     H.open_first⟩
   · -- ClockInv: only the rows change.
     refine H.clock_inv.frame [.rows] ?_ ?_

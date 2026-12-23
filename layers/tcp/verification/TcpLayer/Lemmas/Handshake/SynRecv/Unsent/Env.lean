@@ -153,7 +153,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem unsentEnv_of_slot
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (noWire : NoWireClose (toHostLog l))
+    (onlyLogged : OnlyLogged (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -182,7 +182,7 @@ theorem unsentEnv_of_slot
       inc.agreed inc.proto := het0.2.2.2.2.1
   have huna : row.send.una = row.send.iss := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
   have back := relistens_of_row hm hsr
-    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
+    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hm.in_names
       (List.mem_of_getLast? hlast))
   obtain ⟨syns, _, unset⟩ := hm.unsent_syn_no_syns hft (by rw [hmax])
   obtain ⟨peer, recorded⟩ := Option.isSome_iff_exists.mp

@@ -537,12 +537,12 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
     (hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnetI).symm) hretx hreact
     (hrstep _)
-  -- No CLOSE was requested on the wire (`wire_close_origin`, `NoWireClose`).
+  -- No CLOSE was requested on the wire (`wire_close_origin`, `OnlyLogged`).
   have hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log := by
     intro t wire
     obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin
       (hR.1 _ hm.in_names) hmem wire
-    exact hRel.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
+    exact hRel.only_logged.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
   have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
     (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair _ segIn.ip _
       optRtt optUrg optCong emitCwndRed [] (fun _ h => nomatch h))

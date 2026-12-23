@@ -533,8 +533,7 @@ structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
     NotBeforeInv deviceMtu mem laws s cs l ∧
     DueInv deviceMtu mem laws s cs l
-  no_wire_close : NoWireClose (toHostLog l)
-  no_rtt_cleared : NoRttClearLog (toHostLog l)
+  only_logged : OnlyLogged (toHostLog l)
   open_first : OpenFirstLog (toHostLog l)
 
 /-- Relation alias passed to `MeetsRfc`. -/
@@ -670,8 +669,8 @@ theorem TcpTopInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopInv mem laws config key cookieKey deviceMtu s l h)
     (tb : Option fictionet_interface_datagrams.TooBig) :
     TcpTopInv mem laws config key cookieKey deviceMtu { s with too_big := tb } l h := by
-  obtain ⟨hk, hc, hq, ⟨cs, hr, hro, hnb, hdu⟩, hnwc, hnrc, hof⟩ := hRel
+  obtain ⟨hk, hc, hq, ⟨cs, hr, hro, hnb, hdu⟩, logged, hof⟩ := hRel
   exact ⟨hk, hc.with_too_big tb, hq.with_too_big tb,
-    ⟨cs, hr, hro.with_too_big tb, hnb.with_too_big tb, hdu.with_too_big tb⟩, hnwc, hnrc, hof⟩
+    ⟨cs, hr, hro.with_too_big tb, hnb.with_too_big tb, hdu.with_too_big tb⟩, logged, hof⟩
 
 end TcpLayerTopInv

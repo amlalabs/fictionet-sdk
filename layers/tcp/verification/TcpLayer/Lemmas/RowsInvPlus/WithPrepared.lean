@@ -30,8 +30,7 @@ theorem TcpTopInvPlus.with_prepared {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       clock_inv := { H.clock_inv with }
       host_queue := { H.host_queue with }
       witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
-      no_wire_close := H.no_wire_close
-      no_rtt_cleared := H.no_rtt_cleared
+      only_logged := H.only_logged
       open_first := H.open_first }
 
 end TcpLayerTopRowsInvPlus

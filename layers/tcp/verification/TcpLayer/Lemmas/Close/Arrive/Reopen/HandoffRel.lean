@@ -77,15 +77,11 @@ theorem tcpTopRel_after_handoff (before : TcpTopRel mem laws config key cookieKe
       clock_inv := clock
       host_queue := queue
       witness := ⟨cs, reads, rows, notBefore, due⟩
-      no_wire_close := before.no_wire_close.appendCalls ?_
-      no_rtt_cleared := before.no_rtt_cleared.appendCalls ?_
+      only_logged := before.only_logged.appendCalls ?_
       open_first := before.open_first.appendCalls ?_ }
-  · intro n tag t present closes
+  · intro n tag entry present shape
     simp only [handoffEvents_log, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at present
-    rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases closes
-  · intro n tag t present clears
-    simp only [handoffEvents_log, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at present
-    rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases clears
+    rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases shape <;> rfl
   · intro n tag t localAddress group route opens present opening opened
     simp only [handoffEvents_log, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at present
     rcases present with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases opened

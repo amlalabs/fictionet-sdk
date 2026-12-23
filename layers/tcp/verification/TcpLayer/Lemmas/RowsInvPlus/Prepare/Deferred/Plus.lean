@@ -357,14 +357,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (fun _ _ h1 h2 h3 => by rw [hproto'] at h1 h2 h3; exact ⟨h1, h2, h3⟩)
     have hdue_after : DueInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.due_after hStep hRows_mid hdue_mid hCDue
-    have hNoWire_after : NoWireClose (toHostLog (mid ++ [event])) := by
+    have hLogged_after : OnlyLogged (toHostLog (mid ++ [event])) := by
       rw [toHostLog_append]
-      exact NoWireClose.append hRel_mid.no_wire_close
-        (by rw [sameEvent]; exact NoWireClose.conn (fun _ heq => by dsimp only [entry] at heq; cases heq))
-    have hNoWire_after_nrc : NoRttClearLog (toHostLog (mid ++ [event])) := by
-      rw [toHostLog_append]
-      exact NoRttClearLog.append hRel_mid.no_rtt_cleared
-        (by rw [sameEvent]; exact NoRttClearLog.conn (fun _ heq => by dsimp only [entry] at heq; cases heq))
+      exact OnlyLogged.append hRel_mid.only_logged
+        (by rw [sameEvent]; exact OnlyLogged.entry rfl)
     have hOpen_after : OpenFirstLog (toHostLog (mid ++ [event])) := by
       rw [toHostLog_append]
       exact OpenFirstLog.append hRel_mid.open_first
@@ -718,7 +714,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rw [← hAfterLog_eq]
       exact ⟨hKept_mid_ev, hClk_after, hQ_after,
         ⟨cs', hR_mid_ev, ⟨hRows_after, hRec_after⟩, hnb_after, hdue_after⟩,
-        hNoWire_after, hNoWire_after_nrc, hOpen_after⟩
+        hLogged_after, hOpen_after⟩
     refine ⟨s'', [callback, event], hdef_eq, hPlus_after, hAt_ev, (fun hrec => ?_), by simp [callback, tick, nm]⟩
     simpa only [mid, List.append_assoc, List.cons_append, List.nil_append] using hOn_ev (hOn_cb hrec)
   · -- Case 2: `canArmDeferredFirst = false` -> `armed = row`, `marked = deferRow row`, `cs` unchanged!
@@ -745,7 +741,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     exact ⟨s'', [callback], hdef_eq,
       ⟨hRel_mid.kept, hRel_mid.clock_inv, hRel_mid.host_queue,
         ⟨cs, hR_mid, ⟨hRows_mid, hRec''⟩, hnb_mid, hdue_mid⟩,
-        hRel_mid.no_wire_close, hRel_mid.no_rtt_cleared, hRel_mid.open_first⟩,
+        hRel_mid.only_logged, hRel_mid.open_first⟩,
       hAt_cb, hOn_cb, by simp [callback, tick, nm]⟩
 
 /-- **100% Unconditional** `timerRowDeferred_plus`: upgrades `timerRowDeferred_live` to `TcpTopInvPlus`

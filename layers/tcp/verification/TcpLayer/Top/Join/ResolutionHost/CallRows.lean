@@ -42,12 +42,6 @@ inductive CallRows (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf 
       (shut : TcpEffect.SendSide old → (old.orphaned = true → TcpEffect.SendShut old) →
         TcpEffect.SendShut row)
 
-theorem SlotSome.unique {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
-    (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
-  obtain ⟨_, _, _, one⟩ := first
-  obtain ⟨_, _, _, two⟩ := second
-  exact Option.some.inj (Library.ok_inj (one.symm.trans two))
-
 /-- A step that keeps the rows before a call. -/
 theorem CallRows.after_rowsKept {before mid after : Tcp M Bf Rn Rw Ow} {call answer}
     (same : mid.rows = before.rows) (generation : mid.generation = before.generation)

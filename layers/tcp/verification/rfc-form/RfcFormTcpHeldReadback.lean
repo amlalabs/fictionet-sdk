@@ -1,4 +1,4 @@
-import RfcFormTcpHeldActiveOpen
+import RfcFormTcpHeldListenAgain
 
 /-! # The readback of the last connection log -/
 
@@ -13,11 +13,6 @@ namespace HostCalls
 namespace Uniq
 
 /-! ## The readback -/
-
-theorem nextStart_of_none_fresh_listen {Message : Type} (c : Conn Message) (b? : Option (Conn Message))
-    (_noneFreshListen : nextStart c none = .fresh ∨ nextStart c none = .listen) :
-    nextStart c b? = nextStart c none :=
-  rfl
 
 theorem carried_nil_of_fresh {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -80,17 +75,127 @@ theorem later_activeOpen {Secret Message : Type}
     (noPassiveIcmp x₀ t₀ la₀ b₀ r₀ first call) k z atZ later t la b r member).elim
 
 
-/-- RFC 9293 §3.9.2.2 (MUST-54) readback for one record with protocol
-events: every TCB the last log of any reading holds, the first reading's
-last log holds too, when the first reading's last log has ended, is in
-LISTEN with no protocol event, or holds its own pair as a TCB. -/
-theorem tcbsOf_last_sub {Secret Message : Type}
+/-- The log is in LISTEN: it has not ended, no connection began, and its
+latest OPEN is passive (`stateOf`). -/
+def inListen {Message : Type} (z : Inc Message) : Bool :=
+  !ended z.proto && phase z.agreed z.proto == .start && listens z.log
+
+/-- What a record in LISTEN awaits after the whole log is read off its
+reading's last connection log. -/
+theorem recordAt_listening {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat} {c : Inc Message}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm) s h₀)
+    (last : (cs nm).getLast? = some c) :
+    (recordAt cs log nm).listening = if inListen c then (awaitsAt nm log).toList else [] := by
+  have length : (subLog nm log).length = ((cs nm).map fun z => z.own).flatten.length := by
+    have := congrArg List.length reads.2.2.2.2.2.1
+    simpa using this
+  unfold recordAt stateOf
+  rw [length, current_last (cs nm) c last]
+  unfold inListen Conn.proto
+  dsimp only
+  cases ended (proj (entries c.log)) <;> cases phase c.agreed (proj (entries c.log)) == .start <;>
+    cases listens c.log <;> cases activeOpen c.log <;> cases awaitsAt nm log <;> simp
+
+/-- A log with no protocol event and no OPEN holds nothing. -/
+theorem holds_nothing {Message : Type} {z : Inc Message} (quiet : z.proto = [])
+    (noOpen : ∀ t c, Entry.user t c ∈ entries z.log → (Ev.entry (.user t c) : Ev Message).isOpen = false) :
+    tcbsOf z = [] ∧ inListen z = false := by
+  have listens : listens z.log = false := by
+    cases h : listens z.log
+    · rfl
+    · obtain ⟨t, c, member, read⟩ := lastCall_some (beq_iff_eq.mp h)
+      have := noOpen t c member
+      cases c <;> simp [Ev.isOpen] at read this
+  have active : activeOpen z.log = false := by
+    cases h : activeOpen z.log
+    · rfl
+    · obtain ⟨t, c, member, read⟩ := lastCall_some (beq_iff_eq.mp h)
+      have := noOpen t c member
+      cases c <;> simp [Ev.isOpen] at read this
+  have start : (phase z.agreed z.proto == .start) = true := by rw [quiet]; rfl
+  simp only [tcbsOf, inListen, listens, active, start, Bool.and_false, ↓reduceIte, Bool.false_eq_true,
+    ite_self, and_self]
+
+/-- An ended log holds nothing. -/
+theorem ended_holds_nothing {Message : Type} {z : Inc Message} (closed : ended z.proto = true) :
+    tcbsOf z = [] ∧ inListen z = false := by
+  simp [tcbsOf, inListen, closed]
+
+/-- A log past its start is not in LISTEN. -/
+theorem inListen_of_tcbs {Message : Type} {z : Inc Message} {p : Lookup.Pair Address}
+    (tcb : tcbsOf z = [p]) : inListen z = false := by
+  unfold tcbsOf at tcb
+  unfold inListen
+  cases h₁ : ended z.proto <;> cases h₂ : phase z.agreed z.proto == .start <;>
+    cases h₃ : listens z.log <;> simp_all
+
+/-- A log after the first that starts afresh holds nothing before its first
+protocol event. -/
+theorem fresh_holds_nothing {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
+    {k : Nat} {z : Inc Message} (atZ : zs[k + 1]? = some z) (fresh : z.start = .fresh)
+    (quiet : z.proto = []) : tcbsOf z = [] ∧ inListen z = false := by
+  refine holds_nothing quiet fun t c member => ?_
+  have inLog := user_entry_mem (rebuilt_call_not_mem reads atZ) member
+  unfold Conn.log at inLog
+  rw [carried_nil_of_fresh reads atZ fresh, List.nil_append] at inLog
+  exact no_open_in_later_own reads openFirst passiveFirst atZ (by omega) _ inLog
+
+/-- A log whose events hold the record's passive OPEN has it as its latest
+OPEN. -/
+theorem listens_of_passive {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
+    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) {t : Nat} {la : Option Address}
+    (member : Ev.entry (.user t (.openPassive la)) ∈ z.log) : listens z.log = true := by
+  obtain ⟨x, first, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _ member rfl
+  unfold listens
+  rw [beq_iff_eq]
+  cases h : lastCall (entries z.log) (fun c => match c with
+      | .openPassive _ => some true
+      | .openActive .. => some false
+      | _ => none) with
+  | none =>
+    unfold lastCall at h
+    rw [List.head?_eq_none_iff, List.filterMap_eq_nil_iff] at h
+    obtain ⟨a, b, split⟩ := List.append_of_mem member
+    have := h (.user t (.openPassive la)) (by rw [split, entries_append]; simp [entries])
+    cases this
+  | some b =>
+    cases b with
+    | true => rfl
+    | false =>
+      obtain ⟨t', c, inLog, read⟩ := lastCall_some h
+      cases c <;> simp at read
+      case openActive la' b r =>
+        obtain ⟨x', first', eq'⟩ := open_events_first reads openFirst passiveFirst k z atZ _
+          (user_entry_mem (rebuilt_call_not_mem reads atZ) inLog) rfl
+        rw [first] at first'
+        obtain rfl := Option.some.inj first'
+        rw [← eq] at eq'
+        cases eq'
+
+/-- For one record with protocol events, the last log of every reading holds
+the same TCB and is in LISTEN alike, when the first reading's last log has
+ended, is in LISTEN with no protocol event, or holds its own pair as a TCB. -/
+theorem last_holds_eq {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
     {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
     (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
     (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
+    (backX : ReturnsToListen xs) (backY : ReturnsToListen ys)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     (noPassiveIcmp : ActiveNoPassiveIcmp tl)
     (readLocal : ∀ x ∈ tl, ∀ t la b r op,
@@ -98,8 +203,7 @@ theorem tcbsOf_last_sub {Secret Message : Type}
     (protocol : proj (entries (tl.map Tagged.ev)) ≠ [])
     {c d : Inc Message} (lastC : xs.getLast? = some c) (lastD : ys.getLast? = some d)
     (canon : ended c.proto = true ∨ (c.proto = [] ∧ listens c.log = true) ∨ tcbsOf c = [c.pair]) :
-    ∀ p ∈ tcbsOf d, p ∈ tcbsOf c := by
-  intro p member
+    tcbsOf d = tcbsOf c ∧ inListen d = inListen c := by
   have atC : xs[xs.length - 1]? = some c := by rwa [← List.getLast?_eq_getElem?]
   have atD : ys[ys.length - 1]? = some d := by rwa [← List.getLast?_eq_getElem?]
   have insideC := (List.getElem?_eq_some_iff.mp atC).1
@@ -183,17 +287,18 @@ theorem tcbsOf_last_sub {Secret Message : Type}
         have pairC := activeOpen_pair (left.2.2.2.2.2.2.2.2 c List.mem_cons_self) memberC tagC call opens
         have pairD := activeOpen_pair (right.2.2.2.2.2.2.2.2 d List.mem_cons_self) memberD tagD call opens
         have protoEq : c.proto = d.proto := by unfold Conn.proto; rw [logEq]
-        have same : tcbsOf d = tcbsOf c := by
-          unfold tcbsOf
+        constructor
+        · unfold tcbsOf
           rw [← protoEq, ← logEq, phase_eq_start_iff d.agreed, ← phase_eq_start_iff c.agreed, pairC, pairD]
-        rwa [same] at member
+        · unfold inListen
+          rw [← protoEq, ← logEq, phase_eq_start_iff d.agreed, ← phase_eq_start_iff c.agreed]
     · obtain ⟨d', lastD', eq⟩ :=
         tcbsOf_last_synced left right cleanReopen cleanListen lastC live synced
       rw [lastD] at lastD'
       obtain rfl := Option.some.inj lastD'
-      rwa [eq] at member
+      have tcbC : tcbsOf c = [c.pair] := by simp [tcbsOf, live, synced]
+      exact ⟨eq, (inListen_of_tcbs (eq.trans tcbC)).trans (inListen_of_tcbs tcbC).symm⟩
   · -- The first reading's last log has ended, or has no protocol event.
-    exfalso
     have closedOrEmpty : ended c.proto = true ∨ c.proto = [] := by
       by_cases empty : c.proto = []
       · exact Or.inr empty
@@ -225,40 +330,75 @@ theorem tcbsOf_last_sub {Secret Message : Type}
       align_same left right cleanReopen cleanListen atK (proto_ne_nil_of_ended closedX)
     have insideY := (List.getElem?_eq_some_iff.mp atY).1
     have closedY : ended y.proto = true := (ended_protoRel rel).symm.trans closedX
-    -- What the next log of each reading starts as.
-    let bOf (zs : List (Inc Message)) : Option (Conn Message) :=
-      if K = 0 then none else zs[K - 1]?.map Inc.toConn
-    have beforeRel : (bOf xs).map (·.start.isReopened) = (bOf ys).map (·.start.isReopened) := by
-      simp only [bOf]
-      split
-      · rfl
-      · have atX₁ : xs[K - 1]? = some xs[K - 1] := List.getElem?_eq_getElem (by omega)
-        obtain ⟨y₁, atY₁, start₁, -, -⟩ := align_same left right cleanReopen cleanListen atX₁
-          (proto_ne_nil_of_ended (ended_of_lt_pred left.2.1 atX₁ (by omega)))
-        rw [atX₁, atY₁]
-        simp [Conn.start, start₁.isReopened_eq]
-    have nextEq : nextStart y.toConn (bOf ys) = nextStart x.toConn (bOf xs) :=
-      (nextStart_protoRel startXY.reopened_iff rel closedX beforeRel).symm
-    have nextX : nextStart x.toConn (bOf xs) = .fresh ∨ nextStart x.toConn (bOf xs) = .listen := by
-      rcases lastPart with ⟨rfl, rfl⟩ | ⟨succ, empty⟩
-      · have none := left.2.2.2.2.1 x lastC closedX
-        rw [nextStart_of_none_fresh_listen x.toConn (bOf xs) none]
-        exact none
-      · have atNext : xs[K + 1]? = some c := by rw [succ]; exact atC
-        obtain ⟨b, ⟨-, how, carried⟩, first, later⟩ := follows_at none xs K x c left.2.1 atK atNext
-        have bIs : b = bOf xs := by
-          simp only [bOf]
-          split
-          · rename_i h; exact first h
-          · rename_i h; exact later (K - 1) (by omega)
-        rw [← bIs]
+    have next : nextStart y.toConn = nextStart x.toConn :=
+      (nextStart_protoRel (b₁? := none) (b₂? := none) startXY.reopened_iff rel closedX rfl).symm
+    -- A log of the second reading after `y` is its last and has no protocol event.
+    have after (w : Inc Message) (atW : ys[K + 1]? = some w) (quiet : proj (entries w.carried) = []) :
+        w = d ∧ d.proto = [] := by
+      have pevsW : pevs w = [] := by
+        have xSplit := flatten_split_at atK
+        have ySplit := flatten_split_at atY
+        have restX : ((xs.drop (K + 1)).map pevs).flatten = [] := by
+          rcases lastPart with ⟨hK, -⟩ | ⟨hK, empty⟩
+          · rw [List.drop_eq_nil_of_le (by omega)]; rfl
+          · have atK1 : xs[K + 1]? = some c := by rw [hK]; exact atC
+            have dropC : xs.drop (K + 1) = [c] := by
+              obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp atK1
+              rw [List.drop_eq_getElem_cons inside, eq, List.drop_eq_nil_of_le (by omega)]
+            rw [dropC]
+            rw [proto_eq_carried_append_pevs] at empty
+            simpa using (List.append_eq_nil_iff.mp empty).2
+        have prefixEq := prefix_pevs_eq left right cleanReopen cleanListen K insideK
+        rw [xSplit, restX, List.append_nil, ySplit, prefixEq, sameP] at flatEq
+        have restNil : ((ys.drop (K + 1)).map pevs).flatten = [] := by
+          have := congrArg List.length flatEq
+          simp only [List.length_append] at this
+          exact List.length_eq_zero_iff.mp (by omega)
+        obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp atW
+        rw [List.drop_eq_getElem_cons inside, eq, List.map_cons, List.flatten_cons,
+          List.append_eq_nil_iff] at restNil
+        exact restNil.1
+      have protoW : w.proto = [] := by rw [proto_eq_carried_append_pevs, quiet, pevsW]; rfl
+      have lastW := getLast_of_live right.2.1 atW (by rw [protoW]; rfl)
+      rw [lastD] at lastW
+      obtain rfl := Option.some.inj lastW
+      exact ⟨rfl, protoW⟩
+    -- Where the first reading does not return to LISTEN, neither does the second, and neither holds
+    -- anything.
+    have nothingD (fresh : nextStart x.toConn = .fresh) : tcbsOf d = [] ∧ inListen d = false := by
+      cases atW : ys[K + 1]? with
+      | none =>
+        have := List.getElem?_eq_none_iff.mp atW
+        rw [show ys.length - 1 = K by omega, atY] at atD
+        obtain rfl := Option.some.inj atD
+        exact ended_holds_nothing closedY
+      | some w =>
+        obtain ⟨b, ⟨-, how, -⟩, -, -⟩ := follows_at none ys K y w right.2.1 atY atW
+        have startW : w.start = .fresh := by
+          rcases how with h | ⟨h, _⟩
+          · exact h.trans (next.trans fresh)
+          · cases (h : nextStart y.toConn = .listen).symm.trans (next.trans fresh)
+        obtain ⟨rfl, protoD⟩ := after w atW (by rw [carried_nil_of_fresh right atW startW]; rfl)
+        exact fresh_holds_nothing right openFirst passiveFirst atW startW protoD
+    rcases lastPart with ⟨rfl, rfl⟩ | ⟨succ, empty⟩
+    · have fresh : nextStart x.toConn = .fresh := by
+        rcases left.2.2.2.2.1 x lastC closedX with h | h
+        · exact h
+        · obtain ⟨w, atW, -⟩ := backX _ x atK closedX h
+          have := (List.getElem?_eq_some_iff.mp atW).1
+          omega
+      have := nothingD fresh
+      have := ended_holds_nothing closedX
+      simp_all
+    · have atNext : xs[K + 1]? = some c := by rw [succ]; exact atC
+      have startC : nextStart x.toConn = .listen ∨ (nextStart x.toConn = .fresh ∧ c.start = .fresh) := by
+        obtain ⟨b, ⟨-, how, carried⟩, -, -⟩ := follows_at none xs K x c left.2.1 atK atNext
         rcases how with h | ⟨h, _⟩
-        · rw [← show c.start = _ from h]
+        · have h : c.start = nextStart x.toConn := h
           cases hs : c.start with
-          | fresh => exact Or.inl rfl
-          | listen => exact Or.inr rfl
+          | fresh => exact Or.inr ⟨h.symm.trans hs, rfl⟩
+          | listen => exact Or.inl (h.symm.trans hs)
           | reopened =>
-            exfalso
             change (match c.start with
               | .fresh => _ | .listen => _
               | .reopened => ∃ x' y' m', x.toConn.log.getLast? = some (.entry (.received x' m')) ∧
@@ -269,93 +409,46 @@ theorem tcbsOf_last_sub {Secret Message : Type}
             rw [proto_eq_carried_append_pevs, eq, reopenCarried_proj] at empty
             cases empty
           | resumed r =>
-            exfalso
-            obtain ⟨-, -, B, -, -, -, -, protoC, -, peer, -⟩ := resumed_shape left atNext hs
-            rw [protoC] at empty
-            rw [(List.append_eq_nil_iff.mp empty).1] at peer
-            simp [peerSyn, rxs] at peer
-        · exact Or.inr h
-    cases hw : ys[K + 1]? with
-    | none =>
-      have lengthY : ys.length = K + 1 := by
-        have := List.getElem?_eq_none_iff.mp hw
-        omega
-      rw [lengthY, show K + 1 - 1 = K by omega, atY] at atD
-      obtain rfl := Option.some.inj atD
-      unfold tcbsOf at member
-      rw [closedY] at member
-      cases member
-    | some w =>
-      obtain ⟨b, ⟨-, how, carried⟩, first, later⟩ := follows_at none ys K y w right.2.1 atY hw
-      have bIs : b = bOf ys := by
-        simp only [bOf]
-        split
-        · rename_i h; exact first h
-        · rename_i h; exact later (K - 1) (by omega)
-      rw [bIs, nextEq] at how
-      have startW : w.start = .fresh ∨ w.start = .listen := by
-        rcases how with h | ⟨_, h⟩
-        · rw [h]; exact nextX
+            change (match c.start with
+              | .fresh => _ | .listen => _ | .reopened => _ | .resumed _ => False) at carried
+            rw [hs] at carried
+            cases carried
         · exact Or.inl h
-      have carriedW : proj (entries w.carried) = [] := by
-        change (match w.start with
-          | .fresh => w.carried = []
-          | .listen => w.carried = listenCarried y.agreed y.toConn.log
-          | .reopened => _ | .resumed _ => _) at carried
-        rcases startW with fresh | listen
-        · rw [fresh] at carried; rw [carried]; rfl
-        · rw [listen] at carried
-          rw [carried, proj_listenCarried,
-            ← startPrefix_proj_protoRel (a₁ := x.agreed) (l₁ := x.log) rel]
-          have nextL : nextStart x.toConn (bOf xs) = .listen := by
-            rcases how with h | ⟨h, _⟩
-            · rw [← h]; exact listen
+      rcases startC with goesBack | ⟨fresh, startC⟩
+      · -- Both readings return to LISTEN with the record's passive OPEN.
+        obtain ⟨w, atW, -, quiet, keeps⟩ :=
+          listen_next left right cleanReopen cleanListen backY atK atY closedX goesBack
+        obtain ⟨rfl, protoD⟩ := after w atW quiet
+        have listensC : listens c.log = true := by
+          rcases canon with closed | ⟨-, h⟩ | tcb
+          · rw [empty] at closed; cases closed
+          · exact h
+          · have startPhase : phase c.agreed c.proto = .start := by rw [empty]; rfl
+            have active : activeOpen c.log = true := by
+              by_contra no
+              simp [tcbsOf, empty, no] at tcb
+              cases h : listens c.log <;> simp_all
+            exact (later_activeOpen left openFirst passiveFirst noPassiveIcmp atNext (by omega) active
+              startPhase).elim
+        obtain ⟨t, call, member, read⟩ := lastCall_some (beq_iff_eq.mp listensC)
+        cases call <;> simp at read
+        case openPassive la =>
+          have inLog := user_entry_mem (rebuilt_call_not_mem left atNext) member
+          have inCarried : Ev.entry (.user t (.openPassive la)) ∈ c.carried := by
+            rcases List.mem_append.mp inLog with h | h
             · exact h
-          exact cleanListen x (List.mem_of_getElem? atK) (nextStart_listen_none _ _ nextL)
-      have pevsW : pevs w = [] := by
-        have xSplit := flatten_split_at atK
-        have ySplit := flatten_split_at atY
-        have wSplit := flatten_split_at hw
-        have restX : ((xs.drop (K + 1)).map pevs).flatten = [] := by
-          rcases lastPart with ⟨hK, -⟩ | ⟨hK, empty⟩
-          · rw [List.drop_eq_nil_of_le (by omega)]; rfl
-          · have dropC : xs.drop (K + 1) = [c] := by
-              have atK1 : xs[K + 1]? = some c := by rw [hK]; exact atC
-              obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp atK1
-              rw [List.drop_eq_getElem_cons inside, eq, List.drop_eq_nil_of_le (by omega)]
-            rw [dropC]
-            rw [proto_eq_carried_append_pevs] at empty
-            simpa using (List.append_eq_nil_iff.mp empty).2
-        have prefixEq := prefix_pevs_eq left right cleanReopen cleanListen K insideK
-        rw [xSplit, restX, List.append_nil, ySplit, prefixEq, sameP, List.append_assoc] at flatEq
-        have tail := (List.append_cancel_left flatEq).symm
-        have restNil : ((ys.drop (K + 1)).map pevs).flatten = [] := by
-          have := congrArg List.length tail
-          simp only [List.length_append] at this
-          exact List.length_eq_zero_iff.mp (by omega)
-        have dropW : ys.drop (K + 1) = w :: ys.drop (K + 2) := by
-          obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp hw
-          rw [List.drop_eq_getElem_cons inside, eq]
-        rw [dropW, List.map_cons, List.flatten_cons, List.append_eq_nil_iff] at restNil
-        exact restNil.1
-      have protoW : w.proto = [] := by rw [proto_eq_carried_append_pevs, carriedW, pevsW]; rfl
-      have lastW := getLast_of_live right.2.1 hw (by rw [protoW]; rfl)
-      rw [lastD] at lastW
-      obtain rfl := Option.some.inj lastW
-      unfold tcbsOf at member
-      rw [protoW] at member
-      have e0 : ended ([] : List Event) = false := rfl
-      have p0 : (phase d.agreed ([] : List Event) == .start) = true := by
-        rw [phase_eq_start_iff]; rfl
-      simp only [e0, p0, Bool.false_eq_true, ↓reduceIte] at member
-      split at member
-      · cases member
-      · split at member
-        · rename_i _ active
-          have := later_activeOpen right openFirst passiveFirst noPassiveIcmp hw (by omega) active
-          rw [protoW] at this
-          exact this (by simpa using p0)
-        · cases member
+            · cases no_open_in_later_own left openFirst passiveFirst atNext (by omega) _ h
+          have front := open_inFront left right cleanReopen cleanListen backY openFirst passiveFirst
+            (by rfl) K x y atK atY closedX (open_carried left atK atNext (by rfl) inCarried).2
+          have listensD := listens_of_passive right openFirst passiveFirst atW
+            (List.mem_append_left _ (keeps _ front))
+          have startPhase (a : Agreed) : (phase a [] == .start) = true := rfl
+          simp only [tcbsOf, inListen, empty, protoD, listensC, listensD, startPhase, ended_nil,
+            ↓reduceIte, Bool.false_eq_true, and_self]
+      · have holdsC := fresh_holds_nothing left openFirst passiveFirst atNext startC empty
+        have holdsD := nothingD fresh
+        rw [holdsC.1, holdsC.2]
+        exact holdsD
 
 end Uniq
 end HostCalls

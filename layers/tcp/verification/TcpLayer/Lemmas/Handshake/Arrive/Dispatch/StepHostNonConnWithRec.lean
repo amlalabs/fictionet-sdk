@@ -237,12 +237,9 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
-        no_wire_close := by
+        only_logged := by
           rw [hthl]
-          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
-        no_rtt_cleared := by
-          rw [hthl]
-          exact hRel.no_rtt_cleared.append (NoRttClearLog.nonConn hnc)
+          exact hRel.only_logged.append (OnlyLogged.nonConn hnc)
         open_first := by
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
@@ -450,12 +447,9 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel1 : TcpTopRel mem laws config key cookieKey deviceMtu s1 (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'
-        no_wire_close := by
+        only_logged := by
           rw [hthl]
-          exact hRel.no_wire_close.append (NoWireClose.nonConn hnc)
-        no_rtt_cleared := by
-          rw [hthl]
-          exact hRel.no_rtt_cleared.append (NoRttClearLog.nonConn hnc)
+          exact hRel.only_logged.append (OnlyLogged.nonConn hnc)
         open_first := by
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.nonConn hnc)

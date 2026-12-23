@@ -37,9 +37,8 @@ theorem WaitersAccounted.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} {waits :
     WaitersAccounted (mem := mem) after waits := by
   intro i row present marked
   obtain ⟨old, slot, same⟩ := kept.back i row present
-  rcases same.marker with gone | token
-  · exact (marked gone).elim
-  · rw [same.id_eq, token]
-    exact accounted i old slot (fun zero => marked (token.trans zero))
+  have token := same.same_wait marked
+  rw [same.id_eq, token]
+  exact accounted i old slot (fun zero => marked (token.trans zero))
 
 end TcpLayerTopJoin

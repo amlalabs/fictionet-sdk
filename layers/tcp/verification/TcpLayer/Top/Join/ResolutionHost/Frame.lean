@@ -27,9 +27,7 @@ theorem WaiterKept.of_rowsKept {before after : Tcp M Bf Rn Rw Ow} (kept : RowsKe
     WaiterKept mem before after := by
   intro i row present marked
   obtain ⟨old, slot, same⟩ := kept.back i row present
-  rcases same.marker with gone | token
-  · exact (marked gone).elim
-  · exact ⟨old, slot, same.generation, token⟩
+  exact ⟨old, slot, same.generation, same.same_wait marked⟩
 
 theorem WaiterKept.refl (s : Tcp M Bf Rn Rw Ow) : WaiterKept mem s s := .of_rowsKept (.refl s)
 
@@ -63,7 +61,7 @@ theorem WaiterKept.of_but {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
   · subst chosen
     exact one row present marked
   · obtain ⟨old, slot, same⟩ := others.back i row chosen present
-    exact ⟨old, slot, same.generation, same.marker.resolve_left marked⟩
+    exact ⟨old, slot, same.generation, same.same_wait marked⟩
 
 /-- `row_mut`'s write-back of a row where it read one: the row written keeps
 the waiter of the row read, or holds none. -/

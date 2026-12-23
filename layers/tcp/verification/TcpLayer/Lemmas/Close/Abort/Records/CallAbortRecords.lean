@@ -928,12 +928,9 @@ theorem call_abort_records
         rfl rfl hinc2_proto hinc3_proto hend3
         (by unfold gaveUp; rw [hinc3_ent]; simp [tr1, Entry.discards])
         (by rw [hinc3_ent]; exact (by exact_flag hno3)) rfl
-        (NoWireClose.taggedList fun tag member _ => by
+        (OnlyLogged.taggedList fun tag member _ => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with rfl | rfl | rfl <;> (intro equal; cases equal))
-        (NoRttClearLog.taggedList fun tag member _ => by
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with rfl | rfl | rfl <;> (intro equal; cases equal))
+          rcases member with rfl | rfl | rfl <;> (intro equal; cases equal; rfl))
         (NoActiveOpen.taggedList fun tag member _ _ _ _ => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl <;> (intro equal; cases equal))

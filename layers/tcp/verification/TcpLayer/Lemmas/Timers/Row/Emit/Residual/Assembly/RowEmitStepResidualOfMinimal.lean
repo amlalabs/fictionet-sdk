@@ -695,7 +695,7 @@ theorem rowEmitStepResidual_of_minimal
   have hrecS := hR.1 nm hrm0.in_names
   rw [hcs_nm] at hrecS
   have hno_rtt_clear : ∀ e ∈ entries inc.log ++ [.sent tx more], ∀ t, e ≠ .rttCleared t := by
-    have old := TcpLayerTopNoRttCleared.noRttCleared_of_hostReads hR hrel.no_rtt_cleared
+    have old := TcpLayerTopNoRttCleared.noRttCleared_of_hostReads hR hrel.only_logged
       hrm0.in_names (inc := inc) (by rw [hcs_nm]; simp)
     intro e he t
     rcases List.mem_append.mp he with before | appended

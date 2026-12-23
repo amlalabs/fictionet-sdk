@@ -89,15 +89,4 @@ theorem callRows_in_place (laws : TcpStorageLaws mem) {before after : Tcp M Bf R
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj call
     exact callRows_host_call laws counted hostRun
 
-theorem in_place_call_waiters_accounted (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
-    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
-    {now : U64} {q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8}
-    {answer : fictionet_interface_streams.tcp.TcpHostAnswer × List U8} {waits : Nat → Option Nat}
-    (accounted : WaitersAccounted (mem := mem) before waits)
-    (call : TcpProtoSpec.HostCalls.inPlaceCall mem before now q = ok (answer, after)) :
-    WaitersAccounted (mem := mem) after waits :=
-  accounted.of_waiterKept (.of_callRows (callRows_in_place laws counted call))
-
-#print axioms in_place_call_waiters_accounted
-
 end TcpLayerTopJoin

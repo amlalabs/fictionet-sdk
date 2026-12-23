@@ -668,10 +668,6 @@ theorem TcpEventMtuOpenRel.step_open_active
              .up (.answer (.inl (.Named { row := at_, generation := g }, [])))]) :=
     { kept := hkept', clock_inv := hclk', host_queue := hhq',
       witness := by rw [hdyn_proj]; exact ⟨_, _, hw'.1, hw'.2.1, hw'.2.2.1, hw'.2.2.2.1, hw'.2.2.2.2⟩,
-      no_wire_close := by
-        rw [hdyn_proj, hthl]; exact rel.no_wire_close.append (NoWireClose.conn (fun _ heq => by cases heq)),
-      no_rtt_cleared := by
-        rw [hdyn_proj, hthl]; exact rel.no_rtt_cleared.append (NoRttClearLog.conn (fun _ heq => by cases heq)),
       open_first := by rw [hdyn_proj, hthl]; exact rel.open_first.fresh hfresh_w,
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }
   refine ⟨g, row', s', ev, hcall, hi_dev.trans rel.clock_inv.device_mtu_eq,

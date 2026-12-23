@@ -75,29 +75,21 @@ theorem internalConnEv_time {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnE
   · rfl
   · rfl
 
-theorem internalConnEv_no_wire_close {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
-    NoWireClose (toHostLog [e]) := by
+theorem internalConnEv_only_logged {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
+    OnlyLogged (toHostLog [e]) := by
   rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
   · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
-      exact NoWireClose.conn (fun _ equal => by cases equal)
-  · exact NoWireClose.conn (fun _ equal => by cases equal)
-  · exact NoWireClose.conn (fun _ equal => by cases equal)
+      exact OnlyLogged.entry rfl
+  · exact OnlyLogged.entry rfl
+  · exact OnlyLogged.entry rfl
 
-theorem internalConnEv_no_rtt_cleared {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
-    NoRttClearLog (toHostLog [e]) := by
-  rcases he with ⟨en, rfl, _, kind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
-  · rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
-      exact NoRttClearLog.conn (fun _ equal => by cases equal)
-  · exact NoRttClearLog.conn (fun _ equal => by cases equal)
-  · exact NoRttClearLog.conn (fun _ equal => by cases equal)
-
-theorem internalConnEvs_no_wire_close {nm t : Nat} {es : List (CallsEv Msg)}
-    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoWireClose (toHostLog es) := by
+theorem internalConnEvs_only_logged {nm t : Nat} {es : List (CallsEv Msg)}
+    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : OnlyLogged (toHostLog es) := by
   induction es with
-  | nil => exact NoWireClose.nil
+  | nil => exact OnlyLogged.nil
   | cons event rest ih =>
     rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
-    exact (internalConnEv_no_wire_close (events event List.mem_cons_self)).append
+    exact (internalConnEv_only_logged (events event List.mem_cons_self)).append
       (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
 
 /-- Internal burst events may close with a timeout, but do not emit a handoff close. -/
@@ -123,15 +115,6 @@ theorem internalConnEvs_no_handoff {nm t : Nat} {es : List (CallsEv Msg)}
         rw [here.2] at closes
         cases closes
     · exact ih (fun e mem => events e (List.mem_cons_of_mem _ mem)) n tag time later closes
-
-theorem internalConnEvs_no_rtt_cleared {nm t : Nat} {es : List (CallsEv Msg)}
-    (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoRttClearLog (toHostLog es) := by
-  induction es with
-  | nil => exact NoRttClearLog.nil
-  | cons event rest ih =>
-    rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
-    exact (internalConnEv_no_rtt_cleared (events event List.mem_cons_self)).append
-      (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
 
 theorem internalConnEv_no_active_open {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
     NoActiveOpen (toHostLog [e]) := by

@@ -786,12 +786,9 @@ theorem finish_tw_stay
       clock_inv := hClk'
       host_queue := hQ'
       witness := ⟨cs', hR', hRows', hNb', hDue'⟩
-      no_wire_close := by
+      only_logged := by
         rw [hhost_eq]
-        exact hrel.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
-      no_rtt_cleared := by
-        rw [hhost_eq]
-        exact hrel.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
+        exact hrel.only_logged.append (OnlyLogged.entry rfl)
       open_first := by
         rw [hhost_eq]
         exact hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }

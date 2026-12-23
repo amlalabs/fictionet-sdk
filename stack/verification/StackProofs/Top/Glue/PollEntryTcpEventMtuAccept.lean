@@ -599,7 +599,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
     intro j rj hsj hmarked
     rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
     · have kept := SameHolder.of_waiter (TcpEffect.accept_syn_with_mtu_waiter hacc hlis)
-      exact ⟨row, hslot, kept.generation, kept.marker.resolve_left hmarked⟩
+      exact ⟨row, hslot, kept.generation, kept.same_wait hmarked⟩
     · exact ⟨rj, hs_old, rfl, rfl⟩
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by simp [resolutions, ev]
   have hmore_ip : more = segIn.ip := by
@@ -651,8 +651,6 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
       (dynLog ++ [.settle (.base ev)]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
     { kept := hkept', clock_inv := hclk', host_queue := hhq',
       witness := by rw [hdyn_proj]; exact ⟨_, _, hr_w', hro_w', hre_w', hnb_w', hdu_w'⟩,
-      no_wire_close := by rw [hdyn_proj, hthl]; exact rel.no_wire_close.append (NoWireClose.conn (fun _ heq => by cases heq)),
-      no_rtt_cleared := by rw [hdyn_proj, hthl]; exact rel.no_rtt_cleared.append (NoRttClearLog.conn (fun _ heq => by cases heq)),
       open_first := by rw [hdyn_proj, hthl]; exact rel.open_first.append (NoActiveOpen.conn (fun _ _ _ _ heq => by cases heq)),
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }
   refine ⟨eff, finalRow, s2, ev, rx, heff, harr, finalDeviceMtu.trans rel.clock_inv.device_mtu_eq,

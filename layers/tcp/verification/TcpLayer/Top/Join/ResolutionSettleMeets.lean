@@ -3,6 +3,7 @@ import TcpLayer.Top.Join.ResolutionCallbacks
 import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Lemmas.Settle.SettleKeeps
 import TcpLayer.Top.Join.NamesSettle
+import TcpLayer.Top.Join.WaitersHeldCalls
 
 /-! The open TCP resolution proof with closed-row settlement and addressed
 report pulls. -/
@@ -50,7 +51,7 @@ theorem tcp_settle_keeps_open_resolution
       OnTime r log es (r.clock log now) (r.clock log now) := by
   intro r
   obtain ⟨hk, hBase, baseRel⟩ := related
-  obtain ⟨topInv, named, waits, trace, agrees, accounted⟩ := baseRel
+  obtain ⟨topInv, named, waits, trace, agrees, accounted, held⟩ := baseRel
   obtain ⟨did, next, es₀, hrun, _, same, hes, topInv', hOT⟩ := TcpLayerSettle.settle_step at_ topInv
   have hwaits' := TcpLayerSettle.settle_waiters_accounted laws accounted hrun
   have hlatest :
@@ -61,10 +62,20 @@ theorem tcp_settle_keeps_open_resolution
   have hClockLe : s.clock.val ≤ r.clock log now := by
     rw [topInv.clock_inv.clock_eq, hlatest]
     exact Nat.le_max_right _ _
+  have rows : RowsKept mem s next ∨ Cleared mem at_ s next := by
+    obtain ⟨_, -, rows, -⟩ := topInv.witness
+    rcases settle_rows laws (rows.1.count_ok.imp fun _ found => found.1) hrun with
+      ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+    · exact .inl (.refl _)
+    · exact .inr cleared
+  have heldAfter {es : List (CallsEv Msg)} (quiet : ∀ token nm, .resolution (.waiting token (some nm)) ∉ es) :
+      WaitersHeld mem next (project log ++ es) := by
+    obtain ⟨_, -, rows', -⟩ := topInv.witness
+    exact held.of_settle quiet rows'.1.gen_mono rows
   -- The names of the cleared place count as settled from here on.
   have namesAfter {ev : TcpSettleEv} (cleared : ev.cleared = some at_.val) (hostless : toHostLog es₀ = []) :
       NamesOk mem (SettledBefore (log ++ [ev])) next (project log ++ es₀) :=
-    (named.of_cleared (lasting_settledBefore log) topInv.kept topInv'.kept (cleared_of_settle laws hrun)
+    (named.of_cleared (lasting_settledBefore log) topInv.kept topInv'.kept rows
       (named.opened.of_hostless hostless)).mono (settledBefore_of_clear cleared)
   rcases hes with rfl | ⟨nm, rfl, rfl⟩
   · have topInv0 : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (project log) hBase := by
@@ -76,13 +87,14 @@ theorem tcp_settle_keeps_open_resolution
         ⟨kept_append_settle_noop at_ hk, hBase, ?_⟩,
         settle_at_settleNoop _ at_.val, settle_onTime_settleNoop hk.allowed.2 at_.val _⟩
       rw [project_append, project_settleNoop, List.append_nil]
-      exact ⟨topInv0, named.mono (settledBefore_append _), waits, trace, agrees, hwaits'⟩
+      exact ⟨topInv0, named.mono (settledBefore_append _), waits, trace, agrees, hwaits', held⟩
     | true =>
       refine ⟨true, next, [.settleClean at_.val], hrun,
         ⟨kept_append_settle_clean at_ hk, hBase, ?_⟩,
         settle_at_settleClean _ at_.val, settle_onTime_settleClean hk.allowed.2 at_.val _⟩
       rw [project_append, project_settleClean, List.append_nil]
-      refine ⟨topInv0, ?_, waits, trace, agrees, hwaits'⟩
+      refine ⟨topInv0, ?_, waits, trace, agrees, hwaits', by
+        simpa only [List.append_nil] using heldAfter (es := []) (by simp)⟩
       simpa only [List.append_nil] using namesAfter (ev := .settleClean at_.val) rfl rfl
   · let t₀ := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (project log)
     have refused : HostReceiveRefusedOk (project log ++ [.flushAbort t₀ nm]) (SettledBefore log) :=
@@ -105,7 +117,7 @@ theorem tcp_settle_keeps_open_resolution
       settle_at_settleFlush _ at_.val t₀ nm, settle_onTime_settleFlush hk.allowed.2 tLe hOT_res⟩
     rw [project_append, project_settleFlush]
     exact ⟨topInv', namesAfter (ev := .settleFlush at_.val t₀ nm) rfl rfl, waits, trace',
-      ResolutionHistoryAgrees.of_kept topInv', hwaits'⟩
+      ResolutionHistoryAgrees.of_kept topInv', hwaits', heldAfter (by simp)⟩
 
 /-- Ordinary host calls, settlements and report pulls keep the open TCP
 resolution relation. -/
@@ -389,7 +401,7 @@ theorem tcp_resolution_failed_with_settle {s : Tcp M Bf Rn Rw Ow} {h : List Laye
       ∃ log, OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next log
         (h ++ [.failed token.val]) := by
   obtain ⟨log, hk, hBase, baseRel⟩ := related
-  obtain ⟨next, names, run, after⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
+  obtain ⟨next, names, run, _, after⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
   exact ⟨next, run, log ++ [.base (.resolution (.failed token.val names))], step_base hk baseRel after⟩
 
 /-- Resolution waiting (`waiting_for_v6` followed by `deferred`) preserves

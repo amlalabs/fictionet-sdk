@@ -426,7 +426,7 @@ theorem tick_row_r2_rel_with_timing_cs
         cases hst : row.state with
         | SynReceived =>
           have hrl := TcpLayerTopInv.relistens_of_row hrmi hst
-            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close hrmi.in_names (List.mem_of_getLast? hlast))
+            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged hrmi.in_names (List.mem_of_getLast? hlast))
           rw [hrl]
           cases hretl : TcpLayerReturnsToListen.returnsToListen row with
           | false => rfl

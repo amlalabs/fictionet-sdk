@@ -3,7 +3,7 @@ import TcpLayer.Top.Join.ResolutionHost.WaiterCalls
 
 /-! # A refusal of the prepared segment leaves no waiter that was not there
 
-`RowsKept.of_unsent` says more of the rows and asks for the host's relation after `prepare`.
+`RowsRel.of_unsent` says more of the rows and asks for the host's relation after `prepare`.
 For the waiters the relation before it is enough. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp

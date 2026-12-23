@@ -523,8 +523,7 @@ theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address) (t : Na
     (∀ e ∈ emitCallsEvs nm pair t tx more aux, e.time = some t) ∧
     (∀ st, ∀ e ∈ emitCallsEvs nm pair t tx more aux, owedStep st e = some st) ∧
     (∀ prs, ∀ e ∈ emitCallsEvs nm pair t tx more aux, reportsStep prs e = some prs) ∧
-    NoWireClose (toHostLog (emitCallsEvs nm pair t tx more aux)) ∧
-    NoRttClearLog (toHostLog (emitCallsEvs nm pair t tx more aux)) := by
+    OnlyLogged (toHostLog (emitCallsEvs nm pair t tx more aux)) := by
   have haux_b : (aux.map (fun k => CallsEv.host (.conn nm (emitAuxTag pair t k)))).flatMap CallsEv.below = [] := by
     rw [List.flatMap_eq_nil_iff]
     intro e he; obtain ⟨k, hk, rfl⟩ := List.mem_map.mp he
@@ -546,7 +545,7 @@ theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address) (t : Na
         aux.map (fun k => CallsEv.host (.conn nm (emitAuxTag pair t k))) := by
     simp [emitCallsEvs, emitTags, List.map_map]
   rw [hmap_eq]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_cons, haux_b]; rfl
   · rw [List.flatMap_cons, haux_a]; rfl
   · rw [List.flatMap_cons, haux_u]; rfl
@@ -567,21 +566,11 @@ theorem emitCallsEvs_projections (nm : Nat) (pair : Lookup.Pair Address) (t : Na
     · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hmem
       rcases haux k hk with ⟨c, rfl⟩ | rfl <;> rfl
   · rw [← hmap_eq, toHostLog_emitCallsEvs]
-    intro n0 tg t0 hmem
-    obtain ⟨tg0, htg0, hinj⟩ := List.mem_map.mp hmem
-    obtain ⟨_, rfl⟩ := HostEv.conn.inj hinj
-    rcases List.mem_cons.mp htg0 with rfl | hm
-    · intro hc; cases hc
-    · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
-      rcases haux k hk with ⟨c, rfl⟩ | rfl <;> (intro hc; cases hc)
-  · rw [← hmap_eq, toHostLog_emitCallsEvs]
-    intro n0 tg t0 hmem
-    obtain ⟨tg0, htg0, hinj⟩ := List.mem_map.mp hmem
-    obtain ⟨_, rfl⟩ := HostEv.conn.inj hinj
-    rcases List.mem_cons.mp htg0 with rfl | hm
-    · intro hc; cases hc
-    · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
-      rcases haux k hk with ⟨c, rfl⟩ | rfl <;> (intro hc; cases hc)
+    refine OnlyLogged.taggedList fun tg member e same => ?_
+    rcases List.mem_cons.mp member with rfl | after
+    · cases same; rfl
+    · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp after
+      rcases haux k hk with ⟨c, rfl⟩ | rfl <;> cases same <;> rfl
 
 theorem forall2_append {α β : Type} {R : α → β → Prop} {l₁ l₂ : List α} {r₁ r₂ : List β}
     (h1 : List.Forall₂ R l₁ r₁) (h2 : List.Forall₂ R l₂ r₂) :

@@ -210,7 +210,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       (due' : DueInv deviceMtu mem laws s' cs' (l ++ es)) :
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h :=
     ⟨kept.kept, kept.clock_inv, kept.host_queue,
-      ⟨cs', reads', rowsPlus', nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+      ⟨cs', reads', rowsPlus', nb', due'⟩, kept.only_logged, kept.open_first⟩
   have stateOrOf (cur : conn.Conn Bf Rn)
       (hs : cur.state = row.state ∨ cur.state = .Closed ∨
         (row.state = .SynReceived ∧ cur.state = .Listen)) :
@@ -324,7 +324,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               congestion.2.2.2.2.1
           obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
             row_matches_backoff hinv matched hbranch hrun0 hsamples hvalid htimed hresent hretry
-              episodeSpan historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close matched.in_names hmember)
+              episodeSpan historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged matched.in_names hmember)
           have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
               (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
             host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended
@@ -415,13 +415,9 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (Or.inl fields.reset_eq) hlive (Or.inl hstate)
               (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
               (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
-              (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
-                intro e found _
-                rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-                  intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
-                intro e found _
-                rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-                  intro equal <;> cases equal))
+              (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
+                intro e found
+                rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl))
               (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
               (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
               (fun x found => (quiet x found).2.2.2.2.1)

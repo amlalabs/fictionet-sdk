@@ -58,7 +58,7 @@ theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
-    ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩
+    ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.only_logged, H.open_first⟩
 
 section
 

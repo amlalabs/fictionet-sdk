@@ -791,7 +791,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨s'', [ev], hdef_eq, ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
-    hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared,
+    hsame.symm ▸ hRel.only_logged,
     hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime, rfl, hs1_clk, armed, arm,
     (hslot_iff at_ marked).mpr (Or.inl ⟨rfl, rfl⟩)⟩
 

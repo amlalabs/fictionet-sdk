@@ -260,7 +260,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (hclk : clk = now)
     (hlat : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l = now.val)
     (hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val)
-    (noWire : NoWireClose (toHostLog l))
+    (onlyLogged : OnlyLogged (toHostLog l))
     (hst : row.state = .SynReceived)
     (hback : TcpLayerReturnsToListen.returnsToListen row = true)
     (hmax : row.send.una.val < row.send.max.val)
@@ -334,7 +334,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     ((TcpLayerTopTimersTickReturnRfc.synAcked_iff hm hst huna_iss hmax).mpr huna_iss)
     finite oldest logicalClock preCount hr2.2.1
   have relisten := relistens_of_passive_row hm hst
-    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hnm hmem) hback
+    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR onlyLogged hnm hmem) hback
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
     (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2.1 hon).2) hno
     (fun _ => relisten)
@@ -437,7 +437,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (TcpLayerTopCloseReports.noDupSlot_of_pending_match hnd0 hmatch0) hmem
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, hnreop, hlistens, hprojlc, haw_l, hph, hend⟩ :=
-    listen_record hR hRows hold hnow hlat hhost_t hRel.no_wire_close hst hback hmax retry hr2
+    listen_record hR hRows hold hnow hlat hhost_t hRel.only_logged hst hback hmax retry hr2
       hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
   have hnm : nm ∈ names (toHostLog l) := hm.in_names
@@ -559,8 +559,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
-    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE)
-    (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE)
+    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged_of_close hE)
     hxopen (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
     hretPrs hpend (by
       apply TcpLayerTopTimersTickFrameRe.ReincarnationHistory.of_extension

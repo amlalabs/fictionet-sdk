@@ -291,8 +291,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
       TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
-        no_wire_close := hthl.symm ▸ hRel.no_wire_close
-        no_rtt_cleared := hthl.symm ▸ hRel.no_rtt_cleared
+        only_logged := hthl.symm ▸ hRel.only_logged
         open_first := hthl.symm ▸ hRel.open_first
         clock_inv := by
           refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_

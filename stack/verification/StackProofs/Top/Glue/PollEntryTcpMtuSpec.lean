@@ -466,7 +466,7 @@ theorem openResolutionRelWithSettle_empty_set_device_mtu {oldMtu newMtu : U32}
     (hValid : ValidDeviceMtu newMtu) (run : Tcp.set_device_mtu mem s newMtu = ok s') :
     OpenResolutionRelWithSettle mem laws config key cookieKey newMtu s' [] [] := by
   rw [tcp_set_device_mtu_eq] at run; subst run
-  obtain ⟨_, hBase, topInv, named, waits, trace, agrees, accounted⟩ := rel
+  obtain ⟨_, hBase, topInv, named, waits, trace, agrees, accounted, held⟩ := rel
   obtain ⟨cs, _, rowsPlus, notBefore, due⟩ := topInv.witness
   have hAllClosed := empty_log_all_rows_closed rowsPlus.1
   have hRunRefl : Tcp.set_device_mtu mem s newMtu = ok { s with device_mtu := newMtu } :=
@@ -529,11 +529,11 @@ theorem openResolutionRelWithSettle_empty_set_device_mtu {oldMtu newMtu : U32}
     ⟨⟨HostCalls.form_allowed_nil, topInv.kept.below, topInv.kept.above, topInv.kept.up, topInv.kept.down⟩,
       hClock', tcp_set_device_mtu_keeps_hostQueueInv hRunRefl topInv.host_queue,
       ⟨fun _ => [], hReads', ⟨hRows', hRecords'⟩, hNotBefore', hDue'⟩,
-      topInv.no_wire_close, topInv.no_rtt_cleared, topInv.open_first⟩
+      topInv.only_logged, topInv.open_first⟩
   have hBaseRel' : OpenResolutionRelOf mem laws config key cookieKey newMtu (SettledBefore [])
       { s with device_mtu := newMtu } [] hBase :=
-    ⟨hTop', named.of_same_log ⟨fun _ row slot => ⟨row, slot, rfl, rfl, id⟩, fun _ row slot => ⟨row, slot, rfl, rfl⟩⟩,
-      waits, trace, agrees, accounted⟩
+    ⟨hTop', named.of_same_log (RowsKept.holders (before := s) (.of_rows rfl)),
+      waits, trace, agrees, accounted, held.of_same_log (.of_rows rfl)⟩
   exact ⟨kept_empty_with_settle ⟨HostCalls.form_allowed_nil, waits, trace⟩, hBase, hBaseRel'⟩
 
 /-- Extended TCP log event recording `setDeviceMtu` alongside `TcpSettleEv`. -/
@@ -687,7 +687,6 @@ end DynamicMtuInv
 #print axioms DynamicClockInv.of_clockInv
 #print axioms DynamicClockInv.to_clockInv
 #print axioms DynamicClockInv.set_device_mtu
-#print axioms openResolutionRelWithSettle_empty_set_device_mtu
 #print axioms DynamicMtuOpenRelWithSettle.of_fixed
 #print axioms DynamicMtuOpenRelWithSettle.to_fixed_of_same_mtu
 #print axioms DynamicMtuOpenRelWithSettle.to_dynamicClockInv

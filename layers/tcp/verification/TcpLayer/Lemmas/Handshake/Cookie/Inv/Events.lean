@@ -18,8 +18,8 @@ These are the facts the host groups of `TcpTopRel` read from the new events:
 * `owedState_append_open`: the owed-reply state is unchanged;
 * `pendingReports_append_open`, `pendingReports_append_open_reports`: the
   pending reports change only by the reaction's report events;
-* `noWireClose_open`, `noRttClear_open`, `noActiveOpen_open`: no wire CLOSE,
-  no RTT clear, no active OPEN;
+* `onlyLogged_open`, `noActiveOpen_open`: only entries this host logs, and no
+  active OPEN;
 * `openInc_eq_procInc`: the record log as those lemmas name it (`procInc`);
 * `open_log_eq`: the log as the SYN-RECEIVED go lemmas name it, the rebuilt
   pair first and then the <ACK>'s burst.
@@ -145,25 +145,15 @@ theorem pendingReports_append_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm 
   exact pendingReports_append_burst hrest hno
     (by rw [pendingReports_append_rebuilt]; exact hL)
 
-/-- The events request no CLOSE on the wire. -/
-theorem noWireClose_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
-    NoWireClose (toHostLog (openEvs nm p r rm s sm y ym ++ rest)) := by
+/-- The events are entries this host logs. -/
+theorem onlyLogged_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
+    OnlyLogged (toHostLog (openEvs nm p r rm s sm y ym ++ rest)) := by
   rw [toHostLog_open]
-  refine NoWireClose.append (NoWireClose.append ?_ ?_) ?_
-  · exact NoWireClose.conn (fun _ equal => by cases equal)
-  · exact NoWireClose.conn (fun _ equal => by cases equal)
-  · exact (NoWireClose.conn (nm := nm) (tag := ⟨some p, none, .entry (.received y ym)⟩)
-      (fun _ equal => by cases equal)).append (internalConnEvs_no_wire_close hrest)
-
-/-- The events clear no RTT estimate. -/
-theorem noRttClear_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :
-    NoRttClearLog (toHostLog (openEvs nm p r rm s sm y ym ++ rest)) := by
-  rw [toHostLog_open]
-  refine NoRttClearLog.append (NoRttClearLog.append ?_ ?_) ?_
-  · exact NoRttClearLog.conn (fun _ equal => by cases equal)
-  · exact NoRttClearLog.conn (fun _ equal => by cases equal)
-  · exact (NoRttClearLog.conn (nm := nm) (tag := ⟨some p, none, .entry (.received y ym)⟩)
-      (fun _ equal => by cases equal)).append (internalConnEvs_no_rtt_cleared hrest)
+  refine OnlyLogged.append (OnlyLogged.append ?_ ?_) ?_
+  · exact OnlyLogged.conn fun _ equal => by cases equal
+  · exact OnlyLogged.conn fun _ equal => by cases equal
+  · exact (OnlyLogged.conn (nm := nm) (tag := ⟨some p, none, .entry (.received y ym)⟩)
+      (fun _ equal => by cases equal; rfl)).append (internalConnEvs_only_logged hrest)
 
 /-- The events hold no active OPEN. -/
 theorem noActiveOpen_open (hrest : ∀ e ∈ rest, IsInternalConnEv nm y.t e) :

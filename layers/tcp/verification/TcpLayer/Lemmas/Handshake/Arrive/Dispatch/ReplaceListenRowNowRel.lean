@@ -128,8 +128,7 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨i, row, (hslot_iff i row).mpr h1, h2, h3, h4⟩
   refine
     { kept := hRel.kept
-      no_wire_close := hRel.no_wire_close
-      no_rtt_cleared := hRel.no_rtt_cleared
+      only_logged := hRel.only_logged
       open_first := hRel.open_first
       clock_inv := by
         refine hRel.clock_inv.frame [.owed, .rows, .cookieSentAt] ?_ ?_
@@ -379,8 +378,7 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr ⟨hne_j, hsb, hne, hlast, hrm⟩
   refine
     { kept := hR.kept
-      no_wire_close := hR.no_wire_close
-      no_rtt_cleared := hR.no_rtt_cleared
+      only_logged := hR.only_logged
       open_first := hR.open_first
       clock_inv := by
         refine hR.clock_inv.frame [.clock, .rows, .cookieSentAt] ?_ ?_

@@ -384,16 +384,13 @@ theorem lost_part1
       exact downOk
   have lifecycle := size_reduction_keeps_lifecycle nm t limit.val inc.pair false tx more none
   rw [sizeReductionTags_kept] at lifecycle
-  have rtt := size_reduction_no_rtt_cleared nm t limit.val inc.pair false tx more none
-  rw [sizeReductionTags_kept] at rtt
   have hostLogRead : toHostLog ((l ++ es) ++ es1) = toHostLog (l ++ es) ++
       (sizeReductionHostTags inc.pair t limit.val none).map (HostEv.conn nm) := by
     rw [toHostLog_append, sizeCalls_hostLog]
   have hPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s1 ((l ++ es) ++ es1)
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨hKept, hClk, hQ, ⟨cs1, hR'', ⟨hRows1, hRec1⟩, hNB1, hDue1⟩,
-      by rw [hostLogRead]; exact rel'.no_wire_close.append lifecycle.1,
-      by rw [hostLogRead]; exact rel'.no_rtt_cleared.append rtt,
+      by rw [hostLogRead]; exact rel'.only_logged.append lifecycle.1,
       by rw [hostLogRead]; exact rel'.open_first.append lifecycle.2⟩
   -- the step's time
   have hclk_form : r.clock (l ++ es) now = t := by

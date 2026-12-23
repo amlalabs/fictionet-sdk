@@ -300,7 +300,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       (cookieEs_one y.t optUrg cv) (npo ym ctx) hawaits (seatFieldsHyp ym ctx htr)
       (by show clock.val ≤ after.clock.val; rw [F.clock_after]) clockFar
   -- The host groups.
-  obtain ⟨hclk', hq', hNB', hDue', noWire, noRtt, openFirst⟩ :=
+  obtain ⟨hclk', hq', hNB', hDue', logged, openFirst⟩ :=
     TcpLayerCookieInv.seated_groups (s' := final) (now := clock) (init := init) (urg := optUrg)
       (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym) (es := es) (rest := rest)
       F.rel hRows hNB hDue F.slot F.lis rfl hRclock.symm rfl rfl (cookieRest_internal nm y.t optUrg cv)
@@ -369,7 +369,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
     (retry ym init ctx hcs hok (seatFieldsHyp ym ctx htr))
   obtain ⟨cs', reads', rows', nb', due', -⟩ := id hstep
   refine ⟨.Row at_, final, evs, htake, ?_, ?_, ?_, ?_⟩
-  · exact ⟨hkept, hclk', hq', ⟨cs', reads', rows', nb', due'⟩, noWire, noRtt, openFirst⟩
+  · exact ⟨hkept, hclk', hq', ⟨cs', reads', rows', nb', due'⟩, logged, openFirst⟩
   · rw [← hRclock]; exact hAt
   · have h0 := hOnTime hrows'
     rw [hRclock] at h0

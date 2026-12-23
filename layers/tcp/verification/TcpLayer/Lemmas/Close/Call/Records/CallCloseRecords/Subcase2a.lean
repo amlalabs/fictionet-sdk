@@ -868,22 +868,14 @@ theorem call_close_early_subcase2a
         clock_inv := hclk'
         host_queue := hq'
         witness := ⟨cs', hR3, hrows', hnbdue.1, hnbdue.2⟩
-        no_wire_close := by
+        only_logged := by
           rw [hhost_eq]
-          apply hrel.no_wire_close.append
-          apply NoWireClose.taggedList
+          apply hrel.only_logged.append
+          apply OnlyLogged.taggedList
           intro tag member _
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl
-          all_goals (intro equal; cases equal)
-        no_rtt_cleared := by
-          rw [hhost_eq]
-          apply hrel.no_rtt_cleared.append
-          apply NoRttClearLog.taggedList
-          intro tag member _
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with rfl | rfl | rfl
-          all_goals (intro equal; cases equal)
+          all_goals (intro equal; cases equal; rfl)
         open_first := by
           rw [hhost_eq]
           apply hrel.open_first.append

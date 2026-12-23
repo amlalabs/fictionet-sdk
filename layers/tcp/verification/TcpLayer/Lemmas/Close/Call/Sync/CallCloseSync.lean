@@ -684,20 +684,13 @@ theorem close_sync_transition
         clock_inv := hclk'
         host_queue := hq'
         witness := ⟨cs', hR1, hrows', hnbdue.1, hnbdue.2⟩
-        no_wire_close := by
+        only_logged := by
           rw [hhost_eq]
-          apply hrel.no_wire_close.append
-          apply NoWireClose.taggedList
+          apply hrel.only_logged.append
+          apply OnlyLogged.taggedList
           intro tag member _
           obtain rfl := List.mem_singleton.mp member
-          all_goals (intro equal; cases equal)
-        no_rtt_cleared := by
-          rw [hhost_eq]
-          apply hrel.no_rtt_cleared.append
-          apply NoRttClearLog.taggedList
-          intro tag member _
-          obtain rfl := List.mem_singleton.mp member
-          all_goals (intro equal; cases equal)
+          all_goals (intro equal; cases equal; rfl)
         open_first := by
           rw [hhost_eq]
           apply hrel.open_first.append

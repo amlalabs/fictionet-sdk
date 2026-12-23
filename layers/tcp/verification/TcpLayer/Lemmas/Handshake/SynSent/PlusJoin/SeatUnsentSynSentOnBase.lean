@@ -304,7 +304,7 @@ private theorem rel_invs_of_slot_update_in_cs
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close, hRel.no_rtt_cleared,
+  exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.only_logged,
     hRel.open_first⟩, hRows', hnb', hdue'⟩
 
 theorem seat_unsent_synSent_on_base

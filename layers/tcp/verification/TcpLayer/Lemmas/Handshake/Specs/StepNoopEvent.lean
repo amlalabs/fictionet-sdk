@@ -249,7 +249,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         (fun _ he => List.mem_append_left _ he) hdue
         (fun i row inc ha => Or.inr (hact_mp i row inc ha))
         (fun _ _ hs => Or.inr hs)
-  refine ⟨⟨hkept', hclock', hqueue', ⟨cs, hwit'⟩, htohl_eq.symm ▸ hRel.no_wire_close, htohl_eq.symm ▸ hRel.no_rtt_cleared,
+  refine ⟨⟨hkept', hclock', hqueue', ⟨cs, hwit'⟩, htohl_eq.symm ▸ hRel.only_logged,
     htohl_eq.symm ▸ hRel.open_first⟩, ?_, ?_, hwit'⟩
   · intro e he t' ht'
     rw [List.mem_singleton] at he; subst he

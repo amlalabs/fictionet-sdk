@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {cookieKey : Option TcpCookieKey}
 
 /-- A size refusal of the chosen row whose limit lowers its send MSS keeps
-`TcpTopInvPlus`, with events at the call. -/
+`TcpTopInvPlus`, with events at the call. The row waits for what it waited for. -/
 theorem size_refusal_send_lowered_step
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -75,7 +75,8 @@ theorem size_refusal_send_lowered_step
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
+      ∃ next, SlotSome mem s'' at_ next ∧ next.incarnation.wait_v6 = row.incarnation.wait_v6 := by
   intro m r
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot
   obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s'.rows at_
@@ -490,16 +491,13 @@ theorem size_refusal_send_lowered_step
       · rw [hrq_pay, ← hout'_len]; simp [tx, tcpOcts]
   have lifecycle := size_reduction_keeps_lifecycle nm t limit.val inc.pair false tx more current
   rw [sizeReductionTags_kept] at lifecycle
-  have rtt := size_reduction_no_rtt_cleared nm t limit.val inc.pair false tx more current
-  rw [sizeReductionTags_kept] at rtt
   have hostLogRead : toHostLog ((l ++ es) ++ es') = toHostLog (l ++ es) ++
       (sizeReductionHostTags inc.pair t limit.val current).map (HostEv.conn nm) := by
     rw [toHostLog_append, hes', sizeCalls_hostLog]
   have hPlus'' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' ((l ++ es) ++ es')
       (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR'', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩,
-      by rw [hostLogRead]; exact rel'.no_wire_close.append lifecycle.1,
-      by rw [hostLogRead]; exact rel'.no_rtt_cleared.append rtt,
+      by rw [hostLogRead]; exact rel'.only_logged.append lifecycle.1,
       by rw [hostLogRead]; exact rel'.open_first.append lifecycle.2⟩
   -- the step's time
   have hclk_form : r.clock (l ++ es) now = t := by
@@ -514,6 +512,7 @@ theorem size_refusal_send_lowered_step
       (sizeNext_proto inc t limit.val current) rfl (le_refl _) (le_refl _)
       (fun n present => (TcpLayerTopFrameHost.names_after step n).mp present)
       hPlus''.toRel hR'' hRows''
-  exact ⟨s'', es', hunsent, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
+  exact ⟨s'', es', hunsent, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
+    w, hslot'', by rw [rowShape]⟩
 
 end TcpLayerSizeRefusal

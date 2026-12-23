@@ -377,8 +377,6 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   let final := csEnd cs nm init cE [d]
   obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
     passive_hard_icmp_call_frame nm s.clock.val inc.pair ie reported (passiveHardIcmpAbandon row)
-  have noWire_nrc := passive_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie reported
-    (passiveHardIcmpAbandon row)
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, host]
@@ -499,7 +497,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (ie := cE) (cn := d) (hdtw := fun _ _ h => (h deferred).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset (by rw [state]; trivial) stateFinal
-    (fun _ h => (h deferred).elim) host noWire noWire_nrc noOpen tagTime atTime owed pend pending
+    (fun _ h => (h deferred).elim) host noWire noOpen tagTime atTime owed pend pending
     history
     ⟨postReads, fun n hn => by
       change n ≠ nm at hn

@@ -854,38 +854,22 @@ theorem lastAck_close_step
       clock_inv := hClk'
       host_queue := hQ'
       witness := ⟨cs', hR', hRows', hNb', hDue'⟩
-      no_wire_close := by
+      only_logged := by
         rw [hhost_eq]
-        apply hrel.no_wire_close.append
-        apply NoWireClose.taggedList
+        apply hrel.only_logged.append
+        apply OnlyLogged.taggedList
         intro tag member _
         rcases List.mem_append.mp member with earlier | report
         · rcases List.mem_cons.mp earlier with rfl | reacted
-          · intro equal; cases equal
+          · intro equal; cases equal; rfl
           · obtain ⟨entry, inQs, rfl⟩ := List.mem_map.mp reacted
             rcases List.mem_append.mp inQs with reaction | close
             · rcases (hrsE entry reaction).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-                intro equal <;> cases equal
+                intro equal <;> cases equal <;> rfl
             · obtain rfl := List.mem_singleton.mp close
-              intro equal; cases equal
+              intro equal; cases equal; rfl
         · obtain rfl := List.mem_singleton.mp report
-          intro equal; cases equal
-      no_rtt_cleared := by
-        rw [hhost_eq]
-        apply hrel.no_rtt_cleared.append
-        apply NoRttClearLog.taggedList
-        intro tag member _
-        rcases List.mem_append.mp member with earlier | report
-        · rcases List.mem_cons.mp earlier with rfl | reacted
-          · intro equal; cases equal
-          · obtain ⟨entry, inQs, rfl⟩ := List.mem_map.mp reacted
-            rcases List.mem_append.mp inQs with reaction | close
-            · rcases (hrsE entry reaction).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-                intro equal <;> cases equal
-            · obtain rfl := List.mem_singleton.mp close
-              intro equal; cases equal
-        · obtain rfl := List.mem_singleton.mp report
-          intro equal; cases equal
+          intro equal; cases equal; rfl
       open_first := by
         rw [hhost_eq]
         apply hrel.open_first.append

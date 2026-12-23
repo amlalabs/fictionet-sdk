@@ -278,7 +278,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
       (L ++ evs) at_ c' (probeOf inc p a r rm s sm y ym) :=
     probe_procRowOk ctx (by show clock.val ≤ after.clock.val; rw [F.clock_after])
   -- The host groups, with no reaction.
-  obtain ⟨hclk', hq', hNB', hDue', noWire, noRtt, openFirst⟩ :=
+  obtain ⟨hclk', hq', hNB', hDue', logged, openFirst⟩ :=
     TcpLayerCookieInv.seated_groups (s' := final) (now := clock) (init := init) (urg := none)
       (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym) (es := [])
       (rest := [])
@@ -315,7 +315,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
         rw [hreports'])
       (fun n hn => by cases hn)
       (by rw [List.append_nil]; exact hok)
-  rw [List.append_nil] at hclk' hq' hNB' hDue' noWire noRtt openFirst
+  rw [List.append_nil] at hclk' hq' hNB' hDue' logged openFirst
   -- The host half.
   obtain ⟨hkept, hR', hAt, hOnTime⟩ :=
     probe_seat_host_and_ontime (s2 := final) (row' := c') (now := clock)
@@ -359,7 +359,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
   rw [List.append_nil] at hstep
   obtain ⟨cs', reads', rows', nb', due', -⟩ := id hstep
   refine ⟨.Row at_, final, evs, htake, ?_, ?_, ?_, ?_⟩
-  · exact ⟨hkept, hclk', hq', ⟨cs', reads', rows', nb', due'⟩, noWire, noRtt, openFirst⟩
+  · exact ⟨hkept, hclk', hq', ⟨cs', reads', rows', nb', due'⟩, logged, openFirst⟩
   · rw [← hRclock]; exact hAt
   · have h0 := hOnTime hrows'
     rw [hRclock] at h0

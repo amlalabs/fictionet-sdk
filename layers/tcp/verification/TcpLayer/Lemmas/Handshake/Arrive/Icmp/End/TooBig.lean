@@ -692,19 +692,13 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           clock_inv := postClock
           host_queue := postQueue
           witness := ⟨csNext, nextReads, postRows, postBefore, postDue⟩
-          no_wire_close := ?_
-          no_rtt_cleared := ?_
+          only_logged := ?_
           open_first := ?_ }
       · rw [reductionTailCallsLog]
-        exact clockedRel.no_wire_close.append
+        exact clockedRel.only_logged.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t
             (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
             incPath.pair current).1
-      · rw [reductionTailCallsLog]
-        exact clockedRel.no_rtt_cleared.append
-          (path_reduction_no_rtt_cleared (tcpErroredOf e) (slotRecordId at_ row) t
-            (flooredLimit (reported.val - TcpLayerTopRowPathNative.rowIpHeader row))
-            incPath.pair current)
       · rw [reductionTailCallsLog]
         exact clockedRel.open_first.append
           (path_reduction_keeps_lifecycle (tcpErroredOf e) (slotRecordId at_ row) t

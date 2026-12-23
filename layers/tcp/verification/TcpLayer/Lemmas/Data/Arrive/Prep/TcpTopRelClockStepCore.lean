@@ -79,7 +79,7 @@ theorem tcpTopRel_clock_step_core_with
     NotBeforeInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) ∧
     DueInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) := by
   intro r t sClk
-  rcases hrel with ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩
+  rcases hrel with ⟨hkept, hclk, hq, _, logged, openFirst⟩
   have hsClk_val : sClk.clock.val = t := by
     have hcl : t = max (callTime now) s.clock.val := by
       dsimp only [t, r, Rfc.clock]; rw [hclk.clock_eq]
@@ -248,7 +248,7 @@ theorem tcpTopRel_clock_step_core_with
     rw [hto]
     exact hR
   refine ⟨⟨hkept', hclk', hq', ⟨cs, hR', hRows', hNB', hDue'⟩,
-    hto.symm ▸ noWireClose, hto.symm ▸ noRttCleared, hto.symm ▸ openFirst⟩, ?_, ?_, hR', hRows', hNB', hDue'⟩
+    hto.symm ▸ logged, hto.symm ▸ openFirst⟩, ?_, ?_, hR', hRows', hNB', hDue'⟩
   · intro e he te hte
     simp only [List.mem_singleton] at he; subst he
     simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte

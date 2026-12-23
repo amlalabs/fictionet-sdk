@@ -430,10 +430,8 @@ theorem host_send_live_refused
     exact key _ (ite_eq_left hid')
   exact ⟨.Refused te, s2, [ev], hhost,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
-      hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
+      hrel.only_logged.appendCalls (OnlyLogged.entry rfl),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
     _, hreads', hrows', hnb', hdue', hrecs⟩
-
-#print axioms host_send_live_refused
 
 end TcpLayerTopDataSend

@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.PathCong
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.SmallLimit
 import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Lemmas.Timers.RowUnsent.ResolutionReport
+import TcpLayer.Lemmas.Timers.RowUnsent.Told
 
 /-! # `Layer.unsent` on a chosen row keeps `TcpTopInvPlus`
 
@@ -25,7 +26,9 @@ queues its report if enabled. A size refusal goes to `too_large_chosen`, which r
 * a limit that keeps the send MSS writes the path MSS alone and the refusal is
   taken as a lost segment: logged as a plain `unsentSeg` when the limit lowers
   no path limit of the log, and as `pathLimited … true` when it does
-  (`lost_unsent_step`, `sizeCallsLost`). -/
+  (`lost_unsent_step`, `sizeCallsLost`).
+
+A wait that the refusal ends is told in the log by the refused segment (`RefusalTold`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,6 +40,7 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
+open TcpLayerTopTimersRowUnsentCond (RefusalTold RefusedIn)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 
 set_option autoImplicit false
@@ -50,12 +54,21 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
-theorem timer_row_unsent_plus_of_minimal :
-    TimerRowUnsentPlus mem laws config key cookieKey deviceMtu := by
-  intro s s' l es h now hd at_
-  dsimp only
-  intro H prep selected H' f
+/-- `Layer.unsent` on `Prepared.Row at_` keeps `TcpTopInvPlus`, and a wait that it ends is told. -/
+theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
+    (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr) :
+    ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es')
+        (h ++ [.down (.request hd.requested), .unsent f]) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) es' ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
+      RefusalTold mem at_ s' s'' es' := by
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row, hslot, ready0, _, _, _, heff_eq, hrow_now0, _⟩ :=
@@ -138,13 +151,14 @@ theorem timer_row_unsent_plus_of_minimal :
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) es' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ es) es'
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now)
-          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
+          ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ es) now) ∧
+        RefusalTold mem at_ s' s'' es' := by
     intro pm t_ref tCount tRow heq pathSet sized
     obtain ⟨back, hmut, backCount, backRow⟩ := table pm t_ref tCount tRow
-    obtain ⟨after, hsent, _, es', hPlus, hAt, hOn⟩ :=
+    obtain ⟨after, hsent, _, es', hPlus, hAt, hOn, told⟩ :=
       plain_unsent_step now hd at_ H prep selected H' f row hslot back backCount backRow _
         turnBound cs hR hRowsP hNB hDue init inc hcs_nm pm pathSet sized
-    refine ⟨_, es', ?_, hPlus, hAt, hOn⟩
+    refine ⟨_, es', ?_, hPlus, hAt, hOn, row, hslot, .inr told⟩
     rw [heq]
     exact unsent_chosen_row mem (s := { s' with rows := t_ref }) selected clockAt hmut hrow_now0
       (TcpLayerSentFrame.sent_ok_clear_wait (TcpLayerSentFrame.sent_ok_path pm hsent)) ((backCount _).trans hcnt) hnext
@@ -157,8 +171,10 @@ theorem timer_row_unsent_plus_of_minimal :
       row limit 0#u16 0#u16
     by_cases lowered : w.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss
     · -- the limit lowers the send MSS: the chosen segment is cleared
-      exact TcpLayerSizeRefusal.size_refusal_send_lowered_step now hd at_ H prep selected H'
-        limit row w hslot hrun lowered
+      obtain ⟨s'', es', run, hPlus, hAt, hOn, waits⟩ :=
+        TcpLayerSizeRefusal.size_refusal_send_lowered_step now hd at_ H prep selected H'
+          limit row w hslot hrun lowered
+      exact ⟨s'', es', run, hPlus, hAt, hOn, row, hslot, .inl waits⟩
     -- the limit keeps the send MSS: it writes the path MSS alone
     have pathCong0 : RowPathCong deviceMtu row inc := hRowsP.path hslot hlast
     have atLeast : 48 ≤ limit.val - 20 := by omega
@@ -225,13 +241,13 @@ theorem timer_row_unsent_plus_of_minimal :
         refine ⟨?_, lowersLimit⟩
         unfold fixedHeaderLen minSendMss
         omega
-      obtain ⟨after, hsent, es', hPlus, hAt, hOn⟩ :=
+      obtain ⟨after, hsent, es', hPlus, hAt, hOn, told⟩ :=
         lost_unsent_step now hd at_ H prep selected H' limit row hslot back backCount backRow _
           turnBound cs hR hRowsP hNB hDue init inc hcs_nm pm pmVal atLeast sendFits lowersAll
           (fun cs₀ hr₀ => by
             rw [lowersRead cs₀ hr₀, versionRead]
             exact decide_eq_true (lowersAll config.receive_bytes key))
-      refine ⟨_, es', ?_, hPlus, hAt, hOn⟩
+      refine ⟨_, es', ?_, hPlus, hAt, hOn, row, hslot, .inr told⟩
       exact heq.trans (unsent_chosen_row mem
         (s := { s' with rows := back₀ (some (TcpLayerSentFrame.setPath pm row)) })
         selected clockAt hmut hrow_now0 (TcpLayerSentFrame.sent_ok_clear_wait (TcpLayerSentFrame.sent_ok_path pm hsent))
@@ -363,17 +379,17 @@ theorem timer_row_unsent_plus_of_minimal :
     have callClock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock
         (l ++ es) now = s'.clock.val := by
       rw [← TcpLayerTopTimersReset.effNow_eq_clock now rel'.clock_inv, heff_eq]
-    obtain ⟨kept, noClose, noRtt, first, atTime, onTime⟩ :=
+    obtain ⟨kept, logged, first, atTime, onTime⟩ :=
       plain_out_calls now hd .AddressUnreachable6 reason reasonRead H' rfl hR hRows step
         plain.reads rows' clock' queue' plain.live plain.proto owns txTime (le_refl _) down
         (fun _ _ => sizeRefusalOk_of_quiet (by
           cases enabled : row.settings.reports <;> simp [reason, enabled, CallsEv.sizeQuiet]))
         callClock
-    refine ⟨actual, [ev], run.trans (congrArg ok actualEq), ?_, atTime, onTime⟩
+    refine ⟨actual, [ev], run.trans (congrArg ok actualEq), ?_, atTime, onTime, row, hslot, .inr .unsentSeg⟩
     have related : TcpTopInvPlus mem laws config key cookieKey deviceMtu actual ((l ++ es) ++ [ev])
         (h ++ [.down (.request hd.requested), .unsent .AddressUnreachable6]) :=
       ⟨kept, clock', queue', ⟨cs', plain.reads, ⟨rows', records'⟩, notBefore', due'⟩,
-        noClose, noRtt, first⟩
+        logged, first⟩
     exact related
   obtain ⟨t_ref, tCount, tRow, heq⟩ : ∃ t : Rw,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
@@ -409,6 +425,13 @@ theorem timer_row_unsent_plus_of_minimal :
       | TooLarge limit =>
         exact TcpLayerSizeRefusal.lowersPath_small _ cs₀ _ _ _ limit.val (smallLimit limit rfl)
       | _ => trivial)
+
+/-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
+theorem timer_row_unsent_plus_of_minimal :
+    TimerRowUnsentPlus mem laws config key cookieKey deviceMtu := by
+  intro s s' l es h now hd at_ m r H prep selected H' f
+  obtain ⟨s'', es', run, kept, atTime, onTime, _⟩ := timer_row_unsent_told now hd at_ H prep selected H' f
+  exact ⟨s'', es', run, kept, atTime, onTime⟩
 
 end TcpLayerTopAssemblyDischarges
 

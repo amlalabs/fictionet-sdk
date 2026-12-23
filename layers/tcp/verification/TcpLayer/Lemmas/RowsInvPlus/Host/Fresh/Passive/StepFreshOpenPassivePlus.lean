@@ -654,12 +654,9 @@ theorem step_fresh_open_passive_plus
         · dsimp only [s']; rw [hi_rep]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
   have hPlus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) :=
     { kept := hKept'
-      no_wire_close := by
+      only_logged := by
         rw [hthl]
-        exact H.no_wire_close.append (NoWireClose.conn (by intro _ equal; cases equal))
-      no_rtt_cleared := by
-        rw [hthl]
-        exact H.no_rtt_cleared.append (NoRttClearLog.conn (by intro _ equal; cases equal))
+        exact H.only_logged.append (OnlyLogged.entry rfl)
       open_first := by
         rw [hthl]
         exact H.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))

@@ -908,26 +908,20 @@ theorem arrive_reset_step_with
     arrive_reset_step_on_time (inc2 := inc2) hclk hR hRows hcs_nm hmatch0 hrst hne hxt hle_l
       hother_id_ne hcs2_eq rfl hproto2 hinc_mem hR2 hclk' hq' hRows' hlat2 hnames_eq hact_to_old
       unmatched
-  have noWireReceive : NoWireClose (toHostLog [ev1]) :=
-    NoWireClose.conn (by intro _ equal; cases equal)
-  have noWireReceive_nrc : NoRttClearLog (toHostLog [ev1]) :=
-    NoRttClearLog.conn (by intro _ equal; cases equal)
+  have receiveLogged : OnlyLogged (toHostLog [ev1]) :=
+    OnlyLogged.entry rfl
   have noOpenReceive : NoActiveOpen (toHostLog [ev1]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
-  have noWireReport : NoWireClose (toHostLog [ev2]) :=
-    NoWireClose.conn (by intro _ equal; cases equal)
-  have noWireReport_nrc : NoRttClearLog (toHostLog [ev2]) :=
-    NoRttClearLog.conn (by intro _ equal; cases equal)
+  have reportLogged : OnlyLogged (toHostLog [ev2]) :=
+    OnlyLogged.entry rfl
   have noOpenReport : NoActiveOpen (toHostLog [ev2]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
-  have noWireClose : NoWireClose (toHostLog [ev1, ev2]) :=
-    noWireReceive.appendCalls noWireReport
-  have noWireClose_nrc : NoRttClearLog (toHostLog [ev1, ev2]) :=
-    noWireReceive_nrc.appendCalls noWireReport_nrc
+  have stepLogged : OnlyLogged (toHostLog [ev1, ev2]) :=
+    receiveLogged.appendCalls reportLogged
   have noActiveOpen : NoActiveOpen (toHostLog [ev1, ev2]) :=
     noOpenReceive.appendCalls noOpenReport
   exact ⟨⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
-    hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
+    hrel.only_logged.appendCalls stepLogged,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩,
     cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne],
     by simp only [cs2, ↓reduceIte]; rfl⟩

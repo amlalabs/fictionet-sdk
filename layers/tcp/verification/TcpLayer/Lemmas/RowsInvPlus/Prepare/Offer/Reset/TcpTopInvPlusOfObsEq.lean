@@ -64,7 +64,7 @@ theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow}
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus hobs H.toRel hR hRows hNB hDue
   exact ⟨relA.kept, relA.clock_inv, relA.host_queue, ⟨cs, hR, rowsA, nbA, dueA⟩,
-    relA.no_wire_close, relA.no_rtt_cleared, relA.open_first⟩
+    relA.only_logged, relA.open_first⟩
 
 private theorem mem_of_mem_eraseFirstAbort_local (nm : Nat) :
     ∀ (l : List (Nat × QueuedReply)) (p : Nat × QueuedReply),

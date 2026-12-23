@@ -564,7 +564,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         exact hdue.pending_report_pullable i row inc hrow hnp }
   have hPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu (cleared s t') l h :=
     ⟨hRel0.kept, hRel0.clock_inv, hRel0.host_queue,
-      ⟨cs, hreads, ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel0.no_wire_close, hRel0.no_rtt_cleared, hRel0.open_first⟩
+      ⟨cs, hreads, ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel0.only_logged, hRel0.open_first⟩
   exact ⟨cleared s t', hcd, hPlus, ⟨hRows', hRec'⟩, hnb', hdue'⟩
 
 end StepClockAndUnblocked

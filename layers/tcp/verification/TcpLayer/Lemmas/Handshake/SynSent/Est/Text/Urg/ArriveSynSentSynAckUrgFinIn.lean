@@ -33,7 +33,6 @@ open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk w
 open TcpLayerTopHandshakeSynSentEstTextCompose (SynSentSynAckLeafGuard SynAckLeafArriveOk
   urgTextLeaf urgZeroLeaf urgFinLeaf)
 
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-! ## URG and a FIN inside the window -/
@@ -488,7 +487,7 @@ theorem arrive_synSent_synAck_urgFinIn
     have record := reads.1 _ matched.in_names
     obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin record
       (List.mem_of_getLast? last) wire
-    exact baseRel.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
+    exact baseRel.only_logged.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
   have hac : activeClose a' (inc.proto ++ [.received x]) = false := by
     rw [TcpLayerTopCloseArriveRfc.activeClose_snoc_received]
     exact TcpLayerTopCloseArriveRfc.activeClose_false_of_ourFinSeq_none a' inc.proto hfin0 noClose

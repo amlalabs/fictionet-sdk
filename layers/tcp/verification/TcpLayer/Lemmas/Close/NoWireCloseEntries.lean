@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # No incarnation log holds a CLOSE entered as a wire event
 
-`TcpTopRel.no_wire_close` (`NoWireClose`): the native history enters every
+`TcpTopRel.only_logged` (`OnlyLogged`): the native history enters every
 CLOSE as the application call `Entry.user t .close`, never as the wire event
 `Entry.wire (.closeRequested t)`. An entry of an incarnation's log is an event
 of its record (`wire_close_origin`: a LISTEN or reopen carried prefix holds
@@ -37,13 +37,13 @@ theorem no_wire_close_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConf
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
-    (noWire : NoWireClose (toHostLog l)) {nm : Nat} (named : nm ∈ names (toHostLog l))
+    (logged : OnlyLogged (toHostLog l)) {nm : Nat} (named : nm ∈ names (toHostLog l))
     {inc : Inc Msg} (present : inc ∈ cs nm) :
     ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log := by
   intro t wire
   obtain ⟨tag, member, shape⟩ :=
     TcpLayerTopHandshakeHostLog.wire_close_origin (reads.1 nm named) present wire
-  exact noWire _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
+  exact logged.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -62,6 +62,6 @@ theorem _root_.TcpLayerTopInv.TcpTopRel.no_wire_close_entries
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (present : inc ∈ cs nm) :
     ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log :=
-  no_wire_close_of_hostReads reads rel.no_wire_close matched.in_names present
+  no_wire_close_of_hostReads reads rel.only_logged matched.in_names present
 
 end TcpLayerTopNoWireClose

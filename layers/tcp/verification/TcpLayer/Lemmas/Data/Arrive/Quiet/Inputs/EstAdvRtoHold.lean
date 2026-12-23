@@ -136,7 +136,7 @@ theorem tcpTopInvPlus_clock_step
     dsimp only [sClk]
     split <;> exact hRec
   exact ⟨⟨relC'.kept, relC'.clock_inv, relC'.host_queue,
-    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.no_wire_close, relC'.no_rtt_cleared, relC'.open_first⟩, atC, onC⟩
+    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.only_logged, relC'.open_first⟩, atC, onC⟩
 
 section EstablishedDischarges
 

@@ -216,7 +216,7 @@ theorem synRecv_due_tick_plus_branch
         (fun r hr => by rw [slot_row_eq hr currentSlot, hstClosed]; exact id) off
     have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
-        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+        ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
       ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed, fun r2 => absurd hidle r2.1⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
@@ -254,7 +254,7 @@ theorem synRecv_due_tick_plus_branch
                 (fun r hr => by rw [slot_row_eq hr currentSlot, hclSt]; exact id) off
             have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
-                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
             exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
               ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hclSt, fun _ => Or.inl hclSt⟩
           | false =>
@@ -290,7 +290,7 @@ theorem synRecv_due_tick_plus_branch
               exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).bound
             have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
               ⟨kept.kept, kept.clock_inv, kept.host_queue,
-                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+                ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
             exact ⟨false, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
               ⟨rows', hrec'⟩, nb', due', atNow, onTime',
               .listen cur hlis hnowEq hwakeFar hportEq hboundEq
@@ -319,7 +319,7 @@ theorem synRecv_due_tick_plus_branch
               (fun r hr => by rw [slot_row_eq hr currentSlot, hstCl]; exact id) off
           have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
             ⟨kept.kept, kept.clock_inv, kept.host_queue,
-              ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+              ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
           exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
             ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstCl, fun _ => Or.inl hstCl⟩
       · -- Branch 4: RTO backoff (stays `.SynReceived`).
@@ -386,7 +386,7 @@ theorem synRecv_due_tick_plus_branch
           row_matches_backoff hinv matched hbranch hrun0 hsamples hvalid htimed hresent hretry
             (fun he => by rw [hest_false] at he; cases he)
             (fun he => by rw [hest_false] at he; cases he)
-            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close matched.in_names hmember)
+            (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged matched.in_names hmember)
         have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
           host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended hRows.handOffs_complete validAfter
@@ -481,13 +481,9 @@ theorem synRecv_due_tick_plus_branch
             (Or.inl fields.reset_eq) hlive (Or.inl hstate)
             (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
             (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
-            (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
-              intro e found _
-              rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-                intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
-              intro e found _
-              rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-                intro equal <;> cases equal))
+            (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
+              intro e found
+              rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl))
             (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
             (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
             (fun x found => (quiet x found).2.2.2.2.1)
@@ -598,7 +594,7 @@ theorem synRecv_due_tick_plus_branch
           rw [htf] at hf; cases hf.2
         have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu installed (l ++ evs) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+            ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩
         exact ⟨false, installed, row1, evs, records, hselectedTick, hframe, currentSlot,
           hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime',
           .synRecv row1 hstSr hnowEq hsent1 hendsEq hnotWake hnotFar,
@@ -721,7 +717,7 @@ theorem synRecv_due_tick_plus_branch
       have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ []) h := by
         simpa only [List.append_nil] using
           (⟨kept.kept, kept.clock_inv, kept.host_queue,
-            ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
+            ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.only_logged, kept.open_first⟩ :
             TcpTopInvPlus mem laws config key cookieKey deviceMtu after l h)
       exact ⟨false, after, row1, [], cs, htick, frame, currentSlot, hplus',
         by simpa only [List.append_nil] using hR,

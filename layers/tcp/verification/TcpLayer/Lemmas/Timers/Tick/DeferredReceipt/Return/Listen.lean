@@ -494,7 +494,7 @@ theorem deferred_return_listen_branch
     hRel hR hRows oldNotBefore oldDue
     hslot hup0 raiseFlags_ro raiseFlags_ao hR_gen hR_ends hR_bound hR_reset hst (Or.inl rfl)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
-    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
+    hhost (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed
     hretPrs hpend (by
       apply TcpLayerTopTimersTickFrameRe.ReincarnationHistory.of_extension

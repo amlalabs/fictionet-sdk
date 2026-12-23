@@ -485,10 +485,6 @@ theorem TcpEventMtuOpenRel.step_open_passive
     fun j rj hne => by rw [hslot_cases]; simp [Ne.symm hne, hne],
     { kept := hkept', clock_inv := hclk', host_queue := hhq',
       witness := by rw [hdyn_proj]; exact ⟨cs', incMtu', hreads', hrows', hrecs', hnb', hdue'⟩,
-      no_wire_close := by
-        rw [hdyn_proj, hthl]; exact rel.no_wire_close.append (NoWireClose.conn (fun _ heq => by cases heq)),
-      no_rtt_cleared := by
-        rw [hdyn_proj, hthl]; exact rel.no_rtt_cleared.append (NoRttClearLog.conn (fun _ heq => by cases heq)),
       open_first := by rw [hdyn_proj, hthl]; exact rel.open_first.fresh hfresh,
       resolution := by rw [hdyn_proj, hres_eq]; exact ⟨hBase, waits, trace, agrees, hwaiter⟩ }⟩
 

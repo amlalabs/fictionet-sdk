@@ -261,8 +261,7 @@ theorem prepare_owed_reset_step
             clock_inv := { hRel2.clock_inv with }
             host_queue := { hRel2.host_queue with }
             witness := ⟨cs, hR, { hRows with }, { hnb with }, { hdue with }⟩
-            no_wire_close := hRel2.no_wire_close
-            no_rtt_cleared := hRel2.no_rtt_cleared
+            only_logged := hRel2.only_logged
             open_first := hRel2.open_first }
   have hpos3 : 0 < s3.owed_len.val := by
     change 0 < s2.owed_len.val; rw [hs2_len]; exact hpos
@@ -365,8 +364,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior
               clock_inv := { kept.clock_inv with }
               host_queue := { kept.host_queue with }
               witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-              no_wire_close := kept.no_wire_close
-              no_rtt_cleared := kept.no_rtt_cleared
+              only_logged := kept.only_logged
               open_first := kept.open_first }
     exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
@@ -580,8 +578,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
         clock_inv := { scannedRel.clock_inv with }
         host_queue := { scannedRel.host_queue with }
         witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-        no_wire_close := scannedRel.no_wire_close
-        no_rtt_cleared := scannedRel.no_rtt_cleared
+        only_logged := scannedRel.only_logged
         open_first := scannedRel.open_first },
       atNow, timely⟩
   cases choice with
@@ -596,8 +593,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
           clock_inv := { scannedRel.clock_inv with }
           host_queue := { scannedRel.host_queue with }
           witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-          no_wire_close := scannedRel.no_wire_close
-          no_rtt_cleared := scannedRel.no_rtt_cleared
+          only_logged := scannedRel.only_logged
           open_first := scannedRel.open_first },
         atNow, timely⟩
     · exact finish (TcpEffect.wireLen head) .Reset chosen

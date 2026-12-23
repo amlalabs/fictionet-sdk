@@ -126,7 +126,7 @@ theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,
     ⟨cs, reads, rowsInvPlus_of_rowsEquiv heq rowsPlus,
       notBeforeInv_of_rowsEquiv heq nb, dueInv_of_rowsEquiv heq due⟩,
-    rel0.no_wire_close, rel0.no_rtt_cleared, rel0.open_first⟩
+    rel0.only_logged, rel0.open_first⟩
 
 /-- `SYN-SENT` reset-reply step (`connRst_step_rel_rstTx`) upgraded with `RecordsStep`
 via `recordsInv_synSent_connRst`. -/

@@ -768,7 +768,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       prior.2.1 (kept .sendUna (by decide)) (kept .sendMax (by decide)) congestion.2.2.2.2.1
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     row_matches_backoff slot matched branch run samples valid timed resent retry episodeSpan
-      historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads reads rel.no_wire_close matched.in_names member)
+      historyAfter (TcpLayerTopNoWireClose.no_wire_close_of_hostReads reads rel.only_logged matched.in_names member)
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) := host_reads_backoff reads named last oldTimes matched.not_ended rows.handOffs_complete validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
@@ -842,13 +842,9 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
-      (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
-        intro e found _
-        rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-          intro equal <;> cases equal)) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared (by
-        intro e found _
-        rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-          intro equal <;> cases equal))
+      (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
+        intro e found
+        rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl))
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent rel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
       (fun x found => (quiet x found).2.2.2.2.1)

@@ -25,7 +25,7 @@ theorem tcp_lookup_failed_grows {s : Tcp M Bf Rn Rw Ow} {log : List TcpSettleEv}
     ∃ next es, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
       OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ [.failed token.val]) := by
   obtain ⟨hk, hBase, baseRel⟩ := related
-  obtain ⟨next, names, run, baseAfter⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
+  obtain ⟨next, names, run, _, baseAfter⟩ := baseRel.failed (lasting_settledBefore log) now token nonzero
   exact ⟨next, [.base (.resolution (.failed token.val names))], run,
     step_base hk baseRel baseAfter⟩
 

@@ -207,16 +207,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   set tag : Tagged Msg := ⟨some p, none, .entry release⟩
   set e0 : CallsEv Msg := closeEv nm p release
   set after := raiseFlags row1 { s with rows := back (some row1) }
-  have noWireClose : NoWireClose (toHostLog [e0]) :=
-    NoWireClose.conn (by
-      intro _ equal
-      dsimp only [release] at equal
-      cases equal)
-  have noWireClose_nrc : NoRttClearLog (toHostLog [e0]) :=
-    NoRttClearLog.conn (by
-      intro _ equal
-      dsimp only [release] at equal
-      cases equal)
+  have stepLogged : OnlyLogged (toHostLog [e0]) :=
+    OnlyLogged.entry rfl
   have timeList : ∀ e ∈ [e0], e.time = some s.clock.val := by
     intro e member
     obtain rfl := List.mem_singleton.mp member
@@ -254,7 +246,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
-      rfl noWireClose noWireClose_nrc
+      rfl stepLogged
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rfl)
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rw [hnow]; rfl)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (by intro e he; obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩))

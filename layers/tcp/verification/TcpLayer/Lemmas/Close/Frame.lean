@@ -265,8 +265,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       (toHostLog l') cs (tcpCookieTags cookieKey) := hl.host.symm ▸ hreads
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
-       no_wire_close := hl.host.symm ▸ hrel.no_wire_close
-       no_rtt_cleared := hl.host.symm ▸ hrel.no_rtt_cleared
+       only_logged := hl.host.symm ▸ hrel.only_logged
        open_first := hl.host.symm ▸ hrel.open_first }, postReads, ?w2, ?w3, ?w4⟩
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match

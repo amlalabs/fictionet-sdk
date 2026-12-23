@@ -245,7 +245,7 @@ theorem tick_row_idle_rel_with_timing
           cases hs : row.state <;> simp [rowPhase, hs] at hph ⊢
           split_ifs at hph
         have hret := (TcpLayerTopInv.relistens_of_row hrmi hsr
-          (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.no_wire_close hrmi.in_names (List.mem_of_getLast? hlast))).symm.trans hrel
+          (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR hRel.only_logged hrmi.in_names (List.mem_of_getLast? hlast))).symm.trans hrel
         exact (TcpEffect.halfOpenPassive_iff row).mpr ⟨hsr, hret⟩
       have hcnt_pos' : TcpEffect.halfOpenPassive row = true → row.send.una.val < row.send.max.val →
           row.incarnation.retrans.retransmissions ≠ 0#u8 →

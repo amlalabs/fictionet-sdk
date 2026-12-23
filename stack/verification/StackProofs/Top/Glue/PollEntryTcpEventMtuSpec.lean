@@ -347,8 +347,6 @@ structure TcpEventMtuOpenRel (mem : memory.Memory M Bf Rn Rw Ow)
     MtuRecordsInv incMtu laws s cs ∧
     MtuNotBeforeInv incMtu mem laws s cs (project (projectDynamicMtu dynLog)) ∧
     MtuDueInv incMtu mem laws s cs (project (projectDynamicMtu dynLog))
-  no_wire_close : NoWireClose (toHostLog (project (projectDynamicMtu dynLog)))
-  no_rtt_cleared : NoRttClearLog (toHostLog (project (projectDynamicMtu dynLog)))
   open_first : OpenFirstLog (toHostLog (project (projectDynamicMtu dynLog)))
   resolution : ∃ hBase waits,
     ResolutionTrace (resolutions (project (projectDynamicMtu dynLog))) waits ∧
@@ -362,7 +360,7 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
     (rel : OpenResolutionRelWithSettle mem laws config key cookieKey initMtu s log h) :
     TcpEventMtuOpenRel mem laws config key cookieKey initMtu s
       (log.map TcpDynamicMtuEv.settle) h := by
-  obtain ⟨hk, hBase, topInv, _, waits, trace, agrees, accounted⟩ := rel
+  obtain ⟨hk, hBase, topInv, _, waits, trace, agrees, accounted, _⟩ := rel
   obtain ⟨cs, hreads, ⟨hrows, hrecs⟩, hnb, hdue⟩ := topInv.witness
   have hMtuReads : MtuHostReads config.receive_bytes key cookieKey
       (fun _ _ => initMtu) (eventMtuAt initMtu (log.map TcpDynamicMtuEv.settle))
@@ -410,8 +408,6 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
             hdue.unacked_rto_armed, hdue.unacked_retransmit_armed, hdue.zwp_armed,
             hdue.fin_queued_progress, hdue.fin_queued_ready, hdue.unsent_progress,
             hdue.pending_reset_tracked, hdue.pending_report_pullable⟩⟩
-      no_wire_close := by rw [projectDynamicMtu_map_settle]; exact topInv.no_wire_close
-      no_rtt_cleared := by rw [projectDynamicMtu_map_settle]; exact topInv.no_rtt_cleared
       open_first := by rw [projectDynamicMtu_map_settle]; exact topInv.open_first
       resolution := by
         rw [projectDynamicMtu_map_settle]
@@ -536,8 +532,6 @@ theorem TcpEventMtuOpenRel.set_device_mtu {initMtu newMtu : U32}
         obtain ⟨hr', hrc', hnb', hd'⟩ :=
           mtuWitness_of_same_fields (s' := { s with device_mtu := newMtu }) hrows hrecs hnb hdue rfl rfl rfl rfl
         exact ⟨cs, incMtu, hReads', hr', hrc', hnb', hd'⟩
-      no_wire_close := by rw [hProjLog]; exact rel.no_wire_close
-      no_rtt_cleared := by rw [hProjLog]; exact rel.no_rtt_cleared
       open_first := by rw [hProjLog]; exact rel.open_first
       resolution := by
         rw [hProjLog]
@@ -550,7 +544,7 @@ theorem TcpEventMtuOpenRel.with_too_big {initMtu : U32}
     (rel : TcpEventMtuOpenRel mem laws config key cookieKey initMtu s dynLog h)
     (next : Option fictionet_interface_datagrams.TooBig) :
     TcpEventMtuOpenRel mem laws config key cookieKey initMtu { s with too_big := next } dynLog h := by
-  obtain ⟨hk, hc, hq, ⟨cs, incMtu, hreads, hrows, hrecs, hnb, hdue⟩, nwc, nrc, of,
+  obtain ⟨hk, hc, hq, ⟨cs, incMtu, hreads, hrows, hrecs, hnb, hdue⟩, of,
     ⟨hBase, waits, tr, ag, acc⟩⟩ := rel
   exact
     { kept := hk
@@ -565,8 +559,6 @@ theorem TcpEventMtuOpenRel.with_too_big {initMtu : U32}
         obtain ⟨hr', hrc', hnb', hd'⟩ :=
           mtuWitness_of_same_fields (s' := { s with too_big := next }) hrows hrecs hnb hdue rfl rfl rfl rfl
         exact ⟨cs, incMtu, hreads, hr', hrc', hnb', hd'⟩
-      no_wire_close := nwc
-      no_rtt_cleared := nrc
       open_first := of
       resolution := ⟨hBase, waits, tr, ag, acc⟩ }
 

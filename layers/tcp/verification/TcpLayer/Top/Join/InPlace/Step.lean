@@ -35,7 +35,7 @@ theorem OpenResolutionRelWithSettle.of_in_place
   obtain ⟨kept, hBase, base⟩ := related
   obtain ⟨es, t, after, timed, receive⟩ := step base.1 base.2.1
   have names := base.2.1.of_row_step (lasting_settledBefore log) base.1.toRel onRow after.toRel rows timed receive
-  have both := base.of_ordinary ⟨after, names⟩ rfl (fun marks => marks.of_waiterKept (.of_rowsKept rows))
+  have both := base.of_rowsKept ⟨after, names⟩ rfl rows
   exact ⟨_, by simpa [liftEv, liftAsked, liftTold] using step_base kept base both⟩
 
 end TcpLayerTopJoin

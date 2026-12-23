@@ -92,12 +92,15 @@ theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
       p ∉ (held cs' (toHostLog l)).tcbs := by
   intro cs' reads' held'
   obtain ⟨cs, hreads, hrows, -, -⟩ := hRel.witness
-  have heldCs := Uniq.held_tcbs_sub hreads reads'
-    (fun nm named => ⟨hrows.reopen_no_syn_data nm named, hrows.listen_start_clean nm named⟩)
-    openFirst
-    (fun nm x logged t la b r op call opens => kept_activeOpen_local hRel.kept logged call opens)
-    (fun nm named c last => canonical_last hreads hrows named last)
-    held'
+  have heldCs : p ∈ (held cs (toHostLog l)).tcbs := by
+    simp only [held, List.mem_flatMap] at held' ⊢
+    obtain ⟨nm, named, holds⟩ := held'
+    rw [Uniq.recordAt_every_reading hreads reads'
+      (fun nm named => ⟨hrows.reopen_no_syn_data nm named, hrows.listen_start_clean nm named⟩)
+      openFirst
+      (fun nm x logged t la b r op call opens => kept_activeOpen_local hRel.kept logged call opens)
+      (fun nm named c last => canonical_last hreads hrows named last) named] at holds
+    exact ⟨nm, named, holds⟩
   obtain ⟨i, row, slot, hft, pair⟩ := (mem_held_tcbs_iff hreads hrows p).mp heldCs
   exact noSlot i row slot hft pair
 

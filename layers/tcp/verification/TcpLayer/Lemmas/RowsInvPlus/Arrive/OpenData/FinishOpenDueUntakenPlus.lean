@@ -794,7 +794,7 @@ theorem finish_open_due_untaken_plus
       · simpa [tookAbove_append, tookAbove] using kept.kept.above
       · rw [ups_append]; change List.Forall₂ tcpReading.up (ups h ++ []) _; rw [List.append_nil]; exact kept.kept.up
       · rw [downs_append]; change List.Forall₂ tcpReading.down (downs h ++ []) _; rw [List.append_nil]; exact kept.kept.down
-    exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
+    exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.only_logged, kept.open_first⟩
   exact ⟨.Done, sf, arrived, trivial,
     Or.inr ⟨rfl, prepare positive, control, events,
       TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs offered) sf.flows, atTime, onTime⟩⟩

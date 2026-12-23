@@ -6,9 +6,10 @@ import TcpLayer.Inv.TopInv.OfFrame
 
 `RowsKept mem before after`: every place holds a row after the step exactly when it held
 one before, and the row is held as it was (`SameHolder`): in the same generation, released
-or not as before, with its IPv6 resolution marker kept or cleared, and its send side over if it
-was over (`TcpEffect.SendShut`). Every step of the host
-but an OPEN, a RELEASE, a settlement and the marking of a wait is such a step.
+or not as before, with its IPv6 resolution marker unless the step closed it, its send side over
+if it was over (`TcpEffect.SendShut`), and CLOSED if it was. Every step of the host is such a step
+but an OPEN, a RELEASE, a settlement, the marking of a wait, the failure of a lookup and the
+refusal of a segment.
 
 Its lemmas extend a frame `kept : RowsKept mem origin before` by one more write, so a step
 of many writes is a chain of them. -/
@@ -20,42 +21,69 @@ set_option autoImplicit false
 
 namespace TcpLayerTopJoin
 
-/-- The row `row` is held as `old` was. -/
-structure SameHolder {B E : Type} (old row : conn.Conn B E) : Prop where
+/-- Whoever held `old` holds `row`, whatever the two wait for. -/
+structure HeldAs {B E : Type} (old row : conn.Conn B E) : Prop where
   generation : row.generation = old.generation
   orphaned : row.orphaned = old.orphaned
-  marker : row.incarnation.wait_v6 = 0#u64 ∨ row.incarnation.wait_v6 = old.incarnation.wait_v6
   /-- A send side that was over stays over. -/
   shut : TcpEffect.SendShut old → TcpEffect.SendShut row
+  closed : old.incarnation.state = .Closed → row.incarnation.state = .Closed
+
+/-- The row `row` is held as `old` was. -/
+structure SameHolder {B E : Type} (old row : conn.Conn B E) : Prop extends HeldAs old row where
+  /-- The row waits as before, or it is CLOSED and waits for nothing. -/
+  marker : (row.incarnation.state = .Closed ∧ row.incarnation.wait_v6 = 0#u64) ∨
+    row.incarnation.wait_v6 = old.incarnation.wait_v6
 
 section
 
 variable {B E : Type} {a b c : conn.Conn B E}
 
-theorem SameHolder.refl (row : conn.Conn B E) : SameHolder row row := ⟨rfl, rfl, .inr rfl, id⟩
+theorem HeldAs.refl (row : conn.Conn B E) : HeldAs row row := ⟨rfl, rfl, id, id⟩
 
-theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : SameHolder a c where
+theorem HeldAs.trans (first : HeldAs a b) (second : HeldAs b c) : HeldAs a c where
   generation := second.generation.trans first.generation
   orphaned := second.orphaned.trans first.orphaned
+  shut := fun over => second.shut (first.shut over)
+  closed := fun gone => second.closed (first.closed gone)
+
+theorem SameHolder.refl (row : conn.Conn B E) : SameHolder row row := ⟨.refl row, .inr rfl⟩
+
+theorem SameHolder.trans (first : SameHolder a b) (second : SameHolder b c) : SameHolder a c where
+  toHeldAs := first.toHeldAs.trans second.toHeldAs
   marker := by
     rcases second.marker with gone | kept
     · exact .inl gone
-    · rw [kept]; exact first.marker
-  shut := fun over => second.shut (first.shut over)
+    · rw [kept]; exact first.marker.imp_left fun gone => ⟨second.closed gone.1, gone.2⟩
 
 theorem SameHolder.of_waiter (same : TcpEffect.Keeps b a) : SameHolder a b where
   generation := UScalar.eq_of_val_eq same.generation
   orphaned := same.orphaned
-  marker := (em _).imp_right same.same_wait
+  marker := by
+    by_cases gone : b.incarnation.state = .Closed
+    · exact (same.ended gone).imp (⟨gone, ·⟩) (·.2)
+    · exact .inr (same.waits gone)
   shut := same.shut
+  closed := same.closed
 
-theorem SameHolder.id_eq (same : SameHolder a b) (i : Usize) : slotRecordId i b = slotRecordId i a := by
+/-- A row that still waits after the step waited for the same address before it. -/
+theorem SameHolder.same_wait (same : SameHolder a b) (waiting : b.incarnation.wait_v6 ≠ 0#u64) :
+    b.incarnation.wait_v6 = a.incarnation.wait_v6 :=
+  same.marker.resolve_left fun gone => waiting gone.2
+
+theorem HeldAs.id_eq (same : HeldAs a b) (i : Usize) : slotRecordId i b = slotRecordId i a := by
   unfold slotRecordId
   rw [same.generation]
 
 end
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+
+theorem SlotSome.unique {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn Bf Rn}
+    (first : SlotSome mem s i a) (second : SlotSome mem s i b) : a = b := by
+  obtain ⟨_, _, _, one⟩ := first
+  obtain ⟨_, _, _, two⟩ := second
+  exact Option.some.inj (Library.ok_inj (one.symm.trans two))
 
 /-- A place read with a row holds it: no row lies past the count. -/
 theorem slotSome_of_read (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {i : Usize}
@@ -70,24 +98,46 @@ theorem slotSome_of_read (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {i 
   rw [read] at none_
   cases Library.ok_inj none_
 
-/-- Every place holds a row after the step exactly when it held one before, held as it was. -/
-structure RowsKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) : Prop where
-  back : ∀ i row, SlotSome mem after i row → ∃ old, SlotSome mem before i old ∧ SameHolder old row
-  forth : ∀ i old, SlotSome mem before i old → ∃ row, SlotSome mem after i row ∧ SameHolder old row
+/-- Every place holds a row after the step exactly when it held one before, and `R` says of each
+place how the row after the step is held. -/
+structure RowsRel (mem : memory.Memory M Bf Rn Rw Ow) (R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop)
+    (before after : Tcp M Bf Rn Rw Ow) : Prop where
+  back : ∀ i row, SlotSome mem after i row → ∃ old, SlotSome mem before i old ∧ R i old row
+  forth : ∀ i old, SlotSome mem before i old → ∃ row, SlotSome mem after i row ∧ R i old row
+
+section rel
+
+variable {R S T : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop}
+
+theorem RowsRel.mono {before after : Tcp M Bf Rn Rw Ow} (step : RowsRel mem R before after)
+    (weaker : ∀ i old row, R i old row → S i old row) : RowsRel mem S before after where
+  back i row slot := (step.back i row slot).imp fun old => .imp_right (weaker i old row)
+  forth i old slot := (step.forth i old slot).imp fun row => .imp_right (weaker i old row)
+
+/-- One step after another. -/
+theorem RowsRel.comp {a b c : Tcp M Bf Rn Rw Ow} (first : RowsRel mem R a b) (second : RowsRel mem S b c)
+    (both : ∀ i old mid row, R i old mid → S i mid row → T i old row) : RowsRel mem T a c where
+  back i row slot := by
+    obtain ⟨mid, midSlot, late⟩ := second.back i row slot
+    obtain ⟨old, oldSlot, early⟩ := first.back i mid midSlot
+    exact ⟨old, oldSlot, both i old mid row early late⟩
+  forth i old slot := by
+    obtain ⟨mid, midSlot, early⟩ := first.forth i old slot
+    obtain ⟨row, newSlot, late⟩ := second.forth i mid midSlot
+    exact ⟨row, newSlot, both i old mid row early late⟩
+
+end rel
+
+/-- Every row is held as it was. -/
+abbrev RowsKept (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
+  RowsRel mem fun _ => SameHolder
 
 theorem RowsKept.refl (s : Tcp M Bf Rn Rw Ow) : RowsKept mem s s :=
   ⟨fun _ row slot => ⟨row, slot, .refl row⟩, fun _ row slot => ⟨row, slot, .refl row⟩⟩
 
 theorem RowsKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RowsKept mem a b)
-    (second : RowsKept mem b c) : RowsKept mem a c where
-  back i row slot := by
-    obtain ⟨mid, midSlot, late⟩ := second.back i row slot
-    obtain ⟨old, oldSlot, early⟩ := first.back i mid midSlot
-    exact ⟨old, oldSlot, early.trans late⟩
-  forth i old slot := by
-    obtain ⟨mid, midSlot, early⟩ := first.forth i old slot
-    obtain ⟨row, newSlot, late⟩ := second.forth i mid midSlot
-    exact ⟨row, newSlot, early.trans late⟩
+    (second : RowsKept mem b c) : RowsKept mem a c :=
+  first.comp second fun _ _ _ _ => .trans
 
 theorem RowsKept.of_rows {before after : Tcp M Bf Rn Rw Ow} (same : after.rows = before.rows) :
     RowsKept mem before after := by
@@ -127,25 +177,35 @@ theorem slot_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow
     · rw [written]; exact sameCount.trans counted
     · rw [written, readBack, ite_eq_left rfl]
 
+/-- `row_mut`'s write-back of a row where it read one. -/
+theorem RowsRel.of_write {R : Usize → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop} (laws : TcpStorageLaws mem)
+    {before after : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {old row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
+      ok (some old, back))
+    (written : after.rows = back (some row)) (others : ∀ i row, R i row row) (one : R at_ old row) :
+    RowsRel mem R before after := by
+  obtain ⟨elsewhere, fromAt, toAt⟩ := slot_write laws select written
+  refine ⟨fun i found slot => ?_, fun i found slot => ?_⟩
+  · by_cases chosen : i = at_
+    · subst chosen
+      obtain ⟨rfl, prior⟩ := fromAt found slot
+      exact ⟨old, prior, one⟩
+    · exact ⟨found, (elsewhere i found chosen).mp slot, others i found⟩
+  · by_cases chosen : i = at_
+    · subst chosen
+      obtain ⟨rfl, next⟩ := toAt found slot
+      exact ⟨row, next, one⟩
+    · exact ⟨found, (elsewhere i found chosen).mpr slot, others i found⟩
+
 /-- `row_mut`'s write-back of a row held as the row it read. -/
 theorem RowsKept.of_write (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {old row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ =
       ok (some old, back))
     (written : after.rows = back (some row)) (same : SameHolder old row) :
-    RowsKept mem before after := by
-  obtain ⟨others, fromAt, toAt⟩ := slot_write laws select written
-  refine ⟨fun i found slot => ?_, fun i found slot => ?_⟩
-  · by_cases chosen : i = at_
-    · subst chosen
-      obtain ⟨rfl, prior⟩ := fromAt found slot
-      exact ⟨old, prior, same⟩
-    · exact ⟨found, (others i found chosen).mp slot, .refl found⟩
-  · by_cases chosen : i = at_
-    · subst chosen
-      obtain ⟨rfl, next⟩ := toAt found slot
-      exact ⟨row, next, same⟩
-    · exact ⟨found, (others i found chosen).mpr slot, .refl found⟩
+    RowsKept mem before after :=
+  RowsRel.of_write laws select written (fun _ => .refl) same
 
 /-- `row_mut`'s write-back of what it read. -/
 theorem RowsKept.of_same_back (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}

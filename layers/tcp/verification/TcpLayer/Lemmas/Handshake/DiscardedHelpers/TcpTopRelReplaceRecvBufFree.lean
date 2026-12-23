@@ -202,8 +202,7 @@ theorem tcpTopRel_replace_recv_buf_free
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hR.witness
   refine
     { kept := hR.kept
-      no_wire_close := hR.no_wire_close
-      no_rtt_cleared := hR.no_rtt_cleared
+      only_logged := hR.only_logged
       open_first := hR.open_first
       clock_inv := by
         refine hR.clock_inv.frame [.rows, .cookieSentAt] ?_ ?_

@@ -137,12 +137,9 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     hRel hslot hup (fun hr => by rw [hro]; exact hr) (fun _ => hao) rfl rfl rfl (Or.inl rfl) live
     (Or.inl rfl) (fun ns bit => ⟨live, bit⟩)
     hhost
-    (by rw [hhost]; apply NoWireClose.taggedList
-        intro x hx at_; simp only [List.mem_singleton] at hx; subst hx
-        intro impossible; cases impossible)
-    (by rw [hhost]; apply NoRttClearLog.taggedList
-        intro x hx at_; simp only [List.mem_singleton] at hx; subst hx
-        intro impossible; cases impossible)
+    (by rw [hhost]; apply OnlyLogged.taggedList
+        intro x hx _; simp only [List.mem_singleton] at hx; subst hx
+        intro impossible; cases impossible; rfl)
     (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; rfl)
     (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; rfl)
     (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun x hx => by

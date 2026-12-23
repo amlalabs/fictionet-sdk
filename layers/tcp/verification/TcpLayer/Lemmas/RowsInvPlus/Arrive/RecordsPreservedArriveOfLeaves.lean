@@ -129,7 +129,7 @@ theorem listenSynAcceptPlus :
     exact ⟨final, suffix, arrived,
       ⟨rel.kept, rel.clock_inv, rel.host_queue,
        ⟨cs', reads', ⟨rows', recStep rows.2⟩, nb', due'⟩,
-       rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩,
+       rel.only_logged, rel.open_first⟩,
       atTime, onTime⟩
   · have unmapped : TcpEffect.mappedOf net = false := by simpa using hmap
     obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=

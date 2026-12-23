@@ -1,6 +1,6 @@
 import RfcFormTcpHeldReadback
 
-/-! # The TCBs every reading of a host log holds -/
+/-! # What every reading of a host log holds -/
 
 open Machines
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -122,14 +122,21 @@ theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
     rw [call] at eq
     cases eq
 
+/-- `ToListenOk` for one record of a reading. -/
+theorem returnsToListen_of_hostReads {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (reads : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (named : nm ∈ names L) :
+    ReturnsToListen (cs nm) :=
+  reads.2.2.2.2.2.1 nm named
 
-/-- RFC 9293 §3.9.2.2 (MUST-54) readback for a whole host: when every
-accepted active OPEN is its record's first event and names its local
-address, every TCB any reading of the host log holds, the first reading
-holds too, given that each record's last log in the first reading has
+/-- What a record holds after the whole log is the same in every reading of
+it, when every accepted active OPEN is its record's first event and names its
+local address, given that each record's last log in the first reading has
 ended, is in LISTEN with no protocol event, or holds its own pair as a TCB,
-and its reopen and LISTEN logs are clean. -/
-theorem held_tcbs_sub {Secret Message : Type}
+and its reopen and LISTEN logs are clean. So an ICMP error is set aside
+(RFC 9293 §3.9.2.2, MUST-54) in every reading or in none. -/
+theorem recordAt_every_reading {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs ds : Nat → List (Inc Message)}
@@ -140,28 +147,28 @@ theorem held_tcbs_sub {Secret Message : Type}
       x.ev = .entry (.user t (.openActive la b r)) → x.opens = some op → ∃ a, la = some a)
     (canon : ∀ nm ∈ names L, ∀ c, (cs nm).getLast? = some c →
       ended c.proto = true ∨ (c.proto = [] ∧ listens c.log = true) ∨ tcbsOf c = [c.pair])
-    {p : Lookup.Pair Address} (held₂ : p ∈ (held ds L).tcbs) : p ∈ (held cs L).tcbs := by
-  simp only [held, List.mem_flatMap] at held₂ ⊢
-  obtain ⟨nm, named, holds⟩ := held₂
-  refine ⟨nm, named, ?_⟩
+    {nm : Nat} (named : nm ∈ names L) : recordAt ds L nm = recordAt cs L nm := by
   have readsX := left.1 nm named
   have readsY := right.1 nm named
+  have readLocalNm : ∀ x ∈ subLog nm L, ∀ t la b r op,
+      x.ev = .entry (.user t (.openActive la b r)) → x.opens = some op → ∃ a, la = some a :=
+    fun x member => readLocal nm x (mem_subLog member)
   by_cases none : proj (entries ((subLog nm L).map Tagged.ev)) = []
-  · rw [recordAt_no_protocol_eq named left right none
-      (fun x member t la b r op call opens => readLocal nm x (mem_subLog member) t la b r op call opens)]
-    exact holds
+  · exact (recordAt_no_protocol_eq named left right none readLocalNm).symm
   · obtain ⟨c, lastC⟩ : ∃ c, (cs nm).getLast? = some c := by
       obtain ⟨⟨c0, rest, eq, -⟩, -⟩ := readsX
       exact ⟨(cs nm).getLast (by rw [eq]; simp), List.getLast?_eq_some_getLast _⟩
     obtain ⟨d, lastD⟩ : ∃ d, (ds nm).getLast? = some d := by
       obtain ⟨⟨d0, rest, eq, -⟩, -⟩ := readsY
       exact ⟨(ds nm).getLast (by rw [eq]; simp), List.getLast?_eq_some_getLast _⟩
-    rw [recordAt_tcbs readsY lastD] at holds
-    rw [recordAt_tcbs readsX lastC]
-    exact tcbsOf_last_sub readsX readsY (clean nm named).1 (clean nm named).2 (openFirst nm)
-      (passiveFirst_of_hostRules left.2 nm) (activeNoPassiveIcmp_of_hostReads left named (openFirst nm))
-      (fun x member t la b r op call opens => readLocal nm x (mem_subLog member) t la b r op call opens)
-      none lastC lastD (canon nm named c lastC) p holds
+    obtain ⟨tcbs, listening⟩ := last_holds_eq readsX readsY (clean nm named).1 (clean nm named).2
+      (returnsToListen_of_hostReads left named) (returnsToListen_of_hostReads right named)
+      (openFirst nm) (passiveFirst_of_hostRules left.2 nm)
+      (activeNoPassiveIcmp_of_hostReads left named (openFirst nm)) readLocalNm
+      none lastC lastD (canon nm named c lastC)
+    have eta (r : Lookup.Records Address) : r = ⟨r.tcbs, r.listening⟩ := rfl
+    rw [eta (recordAt ds L nm), eta (recordAt cs L nm), recordAt_tcbs readsY lastD, recordAt_tcbs readsX lastC, tcbs,
+      recordAt_listening readsY lastD, recordAt_listening readsX lastC, listening]
 
 end Uniq
 end HostCalls

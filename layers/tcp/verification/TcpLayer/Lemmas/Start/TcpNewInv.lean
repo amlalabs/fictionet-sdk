@@ -166,8 +166,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
               have hrep := (hrow_facts i row _ hslot rfl).reports
               simp [rowPendingReports, hrep, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq] at hr⟩⟩ }
       witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
-      no_wire_close := NoWireClose.nil
-      no_rtt_cleared := NoRttClearLog.nil
+      only_logged := OnlyLogged.nil
       open_first := OpenFirstLog.nil }
   · -- HostReads [] (fun _ => [])
     refine ⟨fun _ hm => by simp [toHostLog, names] at hm, ?_⟩
