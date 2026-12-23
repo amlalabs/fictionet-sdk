@@ -259,7 +259,7 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   link : ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t → Before from_ due t
   ip : ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t
   tcp : ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t
-  late : ∀ t, Late o s r False t → Before from_ due (t + 1)
+  late : ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) → Late o s r False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → ∀ at_, due = some at_ → msOf from_ < msOf at_
 
