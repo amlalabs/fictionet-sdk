@@ -15,7 +15,8 @@ theorem PublicCall.setTcpOptions_steps {p : PublicProfile} {before : p.State} {m
       (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
     (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran : PublicCall p
       before (before.withTcp next)).Steps model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_set_options_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu) ran
+  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_set_options_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    (opens := fun _ => True) ran
   exact .tcpRan rfl reached done mtu
 
 #print axioms PublicCall.setTcpOptions_steps

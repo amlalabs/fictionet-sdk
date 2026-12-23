@@ -16,7 +16,7 @@ theorem PublicCall.abortTcp_steps {p : PublicProfile} {before : p.State} {model 
     (PublicCall.abortTcp (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withTcp next)).Steps model := by
   obtain ⟨⟨calls, done⟩, mtu⟩ := public_tcp_abort_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    p.storage.tcpLayer.rows ran
+    (opens := fun _ => True) p.storage.tcpLayer.rows ran
   exact .tcpRan rfl reached done mtu
 
 #print axioms PublicCall.abortTcp_steps

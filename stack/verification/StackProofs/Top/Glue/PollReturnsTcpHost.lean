@@ -30,7 +30,7 @@ theorem PublicReached.tcpLive {before : p.State} {m : PublicModel p} (reached : 
 variable {m : PublicModel p} {one two : p.TcpTable}
 
 theorem TcpTableLive.ran (live : TcpTableLive p m one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu one two) : TcpTableLive p m two := by
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one two) : TcpTableLive p m two := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, calls⟩, _⟩ := ran
   obtain ⟨_, after⟩ := calls.related rel

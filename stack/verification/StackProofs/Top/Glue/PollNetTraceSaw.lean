@@ -94,8 +94,9 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu before.sockets.tcp calls next)
+    {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
+    (named : call.TcpCallsOf calls)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
   let ⟨steps, quiet, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2 ip
@@ -104,8 +105,9 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu before.sockets.tcp calls next)
+    {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
+    (named : call.TcpCallsOf calls)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
   .tcpRanOn (iface := before.ifaceState) reached.lower device reached named ran ip

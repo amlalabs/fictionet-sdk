@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollEgressUdpLive
+import TcpLayer.Top.Calls.SetDeviceMtu
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Lemmas.Sim.Prepare
 
@@ -196,33 +197,11 @@ theorem tcp_set_device_mtu_reaches_joined
   Reach.call (now := tick) (q := .inr (.tcp (.setDeviceMtu mtu))) (x := .inr ())
     Reach.start trivial (by simp [chainSocketSyncApi, runTcpSyncCall, run])
 
-theorem tcp_set_device_mtu_unchanged_eq
-    {tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O} {t t' : TcpState} {mtu : U32}
-    (same : mtu = t.device_mtu) (run : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem t mtu = ok t') : t' = t := by
-  unfold fictionet_layer_tcp.Tcp.set_device_mtu at run; cases Library.ok_inj run; cases t; simp only [same]
-
 end CallsAndApi
 
 section RealRfcAndSim
 
 variable {TM UM B G C O U P Rows Addr : Type}
-
-/-- On a fixed-MTU interface (`mtu = deviceMtu`), `Tcp.set_device_mtu` is a
-literal no-op on `OpenResolutionRelWithSettle`, needing zero RFC events and
-zero history changes. (Only `mtu ≠ deviceMtu` hits the frozen `deviceMtu`
-parameter of `ClockInv.device_mtu_eq` and `openResolutionFormWithSettle`.) -/
-theorem tcp_set_device_mtu_same_keeps_rel
-    {tcpMem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {laws : TcpLayerTopInv.TcpStorageLaws tcpMem} {config : fictionet_layer_tcp.memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu mtu : U32}
-    {t t' : fictionet_layer_tcp.Tcp TM B G C O} {log : List TcpLayerTopJoin.TcpSettleEv}
-    {h : List TcpLayerTopJoin.LayerEvSettle}
-    (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle tcpMem laws config key cookieKey deviceMtu t log h)
-    (same : mtu = deviceMtu) (run : fictionet_layer_tcp.Tcp.set_device_mtu tcpMem t mtu = ok t') :
-    t' = t ∧ TcpLayerTopJoin.OpenResolutionRelWithSettle tcpMem laws config key cookieKey deviceMtu t' log h := by
-  have ⟨_, _, topInv, _, _, _, _⟩ := rel
-  have eqState := tcp_set_device_mtu_unchanged_eq (same.trans topInv.clock_inv.device_mtu_eq.symm) run
-  exact ⟨eqState, eqState ▸ rel⟩
 
 /-- Replacing UDP's observed sources and addresses with values matching the
 current `Cfg` preserves `UdpReportPullRel` with zero RFC events and unchanged history. -/
@@ -719,8 +698,6 @@ end NarrowSeamsAndChainLift
 #print axioms udp_set_sizes_reaches_joined
 #print axioms udp_check_sources_reaches_joined
 #print axioms tcp_set_device_mtu_reaches_joined
-#print axioms tcp_set_device_mtu_unchanged_eq
-#print axioms tcp_set_device_mtu_same_keeps_rel
 #print axioms udp_set_sources_same_keeps_rel
 #print axioms udp_check_sources_keeps_rel
 #print axioms udp_drop_unfit_zero_send_eq

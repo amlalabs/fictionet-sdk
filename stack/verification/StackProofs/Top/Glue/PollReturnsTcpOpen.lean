@@ -65,11 +65,11 @@ theorem TcpTableLive.open_passive (live : TcpTableLive p m one) (at_ : Usize) (p
   suffices returns : ∃ answer next, sockets.tcp_calls.TcpSockets.open_passive p.tcp one at_ port bound =
       ok (answer, next) by
     obtain ⟨answer, next, run⟩ := returns
-    exact ⟨answer, next, run, live.ran (tcp_open_passive_ran p.storage.tcpLayer.rows run)⟩
+    exact ⟨answer, next, run, live.ran (tcp_open_passive_ran p.storage.tcpLayer.rows trivial run)⟩
   unfold sockets.tcp_calls.TcpSockets.open_passive
   obtain ⟨answer, host, ran⟩ := live.host_call one.now (.OpenPassive at_ port bound) nofun nofun
   have after : TcpTableLive p m { one with host } :=
-    live.ran (.of_host_call (call := .OpenPassive at_ port bound) ⟨nofun, nofun⟩ nofun ran)
+    live.ran (.of_host_call (call := .OpenPassive at_ port bound) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) ran)
   simp only [ran, Std.bind_ok, uncurry_apply_pair]
   cases answer with
   | Refused error =>

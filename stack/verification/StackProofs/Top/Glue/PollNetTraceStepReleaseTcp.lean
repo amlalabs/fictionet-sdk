@@ -15,7 +15,8 @@ theorem PublicCall.releaseTcp_steps {p : PublicProfile} {before : p.State} {mode
       (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (answer, next)) :
     (PublicCall.releaseTcp (p := p) (before := before) handle minted answer next ran : PublicCall p before
     (before.withSockets next)).Steps model := by
-  obtain ⟨⟨calls, done⟩, mtu⟩ := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu) p.storage.tcpLayer.rows ran
+  obtain ⟨⟨calls, done⟩, mtu⟩ := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    (opens := fun _ => True) p.storage.tcpLayer.rows ran
   have alone := tcp_release_only ran
   generalize next.tcp = table at alone done mtu
   subst alone

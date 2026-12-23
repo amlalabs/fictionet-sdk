@@ -24,7 +24,7 @@ variable {TM TE B G C O : Type}
 
 /-- What `write_send_at` queued, as the octets written in free room and a SEND of them. -/
 theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.TcpStorageLaws mem) {mtu : U32}
-    (exact_ : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+    {opens : Usize → Prop} (exact_ : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     {host : Tcp TM B G C O} {at_ : Usize} {data : Slice U8} {row : conn.Conn B G}
     {back : Option (conn.Conn B G) → C} {buffer : ring.Ring B} {count : Usize}
     (place : layer.Rows.row_mut mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows at_ =
@@ -36,7 +36,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     (written : ring.Ring.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer data = ok (count, buffer)) (some_ : 0 < count.val)
     (wf : RingWf (bufLaw laws) row.send_buffer) :
-    ∃ calls, TcpHostRan mem laws mtu host calls
+    ∃ calls, TcpHostRan mem laws mtu opens host calls
       { host with rows := back (some { row with owes := true, send_buffer := buffer }) } := by
   have law := laws.rows
   obtain ⟨_, _, _, _, mid, commit, size⟩ := ring_write_pos_eq_free_runs_commit (bufLaw laws) exact_ wf some_ written
@@ -154,7 +154,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
   rw [counted len (by rw [is, payloadLength]), bytes, midBytes, payloadVal]
 
 variable {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32}
+  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
 
 /-- `send_slice` makes one SEND of the octets it took, or none when it took none. -/
 theorem public_tcp_send_slice_ran
@@ -164,7 +164,7 @@ theorem public_tcp_send_slice_ran
     (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer ∧ (user.Conn.send_refusal row = ok none → row.orphaned = false))
-    (run : sockets.tcp_data.TcpSockets.send_slice tcp ts h data = ok (result, ts')) : TcpTableRan tcp laws mtu ts ts' := by
+    (run : sockets.tcp_data.TcpSockets.send_slice tcp ts h data = ok (result, ts')) : TcpTableRan tcp laws mtu opens ts ts' := by
   unfold sockets.tcp_data.TcpSockets.send_slice at run
   obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -196,8 +196,8 @@ theorem public_tcp_send_slice_ran
       exact .rows (rows := rows) same (.nil _)
     | wrote row back buffer count place open_ within written some_ =>
       obtain ⟨wf, owned⟩ := ready at_ row (rowsLawful_row_of_row_mut laws.rows place)
-      obtain ⟨calls, ran⟩ := tcp_write_ran (mtu := mtu) laws exact_ (host := tcpAtMtu ts.host mtu) place (owned open_) open_
-        within written some_ wf
+      obtain ⟨calls, ran⟩ := tcp_write_ran (mtu := mtu) (opens := opens) laws exact_
+        (host := tcpAtMtu ts.host mtu) place (owned open_) open_ within written some_ wf
       exact ⟨⟨calls, by rw [last]; exact ran⟩, .inl (by rw [last])⟩
 
 #print axioms tcp_write_ran

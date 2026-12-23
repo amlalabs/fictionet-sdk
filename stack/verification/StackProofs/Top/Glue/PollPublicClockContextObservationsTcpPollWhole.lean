@@ -107,9 +107,78 @@ theorem poll_before_egress_tcp_polled
     rw [c5]; dsimp only; rw [c4, c3]; dsimp only; rw [c2, c1]
     exact ⟨((((sync.trans (refreshed refresh)).trans p1).trans p2).trans p3).trans p5, cfgBound⟩
 
-/-- A public poll on a reached state keeps the TCP table ready: the count of
-named sockets is the number of tags, and with none named and nothing pending
+/-- The TCP sockets after a poll at the stack's time `reads`: moved by its phases, and swept if the poll ends
+with egress. -/
+inductive TcpTablePolled (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (reads : U64) (before : sockets.tcp.TcpSockets TM TE B G C O) (after : Socks) : Prop
+  | polled (kept : TcpSocketsPolled tcp reads before after.tcp)
+  | swept {mid : Socks} {swept : Bool} (kept : TcpSocketsPolled tcp reads before mid.tcp)
+      (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid = ok (swept, after))
+
+/-- The clock step that begins a poll is one of its phases. -/
+theorem TcpTablePolled.from_start {reads : U64} {ss after : Socks}
+    (moved : TcpTablePolled tcp udp reads (clockedSockets ss reads).tcp after) :
+    TcpTablePolled tcp udp reads ss.tcp after := by
+  cases moved with
+  | polled kept => exact .polled ((TcpSocketsPolled.clocked ss).trans kept)
+  | swept kept sweep => exact .swept ((TcpSocketsPolled.clocked ss).trans kept) sweep
+
+/-- A table whose clock is at `reads` stays there. -/
+theorem TcpTablePolled.clock {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {after : Socks}
+    (moved : TcpTablePolled tcp udp reads before after)
+    (tcpRows : RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (at_ : before.now = reads) : after.tcp.now = reads := by
+  cases moved with
+  | polled kept => exact kept.clock at_
+  | swept kept sweep => exact (finish_egress_poll_bookkeeping tcpRows sweep).nowKept.trans (kept.clock at_)
+
+/-- The count of named sockets is still the number of tags, and with none named and nothing pending
 the TCP layer has no deadline. -/
+theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {after : Socks}
+    (moved : TcpTablePolled tcp udp reads before after)
+    (tcpRows : RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst before.host) (ready : TcpTableReady tcp before) :
+    TcpTableReady tcp after.tcp := by
+  have rests {one : sockets.tcp.TcpSockets TM TE B G C O} (polled : TcpSocketsPolled tcp reads before one)
+      (none : one.count = 0#usize) (quiet : one.pending = false) :
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok core.num.U64.MAX := by
+    obtain ⟨startQuiet, idle⟩ := polled.rest (polled.count.symm.trans none) quiet
+    have start := ready.resting (polled.count.symm.trans none) startQuiet
+    have rested := idle ⟨(tcp_wake_max_iff _ tcpRows sound).1 start, sound⟩
+    exact (tcp_wake_max_iff _ tcpRows rested.sound).2 rested.rest
+  cases moved with
+  | polled kept => exact ⟨ready.entries.keep kept.count (.of_meta kept.entries), rests kept⟩
+  | swept kept sweep =>
+    obtain ⟨count, tags⟩ := finish_egress_poll_tcp_tags tcpEntries sweep
+    exact ⟨ready.entries.keep (count.trans kept.count) ((TcpTagsKept.of_meta kept.entries).trans tags),
+      tcp_finish_egress_poll_idle_wake tcp udp sweep fun _ none quiet => rests kept none quiet⟩
+
+/-- A public poll on a reached state moves the table as a poll does. -/
+theorem public_poll_tcp_table_polled
+    (tcpRows : RowsLawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
+    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+      ok (answer, out.toTuple)) :
+    TcpTablePolled tcp udp out.ifaceState.stack.last_now
+      (clockedSockets start.sockets out.ifaceState.stack.last_now).tcp out.sockets := by
+  obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, same, _⟩ :=
+    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
+  obtain ⟨before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
+  have loop := egress_loop_tcp_polled tcpRows egress
+  rw [← same, loop.clock]
+  exact .swept (before.trans (loop.tcp inputBound)) sweep
+
+/-- A public poll on a reached state keeps the TCP table ready. -/
 theorem public_poll_keeps_tcp_table
     (tcpRows : RowsLawful
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -122,19 +191,8 @@ theorem public_poll_keeps_tcp_table
     (ready : TcpTableReady tcp start.sockets.tcp)
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
-    TcpTableReady tcp out.sockets.tcp := by
-  obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, _, _⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
-  obtain ⟨before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
-  have polled := (TcpSocketsPolled.clocked start.sockets).trans
-    (before.trans ((egress_loop_tcp_polled tcpRows egress).tcp inputBound))
-  obtain ⟨sweptCount, sweptTags⟩ := finish_egress_poll_tcp_tags tcpEntries sweep
-  refine ⟨ready.entries.keep (sweptCount.trans polled.count) ((TcpTagsKept.of_meta polled.entries).trans sweptTags),
-    tcp_finish_egress_poll_idle_wake tcp udp sweep fun _ none quiet => ?_⟩
-  obtain ⟨startQuiet, idle⟩ := polled.rest (polled.count.symm.trans none) quiet
-  have start := ready.resting (polled.count.symm.trans none) startQuiet
-  have rested := idle ⟨(tcp_wake_max_iff _ tcpRows sound).1 start, sound⟩
-  exact (tcp_wake_max_iff _ tcpRows rested.sound).2 rested.rest
+    TcpTableReady tcp out.sockets.tcp :=
+  (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).from_start.ready tcpRows tcpEntries sound ready
 
 /-- After a public poll the TCP table's clock is the stack's. -/
 theorem public_poll_sets_tcp_clock
@@ -147,13 +205,8 @@ theorem public_poll_sets_tcp_clock
     (clock : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
-    out.sockets.tcp.now = out.ifaceState.stack.last_now := by
-  obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, same, _⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
-  obtain ⟨before, inputBound⟩ := poll_before_egress_tcp_polled tcpRows tcpEntries bound clock prepared
-  have loop := egress_loop_tcp_polled tcpRows egress
-  rw [← same, loop.clock, (finish_egress_poll_bookkeeping tcpRows sweep).nowKept]
-  exact (loop.tcp inputBound).clock (before.clock rfl)
+    out.sockets.tcp.now = out.ifaceState.stack.last_now :=
+  (public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned).clock tcpRows rfl
 
 #print axioms public_poll_keeps_tcp_table
 #print axioms public_poll_sets_tcp_clock

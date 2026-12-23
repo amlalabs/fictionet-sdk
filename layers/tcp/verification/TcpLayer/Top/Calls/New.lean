@@ -1,4 +1,5 @@
 import LayerRfc.CallForm
+import TcpLayer.Effect.Tcp.SetDeviceMtu
 import TcpLayer.Lemmas.Reads.NewTotal
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Lemmas.Start.ResolutionWaiters
@@ -46,9 +47,6 @@ def startTcp (mem : memory.Memory M Bf Rn Rw Ow) (c : TcpInit M Bf Rn Rw Ow) :
     let placed ← Tcp.set_device_mtu mem keyed c.deviceMtu.val
     ok (some placed)
 
-private theorem set_device_mtu_eq (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
-    (mtu : U32) : Tcp.set_device_mtu mem s mtu = ok { s with device_mtu := mtu } := rfl
-
 /-- **TCP starts.** Whatever it is given the constructor returns; a host it gives is related to
 the empty log with nothing crossed. When it gives one is `startTcp_some_iff`. -/
 theorem tcp_starts (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -65,7 +63,7 @@ theorem tcp_starts (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
       | none => exact ⟨s₀, rfl⟩
       | some k => exact ⟨_, TcpEffect.set_cookie_key_eq mem s₀ { seed := k }⟩
     have placed : Tcp.set_device_mtu mem s₁ c.deviceMtu.val =
-        ok { s₁ with device_mtu := c.deviceMtu.val } := set_device_mtu_eq mem s₁ _
+        ok { s₁ with device_mtu := c.deviceMtu.val } := TcpEffect.Tcp.set_device_mtu_eq mem s₁ _
     refine ⟨some { s₁ with device_mtu := c.deviceMtu.val }, ?_, ?_⟩
     · simp only [startTcp, made, bind_ok]
       cases chosen : c.cookieKey with
@@ -110,10 +108,10 @@ theorem startTcp_some_iff (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorage
     cases chosen : c.cookieKey with
     | none =>
       exact ⟨some { s₀ with device_mtu := c.deviceMtu.val },
-        by simp only [startTcp, made, chosen, bind_ok, set_device_mtu_eq], fun _ => kept, fun _ => rfl⟩
+        by simp only [startTcp, made, chosen, bind_ok, TcpEffect.Tcp.set_device_mtu_eq], fun _ => kept, fun _ => rfl⟩
     | some k =>
       exact ⟨some { TcpEffect.keyed s₀ { seed := k } with device_mtu := c.deviceMtu.val }, by
-        simp only [startTcp, made, chosen, bind_ok, TcpEffect.set_cookie_key_eq, set_device_mtu_eq],
+        simp only [startTcp, made, chosen, bind_ok, TcpEffect.set_cookie_key_eq, TcpEffect.Tcp.set_device_mtu_eq],
         fun _ => kept, fun _ => rfl⟩
 
 end TcpTop

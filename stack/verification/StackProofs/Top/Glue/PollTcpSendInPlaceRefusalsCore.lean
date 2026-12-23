@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLifecycleIoOps
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import TcpLayer.Lemmas.Data.Send.SendRoomWrite
-import StackProofs.Top.Glue.PollTcpHeldRows
+import TcpLayer.Top.Join.RowsHeldRel
 
 /-! # TCP in-place send-room refusals, uncommitted writes, and invalid commits
 

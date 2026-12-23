@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32}
+  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
@@ -21,12 +21,12 @@ theorem TcpTableRanCalls.of_receive {one two : TcpSocks} {now : U64} {nm : ficti
     {count : Usize} {first second : Slice U8} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
     (readable : stream.Tcp.readable TcpMem one.host nm = ok (first, second))
     (called : Tcp.host_call TcpMem one.host now (.ReceiveRead nm count) = ok (answer, two.host)) :
-    TcpTableRanCalls tcp laws mtu one
+    TcpTableRanCalls tcp laws mtu opens one
       [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))] two := by
   have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) now (.ReceiveRead nm count)
     (fun _ _ _ _ _ h => nomatch h)
   refine .of_call (now := now) (question := .inl (.ReceiveRead nm count, tcpNoOctets))
-    (answer := .inl (answer, first.val ++ second.val)) trivial ?_ (.inl (ignores.keeps called))
+    (answer := .inl (answer, first.val ++ second.val)) trivial nofun ?_ (.inl (ignores.keeps called))
   dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn, TcpProtoSpec.HostCalls.inPlaceCall]
   rw [show stream.Tcp.readable TcpMem (tcpAtMtu one.host mtu) nm = ok (first, second) from readable, Std.bind_ok,
     Std.uncurry_apply_pair, show Tcp.host_call TcpMem (tcpAtMtu one.host mtu) now (.ReceiveRead nm count) =
@@ -62,7 +62,7 @@ def tcpConsumeCalls (ts : TcpSocks) (h : sockets.TcpHandle) (count : Usize) :
 theorem public_tcp_consume_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {count : Usize}
     {result : core.result.Result Unit sockets.tcp.RecvError}
     (run : sockets.tcp_data.TcpSockets.consume tcp ts h count = ok (result, ts')) :
-    ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp laws mtu ts calls ts' := by
+    ∃ calls, tcpConsumeCalls tcp ts h count = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
   unfold sockets.tcp_data.TcpSockets.consume at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with

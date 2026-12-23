@@ -129,7 +129,7 @@ private theorem tcp_step_keeps_udp_eq {isIp : Bool}
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hU := (send_tcp_ip_keeps_too_big driver tcp udp hs).2
+      have hU := (send_tcp_ip_calls driver tcp udp hs).2
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hU)
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at step
@@ -138,7 +138,7 @@ private theorem tcp_step_keeps_udp_eq {isIp : Bool}
     | None | Retry => simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; rfl
     | Emit _ =>
       obtain ⟨⟨_, _, _, _⟩, hs, step⟩ := Library.bind_ok_inv step; simp only [Std.uncurry_apply_pair] at step
-      have hU := (send_tcp_eth_keeps_too_big driver tcp udp hs).2
+      have hU := (send_tcp_eth_calls driver tcp udp hs).2
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step; exact hU)
 
 private theorem prepare_udp_ip_txMonotone {mem : memory.Memory UM U P Rows Addr}

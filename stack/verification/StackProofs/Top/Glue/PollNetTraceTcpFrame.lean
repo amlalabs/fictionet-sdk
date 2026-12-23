@@ -68,16 +68,16 @@ abbrev PublicModel.tcpRan (model : PublicModel p) (steps : List TcpLayerTopJoin.
 theorem TcpHostRan.related_quiet {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu host calls last) (none_ : calls = [])
+    {opens : Usize → Prop} {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan mem laws deviceMtu opens host calls last) (none_ : calls = [])
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu last log events := by
   induction ran with
   | nil host => exact live
-  | call admitted ran _ ih => cases none_
+  | call admitted within ran _ ih => cases none_
   | rows same _ ih => exact ih none_ (openResolutionRelWithSettle_of_rowsAgree same live)
-  | room held _ ih => exact ih none_ (openResolutionRelWithSettle_of_rowsHeld held live)
+  | room held _ ih => exact ih none_ (live.of_rowsHeld held)
   | sent place owned ran written _ ih => cases none_
   | received place owned some_ held consumed _ ih => cases none_
 
@@ -88,8 +88,8 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
@@ -135,8 +135,8 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
@@ -148,8 +148,8 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
 interface's device MTU. -/
 theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :

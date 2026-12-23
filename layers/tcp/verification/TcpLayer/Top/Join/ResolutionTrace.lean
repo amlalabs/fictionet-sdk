@@ -134,7 +134,8 @@ theorem waiting_v6_extends_resolution_trace
     ∃ marked next events record,
       (tcpTakes mem).LayerInst.waiting_for_v6 offered token = ok marked ∧
       (tcpTakes mem).LayerInst.deferred marked now = ok next ∧
-      (∀ nm, record = some nm → CallsEv.deferred (effNow offered now).val nm ∈ events) ∧
+      ((∀ nm, record = some nm → CallsEv.deferred (effNow offered now).val nm ∈ events) ∧
+        resolutions events = [] ∧ (record.isSome = true ↔ ∃ i, offered.prepared = .Row i)) ∧
       OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
         (log ++ events ++ [.resolution (.waiting token.val record)])
         (h ++ [.waiting token.val, .deferred (callTime now)]) ∧
@@ -226,7 +227,8 @@ theorem waiting_v6_extends_resolution_trace
     have stillHeld : WaitersHeld mem next (log ++ events ++ [.resolution (.waiting token.val none)]) :=
       (held.of_rowsKept unwaiting (.of_rows same)).of_rowsKept (by simp) (.refl next)
     have keptWait := recordWait none (WaitersAccounted.of_same_rows same accounted) stillHeld
-    exact ⟨marked, next, events, none, waited, deferred, (fun _ eq => by cases eq), keptWait, timed none keptWait⟩
+    exact ⟨marked, next, events, none, waited, deferred,
+      ⟨(fun _ eq => by cases eq), noResolution, by simp⟩, keptWait, timed none keptWait⟩
   | Row i =>
     simp only [selected] at effect
     obtain ⟨⟨row, present, stored, event⟩, other⟩ := effect
@@ -242,7 +244,7 @@ theorem waiting_v6_extends_resolution_trace
         exact matched.in_names
     have keptWait := recordWait (some (slotRecordId i row)) (accounted.marked present stored other)
       (held.of_waiting unwaiting present stored named other)
-    refine ⟨marked, next, events, some (slotRecordId i row), waited, deferred, ?_,
+    refine ⟨marked, next, events, some (slotRecordId i row), waited, deferred, ⟨?_, noResolution, by simp⟩,
       keptWait, timed _ keptWait⟩
     intro _ eq
     cases eq

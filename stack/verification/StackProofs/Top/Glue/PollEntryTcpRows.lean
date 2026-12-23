@@ -6,6 +6,7 @@ scheduler reads the row's pending send and timer, which survive the scan. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp fictionet_stack
 open Machines.Storage TcpLayerTopClosePull
+open TcpEffect (owed_or_mask_zero)
 
 set_option autoImplicit false
 

@@ -112,13 +112,16 @@ variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntry
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include tcpEntries
 
-/-- Writing one entry keeps the tags when the new entry does. -/
-theorem tcp_entry_written_tags {ts : TcpSocks} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE}
-    {slot : Usize} {next : Option sockets.TcpEntry} {after : TcpSocks}
-    (borrowed : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries = ok (es, back))
+/-- Writing one entry leaves every entry in `R` to the one before it, when the new entry is in `R` to
+the one it is written over. -/
+private theorem entry_written {R : sockets.TcpEntry → sockets.TcpEntry → Prop} (same : ∀ e, R e e) {ts : TcpSocks}
+    {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize} {next : Option sockets.TcpEntry}
+    {after : TcpSocks} (borrowed : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries = ok (es, back))
     (wrote : after.entries = back (es.set_opt slot next))
-    (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' → e'.tag = e.tag ∧ (e'.state ≠ .Named → e.state ≠ .Named)) :
-    TcpTagsKept tcp ts after := fun es0 read => by
+    (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' → R e e') :
+    ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
+      ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.entries = ok es' ∧
+        es'.length = es.length ∧ ∀ (i : Usize) e e', es[i]? = some e → es'[i]? = some e' → R e e' := fun es0 read => by
   obtain ⟨esRef, back0, readRef, borrowed0, view⟩ := tcpEntries ts.entries
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans borrowed))
   obtain rfl := Library.ok_inj (readRef.symm.trans read)
@@ -127,7 +130,7 @@ theorem tcp_entry_written_tags {ts : TcpSocks} {es : Slice sockets.TcpEntry} {ba
   cases next with
   | none =>
     rw [slice_set_opt_none_getElem?] at h'
-    cases Option.some.inj (h.symm.trans h'); exact ⟨rfl, id⟩
+    cases Option.some.inj (h.symm.trans h'); exact same e
   | some new =>
     by_cases eq : i = slot
     · subst eq
@@ -136,7 +139,26 @@ theorem tcp_entry_written_tags {ts : TcpSocks} {es : Slice sockets.TcpEntry} {ba
       cases Option.some.inj h'
       exact kept e h _ rfl
     · rw [slice_set_opt_some_getElem?_ne esRef slot i new (Ne.symm eq)] at h'
-      cases Option.some.inj (h.symm.trans h'); exact ⟨rfl, id⟩
+      cases Option.some.inj (h.symm.trans h'); exact same e
+
+/-- Writing one entry keeps the tags when the new entry does. -/
+theorem tcp_entry_written_tags {ts : TcpSocks} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE}
+    {slot : Usize} {next : Option sockets.TcpEntry} {after : TcpSocks}
+    (borrowed : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries = ok (es, back))
+    (wrote : after.entries = back (es.set_opt slot next))
+    (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' → e'.tag = e.tag ∧ (e'.state ≠ .Named → e.state ≠ .Named)) :
+    TcpTagsKept tcp ts after :=
+  entry_written tcpEntries (fun _ => ⟨rfl, id⟩) borrowed wrote kept
+
+/-- Writing one entry keeps the state, tag and generation of every entry when the new entry does. -/
+theorem tcp_entry_written_meta {ts : TcpSocks} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE}
+    {slot : Usize} {next : Option sockets.TcpEntry} {after : TcpSocks}
+    (borrowed : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts.entries = ok (es, back))
+    (wrote : after.entries = back (es.set_opt slot next))
+    (kept : ∀ e, es[slot]? = some e → ∀ e', next = some e' →
+      e'.state = e.state ∧ e'.tag = e.tag ∧ e'.generation = e.generation) :
+    TcpEntriesMetaEq tcp ts after :=
+  entry_written tcpEntries (fun _ => ⟨rfl, rfl, rfl⟩) borrowed wrote kept
 
 private theorem swept_tags {rows at_ : Usize} {ts res : TcpSocks} (walk : StackEffect.Swept tcp rows at_ ts res) :
     res.count = ts.count ∧ TcpTagsKept tcp ts res := by

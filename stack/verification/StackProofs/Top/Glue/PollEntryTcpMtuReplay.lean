@@ -9,7 +9,7 @@ changes (`oldMtu ≠ newMtu`):
 1. Discharges the `setDeviceMtu` branch of `LayerSyncStep` on `DynamicTcpMtuInv`
    for all `ValidDeviceMtu` updates (`dynamicTcpMtuInv_syncStep` and
    `chain_outer_tcp_mtu_sync_step`), while keeping Lane 5's fixed-MTU
-   `tcp_set_device_mtu_same_keeps_rel` path intact.
+   `TcpTop.setDeviceMtu` path intact.
 2. Proves that `InterfaceOf.sync_sockets_slow` installs `s.cx.device_ip_mtu`
    on `ss'.tcp.host.device_mtu` through `Tcp.set_device_mtu` + `unblocked` while
    preserving every existing row's negotiated MSS, reports, and resets.
@@ -446,7 +446,7 @@ theorem post_sync_passive_open_uses_device_ip_mtu
 /-- Full `sync_sockets_slow` prefix + dynamic TCP MTU postcondition combining
 `sync_sockets_slow_prefix_step`, `sync_sockets_slow_tcp_mtu_frame`, and
 `DynamicMtuOpenRelWithSettle.set_device_mtu` at the `Tcp.set_device_mtu` step
-(leaving fixed-MTU `tcp_set_device_mtu_same_keeps_rel` available alongside). -/
+(leaving fixed-MTU `TcpTop.setDeviceMtu` available alongside). -/
 theorem sync_sockets_slow_tcp_mtu_reaches_and_live
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}

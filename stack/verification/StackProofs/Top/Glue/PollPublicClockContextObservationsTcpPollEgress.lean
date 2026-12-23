@@ -8,6 +8,7 @@ import StackProofs.Effect.Tx.PrepareTcpIp
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.PrepareTcpEth
+import StackProofs.Top.Glue.PollTcpStepNumbers
 
 /-! # The TCP half of the socket set through egress -/
 
@@ -48,7 +49,7 @@ theorem EgressTcpPolled.marks {a : iface.InterfaceOf R MB} {x y : Socks}
     (host : y.tcp.host = x.tcp.host) (count : y.tcp.count = x.tcp.count) (entries : y.tcp.entries = x.tcp.entries)
     (pending : y.tcp.pending = x.tcp.pending)
     (clock : x.tcp.now = a.stack.last_now → y.tcp.now = a.stack.last_now) : EgressTcpPolled tcp a x a y :=
-  ⟨rfl, fun _ => .of_host count entries pending clock (by rw [host]; exact id)⟩
+  ⟨rfl, fun _ => .of_host count entries pending (fun _ => .of_rows (by rw [host])) clock (by rw [host]; exact id)⟩
 
 private theorem lower_drain_polled {s out : Stack R MB} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked) : out.last_now = s.last_now :=
@@ -64,6 +65,7 @@ private theorem tcp_step_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {d
     EgressTcpPolled tcp s set s' set' := by
   refine ⟨(tcp_step_keeps_udp isIp driver tcp udp step).2, fun bound => ?_⟩
   have low := stack_time_low bound
+  have numbers := (tcp_step_numbered · step)
   unfold iface.egress.InterfaceOf.tcp_step at step
   cases isIp with
   | true =>
@@ -74,14 +76,15 @@ private theorem tcp_step_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {d
     | idle native =>
       simp only [ok.injEq, Prod.mk.injEq] at step
       obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl id fun start => (start.prepare tcpRows low native).2
+      exact .of_host rfl rfl rfl numbers id fun start => (start.prepare tcpRows low native).2
     | later native _ _ _ | never native _ _ =>
       simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl id fun start => by cases (start.prepare tcpRows low native).1
+      exact .of_host rfl rfl rfl numbers id fun start => by cases (start.prepare tcpRows low native).1
     | emit native _ _ =>
       suffices fields : set'.tcp.count = set.tcp.count ∧ set'.tcp.entries = set.tcp.entries ∧
           set'.tcp.pending = set.tcp.pending ∧ set'.tcp.now = set.tcp.now from
-        .of_host fields.1 fields.2.1 fields.2.2.1 fields.2.2.2.trans fun start => by cases (start.prepare tcpRows low native).1
+        .of_host fields.1 fields.2.1 fields.2.2.1 numbers fields.2.2.2.trans fun start => by
+          cases (start.prepare tcpRows low native).1
       obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpIp.of_run sent with
@@ -97,14 +100,15 @@ private theorem tcp_step_polled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {d
     | idle native =>
       simp only [ok.injEq, Prod.mk.injEq] at step
       obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl id fun start => (start.prepare tcpRows low native).2
+      exact .of_host rfl rfl rfl numbers id fun start => (start.prepare tcpRows low native).2
     | later native | never native | unresolved native | refused native =>
       simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, -, -, rfl⟩ := step
-      exact .of_host rfl rfl rfl id fun start => by cases (start.prepare tcpRows low native).1
+      exact .of_host rfl rfl rfl numbers id fun start => by cases (start.prepare tcpRows low native).1
     | emit native =>
       suffices fields : set'.tcp.count = set.tcp.count ∧ set'.tcp.entries = set.tcp.entries ∧
           set'.tcp.pending = set.tcp.pending ∧ set'.tcp.now = set.tcp.now from
-        .of_host fields.1 fields.2.1 fields.2.2.1 fields.2.2.2.trans fun start => by cases (start.prepare tcpRows low native).1
+        .of_host fields.1 fields.2.1 fields.2.2.1 numbers fields.2.2.2.trans fun start => by
+          cases (start.prepare tcpRows low native).1
       obtain ⟨⟨_, _, _, _⟩, sent, step⟩ := Library.bind_ok_inv step
       simp only [uncurry_apply_pair] at step
       cases StackEffect.Tx.SendTcpEth.of_run sent with
@@ -226,7 +230,8 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
     simp only [uncurry_apply_pair] at round
     have h1 : EgressTcpPolled tcp s.ifaceState s.sockets iface1 ss1 := by
       have := turn_polled tcpRows turn
-      exact ⟨this.clock, fun bound => TcpSocketsPolled.trans (by exact .of_host rfl rfl rfl (fun _ => rfl) id) (this.tcp bound)⟩
+      exact ⟨this.clock, fun bound =>
+        TcpSocketsPolled.trans (by exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id) (this.tcp bound)⟩
     cases went with
     | Sent | Nothing | Full => cases Library.ok_inj round; exact h1
     | Retry =>

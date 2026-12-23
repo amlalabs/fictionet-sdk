@@ -21,14 +21,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32}
+  {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
   {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {out written : Slice U8}
 
 theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (ready : ∀ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
-    TcpTableRan tcp laws mtu ts ts' := by
+    TcpTableRan tcp laws mtu opens ts ts' := by
   obtain ⟨said, host, read, last, _⟩ := tcp_read_into_outcome run
   cases tcp_read_recv_at_outcome laws.rows (bufLaw laws) ready read with
   | kept rows _ same _ =>
@@ -36,7 +36,7 @@ theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize socke
     rw [last]
     exact .rows (rows := rows) same (.nil _)
   | took row row1 back first second _ count place owned _ counted some_ _ consumed =>
-    have ran := TcpHostRan.received (laws := laws) (deviceMtu := mtu) (host := tcpAtMtu ts.host mtu)
+    have ran := TcpHostRan.received (laws := laws) (deviceMtu := mtu) (opens := opens) (host := tcpAtMtu ts.host mtu)
       (nm := ⟨at_, row.generation⟩) (data := tcpNoOctets) place ⟨rfl, owned⟩ some_ (by omega) consumed (.nil _)
     exact ⟨⟨_, by rw [last]; exact ran⟩, .inl (by rw [last])⟩
 
@@ -45,7 +45,7 @@ theorem public_tcp_recv_slice_ran {h : sockets.TcpHandle} {answer : core.result.
     (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
-    TcpTableRan tcp laws mtu ts ts' := by
+    TcpTableRan tcp laws mtu opens ts ts' := by
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
   cases found with

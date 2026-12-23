@@ -14,8 +14,8 @@ variable {p : PublicProfile}
 
 /-- Host calls on the TCP table in a poll, once TCP has the device MTU. -/
 theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p.TcpTable}
-    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {calls}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {calls}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       before.sockets.tcp.host calls next.host) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
@@ -36,7 +36,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
 
 theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
   intro before swept next run m at_ synced
-  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran p.storage.tcpLayer m.base.mtu run
+  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran (opens := fun _ => False) p.storage.tcpLayer m.base.mtu run
   rw [frame]
   exact (at_.tcpRan (next := next.tcp) synced ran).arrivalMark false
 
@@ -44,7 +44,7 @@ theorem public_sweep_law (p : PublicProfile) : PublicSweepLaw p := by
 theorem public_finish_poll_law (p : PublicProfile) : PublicFinishPollLaw p := by
   intro before tick swept next run m at_ synced
   unfold sockets.upper.SocketSet.finish_poll at run
-  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran p.storage.tcpLayer m.base.mtu run
+  obtain ⟨frame, _, ran⟩ := finish_egress_poll_ran (opens := fun _ => False) p.storage.tcpLayer m.base.mtu run
   rw [frame]
   exact (at_.tcpRan (next := next.tcp) synced ran).arrivalMark false
 

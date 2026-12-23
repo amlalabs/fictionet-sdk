@@ -2,7 +2,7 @@ import FictionetStack.Groups.sockets_udp_UdpSockets_leaving
 import CoreProofs.Lemmas.Loop.For
 import StackProofs.Top.Glue.PollPublicUdpLifecycleReuse
 
-/-! # The row `add_udp` gives
+/-! # The row `add_udp` gives, and the TCP table it leaves
 
 On any table. What the call does to the other rows, on a table that holds the
 invariant, is `StackGlue.Poll.socketSet_add_udp_native_exact`. -/
@@ -90,5 +90,12 @@ theorem add_udp_new (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSl
   obtain ⟨⟨_, _, _, _, _, _, _, _, _⟩, loop, add⟩ := Library.bind_ok_inv add
   cases Library.ok_inj add
   exact walk entriesLaw _ _ _ _ _ _ _ _ _ _ _ _ loop h rfl
+
+/-- The call leaves the TCP table. -/
+theorem add_udp_tcp {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {answer}
+    (ran : sockets.SocketSet.add_udp tcp udp ss = ok (answer, after)) : after.tcp = ss.tcp := by
+  unfold sockets.SocketSet.add_udp at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  rw [← (Library.ok_pair_inj ran).2]
 
 end StackEffect

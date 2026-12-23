@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPoll
+import StackProofs.Top.Glue.PollTcpPullNumbers
 
 /-! # The TCP half of the socket set through receive and pull -/
 
@@ -150,12 +151,12 @@ theorem pull_transports_tcp_polled {ss after : Socks} {now : U64} (bound : now �
   obtain ⟨_, count, entries⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
   obtain ⟨_, _, _, _, _, _, clock, pending, _⟩ := tcp_pull_reports_rows tcpRows (.refl _ ss.tcp.host.rows) pull
   have step : TcpSocketsPolled tcp reads ss.tcp mid :=
-    ⟨count, entries, fun _ quiet => ⟨pending ▸ quiet, fun idle =>
+    ⟨count, entries, (tcp_pull_reports_numbered · pull), fun _ quiet => ⟨pending ▸ quiet, fun idle =>
       idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1⟩, clock.trans⟩
   have step : TcpSocketsPolled tcp reads ss.tcp marked := by
     refine step.trans ?_
     split at mark <;> cases Library.ok_inj mark
-    · exact .of_host rfl rfl rfl id id
+    · exact .of_host rfl rfl rfl (fun _ => .refl _) id id
     · exact .refl _
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   split at run

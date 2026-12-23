@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollTcpRecvNone
 /-! # Public TCP calls that keep every socket keep the TCP table ready
 
 A handle whose tag no entry carries is refused and changes nothing. Every other
-call here keeps the count of named sockets and the tags. With a socket named
+call here keeps the count of named sockets and the state and tag of every entry. With a socket named
 the table asks the TCP host itself for its deadline, so nothing else is needed. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -26,28 +26,32 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 
-/-- The count of named sockets and the tags are the same. -/
+/-- The count of named sockets, and the state and tag of every entry, are the same. -/
 structure TcpTableKept (tcp : sockets.TcpMemory TM TE B G C O) (before after : TcpSocks) : Prop where
   count : after.count = before.count
-  tags : TcpTagsKept tcp before after
+  entries : TcpEntriesMetaEq tcp before after
 
 theorem TcpTableKept.same {before after : TcpSocks} (count : after.count = before.count)
     (entries : after.entries = before.entries) : TcpTableKept tcp before after :=
-  ⟨count, .of_meta fun es read => ⟨es, entries ▸ read, rfl, fun _ _ _ h1 h2 => by
+  ⟨count, fun es read => ⟨es, entries ▸ read, rfl, fun _ _ _ h1 h2 => by
     cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩⟩
 
 theorem TcpTableKept.refl (ts : TcpSocks) : TcpTableKept tcp ts ts := .same rfl rfl
 
 theorem TcpTableKept.trans {a b c : TcpSocks} (first : TcpTableKept tcp a b) (second : TcpTableKept tcp b c) :
     TcpTableKept tcp a c :=
-  ⟨second.count.trans first.count, first.tags.trans second.tags⟩
+  ⟨second.count.trans first.count, first.entries.trans second.entries⟩
 
 theorem TcpTableKept.of_meta {before after : TcpSocks}
     (kept : after.set = before.set ∧ after.count = before.count ∧ TcpEntriesMetaEq tcp before after) :
-    TcpTableKept tcp before after := ⟨kept.2.1, .of_meta kept.2.2⟩
+    TcpTableKept tcp before after := ⟨kept.2.1, kept.2.2⟩
+
+/-- The tags are the same. -/
+theorem TcpTableKept.tags {before after : TcpSocks} (kept : TcpTableKept tcp before after) :
+    TcpTagsKept tcp before after := .of_meta kept.entries
 
 /-- What a call with `handle` does to the table: nothing when the handle names
-no socket, and in every case the count and the tags stay. -/
+no socket, and in every case the count and the naming of the entries stay. -/
 structure TcpCallKept (tcp : sockets.TcpMemory TM TE B G C O) (handle : sockets.TcpHandle)
     (before after : TcpSocks) : Prop where
   refused : sockets.tcp.TcpSockets.row_of tcp before handle = ok (.Err ()) → after = before
@@ -92,13 +96,13 @@ private theorem drop_room_kept {ts after : TcpSocks} {slot : Usize}
   cases at_ : es[slot]? with
   | none =>
     rw [at_] at run; cases Library.ok_inj run
-    exact ⟨rfl, tcp_entry_written_tags tcpEntries borrowed (next := none) rfl fun _ _ _ h => by cases h⟩
+    exact ⟨rfl, tcp_entry_written_meta tcpEntries borrowed (next := none) rfl fun _ _ _ h => by cases h⟩
   | some e =>
     rw [at_] at run; cases Library.ok_inj run
-    refine ⟨rfl, tcp_entry_written_tags tcpEntries borrowed (next := some { e with room := 0#usize }) rfl
+    refine ⟨rfl, tcp_entry_written_meta tcpEntries borrowed (next := some { e with room := 0#usize }) rfl
       fun old h new eq => ?_⟩
     cases Option.some.inj (at_.symm.trans h); cases eq
-    exact ⟨rfl, id⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- `listen` keeps the table. -/
 theorem tcp_listen_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {endpoint : sockets.ListenEndpoint} {answer}
@@ -230,14 +234,14 @@ theorem tcp_send_room_kept {ts : TcpSocks} {handle : sockets.TcpHandle} {first :
             | none =>
               rw [at_] at run
               obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-              exact ⟨rfl, tcp_entry_written_tags tcpEntries borrowed (next := none) rfl fun _ _ _ h => by cases h⟩
+              exact ⟨rfl, tcp_entry_written_meta tcpEntries borrowed (next := none) rfl fun _ _ _ h => by cases h⟩
             | some e =>
               rw [at_] at run
               obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-              refine ⟨rfl, tcp_entry_written_tags tcpEntries borrowed
+              refine ⟨rfl, tcp_entry_written_meta tcpEntries borrowed
                 (next := some { e with room := Slice.len front, room_epoch := ts.epoch }) rfl fun old h new eq => ?_⟩
               cases Option.some.inj (at_.symm.trans h); cases eq
-              exact ⟨rfl, id⟩
+              exact ⟨rfl, rfl, rfl⟩
 
 /-- `send_slice` keeps the table. -/
 theorem tcp_send_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {data : Slice U8} {answer}
@@ -340,14 +344,14 @@ private theorem finish_open_kept {a b : TcpSocks} {slot : Usize} {nm : fictionet
     cases at_ : es[slot]? with
     | none =>
       rw [at_] at write; cases (Library.ok_pair_inj write).1
-      exact ⟨rfl, tcp_entry_written_tags tcpEntries borrowed (next := none) rfl fun _ _ _ h => by cases h⟩
+      exact ⟨rfl, tcp_entry_written_meta tcpEntries borrowed (next := none) rfl fun _ _ _ h => by cases h⟩
     | some e =>
       rw [at_] at write; cases (Library.ok_pair_inj write).1
-      refine ⟨rfl, tcp_entry_written_tags tcpEntries borrowed
+      refine ⟨rfl, tcp_entry_written_meta tcpEntries borrowed
         (next := some { e with opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize })
         rfl fun old h new eq => ?_⟩
       cases Option.some.inj (at_.symm.trans h); cases eq
-      exact ⟨rfl, id⟩
+      exact ⟨rfl, rfl, rfl⟩
   simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
   obtain ⟨_, count, entries⟩ := tcpSockets_give_changed_keeps_meta run
   exact wrote.trans (.same count entries)

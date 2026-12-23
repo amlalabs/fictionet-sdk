@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollTcpHostRan
-import StackProofs.Top.Glue.PollTcpHeldRows
+import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Top.Join.InPlace.Send
 import TcpLayer.Top.Join.InPlace.Receive
@@ -19,15 +19,15 @@ variable {TM B G C O : Type}
 
 theorem TcpHostRan.related {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop}
     {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu host calls last) {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
+    (ran : TcpHostRan mem laws deviceMtu opens host calls last) {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     ∃ steps, TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu last (log ++ steps)
       (events ++ tcpHostEvents calls) := by
   induction ran generalizing log events with
   | nil host => exact ⟨[], by simpa [tcpHostEvents] using live⟩
-  | call admitted ran _ ih =>
+  | call admitted _ ran _ ih =>
     obtain ⟨_, _, _, native, after, _, _⟩ :=
       (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
         (cookieKey := cookieKey)).call _ _ admitted live
@@ -35,7 +35,7 @@ theorem TcpHostRan.related {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     obtain ⟨steps, done⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done⟩
   | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
-  | room held _ ih => exact ih (openResolutionRelWithSettle_of_rowsHeld held live)
+  | room held _ ih => exact ih (live.of_rowsHeld held)
   | sent place owned ran written _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.send_in_place_open live place owned ran written
     obtain ⟨steps, done⟩ := ih after
@@ -44,7 +44,5 @@ theorem TcpHostRan.related {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     obtain ⟨_, after⟩ := TcpLayerTopJoin.receive_in_place_open live _ place owned some_ held consumed
     obtain ⟨steps, done⟩ := ih after
     exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done⟩
-
-#print axioms TcpHostRan.related
 
 end StackGlue.Poll

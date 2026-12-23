@@ -34,8 +34,8 @@ use fictionet_layer_udp::{
 use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::{Addressing, InterfaceOf};
 use fictionet_stack::sockets::{
-    Capacities, Endpoint, ListenEndpoint, NewError, RecvError, SocketSet, TcpEntry, TcpMemory,
-    UdpEntry, UdpMemory,
+    Capacities, ConnectError, Endpoint, Full, ListenEndpoint, ListenError, NewError, RecvError,
+    SocketSet, State, TcpEntry, TcpHandle, TcpMemory, UdpEntry, UdpMemory,
 };
 use fictionet_stack::time::Instant;
 use flow::{Flow, open_active, open_passive, state};
@@ -574,8 +574,21 @@ fn used_and_settled<M: Made>() {
     assert!(here.settle(0));
     let mut udp = bound::<M>();
     close(&mut udp);
-    let mut set = set(here, udp).expect("nothing uses the layers");
+    first_connection(set(here, udp).expect("nothing uses the layers"));
+}
 
+/// The row of a listener that was aborted is not settled, so TCP still gives
+/// it the generation of its OPEN. It holds nothing, so the layer is taken, and
+/// the row takes the set's first connection.
+fn aborted_listener<M: Made>() {
+    let mut here = <M as Made>::tcp();
+    let listener = open_passive(&mut here, 0, 0, 80);
+    Flow::new(&mut here, listener, 9_000).abort();
+    first_connection(set(here, <M as Made>::udp()).expect("nothing uses the layers"));
+}
+
+/// The first sockets of a set on layers used until 9 s work.
+fn first_connection<M: Made>(mut set: SocketSet<M, M>) {
     let mut wire = Wire::new();
     let mut iface = iface(&mut wire);
     let at = |ms| Instant::from_millis(ms);
@@ -681,6 +694,91 @@ fn a_refusal_not_reported_is_refused() {
 fn layers_set_up_are_taken() {
     set_up::<Heap>();
     set_up::<Fixed>();
+}
+
+/// A refused `listen` or `connect` opened no row: the socket's row is free as
+/// soon as the socket is removed, with no poll between.
+fn refused_open<M: Made>(open: impl Fn(&mut SocketSet<M, M>, &mut Iface, TcpHandle)) {
+    let mut wire = Wire::new();
+    let mut iface = iface(&mut wire);
+    let mut set = set(<M as Made>::tcp(), <M as Made>::udp()).expect("nothing uses the layers");
+    let all = [(); ROWS].map(|()| set.add_tcp().expect("a free row"));
+    assert_eq!(set.add_tcp(), Err(Full), "every row is taken");
+    for h in all {
+        open(&mut set, &mut iface, h);
+        assert_eq!(set.remove_tcp(h), Ok(()));
+        let again = set.add_tcp().expect("the row of the refused socket");
+        assert_eq!(set.add_tcp(), Err(Full), "one row was given back");
+        assert_eq!(set.tcp().status(again).map(|s| s.state), Ok(State::Closed));
+    }
+}
+
+/// The same of an OPEN that TCP itself refuses: another socket has a
+/// connection between the same ends.
+fn refused_by_tcp<M: Made>() {
+    let mut wire = Wire::new();
+    let mut iface = iface(&mut wire);
+    let mut set = set(<M as Made>::tcp(), <M as Made>::udp()).expect("nothing uses the layers");
+    let all = [(); ROWS].map(|()| set.add_tcp().expect("a free row"));
+    let mut connect = |set: &mut SocketSet<M, M>, h| {
+        let remote = Endpoint {
+            address: Address::V4(PEER),
+            port: 80,
+        };
+        let local = ListenEndpoint {
+            address: Some(Address::V4(HERE)),
+            port: 5000,
+        };
+        set.tcp_mut().connect(h, iface.context(), remote, local)
+    };
+    assert_eq!(connect(&mut set, all[0]), Ok(()));
+    assert_eq!(connect(&mut set, all[1]), Err(ConnectError::InvalidState));
+    assert_eq!(set.remove_tcp(all[1]), Ok(()));
+    let again = set.add_tcp().expect("the row of the refused socket");
+    assert_eq!(set.add_tcp(), Err(Full), "one row was given back");
+    assert_eq!(connect(&mut set, again), Err(ConnectError::InvalidState));
+}
+
+#[test]
+fn a_connect_tcp_refuses_leaves_its_row_free() {
+    refused_by_tcp::<Heap>();
+    refused_by_tcp::<Fixed>();
+}
+
+#[test]
+fn a_refused_listen_leaves_its_row_free() {
+    fn open<M: Made>(set: &mut SocketSet<M, M>, _: &mut Iface, h: TcpHandle) {
+        let no_port = ListenEndpoint::default();
+        assert_eq!(
+            set.tcp_mut().listen(h, no_port),
+            Err(ListenError::Unaddressable)
+        );
+    }
+    refused_open::<Heap>(open);
+    refused_open::<Fixed>(open);
+}
+
+#[test]
+fn a_refused_connect_leaves_its_row_free() {
+    fn open<M: Made>(set: &mut SocketSet<M, M>, iface: &mut Iface, h: TcpHandle) {
+        let no_port = Endpoint {
+            address: Address::V4(PEER),
+            port: 0,
+        };
+        assert_eq!(
+            set.tcp_mut()
+                .connect(h, iface.context(), no_port, ListenEndpoint::default()),
+            Err(ConnectError::Unaddressable)
+        );
+    }
+    refused_open::<Heap>(open);
+    refused_open::<Fixed>(open);
+}
+
+#[test]
+fn a_layer_with_an_aborted_listener_is_taken() {
+    aborted_listener::<Heap>();
+    aborted_listener::<Fixed>();
 }
 
 #[test]

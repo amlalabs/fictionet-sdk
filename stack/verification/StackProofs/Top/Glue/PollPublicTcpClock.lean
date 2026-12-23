@@ -26,18 +26,15 @@ theorem PublicReached.poll_sets_tcp_clock (reached : PublicReached p before m) {
 theorem PublicReached.poll_egress_sets_tcp_clock (reached : PublicReached p before m) {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) :
-    after.sockets.tcp.now = after.ifaceState.stack.last_now := by
-  obtain ⟨_, _, polled, sweep⟩ := reached.poll_egress_polled ran
-  exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows sweep).nowKept.trans (polled.clock rfl)
+    after.sockets.tcp.now = after.ifaceState.stack.last_now :=
+  (reached.poll_egress_polled ran).clock p.storage.tcpLayer.rows rfl
 
 theorem PublicReached.poll_ingress_single_sets_tcp_clock (reached : PublicReached p before m)
     {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) :
-    after.sockets.tcp.now = after.ifaceState.stack.last_now := by
-  obtain ⟨_, polled, same | ⟨_, sweep⟩⟩ := reached.poll_ingress_single_polled ran
-  · rw [same]; exact polled.clock rfl
-  · exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows sweep).nowKept.trans (polled.clock rfl)
+    after.sockets.tcp.now = after.ifaceState.stack.last_now :=
+  (reached.poll_ingress_single_polled ran).clock p.storage.tcpLayer.rows rfl
 
 /-- `poll_maintenance` needs no reached state. -/
 theorem poll_maintenance_sets_tcp_clock {next : p.Iface} {nextSockets : p.Sockets}

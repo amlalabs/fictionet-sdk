@@ -127,6 +127,6 @@ def TcpRoomWriteKept {E Ev : Type} {mem : memory.Memory TM B G C O} (laws : TcpS
 theorem openResolution_roomWriteKept {mem : memory.Memory TM B G C O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} :
     TcpRoomWriteKept laws (TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu) := by
-  exact fun held related => openResolutionRelWithSettle_of_rowsHeld held related
+  exact fun held related => related.of_rowsHeld held
 
 end StackGlue.Poll

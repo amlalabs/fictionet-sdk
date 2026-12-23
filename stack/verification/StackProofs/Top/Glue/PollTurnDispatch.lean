@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.TcpPrepare
 import CoreProofs.Lemmas.Loop.Admissible
+import TcpLayer.Effect.Tcp.SingleRowIdleWake
 import StorageLaws
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 import FictionetStack.Groups.sockets_udp_UdpSockets_tx_len
@@ -24,6 +25,7 @@ open fictionet_core fictionet_stack
 set_option autoImplicit false
 
 open Machines.Storage (RowsAgree)
+open TcpEffect (owed_or_mask_zero)
 
 namespace StackGlue.Poll
 
@@ -208,93 +210,6 @@ section TcpFastPath
 
 variable {M B Runs Rows Owed : Type}
 variable (mem : fictionet_layer_tcp.memory.Memory M B Runs Rows Owed)
-
-theorem owed_or_mask_zero (owed : Usize) (mask : U8)
-    (hZero : (owed ||| UScalar.cast .Usize mask) = 0#usize) :
-    owed = 0#usize ∧ mask = 0#u8 := by
-  have maskCast : (UScalar.cast .Usize mask).val = mask.val := by
-    rw [UScalar.cast_val_eq]
-    have hlt : mask.val < 2 ^ UScalarTy.Usize.numBits := by
-      have h8 : mask.val < 256 := by scalar_tac
-      have hmin : 256 ≤ 2 ^ UScalarTy.Usize.numBits := by
-        cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits]
-      omega
-    exact Nat.mod_eq_of_lt hlt
-  have hVal : owed.val ||| (UScalar.cast .Usize mask).val = 0 := by
-    rw [← UScalar.val_or, hZero]; rfl
-  rw [Nat.or_eq_zero_iff] at hVal
-  exact ⟨UScalar.eq_of_val_eq hVal.1, UScalar.eq_of_val_eq (maskCast ▸ hVal.2)⟩
-
-/-- When `single_row_idle_wake` returns a nonzero wake, `Tcp.wake` returns that
-exact same wake under `RowsLawful`. -/
-theorem single_row_idle_wake_eq_wake
-    (rowsLaw : Machines.Storage.RowsLawful
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (t : fictionet_layer_tcp.Tcp M B Runs Rows Owed) (wake : U64)
-    (fast : fictionet_layer_tcp.Tcp.single_row_idle_wake mem t = ok wake)
-    (nz : wake ≠ 0#u64) :
-    (tcpLayer mem).wake t = ok wake := by
-  unfold fictionet_layer_tcp.Tcp.single_row_idle_wake at fast
-  simp only [lift, bind_ok] at fast
-  split at fast
-  · rename_i zeroMask
-    obtain ⟨count, hCount, fast⟩ := Library.bind_ok_inv fast
-    split at fast
-    · rename_i leOne
-      obtain ⟨half, hHalf, fast⟩ := Library.bind_ok_inv fast
-      split at fast
-      · rename_i clockLow
-        obtain ⟨rowOpt, hRow, fast⟩ := Library.bind_ok_inv fast
-        cases rowOpt with
-        | none =>
-          obtain rfl := Library.ok_inj fast
-          exact (nz rfl).elim
-        | some row =>
-          dsimp only at fast
-          split at fast
-          · obtain rfl := Library.ok_inj fast
-            exact (nz rfl).elim
-          · rename_i notOwes
-            obtain rfl := Library.ok_inj fast
-            obtain ⟨hOwedZero, hDefZero⟩ := owed_or_mask_zero t.owed_len t.deferred_mask zeroMask
-            have hCountNeZero : count ≠ 0#usize := by
-              intro h0
-              have hNone := rowsLaw.2.2.1 t.rows count 0#usize hCount (by rw [h0])
-              have hEq := Library.ok_inj (hNone.symm.trans hRow)
-              cases hEq
-            have hCountOne : count = 1#usize := by scalar_tac
-            change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem t = _
-            unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-              fictionet_layer_tcp.Tcp.earliest
-            have hNotGt0 : ¬ (0#usize > 0#usize) := lt_irrefl _
-            simp only [hOwedZero, hDefZero, lift, bind_ok, hNotGt0, decide_false, Bool.false_and,
-              bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hCount, hCountOne]
-            rw [fictionet_layer_tcp.Tcp.earliest_loop.eq_def]
-            have lt01 : 0#usize < 1#usize := by scalar_tac
-            simp only [lt01, ↓reduceIte, hRow, bind_ok, notOwes, Bool.false_eq_true]
-            simp only [usize_zero_add_one, bind_ok]
-            by_cases hlt : row.incarnation.timers.wake < fictionet_layer_tcp.seq.FAR
-            · simp only [hlt, ↓reduceIte, bind_ok]
-              rw [fictionet_layer_tcp.Tcp.earliest_loop.eq_def]
-              have notLt11 : ¬ (1#usize < 1#usize) := lt_irrefl _
-              have notGe : ¬ (t.clock ≥ half) := not_le.mpr clockLow
-              simp only [notLt11, ↓reduceIte, hHalf, bind_ok, Bool.and_eq_true, decide_eq_true_eq,
-                notGe, and_false]
-            · have hEq : row.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
-                have := far_val
-                scalar_tac
-              simp only [hlt, ↓reduceIte, bind_ok]
-              rw [fictionet_layer_tcp.Tcp.earliest_loop.eq_def]
-              have notLt11 : ¬ (1#usize < 1#usize) := lt_irrefl _
-              have notGe : ¬ (t.clock ≥ half) := not_le.mpr clockLow
-              simp only [notLt11, ↓reduceIte, hHalf, bind_ok, Bool.and_eq_true, decide_eq_true_eq,
-                notGe, and_false, hEq]
-      · obtain rfl := Library.ok_inj fast
-        exact (nz rfl).elim
-    · obtain rfl := Library.ok_inj fast
-      exact (nz rfl).elim
-  · obtain rfl := Library.ok_inj fast
-    exact (nz rfl).elim
 
 /-- When `single_row_idle_wake` returns a nonzero wake strictly after `now` and
 `t.clock`, `Tcp.prepare t now` returns `none` and its writeback preserves the row observations. -/
@@ -737,7 +652,6 @@ end UdpFastPath
 #print axioms turn_tcp_first_eq
 #print axioms turn_udp_first_eq
 #print axioms turn_both_skipped_eq
-#print axioms single_row_idle_wake_eq_wake
 #print axioms single_row_idle_wake_prepare_none
 #print axioms tcp_empty_rows_prepare_none
 #print axioms udp_send_error_prepare_none

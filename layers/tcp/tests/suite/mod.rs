@@ -128,6 +128,7 @@ mod ts_off_byte_budget;
 mod ts_offset_when_used;
 mod undecoded_device_mtu;
 mod unnamed_lookup;
+mod unopened_rows;
 mod unread_reports;
 mod urgent_far_ahead;
 mod user_calls_and_settings;

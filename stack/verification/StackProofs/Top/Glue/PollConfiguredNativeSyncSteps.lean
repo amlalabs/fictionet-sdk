@@ -350,7 +350,7 @@ theorem native_socket_sync_rows_and_component_history
       cases hAllow : allowTcp with
       | false =>
         have hSame : s.cx.device_ip_mtu = ss.tcp.host.device_mtu := admission.resolve_left (by simp [hAllow])
-        have hEqT : tMtu = ss.tcp.host := tcp_set_device_mtu_unchanged_eq hSame steps.setDeviceMtu
+        have hEqT : tMtu = ss.tcp.host := (Library.ok_inj ((TcpTop.set_device_mtu_same hSame.symm).symm.trans steps.setDeviceMtu)).symm
         have hEqJoined : ({ tMtu with rows := joined.upper.first.rows } : fictionet_layer_tcp.Tcp TM B G C O) =
             joined.upper.first := by
           rw [hEqT, related.2]; rfl

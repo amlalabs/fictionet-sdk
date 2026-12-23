@@ -96,7 +96,7 @@ theorem sync_sockets_slow_steps_reach_with_guarded_sync_admission
   have r6 : PollReach tcp udp
       (chainGuardedSocketSyncApi tcp udp api allowTcp (UdpSyncCallAdmit setSourcesAdmit)) initial j6 := by
     by_cases hsame : s.cx.device_ip_mtu = ss.tcp.host.device_mtu
-    · have htEq := tcp_set_device_mtu_unchanged_eq hsame hmtu
+    · have htEq := (Library.ok_inj ((TcpTop.set_device_mtu_same hsame.symm).symm.trans hmtu)).symm
       have hj6 : j6 = j5 := by dsimp only [j6, j5, j4, j3, j2, j1, j0, joinedView]; rw [htEq]
       rw [hj6]; exact r5
     · exact r5.append (tcp_set_device_mtu_guarded_reaches_joined (joined := j5) tick

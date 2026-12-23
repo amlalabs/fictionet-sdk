@@ -16,7 +16,7 @@ theorem PublicCall.listen_steps {p : PublicProfile} {before : p.State} {model : 
     (PublicCall.listen (p := p) (before := before) handle minted endpoint answer next ran : PublicCall p before
     (before.withTcp next)).Steps model := by
   obtain ⟨⟨calls, done⟩, mtu⟩ := public_tcp_listen_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    p.storage.tcpLayer.rows ran
+    (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   exact .tcpRan rfl reached done mtu
 
 #print axioms PublicCall.listen_steps

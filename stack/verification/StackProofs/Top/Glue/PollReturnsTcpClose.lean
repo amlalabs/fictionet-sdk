@@ -133,7 +133,8 @@ theorem TcpTableLive.release (live : TcpTableLive p m one) (at_ : Usize) :
   | none => simpa using live.remove at_
   | some nm =>
     obtain ⟨answer, host, ran⟩ := live.host_call one.now (.Release nm) nofun nofun
-    have after : TcpTableLive p m { one with host } := live.ran (.of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun ran)
+    have after : TcpTableLive p m { one with host } :=
+      live.ran (.of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) ran)
     simp only [ran, Std.bind_ok, uncurry_apply_pair]
     cases answer with
     | Taken => simpa using tcp_leave_returns { one with host, called := true } at_

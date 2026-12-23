@@ -703,7 +703,7 @@ theorem sync_sockets_slow_udp_size_change_replay
     qDrained, taggedDrained, preRep, postRep, k, ipR,
     by simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using relChecked,
     hChkNone, by rw [hSzDrained], hSlotDrained, hPostEq, hIpAll,
-    by rw [← tcp_set_device_mtu_unchanged_eq sameMtu hmtu]; exact hunb s.stack.turn control.holder⟩
+    by rw [(Library.ok_inj ((TcpTop.set_device_mtu_same sameMtu.symm).symm.trans hmtu))]; exact hunb s.stack.turn control.holder⟩
 
 #print axioms udp_send_error_drain_exact_trace
 #print axioms set_sizes_loop1_exact_trace
