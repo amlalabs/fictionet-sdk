@@ -36,12 +36,15 @@ def congestion.Cubic.Insts.CoreCmpPartialEqCubic.eq
           then
             if self.t_epoch = other.t_epoch
             then
-              if self.epoch_active = other.epoch_active
+              if self.limited_since = other.limited_since
               then
-                if self.fast_convergence = other.fast_convergence
+                if self.epoch_active = other.epoch_active
                 then
-                  if self.cwnd_cnt = other.cwnd_cnt
-                  then ok (self.est_rem = other.est_rem)
+                  if self.fast_convergence = other.fast_convergence
+                  then
+                    if self.cwnd_cnt = other.cwnd_cnt
+                    then ok (self.est_rem = other.est_rem)
+                    else ok false
                   else ok false
                 else ok false
               else ok false

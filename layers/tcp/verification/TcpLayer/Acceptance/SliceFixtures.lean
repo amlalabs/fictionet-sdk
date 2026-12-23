@@ -102,7 +102,8 @@ def defRecvCold : conn.RecvCold :=
     invalid_ack_at := seq.FAR }
 def defCubic : congestion.Cubic :=
   { w_max := 0#u64, cwnd_prior := 0#u64, cwnd_epoch := 0#u64, w_est := 0#u64,
-    k_ms := 0#u64, t_epoch := 0#u64, epoch_active := false, fast_convergence := false,
+    k_ms := 0#u64, t_epoch := 0#u64, limited_since := seq.FAR, epoch_active := false,
+    fast_convergence := false,
     cwnd_cnt := 0#u64, est_rem := 0#u64 }
 def defCc : conn.Cc := { cubic := defCubic }
 def defSettings : conn.Settings :=

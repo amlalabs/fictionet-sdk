@@ -30,18 +30,95 @@ local notation "cb⟦" c ", " cb "⟧" =>
        | .Timeout => true
        | _ => false } : TcpProtoSpec.Cubic.State)
 
+/-- When the application-limited period `limited_since` keeps began, in seconds. -/
+local notation "since⟦" cb "⟧" =>
+  (if (congestion.Cubic.limited_since cb).val = 2 ^ 64 - 1 then none
+   else some (((congestion.Cubic.limited_since cb).val : ℝ) / 1000) : Option ℝ)
+
+/-- The first application-limited ACK begins the period, a later one keeps its beginning, and it
+stays within the stage. -/
+private theorem limited_ack (te now : ℕ) (ls ls' : U64) (known : now < 2 ^ 64 - 1)
+    (kept : ls'.val = min ls.val now) :
+    (if ls'.val = 2 ^ 64 - 1 then none else some ((ls'.val : ℝ) / 1000) : Option ℝ) =
+      TcpProtoSpec.Cubic.limitedSinceAfter
+        (if ls.val = 2 ^ 64 - 1 then none else some ((ls.val : ℝ) / 1000)) ((now : ℝ) / 1000)
+        true ∧
+    (TcpProtoSpec.Cubic.LimitedInStage ((te : ℝ) / 1000) ((now : ℝ) / 1000)
+        (if ls.val = 2 ^ 64 - 1 then none else some ((ls.val : ℝ) / 1000)) →
+      TcpProtoSpec.Cubic.LimitedInStage ((te : ℝ) / 1000) ((now : ℝ) / 1000)
+        (if ls'.val = 2 ^ 64 - 1 then none else some ((ls'.val : ℝ) / 1000))) := by
+  have open_ : ls'.val ≠ 2 ^ 64 - 1 := by omega
+  have value : (if ls'.val = 2 ^ 64 - 1 then none else some ((ls'.val : ℝ) / 1000) : Option ℝ) =
+      TcpProtoSpec.Cubic.limitedSinceAfter
+        (if ls.val = 2 ^ 64 - 1 then none else some ((ls.val : ℝ) / 1000)) ((now : ℝ) / 1000)
+        true := by
+    unfold TcpProtoSpec.Cubic.limitedSinceAfter
+    rw [ite_eq_right open_, ite_eq_left rfl, kept]
+    by_cases far : ls.val = 2 ^ 64 - 1
+    · rw [ite_eq_left far, show min ls.val now = now by omega]
+      rfl
+    · rw [ite_eq_right far, Nat.cast_min, ← min_div_div_right (by norm_num : (0 : ℝ) ≤ 1000)]
+      rfl
+  refine ⟨value, fun inStage => ⟨inStage.1, fun s at_ => ?_⟩⟩
+  rw [value] at at_
+  unfold TcpProtoSpec.Cubic.limitedSinceAfter at at_
+  rw [ite_eq_left rfl] at at_
+  by_cases far : ls.val = 2 ^ 64 - 1
+  · rw [ite_eq_left far] at at_
+    cases at_
+    exact ⟨inStage.1, le_refl _⟩
+  · rw [ite_eq_right far] at at_
+    cases at_
+    exact ⟨le_min (inStage.2 _ (ite_eq_right far)).1 inStage.1, min_le_right _ _⟩
+
+/-- `t` leaves the open application-limited period out when `t_epoch` moves on by it. -/
+private theorem elapsed (te te' now : ℕ) (ls : U64) (fits : now ≤ 2 ^ 64 - 1)
+    (moved : te' = min (te + (now - ls.val)) (2 ^ 64 - 1))
+    (inStage : TcpProtoSpec.Cubic.LimitedInStage ((te : ℝ) / 1000) ((now : ℝ) / 1000)
+      (if ls.val = 2 ^ 64 - 1 then none else some ((ls.val : ℝ) / 1000))) :
+    TcpProtoSpec.Cubic.ElapsedOk ((te : ℝ) / 1000) ((now : ℝ) / 1000)
+      (if ls.val = 2 ^ 64 - 1 then none else some ((ls.val : ℝ) / 1000))
+      (((now - te' : ℕ) : ℝ) / 1000) ∧ te' ≤ now := by
+  have below {a b : ℕ} (le : (a : ℝ) / 1000 ≤ (b : ℝ) / 1000) : a ≤ b := by
+    rw [div_le_div_iff_of_pos_right (by norm_num)] at le
+    exact_mod_cast le
+  have began := below inStage.1
+  unfold TcpProtoSpec.Cubic.ElapsedOk
+  by_cases far : ls.val = 2 ^ 64 - 1
+  · have same : te' = te := by omega
+    rw [ite_eq_left far, same, Nat.cast_sub began]
+    exact ⟨by simp only [Option.elim]; ring, began⟩
+  · obtain ⟨after, before⟩ := inStage.2 _ (ite_eq_right far)
+    have after := below after
+    have before := below before
+    have left_ : now - te' = ls.val - te := by omega
+    rw [ite_eq_right far, left_, Nat.cast_sub after]
+    exact ⟨by simp only [Option.elim]; ring, by omega⟩
+
 /-- RFC 9438 §§4.2–4.5, 4.10, and 5.8: `congestion.cubic_new_ack` refines the
 real-arithmetic RFC 9438 specification across all phases:
 - fast recovery exit (`cwnd := ssthresh`, `epoch_active := false`);
-- application-limited ACKs (`AppLimitedCwndOk` and `AppLimitedOk`, `epoch_active := false`);
+- application-limited ACKs (`AppLimitedCwndOk` and `AppLimitedOk`; the stage, `W_est` and the
+  rest of its state stay, and `limited_since` keeps the time of the first such ACK,
+  `limitedSinceAfter`);
 - slow start (`SlowStartOk` on the non-saturating range, with HyStart++'s Conservative Slow
   Start increase `TcpProtoSpec.HyStart.cssIncrease` within one octet of its real value,
   `epoch_active := false`);
-- congestion avoidance: epoch initialization (exact `K = 0` when `W_max ≤ cwnd`,
-  1 ms error bound against `cubicK` when `cwnd < W_max`), `W_est` update
+- congestion avoidance: in a running stage `t` leaves the application-limited period out
+  (`ElapsedOk`; `t_epoch` moves on by it); epoch initialization (exact `K = 0` when `W_max ≤ cwnd`, 1 ms error bound against `cubicK` when `cwnd < W_max`), `W_est` update
   (zero-drift conservation & `< 1` byte bound against `wEstStep`), Reno-friendly
   region (`RenoFriendlyOk`), and concave/convex region (strict `< 1` byte
-  `targetWindow` refinement and zero-drift `caIncrement` accumulator). -/
+  `targetWindow` refinement and zero-drift `caIncrement` accumulator).
+
+RFC 9438 section 4.2: "The elapsed time _t_ in Figure 1 MUST NOT include periods during which
+_cwnd_ has not been updated due to application-limited behavior". It does not say when such a
+period begins. That it begins at the first application-limited ACK is our reading, not the
+RFC's. Linux 6.12 (`cubictcp_cwnd_event`, `net/ipv4/tcp_cubic.c`) leaves out only idle time,
+from the last send to the restart, so it counts more in `t` than this.
+
+This is about the ACKs that come here. An ACK with ECN-Echo in a window already reduced does
+not; if it is the last one before an idle time, that time counts in `t`, which section 4.2
+forbids (`rfc/tcp/DEVIATIONS.md`). -/
 theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
     (acked ack rtt_ms now : U64) (app_limited : Bool)
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
@@ -58,7 +135,17 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       TcpProtoSpec.Cubic.AppLimitedCwndOk c.cwnd.val c'.cwnd.val ∧
       TcpProtoSpec.Cubic.AppLimitedOk c.cwnd.val ((cb.t_epoch.val : ℝ) / 1000) 0
         cb.epoch_active c'.cwnd.val ((cb'.t_epoch.val : ℝ) / 1000) cb'.epoch_active ∧
-      cb'.epoch_active = false) ∧
+      cb'.epoch_active = cb.epoch_active ∧
+      cb'.w_est = cb.w_est ∧ cb'.est_rem = cb.est_rem ∧ cb'.cwnd_cnt = cb.cwnd_cnt ∧
+      cb'.cwnd_prior = cb.cwnd_prior ∧ cb'.w_max = cb.w_max ∧ cb'.k_ms = cb.k_ms ∧
+      cb'.cwnd_epoch = cb.cwnd_epoch ∧
+      cb'.limited_since.val = min cb.limited_since.val now.val ∧
+      (now.val < 2 ^ 64 - 1 →
+        since⟦cb'⟧ = TcpProtoSpec.Cubic.limitedSinceAfter since⟦cb⟧ ((now.val : ℝ) / 1000) true ∧
+        (TcpProtoSpec.Cubic.LimitedInStage ((cb.t_epoch.val : ℝ) / 1000) ((now.val : ℝ) / 1000)
+            since⟦cb⟧ →
+          TcpProtoSpec.Cubic.LimitedInStage ((cb'.t_epoch.val : ℝ) / 1000)
+            ((now.val : ℝ) / 1000) since⟦cb'⟧))) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = false →
       c.cwnd.val ≤ c.ssthresh.val →
       c'.cwnd.val = min (c.cwnd.val +
@@ -89,6 +176,18 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
         TcpProtoSpec.Cubic.wEstStep wEst0 cb.cwnd_prior.val c.cwnd.val c.mss.val acked.val +
           (rem0 : ℝ) / (17 * (c.cwnd.val : ℝ))
       cb'.epoch_active = true ∧
+      (cb.epoch_active = true →
+        cb'.t_epoch.val =
+          min (cb.t_epoch.val + (now.val - cb.limited_since.val)) (2 ^ 64 - 1)) ∧
+      cb'.limited_since.val = 2 ^ 64 - 1 ∧
+      since⟦cb'⟧ = TcpProtoSpec.Cubic.limitedSinceAfter since⟦cb⟧ ((now.val : ℝ) / 1000) false ∧
+      (cb.epoch_active = true →
+        TcpProtoSpec.Cubic.LimitedInStage ((cb.t_epoch.val : ℝ) / 1000) ((now.val : ℝ) / 1000)
+          since⟦cb⟧ →
+        TcpProtoSpec.Cubic.ElapsedOk ((cb.t_epoch.val : ℝ) / 1000) ((now.val : ℝ) / 1000)
+          since⟦cb⟧ tR ∧
+        TcpProtoSpec.Cubic.LimitedInStage ((cb'.t_epoch.val : ℝ) / 1000) ((now.val : ℝ) / 1000)
+          since⟦cb'⟧) ∧
       (cb.epoch_active = false →
         cb'.t_epoch = now ∧
         cb'.cwnd_epoch = c.cwnd ∧
@@ -167,8 +266,32 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
     | friendly notFast => exact absurd hfast notFast
     | concave notFast => exact absurd hfast notFast
     | flat notFast => exact absurd hfast notFast
-  · obtain ⟨r1, r2, -, r4⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms now app_limited
-      h hfast hcwnd hmss hacked ht
-    exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩
+  · obtain ⟨r1, r2, -, limited, slow, avoid⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms
+      now app_limited h hfast hcwnd hmss hacked ht
+    refine ⟨fun _ => r1, r2, fun hf => absurd hf hfast, fun nf some_ app => ?_, slow,
+      fun nf some_ app above => ?_⟩
+    · obtain ⟨window, stage, active, est, rem, cnt, prior, wMax, k, epoch, kept⟩ :=
+        limited nf some_ app
+      have same : cb'.t_epoch.val = cb.t_epoch.val := by
+        subst app
+        cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now true
+            (c', cb')).mp h with
+        | fast inFast => exact absurd inFast hfast
+        | nothing => rfl
+        | appLimited => rfl
+        | slow _ _ no => cases no
+        | friendly _ _ no => cases no
+        | concave _ _ no => cases no
+        | flat _ _ no => cases no
+      refine ⟨window, stage, active, est, rem, cnt, prior, wMax, k, epoch, kept, fun known => ?_⟩
+      rw [same]
+      exact limited_ack _ _ _ _ known kept
+    · obtain ⟨active, moved, ended, rest⟩ := avoid nf some_ app above
+      refine ⟨active, moved, ended, ite_eq_left ended, fun running inStage => ?_, rest⟩
+      obtain ⟨leftOut, le⟩ := elapsed _ _ _ _ (by omega) (moved running) inStage
+      refine ⟨leftOut, div_le_div_of_nonneg_right (Nat.cast_le.mpr le) (by norm_num),
+        fun s at_ => ?_⟩
+      rw [ite_eq_left ended] at at_
+      cases at_
 
 end TcpLayerCubic

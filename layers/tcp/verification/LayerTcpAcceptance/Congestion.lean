@@ -100,6 +100,7 @@ def testCubic : congestion.Cubic where
   w_est := 102200#u64
   k_ms := 4217#u64
   t_epoch := 1000#u64
+  limited_since := seq.FAR
   epoch_active := true
   fast_convergence := true
   cwnd_cnt := 0#u64

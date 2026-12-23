@@ -415,7 +415,8 @@ theorem adv_cc_ack_of_no_eceCut
 
 open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_epoch) in
 /-- **The CUBIC call of an advancing ACK outside fast recovery** (`arrive.rs`
-`advance_una_cubic`): the ACK check either keeps cwnd (an ECN-Echo it does not cut on),
+`advance_una_cubic`): the ACK check either keeps cwnd and CUBIC's stage (an ECN-Echo it does
+not cut on, or an application-limited ACK),
 stays in slow start with at most one SMSS of growth,
 or leaves the congestion and CUBIC state `congestion::cubic_new_ack` gives of the row's,
 for a native ACKed count at most `ack - SND.UNA` (`ackedText_le`). -/
@@ -432,7 +433,7 @@ theorem adv_open_cubic_call
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ advEntered c c2 ack)
     (hncut : ¬ eceCut c sg) :
-    (c2.congestion.cwnd = c.congestion.cwnd ∧ c2.cc.cubic = c.cc.cubic) ∨
+    (c2.congestion.cwnd = c.congestion.cwnd ∧ TcpLayerCubic.EpochKept c.cc.cubic c2.cc.cubic) ∨
     (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
       c2.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val) ∨
     ∃ (acked ack' rtt_ms now' : U64) (app : Bool),

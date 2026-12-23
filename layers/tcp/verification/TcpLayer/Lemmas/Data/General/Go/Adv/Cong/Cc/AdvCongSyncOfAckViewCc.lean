@@ -191,7 +191,8 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (nonFast : c.congestion.recovery ≠ .Fast) (quiet : c2.congestion.recovery ≠ .Fast)
     (cold : ColdMaskSound c) (noCut : ¬ eceCut c seg) :
-    (c2.cc.cubic = c.cc.cubic ∧ c2.congestion.cwnd = c.congestion.cwnd) ∨
+    (TcpLayerCubic.EpochKept c.cc.cubic c2.cc.cubic ∧
+      c2.congestion.cwnd = c.congestion.cwnd) ∨
     (c.settings.algorithm = .Reno ∧ c2.cc.cubic = c.cc.cubic) ∨
     (c2.cc.cubic.epoch_active = false ∧ c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
       c2.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val) ∨
@@ -202,7 +203,7 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
       notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast echo.1 echo.2 noCut quiet
     have window : c2.congestion.cwnd = c.congestion.cwnd := by
       rw [kept]; exact hyAcked_cwnd c.congestion ack c.send.max pass r
-    exact Or.inl ⟨epoch, window⟩
+    exact Or.inl ⟨.of_eq epoch, window⟩
   · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
       cases enabled : c.agreed.ecn
       · exact Or.inl rfl
@@ -233,17 +234,17 @@ theorem adv_open_epoch (lwE : PoolProofs.Lawful eR eM)
         by_cases hz : acked.val = 0
         · obtain ⟨hcw, hcb⟩ := h0 hz
           rw [hyAcked_cwnd] at hcw
-          exact Or.inl ⟨hcb, hcw⟩
+          exact Or.inl ⟨.of_eq hcb, hcw⟩
         · have hpos : 0 < acked.val := Nat.pos_of_ne_zero hz
           cases app' with
           | true =>
-            obtain ⟨hcw, hoff⟩ := happ hpos rfl
+            obtain ⟨hcw, kept⟩ := happ hpos rfl
             rw [hyAcked_cwnd] at hcw
-            exact Or.inr (Or.inr (Or.inl ⟨hoff, hss, by rw [hcw]; exact Nat.le_add_right _ _⟩))
+            exact Or.inl ⟨kept, hcw⟩
           | false =>
             obtain ⟨hle', hoff⟩ := hslow hpos hssHy
             rw [hyAcked_cwnd, hyAcked_mss] at hle'
-            exact Or.inr (Or.inr (Or.inl ⟨hoff, hss, hle'⟩))
+            exact Or.inr (Or.inr (Or.inl ⟨hoff rfl, hss, hle'⟩))
       · have hoff := hyAcked_of_le c.congestion ack c.send.max pass r (by omega)
         rw [hoff] at run
         exact Or.inr (Or.inr (Or.inr ⟨acked, isCubic, count, ack', rtt', now', app', run⟩))

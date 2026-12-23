@@ -107,10 +107,16 @@ fn cubic_new_ack_other_arms_witness() {
             // No octets ACKed: cwnd and CUBIC's state kept.
             let (c2, cb2) = cubic_new_ack(c, cb, 0, 1, 50, 2_000, false);
             assert_eq!((c2.cwnd, cb2), (c.cwnd, cb));
-            // Application-limited: cwnd kept, epoch ended.
+            // Application-limited: cwnd, the epoch and W_est kept.
             let (c2, cb2) = cubic_new_ack(c, cb, c.mss, 1 + c.mss, 50, 2_000, true);
             assert_eq!(c2.cwnd, c.cwnd);
-            assert!(!cb2.epoch_active);
+            assert_eq!(
+                cb2,
+                Cubic {
+                    limited_since: 2_000,
+                    ..cb
+                }
+            );
             // Slow start (cwnd <= ssthresh, including cwnd = ssthresh).
             for ss in [c.cwnd, c.cwnd + 1] {
                 let mut s = c;
@@ -118,7 +124,7 @@ fn cubic_new_ack_other_arms_witness() {
                 for app in [false, true] {
                     let (c2, cb2) = cubic_new_ack(s, cb, 5 * c.mss, 1, 50, 2_000, app);
                     assert!(c2.cwnd <= s.cwnd + s.mss);
-                    assert!(!cb2.epoch_active);
+                    assert_eq!(cb2.epoch_active, app & cb.epoch_active);
                     assert_eq!(
                         (c2.mss, c2.ssthresh, c2.recovery),
                         (s.mss, s.ssthresh, Recovery::None)

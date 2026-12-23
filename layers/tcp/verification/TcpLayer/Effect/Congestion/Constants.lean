@@ -25,7 +25,8 @@ theorem congestion.LARGEST_WINDOW_val : (1073725440#u64 : U64).val = 1073725440 
 theorem congestion.Cubic.INITIAL_eq :
     congestion.Cubic.INITIAL =
       { w_max := 0#u64, cwnd_prior := 0#u64, cwnd_epoch := 0#u64, w_est := 0#u64,
-        k_ms := 0#u64, t_epoch := 0#u64, epoch_active := false, fast_convergence := true,
+        k_ms := 0#u64, t_epoch := 0#u64, limited_since := seq.FAR, epoch_active := false,
+        fast_convergence := true,
         cwnd_cnt := 0#u64, est_rem := 0#u64 } := by
   unfold congestion.Cubic.INITIAL; rfl
 

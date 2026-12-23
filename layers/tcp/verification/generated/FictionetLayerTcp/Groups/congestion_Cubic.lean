@@ -28,6 +28,7 @@ structure congestion.Cubic where
   w_est : Std.U64
   k_ms : Std.U64
   t_epoch : Std.U64
+  limited_since : Std.U64
   epoch_active : Bool
   fast_convergence : Bool
   cwnd_cnt : Std.U64

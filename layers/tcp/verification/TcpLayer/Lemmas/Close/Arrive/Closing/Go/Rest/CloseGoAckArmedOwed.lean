@@ -194,10 +194,10 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have old (epoch : c.cc.cubic.epoch_active = true) :
       c.settings.algorithm = .Cubic ∧ c.congestion.recovery ≠ .Fast :=
     ⟨(matched.cubic_sync four live epoch).2.1, (matched.cubic_sync four live epoch).2.2.1⟩
-  have keepEpoch (epoch : c2.cc.cubic = c.cc.cubic)
+  have keepEpoch (epoch : TcpLayerCubic.EpochKept c.cc.cubic c2.cc.cubic)
       (window : c2.congestion.cwnd = c.congestion.cwnd) (notFast : c2.congestion.recovery ≠ .Fast) :
       rowCubicSync c' inc' := by
-    have cc' := (congrArg (·.cubic) cc).trans epoch
+    have cc' : TcpLayerCubic.EpochKept c.cc.cubic c'.cc.cubic := by rw [cc]; exact epoch
     have cw' := (congrArg (·.cwnd) congestionEq).trans window
     apply TcpLayerTopCubicSync.rowCubicSync_keep matched.cubic_sync cc' (fun _ => four) (fun _ => live)
     intro _ _
@@ -257,7 +257,7 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       TcpLayerTopDataGeneralGoSameAckCong.same_or_older_ack_epoch env matched stateOpen issued
         go lifted (Nat.le_of_not_gt advances) c2Active
     rw [epoch] at c2Active
-    exact keepEpoch epoch window (by rw [recovery]; exact (old c2Active).2) four' live' active
+    exact keepEpoch (.of_eq epoch) window (by rw [recovery]; exact (old c2Active).2) four' live' active
 
 end Assemble
 end TcpLayerTopCloseArriveClosingGoRest

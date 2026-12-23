@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cubic.EpochKept
 import FictionetLayerTcp
 import TcpProtoSpec.Cubic
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
@@ -228,17 +229,17 @@ theorem cubic_new_ack_ca_window_mono
   | flat => exact Nat.le_refl _
 
 /-- **The other arms of `congestion::cubic_new_ack` outside fast recovery**: no octets
-ACKed keeps cwnd and CUBIC's state; an application-limited ACK keeps cwnd and ends
-the epoch; slow start (`cwnd <= ssthresh`) raises cwnd by at most SMSS and ends the
+ACKed keeps cwnd and CUBIC's state; an application-limited ACK keeps cwnd and the epoch
+(`EpochKept`); slow start (`cwnd <= ssthresh`) raises cwnd by at most SMSS and ends the
 epoch. Every arm keeps SMSS and ssthresh and leaves recovery. -/
 theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
     (acked ack rtt_ms now : U64) (app : Bool)
     (run : congestion.cubic_new_ack c cb acked ack rtt_ms now app = ok (c', cb'))
     (nonFast : c.recovery ≠ .Fast) :
     (acked.val = 0 → c'.cwnd = c.cwnd ∧ cb' = cb) ∧
-    (0 < acked.val → app = true → c'.cwnd = c.cwnd ∧ cb'.epoch_active = false) ∧
+    (0 < acked.val → app = true → c'.cwnd = c.cwnd ∧ EpochKept cb cb') ∧
     (0 < acked.val → c.cwnd.val ≤ c.ssthresh.val →
-      c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧ cb'.epoch_active = false) ∧
+      c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧ (app = false → cb'.epoch_active = false)) ∧
     c'.mss = c.mss ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = .None := by
   have grownVal := TcpEffect.Congestion.grown_val c (TcpEffect.Congestion.slowStartStep c acked)
   have stepLe := TcpEffect.Congestion.slowStartStep_le c acked
@@ -250,12 +251,13 @@ theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : conges
     have h0 : acked.val = 0 := by rw [zero]; rfl
     exact ⟨fun _ => ⟨rfl, rfl⟩, fun hp => absurd h0 (by omega), fun hp => absurd h0 (by omega),
       rfl, rfl, rfl⟩
-  | appLimited _ nonzero _ =>
-    exact ⟨fun h0 => absurd h0 (nz nonzero), fun _ _ => ⟨rfl, rfl⟩,
-      fun _ _ => ⟨Nat.le_add_right _ _, rfl⟩, rfl, rfl, rfl⟩
+  | appLimited _ nonzero limited =>
+    exact ⟨fun h0 => absurd h0 (nz nonzero), fun _ _ => ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩⟩,
+      fun _ _ => ⟨Nat.le_add_right _ _, fun hf => absurd (hf.symm.trans limited) (by decide)⟩,
+      rfl, rfl, rfl⟩
   | slow _ nonzero notApp _ =>
     refine ⟨fun h0 => absurd h0 (nz nonzero), fun _ hf => absurd (hf.symm.trans notApp) (by decide),
-      fun _ _ => ⟨?_, rfl⟩, rfl, rfl, rfl⟩
+      fun _ _ => ⟨?_, fun _ => rfl⟩, rfl, rfl, rfl⟩
     show (TcpEffect.Congestion.grown c _).val ≤ _
     rw [grownVal]
     omega
@@ -279,14 +281,17 @@ theorem cubic_new_ack_active_window_mono
     (run : congestion.cubic_new_ack c cb acked ack rtt_ms now app = ok (c', cb'))
     (nonFast : c.recovery ≠ .Fast) (active : cb'.epoch_active = true) :
     c.cwnd.val ≤ c'.cwnd.val := by
-  obtain ⟨empty, _, slowStart, _, _, _⟩ :=
+  obtain ⟨empty, limited, slowStart, _, _, _⟩ :=
     cubic_new_ack_other_arms c c' cb cb' acked ack rtt_ms now app run nonFast
   by_cases zero : acked.val = 0
   · rw [(empty zero).1]
+  cases app with
+  | true => rw [(limited (Nat.pos_of_ne_zero zero) rfl).1]
+  | false => ?_
   by_cases slow : c.cwnd.val ≤ c.ssthresh.val
-  · rw [(slowStart (Nat.pos_of_ne_zero zero) slow).2] at active
+  · rw [(slowStart (Nat.pos_of_ne_zero zero) slow).2 rfl] at active
     cases active
-  exact cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt_ms now app run nonFast
+  exact cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt_ms now false run nonFast
     (Nat.lt_of_not_ge slow)
 
 /-- RFC 9438 section 4.10 with RFC 5681 section 3.1 (slow start): outside fast recovery, with

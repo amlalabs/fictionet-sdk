@@ -42,10 +42,12 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 21767549353947380
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
 
 theorem TcpLayerCubic.cubic_new_ack_rfc
-statement 2529790257
+statement 2443770961
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.AppLimitedCwndOk 16540449030731267236
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.AppLimitedOk 6700472390747146144
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.ElapsedOk 2436052610049094378
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.LimitedInStage 11512544149238496726
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.RenoFriendlyOk 17465888580751848324
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.SlowStartOk 6050749559098546553
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic 17544233976354645252
@@ -53,6 +55,7 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.caIncrement 1761713648077724728
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.cubicK 4998007834895756974
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.effectiveAlpha 5124809565392931575
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.limitedSinceAfter 12698181749603865375
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.targetWindow 12169761488983407890
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wCubic 16844860963172739579
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wEstStep 985777574742372390

@@ -48,12 +48,13 @@ def congestion.cubic_new_ack
     else
       if app_limited
       then
+        let i ← seq.min64 cb.limited_since now
         _root_.Counted.C.pure
           ({
              c
                with
                duplicate_acks := 0#u64, recovery := congestion.Recovery.None
-           }, { cb with epoch_active := false })
+           }, { cb with limited_since := i })
       else
         if c.cwnd <= c.ssthresh
         then
@@ -70,45 +71,48 @@ def congestion.cubic_new_ack
                  recovery := congestion.Recovery.None
              }, { cb with epoch_active := false })
         else
-          let (i, i1, i2, i3, i4, b1, i5, i6) ←
+          let limited ← seq.sub0 now cb.limited_since
+          let i ← _root_.Counted.lift (lift (core.num.U64.saturating_add cb.t_epoch limited))
+          let (i1, i2, i3, i4, i5, b1, i6, i7) ←
             if cb.epoch_active
             then
-              _root_.Counted.C.pure (cb.w_max, cb.cwnd_epoch, cb.w_est, cb.k_ms, cb.t_epoch,
+              _root_.Counted.C.pure (cb.w_max, cb.cwnd_epoch, cb.w_est, cb.k_ms, i,
                 cb.epoch_active, cb.cwnd_cnt, cb.est_rem)
             else
               counted_do
-              let (i7, i8) ←
+              let (i8, i9) ←
                 if cb.w_max <= c.cwnd
                 then _root_.Counted.C.pure (c.cwnd, 0#u64)
                 else
                   counted_do
-                  let i9 ← congestion.cubic_k_ms cb.w_max c.cwnd c.mss
-                  _root_.Counted.C.pure (cb.w_max, i9)
-              _root_.Counted.C.pure (i7, c.cwnd, c.cwnd, i8, now, true, 0#u64, 0#u64)
-          let t_ms ← seq.sub0 now i4
+                  let i10 ← congestion.cubic_k_ms cb.w_max c.cwnd c.mss
+                  _root_.Counted.C.pure (cb.w_max, i10)
+              _root_.Counted.C.pure (i8, c.cwnd, c.cwnd, i9, now, true, 0#u64, 0#u64)
+          let t_ms ← seq.sub0 now i5
           let cb_out ←
             congestion.cubic_update_est
               {
                 cb
                   with
-                  w_max := i,
-                  cwnd_epoch := i1,
-                  w_est := i2,
-                  k_ms := i3,
-                  t_epoch := i4,
+                  w_max := i1,
+                  cwnd_epoch := i2,
+                  w_est := i3,
+                  k_ms := i4,
+                  t_epoch := i5,
+                  limited_since := seq.FAR,
                   epoch_active := b1,
-                  cwnd_cnt := i5,
-                  est_rem := i6
+                  cwnd_cnt := i6,
+                  est_rem := i7
               } c.cwnd c.mss acked
           let w_now ← congestion.cubic_w cb_out.w_max cb_out.k_ms c.mss t_ms
           if w_now < cb_out.w_est
           then
-            let i7 ← seq.max64 c.cwnd cb_out.w_est
+            let i8 ← seq.max64 c.cwnd cb_out.w_est
             _root_.Counted.C.pure
               ({
                  c
                    with
-                   cwnd := i7,
+                   cwnd := i8,
                    duplicate_acks := 0#u64,
                    recovery := congestion.Recovery.None
                }, cb_out)
@@ -119,28 +123,28 @@ def congestion.cubic_new_ack
             let delta ← seq.sub0 target c.cwnd
             if (delta > 0#u64) && (c.cwnd > 0#u64)
             then
-              let i7 ← _root_.Counted.lift (lift (UScalar.cast .U128 cb_out.cwnd_cnt))
-              let i8 ← _root_.Counted.lift (lift (UScalar.cast .U128 delta))
-              let i9 ← _root_.Counted.lift (lift (UScalar.cast .U128 c.mss))
-              let i10 ← _root_.Counted.lift (i8 * i9)
-              let num ← _root_.Counted.lift (i7 + i10)
+              let i8 ← _root_.Counted.lift (lift (UScalar.cast .U128 cb_out.cwnd_cnt))
+              let i9 ← _root_.Counted.lift (lift (UScalar.cast .U128 delta))
+              let i10 ← _root_.Counted.lift (lift (UScalar.cast .U128 c.mss))
+              let i11 ← _root_.Counted.lift (i9 * i10)
+              let num ← _root_.Counted.lift (i8 + i11)
               let den ← _root_.Counted.lift (lift (UScalar.cast .U128 c.cwnd))
-              let i11 ← _root_.Counted.lift (num / den)
-              let i12 ← _root_.Counted.lift (lift (UScalar.cast .U64 i11))
-              let inc ← seq.min64 i12 c.mss
-              let i13 ← _root_.Counted.lift (lift (core.num.U64.saturating_add c.cwnd inc))
-              let i14 ← congestion.LARGEST_WINDOW
-              let i15 ← seq.min64 i13 i14
-              let i16 ← _root_.Counted.lift (num % den)
-              let i17 ← _root_.Counted.lift (lift (UScalar.cast .U64 i16))
+              let i12 ← _root_.Counted.lift (num / den)
+              let i13 ← _root_.Counted.lift (lift (UScalar.cast .U64 i12))
+              let inc ← seq.min64 i13 c.mss
+              let i14 ← _root_.Counted.lift (lift (core.num.U64.saturating_add c.cwnd inc))
+              let i15 ← congestion.LARGEST_WINDOW
+              let i16 ← seq.min64 i14 i15
+              let i17 ← _root_.Counted.lift (num % den)
+              let i18 ← _root_.Counted.lift (lift (UScalar.cast .U64 i17))
               _root_.Counted.C.pure
                 ({
                    c
                      with
-                     cwnd := i15,
+                     cwnd := i16,
                      duplicate_acks := 0#u64,
                      recovery := congestion.Recovery.None
-                 }, { cb_out with cwnd_cnt := i17 })
+                 }, { cb_out with cwnd_cnt := i18 })
             else
               _root_.Counted.C.pure
                 ({
@@ -155,11 +159,11 @@ theorem congestion.cubic_new_ack.up
   (ack : Std.U64) (rtt_ms : Std.U64) (now : Std.U64) (app_limited : Bool)  :
     Up (fictionet_layer_tcp.congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited) (congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited) := by
   have := @fictionet_layer_tcp.Counted.congestion.recovery_ack.up
+  have := @fictionet_layer_tcp.Counted.seq.min64.up
   have := @fictionet_layer_tcp.Counted.congestion.slow_start_step.up
   have := @fictionet_layer_tcp.Counted.congestion.LARGEST_WINDOW.up
-  have := @fictionet_layer_tcp.Counted.seq.min64.up
-  have := @fictionet_layer_tcp.Counted.congestion.cubic_k_ms.up
   have := @fictionet_layer_tcp.Counted.seq.sub0.up
+  have := @fictionet_layer_tcp.Counted.congestion.cubic_k_ms.up
   have := @fictionet_layer_tcp.Counted.congestion.cubic_update_est.up
   have := @fictionet_layer_tcp.Counted.congestion.cubic_w.up
   have := @fictionet_layer_tcp.Counted.seq.max64.up
@@ -172,11 +176,11 @@ theorem congestion.cubic_new_ack.down
   (ack : Std.U64) (rtt_ms : Std.U64) (now : Std.U64) (app_limited : Bool)  :
     Down (fictionet_layer_tcp.congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited) (congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited) := by
   have := @fictionet_layer_tcp.Counted.congestion.recovery_ack.down
+  have := @fictionet_layer_tcp.Counted.seq.min64.down
   have := @fictionet_layer_tcp.Counted.congestion.slow_start_step.down
   have := @fictionet_layer_tcp.Counted.congestion.LARGEST_WINDOW.down
-  have := @fictionet_layer_tcp.Counted.seq.min64.down
-  have := @fictionet_layer_tcp.Counted.congestion.cubic_k_ms.down
   have := @fictionet_layer_tcp.Counted.seq.sub0.down
+  have := @fictionet_layer_tcp.Counted.congestion.cubic_k_ms.down
   have := @fictionet_layer_tcp.Counted.congestion.cubic_update_est.down
   have := @fictionet_layer_tcp.Counted.congestion.cubic_w.down
   have := @fictionet_layer_tcp.Counted.seq.max64.down

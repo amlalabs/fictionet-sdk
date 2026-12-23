@@ -435,10 +435,10 @@ theorem cubic_update_est_fields (cb cb_out : congestion.Cubic) (cwnd mss acked :
     (h : congestion.cubic_update_est cb cwnd mss acked = ok cb_out) :
     cb_out.w_max = cb.w_max ∧ cb_out.cwnd_epoch = cb.cwnd_epoch ∧ cb_out.k_ms = cb.k_ms ∧
     cb_out.t_epoch = cb.t_epoch ∧ cb_out.epoch_active = cb.epoch_active ∧
-    cb_out.cwnd_cnt = cb.cwnd_cnt := by
+    cb_out.cwnd_cnt = cb.cwnd_cnt ∧ cb_out.limited_since = cb.limited_since := by
   cases (TcpEffect.Congestion.cubic_update_est_effect _ _ _ _ _).mp h with
-  | zeroCwnd _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | updated _ _ _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | zeroCwnd _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | updated _ _ _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Congestion-avoidance bounds without a window premise (`TcpLayerTopCubicSync`) -/
 

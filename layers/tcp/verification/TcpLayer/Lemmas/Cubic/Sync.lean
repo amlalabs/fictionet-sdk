@@ -259,12 +259,12 @@ theorem rowCubicSync_of_epoch_false {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc 
   rw [h] at hep
   cases hep
 
-/-- **The keep producer**: a step that keeps CUBIC's state, does not lower cwnd, keeps
+/-- **The keep producer**: a step that keeps CUBIC's epoch, does not lower cwnd, keeps
 the controller, ISS and synchronization, does not lower SND.UNA, does not enter fast
 recovery while an epoch is active, and does not lower the log's `W_est` bound keeps
 `rowCubicSync`. -/
 theorem rowCubicSync_keep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : rowCubicSync row inc) (hcub : row'.cc.cubic = row.cc.cubic)
+    (h : rowCubicSync row inc) (hcub : TcpLayerCubic.EpochKept row.cc.cubic row'.cc.cubic)
     (hft : HasFourTuple row'.state → HasFourTuple row.state)
     (hntw : row'.state ≠ .TimeWait → row.state ≠ .TimeWait)
     (hkeep : HasFourTuple row.state → row.cc.cubic.epoch_active = true →
@@ -278,7 +278,8 @@ theorem rowCubicSync_keep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' 
     rowCubicSync row' inc' := by
   intro hft' hntw' hep'
   have hft0 := hft hft'
-  rw [hcub] at hep' ⊢
+  rw [hcub.epoch_active] at hep'
+  rw [hcub.w_est, hcub.est_rem, hcub.cwnd_cnt]
   obtain ⟨_, halg, _, hiss, hw, hr, hn⟩ := h hft0 (hntw hntw') hep'
   obtain ⟨hest', halg', hnf', hiss', huna, hcw, hb⟩ := hkeep hft0 hep'
   refine ⟨hest', halg'.trans halg, hnf', ?_, ?_, ?_, ?_⟩
@@ -346,11 +347,15 @@ theorem rowCubicSync_ca_ack {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : 
   have hpos : 0 < acked.val := Nat.pos_of_ne_zero hz
   cases app with
   | true =>
-    rw [(happ hpos rfl).2] at hep'
-    cases hep'
+    obtain ⟨hcw, kept⟩ := happ hpos rfl
+    rw [kept.epoch_active] at hep'
+    rw [kept.w_est, kept.est_rem, kept.cwnd_cnt, hcw]
+    obtain ⟨-, -, -, -, hw, hr, hn⟩ := hcs hft hntw hep'
+    refine ⟨hest', halg'.trans halg, hrecF, hissU, ?_, hr, hn⟩
+    omega
   | false =>
     by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
-    · rw [(hslow hpos hss).2] at hep'
+    · rw [(hslow hpos hss).2 rfl] at hep'
       cases hep'
     have hss' : c.congestion.ssthresh < c.congestion.cwnd := by
       show c.congestion.ssthresh.val < c.congestion.cwnd.val
@@ -391,7 +396,8 @@ theorem rowCubicSync_ack_record {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
     (algorithm : c'.settings.algorithm = c.settings.algorithm)
     (iss : c'.send.iss = c.send.iss) (una : c.send.una.val ≤ c'.send.una.val)
     (issued : c.send.iss.val + 1 < c'.send.una.val)
-    (native : (c'.cc.cubic = c.cc.cubic ∧ c'.congestion.cwnd = c.congestion.cwnd) ∨
+    (native : (TcpLayerCubic.EpochKept c.cc.cubic c'.cc.cubic ∧
+        c'.congestion.cwnd = c.congestion.cwnd) ∨
       (c.settings.algorithm = .Reno ∧ c'.cc.cubic = c.cc.cubic) ∨
       ∃ (acked ack rtt now : U64) (app : Bool), c.settings.algorithm = .Cubic ∧
         congestion.cubic_new_ack c.congestion c.cc.cubic acked ack rtt now app =

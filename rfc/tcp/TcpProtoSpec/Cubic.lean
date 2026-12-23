@@ -31,7 +31,7 @@ limits, fixed-point scaling, and integer quantization error bounds belong in
 | §4.2 | `target = clamp(W_cubic(t + RTT), cwnd, 1.5 * cwnd)` | `targetSegs`, `targetWindow`, `TargetOk` |
 | §4.3 Fig. 4 | `W_est = W_est + α_cubic * (segments_acked / cwnd)`, `α = 1` once `W_est ≥ cwnd_prior` | `effectiveAlpha`, `wEstStepSegs`, `wEstStep`, `WEstStepOk` |
 | §§4.2–4.5 | Reno-friendly (`W_cubic(t) < W_est`), concave (`cwnd < W_max`), convex (`cwnd ≥ W_max`) | `Region`, `classifyRegion`, `RenoFriendlyOk`, `ConcaveStepOk`, `ConvexStepOk`, `CaStepOk` |
-| §§4.2, 5.8 | Application-limited cwnd freeze and idle restart excluding inactive gaps from `t` | `AppLimitedCwndOk`, `AppLimitedOk`, `IdleRestartOk` |
+| §§4.2, 5.8 | Application-limited cwnd freeze and idle restart excluding inactive gaps from `t` | `AppLimitedCwndOk`, `AppLimitedOk`, `limitedSinceAfter`, `ElapsedOk`, `IdleRestartOk` |
 | §§4.6 Fig. 5, 4.7 | Fast convergence `W_max`, `ssthresh = max(flight * β_cubic, 2 * SMSS)`, loss & ECE decrease | `FastConvergenceOk`, `cubicSsthresh`, `cubicEceCwnd`, `LossDecreaseOk`, `EceDecreaseOk` |
 | §4.8 | Timeout: `cwnd = 1 SMSS`, `ssthresh` via `β_cubic`, `K = 0`, `W_max = 0`; post-timeout CA epoch | `TimeoutOk`, `EpochStartOk` |
 | §4.10 | Slow start when `cwnd ≤ ssthresh`, with HyStart++'s Conservative Slow Start (RFC 9406 §4.2); after a loss-free HyStart++ exit the first avoidance epoch takes `K = 0`, `W_max = cwnd` (`EpochStartOk` with `W_max = 0`) | `SlowStartOk`, `EpochStartOk` |
@@ -729,6 +729,27 @@ def AppLimitedOk (cwnd tEpoch gap : ℝ) (epochActive : Bool)
   cwnd' = cwnd ∧
   (epochActive = true →
     epochActive' = false ∨ (epochActive' = true ∧ tEpoch' = tEpoch + gap))
+
+/-- When the application-limited period open after an ACK at `now` began, `since`
+being when the one open before the ACK did (`none`: none is open). An
+application-limited ACK begins one if none is open, and an ACK that is not
+application-limited ends it. RFC 9438 does not say when such a period begins;
+that it begins at the first application-limited ACK is our reading
+(`DEVIATIONS.md`). -/
+def limitedSinceAfter (since : Option ℝ) (now : ℝ) (appLimited : Bool) : Option ℝ :=
+  if appLimited then some (since.elim now (min · now)) else none
+
+/-- The stage began at `tEpoch`, no later than `now`, and the open
+application-limited period began within it. -/
+def LimitedInStage (tEpoch now : ℝ) (since : Option ℝ) : Prop :=
+  tEpoch ≤ now ∧ ∀ s, since = some s → tEpoch ≤ s ∧ s ≤ now
+
+/-- RFC 9438 §4.2: "The elapsed time _t_ in Figure 1 MUST NOT include periods
+during which _cwnd_ has not been updated due to application-limited behavior
+(see Section 5.8)." At the ACK at `now` that ends the application-limited period
+begun at `since`, `t` is the time from `tEpoch` to `now` less that period. -/
+def ElapsedOk (tEpoch now : ℝ) (since : Option ℝ) (t : ℝ) : Prop :=
+  t = (now - tEpoch) - since.elim 0 (now - ·)
 
 /-- RFC 9438 §§4.2 and 5.8 (with RFC 5681 §4.1): after an idle period `idle`
 exceeding `rto`, `cwnd` is reduced toward `initialWindowBytes smss`

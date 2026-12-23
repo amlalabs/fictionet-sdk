@@ -611,7 +611,7 @@ theorem est_adv_cut_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv 
     exact TcpLayerTopCubicSync.cubicCaBounds_snoc_received_mono _ _ _ _
   change rowCubicSync c' inc'
   exact TcpLayerTopCubicSync.rowCubicSync_keep (row := c) (inc' := inc') matched.cubic_sync
-    (by rw [cc, sameCubic]) (fun _ => four) (fun _ => live)
+    (.of_eq (by rw [cc, sameCubic])) (fun _ => four) (fun _ => live)
     (fun _ _ => ⟨establishedNew, algorithm, by rw [congestion]; exact quiet2, iss,
       by rw [una]; exact advances.le, keepCwnd, bounds⟩)
 

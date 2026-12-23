@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
 import TcpLayer.Lemmas.Cubic.CubicWRfc
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Congestion.CubicKMs
 import TcpLayer.Effect.Congestion.CubicTarget
 import TcpLayer.Effect.Congestion.CubicW
@@ -305,7 +306,8 @@ theorem cubic_target_rfc (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
 
 /-- What the avoidance epoch an ACK above ssthresh runs in holds: it is active,
 `W_est`, the cwnd remainder and the estimate remainder carry over from a running
-epoch or start at cwnd and `0`, and a new epoch starts at `now` from cwnd, with
+epoch or start at cwnd and `0`, the application-limited time leaves a running
+epoch and no such period stays open, and a new epoch starts at `now` from cwnd, with
 `W_max` and `K` set by RFC 9438 section 4.2. -/
 theorem cubic_epoch_props (c : congestion.Congestion) (cb e : congestion.Cubic) (now : U64)
     (epoch : TcpEffect.Congestion.CubicEpoch c cb now e) :
@@ -314,6 +316,9 @@ theorem cubic_epoch_props (c : congestion.Congestion) (cb e : congestion.Cubic) 
     e.cwnd_cnt.val = (if cb.epoch_active then cb.cwnd_cnt.val else 0) ∧
     e.est_rem.val = (if cb.epoch_active then cb.est_rem.val else 0) ∧
     e.cwnd_prior = cb.cwnd_prior ∧
+    (cb.epoch_active = true →
+      e.t_epoch.val = min (cb.t_epoch.val + (now.val - cb.limited_since.val)) (2 ^ 64 - 1)) ∧
+    e.limited_since.val = 2 ^ 64 - 1 ∧
     (cb.epoch_active = false →
       e.t_epoch = now ∧ e.cwnd_epoch = c.cwnd ∧
       (cb.w_max.val ≤ c.cwnd.val → e.w_max = c.cwnd ∧ e.k_ms.val = 0) ∧
@@ -326,11 +331,13 @@ theorem cubic_epoch_props (c : congestion.Congestion) (cb e : congestion.Cubic) 
               (e.k_ms.val : ℝ) / 1000 + 1 / 1000)))) := by
   cases epoch with
   | running active =>
-    refine ⟨active, ?_, ?_, ?_, rfl, fun hf => absurd (active.symm.trans hf) (by decide)⟩ <;>
-      rw [ite_eq_left active]
+    refine ⟨active, ?_, ?_, ?_, rfl, fun _ => TcpEffect.Congestion.resumed_t_epoch cb now,
+      fictionet_layer_tcp.seq.FAR_val, fun hf => absurd (active.symm.trans hf) (by decide)⟩ <;>
+      rw [ite_eq_left active] <;> rfl
   | fresh inactive below =>
     have n : ¬ (cb.epoch_active = true) := by rw [inactive]; decide
-    refine ⟨rfl, ?_, ?_, ?_, rfl, fun _ => ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hlt => ?_⟩⟩
+    refine ⟨rfl, ?_, ?_, ?_, rfl, fun ht => absurd ht n, fictionet_layer_tcp.seq.FAR_val,
+      fun _ => ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hlt => ?_⟩⟩
     · rw [ite_eq_right n]
     · rw [ite_eq_right n]; rfl
     · rw [ite_eq_right n]; rfl
@@ -338,7 +345,8 @@ theorem cubic_epoch_props (c : congestion.Congestion) (cb e : congestion.Cubic) 
       omega
   | freshK inactive above kOf =>
     have n : ¬ (cb.epoch_active = true) := by rw [inactive]; decide
-    refine ⟨rfl, ?_, ?_, ?_, rfl, fun _ => ⟨rfl, rfl, fun hle => ?_, fun hlt => ⟨rfl, ?_⟩⟩⟩
+    refine ⟨rfl, ?_, ?_, ?_, rfl, fun ht => absurd ht n, fictionet_layer_tcp.seq.FAR_val,
+      fun _ => ⟨rfl, rfl, fun hle => ?_, fun hlt => ⟨rfl, ?_⟩⟩⟩
     · rw [ite_eq_right n]
     · rw [ite_eq_right n]; rfl
     · rw [ite_eq_right n]; rfl
@@ -362,7 +370,11 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       TcpProtoSpec.Cubic.AppLimitedCwndOk c.cwnd.val c'.cwnd.val ∧
       TcpProtoSpec.Cubic.AppLimitedOk c.cwnd.val ((cb.t_epoch.val : ℝ) / 1000) 0
         cb.epoch_active c'.cwnd.val ((cb'.t_epoch.val : ℝ) / 1000) cb'.epoch_active ∧
-      cb'.epoch_active = false) ∧
+      cb'.epoch_active = cb.epoch_active ∧
+      cb'.w_est = cb.w_est ∧ cb'.est_rem = cb.est_rem ∧ cb'.cwnd_cnt = cb.cwnd_cnt ∧
+      cb'.cwnd_prior = cb.cwnd_prior ∧ cb'.w_max = cb.w_max ∧ cb'.k_ms = cb.k_ms ∧
+      cb'.cwnd_epoch = cb.cwnd_epoch ∧
+      cb'.limited_since.val = min cb.limited_since.val now.val) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = false →
       c.cwnd.val ≤ c.ssthresh.val →
       c'.cwnd.val = min (c.cwnd.val +
@@ -393,6 +405,10 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
         TcpProtoSpec.Cubic.wEstStep wEst0 cb.cwnd_prior.val c.cwnd.val c.mss.val acked.val +
           (rem0 : ℝ) / (17 * (c.cwnd.val : ℝ))
       cb'.epoch_active = true ∧
+      (cb.epoch_active = true →
+        cb'.t_epoch.val =
+          min (cb.t_epoch.val + (now.val - cb.limited_since.val)) (2 ^ 64 - 1)) ∧
+      cb'.limited_since.val = 2 ^ 64 - 1 ∧
       (cb.epoch_active = false →
         cb'.t_epoch = now ∧
         cb'.cwnd_epoch = c.cwnd ∧
@@ -454,7 +470,8 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       fun _ hpos => by omega, fun _ hpos => by omega, fun _ hpos => by omega⟩
   | appLimited _ _ happ =>
     exact ⟨rfl, rfl, fun hf => absurd hf hnf,
-      fun _ _ _ => ⟨rfl, ⟨rfl, fun _ => Or.inl rfl⟩, rfl⟩,
+      fun _ _ _ => ⟨rfl, ⟨rfl, fun active => Or.inr ⟨active, (add_zero _).symm⟩⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        TcpEffect.lesser_val _ _⟩,
       fun _ _ hfa => by rw [happ] at hfa; exact absurd hfa (by decide),
       fun _ _ hfa => by rw [happ] at hfa; exact absurd hfa (by decide)⟩
   | slow _ _ happf hss =>
@@ -522,8 +539,9 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
   | @friendly e _ t_ms w_now _ _ happf hss epoch ht_ms hcb' hw_now hreno =>
     have hgt_ss : c.cwnd.val > c.ssthresh.val := hss
     have hcwnd_pos : 0 < c.cwnd.val := by omega
-    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hinit_false⟩ := cubic_epoch_props c cb e now epoch
-    obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt⟩ :=
+    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hresumed, hfar, hinit_false⟩ :=
+      cubic_epoch_props c cb e now epoch
+    obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt, hcb_ls⟩ :=
       cubic_update_est_fields e cb' c.cwnd c.mss acked hcb'
     have hwest := (cubic_update_est_rfc e cb' c.cwnd c.mss acked hcb' hcwnd hmss hacked).2
       hcwnd_pos
@@ -544,7 +562,8 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       fun _ _ _ hle => by omega,
       fun _ _ _ _ => ?_⟩
     dsimp only
-    refine ⟨by rw [hcb_act, hb1], ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
+    refine ⟨by rw [hcb_act, hb1], fun active => (congrArg (·.val) hcb_te).trans (hresumed active),
+      (congrArg (·.val) hcb_ls).trans hfar, ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
       w_now, hw_now', ?_, fun hnot => absurd hreno' hnot⟩
     · intro hactf
       obtain ⟨ht1, hce1, hle_case, hlt_case⟩ := hinit_false hactf
@@ -557,8 +576,9 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       hreno htarget hdelta grows mul add div rem =>
     have hgt_ss : c.cwnd.val > c.ssthresh.val := hss
     have hcwnd_pos : 0 < c.cwnd.val := by omega
-    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hinit_false⟩ := cubic_epoch_props c cb e now epoch
-    obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt⟩ :=
+    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hresumed, hfar, hinit_false⟩ :=
+      cubic_epoch_props c cb e now epoch
+    obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt, hcb_ls⟩ :=
       cubic_update_est_fields e cb_out c.cwnd c.mss acked hcb_out
     have hwest := (cubic_update_est_rfc e cb_out c.cwnd c.mss acked hcb_out hcwnd hmss hacked).2
       hcwnd_pos
@@ -605,7 +625,8 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       fun _ _ _ _ => ?_⟩
     dsimp only
     rw [hfwm, hfce, hfwe, hfk, hfte, hfact, hfrem]
-    refine ⟨by rw [hcb_act, hb1], ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
+    refine ⟨by rw [hcb_act, hb1], fun active => (congrArg (·.val) hcb_te).trans (hresumed active),
+      (congrArg (·.val) hcb_ls).trans hfar, ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
       w_now, hw_now', fun hlt => absurd hlt hnot_reno, fun _ => ?_⟩
     · intro hactf
       obtain ⟨ht1, hce1, hle_case, hlt_case⟩ := hinit_false hactf
@@ -626,8 +647,9 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       hreno htarget hdelta stays =>
     have hgt_ss : c.cwnd.val > c.ssthresh.val := hss
     have hcwnd_pos : 0 < c.cwnd.val := by omega
-    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hinit_false⟩ := cubic_epoch_props c cb e now epoch
-    obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt⟩ :=
+    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hresumed, hfar, hinit_false⟩ :=
+      cubic_epoch_props c cb e now epoch
+    obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt, hcb_ls⟩ :=
       cubic_update_est_fields e cb' c.cwnd c.mss acked hcb'
     have hwest := (cubic_update_est_rfc e cb' c.cwnd c.mss acked hcb' hcwnd hmss hacked).2
       hcwnd_pos
@@ -660,7 +682,8 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       fun _ _ _ hle => by omega,
       fun _ _ _ _ => ?_⟩
     dsimp only
-    refine ⟨by rw [hcb_act, hb1], ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
+    refine ⟨by rw [hcb_act, hb1], fun active => (congrArg (·.val) hcb_te).trans (hresumed active),
+      (congrArg (·.val) hcb_ls).trans hfar, ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
       w_now, hw_now', fun hlt => absurd hlt hnot_reno, fun _ => ?_⟩
     · intro hactf
       obtain ⟨ht1, hce1, hle_case, hlt_case⟩ := hinit_false hactf

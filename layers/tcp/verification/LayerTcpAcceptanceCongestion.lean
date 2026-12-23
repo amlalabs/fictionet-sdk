@@ -281,7 +281,7 @@ namespace TcpLayerAcceptance
     have h2 : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
     rw [h1, h2] at happ
     norm_num at happ)
-  (pin := 13909921354717114792)
+  (pin := 11639914751940316520)
 
 
 #rfc_acceptance TcpLayerCubic.cubic_duplicate_ack_rfc

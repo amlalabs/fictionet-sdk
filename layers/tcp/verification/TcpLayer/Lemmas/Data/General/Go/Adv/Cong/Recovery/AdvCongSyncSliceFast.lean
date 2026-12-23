@@ -95,7 +95,8 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
     (sum : c.congestion.recovery = .Fast → ack.val + max c.send_cold.loss_flight.val 1 < 2 ^ 64)
     (active : c2.cc.cubic.epoch_active = true) :
     c.congestion.recovery ≠ .Fast ∧ c2.congestion.recovery ≠ .Fast ∧
-      ((c2.cc.cubic = c.cc.cubic ∧ c2.congestion.cwnd = c.congestion.cwnd) ∨
+      ((TcpLayerCubic.EpochKept c.cc.cubic c2.cc.cubic ∧
+          c2.congestion.cwnd = c.congestion.cwnd) ∨
         ∃ acked, c.settings.algorithm = .Cubic ∧ acked.val ≤ ack.val - c.send.una.val ∧
           CubicCall c.congestion c.cc.cubic acked c2.congestion c2.cc.cubic) := by
   have nonFast : c.congestion.recovery ≠ .Fast := by
@@ -112,7 +113,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast echo.1 echo.2
     obtain ⟨kept, window, quiet⟩ := epoch oldAlgorithm active
-    exact ⟨quiet, Or.inl ⟨kept, window⟩⟩
+    exact ⟨quiet, Or.inl ⟨.of_eq kept, window⟩⟩
   · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
       cases enabled : c.agreed.ecn
       · exact Or.inl rfl
@@ -158,13 +159,15 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
       by_cases hz : bytes.val = 0
       · obtain ⟨hcw, hcb⟩ := h0 hz
         rw [hyAcked_cwnd] at hcw
-        exact ⟨quiet, Or.inl ⟨hcb, hcw⟩⟩
+        exact ⟨quiet, Or.inl ⟨.of_eq hcb, hcw⟩⟩
       · have hpos : 0 < bytes.val := Nat.pos_of_ne_zero hz
         cases app' with
         | true =>
-          rw [(happ hpos rfl).2] at active; cases active
+          obtain ⟨hcw, kept⟩ := happ hpos rfl
+          rw [hyAcked_cwnd] at hcw
+          exact ⟨quiet, Or.inl ⟨kept, hcw⟩⟩
         | false =>
-          rw [(hslow hpos hssHy).2] at active; cases active
+          rw [(hslow hpos hssHy).2 rfl] at active; cases active
     · have hoff := hyAcked_of_le c.congestion ack c.send.max pass r (by omega)
       rw [hoff] at run
       exact ⟨quiet, Or.inr ⟨bytes, algorithm, count, ack', rtt', now', app', run⟩⟩

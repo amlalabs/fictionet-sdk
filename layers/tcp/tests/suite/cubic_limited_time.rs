@@ -1,0 +1,249 @@
+//! An application that sends little for a while does not end CUBIC's
+//! congestion avoidance stage: `W_est` is set to cwnd only "at the start of
+//! the congestion avoidance stage" (RFC 9438 section 4.3). "The elapsed time
+//! _t_ in Figure 1 MUST NOT include periods during which _cwnd_ has not been
+//! updated due to application-limited behavior" (section 4.2).
+
+use crate::common::{
+    A_TO_B, B_TO_A, FireTimers, Host, Opens, Opts, drain, pair, row_receive, row_send, row_set,
+};
+use fictionet_interface_streams::tcp::TcpSetting;
+use fictionet_layer_tcp::{Recovery, Syns};
+
+const MSS: usize = 1460;
+
+struct Link {
+    a: Host,
+    b: Host,
+    now: u64,
+}
+
+impl Link {
+    /// One round trip of 100 ms: the application sends `text` octets, and the
+    /// first segment is lost with `lose`.
+    fn round(&mut self, text: usize, lose: bool) {
+        let _ = row_send(&mut self.a, 0, &vec![1; text]);
+        let sent = drain(&mut self.a, self.now);
+        self.now += 50;
+        let mut acks = Vec::new();
+        for s in sent.iter().skip(usize::from(lose)) {
+            let _ = self.b.take(&A_TO_B, s, Syns::Taken, self.now);
+            acks.append(&mut drain(&mut self.b, self.now));
+        }
+        let ready = self.b.row_unread(0);
+        row_receive(&mut self.b, 0, ready).expect("the octets are ready");
+        acks.append(&mut drain(&mut self.b, self.now));
+        self.now += 50;
+        for s in &acks {
+            let _ = self.a.take(&B_TO_A, s, Syns::Taken, self.now);
+        }
+    }
+
+    /// A round with more text than the window takes: no ACK is
+    /// application-limited.
+    fn full(&mut self) {
+        self.round(200_000, false);
+        assert!(self.a.rows[0].unsent() > 0);
+    }
+
+    fn cwnd(&self) -> u64 {
+        self.a.rows[0].incarnation.congestion.cwnd
+    }
+
+    fn estimate(&self) -> u64 {
+        self.a.rows[0].incarnation.cc.cubic.w_est
+    }
+
+    /// `t`, the elapsed time of the stage.
+    fn elapsed(&self) -> u64 {
+        self.now - self.a.rows[0].incarnation.cc.cubic.t_epoch
+    }
+
+    /// A CUBIC sender in congestion avoidance after a loss, `rounds` in.
+    fn avoiding(rounds: usize) -> Self {
+        let opts = Opts {
+            cubic_a: true,
+            bytes: 262_144,
+            ..Opts::PLAIN
+        };
+        let (a, b) = pair(opts, 5);
+        let mut link = Self { a, b, now: 10 };
+        while link.cwnd() < 80_000 {
+            link.round(100_000, false);
+        }
+        link.round(100_000, true);
+        for _ in 0..rounds {
+            link.round(100_000, false);
+        }
+        // What waits in the send buffer goes out, and is acknowledged.
+        while link.a.rows[0].unsent() > 0 {
+            link.round(0, false);
+        }
+        let c = link.a.rows[0].incarnation.congestion;
+        assert!(matches!(c.recovery, Recovery::None));
+        assert!(c.ssthresh < c.cwnd, "congestion avoidance");
+        link
+    }
+}
+
+#[test]
+fn a_little_text_keeps_the_estimate() {
+    let mut link = Link::avoiding(40);
+    let (cwnd, estimate) = (link.cwnd(), link.estimate());
+    assert_ne!(estimate, cwnd, "W_est apart from cwnd shows a new stage");
+    for _ in 0..10 {
+        link.round(MSS, false);
+        assert_eq!(link.cwnd(), cwnd);
+        assert_eq!(link.estimate(), estimate);
+        assert!(link.a.rows[0].incarnation.cc.cubic.epoch_active);
+    }
+    // The next ACK of a full window adds to the estimate as Figure 4 has it.
+    link.full();
+    let grown = link.estimate() - estimate;
+    assert!(
+        link.estimate() >= estimate && grown <= MSS as u64 + MSS as u64 / 10,
+        "W_est {estimate} to {}, cwnd {cwnd}",
+        link.estimate()
+    );
+}
+
+/// Two senders do the same but for `limited`, which takes the time of the
+/// second one while cwnd stands: after it both grow alike.
+fn pause_is_left_out(limited: impl Fn(&mut Link)) {
+    let mut steady = Link::avoiding(8);
+    let mut paused = Link::avoiding(8);
+    // Both stages have their last ACK with the window not filled.
+    steady.round(MSS, false);
+    paused.round(MSS, false);
+    assert_eq!(steady.cwnd(), paused.cwnd());
+    limited(&mut paused);
+    let before = steady.cwnd();
+    for round in 0..20 {
+        steady.full();
+        paused.full();
+        assert_eq!(paused.elapsed(), steady.elapsed(), "round {round}: t");
+        // The target is for one smoothed RTT ahead, and the paused sender has
+        // taken more samples of it, so cwnd differs by some octets, and with
+        // it what each ACK adds to W_est.
+        assert!(
+            paused.cwnd().abs_diff(steady.cwnd()) < MSS as u64 / 4,
+            "round {round}: {} after the pause, {} without",
+            paused.cwnd(),
+            steady.cwnd()
+        );
+        assert!(
+            paused.estimate().abs_diff(steady.estimate()) < MSS as u64 / 4,
+            "round {round}: W_est {} after the pause, {} without",
+            paused.estimate(),
+            steady.estimate()
+        );
+    }
+    assert!(before + 10 * MSS as u64 <= steady.cwnd(), "cwnd grows");
+}
+
+/// 3 s with one segment in flight at a time.
+#[test]
+fn time_with_little_in_flight_is_left_out() {
+    pause_is_left_out(|link| {
+        for _ in 0..30 {
+            link.round(MSS, false);
+        }
+    });
+}
+
+/// 100 ms with nothing in flight, which is less than the RTO.
+#[test]
+fn a_short_idle_time_is_left_out() {
+    pause_is_left_out(|link| link.now += 100);
+}
+
+/// The time from the last ACK that is not application-limited to the first
+/// one that is counts in `t`, here one round trip; the time after it does not.
+#[test]
+fn only_the_round_trip_before_the_first_limited_ack_counts() {
+    let mut link = Link::avoiding(8);
+    // A full window, with one or two segments of text left for the next round.
+    let full_and_little = |link: &mut Link| {
+        let text = link.cwnd() as usize + MSS;
+        link.round(text, false);
+        assert!((1..=2 * MSS as u64).contains(&link.a.rows[0].unsent()));
+    };
+    full_and_little(&mut link);
+    for _ in 0..6 {
+        let before = link.elapsed();
+        link.round(0, false);
+        assert_eq!(link.a.rows[0].unsent(), 0);
+        assert_eq!(link.elapsed(), before + 100);
+        full_and_little(&mut link);
+        assert_eq!(link.elapsed(), before + 100);
+    }
+}
+
+/// What ends a stage, by name.
+type End = (&'static str, fn(&mut Link));
+
+/// Whatever ends a stage while the application is limited, the next stage
+/// counts its own time only.
+#[test]
+fn a_new_stage_starts_its_own_time() {
+    let ends: [End; 4] = [
+        ("a loss", |link| {
+            link.round(200_000, true);
+        }),
+        ("a timeout and slow start", |link| {
+            let _ = row_send(&mut link.a, 0, &[1; MSS]);
+            assert_eq!(drain(&mut link.a, link.now).len(), 1);
+            link.now += 60_000;
+            link.a.fire_timers(link.now);
+            link.round(0, false);
+        }),
+        ("a restart after idle", |link| {
+            link.now += 120_000;
+            link.round(MSS, false);
+        }),
+        ("a change of algorithm", |link| {
+            row_set(&mut link.a, 0, TcpSetting::Cubic(false));
+            row_set(&mut link.a, 0, TcpSetting::Cubic(true));
+        }),
+    ];
+    for (what, end) in ends {
+        let mut link = Link::avoiding(8);
+        let old = link.a.rows[0].incarnation.cc.cubic.t_epoch;
+        link.round(MSS, false);
+        let open = link.a.rows[0].incarnation.cc.cubic.limited_since;
+        assert!(open <= link.now, "{what}: a limited period is open");
+        link.now += 100;
+        end(&mut link);
+        assert!(
+            !link.a.rows[0].incarnation.cc.cubic.epoch_active,
+            "{what} ends the stage"
+        );
+        let mut rounds = 0;
+        while !link.a.rows[0].incarnation.cc.cubic.epoch_active {
+            link.full();
+            rounds += 1;
+            assert!(rounds < 200, "{what}: no new stage");
+        }
+        let cubic = link.a.rows[0].incarnation.cc.cubic;
+        assert!(old < cubic.t_epoch, "{what}");
+        assert_eq!(cubic.t_epoch, link.now, "{what}: the stage starts here");
+        assert_eq!(cubic.limited_since, u64::MAX, "{what}: an old period");
+    }
+}
+
+#[test]
+fn the_next_connection_has_no_old_period() {
+    let mut link = Link::avoiding(8);
+    link.round(MSS, false);
+    let old = link.a.rows[0].incarnation;
+    assert!(old.cc.cubic.epoch_active);
+    assert!(old.cc.cubic.limited_since <= link.now);
+    link.a.rows[0].abort().expect("ABORT");
+    let _ = drain(&mut link.a, link.now);
+    link.a
+        .connect(0, old.ends, link.now)
+        .expect("the next OPEN of the row");
+    let cubic = link.a.rows[0].incarnation.cc.cubic;
+    assert!(!cubic.epoch_active);
+    assert_eq!(cubic.limited_since, u64::MAX);
+}

@@ -5,6 +5,7 @@ import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.SlowStartStep
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # `congestion::cubic_new_ack`, the one place proofs read it
 
@@ -14,14 +15,15 @@ CUBIC on an ACK of `acked` new octets up to `ack`, at `now` with smoothed RTT
 1. In fast recovery the ACK is full or partial (`recovery_ack`) and the epoch
    ends (`fast`).
 2. Otherwise the duplicate count and the recovery mark clear; an ACK of no
-   octets keeps the rest (`nothing`); an application-limited one keeps cwnd
-   and ends the epoch (`appLimited`).
+   octets keeps the rest (`nothing`); an application-limited one keeps cwnd,
+   the epoch and `W_est`, and `limited_since` keeps the time of the first such
+   ACK (`appLimited`).
 3. While cwnd is no more than ssthresh, slow start: cwnd grows by
    `slowStartStep`, with HyStart++'s CSS (RFC 9406), and the epoch ends
    (`slow`).
-4. Above ssthresh, the avoidance epoch (`CubicEpoch`: the running one, or one
-   started at `now`), `W_est` updated (`cubic_update_est`) and `W_cubic(t)`
-   (`cubic_w`). In the Reno-friendly region cwnd becomes `W_est` if larger
+4. Above ssthresh, the time since `limited_since` leaves `t` (`resumed`); then
+   the avoidance epoch (`CubicEpoch`: the running one, or one started at
+   `now`), `W_est` updated (`cubic_update_est`) and `W_cubic(t)` (`cubic_w`). In the Reno-friendly region cwnd becomes `W_est` if larger
    (`friendly`); otherwise it grows by `(target - cwnd) * SMSS / cwnd`, at
    most SMSS, with the remainder carried (`concave`), or stays when the
    target is not above it (`flat`).
@@ -37,24 +39,41 @@ set_option autoImplicit false
 
 namespace TcpEffect.Congestion
 
+/-- The state with the time since `limited_since` added to `t_epoch`, so that
+`t` leaves it out, and no application-limited period open. -/
+def resumed (cb : congestion.Cubic) (now : U64) : congestion.Cubic :=
+  { cb with
+    t_epoch := core.num.U64.saturating_add cb.t_epoch
+      (core.num.U64.saturating_sub now cb.limited_since)
+    limited_since := seq.FAR }
+
+theorem resumed_t_epoch (cb : congestion.Cubic) (now : U64) :
+    (resumed cb now).t_epoch.val =
+      min (cb.t_epoch.val + (now.val - cb.limited_since.val)) (2 ^ 64 - 1) := by
+  show (core.num.U64.saturating_add _ _).val = _
+  rw [Library.u64_saturating_add_val, Library.u64_saturating_sub_val, U64.max_eq]
+  omega
+
 /-- The avoidance epoch an ACK above ssthresh runs in. -/
 inductive CubicEpoch (c : congestion.Congestion) (cb : congestion.Cubic) (now : U64) :
     congestion.Cubic → Prop
   /-- The running epoch. -/
-  | running (active : cb.epoch_active = true) : CubicEpoch c cb now cb
+  | running (active : cb.epoch_active = true) : CubicEpoch c cb now (resumed cb now)
   /-- A new epoch at `now`, `W_max` no more than cwnd: `W_max = cwnd`, `K = 0`. -/
   | fresh (inactive : cb.epoch_active = false) (below : cb.w_max ≤ c.cwnd) :
       CubicEpoch c cb now
         { cb with
           w_max := c.cwnd, cwnd_epoch := c.cwnd, w_est := c.cwnd, k_ms := 0#u64,
-          t_epoch := now, epoch_active := true, cwnd_cnt := 0#u64, est_rem := 0#u64 }
+          t_epoch := now, epoch_active := true, cwnd_cnt := 0#u64, est_rem := 0#u64,
+          limited_since := seq.FAR }
   /-- A new epoch at `now` below `W_max`, with `K` from `cubic_k_ms`. -/
   | freshK {k : U64} (inactive : cb.epoch_active = false) (above : c.cwnd < cb.w_max)
       (kOf : congestion.cubic_k_ms cb.w_max c.cwnd c.mss = ok k) :
       CubicEpoch c cb now
         { cb with
           cwnd_epoch := c.cwnd, w_est := c.cwnd, k_ms := k, t_epoch := now,
-          epoch_active := true, cwnd_cnt := 0#u64, est_rem := 0#u64 }
+          epoch_active := true, cwnd_cnt := 0#u64, est_rem := 0#u64,
+          limited_since := seq.FAR }
 
 /-- The congestion state of an ACK outside fast recovery that leaves cwnd at `w`. -/
 def acked (c : congestion.Congestion) (w : U64) : congestion.Congestion :=
@@ -71,10 +90,10 @@ inductive CubicNewAckRun (c : congestion.Congestion) (cb : congestion.Cubic)
   /-- No octets acknowledged. -/
   | nothing (notFast : c.recovery ≠ .Fast) (zero : acked_ = 0#u64) :
       CubicNewAckRun c cb acked_ ack rtt_ms now app_limited (acked c c.cwnd, cb)
-  /-- Application-limited: cwnd kept, the epoch ends. -/
+  /-- Application-limited: cwnd and the epoch are kept. -/
   | appLimited (notFast : c.recovery ≠ .Fast) (nonzero : acked_ ≠ 0#u64) (app : app_limited = true) :
       CubicNewAckRun c cb acked_ ack rtt_ms now app_limited
-        (acked c c.cwnd, { cb with epoch_active := false })
+        (acked c c.cwnd, { cb with limited_since := TcpEffect.lesser cb.limited_since now })
   /-- Slow start: cwnd grows by `slowStartStep`, the epoch ends. -/
   | slow (notFast : c.recovery ≠ .Fast) (nonzero : acked_ ≠ 0#u64) (notApp : app_limited = false)
       (slowStart : c.cwnd ≤ c.ssthresh) :
@@ -121,8 +140,8 @@ inductive CubicNewAckRun (c : congestion.Congestion) (cb : congestion.Cubic)
 theorem epoch_block (c : congestion.Congestion) (cb : congestion.Cubic) (now : U64)
     (i i1 i2 i3 i4 : U64) (b1 : Bool) (i5 i6 : U64)
     (h : (if cb.epoch_active then
-        ok (cb.w_max, cb.cwnd_epoch, cb.w_est, cb.k_ms, cb.t_epoch, cb.epoch_active, cb.cwnd_cnt,
-          cb.est_rem)
+        ok (cb.w_max, cb.cwnd_epoch, cb.w_est, cb.k_ms, (resumed cb now).t_epoch,
+          cb.epoch_active, cb.cwnd_cnt, cb.est_rem)
       else do
         let (i7, i8) ←
           if cb.w_max <= c.cwnd then ok (c.cwnd, 0#u64)
@@ -134,7 +153,7 @@ theorem epoch_block (c : congestion.Congestion) (cb : congestion.Cubic) (now : U
     CubicEpoch c cb now
       { cb with
         w_max := i, cwnd_epoch := i1, w_est := i2, k_ms := i3, t_epoch := i4, epoch_active := b1,
-        cwnd_cnt := i5, est_rem := i6 } := by
+        cwnd_cnt := i5, est_rem := i6, limited_since := seq.FAR } := by
   cases ha : cb.epoch_active
   · simp only [ha, Bool.false_eq_true, ↓reduceIte] at h
     by_cases below : cb.w_max ≤ c.cwnd
@@ -157,8 +176,8 @@ theorem epoch_block (c : congestion.Congestion) (cb : congestion.Cubic) (now : U
 theorem epoch_block_of (c : congestion.Congestion) (cb e : congestion.Cubic) (now : U64)
     (epoch : CubicEpoch c cb now e) :
     (if cb.epoch_active then
-        ok (cb.w_max, cb.cwnd_epoch, cb.w_est, cb.k_ms, cb.t_epoch, cb.epoch_active, cb.cwnd_cnt,
-          cb.est_rem)
+        ok (cb.w_max, cb.cwnd_epoch, cb.w_est, cb.k_ms, (resumed cb now).t_epoch,
+          cb.epoch_active, cb.cwnd_cnt, cb.est_rem)
       else do
         let (i7, i8) ←
           if cb.w_max <= c.cwnd then ok (c.cwnd, 0#u64)
@@ -171,9 +190,9 @@ theorem epoch_block_of (c : congestion.Congestion) (cb e : congestion.Cubic) (no
     ({ cb with
         w_max := e.w_max, cwnd_epoch := e.cwnd_epoch, w_est := e.w_est, k_ms := e.k_ms,
         t_epoch := e.t_epoch, epoch_active := e.epoch_active, cwnd_cnt := e.cwnd_cnt,
-        est_rem := e.est_rem } : congestion.Cubic) = e := by
+        est_rem := e.est_rem, limited_since := seq.FAR } : congestion.Cubic) = e := by
   cases epoch with
-  | running active => exact ⟨by simp [active], rfl⟩
+  | running active => exact ⟨by simp [active, resumed], rfl⟩
   | fresh inactive below => exact ⟨by simp [inactive, below], rfl⟩
   | freshK inactive above kOf =>
     refine ⟨?_, rfl⟩
@@ -242,6 +261,10 @@ theorem cubic_new_ack_effect (c : congestion.Congestion) (cb : congestion.Cubic)
           | flat _ _ _ avoid => exact absurd slowStart (not_le.mpr avoid)
       · have avoid : c.ssthresh < c.cwnd := not_le.mp slowStart
         simp only [slowStart, ↓reduceIte]
+        rw [TcpEffect.sub0_eq, bind_ok,
+          show lift (core.num.U64.saturating_add cb.t_epoch
+            (core.num.U64.saturating_sub now cb.limited_since)) =
+              ok (resumed cb now).t_epoch from rfl, bind_ok]
         constructor
         · intro h
           obtain ⟨⟨i, i1, i2, i3, i4, b1, i5, i6⟩, hb, h⟩ := Library.bind_ok_inv h
@@ -299,7 +322,7 @@ theorem cubic_new_ack_effect (c : congestion.Congestion) (cb : congestion.Cubic)
             simp only [uncurry_apply_pair, he, elapsed, est, curve, atLeast, ↓reduceIte, bind_ok,
               targetOf, deltaOf, Bool.and_eq_true, decide_eq_true_eq, stays]
             rfl
-    · simp only [↓reduceIte]
+    · simp only [↓reduceIte, TcpEffect.min64_eq, bind_ok]
       constructor
       · intro h; rw [← Library.ok_inj h]; exact .appLimited notFast zero rfl
       · intro run

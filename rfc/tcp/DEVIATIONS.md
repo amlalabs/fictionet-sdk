@@ -368,6 +368,39 @@ Kinds:
   including when the peer sends fewer ACKs.
 - **Goes away** No.
 
+## CUBIC's application-limited time begins at the first limited ACK
+
+- **Does:** CUBIC leaves the time from the first application-limited ACK to the
+  next ACK that is not application-limited out of `t`, also while data is in
+  flight (the next entry has the one exception). The time before that first
+  ACK, up to a round trip after the last ACK that was not application-limited
+  in a steady flow, counts.
+- **RFC 9438 section 4.2:** "The elapsed time _t_ in Figure 1 MUST NOT include
+  periods during which _cwnd_ has not been updated due to application-limited
+  behavior". It does not say when such a period begins.
+- **Kind:** Reads.
+- **Why:** that ACK is the first sign the sender has of the limit. Linux 6.12
+  (`cubictcp_cwnd_event` in `net/ipv4/tcp_cubic.c`; read, not run) moves
+  `epoch_start` only when it sends with nothing in flight, by the time since
+  its last send, so it counts limited time with data in flight in `t`. The
+  RFC's MUST leaves that time out too.
+- **Goes away:** no.
+
+## Idle time after an ACK with ECN-Echo counts in CUBIC's elapsed time
+
+- **Does:** an ACK with ECN-Echo in a window that was already reduced does not
+  begin an application-limited period. If it is the last ACK before an idle
+  time shorter than the retransmission timeout, while a congestion avoidance
+  stage runs, the idle time counts in `t`, and so does the round trip after it.
+- **RFC 9438 section 4.2:** "The elapsed time _t_ in Figure 1 MUST NOT include
+  periods during which _cwnd_ has not been updated due to application-limited
+  behavior".
+- **Kind:** Departs.
+- **Why:** such an ACK does not reach CUBIC's window update, where the period
+  is noted.
+- **Goes away:** yes, with amlalabs/fictionet-sdk-build#1242. This is a
+  difference of our own and a bug; the RFC does not leave it open.
+
 ## Initial window counts toward MAX.SND.WND on a passive open
 
 - **Does:** a listener accepting a SYN records the SYN's window in

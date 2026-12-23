@@ -565,6 +565,9 @@ pub struct Cubic {
     pub(crate) k_ms: u64,
     /// `t_epoch` in milliseconds (RFC 9438 section 4.1.2).
     pub(crate) t_epoch: u64,
+    /// Time of the first application-limited ACK `cubic_new_ack` took since its
+    /// last one in congestion avoidance (RFC 9438 section 5.8), else `FAR`.
+    pub(crate) limited_since: u64,
     /// Whether the current congestion avoidance epoch has started.
     pub(crate) epoch_active: bool,
     /// Whether fast convergence is enabled (RFC 9438 section 4.7).
@@ -585,6 +588,7 @@ impl Cubic {
         w_est: 0,
         k_ms: 0,
         t_epoch: 0,
+        limited_since: crate::seq::FAR,
         epoch_active: false,
         fast_convergence: true,
         cwnd_cnt: 0,
@@ -822,8 +826,13 @@ const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cub
 ///
 /// Acknowledges `acked` octets, up to `ack`, at `now` with smoothed RTT
 /// `rtt_ms`. In fast recovery the ACK is full or partial (`recovery_ack`,
-/// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not increased and `epoch_active`
-/// resets so application-limited periods are excluded from `t` (section 4.2).
+/// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not
+/// increased, and the time until the next ACK that is not application-limited
+/// is left out of `t`: the elapsed time "MUST NOT include periods during which
+/// _cwnd_ has not been updated due to application-limited behavior" (section
+/// 4.2). The congestion avoidance stage goes on, so `W_est` stays (section
+/// 4.3).
+///
 /// Slow start, while "_cwnd_ is no more than _ssthresh_" (section 4.10), is
 /// [`slow_start_step`], with `HyStart++`. When `HyStart++` ends the first slow
 /// start without loss, `W_max` is still 0, so the epoch that starts on the
@@ -857,7 +866,7 @@ pub const fn cubic_new_ack(
         return (out, cb_out);
     }
     if app_limited {
-        cb_out.epoch_active = false;
+        cb_out.limited_since = min64(cb_out.limited_since, now);
         return (out, cb_out);
     }
     if c.cwnd <= c.ssthresh {
@@ -868,6 +877,11 @@ pub const fn cubic_new_ack(
         cb_out.epoch_active = false;
         return (out, cb_out);
     }
+    // The time since the first application-limited ACK taken here does not
+    // count in `t`.
+    let limited = sub0(now, cb_out.limited_since);
+    cb_out.t_epoch = cb_out.t_epoch.saturating_add(limited);
+    cb_out.limited_since = crate::seq::FAR;
     if !cb_out.epoch_active {
         cb_out.t_epoch = now;
         cb_out.cwnd_epoch = c.cwnd;

@@ -73,7 +73,7 @@ theorem cubic_new_ack_ca_bounds (c c' : congestion.Congestion) (cb cb' : congest
         exact ⟨rfl, le_max_right _ _, show (0#u64).val < 17 * c.cwnd.val by omega,
           show (0#u64).val < c.cwnd.val by omega⟩
     obtain ⟨hb1, hi2, hi6, hi5⟩ := hinit_props
-    obtain ⟨-, -, -, -, hcb_act, hcb_cnt⟩ :=
+    obtain ⟨-, -, -, -, hcb_act, hcb_cnt, -⟩ :=
       cubic_update_est_fields _ cb_out c.cwnd c.mss acked hcb_out
     obtain ⟨hwe, hrem⟩ := cubic_update_est_le _ cb_out c.cwnd c.mss acked hcb_out hcpos hi6
     have hwe' : cb_out.w_est.val ≤

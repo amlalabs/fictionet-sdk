@@ -440,6 +440,24 @@ theorem witness_app_limited_pos :
   unfold AppLimitedCwndOk AppLimitedOk
   refine ⟨rfl, ⟨rfl, fun _ => Or.inr ⟨rfl, by norm_num⟩⟩, ⟨rfl, fun _ => Or.inl rfl⟩⟩
 
+/-- A stage begun at 10 with application-limited ACKs at 13 and 14 and the next
+ACK that is not application-limited at 16: `t` is 3. -/
+theorem witness_elapsed_pos :
+    limitedSinceAfter (limitedSinceAfter none 13 true) 14 true = some 13 ∧
+    LimitedInStage 10 16 (some 13) ∧ ElapsedOk 10 16 (some 13) 3 ∧ ElapsedOk 10 16 none 6 := by
+  unfold limitedSinceAfter LimitedInStage ElapsedOk
+  refine ⟨by norm_num, ⟨by norm_num, fun s h => ?_⟩, by norm_num, by norm_num⟩
+  cases h
+  norm_num
+
+/-- `ElapsedOk` rejects the `t` of the same stage that counts the
+application-limited time (6), and one that counts it from the second
+application-limited ACK (4). -/
+theorem witness_elapsed_neg :
+    ¬ ElapsedOk 10 16 (some 13) 6 ∧ ¬ ElapsedOk 10 16 (some 13) 4 := by
+  unfold ElapsedOk
+  constructor <;> norm_num
+
 /-- Negative witness: `AppLimitedOk` rejects increasing `cwnd` while app-limited
 and rejects keeping the epoch active without excluding the app-limited gap. -/
 theorem witness_app_limited_neg :
