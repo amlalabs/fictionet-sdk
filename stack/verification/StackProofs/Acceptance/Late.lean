@@ -58,6 +58,18 @@ def Waits (a : Agreed) (log : TcpEntries) : Prop :=
   established a (proj log) = true ∧ (sndState a (proj log)).una = (sndState a (proj log)).nxt ∧
     (0 < queued a log ∨ ((log.any fun | .user _ .close => true | _ => false) = true ∧ ourFinSeq (proj log) = none))
 
+/-- When the next window probe is due by its interval, if two have gone since the window closed: twice the last
+interval after the last one ("SHOULD increase exponentially the interval between successive probes", RFC 9293 3.8.6.1,
+SHLD-30). -/
+def spacedProbe (a : Agreed) (log : TcpEntries) : Nat :=
+  match zeroSince a (proj log) with
+  | none => 0
+  | some shut =>
+    match (((txs (proj log)).filter fun x => decide (shut ≤ x.t) &&
+        (!x.seg.data.isEmpty || (x.seg.header.flags.fin && !x.seg.header.flags.rst))).map (·.t)).reverse with
+    | last :: before :: _ => last + 2 * (last - before)
+    | _ => 0
+
 /-- When something last went, came or was asked on the connection. -/
 def lastMoved (log : TcpEntries) : Nat :=
   (log.filterMap fun
@@ -79,7 +91,8 @@ inductive TcpLate (c : Inc fictionet_interface_datagrams.IcmpMessage) (log : Tcp
   | expired (not_ : ¬ RetransmittedOnExpiry c.agreed log) (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y) :
       TcpLate c log now
   | probe (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ zeroWindowRegime c.agreed (proj past) = true)
-      (over : (since : Rat) + (rtoAfter tcpEndpointConfig.rto c.agreed log).rto + 2 ≤ now) : TcpLate c log now
+      (over : (since : Rat) + (rtoAfter tcpEndpointConfig.rto c.agreed log).rto + 2 ≤ now)
+      (spaced : spacedProbe c.agreed log + 2 ≤ now) : TcpLate c log now
   | override (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ 0 < queued c.agreed past ∧
         zeroWindowRegime c.agreed (proj past) = false)
       (over : since + 1000 + 2 ≤ now) : TcpLate c log now
