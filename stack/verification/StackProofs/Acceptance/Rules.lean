@@ -29,6 +29,10 @@ structure Offsets where
   timestamp : Secret → Network → UInt16 → UInt16 → Nat
   cookie : Secret → Cookie.Tag
   udpPort : Secret → Nat → Udp.Ephemeral.Draw
+  /-- Which value counts when a SYN has an option more than once. "The RFCs give no rule for duplicates, so a receiver may
+  use any one of them" (`rfc/tcp`, TcpWireSpec): the host has one way for all its connections. -/
+  option : List Nat → Nat
+  option_mem : ∀ v vs, option (v :: vs) ∈ v :: vs
 
 structure Settings where
   /-- The largest IP packet of the device. -/

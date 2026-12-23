@@ -181,6 +181,16 @@ def heldBy (addressing : iface.Addressing) (v6 : Bool) : List (Nat × Nat) :=
 
 variable {o : Offsets} {s : Settings}
 
+/-- `a` has the values this host took from the peer's SYN: of an option that is there more than once the one it always
+takes, and with crossed SYNs those of the initial one (`rfc/tcp/DEVIATIONS.md`, "Window Scale on a crossed SYN,ACK is not
+taken"; Linux too). Without this a record would have a reading for each value the peer sent, and the host would be judged
+by values it did not take. -/
+def Took (o : Offsets) (a : Agreed) (tr : List Event) : Prop :=
+  ∀ syn rest, peerSyns tr = syn :: rest →
+    (syn.mssValues ≠ [] → a.sendMss = flooredMss (o.option syn.mssValues)) ∧
+    (syn.wsValues ≠ [] → a.sndShift = effectiveShift (o.option syn.wsValues) ∨
+      (a.sndShift = 0 ∧ (ourSyns tr).any (·.wsValues.isEmpty) = true))
+
 /-- The RFC's reading of TCP's record gives the connection `nm` this log now: `P` holds
 of the connection, its ends and what they agreed, and of its log. -/
 def ConnectionNow (o : Offsets) (s : Settings) (r : Records) (nm : TcpName)
@@ -190,7 +200,7 @@ def ConnectionNow (o : Offsets) (s : Settings) (r : Records) (nm : TcpName)
     let whole := toHostLog (TcpLayerTopJoin.project r.tcpLog)
     HostReads (tcpHost o s) s.tcpKey 0 tcpEndpointConfig whole cs (s.cookieKey.map o.cookie) ∧
     current (cs (tcpNameId nm)) (subLog (tcpNameId nm) whole).length = some (c, log) ∧
-    P c log
+    Took o c.agreed (proj (entries log)) ∧ P c log
 
 /-- The user closed or aborted the connection. -/
 def userEnded (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
