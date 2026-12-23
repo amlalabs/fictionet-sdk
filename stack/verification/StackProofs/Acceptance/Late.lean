@@ -92,10 +92,11 @@ inductive TcpLate (c : Inc fictionet_interface_datagrams.IcmpMessage) (log : Tcp
       TcpLate c log now
   | probe (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ zeroWindowRegime c.agreed (proj past) = true)
       (over : (since : Rat) + wholeRto tcpEndpointConfig.rto c.agreed log + 2 ≤ now)
-      (spaced : spacedProbe c.agreed log + 2 ≤ now) : TcpLate c log now
+      (spaced : spacedProbe c.agreed log + 2 ≤ now)
+      (free : ¬ EcnHeld c.agreed log now) : TcpLate c log now
   | override (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ 0 < queued c.agreed past ∧
         zeroWindowRegime c.agreed (proj past) = false)
-      (over : since + 1000 + 2 ≤ now) : TcpLate c log now
+      (over : since + 1000 + 2 ≤ now) (free : ¬ EcnHeld c.agreed log now) : TcpLate c log now
   | keepAlive (on : (keepAliveNow tcpEndpointConfig log).1 = true) (up : established c.agreed (proj log) = true)
       (idle : (sndState c.agreed (proj log)).una = (sndState c.agreed (proj log)).nxt ∧ queued c.agreed log = 0)
       (ends : (log.any fun | .user _ .close => true | _ => false) = false ∧ peerFinSeq c.agreed (proj log) = none)

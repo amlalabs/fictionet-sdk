@@ -80,6 +80,14 @@ def EchoAtOneSegment (a : Agreed) (before : List (Entry fictionet_interface_data
   x.d.action = .process ∧ x.seg.header.flags.ece = true ∧ ecnMayMark (proj before) = true ∧
     reducedThisWindow a before = false ∧ ∃ w, congestionNow before = some w ∧ w.cwnd ≤ w.smss
 
+/-- At `now` the retransmission timer that an ECN-Echo at a window of one segment started has not run out: "The sending TCP
+will then be able to send a new packet only when the retransmit timer expires" (RFC 3168 6.1.2). -/
+def EcnHeld (a : Agreed) (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) (now : Nat) : Prop :=
+  ∃ i x m, log[i]? = some (.received x m) ∧ EchoAtOneSegment a (log.take i) x ∧
+    (now : Rat) < x.t + wholeRto tcpEndpointConfig.rto a (log.take (reactionEnd log i)) + 2 ∧
+    ∀ (k t : Nat), i < k → log[k]?.bind Entry.ecnHoldExpiry? = some t →
+      (t : Rat) < x.t + rtoAtReaction tcpEndpointConfig.rto a log i
+
 /-- One octet more in this millisecond would make 2^31 with one value of the timestamp clock, which "MUST tick at least
 once for each 2^31 bytes sent" (RFC 7323 5.4). Here it ticks once a millisecond. -/
 def AwaitsTick (a : Agreed) (log : List (Entry fictionet_interface_datagrams.IcmpMessage)) (now : Nat) : Prop :=
@@ -238,7 +246,7 @@ structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   stream : ∀ d ∈ g.dials, StreamGone s r g noRoom addressing clock d
   connections : ∀ nm, ¬ ConnectionNow o s r nm fun c log => MayGo c log ∧
     ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) (msOf clock)) ∧
-    ¬ Held s r noRoom (msOf clock) (connectionPath r nm c)
+    ¬ EcnHeld c.agreed (entries log) (msOf clock) ∧ ¬ Held s r noRoom (msOf clock) (connectionPath r nm c)
   /-- Resets leave in order: the first one left cannot go. -/
   resets : ∀ st, owedState (TcpLayerTopJoin.project r.tcpLog) = some st →
     ∀ q rest, st.replies ++ st.aborts.map Prod.snd = q :: rest →
