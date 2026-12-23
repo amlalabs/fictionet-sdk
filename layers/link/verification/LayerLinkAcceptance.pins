@@ -574,7 +574,7 @@ framework RfcFormLinkCalls.Events Link.Calls.Ev.station 14193462741833363509
 framework RfcFormLinkCalls.Events Link.Calls.Ev.tick 6747979485046795
 framework RfcFormLinkCalls.Events Link.Calls.Ev.up 5301410361718932477
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.Allowed 13764118371018337066
-framework RfcFormLinkCalls.Events Link.Calls.EvictClaim.Removes 299526856662656953
+framework RfcFormLinkCalls.Events Link.Calls.EvictClaim.Removes 1592222573879532379
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.casesOn 14362376167665389693
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.peer 1722299731819008217
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.rec 8435585029007184920

@@ -147,9 +147,9 @@ is, why, and whether it is meant to go away. Kinds are as in
 ## Bounded Neighbor Cache eviction by claim and router protection
 
 - **Does:** when the Neighbor Cache is full, a new entry takes a place according
-  to its claim (`nd::Claim`, `allowClaimEviction`): a peer's message takes only
-  an empty or idle `STALE` place; a send of this host's also takes an
-  `INCOMPLETE` place (oldest first); a send or message for a router on the
+  to its claim (`nd::Claim`, `allowClaimEviction`): a peer's message or a send
+  of this host's takes an empty place, else a failed resolution's, else the
+  oldest idle `STALE` one; a send or message for a router on the
   Default Router List may take any non-router place (including `REACHABLE`,
   `DELAY`, `PROBE`, or a cooling-down failed entry). Entries of routers on the
   Default Router List are never evicted by another neighbor. Evicting an
