@@ -6,7 +6,6 @@ public import JsonProofs.Lemmas.StringChunkReadiness
 import all JsonProofs.Lemmas.CanonicalNumberGrammar
 import all JsonProofs.Lemmas.CanonicalNumberReadiness
 import all JsonProofs.Lemmas.NumberReadiness
-import all FictionetProtoJson.Groups.decode_canonical
 
 public section
 
@@ -137,8 +136,10 @@ theorem decode_canonical_number_root {capacity : Usize} {input : Slice U8}
         obtain ⟨other, otherRun, same⟩ := exactValue
         rw [significant_digits_unique run otherRun] at read
         exact same.symm ▸ read
-    exact decode_scalar_root inputRoom nodeRoom (skip_canonical_at_token first (numeric_byte_nonspace byte numeric))
+    obtain ⟨document, hdec, hlen, hval⟩ := decode_scalar_root inputRoom nodeRoom
+      (skip_canonical_at_token first (numeric_byte_nonspace byte numeric))
       parsed (position.symm ▸ skip_canonical_eof input) meaning
+    exact ⟨document, (decode_canonical_eq_decode_with capacity input limits).trans hdec, hlen, hval⟩
 
 /-- A canonical quoted string occupying the full input decodes to a single
 scalar row with the characters from the independent string reader. -/
@@ -182,7 +183,9 @@ theorem decode_canonical_string_root {capacity : Usize} {input : Slice U8}
     change ending.val ≤ input.val.length at within
     change ending.val = input.val.length
     omega
-  exact decode_scalar_root inputRoom nodeRoom (skip_canonical_at_token quote (by decide))
+  obtain ⟨document, hdec, hlen, hval⟩ := decode_scalar_root inputRoom nodeRoom
+    (skip_canonical_at_token quote (by decide))
     value (position.symm ▸ skip_canonical_eof input) (.string rfl sr.advance sr.names)
+  exact ⟨document, (decode_canonical_eq_decode_with capacity input limits).trans hdec, hlen, hval⟩
 
 end JsonProtoSpec.Runtime

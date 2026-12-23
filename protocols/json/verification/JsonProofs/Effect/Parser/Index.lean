@@ -18,7 +18,6 @@ import all FictionetProtoJson.Groups.parse_Index_link
 import all FictionetProtoJson.Groups.parse_Index_push
 import all FictionetProtoJson.Groups.parse_Index_push_parts
 import all FictionetProtoJson.Groups.parse_Index_step
-import all FictionetProtoJson.Groups.parse_enter
 
 @[expose] public section
 
@@ -507,7 +506,7 @@ theorem child_ok_of_eval {capacity : Usize} {index next : parse.Index capacity}
                pushed := pushEval
                predecessor := predEval
                linked := linkEval
-               entered := enterEval }⟩
+               entered := by rw [enter_eq_enter_parts]; exact enterEval }⟩
 
 theorem child_eq_of_stages {capacity : Usize} {index staged next : parse.Index capacity}
     {input : Slice U8} {cursor following : parse.Cursor} {position start slot previous : Usize}
@@ -551,6 +550,7 @@ theorem child_eq_of_value_stages {capacity : Usize} {index staged next : parse.I
       ok following) :
     parse.Index.child index input cursor position limits mode = ok (.Ok following, next) := by
   obtain ⟨kind, valSpan, partsRead, rfl⟩ := (value_ok_iff ..).mp parsed
+  rw [enter_eq_enter_parts] at entered
   exact child_eq_of_stages parentRead prefixRead partsRead pushed predecessor linked entered
 
 theorem child_prefix_err_eq {capacity : Usize} {index : parse.Index capacity} {input : Slice U8}

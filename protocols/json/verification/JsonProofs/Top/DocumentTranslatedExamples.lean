@@ -5,6 +5,7 @@ import all JsonProofs.Lemmas.ParserWhitespace
 import all JsonProofs.Lemmas.EncoderValue
 import all JsonProofs.Lemmas.Render
 import JsonProofs.Lemmas.ScalarAcceptance
+import JsonProofs.Effect.Parser.Decode
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.InterfaceLexical
@@ -32,8 +33,6 @@ public import FictionetProtoJson.Groups.parse_skip_loop
 public import FictionetProtoJson.Groups.parse_value
 public import FictionetProtoJson.Groups.parse_value_end
 public import FictionetProtoJson.Groups.parse_value_parts
-import all FictionetProtoJson.Groups.decode
-import all FictionetProtoJson.Groups.decode_canonical
 
 namespace JsonProtoSpec.Runtime
 
@@ -185,6 +184,7 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
     }⟩
     within := ⟨1, by decide, .null⟩
   }
+  rw [decode_eq_decode_with]
   exact scalar_acceptance_complete accepted trivial
 
 /-- The same two-byte array is the exact payload of the translated encoder
@@ -199,7 +199,9 @@ example : ∃ document : fictionet_proto_json.Document 1#usize,
     have first : ({root with span := Span.mk 0#usize 2#usize} : Node).first = NO_NODE := Node_EMPTY_first
     rw [first]
     exact .empty
-  obtain ⟨payload, exactBytes, emitted⟩ := encode_indexed_value decoded meaning
+  have decodedWith : decode_with 1#usize emptyArray limits .Canonical = ok (.Ok document) := by
+    rw [← decode_canonical_eq_decode_with]; exact decoded
+  obtain ⟨payload, exactBytes, emitted⟩ := encode_indexed_value decodedWith meaning
   have sameOctets : List.map (fun byte : U8 => UInt8.ofNat byte.val) payload =
       List.map (fun byte : U8 => UInt8.ofNat byte.val) emptyArray.val := by
     rw [exactBytes, render_array_ordered]

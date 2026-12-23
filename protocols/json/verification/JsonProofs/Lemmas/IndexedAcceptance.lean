@@ -7,8 +7,6 @@ public import JsonProofs.Lemmas.ParserSourceReadiness
 import JsonProofs.Lemmas.Runtime
 import all JsonProofs.Lemmas.Interface
 import all JsonProofs.Lemmas.CanonicalWireTrace
-import all FictionetProtoJson.Groups.decode
-import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 
@@ -88,11 +86,12 @@ theorem canonical_decode_accepts {capacity : Usize} {input : Slice U8} {limits :
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
     ∃ value, Canonical (profileLimits limits capacity) (inputByteArray input) value ∧
       IndexedValue input document.index 0#usize value := by
+  have decodedW := (decode_canonical_eq_decode_with capacity input limits).symm.trans decoded
   obtain ⟨ag⟩ := canonical_decode_index_agreement decoded
   exact ⟨ag.value,
-    { size_le := decode_wire_size decoded
+    { size_le := decode_wire_size decodedW
       decoded := ⟨ag.text, ag.tokens, { utf8 := ag.utf8, lexed := ag.lexed, document := ag.grammar }⟩
-      within := indexed_root_within decoded ag.indexed true },
+      within := indexed_root_within decodedW ag.indexed true },
     ag.indexed⟩
 
 structure GeneralDecodeAccepts {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
@@ -105,11 +104,12 @@ theorem general_decode_accepts_ok {capacity : Usize} {input : Slice U8} {limits 
     {document : fictionet_proto_json.Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
     ∃ wire indexed, GeneralDecodeAccepts input limits document wire indexed := by
+  have decodedW := (decode_eq_decode_with capacity input limits).symm.trans decoded
   obtain ⟨ag⟩ := general_decode_index_agreement decoded
-  obtain ⟨count, bounded, fits⟩ := indexed_root_within decoded ag.found false
+  obtain ⟨count, bounded, fits⟩ := indexed_root_within decodedW ag.found false
   exact ⟨ag.wire, ag.indexed, {
     accepted := {
-      size_le := decode_wire_size decoded
+      size_le := decode_wire_size decodedW
       decoded := ⟨ag.text, ag.tokens, { utf8 := ag.utf8, lexed := ag.lexed, document := ag.grammar }⟩
       within := ⟨count, bounded, ag.agreement.fits_general 0 count fits⟩
     }
@@ -140,11 +140,13 @@ theorem decode_refines_ijson {capacity : Usize} {input : Slice U8} {limits : fic
     ∃ rfc, Rfc.IJsonText (inputByteArray input) rfc := by
   cases mode with
   | Canonical =>
-    obtain ⟨_, accepted, _⟩ := canonical_decode_accepts decoded
+    obtain ⟨_, accepted, _⟩ := canonical_decode_accepts
+      ((decode_canonical_eq_decode_with capacity input limits).trans decoded)
     obtain ⟨rfc, text, _⟩ := accepts_refines_ijson accepted
     exact ⟨rfc, text⟩
   | Alternate =>
-    obtain ⟨_, _, h⟩ := general_decode_accepts_ok decoded
+    obtain ⟨_, _, h⟩ := general_decode_accepts_ok
+      ((decode_eq_decode_with capacity input limits).trans decoded)
     obtain ⟨rfc, text, _⟩ := accepts_refines_ijson h.accepted
     exact ⟨rfc, text⟩
 

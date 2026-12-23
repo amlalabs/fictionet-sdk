@@ -4,7 +4,6 @@ public import JsonProofs.Lemmas.ParserBounds
 public import JsonProofs.Lemmas.EncodeRefinement
 public import FictionetProtoJson.Groups.Error
 public import JsonProofs.Lemmas.NameComparison
-import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 
@@ -27,7 +26,8 @@ theorem canonical_source
     {document : fictionet_proto_json.Document capacity}
     (accepted : decode_canonical capacity input limits = ok (.Ok document)) :
     document.input = input ∧ document.limits = limits := by
-  have parsed := document_parse_result accepted
+  have parsed := document_parse_result
+    ((decode_canonical_eq_decode_with capacity input limits).symm.trans accepted)
   exact ⟨parsed.1, parsed.2.1⟩
 
 /-- Every successfully decoded document stores exactly its configured number

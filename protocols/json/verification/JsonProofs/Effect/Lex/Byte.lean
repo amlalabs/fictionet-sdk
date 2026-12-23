@@ -188,4 +188,57 @@ theorem plain_string_byte_spec (byte : U8) :
     · simp [UScalar.le_equiv, lo, hi]
   · simp [UScalar.le_equiv, lo]
 
+theorem lexerBinary64MinDigits_decimal :
+    ∀ digit ∈ lex.BINARY64_MIN_DIGITS.val, 48 ≤ digit.val ∧ digit.val ≤ 57 := by
+  have h : lex.BINARY64_MIN_DIGITS.val.all (fun b => decide (48 ≤ b.val ∧ b.val ≤ 57)) = true := by
+    decide +kernel
+  intro digit member
+  simpa only [decide_eq_true_eq] using List.all_eq_true.mp h digit member
+
+theorem lexerBinary64MinDigits_head :
+    ∃ digit, lex.BINARY64_MIN_DIGITS.val.head? = some digit ∧ 48 < digit.val := by
+  have h : 48 < (lex.BINARY64_MIN_DIGITS.val.head?.getD 0#u8).val := by decide +kernel
+  cases head : lex.BINARY64_MIN_DIGITS.val.head? with
+  | none => simp [head, show (0#u8).val = 0 from rfl] at h
+  | some digit => exact ⟨digit, rfl, by simpa [head] using h⟩
+
+theorem lexerBinary64MinDigits_last :
+    ∀ digit, lex.BINARY64_MIN_DIGITS.val.getLast? = some digit → 48 < digit.val := by
+  have h : 48 < (lex.BINARY64_MIN_DIGITS.val.getLast?.getD 0#u8).val := by decide +kernel
+  intro digit ending
+  simpa [ending] using h
+
+theorem lexerBinary64MaxDigits_decimal :
+    ∀ digit ∈ lex.BINARY64_MAX_DIGITS.val, 48 ≤ digit.val ∧ digit.val ≤ 57 := by
+  have h : lex.BINARY64_MAX_DIGITS.val.all (fun b => decide (48 ≤ b.val ∧ b.val ≤ 57)) = true := by
+    decide +kernel
+  intro digit member
+  simpa only [decide_eq_true_eq] using List.all_eq_true.mp h digit member
+
+theorem lexerBinary64MaxDigits_head :
+    ∃ digit, lex.BINARY64_MAX_DIGITS.val.head? = some digit ∧ 48 < digit.val := by
+  have h : 48 < (lex.BINARY64_MAX_DIGITS.val.head?.getD 0#u8).val := by decide +kernel
+  cases head : lex.BINARY64_MAX_DIGITS.val.head? with
+  | none => simp [head, show (0#u8).val = 0 from rfl] at h
+  | some digit => exact ⟨digit, rfl, by simpa [head] using h⟩
+
+theorem lexerBinary64MaxDigits_last :
+    ∀ digit, lex.BINARY64_MAX_DIGITS.val.getLast? = some digit → 48 < digit.val := by
+  have h : 48 < (lex.BINARY64_MAX_DIGITS.val.getLast?.getD 0#u8).val := by decide +kernel
+  intro digit ending
+  simpa [ending] using h
+
+theorem lexerBinary64MaxDigits_first_eq :
+    ∃ second tail, lex.BINARY64_MAX_DIGITS.val = 49#u8 :: second :: tail := by
+  have h0 : lex.BINARY64_MAX_DIGITS.val[0]? = some 49#u8 := by decide +kernel
+  have hlen : 2 ≤ lex.BINARY64_MAX_DIGITS.val.length := by decide +kernel
+  cases hl : lex.BINARY64_MAX_DIGITS.val with
+  | nil => simp [hl] at hlen
+  | cons a rest =>
+    cases rest with
+    | nil => simp [hl] at hlen
+    | cons b tail =>
+      simp [hl] at h0
+      exact ⟨b, tail, by rw [h0]⟩
+
 end JsonProtoSpec

@@ -18,13 +18,8 @@ import all FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto
 import all FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_span
 import all FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_string_eq
 import all FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_strings_loop
-import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
-import all FictionetProtoJson.Groups.Node_first_child
-import all FictionetProtoJson.Groups.Node_impl_kind
 import all FictionetProtoJson.Groups.Node_impl_name
 import all FictionetProtoJson.Groups.Node_impl_span
-import all FictionetProtoJson.Groups.Node_next_sibling
-import all FictionetProtoJson.Groups.decode
 import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_has_string_loop
 import all FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_has_string_loop
 
@@ -46,13 +41,11 @@ namespace JoseIndexedParser
 /-- The cursor `first_child` and `next_sibling` return for a link. -/
 def cursorOf (s : Usize) : Option Usize := if s = NO_NODE then none else some s
 
-theorem first_child_eq (n : Node) : Node.first_child n = ok (cursorOf n.first) := by
-  unfold Node.first_child cursorOf
-  split <;> rfl
+theorem first_child_eq (n : Node) : Node.first_child n = ok (cursorOf n.first) :=
+  Node_first_child_eq n
 
-theorem next_sibling_eq (n : Node) : Node.next_sibling n = ok (cursorOf n.next) := by
-  unfold Node.next_sibling cursorOf
-  split <;> rfl
+theorem next_sibling_eq (n : Node) : Node.next_sibling n = ok (cursorOf n.next) :=
+  Node_next_sibling_eq n
 
 theorem cursorOf_present {s : Usize} (present : s ≠ NO_NODE) : cursorOf s = some s := by
   simp [cursorOf, present]
@@ -764,7 +757,7 @@ theorem root_object {VALUES : Usize} {input : Slice U8} {limits : fictionet_prot
   | object rm =>
   cases heq with
   | object perm em =>
-  have lt0 := (document_node_bound decoded).1
+  have lt0 := (document_node_bound ((decode_eq_decode_with VALUES input limits).symm.trans decoded)).1
   cases hroot with
   | scalar _ scalar => cases scalar
   | object found kind _ _ _ _ =>
@@ -809,10 +802,12 @@ theorem indexed_view {VALUES : Usize} (bytes : Slice U8) (limits : fictionet_pro
     (doc : indexed.IndexedObject VALUES)
     (parsed : (parser VALUES).object bytes limits = ok (.Ok doc)) :
     Nonempty (IndexedView bytes limits doc) := by
+  rw [parser, JoseIndexedObject.indexed_parser_object_eq] at parsed
   obtain ⟨document, decoded, ⟨root, rootRun, rootKind⟩, same⟩ :=
     JoseIndexedObject.object_spec bytes limits doc parsed
+  have decodedW := (decode_eq_decode_with VALUES bytes limits).symm.trans decoded
   have ctx : Ctx bytes limits document doc :=
-    ⟨same, document_members decoded, document_opening_origins decoded⟩
+    ⟨same, document_members decodedW, document_opening_origins decodedW⟩
   have lt0 : (0#usize).val < document.index.len.val := by
     by_contra out
     rw [← same, obj_node_out same out] at rootRun

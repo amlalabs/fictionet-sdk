@@ -9,8 +9,6 @@ import all JsonProofs.Lemmas.IndexedWireAgreement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.StringChunks
-import all FictionetProtoJson.Groups.decode_canonical
-import all FictionetProtoJson.Groups.decode
 
 public section
 
@@ -431,8 +429,9 @@ theorem canonical_decode_complete {capacity : Usize} {input : Slice U8} {limits 
     ∃ document, decode_canonical capacity input limits = ok (.Ok document) ∧
       IndexedValue input document.index 0#usize value := by
   obtain ⟨document, decoded⟩ := decode_acceptance_complete accepted
-  obtain ⟨returned, spec, found⟩ := canonical_decode_accepts decoded
-  exact ⟨document, decoded, canonical_unique spec accepted ▸ found⟩
+  have decodedC := (decode_canonical_eq_decode_with capacity input limits).trans decoded
+  obtain ⟨returned, spec, found⟩ := canonical_decode_accepts decodedC
+  exact ⟨document, decodedC, canonical_unique spec accepted ▸ found⟩
 
 structure GeneralDecodeComplete {capacity : Usize} (input : Slice U8) (limits : fictionet_proto_json.Limits)
     (value : Value) (document : fictionet_proto_json.Document capacity) (indexed : Value) : Prop where
@@ -453,9 +452,10 @@ theorem general_decode_complete_ok {capacity : Usize} {input : Slice U8} {limits
     ∃ (document : fictionet_proto_json.Document capacity) (indexed : Value),
       GeneralDecodeComplete input limits value document indexed := by
   obtain ⟨document, decoded⟩ := decode_acceptance_complete accepted
-  obtain ⟨returned, indexed, h⟩ := general_decode_accepts_ok decoded
+  have decodedG := (decode_eq_decode_with capacity input limits).trans decoded
+  obtain ⟨returned, indexed, h⟩ := general_decode_accepts_ok decodedG
   exact ⟨document, indexed, {
-    decoded := decoded
+    decoded := decodedG
     found := h.found
     agreement := accepts_unique h.accepted accepted ▸ h.agreement
   }⟩

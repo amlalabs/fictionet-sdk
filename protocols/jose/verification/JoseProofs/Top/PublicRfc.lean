@@ -2,7 +2,6 @@ module
 
 public import JoseProofs.Effect.Public
 public import JoseProofs.Top.JwtRfc
-import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 
 /-!
 # The public JOSE functions meet the RFCs
@@ -146,10 +145,17 @@ theorem verify_jwt_rfc {V : Type} (VALUES : Usize) (verifier : jwt.VerifyEd25519
           payload = ok (.Ok verified.claims) := by
   obtain ⟨back1, run⟩ := JosePublicEffect.verify_jwt_inv VALUES verifier wire expected key recipient
     workspace verified final back accepted
-  exact JoseJwtRfc.verify_compact_jwt_rfc JoseBase64Instance.codec (parser VALUES) verifier equation
-    JoseBase64Instance.decodes JoseBase64Instance.progress JoseBase64Instance.decodes_only
-    indexed_parses_exists verifies wire expected key recipient workspace verified final back1 run
-    critical
+  obtain ⟨claims, hval, rest⟩ :=
+    JoseJwtRfc.verify_compact_jwt_rfc JoseBase64Instance.codec (parser VALUES) verifier equation
+      JoseBase64Instance.decodes JoseBase64Instance.progress JoseBase64Instance.decodes_only
+      indexed_parses_exists verifies wire expected key recipient workspace verified final back1 run
+      critical
+  obtain ⟨payload, doc, members, rest2⟩ := rest
+  obtain ⟨hp, hcomp, hobj, rest3⟩ := rest2
+  rw [parser, JoseIndexedObject.indexed_parser_object_eq] at hobj
+  refine ⟨claims, hval, ?_⟩
+  refine ⟨payload, doc, members, ?_⟩
+  exact ⟨hp, hcomp, hobj, rest3⟩
 
 /-- RFC 7517 §§4 and 4.3, RFC 8037 §2, RFC 7515 §2, RFC 8259. Every key the
 shipped `decode_jwk` returns is read from the RFC 8259 object of its input,
@@ -161,6 +167,7 @@ theorem decode_jwk_rfc (VALUES : Usize) (source : Slice U8) (limits : fictionet_
     ∃ members, JoseProtoSpec.JoseObject source.val members ∧
       JoseProtoSpec.RfcJwkValidation .reject members key.public.x.val (key.d.map (·.val)) := by
   obtain ⟨doc, run, rest⟩ := JosePublicEffect.decode_jwk_inv VALUES source limits key accepted
+  rw [← JoseIndexedObject.indexed_parser_object_eq] at run
   obtain ⟨ip⟩ := indexed_parses source limits doc run
   exact ⟨ip.members, ip.object, JoseJwkRfc.key_members_rfc JoseBase64Instance.codec
     (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc source ip.members
@@ -177,6 +184,7 @@ theorem decode_public_jwk_rfc (VALUES : Usize) (source : Slice U8)
     ∃ members, JoseProtoSpec.JoseObject source.val members ∧
       JoseProtoSpec.RfcJwkValidation .reject members key.x.val none := by
   obtain ⟨doc, run, rest⟩ := JosePublicEffect.decode_public_jwk_inv VALUES source limits key accepted
+  rw [← JoseIndexedObject.indexed_parser_object_eq] at run
   obtain ⟨ip⟩ := indexed_parses source limits doc run
   exact ⟨ip.members, ip.object, JoseJwkRfc.public_key_members_rfc JoseBase64Instance.codec
     (indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject VALUES) doc source ip.members

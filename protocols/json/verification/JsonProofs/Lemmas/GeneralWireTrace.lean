@@ -10,7 +10,6 @@ import all JsonProofs.Lemmas.CanonicalNumberSpan
 import all JsonProofs.Lemmas.RfcRefinement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
-import all FictionetProtoJson.Groups.decode
 
 @[expose] public section
 
@@ -257,7 +256,8 @@ theorem general_decode_wire_grammar {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : fictionet_proto_json.decode capacity input limits = ok (.Ok document)) :
     Nonempty (GeneralWireGrammar input limits document) := by
-  have successful : decode_with capacity input limits .Alternate = ok (.Ok document) := decoded
+  have successful : decode_with capacity input limits .Alternate = ok (.Ok document) :=
+    (decode_eq_decode_with capacity input limits).symm.trans decoded
   obtain ⟨tokens, value, ⟨observed⟩, grammar⟩ := document_token_grammar successful
   obtain ⟨gw⟩ := observed.general_words
   exact ⟨{

@@ -7,8 +7,6 @@ public import JsonProofs.Lemmas.ScalarWireAgreement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.Interface
-import all FictionetProtoJson.Groups.decode
-import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 
@@ -118,13 +116,15 @@ theorem scalar_acceptance_complete {capacity : Usize} {input : Slice U8} {limits
   refine ⟨Document.mk input pRoom.next limits, decoded, by simpa [emptyIndex] using pRoom.len_val, ?_⟩
   cases canonical with
   | false =>
-    have general : fictionet_proto_json.decode capacity input limits = ok (.Ok (Document.mk input pRoom.next limits)) := decoded
+    have general : fictionet_proto_json.decode capacity input limits = ok (.Ok (Document.mk input pRoom.next limits)) :=
+      (decode_eq_decode_with capacity input limits).trans decoded
     obtain ⟨wireValue, indexed, h⟩ := general_decode_accepts_ok general
     have same := accepts_unique h.accepted accepted
     subst wireValue
     exact (scalar_equivalent_eq scalar h.agreement).symm ▸ h.found
   | true =>
-    have canonical : decode_canonical capacity input limits = ok (.Ok (Document.mk input pRoom.next limits)) := decoded
+    have canonical : decode_canonical capacity input limits = ok (.Ok (Document.mk input pRoom.next limits)) :=
+      (decode_canonical_eq_decode_with capacity input limits).trans decoded
     obtain ⟨actual, independently, indexed⟩ := canonical_decode_accepts canonical
     exact accepts_unique independently accepted ▸ indexed
 

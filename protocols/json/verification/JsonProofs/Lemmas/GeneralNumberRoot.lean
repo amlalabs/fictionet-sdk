@@ -5,7 +5,6 @@ public import JsonProofs.Lemmas.IndexedMeaning
 import all JsonProofs.Lemmas.GeneralNumberReadiness
 import all JsonProofs.Lemmas.CanonicalNumberGrammar
 import all JsonProofs.Lemmas.NumberReadiness
-import all FictionetProtoJson.Groups.decode
 
 public section
 
@@ -115,6 +114,8 @@ theorem decode_general_number_root {capacity : Usize} {input : Slice U8}
       change generalNumber (numberSpanChars input (0#usize).val number.end.val) = some value
       rw [number_span_read read source gr.end_eq]
       exact read
-    exact decode_scalar_root inputRoom nodeRoom leading parsed (position.symm ▸ trailing) meaning
+    obtain ⟨document, hdec, hlen, hval⟩ := decode_scalar_root inputRoom nodeRoom leading parsed
+      (position.symm ▸ trailing) meaning
+    exact ⟨document, (decode_eq_decode_with capacity input limits).trans hdec, hlen, hval⟩
 
 end JsonProtoSpec.Runtime

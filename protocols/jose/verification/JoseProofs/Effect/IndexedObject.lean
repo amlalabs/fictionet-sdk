@@ -1,13 +1,12 @@
 module
 
 public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
+public import JsonProofs.Effect.Lib.Constants
 import all FictionetProtoJose.Groups.indexed_IndexedObject
+import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 import all FictionetProtoJose.Groups.indexed_object
 import all FictionetProtoJose.Groups.indexed_snapshot_loop
 import all FictionetProtoJose.Groups.indexed_take_node
-import all FictionetProtoJson.Groups.Document_node
-import all FictionetProtoJson.Groups.Document_value_count
-import all FictionetProtoJson.Groups.Node_impl_kind
 
 /-!
 # The indexed parser keeps the JSON decoder's nodes
@@ -64,10 +63,9 @@ theorem snapshot_loop_spec {VALUES : Usize} (s : Slice U8)
     obtain ⟨node, nodeAt⟩ : ∃ node, i.nodes.val[index.val]? = some node :=
       ⟨_, List.getElem?_eq_getElem (by have := i.nodes.property; omega)⟩
     have nodeRun : fictionet_proto_json.Document.node
-        (fictionet_proto_json.Document.mk s i l) index = ok (some node) := by
-      unfold fictionet_proto_json.Document.node
-      have notOut : ¬ index ≥ i.len := by scalar_tac
-      simp only [notOut, ite_false, read_index i index node nodeAt, bind_ok]
+        (fictionet_proto_json.Document.mk s i l) index = ok (some node) :=
+      JsonProtoSpec.Runtime.Document_node_some (fictionet_proto_json.Document.mk s i l) index node
+        inLen (read_index i index node nodeAt)
     have nodesLen := nodes.property
     obtain ⟨a, upd⟩ : ∃ a, Aeneas.Std.Array.update nodes index node = ok a := by
       simp [Aeneas.Std.Array.update, List.getElem?_eq_getElem (show index.val < nodes.val.length by omega)]
@@ -108,28 +106,19 @@ theorem object_spec {VALUES : Usize} (input : Slice U8) (limits : fictionet_prot
   cases o with
   | none => simp at run
   | some root =>
-  have kindRun : fictionet_proto_json.Node.impl.kind root = ok root.kind := rfl
+  have kindRun : fictionet_proto_json.Node.impl.kind root = ok root.kind :=
+    JsonProtoSpec.Runtime.Node_impl_kind_eq root
   simp only [kindRun, bind_ok] at run
   cases kindIs : root.kind <;> simp only [kindIs] at run <;> try simp at run
   refine ⟨⟨root, rootRun, kindIs⟩, ?_⟩
   unfold indexed.snapshot at run
-  simp only [fictionet_proto_json.Document.value_count, bind_ok] at run
+  simp only [JsonProtoSpec.Runtime.Document_value_count_eq, bind_ok] at run
   by_cases over : document.index.len > VALUES
   · simp [over] at run
   · simp only [over, ite_false] at run
     have fits : document.index.len.val ≤ VALUES.val := by scalar_tac
-    have rootRead : document.index.nodes.val[0]? = some root := by
-      unfold fictionet_proto_json.Document.node at rootRun
-      by_cases empty : (0#usize) ≥ document.index.len
-      · simp [empty] at rootRun
-      · simp only [empty, ite_false] at rootRun
-        obtain ⟨n, nRun, same⟩ := bind_inv rootRun
-        simp only [ok.injEq, Option.some.injEq] at same
-        subst same
-        simpa [Aeneas.Std.Array.index_usize] using
-          (show _ from by
-            unfold Aeneas.Std.Array.index_usize at nRun
-            split at nRun <;> simp_all)
+    have rootRead : document.index.nodes.val[0]? = some root :=
+      ((JsonProtoSpec.Runtime.Document_node_eq_some_iff document 0#usize root).mp rootRun).2
     obtain ⟨counted, agree⟩ := snapshot_loop_spec document.input document.index document.limits
       document.index.len rfl fits (Aeneas.Std.Array.repeat VALUES root) 1#usize
       (by
@@ -144,16 +133,23 @@ theorem object_spec {VALUES : Usize} (input : Slice U8) (limits : fictionet_prot
         simp [Aeneas.Std.Array.repeat, this])
       obj run
     intro j
-    unfold indexed.IndexedObject.node fictionet_proto_json.Document.node
+    unfold indexed.IndexedObject.node
     rw [counted]
     by_cases out : j ≥ document.index.len
-    · simp [out]
+    · have hge : document.index.len.val ≤ j.val := by scalar_tac
+      rw [JsonProtoSpec.Runtime.Document_node_none document j hge]
+      simp [out]
     · simp only [out, ite_false]
       have lt : j.val < document.index.len.val := by scalar_tac
       have same := agree j lt
-      have objLen := obj.nodes.property
-      have docLen := document.index.nodes.property
-      simp only [Aeneas.Std.Array.index_usize, Aeneas.Std.Array.getElem?_Usize_eq, same]
+      have hdoc : j.val < document.index.nodes.val.length := by
+        have := document.index.nodes.property; omega
+      obtain ⟨node, hnode⟩ : ∃ node, document.index.nodes.val[j.val]? = some node :=
+        ⟨_, List.getElem?_eq_getElem hdoc⟩
+      rw [JsonProtoSpec.Runtime.Document_node_some document j node lt
+        (read_index document.index j node hnode)]
+      simp only [Aeneas.Std.Array.index_usize, Aeneas.Std.Array.getElem?_Usize_eq, same, hnode,
+        bind_ok]
 
 /-- The copy loop always returns an object when the document's count fits. -/
 theorem snapshot_loop_total {VALUES : Usize} (s : Slice U8)
@@ -172,10 +168,9 @@ theorem snapshot_loop_total {VALUES : Usize} (s : Slice U8)
     obtain ⟨node, nodeAt⟩ : ∃ node, i.nodes.val[index.val]? = some node :=
       ⟨_, List.getElem?_eq_getElem (by have := i.nodes.property; omega)⟩
     have nodeRun : fictionet_proto_json.Document.node
-        (fictionet_proto_json.Document.mk s i l) index = ok (some node) := by
-      unfold fictionet_proto_json.Document.node
-      have notOut : ¬ index ≥ i.len := by scalar_tac
-      simp only [notOut, ite_false, read_index i index node nodeAt, bind_ok]
+        (fictionet_proto_json.Document.mk s i l) index = ok (some node) :=
+      JsonProtoSpec.Runtime.Document_node_some (fictionet_proto_json.Document.mk s i l) index node
+        inLen (read_index i index node nodeAt)
     have nodesLen := nodes.property
     obtain ⟨a, upd⟩ : ∃ a, Aeneas.Std.Array.update nodes index node = ok a := by
       simp [Aeneas.Std.Array.update, List.getElem?_eq_getElem (show index.val < nodes.val.length by omega)]
@@ -198,33 +193,25 @@ theorem object_complete {VALUES : Usize} (input : Slice U8) (limits : fictionet_
     document.index.len rfl fits (Aeneas.Std.Array.repeat VALUES root) 1#usize
   refine ⟨obj, ?_⟩
   unfold indexed.object indexed.snapshot
-  simp [decoded, rootRun, fictionet_proto_json.Node.impl.kind, rootKind,
-    fictionet_proto_json.Document.value_count, fits, run]
+  simp [decoded, rootRun, JsonProtoSpec.Runtime.Node_impl_kind_eq, rootKind,
+    JsonProtoSpec.Runtime.Document_value_count_eq, fits, run]
 
 theorem node_impl_kind_eq (n : fictionet_proto_json.Node) :
-    fictionet_proto_json.Node.impl.kind n = ok n.kind := by rfl
+    fictionet_proto_json.Node.impl.kind n = ok n.kind :=
+  JsonProtoSpec.Runtime.Node_impl_kind_eq n
 
 theorem document_node_eq_some_iff {VALUES : Usize} (doc : fictionet_proto_json.Document VALUES)
     (slot : Usize) (n : fictionet_proto_json.Node) :
     fictionet_proto_json.Document.node doc slot = ok (some n) ↔
-      slot.val < doc.index.len.val ∧ doc.index.nodes.val[slot.val]? = some n := by
-  unfold fictionet_proto_json.Document.node
-  by_cases out : slot ≥ doc.index.len
-  · have hge : doc.index.len.val ≤ slot.val := by scalar_tac
-    simp [out]
-    omega
-  · have hlt : slot.val < doc.index.len.val := by scalar_tac
-    simp only [out, ite_false, hlt, true_and, Aeneas.Std.Array.index_usize,
-      Aeneas.Std.Array.getElem?_Usize_eq]
-    cases h : doc.index.nodes.val[slot.val]? <;> simp
+      slot.val < doc.index.len.val ∧ doc.index.nodes.val[slot.val]? = some n :=
+  JsonProtoSpec.Runtime.Document_node_eq_some_iff doc slot n
 
 theorem document_node_eq_none_iff {VALUES : Usize} (doc : fictionet_proto_json.Document VALUES)
     (slot : Usize) :
-    fictionet_proto_json.Document.node doc slot = ok none ↔ doc.index.len.val ≤ slot.val := by
-  unfold fictionet_proto_json.Document.node
-  by_cases out : slot ≥ doc.index.len
-  · have hge : doc.index.len.val ≤ slot.val := by scalar_tac
-    simp [out, hge]
-  · have hlt : slot.val < doc.index.len.val := by scalar_tac
-    simp only [out, ite_false, Aeneas.Std.Array.index_usize, Aeneas.Std.Array.getElem?_Usize_eq]
-    cases h : doc.index.nodes.val[slot.val]? <;> simp <;> omega
+    fictionet_proto_json.Document.node doc slot = ok none ↔ doc.index.len.val ≤ slot.val :=
+  JsonProtoSpec.Runtime.Document_node_eq_none_iff doc slot
+
+theorem indexed_parser_object_eq (VALUES : Usize) (input : Slice U8)
+    (limits : fictionet_proto_json.Limits) :
+    (indexed.IndexedParser.Insts.Fictionet_proto_joseJsonParseObjectIndexedObject VALUES).object
+      input limits = indexed.object VALUES input limits := by rfl

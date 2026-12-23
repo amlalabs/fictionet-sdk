@@ -2,8 +2,6 @@ module
 
 public import JsonProofs.Lemmas.NumberSignificand
 public import JsonProofs.Lemmas.DecimalMagnitude
-import all FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
-import all FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
 
 @[expose] public section
 
@@ -208,24 +206,11 @@ structure NormalizedOctets (digits : List U8) : Prop where
   first : ∃ digit, digits.head? = some digit ∧ 48 < digit.val
   last : ∀ digit, digits.getLast? = some digit → 48 < digit.val
 
-private theorem normalized_of_tests {digits : List U8}
-    (decimal : digits.all decimalOctet = true)
-    (first : 48 < (digits.head?.getD 0#u8).val)
-    (last : 48 < (digits.getLast?.getD 0#u8).val) : NormalizedOctets digits := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro digit member
-    simpa only [decimalOctet, decide_eq_true_eq] using List.all_eq_true.mp decimal digit member
-  · cases head : digits.head? with
-    | none => simp [head, show (0#u8).val = 0 from rfl] at first
-    | some digit => exact ⟨digit, rfl, by simpa [head] using first⟩
-  · intro digit ending
-    simpa [ending] using last
+private theorem min_digits_normalized : NormalizedOctets lex.BINARY64_MIN_DIGITS.val :=
+  ⟨lexerBinary64MinDigits_decimal, lexerBinary64MinDigits_head, lexerBinary64MinDigits_last⟩
 
-private theorem min_digits_normalized : NormalizedOctets lex.BINARY64_MIN_DIGITS.val := by
-  apply normalized_of_tests <;> decide +kernel
-
-private theorem max_digits_normalized : NormalizedOctets lex.BINARY64_MAX_DIGITS.val := by
-  apply normalized_of_tests <;> decide +kernel
+private theorem max_digits_normalized : NormalizedOctets lex.BINARY64_MAX_DIGITS.val :=
+  ⟨lexerBinary64MaxDigits_decimal, lexerBinary64MaxDigits_head, lexerBinary64MaxDigits_last⟩
 
 /-- The octet-based binary64 test agrees with the decimal interface's exact
 magnitude test for any normalized coefficient and scientific exponent. -/

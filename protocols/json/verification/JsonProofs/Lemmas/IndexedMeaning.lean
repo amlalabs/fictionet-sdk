@@ -3,7 +3,6 @@ module
 public import JsonProofs.Lemmas.GrammarNames
 public import JsonProofs.Lemmas.ParserMembers
 public import JsonProofs.Lemmas.GeneralNumberNormalization
-import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 
@@ -228,7 +227,7 @@ theorem canonical_decoded_value_unique {capacity : Usize} {input : Slice U8} {li
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
     ∃ value, IndexedValue input document.index 0#usize value ∧
       ∀ other, IndexedValue input document.index 0#usize other → value = other :=
-  decoded_value_unique decoded
+  decoded_value_unique ((decode_canonical_eq_decode_with capacity input limits).symm.trans decoded)
 
 /-- Two successful interpretations of the same canonical input under the
 same configuration agree on the entire returned semantic value. -/

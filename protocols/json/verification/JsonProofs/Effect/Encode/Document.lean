@@ -7,7 +7,6 @@ public import FictionetProtoJson.Groups.Document_encode
 public import FictionetProtoJson.Groups.Document_node
 import all FictionetProtoJson.Groups.encode_document_loop
 import all FictionetProtoJson.Groups.encode_open
-import all FictionetProtoJson.Groups.Node_impl_kind
 import all FictionetProtoJson.Groups.Document_encode
 
 @[expose] public section

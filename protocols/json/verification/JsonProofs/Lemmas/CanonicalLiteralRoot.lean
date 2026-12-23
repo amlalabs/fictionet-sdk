@@ -5,7 +5,6 @@ public import JsonProofs.Lemmas.CanonicalScalarRoot
 public import JsonProofs.Lemmas.Render
 import all JsonProofs.Lemmas.CanonicalScalarRoot
 import all JsonProofs.Lemmas.Render
-import all FictionetProtoJson.Groups.decode_canonical
 
 public section
 
@@ -47,8 +46,9 @@ private theorem canonical_literal_node {input : Slice U8} {limits : fictionet_pr
   let node : Node := {Node.EMPTY with kind := kind, span := Span.mk 0#usize (Slice.len input)}
   have parsed : parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok node) :=
     value_eq_of_parts_ok (value_parts_of_end_ok led dispatch ending)
-  exact decode_scalar_root inputRoom nodeRoom (skip_canonical_at_token first nonspace)
-    parsed (skip_canonical_eof input) (meaning node rfl)
+  obtain ⟨document, hdec, hlen, hval⟩ := decode_scalar_root inputRoom nodeRoom
+    (skip_canonical_at_token first nonspace) parsed (skip_canonical_eof input) (meaning node rfl)
+  exact ⟨document, (decode_canonical_eq_decode_with capacity input limits).trans hdec, hlen, hval⟩
 
 private theorem u8_utf8Octet_injective :
     Function.Injective (fun (byte : U8) => UInt8.ofNat byte.val) := by

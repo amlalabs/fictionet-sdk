@@ -7,6 +7,7 @@ import all JsonProofs.Lemmas.ExponentScan
 import all JsonProofs.Lemmas.CanonicalNumberGrammar
 import all JsonProofs.Lemmas.InterfaceLexical
 import JsonProofs.Lemmas.ParserBounds
+import JsonProofs.Effect.Lex.Byte
 public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.lex_Exp
 public import FictionetProtoJson.Groups.lex_Mantissa
@@ -15,7 +16,6 @@ public import FictionetProtoJson.Groups.lex_check_range
 public import FictionetProtoJson.Groups.lex_scan_exponent
 public import FictionetProtoJson.Groups.lex_scan_mantissa
 public import FictionetProtoJson.Groups.lex_scan_number
-import all FictionetProtoJson.Groups.lex_BINARY64_MAX_DIGITS
 
 namespace JsonProtoSpec
 
@@ -182,12 +182,16 @@ private theorem singleDigitRun (digit : U8) :
 /-- At the upper adjusted exponent, the first endpoint digit accepts
 1e308 and rejects 2e308. -/
 example : lex.check_range (singleDigit 49#u8) singleMantissa 308#i128 = ok (.Ok ()) := by
-  have range : binary64RangeOctets [49#u8] (308#i128).val = true := by decide +kernel
+  have range : binary64RangeOctets [49#u8] (308#i128).val = true := by
+    obtain ⟨second, tail, hmax⟩ := lexerBinary64MaxDigits_first_eq
+    simp [binary64RangeOctets, hmax, compareSignificantOctets]
   simpa only [range, ↓reduceIte] using check_range_refines (singleDigitRun 49#u8) 308#i128
 
 example : lex.check_range (singleDigit 50#u8) singleMantissa 308#i128 =
     ok (.Err fictionet_proto_json.Error.NumberRange) := by
-  have range : binary64RangeOctets [50#u8] (308#i128).val = false := by decide +kernel
+  have range : binary64RangeOctets [50#u8] (308#i128).val = false := by
+    obtain ⟨second, tail, hmax⟩ := lexerBinary64MaxDigits_first_eq
+    simp [binary64RangeOctets, hmax, compareSignificantOctets]
   simpa only [range, Bool.false_eq_true, ↓reduceIte] using
     check_range_refines (singleDigitRun 50#u8) 308#i128
 

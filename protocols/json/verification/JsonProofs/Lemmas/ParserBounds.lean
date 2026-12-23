@@ -1,7 +1,6 @@
 module
 
 public import JsonProofs.Effect.Parser.Decode
-import all FictionetProtoJson.Groups.parse_value_end
 
 @[expose] public section
 
@@ -31,8 +30,8 @@ theorem container_at_depth_limit (input : Slice U8) (position depth : Usize) (ki
     (container : kind = .Object ∨ kind = .Array) (atLimit : depth = limits.depth_max) :
     parse.value_end input position kind depth limits spelling = ok (.Err .DepthLimit) := by
   rcases container with rfl | rfl
-  · simp [value_end_object_eq, atLimit]
-  · simp [value_end_array_eq, atLimit]
+  · rw [value_end_object_eq]; simp [atLimit]
+  · rw [value_end_array_eq]; simp [atLimit]
 
 /-- Decomposed stages of a successful `parse.Index.child` call. -/
 theorem child_stages {capacity : Usize} {index next : parse.Index capacity}

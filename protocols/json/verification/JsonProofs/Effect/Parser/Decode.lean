@@ -15,7 +15,6 @@ import all FictionetProtoJson.Groups.decode
 import all FictionetProtoJson.Groups.decode_canonical
 import all FictionetProtoJson.Groups.decode_with
 import all FictionetProtoJson.Groups.parse_decode_loop
-import all FictionetProtoJson.Groups.parse_enter
 import all FictionetProtoJson.Groups.parse_finish
 
 @[expose] public section
@@ -512,7 +511,8 @@ theorem decode_spec_of_rank {capacity : Usize} (input : Slice U8)
           obtain ⟨cursor, entered, _⟩ :=
             ok_value (enter_parts_total 0#usize root.kind root.span.end root.parent 0#usize
               (onEnterFits start root withinInput skipped parsed))
-          have entered' : parse.enter 0#usize root 0#usize = ok cursor := entered
+          have entered' : parse.enter 0#usize root 0#usize = ok cursor :=
+            (enter_eq_enter_parts 0#usize root 0#usize).trans entered
           rw [entered', bind_ok]
           exact decode_loop_spec_of_rank rank onDone onStep
             (onRoot start root 0#usize index cursor withinInput skipped parsed (pushOk ▸ pushed) entered')

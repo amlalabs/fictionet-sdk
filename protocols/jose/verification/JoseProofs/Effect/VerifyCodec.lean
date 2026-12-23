@@ -1,14 +1,13 @@
 module
 
 public import JoseProofs.Effect.VerifyCompact
-import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
-import all FictionetProtoJose.Groups.jwt_verify_jws
+public import JoseProofs.Effect.IndexedObject
 public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_member_loop
 public import FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
 public import FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url_decode
 public import FictionetProtoJose.Groups.indexed_object
 public import FictionetProtoJose.Groups.jwt_verify_jws
-import all FictionetProtoJose.Groups.uri_run_loop
+import all FictionetProtoJose.Groups.jwt_verify_jws
 
 @[expose] public section
 
@@ -84,7 +83,8 @@ theorem translated_verify_jws_of_checked_header {V : Type}
       wire expected key workspace onWire signatureSize headerFits payloadFits
       (fun bytes hb => by
         obtain ⟨parsed, hobj, hchk⟩ := headerAccepted bytes hb
-        exact ⟨parsed, hobj, hchk⟩)
+        exact ⟨parsed, (JoseIndexedObject.indexed_parser_object_eq capacity bytes
+          workspace.json_limits).trans hobj, hchk⟩)
   obtain ⟨restore, hrun⟩ := verify_jws_of_compact capacity impl wire expected key workspace
     outcome final back1 hres.1
   exists outcome, final, restore

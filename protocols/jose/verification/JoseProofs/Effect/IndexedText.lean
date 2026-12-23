@@ -2,6 +2,7 @@ module
 
 public import FictionetProtoJose.Groups.indexed_utf8_eq_loop
 public import FictionetProtoJose.Groups.indexed_utf8_width
+public import JsonProofs.Effect.Lex.Byte
 public import JsonProofs.Lemmas.EncoderUtf8
 public import JsonProofs.Lemmas.NameComparison
 public import Jose.Facts.ProtoSpec
@@ -14,8 +15,6 @@ import all FictionetProtoJose.Groups.indexed_put_utf8
 import all FictionetProtoJose.Groups.indexed_text_eq_loop
 import all FictionetProtoJose.Groups.indexed_utf8_eq_loop
 import all FictionetProtoJose.Groups.indexed_utf8_width
-import all FictionetProtoJson.Groups.lex_byte
-import all FictionetProtoJson.Groups.string_scalar
 
 /-!
 # The indexed adapter reads strings with the JSON decoder
@@ -455,15 +454,12 @@ theorem utf8_eq_spec (expected : Slice U8) (pos : Usize) (scalar : U32)
 theorem byte_read {input : Slice U8} {at' : Usize} {b : U8}
     (h : fictionet_proto_json.lex.byte input at' = ok (.Ok b)) :
     at'.val < input.val.length ∧ input.val[at'.val]? = some b := by
-  unfold fictionet_proto_json.lex.byte at h
   by_cases lt : at'.val < input.val.length
-  · have inside : ¬ at' ≥ Slice.len input := by scalar_tac
-    refine ⟨lt, ?_⟩
-    simp only [inside, ite_false, Slice.index_usize, Slice.getElem?_Usize_eq,
-      List.getElem?_eq_getElem lt, bind_ok, ok.injEq, core.result.Result.Ok.injEq] at h
-    rw [List.getElem?_eq_getElem lt, h]
-  · have outside : at' ≥ Slice.len input := by scalar_tac
-    simp [outside] at h
+  · rw [JsonProtoSpec.lexerByteInBounds input at' lt] at h
+    simp only [ok.injEq, core.result.Result.Ok.injEq] at h
+    exact ⟨lt, by rw [List.getElem?_eq_getElem lt, h]⟩
+  · rw [JsonProtoSpec.lexerByteOutOfBounds input at' (by omega)] at h
+    simp at h
 
 theorem charsOctets_cons (c : Char) (chars : List Char) :
     charsOctets (c :: chars) = utf8Bytes c.toNat ++ charsOctets chars := by
@@ -496,7 +492,8 @@ theorem text_eq_loop_spec {source : Slice U8} {start : Usize} {chars : List Char
     rw [indexed.text_eq_loop]
     have here : source.index_usize position = ok byte := by simp [Slice.index_usize, rd]
     have scalarRun : fictionet_proto_json.string_scalar source position = ok (.Ok (next, scalar)) := by
-      simp [fictionet_proto_json.string_scalar, decoded]
+      rw [JsonProtoSpec.Runtime.string_scalar_eq]
+      exact decoded
     rw [charsOctets_cons, ← code]
     cases r with
     | none =>
@@ -553,7 +550,8 @@ theorem copy_utf8_loop_spec {source : Slice U8} {start : Usize} {chars : List Ch
     have lt' : position < Slice.len source := by scalar_tac
     have valid : scalar.val < 1114112 := by rw [code]; exact char_lt c
     have scalarRun : fictionet_proto_json.string_scalar source position = ok (.Ok (next, scalar)) := by
-      simp [fictionet_proto_json.string_scalar, decoded]
+      rw [JsonProtoSpec.Runtime.string_scalar_eq]
+      exact decoded
     obtain ⟨r, out, putRun, put⟩ := put_utf8_spec output pos scalar valid inside
     cases r with
     | Err e =>
@@ -613,7 +611,8 @@ theorem copy_utf8_loop_ok {source : Slice U8} {start : Usize} {chars : List Char
     have lt' : position < Slice.len source := by scalar_tac
     have valid : scalar.val < 1114112 := by rw [code]; exact char_lt c
     have scalarRun : fictionet_proto_json.string_scalar source position = ok (.Ok (next, scalar)) := by
-      simp [fictionet_proto_json.string_scalar, decoded]
+      rw [JsonProtoSpec.Runtime.string_scalar_eq]
+      exact decoded
     rw [charsOctets_cons, ← code, List.length_append] at room
     obtain ⟨r, out, putRun, put⟩ := put_utf8_spec output pos scalar valid (by omega)
     cases r with

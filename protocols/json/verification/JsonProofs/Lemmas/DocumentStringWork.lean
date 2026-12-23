@@ -6,7 +6,6 @@ public import JsonProofs.Lemmas.StringScannerWork
 import all JsonProofs.Lemmas.ParserGrammar
 import all JsonProofs.Lemmas.ValueProgress
 import all JsonProofs.Lemmas.StringScannerWork
-import all FictionetProtoJson.Groups.parse_value_end
 
 @[expose] public section
 
@@ -75,8 +74,7 @@ private theorem value_string_work {input : Slice U8} {limits : fictionet_proto_j
       visits + start.val ≤ node.span.end.val := by
   by_cases string : node.kind = .String
   · have read := value_end_read parsed
-    rw [string] at read
-    change parse.string input start limits mode = ok (.Ok node.span.end) at read
+    rw [string, value_end_string_eq] at read
     obtain ⟨visits, work⟩ := parsed_string_work read
     exact ⟨visits, .string string work, work.bound.1⟩
   · exact ⟨0, .other string, by simpa using (value_progress parsed).2.1.le⟩

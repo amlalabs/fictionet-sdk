@@ -1,6 +1,7 @@
 module
 
 import JsonProofs.Lemmas.DocumentRoundtrip
+import JsonProofs.Effect.Parser.Decode
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
 import all JsonProofs.Lemmas.IndexedFits
@@ -12,7 +13,6 @@ import all JsonProtoSpec.Rfc
 public import FictionetProtoJson.Groups.Document
 public import FictionetProtoJson.Groups.Limits
 public import FictionetProtoJson.Groups.decode_canonical
-import all FictionetProtoJson.Groups.decode_canonical
 
 namespace JsonProtoSpec.Runtime
 
@@ -68,7 +68,9 @@ private structure NestedRoundtripWitness where
 it into a larger buffer preserves the byte after the recovered document. -/
 example : Nonempty NestedRoundtripWitness := by
   obtain ⟨document, decoded, indexed⟩ := canonical_decode_complete accepts_nested
-  obtain ⟨payload, rendered, roundtrip⟩ := encode_decode_roundtrip decoded indexed
+  have decodedWith : decode_with 3#usize nestedInput nestedLimits .Canonical = ok (.Ok document) := by
+    rw [← decode_canonical_eq_decode_with]; exact decoded
+  obtain ⟨payload, rendered, roundtrip⟩ := encode_decode_roundtrip decodedWith indexed
   have text : renderValue nestedValue = "{\"a\":[null]}".toList := by
     rw [nestedValue, render_object_ordered (by simp)]
     simp only [List.map_cons, List.map_nil, List.intercalate_singleton, renderMember,

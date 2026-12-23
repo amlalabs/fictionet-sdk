@@ -12,7 +12,6 @@ import all JsonProofs.Lemmas.EncoderRoots
 import all JsonProofs.Lemmas.RfcRefinement
 public import JsonProofs.Lemmas.GrammarNames
 import all JsonProtoSpec.Grammar
-import all FictionetProtoJson.Groups.decode_canonical
 
 @[expose] public section
 
@@ -292,7 +291,8 @@ theorem canonical_decode_wire_grammar {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {document : fictionet_proto_json.Document capacity}
     (decoded : decode_canonical capacity input limits = ok (.Ok document)) :
     Nonempty (CanonicalWireGrammar input limits document) := by
-  have successful : decode_with capacity input limits .Canonical = ok (.Ok document) := decoded
+  have successful : decode_with capacity input limits .Canonical = ok (.Ok document) :=
+    (decode_canonical_eq_decode_with capacity input limits).symm.trans decoded
   obtain ⟨tokens, value, ⟨observed⟩, grammar⟩ := document_token_grammar successful
   obtain ⟨words, valid, source⟩ := observed.canonical_words
   exact ⟨{

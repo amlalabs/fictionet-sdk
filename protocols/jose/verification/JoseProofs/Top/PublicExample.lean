@@ -11,8 +11,6 @@ import all Jose.Facts.ProtoSpec
 import all JsonProtoSpec.Rfc
 import all JsonProtoSpec.Lexical
 import all JsonProtoSpec.Grammar
-import all FictionetProtoJose.Groups.indexed_IndexedParser_Insts_Fictionet_proto_joseJsonParseObjectIndexedObject_object
-import all FictionetProtoJson.Groups.decode
 
 /-!
 # Inputs the public JOSE functions accept
@@ -72,8 +70,11 @@ theorem object_parses (bytes : Slice U8) (fields : List (List StringAtom × RfcV
   obtain ⟨document, decoded, _⟩ := JsonRfc.decode_complete values bytes limitsJ (.object fields) text'
     within short short
   obtain ⟨root, rootRun, rootKind⟩ := root_object decoded (by rw [← wire_bytes]; exact text.1)
-  exact JoseIndexedObject.object_complete bytes limitsJ document decoded
-    (JsonProtoSpec.Runtime.document_node_bound decoded).2 root rootRun rootKind
+  obtain ⟨doc, hdoc⟩ := JoseIndexedObject.object_complete bytes limitsJ document decoded
+    (JsonProtoSpec.Runtime.document_node_bound
+      ((JsonProtoSpec.Runtime.decode_eq_decode_with values bytes limitsJ).symm.trans decoded)).2
+    root rootRun rootKind
+  exact ⟨doc, (JoseIndexedObject.indexed_parser_object_eq values bytes limitsJ).trans hdoc⟩
 
 /-- The protected header's members, as RFC 8259 reads them. -/
 theorem header_ijson :
@@ -496,9 +497,11 @@ theorem jwk_accepted : (∃ key, jwk.decode_jwk values jwkSlice limitsJ = ok (.O
     jwkMembers ij.value ij.handle ij.member found' ij.stringEq ij.copyText ij.copyComplete
     JoseProtoSpec.Satisfiable.publicKey JoseVerifyExample.public_key_length (by decide) (by decide)
     (by decide) (by decide) (by rw [← x_spelled]; decide) (by decide)
+  have run' : indexed.object values jwkSlice limitsJ = ok (.Ok doc) :=
+    (JoseIndexedObject.indexed_parser_object_eq values jwkSlice limitsJ).symm.trans run
   constructor
-  · exact ⟨k1, JosePublicEffect.decode_jwk_of_parts values jwkSlice limitsJ doc k1 run run1⟩
-  · exact ⟨k2, JosePublicEffect.decode_public_jwk_of_parts values jwkSlice limitsJ doc k2 run run2⟩
+  · exact ⟨k1, JosePublicEffect.decode_jwk_of_parts values jwkSlice limitsJ doc k1 run' run1⟩
+  · exact ⟨k2, JosePublicEffect.decode_public_jwk_of_parts values jwkSlice limitsJ doc k2 run' run2⟩
 
 /-- No JSON object is spelled by no octets. -/
 theorem no_empty_object (members : JoseProtoSpec.Object) : ¬ JoseProtoSpec.JoseObject [] members := by
