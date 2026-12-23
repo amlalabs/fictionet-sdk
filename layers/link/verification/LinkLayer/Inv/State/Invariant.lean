@@ -162,6 +162,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     p.2 + 1000 ≤ s.now.val
   asked_spacing : ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   nb_asked_le : ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
+  /-- An empty row still names when its address was last asked for only once that is a second
+  old, so writing the row again never lets a request go early. -/
+  nb_empty_spaced : ∀ n ∈ s.neighbours.val, n.kept = .Empty → ∀ a : U64, n.asked = .At a →
+    a.val + 1000 ≤ s.now.val
   arp_due_bound : s.addresses_len.val > 0 →
     ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
       s.arp_due.val ≤ activeAt (whenReady n.asked 1000)

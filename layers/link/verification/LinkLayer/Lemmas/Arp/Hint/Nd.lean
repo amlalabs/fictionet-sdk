@@ -23,33 +23,33 @@ theorem apply6_preserves_coherent {s s' : ArrayLink} {now : U64} {address : U128
     (coh : LinkCoherent s)
     (h : discovery.Link.apply6 Mem s now address after1 actions confirmed = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (apply6_arp_unchanged h)
+  coh.of_unchanged (apply6_step_kept h).unchanged
 
 theorem confirm6_preserves_coherent {s s' : ArrayLink} {now : U64}
     {confirm : fictionet_interface_packets.Confirm}
     (coh : LinkCoherent s) (h : discovery.Link.confirm6 Mem s now confirm = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (confirm6_arp_unchanged h)
+  coh.of_unchanged (confirm6_step_kept h).unchanged
 
 theorem sending6_preserves_coherent {s s' : ArrayLink} {now : U64} {address destination : U128}
     (coh : LinkCoherent s) (h : discovery.Link.sending6 Mem s now address destination = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (sending6_arp_unchanged h)
+  coh.of_unchanged (sending6_step_kept h).unchanged
 
 theorem timers_preserves_coherent {s s' : ArrayLink} {now : U64}
     (coh : LinkCoherent s) (h : discovery.Link.timers Mem s now = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (timers_arp_unchanged h)
+  coh.of_unchanged (timers_step_kept h).unchanged
 
 theorem resolve6_preserves_coherent {s s' : ArrayLink} {now : U64} {address : U128}
     (coh : LinkCoherent s) (h : discovery.Link.resolve6 Mem s now address = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (resolve6_arp_unchanged h)
+  coh.of_unchanged (resolve6_step_kept h).unchanged
 
 theorem prune_owed_preserves_coherent {s s' : ArrayLink} {now : U64}
     (coh : LinkCoherent s) (h : discovery.Link.prune_owed Mem s now = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (prune_owed_arp_unchanged h)
+  coh.of_unchanged (prune_owed_step_kept h).unchanged
 
 theorem request_preserves_coherent {s s' : ArrayLink} {now : U64}
     {req : fictionet_interface_packets.AddressRequest}
@@ -61,11 +61,11 @@ theorem write_nd_ready_preserves_coherent {s s' : ArrayLink} {now : U64} {out ou
     {b : Bool} (coh : LinkCoherent s)
     (h : discovery.Link.write_nd_ready Mem s now out = ok (b, s', out')) :
     LinkCoherent s' :=
-  coh.of_unchanged (write_nd_ready_arp_unchanged h)
+  coh.of_unchanged (write_nd_ready_step_kept h).unchanged
 
 theorem discovery_preserves_coherent {s s' : ArrayLink} {now : U64} {from_ : Std.Array U8 6#usize}
     {p : Slice U8} {b : Bool} (coh : LinkCoherent s)
     (h : discovery.Link.discovery Mem s now from_ p = ok (b, s')) : LinkCoherent s' :=
-  coh.of_unchanged (discovery_arp_unchanged h)
+  coh.of_unchanged (discovery_step_kept h).unchanged
 
 end LinkLayerArp

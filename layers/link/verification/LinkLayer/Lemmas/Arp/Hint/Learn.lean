@@ -141,7 +141,7 @@ theorem learn_preserves_coherent {s s' : ArrayLink} {address : U32}
 theorem owe_preserves_coherent {s s' : ArrayLink} {owed : Owed} {b : Bool}
     (coh : LinkCoherent s) (h : Link.owe Mem s owed = ok (b, s')) :
     LinkCoherent s' :=
-  coh.of_unchanged (owe_arp_unchanged h)
+  coh.of_unchanged (owe_step_kept h).unchanged
 
 /-- `Link::arp` preserves `LinkCoherent`. -/
 theorem arp_preserves_coherent {s s' : ArrayLink} {now : U64} {p : Slice U8}
@@ -169,7 +169,7 @@ theorem arp_preserves_coherent {s s' : ArrayLink} {now : U64} {p : Slice U8}
 theorem ask_at_preserves_coherent {s s' : ArrayLink} {at_ : U64}
     (coh : LinkCoherent s) (h : Link.ask_at Mem s at_ = ok s') :
     LinkCoherent s' :=
-  coh.of_unchanged (ask_at_arp_unchanged h)
+  coh.of_unchanged (ask_at_step_kept h).unchanged
 
 /-- `Link::resolve4` preserves `LinkCoherent` across fresh allocation, expiry
 reuse, eviction, and pending retry. -/

@@ -28,21 +28,17 @@ theorem stack_learn_neighbour4_disabledV6 {c : _root_.Link.Calls.Config} {before
       (after.link.now = before.link.now ∧
         DisabledV6EthInv c { after.link with now := before.last_now } (taughtState q address mac before.last_now)) := by
   obtain ⟨merged, link, ip, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
-  have coherent := LinkCoherent.of_stateInv inv.shadow
-  have ready : NeighbourTableReady before.link :=
-    ⟨⟨coherent.used_le, coherent.tail_empty, coherent.hint_valid⟩, inv.shadow.nb_nodup⟩
-  have outcome := neighbourLearned_of_run ready learned
-  have same := outcome.frame
+  have same := ((learn_effect Mem _ _ _ _ _ _ _ _).mp learned).frame
   have shadowed := (learn_withMtu 1500#u32 _ _ _ _ _ _ _ _ (learn_at_clock before.last_now learned)).1
-  rcases stateInv_learn_neighbour4 inv.shadow inv.fresh shadowed with unchanged | shadow
+  obtain ⟨outcome, after_⟩ := stateInv_learn_neighbour4 inv.shadow inv.fresh shadowed
+  rcases after_ with unchanged | shadow
   · left
     have rows := congrArg (fun l : ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) unchanged
     simp only [withMtu, Prod.mk.injEq] at rows
     exact show link = before.link by rw [same, rows.1, rows.2.1, rows.2.2]
   · right
     refine ⟨by rw [same], ?_⟩
-    have room : ResolutionCapacity link :=
-      capacity_learned outcome (show ResolutionCapacity before.link from inv.cap)
+    have room := capacity_learned outcome inv.cap
     have fresh : ∀ entry ∈ (taughtState q address mac before.last_now).arp.table,
         q.arp.clock < entry.2 + c.station.timeout := by
       intro entry found

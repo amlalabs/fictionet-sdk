@@ -226,6 +226,14 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                   exact inv1.nb_asked_le n (List.mem_of_getElem? hn_get) a hma
                 · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                   exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
+          case nbEmptySpaced =>
+            exact fun m hm he a hma => by
+                rw [hs2_now]; rw [hs2_nb_val] at hm
+                obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+                by_cases hji : j = idx
+                · subst hji; rw [List.getElem_set_self] at he; rw [hnr] at he; cases he
+                · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
+                  exact inv1.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
           case arpDueBound =>
             exact fun hp m hm hmk hmw => by
                 rw [hs2_nb_val] at hm

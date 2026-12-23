@@ -46,7 +46,7 @@ theorem address4_preserves_coherent {s s' : ArrayLink}
 theorem pop_owed_preserves_coherent {s s' : ArrayLink} {offset : Usize} {item : Owed}
     (coh : LinkCoherent s) (h : Link.pop_owed Mem s offset = ok (item, s')) :
     LinkCoherent s' :=
-  coh.of_unchanged (pop_owed_arp_unchanged h)
+  coh.of_unchanged (pop_owed_step_kept h).unchanged
 
 theorem advance_preserves_coherent {s s' : ArrayLink} {now : U64}
     (coh : LinkCoherent s) (h : Link.advance Mem s now = ok s') :
@@ -77,6 +77,6 @@ theorem release_preserves_coherent {s s' : ArrayLink} {now : U64} {refused : Opt
 theorem owe_nd_preserves_coherent {s s' : ArrayLink} {out : ndwire.NdOut} {b : Bool}
     (coh : LinkCoherent s) (h : discovery.Link.owe_nd Mem s out = ok (b, s')) :
     LinkCoherent s' :=
-  coh.of_unchanged (owe_nd_arp_unchanged h)
+  coh.of_unchanged (owe_nd_step_kept h).unchanged
 
 end LinkLayerArp

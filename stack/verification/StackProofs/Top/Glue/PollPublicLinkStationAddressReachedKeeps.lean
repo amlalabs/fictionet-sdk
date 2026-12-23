@@ -12,7 +12,7 @@ import LinkLayer.Effect.Deferred
 import LinkLayer.Effect.Unblocked
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.SetReceiveLimit
-import LinkLayer.Effect.SetIpv4Broadcasts
+import LinkLayer.Top.Broadcasts
 
 /-! # No call of the Link changes the station's address
 
@@ -169,29 +169,9 @@ theorem want_retry_later {a b : ArrayLink} {now : U64} {rq : fictionet_interface
   · split at run <;> (cases (Library.ok_pair_inj run).2; exact kept)
   · cases (Library.ok_pair_inj run).2; exact kept
 
-private theorem broadcasts_loop_later {a b : ArrayLink} {at_ : Usize}
-    (run : SetIpv4BroadcastsLoopRun Mem a at_ b) : StationLater a b := by
-  induction run with
-  | done => exact .refl _
-  | clear _ _ _ _ forget _ _ _ _ ih =>
-    rw [forget_neighbour_hint_eq, ok.injEq] at forget
-    subst forget
-    exact via ih
-  | keep _ _ _ _ _ _ ih => exact ih
-
 theorem set_ipv4_broadcasts_later {a b : ArrayLink} {addresses : Slice U32}
     (run : Link.set_ipv4_broadcasts Mem a addresses = ok b) : StationLater a b := by
-  obtain ⟨w, steps⟩ := (set_ipv4_broadcasts_effect Mem _ _ _).mp run
-  have loop : StationLater a w.afterLoop := via (broadcasts_loop_later steps.loopRun)
-  have trim : StationLater w.afterLoop w.afterTrim := by
-    have again := steps.trimCall
-    unfold Link.trim_neighbours at again
-    obtain ⟨_, -, again⟩ := Library.bind_ok_inv again
-    obtain ⟨_, -, again⟩ := Library.bind_ok_inv again
-    rw [← Library.ok_inj again]
-    exact ⟨rfl, Nat.le_refl _⟩
-  rw [steps.outEq]
-  have both := loop.trans trim
-  exact ⟨both.address, both.now⟩
+  rw [LinkLayerTop.set_ipv4_broadcasts_frame run]
+  exact ⟨rfl, Nat.le_refl _⟩
 
 end StackGlue.Poll.StationKeeps

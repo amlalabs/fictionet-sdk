@@ -119,6 +119,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         asked_bound := h (.arp .askedBound)
         asked_spacing := h (.arp .askedSpacing)
         nb_asked_le := h (.arp .nbAskedLe)
+        nb_empty_spaced := h (.arp .nbEmptySpaced)
         arp_due_bound := h (.arp .arpDueBound)
         nb_want_unicast := h (.arp .nbWantUnicast)
         nb_arp_unresolved_wanted := h (.arp .nbArpUnresolvedWanted)

@@ -449,20 +449,21 @@ theorem linkConfigRel_routes_and_clock_recovery {c₀ : _root_.Link.Calls.Config
           s''.now = Machines.callNow pollNow ∧
           LinkConfigRel c₀ s'' (l ++ es ++ es_adv.map LinkConfigEv.normal) h) := by
   intro nextTarget
+  have ownClock : s.now.val < s.now.val → EmptySpaced s := fun behind => absurd behind (Nat.lt_irrefl _)
   have hStep : ∃ s' es, applyLinkRoutesCall s lc = ok s' ∧ s'.now = s.now ∧
       LinkClockRel c₀ s' nextTarget (l ++ es) h := by
     cases lc with
     | address4 rq =>
-      exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step (.address4 rq) trivial
+      exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step ownClock (.address4 rq) trivial
     | setIpv4Broadcasts bs =>
-      exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step (.setIpv4Broadcasts bs) trivial
+      exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step ownClock (.setIpv4Broadcasts bs) trivial
     | request6 reqNow rq =>
       cases rq with
       | Install a anyc pref val =>
-        exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step
+        exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step ownClock
           (.request6 reqNow (.Install a anyc pref val)) hmono
       | Withdraw a =>
-        exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step
+        exact (LinkClockRel.of_linkConfigRel hrel).applyLinkRoutesCall_step ownClock
           (.request6 reqNow (.Withdraw a)) trivial
   obtain ⟨s', es, hstep, hnow, hclkRel⟩ := hStep
   refine ⟨s', es, hstep, hnow, hclkRel, ?_⟩

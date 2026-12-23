@@ -31,7 +31,7 @@ theorem Link.set_ipv4_broadcasts_loop1_rounds_le
   (t4 : Clause0_OwedUp) (i9 : Std.Usize) (i10 : Std.Usize) (i11 : Std.Usize)
   (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64) (w : When) (w1 : When) (w2 : When) (at1 : Std.Usize) :
     Bounded (Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 serial n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 w2 at1)
-      ((i4.val - at1.val) * (6 + «at».val)) := by
+      ((i4.val - at1.val) * (6 + spaced.cost + «at».val)) := by
   generalize hk : i4.val - at1.val = k
   induction k using Nat.strong_induction_on generalizing t2 nh at1 with
   | _ k ih =>
@@ -41,7 +41,7 @@ theorem Link.set_ipv4_broadcasts_loop1_rounds_le
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next at1 i4 (by scalar_tac)
       have IH : ∀ t2 nh, Bounded (Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 serial n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 w2 next)
-          ((i4.val - next.val) * (6 + «at».val)) :=
+          ((i4.val - next.val) * (6 + spaced.cost + «at».val)) :=
         fun t2 nh => ih _ (by scalar_tac) t2 nh next rfl
       let base : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
           Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp :=
@@ -79,7 +79,7 @@ theorem Link.set_ipv4_broadcasts_loop1_rounds_le
       have IHforgot : ∀ s' c,
           (Link.forget_neighbour_hint memoryMemoryInst base at1).run = ok (s', c) →
           ∀ t5, Bounded (Link.set_ipv4_broadcasts_loop1 memoryMemoryInst s'.medium s'.receive_limit s'.device_mtu s'.address s'.addresses s'.addresses_len s'.ipv4_broadcasts s'.broadcasts_capacity s'.broadcasts_len t5 s'.neighbours_used s'.neighbour_hint s'.keep_ms s'.unreachable_ms s'.resolution_serial s'.nd s'.owed s'.owed_start s'.owed_len s'.owed_up s'.owed_up_start s'.owed_up_len s'.upward_notices s'.now s'.due s'.arp_due s'.deferred s'.last_deferral s'.prior_deferral next)
-            ((i4.val - next.val) * (6 + «at».val)) := by
+            ((i4.val - next.val) * (6 + spaced.cost + «at».val)) := by
         intro s' c run t5
         have native := (Link.forget_neighbour_hint.erase memoryMemoryInst base at1 s').mpr ⟨c, run⟩
         rw [LinkEffect.forget_neighbour_hint_eq] at native
@@ -87,7 +87,7 @@ theorem Link.set_ipv4_broadcasts_loop1_rounds_le
         rw [← native]
         dsimp only [base, LinkEffect.forgottenHintLink]
         exact IH t5 _
-      rw [Counted.mul_step (n := i4.val) (6 + «at».val) hv (by scalar_tac)]
+      rw [Counted.mul_step (n := i4.val) (6 + spaced.cost + «at».val) hv (by scalar_tac)]
       clear ih
       bound_done
     · bound_done

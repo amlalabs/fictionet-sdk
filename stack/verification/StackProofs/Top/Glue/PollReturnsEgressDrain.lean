@@ -52,10 +52,10 @@ private theorem stage_retrans_pos {R MB : Usize} {cfg : _root_.Link.Calls.Config
   | Ethernet =>
     by_cases wide : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet wide] at stage
-      obtain ⟨_, body⟩ := stage
+      obtain ⟨⟨_, body⟩, _⟩ := stage
       exact body.at_target.inv.retrans_bounds.1
     · rw [configuredLinkStage_disabledV6 wide] at stage
-      obtain ⟨_, body⟩ := stage.at_target
+      obtain ⟨_, body⟩ := stage.1.at_target
       exact body.inv.shadow.retrans_bounds.1
 
 private theorem stage_cast {E : Type} {R MB : Usize} {Rel Rel' : StackDriven.LinkState → List E → List PollLinkEv → Prop}

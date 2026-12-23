@@ -121,7 +121,7 @@ theorem bareIp_set_ipv4_broadcasts_spec {c : _root_.Link.Calls.Config}
       s'.neighbours_used.val ≤ 8 ∧
       s'.now = s.now := by
   intro newBs
-  obtain ⟨s', hrun⟩ := link_set_ipv4_broadcasts_returns s bs used
+  obtain ⟨s', hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns s bs used
   obtain ⟨w, run⟩ := (LinkEffect.set_ipv4_broadcasts_effect StackEffect.Tx.linkMem _ _ _).mp hrun
   obtain ⟨idle, same⟩ := broadcasts_rows_idle inv.nb_idle run
   have inv' : BareIpInv c s' q := by
@@ -131,7 +131,7 @@ theorem bareIp_set_ipv4_broadcasts_spec {c : _root_.Link.Calls.Config}
     rw [same]
     exact { inv with nb_idle := idle, arp_due_max := rfl }
   have fewer : s'.neighbours_used.val ≤ s.neighbours_used.val :=
-    (link_set_ipv4_broadcasts_live_native hrun).2.2.1
+    (LinkLayerTop.set_ipv4_broadcasts_used hrun).1
   exact ⟨s', hrun, bareIpInv_filterBroadcastArp newBs inv', fewer.trans used,
     (link_set_ipv4_broadcasts_keeps_parts hrun).2.1⟩
 

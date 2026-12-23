@@ -13,8 +13,6 @@ import LinkLayer.Effect.Pull
 import LinkLayer.Effect.Refused
 import LinkLayer.Effect.RememberNeighbour
 import LinkLayer.Effect.Schedule
-import LinkLayer.Effect.SetIpv4Broadcasts
-import LinkLayer.Effect.TrimNeighbours
 import StackProofs.Top.Glue.PollRankLowerOps
 import StackProofs.Top.Glue.PollRankLowerTimers
 
@@ -77,33 +75,6 @@ theorem link_address4_keeps_now
         cases Library.ok_inj h; rfl
       · cases Library.ok_inj h; rfl
   | Withdraw _ => exact link_withdraw4_keeps_now h
-
-private theorem set_ipv4_broadcasts_loop_keeps_now
-    {M A N O N6 R6 D6 Ow OU : Type}
-    {mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 Ow OU}
-    {cur final : fictionet_layer_link.Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
-    (r : LinkEffect.SetIpv4BroadcastsLoopRun mem cur at_ final) : final.now = cur.now := by
-  induction r with
-  | done _ => rfl
-  | clear _ _ _ _ hforget _ _ _ _ ih =>
-    rw [LinkEffect.forget_neighbour_hint_eq, ok.injEq] at hforget
-    subst hforget
-    exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
-
-theorem link_set_ipv4_broadcasts_keeps_now
-    {M A N O N6 R6 D6 Ow OU : Type}
-    {mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 Ow OU}
-    {s s' : fictionet_layer_link.Link M A N O N6 R6 D6 Ow OU} {bcasts : Slice U32}
-    (h : fictionet_layer_link.Link.set_ipv4_broadcasts mem s bcasts = ok s') : s'.now = s.now := by
-  obtain ⟨⟨_, _, _, _, afterLoop, afterTrim, arpDue⟩, run⟩ :=
-    LinkEffect.set_ipv4_broadcasts_to_run mem s bcasts s' h
-  have h1 := set_ipv4_broadcasts_loop_keeps_now run.loopRun
-  have htrim := (LinkEffect.trim_neighbours_effect mem afterLoop afterTrim).mp run.trimCall
-  cases htrim with
-  | ok _ _ =>
-    rw [run.outEq]
-    exact h1
 
 private theorem drop_owed_na_loop_keeps_now {s : ArrayLink} {addr : U128} {size k : Usize} {res}
     (h : fictionet_layer_link.discovery.Link.drop_owed_na_loop Mem s addr size k = ok res) :

@@ -464,6 +464,14 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
               · subst hji; rw [List.getElem_set_self] at hma; cases hma; exact le_refl _
               · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                 exact inv1.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
+        case nbEmptySpaced =>
+          exact fun m hm he a hma => by
+              rw [hs1_nb_val] at hm
+              obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+              by_cases hji : j = idx.val
+              · subst hji; rw [List.getElem_set_self] at he; simp [n_new, hku] at he
+              · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
+                exact inv1.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
         case arpDueBound =>
           exact fun hp n member kept want =>
               (hdue1_pos hp).below n member kept want

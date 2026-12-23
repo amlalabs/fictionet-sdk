@@ -55,15 +55,15 @@ def PublicAsk.Needs (before : p.State) : PublicAsk p → Prop
 /-- What the tables hold after every call, beside what `PublicReached` says. -/
 structure PublicTablesKept (p : PublicProfile) (state : p.State) : Prop where
   tcp : PublicTcpTableKept p state.sockets.tcp
-  neighbours : NeighbourTableReady state.ifaceState.stack.link
+  link : LinkLayerTop.LinkCalled state.ifaceState.stack.link
 
 theorem PublicNetStart.tablesKept {state : p.State} (start : PublicNetStart p state)
     (reached : PublicReached p state m) : PublicTablesKept p state :=
-  ⟨start.tcpTableKept reached, start.neighbours⟩
+  ⟨start.tcpTableKept reached, start.linkCalled⟩
 
 theorem PublicReached.tablesKept (reached : PublicReached p before m) (kept : PublicTablesKept p before)
     (call : PublicCall p before after) : PublicTablesKept p after :=
-  ⟨reached.tcpTableKept kept.tcp call, call.keeps_neighbours kept.neighbours⟩
+  ⟨reached.tcpTableKept kept.tcp call, call.keeps_linkCalled kept.link⟩
 
 theorem PublicReached.other_calls_return (reached : PublicReached p before m) (kept : PublicTablesKept p before)
     (ask : PublicAsk p) (still : ask.movesFrames = false) (needs : ask.Needs before) : ask.Returns before := by
@@ -73,7 +73,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | syncSockets => exact reached.syncSockets_returns needs
   | drawPort => exact PublicAsk.drawPort_returns needs
   | connect handle minted remote endpoint => exact reached.connect_returns handle minted remote endpoint needs
-  | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.neighbours address link
+  | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.link address link
   | addTcp => exact reached.addTcp_returns kept.tcp.ready.entries
   | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns kept.tcp.fit handle minted
   | pollAt => exact reached.pollAt_returns _

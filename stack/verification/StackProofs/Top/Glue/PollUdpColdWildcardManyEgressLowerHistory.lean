@@ -1,3 +1,4 @@
+import LinkLayer.Top.WantRetry
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
 
@@ -16,23 +17,6 @@ variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32} {pack : LinkB
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
-
-/-- The state part of `want_retry` is `want`. -/
-private theorem want_of_want_retry {link waiting : StackDriven.LinkState} {now : U64}
-    {rq : fictionet_interface_packets.Frame U32} {retry : Option layer.Retry}
-    (run : linkTakes.LayerInst.want_retry link now rq = ok (retry, waiting)) :
-    linkTakes.LayerInst.want link now rq = ok waiting := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-    _ link now rq = _ at run
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry at run
-  obtain ⟨next, want, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  have same : next = waiting := by
-    split at run
-    · split at run <;> exact (Library.ok_pair_inj run).2
-    · exact (Library.ok_pair_inj run).2
-  rw [← same]
-  exact want
 
 /-- IP's deferral fields are outside its history. -/
 private theorem ip_rel_of_retry {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
@@ -228,7 +212,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : Stack R MB} {plan : Option 
     obtain ⟨_, _, headerRun, headed, _, _, _, _⟩ := pack.m₁.header unit.requested linkRel
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (headerRun.symm.trans later)
     obtain ⟨_, _, actual, live, at', onTime⟩ := pack.m₁.want s.last_now unit.requested headed
-    cases Library.ok_inj (actual.symm.trans (want_of_want_retry wanted))
+    cases Library.ok_inj (actual.symm.trans (LinkLayerTop.want_of_want_retry _ wanted))
     obtain ⟨link, writes⟩ := link_prepare_within (Within.grow stamped live at' onTime) again
     rw [List.append_nil]
     exact ⟨link, Within.grow ipGrown (ip_deferred_for_rel plain held kept) ipAt' ipTime', linkPlan writes⟩

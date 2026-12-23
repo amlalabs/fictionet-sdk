@@ -37,7 +37,8 @@ def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config
 /-- What the laws keep between calls, on Ethernet with IPv6. -/
 theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     (ipv6 : 1280 ≤ deviceMtu.val) :
-    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage = LinkClockRel cfg := by
+    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage =
+      fun link clock l h => LinkClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link := by
   unfold configuredLinkStagedClockLaws
   simp only [ipv6, ↓reduceDIte]
   exact LinkStagedClockLaws.cast_stage _ _
@@ -45,7 +46,8 @@ theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Con
 /-- The same without IPv6. -/
 theorem configuredLinkStage_disabledV6 {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
     (off : ¬ 1280 ≤ deviceMtu.val) :
-    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage = DisabledV6EthClockRel cfg := by
+    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage =
+      fun link clock l h => DisabledV6EthClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link := by
   unfold configuredLinkStagedClockLaws
   simp only [off, ↓reduceDIte]
   exact LinkStagedClockLaws.cast_stage _ _

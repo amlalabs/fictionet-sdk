@@ -115,6 +115,17 @@ theorem prepare_header_frame (s next : Link M A N O N6 R6 D6 Ow OU)
     · simp at step
       exact Or.inl step.2
 
+/-- `Link::send_to` leaves the link `header` leaves. -/
+theorem header_of_send_to (s next : Link M A N O N6 R6 D6 Ow OU)
+    (rq : fictionet_interface_packets.Frame U32) (answer : SendTo)
+    (run : Link.send_to mem s rq = ok (answer, next)) :
+    ∃ sent, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq = ok (sent, next) := by
+  unfold Link.send_to at run
+  obtain ⟨⟨ready, after⟩, prepared, returned⟩ := Library.bind_ok_inv run
+  refine ⟨asDevice ready, ?_⟩
+  rw [(send_to_header mem s rq ready after prepared).2]
+  cases ready <;> (cases (Library.ok_pair_inj returned).2; rfl)
+
 /-- A successful native header has the answer returned by the pure
 decision, including when it warms the hint. -/
 theorem header_answer_of_ok (s next : Link M A N O N6 R6 D6 Ow OU)

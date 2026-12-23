@@ -102,12 +102,12 @@ theorem slice_getElem_eq_array (s : ArrayLink) (i : Nat) :
 
 /-! ## Part 3: Establishment by `Link::new` -/
 
-/-- `Link::new` establishes `LinkCoherent` for every constructed link. -/
-theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
+/-- A new Link's ARP table holds eight empty rows. -/
+theorem link_new_rows (config : memory.Config) (arenas : ArrayArenas)
     (medium : Medium) (address : Std.Array U8 6#usize)
     (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
     (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
-    LinkCoherent s := by
+    s.neighbours.val = List.replicate 8 NO_NEIGHBOUR := by
   match (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
   | .created (nbFilled := nbFilled) (nbMut := nbMut) (nbFill := nbFill) (fields := fields) .. =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at nbMut
@@ -121,9 +121,18 @@ theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
       have hlen8 : arenas.neighbours.to_slice.length = 8 := by
         simp [Slice.length, Array.val_to_slice, arenas.neighbours.property]
       simpa [hlen8] using hmem_f
-    have hnb_val : s.neighbours.val = List.replicate 8 NO_NEIGHBOUR := by
-      rw [fields.neighboursEq]
-      exact arrayMutBack_val arenas.neighbours nbFilled (by rw [hfill]; rfl) |>.trans hfill
+    rw [fields.neighboursEq]
+    exact arrayMutBack_val arenas.neighbours nbFilled (by rw [hfill]; rfl) |>.trans hfill
+
+/-- `Link::new` establishes `LinkCoherent` for every constructed link. -/
+theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
+    (medium : Medium) (address : Std.Array U8 6#usize)
+    (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
+    (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
+    LinkCoherent s := by
+  match (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
+  | .created (fields := fields) .. =>
+    have hnb_val := link_new_rows config arenas medium address sources deviceMtu s h
     refine ⟨?_, ?_, ?_⟩
     · rw [fields.neighboursUsedEq, slice_len_8]; decide
     · intro j _ _ n hn

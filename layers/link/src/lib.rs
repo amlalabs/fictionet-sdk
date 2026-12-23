@@ -672,8 +672,11 @@ impl<M: Memory> Link<M> {
     }
 
     /// Replaces the attached subnets' directed broadcasts. Any prior cache
-    /// or pending resolution of these addresses is discarded. The configured
-    /// IPv4 address count bounds the number of entries accepted.
+    /// or pending resolution of these addresses is discarded. A place whose
+    /// ARP request went within the last second stays until the second ends,
+    /// out of date, so an address that stops being a broadcast is not asked
+    /// for again too soon (RFC 1122 section 2.3.2.1). The configured IPv4
+    /// address count bounds the number of entries accepted.
     pub fn set_ipv4_broadcasts(&mut self, broadcasts: &[u32]) {
         let places = self.ipv4_broadcasts.as_mut();
         let mut at = 0;
@@ -686,7 +689,15 @@ impl<M: Memory> Link<M> {
         while at < self.neighbours_used {
             if self.broadcast4(self.neighbours.as_ref()[at].address) {
                 self.forget_neighbour_hint(at);
-                self.neighbours.as_mut()[at] = NO_NEIGHBOUR;
+                let now = self.now;
+                let n = &mut self.neighbours.as_mut()[at];
+                if spaced(n.asked, now) {
+                    *n = NO_NEIGHBOUR;
+                } else {
+                    n.kept = Kept::Resolved;
+                    n.until = now;
+                    n.want = Want::No;
+                }
             }
             at += 1;
         }

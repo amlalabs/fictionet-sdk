@@ -18,6 +18,15 @@ variable {R MB : Usize}
 abbrev withReceiveLimit (i : iface.InterfaceOf R MB) (limit : Usize) : iface.InterfaceOf R MB :=
   { i with stack := { i.stack with link := { i.stack.link with receive_limit := limit } } }
 
+/-- The stack's call is the link's. -/
+theorem stack_set_receive_limit_call {before after : Stack R MB} {limit : Usize}
+    (ran : Stack.set_receive_limit before limit = ok after) :
+    Link.set_receive_limit Mem before.link limit = ok after.link := by
+  unfold Stack.set_receive_limit at ran
+  obtain ⟨_, set, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj ran
+  exact set
+
 /-- The public call stores exactly `limit`. -/
 theorem interface_set_receive_limit (i : iface.InterfaceOf R MB) (limit : Usize) :
     (do let (stack, back) ← iface.InterfaceOf.stack_mut i

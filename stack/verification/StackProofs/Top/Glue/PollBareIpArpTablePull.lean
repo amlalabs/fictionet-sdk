@@ -95,7 +95,7 @@ theorem pull {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : 
 theorem set_ipv4_broadcasts {a' : ArrayLink} {addresses : Slice U32} (twins : BareTwins a b)
     (used : b.neighbours_used.val ≤ 8) (ranA : Link.set_ipv4_broadcasts Mem a addresses = ok a') :
     ∃ b', Link.set_ipv4_broadcasts Mem b addresses = ok b' ∧ BareTwins a' b' := by
-  obtain ⟨b', ranB⟩ := link_set_ipv4_broadcasts_returns b addresses used
+  obtain ⟨b', ranB⟩ := LinkLayerTop.set_ipv4_broadcasts_returns b addresses used
   refine ⟨b', ranB, ?_⟩
   obtain ⟨wA, runA⟩ := (set_ipv4_broadcasts_effect Mem _ _ _).mp ranA
   obtain ⟨wB, runB⟩ := (set_ipv4_broadcasts_effect Mem _ _ _).mp ranB

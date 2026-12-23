@@ -61,7 +61,8 @@ local macro "new_link_record" : tactic => `(tactic| (
   subst hs₀
   unfold LinkEffect.newLink))
 
-private theorem upward_notices_le_of_fit {config : memory.Config} {arenas : ArrayArenas}
+/-- Arenas that fit leave at most half the notice queue to ordinary notices. -/
+theorem upward_notices_le_of_fit {config : memory.Config} {arenas : ArrayArenas}
     {layout : memory.Layout}
     (hlay : memory.layout config = ok layout)
     (hfit : memory.Arenas.fit Mem arenas layout = ok true) :
@@ -267,6 +268,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               asked_spacing := by intro target; simp [_root_.Link.Calls.State.initial, _root_.Link.Arp.RequestSpacing]
               nb_asked_le := by
                 intro n hn a ha
+                change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
+                rw [hnbv] at hn
+                obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn
+                simp [LinkEffect.no_neighbour_eq] at ha
+              nb_empty_spaced := by
+                intro n hn _ a ha
                 change n ∈ (arrayMutBack arenas.neighbours nb1).val at hn
                 rw [hnbv] at hn
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hn

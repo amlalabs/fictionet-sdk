@@ -83,15 +83,18 @@ theorem stack_learn_neighbour4_stage {cfg : _root_.Link.Calls.Config} {mtu : U32
     obtain ⟨clock, _, rel⟩ := stack_learn_neighbour4_bareIp stage.1 ran
     exact ⟨target, [], early, rfl, by rw [List.append_nil]; exact rel, clock.trans stage.2⟩
   | Ethernet =>
+    obtain ⟨_, learned⟩ := stack_learn_neighbour4_call ran
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at stage ⊢
-      obtain ⟨ticks, now_⟩ := stage.later early
+      obtain ⟨ticks, now_⟩ := stage.1.later early
       obtain ⟨events, shown, rel⟩ := stack_learn_neighbour4_linkClockRel now_ ran
-      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, by rw [← List.append_assoc]; exact rel⟩
+      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, by rw [← List.append_assoc]; exact rel,
+        stage.2.taught learned⟩
     · rw [configuredLinkStage_disabledV6 six] at stage ⊢
-      obtain ⟨ticks, now_⟩ := stage.later early cap
+      obtain ⟨ticks, now_⟩ := stage.1.later early cap
       obtain ⟨events, shown, rel⟩ := stack_learn_neighbour4_disabledV6ClockRel now_ ran
-      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, by rw [← List.append_assoc]; exact rel⟩
+      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, by rw [← List.append_assoc]; exact rel,
+        stage.2.taught learned⟩
 
 #print axioms stack_learn_neighbour4_unlimited
 #print axioms stack_learn_neighbour4_frame

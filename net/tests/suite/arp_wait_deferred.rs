@@ -529,3 +529,40 @@ fn icmp_error_retries_from_the_first_transmitted_arp_request() {
     assert_eq!(&db.rx.borrow()[0][12..14], &[0x08, 0x06]);
     assert_eq!(a.poll_at(sent_at), Some(Instant::from_millis(1017)));
 }
+
+/// 10.0.0.255 is a host's address in 10/8 and the directed broadcast of
+/// 10.0.0/24. Changing the prefix from 8 to 24 and back does not let a
+/// second ARP request for it go within a second of the first (RFC 1122
+/// section 2.3.2.1).
+#[test]
+fn a_prefix_changed_and_changed_back_keeps_the_arp_request_spacing() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let own = |prefix| [IpCidr::new(IpAddress::v4(10, 0, 0, 1), prefix).unwrap()];
+    a.set_ip_addrs(&own(8)).unwrap();
+    let hu = a.bind_udp(40000).unwrap();
+    let to = IpEndpoint::from((IpAddress::v4(10, 0, 0, 255), 9000));
+    a.udp_mut(&hu).send_to(b"hello", to).unwrap();
+    let _ = a.poll(Instant::from_millis(5), &mut da);
+    a.set_ip_addrs(&own(24)).unwrap();
+    a.set_ip_addrs(&own(8)).unwrap();
+
+    let mut asked = db
+        .rx
+        .borrow_mut()
+        .drain(..)
+        .map(|f| (5, f))
+        .collect::<Vec<_>>();
+    for t in [6, 1004, 1005] {
+        let _ = a.poll(Instant::from_millis(t), &mut da);
+        asked.extend(db.rx.borrow_mut().drain(..).map(|f| (t, f)));
+    }
+    assert!(
+        asked
+            .iter()
+            .all(|(_, f)| f[12..14] == [0x08, 0x06] && f[38..42] == [10, 0, 0, 255]),
+        "only ARP requests for 10.0.0.255 went"
+    );
+    let times: Vec<i64> = asked.iter().map(|(t, _)| *t).collect();
+    assert_eq!(times, [5, 1005], "when they went, in milliseconds");
+}

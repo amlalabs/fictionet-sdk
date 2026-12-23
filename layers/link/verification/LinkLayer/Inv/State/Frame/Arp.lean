@@ -24,7 +24,7 @@ inductive ArpFld where
   | clockEq | addrs4Len | addrs4Nodup | addrs4Eq | nbNodup | nbResolvedInTable
   | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
   | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
-  | nbUsedBound | nbHintValid
+  | nbUsedBound | nbHintValid | nbEmptySpaced
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -40,6 +40,7 @@ def ArpFld.reads : ArpFld → List Part
   | .askedBound => [.neighbours, .now]
   | .askedSpacing => []
   | .nbAskedLe => [.neighbours, .now]
+  | .nbEmptySpaced => [.neighbours, .now]
   | .arpDueBound => [.addressesLen, .neighbours, .arpDue]
   | .nbWantUnicast => [.neighbours]
   | .nbArpUnresolvedWanted => [.neighbours]
@@ -62,6 +63,7 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .askedBound => [.arpAsked]
   | .askedSpacing => [.arpAsked]
   | .nbAskedLe => []
+  | .nbEmptySpaced => []
   | .arpDueBound => []
   | .nbWantUnicast => []
   | .nbArpUnresolvedWanted => []
@@ -97,6 +99,8 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
         p.2 + 1000 ≤ s.now.val
   | .askedSpacing => ∀ target, _root_.Link.Arp.RequestSpacing ((q.arp.asked.filter (·.1 = target)).map (·.2))
   | .nbAskedLe => ∀ n ∈ s.neighbours.val, ∀ a : U64, n.asked = .At a → a.val ≤ s.now.val
+  | .nbEmptySpaced => ∀ n ∈ s.neighbours.val, n.kept = .Empty → ∀ a : U64, n.asked = .At a →
+        a.val + 1000 ≤ s.now.val
   | .arpDueBound => s.addresses_len.val > 0 →
         ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
           s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
@@ -138,6 +142,7 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | askedBound => exact h.asked_bound
   | askedSpacing => exact h.asked_spacing
   | nbAskedLe => exact h.nb_asked_le
+  | nbEmptySpaced => exact h.nb_empty_spaced
   | arpDueBound => exact h.arp_due_bound
   | nbWantUnicast => exact h.nb_want_unicast
   | nbArpUnresolvedWanted => exact h.nb_arp_unresolved_wanted
@@ -214,6 +219,12 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [g0]
     exact h
   | nbAskedLe =>
+    have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    simp only [ArpFld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | nbEmptySpaced =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     have e1 : s'.now = s.now := ha .now (by decide)
     simp only [ArpFld.holds] at h ⊢

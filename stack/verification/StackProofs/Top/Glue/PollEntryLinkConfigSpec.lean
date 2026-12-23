@@ -1,4 +1,11 @@
-import StackProofs.Top.Glue.PollEntryLinkBroadcastInv
+import StackProofs.Top.Glue.PollEntryLinkConfigNative
+import StackProofs.Top.Glue.PollEntryLinkConfigConflicts
+import LinkLayer.Top.Form.BroadcastInv
+import LinkLayer.Top.Form.Station
+import LinkLayer.Top.Form.Rule
+import LinkLayer.Top.Form.Normal
+import LinkLayer.Top.Form.Runs
+import LinkLayer.Top.Deps.Macros
 import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Request
 import LinkLayer.Lemmas.Nd.Wire.Octets
@@ -9,7 +16,7 @@ import LinkLayer.Lemmas.Progress.OverdueNext
 
 /-! # Evolving Link configuration relation and direct-step transitions (Lane 10a part 4)
 
-Imports `PollEntryLinkBroadcastInv` (transitively re-exporting
+Imports `LinkLayer.Top.Form.BroadcastInv` and (transitively re-exporting
 the layer's form, `PollEntryLinkConfigConflicts`,
 `PollEntryLinkConfigNative`, and `PollEntryLinkBroadcastNative`) and proves:
 1. `LinkConfigRelBody` / `LinkConfigRel`: evolving Link relation over
@@ -151,20 +158,27 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
         have := body.quiet_next (by simpa [cs', hNowEq, hqEq.1] using hsome)
         simpa [cs', heff, hNowEq, hqEq.1] using this }⟩
 
-/-- Unconditional unchanged-clock direct `Link.set_ipv4_broadcasts` step under
-`LinkConfigRel` (supporting live ARP caches `neighbours_used ≤ 8`), updating
-effective station broadcasts and leaving Link-to-IP history `h` unchanged. -/
-theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkConfigRel c₀ s l h) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' ∧
-      LinkConfigRel c₀ s'
+/-- Direct `Link.set_ipv4_broadcasts` under `LinkConfigRel` (any ARP table), made
+while the Link's own clock may still be at an earlier `clock`: a poll with nothing due
+leaves it there. `StateInv` at the later clock does not say that the free rows' requests are a
+second old at the earlier one, so `spaced` does; without it the statement is false
+(`PollEntryLinkClockUnspaced`). The step sets the station's broadcasts
+and leaves the Link-to-IP history `h`. -/
+theorem LinkConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Config}
+    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    (rel : LinkConfigRel c₀ s l h) (early : clock.val ≤ s.now.val)
+    (spaced : clock.val < s.now.val → EmptySpaced { s with now := clock }) (bs : Slice U32) :
+    ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem { s with now := clock } bs = ok s' ∧
+      LinkConfigRel c₀ { s' with now := s.now }
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨s', hrun⟩ := link_set_ipv4_broadcasts_returns s bs body.inv.nb_used_bound.1
+  obtain ⟨s0, hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns { s with now := clock } bs body.inv.nb_used_bound.1
   let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
-  obtain ⟨hKeeps, hnow, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
-  obtain ⟨hInv', hCap'⟩ := stateInv_set_ipv4_broadcasts body.inv hrun
+  obtain ⟨hKeeps, _, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
+  obtain ⟨hInv', hCap'⟩ := stateInv_set_ipv4_broadcasts_at body.inv early spaced hrun
+  refine ⟨s0, hrun, ?_⟩
+  let s' : StackDriven.LinkState := { s0 with now := s.now }
+  have hnow : s'.now = s.now := rfl
   let cs' : LinkConfigState :=
     { cs with broadcasts := newBs, state := filterBroadcastArp (withBroadcasts c₀ newBs) cs.state }
   have hInv'' : StateInv (effectiveConfig c₀ cs') s' cs'.state := by
@@ -179,7 +193,7 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
     exact solicitAtInv_of_rsFields (by simp [rsFields, h1, h2, h3, h4, h5]) body.solicit_at
   have hOverdueEq : ∀ t, cs'.state.nd.Overdue (effectiveConfig c₀ cs') t ↔
       cs.state.nd.Overdue (effectiveConfig c₀ cs) t := fun _ => Iff.rfl
-  refine ⟨s', hrun, cs',
+  refine ⟨cs',
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
       inv := hInv''
@@ -195,6 +209,26 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
       quiet_next := fun hsome => by
         rw [hnow, hOverdueEq]
         exact body.quiet_next (by simpa [cs', hnow, filterBroadcastArp] using hsome) }⟩
+
+theorem LinkConfigRel.emptySpaced {c₀ : _root_.Link.Calls.Config}
+    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) :
+    EmptySpaced s :=
+  let ⟨_, body⟩ := rel
+  emptySpaced_at_of_stateInv body.inv (Nat.le_refl _) fun behind => absurd behind (Nat.lt_irrefl _)
+
+/-- The same at the Link's own clock. -/
+theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
+    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkConfigRel c₀ s l h) (bs : Slice U32) :
+    ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' ∧
+      LinkConfigRel c₀ s'
+        (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
+  obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _)
+    (fun behind => absurd behind (Nat.lt_irrefl _)) bs
+  have hrun : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' := hrun
+  have whole : ({ s' with now := s.now } : StackDriven.LinkState) = s' := by
+    rw [← (link_set_ipv4_broadcasts_keeps_parts hrun).2.1]
+  exact ⟨s', hrun, whole ▸ after⟩
 
 /-- Unconditional unchanged-clock direct `discovery.Link.request` step at `s.now`
 under `LinkConfigRel`, preserving FIFO report order and leaving Link-to-IP

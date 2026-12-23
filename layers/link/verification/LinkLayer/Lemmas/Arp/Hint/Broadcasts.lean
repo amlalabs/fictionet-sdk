@@ -81,27 +81,14 @@ private theorem set_ipv4_broadcasts_loop_preserves {cur final : ArrayLink} {at_ 
     LinkCoherent final := by
   induction hloop with
   | done _ => exact coh
-  | @clear cur mid final at_ atNext s sMut sUpd back entry hlt href hidx _ hforget hmut hupd _ rest ih =>
+  | @clear cur mid final at_ atNext s sMut back entry row put hlt href hidx _ hforget hmut hput _ rest ih =>
     rw [forget_neighbour_hint_eq, ok.injEq] at hforget
     subst hforget
     change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut cur.neighbours = ok (sMut, back) at hmut
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hmut
     obtain ⟨rfl, rfl⟩ := hmut
-    have hat_lt8 : at_.val < 8 := by
-      have h1 : at_.val < cur.neighbours_used.val := hlt
-      have h2 := coh.used_le
-      rw [slice_len_8] at h2
-      omega
-    obtain ⟨sUpd', hupd', hupd_eq⟩ := LinkStationSend.ok_of_spec
-      (Slice.update_spec cur.neighbours.to_slice at_ NO_NEIGHBOUR
-        (by rw [slice_len_8]; exact hat_lt8))
-    rw [hupd', ok.injEq] at hupd
-    subst hupd
-    have hbuf : sUpd'.val = cur.neighbours.val.set at_.val NO_NEIGHBOUR := by
-      rw [hupd_eq, slice_set_val, Array.val_to_slice]
-    have hnb_val : (arrayMutBack cur.neighbours sUpd').val =
-        cur.neighbours.val.set at_.val NO_NEIGHBOUR := by
-      rw [arrayMutBack_val cur.neighbours sUpd' (by rw [hbuf, List.length_set, cur.neighbours.property]), hbuf]
+    have hnb_val := (LinkLayerResCap.slice_index_mut_ok_bounds cur.neighbours at_ row put hput).2.2
+      (clearedRow row cur.now)
     apply ih
     dsimp only [forgottenHintLink]
     refine ⟨?_, ?_, ?_⟩
@@ -113,7 +100,7 @@ private theorem set_ipv4_broadcasts_loop_preserves {cur final : ArrayLink} {at_ 
       dsimp only at hj_ge
       rw [slice_len_8] at hj8
       rw [slice_getElem_eq_array] at hn
-      change (arrayMutBack cur.neighbours sUpd').val[j]? = some n at hn
+      change (arrayMutBack cur.neighbours (put _)).val[j]? = some n at hn
       rw [hnb_val] at hn
       have h1 : at_.val < cur.neighbours_used.val := hlt
       have hne : at_.val ≠ j := by omega

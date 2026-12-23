@@ -223,30 +223,32 @@ theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
 /-! ## The three media -/
 
 theorem linkRequestsRun_ethernet (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ target l h, target.val ≤ now.val ∧ LinkClockRel c₀ link target l h where
-  address4 := fun request ⟨target, _, _, early, rel⟩ =>
+    LinkRequestsRun now fun link => ∃ target l h, target.val ≤ now.val ∧
+      LinkClockRel c₀ link target l h ∧ LinkLayerArp.EmptySpaced link where
+  address4 := fun request ⟨target, _, _, early, rel, spaced⟩ =>
     let ⟨next, run, _, after⟩ := rel.address4_step request
-    ⟨next, run, target, _, _, early, after⟩
-  broadcasts := fun addresses ⟨target, _, _, early, rel⟩ =>
-    let ⟨next, run, _, after⟩ := rel.set_ipv4_broadcasts_step addresses
-    ⟨next, run, target, _, _, early, after⟩
-  request := fun request ⟨_, _, _, early, rel⟩ =>
+    ⟨next, run, target, _, _, early, after, spaced.address4 run⟩
+  broadcasts := fun addresses ⟨target, _, _, early, rel, spaced⟩ =>
+    let ⟨next, run, _, after⟩ := rel.set_ipv4_broadcasts_step (fun _ => spaced) addresses
+    ⟨next, run, target, _, _, early, after, spaced.set_ipv4_broadcasts run⟩
+  request := fun request ⟨_, _, _, early, rel, spaced⟩ =>
     let ⟨next, _, _, _, run, _, after⟩ := rel.request6_step early request
-    ⟨next, run, now, _, _, Nat.le_refl _, after⟩
-  rows4 := fun ⟨_, _, _, _, _, body⟩ => body.at_target.inv.addrs4_len
-  own := fun ⟨_, _, _, _, rel⟩ => rel.rows_fit
+    ⟨next, run, now, _, _, Nat.le_refl _, after, spaced.request run⟩
+  rows4 := fun ⟨_, _, _, _, ⟨_, body⟩, _⟩ => body.at_target.inv.addrs4_len
+  own := fun ⟨_, _, _, _, rel, _⟩ => rel.rows_fit
 
 theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ target l h, DisabledV6EthClockRel c₀ link target l h where
-  address4 := fun request ⟨target, _, _, rel⟩ =>
+    LinkRequestsRun now fun link => ∃ target l h,
+      DisabledV6EthClockRel c₀ link target l h ∧ LinkLayerArp.EmptySpaced link where
+  address4 := fun request ⟨target, _, _, rel, spaced⟩ =>
     let ⟨next, run, after, _⟩ := rel.address4_step request
-    ⟨next, run, target, _, _, after⟩
-  broadcasts := fun addresses ⟨target, _, _, rel⟩ =>
-    let ⟨next, _, run, after, _⟩ := rel.set_ipv4_broadcasts_step addresses
-    ⟨next, run, target, _, _, after⟩
-  request := fun request ⟨target, l, h, rel⟩ => ⟨_, rel.request6_run now request, target, l, h, rel⟩
-  rows4 := fun ⟨_, _, _, rel⟩ => let ⟨_, body⟩ := rel.at_target; body.inv.shadow.addrs4_len
-  own := fun ⟨_, _, _, rel⟩ => rel.at_target.rows_fit
+    ⟨next, run, target, _, _, after, spaced.address4 run⟩
+  broadcasts := fun addresses ⟨target, _, _, rel, spaced⟩ =>
+    let ⟨next, _, run, after, _⟩ := rel.set_ipv4_broadcasts_step (fun _ => spaced) addresses
+    ⟨next, run, target, _, _, after, spaced.set_ipv4_broadcasts run⟩
+  request := fun request ⟨target, l, h, rel, spaced⟩ => ⟨_, rel.request6_run now request, target, l, h, rel, spaced⟩
+  rows4 := fun ⟨_, _, _, rel, _⟩ => let ⟨_, body⟩ := rel.at_target; body.inv.shadow.addrs4_len
+  own := fun ⟨_, _, _, rel, _⟩ => rel.at_target.rows_fit
 
 theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
     LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h where

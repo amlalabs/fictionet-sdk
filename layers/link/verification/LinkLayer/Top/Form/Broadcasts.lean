@@ -46,21 +46,22 @@ theorem isIpv4BroadcastBool_eq_true_iff (sc : _root_.Link.Station.Config)
               · cases heq; exact Or.inr ⟨hmod, hmem⟩
           | cons _ _ => simp
 
-/-- Clear ARP attempt/cooldown tracking for addresses classified as IPv4
-broadcasts under `c'`, matching the exact slots cleared by native
-`Link.set_ipv4_broadcasts_loop1` while keeping `table`, `owed`, `clock`,
-`addrs4`, `dups`, and `nd` (including `owedUp`) unchanged. -/
+/-- Drop the failed lookups and the attempts of a lookup in progress for the
+addresses that are IPv4 broadcasts under `c'`: a broadcast is not resolved.
+`asked` stays, for two reasons. The address may stop being a broadcast within the
+second after a request for it went, and RFC 1122 section 2.3.2.1 allows one request
+a second for one address. And the station did ask: an ARP packet from such an address
+that the station takes is still an answer to it, which the station must add to its
+table and may not decline (RFC 826, Packet Reception; `Arp.OptionalChecks.adds`). -/
 def filterBroadcastArp (c' : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) :
     _root_.Link.Calls.State :=
   { q with
     arp :=
       { q.arp with
-        asked := q.arp.asked.filter (fun p => !isIpv4BroadcastBool c'.station p.1)
         unanswered := q.arp.unanswered.filter (fun p => !isIpv4BroadcastBool c'.station p.1) }
     failed4 := q.failed4.filter (fun p => !isIpv4BroadcastBool c'.station p.1) }
 
 theorem filterBroadcastArp_eq_self {c' : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
-    (hAsked : ∀ p ∈ q.arp.asked, ¬ c'.station.isIpv4Broadcast p.1)
     (hUnans : ∀ p ∈ q.arp.unanswered, ¬ c'.station.isIpv4Broadcast p.1)
     (hFail : ∀ p ∈ q.failed4, ¬ c'.station.isIpv4Broadcast p.1) :
     filterBroadcastArp c' q = q := by
@@ -75,6 +76,6 @@ theorem filterBroadcastArp_eq_self {c' : _root_.Link.Calls.Config} {q : _root_.L
   cases q with | mk arp addrs4 dups nd failed4 =>
     cases arp with | mk table owed asked clock unanswered =>
       simp only [filterBroadcastArp]
-      rw [hF asked hAsked, hF unanswered hUnans, hF failed4 hFail]
+      rw [hF unanswered hUnans, hF failed4 hFail]
 
 end LinkLayerForm

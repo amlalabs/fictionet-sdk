@@ -28,17 +28,17 @@ theorem configuredLinkStage_behind
   | Ethernet =>
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at staged
-      obtain ⟨cs, body⟩ := staged
+      obtain ⟨⟨cs, body⟩, -⟩ := staged
       refine ⟨?_, ?_⟩
       · exact linkConfigRuns_latest body.at_target.runs body.at_target.inv
       · simp only [configuredLinkRelForMedium, six, ↓reduceIte]
         exact ⟨cs, body.at_target⟩
     · rw [configuredLinkStage_disabledV6 six] at staged
       refine ⟨?_, ?_⟩
-      · obtain ⟨_, _, _, _, _, _, _, _, latest, _⟩ := disabledV6EthConfigRel_readback staged.at_target
+      · obtain ⟨_, _, _, _, _, _, _, _, latest, _⟩ := disabledV6EthConfigRel_readback staged.1.at_target
         exact latest.symm
       · simp only [configuredLinkRelForMedium, six, ↓reduceIte]
-        exact staged.at_target
+        exact staged.1.at_target
 
 /-- Link's wake as it stands, while Link is behind the clock `t` of its log. `meets` is what a
 link at its log gives (`MeetsRfc.wake`). -/

@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Record.SameTactic
 import LinkLayer.Effect.QueueUp
+import LinkLayer.Effect.Spaced
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.ResCap.Helpers
 import LinkLayer.Lemmas.StationSend
@@ -11,11 +12,12 @@ import Library
 
 `fail_due_arp` walks the ARP table once. At each `Unresolved` row out of
 requests it queues an unreachable notice up (`Link::queue_up`) and, when the
-notice was queued, writes a new row in that place; every other row and every
-other part is kept. So a property of the link that a queued notice keeps,
-and that writing any row over an `Unresolved` one keeps, holds after the
-pass (`fail_due_arp_preserves`). `fail_due_arp_read` gives the pass row by row,
-`fail_due_arp_stalled` when it changes nothing, and `fail_due_arp_reads` what it reads. -/
+notice was queued, empties that row, under its address and last request, which
+is at least a second old; every other row and every other part is kept. So a
+property of the link that a queued notice keeps, and that emptying such a row
+keeps, holds after the pass (`fail_due_arp_preserves`).
+`fail_due_arp_read` gives the pass row by row, `fail_due_arp_stalled` when it changes nothing, and
+`fail_due_arp_reads` what it reads. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link LinkLayerState LinkLayerArp
@@ -249,12 +251,12 @@ end Any
 
 /-- **`fail_due_arp` keeps what each of its steps keeps.** -/
 theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now : U64}
-    (queued : ∀ {a b : ArrayLink} {item : OwedUp} {limit : Usize} {flag : Bool},
-      P a → Link.queue_up Mem a item limit = ok (flag, b) → P b)
+    (queued : ∀ {a b : ArrayLink} {item : OwedUp} {limit : Usize} {flag : Bool}
+      {_places : Link.up_capacity Mem a = ok limit}, P a → Link.queue_up Mem a item limit = ok (flag, b) → P b)
     (cleared : ∀ {a : ArrayLink} {at' : Usize} {n : Neighbour} {put : Neighbour → Slice Neighbour}
-      {x : Neighbour}, P a → a.neighbours.val[at'.val]? = some n → n.kept = .Unresolved →
-      Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
-      P { a with neighbours := arrayMutBack a.neighbours (put x) })
+      {free : U64} {_late : spacedNow n.asked now = true}, P a → a.neighbours.val[at'.val]? = some n →
+      n.kept = .Unresolved → Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
+      P { a with neighbours := arrayMutBack a.neighbours (put { n with kept := .Empty, want := .No, «until» := free }) })
     (start : P s) (h : Link.fail_due_arp Mem s now = ok s') : P s' := by
   have hloop : ∀ (fuel : Nat) (st st' : ArrayLink) (at_ : Usize),
       8 - at_.val ≤ fuel → P st →
@@ -296,17 +298,18 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
             rw [hb_val, ite_eq_left rfl] at hst1
             by_cases hsent : n.sent = ARP_ATTEMPTS
             · rw [ite_eq_left hsent] at hst1
-              obtain ⟨b1, -, hst1⟩ := Library.bind_ok_inv hst1
+              obtain ⟨b1, hlate, hst1⟩ := Library.bind_ok_inv hst1
+              rw [spaced_eq, ok.injEq] at hlate
               cases b1 with
               | false =>
                 rw [ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
                 subst hst1; exact p
               | true =>
                 rw [ite_eq_left rfl] at hst1
-                obtain ⟨i1, -, hst1⟩ := Library.bind_ok_inv hst1
+                obtain ⟨i1, places, hst1⟩ := Library.bind_ok_inv hst1
                 obtain ⟨⟨b2, st2⟩, hqu, hst1⟩ := Library.bind_ok_inv hst1
                 simp only [Std.uncurry_apply_pair] at hst1
-                have p2 : P st2 := queued p hqu
+                have p2 : P st2 := queued (_places := places) p hqu
                 have keep := queue_up_keeps_parts Mem hqu
                 cases b2 with
                 | false =>
@@ -325,11 +328,10 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
                   subst hst1
                   obtain ⟨_, hn1_get, -⟩ :=
                     LinkLayerResCap.slice_index_mut_ok_bounds st2.neighbours at_ n1 put hmut
-                  have hn1_unres : n1.kept = .Unresolved := by
+                  obtain rfl : n = n1 := by
                     rw [keep.neighbours, hn_get] at hn1_get
-                    cases hn1_get
-                    exact hunres
-                  exact cleared p2 hn1_get hn1_unres hmut
+                    exact Option.some.inj hn1_get
+                  exact cleared (_late := hlate) p2 hn1_get hunres hmut
             · rw [ite_eq_right hsent, ok.injEq] at hst1
               subst hst1; exact p
         exact ih st1 st' v (by omega) p1 hl

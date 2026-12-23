@@ -3,10 +3,12 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
+public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
@@ -156,9 +158,22 @@ def Link.set_ipv4_broadcasts_loop1
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
           self.neighbours
-      let s2 ← Slice.update s1 at1 NO_NEIGHBOUR
+      let (n2, index_mut_back) ← Slice.index_mut_usize s1 at1
+      let b1 ← spaced n2.asked self.now
+      let (n3, back) ←
+        if b1
+        then ok (NO_NEIGHBOUR, fun s2 => s2)
+        else
+          ok
+            ({
+               n2
+                 with
+                 kept := Kept.Resolved, «until» := self.now, want := Want.No
+             }, fun s2 => s2)
       let at2 ← at1 + 1#usize
-      let t5 := as_mut_back s2
+      let s2 := index_mut_back n3
+      let s3 := back s2
+      let t5 := as_mut_back s3
       Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
         self.receive_limit self.device_mtu self.address self.addresses
         self.addresses_len self.ipv4_broadcasts self.broadcasts_capacity

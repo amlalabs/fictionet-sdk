@@ -47,6 +47,17 @@ fn link() -> Link<Arrays> {
     l
 }
 
+/// The hardware address an IPv4 datagram for `to` leaves with at `now`, if
+/// it can go.
+fn sent_to<M: fictionet_layer_link::Memory>(l: &mut Link<M>, now: u64, to: u32) -> Option<[u8; 6]> {
+    let Sending::Now(_) = l.header(&hop(to)) else {
+        return None;
+    };
+    let mut out = [0; HEADER + 40];
+    l.wrap(now, &hop(to), &mut out);
+    Some(out[..6].try_into().unwrap())
+}
+
 #[test]
 fn a_cached_arp_slot_is_checked_after_the_address_becomes_a_broadcast() {
     let mut link = link();
@@ -411,6 +422,39 @@ fn requests_for_two_addresses_are_spaced_per_address() {
         "both went at 30: the next a second after that"
     );
     assert_eq!(drain(&mut l, 1030).len(), 2);
+}
+
+/// An address that becomes a directed broadcast and then stops being one is
+/// still asked for at most once a second (RFC 1122 section 2.3.2.1), with
+/// its request answered before the change or not.
+#[test]
+fn an_address_that_was_a_broadcast_for_a_while_keeps_its_request_spacing() {
+    let directed = 0x0a00_00ff;
+    for answered in [false, true] {
+        let mut l = made(Medium::Ethernet, OURS, 1);
+        l.address4(Address4Request::Install(ME));
+        l.want(5, &hop(directed));
+        assert_eq!(drain(&mut l, 5).len(), 1, "the first request");
+        if answered {
+            let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, directed, OURS, ME));
+            l.arrive(5, Wire { bytes: &reply });
+            assert_eq!(sent_to(&mut l, 5, directed), Some(PEER));
+        }
+
+        l.set_ipv4_broadcasts(&[directed]);
+        assert_eq!(sent_to(&mut l, 5, directed), Some(BROADCAST));
+        assert!(drain(&mut l, 5).is_empty(), "a broadcast is not asked for");
+        l.set_ipv4_broadcasts(&[]);
+        assert_eq!(sent_to(&mut l, 5, directed), None, "forgotten");
+
+        l.want(6, &hop(directed));
+        assert!(
+            drain(&mut l, 6).is_empty(),
+            "answered {answered}: a second request 1 ms after the first"
+        );
+        assert_eq!(l.wake(), 5 + RETRY_MS);
+        assert_eq!(drain(&mut l, 5 + RETRY_MS).len(), 1, "a second later");
+    }
 }
 
 #[test]

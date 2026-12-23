@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.NoticePull
 import FictionetStack.Groups.next_config_gen
 import FictionetStack.Groups.Stack_copied
+import FictionetStack.Groups.Stack_poll_maintenance
 import FictionetStack.Groups.Stack_poll_maintenance_now
 import FictionetStack.Groups.Stack_sync6
 
@@ -14,6 +15,19 @@ set_option autoImplicit false
 namespace StackGlue
 
 variable {R MB : Usize} {T B G C O X U P D A : Type}
+
+/-- The call moves the stack's clock, then is `poll_maintenance_now`. -/
+theorem poll_maintenance_now_of_poll_maintenance {V : Type} {upper : Upper V} {s after : Stack R MB} {u u' : V}
+    {raw now : U64} (ran : Stack.poll_maintenance upper s u raw = ok (now, after, u')) :
+    ∃ timed changed, Stack.advance_clock s raw = ok (now, timed) ∧
+      Stack.poll_maintenance_now upper timed u = ok (changed, after, u') := by
+  unfold Stack.poll_maintenance at ran
+  obtain ⟨⟨_, timed⟩, clock, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  obtain ⟨⟨changed, _, _⟩, maintained, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨rfl, same⟩ := Library.ok_pair_inj ran
+  cases same
+  exact ⟨timed, changed, clock, maintained⟩
 
 /-- After the clock is clamped, optional Link notices precede TCP reports
 and UDP reports. The cache readback uses the IP state after those pulls. -/

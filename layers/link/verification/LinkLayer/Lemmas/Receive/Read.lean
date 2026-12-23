@@ -181,6 +181,14 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     case nbArpUnresolvedWanted =>
       exact fun row member unresolved =>
         inv.nb_arp_unresolved_wanted row (otherWaiting row member unresolved).1 unresolved
+    case nbEmptySpaced =>
+      intro n member empty a askedAt
+      rcases List.mem_or_eq_of_mem_set (by rwa [run.neighbours] at member) with old | rfl
+      · exact inv.nb_empty_spaced n old empty a askedAt
+      · obtain rfl : last = a := When.At.inj (asked.symm.trans askedAt)
+        change last.val + 1000 ≤ before.now.val
+        rw [clock]
+        omega
     case nbUsedBound =>
       refine ⟨inv.nb_used_bound.1, fun j hge hlt8 n hn => ?_⟩
       have hne_idx : index ≠ j := by

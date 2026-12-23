@@ -42,6 +42,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               · exact Or.inr (Nat.le_trans h hle)
         case nbAskedLe =>
           exact fun n hn a ha => Nat.le_trans (inv.nb_asked_le n hn a ha) hle
+        case nbEmptySpaced =>
+          exact fun n hn he a ha => Nat.le_trans (inv.nb_empty_spaced n hn he a ha) hle
         case nbArpWaiting =>
           exact fun row member unresolved => by
               obtain ⟨cooldown, table⟩ := inv.nb_arp_waiting row member unresolved

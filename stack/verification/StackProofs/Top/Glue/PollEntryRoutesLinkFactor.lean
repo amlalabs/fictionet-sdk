@@ -4,7 +4,7 @@ import FictionetStack.Groups.Stack_configure_loop0
 import Library
 import CoreProofs.Lemmas.Loop.Admissible
 import LinkLayer.Effect.Address4
-import LinkLayer.Effect.SetIpv4Broadcasts
+import LinkLayer.Top.Broadcasts
 import LinkLayer.Effect.Schedule
 import LinkLayer.Effect.QueueUp
 import LinkLayer.Effect.PopOwed
@@ -252,36 +252,14 @@ theorem configure_loop1_keeps {R MB : Usize}
     subst h
     exact ⟨.refl link, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem set_ipv4_broadcasts_loop_keeps
-    {cur final : StackDriven.LinkState} {at_ : Usize}
-    (r : LinkEffect.SetIpv4BroadcastsLoopRun StackEffect.Tx.linkMem cur at_ final) :
-    LinkConfigStable cur final ∧
-    final.addresses = cur.addresses ∧ final.addresses_len = cur.addresses_len ∧
-    final.nd = cur.nd ∧ final.owed = cur.owed ∧ final.owed_up = cur.owed_up ∧
-    final.due = cur.due := by
-  induction r with
-  | done _ => exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | clear _ _ _ _ hforget _ _ _ _ ih =>
-    rw [LinkEffect.forget_neighbour_hint_eq, ok.injEq] at hforget
-    subst hforget
-    exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
-
 theorem set_ipv4_broadcasts_keeps {link link' : StackDriven.LinkState} {bs : Slice U32}
     (run : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link bs = ok link') :
     LinkConfigStable link link' ∧
     link'.addresses = link.addresses ∧ link'.addresses_len = link.addresses_len ∧
     link'.nd = link.nd ∧ link'.owed = link.owed ∧ link'.owed_up = link.owed_up ∧
     link'.due = link.due := by
-  obtain ⟨w, hw⟩ := LinkEffect.set_ipv4_broadcasts_to_run StackEffect.Tx.linkMem link bs link' run
-  have hloop := set_ipv4_broadcasts_loop_keeps hw.loopRun
-  have htrim := (LinkEffect.trim_neighbours_effect StackEffect.Tx.linkMem w.afterLoop w.afterTrim).mp
-    hw.trimCall
-  have hwOut := hw.outEq
-  generalize w.afterTrim = afterTrim at htrim hwOut
-  cases htrim
-  rw [hwOut]
-  exact hloop
+  rw [LinkLayerTop.set_ipv4_broadcasts_frame run]
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem drop_owed_na_keeps {s s' : StackDriven.LinkState} {addr : U128}
     (run : discovery.Link.drop_owed_na StackEffect.Tx.linkMem s addr = ok s') :

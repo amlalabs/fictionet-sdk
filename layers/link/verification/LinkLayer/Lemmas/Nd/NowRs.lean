@@ -11,6 +11,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Effect.OweUp
 import LinkLayer.Effect.PopOwed
+import LinkLayer.Effect.Nd.SetDest
 
 /-! # Calls that keep the link's clock and its Router Solicitation fields
 
@@ -196,17 +197,7 @@ theorem drop_router_rs {n n' : ArrayNd} {r : U128}
 
 theorem set_dest_rs {n n' : ArrayNd} {dst hop : U128}
     (h : nd.Nd.set_dest Mem n dst hop = ok n') : rsFields n' = rsFields n := by
-  unfold nd.Nd.set_dest at h
-  simp only [array_as_ref_eq, Std.bind_ok] at h
-  split_ifs at h
-  · rw [ok.injEq] at h; rw [← h]
-  · rw [ok.injEq] at h; rw [← h]
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq] at h; rw [← h]; rfl
+  rw [LinkEffect.set_dest_frame Mem h]; rfl
 
 theorem owe_parameters_now_rs {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') :

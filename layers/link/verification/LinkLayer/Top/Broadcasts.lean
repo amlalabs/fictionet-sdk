@@ -1,0 +1,161 @@
+import LinkLayer.Lemmas.Arp.Cache
+import LinkLayer.Lemmas.Broadcasts.Loop
+import LinkLayer.Lemmas.Broadcasts.Rows
+
+/-! # A new list of IPv4 broadcasts, on any link
+
+What `Link::set_ipv4_broadcasts` does, whether calls lead to the link or not. A row whose address became
+a broadcast is forgotten, unless its last ARP request is less than a second old at the link's clock
+(RFC 1122 section 2.3.2.1): then it stays until the second is over, out of date. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkEffect
+
+set_option autoImplicit false
+
+namespace LinkLayerTop
+
+variable {s s' : ArrayLink} {broadcasts : Slice U32}
+
+/-- **The rows.** `row` is what the table held at `place` before the call and `new` what it holds after. -/
+theorem set_ipv4_broadcasts_row (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s')
+    (place : Nat) (row new : Neighbour) (old : s.neighbours.val[place]? = some row)
+    (now_ : s'.neighbours.val[place]? = some new) :
+    (place < s.neighbours_used.val → Link.broadcast4 Mem s' row.address = ok true →
+      new = NO_NEIGHBOUR ∧ (∀ asked : U64, row.asked = .At asked → asked.val + 1000 ≤ s.now.val) ∨
+      new = { row with kept := .Resolved, «until» := s.now, want := .No } ∧
+        ∃ asked : U64, row.asked = .At asked ∧ s.now.val < asked.val + 1000) ∧
+    (¬ (place < s.neighbours_used.val ∧ Link.broadcast4 Mem s' row.address = ok true) → new = row) := by
+  classical
+  obtain ⟨w, steps⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
+  obtain ⟨list, count, rows⟩ := LinkLayerBroadcasts.loop_rows steps.loopRun
+  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp steps.trimCall
+  have out := steps.outEq
+  generalize w.afterTrim = afterTrim at trimmed out
+  cases trimmed
+  have test : Link.broadcast4 Mem s' row.address = Link.broadcast4 Mem
+      { s with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen } row.address := by
+    rw [out]
+    unfold Link.broadcast4
+    dsimp only
+    rw [list, count]
+  have is : new = if place < s.neighbours_used.val ∧ Link.broadcast4 Mem s' row.address = ok true
+      then clearedRow row s.now else row := by
+    refine Option.some.inj (now_.symm.trans ?_)
+    rw [test, out]
+    simpa [LinkLayerBroadcasts.left] using rows place row old
+  refine ⟨fun used broadcast => ?_, fun other => ?_⟩
+  · rw [ite_eq_left ⟨used, broadcast⟩] at is
+    rw [is]
+    exact clearedRow_cases row s.now
+  · rw [is, ite_eq_right other]
+
+/-- **The hint.** A hint still live after the call is the hint of before, and the row it names is as
+it was: the call takes the hint of a row it writes. -/
+theorem set_ipv4_broadcasts_hint (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s')
+    (live : s'.neighbour_hint.«until» ≠ 0#u64) :
+    s'.neighbour_hint = s.neighbour_hint ∧
+      s'.neighbours.val[s.neighbour_hint.at.val]? = s.neighbours.val[s.neighbour_hint.at.val]? := by
+  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
+  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
+  have out := run.outEq
+  generalize w.afterTrim = afterTrim at trimmed out
+  cases trimmed
+  subst out
+  have kept := LinkLayerBroadcasts.loop_hint run.loopRun live
+  exact kept
+
+/-- **The list.** The first broadcasts are taken, as many as there is room for. The places past them
+hold what they held. -/
+theorem set_ipv4_broadcasts_list (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s') :
+    s'.broadcasts_len.val = min broadcasts.val.length (min s.broadcasts_capacity.val 4) ∧
+    (∀ place < s'.broadcasts_len.val, s'.ipv4_broadcasts.val[place]? = broadcasts.val[place]?) ∧
+    (∀ place, s'.broadcasts_len.val ≤ place → s'.ipv4_broadcasts.val[place]? = s.ipv4_broadcasts.val[place]?) := by
+  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
+  obtain ⟨places, count, copy, length, taken, _, fresh, rest⟩ :=
+    set_ipv4_broadcasts_loop0_spec s.broadcasts_capacity broadcasts w.places 0#usize
+  have copied := run.copyRun.symm.trans copy
+  rw [ok.injEq, Prod.mk.injEq] at copied
+  obtain ⟨rfl, rfl⟩ := copied
+  have asMut : ok (s.ipv4_broadcasts.to_slice, arrayMutBack s.ipv4_broadcasts) = ok (w.places, w.placesBack) :=
+    run.bcastMut
+  rw [ok.injEq, Prod.mk.injEq] at asMut
+  have before : w.places.val = s.ipv4_broadcasts.val := by rw [← asMut.1, Array.val_to_slice]
+  have four : w.places.val.length = 4 := by rw [before, s.ipv4_broadcasts.property]; rfl
+  have written : (w.placesBack w.places1).val = w.places1.val := by
+    rw [← asMut.2]
+    exact arrayMutBack_val _ _ (by rw [length, four]; rfl)
+  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
+  have out := run.outEq
+  generalize w.afterTrim = afterTrim at trimmed out
+  cases trimmed
+  rw [LinkLayerBroadcasts.loop_frame run.loopRun] at out
+  have list : s'.ipv4_broadcasts.val = w.places1.val := by rw [out]; exact written
+  have size : s'.broadcasts_len = w.broadcastsLen := by rw [out]
+  rw [list, size, ← before]
+  rw [four] at taken
+  exact ⟨by simpa using taken, fun place inside => fresh place (Nat.zero_le _) inside, rest⟩
+
+/-- **The rest of the link** stays as it was. -/
+theorem set_ipv4_broadcasts_frame (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s') :
+    s' = { s with
+      ipv4_broadcasts := s'.ipv4_broadcasts
+      broadcasts_len := s'.broadcasts_len
+      neighbours := s'.neighbours
+      neighbours_used := s'.neighbours_used
+      neighbour_hint := s'.neighbour_hint
+      arp_due := s'.arp_due } := by
+  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
+  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
+  have out := run.outEq
+  generalize w.afterTrim = afterTrim at trimmed out
+  cases trimmed
+  rw [LinkLayerBroadcasts.loop_frame run.loopRun] at out
+  rw [out]
+
+/-- **The used rows.** The free rows with no time at the end of the table are cut, and no others. -/
+theorem set_ipv4_broadcasts_used (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s') :
+    s'.neighbours_used.val ≤ s.neighbours_used.val ∧
+    (∀ (place : Nat) (row : Neighbour), s'.neighbours_used.val ≤ place → place < s.neighbours_used.val →
+      s'.neighbours.val[place]? = some row → row.kept = .Empty ∧ row.«until» = 0#u64) ∧
+    (∀ (place : Nat) (row : Neighbour), s'.neighbours_used.val = place + 1 →
+      s'.neighbours.val[place]? = some row → row.kept ≠ .Empty ∨ row.«until» ≠ 0#u64) := by
+  obtain ⟨w, run⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
+  have used : w.afterLoop.neighbours_used = s.neighbours_used :=
+    congrArg (·.neighbours_used) (LinkLayerBroadcasts.loop_frame run.loopRun)
+  have trimmed := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp run.trimCall
+  have out := run.outEq
+  generalize w.afterTrim = afterTrim at trimmed out
+  cases trimmed with
+  | ok asRef loop =>
+    subst out
+    rw [mem_nb_ref, ok.injEq] at asRef
+    subst asRef
+    rw [used] at loop
+    simpa only [Array.val_to_slice] using LinkLayerBroadcasts.trim_loop loop
+
+/-- **The call returns.** -/
+theorem set_ipv4_broadcasts_returns (s : ArrayLink) (broadcasts : Slice U32) (small : s.neighbours_used.val ≤ 8) :
+    ∃ s', Link.set_ipv4_broadcasts Mem s broadcasts = ok s' := by
+  obtain ⟨places, count, copy, _, _, _, _, _⟩ :=
+    set_ipv4_broadcasts_loop0_spec s.broadcasts_capacity broadcasts s.ipv4_broadcasts.to_slice 0#usize
+  obtain ⟨afterLoop, loop⟩ := LinkLayerBroadcasts.loop_returns 8
+    { s with ipv4_broadcasts := arrayMutBack s.ipv4_broadcasts places, broadcasts_len := count } 0#usize small
+    (Nat.le_trans (Nat.sub_le _ _) small)
+  have used : afterLoop.neighbours_used.val ≤ 8 := by
+    rw [LinkLayerBroadcasts.loop_frame loop]; exact small
+  obtain ⟨final, trim⟩ := LinkLayerBroadcasts.trim_returns afterLoop.neighbours.to_slice
+    (by simp [Array.val_to_slice, afterLoop.neighbours.property]) 8 afterLoop.neighbours_used used used
+  obtain ⟨due, next, _, _⟩ := LinkLayerArp.next_arp_spec { afterLoop with neighbours_used := final }
+  exact ⟨_, set_ipv4_broadcasts_of_run Mem s broadcasts _
+    (w :=
+      { places := s.ipv4_broadcasts.to_slice
+        placesBack := arrayMutBack s.ipv4_broadcasts
+        places1 := places
+        broadcastsLen := count
+        afterLoop := afterLoop
+        afterTrim := { afterLoop with neighbours_used := final }
+        arpDue := due })
+    ⟨rfl, copy, loop, (trim_neighbours_effect Mem afterLoop _).mpr (.ok rfl trim), next, rfl⟩⟩
+
+end LinkLayerTop

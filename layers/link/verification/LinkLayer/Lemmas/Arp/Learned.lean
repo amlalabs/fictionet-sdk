@@ -1,30 +1,17 @@
-import StackProofs.Effect.Stack.LearnNeighbour4
-import IpLayer.Effect.Ip.Unblocked
-import FictionetStack
-import LinkLayer.Effect.Learn
-import LinkLayer.Lemmas.Arp.Hint.Learn
-import LinkLayer.Lemmas.Arp.Place
+import LinkLayer.Lemmas.Arp.Table
 
-/-! The public IPv4 neighbour call at the stack's own clock: each of its outcomes, the ignored
-ones included. The call answers nothing, so an ignored one looks the same to its caller. -/
+/-! # Each outcome of `Link::learn` for a pair the user teaches
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
-open LinkLayerState LinkLayerArp LinkEffect
+At any clock, the ignored pairs included. On a ready table the call returns. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkEffect
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace LinkLayerArp
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
-
-variable {R MB : Usize}
-
-/-- What the call reads of the ARP table: the used prefix and the hint agree with the rows, and no
-address has two rows. -/
-structure NeighbourTableReady (l : ArrayLink) : Prop where
-  coherent : LinkCoherent l
-  distinct : ∀ i j, i < 8 → j < 8 → i ≠ j → ∀ m n, l.neighbours.val[i]? = some m →
-    l.neighbours.val[j]? = some n → m.kept ≠ .Empty → n.kept ≠ .Empty → m.address ≠ n.address
 
 /-- `out` is `l` with `row` at place `i`, the hint on it, and the used prefix past it. -/
 structure NeighbourWritten (l : ArrayLink) (i : Usize) (row : Neighbour) (out : ArrayLink) :
@@ -94,33 +81,19 @@ private theorem written_of_remember {l rowed out : ArrayLink} {i : Usize} {row :
     dsimp only
     rw [kept]
 
-theorem NeighbourTableReady.tail {l : ArrayLink} (ready : NeighbourTableReady l) :
+private theorem table_tail {l : ArrayLink} (ready : LinkCoherent l ∧ Distinct l) :
     ∀ j, l.neighbours_used.val ≤ j → j < 8 → ∀ n, l.neighbours.val[j]? = some n →
       n.kept = .Empty ∧ n.until = 0#u64 := fun j low high n at_ =>
-  ready.coherent.tail_empty j low (by rw [slice_len_8]; exact high) n
+  ready.1.tail_empty j low (by rw [slice_len_8]; exact high) n
     (by rw [slice_getElem_eq_array]; exact at_)
-
-/-- Where the table keeps `address`. -/
-theorem neighbour_place {l : ArrayLink} (ready : NeighbourTableReady l) (address : U32) :
-    ∃ found, PlaceOfSpecPost l address found := by
-  have used := ready.coherent.used_le
-  rw [slice_len_8] at used
-  have hint : l.neighbour_hint.until ≠ 0#u64 →
-      l.neighbour_hint.at.val < l.neighbours_used.val ∧
-      ∃ n, l.neighbours.val[l.neighbour_hint.at.val]? = some n ∧
-        n.kept = .Resolved ∧ n.address = l.neighbour_hint.address ∧
-        n.link = l.neighbour_hint.link ∧ n.until = l.neighbour_hint.until := fun set => by
-    obtain ⟨low, n, at_, rest⟩ := ready.coherent.hint_valid set
-    exact ⟨low, n, by rwa [slice_getElem_eq_array] at at_, rest⟩
-  exact place_of_spec l address ready.distinct ⟨used, ready.tail⟩ hint
 
 /-- `Link.learn` in the form the public call makes it, at any clock, is one of the outcomes. -/
 theorem neighbourLearned_of_run {l out : ArrayLink} {now : U64} {address : U32}
-    {mac : Std.Array U8 6#usize} {merged : Bool} (ready : NeighbourTableReady l)
+    {mac : Std.Array U8 6#usize} {merged : Bool} (ready : LinkCoherent l ∧ Distinct l)
     (ran : Link.learn Mem l address mac now .Yes .No = ok (merged, out)) :
     NeighbourLearned l now address mac out := by
   obtain ⟨found, foundAt⟩ := neighbour_place ready address
-  have tail := ready.tail
+  have tail := table_tail ready
   have live : ∀ {i : Usize} {b : Bool}, Link.place_of Mem l address = ok i →
       Link.held Mem l i now = ok b → i = found ∧ (b = true → ∃ n, l.neighbours.val[i.val]? = some n ∧
         n.kept = .Resolved ∧ n.address = address ∧ now.val < n.until.val) ∧
@@ -233,56 +206,6 @@ theorem neighbourLearned_of_run {l out : ArrayLink} {now : U64} {address : U32}
       | own inside' _ _ => exact absurd (show (8#usize : Usize).val < 8 from inside') (by decide)
       | none _ => exact .added ordinary unknown given row
 
-/-- Writing at a row of the same address, or an address no row has, leaves addresses distinct. -/
-private theorem NeighbourWritten.distinct {l out : ArrayLink} {i : Usize} {row : Neighbour}
-    (ready : NeighbourTableReady l) (written : NeighbourWritten l i row out)
-    (fresh : ∀ j, j < 8 → j ≠ i.val → ∀ n, l.neighbours.val[j]? = some n → n.kept ≠ .Empty →
-      n.address ≠ row.address) :
-    ∀ j k, j < 8 → k < 8 → j ≠ k → ∀ m n, out.neighbours.val[j]? = some m →
-      out.neighbours.val[k]? = some n → m.kept ≠ .Empty → n.kept ≠ .Empty →
-      m.address ≠ n.address := by
-  intro j k jLow kLow apart m n atJ atK mKept nKept
-  rw [written.rows] at atJ atK
-  have inside : i.val < l.neighbours.val.length := by rw [nb_len_8]; exact written.place
-  by_cases atI : j = i.val
-  · subst atI
-    rw [List.getElem?_set_self inside, Option.some.injEq] at atJ
-    subst atJ
-    rw [List.getElem?_set_ne apart] at atK
-    exact (fresh k kLow (Ne.symm apart) n atK nKept).symm
-  · rw [List.getElem?_set_ne (Ne.symm atI)] at atJ
-    by_cases atI' : k = i.val
-    · subst atI'
-      rw [List.getElem?_set_self inside, Option.some.injEq] at atK
-      subst atK
-      exact fresh j jLow atI m atJ mKept
-    · rw [List.getElem?_set_ne (Ne.symm atI')] at atK
-      exact ready.distinct j k jLow kLow apart m n atJ atK mKept nKept
-
-/-- The table stays ready for the next call. -/
-theorem neighbour_learn_keeps_ready {l out : ArrayLink} {now : U64} {address : U32}
-    {mac : Std.Array U8 6#usize} {merged : Bool} (ready : NeighbourTableReady l)
-    (ran : Link.learn Mem l address mac now .Yes .No = ok (merged, out)) :
-    NeighbourTableReady out := by
-  refine ⟨learn_preserves_coherent ready.coherent ran, ?_⟩
-  have own : ∀ {i : Usize} {row : Neighbour}, l.neighbours.val[i.val]? = some row →
-      row.kept ≠ .Empty → row.address = address → i.val < 8 → ∀ j, j < 8 → j ≠ i.val →
-      ∀ n, l.neighbours.val[j]? = some n → n.kept ≠ .Empty → n.address ≠ address :=
-    fun at_ kept named low j high apart n atJ nKept same =>
-      ready.distinct j _ high low apart n _ atJ at_ nKept kept (same.trans named.symm)
-  cases neighbourLearned_of_run ready ran with
-  | group | locked | full => exact ready.distinct
-  | merged _ at_ resolved named _ _ written =>
-    refine written.distinct ready ?_
-    dsimp only
-    rw [named]
-    exact own at_ (by rw [resolved]; exact nofun) named written.place
-  | renewed _ at_ kept named _ written =>
-    exact written.distinct ready (own at_ kept named written.place)
-  | added _ unknown _ written =>
-    exact written.distinct ready fun j _ _ n atJ kept =>
-      unknown n (List.mem_of_getElem? atJ) kept
-
 private theorem remember_returns (l : ArrayLink) (i : Usize) (low : i.val < 8) :
     ∃ out, Link.remember_neighbour Mem l i = ok out := by
   obtain ⟨n, read, _⟩ := LinkStationSend.ok_of_spec
@@ -291,7 +214,7 @@ private theorem remember_returns (l : ArrayLink) (i : Usize) (low : i.val < 8) :
   exact ⟨_, (remember_neighbour_effect Mem l _ i).mpr (.ok (mem_nb_ref l.neighbours) read)⟩
 
 /-- `Link.learn` returns at every ready table. -/
-theorem neighbour_learn_returns {l : ArrayLink} (ready : NeighbourTableReady l) (now : U64)
+theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Distinct l) (now : U64)
     (address : U32) (mac : Std.Array U8 6#usize) :
     ∃ merged out, Link.learn Mem l address mac now .Yes .No = ok (merged, out) := by
   obtain ⟨isGroup, group, _⟩ := LinkStationSend.ok_of_spec
@@ -360,22 +283,15 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : NeighbourTableReady l) 
       exact ⟨_, _, (learn_effect Mem l address mac now .Yes .No _ _).mpr
         (.full group len foundAt.run held rfl (.none past) (.other rfl place.run))⟩
 
-/-- The public call returns where the transports' `unblocked` does, in one of those outcomes at the stack's
-clock, with the table ready for the next call. The link's table changes, IP's deferral is cleared, and the
-transports are told that they may send. -/
-theorem interface_learn_neighbour4 {U : Type} {above : Upper U} {u u' : U} (i : iface.InterfaceOf R MB)
-    (address : U32) (mac : Std.Array U8 6#usize) (ready : NeighbourTableReady i.stack.link)
-    (heard : above.unblocked u = ok u') :
-    ∃ link, (do let (stack, back) ← iface.InterfaceOf.stack_mut i
-                let (stack', told) ← Stack.learn_neighbour4 above stack u address mac
-                ok (back stack', told)) = ok ({ i with stack := { i.stack with
-                  link := link, ip := { i.stack.ip with deferred_at := core.num.U64.MAX, retry := none } } }, u') ∧
-      NeighbourLearned i.stack.link i.stack.last_now address mac link ∧
-      NeighbourTableReady link := by
-  obtain ⟨merged, link, ran⟩ := neighbour_learn_returns ready i.stack.last_now address mac
-  refine ⟨link, ?_, neighbourLearned_of_run ready ran, neighbour_learn_keeps_ready ready ran⟩
-  have whole := StackEffect.learn_neighbour4_of (above := above) (s := i.stack) ran
-    (IpEffect.ip_unblocked_effect (StackEffect.stackMem R MB) i.stack.ip) heard
-  simp only [iface.InterfaceOf.stack_mut, whole, bind_ok, Std.uncurry_apply_pair]
+/-- Every outcome changes the ARP table, its used prefix and its hint alone. -/
+theorem NeighbourLearned.frame {l out : ArrayLink} {now : U64} {address : U32}
+    {mac : Std.Array U8 6#usize} (learned : NeighbourLearned l now address mac out) :
+    out = { l with
+      neighbours := out.neighbours
+      neighbours_used := out.neighbours_used
+      neighbour_hint := out.neighbour_hint } := by
+  cases learned with
+  | group | locked | full => rfl
+  | merged _ _ _ _ _ _ written | renewed _ _ _ _ _ written | added _ _ _ written => exact written.kept
 
-end StackGlue.Poll
+end LinkLayerArp

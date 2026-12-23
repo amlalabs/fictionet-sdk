@@ -13,7 +13,7 @@ import LinkLayer.Lemmas.Nd.Core.Sending6
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
-This file: `owed_up_len_32`, `own_capacity_eq`, `dropped_forces_missed`, `assigned_source_iff_assigned`, `has_tentative_iff`, `schedule_due_val`, and more. -/
+This file: `owed_up_len_32`, `dropped_forces_missed`, `assigned_source_iff_assigned`, `has_tentative_iff`, `schedule_due_val`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -33,13 +33,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 theorem owed_up_len_32 (s : ArrayLink) : s.owed_up.val.length = 32 := s.owed_up.property
-
-theorem own_capacity_eq (n : ArrayNd) :
-    nd.Nd.own_capacity Mem n = ok 4#usize := by
-  unfold nd.Nd.own_capacity
-  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-  apply UScalar.eq_of_val_eq
-  simp [Slice.len, Array.val_to_slice]
 
 /-- If `dropped` is non-empty under `StateInv`, any `missedAt` at `t ≥ s.now` yields `m = true`. -/
 theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}

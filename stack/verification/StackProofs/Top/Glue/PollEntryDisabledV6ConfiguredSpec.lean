@@ -184,36 +184,12 @@ private theorem set_ipv4_broadcasts_loop_withMtu (mtu : U32)
     SetIpv4BroadcastsLoopRun Mem (withMtu mtu cur) at_ (withMtu mtu final) := by
   induction r with
   | done hge => exact .done hge
-  | @clear cur mid final at_ atNext s sMut sUpd back entry hlt hRef hIdx hBcast hForget hMut hUpd hAdd _ ih =>
+  | @clear cur mid final at_ atNext s sMut back entry row put hlt hRef hIdx hBcast hForget hMut hUpd hAdd _ ih =>
     have hForg' : Link.forget_neighbour_hint Mem (withMtu mtu cur) at_ = ok (withMtu mtu mid) :=
       (forget_neighbour_hint_withMtu mtu cur at_ mid hForget).1
     exact .clear hlt hRef hIdx (by rw [broadcast4_withMtu]; exact hBcast) hForg' hMut hUpd hAdd ih
   | keep hlt hRef hIdx hBcast hAdd _ ih =>
     exact .keep hlt hRef hIdx (by rw [broadcast4_withMtu]; exact hBcast) hAdd ih
-
-private theorem set_ipv4_broadcasts_loop_nd_eq
-    {cur final : ArrayLink} {at_ : Usize}
-    (r : SetIpv4BroadcastsLoopRun Mem cur at_ final) :
-    final.nd = cur.nd := by
-  induction r with
-  | done _ => rfl
-  | clear _ _ _ _ hForget _ _ _ _ ih =>
-    rw [forget_neighbour_hint_eq, ok.injEq] at hForget
-    subst hForget
-    exact ih
-  | keep _ _ _ _ _ _ ih => exact ih
-
-private theorem set_ipv4_broadcasts_nd_eq {s s' : ArrayLink} {bs : Slice U32}
-    (run : Link.set_ipv4_broadcasts Mem s bs = ok s') :
-    s'.nd = s.nd := by
-  obtain ⟨w, hw⟩ := set_ipv4_broadcasts_to_run Mem s bs s' run
-  have h1 : w.afterLoop.nd = s.nd := by simpa using set_ipv4_broadcasts_loop_nd_eq hw.loopRun
-  have h2 : w.afterTrim.nd = w.afterLoop.nd := by
-    have htr := (trim_neighbours_effect Mem w.afterLoop w.afterTrim).mp hw.trimCall
-    generalize w.afterTrim = afterTrim at htr ⊢
-    cases htr with
-    | ok _ _ => rfl
-  rw [hw.outEq]; exact h2.trans h1
 
 /-- Native `Link.set_ipv4_broadcasts` commutes with `withMtu` (it never reads
 `device_mtu` or `nd.link_mtu`). -/
@@ -308,24 +284,70 @@ theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
       inv := inv2 }⟩
 
+/-- A step that keeps what `DisabledV6EthInv` reads outside the shadow link keeps it, given
+the shadow's invariant and room. -/
+theorem disabledV6EthInv_frame {c c' : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q)
+    (cfg : c'.deviceMtu = c.deviceMtu) (station : c'.station.deviceMtu = c.station.deviceMtu)
+    (timeout : c'.station.timeout = c.station.timeout) (hdm : s'.device_mtu = s.device_mtu)
+    (hnd : s'.nd = s.nd) (hnow : s'.now = s.now) (hdue : s'.due = s.due) (ho : s'.owed = s.owed)
+    (hos : s'.owed_start = s.owed_start) (hol : s'.owed_len = s.owed_len) (qnd : q'.nd = q.nd)
+    (dups : q'.dups = q.dups) (table : q'.arp.table = q.arp.table) (clock : q'.arp.clock = q.arp.clock)
+    (shadow : StateInv (shadowCfg c') (shadowLink s') (shadowState q'))
+    (cap : ResolutionCapacity (shadowLink s')) : DisabledV6EthInv c' s' q' :=
+  { device_mtu_eq := by rw [cfg, hdm]; exact inv.device_mtu_eq
+    station_device_mtu_eq := by rw [station, hdm]; exact inv.station_device_mtu_eq
+    device_mtu_lt := by rw [hdm]; exact inv.device_mtu_lt
+    s_link_mtu := by rw [hdm, hnd]; exact inv.s_link_mtu
+    q_link_mtu := by rw [qnd, hdm]; exact inv.q_link_mtu
+    q_ipv6_disabled := by rw [qnd]; exact inv.q_ipv6_disabled
+    q_missed_false := by rw [qnd]; exact inv.q_missed_false
+    now_lt_max := by rw [hnow]; exact inv.now_lt_max
+    nd_empty :=
+      { due_max := by rw [hdue]; exact inv.nd_empty.due_max
+        own_len_zero := by rw [hnd]; exact inv.nd_empty.own_len_zero
+        cache_empty := by rw [hnd]; exact inv.nd_empty.cache_empty
+        routers_empty := by rw [hnd]; exact inv.nd_empty.routers_empty
+        router_told_zero := by rw [hnd]; exact inv.nd_empty.router_told_zero
+        router_next_zero := by rw [hnd]; exact inv.nd_empty.router_next_zero
+        enabled_no := by rw [hnd]; exact inv.nd_empty.enabled_no
+        solicit_at_max := by rw [hnd]; exact inv.nd_empty.solicit_at_max
+        owed_no_nd := by rw [ho, hos, hol]; exact inv.nd_empty.owed_no_nd
+        q_own_nil := by rw [qnd]; exact inv.nd_empty.q_own_nil
+        q_dups_nil := by rw [dups]; exact inv.nd_empty.q_dups_nil
+        q_cache_none := by rw [qnd]; exact inv.nd_empty.q_cache_none
+        q_routers_none := by rw [qnd]; exact inv.nd_empty.q_routers_none
+        q_owedNa_nil := by rw [qnd]; exact inv.nd_empty.q_owedNa_nil
+        q_owedNs_nil := by rw [qnd]; exact inv.nd_empty.q_owedNs_nil
+        q_enabled_none := by rw [qnd]; exact inv.nd_empty.q_enabled_none
+        q_rs_nil := by rw [qnd]; exact inv.nd_empty.q_rs_nil }
+    shadow := shadow
+    cap := cap
+    fresh := by rw [table, clock, timeout]; exact inv.fresh }
+
 /-- Unconditional live-cache `Link.set_ipv4_broadcasts` step under
-`DisabledV6EthConfigRel c₀` (supporting arbitrary `neighbours_used ≤ 8`),
-updating effective broadcasts and filtering broadcast-matching ARP state via
-`filterBroadcastArp`, leaving Link-to-IP history `h` and `s.now` unchanged. -/
-theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : DisabledV6EthConfigRel c₀ s l h) (bs : Slice U32) :
-    ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' ∧
-      DisabledV6EthConfigRel c₀ s'
+`DisabledV6EthConfigRel c₀` (supporting any ARP table), made while the Link's own
+clock may still be at an earlier `clock`, updating effective broadcasts and filtering broadcast-matching ARP state via
+`filterBroadcastArp`, leaving Link-to-IP history `h` and `s.now` unchanged. Without `spaced` it is
+false (`PollEntryLinkClockUnspaced`). -/
+theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step_at {c₀ : _root_.Link.Calls.Config}
+    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed} {clock : U64}
+    (rel : DisabledV6EthConfigRel c₀ s l h) (early : clock.val ≤ s.now.val)
+    (spaced : clock.val < s.now.val → EmptySpaced { s with now := clock }) (bs : Slice U32) :
+    ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem { s with now := clock } bs = ok s' ∧
+      DisabledV6EthConfigRel c₀ { s' with now := s.now }
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨cs, body⟩ := rel
   have inv := body.inv
-  obtain ⟨s', hrun⟩ := link_set_ipv4_broadcasts_returns s bs inv.shadow.nb_used_bound.1
+  obtain ⟨s0, hrun⟩ := LinkLayerTop.set_ipv4_broadcasts_returns { s with now := clock } bs inv.shadow.nb_used_bound.1
   let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
-  obtain ⟨hKeeps, hnow, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
-  have hrun_sh : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem (shadowLink s) bs = ok (shadowLink s') :=
+  obtain ⟨hKeeps, _, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
+  let s' : StackDriven.LinkState := { s0 with now := s.now }
+  have hnow : s'.now = s.now := rfl
+  have hrun_sh : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem { shadowLink s with now := clock } bs =
+      ok (shadowLink s0) :=
     set_ipv4_broadcasts_withMtu 1500#u32 hrun
-  obtain ⟨hShInv', hShCap'⟩ := stateInv_set_ipv4_broadcasts inv.shadow hrun_sh
+  obtain ⟨hShInv', hShCap'⟩ := stateInv_set_ipv4_broadcasts_at inv.shadow early spaced hrun_sh
   let cs' : LinkConfigState :=
     { cs with broadcasts := newBs, state := filterBroadcastArp (withBroadcasts c₀ newBs) cs.state }
   have hCfgShEq : withBroadcasts (shadowCfg (effectiveConfig c₀ cs)) newBs =
@@ -336,46 +358,39 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Call
     rw [← hCfgShEq, ← hQShEq]
     exact hShInv'
   have hdm : s'.device_mtu = s.device_mtu := hKeeps .deviceMtu (by decide)
-  have hnd : s'.nd = s.nd := set_ipv4_broadcasts_nd_eq hrun
+  have hnd : s'.nd = s.nd :=
+    congrArg (·.nd) (LinkLayerTop.set_ipv4_broadcasts_frame hrun)
   have hdue : s'.due = s.due := hKeeps .due (by decide)
   have ho : s'.owed = s.owed := hKeeps .owed (by decide)
   have hos : s'.owed_start = s.owed_start := hKeeps .owedStart (by decide)
   have hol : s'.owed_len = s.owed_len := hKeeps .owedLen (by decide)
   have hstep' : LinkConfigStep c₀ cs (.directSetIpv4Broadcasts newBs) cs' := rfl
   have hinv' : DisabledV6EthInv (effectiveConfig c₀ cs') s' cs'.state :=
-    { device_mtu_eq := by rw [hdm]; exact inv.device_mtu_eq
-      station_device_mtu_eq := by rw [hdm]; exact inv.station_device_mtu_eq
-      device_mtu_lt := by rw [hdm]; exact inv.device_mtu_lt
-      s_link_mtu := by rw [hdm, hnd]; exact inv.s_link_mtu
-      q_link_mtu := by rw [hdm]; exact inv.q_link_mtu
-      q_ipv6_disabled := inv.q_ipv6_disabled
-      q_missed_false := inv.q_missed_false
-      now_lt_max := by rw [hnow]; exact inv.now_lt_max
-      nd_empty :=
-        { due_max := by rw [hdue]; exact inv.nd_empty.due_max
-          own_len_zero := by rw [hnd]; exact inv.nd_empty.own_len_zero
-          cache_empty := by rw [hnd]; exact inv.nd_empty.cache_empty
-          routers_empty := by rw [hnd]; exact inv.nd_empty.routers_empty
-          router_told_zero := by rw [hnd]; exact inv.nd_empty.router_told_zero
-          router_next_zero := by rw [hnd]; exact inv.nd_empty.router_next_zero
-          enabled_no := by rw [hnd]; exact inv.nd_empty.enabled_no
-          solicit_at_max := by rw [hnd]; exact inv.nd_empty.solicit_at_max
-          owed_no_nd := by rw [ho, hos, hol]; exact inv.nd_empty.owed_no_nd
-          q_own_nil := inv.nd_empty.q_own_nil
-          q_dups_nil := inv.nd_empty.q_dups_nil
-          q_cache_none := inv.nd_empty.q_cache_none
-          q_routers_none := inv.nd_empty.q_routers_none
-          q_owedNa_nil := inv.nd_empty.q_owedNa_nil
-          q_owedNs_nil := inv.nd_empty.q_owedNs_nil
-          q_enabled_none := inv.nd_empty.q_enabled_none
-          q_rs_nil := inv.nd_empty.q_rs_nil }
-      shadow := hShInv''
-      cap := hShCap' inv.cap
-      fresh := inv.fresh }
-  exact ⟨s', hrun, cs',
+    disabledV6EthInv_frame inv rfl rfl rfl hdm hnd hnow hdue ho hos hol rfl rfl rfl rfl hShInv'' (hShCap' inv.cap)
+  exact ⟨s0, hrun, cs',
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
       inv := hinv' }⟩
+
+theorem DisabledV6EthConfigRel.emptySpaced {c₀ : _root_.Link.Calls.Config}
+    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
+    EmptySpaced s :=
+  let ⟨_, body⟩ := rel
+  emptySpaced_at_of_stateInv (s := shadowLink s) (clock := s.now) body.inv.shadow (Nat.le_refl _) fun behind => absurd behind (Nat.lt_irrefl _)
+
+/-- The same at the Link's own clock. -/
+theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
+    {s : StackDriven.LinkState} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : DisabledV6EthConfigRel c₀ s l h) (bs : Slice U32) :
+    ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' ∧
+      DisabledV6EthConfigRel c₀ s'
+        (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
+  obtain ⟨s', hrun, after⟩ := rel.set_ipv4_broadcasts_step_at (clock := s.now) (Nat.le_refl _)
+    (fun behind => absurd behind (Nat.lt_irrefl _)) bs
+  have hrun : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' := hrun
+  have whole : ({ s' with now := s.now } : StackDriven.LinkState) = s' := by
+    rw [← (link_set_ipv4_broadcasts_keeps_parts hrun).2.1]
+  exact ⟨s', hrun, whole ▸ after⟩
 
 /-- On any `DisabledV6EthInv` state, native `discovery.Link.request` is an
 unconditional no-op for every clock `reqNow : U64` (including future clocks and

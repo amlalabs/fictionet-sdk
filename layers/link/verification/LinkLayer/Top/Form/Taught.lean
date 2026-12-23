@@ -1,16 +1,16 @@
 import LinkLayer.Top.Form.Station
-import StackProofs.Top.Glue.PollPublicLearnNeighbourInsert
-import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbour
+import LinkLayer.Lemmas.Arp.Insert
+import LinkLayer.Lemmas.Arp.Hint.Coherent
+import LinkLayer.Step.Arp.Learned
 
 /-! # The rule's ARP table after the public neighbour call -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerReceive LinkLayerArp
-open LinkLayerForm
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace LinkLayerForm
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
@@ -40,14 +40,18 @@ private theorem spa_sublist {table : List (_root_.Link.Arp.Entry × Nat)} (p : _
     ((table.filter p).map fun entry => entry.1.spa).Nodup :=
   nodup.sublist (List.filter_sublist.map _)
 
-/-- `learn` in the form of the public call at the Link's own clock changes nothing, or the rule's
-table has the pair taught and the invariant holds. -/
+/-- `learn` in the form of the public call at the Link's own clock does what `Learned` says. It changes nothing, or
+the rule's table has the pair taught and the invariant holds. -/
 theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2 + c.station.timeout)
     {address : U32} {mac : Std.Array U8 6#usize} {merged : Bool}
     (ran : Link.learn Mem s address mac s.now .Yes .No = ok (merged, out)) :
-    out = s ∨ StateInv c out (taughtState q address mac s.now) := by
+    LinkLearn.Learned s s.now address mac out ∧ (out = s ∨ StateInv c out (taughtState q address mac s.now)) := by
+  obtain ⟨_, _, returned, learned⟩ :=
+    LinkLearn.learned_of_table ⟨LinkCoherent.of_stateInv inv, inv.nb_nodup⟩ s.now address mac
+  cases Library.ok_inj (returned.symm.trans ran)
+  refine ⟨learned, ?_⟩
   obtain ⟨isGroup, read, _⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with
@@ -138,4 +142,4 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : ArrayL
 
 #print axioms stateInv_learn_neighbour4
 
-end StackGlue.Poll
+end LinkLayerForm

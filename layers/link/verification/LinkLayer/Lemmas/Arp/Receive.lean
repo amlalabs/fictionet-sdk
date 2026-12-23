@@ -671,6 +671,15 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                             · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                               have := hinv_s2.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
                               rwa [hs2_now] at this
+                      case nbEmptySpaced =>
+                        exact fun m hm he a hma => by
+                            rw [hs3_now]; rw [hs3_nb_val] at hm
+                            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+                            by_cases hji : j = idx
+                            · subst hji; rw [List.getElem_set_self] at he; cases he
+                            · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
+                              have := hinv_s2.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
+                              rwa [hs2_now] at this
                       case arpDueBound =>
                         exact fun hp m hm hmk hmw => by
                             rw [hs3_nb_val] at hm

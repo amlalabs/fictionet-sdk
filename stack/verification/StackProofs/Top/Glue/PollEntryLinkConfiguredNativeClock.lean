@@ -12,13 +12,9 @@ integration for IPv6-capable Ethernet links under `LinkConfigRel c₀` without a
    relaxed to `LinkClockRel c₀ · targetClock` while the native Link clock lags,
    preserving `h₁`, `h₂`, `h₃`, `h₄`, `H`, IP boundary ordering, and FIFO
    pending reports.
-2. `OuterChainInvAtLinkClock.of_outerChainInv`, `.to_outerChainInv`,
-   `.at_target_outerChainInv`: zero-loss entry, zero-lag collapse, and exact
-   target-clock view proving equivalence with the first advancing Link crossing.
-3. `outerChainInv_clock_link_routes_step`, `outerChainInv_clock_ip_routes_step`,
-   `outerChainInv_clock_stack_configure`, and `outerChainInv_of_routes_clock_from`:
-   monotonic-clock replacement for `outerChainInv_of_routes_from`.
-4. Fused recovery into `OuterChainInv` / `LayerStatesLive` on `Link.advance`,
+2. `OuterChainInvAtLinkClock.at_target_outerChainInv`: exact target-clock view proving equivalence with the first advancing Link crossing.
+3. `outerChainInv_clock_stack_configure`: a configuration that starts at one clock.
+4. Fused recovery into `OuterChainInv` / `LayerStatesLive` on
    `linkTakes.arrive`, `linkTakes.pull` (preserving the fast pull branch while
    recovering on the slow path), `linkLayer.prepare`, and both active/quiet
    branches of `tx.Stack.prepare_lower`.
@@ -92,26 +88,6 @@ def OuterChainInvAtLinkClock (bundle : EthBundle) (targetClock : U64) (s : Layer
     (PairInv ipUpRouted (fun t h => ∃ l, Rel₃ t l h) (fun u h => ∃ l, Rel₄ u l h))
     s H
 
-/-- Zero-loss lift of `OuterChainInv bundle s` into `OuterChainInvAtLinkClock` at
-`targetClock := s.lower.lower.now`. -/
-theorem OuterChainInvAtLinkClock.of_outerChainInv {bundle : EthBundle} {s : Layers}
-    (inv : OuterChainInv bundle s) :
-    OuterChainInvAtLinkClock bundle s.lower.lower.now s := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
-  exact ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, LinkClockRel.of_linkConfigRel hL⟩, hI, hLk1, hF1⟩, hEq⟩,
-    hUp, hRest⟩
-
-/-- Exact zero-lag collapse back to `OuterChainInv bundle s` (and `LayerStatesLive`)
-whenever `s.lower.lower.now = targetClock`. -/
-theorem OuterChainInvAtLinkClock.to_outerChainInv {bundle : EthBundle} {targetClock : U64}
-    {s : Layers} (inv : OuterChainInvAtLinkClock bundle targetClock s)
-    (heq : s.lower.lower.now = targetClock) :
-    OuterChainInv bundle s ∧ LayerStatesLive bundle s := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
-  have hOuter : OuterChainInv bundle s :=
-    ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL.to_linkConfigRel heq⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
-  exact ⟨hOuter, layerStatesLive_of_outerChainInv hOuter⟩
-
 /-- Core view equivalence: any lagging `OuterChainInvAtLinkClock bundle targetClock s`
 satisfies full ordinary `OuterChainInv bundle (joinedWithLinkClock s targetClock)`
 (and `LayerStatesLive`) on the target-clock view! -/
@@ -136,61 +112,6 @@ theorem OuterChainInvAtLinkClock.link_facts {bundle : EthBundle} {targetClock : 
   obtain ⟨_, _, _, ⟨_, ⟨h₁, _, ⟨g₁, cs, body⟩, _, _, _⟩, rfl⟩, _, _⟩ := inv
   exact ⟨body.clock_le, body.at_target.inv.medium, g₁, h₁, cs, body,
     LinkClockRel.pending_reports_eq body⟩
-
-/-- Target Link clock after a single `LinkRoutesCall`. -/
-def nextLinkTarget (t : U64) : LinkRoutesCall → U64
-  | .request6 reqNow (.Install _ _ _ _) => reqNow
-  | _ => t
-
-/-- Single monotonic `applyLinkRoutesCall` step on `OuterChainInvAtLinkClock`:
-requires ONLY `targetClock ≤ reqNow` on `.request6 reqNow (.Install ...)` (no
-`clockAligned` assumption!), updating only `s.lower.lower` while preserving
-`h₁`, `h₂`, `h₃`, `h₄`, `H`, and IP boundary ordering verbatim. -/
-theorem outerChainInv_clock_link_routes_step {bundle : EthBundle} {targetClock : U64}
-    {s : Layers} (inv : OuterChainInvAtLinkClock bundle targetClock s) (lc : LinkRoutesCall)
-    (hmono : match lc with
-      | .request6 reqNow (.Install _ _ _ _) => targetClock.val ≤ reqNow.val
-      | _ => True) :
-    ∃ link', applyLinkRoutesCall s.lower.lower lc = ok link' ∧
-      link'.now = s.lower.lower.now ∧
-      OuterChainInvAtLinkClock bundle (nextLinkTarget targetClock lc)
-        { s with lower := { s.lower with lower := link' } } := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
-  have hStep : ∃ link' es, applyLinkRoutesCall s.lower.lower lc = ok link' ∧
-      link'.now = s.lower.lower.now ∧
-      LinkClockRel c₀ link' (nextLinkTarget targetClock lc) (g₁ ++ es) h₁ := by
-    cases lc with
-    | address4 rq => exact hL.applyLinkRoutesCall_step (.address4 rq) trivial
-    | setIpv4Broadcasts bs => exact hL.applyLinkRoutesCall_step (.setIpv4Broadcasts bs) trivial
-    | request6 reqNow rq =>
-      cases rq with
-      | Install a anyc pref val =>
-        exact hL.applyLinkRoutesCall_step (.request6 reqNow (.Install a anyc pref val)) hmono
-      | Withdraw a =>
-        exact hL.applyLinkRoutesCall_step (.request6 reqNow (.Withdraw a)) trivial
-  obtain ⟨link', es, hrun, hnow, hL'⟩ := hStep
-  exact ⟨link', hrun, hnow, H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es, hL'⟩, hI, hLk1, hF1⟩, hEq⟩,
-    hUp, hRest⟩
-
-/-- Single `applyIpRoutesCall` step on `OuterChainInvAtLinkClock`, preserving
-`LinkClockRel` and `targetClock` verbatim and updating only `s.lower.upper`. -/
-theorem outerChainInv_clock_ip_routes_step {bundle : EthBundle} {targetClock : U64}
-    {s : Layers} {callOf : IpRoutesCall → Option RfcFormIpReading.IpCall}
-    (ipStep : IpRoutesStep (applyIpRoutesCall (R := R) (MB := MB)) callOf Rel₂)
-    (internalCall : ∀ ic q, callOf ic = some q → ipLessonCall q = true)
-    (inv : OuterChainInvAtLinkClock bundle targetClock s) (ic : IpRoutesCall) :
-    ∃ ip', applyIpRoutesCall s.lower.upper ic = ok ip' ∧
-      OuterChainInvAtLinkClock bundle targetClock
-        { s with lower := { s.lower with upper := ip' } } := by
-  obtain ⟨H, hOuter⟩ := inv
-  have ⟨_, _, ⟨_, ⟨_, h₂, _, ⟨g₂, hI⟩, _, _⟩, rfl⟩, _, _⟩ := hOuter
-  obtain ⟨ip', es₂, hrun, hI'⟩ := ipStep s.lower.upper g₂ h₂ ic hI
-  refine ⟨ip', hrun, H, ?_⟩
-  exact chain_outer_ip_routes_step (ci := ipLessonCall) (ai := ipLessonAnswer)
-    (oq := callOf ic) (fun q hq => internalCall ic q hq) hOuter (fun h₂' ⟨g₂', hI₂⟩ => by
-      obtain ⟨ip'', es₂', hrun', hI₂'⟩ := ipStep s.lower.upper g₂' h₂' ic hI₂
-      cases Library.ok_inj (hrun.symm.trans hrun')
-      exact ⟨g₂' ++ es₂', hI₂'⟩)
 
 /-- Lift native `Stack.configure self ... = ok (true, out)` directly from
 `OuterChainInv bundle pre` to `OuterChainInvAtLinkClock bundle targetClock post`
@@ -234,23 +155,6 @@ theorem outerChainInv_clock_stack_configure {bundle : EthBundle}
     exact ⟨g₁ ++ es₁, h₁, cs', body', hrep⟩
 
 /-! ## Section 2: Fused recovery from `OuterChainInvAtLinkClock` to `OuterChainInv` -/
-
-/-- Native `Link.advance` at `targetClock ≤ callNow pollNow` recovers full
-`OuterChainInv bundle` and `LayerStatesLive bundle` with `link'.now = callNow pollNow`. -/
-theorem outerChainInv_clock_recover_by_advance {bundle : EthBundle}
-    {targetClock pollNow : U64} {s : Layers}
-    (inv : OuterChainInvAtLinkClock bundle targetClock s)
-    (hreach : targetClock.val ≤ (Machines.callNow pollNow).val) :
-    ∃ link', Link.advance StackEffect.Tx.linkMem s.lower.lower pollNow = ok link' ∧
-      link'.now = Machines.callNow pollNow ∧
-      OuterChainInv bundle { s with lower := { s.lower with lower := link' } } ∧
-      LayerStatesLive bundle { s with lower := { s.lower with lower := link' } } := by
-  obtain ⟨H, hNet, hTrans, ⟨hC', ⟨h₁, h₂, ⟨g₁, hL⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩ := inv
-  obtain ⟨link', es, hadv, hnow, hL'⟩ := hL.recover_by_advance hreach
-  have hOuter : OuterChainInv bundle { s with lower := { s.lower with lower := link' } } :=
-    ⟨H, hNet, hTrans,
-      ⟨hC', ⟨h₁, h₂, ⟨g₁ ++ es.map LinkConfigEv.normal, hL'⟩, hI, hLk1, hF1⟩, hEq⟩, hUp, hRest⟩
-  exact ⟨link', hadv, hnow, hOuter, layerStatesLive_of_outerChainInv hOuter⟩
 
 /-- A lower receipt out of the staged point carries stable Link/IP history to
 its actual writeback. The target-clock view supplies the invariant for the
@@ -530,79 +434,7 @@ theorem outerChainInv_clock_arrive_bridge {bundle : EthBundle}
   dsimp only [joinedWithLinkClock] at hadvEq
   rw [hadvEq]
 
-/-! ## Section 3: Monotonic-clock `outerChainInv_of_routes_clock_from` -/
-
-/-- Monotonic-clock route/advance trace over `chainRoutesApi base`: replaces
-single-clock `outerChainInv_of_routes_from` without requiring `clockAligned` on
-future-clock `.request6 (.Install ...)` calls. -/
-inductive ClockTrackedRoutesTrace
-    {Q A : Type} (base : Api Layers Q A)
-    (callOf : IpRoutesCall → Option RfcFormIpReading.IpCall)
-    (t₀ : U64) (s₀ : Layers) :
-    U64 → Layers → Prop where
-  | refl : ClockTrackedRoutesTrace base callOf t₀ s₀ t₀ s₀
-  | baseStep {t₁ : U64} {s₁ s₂ : Layers}
-      (prev : ClockTrackedRoutesTrace base callOf t₀ s₀ t₁ s₁)
-      (aligned : s₁.lower.lower.now = t₁)
-      (run : PollReach tcp udp base s₁ s₂) :
-      ClockTrackedRoutesTrace base callOf t₀ s₀ s₂.lower.lower.now s₂
-  | linkRoute {t₁ : U64} {s₁ : Layers} {link' : StackDriven.LinkState}
-      (prev : ClockTrackedRoutesTrace base callOf t₀ s₀ t₁ s₁)
-      (lc : LinkRoutesCall)
-      (hmono : match lc with
-        | .request6 reqNow (.Install _ _ _ _) => t₁.val ≤ reqNow.val
-        | _ => True)
-      (hrun : applyLinkRoutesCall s₁.lower.lower lc = ok link') :
-      ClockTrackedRoutesTrace base callOf t₀ s₀ (nextLinkTarget t₁ lc)
-        { s₁ with lower := { s₁.lower with lower := link' } }
-  | ipRoute {t₁ : U64} {s₁ : Layers} {ip' : StackDriven.IpState R MB}
-      (prev : ClockTrackedRoutesTrace base callOf t₀ s₀ t₁ s₁)
-      (ic : IpRoutesCall)
-      (hrun : applyIpRoutesCall s₁.lower.upper ic = ok ip') :
-      ClockTrackedRoutesTrace base callOf t₀ s₀ t₁
-        { s₁ with lower := { s₁.lower with upper := ip' } }
-  | linkAdvance {t₁ pollNow : U64} {s₁ : Layers} {link' : StackDriven.LinkState}
-      (prev : ClockTrackedRoutesTrace base callOf t₀ s₀ t₁ s₁)
-      (hreach : t₁.val ≤ (Machines.callNow pollNow).val)
-      (hadv : Link.advance StackEffect.Tx.linkMem s₁.lower.lower pollNow = ok link') :
-      ClockTrackedRoutesTrace base callOf t₀ s₀ (Machines.callNow pollNow)
-        { s₁ with lower := { s₁.lower with lower := link' } }
-
-/-- Monotonic-clock generalization of `outerChainInv_of_routes_from`: tracks
-`OuterChainInvAtLinkClock` across arbitrary monotonic `LinkRoutesCall` (including
-future-clock `.request6` installs), `IpRoutesCall`, aligned base `PollReach`
-steps, and native `Link.advance` catch-up transitions! -/
-theorem outerChainInv_of_routes_clock_from
-    {Q A : Type} {base : Api Layers Q A} {bundle : EthBundle}
-    {callOf : IpRoutesCall → Option RfcFormIpReading.IpCall}
-    {t₀ t₁ : U64} {pre s : Layers}
-    (baseStep : ∀ {before after}, PollReach tcp udp base before after →
-      OuterChainInv bundle before → OuterChainInv bundle after)
-    (ipStep : IpRoutesStep (applyIpRoutesCall (R := R) (MB := MB)) callOf Rel₂)
-    (internalCall : ∀ ic q, callOf ic = some q → ipLessonCall q = true)
-    (live : OuterChainInvAtLinkClock bundle t₀ pre)
-    (trace : ClockTrackedRoutesTrace (tcp := tcp) (udp := udp) base callOf t₀ pre t₁ s) :
-    OuterChainInvAtLinkClock bundle t₁ s := by
-  induction trace with
-  | refl => exact live
-  | baseStep _ aligned run ih =>
-    have hOut := baseStep run (ih.to_outerChainInv aligned).1
-    exact OuterChainInvAtLinkClock.of_outerChainInv hOut
-  | linkRoute _ lc hmono hrun ih =>
-    obtain ⟨link', hrun', _, hNext⟩ := outerChainInv_clock_link_routes_step ih lc hmono
-    cases Library.ok_inj (hrun.symm.trans hrun')
-    exact hNext
-  | ipRoute _ ic hrun ih =>
-    obtain ⟨ip', hrun', hNext⟩ := outerChainInv_clock_ip_routes_step ipStep internalCall ih ic
-    cases Library.ok_inj (hrun.symm.trans hrun')
-    exact hNext
-  | linkAdvance _ hreach hadv ih =>
-    obtain ⟨link', hadv', hnow', hOut, -⟩ := outerChainInv_clock_recover_by_advance ih hreach
-    cases Library.ok_inj (hadv.symm.trans hadv')
-    have hClk := OuterChainInvAtLinkClock.of_outerChainInv hOut
-    simpa [hnow'] using hClk
-
-/-! ## Section 4: Configured prefix / cursor receipt -/
+/-! ## Section 3: Configured prefix / cursor receipt -/
 
 /-- End-to-end configured-prefix receipt linking native `Stack.configure = ok (true, next)`
 in `openPollAddressedConfigApi tcp udp deviceMtu allowTcp` directly into
@@ -700,21 +532,15 @@ theorem routes_applied_clock_outer_in_addressed_config_by_rows
 
 end MixedClockOuter
 
-#print axioms OuterChainInvAtLinkClock.of_outerChainInv
-#print axioms OuterChainInvAtLinkClock.to_outerChainInv
 #print axioms OuterChainInvAtLinkClock.at_target_outerChainInv
 #print axioms OuterChainInvAtLinkClock.link_facts
-#print axioms outerChainInv_clock_link_routes_step
-#print axioms outerChainInv_clock_ip_routes_step
 #print axioms outerChainInv_clock_stack_configure
-#print axioms outerChainInv_clock_recover_by_advance
 #print axioms LowerCall.keeps_network_history_at_link_target
 #print axioms lower_step_replay_at_link_target_with_outer
 #print axioms lower_step_replay_at_link_target
 #print axioms outerChainInv_clock_prepare_lower_entry_recovers
 #print axioms outerChainInv_clock_pull_bridge
 #print axioms outerChainInv_clock_arrive_bridge
-#print axioms outerChainInv_of_routes_clock_from
 #print axioms routes_applied_clock_outer_in_addressed_config_by_rows
 
 end StackGlue.Poll

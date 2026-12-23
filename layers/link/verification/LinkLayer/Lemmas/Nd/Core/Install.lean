@@ -685,6 +685,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.asked_bound
         case nbAskedLe =>
           rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_asked_le
+        case nbEmptySpaced =>
+          rw [hs'_keep.neighbours, hs'_keep.now]; exact inv.nb_empty_spaced
         case arpDueBound =>
           rw [hs'_keep.addresses_len, hs'_keep.neighbours, hs'_keep.arp_due]; exact inv.arp_due_bound
         case nbWantUnicast =>

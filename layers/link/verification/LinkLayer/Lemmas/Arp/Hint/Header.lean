@@ -169,6 +169,16 @@ theorem header_from_run_stable (s : ArrayLink) (rq : fictionet_interface_packets
     header_from_run_with_destination s rq coh answer read
   exact ⟨prepared, header, stable, frame, coherent⟩
 
+/-- `header` writes the hint only, and keeps `LinkCoherent`. -/
+theorem header_preserves_coherent {s s' : ArrayLink} {rq : fictionet_interface_packets.Frame U32} {answer : Sending}
+    (coh : LinkCoherent s)
+    (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (answer, s')) :
+    s' = { s with neighbour_hint := s'.neighbour_hint } ∧ LinkCoherent s' := by
+  obtain ⟨_, native, _, frame, coherent⟩ := header_from_run_stable s rq coh answer
+    ((header_effect Mem s rq answer).mp (header_answer_of_ok Mem s s' rq answer run))
+  obtain rfl := (Library.ok_pair_inj (native.symm.trans run)).2
+  exact ⟨frame, coherent⟩
+
 /-- The native Ethernet send returns the prepared Link header with its
 frame lengths and neighbour writeback. -/
 theorem ethernet_send_to_prepared {s prepared : ArrayLink}

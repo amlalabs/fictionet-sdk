@@ -244,6 +244,15 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         exact inv.nb_asked_le n1 (List.mem_of_getElem? hn_get) a hma
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                         exact inv.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
+                case nbEmptySpaced =>
+                  exact fun m hm he a hma => by
+                      have hs'_now : s'.now = s.now := by rw [hs'_f]
+                      rw [hs'_now]; rw [hs'_nb] at hm
+                      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+                      by_cases hji : j = idx.val
+                      · subst hji; rw [List.getElem_set_self] at he; cases he
+                      · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
+                        exact inv.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
                 case arpDueBound =>
                   exact fun hp m hm hmk hmw => by
                       rw [hdue_eq]; rw [hs'_nb] at hm
@@ -641,6 +650,15 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       · subst hji; rw [List.getElem_set_self] at hma; simp [n_new, fresh, LinkEffect.no_neighbour_eq] at hma
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                         exact inv.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
+                case nbEmptySpaced =>
+                  exact fun m hm he a hma => by
+                      have hs'_now : s'.now = s.now := by rw [hs'_f]
+                      rw [hs'_now]; rw [hs'_nb] at hm
+                      obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+                      by_cases hji : j = fp.val
+                      · subst hji; rw [List.getElem_set_self] at he; cases he
+                      · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
+                        exact inv.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
                 case arpDueBound =>
                   exact fun hp m hm hmk hmw => by
                       rw [hdue_eq]; rw [hs'_nb] at hm

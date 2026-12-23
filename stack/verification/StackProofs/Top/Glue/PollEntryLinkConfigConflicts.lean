@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryLinkConfigNative
+import LinkLayer.Top.Broadcasts
 import LinkLayer.Top.Form.Station
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Form.Broadcasts
@@ -16,9 +17,9 @@ Proves the four exact impossibility theorems against the frozen static
    address without Link-to-IP call/answer events contradicts `Kept`.
 3. `static_config_excludes_broadcast_change`: no single fixed `Config` satisfies
    `StateInv` across a live directed-broadcast flip (such as `native_broadcast_change_witness`).
-4. `static_stateInv_broadcast_clear_conflicts`: leaving `q.failed4` or
-   `q.arp.asked` unfiltered across `Link.set_ipv4_broadcasts` contradicts
-   `StateInv.nb_arp_cooldown` / `StateInv.asked_bound` on newly-broadcast rows. -/
+4. `static_stateInv_broadcast_clear_conflicts`: leaving `q.failed4` unfiltered
+   across `Link.set_ipv4_broadcasts` contradicts `StateInv.nb_arp_cooldown` on
+   newly-broadcast rows. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
@@ -338,8 +339,8 @@ theorem static_config_excludes_broadcast_change {c : _root_.Link.Calls.Config}
 /-- **Constructor Conflict 4 (broadcast-cleared ARP rows):** When
 `Link.set_ipv4_broadcasts` clears a live neighbour row matching a newly added
 directed broadcast `a`, keeping `q.failed4` unchanged breaks `StateInv.nb_arp_cooldown`
-(for a live cooldown row), and keeping `q.arp.asked` unchanged breaks
-`StateInv.asked_bound` (for a row with an ARP request within 1000 ms). -/
+(for a live cooldown row). `q.arp.asked` stays: a request for `a` less than a second old has its
+row still, out of date. -/
 theorem static_stateInv_broadcast_clear_conflicts
     {c c' : _root_.Link.Calls.Config} {s s' : StackDriven.LinkState}
     {q q' : _root_.Link.Calls.State} {bs : Slice U32}
@@ -353,59 +354,44 @@ theorem static_stateInv_broadcast_clear_conflicts
     (∀ (a : U32) (t : Nat),
       Link.broadcast4 StackEffect.Tx.linkMem s' a = ok true →
       s.now.val < t + 1000 →
-      (bytes4 a, t) ∉ q'.arp.asked) := by
+      (bytes4 a, t) ∈ q'.arp.asked →
+      ∃ row ∈ s'.neighbours.val, row.address = a ∧ row.kept = .Resolved ∧
+        row.«until» = s.now ∧ row.want = .No) := by
   obtain ⟨_, hnow, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
-  obtain ⟨_, _, _, hPts, _, _⟩ := link_set_ipv4_broadcasts_live_native hrun
-  have hNoNbEmpty : NO_NEIGHBOUR.kept = .Empty := by unfold NO_NEIGHBOUR; rfl
-  have hNoNbUntil : NO_NEIGHBOUR.«until».val = 0 := by unfold NO_NEIGHBOUR; rfl
-  constructor
-  · intro a expiry hb hlt hmem
-    have hlt' : s'.now.val < expiry := by rw [hnow]; exact hlt
-    obtain ⟨row, hrow, _, haddr, huntil⟩ := (hInv'.nb_arp_cooldown a expiry hlt').mp hmem
-    obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hrow
-    have hj8 : j < 8 := by rw [s'.neighbours.property] at hj; exact hj
-    by_cases hltUsed : j < s.neighbours_used.val
-    · obtain ⟨r, hr, _⟩ := LinkStationSend.ok_of_spec
-        (LinkStationSend.broadcast4_spec StackEffect.Tx.linkMem s' s'.ipv4_broadcasts.to_slice rfl
-          (s.neighbours.val[j]'(by rw [s.neighbours.property]; exact hj8)).address)
-      cases r with
-      | true =>
-        have hClr := (hPts j hj8).1 hltUsed |>.1 hr
-        rw [hClr] at hget; rw [← hget, hNoNbUntil] at huntil; omega
-      | false =>
-        have hKept := (hPts j hj8).1 hltUsed |>.2 hr
-        have hOldAddr : (s.neighbours.val[j]'(by rw [s.neighbours.property]; exact hj8)).address = a := by
-          rw [← hKept, hget, haddr]
-        rw [hOldAddr] at hr; exact Bool.noConfusion (Library.ok_inj (hr.symm.trans hb))
-    · have hKept := (hPts j hj8).2 (Nat.le_of_not_lt hltUsed)
-      have hOld : s.neighbours.val[j]? = some row := by
-        rw [List.getElem?_eq_getElem (by rw [s.neighbours.property]; exact hj8), ← hKept, hget]
-      have h0 := (hInv.nb_used_bound.2 j (Nat.le_of_not_lt hltUsed) hj8 row hOld).2
-      have hv0 : row.«until».val = 0 := by rw [h0]; rfl
+  -- the row of a broadcast address is free with no time, or stays out of date
+  have hRow : ∀ row ∈ s'.neighbours.val, Link.broadcast4 StackEffect.Tx.linkMem s' row.address = ok true →
+      (row.kept = .Empty ∧ row.«until» = 0#u64) ∨
+      (row.kept = .Resolved ∧ row.«until» = s.now ∧ row.want = .No) := by
+    intro row member broadcast
+    obtain ⟨j, inside, rfl⟩ := List.getElem_of_mem member
+    have hj : j < s.neighbours.val.length := by
+      rw [s.neighbours.property]; rwa [s'.neighbours.property] at inside
+    have here := List.getElem?_eq_getElem hj
+    obtain ⟨struck, others⟩ := set_ipv4_broadcasts_row hrun j _ _ here (List.getElem?_eq_getElem inside)
+    by_cases h : j < s.neighbours_used.val ∧
+        Link.broadcast4 StackEffect.Tx.linkMem s' (s.neighbours.val[j]'hj).address = ok true
+    · rcases struck h.1 h.2 with ⟨gone, _⟩ | ⟨stays, _⟩
+      · exact .inl (by rw [gone]; exact ⟨by simp [NO_NEIGHBOUR], by simp [NO_NEIGHBOUR]⟩)
+      · exact .inr (by rw [stays]; exact ⟨rfl, rfl, rfl⟩)
+    · have same := others h
+      rw [same] at broadcast ⊢
+      exact .inl (hInv.nb_used_bound.2 j (Nat.le_of_not_lt fun used => h ⟨used, broadcast⟩)
+        (by rwa [s.neighbours.property] at hj) _ here)
+  refine ⟨fun a expiry hb hlt hmem => ?_, fun a t hb hlt hmem => ?_⟩
+  · obtain ⟨row, hrow, _, haddr, huntil⟩ :=
+      (hInv'.nb_arp_cooldown a expiry (by rw [hnow]; exact hlt)).mp hmem
+    rcases hRow row hrow (by rw [haddr]; exact hb) with ⟨_, zero⟩ | ⟨_, date, _⟩
+    · have : row.«until».val = 0 := by rw [zero]; rfl
       omega
-  · intro a t hb hlt hmem
-    rcases hInv'.asked_bound (bytes4 a, t) hmem with ⟨row, hrow, hne, haddr, _, _, _⟩ | hge
-    · obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hrow
-      have hj8 : j < 8 := by rw [s'.neighbours.property] at hj; exact hj
-      have hAeq : row.address = a := bytes4_inj haddr
-      by_cases hltUsed : j < s.neighbours_used.val
-      · obtain ⟨r, hr, _⟩ := LinkStationSend.ok_of_spec
-          (LinkStationSend.broadcast4_spec StackEffect.Tx.linkMem s' s'.ipv4_broadcasts.to_slice rfl
-            (s.neighbours.val[j]'(by rw [s.neighbours.property]; exact hj8)).address)
-        cases r with
-        | true =>
-          have hClr := (hPts j hj8).1 hltUsed |>.1 hr
-          rw [hClr] at hget; exact hne (by rw [← hget]; exact hNoNbEmpty)
-        | false =>
-          have hKept := (hPts j hj8).1 hltUsed |>.2 hr
-          have hOldAddr : (s.neighbours.val[j]'(by rw [s.neighbours.property]; exact hj8)).address = a := by
-            rw [← hKept, hget, hAeq]
-          rw [hOldAddr] at hr; exact Bool.noConfusion (Library.ok_inj (hr.symm.trans hb))
-      · have hKept := (hPts j hj8).2 (Nat.le_of_not_lt hltUsed)
-        have hOld : s.neighbours.val[j]? = some row := by
-          rw [List.getElem?_eq_getElem (by rw [s.neighbours.property]; exact hj8), ← hKept, hget]
-        exact hne (hInv.nb_used_bound.2 j (Nat.le_of_not_lt hltUsed) hj8 row hOld).1
-    · rw [hnow] at hge; omega
+    · rw [date] at huntil
+      omega
+  · rcases hInv'.asked_bound _ hmem with ⟨row, hrow, kept, haddr, _⟩ | past
+    · obtain rfl := bytes4_inj haddr
+      rcases hRow row hrow hb with ⟨empty, _⟩ | stays
+      · exact absurd empty kept
+      · exact ⟨row, hrow, rfl, stays⟩
+    · rw [hnow] at past
+      exact absurd hlt (Nat.not_lt.mpr past)
 
 #print axioms static_rfc_excludes_direct_address4
 #print axioms static_rfc_excludes_direct_request6_install

@@ -7,11 +7,11 @@ The insert part of `LinkLayerArp.arp_spec` (`LinkLayer/Lemmas/Arp/Receive.lean`)
 address: the public neighbour call has no packet, and no check of the address it is given. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
-open LinkEffect LinkLayerState LinkLayerReceive LinkLayerArp
+open LinkEffect LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace LinkLayerArp
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
@@ -219,6 +219,12 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                   have := hinv_s2.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
                   rwa [hs2_now] at this
+          case nbEmptySpaced =>
+            exact fun m hm he a hma => by
+                rw [hs3_now]; rw [hs3_nb_val] at hm
+                rcases List.mem_or_eq_of_mem_set hm with prior | rfl
+                · exact hinv_s2.nb_empty_spaced m prior he a hma
+                · cases he
           case arpDueBound =>
             exact fun hp m hm hmk hmw => by
                 rw [hs3_nb_val] at hm
@@ -292,4 +298,4 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
 
 #print axioms insert_keeps_stateInv
 
-end StackGlue.Poll
+end LinkLayerArp

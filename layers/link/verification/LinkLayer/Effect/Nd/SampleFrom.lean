@@ -97,4 +97,26 @@ theorem sample_reachable_keeps {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memor
   obtain ⟨-, rfl⟩ := h
   rfl
 
+/-- A sample leaves a well-formed stream, whatever `base` is. -/
+theorem sample_reachable_ok {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
+    {n n' : nd.Nd M A N O N6 R6 D6 W OU} {base sample : U64} (stream : StreamOk n.random)
+    (h : nd.Nd.sample_reachable mi n base = ok (sample, n')) : StreamOk n'.random := by
+  unfold nd.Nd.sample_reachable at h
+  obtain ⟨⟨_, random⟩, drawn, h⟩ := Library.bind_ok_inv h
+  simp only [uncurry_apply_pair] at h
+  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+  unfold nd.sample_from at drawn
+  obtain ⟨_, -, drawn⟩ := Library.bind_ok_inv drawn
+  obtain ⟨_, -, drawn⟩ := Library.bind_ok_inv drawn
+  obtain ⟨_, -, drawn⟩ := Library.bind_ok_inv drawn
+  obtain ⟨most, -, drawn⟩ := Library.bind_ok_inv drawn
+  obtain ⟨otherwise, -, drawn⟩ := Library.bind_ok_inv drawn
+  obtain ⟨⟨_, _⟩, one, drawn⟩ := Library.bind_ok_inv drawn
+  simp only [uncurry_apply_pair] at drawn
+  obtain ⟨_, -, drawn⟩ := Library.bind_ok_inv drawn
+  obtain ⟨_, _, ran, run⟩ := draw_from_spec n.random most otherwise stream
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (one.symm.trans ran)
+  rw [ok.injEq, Prod.mk.injEq] at drawn; rw [← drawn.2]
+  exact run.ok
+
 end LinkEffect.Nd

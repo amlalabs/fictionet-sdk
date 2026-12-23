@@ -1,7 +1,7 @@
 import StackProofs.Effect.Stack.LearnNeighbour4
-import StackProofs.Top.Glue.PollPublicLearnNeighbourState
+import LinkLayer.Top.Form.Taught
 import StackProofs.Top.Glue.PollEntryLinkClockSpec
-import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbourReads
+import FictionetStack
 
 /-! # The Link relation's facts after the public neighbour call
 
@@ -117,29 +117,35 @@ theorem learn_at_clock {link out : ArrayLink} {address : U32} {mac : Std.Array U
 
 /-- A taught row is no open lookup, so there is room for every failure notice as before. -/
 theorem capacity_learned {link out : ArrayLink} {now : U64} {address : U32} {mac : Std.Array U8 6#usize}
-    (learned : NeighbourLearned link now address mac out) (room : ResolutionCapacity link) :
+    (learned : LinkLearn.Learned link now address mac out) (room : ResolutionCapacity link) :
     ResolutionCapacity out := by
   have fewer : pendingArpCount out ≤ pendingArpCount link := by
-    have one : ∀ {i : Usize} {row : Neighbour}, row.kept = .Resolved → NeighbourWritten link i row out →
-        pendingArpCount out ≤ pendingArpCount link := by
-      intro i row resolved written
-      unfold pendingArpCount
-      rw [written.rows]
-      have low : i.val < link.neighbours.val.length := by rw [nb_len_8]; exact written.place
-      rw [List.countP_set low]
+    have table := learned.table
+    change (LinkLearn.rows out).countP isPendingArp ≤ (LinkLearn.rows link).countP isPendingArp
+    generalize LinkLearn.rows out = found at table
+    have one : ∀ {i : Nat} {old row : Neighbour}, (LinkLearn.rows link)[i]? = some old → row.kept = .Resolved →
+        ((LinkLearn.rows link).set i row).countP isPendingArp ≤ (LinkLearn.rows link).countP isPendingArp := by
+      intro i old row at_ resolved
+      rw [List.countP_set (List.getElem?_eq_some_iff.mp at_).1]
       have no : isPendingArp row = false := by unfold isPendingArp; simp [resolved]
       simp [no]
-    cases learned with
+    cases table with
     | group | locked | full => exact Nat.le_refl _
-    | merged _ _ resolved _ _ _ written => refine one ?_ written; exact resolved
-    | renewed _ _ _ _ _ written => exact one rfl written
-    | added _ _ _ written => exact one rfl written
-  have same := learned.frame
+    | merged _ at_ _ live => exact one at_ live.1
+    | renewed _ at_ | added _ _ at_ => exact one at_ rfl
+  have same := learned.rest
   unfold ResolutionCapacity at room ⊢
   have up : out.owed_up_len = link.owed_up_len := by rw [same]
   have nd : pendingNdCount out = pendingNdCount link := by unfold pendingNdCount; rw [same]
   rw [up, nd]
   omega
+
+/-- The call is `Link::learn` at the stack's clock, for a pair the program gives. -/
+theorem stack_learn_neighbour4_call {before after : Stack R MB} {address : U32} {mac : Std.Array U8 6#usize}
+    (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
+    ∃ merged, Link.learn Mem before.link address mac before.last_now .Yes .No = ok (merged, after.link) := by
+  obtain ⟨merged, _, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
+  exact ⟨merged, learned⟩
 
 /-- On Ethernet with IPv6, at the stack's clock: the call changes nothing, or the rule's table has
 the pair taught. Any link address, also one no ARP packet may teach. -/
@@ -153,13 +159,10 @@ theorem stack_learn_neighbour4_link {c₀ : _root_.Link.Calls.Config} {before af
           { cs with state := taughtState cs.state address mac before.last_now }) := by
   obtain ⟨merged, link, ip, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   have facts := body.at_target
-  have ready : NeighbourTableReady before.link :=
-    ⟨LinkCoherent.of_stateInv facts.inv |> fun held => ⟨held.used_le, held.tail_empty, held.hint_valid⟩,
-      facts.inv.nb_nodup⟩
-  have outcome := neighbourLearned_of_run ready learned
-  have same := outcome.frame
-  rcases stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (learn_at_clock before.last_now learned) with
-    unchanged | inv
+  have same := ((learn_effect Mem _ _ _ _ _ _ _ _).mp learned).frame
+  obtain ⟨outcome, after_⟩ :=
+    stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (learn_at_clock before.last_now learned)
+  rcases after_ with unchanged | inv
   · left
     have rows := congrArg (fun l : ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) unchanged
     simp only [Prod.mk.injEq] at rows
@@ -168,9 +171,7 @@ theorem stack_learn_neighbour4_link {c₀ : _root_.Link.Calls.Config} {before af
     have nd : link.nd = before.link.nd := by rw [same]
     refine ⟨by rw [same], inv, ?_, ⟨?_, ?_⟩, facts.quiet, facts.ns_late, facts.quiet_next⟩
     · exact solicitAtInv_of_rsFields (congrArg rsFields nd) facts.solicit_at
-    · have room : ResolutionCapacity before.link := facts.cap_fresh.1
-      have after_ : ResolutionCapacity link := capacity_learned outcome room
-      exact after_
+    · exact capacity_learned outcome facts.cap_fresh.1
     · intro entry found
       rcases List.mem_append.mp found with old | new
       · exact facts.cap_fresh.2 entry (List.mem_filter.mp old).1

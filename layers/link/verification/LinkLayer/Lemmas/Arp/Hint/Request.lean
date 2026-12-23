@@ -40,7 +40,8 @@ theorem fail_due_arp_preserves_coherent {s s' : ArrayLink} {now : U64}
     LinkCoherent s' := by
   refine fail_due_arp_preserves (P := LinkCoherent)
     (fun p hq => p.of_unchanged (queue_up_arp_unchanged hq)) ?_ coh h
-  intro a at' n put x p hget hunres hmut
+  intro a at' n put free _ p hget hunres hmut
+  generalize ({ n with kept := .Empty, want := .No, «until» := free } : Neighbour) = x
   obtain ⟨hat8, -, hback⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at' n put hmut
   have hat8' : at'.val < 8 := by rwa [nb_len_8] at hat8
   have hat_lt_u : at'.val < a.neighbours_used.val := by

@@ -153,16 +153,18 @@ theorem LinkClockRel.address4_step {c₀ : _root_.Link.Calls.Config}
   exact ⟨s', hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkClockRel`: executes on native `s`,
-keeps `s'.now = s.now`, keeps `targetClock`, and leaves `h` unchanged. -/
+keeps `s'.now = s.now`, keeps `targetClock`, and leaves `h` unchanged. Without `spaced`
+it is false (`PollEntryLinkClockUnspaced`). -/
 theorem LinkClockRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
     {s : StackDriven.LinkState} {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkClockRel c₀ s targetClock l h) (bs : Slice U32) :
+    (rel : LinkClockRel c₀ s targetClock l h)
+    (spaced : s.now.val < targetClock.val → EmptySpaced s) (bs : Slice U32) :
     ∃ s', Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' ∧ s'.now = s.now ∧
       LinkClockRel c₀ s' targetClock
         (l ++ [.directSetIpv4Broadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)]) h := by
   obtain ⟨cs, body⟩ := rel
-  obtain ⟨s_t', hrun_t, cs', body'⟩ := LinkConfigRel.set_ipv4_broadcasts_step ⟨cs, body.at_target⟩ bs
-  obtain ⟨s', hrun, rfl⟩ := (link_set_ipv4_broadcasts_with_now s targetClock bs s_t').mp hrun_t
+  obtain ⟨s', hrun, cs', body'⟩ := LinkConfigRel.set_ipv4_broadcasts_step_at (clock := s.now)
+    ⟨cs, body.at_target⟩ body.clock_le spaced bs
   have hnow : s'.now = s.now := (set_ipv4_broadcasts_keeps hrun).1.2.1
   exact ⟨s', hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
 
@@ -210,10 +212,12 @@ theorem LinkClockRel.request6_withdraw_step {c₀ : _root_.Link.Calls.Config}
 
 /-- Unified `applyLinkRoutesCall` step under `LinkClockRel`: requires only
 `targetClock.val ≤ reqNow.val` on `.request6 reqNow (.Install ...)` and zero
-clock premise on `address4`, `setIpv4Broadcasts`, and `.request6 _ (.Withdraw _)`. -/
+clock premise on `address4`, `setIpv4Broadcasts`, and `.request6 _ (.Withdraw _)`.
+Without `spaced` it is false (`PollEntryLinkClockUnspaced`). -/
 theorem LinkClockRel.applyLinkRoutesCall_step {c₀ : _root_.Link.Calls.Config}
     {s : StackDriven.LinkState} {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkClockRel c₀ s targetClock l h) (lc : LinkRoutesCall)
+    (rel : LinkClockRel c₀ s targetClock l h)
+    (spaced : s.now.val < targetClock.val → EmptySpaced s) (lc : LinkRoutesCall)
     (hmono : match lc with
       | .request6 reqNow (.Install _ _ _ _) => targetClock.val ≤ reqNow.val
       | _ => True) :
@@ -227,7 +231,7 @@ theorem LinkClockRel.applyLinkRoutesCall_step {c₀ : _root_.Link.Calls.Config}
     obtain ⟨s', hrun, hnow, hrel'⟩ := rel.address4_step rq
     exact ⟨s', _, hrun, hnow, hrel'⟩
   | setIpv4Broadcasts bs =>
-    obtain ⟨s', hrun, hnow, hrel'⟩ := rel.set_ipv4_broadcasts_step bs
+    obtain ⟨s', hrun, hnow, hrel'⟩ := rel.set_ipv4_broadcasts_step spaced bs
     exact ⟨s', _, hrun, hnow, hrel'⟩
   | request6 reqNow rq =>
     cases rq with

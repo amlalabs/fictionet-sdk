@@ -8,16 +8,14 @@ import StackProofs.Top.Glue.PollNetTraceStepPollAt
 import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbour
 import StackProofs.Top.Glue.PollNativeGivenSetters
-import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 
-/-! # `learn_neighbour4` returns on a table that a new interface has and every call keeps
+/-! # `learn_neighbour4` returns
 
-`NeighbourTableReady` says that the ARP table's hint and its used part are in order. On Ethernet
-Link's relation has it; on a bare IP link, where the table is not used, it does not say so. Each
-of the 72 calls keeps it on both. -/
+Every public call is a step of the interface, so calls lead to the link it leaves, on Ethernet and
+on bare IP, and such a link takes the pair. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open LinkLayerArp LinkEffect
+open LinkLayerArp LinkLayerTop
 
 set_option autoImplicit false
 
@@ -33,20 +31,20 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
   | pollIngressSingle _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_ingress_single ran
   | pollEgress _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_egress ran
   | pollMaintenance _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .poll_maintenance ran
-  | learnNeighbour4 _ _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .learn ran
+  | learnNeighbour4 _ _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .stack (.learn ran)
   | pollAt _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
-    obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched (.refl _)
+    obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched rfl
   | pollDelay _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
-    obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched (.refl _)
+    obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched rfl
   | setIpAddrs _ answer _ ran =>
     rcases set_ip_addrs_made ran with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, mid, _, _, _, _, configured, rfl⟩
-    · exact ⟨before.ifaceState, .untouched (.refl _), rfl⟩
+    · exact ⟨before.ifaceState, .untouched rfl, rfl⟩
     · exact ⟨mid, .configure configured, by cases answer <;> rfl⟩
   | setRoutes _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
-    exact .untouched (by rw [(set_routes_frame ran).1]; exact .refl _)
+    exact .untouched (congrArg (·.link) (set_routes_frame ran).1)
   | setAnyIp _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
@@ -54,7 +52,7 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
     obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
     obtain rfl := Library.ok_inj passes
-    exact .untouched (by dsimp only [EgressState.withStack]; rw [(copied_preserves_layers ran).1]; exact .refl _)
+    exact .untouched (copied_preserves_layers ran).1
   | joinGroup4 _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     unfold Stack.join_group4 at ran
@@ -62,8 +60,8 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     simp only [uncurry_apply_pair] at ran
     split at ran
     · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
   | joinGroup6 _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     unfold Stack.join_group6 at ran
@@ -71,8 +69,8 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     simp only [uncurry_apply_pair] at ran
     split at ran
     · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
   | leaveGroup4 _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     unfold Stack.leave_group4 at ran
@@ -80,8 +78,8 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     simp only [uncurry_apply_pair] at ran
     split at ran
     · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
   | leaveGroup6 _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     unfold Stack.leave_group6 at ran
@@ -89,54 +87,40 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     simp only [uncurry_apply_pair] at ran
     split at ran
     · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
-  | setReceiveLimit _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
-    unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit at ran
-    rw [Std.bind_ok] at ran
-    cases Library.ok_inj ran
-    exact .untouched ⟨rfl, rfl, rfl⟩
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched rfl
+  | setReceiveLimit _ _ ran => refine ⟨_, ?_, rfl⟩; exact .stack (.set_receive_limit ran)
   | setReassemblyTimeout _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩
     rcases StackEffect.set_reassembly_timeout_cases ran with ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ <;>
-      exact .untouched (.refl _)
-  | setHardwareAddr _ _ _ ran =>
-    refine ⟨_, ?_, rfl⟩
-    obtain ⟨_, rfl⟩ := stack_set_hardware_addr_frame ran
-    exact .untouched ⟨rfl, rfl, rfl⟩
-  | _ => refine ⟨_, ?_, rfl⟩; exact .untouched (.refl _)
+      exact .untouched rfl
+  | setHardwareAddr _ _ _ ran => refine ⟨_, ?_, rfl⟩; exact .stack (.set_hardware_addr ran)
+  | _ => refine ⟨_, ?_, rfl⟩; exact .untouched rfl
 
-/-- Every public call keeps the neighbour table. -/
-theorem PublicCall.keeps_neighbours (call : PublicCall p before after)
-    (ready : NeighbourTableReady before.ifaceState.stack.link) : NeighbourTableReady after.ifaceState.stack.link := by
+/-- Every public call is a sequence of calls on the link. -/
+theorem PublicCall.keeps_linkCalled (call : PublicCall p before after)
+    (called : LinkCalled before.ifaceState.stack.link) : LinkCalled after.ifaceState.stack.link := by
   obtain ⟨_, step, same⟩ := call.interface_step
   rw [← same]
-  exact step.keeps_neighbour_ready ready
+  exact step.keeps_linkCalled called
 
-/-- A new interface has it. -/
-theorem PublicNetStart.neighbours {state : p.State} (start : PublicNetStart p state) :
-    NeighbourTableReady state.ifaceState.stack.link := by
-  have fresh := iface_new_neighbour start.ifaceNew
-  have limited := start.limited
-  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit at limited
-  rw [Std.bind_ok] at limited
-  rw [← Library.ok_inj limited]
-  exact NeighbourTableReady.unchanged fresh ⟨rfl, rfl, rfl⟩
+/-- Calls lead to the link of a new network. -/
+theorem PublicNetStart.linkCalled {state : p.State} (start : PublicNetStart p state) :
+    LinkCalled state.ifaceState.stack.link :=
+  (StackStep.set_receive_limit start.limited).keeps_linkCalled (iface_new_linkCalled start.ifaceNew)
 
-/-- Link learns on a ready table, IP's `unblocked` always returns, and the sockets' does on the tables of a
-reached state. -/
+/-- Link learns, IP's `unblocked` always returns, and the sockets' does on the tables of a reached state. -/
 theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicReached p before m)
-    (ready : NeighbourTableReady before.ifaceState.stack.link) (address : U32)
+    (called : LinkCalled before.ifaceState.stack.link) (address : U32)
     (link : Std.Array U8 6#usize) : (PublicAsk.learnNeighbour4 address link : PublicAsk p).Returns before := by
   obtain ⟨told, heard, _⟩ := reached.pollTables.unblocked
-  obtain ⟨_, _, learned⟩ := neighbour_learn_returns ready before.ifaceState.stack.last_now address link
+  obtain ⟨_, _, learned, _⟩ := called.learned before.ifaceState.stack.last_now address link
   exact ⟨_, told, StackEffect.learn_neighbour4_of (above := sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
     (s := before.ifaceState.stack) learned
     (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.R p.MB) before.ifaceState.stack.ip) heard⟩
 
-#print axioms PublicCall.keeps_neighbours
-#print axioms PublicNetStart.neighbours
+#print axioms PublicCall.keeps_linkCalled
+#print axioms PublicNetStart.linkCalled
 #print axioms PublicAsk.learnNeighbour4_returns
 
 end StackGlue.Poll

@@ -1,6 +1,7 @@
 import FictionetStack
 import Library
 import LinkLayer.Top.Hardware
+import StackProofs.Effect.Tx.Memory
 
 /-! # The stack's hardware address setter writes the link's address alone
 
@@ -22,6 +23,15 @@ theorem stack_set_hardware_addr_frame {s next : Stack R MB} {address : Option (S
   unfold Stack.set_hardware_addr at ran
   rw [LinkHardware.set_hardware_addr_spec, Std.bind_ok] at ran
   split at ran <;> (try split at ran) <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran; exact ⟨_, rfl⟩)
+
+/-- The stack's call is the link's. -/
+theorem stack_set_hardware_addr_call {s next : Stack R MB} {address : Option (Std.Array U8 6#usize)}
+    {answer : Bool} (ran : Stack.set_hardware_addr s address = ok (answer, next)) :
+    fictionet_layer_link.Link.set_hardware_addr StackEffect.Tx.linkMem s.link address = ok (answer, next.link) := by
+  unfold Stack.set_hardware_addr at ran
+  obtain ⟨⟨_, _⟩, set, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+  exact set
 
 /-- The setter returns on every stack, with any argument. -/
 theorem stack_set_hardware_addr_returns (s : Stack R MB) (address : Option (Std.Array U8 6#usize)) :

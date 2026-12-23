@@ -3,9 +3,9 @@ import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 /-! # Pure native Link clock-commutation and `request6` field laws (Lane 16a part 1)
 
 Proves the pure native Link execution properties backing `PollEntryLinkClockSpec`:
-1. `link_address4_with_now`, `link_set_ipv4_broadcasts_with_now`,
-   `link_request6_with_now`: none of the three Link configuration entry points
+1. `link_address4_with_now`, `link_request6_with_now`: neither entry point
    reads `self.now`, so replacing `.now` commutes with execution.
+   `Link.set_ipv4_broadcasts` reads it, for the second between ARP requests.
 2. `request6_bareIp_ignores_now`, `request6_disabledV6_ignores_now`: on bare IP
    (`Medium.Ip`) or disabled-IPv6 (`device_mtu < 1280`) links, `discovery.Link.request`
    never depends on `now`, isolating the future-clock gap strictly to IPv6-capable
@@ -121,45 +121,6 @@ theorem link_address4_with_now (s : StackDriven.LinkState) (t : U64)
       obtain ⟨i1, hi1, h⟩ := Library.bind_ok_inv h
       rw [next_arp_with_now_ok hi1, bind_ok]
       simp only [ok.injEq] at h ⊢; subst h; rfl
-
-private theorem set_ipv4_broadcasts_loopRun_with_now
-    {cur final : StackDriven.LinkState} {at_ : Usize} (u : U64)
-    (r : SetIpv4BroadcastsLoopRun StackEffect.Tx.linkMem cur at_ final) :
-    SetIpv4BroadcastsLoopRun StackEffect.Tx.linkMem { cur with now := u } at_ { final with now := u } := by
-  induction r with
-  | done hge => exact .done hge
-  | @clear cur mid _ at_ _ _ _ _ _ _ hlt href hidx hbc hfg hmut hupd hinc _ ih =>
-    have hfg' : Link.forget_neighbour_hint StackEffect.Tx.linkMem { cur with now := u } at_ =
-        ok { mid with now := u } := by
-      unfold Link.forget_neighbour_hint at hfg ⊢
-      split at hfg <;> (simp only [*, ↓reduceIte, ok.injEq] at hfg ⊢; subst hfg; rfl)
-    exact .clear hlt href hidx hbc hfg' hmut hupd hinc ih
-  | keep hlt href hidx hbc hinc _ ih =>
-    exact .keep hlt href hidx hbc hinc ih
-
-/-- Native `Link.set_ipv4_broadcasts` never reads `self.now`: running on
-`{ s with now := t }` is equivalent to running on `s` and setting `.now := t`. -/
-theorem link_set_ipv4_broadcasts_with_now (s : StackDriven.LinkState) (t : U64)
-    (bs : Slice U32) (s' : StackDriven.LinkState) :
-    Link.set_ipv4_broadcasts StackEffect.Tx.linkMem { s with now := t } bs = ok s' ↔
-      ∃ s0, Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s0 ∧ s' = { s0 with now := t } := by
-  refine with_now_iff_of_dir (fun a => Link.set_ipv4_broadcasts StackEffect.Tx.linkMem a bs) (fun a u out h => ?_) s t s'
-  obtain ⟨w, hw⟩ := (set_ipv4_broadcasts_effect StackEffect.Tx.linkMem a bs out).mp h
-  have htrim' : Link.trim_neighbours StackEffect.Tx.linkMem { w.afterLoop with now := u } =
-      ok { w.afterTrim with now := u } := by
-    have htr := hw.trimCall
-    unfold Link.trim_neighbours at htr ⊢
-    obtain ⟨ns, hns, htr⟩ := Library.bind_ok_inv htr; rw [hns, bind_ok]
-    obtain ⟨iu, hiu, htr⟩ := Library.bind_ok_inv htr; rw [hiu, bind_ok]
-    simp only [ok.injEq] at htr; rw [← htr]
-  refine (set_ipv4_broadcasts_effect StackEffect.Tx.linkMem { a with now := u } bs { out with now := u }).mpr
-    ⟨{ w with afterLoop := { w.afterLoop with now := u }, afterTrim := { w.afterTrim with now := u } },
-      { bcastMut := hw.bcastMut
-        copyRun := hw.copyRun
-        loopRun := set_ipv4_broadcasts_loopRun_with_now u hw.loopRun
-        trimCall := htrim'
-        nextArpCall := next_arp_with_now_ok hw.nextArpCall
-        outEq := by rw [hw.outEq] }⟩
 
 private theorem pop_owed_with_now {s s' : StackDriven.LinkState} {off : Usize} {item : Owed}
     (u : U64) (h : Link.pop_owed StackEffect.Tx.linkMem s off = ok (item, s')) :
@@ -660,7 +621,6 @@ theorem request6_valid_unicast_due_and_enabled
   exact ⟨hs4Props.1, hs4Props.2.2⟩
 
 #print axioms link_address4_with_now
-#print axioms link_set_ipv4_broadcasts_with_now
 #print axioms link_request6_with_now
 #print axioms request6_bareIp_ignores_now
 #print axioms request6_valid_unicast_due_and_enabled

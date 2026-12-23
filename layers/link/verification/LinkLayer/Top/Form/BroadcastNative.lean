@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEntryLinkConfigNative
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Top.Form.Broadcasts
 
@@ -6,20 +5,20 @@ import LinkLayer.Top.Form.Broadcasts
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
-open LinkLayerState LinkLayerForm
+open LinkLayerState
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace LinkLayerForm
 
 /-- Under `ArpBroadcastsAgree`, native `Link.broadcast4` matches
 `Station.Config.isIpv4Broadcast` (and `isIpv4BroadcastBool`) on every `U32`. -/
-theorem broadcast4_iff_station_isIpv4Broadcast {s : StackDriven.LinkState}
+theorem broadcast4_iff_station_isIpv4Broadcast {s : ArrayLink}
     {sc : _root_.Link.Station.Config}
     (hagree : ArpBroadcastsAgree s sc) (address : U32) :
-    Link.broadcast4 StackEffect.Tx.linkMem s address = ok (isIpv4BroadcastBool sc (bytes4 address)) := by
+    Link.broadcast4 Mem s address = ok (isIpv4BroadcastBool sc (bytes4 address)) := by
   obtain ⟨r, hr, hiff⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.broadcast4_spec StackEffect.Tx.linkMem s s.ipv4_broadcasts.to_slice rfl address)
+    (LinkStationSend.broadcast4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
   rw [hr]; congr 1
   apply Bool.eq_iff_iff.mpr
   rw [hiff, isIpv4BroadcastBool_eq_true_iff]
@@ -53,6 +52,4 @@ theorem broadcast4_iff_station_isIpv4Broadcast {s : StackDriven.LinkState}
       have h3 : (address &&& 3#u32) = 3#u32 := hlow.mp (hlast ▸ hmod)
       exact Or.inr ⟨h3, (hagree address h3).mp hmem⟩
 
-#print axioms broadcast4_iff_station_isIpv4Broadcast
-
-end StackGlue.Poll
+end LinkLayerForm

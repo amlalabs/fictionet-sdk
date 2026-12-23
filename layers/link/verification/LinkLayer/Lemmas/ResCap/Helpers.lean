@@ -15,6 +15,7 @@ import Library
 import LinkLayer.Effect.Constants
 import LinkLayer.Effect.OweUp
 import LinkLayer.Effect.PopOwed
+import LinkLayer.Effect.Nd.SetDest
 
 /-! # Pure `ResolutionCapacity` Preservation Across Native `Link` Operations
 
@@ -281,17 +282,7 @@ theorem drop_router_cache {n n' : ArrayNd} {addr : U128}
 
 theorem set_dest_cache {n n' : ArrayNd} {dst hop : U128}
     (h : nd.Nd.set_dest Mem n dst hop = ok n') : n'.cache = n.cache := by
-  unfold nd.Nd.set_dest at h
-  simp only [array_as_ref_eq, Std.bind_ok] at h
-  split_ifs at h
-  · rw [ok.injEq] at h; rw [← h]
-  · rw [ok.injEq] at h; rw [← h]
-  · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    rw [ok.injEq] at h; rw [← h]
+  rw [LinkEffect.set_dest_frame Mem h]
 
 private theorem owe_parameters_resCapInv_frame {s s' : ArrayLink}
     (h : discovery.Link.owe_parameters Mem s = ok s') (hr : ResCapInv s) :
