@@ -371,7 +371,7 @@ theorem native_v4_icmp_send_spec
             ttl := c.hop_limit, protocol := 1#u8, source := from_, destination := to_ }
         obtain ⟨out4, dg, hw4, hwr4⟩ := Ipv4Write.header_written out3 og4 (by omega) (by omega)
         obtain ⟨full, hmeaning, hhead, htotal, hcarry⟩ := StackEffect.sent_error_whole (by omega) sent message hquote_ok
-          hs2_drop8 hs2_len_eq hw_icmp hseal hout3_drop20 hw4 hwr4
+          hs2_drop8 hs2_len_eq hw_icmp hseal hout3_drop20 hw4 hwr4.encodes
         let place1 := back0 out4
         have hplace1_len : place1.length = s.host.icmp.size.val := by
           have : place1.val.length = place.val.length := by simp [place1, hback0, List.length_setSlice!]

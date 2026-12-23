@@ -1,5 +1,4 @@
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
-import IpLayer.Lemmas.SpecFields.Write4
 import RfcFormIpHost.State
 import StackProofs.Effect.CutToFit
 
@@ -174,15 +173,41 @@ private theorem icmp_write_answers {msg : fictionet_proto_ip.icmp.Message} {room
   obtain ⟨family, kind, code, kinds, _, _, _, fields, _, length, octets⟩ := answer
   exact ⟨family, kind, code, kinds, fields, length, octets⟩
 
-/-- `ipv4::write` leaves the reserved flag clear. -/
-private theorem reserved_clear {packet packet' : Slice U8} {og : fictionet_proto_ip.ipv4.Outgoing}
+/-- What `ipv4::write` says of the datagram its octets encode. -/
+private theorem ipv4_write_answers {packet packet' : Slice U8} {og : fictionet_proto_ip.ipv4.Outgoing}
     {out : Ipv4Datagram} (wrote : fictionet_proto_ip.ipv4.write packet og = ok (true, packet'))
-    (header : Ipv4Write.HeaderWritten packet og packet' out) : out.header.reservedFlag = false := by
+    (encodes : Ipv4Encodes out (wire packet'.val)) :
+    out.payload = wire (packet.val.drop 20) ∧ out.header.totalLength.toNat = packet.length ∧
+      out.header.options = [] ∧ out.header.ihl.toNat = 5 ∧ out.header.tos.toNat = og.tos.val ∧
+      out.header.identification.toNat = og.identification.val ∧ out.header.reservedFlag = false ∧
+      out.header.df = og.dont_fragment ∧ out.header.mf = false ∧ out.header.fragmentOffset.toNat = 0 ∧
+      out.header.ttl.toNat = og.ttl.val ∧ out.header.protocol.toNat = og.protocol.val ∧
+      out.header.src.toNat = og.source.val ∧ out.header.dst.toNat = og.destination.val := by
   have answer := Ipv4Write.ipv4_header_write packet og
   rw [wrote, WP.spec_ok] at answer
-  obtain ⟨_, _, _, _, same, encodes, _, _, _, _, clear, _⟩ := answer
-  cases Option.some.inj (encodes.2.2.2.2.symm.trans header.encodes.2.2.2.2)
-  exact clear
+  obtain ⟨_, _, _, _, same, read, ihl, total, tos, identification, reserved, df, mf, offset, ttl, protocol, src, dst,
+    options, payload⟩ := answer
+  cases Option.some.inj (read.2.2.2.2.symm.trans encodes.2.2.2.2)
+  exact ⟨by rw [payload, ← wire_eq, ← wire_drop], total, options, ihl, tos, identification, reserved, df, mf, offset,
+    ttl, protocol, src, dst⟩
+
+/-- Two datagrams written from one description differ in the length and checksum alone. -/
+private theorem ipv4_write_same_header {a a' b b' : Slice U8} {og : fictionet_proto_ip.ipv4.Outgoing}
+    {left right : Ipv4Datagram} (wroteA : fictionet_proto_ip.ipv4.write a og = ok (true, a'))
+    (wroteB : fictionet_proto_ip.ipv4.write b og = ok (true, b')) (encodesA : Ipv4Encodes left (wire a'.val))
+    (encodesB : Ipv4Encodes right (wire b'.val)) :
+    left.header = { right.header with
+      totalLength := left.header.totalLength, checksum := left.header.checksum } := by
+  obtain ⟨_, _, options, ihl, tos, identification, reserved, df, mf, offset, ttl, protocol, src, dst⟩ :=
+    ipv4_write_answers wroteA encodesA
+  obtain ⟨_, _, options', ihl', tos', identification', reserved', df', mf', offset', ttl', protocol', src', dst'⟩ :=
+    ipv4_write_answers wroteB encodesB
+  exact header_of_same (BitVec.eq_of_toNat_eq (ihl.trans ihl'.symm)) (BitVec.eq_of_toNat_eq (tos.trans tos'.symm))
+    (BitVec.eq_of_toNat_eq (identification.trans identification'.symm)) (reserved.trans reserved'.symm)
+    (df.trans df'.symm) (mf.trans mf'.symm) (BitVec.eq_of_toNat_eq (offset.trans offset'.symm))
+    (BitVec.eq_of_toNat_eq (ttl.trans ttl'.symm)) (BitVec.eq_of_toNat_eq (protocol.trans protocol'.symm))
+    (BitVec.eq_of_toNat_eq (src.trans src'.symm)) (BitVec.eq_of_toNat_eq (dst.trans dst'.symm))
+    (options.trans options'.symm)
 
 /-- For every datagram `out` the writers made of `msg` over the sent quote `data`, the error `full`
 over the whole quote: it has the header `out` has but for the length and checksum, it means what
@@ -208,14 +233,14 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
     (seals : fictionet_proto_ip.icmp.seal4 written = ok (flag, sealed))
     (body : packet.val.drop 20 = sealed.val)
     (wrote4 : fictionet_proto_ip.ipv4.write packet og = ok (true, packet'))
-    (header : Ipv4Write.HeaderWritten packet og packet' out) :
+    (encodes : Ipv4Encodes out (wire packet'.val)) :
     ∃ full : Ipv4Datagram, Icmp4Encodes meaning full.payload ∧
       full.header = { out.header with
         totalLength := full.header.totalLength, checksum := full.header.checksum } ∧
       full.header.totalLength.toNat = 28 + whole.length ∧
       ∀ f, Carries4 out f → CarriesCut mtu whole full f := by
-  have payload : out.payload = wire sealed.val := by
-    rw [header.payload_eq, ← wire_eq, ← wire_drop, body]
+  obtain ⟨payload, total, _⟩ := ipv4_write_answers wrote4 encodes
+  rw [body] at payload
   obtain ⟨sealedLength, sealedOctets⟩ := seal4_answers seals
   obtain ⟨_, _, _, kinds, fields, writtenLength, writtenOctets⟩ := icmp_write_answers wrote
   have packetLength : packet.length = 28 + data.length := by
@@ -226,8 +251,8 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
     omega
   rcases sent with rfl | ⟨small, short, cut⟩
   · exact ⟨out, payload ▸ icmp4_message_encodes message quotable rest wrote seals, rfl,
-      header.total_length_eq.trans packetLength,
-      fun f carries => ⟨⟨_, header.encodes⟩, out, carries, .inl rfl⟩⟩
+      total.trans packetLength,
+      fun f carries => ⟨⟨_, encodes⟩, out, carries, .inl rfl⟩⟩
   have usize : (65535 : Nat) ≤ Usize.max := by scalar_tac
   have wholeLength : whole.val.length = whole.length := rfl
   have dataLength : data.length = mtu - 28 := by
@@ -258,25 +283,17 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
     show packetWhole.val.length = _
     simp only [packetWhole, Slice.from_val, List.length_append, List.length_replicate, sealedLength']
     omega
-  obtain ⟨packetWhole', full, wrote4', header'⟩ := Ipv4Write.header_written packetWhole og (by omega) (by omega)
-  have payload' : full.payload = wire sealed'.val := by
-    rw [header'.payload_eq, ← wire_eq, ← wire_drop]
-    simp [packetWhole]
-  have sameHeader : full.header = { out.header with
-      totalLength := full.header.totalLength, checksum := full.header.checksum } :=
-    header_of_same (BitVec.eq_of_toNat_eq (header'.ihl_eq.trans header.ihl_eq.symm))
-      (BitVec.eq_of_toNat_eq (header'.tos_eq.trans header.tos_eq.symm))
-      (BitVec.eq_of_toNat_eq (header'.identification_eq.trans header.identification_eq.symm))
-      ((reserved_clear wrote4' header').trans (reserved_clear wrote4 header).symm) (header'.df_eq.trans header.df_eq.symm)
-      (header'.mf_clear.trans header.mf_clear.symm)
-      (BitVec.eq_of_toNat_eq (header'.offset_zero.trans header.offset_zero.symm))
-      (BitVec.eq_of_toNat_eq (header'.ttl_eq.trans header.ttl_eq.symm))
-      (BitVec.eq_of_toNat_eq (header'.protocol_eq.trans header.protocol_eq.symm))
-      (BitVec.eq_of_toNat_eq (header'.src_eq.trans header.src_eq.symm))
-      (BitVec.eq_of_toNat_eq (header'.dst_eq.trans header.dst_eq.symm))
-      (header'.options_nil.trans header.options_nil.symm)
+  obtain ⟨⟨written4, packetWhole'⟩, wrote4', answer⟩ :=
+    Library.ok_of_spec (Ipv4Write.ipv4_header_write packetWhole og)
+  cases written4 with
+  | false => exact absurd ⟨by omega, by omega⟩ answer.2
+  | true =>
+  obtain ⟨_, _, _, _, full, encodes', _⟩ := answer
+  obtain ⟨payload', total', options', _⟩ := ipv4_write_answers wrote4' encodes'
+  rw [show packetWhole.val.drop 20 = sealed'.val by simp [packetWhole]] at payload'
+  have sameHeader := ipv4_write_same_header wrote4' wrote4 encodes' encodes
   have outLength : out.header.totalLength = BitVec.ofNat 16 mtu := BitVec.eq_of_toNat_eq (by
-    rw [header.total_length_eq, packetLength, BitVec.toNat_ofNat]; omega)
+    rw [total, packetLength, BitVec.toNat_ofNat]; omega)
   have writtenCut : written.val = written'.val.take (mtu - 20) := by
     have same := kinds.symm.trans kinds'
     simp only [ok.injEq, Prod.mk.injEq] at same
@@ -313,8 +330,8 @@ theorem sent_error_whole {mtu : Nat} (mtu_ge : 28 ≤ mtu) {msg : fictionet_prot
         show byteAt (wire written.val) i = _
         unfold byteAt; rw [left, right]
   refine ⟨full, payload' ▸ icmp4_message_encodes message quotable rest' wrote' seals', sameHeader,
-    header'.total_length_eq.trans packetWholeLength, fun f carries =>
-    ⟨⟨_, header'.encodes⟩, out, carries, .inr ⟨small, header'.options_nil, ?_, ?_⟩⟩⟩
+    total'.trans packetWholeLength, fun f carries =>
+    ⟨⟨_, encodes'⟩, out, carries, .inr ⟨small, options', ?_, ?_⟩⟩⟩
   · rw [payload, payload', sealedCut]
   · rw [sameHeader, ← outLength]
 
