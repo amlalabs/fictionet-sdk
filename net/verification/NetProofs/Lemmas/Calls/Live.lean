@@ -61,7 +61,7 @@ private theorem tcp_given_back {S : Type} {opened : Result (SocketAnswer S × Ne
 theorem on_new_tcp_returns {S : Type} {opening : NetOf p → sockets.TcpHandle → sockets.tcp.TcpOptions →
       Result (SocketAnswer S × NetOf p)} (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.TcpHandle) (options : sockets.tcp.TcpOptions), h.tag ≠ 0#u64 →
-      Live (stateOf made dev) → ∃ answer left, opening made h options = ok (answer, left) ∧ Live (stateOf left dev)) :
+      made.iface = n.iface → Live (stateOf made dev) → ∃ answer left, opening made h options = ok (answer, left) ∧ Live (stateOf left dev)) :
     ∃ answer, onNewTcp n opening = ok answer := by
   obtain ⟨added, next, add⟩ := live.returns .addTcp rfl trivial
   have made : Live (stateOf (withSockets n next) dev) := live.step (.addTcp added next add)
@@ -88,7 +88,7 @@ theorem on_new_tcp_returns {S : Type} {opening : NetOf p → sockets.TcpHandle �
       rw [change, Std.bind_ok, Std.uncurry_apply_pair]
       cases set with
       | Err e => exact ⟨_, _, rfl, changed⟩
-      | Ok _ => exact opens _ h settings minted changed
+      | Ok _ => exact opens _ h settings minted rfl changed
 
 /-- The same for UDP: an open that returned and left a live network, then gives the row back when it was refused, returns. -/
 private theorem udp_given_back {S : Type} {opened : Result (SocketAnswer S × NetOf p)} {h : sockets.UdpHandle}

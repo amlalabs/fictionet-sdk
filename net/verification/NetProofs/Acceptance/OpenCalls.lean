@@ -1,4 +1,5 @@
 import NetProofs.Acceptance.SocketCalls
+import StackProofs.Top.Glue.PollNetTracePortDraws
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 
@@ -40,7 +41,8 @@ Not said here:
   program: `ProgramMeetsRfc`;
 * when `bind_udp` answers `InUse`, `NotLocal` or `Unaddressable`, and when `connect` answers `InvalidState`: only that it
   is the stack's answer. The documentation of `connect` does not name `InvalidState`;
-* that `connect` returns when it must draw a port: the port source can run out;
+* that `connect` still returns when the stack must choose the port and 2^68 connects went before: the port
+  source has 2^70 octets, a choice takes four, and past its end the call panics;
 * that a connect to an IPv6 remote without a way to it is refused: routers and prefixes a router told of are not
   among what a program reads;
 * `listen_with`, `connect_with`, `bind_udp_with`: not translated. -/
@@ -235,6 +237,11 @@ def Reached (n : NetOf p) : Prop :=
   ∃ (dev : p.D) (initial : p.State), Nonempty (PublicNetStart p initial) ∧
     Nonempty (PublicTrace p initial (stateOf n dev))
 
+/-- The program has it after fewer than `limit` calls that connect. `portDraws` counts them. -/
+def ReachedInConnects (n : NetOf p) (limit : Nat) : Prop :=
+  ∃ (dev : p.D) (initial : p.State), Nonempty (PublicNetStart p initial) ∧
+    ∃ calls : PublicTrace p initial (stateOf n dev), calls.portDraws < limit
+
 /-- `h` names no TCP socket of the network, and it names one that is as `is` says. -/
 def NoTcp (n : NetOf p) (h : sockets.TcpHandle) : Prop :=
   sockets.tcp.TcpSockets.status p.tcp n.sockets.tcp h = ok (.Err ())
@@ -312,6 +319,11 @@ structure OpensMeet (calls : OpenCalls) : Prop where
   connectReturns : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd},
     Reached n → toRemote.into to_ = ok remote → toLocal.into from_ = ok named → named.port ≠ 0#u16 →
+    ∃ answer, calls.connect p toRemote toLocal n to_ from_ = ok answer
+  /-- Whatever port the program names, 0 too: then the stack chooses it. -/
+  connectDrawsReturns : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd},
+    ReachedInConnects n (2 ^ 68) → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
     ∃ answer, calls.connect p toRemote toLocal n to_ from_ = ok answer
   bindReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
     {named : LocalEnd}, AddressesSet p → Reached n → into.into at_ = ok named →

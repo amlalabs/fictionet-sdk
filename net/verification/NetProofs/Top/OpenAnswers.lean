@@ -20,7 +20,7 @@ theorem listen_returns {p : PublicProfile} {T : Type} {into : core.convert.Into 
     ∃ answer, nativeOpens.listen p into n at_ = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.listen, converted, Std.bind_ok]
-  refine on_new_tcp_returns live fun made h options minted live => ?_
+  refine on_new_tcp_returns live fun made h options minted _ live => ?_
   obtain ⟨answer, tcp, run⟩ := live.returns (.listen h minted (stackListenEndpoint named)) rfl trivial
   have left : Live (stateOf (withTcp made tcp) dev) := live.step (.listen h minted _ answer tcp run)
   have run : sockets.tcp_calls.TcpSockets.listen p.tcp made.sockets.tcp h (stackListenEndpoint named) =
@@ -28,21 +28,39 @@ theorem listen_returns {p : PublicProfile} {T : Type} {into : core.convert.Into 
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
 
-theorem connect_returns {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+/-- `connect` returns while the stream of ports has the octets of one draw, if it must draw. -/
+private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
     (reached : Reached n) (converted : toRemote.into to_ = ok remote) (convertedLocal : toLocal.into from_ = ok named)
-    (ported : named.port ≠ 0#u16) : ∃ answer, nativeOpens.connect p toRemote toLocal n to_ from_ = ok answer := by
+    (ports : named.port = 0#u16 → PortsLeft n.iface.core.cx) : ∃ answer, nativeOpens.connect p toRemote toLocal n to_ from_ = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.connect, converted, Std.bind_ok, convertedLocal, Std.bind_ok]
-  refine on_new_tcp_returns live fun made h options minted live => ?_
+  refine on_new_tcp_returns live fun made h options minted same live => ?_
   obtain ⟨answer, tcp, cx, run⟩ := live.returns
-    (.connect h minted (stackEndpoint remote) (stackListenEndpoint named)) rfl (fun zero => absurd zero ported)
+    (.connect h minted (stackEndpoint remote) (stackListenEndpoint named)) rfl
+    (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports zero)
   have left : Live (stateOf { withTcp made tcp with iface := { core := { made.iface.core with cx } } } dev) :=
     live.step (.connect h minted _ _ answer tcp cx run)
   have run : sockets.tcp_calls.TcpSockets.connect p.tcp made.sockets.tcp h made.iface.core.cx (stackEndpoint remote)
     (stackListenEndpoint named) = ok (answer, tcp, cx) := run
   rw [run, Std.bind_ok]
   exact ⟨_, _, rfl, left⟩
+
+theorem connect_returns {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
+    (reached : Reached n) (converted : toRemote.into to_ = ok remote) (convertedLocal : toLocal.into from_ = ok named)
+    (ported : named.port ≠ 0#u16) : ∃ answer, nativeOpens.connect p toRemote toLocal n to_ from_ = ok answer :=
+  connect_answers reached converted convertedLocal fun zero => absurd zero ported
+
+/-- `connect` returns when the program leaves the port to the stack. -/
+theorem connect_draws_returns {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
+    {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
+    (reached : ReachedInConnects n (2 ^ 68)) (converted : toRemote.into to_ = ok remote)
+    (convertedLocal : toLocal.into from_ = ok named) :
+    ∃ answer, nativeOpens.connect p toRemote toLocal n to_ from_ = ok answer := by
+  obtain ⟨dev, initial, ⟨start⟩, calls, few⟩ := reached
+  exact connect_answers ⟨dev, initial, ⟨start⟩, ⟨calls⟩⟩ converted convertedLocal
+    fun _ => public_net_ports_left start calls few
 
 theorem bind_udp_returns {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
     {named : LocalEnd} (addresses : AddressesSet p) (reached : Reached n) (converted : into.into at_ = ok named) :
@@ -119,6 +137,7 @@ theorem bind_udp_binds {p : PublicProfile} {T : Type} {into : core.convert.Into 
 
 #print axioms listen_returns
 #print axioms connect_returns
+#print axioms connect_draws_returns
 #print axioms bind_udp_returns
 #print axioms bind_udp_binds
 

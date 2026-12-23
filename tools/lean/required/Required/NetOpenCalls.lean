@@ -11,14 +11,15 @@ public trace each one is, the tag of every handle a program gets, and the wrong 
 rests on Lean's foundations alone (`RestsOnFoundations`).
 
 `NetAccept.OpenCallsAreTheStacks` is not here. Of its three parts the first, what each call runs, is proved whole. Of
-the second, `OpensMeet`, the clauses `binds`, `listenReturns`, `connectReturns` and `bindReturns` are, and of the third,
-`RefusalsMeet`, `bindUdp`. Not proved: `listens`, `listenRefuses`, `connects` (#469), and `listen` and `connect` of
-`RefusalsMeet`. -/
+the second, `OpensMeet`, the clauses `binds`, `listenReturns`, `connectReturns`, `connectDrawsReturns` and
+`bindReturns` are, and of the third, `RefusalsMeet`, `bindUdp`. Not proved: `listens`, `listenRefuses`, `connects`
+(a connect to an IPv4 remote without a way to it is taken), and `listen` and `connect` of `RefusalsMeet`. -/
 
 #rests_on_foundations
   NetAccept.native_runs_meet
   NetAccept.listen_returns
   NetAccept.connect_returns
+  NetAccept.connect_draws_returns
   NetAccept.bind_udp_returns
   NetAccept.bind_udp_binds
   NetAccept.bind_udp_refuses

@@ -204,19 +204,19 @@ theorem public_tcp_connect_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {c
           rw [last]; exact ran
     · cases quiet run; exact .refl _
 
-/-- `connect` changes nothing of the interface's context but the stream of drawn ports. -/
-theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
+/-- `connect` leaves the interface's context, or draws one port from it. -/
+theorem tcp_connect_context {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
     {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
     {result : core.result.Result Unit sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote endpoint = ok (result, ts', cx')) :
-    cx'.device_ip_mtu = cx.device_ip_mtu := by
+    cx' = cx ∨ ∃ port, iface.context.Context.draw_port cx = ok (port, cx') := by
   have quiet : ∀ {answer : core.result.Result Unit sockets.tcp.ConnectError} {one : TcpSocks} {context},
       ok (answer, one, context) = ok (result, ts', cx') → cx' = context :=
     fun same => (Prod.mk.inj (Library.ok_pair_inj same).2).2.symm
   unfold sockets.tcp_calls.TcpSockets.connect at run
   obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
   cases found with
-  | Err _ => rw [quiet run]
+  | Err _ => exact .inl (quiet run)
   | Ok _ =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -226,34 +226,44 @@ theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {cx cx' : iface.context
       cases chosen with
       | Break _ =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        rw [quiet run]
+        exact .inl (quiet run)
       | Continue val =>
         obtain ⟨_, drawn⟩ := val
         obtain ⟨⟨cx1, _⟩, draw, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
-        have kept : cx1.device_ip_mtu = cx.device_ip_mtu := by
+        have kept : cx1 = cx ∨ ∃ port, iface.context.Context.draw_port cx = ok (port, cx1) := by
           split at draw
           · obtain ⟨⟨_, _⟩, drew, draw⟩ := Library.bind_ok_inv draw
             simp only [Std.uncurry_apply_pair] at draw
             obtain ⟨rfl, _⟩ := Library.ok_pair_inj draw
-            exact draw_port_keeps drew
-          · obtain ⟨rfl, _⟩ := Library.ok_pair_inj draw; rfl
+            exact .inr ⟨_, drew⟩
+          · obtain ⟨rfl, _⟩ := Library.ok_pair_inj draw; exact .inl rfl
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨⟨opened, _⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
-        refine Eq.trans ?_ kept
         cases opened with
         | Ok _ =>
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          rw [quiet run]
-        | Err error => cases error <;> rw [quiet run]
-    · rw [quiet run]
+          rw [quiet run]; exact kept
+        | Err error => cases error <;> (rw [quiet run]; exact kept)
+    · exact .inl (quiet run)
+
+/-- A drawn port changes nothing else of the context. -/
+theorem tcp_connect_keeps_device_mtu {ts ts' : TcpSocks} {cx cx' : iface.context.Context}
+    {h : sockets.TcpHandle} {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint}
+    {result : core.result.Result Unit sockets.tcp.ConnectError}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote endpoint = ok (result, ts', cx')) :
+    cx'.device_ip_mtu = cx.device_ip_mtu := by
+  rcases tcp_connect_context run with same | ⟨_, drew⟩
+  · rw [same]
+  · exact draw_port_keeps drew
 
 #print axioms public_tcp_connect_ran
+#print axioms tcp_connect_context
 #print axioms tcp_connect_keeps_device_mtu
 
 end StackGlue.Poll
