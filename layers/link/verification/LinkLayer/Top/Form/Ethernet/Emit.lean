@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Deps.Deferred
 import LinkLayer.Top.Form.Ethernet.Recover
 
@@ -29,7 +30,8 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
       Machines.Calls.DeferredThen (linkConfigRfc c₀) linkReading (LinkConfigRel c₀) s'' l es' h rq now ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es', ¬ e.IsSetting := by
   classical
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
@@ -81,7 +83,7 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
   refine ⟨LinkEffect.markDeferred s', [.normal (.deferred N)], ?_,
     ⟨hrel'', Or.inr ⟨.normal (.deferred N), rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
     linkConfig_at_of_normal_time_eq (cs := cs) (es := [.deferred N]) (fun e he => by
-      simp only [List.mem_singleton] at he; subst he; exact Or.inr (by rw [hclk]; rfl)), ?_⟩
+      simp only [List.mem_singleton] at he; subst he; exact Or.inr (by rw [hclk]; rfl)), ?_, by simp⟩
   · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s' now = _
     rw [LinkEffect.deferred_eq, hadv]
   · intro e hw
@@ -126,7 +128,8 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
           ((linkConfigRfc c₀).clock (l ++ es_all) now)
-          ((linkConfigRfc c₀).clock (l ++ es_all) now)) ∧
+          ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) ∧
     (∀ f : fictionet_interface_datagrams.SendRefusal,
       ∃ s'' es', linkLayer.unsent s3 now f = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es')
@@ -134,7 +137,8 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
           ((linkConfigRfc c₀).clock (l ++ es_all) now)
-          ((linkConfigRfc c₀).clock (l ++ es_all) now)) := by
+          ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) := by
   have hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val := Nat.max_eq_left hnow_le
   obtain ⟨cs, body⟩ := hrel_h
   constructor
@@ -149,7 +153,7 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
         p.time_ok p.inv p.solicit_inv (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 p.run)
         p.clock_eq p.clean
-    exact ⟨s'', out', es_em.map LinkConfigEv.normal, p.run, p.out_len, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨s'', out', es_em.map LinkConfigEv.normal, p.run, p.out_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
   · intro f
     obtain ⟨s_u, es_u, q_u, p⟩ :=
       dad_unsent_spec body.inv body.solicit_at now hnow_le hreq_eq dad hdad hdlt f
@@ -163,7 +167,7 @@ theorem linkConfig_a1_dad_parts {c₀ : _root_.Link.Calls.Config}
         (LinkLayerResCap.unsent_preserves_resolution_capacity body.inv body.cap_fresh.1
           (show Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = ok s_u from p.run))
         (by rw [p.clock_eq, hmax_s3]) (by rw [hmax_s3]; exact p.clean)
-    exact ⟨s_u, es_all'.map LinkConfigEv.normal, p.run, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨s_u, es_all'.map LinkConfigEv.normal, p.run, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
 
 /-- Generic `emit` + `unsent` packager for `LinkConfigRel c₀`, matching
 `LinkLayerTop.build_emit_unsent` over `linkConfigRfc c₀`. -/
@@ -204,7 +208,8 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
           ((linkConfigRfc c₀).clock (l ++ es_all) now)
-          ((linkConfigRfc c₀).clock (l ++ es_all) now)) ∧
+          ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) ∧
     (∀ f : fictionet_interface_datagrams.SendRefusal,
       ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es_all ++ es')
@@ -212,7 +217,8 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_all) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_all) es'
           ((linkConfigRfc c₀).clock (l ++ es_all) now)
-          ((linkConfigRfc c₀).clock (l ++ es_all) now)) := by
+          ((linkConfigRfc c₀).clock (l ++ es_all) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) := by
   obtain ⟨cs, body⟩ := hrel'
   constructor
   · intro out hout_len
@@ -226,7 +232,7 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
         (by rw [hdw]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
         htw inv'' hsol'' (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 hemit)
         hclk'' hcl''
-    exact ⟨s'', out', es_em.map LinkConfigEv.normal, hemit, hout'_len, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨s'', out', es_em.map LinkConfigEv.normal, hemit, hout'_len, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
   · intro f
     obtain ⟨s_scr, back, hscr, hscr_len⟩ := scratch_slice_ok hd.len hle96
     obtain ⟨s'', out', es_w, q'', hemit, -, hrun_w, hbw, haw, huw, hdw, htw,
@@ -241,7 +247,7 @@ theorem linkConfig_build_emit_unsent {c₀ : _root_.Link.Calls.Config}
         (by rw [p.down_eq]; simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, linkReading])
         p.time_ok inv'' hsol'' (LinkLayerResCap.emit_preserves_resolution_capacity body.cap_fresh.1 hemit)
         hclk'' hcl''
-    exact ⟨s'', es_all'.map LinkConfigEv.normal, hun, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨s'', es_all'.map LinkConfigEv.normal, hun, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
 
 /-- Core emit witness for a queued ARP reply or queued ND NA (`s3.owed_len ≠ 0#usize`),
 parametric in the effective Link configuration `c`. -/

@@ -270,10 +270,12 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
   obtain ⟨a, s', harr, hhands, hdisj⟩ :=
     linkConfigRel_arrive_spec pollNow below ⟨cs, body.at_target⟩ fits
   refine ⟨a, s', harrEq.trans harr, hhands, ?_⟩
-  rcases hdisj with hnorm | ⟨rfl, howes, -, hctrl, hrest⟩
-  · exact Or.inl hnorm
+  rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf, -⟩ | ⟨rfl, howes, -, hctrl, es, hr, hat, hon, -⟩
+  · refine Or.inl ⟨es, hr, hat, hon, hhe, fun x up why back => ?_⟩
+    obtain ⟨s'', es', refused, rel, at_time, on_time, -⟩ := hrf x up why back
+    exact ⟨s'', es', refused, rel, at_time, on_time⟩
   · right
-    refine ⟨rfl, ?_, hctrl, hrest⟩
+    refine ⟨rfl, ?_, hctrl, es, hr, hat, hon⟩
     rcases howes with ⟨hd, s1, hp⟩ | ⟨s1, hunb, hd, s2, hp⟩
     · left; exact ⟨hd, s1, (link_prepare_eq_at_target body.clock_le hreach).trans hp⟩
     · right
@@ -336,7 +338,7 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
       simp only [hcf, Bool.false_eq_true, ↓reduceIte]
       unfold Link.pull_owed
       rw [hadvEq]
-    obtain ⟨p, s', es, hpull, hrel', hat, hon, href⟩ :=
+    obtain ⟨p, s', es, hpull, hrel', hat, hon, href, -⟩ :=
       linkConfigRel_pull_spec pollNow ⟨cs, body.at_target⟩
     have hcases : p = .Nothing ∨ ∃ x, p = .Up x := by
       cases p with
@@ -345,7 +347,9 @@ theorem linkClockRel_pull_recovers_meets {c₀ : _root_.Link.Calls.Config}
       | Taken => exact absurd hpull (pull_ne_taken _ _ _)
     have hplEq : pullsLeft pollNow s = pullsLeft pollNow { s with now := targetClock } := by
       unfold pullsLeft; rw [ha1, ha2]
-    refine ⟨p, s', es, hpullEq.trans hpull, hcases, Or.inr ⟨hfast, hrel', hat, hon, ?_, href⟩⟩
+    refine ⟨p, s', es, hpullEq.trans hpull, hcases, Or.inr ⟨hfast, hrel', hat, hon, ?_, fun x up why back => by
+      obtain ⟨s'', es', run, rel', at', on', -⟩ := href x up why back
+      exact ⟨s'', es', run, rel', at', on'⟩⟩⟩
     intro x hpEq
     subst hpEq
     rw [hplEq]
@@ -402,11 +406,19 @@ theorem linkClockRel_prepare_recovers_meets {c₀ : _root_.Link.Calls.Config}
             (linkConfigRfc c₀).Finished (l ++ es))) := by
   obtain ⟨cs, body⟩ := rel
   have hprepEq := link_prepare_eq_at_target body.clock_le hreach
-  obtain ⟨o, s', es, hprep, hrel', hat, hsome, hnone⟩ :=
+  obtain ⟨o, s', es, hprep, hrel', hat, hsome, hnone, -⟩ :=
     linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps pollNow ⟨cs, body.at_target⟩
   have hprep_s : linkLayer.prepare s pollNow = ok (o, s') := hprepEq.trans hprep
   obtain ⟨-, hnow', -⟩ := LinkClockRel.prepare_recovers_stateInv body hreach hprep_s
-  exact ⟨o, s', es, hprep_s, hnow', hrel', hat, hsome, hnone⟩
+  refine ⟨o, s', es, hprep_s, hnow', hrel', hat, fun hd given => ?_, hnone⟩
+  obtain ⟨len, sized, on_time, emit, unsent, deferred⟩ := hsome hd given
+  refine ⟨len, sized, on_time, fun out outLen => ?_, fun f => ?_, ?_⟩
+  · obtain ⟨s'', out', es', emitted, length, rel, at_time, on_time, -⟩ := emit out outLen
+    exact ⟨s'', out', es', emitted, length, rel, at_time, on_time⟩
+  · obtain ⟨s'', es', dropped, rel, at_time, on_time, -⟩ := unsent f
+    exact ⟨s'', es', dropped, rel, at_time, on_time⟩
+  · obtain ⟨s'', es', marked, after, at_time, on_time, -⟩ := deferred
+    exact ⟨s'', es', marked, after, at_time, on_time⟩
 
 /-- Active `tx.Stack.prepare_link` recovers full `LinkConfigRel` on `self1.link`
 with `self1.link.now = Machines.callNow self.last_now` and `self1.ip = self.ip`. -/
@@ -558,7 +570,7 @@ theorem linkClockRel_want_recovers_meets {c₀ : _root_.Link.Calls.Config}
   obtain ⟨cs, body⟩ := rel
   have hmed : s.medium = .Ethernet := body.at_target.inv.medium
   have hEq := link_want_eq_at_target hmed body.clock_le hreach rq
-  obtain ⟨s', es, hw, hrel', hat, hon⟩ := linkConfigRel_want_spec pollNow rq ⟨cs, body.at_target⟩
+  obtain ⟨s', es, hw, hrel', hat, hon, -⟩ := linkConfigRel_want_spec pollNow rq ⟨cs, body.at_target⟩
   exact ⟨s', es, hEq.trans hw, hrel', hat, hon⟩
 
 /-- Advancing `linkApi.call` at `targetClock ≤ callNow pollNow` recovers full `LinkConfigRel`. -/
@@ -575,7 +587,7 @@ theorem linkClockRel_call_recovers_meets {c₀ : _root_.Link.Calls.Config}
         ((linkConfigRfc c₀).clock l pollNow) ((linkConfigRfc c₀).clock l pollNow) := by
   obtain ⟨cs, body⟩ := rel
   have hEq := link_call_eq_at_target body.clock_le hreach call
-  obtain ⟨x, s', es, hc, hrel', hat, hon⟩ :=
+  obtain ⟨x, s', es, hc, hrel', hat, hon, -⟩ :=
     linkConfigRel_call_spec pollNow call trivial ⟨cs, body.at_target⟩
   exact ⟨x, s', es, hEq.trans hc, hrel', hat, hon⟩
 

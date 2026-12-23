@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.Arrive
 
 /-! # `prepare` on Ethernet under MTU 1280, with a frame held back or an ARP reply owed -/
@@ -26,19 +27,22 @@ abbrev DisabledV6EthConfigPreparePost (c₀ : _root_.Link.Calls.Config)
           DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
-            ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now)) ∧
+            ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+          ∀ e ∈ es', ¬ e.IsSetting) ∧
       (∀ f : fictionet_interface_datagrams.SendRefusal,
         ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
           DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
-            ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now)) ∧
+            ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+          ∀ e ∈ es', ¬ e.IsSetting) ∧
       (∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
         Machines.Calls.DeferredThen (linkConfigRfc c₀) _root_.Link.Calls.linkReading
           (DisabledV6EthConfigRel c₀) s'' (l ++ es) es' h hd.requested now ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
-          ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now))) ∧
+          ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting)) ∧
     (o = none →
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now + 1) ((linkConfigRfc c₀).clock l now) ∧
@@ -47,7 +51,8 @@ abbrev DisabledV6EthConfigPreparePost (c₀ : _root_.Link.Calls.Config)
           ¬ (linkConfigRfc c₀).Due (l ++ es) ((linkConfigRfc c₀).clock l now)) ∧
         ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
           (linkConfigRfc c₀).Recoverable (l ++ es) ((linkConfigRfc c₀).latest (l ++ es)) →
-          (linkConfigRfc c₀).Finished (l ++ es)))
+          (linkConfigRfc c₀).Finished (l ++ es))) ∧
+    ∀ e ∈ es, ¬ e.IsSetting
 
 /-- Held-deferral (`deferredAt s1.deferred s1.now = true`) branch of `MeetsRfc.prepare`. -/
 theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
@@ -91,7 +96,7 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
       · rw [hnone] at ht0; cases ht0
       · rw [hsome] at ht0; exact Option.some.inj ht0.symm
   refine ⟨none, s1, es_t.map LinkConfigEv.normal, hprep, ⟨{ cs with state := q1 }, body1⟩, hat1,
-    (fun _ hc => by cases hc), ?_⟩
+    (fun _ hc => by cases hc), ?_, linkConfigKept_quiet_no_setting body.kept body1.kept (by simp)⟩
   intro _
   refine ⟨disabledV6EthConfig_onTime body1.runs body1.inv _ _,
     fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
@@ -256,7 +261,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
           have hwr_eq : Link.write_arp Mem s2 arp out = Link.write_arp Mem (shadowLink s1) arp out := by rw [hs2_f]; rfl
           rw [hwr_eq, post_rep.run, Std.bind_ok]
         refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s1, es_t.map LinkConfigEv.normal, hprep,
-          ⟨{ cs with state := q1 }, body1⟩, hat1, ?_, fun hc => by cases hc⟩
+          ⟨{ cs with state := q1 }, body1⟩, hat1, ?_, (fun hc => by cases hc), linkConfigKept_quiet_no_setting body.kept body1.kept (by simp)⟩
         intro hd hhd; cases hhd
         refine ⟨by rw [h60]; omega, by rw [h60]; omega, disabledV6EthConfig_onTime body1.runs body1.inv _ _, ?_, ?_,
           disabledV6EthConfigRel_deferred _ (by rw [hs1_now]; exact hnow_le_now1) ⟨{ cs with state := q1 }, body1⟩⟩
@@ -274,7 +279,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
           exact ⟨s2, out', [.normal (.station (.reply r (out'.val.map _root_.Link.ofWire)))], hemit_real,
             by dsimp only; rw [h60]; exact post_rep.out_len, ⟨{ cs with state := q2 }, body2⟩,
             (fun e he t' ht' => by simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht'),
-            disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+            disabledV6EthConfig_onTime body2.runs body2.inv _ _, linkConfigKept_logs_no_setting body1.kept body2.kept (by simp) (by simp)⟩
         · intro f
           obtain ⟨s_scr, _, hscr, hscr_len⟩ := LinkLayerTop.scratch_slice_ok MIN_FRAME (by rw [h60]; omega)
           obtain ⟨out', r, post_rep, hemit_scr⟩ := hemit_any s_scr (by rw [hscr_len, h60])
@@ -302,6 +307,6 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
             (by simp [Machines.Calls.downs, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading]) inv2
           exact ⟨s2, [.normal ev], huns_real, ⟨{ cs with state := q2 }, body2⟩,
             (fun e he t' ht' => by simp at he; subst he; simp [ev, linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.OwnRefused.time] at ht'),
-            disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+            disabledV6EthConfig_onTime body2.runs body2.inv _ _, linkConfigKept_logs_no_setting body1.kept body2.kept (by simp) (by simp)⟩
 
 end LinkLayerForm

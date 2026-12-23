@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.Ethernet.Emit
 
 /-! # `prepare` on Ethernet with IPv6 -/
@@ -29,21 +30,24 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) now)
-              ((linkConfigRfc c₀).clock (l ++ es) now)) ∧
+              ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+            ∀ e ∈ es', ¬ e.IsSetting) ∧
         (∀ f : fictionet_interface_datagrams.SendRefusal,
           ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
             LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) now)
-              ((linkConfigRfc c₀).clock (l ++ es) now)) ∧
+              ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+            ∀ e ∈ es', ¬ e.IsSetting) ∧
         (∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
           Machines.Calls.DeferredThen (linkConfigRfc c₀) linkReading (LinkConfigRel c₀) s'' (l ++ es) es' h
             hd.requested now ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
             ((linkConfigRfc c₀).clock (l ++ es) now)
-            ((linkConfigRfc c₀).clock (l ++ es) now))) ∧
+            ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+          ∀ e ∈ es', ¬ e.IsSetting)) ∧
       (o = none →
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now + 1) ((linkConfigRfc c₀).clock l now) ∧
@@ -52,7 +56,8 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
             ¬ (linkConfigRfc c₀).Due (l ++ es) ((linkConfigRfc c₀).clock l now)) ∧
           ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
             (linkConfigRfc c₀).Recoverable (l ++ es) ((linkConfigRfc c₀).latest (l ++ es)) →
-            (linkConfigRfc c₀).Finished (l ++ es))) := by
+            (linkConfigRfc c₀).Finished (l ++ es))) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   let deps := hdeps c
@@ -222,19 +227,22 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
               LinkConfigRel c₀ s'' (l ++ es_out ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
               (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_out) now) es' ∧
               Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_out) es'
-                ((linkConfigRfc c₀).clock (l ++ es_out) now) ((linkConfigRfc c₀).clock (l ++ es_out) now)) ∧
+                ((linkConfigRfc c₀).clock (l ++ es_out) now) ((linkConfigRfc c₀).clock (l ++ es_out) now) ∧
+              ∀ e ∈ es', ¬ e.IsSetting) ∧
           (∀ f : fictionet_interface_datagrams.SendRefusal,
             ∃ s'' es', linkLayer.unsent s_out now f = ok s'' ∧
               LinkConfigRel c₀ s'' (l ++ es_out ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
               (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_out) now) es' ∧
               Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_out) es'
-                ((linkConfigRfc c₀).clock (l ++ es_out) now) ((linkConfigRfc c₀).clock (l ++ es_out) now)) ∧
+                ((linkConfigRfc c₀).clock (l ++ es_out) now) ((linkConfigRfc c₀).clock (l ++ es_out) now) ∧
+              ∀ e ∈ es', ¬ e.IsSetting) ∧
           (∃ s'' es', linkLayer.deferred s_out now = ok s'' ∧
             Machines.Calls.DeferredThen (linkConfigRfc c₀) linkReading (LinkConfigRel c₀) s'' (l ++ es_out) es' h
               hd.requested now ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es_out) now) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es_out) es'
-              ((linkConfigRfc c₀).clock (l ++ es_out) now) ((linkConfigRfc c₀).clock (l ++ es_out) now))) ∧
+              ((linkConfigRfc c₀).clock (l ++ es_out) now) ((linkConfigRfc c₀).clock (l ++ es_out) now) ∧
+            ∀ e ∈ es', ¬ e.IsSetting)) ∧
         (o = none →
           Machines.Calls.OnTime (linkConfigRfc c₀) l es_out
             ((linkConfigRfc c₀).clock l now + 1) ((linkConfigRfc c₀).clock l now) ∧
@@ -243,7 +251,8 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
               ¬ (linkConfigRfc c₀).Due (l ++ es_out) ((linkConfigRfc c₀).clock l now)) ∧
             ∀ w : U64, linkLayer.wake s_out = ok w → w.val = U64.max →
               (linkConfigRfc c₀).Recoverable (l ++ es_out) ((linkConfigRfc c₀).latest (l ++ es_out)) →
-              (linkConfigRfc c₀).Finished (l ++ es_out))) := by
+              (linkConfigRfc c₀).Finished (l ++ es_out))) ∧
+        ∀ e ∈ es_out, ¬ e.IsSetting := by
     intro s' q' arpEvents inv' hsol' hclk' hs'_now hclean' hprep_eq arpRun quiet
     obtain ⟨below, above, up, down, times⟩ := appendArp quiet
     obtain ⟨es_all, qf, fpost⟩ :=
@@ -254,7 +263,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
         times inv' hsol' (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_eq)
         hclk' hclean'
     refine ⟨none, s', es_all.map LinkConfigEv.normal, hprep_eq, by simpa using fpost.rel, fpost.at_time,
-      (fun _ hc => by cases hc), fun _ => ⟨?_, fun _ => ⟨fun _ _ _ hd => hd, ?_⟩⟩⟩
+      (fun _ hc => by cases hc), (fun _ => ⟨?_, fun _ => ⟨fun _ _ _ hd => hd, ?_⟩⟩), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
     · rw [hclk]
       apply linkConfig_onTime_of_cleanAt body.runs fpost.runs inv fpost.inv hquiet (le_max_left _ _)
         (by rw [fpost.inv.clock_eq, hs'_now, hnow1_val]; omega)
@@ -340,7 +349,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
             (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, hd13])
             ht13 inv3 hsol3 (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_prefix) hclk3 hclean13
         have hrel_h : LinkConfigRel c₀ s3 (l ++ es_all.map LinkConfigEv.normal) h := by simpa using fpost.rel
-        refine ⟨some hd_nd, s3, es_all.map LinkConfigEv.normal, hprep_prefix, hrel_h, fpost.at_time, ?_, fun hc => by cases hc⟩
+        refine ⟨some hd_nd, s3, es_all.map LinkConfigEv.normal, hprep_prefix, hrel_h, fpost.at_time, ?_, (fun hc => by cases hc), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
         intro hd' hhd; cases hhd
         have hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len := by rw [hs3_now]; exact hlen_ok
         have hnow_le3 : min now.val (U64.max - 1) ≤ s3.now.val := by rw [hs3_now]; exact hnow_le_now1
@@ -407,7 +416,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
                 (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, down])
                 times rp.inv hsol4 (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_prefix) invClock clean
             have link : LinkConfigRel c₀ s4 (l ++ es_all.map LinkConfigEv.normal) h := by simpa using fpost.rel
-            refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s4, es_all.map LinkConfigEv.normal, hprep_prefix, link, fpost.at_time, ?_, fun h => by cases h⟩
+            refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s4, es_all.map LinkConfigEv.normal, hprep_prefix, link, fpost.at_time, ?_, (fun h => by cases h), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
             intro hd' hhd; cases hhd
             have noNd : discovery.Link.nd_ready_len Mem s4 s4.now = ok 0#usize := by
               have original : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
@@ -446,7 +455,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
               (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, down])
               times rp.inv hsol4 (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_prefix) invClock clean
           have link : LinkConfigRel c₀ s4 (l ++ es_all.map LinkConfigEv.normal) h := by simpa using fpost.rel
-          refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s4, es_all.map LinkConfigEv.normal, hprep_prefix, link, fpost.at_time, ?_, fun h => by cases h⟩
+          refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s4, es_all.map LinkConfigEv.normal, hprep_prefix, link, fpost.at_time, ?_, (fun h => by cases h), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
           intro hd' hhd; cases hhd
           have noNd : discovery.Link.nd_ready_len Mem s4 s4.now = ok 0#usize := by
             have original : discovery.Link.nd_ready_len Mem s3 s3.now = ok 0#usize := by
@@ -486,7 +495,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
         (by simp [Machines.Calls.ups, List.filterMap, hu13]) (by simp [Machines.Calls.downs, List.filterMap, hd13])
         ht13 inv3 hsol3 (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_ow) hclk3 hclean13
     have hrel_h : LinkConfigRel c₀ s3 (l ++ es_all.map LinkConfigEv.normal) h := by simpa using fpost.rel
-    refine ⟨some { len := n_len, requested := (), least := 0#usize }, s3, es_all.map LinkConfigEv.normal, hprep_ow, hrel_h, fpost.at_time, ?_, fun hc => by cases hc⟩
+    refine ⟨some { len := n_len, requested := (), least := 0#usize }, s3, es_all.map LinkConfigEv.normal, hprep_ow, hrel_h, fpost.at_time, ?_, (fun hc => by cases hc), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
     intro hd' hhd; cases hhd
     have hn_le96 : n_len.val ≤ 96 := by
       cases hitem_case : item with

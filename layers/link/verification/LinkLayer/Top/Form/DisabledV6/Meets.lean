@@ -175,11 +175,41 @@ theorem disabledV6EthConfigRel_meets_rfc_but_arrive (c₀ : _root_.Link.Calls.Co
       (arrivalEvidence := some fun _ => False) where
   kept := fun ⟨_, body⟩ => body.kept
   arrive := fun _ _ _ none_ => none_.elim
-  call := fun now call _ hrel => disabledV6EthConfigRel_call now call hrel
-  pull := fun now hrel => disabledV6EthConfigRel_pull now hrel
-  header := fun rq hrel => disabledV6EthConfigRel_header rq hrel
-  want := fun now rq hrel => disabledV6EthConfigRel_want now rq hrel
-  prepare := fun now hrel => disabledV6EthConfigRel_prepare now hrel
+  call := fun now q _ hrel => by
+    obtain ⟨x, s', es, run, rel, at_time, on_time, -⟩ := disabledV6EthConfigRel_call now q hrel
+    exact ⟨x, s', es, run, rel, at_time, on_time⟩
+  pull := fun now hrel => by
+    obtain ⟨p, s', es, pulled, rel, at_time, on_time, refused, -⟩ := disabledV6EthConfigRel_pull now hrel
+    exact ⟨p, s', es, pulled, rel, at_time, on_time, fun x up why back => by
+      obtain ⟨s'', es', run, rel', at', on', -⟩ := refused x up why back
+      exact ⟨s'', es', run, rel', at', on'⟩⟩
+  header := fun rq hrel => by
+    obtain ⟨o, prepared, run, rel, again, answered, later, never⟩ := disabledV6EthConfigRel_header rq hrel
+    refine ⟨o, prepared, run, rel, again, fun hd given => ?_, later, fun f given now => ?_⟩
+    · obtain ⟨len, least, wrap, refusal⟩ := answered hd given
+      refine ⟨len, least, fun now out fits sized => ?_, fun f selected => ?_⟩
+      · obtain ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time, -⟩ := wrap now out fits sized
+        exact ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time⟩
+      · obtain ⟨g, refused, each⟩ := refusal f selected
+        refine ⟨g, refused, fun now => ?_⟩
+        obtain ⟨es, rel, at_time, on_time, -⟩ := each now
+        exact ⟨es, rel, at_time, on_time⟩
+    · obtain ⟨es, rel, at_time, on_time, -⟩ := never f given now
+      exact ⟨es, rel, at_time, on_time⟩
+  want := fun now rq hrel => by
+    obtain ⟨s', es, run, rel, at_time, on_time, -⟩ := disabledV6EthConfigRel_want now rq hrel
+    exact ⟨s', es, run, rel, at_time, on_time⟩
+  prepare := fun now hrel => by
+    obtain ⟨o, s', es, run, rel, at_time, answered, quiet, -⟩ := disabledV6EthConfigRel_prepare now hrel
+    refine ⟨o, s', es, run, rel, at_time, fun hd given => ?_, quiet⟩
+    obtain ⟨len, sized, on_time, emit, unsent, deferred⟩ := answered hd given
+    refine ⟨len, sized, on_time, fun out outLen => ?_, fun f => ?_, ?_⟩
+    · obtain ⟨s'', out', es', emitted, length, rel, at_time, on_time, -⟩ := emit out outLen
+      exact ⟨s'', out', es', emitted, length, rel, at_time, on_time⟩
+    · obtain ⟨s'', es', dropped, rel, at_time, on_time, -⟩ := unsent f
+      exact ⟨s'', es', dropped, rel, at_time, on_time⟩
+    · obtain ⟨s'', es', marked, after, at_time, on_time, -⟩ := deferred
+      exact ⟨s'', es', marked, after, at_time, on_time⟩
   unblocked := fun hrel => disabledV6EthConfigRel_unblocked_spec hrel
   wake := fun hrel => by
     obtain ⟨w, hw, _⟩ := disabledV6EthConfigRel_wake_spec hrel
@@ -195,9 +225,12 @@ theorem disabledV6EthConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limi
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
   refine meets_at_limit (disabledV6EthConfigRel_meets_rfc_but_arrive c₀) (fun now b rel fits => ?_) limit
-  obtain ⟨a, s', ran, hands, taken | ⟨done, owes, -, left⟩⟩ := disabledV6EthConfigRel_arrive now b rel fits
-  · exact ⟨a, s', ran, hands, .inl taken⟩
-  · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left⟩⟩
+  obtain ⟨a, s', ran, hands, ⟨es, after, at_time, on_time, held, refusal, -⟩ | ⟨done, owes, -, left, es, after, at_time, on_time, -⟩⟩ :=
+    disabledV6EthConfigRel_arrive now b rel fits
+  · refine ⟨a, s', ran, hands, .inl ⟨es, after, at_time, on_time, held, fun x up why back => ?_⟩⟩
+    obtain ⟨s'', es', refused, after', at', on', -⟩ := refusal x up why back
+    exact ⟨s'', es', refused, after', at', on'⟩
+  · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left, es, after, at_time, on_time⟩⟩
 
 /-- Bundle-aligned `MeetsRfc` matching `ParametricJoinedBundle.m₁` for the
 second Ethernet media bundle (`deviceMtu.val < 1280`). -/

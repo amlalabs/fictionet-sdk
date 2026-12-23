@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.Pull
 
 /-! # `refused`, `pull`, `want` and `call` on Ethernet under MTU 1280 -/
@@ -56,7 +57,8 @@ theorem disabledV6EthConfigRel_refused {c₀ : _root_.Link.Calls.Config} {s : Ar
       DisabledV6EthConfigRel c₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es', ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
   have inv := body.inv
   have hst : _root_.Link.Calls.Step (effectiveConfig c₀ cs) cs.state (.station .taken) cs.state :=
@@ -72,7 +74,7 @@ theorem disabledV6EthConfigRel_refused {c₀ : _root_.Link.Calls.Config} {s : Ar
     inv
   exact ⟨s, [.normal (.station .taken)], rfl, ⟨cs, body'⟩,
     fun e he => by simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-    disabledV6EthConfig_onTime body'.runs body'.inv _ _⟩
+    disabledV6EthConfig_onTime body'.runs body'.inv _ _, by simp⟩
 
 /-- `MeetsRfc.pull` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
@@ -83,11 +85,13 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      ∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
         DisabledV6EthConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
-          ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) := by
+          ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   let q := cs.state
@@ -96,7 +100,7 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
   · refine ⟨.Nothing, s, [], ?_, ⟨cs, by simpa [Machines.Calls.pulled] using body⟩,
       by simp [Machines.Rfc.At],
       disabledV6EthConfig_onTime (es := []) (by simpa using body.runs) inv _ _,
-      fun _ hc => by cases hc⟩
+      (fun _ hc => by cases hc), by simp⟩
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     simp only [hfast, ↓reduceIte]
@@ -261,7 +265,8 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
           rcases (hsil_pre e he).2.2.2.2 with hnone | hsome
           · have : (_root_.Link.Calls.rfc c).time e = some t' := ht'; rw [hnone] at this; cases this
           · have : (_root_.Link.Calls.rfc c).time e = some t' := ht'; rw [hsome] at this; exact Option.some.inj this.symm,
-        disabledV6EthConfig_onTime body2.runs body2.inv _ _, fun _ hc => by cases hc⟩
+        disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun _ hc => by cases hc),
+        linkConfigKept_logs_no_setting body.kept body2.kept (linkEvents_map_normal _) (linkUncalled_pulled _)⟩
     · have hpos : 0 < s2.owed_up_len.val := by
         have : s2.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
       have hst_lt : s2.owed_up_start.val < 32 := inv2.shadow.owed_up_start_lt
@@ -346,10 +351,13 @@ theorem disabledV6EthConfigRel_pull {c₀ : _root_.Link.Calls.Config}
             · have : (_root_.Link.Calls.rfc c).time e = some t' := ht'; rw [hsome] at this; exact Option.some.inj this.symm
           · simp at h2; subst h2; cases ht'),
         disabledV6EthConfig_onTime body3.runs body3.inv _ _,
-        fun x0 hx0 why _ => by
+        (fun x0 hx0 why _ => by
           cases hx0
-          simpa [Machines.Calls.pulled, List.append_assoc] using
-            disabledV6EthConfigRel_refused now why ⟨{ cs with state := q3 }, body3⟩⟩
+          obtain ⟨s'', es', refused, rel, at_time, on_time, normal⟩ :=
+            disabledV6EthConfigRel_refused now why ⟨{ cs with state := q3 }, body3⟩
+          exact ⟨s'', es', refused, by simpa [Machines.Calls.pulled, List.append_assoc] using rel,
+            at_time, on_time, normal⟩),
+        linkConfigKept_logs_no_setting body.kept body3.kept (linkEvents_map_normal _) (linkUncalled_pulled _)⟩
 
 /-- `MeetsRfc.want` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
@@ -359,7 +367,8 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
       DisabledV6EthConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   have inv : DisabledV6EthInv c s cs.state := body.inv
@@ -395,7 +404,7 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
       simpa only [List.append_nil] using body.extend_normal hrun_t (xs := []) (by rw [ht_b]; rfl) (by rw [ht_a]; rfl)
         (by rw [ht_u]; exact .nil) (by rw [ht_d]; exact .nil) inv1
     exact ⟨s1, es_t.map LinkConfigEv.normal, hwant, ⟨{ cs with state := q1 }, body1⟩, hat1,
-      disabledV6EthConfig_onTime body1.runs body1.inv _ _⟩
+      disabledV6EthConfig_onTime body1.runs body1.inv _ _, linkConfigKept_quiet_no_setting body.kept body1.kept (by simp)⟩
   | V4 a =>
     let addr := core.num.U32.from_be_bytes a
     obtain ⟨s2_sh, post_r4⟩ := resolve4_spec inv1.shadow addr
@@ -433,7 +442,7 @@ theorem disabledV6EthConfigRel_want {c₀ : _root_.Link.Calls.Config}
       simpa only [List.append_nil] using body.extend_normal hrun_t (xs := []) (by rw [ht_b]; rfl) (by rw [ht_a]; rfl)
         (by rw [ht_u]; exact .nil) (by rw [ht_d]; exact .nil) inv2
     exact ⟨s2, es_t.map LinkConfigEv.normal, hwant, ⟨{ cs with state := q1 }, body2⟩, hat1,
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _, linkConfigKept_quiet_no_setting body.kept body2.kept (by simp)⟩
 
 /-- `MeetsRfc.call` for `DisabledV6EthConfigRel c₀` (all 5 `LinkCall` constructors). -/
 theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
@@ -443,7 +452,9 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.above (.call call), .up (.answer x)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      (∀ e ∈ es, ∃ ev, e = LinkConfigEv.normal ev) ∧
+      ∀ e ∈ es, e.IsSetting → e.IsCall call := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   have inv : DisabledV6EthInv c s cs.state := body.inv
@@ -519,7 +530,7 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       (by rw [List.flatMap_append, ht_d]; exact .nil) inv2
     exact ⟨.Done, s2, (es_t ++ [_root_.Link.Calls.Ev.address4 (readAddress4Request rq)]).map LinkConfigEv.normal,
       hcall, ⟨{ cs with state := q2 }, body2⟩, hat_snoc _ (Or.inl rfl),
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩), linkConfigKept_logs_call body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩)⟩
   | Address rq =>
     have hreq_run : discovery.Link.request Mem s1 s1.now rq = ok s1 :=
       disabledV6EthInv_request6_noop inv1 s1.now rq
@@ -549,7 +560,7 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       (by rw [List.flatMap_append, ht_d]; exact .nil) inv1
     exact ⟨.Done, s1, (es_t ++ [_root_.Link.Calls.Ev.request now1.val (readAddressRequest rq) q1.nd.own []]).map LinkConfigEv.normal,
       hcall, ⟨{ cs with state := q1 }, body2⟩, hat_snoc _ (Or.inr rfl),
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩), linkConfigKept_logs_call body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩)⟩
   | Confirm cf =>
     have hcf_run : discovery.Link.confirm6 Mem s1 s1.now cf = ok s1 := by
       unfold discovery.Link.confirm6; rw [inv1.ipv6_disabled_true, Std.bind_ok]; simp only [↓reduceIte]
@@ -599,7 +610,7 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       (by rw [List.flatMap_append, ht_d]; exact .nil) inv2
     exact ⟨.Done, s1, (es_t ++ [_root_.Link.Calls.Ev.confirm now1.val ⟨bytes16 cf.neighbor⟩]).map LinkConfigEv.normal,
       hcall, ⟨{ cs with state := q2 }, body2⟩, hat_snoc _ (Or.inr rfl),
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩), linkConfigKept_logs_call body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩)⟩
   | Report addr =>
     have hrep_run : discovery.Link.report Mem s1 addr = ok none := by
       unfold discovery.Link.report
@@ -619,7 +630,7 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       (by rw [List.flatMap_append, ht_d]; exact .nil) inv1
     exact ⟨.Unreported, s1, (es_t ++ [_root_.Link.Calls.Ev.queryReport (bytes16 addr) none]).map LinkConfigEv.normal,
       hcall, ⟨{ cs with state := q1 }, body2⟩, hat_snoc _ (Or.inl rfl),
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩), linkConfigKept_logs_call body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩)⟩
   | Parameters =>
     let router := LinkLayerNdCore.selectedRouter s1.nd
     let p : fictionet_interface_packets.LinkParameters :=
@@ -647,6 +658,6 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       (by rw [List.flatMap_append, ht_d]; exact .nil) inv1
     exact ⟨.Parameters p, s1, (es_t ++ [_root_.Link.Calls.Ev.queryParameters (readParameters p)]).map LinkConfigEv.normal,
       hcall, ⟨{ cs with state := q1 }, body2⟩, hat_snoc _ (Or.inl rfl),
-      disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
+      disabledV6EthConfig_onTime body2.runs body2.inv _ _, (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩), linkConfigKept_logs_call body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | rfl <;> exact ⟨_, rfl⟩)⟩
 
 end LinkLayerForm

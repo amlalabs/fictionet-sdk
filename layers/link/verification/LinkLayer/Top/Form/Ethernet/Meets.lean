@@ -235,11 +235,41 @@ theorem linkConfigRel_meets_rfc_but_arrive (c₀ : _root_.Link.Calls.Config) :
   exact
     { kept := fun ⟨_, body⟩ => body.kept
       arrive := fun _ _ _ none_ => none_.elim
-      call := fun now call hadm hrel => linkConfigRel_call_spec now call hadm hrel
-      pull := fun now hrel => linkConfigRel_pull_spec now hrel
-      header := fun rq hrel => linkConfigRel_header_spec LinkLayerNdBridge.topDeps rq hrel
-      want := fun now rq hrel => linkConfigRel_want_spec now rq hrel
-      prepare := fun now hrel => linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps now hrel
+      call := fun now q hadm hrel => by
+        obtain ⟨x, s', es, run, rel, at_time, on_time, -⟩ := linkConfigRel_call_spec now q hadm hrel
+        exact ⟨x, s', es, run, rel, at_time, on_time⟩
+      pull := fun now hrel => by
+        obtain ⟨p, s', es, pulled, rel, at_time, on_time, refused, -⟩ := linkConfigRel_pull_spec now hrel
+        exact ⟨p, s', es, pulled, rel, at_time, on_time, fun x up why back => by
+          obtain ⟨s'', es', run, rel', at', on', -⟩ := refused x up why back
+          exact ⟨s'', es', run, rel', at', on'⟩⟩
+      header := fun rq hrel => by
+        obtain ⟨o, prepared, run, rel, again, answered, later, never⟩ := linkConfigRel_header_spec LinkLayerNdBridge.topDeps rq hrel
+        refine ⟨o, prepared, run, rel, again, fun hd given => ?_, later, fun f given now => ?_⟩
+        · obtain ⟨len, least, wrap, refusal⟩ := answered hd given
+          refine ⟨len, least, fun now out fits sized => ?_, fun f selected => ?_⟩
+          · obtain ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time, -⟩ := wrap now out fits sized
+            exact ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time⟩
+          · obtain ⟨g, refused, each⟩ := refusal f selected
+            refine ⟨g, refused, fun now => ?_⟩
+            obtain ⟨es, rel, at_time, on_time, -⟩ := each now
+            exact ⟨es, rel, at_time, on_time⟩
+        · obtain ⟨es, rel, at_time, on_time, -⟩ := never f given now
+          exact ⟨es, rel, at_time, on_time⟩
+      want := fun now rq hrel => by
+        obtain ⟨s', es, run, rel, at_time, on_time, -⟩ := linkConfigRel_want_spec now rq hrel
+        exact ⟨s', es, run, rel, at_time, on_time⟩
+      prepare := fun now hrel => by
+        obtain ⟨o, s', es, run, rel, at_time, answered, quiet, -⟩ := linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps now hrel
+        refine ⟨o, s', es, run, rel, at_time, fun hd given => ?_, quiet⟩
+        obtain ⟨len, sized, on_time, emit, unsent, deferred⟩ := answered hd given
+        refine ⟨len, sized, on_time, fun out outLen => ?_, fun f => ?_, ?_⟩
+        · obtain ⟨s'', out', es', emitted, length, rel, at_time, on_time, -⟩ := emit out outLen
+          exact ⟨s'', out', es', emitted, length, rel, at_time, on_time⟩
+        · obtain ⟨s'', es', dropped, rel, at_time, on_time, -⟩ := unsent f
+          exact ⟨s'', es', dropped, rel, at_time, on_time⟩
+        · obtain ⟨s'', es', marked, after, at_time, on_time, -⟩ := deferred
+          exact ⟨s'', es', marked, after, at_time, on_time⟩
       unblocked := fun hrel => linkConfigRel_unblocked_spec hrel
       wake := fun hrel => linkConfigRel_wake_spec hrel
       progress := linkConfigRel_progress_spec c₀ }
@@ -254,9 +284,12 @@ theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize
   have others := linkConfigRel_meets_rfc_but_arrive c₀
   rw [← linkReading_eq_core] at others ⊢
   refine meets_at_limit others (fun now b rel fits => ?_) limit
-  obtain ⟨a, s', ran, hands, ⟨es, after, rest⟩ | ⟨done, owes, -, left⟩⟩ := linkConfigRel_arrive_spec now b rel fits
-  · exact ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, rest⟩⟩
-  · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left⟩⟩
+  obtain ⟨a, s', ran, hands, ⟨es, after, at_time, on_time, held, refusal, -⟩ | ⟨done, owes, -, left, es, after, at_time, on_time, -⟩⟩ :=
+    linkConfigRel_arrive_spec now b rel fits
+  · refine ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, at_time, on_time, held, fun x up why back => ?_⟩⟩
+    obtain ⟨s'', es', refused, after', at', on', -⟩ := refusal x up why back
+    exact ⟨s'', es', refused, after', at', on'⟩
+  · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left, es, after, at_time, on_time⟩⟩
 
 /-- Bundle-typed `MeetsRfc` adapter matching `ParametricJoinedBundle.m₁`
 (`linkApi`, `linkMaxFrameFor deviceMtu`, `linkSizedDownFor deviceMtu`). -/

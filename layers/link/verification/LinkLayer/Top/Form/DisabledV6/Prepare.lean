@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.PrepareOwed
 
 /-! # `prepare` on Ethernet under MTU 1280
@@ -216,7 +217,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
             have hce := hsh_inv2.clock_eq; change q2.arp.clock = s2.now.val at hce; rw [hce, hnow2]
           rw [hclk2] at ht0; exact Option.some.inj ht0.symm
     refine ⟨o, s2, (es_t ++ es_rh' ++ es_fl).map LinkConfigEv.normal, hprep,
-      ⟨{ cs with state := q2_fl }, body2⟩, hat2, ?_, ?_⟩
+      ⟨{ cs with state := q2_fl }, body2⟩, hat2, ?_, ?_, linkConfigKept_quiet_no_setting body.kept body2.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ <;> exact ⟨_, rfl⟩)⟩
     · intro hd ho_eq; subst ho_eq
       obtain ⟨rfl, idx, hwanted, hidx_lt⟩ := post_rh.some_header _ rfl
       have hrecheck_sh := (request_header_some_post inv1.shadow post_rh.run).1
@@ -363,7 +364,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
               · rw [hnone] at ht0; cases ht0
               · rw [hsome] at ht0; exact Option.some.inj ht0.symm
             · rw [(hsil_fl3 e h2).time_eq] at ht0; exact Option.some.inj ht0.symm),
-          disabledV6EthConfig_onTime body3.runs body3.inv _ _⟩
+          disabledV6EthConfig_onTime body3.runs body3.inv _ _, linkConfigKept_logs_no_setting body2.kept body3.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ <;> exact ⟨_, rfl⟩) (by simp)⟩
       · intro f
         obtain ⟨scr, bk, hscr, hscr_len⟩ := LinkLayerTop.scratch_slice_ok MIN_FRAME (by rw [h60]; decide)
         obtain ⟨s3, out', es_wr', q3, es_fl3, q3_fl, hemit_real, hlen, hrun_wr,
@@ -410,7 +411,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
               · rw [hnone] at ht0; cases ht0
               · rw [hsome] at ht0; exact Option.some.inj ht0.symm
             · rw [(hsil_fl3 e h2).time_eq] at ht0; exact Option.some.inj ht0.symm),
-          disabledV6EthConfig_onTime body3.runs body3.inv _ _⟩
+          disabledV6EthConfig_onTime body3.runs body3.inv _ _, linkConfigKept_logs_no_setting body2.kept body3.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ <;> exact ⟨_, rfl⟩) (by simp)⟩
     · intro hnone; subst hnone
       refine ⟨disabledV6EthConfig_onTime body2.runs body2.inv _ _,
         fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩

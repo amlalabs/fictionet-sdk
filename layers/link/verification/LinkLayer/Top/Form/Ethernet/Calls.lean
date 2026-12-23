@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.Ethernet.Recover
 import LinkLayer.Top.Nd.Bridge
 
@@ -20,7 +21,8 @@ private theorem linkConfigRel_refused_tail {c₀ : _root_.Link.Calls.Config}
       LinkConfigRel c₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es'
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es', ¬ e.IsSetting := by
   obtain ⟨href, hst_t, hbt, hat', hut, hdt, htt, -⟩ := refused_spec body_r.inv now why
   have hrun_t : Machines.Rfc.Runs (fun z => z = cs.state)
       (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) [.station .taken] cs.state :=
@@ -45,7 +47,7 @@ private theorem linkConfigRel_refused_tail {c₀ : _root_.Link.Calls.Config}
       { body_r with
         runs := by simpa using linkConfigRuns_append_normal body_r.runs hrun_t
         kept := hkept'' }⟩,
-    hat_ok, hon'⟩
+    hat_ok, hon', by simp⟩
 
 /-- `MeetsRfc.pull` (including `refused`, `At`, and `OnTime`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_pull_spec {c₀ : _root_.Link.Calls.Config}
@@ -56,16 +58,18 @@ theorem linkConfigRel_pull_spec {c₀ : _root_.Link.Calls.Config}
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
-      ∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+      (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
         LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
           ((linkConfigRfc c₀).clock (l ++ es) now)
-          ((linkConfigRfc c₀).clock (l ++ es) now) := by
+          ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+        ∀ e ∈ es', ¬ e.IsSetting) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
   by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
   · refine ⟨.Nothing, s, [], ?_, ⟨cs, by simpa [Machines.Calls.pulled] using body⟩,
-      by simp [Machines.Rfc.At], fun hrec => by simpa using hrec, fun _ hc => by cases hc⟩
+      by simp [Machines.Rfc.At], (fun hrec => by simpa using hrec), (fun _ hc => by cases hc), by simp⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfast)]
@@ -91,11 +95,12 @@ theorem linkConfigRel_pull_spec {c₀ : _root_.Link.Calls.Config}
         post.time_ok post.inv post.solicit_at
         (LinkLayerWakeProgress.pull_preserves_resolution_capacity body.inv body.cap_fresh.1 hpull)
         hclk_q' post.clean
-    refine ⟨p, s', es_all.map LinkConfigEv.normal, hpull, fpost.rel, fpost.at_time, fpost.on_time, ?_⟩
+    refine ⟨p, s', es_all.map LinkConfigEv.normal, hpull, fpost.rel, fpost.at_time, fpost.on_time, ?_,
+      linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (linkEvents_map_normal _) (linkUncalled_pulled p)⟩
     intro x hp_up why _
     subst hp_up
-    obtain ⟨s'', es', href, hrel'', hat'', hon''⟩ := linkConfigRel_refused_tail fpost.body now why
-    exact ⟨s'', es', href, by simpa [Machines.Calls.pulled, List.append_assoc] using hrel'', hat'', hon''⟩
+    obtain ⟨s'', es', href, hrel'', hat'', hon'', normal⟩ := linkConfigRel_refused_tail fpost.body now why
+    exact ⟨s'', es', href, by simpa [Machines.Calls.pulled, List.append_assoc] using hrel'', hat'', hon'', normal⟩
 
 /-- `MeetsRfc.want` (IPv4 and IPv6 resolution triggers) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
@@ -106,7 +111,8 @@ theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
       LinkConfigRel c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      ∀ e ∈ es, ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   let deps := LinkLayerNdBridge.topDeps c
@@ -163,7 +169,7 @@ theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
         (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
         post.inv hsol2 (LinkLayerResCap.resolve4_preserves_resolution_capacity hcap1 post.run)
         hnow1_val (fun hcl => by rw [← hnow1_val, post.frame]; exact hclean1 hcl)
-    exact ⟨s2, es_all.map LinkConfigEv.normal, hwant, by simpa using fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨s2, es_all.map LinkConfigEv.normal, hwant, by simpa using fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
   | V6 a =>
     let addr := core.num.U128.from_be_bytes a
     obtain ⟨s2, es2, q2, post⟩ := deps.resolve6_spec inv1 addr
@@ -197,7 +203,7 @@ theorem linkConfigRel_want_spec {c₀ : _root_.Link.Calls.Config}
         htime_es post.inv hsol2 (LinkLayerResCap.resolve6_preserves_resolution_capacity inv1 hcap1 post.run)
         (by rw [post.inv.clock_eq, post.now_eq, hnow1_val])
         (fun hcl => by rw [← hnow1_val]; exact post.clean (hclean1 hcl))
-    exact ⟨s2, es_all.map LinkConfigEv.normal, hwant, by simpa using fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨s2, es_all.map LinkConfigEv.normal, hwant, by simpa using fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
 
 /-- `MeetsRfc.arrive` (frame intake, held-back control drop, and `refused`) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
@@ -213,19 +219,22 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
         (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
           (fun _ _ => True) (LinkConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
-        ∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
+        (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
           LinkConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
             ((linkConfigRfc c₀).clock (l ++ es) now)
-            ((linkConfigRfc c₀).clock (l ++ es) now)) ∨
+            ((linkConfigRfc c₀).clock (l ++ es) now) ∧
+          ∀ e ∈ es', ¬ e.IsSetting) ∧
+        ∀ e ∈ es, ¬ e.IsSetting) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
         0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
-            ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now))) := by
+            ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+          ∀ e ∈ es, ¬ e.IsSetting)) := by
   obtain ⟨cs, body⟩ := hrel
   let deps := LinkLayerNdBridge.topDeps (effectiveConfig c₀ cs)
   obtain ⟨a, s', es, q', post⟩ := deps.arrive_dispatch_spec body.inv now below fits
@@ -249,12 +258,12 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
         post.time_ok post.inv hsol' hcap' hclk_q' post.clean
-    refine ⟨es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, ?_, ?_⟩
+    refine ⟨es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, ?_, ?_, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (linkUncalled_arrived below a)⟩
     · intro hheld; rcases post.cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _
       subst ha_up
-      obtain ⟨s'', es', href, hrel'', hat'', hon''⟩ := linkConfigRel_refused_tail fpost.body now why
-      exact ⟨s'', es', href, by simpa [List.append_assoc] using hrel'', hat'', hon''⟩
+      obtain ⟨s'', es', href, hrel'', hat'', hon'', hnormal''⟩ := linkConfigRel_refused_tail fpost.body now why
+      exact ⟨s'', es', href, by simpa [List.append_assoc] using hrel'', hat'', hon'', hnormal''⟩
   · right
     obtain ⟨es_all, _, fpost⟩ :=
       finish_linkConfigRel body post.runs (xs := [.offered below])
@@ -263,7 +272,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
         (by rw [hu]; exact .nil)
         (by rw [post.down_nil]; exact .nil)
         post.time_ok post.inv hsol' hcap' hclk_q' post.clean
-    exact ⟨rfl, howes, waits, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨rfl, howes, waits, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
 
 private theorem linkConfig_clock_after_tick_and_es {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}
@@ -302,7 +311,9 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
       LinkConfigRel c₀ s' (l ++ es) (h ++ [.above (.call call), .up (.answer x)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
-        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) := by
+        ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
+      (∀ e ∈ es, ∃ ev, e = LinkConfigEv.normal ev) ∧
+      ∀ e ∈ es, e.IsSetting → e.IsCall call := by
   obtain ⟨cs, body⟩ := hrel
   let c := effectiveConfig c₀ cs
   let deps := LinkLayerNdBridge.topDeps c
@@ -373,7 +384,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
           exact cleanAt_of_nd_eq hcl1 (by rw [hq2_nd.2])
             (by rw [hq2_nd.1]; exact nd_with_missed_false hcl1.1)
             (by rw [hq2_nd.1]; exact hcl1.1) (by rw [post.frame]) (by rw [post.frame]))
-    exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
   | Address rq =>
     obtain ⟨s2, es2, q2, post⟩ := deps.request_spec inv1 rq
     have hsol2 : SolicitAtInv s2 := request_preserves_solicitAtInv post.run hsol1
@@ -411,7 +422,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
         (LinkLayerWakeProgress.call_preserves_resolution_capacity body.inv body.cap_fresh.1
           (show fictionet_layer_link.Link.call Mem s now (.Address rq) = ok (.Done, s2) from hcall))
         hclk_q2 (fun hcl => by rw [← hnow1_val]; exact post.clean (hclean1 hcl))
-    exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
   | Confirm cf =>
     obtain ⟨s2, es2, q2, post⟩ := deps.confirm6_spec inv1 cf
     have hsol2 : SolicitAtInv s2 := solicitAtInv_of_rsFields (confirm6_rs_eq post.run) hsol1
@@ -449,7 +460,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
         (LinkLayerWakeProgress.call_preserves_resolution_capacity body.inv body.cap_fresh.1
           (show fictionet_layer_link.Link.call Mem s now (.Confirm cf) = ok (.Done, s2) from hcall))
         hclk_q2 (fun hcl => by rw [← hnow1_val]; exact post.clean (hclean1 hcl))
-    exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
   | Report addr =>
     obtain ⟨rep, hrep, hrep_eq⟩ := LinkLayerNdCore.report_spec inv1 addr
     have hstep2 : _root_.Link.Calls.Step c q1 (.queryReport (bytes16 addr) (rep.map readAddressReport)) q1 :=
@@ -482,7 +493,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
           (LinkLayerWakeProgress.call_preserves_resolution_capacity body.inv body.cap_fresh.1
             (show fictionet_layer_link.Link.call Mem s now (.Report addr) = ok (.Unreported, s1) from hcall))
           hnow1_val (fun hcl => by rw [← hnow1_val]; exact hclean1 hcl)
-      exact ⟨.Unreported, s1, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time⟩
+      exact ⟨.Unreported, s1, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
     | some r =>
       have hcall : linkApi.call s now (.Report addr) = ok (.Reported r, s1) := by
         change fictionet_layer_link.Link.call Mem s now (.Report addr) = _
@@ -501,7 +512,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
           (LinkLayerWakeProgress.call_preserves_resolution_capacity body.inv body.cap_fresh.1
             (show fictionet_layer_link.Link.call Mem s now (.Report addr) = ok (.Reported r, s1) from hcall))
           hnow1_val (fun hcl => by rw [← hnow1_val]; exact hclean1 hcl)
-      exact ⟨.Reported r, s1, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time⟩
+      exact ⟨.Reported r, s1, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
   | Parameters =>
     obtain ⟨p, hp, hp_eq⟩ := LinkLayerNdCore.parameters_spec inv1
     have hstep2 : _root_.Link.Calls.Step c q1 (.queryParameters (readParameters p)) q1 :=
@@ -529,6 +540,6 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
         (LinkLayerWakeProgress.call_preserves_resolution_capacity body.inv body.cap_fresh.1
           (show fictionet_layer_link.Link.call Mem s now .Parameters = ok (.Parameters p, s1) from hcall))
         hnow1_val (fun hcl => by rw [← hnow1_val]; exact hclean1 hcl)
-    exact ⟨.Parameters p, s1, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨.Parameters p, s1, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
 
 end LinkLayerForm
