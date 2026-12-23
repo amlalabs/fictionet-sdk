@@ -1,7 +1,9 @@
 mod accept_control;
 mod accept_control_owed;
+mod accept_data_calls;
 mod accept_echo;
 mod accept_messages;
+mod accept_network_calls;
 mod accept_new_network;
 mod accept_new_network_lent;
 mod accept_next_hop;
