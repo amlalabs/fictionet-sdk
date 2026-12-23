@@ -4,6 +4,8 @@
 //! snapshots of one row's fields for before/after comparisons.
 #![allow(clippy::pedantic, clippy::nursery)]
 
+pub mod two_hosts;
+
 use fictionet_core::layer::Rows;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpSetting,
