@@ -11,9 +11,6 @@ namespace IpLayerAcceptance.Runs
 /-- The walk of the packet's headers in order (RFC 8200 4). -/
 abbrev walked (cfg : HostConfig) (p : List UInt8) : Walk := walkFrom cfg p (limit6 p) (byteAt p 6) 40 6 true
 
-/-- The address is a group of interface-local scope, 1 (RFC 4291 2.7). -/
-def interfaceLocal6 (a : List UInt8) : Bool := multicast6 a && byteAt a 1 % 16 == 1
-
 /-- The packet is not for this host, or not from a node on its link. -/
 def Elsewhere6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
   ¬ Addressed6 cfg p ∨ (loopback = false ∧ interfaceLocal6 (destination6 p) = true)
