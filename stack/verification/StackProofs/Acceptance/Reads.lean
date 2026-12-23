@@ -129,9 +129,11 @@ structure UdpStatusOf (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) :
 /-! ## All -/
 
 /-- The source for a packet to `remote`: an address of the interface in the family of `remote`, for
-IPv4 one on its network when there is one, and none only when the interface has none. -/
+IPv4 one on its network when there is one, and none only when the interface has none, or for
+IPv6 when the host does not have those it was given: "A tentative address is not considered "assigned to an
+interface"" (RFC 4862 5.4). -/
 def SourceFor (remote : addresses.Address) : Option addresses.Address → Prop
-  | none => heldBy addressing (isV6 remote) = []
+  | none => ∀ c ∈ heldBy addressing (isV6 remote), isV6 remote = true ∧ NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)
   | some a => isV6 a = isV6 remote ∧ HoldsNow addressing a ∧
       (isV6 remote = false → OnNetwork addressing remote →
         ∃ c ∈ heldBy addressing false, c.1 = valueOf a ∧ Shares false c (valueOf remote))
@@ -150,7 +152,7 @@ def ReadsTrue (step : Step) : Reading → Prop
   | .mtu mtu => mtu = s.mtu
   | .addresses list => list = g.asked
   | .routes list => list = g.routes
-  | .source remote answer => SourceFor step.addressing remote answer
+  | .source remote answer => SourceFor s r step.addressing remote answer
   -- As the broadcast address of a network the interface is on (`DirectedBroadcast`).
   | .broadcast remote is => is = true ↔ ∃ c ∈ heldBy step.addressing false, c.2 < 31 ∧
       remote.val = c.1 / 2 ^ (32 - c.2) * 2 ^ (32 - c.2) + (2 ^ (32 - c.2) - 1)
