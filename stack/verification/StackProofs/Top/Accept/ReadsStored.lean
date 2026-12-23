@@ -69,10 +69,10 @@ private theorem stationAfter_read (log : List LinkConfigEv) (start : LinkStation
     | directSetAddress address => exact ih address
     | _ => exact ih start
 
-/-- The first `n` events of the model's Link log leave the station at the address of the settings. -/
+/-- The first `n` events of the model's Link log leave the station of an Ethernet at the address of the settings. -/
 structure StartsAtStation (n : Nat) (m : PublicModel p) : Prop where
   within : n ≤ m.linkLog.length
-  same : (linkAddress m.base.linkCfg (m.linkLog.take n)).hw = m.base.linkCfg.station.st.hw
+  same : m.base.medium = .Ethernet → (linkAddress m.base.linkCfg (m.linkLog.take n)).hw = m.base.linkCfg.station.st.hw
 
 theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)}
     (starts : StartsAtStation n m) (follows : m.Follows seen next) : StartsAtStation n next where
@@ -87,7 +87,7 @@ theorem station_read {state : p.State} {m : PublicModel p} {n : Nat} {r : Record
     (ethernet : state.ifaceState.stack.link.medium = .Ethernet)
     (runs : Machines.Rfc.Runs (· = LinkHost.first m.base.linkCfg) (LinkStep m.base.linkCfg) r.linkLog q) :
     q.station.hw = state.ifaceState.stack.link.address.val.map _root_.Link.ofWire := by
-  rw [linkRuns_station runs, records.linkLog, ← starts.same, stationAfter_read, ← (reached.station_at ethernet).1,
+  rw [linkRuns_station runs, records.linkLog, ← starts.same (reached.lower.medium.symm.trans ethernet), stationAfter_read, ← (reached.station_at ethernet).1,
     ← linkAddress_append, List.take_append_drop]
 
 /-! ## The reassembly timeout after a log -/
