@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicMulticastApplicationEmit
-import StackProofs.Top.Glue.PollPublicMulticastApplicationGroups4
-import StackProofs.Top.Glue.PollPublicMulticastApplicationGroups6
+import IpLayer.Top.Multicast.Group4Calls
+import IpLayer.Top.Multicast.Group6Calls
 import StackProofs.Top.Glue.PollPublicMulticastApplicationMembers
 
 /-! Each public group call is a table change and then, when it answers `true`, one queueing call. -/
@@ -89,7 +89,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       MulticastReceipt call s owed joined out after ∧ MulticastReady out.ip after := by
   cases call with
   | join4 group =>
-    obtain ⟨joined, groups, len, table, change⟩ := host_join4 s.ip ready.groups4 group
+    obtain ⟨joined, groups, len, table, change⟩ := IpLayerMulticast.host_join4 (ipMem R MB) s.ip.host ready.groups4 group
     cases joined with
     | false =>
       obtain ⟨rfl, rfl⟩ := table.kept rfl
@@ -114,7 +114,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       rw [emitEq, bind_ok]
       rfl
   | leave4 group =>
-    obtain ⟨joined, groups, len, table, change⟩ := host_leave4 s.ip ready.groups4 group
+    obtain ⟨joined, groups, len, table, change⟩ := IpLayerMulticast.host_leave4 (ipMem R MB) s.ip.host ready.groups4 group
     cases joined with
     | false =>
       obtain ⟨rfl, rfl⟩ := table.kept rfl
@@ -139,7 +139,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       rw [emitEq, bind_ok]
       rfl
   | join6 group =>
-    obtain ⟨joined, groups, len, table, change⟩ := host_join6 s.ip ready.groups6 group
+    obtain ⟨joined, groups, len, table, change⟩ := IpLayerMulticast.host_join6 (ipMem R MB) s.ip.host ready.groups6 group
     cases joined with
     | false =>
       obtain ⟨rfl, rfl⟩ := table.kept rfl
@@ -164,7 +164,7 @@ theorem multicast_call_spec {s : Stack R MB} {owed : List StackBoundary.Frame}
       rw [emitEq, bind_ok]
       rfl
   | leave6 group =>
-    obtain ⟨joined, groups, len, table, change⟩ := host_leave6 s.ip ready.groups6 group
+    obtain ⟨joined, groups, len, table, change⟩ := IpLayerMulticast.host_leave6 (ipMem R MB) s.ip.host ready.groups6 group
     cases joined with
     | false =>
       obtain ⟨rfl, rfl⟩ := table.kept rfl

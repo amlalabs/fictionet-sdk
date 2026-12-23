@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicMulticastApplicationGroupList
+import IpLayer.Top.Multicast.TableList
+import StackProofs.Top.Glue.PollPublicMulticastApplicationState
 
 /-! Which groups a changed table holds. -/
 

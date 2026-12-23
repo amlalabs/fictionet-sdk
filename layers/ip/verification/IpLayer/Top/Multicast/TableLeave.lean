@@ -1,14 +1,13 @@
-import IpLayer.Top.Multicast.TableList
-import StackProofs.Top.Glue.PollPublicMulticastApplicationState
+import IpLayer.Top.Form.Groups
 
-/-! The two changes of a group table, as lists. -/
+/-! A leave of a group table, as a list: the last group moves into the place of the one that leaves. -/
 
 open Aeneas Aeneas.Std Result
 open IpLayerTop
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace IpLayerMulticast
 
 /-- Moving the last of `n + 1` groups into place `i` and clearing its old place. -/
 theorem take_move_last {α : Type} (l : List α) (n i : Nat) (last empty : α) (h : n < l.length) :
@@ -44,4 +43,4 @@ theorem _root_.IpLayerTop.GroupLeave.of_place {α : Type} {reportable : Prop} {g
         List.getElem?_take_of_lt (by omega), at'])
   rwa [len] at made
 
-end StackGlue.Poll
+end IpLayerMulticast
