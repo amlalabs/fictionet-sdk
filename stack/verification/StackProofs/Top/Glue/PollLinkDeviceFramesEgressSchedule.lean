@@ -29,9 +29,9 @@ structure EgressNativeLinkDeviceLaws
     iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
       start.sockets (tcpDue, udpMay) changed = ok (went, s', dev', set', marked) →
     live start history → EgressLinkDeviceReached driver now live start ⟨s', dev', set'⟩ history
-  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : List PollLinkEv},
+  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : List PollLinkEv} {handed : Bool},
     Stack.impl.last_now start.ifaceState.stack = ok tick →
-    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after →
+    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     live start history → live {start with sockets := {start.sockets with udp := after}} history
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
@@ -84,9 +84,14 @@ theorem egress_round_link_device_of_native_calls
       have afterLower := reached.then fun _ turnLive =>
         laws.lower (base := iface1) lowerRun turnLive
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
         exact afterLower
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pull, rfl⟩
+        · (cases Library.ok_inj run; exact afterLower)
+        · (cases Library.ok_inj run; exact afterLower.then fun _ live => EgressLinkDeviceReached.withoutFrames rfl (laws.pull clock pull live))
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, _⟩, drained, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
@@ -99,26 +104,10 @@ theorem egress_round_link_device_of_native_calls
           rw [← frame]
           exact afterLower.then fun _ lowerLive =>
             lowerDrain_link_device_reached laws.lower drain (base := iface1) lowerLive
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          cases Library.ok_inj run
-          exact afterDrain
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run
-            exact afterDrain
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            exact afterDrain.then fun _ drainLive =>
-              EgressLinkDeviceReached.withoutFrames rfl (laws.pull readClock pulled drainLive)
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pull, rfl⟩
+        · cases continues <;> (cases Library.ok_inj run; exact afterDrain)
+        · cases continues <;> (cases Library.ok_inj run; exact afterDrain.then fun _ live => EgressLinkDeviceReached.withoutFrames rfl (laws.pull clock pull live))
   · rw [ite_eq_right active] at run
     cases Library.ok_inj run
     exact EgressLinkDeviceReached.withoutFrames rfl clockReady
@@ -128,19 +117,9 @@ theorem pull_after_retry_link_device_of_native_calls
     {start : State} {set : Sockets} {history : List PollLinkEv}
     (run : pullAfterRetry udp start = ok set) (initial : live start history) :
     live {start with sockets := set} history := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact initial
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact laws.pull readClock pulled initial
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  · exact initial
+  · exact laws.pull clock pulled initial
 
 theorem EgressNativeLinkDeviceLaws.toIteration
     (laws : EgressNativeLinkDeviceLaws driver now tcp udp isIp live) :

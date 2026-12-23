@@ -155,7 +155,7 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 theorem udp_pull_all_keeps_count
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {tick : U64}
-    (h : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (h : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     after.count = before.count :=
   udp_pull_all_preserves_count h
 

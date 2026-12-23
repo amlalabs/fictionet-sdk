@@ -57,9 +57,9 @@ theorem ColdWildcardResolvingResumeLaws.of_guarded_rounds
         (continues = true → turnReady { start with ifaceState := { start.ifaceState with stack }, dev }))
     (weaken : ∀ {state : State}, turnReady state → ready state)
     (rounds : ColdWildcardResolvingGuardedNativeLaws driver now tcp udp isIp c₀ facts₀ n turnReady)
-    (pulls : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : ColdWildcardResolvingHistory},
+    (pulls : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : ColdWildcardResolvingHistory} {handed : Bool},
       Stack.impl.last_now start.ifaceState.stack = ok tick →
-      sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after →
+      sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
       ready start → history.At udp c₀ facts₀ n start.sockets →
       ready { start with sockets := { start.sockets with udp := after } })
     (finish : ∀ {start : State} {set : Sockets} {swept : Bool},

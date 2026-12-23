@@ -94,89 +94,21 @@ private theorem pull_once_false {udp : sockets.UdpMemory UM UE U P Rows Addr}
   | Nothing => exact ⟨_, native⟩
   | _ => cases answers
 
-/-- One loop of `pull_single`, by the induction principle of its fixed point. -/
-local macro "single_loop_ends" induct:term : tactic => `(tactic| (
-  refine ($induct) ?_ ?_
-  · exact Loop.answers_admissible1 _
-  · intro loop ih u u' run
-    obtain ⟨⟨b, u1⟩, once, run⟩ := Library.bind_ok_inv run
-    cases b with
-    | false => cases Library.ok_inj run; exact pull_once_false once
-    | true => exact ih u1 u' run))
-
 /-- The last pull of a drain answers `Nothing`. -/
 theorem udp_pull_all_last (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s out : sockets.udp.UdpSockets UM UE U P Rows Addr} {now : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp s now = ok out) :
-    ∃ u, (udpLayerTakes udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (.Nothing, out.udp) := by
-  have loop0 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop0 udp u now = ok u' →
-      EndsIdle udp now u' := by
-    single_loop_ends (sockets.udp.UdpSockets.pull_single_loop0.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
-  have loop1 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop1 udp u now = ok u' →
-      EndsIdle udp now u' := by
-    single_loop_ends (sockets.udp.UdpSockets.pull_single_loop1.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
-  have loop2 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop2 udp u now = ok u' →
-      EndsIdle udp now u' := by
-    single_loop_ends (sockets.udp.UdpSockets.pull_single_loop2.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
-  have loop3 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop3 udp u now = ok u' →
-      EndsIdle udp now u' := by
-    single_loop_ends (sockets.udp.UdpSockets.pull_single_loop3.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
-  have loop4 : ∀ u u', sockets.udp.UdpSockets.pull_single_loop4 udp u now = ok u' →
-      EndsIdle udp now u' := by
-    single_loop_ends (sockets.udp.UdpSockets.pull_single_loop4.fixpoint_induct udp now
-      (motive := fun loop => ∀ u u', loop u = ok u' → EndsIdle udp now u'))
-  unfold sockets.udp.UdpSockets.pull_all at run
-  obtain ⟨_, count, run⟩ := Library.bind_ok_inv run
-  split at run
-  · rename_i single; subst single
-    unfold sockets.udp.UdpSockets.pull_single at run
-    cases owed : s.udp.send_error with
-    | some _ =>
-      simp only [owed, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at run
-      exact loop4 _ _ run
-    | none =>
-      simp only [owed, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
-      by_cases clear : s.udp.deferred_at = core.num.U64.MAX
-      · simp only [clear, ↓reduceIte] at run
-        obtain ⟨place, row, run⟩ := Library.bind_ok_inv run
-        cases place with
-        | none => exact loop0 _ _ run
-        | some sock =>
-          obtain ⟨front, head, run⟩ := Library.bind_ok_inv run
-          cases front with
-          | none => exact loop1 _ _ run
-          | some m =>
-            obtain ⟨b, sendable, run⟩ := Library.bind_ok_inv run
-            cases b with
-            | true =>
-              cases Library.ok_inj run
-              exact ⟨s.udp, UdpLayerSim.pull_sendable_single _ s.udp now sock m count row head owed clear sendable⟩
-            | false => exact loop2 _ _ run
-      · simp only [clear, ↓reduceIte] at run
-        exact loop3 _ _ run
-  · rw [pull_heads_eq] at run
-    have heads : ∀ st res, sockets.udp.UdpSockets.pull_heads_loop udp st now = ok res →
-        EndsIdle udp now (udpSetOf res) := by
-      apply sockets.udp.UdpSockets.pull_heads_loop.fixpoint_induct udp now
-        (motive := fun loop => ∀ st res, loop st = ok res →
-          EndsIdle udp now (udpSetOf res))
-      · exact Loop.answers_admissible1 _
-      · intro loop ih st res run
-        obtain ⟨⟨b, u1⟩, once, run⟩ := Library.bind_ok_inv run
-        cases b with
-        | true => exact ih u1 res run
-        | false =>
-          change (if u1.udp.turn = st.udp.turn then _ else _) = ok res at run
-          split at run
-          · cases Library.ok_inj run; exact pull_once_false once
-          · exact ih u1 res run
-    obtain ⟨res, drain, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact heads s res drain
+    {s out : sockets.udp.UdpSockets UM UE U P Rows Addr} {now : U64} {handed : Bool}
+    (run : sockets.udp.UdpSockets.pull_all udp s now = ok (handed, out)) :
+    ∃ u, (udpLayerTakes udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (.Nothing, out.udp) :=
+  let ⟨_, _, taken⟩ := StackEffect.udpSockets_pull_all_taken run
+  let ⟨_, once⟩ := taken.ends
+  pull_once_false once
+
+/-- `pull_all` leaves no SEND error owed. -/
+theorem udp_pull_all_no_error (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    {s out : sockets.udp.UdpSockets UM UE U P Rows Addr} {now : U64} {handed : Bool}
+    (run : sockets.udp.UdpSockets.pull_all udp s now = ok (handed, out)) : out.udp.send_error = none :=
+  let ⟨_, last⟩ := udp_pull_all_last udp run
+  (udp_pull_nothing_no_error _ last).2
 
 /-- No SEND error is owed after a transport pull, and one that leaves the UDP
 sockets alone found none owed. -/
@@ -199,10 +131,9 @@ theorem socket_pull_transports_no_error
     cases Library.ok_inj run
     exact ⟨free, fun _ => free⟩
   | false =>
-    obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    obtain ⟨_, last⟩ := udp_pull_all_last udp drain
-    exact ⟨(udp_pull_nothing_no_error _ last).2, fun h => by cases h⟩
+    obtain ⟨⟨handed, _⟩, drain, run⟩ := Library.bind_ok_inv run
+    have free := udp_pull_all_no_error udp drain
+    cases handed <;> (cases Library.ok_inj run; exact ⟨free, fun h => by cases h⟩)
 
 #print axioms udp_pull_nothing_no_error
 #print axioms udp_pull_all_last

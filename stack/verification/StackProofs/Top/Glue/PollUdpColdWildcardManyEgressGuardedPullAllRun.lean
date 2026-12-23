@@ -186,7 +186,7 @@ theorem coldWildcardResolving_egress_pull_all
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {before : Sockets} {after : UdpSockets} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (handed, after))
     {history : ColdWildcardResolvingHistory} (initial : history.At udp c₀ facts₀ n before) :
     ∃ final reads last,
       UdpSetAfter udp before.udp after after.udp (udpPullReports (reads.map (·.answer))) ∧
@@ -223,13 +223,13 @@ theorem coldWildcardResolving_guarded_egress_pull_all
     {ready : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    (frame : ∀ {state : State} {after : UdpSockets} {tick : U64},
+    (frame : ∀ {state : State} {after : UdpSockets} {tick : U64} {handed : Bool},
       Stack.impl.last_now state.ifaceState.stack = ok tick →
-      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok after →
+      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after) →
       ready state → ready { state with sockets := { state.sockets with udp := after } })
     {state : State} {after : UdpSockets} {tick : U64}
     (clock : Stack.impl.last_now state.ifaceState.stack = ok tick)
-    (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after))
     {history : ColdWildcardResolvingHistory}
     (startReady : ready state) (initial : history.At udp c₀ facts₀ n state.sockets) :
     tick = state.ifaceState.stack.last_now ∧
@@ -249,7 +249,7 @@ theorem coldWildcardMany_egress_pull_all_reads
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {before : Sockets} {after : UdpSockets} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (handed, after))
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n before) :
     ∃ (final : ColdWildcardEgressHistory) (reads : List (ColdWildcardPullRead UM U P Rows Addr))
       (last : ColdWildcardPullRead UM U P Rows Addr),

@@ -66,7 +66,12 @@ theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.
       ⟨a ++ l, .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun _ => low, fun no => (no rfl).elim⟩,
         ran.steps after⟩
     cases lower with
-    | Retry | Nothing | Full =>
+    | Retry | Nothing =>
+      cases Library.ok_inj run
+      obtain ⟨_, listed, after⟩ := lowerStepCalls_ran lowerRun
+      exact whole (.last lowerRun (by exact nofun) listed) after.step
+    | Full =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       obtain ⟨_, listed, after⟩ := lowerStepCalls_ran lowerRun
       exact whole (.last lowerRun (by exact nofun) listed) after.step
@@ -75,22 +80,8 @@ theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.
       simp only [uncurry_apply_pair] at run
       obtain ⟨l, low, after⟩ := lower_step_then lowerRun (lower_drain_to_run drained)
       have same : (roundOut result).ifaceState = iface3 := by
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          cases Library.ok_inj run; rfl
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run; rfl
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run; rfl
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        cases continues <;> (cases Library.ok_inj run; rfl)
       exact whole low (by rw [same]; exact after)
 
 theorem rounds_steps {start out : p.State} {before changed resume : Bool}

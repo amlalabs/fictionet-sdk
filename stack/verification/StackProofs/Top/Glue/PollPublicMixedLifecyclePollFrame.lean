@@ -86,8 +86,7 @@ theorem pull_phase_pollFrame
     cases q with
     | true => cases Library.ok_inj hpull; exact hm1
     | false =>
-      obtain ⟨_, hpall, hpull⟩ := Library.bind_ok_inv hpull
-      cases Library.ok_inj hpull
+      obtain ⟨_, _, hpall, rfl⟩ := StackEffect.pull_transports_udp hpull
       exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
   have native := run
   unfold iface.InterfaceOf.pull_phase at native

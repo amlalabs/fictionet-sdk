@@ -235,8 +235,8 @@ pub struct SocketSet<TM: TcpMemory, UM: UdpMemory> {
     /// The stack configuration generation the set last copied, with
     /// `AUX_GEN_BIT` set while a UDP binding acquires IPv4.
     pub(crate) config_gen: u64,
-    /// An arrival or a failed neighbour lookup changed a socket since the
-    /// last poll's end.
+    /// An arrival, a failed neighbour lookup or a report of UDP's changed a
+    /// socket since the last poll's end.
     pub(crate) arrived_changed: bool,
     /// At the last pull no UDP send error waited and no socket had a
     /// datagram queued.

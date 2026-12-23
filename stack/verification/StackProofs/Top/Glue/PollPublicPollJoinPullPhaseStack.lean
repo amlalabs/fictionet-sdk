@@ -59,8 +59,7 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
     cases Library.ok_inj run
     exact fun m at_ synced => same_tables_ran (before := before.withTcp table) at_ synced rfl rfl
   | false =>
-    obtain ⟨_, all, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, _, all, rfl⟩ := StackEffect.pull_transports_udp run
     exact PublicSyncedStep.then .trans (public_udp_pull_law p (before := before.withTcp table) all)
       fun m at_ synced => same_tables_ran at_ synced rfl rfl
 

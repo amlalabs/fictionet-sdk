@@ -192,31 +192,21 @@ theorem egress_round_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
       obtain ⟨⟨lower, st2, dev2⟩, _, hRound⟩ := Library.bind_ok_inv hRound
       simp only [Std.uncurry_apply_pair] at hRound
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj hRound
         exact ⟨ht1, hu1⟩
+      | Full =>
+        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · (cases Library.ok_inj hRound; exact ⟨ht1, hu1⟩)
+        · (cases Library.ok_inj hRound; exact ⟨ht1, (udp_pull_all_keeps_too_big udp pull).trans hu1⟩)
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, _, hRound⟩ := Library.bind_ok_inv hRound
         simp only [Std.uncurry_apply_pair] at hRound
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hRound
-          cases Library.ok_inj hRound
-          exact ⟨ht1, hu1⟩
-        | true =>
-          simp only [↓reduceIte] at hRound
-          obtain ⟨tcpFirst, _, hRound⟩ := Library.bind_ok_inv hRound
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hRound
-            cases Library.ok_inj hRound
-            exact ⟨ht1, hu1⟩
-          | true =>
-            simp only [↓reduceIte] at hRound
-            obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
-            obtain ⟨us, hPull, hRound⟩ := Library.bind_ok_inv hRound
-            cases Library.ok_inj hRound
-            exact ⟨ht1, (udp_pull_all_keeps_too_big udp hPull).trans hu1⟩
+        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · cases continues <;> (cases Library.ok_inj hRound; exact ⟨ht1, hu1⟩)
+        · cases continues <;> (cases Library.ok_inj hRound; exact ⟨ht1, (udp_pull_all_keeps_too_big udp pull).trans hu1⟩)
   · rw [ite_eq_right hAct] at hRound
     cases Library.ok_inj hRound
     exact ⟨rfl, rfl⟩

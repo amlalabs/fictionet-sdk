@@ -102,42 +102,34 @@ theorem egress_round_walked {start : p.State} {prior : Bool} {result : EgressAdv
           fun _ y _ first second => ⟨y, first, second⟩
         simp only [uncurry_apply_pair] at returned
         cases lower with
-        | Nothing | Retry | Full =>
+        | Nothing | Retry =>
           cases Library.ok_inj returned
           have none_ := ends nofun
           subst none_
           rw [List.append_nil]
           exact ⟨lowered.imp fun _ _ ⟨_, first, second⟩ => by
             simp only [first, second, Std.bind_ok, uncurry_apply_pair], by rw [kept]; exact turned.2⟩
+        | Full =>
+          obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
+          cases Library.ok_inj returned
+          have none_ := ends nofun
+          subst none_
+          rw [List.append_nil]
+          exact ⟨lowered.imp fun _ _ ⟨_, first, second⟩ => by
+            simp only [first, second, Std.bind_ok, uncurry_apply_pair]
+            exact pullAfterRetry_then pulled rfl, by rw [kept]; exact turned.2⟩
         | Sent =>
           obtain ⟨⟨continues, _, _, _⟩, drain, returned⟩ := Library.bind_ok_inv returned
           have drained := lower_drain_call_walked drain (goes rfl)
           have stays := drained.2.trans kept
           rw [← List.append_assoc]
           simp only [uncurry_apply_pair] at returned
-          cases continues with
-          | false =>
-            cases Library.ok_inj returned
-            exact ⟨lowered.then drained.1 fun _ _ _ ⟨_, first, second⟩ third => by
-              simp only [first, second, third, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte],
-              by rw [stays]; exact turned.2⟩
-          | true =>
-            simp only [↓reduceIte] at returned
-            obtain ⟨tcpFirst, asked, returned⟩ := Library.bind_ok_inv returned
-            cases tcpFirst with
-            | false =>
-              cases Library.ok_inj returned
-              exact ⟨lowered.then drained.1 fun _ _ _ ⟨_, first, second⟩ third => by
-                simp only [first, second, third, asked, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-                  ↓reduceIte], by rw [stays]; exact turned.2⟩
-            | true =>
-              simp only [↓reduceIte] at returned
-              obtain ⟨_, read, returned⟩ := Library.bind_ok_inv returned
-              obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
-              cases Library.ok_inj returned
-              exact ⟨lowered.then drained.1 fun _ _ _ ⟨_, first, second⟩ third => by
-                simp only [first, second, third, asked, read, pulled, Std.bind_ok, uncurry_apply_pair, ↓reduceIte],
-                by rw [stays]; exact turned.2⟩
+          obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
+          cases continues <;>
+            (cases Library.ok_inj returned
+             exact ⟨lowered.then drained.1 fun _ _ _ ⟨_, first, second⟩ third => by
+               simp only [first, second, third, Std.bind_ok, uncurry_apply_pair]
+               exact pullAfterRetry_then pulled rfl, by rw [stays]; exact turned.2⟩)
   · cases made with
     | idle =>
       simp only [enabled] at returned ⊢

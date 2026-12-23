@@ -560,6 +560,7 @@ private theorem round_keeps_cache {before : State} {advance : EgressAdvance Stat
   by_cases enabled : (due || waits) = true
   · simp only [enabled, ↓reduceIte] at run
     obtain ⟨⟨went, turned, _, _, _⟩, turn, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
     have kept := turn_keeps_cache turn
     cases went with
     | Nothing | Sent | Full =>
@@ -567,30 +568,24 @@ private theorem round_keeps_cache {before : State} {advance : EgressAdvance Stat
       exact kept
     | Retry =>
       obtain ⟨⟨lower, lowered, _⟩, retry, run⟩ := Library.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
       have lowerCache : UdpSourceCacheEq turned.stack lowered := lower_step_keeps_udp_source_fields retry
       have lowerKept := lowerCache.trans kept
       cases lower with
-      | Nothing | Retry | Full =>
+      | Nothing | Retry =>
         cases Library.ok_inj run
         exact lowerKept
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj run; exact lowerKept)
       | Sent =>
         obtain ⟨⟨continues, _, _, _⟩, drain, run⟩ := Library.bind_ok_inv run
+        simp only [uncurry_apply_pair] at run
         have drained := (lower_drain_keeps_cache drain).trans lowerKept
-        cases continues with
-        | false =>
-          cases Library.ok_inj run
-          exact drained
-        | true =>
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            cases Library.ok_inj run
-            exact drained
-          | true =>
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            exact drained
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj run; exact drained)
   · simp only [enabled] at run
     cases Library.ok_inj run
     exact ⟨rfl, rfl⟩

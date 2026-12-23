@@ -217,7 +217,7 @@ theorem ColdWildcardManyOwingState.pull_all (udp : sockets.UdpMemory UM UE U P R
     (st : ColdWildcardManyOwingState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n before.udp
       l h q tagged tracked refusal)
     (wcLog : List ColdWildcardEvent)
-    (run : sockets.udp.UdpSockets.pull_all udp before now = ok after) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before now = ok (handed, after)) :
     after.udp.send_error = none ∧
     ∃ b obs, b.u = after.udp ∧ b.refusal = none ∧
       b.Table udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ∧

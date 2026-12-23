@@ -49,9 +49,9 @@ theorem ColdWildcardResolvingGuardedPull.with_ready {any ready : State → Prop}
     {history final : ColdWildcardResolvingHistory} {set : Sockets} {reports : List Ab}
     (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n any state history set final reports)
     (atStart : ready state)
-    (keeps : ∀ {after : UdpSockets} {tick : U64},
+    (keeps : ∀ {after : UdpSockets} {tick : U64} {handed : Bool},
       Stack.impl.last_now state.ifaceState.stack = ok tick →
-      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok after →
+      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after) →
       ready { state with sockets := { state.sockets with udp := after } }) :
     ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history set final reports := by
   cases pull with
@@ -91,19 +91,28 @@ theorem coldWildcard_guarded_round_readiness
   | ended which turn =>
     obtain ⟨_, _, leg⟩ := turned turn
     exact ⟨_, _, _, _, .ended which turn ⟨leg.atOut.1, leg.device⟩⟩
-  | lowerEnded turn notSent lower _ =>
+  | lowerEnded turn notSent room lower _ =>
     obtain ⟨_, _, leg⟩ := turned turn
     obtain ⟨_, _, lowered⟩ := (laws.lower lower leg.atOut.1).leg
-    exact ⟨_, _, _, _, .lowerEnded turn ⟨leg.atOut.1, leg.device⟩ notSent lower lowered⟩
-  | @drainFull out _ _ _ stack _ dev _ turn lower _ drain _ =>
+    exact ⟨_, _, _, _, .lowerEnded turn ⟨leg.atOut.1, leg.device⟩ notSent room lower lowered⟩
+  | lowerFull turn lower _ pull =>
+    obtain ⟨_, _, leg⟩ := turned turn
+    obtain ⟨_, _, lowered⟩ := (laws.lower lower leg.atOut.1).leg
+    have atLower := lowered.atOut
+    rw [List.append_assoc] at atLower
+    exact ⟨_, _, _, _, .lowerFull turn ⟨leg.atOut.1, leg.device⟩ lower lowered
+      (pull.with_ready atLower fun clock run => laws.pull clock run atLower)⟩
+  | @drainFull out _ _ _ _ stack _ dev _ _ _ turn lower _ drain _ pull =>
     obtain ⟨_, _, leg⟩ := turned turn
     obtain ⟨_, _, lowered⟩ := (laws.lower lower leg.atOut.1).leg
     have atLower := lowered.atOut
     rw [List.append_assoc] at atLower
     obtain ⟨_, _, drained⟩ := (laws.drain
       (start := { out with ifaceState := { out.ifaceState with stack }, dev }) drain.run.1 atLower).leg
+    have atDrain := drained.atOut
+    rw [List.append_assoc] at atDrain
     exact ⟨_, _, _, _, .drainFull turn ⟨leg.atOut.1, leg.device⟩ lower lowered drain.run.1
-      ⟨drained.atOut.1, drained.device⟩⟩
+      ⟨drained.atOut.1, drained.device⟩ (pull.with_ready atDrain.1 fun clock run => laws.pull clock run atDrain.1)⟩
   | @drained out _ _ _ _ stack _ dev _ _ _ turn lower _ drain pull =>
     obtain ⟨_, _, leg⟩ := turned turn
     obtain ⟨_, _, lowered⟩ := (laws.lower lower leg.atOut.1).leg

@@ -170,7 +170,7 @@ theorem public_resolving_egress_pull
     (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
     {start : State} {lh : List PollLinkEv}
     {after : sockets.udp.UdpSockets UM UE U P Rows Addr} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after))
     (live : Live start lh) : Live {start with sockets := {start.sockets with udp := after}} lh := by
   obtain ⟨_, _, _, atStart, events, log⟩ := live.udpHistory
   obtain ⟨_, _, _, _, receipt, finalAt⟩ :=

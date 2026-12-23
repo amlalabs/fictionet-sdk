@@ -282,6 +282,7 @@ private theorem egress_round_tx_trace (calls : EgressDeviceCalls driver now tcp 
   by_cases enabled : (due || waits) = true
   · simp only [enabled, ↓reduceIte] at returned
     obtain ⟨⟨went, state, nextDev, set, marked⟩, turn, returned⟩ := Library.bind_ok_inv returned
+    simp only [uncurry_apply_pair] at returned
     obtain ⟨frames, turned⟩ := calls.turn _ _ _ _ _ _ _ _ _ _ _ turn
     cases went with
     | Nothing | Sent | Full =>
@@ -289,30 +290,24 @@ private theorem egress_round_tx_trace (calls : EgressDeviceCalls driver now tcp 
       exact ⟨frames, turned⟩
     | Retry =>
       obtain ⟨⟨lower, stack, lowerDev⟩, step, returned⟩ := Library.bind_ok_inv returned
+      simp only [uncurry_apply_pair] at returned
       obtain ⟨more, lowered⟩ := calls.lower _ _ _ _ _ step
       cases lower with
-      | Nothing | Retry | Full =>
+      | Nothing | Retry =>
         cases Library.ok_inj returned
         exact ⟨frames ++ more, turned.append lowered⟩
+      | Full =>
+        obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj returned; exact ⟨frames ++ more, turned.append lowered⟩)
       | Sent =>
         obtain ⟨⟨continues, drainedState, drainedDev, marked⟩, drain, returned⟩ := Library.bind_ok_inv returned
+        simp only [uncurry_apply_pair] at returned
         obtain ⟨last, drained⟩ := lower_drain_tx_trace calls (lower_drain_to_run drain)
         have allFrames := (turned.append lowered).append drained
-        cases continues with
-        | false =>
-          cases Library.ok_inj returned
-          exact ⟨_, allFrames⟩
-        | true =>
-          obtain ⟨tcpFirst, _, returned⟩ := Library.bind_ok_inv returned
-          cases tcpFirst with
-          | false =>
-            cases Library.ok_inj returned
-            exact ⟨_, allFrames⟩
-          | true =>
-            obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
-            obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
-            cases Library.ok_inj returned
-            exact ⟨_, allFrames⟩
+        obtain ⟨_, pulled, returned⟩ := Library.bind_ok_inv returned
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj returned; exact ⟨_, allFrames⟩)
   · simp only [enabled] at returned
     cases Library.ok_inj returned
     exact ⟨[], .nil _⟩

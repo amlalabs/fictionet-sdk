@@ -19,16 +19,31 @@ variable {p : PublicProfile} {b : PublicBase p} {Holds : p.D → Prop} {tick : U
 
 /-- UDP's reports, pulled between two rounds. -/
 private theorem InEgress.pull (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
-    ∃ next, sockets.udp.UdpSockets.pull_all p.udp s.sockets.udp s.ifaceState.stack.last_now = ok next ∧
+    ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) ∧
       InEgress b Holds tick (s.withUdp next) ∧ egressLeft b tick (s.withUdp next) ≤ egressLeft b tick s := by
   obtain ⟨m, stands⟩ := live
-  obtain ⟨next, run, _⟩ := udp_pull_returns_tables p s.ifaceState.stack.last_now stands.reached.pollTables
+  obtain ⟨handed, next, run, _⟩ := udp_pull_returns_tables p s.ifaceState.stack.last_now stands.reached.pollTables
   have le := steps.udpPull stands.tick_small stands.reached.pollTables.udp run
   obtain ⟨after, _, follows, _, _, _, _, _, _, there, synced, _⟩ :=
     public_poll_step_laws p |>.udpPull run m stands.reached stands.synced
   rw [stands.clock, stands.base] at le
-  exact ⟨next, run, ⟨after, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩,
+  exact ⟨handed, next, run, ⟨after, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩,
     Nat.add_le_add_left le _⟩
+
+/-- The pull after a retry, made or left out. -/
+private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
+    ∃ set, pullAfterRetry p.udp s = ok set ∧ InEgress b Holds tick (s.withSockets set) ∧
+      egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s := by
+  unfold pullAfterRetry
+  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
+    simp only [StackEffect.Tx.tcp_first_eq]; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
+  rw [order, Std.bind_ok]
+  cases first with
+  | false => exact ⟨_, rfl, live, Nat.le_refl _⟩
+  | true =>
+    obtain ⟨_, us, pulled, live, le⟩ := live.pull steps
+    simp only [↓reduceIte, StackEffect.last_now_eq, pulled, Std.bind_ok, Std.uncurry_apply_pair]
+    exact ⟨_, rfl, live, le⟩
 
 /-- **One round**: a turn of the transports, and after a retry the frames of Link and IP. -/
 theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
@@ -75,27 +90,21 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
     simp only [lowered, Std.bind_ok, Std.uncurry_apply_pair]
     cases low with
     | Retry | Nothing => exact ⟨_, rfl, live, Nat.le_of_lt fewer, fun _ => fewer⟩
-    | Full => exact ⟨_, rfl, live, Nat.le_of_lt fewer, nofun⟩
+    | Full =>
+      obtain ⟨set, pulled, live, le⟩ := live.pull_after_retry steps
+      exact ⟨_, pullAfterRetry_then pulled rfl, live, Nat.le_of_lt (Nat.lt_of_le_of_lt le fewer), nofun⟩
     | Sent =>
       obtain ⟨stack', dev', continues, changed, drained, live, ready⟩ := live.drain sends now true
       have ran := lower_drain_of_run (ifaceState := { next.ifaceState with stack }) drained
       dsimp only at ran
       simp only [ran, Std.bind_ok, Std.uncurry_apply_pair]
+      obtain ⟨set, pulled, live, le⟩ := live.pull_after_retry steps
+      have fewer := Nat.lt_of_le_of_lt le fewer
       cases continues with
-      | false => exact ⟨_, rfl, live, Nat.le_of_lt fewer, nofun⟩
+      | false => exact ⟨_, pullAfterRetry_then pulled rfl, live, Nat.le_of_lt fewer, nofun⟩
       | true =>
-        obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first stack' = ok first := by
-          simp only [StackEffect.Tx.tcp_first_eq]; cases stack'.turn <;> exact ⟨_, rfl⟩
-        simp only [↓reduceIte, order, Std.bind_ok]
-        cases first with
-        | false =>
-          obtain ⟨m, stands⟩ := live
-          exact ⟨_, rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, fewer⟩
-        | true =>
-          obtain ⟨us, pulled, ⟨m, stands⟩, le⟩ := live.pull steps
-          dsimp only at pulled
-          simp only [↓reduceIte, pulled, Std.bind_ok]
-          exact ⟨_, rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, Nat.lt_of_le_of_lt le fewer⟩
+        obtain ⟨m, stands⟩ := live
+        exact ⟨_, pullAfterRetry_then pulled rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, fewer⟩
 
 private theorem AtTurn.rounds (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ out changed resume,
@@ -127,20 +136,6 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
     obtain ⟨out, marked, resume, rounds, rest⟩ :=
       AtTurn.rounds steps sends now udpEmpty tcpIdle changed ⟨m, stands, ready rfl _ _ stands.reached⟩
     exact ⟨out, marked, resume, .ready drained rounds, rest⟩
-
-private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
-    ∃ set, pullAfterRetry p.udp s = ok set ∧ InEgress b Holds tick (s.withSockets set) ∧
-      egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s := by
-  unfold pullAfterRetry
-  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
-    simp only [StackEffect.Tx.tcp_first_eq]; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
-  rw [order, Std.bind_ok]
-  cases first with
-  | false => exact ⟨_, rfl, live, Nat.le_refl _⟩
-  | true =>
-    obtain ⟨us, pulled, live, le⟩ := live.pull steps
-    simp only [↓reduceIte, StackEffect.last_now_eq, pulled, Std.bind_ok]
-    exact ⟨_, rfl, live, le⟩
 
 /-- **The egress loop returns**, and leaves a live state. -/
 theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)

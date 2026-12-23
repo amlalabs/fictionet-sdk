@@ -70,29 +70,25 @@ private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time
       obtain ⟨⟨low, st1, dev2⟩, _, hRound⟩ := Library.bind_ok_inv hRound
       simp only [Std.uncurry_apply_pair] at hRound
       cases low with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj hRound; exact hFr1
+      | Full =>
+        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · (cases Library.ok_inj hRound; exact hFr1)
+        · cases Library.ok_inj hRound
+          obtain ⟨n, hCnt⟩ := hRead
+          exact hFr1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hFr1.2.2.2.1.trans hCnt⟩ pull)
       | Sent =>
         obtain ⟨⟨cont, _, _, _⟩, _, hRound⟩ := Library.bind_ok_inv hRound
         simp only [Std.uncurry_apply_pair] at hRound
-        cases cont with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hRound
-          cases Library.ok_inj hRound; exact hFr1
-        | true =>
-          simp only [↓reduceIte] at hRound
-          obtain ⟨tcpFirst, _, hRound⟩ := Library.bind_ok_inv hRound
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hRound
-            cases Library.ok_inj hRound; exact hFr1
-          | true =>
-            simp only [↓reduceIte] at hRound
-            obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
-            obtain ⟨us, hPull, hRound⟩ := Library.bind_ok_inv hRound
+        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · cases cont <;> (cases Library.ok_inj hRound; exact hFr1)
+        · cases cont <;> (
             cases Library.ok_inj hRound
             obtain ⟨n, hCnt⟩ := hRead
-            exact hFr1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hFr1.2.2.2.1.trans hCnt⟩ hPull)
+            exact hFr1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hFr1.2.2.2.1.trans hCnt⟩ pull))
 
 private theorem untilRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
     (udpRows : RowsLawful (udpRowsOf udp))
@@ -131,18 +127,9 @@ private theorem pullAfterRetry_pollFrame
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
     (hPull : pullAfterRetry udp s = ok ready) :
     UdpSocketsPollFrame udp s.sockets.udp ready.udp := by
-  unfold pullAfterRetry at hPull
-  obtain ⟨b, _, hPull⟩ := Library.bind_ok_inv hPull
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hPull
-    cases Library.ok_inj hPull; exact .refl _
-  | true =>
-    simp only [↓reduceIte] at hPull
-    obtain ⟨_, _, hPull⟩ := Library.bind_ok_inv hPull
-    obtain ⟨us, hAll, hPull⟩ := Library.bind_ok_inv hPull
-    cases Library.ok_inj hPull
-    exact udp_pull_all_pollFrame udpRows entries hRead hAll
+  rcases pullAfterRetry_cases hPull with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
+  · exact .refl _
+  · exact udp_pull_all_pollFrame udpRows entries hRead pulled
 
 private theorem resumeRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
     (udpRows : RowsLawful (udpRowsOf udp))
@@ -235,8 +222,7 @@ theorem poll_maintenance_now_pollFrame
   cases q with
   | true => cases Library.ok_inj hpull; exact hm1
   | false =>
-    obtain ⟨_, hpall, hpull⟩ := Library.bind_ok_inv hpull
-    cases Library.ok_inj hpull
+    obtain ⟨_, _, hpall, rfl⟩ := StackEffect.pull_transports_udp hpull
     exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
 
 /-- Exact factorization of BOTH slow-sync locations in a non-bootstrap

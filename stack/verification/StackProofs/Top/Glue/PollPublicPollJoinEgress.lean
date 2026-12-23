@@ -79,7 +79,7 @@ private theorem lower_drain_ready {start : p.State} {stack : Stack p.R p.MB} {de
 
 private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
     (clock : Stack.impl.last_now start.ifaceState.stack = ok tick)
-    (run : sockets.udp.UdpSockets.pull_all p.udp start.sockets.udp tick = ok next) {m : PublicModel p}
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all p.udp start.sockets.udp tick = ok (handed, next)) {m : PublicModel p}
     (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) {e : PublicModel p → Prop}
     (keeps : ∀ next', next'.base = m.base → PublicPollAt p (start.withUdp next) next' →
       PublicInLoop p isIp (start.withUdp next) next' → e next') :
@@ -87,6 +87,14 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
   obtain rfl := Library.ok_inj clock
   exact .quiet ((PublicPollRan.madeNone at_ (laws.udpPull run m at_ here.synced)).weaken (fun _ h => h)
     fun n base at_ synced => keeps n base at_ ⟨synced, by rw [base]; exact here.medium⟩)
+
+/-- The pull after a retry, made or left out. -/
+private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullAfterRetry p.udp start = ok set)
+    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
+    PublicSent p now start (start.withSockets set) m (PublicNoSteps p) (PublicInLoop p isIp (start.withSockets set)) := by
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  · exact .still at_ here
+  · exact pull_quiet laws clock pulled at_ here fun _ _ _ h => h
 
 /-- One native round, with its list. It starts ready for a turn, and is ready again when it goes on. -/
 private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdvance p.State}
@@ -145,9 +153,16 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
         refine stopped.then (made₂ := LowerSteps p now iface1.stack dev1) (fun _ _ at_ here => ?_) joined
+        obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
+        exact ran.map fun _ h => h ▸ .last lowerRun (by exact nofun) made
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
+        refine (stopped.then (made₂ := LowerSteps p now iface1.stack dev1) (fun _ _ at_ here => ?_) joined).thenNone
+          fun _ _ at_ here => retry_pull_sent laws pulled at_ here
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
         exact ran.map fun _ h => h ▸ .last lowerRun (by exact nofun) made
       | Sent =>
@@ -171,15 +186,15 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
           rintro ⟨t, calls, made, listed, rfl⟩ rest
           rw [List.append_assoc]
           exact joined _ _ made (.sent lowerRun listed rest)
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases continues with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
           cases Library.ok_inj run
           have done := afterLower.then (fun _ _ at_ here => lower_drain_sent laws (s := iface1) native at_ here) whole
           rw [frame] at done
-          exact done
+          exact done.thenNone fun _ _ at_ here => retry_pull_sent laws pulled at_ here
         | true =>
-          simp only [↓reduceIte] at run
+          cases Library.ok_inj run
           have ready := afterLower.then (fun _ _ at_ here =>
             lower_drain_ready laws (start := ⟨{ iface1 with stack := stack2 }, dev2, sockets1⟩) native at_ here) whole
           rw [show ({ ({ iface1 with stack := stack2 } : p.Iface) with stack := iface3.stack } : p.Iface) = iface3 from
@@ -187,18 +202,9 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
           obtain ⟨stackReady, maxTime⟩ : LowerStackReady stack2 ∧ stack2.last_now ≤ facade.MAX_INSTANT_MS := by
             obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, there⟩, _⟩ := afterLower
             exact ⟨there.lower.ready, there.lower.maxTime⟩
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run
-            exact ready
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            refine ready.thenNone fun _ _ at_ turn => pull_quiet laws (start := ⟨iface3, dev3, sockets1⟩) readClock pulled
+          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, after, _, clock, pull, rfl⟩
+          · exact ready
+          · refine ready.thenNone fun _ _ at_ turn => pull_quiet laws (start := ⟨iface3, dev3, sockets1⟩) clock pull
               at_ turn.inLoop fun next _ at_ here => ⟨here.synced, ?_, here.medium⟩
             have state : (⟨{ iface1 with stack := iface3.stack }, dev3, { sockets1 with udp := after }⟩ : p.State) =
                 ⟨iface3, dev3, { sockets1 with udp := after }⟩ := by rw [frame]
@@ -229,23 +235,6 @@ private theorem phase_sent {start out : p.State} {before changed resume : Bool}
   | ready drain turns =>
     exact (lower_drain_ready laws drain at_ here).then (fun _ _ at_ turn => rounds_sent laws turns at_ turn)
       fun _ _ a b => .ready drain a b
-
-private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullAfterRetry p.udp start = ok set)
-    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
-    PublicSent p now start (start.withSockets set) m (PublicNoSteps p) (PublicInLoop p isIp (start.withSockets set)) := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact .still at_ here
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact pull_quiet laws readClock pulled at_ here fun _ _ _ h => h
 
 private theorem resume_sent {start out : p.State}
     (run : ResumeRun p.driver now p.tcp p.udp isIp udpEmpty tcpIdle start out) {m : PublicModel p}

@@ -101,31 +101,21 @@ theorem egress_round_keeps_skipped_tcp {udpEmpty : Bool}
       exact kept
     | Retry =>
       obtain ⟨⟨lower, stack, dev2⟩, _, ran⟩ := Library.bind_ok_inv ran
+      simp only [uncurry_apply_pair] at ran
       cases lower with
-      | Nothing | Retry | Full =>
+      | Nothing | Retry =>
         obtain rfl := Library.ok_inj ran
         exact kept
+      | Full =>
+        obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj ran; exact kept)
       | Sent =>
         obtain ⟨⟨continues, s3, dev3, marked3⟩, _, ran⟩ := Library.bind_ok_inv ran
         simp only [uncurry_apply_pair] at ran
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
-          subst adv
-          exact kept
-        | true =>
-          simp only [↓reduceIte] at ran
-          obtain ⟨tcpFirst, _, ran⟩ := Library.bind_ok_inv ran
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
-            subst adv
-            exact kept
-          | true =>
-            simp only [↓reduceIte] at ran
-            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-            obtain rfl := Library.ok_inj ran
-            exact kept
+        obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj ran; exact kept)
 
 /-- The skipped round preserves the actual cached deadline and TCP host.
 For a live same-clock successor the skipped guard therefore stays sound. -/

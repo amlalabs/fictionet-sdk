@@ -63,8 +63,7 @@ theorem socketSet_pull_transports_frame (laws : TcpStorageLaws TcpMem) (law : Sl
   cases quiet with
   | true => obtain rfl := Library.ok_inj run; exact kept
   | false =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain rfl := Library.ok_inj run
+    obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
     exact kept
 
 theorem sync_sockets_slow_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {s : iface.InterfaceOf R MB}

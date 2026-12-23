@@ -34,8 +34,9 @@ def sockets.udp.UdpSockets.pull_all
   (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   (now : Std.U64) :
-  Result (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
-    Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  Result (Bool × (sockets.udp.UdpSockets UM Clause0_Entries
+    Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
+    Clause0_Clause0_Addresses))
   := do
   let i ← sockets.udp.UdpSockets.rows UdpMemoryInst self
   if i = 1#usize

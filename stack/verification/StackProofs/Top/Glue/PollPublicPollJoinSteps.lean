@@ -119,8 +119,8 @@ def PublicUdpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant}
     ok (went, after.toTuple) → PublicTransportStep p .Second isIp now went before after
 
 /-- UDP's reports at the clock of the stack, whatever it owes. -/
-def PublicUdpPullLaw : Prop := ∀ {before : p.State} {next : p.UdpTable},
-  sockets.udp.UdpSockets.pull_all p.udp before.sockets.udp before.ifaceState.stack.last_now = ok next →
+def PublicUdpPullLaw : Prop := ∀ {before : p.State} {next : p.UdpTable} {handed : Bool},
+  sockets.udp.UdpSockets.pull_all p.udp before.sockets.udp before.ifaceState.stack.last_now = ok (handed, next) →
     PublicSyncedStep p PublicBookStill before (before.withUdp next)
 
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},

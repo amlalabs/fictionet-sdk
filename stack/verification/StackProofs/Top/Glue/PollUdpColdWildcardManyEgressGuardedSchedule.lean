@@ -45,9 +45,9 @@ structure ColdWildcardEgressGuardedNativeLaws
     ready start → history.At udp c₀ facts₀ n start.sockets →
     history.ReachesGuarded ready udp c₀ facts₀ n ⟨s', dev', set'⟩
   pullAll : ∀ {start : State} {after : UdpSockets} {tick : U64}
-    {history : ColdWildcardEgressHistory},
+    {history : ColdWildcardEgressHistory} {handed : Bool},
     Stack.impl.last_now start.ifaceState.stack = ok tick →
-    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after →
+    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := { start.sockets with udp := after } }
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
@@ -116,9 +116,16 @@ theorem coldWildcardMany_guarded_egress_round_of_native_calls
       simp only [Std.uncurry_apply_pair] at run
       have lowerReady := laws.lowerStep (base := iface1) lowerRun turnReady
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
         exact ⟨lowerReady, reached⟩
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pull, rfl⟩
+        · (cases Library.ok_inj run; exact ⟨lowerReady, reached⟩)
+        · cases Library.ok_inj run
+          have through : history.ReachesGuarded ready udp c₀ facts₀ n _ := ⟨lowerReady, reached⟩
+          exact coldWildcardGuarded_reach_then through fun _ atReady atSockets => laws.pullAll clock pull atReady atSockets
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, drained, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
@@ -129,28 +136,13 @@ theorem coldWildcardMany_guarded_egress_round_of_native_calls
         have drainReady : ready ⟨iface3, dev3, sockets1⟩ := by
           rw [← frame]
           exact laws.lowerDrain drain lowerReady
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          cases Library.ok_inj run
-          exact ⟨drainReady, reached⟩
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pull, rfl⟩
+        · cases continues <;> (cases Library.ok_inj run; exact ⟨drainReady, reached⟩)
+        · cases continues <;> (
             cases Library.ok_inj run
-            exact ⟨drainReady, reached⟩
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            have throughDrain : history.ReachesGuarded ready udp c₀ facts₀ n
-                ⟨iface3, dev3, sockets1⟩ := ⟨drainReady, reached⟩
-            exact coldWildcardGuarded_reach_then throughDrain fun _ atDrain atSockets =>
-              laws.pullAll readClock pulled atDrain atSockets
+            have through : history.ReachesGuarded ready udp c₀ facts₀ n _ := ⟨drainReady, reached⟩
+            exact coldWildcardGuarded_reach_then through fun _ atReady atSockets => laws.pullAll clock pull atReady atSockets)
   · rw [ite_eq_right active] at run
     cases Library.ok_inj run
     exact ⟨clockReady, ColdWildcardEgressHistory.reaches_self initial⟩
@@ -161,19 +153,9 @@ theorem coldWildcardMany_guarded_pull_after_retry_of_native_calls
     {history : ColdWildcardEgressHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := set } := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact ⟨startReady, ColdWildcardEgressHistory.reaches_self initial⟩
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact laws.pullAll readClock pulled startReady initial
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  · exact ⟨startReady, ColdWildcardEgressHistory.reaches_self initial⟩
+  · exact laws.pullAll clock pulled startReady initial
 
 /-- The actual local operations discharge the guarded scheduler assumptions. -/
 theorem ColdWildcardEgressGuardedNativeLaws.toIterationLaws

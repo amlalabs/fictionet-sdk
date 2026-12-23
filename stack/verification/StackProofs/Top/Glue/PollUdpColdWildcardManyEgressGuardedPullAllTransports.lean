@@ -47,14 +47,14 @@ inductive TransportPullCalls (tcp : sockets.TcpMemory TM TE B G C O)
             reported := middle.reported || !tcpReads.isEmpty }
           udp_quiet := true }
   | drained {udpAfter : sockets.udp.UdpSockets UM UE U P Rows Addr}
-      (pulled : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok udpAfter)
+      {handed : Bool} (pulled : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (handed, udpAfter))
       (asked : before.udp.udp.send_error ≠ none ∨ sockets.udp.UdpSockets.waiting udp before.udp = ok true) :
       TransportPullCalls tcp udp tick before tcpReads middle false
         { before with
           tcp := { middle with
             touched := middle.touched || !tcpReads.isEmpty
             reported := middle.reported || !tcpReads.isEmpty }
-          udp := udpAfter, udp_quiet := false }
+          udp := udpAfter, arrived_changed := handed || before.arrived_changed, udp_quiet := false }
 
 /-- What native `pull_transports` called and returned. -/
 theorem socket_pull_transports_calls {before after : Sockets} {tick : U64}
@@ -92,8 +92,7 @@ theorem socket_pull_transports_calls {before after : Sockets} {tick : U64}
     cases Library.ok_inj run
     exact ⟨reads, middle, native, owed, steps, .quiet (idle.mp rfl).1 (idle.mp rfl).2⟩
   | false =>
-    obtain ⟨udpAfter, drain, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, _, drain, rfl⟩ := StackEffect.pull_transports_udp run
     refine ⟨reads, middle, native, owed, steps, .drained drain ?_⟩
     by_cases free : before.udp.udp.send_error = none
     · simp only [free, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at asked

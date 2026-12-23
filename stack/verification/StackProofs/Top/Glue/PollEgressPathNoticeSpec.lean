@@ -466,7 +466,7 @@ and unfit-datagram cleanup) preserves `too_big` unconditionally. -/
 theorem udp_pull_all_keeps_too_big
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {tick : U64}
-    (h : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (h : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     after.udp.too_big = before.udp.too_big :=
   (udp_pull_all_to_run udp h).2
 
@@ -479,15 +479,9 @@ theorem pullAfterRetry_keeps_too_big
     (h : pullAfterRetry udp start = ok ready) :
     ready.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     ready.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  unfold pullAfterRetry at h
-  obtain ⟨tcpFirst, _, h⟩ := Library.bind_ok_inv h
-  cases tcpFirst with
-  | false => simp only [Bool.false_eq_true, ↓reduceIte] at h; cases Library.ok_inj h; exact ⟨rfl, rfl⟩
-  | true =>
-    simp only [↓reduceIte] at h; pop h
-    obtain ⟨_, hpull, h⟩ := Library.bind_ok_inv h
-    cases Library.ok_inj h
-    exact ⟨rfl, udp_pull_all_keeps_too_big udp hpull⟩
+  rcases pullAfterRetry_cases h with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, udp_pull_all_keeps_too_big udp pulled⟩
 
 #print axioms prepare_tcp_ip_keeps_too_big
 #print axioms defer_tcp_eth_keeps_too_big

@@ -548,117 +548,17 @@ private theorem udp_pull_run_keeps_too_big
 /-- Any succeeding `UdpSockets.pull_all` yields a `UdpPullRun` preserving `too_big`. -/
 theorem udp_pull_all_to_run
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    {s out : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses} {now : U64}
-    (h : sockets.udp.UdpSockets.pull_all udp s now = ok out) :
+    {s out : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses} {now : U64} {handed : Bool}
+    (h : sockets.udp.UdpSockets.pull_all udp s now = ok (handed, out)) :
     UdpPullRun (udpMem udp) now s.udp out.udp ∧ out.udp.too_big = s.udp.too_big := by
-  have hsingle0 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop0 udp s now = ok s' →
-      UdpPullRun (udpMem udp) now s.udp s'.udp := by
-    apply sockets.udp.UdpSockets.pull_single_loop0.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpPullRun (udpMem udp) now s.udp s'.udp)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih s s' hrun
-      obtain ⟨⟨b, s1⟩, honce, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨_, hp⟩ := pull_once_to_pull udp honce
-      cases b with
-      | false => cases Library.ok_inj hrun; exact .single hp
-      | true => exact .cons hp (ih s1 s' hrun)
-  have hsingle1 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop1 udp s now = ok s' →
-      UdpPullRun (udpMem udp) now s.udp s'.udp := by
-    apply sockets.udp.UdpSockets.pull_single_loop1.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpPullRun (udpMem udp) now s.udp s'.udp)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih s s' hrun
-      obtain ⟨⟨b, s1⟩, honce, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨_, hp⟩ := pull_once_to_pull udp honce
-      cases b with
-      | false => cases Library.ok_inj hrun; exact .single hp
-      | true => exact .cons hp (ih s1 s' hrun)
-  have hsingle2 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop2 udp s now = ok s' →
-      UdpPullRun (udpMem udp) now s.udp s'.udp := by
-    apply sockets.udp.UdpSockets.pull_single_loop2.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpPullRun (udpMem udp) now s.udp s'.udp)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih s s' hrun
-      obtain ⟨⟨b, s1⟩, honce, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨_, hp⟩ := pull_once_to_pull udp honce
-      cases b with
-      | false => cases Library.ok_inj hrun; exact .single hp
-      | true => exact .cons hp (ih s1 s' hrun)
-  have hsingle3 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop3 udp s now = ok s' →
-      UdpPullRun (udpMem udp) now s.udp s'.udp := by
-    apply sockets.udp.UdpSockets.pull_single_loop3.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpPullRun (udpMem udp) now s.udp s'.udp)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih s s' hrun
-      obtain ⟨⟨b, s1⟩, honce, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨_, hp⟩ := pull_once_to_pull udp honce
-      cases b with
-      | false => cases Library.ok_inj hrun; exact .single hp
-      | true => exact .cons hp (ih s1 s' hrun)
-  have hsingle4 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop4 udp s now = ok s' →
-      UdpPullRun (udpMem udp) now s.udp s'.udp := by
-    apply sockets.udp.UdpSockets.pull_single_loop4.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpPullRun (udpMem udp) now s.udp s'.udp)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih s s' hrun
-      obtain ⟨⟨b, s1⟩, honce, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨_, hp⟩ := pull_once_to_pull udp honce
-      cases b with
-      | false => cases Library.ok_inj hrun; exact .single hp
-      | true => exact .cons hp (ih s1 s' hrun)
+  obtain ⟨_, -, taken⟩ := StackEffect.udpSockets_pull_all_taken h
   have hrun : UdpPullRun (udpMem udp) now s.udp out.udp := by
-    unfold sockets.udp.UdpSockets.pull_all at h
-    obtain ⟨nrows, hrows, h⟩ := Library.bind_ok_inv h
-    split at h
-    · rename_i hone; subst hone
-      unfold sockets.udp.UdpSockets.pull_single at h
-      cases he : s.udp.send_error with
-      | some _ =>
-        simp only [he, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h
-        exact hsingle4 _ _ h
-      | none =>
-        simp only [he, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at h
-        by_cases hdef : s.udp.deferred_at = core.num.U64.MAX
-        · simp only [hdef, ↓reduceIte] at h
-          obtain ⟨o, hrow, h⟩ := Library.bind_ok_inv h
-          cases o with
-          | none =>
-            exact hsingle0 _ _ h
-          | some sk =>
-            obtain ⟨o1, hfront, h⟩ := Library.bind_ok_inv h
-            cases o1 with
-            | none =>
-              exact hsingle1 _ _ h
-            | some head =>
-              obtain ⟨b1, hsend, h⟩ := Library.bind_ok_inv h
-              cases b1 with
-              | true =>
-                cases Library.ok_inj h
-                exact .nil (UdpLayerSim.pull_sendable_single (udpMem udp) s.udp now sk head hrows hrow hfront he hdef hsend)
-              | false =>
-                exact hsingle2 _ _ h
-        · simp only [hdef, ↓reduceIte] at h
-          exact hsingle3 _ _ h
-    · unfold sockets.udp.UdpSockets.pull_heads at h
-      have hheads : ∀ st res, sockets.udp.UdpSockets.pull_heads_loop udp st now = ok res →
-          UdpPullRun (udpMem udp) now st.udp (udpSetOf res).udp := by
-        apply sockets.udp.UdpSockets.pull_heads_loop.fixpoint_induct udp now
-          (motive := fun loop => ∀ st res, loop st = ok res →
-            UdpPullRun (udpMem udp) now st.udp (udpSetOf res).udp)
-        · exact Loop.answers_admissible1 _
-        · intro loop ih st res hloop
-          obtain ⟨⟨b, s1⟩, honce, hloop⟩ := Library.bind_ok_inv hloop
-          obtain ⟨_, hp⟩ := pull_once_to_pull udp honce
-          cases b with
-          | true => exact .cons hp (ih s1 res hloop)
-          | false =>
-            change (if s1.udp.turn = st.udp.turn then _ else _) = ok res at hloop
-            split at hloop
-            · cases Library.ok_inj hloop; exact .single hp
-            · exact .cons hp (ih s1 res hloop)
-      obtain ⟨res, hloop, h⟩ := Library.bind_ok_inv h
-      cases Library.ok_inj h
-      exact hheads s res hloop
+    clear h
+    generalize false = had at taken
+    induction taken with
+    | last once _ => exact .single (pull_once_to_pull udp once).choose_spec
+    | up once _ ih => exact .cons (pull_once_to_pull udp once).choose_spec ih
+    | passed once _ _ _ ih => exact .cons (pull_once_to_pull udp once).choose_spec ih
   exact ⟨hrun, udp_pull_run_keeps_too_big (udpMem udp) hrun⟩
 
 #print axioms tcp_pull_nothing_reports_false

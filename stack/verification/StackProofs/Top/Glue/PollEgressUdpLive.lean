@@ -23,9 +23,9 @@ local notation "ops" => mem.fictionet_corelayerRowsSelf_RowsSocketInst
 /-- The native facade keeps the number of named UDP sockets when it
 drains reports, in both the one-row path and the general loop. -/
 theorem udp_pull_all_preserves_count {before after : UdpSockets} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     after.count = before.count :=
-  let ⟨_, _, noted⟩ := pull_all_pulled run
+  let ⟨_, _, noted, _⟩ := pull_all_pulled run
   noted.count_eq
 
 namespace PrefixUdp
@@ -247,7 +247,7 @@ theorem pull_all {before after : UdpSockets} {tick : U64}
     (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (live : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst before.count before.udp)
     (deferral : before.udp.deferred_at = core.num.U64.MAX ∨ before.udp.deferred_at = tick)
-    (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.count after.udp ∧
       (after.udp.deferred_at = core.num.U64.MAX ∨ after.udp.deferred_at = tick) ∧
       (after.udp.chosen = before.udp.chosen ∨ after.udp.chosen = core.num.Usize.MAX) := by
@@ -261,7 +261,7 @@ old timestamp still has a deferral. -/
 theorem pull_all_ready {before after : UdpSockets} {tick : U64}
     (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (live : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst before.count before.udp)
-    (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst after.count after.udp := by
   obtain ⟨steps, _⟩ := udp_pull_all_to_run udp run
   rw [udp_pull_all_preserves_count run]
@@ -276,7 +276,7 @@ theorem udp_pull_all_preserves_waiting_false {before after : UdpSockets} {tick :
     (live : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst before.count before.udp)
     (deferral : before.udp.deferred_at = core.num.U64.MAX ∨ before.udp.deferred_at = tick)
     (quiet : sockets.udp.UdpSockets.waiting udp before = ok false)
-    (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     sockets.udp.UdpSockets.waiting udp after = ok false := by
   let mem := udp.fictionet_layer_udpmemoryMemoryInst
   obtain ⟨count, counted⟩ := live.readable
@@ -299,7 +299,7 @@ theorem EgressQuietFacts.pull_all {ready : EgressState R MB D TM UM TE UE B G C 
     {next : UdpSockets} {udpEmpty tcpIdle : Bool}
     (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (facts : EgressQuietFacts tcp udp udpEmpty tcpIdle ready)
-    (run : sockets.udp.UdpSockets.pull_all udp ready.sockets.udp ready.ifaceState.stack.last_now = ok next) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp ready.sockets.udp ready.ifaceState.stack.last_now = ok (handed, next)) :
     EgressQuietFacts tcp udp udpEmpty tcpIdle { ready with sockets := { ready.sockets with udp := next } } := by
   have live : PrefixUdp udp.fictionet_layer_udpmemoryMemoryInst ready.sockets.udp.count ready.sockets.udp.udp :=
     ⟨facts.udpCount, facts.udpNoNamed⟩
@@ -318,8 +318,8 @@ theorem egress_udp_pull_all_quiet {Q A : Type}
     {point : Point} {next : UdpSockets} {udpEmpty tcpIdle : Bool}
     (law : RowsLawful udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (before : LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) point)
-    (run : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-      point.concrete.ifaceState.stack.last_now = ok next) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+      point.concrete.ifaceState.stack.last_now = ok (handed, next)) :
     ∃ control joined,
       PollReach tcp udp (pollUdpCallsApi udp tcpApi) point.joined joined ∧
       LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle)
@@ -339,8 +339,8 @@ theorem egress_udp_pull_after_idle_quiet {Q A : Type}
     (socketsEq : post.concrete.sockets = pre.concrete.sockets)
     (preLive : LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) pre)
     (postLive : LiveEgressPoint tcp (EgressQuietFacts tcp udp udpEmpty tcpIdle) post)
-    (run : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok next) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, next)) :
     ∃ pre' post',
       PollReach tcp udp (pollUdpCallsApi udp tcpApi) pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst

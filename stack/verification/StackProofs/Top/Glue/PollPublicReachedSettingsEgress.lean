@@ -176,26 +176,17 @@ private theorem egress_round_entries {isIp udpEmpty tcpIdle : Bool} {s : State} 
       obtain ⟨⟨lower, st2, dev2⟩, _, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round
       cases lower with
-      | Retry | Nothing | Full => cases Library.ok_inj round; exact h1
+      | Retry | Nothing => cases Library.ok_inj round; exact h1
+      | Full =>
+        obtain ⟨_, pulled, round⟩ := Library.bind_ok_inv round
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj round; exact h1)
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, _, round⟩ := Library.bind_ok_inv round
         simp only [uncurry_apply_pair] at round
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at round
-          cases Library.ok_inj round; exact h1
-        | true =>
-          simp only [↓reduceIte] at round
-          obtain ⟨tcpFirst, _, round⟩ := Library.bind_ok_inv round
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at round
-            cases Library.ok_inj round; exact h1
-          | true =>
-            simp only [↓reduceIte] at round
-            obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-            obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-            cases Library.ok_inj round; exact h1
+        obtain ⟨_, pulled, round⟩ := Library.bind_ok_inv round
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj round; exact h1)
   · rw [ite_eq_right active] at round
     cases Library.ok_inj round; rfl
 
@@ -214,13 +205,9 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
 
 private theorem pull_after_retry_entries {s : State} {ready : Socks} (run : pullAfterRetry udp s = ok ready) :
     ready.tcp.entries = s.sockets.tcp.entries := by
-  unfold pullAfterRetry at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run; rfl
-  · cases Library.ok_inj run; rfl
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+  · exact rfl
+  · exact rfl
 
 /-- The whole egress loop leaves the TCP entries. -/
 theorem egress_loop_tcp_entries {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}

@@ -343,15 +343,11 @@ theorem udp_quiet_cache_ok_of_pull_transports
       | some _ => simp [core.option.Option.is_none, hErr] at hNone
     | true =>
       simp only [not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte] at pulled
-      obtain ⟨us, _, hDone⟩ := Library.bind_ok_inv pulled
-      have hEq := Library.ok_inj hDone
-      subst ss'
+      obtain ⟨_, us, _, rfl⟩ := StackEffect.pull_transports_udp pulled
       intro hTrue
       cases hTrue
   · simp only [hNone, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at pulled
-    obtain ⟨us, _, hDone⟩ := Library.bind_ok_inv pulled
-    have hEq := Library.ok_inj hDone
-    subst ss'
+    obtain ⟨_, us, _, rfl⟩ := StackEffect.pull_transports_udp pulled
     intro hTrue
     cases hTrue
 

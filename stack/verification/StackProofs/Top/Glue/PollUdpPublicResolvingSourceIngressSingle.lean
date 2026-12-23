@@ -40,10 +40,10 @@ structure PublicSourceLocalLaws (tcp : sockets.TcpMemory TM TE B G C O) (udp : s
     ∃ final, receipts.Synced s history before final after ∧ final.OnRows udp c₀ facts₀ n after ∧ history.Grows final
   failed : PublicSourceFailedLaw tcp udp c₀ facts₀ n receipts.Failed
   /-- Asked only where UDP owes a report or has a row to try. -/
-  pulled : ∀ {now : U64} {history : PublicSourceHistory} {before : Socks} {us : UdpSocks},
+  pulled : ∀ {now : U64} {history : PublicSourceHistory} {before : Socks} {us : UdpSocks} {handed : Bool},
     history.OnRows udp c₀ facts₀ n before →
     (before.udp.udp.send_error ≠ none ∨ sockets.udp.UdpSockets.waiting udp before.udp = ok true) →
-    sockets.udp.UdpSockets.pull_all udp before.udp now = ok us →
+    sockets.udp.UdpSockets.pull_all udp before.udp now = ok (handed, us) →
     ∃ final, receipts.Pulled now history before.udp final us ∧
       final.OnRows udp c₀ facts₀ n { before with udp := us } ∧ history.Grows final
 

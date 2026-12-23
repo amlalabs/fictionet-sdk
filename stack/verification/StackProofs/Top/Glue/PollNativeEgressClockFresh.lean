@@ -297,6 +297,7 @@ theorem egress_round_header_sites_and_fresh
         exact ⟨reads, hReads, hNow2.trans hNow1, hReady2.lowerReady, hReady2.clockBound,
           fun _ => hReady2⟩
       | Full =>
+        obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
         cases Library.ok_inj round
         obtain ⟨hLower2, hNow2⟩ := lower_step_keeps_ready hLow hReady1.lowerReady
         exact ⟨reads, hReads, hNow2.trans hNow1, hLower2,
@@ -306,28 +307,17 @@ theorem egress_round_header_sites_and_fresh
         have hBound2 : st2.last_now.val < U64.max := by rw [hNow2]; exact hReady1.clockBound
         obtain ⟨⟨continues, s3, dev3, ch3⟩, hDrain, round⟩ := Library.bind_ok_inv round
         simp only [uncurry_apply_pair] at round
+        obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
         cases continues with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at round
           cases Library.ok_inj round
           obtain ⟨hLower3, hNow3⟩ := lower_drain_keeps_ready (lower_drain_to_run hDrain) hLower2
           exact ⟨reads, hReads, hNow3.trans (hNow2.trans hNow1), hLower3,
             by rw [hNow3]; exact hBound2, fun hc => (by cases hc)⟩
         | true =>
-          simp only [↓reduceIte] at round
+          cases Library.ok_inj round
           obtain ⟨hNow3, hReady3⟩ := IpPollClockReady.of_lower_drain_true hDrain hLower2 hBound2
-          obtain ⟨tcpFirst, _, round⟩ := Library.bind_ok_inv round
-          cases tcpFirst with
-          | true =>
-            simp only [↓reduceIte] at round
-            obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-            obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-            cases Library.ok_inj round
-            exact ⟨reads, hReads, hNow3.trans (hNow2.trans hNow1), hReady3⟩
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at round
-            cases Library.ok_inj round
-            exact ⟨reads, hReads, hNow3.trans (hNow2.trans hNow1), hReady3⟩
+          exact ⟨reads, hReads, hNow3.trans (hNow2.trans hNow1), hReady3⟩
   · simp only [enabled, Bool.false_eq_true, ↓reduceIte] at round
     cases Library.ok_inj round
     exact ⟨[], by simp, rfl, ready.lowerReady, ready.clockBound, fun hc => (by cases hc)⟩

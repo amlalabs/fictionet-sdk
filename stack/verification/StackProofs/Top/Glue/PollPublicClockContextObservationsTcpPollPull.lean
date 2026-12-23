@@ -160,8 +160,8 @@ theorem pull_transports_tcp_polled {ss after : Socks} {now : U64} (bound : now �
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   split at run
   · cases Library.ok_inj run; exact step
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run; exact step
+  · obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
+    exact step
 
 /-- The pull phase keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem pull_phase_tcp_polled {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}

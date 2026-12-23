@@ -36,7 +36,7 @@ def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now 
 
 /-- The reports UDP owes in the middle of the egress. -/
 def UdpPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64), PollTables p m ss →
-  ∃ next, sockets.udp.UdpSockets.pull_all p.udp ss.udp now = ok next ∧
+  ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp ss.udp now = ok (handed, next) ∧
     UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpRows next.udp
 
 /-- Whether a socket has a datagram queued. -/
@@ -78,9 +78,9 @@ def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Inst
     set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now
 
 /-- The pull of UDP's reports at one clock leaves it no more to do. -/
-def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTable}, tick.val < U64.max →
+def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTable} {handed : Bool}, tick.val < U64.max →
   UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows us.udp →
-  sockets.udp.UdpSockets.pull_all p.udp us tick = ok us' →
+  sockets.udp.UdpSockets.pull_all p.udp us tick = ok (handed, us') →
   udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp ≤
     udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp
 

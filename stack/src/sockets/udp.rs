@@ -458,42 +458,50 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// UDP's `pull`, until it answers nothing.
+    /// UDP's `pull`, until it answers nothing; whether it handed anything
+    /// up: a refusal, of a datagram that so left its socket's queue.
     #[cold]
     #[inline(never)]
-    pub(crate) fn pull_all(&mut self, now: u64) {
+    pub(crate) fn pull_all(&mut self, now: u64) -> bool {
         if self.rows() == 1 {
-            self.pull_single(now);
-            return;
+            return self.pull_single(now);
         }
-        self.pull_heads(now);
+        self.pull_heads(now)
     }
 
     /// One row: with no refusal or deferral to process, a sendable head
     /// leaves the pull nothing to report or write back.
-    fn pull_single(&mut self, now: u64) {
+    fn pull_single(&mut self, now: u64) -> bool {
         if self.udp.send_error.is_none()
             && (self.udp.deferred_at == u64::MAX)
             && let Some(s) = self.udp.rows.row(0)
             && let Some(head) = s.tx.front()
             && self.udp.queued_is_sendable(head)
         {
-            return;
+            return false;
         }
-        while self.pull_once(now) {}
+        let mut handed = false;
+        while self.pull_once(now) {
+            handed = true;
+        }
+        handed
     }
 
     /// Pulls reports and checks the queued head UDP selects. A silent
     /// source deferral passes the socket's turn, so the next head is
     /// checked too; a deferral that wraps to the same turn has passed every
     /// eligible socket in that round.
-    fn pull_heads(&mut self, now: u64) {
+    fn pull_heads(&mut self, now: u64) -> bool {
+        let mut handed = false;
         loop {
             let turn = self.udp.turn;
-            if !self.pull_once(now) && (self.udp.turn == turn) {
+            if self.pull_once(now) {
+                handed = true;
+            } else if self.udp.turn == turn {
                 break;
             }
         }
+        handed
     }
 
     /// IP's `MMS_S` changed with the interface's configuration or link MTU:

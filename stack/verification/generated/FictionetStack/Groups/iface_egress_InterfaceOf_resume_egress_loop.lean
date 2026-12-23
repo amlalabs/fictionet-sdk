@@ -60,7 +60,7 @@ def iface.egress.InterfaceOf.resume_egress_loop
     then
       do
       let i ← Stack.impl.last_now self.stack
-      let us ←
+      let (_, us) ←
         sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst socket_set.udp i
       ok { socket_set with udp := us }
     else ok socket_set

@@ -61,7 +61,7 @@ structure TransportRankSpec
     set'.tcp = set.tcp ∧ s'.stack.last_now = tick
   udpPullAll : ∀ us us',
     udpLive us.udp →
-    sockets.udp.UdpSockets.pull_all udp us tick = ok us' →
+    ∀ {handed : Bool}, sockets.udp.UdpSockets.pull_all udp us tick = ok (handed, us') →
     udpLive us'.udp ∧ udpWork us'.udp ≤ udpWork us.udp
   lowerStepClock : ∀ (stack stack' : Stack R MB) (dev dev' : D) (went : iface.Went),
     iface.egress.InterfaceOf.lower_step driver stack now dev = ok (went, stack', dev') →
@@ -246,7 +246,7 @@ theorem pull_after_retry_work_of_split
   cases hTurn : start.ifaceState.stack.turn with
   | First =>
     simp only [hTurn, Std.bind_ok, ↓reduceIte] at pulled
-    obtain ⟨us', hPull, hEq⟩ := Library.bind_ok_inv pulled
+    obtain ⟨⟨_, us'⟩, hPull, hEq⟩ := Library.bind_ok_inv pulled
     have hSame := Library.ok_inj hEq
     subst ready
     rw [hClk] at hPull
@@ -320,6 +320,7 @@ theorem egress_round_work_of_split
       have hDrop : splitTransportWork tcpWork udpWork set1 <
           splitTransportWork tcpWork udpWork start.sockets := hLt1 (Or.inr rfl)
       obtain ⟨⟨lower, stack2, dev2⟩, hLow, ran⟩ := Library.bind_ok_inv ran
+      simp only [uncurry_apply_pair] at ran
       have hClk2 : stack2.last_now = tick := (spec.lowerStepClock _ _ _ _ _ hLow).trans hClk1
       cases lower with
       | Retry | Nothing =>
@@ -327,37 +328,26 @@ theorem egress_round_work_of_split
         subst adv
         exact hDrop
       | Full =>
+        obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
         have hSame := Library.ok_inj ran
         subst adv
-        exact Nat.le_of_lt hDrop
+        exact Nat.le_of_lt (Nat.lt_of_le_of_lt (pull_after_retry_work_of_split spec hU1 hClk2 pulled).2.2 hDrop)
       | Sent =>
         obtain ⟨⟨continues, s3, dev3, marked3⟩, hDrain, ran⟩ := Library.bind_ok_inv ran
         simp only [uncurry_apply_pair] at ran
         have hClk3 : s3.stack.last_now = tick :=
           (lower_drain_fn_keeps_last_now_of_step spec.lowerStepClock hDrain).trans hClk2
+        obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
+        have hDrop := Nat.lt_of_le_of_lt (pull_after_retry_work_of_split spec hU1 hClk3 pulled).2.2 hDrop
         cases continues with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
+          have hSame := Library.ok_inj ran
           subst adv
           exact Nat.le_of_lt hDrop
         | true =>
-          simp only [↓reduceIte] at ran
-          obtain ⟨tcpFirst, _, ran⟩ := Library.bind_ok_inv ran
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
-            subst adv
-            exact hDrop
-          | true =>
-            simp only [↓reduceIte] at ran
-            obtain ⟨us', hPull, ran⟩ := Library.bind_ok_inv ran
-            have hSame := Library.ok_inj ran
-            subst adv
-            rw [hClk3] at hPull
-            obtain ⟨_, hUle⟩ := spec.udpPullAll _ _ hU1 hPull
-            unfold splitTransportWork at hDrop ⊢
-            dsimp only at hDrop ⊢
-            omega
+          have hSame := Library.ok_inj ran
+          subst adv
+          exact hDrop
   · simp only [hEn, Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
     subst adv
     exact Nat.le_refl _
@@ -425,7 +415,7 @@ structure SplitEgressCallsSpec
         start.sockets tcpDue changed = ok (went, ifaceState, dev, socketSet, marked) ∧
       live ⟨ifaceState, dev, socketSet⟩
   udpPullAll : ∀ start, live start →
-    ∃ us, sockets.udp.UdpSockets.pull_all udp start.sockets.udp start.ifaceState.stack.last_now = ok us ∧
+    ∃ handed us, sockets.udp.UdpSockets.pull_all udp start.sockets.udp start.ifaceState.stack.last_now = ok (handed, us) ∧
       live { start with sockets := { start.sockets with udp := us } }
 
 /-- Totality and `live` preservation for `InterfaceOf.turn` from `SplitEgressCallsSpec`. -/
@@ -487,6 +477,23 @@ theorem turn_total_of_split
       | false => exact ⟨.Nothing, s1, dev1, set1, ch1, rfl, hL1⟩
       | true => exact spec.tcpTurn ⟨s1, dev1, set1⟩ false ch1 hL1
 
+private theorem pull_total_of_split
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp : Bool} {live : State → Prop} (spec : SplitEgressCallsSpec driver now tcp udp isIp live)
+    (start : State) (hLive : live start) :
+    ∃ ready, pullAfterRetry udp start = ok ready ∧ live { start with sockets := ready } := by
+  unfold pullAfterRetry
+  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq]
+  cases hTurn : start.ifaceState.stack.turn with
+  | First =>
+    obtain ⟨_, us, hPull, hL⟩ := spec.udpPullAll start hLive
+    refine ⟨{ start.sockets with udp := us }, ?_, hL⟩
+    simp only [Std.bind_ok, ↓reduceIte, hPull, uncurry_apply_pair]
+  | Second =>
+    refine ⟨start.sockets, ?_, hLive⟩
+    simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+
 /-- Assemble `EgressCalls` from `SplitEgressCallsSpec`. -/
 theorem egress_calls_of_split
     {driver : device.Device D} {now : time.Instant}
@@ -495,18 +502,7 @@ theorem egress_calls_of_split
     (spec : SplitEgressCallsSpec driver now tcp udp isIp live) :
     EgressCalls driver now tcp udp isIp udpEmpty tcpIdle live where
   lower := spec.lowerDrain
-  pull := by
-    intro start hLive
-    unfold pullAfterRetry
-    simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq]
-    cases hTurn : start.ifaceState.stack.turn with
-    | First =>
-      obtain ⟨us, hPull, hL⟩ := spec.udpPullAll start hLive
-      refine ⟨{ start.sockets with udp := us }, ?_, hL⟩
-      simp only [Std.bind_ok, ↓reduceIte, hPull]
-    | Second =>
-      refine ⟨start.sockets, ?_, hLive⟩
-      simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+  pull := pull_total_of_split spec
   round := by
     intro start before hLive
     unfold egressRound egressRoundBody
@@ -559,29 +555,19 @@ theorem egress_calls_of_split
         cases lower with
         | Retry => exact ⟨.stop ⟨{ s1 with stack := stack2 }, dev2, set1⟩ true true, rfl, hL2⟩
         | Nothing => exact ⟨.stop ⟨{ s1 with stack := stack2 }, dev2, set1⟩ true true, rfl, hL2⟩
-        | Full => exact ⟨.stop ⟨{ s1 with stack := stack2 }, dev2, set1⟩ true false, rfl, hL2⟩
+        | Full =>
+          obtain ⟨set, pulled, hL⟩ := pull_total_of_split spec _ hL2
+          exact ⟨.stop ⟨{ s1 with stack := stack2 }, dev2, set⟩ true false, pullAfterRetry_then pulled rfl, hL⟩
         | Sent =>
           obtain ⟨stack3, dev3, continues, marked3, hDrain, hL3⟩ :=
             spec.lowerDrain ⟨{ s1 with stack := stack2 }, dev2, set1⟩ true hL2
           dsimp only at hDrain
           rw [lower_drain_of_run hDrain, Std.bind_ok]
           simp only [uncurry_apply_pair]
+          obtain ⟨set, pulled, hL⟩ := pull_total_of_split spec _ hL3
           cases continues with
-          | false =>
-            exact ⟨.stop ⟨{ s1 with stack := stack3 }, dev3, set1⟩ marked3 false, rfl, hL3⟩
-          | true =>
-            simp only [StackEffect.Tx.tcp_first_eq]
-            cases hTurn3 : stack3.turn with
-            | First =>
-              obtain ⟨us, hPull, hL4⟩ :=
-                spec.udpPullAll ⟨{ s1 with stack := stack3 }, dev3, set1⟩ hL3
-              dsimp only at hPull
-              refine ⟨.next ⟨{ s1 with stack := stack3 }, dev3, { set1 with udp := us }⟩ marked3,
-                ?_, hL4⟩
-              simp only [↓reduceIte, Std.bind_ok, hPull]
-            | Second =>
-              refine ⟨.next ⟨{ s1 with stack := stack3 }, dev3, set1⟩ marked3, ?_, hL3⟩
-              simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+          | false => exact ⟨.stop ⟨{ s1 with stack := stack3 }, dev3, set⟩ marked3 false, pullAfterRetry_then pulled rfl, hL⟩
+          | true => exact ⟨.next ⟨{ s1 with stack := stack3 }, dev3, set⟩ marked3, pullAfterRetry_then pulled rfl, hL⟩
     · simp only [hEn, Bool.false_eq_true, ↓reduceIte]
       exact ⟨.stop ready before false, rfl, hReady⟩
 

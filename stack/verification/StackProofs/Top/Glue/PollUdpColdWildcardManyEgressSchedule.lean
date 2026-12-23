@@ -36,8 +36,8 @@ structure ColdWildcardEgressNativeLaws
     history.At udp c₀ facts₀ n set →
     history.Reaches udp c₀ facts₀ n set'
   pullAll : ∀ {set : Sockets} {after : UdpSockets} {tick : U64}
-    {history : ColdWildcardEgressHistory},
-    sockets.udp.UdpSockets.pull_all udp set.udp tick = ok after →
+    {history : ColdWildcardEgressHistory} {handed : Bool},
+    sockets.udp.UdpSockets.pull_all udp set.udp tick = ok (handed, after) →
     history.At udp c₀ facts₀ n set →
     history.Reaches udp c₀ facts₀ n { set with udp := after }
 
@@ -87,34 +87,30 @@ theorem coldWildcardMany_egress_round_of_native_calls
       obtain ⟨⟨lower, stack2, dev2⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
         exact afterTurn
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · (cases Library.ok_inj run; exact afterTurn)
+        · cases Library.ok_inj run
+          obtain ⟨middle, turnEvents, atMiddle, turnEq⟩ := afterTurn
+          obtain ⟨finish, pullEvents, atFinish, pullEq⟩ := laws.pullAll pull atMiddle
+          refine ⟨finish, turnEvents.append pullEvents, atFinish, ?_⟩
+          rw [pullEq, turnEq, ColdWildcardEgressEvents.append_assoc]
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          cases Library.ok_inj run
-          exact afterTurn
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run
-            exact afterTurn
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨tick, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · cases continues <;> (cases Library.ok_inj run; exact afterTurn)
+        · cases continues <;> (
             cases Library.ok_inj run
             obtain ⟨middle, turnEvents, atMiddle, turnEq⟩ := afterTurn
-            obtain ⟨finish, pullEvents, atFinish, pullEq⟩ := laws.pullAll pulled atMiddle
+            obtain ⟨finish, pullEvents, atFinish, pullEq⟩ := laws.pullAll pull atMiddle
             refine ⟨finish, turnEvents.append pullEvents, atFinish, ?_⟩
-            rw [pullEq, turnEq, ColdWildcardEgressEvents.append_assoc]
+            rw [pullEq, turnEq, ColdWildcardEgressEvents.append_assoc])
   · rw [ite_eq_right active] at run
     cases Library.ok_inj run
     exact ColdWildcardEgressHistory.reaches_self initial
@@ -126,19 +122,9 @@ theorem coldWildcardMany_pull_after_retry_of_native_calls
     {start : State} {ready : Sockets} (run : pullAfterRetry udp start = ok ready)
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.Reaches udp c₀ facts₀ n ready := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact ColdWildcardEgressHistory.reaches_self initial
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact laws.pullAll pulled initial
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
+  · exact ColdWildcardEgressHistory.reaches_self initial
+  · exact laws.pullAll pulled initial
 
 /-- The two native call laws supply all actual egress iteration steps. -/
 theorem ColdWildcardEgressNativeLaws.toStepLaws

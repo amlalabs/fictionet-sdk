@@ -110,10 +110,10 @@ theorem egressHistorySpec_with_poll_frame_inv {Q A : Type} {api : Api Layers Q A
     obtain ⟨ctrl, j, out, hCall, hI'⟩ := base.lowerStep pt ans st dev hI hLow
     exact ⟨ctrl, j, out, hCall, hI', hP⟩
   setTcpNow := fun pt ⟨hI, hP⟩ => ⟨base.setTcpNow pt hI, hInvPred hP (.refl _)⟩
-  udpPullAll := fun pt us' ⟨hI, hP⟩ hPull => by
+  udpPullAll := fun pt us' ⟨hI, hP⟩ _ hPull => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.udpPullAll pt us' hI hPull
     exact ⟨ctrl', j', hReach, hI', hInvPred hP (udp_pull_all_pollFrame udpRows entries (hReadOf pt hI) hPull)⟩
-  udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ hPull => by
+  udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ _ hPull => by
     obtain ⟨pre', post', hReach, hLow', hPre, hPost, hS', hI1', hI2'⟩ :=
       base.udpPullAfterIdle pre post us' hLow hS hI1 hI2 hPull
     have hFr := udp_pull_all_pollFrame udpRows entries (hReadOf post hI2) hPull
@@ -309,8 +309,7 @@ theorem mixed_staged_outer_pull_phase
       cases q with
       | true => cases Library.ok_inj hpull; exact hm1
       | false =>
-        obtain ⟨_, hpall, hpull⟩ := Library.bind_ok_inv hpull
-        cases Library.ok_inj hpull
+        obtain ⟨_, _, hpall, rfl⟩ := StackEffect.pull_transports_udp hpull
         exact hm1.trans (udp_pull_all_pollFrame udpRows entries ⟨n, hm1.2.2.2.1.trans hn⟩ hpall)
   have hMidPred : socketPred middle := hInvPred hSock hMidFr
   rw [pull_phase_eq tcp udp s ss maintained] at run

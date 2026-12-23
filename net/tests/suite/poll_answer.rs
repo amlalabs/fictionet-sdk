@@ -1,5 +1,6 @@
-//! What a poll answers: one that hands a socket a report does not answer
-//! `None`.
+//! What a poll answers and leaves behind: one that hands a socket a report,
+//! or takes a datagram back from its queue, does not answer `None`, and a
+//! refusal is at its socket when the poll returns.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
@@ -11,7 +12,7 @@ use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
-use fictionet_net::{Limits, Net, OwnedNet};
+use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
 
 /// An Ethernet device that takes `room` more frames, keeps the ones sent,
 /// and gives the stack the frames in `rx`.
@@ -72,6 +73,9 @@ impl Device for Port {
 const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PEER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 2];
 const PEER: Ipv4Address = Ipv4Address::new(10, 0, 0, 2);
+/// The entries of a UDP send queue here, and the octets of each datagram.
+const ENTRIES: usize = 4;
+const OCTETS: usize = 8;
 
 fn t(ms: i64) -> Instant {
     Instant::from_millis(ms)
@@ -216,5 +220,167 @@ fn a_report_pulled_while_a_closed_socket_is_leaving_says_a_socket_changed() {
     assert!(
         answers.contains(&PollResult::SocketStateChanged),
         "every poll from the one that gave the connection up at {now:?} answered None"
+    );
+}
+
+fn sum16(data: &[u8]) -> u16 {
+    let mut sum = 0u32;
+    for pair in data.chunks(2) {
+        sum += u32::from(u16::from_be_bytes([pair[0], *pair.get(1).unwrap_or(&0)]));
+    }
+    while sum >> 16 != 0 {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+/// An echo request from 10.0.0.`from` to the host, in its frame.
+fn echo_request(from: u8) -> Vec<u8> {
+    let mut icmp = [8, 0, 0, 0, 0, 7, 0, 1, b'e', b'c', b'h', b'o'];
+    let sum = sum16(&icmp);
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut ip = [
+        0x45, 0, 0, 32, 0, 1, 0, 0, 64, 1, 0, 0, 10, 0, 0, from, 10, 0, 0, 1,
+    ];
+    let sum = sum16(&ip);
+    ip[10..12].copy_from_slice(&sum.to_be_bytes());
+    let mut frame = Vec::new();
+    frame.extend_from_slice(&MAC);
+    frame.extend_from_slice(&[2, 0, 0, 0, 0, from]);
+    frame.extend_from_slice(&[0x08, 0x00]);
+    frame.extend_from_slice(&ip);
+    frame.extend_from_slice(&icmp);
+    frame
+}
+
+/// A host with one UDP socket whose queue is full. The first datagram goes
+/// to an on-link host that answers no ARP, so the three behind it wait; an
+/// echo request from another silent host leaves IP a reply that waits too,
+/// and both lookups get their three requests. At 5114 ms both lookups have
+/// failed and two more echo requests are in the device.
+fn a_lookup_about_to_fail() -> (OwnedNet, Port, fictionet_net::UdpSocket) {
+    let mut port = Port::new();
+    let mut net = host(&mut port, MAC, Limits::new().udp(1, ENTRIES, 4096));
+    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    let socket = net.bind_udp(1000).unwrap();
+    for id in 0..ENTRIES as u8 {
+        let to = if id == 0 { 51 } else { 2 };
+        net.udp_mut(&socket)
+            .send_to(
+                &[b'a' + id; OCTETS],
+                IpEndpoint::new(IpAddress::v4(10, 0, 0, to), 9),
+            )
+            .unwrap();
+    }
+    port.rx.push_back(echo_request(70));
+    for ms in [861, 2462, 3613] {
+        net.poll(t(ms), &mut port);
+        assert_eq!(
+            port.sent.len(),
+            2,
+            "control: one ARP request for each silent host"
+        );
+        port.sent.clear();
+    }
+    assert_eq!(net.udp_mut(&socket).take_error().unwrap(), None);
+    let status = net.udp(&socket).status().unwrap();
+    assert_eq!(
+        (status.send_queue, status.can_send),
+        (ENTRIES * OCTETS, false),
+        "control: all four wait"
+    );
+    port.rx.push_back(echo_request(70));
+    port.rx.push_back(echo_request(2));
+    (net, port, socket)
+}
+
+/// The link refuses the datagram whose lookup failed, UDP drops it, and
+/// then the device takes no frame. The status counts a datagram until it
+/// left in a frame or its refusal is at the socket.
+#[test]
+fn udp_status_counts_a_datagram_until_it_left_or_its_refusal_is_handed_up() {
+    let (mut net, mut port, socket) = a_lookup_about_to_fail();
+    port.room = 0;
+    net.poll(t(5114), &mut port);
+    assert_eq!(
+        (port.sent.len(), port.refused),
+        (0, 1),
+        "control: no frame left, one was refused"
+    );
+    let status = net.udp(&socket).status().unwrap();
+    let error = net.udp_mut(&socket).take_error().unwrap();
+    let not_ended = ENTRIES - usize::from(error.is_some());
+    assert_eq!(
+        (status.send_queue, status.can_send),
+        (not_ended * OCTETS, not_ended < ENTRIES),
+        "the status left out a datagram that neither went nor was reported"
+    );
+}
+
+/// The same with a device that takes some frames of the poll and then no
+/// more: whatever frame it refuses, the refusal is at the socket when the
+/// poll returns, and the next poll finds nothing to hand up.
+#[test]
+fn a_refusal_is_at_its_socket_when_the_poll_returns_whatever_frame_the_device_refuses() {
+    for room in 0..6 {
+        let (mut net, mut port, socket) = a_lookup_about_to_fail();
+        port.room = room;
+        let answer = net.poll(t(5114), &mut port);
+        assert_eq!(answer, PollResult::SocketStateChanged, "room {room}");
+        assert!(
+            net.udp_mut(&socket).take_error().unwrap().is_some(),
+            "room {room}: the poll returned with the refusal held back"
+        );
+    }
+}
+
+/// A poll that hands a send error to its socket, and neither sends nor
+/// takes a frame, does not answer `None`.
+#[test]
+fn a_poll_that_hands_a_send_error_to_its_socket_says_a_socket_changed() {
+    let (mut net, mut port, socket) = a_lookup_about_to_fail();
+    port.room = 0;
+    for _ in 0..3 {
+        let answer = net.poll(t(5114), &mut port);
+        if net.udp_mut(&socket).take_error().unwrap().is_some() {
+            assert_eq!(
+                answer,
+                PollResult::SocketStateChanged,
+                "a send error reached its socket in a poll that answered None"
+            );
+            return;
+        }
+    }
+    panic!("control: the refusal reached the socket");
+}
+
+/// UDP takes a queued datagram back when the host gave up its source
+/// address. No error is kept for the socket; its queue is empty and no
+/// frame carried the datagram. The poll says a socket changed.
+#[test]
+fn a_poll_that_refuses_a_queued_datagram_says_a_socket_changed() {
+    let mut port = Port::new();
+    let mut net = host(&mut port, MAC, Limits::new().udp(1, ENTRIES, 4096));
+    net.learn_neighbour4(PEER, EthernetAddress(PEER_MAC));
+    let socket = net.bind_udp(1000).unwrap();
+    let from_one = UdpMetadata::new(
+        IpEndpoint::new(PEER.into(), 9),
+        Some(IpAddress::v4(10, 0, 0, 1)),
+    );
+    net.udp_mut(&socket).send_to(b"FROM-ONE", from_one).unwrap();
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 7), 24).unwrap()])
+        .unwrap();
+    let before = net.udp(&socket).status().unwrap().send_queue;
+    let answer = net.poll(t(10), &mut port);
+    let after = net.udp(&socket).status().unwrap().send_queue;
+    assert_eq!(
+        (before, after, port.sent.len()),
+        (OCTETS, 0, 0),
+        "control: refused in the poll"
+    );
+    assert_eq!(
+        answer,
+        PollResult::SocketStateChanged,
+        "UDP refused a datagram in a poll that answered None"
     );
 }

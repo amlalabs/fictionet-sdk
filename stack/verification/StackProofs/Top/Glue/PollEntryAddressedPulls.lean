@@ -64,8 +64,7 @@ theorem pull_transports_addressed_reaches
     exact reached
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨udpOut, udpPull, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, udpOut, udpPull, rfl⟩ := StackEffect.pull_transports_udp run
     obtain ⟨udpSteps, _⟩ := udp_pull_all_to_run udp udpPull
     have calls : PollReach tcp udp (openPollApi tcp udp deviceMtu) middle
         { middle with upper := { middle.upper with second := udpOut.udp } } :=
@@ -130,8 +129,7 @@ theorem pull_transports_addressed_reaches_by_rows
     exact ⟨middle, reached, middleRel⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨udpOut, udpPull, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, udpOut, udpPull, rfl⟩ := StackEffect.pull_transports_udp run
     obtain ⟨udpSteps, _⟩ := udp_pull_all_to_run udp udpPull
     have sameUdp : middle.upper.second = before.udp.udp :=
       congrArg (fun j : Layers => j.upper.second) middleRel.2

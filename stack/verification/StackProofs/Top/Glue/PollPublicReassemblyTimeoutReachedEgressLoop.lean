@@ -136,26 +136,19 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
         obtain ⟨⟨lw, _, _⟩, hlow, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
         have hr2 := hr1.trans (lower_step_timed hlow)
         cases lw with
-        | Retry | Nothing | Full => cases Library.ok_inj hr; exact ⟨hr2, hcx1, hch1⟩
+        | Retry | Nothing => cases Library.ok_inj hr; exact ⟨hr2, hcx1, hch1⟩
+        | Full =>
+          obtain ⟨_, pulled, hr⟩ := Library.bind_ok_inv hr
+          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+            (cases Library.ok_inj hr; exact ⟨hr2, hcx1, hch1⟩)
         | Sent =>
           obtain ⟨⟨cont, _, _, _⟩, hdrain, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
           have hrun := lower_drain_to_run hdrain
           have hDrEq := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (hdrain.symm.trans (lower_drain_of_run hrun)))).2).1
           have hr3 := hr2.trans (lower_drain_timed hrun)
-          cases cont with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hr; cases Library.ok_inj hr
-            exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩
-          | true =>
-            simp only [↓reduceIte] at hr
-            obtain ⟨tf, -, hr⟩ := Library.bind_ok_inv hr
-            cases tf with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hr; cases Library.ok_inj hr
-              exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩
-            | true =>
-              simp only [↓reduceIte] at hr; pop hr; pop hr; cases Library.ok_inj hr
-              exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩
+          obtain ⟨_, pulled, hr⟩ := Library.bind_ok_inv hr
+          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+            cases cont <;> (cases Library.ok_inj hr; exact ⟨hr3, by rw [hDrEq]; exact hcx1, by rw [hDrEq]; exact hch1⟩)
     · cases Library.ok_inj hr; exact ⟨StackTimed.refl _, rfl, rfl⟩
   have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →

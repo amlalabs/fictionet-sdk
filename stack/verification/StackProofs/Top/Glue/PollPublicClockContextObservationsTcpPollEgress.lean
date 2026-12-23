@@ -235,28 +235,19 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
       have h2 : EgressTcpPolled tcp s.ifaceState s.sockets { iface1 with stack := st2 } ss1 :=
         h1.trans (.of_tcp (lower_step_keeps_last_now driver now lowerStep).1 rfl)
       cases lower with
-      | Retry | Nothing | Full => cases Library.ok_inj round; exact h2
+      | Retry | Nothing => cases Library.ok_inj round; exact h2
+      | Full =>
+        obtain ⟨_, pulled, round⟩ := Library.bind_ok_inv round
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj round; exact h2.trans (.of_tcp rfl rfl))
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, drain, round⟩ := Library.bind_ok_inv round
         simp only [uncurry_apply_pair] at round
         have h3 : EgressTcpPolled tcp s.ifaceState s.sockets iface3 ss1 :=
           h2.trans (.of_tcp (lower_drain_polled (lower_drain_to_run drain)) rfl)
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at round
-          cases Library.ok_inj round; exact h3
-        | true =>
-          simp only [↓reduceIte] at round
-          obtain ⟨tcpFirst, _, round⟩ := Library.bind_ok_inv round
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at round
-            cases Library.ok_inj round; exact h3
-          | true =>
-            simp only [↓reduceIte] at round
-            obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-            obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
-            cases Library.ok_inj round; exact h3.trans (.of_tcp rfl rfl)
+        obtain ⟨_, pulled, round⟩ := Library.bind_ok_inv round
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj round; exact h3.trans (.of_tcp rfl rfl))
   · rw [ite_eq_right active] at round
     cases Library.ok_inj round
     exact .marks rfl rfl rfl rfl fun _ => rfl
@@ -279,13 +270,9 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
 omit tcpRows in
 private theorem pull_after_retry_polled {s : State} {ready : Socks} (run : pullAfterRetry udp s = ok ready) :
     EgressTcpPolled tcp s.ifaceState s.sockets s.ifaceState ready := by
-  unfold pullAfterRetry at run
-  obtain ⟨first, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run; exact .of_tcp rfl rfl
-  · cases Library.ok_inj run; exact .of_tcp rfl rfl
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+  · exact .of_tcp rfl rfl
+  · exact .of_tcp rfl rfl
 
 /-- The whole egress loop keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}

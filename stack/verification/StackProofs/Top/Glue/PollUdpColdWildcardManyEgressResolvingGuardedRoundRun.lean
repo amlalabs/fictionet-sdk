@@ -44,9 +44,9 @@ structure ColdWildcardResolvingGuardedNativeLaws
     ready start → history.At udp c₀ facts₀ n start.sockets →
     ∃ final, ColdWildcardResolvingGuardedPath driver now tcp udp isIp c₀ facts₀ n ready start history
       ⟨s', dev', set'⟩ final
-  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : ColdWildcardResolvingHistory},
+  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : ColdWildcardResolvingHistory} {handed : Bool},
     Stack.impl.last_now start.ifaceState.stack = ok tick →
-    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after →
+    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     ready { start with sockets := { start.sockets with udp := after } }
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
@@ -83,19 +83,9 @@ theorem coldWildcardResolving_guarded_pull_after_retry
     {history : ColdWildcardResolvingHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     ∃ final reports, ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready start history set final reports := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, goes, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact ⟨_, _, .skipped goes startReady initial⟩
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, clock, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    obtain rfl := Library.ok_inj clock
+  rcases pullAfterRetry_cases run with ⟨goes, rfl⟩ | ⟨tick, handed, after, goes, clock, pulled, rfl⟩
+  · exact ⟨_, _, .skipped goes startReady initial⟩
+  · obtain rfl := Library.ok_inj clock
     obtain ⟨final, reads, last, frame, done, at_⟩ :=
       coldWildcardResolving_egress_pull_all storage sendFacts pulled initial
     exact ⟨_, _, .pulled goes clock pulled frame done (laws.pull clock pulled startReady initial) at_⟩
@@ -148,9 +138,15 @@ theorem coldWildcardResolving_guarded_egress_round
       simp only [Std.uncurry_apply_pair] at run
       have lowerReady := laws.lowerStep (base := iface1) lowerRun path.reached.1
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
-        exact ⟨_, _, .lowerEnded turn (by simp) lowerRun lowerReady⟩
+        exact ⟨_, _, .lowerEnded turn (by simp) (by simp) lowerRun lowerReady⟩
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
+        obtain ⟨final, reports, pull⟩ := coldWildcardResolving_guarded_pull_after_retry laws storage sendFacts
+          pulled lowerReady path.reached.2.1
+        exact ⟨_, _, .lowerFull turn lowerRun lowerReady pull⟩
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, drained, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
@@ -160,33 +156,20 @@ theorem coldWildcardResolving_guarded_egress_round
           exact congrArg (fun r => r.2.1) same
         have drain := laws.lowerDrain native lowerReady
         have drainReady := drain.run.2
+        obtain ⟨set, pulled, run⟩ := Library.bind_ok_inv run
+        have pulled : pullAfterRetry udp ⟨{ iface1 with stack := iface3.stack }, dev3, sockets1⟩ = ok set := by
+          rw [frame]; exact pulled
+        obtain ⟨final, reports, pull⟩ := coldWildcardResolving_guarded_pull_after_retry laws storage sendFacts
+          pulled drainReady path.reached.2.1
         cases continues with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
           cases Library.ok_inj run
-          have round := ColdWildcardResolvingGuardedRound.drainFull turn lowerRun lowerReady drain drainReady
+          have round := ColdWildcardResolvingGuardedRound.drainFull turn lowerRun lowerReady drain drainReady pull
           dsimp only at round
           rw [frame] at round
           exact ⟨_, _, round⟩
         | true =>
-          simp only [↓reduceIte] at run
-          have pulled : ∃ set, pullAfterRetry udp ⟨{ iface1 with stack := iface3.stack }, dev3, sockets1⟩ = ok set ∧
-              result = .next ⟨iface3, dev3, set⟩ marked3 := by
-            rw [frame]
-            unfold pullAfterRetry
-            obtain ⟨tcpFirst, goes, run⟩ := Library.bind_ok_inv run
-            cases tcpFirst with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at run
-              exact ⟨_, by simp only [goes, bind_ok, Bool.false_eq_true, ↓reduceIte], (Library.ok_inj run).symm⟩
-            | true =>
-              simp only [↓reduceIte] at run
-              obtain ⟨tick, clock, run⟩ := Library.bind_ok_inv run
-              obtain ⟨after, pull, run⟩ := Library.bind_ok_inv run
-              exact ⟨_, by simp only [goes, clock, pull, bind_ok, ↓reduceIte], (Library.ok_inj run).symm⟩
-          obtain ⟨set, pulled, rfl⟩ := pulled
-          obtain ⟨final, reports, pull⟩ := coldWildcardResolving_guarded_pull_after_retry laws storage sendFacts
-            pulled drainReady path.reached.2.1
+          cases Library.ok_inj run
           have round := ColdWildcardResolvingGuardedRound.drained turn lowerRun lowerReady drain pull
           dsimp only at round
           rw [frame] at round

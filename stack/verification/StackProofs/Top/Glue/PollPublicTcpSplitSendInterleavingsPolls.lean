@@ -89,27 +89,17 @@ private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : time.In
       obtain ⟨⟨low, st1, dev2⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       cases low with
-      | Retry | Nothing | Full => cases Library.ok_inj run; exact first
+      | Retry | Nothing => cases Library.ok_inj run; exact first
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj run; exact first)
       | Sent =>
         obtain ⟨⟨continues, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          cases Library.ok_inj run; exact first
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run; exact first
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            exact first
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj run; exact first)
 
 private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {s out : State}
     {before changed resume : Bool}
@@ -133,16 +123,9 @@ private theorem resume_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
     TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
   have pulled : ∀ {s : State} {ready : Socks}, pullAfterRetry udp s = ok ready → ready.tcp = s.sockets.tcp := by
     intro s ready pull
-    unfold pullAfterRetry at pull
-    obtain ⟨b, _, pull⟩ := Library.bind_ok_inv pull
-    cases b with
-    | false => cases Library.ok_inj pull; rfl
-    | true =>
-      simp only [↓reduceIte] at pull
-      obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
-      obtain ⟨_, _, pull⟩ := Library.bind_ok_inv pull
-      cases Library.ok_inj pull
-      rfl
+    rcases pullAfterRetry_cases pull with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+    · exact rfl
+    · exact rfl
   induction run with
   | @stop start finish ready changed pull phase =>
     have one := until_blocked_marks (egress_phase_to_run (start := { start with sockets := ready }) phase)

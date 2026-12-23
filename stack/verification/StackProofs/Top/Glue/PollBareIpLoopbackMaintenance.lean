@@ -82,7 +82,7 @@ private theorem kept_by_udp_pull (ss : AppVecSockets) (a b : Row) (m : Meta) (no
     (entry : ∃ port tos hop df, m.entry = .Outbound port .Held tos hop df)
     (fit : fits_family m.remote m.len ss.udp.udp.size4_max ss.udp.udp.size6_max = ok true)
     (noError : ss.udp.udp.send_error = none) (idle : ss.udp.udp.deferred_at = core.num.U64.MAX) :
-    sockets.udp.UdpSockets.pull_all udpMemory ss.udp now = ok ss.udp := by
+    sockets.udp.UdpSockets.pull_all udpMemory ss.udp now = ok (false, ss.udp) := by
   have rowCount : sockets.udp.UdpSockets.rows udpMemory ss.udp = ok 2#usize :=
     owned_udp_layer_two_rows ss.udp.udp a b rows
   have rowA := owned_udp_layer_row_at ss.udp.udp 0#usize a (by rw [rows]; rfl)
@@ -96,13 +96,7 @@ private theorem kept_by_udp_pull (ss : AppVecSockets) (a b : Row) (m : Meta) (no
       noError, idle, chosen, head, unspecified_source, Udp.sendable, held, fit]
   have pull : sockets.udp.UdpSockets.pull_once udpMemory ss.udp now = ok (false, ss.udp) :=
     (pull_once_unnoted (udp := udpMemory) (p := .Nothing) (out := ss.udp.udp) ss.udp layerPull rfl).trans rfl
-  unfold sockets.udp.UdpSockets.pull_all
-  apply thenOk rowCount
-  have two : (2#usize : Usize) ≠ 1#usize := by decide
-  rw [ite_eq_right two]
-  unfold sockets.udp.UdpSockets.pull_heads
-  rw [sockets.udp.UdpSockets.pull_heads_loop]
-  simp [pull]
+  exact (StackEffect.udpSockets_pull_all_several rowCount (by decide)).mpr (.last pull (.inr rfl))
 
 /-- The first bare-IP maintenance pass retains the ready UDP send. An empty
 link notice queue and an up-to-date IPv6 generation leave the stack unchanged. -/

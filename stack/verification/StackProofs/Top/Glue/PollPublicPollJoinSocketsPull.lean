@@ -38,7 +38,7 @@ theorem PublicUdpAboveSince.pull {m : PublicModel p} {h : List PublicUdpHistoryI
     | _ => cases here
 
 theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
-  intro before next run m at_ synced
+  intro before next _ run m at_ synced
   have table : UdpSocketOccupiedTable p.udp next m.base.udpRows :=
     (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
   have rooms := (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at_.udp.rooms

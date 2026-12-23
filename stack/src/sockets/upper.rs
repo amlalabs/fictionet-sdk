@@ -51,8 +51,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         }
         let quiet = self.udp.udp.send_error.is_none() && !self.udp.waiting();
         self.udp_quiet = quiet;
-        if !quiet {
-            self.udp.pull_all(now);
+        if !quiet && self.udp.pull_all(now) {
+            self.arrived_changed = true;
         }
     }
 
@@ -75,10 +75,11 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         self.finish_egress_poll()
     }
 
-    /// The end of a poll: whether an arrival or a failed neighbour lookup
-    /// changed a socket since the last poll's end, or a host call changed
-    /// a connection since the last poll or a report came. The room
-    /// `send_room` gave before now is given up: the poll may have moved it.
+    /// The end of a poll: whether an arrival, a failed neighbour lookup or a
+    /// report of UDP's changed a socket since the last poll's end, or a host
+    /// call changed a connection since the last poll or a report of TCP's
+    /// came. The room `send_room` gave before now is given up: the poll may
+    /// have moved it.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"

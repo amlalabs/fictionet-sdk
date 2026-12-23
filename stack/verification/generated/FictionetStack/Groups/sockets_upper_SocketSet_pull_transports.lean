@@ -63,7 +63,15 @@ def sockets.upper.SocketSet.pull_transports
   if quiet
   then ok { self with tcp := ts1, udp_quiet := quiet }
   else
-    let us ← sockets.udp.UdpSockets.pull_all UdpMemoryInst self.udp now
-    ok { self with tcp := ts1, udp := us, udp_quiet := quiet }
+    let (b2, us) ← sockets.udp.UdpSockets.pull_all UdpMemoryInst self.udp now
+    if b2
+    then
+      ok
+        {
+          self
+            with
+            tcp := ts1, udp := us, arrived_changed := true, udp_quiet := quiet
+        }
+    else ok { self with tcp := ts1, udp := us, udp_quiet := quiet }
 
 end fictionet_stack

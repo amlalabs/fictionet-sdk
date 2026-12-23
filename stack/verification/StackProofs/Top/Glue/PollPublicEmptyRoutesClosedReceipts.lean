@@ -99,10 +99,10 @@ theorem egressHistorySpec_with_udp_count_inv {Q A : Type} {api : Api Layers Q A}
     obtain ⟨ctrl, j, out, hCall, hI'⟩ := base.lowerStep pt ans st dev hI hLow
     exact ⟨ctrl, j, out, hCall, hI', hP⟩
   setTcpNow := fun pt ⟨hI, hP⟩ => ⟨base.setTcpNow pt hI, hInvPred hP rfl⟩
-  udpPullAll := fun pt us' ⟨hI, hP⟩ hPull => by
+  udpPullAll := fun pt us' ⟨hI, hP⟩ _ hPull => by
     obtain ⟨ctrl', j', hReach, hI'⟩ := base.udpPullAll pt us' hI hPull
     exact ⟨ctrl', j', hReach, hI', hInvPred hP (udp_pull_all_keeps_count udp hPull)⟩
-  udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ hPull => by
+  udpPullAfterIdle := fun pre post us' hLow hS ⟨hI1, hP1⟩ ⟨hI2, hP2⟩ _ hPull => by
     obtain ⟨pre', post', hReach, hLow', hPre, hPost, hS', hI1', hI2'⟩ :=
       base.udpPullAfterIdle pre post us' hLow hS hI1 hI2 hPull
     have hCount := udp_pull_all_keeps_count udp hPull

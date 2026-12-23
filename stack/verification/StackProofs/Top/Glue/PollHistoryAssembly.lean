@@ -56,6 +56,39 @@ private theorem cursor_setTcpNow
     exact .afterLowerIdle (pre := pre') (post := post') hReach hTx
       (LowerCall.withSockets hIdle newSock) rfl hIface hPreInv hPostInv
 
+/-- Lift `pullAfterRetry` (which only mutates UDP reports when `tcp_first`) into
+`PollReach` without adding any device operations. -/
+theorem pull_after_retry_history
+    {phase : Option (State → Prop)}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp udpEmpty tcpIdle : Bool}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv : Point → Prop} {pt : Point} {ready : Sockets}
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
+    (hReach : PollReach tcp udp api initial pt.joined)
+    (hInv : inv pt)
+    (pulled : pullAfterRetry udp pt.concrete = ok ready) :
+    ∃ next : Point,
+      next.concrete = { pt.concrete with sockets := ready } ∧
+      PollReach tcp udp api initial next.joined ∧
+      inv next := by
+  unfold pullAfterRetry at pulled
+  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq] at pulled
+  cases hTurn : pt.concrete.ifaceState.stack.turn with
+  | First =>
+    simp only [hTurn, Std.bind_ok, ↓reduceIte] at pulled
+    obtain ⟨⟨_, us'⟩, hPull, hEq⟩ := Library.bind_ok_inv pulled
+    have hSame := Library.ok_inj hEq
+    subst ready
+    obtain ⟨control', joined', hPullReach, hInv'⟩ := spec.udpPullAll pt us' hInv hPull
+    exact ⟨⟨{ pt.concrete with sockets := { pt.concrete.sockets with udp := us' } },
+      control', joined'⟩, rfl, PollReach.append hReach hPullReach, hInv'⟩
+  | Second =>
+    simp only [hTurn, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at pulled
+    subst ready
+    exact ⟨pt, rfl, hReach, hInv⟩
+
 /-- Fold one `egressRound` from an `EgressCursor`:
 - continuing rounds produce the next `EgressCursor` (reusing the same joined
   prepare across `.Retry` + first `lower_step`, folding any subsequent
@@ -165,9 +198,13 @@ theorem egress_round_history
         subst adv
         exact ⟨pt2, turnOps ++ lowerOps, hPt2Conc, hReach2, hTx2, hInv2⟩
       | Full =>
+        obtain ⟨set, pulled, ran⟩ := Library.bind_ok_inv ran
         have hEq := Library.ok_inj ran
         subst adv
-        exact ⟨pt2, turnOps ++ lowerOps, hPt2Conc, hReach2, hTx2, hInv2⟩
+        obtain ⟨final, hConc, hReach3, hInv3⟩ :=
+          pull_after_retry_history spec hReach2 hInv2 (hPt2Conc.symm ▸ pulled)
+        rw [hPt2Conc] at hConc
+        exact ⟨final, turnOps ++ lowerOps, hConc, hReach3, hTx2, hInv3⟩
       | Sent =>
         obtain ⟨⟨continues, s3, dev3, marked3⟩, hDrain, ran⟩ := Library.bind_ok_inv ran
         simp only [uncurry_apply_pair] at ran
@@ -184,29 +221,27 @@ theorem egress_round_history
           rw [← hDrainOut]; dsimp only [pt2]; rw [hS1, hSet1, hFrame]
         cases hDrainHist with
         | @blocked final drainOps hReach3 hTx3 hInv3 =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
+          obtain ⟨set, pulled, ran⟩ := Library.bind_ok_inv ran
+          have hEq := Library.ok_inj ran
           subst adv
           have hFinConc : final.concrete = ⟨s3, dev3, set1⟩ := hDrainConc
           have hFinDev : final.concrete.dev = dev3 := congrArg EgressState.dev hFinConc
-          exact ⟨final, drainOps, hFinConc, hReach3, hFinDev ▸ hTx3, hInv3⟩
+          obtain ⟨last, hConc, hReach4, hInv4⟩ :=
+            pull_after_retry_history spec hReach3 hInv3 (hFinConc.symm ▸ pulled)
+          rw [hFinConc] at hConc
+          exact ⟨last, drainOps, hConc, hReach4, hFinDev ▸ hTx3, hInv4⟩
         | @idle pre3 post3 drainOps hReach3 hTx3 hIdle3 hSock3 hIface3 hPre3 hPost3 =>
           have hPost3Conc : post3.concrete = ⟨s3, dev3, set1⟩ := hDrainConc
-          simp only [↓reduceIte] at ran
-          obtain ⟨tcpFirst, _, ran⟩ := Library.bind_ok_inv ran
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at ran
-            subst adv
-            dsimp only
+          obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
+          have hEq := Library.ok_inj ran
+          subst adv
+          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, handed, us', _, clock, hPull, rfl⟩
+          · dsimp only
             rw [← hPost3Conc]
             exact EgressCursor.afterLowerIdle hReach3 hTx3 hIdle3 hSock3 hIface3 hPre3 hPost3
-          | true =>
-            simp only [↓reduceIte] at ran
-            obtain ⟨us', hPull, ran⟩ := Library.bind_ok_inv ran
-            have hEq := Library.ok_inj ran
-            subst adv
+          · obtain rfl := Library.ok_inj clock
             have hPull' : sockets.udp.UdpSockets.pull_all udp post3.concrete.sockets.udp
-                post3.concrete.ifaceState.stack.last_now = ok us' := by
+                post3.concrete.ifaceState.stack.last_now = ok (handed, us') := by
               simpa only [hPost3Conc] using hPull
             obtain ⟨pre4, post4, hReachPull, hIdle4, hPreConc4, hConc4, hSock4, hPre4, hPost4⟩ :=
               spec.udpPullAfterIdle pre3 post3 us' hIdle3 hSock3 hPre3 hPost3 hPull'
@@ -299,39 +334,6 @@ theorem until_blocked_history
         rw [hOut]
         exact EgressCursor.afterLowerIdle hR hT hIdle hSock hIface hPre hPost
       exact until_run_history spec turns hCur (spec.readyAfterLowerDrain startPt hInv lower)
-
-/-- Lift `pullAfterRetry` (which only mutates UDP reports when `tcp_first`) into
-`PollReach` without adding any device operations. -/
-theorem pull_after_retry_history
-    {phase : Option (State → Prop)}
-    {driver : device.Device D} {now : time.Instant}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp udpEmpty tcpIdle : Bool}
-    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
-    {inv : Point → Prop} {pt : Point} {ready : Sockets}
-    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
-    (hReach : PollReach tcp udp api initial pt.joined)
-    (hInv : inv pt)
-    (pulled : pullAfterRetry udp pt.concrete = ok ready) :
-    ∃ next : Point,
-      next.concrete = { pt.concrete with sockets := ready } ∧
-      PollReach tcp udp api initial next.joined ∧
-      inv next := by
-  unfold pullAfterRetry at pulled
-  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq] at pulled
-  cases hTurn : pt.concrete.ifaceState.stack.turn with
-  | First =>
-    simp only [hTurn, Std.bind_ok, ↓reduceIte] at pulled
-    obtain ⟨us', hPull, hEq⟩ := Library.bind_ok_inv pulled
-    have hSame := Library.ok_inj hEq
-    subst ready
-    obtain ⟨control', joined', hPullReach, hInv'⟩ := spec.udpPullAll pt us' hInv hPull
-    exact ⟨⟨{ pt.concrete with sockets := { pt.concrete.sockets with udp := us' } },
-      control', joined'⟩, rfl, PollReach.append hReach hPullReach, hInv'⟩
-  | Second =>
-    simp only [hTurn, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at pulled
-    subst ready
-    exact ⟨pt, rfl, hReach, hInv⟩
 
 /-- Fold every resume iteration (`ResumeRun`: `pullAfterRetry` + `UntilBlockedRun`)
 into one `PollReach` and ordered `TxDeviceTrace`. -/

@@ -502,8 +502,8 @@ theorem retained_udp_sockets_pull_and_turn_tableInv
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {ss : Socks} (hTable : UdpSocketTableInv udp ss.udp) :
-    (∀ {now : U64} {us' : sockets.udp.UdpSockets UM UE U P Rows Addr},
-      sockets.udp.UdpSockets.pull_all udp ss.udp now = ok us' →
+    (∀ {now : U64} {us' : sockets.udp.UdpSockets UM UE U P Rows Addr} {handed : Bool},
+      sockets.udp.UdpSockets.pull_all udp ss.udp now = ok (handed, us') →
       UdpSocketTableInv udp us') ∧
     (∀ {isIp tcpDue udpMay changed marked : Bool} {s s' : iface.InterfaceOf R MB}
       {ts : time.Instant} {dev dev' : D} {ss' : Socks} {went : iface.Went},

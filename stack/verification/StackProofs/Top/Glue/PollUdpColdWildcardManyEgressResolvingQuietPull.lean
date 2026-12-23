@@ -231,7 +231,7 @@ SEND error owed, to leave `after`. -/
 structure ColdWildcardResolvingPulled (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (tick : U64)
     (history : ColdWildcardResolvingHistory) (before : Sockets) (after : UdpSockets) : Prop where
-  run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after
+  run : ∃ handed, sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (handed, after)
   free : after.udp.send_error = none
   trace : ∃ q tagged b lookups obs,
     b.u = after.udp ∧ b.refusal = none ∧ b.wcLog = history.base.events.wildcards ∧
@@ -283,14 +283,14 @@ theorem coldWildcardResolving_pull_all_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {before : Sockets} {after : UdpSockets} {tick : U64} {history : ColdWildcardResolvingHistory}
-    (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (handed, after))
     (initial : history.At udp c₀ facts₀ n before) (free : before.udp.udp.send_error = none) :
     ColdWildcardResolvingPulled udp c₀ facts₀ n tick history before after := by
   obtain ⟨count, logged, q, tagged, st⟩ := initial
   have countAfter := (udp_pull_all_preserves_count run).trans count
   have pulls := (udp_pull_all_to_run udp run).1
   obtain ⟨_, last⟩ := udp_pull_all_last udp run
-  refine ⟨run, (udp_pull_nothing_no_error _ last).2, ?_, fun heads => ?_⟩
+  refine ⟨⟨_, run⟩, (udp_pull_nothing_no_error _ last).2, ?_, fun heads => ?_⟩
   · obtain ⟨b, lookups, obs, native, none_, log, state, trace, totals, keeps⟩ :=
       pull_run_trace storage sendFacts pulls history.base.events.wildcards st free
     refine ⟨q, tagged, b, lookups, obs, native, none_, log, trace, totals, keeps, countAfter, ?_, b.q, b.tagged, ?_⟩
@@ -317,17 +317,9 @@ theorem coldWildcardResolving_pull_after_retry_of_run
     ∃ tick after, tx.Stack.tcp_first start.ifaceState.stack = ok true ∧
       Stack.impl.last_now start.ifaceState.stack = ok tick ∧ ready = { start.sockets with udp := after } ∧
       ColdWildcardResolvingPulled udp c₀ facts₀ n tick history start.sockets after := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, turn, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    exact .inl ⟨turn, (Library.ok_inj run).symm⟩
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, clock, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    exact .inr ⟨tick, after, turn, clock, (Library.ok_inj run).symm,
+  rcases pullAfterRetry_cases run with ⟨goes, rfl⟩ | ⟨_, _, _, goes, clock, pulled, rfl⟩
+  · exact .inl ⟨goes, rfl⟩
+  · exact .inr ⟨_, _, goes, clock, rfl,
       coldWildcardResolving_pull_all_of_run storage sendFacts pulled initial free⟩
 
 /-- The state a scheduler round leaves. -/
@@ -336,8 +328,8 @@ def EgressAdvance.state {S : Type} : EgressAdvance S → S
   | .stop state _ _ => state
 
 /-- The pull inside a scheduler round whose transport turn answered `.Retry`,
-from the sockets that turn returned. The native round pulls only after a lower
-frame went out, the lower layers are drained, and TCP goes next. -/
+from the sockets that turn returned. The native round pulls only where TCP goes
+next, after a lower frame went out or the device had no room for one. -/
 theorem coldWildcardResolving_round_retry_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
@@ -387,32 +379,21 @@ theorem coldWildcardResolving_round_retry_of_run
       obtain ⟨⟨lower, stack2, dev2⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
         exact .inl rfl
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, goes, clock, pull, rfl⟩
+        · (cases Library.ok_inj run; exact .inl rfl)
+        · (cases Library.ok_inj run; exact .inr ⟨_, _, goes, clock, rfl, coldWildcardResolving_pull_all_of_run storage sendFacts pull initial free⟩)
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
-          cases Library.ok_inj run
-          exact .inl rfl
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, goes, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run
-            exact .inl rfl
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨tick, read, run⟩ := Library.bind_ok_inv run
-            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            exact .inr ⟨tick, after, goes, read, rfl,
-              coldWildcardResolving_pull_all_of_run storage sendFacts pulled initial free⟩
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, goes, clock, pull, rfl⟩
+        · cases continues <;> (cases Library.ok_inj run; exact .inl rfl)
+        · cases continues <;> (cases Library.ok_inj run; exact .inr ⟨_, _, goes, clock, rfl, coldWildcardResolving_pull_all_of_run storage sendFacts pull initial free⟩)
   · rw [ite_eq_right active] at run
     cases Library.ok_inj run
     exact .inl rfl

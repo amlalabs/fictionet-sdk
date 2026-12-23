@@ -111,8 +111,8 @@ private theorem udpSetDrained_aged (storage : UdpStorageLaws (memOf udp)) (entri
 
 theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) : UdpTableAged udp before after :=
-  let ⟨_, _, noted⟩ := pull_all_pulled run
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) : UdpTableAged udp before after :=
+  let ⟨_, _, noted, _⟩ := pull_all_pulled run
   .noted entriesLaw noted (udpPullRun_aged storage (udp_pull_all_to_run udp run).1)
 
 /-- The slow sync: new sources, sizes and checks. -/

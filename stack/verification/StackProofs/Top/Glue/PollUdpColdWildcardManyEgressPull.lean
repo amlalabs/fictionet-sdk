@@ -33,7 +33,7 @@ theorem coldWildcardMany_egress_pull_all
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {before : Sockets} {after : UdpSockets} {tick : U64}
-    (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok (handed, after))
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n before) :
     let mem := udp.fictionet_layer_udpmemoryMemoryInst
     after.count = n ∧ after.udp.send_error = none ∧
@@ -78,13 +78,13 @@ pull theorem supplies the independent indexed history at the same return. -/
 theorem coldWildcardMany_guarded_egress_pull_all
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    (frame : ∀ {state : State} {after : UdpSockets} {tick : U64},
+    (frame : ∀ {state : State} {after : UdpSockets} {tick : U64} {handed : Bool},
       Stack.impl.last_now state.ifaceState.stack = ok tick →
-      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok after →
+      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after) →
       ready state → ready { state with sockets := { state.sockets with udp := after } })
     {state : State} {after : UdpSockets} {tick : U64}
     (clock : Stack.impl.last_now state.ifaceState.stack = ok tick)
-    (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok after)
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after))
     {history : ColdWildcardEgressHistory}
     (startReady : ready state) (initial : history.At udp c₀ facts₀ n state.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n { state with sockets := { state.sockets with udp := after } } := by

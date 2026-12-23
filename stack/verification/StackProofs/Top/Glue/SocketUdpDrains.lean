@@ -3,9 +3,7 @@ import StackProofs.Top.Glue.SocketUdpNotes
 import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
 import FictionetStack.Groups.sockets_upper_SocketSet_report_failed_v6_loop
 import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_failed_v6
-import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
-import FictionetStack.Groups.sockets_udp_UdpSockets_pull_heads_loop
-import FictionetStack.Groups.sockets_udp_UdpSockets_pull_single_loop0
+import StackProofs.Effect.Sockets.UdpPullAll
 
 /-! # The loops that pull UDP, with the reports they take
 
@@ -110,7 +108,7 @@ theorem UdpSetPulled.cons {now : U64} {s mid s' : UdpSet} {had : Bool}
   obtain ⟨reports, pulls, last⟩ := rest
   exact ⟨_, .cons pull pulls, after.trans last⟩
 
-/-- The set a `pull_heads_loop` or a `set_sizes_loop1` answers with, field by field. -/
+/-- The set a `set_sizes_loop1` answers with, field by field. -/
 abbrev udpSetOf (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
     fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
@@ -177,99 +175,31 @@ abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Add
     payload4_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
     payload6_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
 
-theorem pull_heads_eq (s : UdpSet) (now : U64) : sockets.udp.UdpSockets.pull_heads udp s now =
-    (do let out ← sockets.udp.UdpSockets.pull_heads_loop udp s now; ok (udpSetOf out)) := rfl
-
-theorem pull_heads_pulled {s s' : UdpSet} {now : U64} (run : sockets.udp.UdpSockets.pull_heads udp s now = ok s') :
-    UdpSetPulled udp now s s' := by
-  have loop : ∀ s out, sockets.udp.UdpSockets.pull_heads_loop udp s now = ok out → UdpSetPulled udp now s (udpSetOf out) := by
-    apply sockets.udp.UdpSockets.pull_heads_loop.fixpoint_induct udp now
-      (motive := fun loop => ∀ s out, loop s = ok out → UdpSetPulled udp now s (udpSetOf out))
-    · exact Loop.answers_admissible1 _
-    · intro loop ih s out run
-      obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-      cases had with
-      | true => exact .cons once (ih mid out run)
-      | false =>
-        change (if mid.udp.turn = s.udp.turn then _ else _) = ok out at run
-        split at run
-        · cases Library.ok_inj run; exact .once once
-        · exact .cons once (ih mid out run)
-  rw [pull_heads_eq] at run
-  obtain ⟨out, ran, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  exact loop s out ran
-
-theorem pull_single_pulled {s s' : UdpSet} {now : U64} (run : sockets.udp.UdpSockets.pull_single udp s now = ok s') :
-    UdpSetPulled udp now s s' := by
-  have loop0 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop0 udp s now = ok s' → UdpSetPulled udp now s s' := by
-    apply sockets.udp.UdpSockets.pull_single_loop0.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpSetPulled udp now s s') (Loop.answers_admissible1 _)
-    intro loop ih s s' run
-    obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-    cases had with
-    | true => exact .cons once (ih mid s' run)
-    | false => cases Library.ok_inj run; exact .once once
-  have loop1 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop1 udp s now = ok s' → UdpSetPulled udp now s s' := by
-    apply sockets.udp.UdpSockets.pull_single_loop1.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpSetPulled udp now s s') (Loop.answers_admissible1 _)
-    intro loop ih s s' run
-    obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-    cases had with
-    | true => exact .cons once (ih mid s' run)
-    | false => cases Library.ok_inj run; exact .once once
-  have loop2 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop2 udp s now = ok s' → UdpSetPulled udp now s s' := by
-    apply sockets.udp.UdpSockets.pull_single_loop2.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpSetPulled udp now s s') (Loop.answers_admissible1 _)
-    intro loop ih s s' run
-    obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-    cases had with
-    | true => exact .cons once (ih mid s' run)
-    | false => cases Library.ok_inj run; exact .once once
-  have loop3 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop3 udp s now = ok s' → UdpSetPulled udp now s s' := by
-    apply sockets.udp.UdpSockets.pull_single_loop3.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpSetPulled udp now s s') (Loop.answers_admissible1 _)
-    intro loop ih s s' run
-    obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-    cases had with
-    | true => exact .cons once (ih mid s' run)
-    | false => cases Library.ok_inj run; exact .once once
-  have loop4 : ∀ s s', sockets.udp.UdpSockets.pull_single_loop4 udp s now = ok s' → UdpSetPulled udp now s s' := by
-    apply sockets.udp.UdpSockets.pull_single_loop4.fixpoint_induct udp now
-      (motive := fun loop => ∀ s s', loop s = ok s' → UdpSetPulled udp now s s') (Loop.answers_admissible1 _)
-    intro loop ih s s' run
-    obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-    cases had with
-    | true => exact .cons once (ih mid s' run)
-    | false => cases Library.ok_inj run; exact .once once
-  unfold sockets.udp.UdpSockets.pull_single at run
-  dsimp only at run
-  split at run
-  · split at run
-    · obtain ⟨sock, _, run⟩ := Library.bind_ok_inv run
-      cases sock with
-      | none => exact loop0 _ _ run
-      | some sock =>
-        obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
-        cases head with
-        | none => exact loop1 _ _ run
-        | some head =>
-          obtain ⟨ready, _, run⟩ := Library.bind_ok_inv run
-          cases ready with
-          | true => cases Library.ok_inj run; exact .nil now s
-          | false => exact loop2 _ _ run
-    · exact loop3 _ _ run
-  · exact loop4 _ _ run
-
 /-- `pull_all` is a run of UDP's own pulls. Their refusals are noted, in order, and nothing else in
-the set's UDP part changes. -/
-theorem pull_all_pulled {s s' : UdpSet} {now : U64} (run : sockets.udp.UdpSockets.pull_all udp s now = ok s') :
-    ∃ reports, UdpPulls mem now s.udp reports s'.udp ∧ UdpSetAfter udp s s' s'.udp reports := by
-  unfold sockets.udp.UdpSockets.pull_all at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · exact pull_single_pulled run
-  · exact pull_heads_pulled run
+the set's UDP part changes. It says so when one of them handed a report up. -/
+theorem pull_all_pulled {s s' : UdpSet} {now : U64} {handed : Bool}
+    (run : sockets.udp.UdpSockets.pull_all udp s now = ok (handed, s')) :
+    ∃ reports, UdpPulls mem now s.udp reports s'.udp ∧ UdpSetAfter udp s s' s'.udp reports ∧
+      (reports ≠ [] → handed = true) := by
+  obtain ⟨_, -, taken⟩ := StackEffect.udpSockets_pull_all_taken run
+  clear run
+  generalize false = had at taken
+  induction taken with
+  | last once _ =>
+    obtain ⟨p, pull, idle, after⟩ := pull_once_inv once
+    cases p with
+    | Nothing => exact ⟨[], .cons pull (.nil _), after, fun some_ => absurd rfl some_⟩
+    | _ => cases idle
+  | up once rest ih =>
+    obtain ⟨p, pull, _, after⟩ := pull_once_inv once
+    obtain ⟨reports, pulls, last, _⟩ := ih
+    exact ⟨_, .cons pull pulls, after.trans last, fun _ => rest.kept⟩
+  | passed once _ _ _ ih =>
+    obtain ⟨p, pull, idle, after⟩ := pull_once_inv once
+    obtain ⟨reports, pulls, last, told⟩ := ih
+    cases p with
+    | Nothing => exact ⟨_, .cons pull pulls, after.trans last, told⟩
+    | _ => cases idle
 
 /-! ## The drains of `set_sizes` -/
 

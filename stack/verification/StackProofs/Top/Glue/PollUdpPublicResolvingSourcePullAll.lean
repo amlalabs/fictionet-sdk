@@ -44,7 +44,7 @@ private theorem last_free {H L : Type} {mem : memory.Memory UM U P Rows Addr} {n
 theorem publicSource_pull_all_on_rows (storage : UdpStorageLaws (udpMemOf udp))
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {now : U64} {history : PublicSourceHistory} {before : Socks}
     {us : UdpSocks} (initial : history.OnRows udp c₀ facts₀ n before)
-    (run : sockets.udp.UdpSockets.pull_all udp before.udp now = ok us) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before.udp now = ok (handed, us)) :
     ∃ final, PublicSourcePulledAll udp c₀ facts₀ n now history before.udp final us ∧
       final.OnRows udp c₀ facts₀ n { before with udp := us } ∧
       ∃ ordinary log, final.ordinary = history.ordinary ++ ordinary ∧ final.log = history.log ++ log := by

@@ -85,8 +85,7 @@ private theorem transport_pull_count
   split at run
   · cases Library.ok_inj run
     rfl
-  · obtain ⟨_, pull, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+  · obtain ⟨_, _, pull, rfl⟩ := StackEffect.pull_transports_udp run
     exact udp_pull_all_preserves_count pull
 
 private theorem coldWildcardMany_pull_reached

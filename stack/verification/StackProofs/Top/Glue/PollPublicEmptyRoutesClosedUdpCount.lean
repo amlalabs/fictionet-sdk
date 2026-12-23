@@ -193,8 +193,7 @@ theorem pull_phase_keeps_udp_count
     cases q with
     | true => cases Library.ok_inj hpull; exact hm1
     | false =>
-      obtain ⟨_, hpall, hpull⟩ := Library.bind_ok_inv hpull
-      cases Library.ok_inj hpull
+      obtain ⟨_, _, hpall, rfl⟩ := StackEffect.pull_transports_udp hpull
       exact (udp_pull_all_keeps_count udp hpall).trans hm1
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
@@ -421,21 +420,18 @@ theorem egress_loop_keeps_udp_count {isIp udpEmpty : Bool}
       | Retry =>
         obtain ⟨⟨lw, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
         cases lw with
-        | Retry | Nothing | Full => cases Library.ok_inj hr; exact h1
+        | Retry | Nothing => cases Library.ok_inj hr; exact h1
+        | Full =>
+          obtain ⟨_, pulled, hr⟩ := Library.bind_ok_inv hr
+          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+          · (cases Library.ok_inj hr; exact h1)
+          · (cases Library.ok_inj hr; exact (udp_pull_all_keeps_count udp pull).trans h1)
         | Sent =>
           obtain ⟨⟨cont, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
-          cases cont with
-          | false => simp only [Bool.false_eq_true, ↓reduceIte] at hr; cases Library.ok_inj hr; exact h1
-          | true =>
-            simp only [↓reduceIte] at hr
-            obtain ⟨tf, -, hr⟩ := Library.bind_ok_inv hr
-            cases tf with
-            | false => simp only [Bool.false_eq_true, ↓reduceIte] at hr; cases Library.ok_inj hr; exact h1
-            | true =>
-              simp only [↓reduceIte] at hr; pop hr
-              obtain ⟨us, hpall, hr⟩ := Library.bind_ok_inv hr
-              cases Library.ok_inj hr
-              exact (udp_pull_all_keeps_count udp hpall).trans h1
+          obtain ⟨_, pulled, hr⟩ := Library.bind_ok_inv hr
+          rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+          · cases cont <;> (cases Library.ok_inj hr; exact h1)
+          · cases cont <;> (cases Library.ok_inj hr; exact (udp_pull_all_keeps_count udp pull).trans h1)
     · cases Library.ok_inj hr; exact congrArg (·.count) huEq
   have hUntil : ∀ {tcpIdle : Bool} {s0 out0 : State} {b0 ch0 res0 : Bool},
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s0 b0 out0 ch0 res0 →
@@ -454,14 +450,9 @@ theorem egress_loop_keeps_udp_count {isIp udpEmpty : Bool}
   have hPullAfter : ∀ {s0 : State} {r0 : Socks},
       pullAfterRetry udp s0 = ok r0 → r0.udp.count = s0.sockets.udp.count := by
     intro s0 r0 hp
-    unfold pullAfterRetry at hp
-    obtain ⟨tf, -, hp⟩ := Library.bind_ok_inv hp
-    cases tf with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte] at hp; cases Library.ok_inj hp; rfl
-    | true =>
-      simp only [↓reduceIte] at hp; pop hp
-      obtain ⟨_, hpall, hp⟩ := Library.bind_ok_inv hp
-      cases Library.ok_inj hp; exact udp_pull_all_keeps_count udp hpall
+    rcases pullAfterRetry_cases hp with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
+    · exact rfl
+    · exact udp_pull_all_keeps_count udp pulled
   have hResume : ∀ {tcpIdle : Bool} {s0 out0 : State},
       ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s0 out0 →
       out0.sockets.udp.count = s0.sockets.udp.count := by

@@ -241,19 +241,11 @@ theorem egress_round_retry_of_resume
         exact ⟨tick, udpState, due, waits, state, dev, sockets, changedAfter, stack, nextDev,
           clock, enabled, turn, sent, rfl, rfl⟩
       | Retry => exact (lower_step_not_retry driver now _ _ _ _ sent).elim
-      | Full => cases Library.ok_inj step
+      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
       | Sent =>
         obtain ⟨⟨canContinue, drained, outDev, changed⟩, _, step⟩ := Library.bind_ok_inv step
-        cases canContinue with
-        | false => cases Library.ok_inj step
-        | true =>
-          obtain ⟨tcpFirst, _, step⟩ := Library.bind_ok_inv step
-          cases tcpFirst with
-          | false => cases Library.ok_inj step
-          | true =>
-            obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
-            obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
-            cases Library.ok_inj step
+        obtain ⟨_, _, step⟩ := Library.bind_ok_inv step
+        cases canContinue <;> cases Library.ok_inj step
     | Sent => cases Library.ok_inj step
     | Nothing => cases Library.ok_inj step
     | Full => cases Library.ok_inj step

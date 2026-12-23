@@ -77,7 +77,7 @@ inductive ColdWildcardResolvingGuardedPull (udp : sockets.UdpMemory UM UE U P Ro
       {reads : List (ColdWildcardPullRead UM U P Rows Addr)} {last : ColdWildcardPullRead UM U P Rows Addr}
       (tcpNext : tx.Stack.tcp_first state.ifaceState.stack = ok true)
       (clock : Stack.impl.last_now state.ifaceState.stack = ok state.ifaceState.stack.last_now)
-      (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp state.ifaceState.stack.last_now = ok after)
+      {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp state.ifaceState.stack.last_now = ok (handed, after))
       (frame : UdpSetAfter udp state.sockets.udp after after.udp (udpPullReports (reads.map (·.answer))))
       (done : ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
         state.ifaceState.stack.last_now history final state.sockets.udp.udp after.udp reads last)
@@ -125,31 +125,43 @@ inductive ColdWildcardResolvingGuardedRound
         before history went out marked middle) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
         history (.stop out marked false) middle []
-  /-- The turn answered `Retry` and the lower step sent no frame. The loop may
-  resume later unless the device had no room. -/
+  /-- The turn answered `Retry` and the lower step had no frame. The loop may resume later. -/
   | lowerEnded {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {stack : Stack R MB} {dev : D}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
         before history .Retry out marked middle)
-      (notSent : went ≠ .Sent)
+      (notSent : went ≠ .Sent) (room : went ≠ .Full)
       (lower : iface.egress.InterfaceOf.lower_step driver out.ifaceState.stack now out.dev = ok (went, stack, dev))
       (atReady : ready { out with ifaceState := { out.ifaceState with stack }, dev }) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop { out with ifaceState := { out.ifaceState with stack }, dev } true
-          (match went with | .Full => false | _ => true)) middle []
+        history (.stop { out with ifaceState := { out.ifaceState with stack }, dev } true true) middle []
+  /-- The turn answered `Retry` and the device had no room for a lower frame. The pull is made or left out
+  there, and the loop ends. -/
+  | lowerFull {out : State} {marked : Bool} {middle final : ColdWildcardResolvingHistory}
+      {stack : Stack R MB} {dev : D} {set : Sockets} {reports : List Ab}
+      (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
+        before history .Retry out marked middle)
+      (lower : iface.egress.InterfaceOf.lower_step driver out.ifaceState.stack now out.dev = ok (.Full, stack, dev))
+      (atReady : ready { out with ifaceState := { out.ifaceState with stack }, dev })
+      (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready
+        { out with ifaceState := { out.ifaceState with stack }, dev } middle set final reports) :
+      ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
+        history (.stop { ifaceState := { out.ifaceState with stack }, dev, sockets := set } true false) final reports
   /-- The turn answered `Retry`, a lower frame went out, and the device had no
-  room for a later one. -/
-  | drainFull {out : State} {marked drainMarked : Bool} {middle : ColdWildcardResolvingHistory}
-      {stack stack' : Stack R MB} {dev dev' : D}
+  room for a later one. The pull is made or left out there, and the loop ends. -/
+  | drainFull {out : State} {marked drainMarked : Bool} {middle final : ColdWildcardResolvingHistory}
+      {stack stack' : Stack R MB} {dev dev' : D} {set : Sockets} {reports : List Ab}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
         before history .Retry out marked middle)
       (lower : iface.egress.InterfaceOf.lower_step driver out.ifaceState.stack now out.dev = ok (.Sent, stack, dev))
       (lowerReady : ready { out with ifaceState := { out.ifaceState with stack }, dev })
       (drain : GuardedLowerDrain driver now ready out.ifaceState out.sockets stack dev true stack' dev' false drainMarked)
-      (atReady : ready { out with ifaceState := { out.ifaceState with stack := stack' }, dev := dev' }) :
+      (atReady : ready { out with ifaceState := { out.ifaceState with stack := stack' }, dev := dev' })
+      (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready
+        { out with ifaceState := { out.ifaceState with stack := stack' }, dev := dev' } middle set final reports) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop { out with ifaceState := { out.ifaceState with stack := stack' }, dev := dev' } drainMarked false)
-        middle []
+        history (.stop { ifaceState := { out.ifaceState with stack := stack' }, dev := dev', sockets := set } drainMarked
+          false) final reports
   /-- The turn answered `Retry` and the lower frames went out. The pull is made
   or left out at the stack the drain returned, and the loop goes on. -/
   | drained {out : State} {marked drainMarked : Bool} {middle final : ColdWildcardResolvingHistory}
@@ -208,9 +220,8 @@ theorem ColdWildcardResolvingGuardedRound.reached {start : State} {before : Bool
   cases round with
   | idle _ atReady at_ => exact ⟨atReady, at_, history.extends_self⟩
   | sent turn | ended _ turn => exact turn.path.reached
-  | lowerEnded turn _ _ atReady | drainFull turn _ _ _ atReady =>
-    exact ⟨atReady, turn.path.reached.2⟩
-  | drained turn _ _ _ pull =>
+  | lowerEnded turn _ _ _ atReady => exact ⟨atReady, turn.path.reached.2⟩
+  | lowerFull turn _ _ pull | drainFull turn _ _ _ _ pull | drained turn _ _ _ pull =>
     obtain ⟨atReady, at_, extend⟩ := pull.reached
     exact ⟨atReady, at_, turn.path.reached.2.2.trans extend⟩
 

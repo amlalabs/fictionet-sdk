@@ -43,9 +43,9 @@ structure EgressNativeLinkDeviceTurnLaws
     EgressLinkDeviceReached driver now
       (fun state history => live state history ∧ (went = .Sent → ready state.ifaceState.stack history))
       start ⟨ifaceOut, devOut, setOut⟩ history
-  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : List PollLinkEv},
+  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : List PollLinkEv} {handed : Bool},
     Stack.impl.last_now start.ifaceState.stack = ok tick →
-    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after →
+    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after) →
     live start history → live {start with sockets := {start.sockets with udp := after}} history
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
@@ -85,6 +85,14 @@ variable {ready : Stack R MB → List PollLinkEv → Prop}
 variable (laws : EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp live ready)
 
 include laws
+
+private theorem fresh_retry_pull
+    {start : State} {set : Sockets} {history : List PollLinkEv}
+    (run : pullAfterRetry udp start = ok set) (initial : live start history) :
+    live {start with sockets := set} history := by
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  · exact initial
+  · exact laws.pull clock pulled initial
 
 private theorem fresh_egress_round
     {start : State} {prior : Bool} {result : EgressAdvance State} {history : List PollLinkEv}
@@ -130,9 +138,14 @@ private theorem fresh_egress_round
       have afterLower := reached_then reached fun _ turnLive =>
         laws.lower (base := iface1) lowerRun turnLive.1
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj run
         exact afterLower
+      | Full =>
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
+        cases Library.ok_inj run
+        exact reached_then afterLower fun _ lowerLive =>
+          EgressLinkDeviceReached.withoutFrames rfl (fresh_retry_pull laws pulled lowerLive)
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, _⟩, drained, run⟩ := Library.bind_ok_inv run
         simp only [Std.uncurry_apply_pair] at run
@@ -145,26 +158,16 @@ private theorem fresh_egress_round
             start ⟨iface3, dev3, sockets1⟩ history := by
           rw [← frame]
           exact reached_then afterLower fun _ lowerLive => laws.drain nativeDrain lowerLive
+        obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases continues with
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at run
           cases Library.ok_inj run
-          exact reached_mono afterDrain And.left
+          exact reached_then afterDrain fun _ drainLive =>
+            EgressLinkDeviceReached.withoutFrames rfl (fresh_retry_pull laws pulled drainLive.1)
         | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at run
-            cases Library.ok_inj run
-            exact reached_mono afterDrain (fun yes => ⟨yes.1, yes.2 rfl⟩)
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-            cases Library.ok_inj run
-            exact reached_then afterDrain fun _ drainLive =>
-              EgressLinkDeviceReached.withoutFrames rfl ⟨laws.pull readClock pulled drainLive.1, drainLive.2 rfl⟩
+          cases Library.ok_inj run
+          exact reached_then afterDrain fun _ drainLive =>
+            EgressLinkDeviceReached.withoutFrames rfl ⟨fresh_retry_pull laws pulled drainLive.1, drainLive.2 rfl⟩
   · rw [ite_eq_right active] at run
     cases Library.ok_inj run
     exact EgressLinkDeviceReached.withoutFrames rfl clockReady
@@ -187,24 +190,6 @@ private theorem fresh_until_blocked
   | full drain => exact reached_mono (laws.drain drain initial) And.left
   | ready drain turns =>
     exact reached_then (laws.drain drain initial) fun _ reached => fresh_until_turns laws turns ⟨reached.1, reached.2 rfl⟩
-
-private theorem fresh_retry_pull
-    {start : State} {set : Sockets} {history : List PollLinkEv}
-    (run : pullAfterRetry udp start = ok set) (initial : live start history) :
-    live {start with sockets := set} history := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact initial
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
-    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact laws.pull readClock pulled initial
 
 private theorem fresh_resume
     {start out : State} {history : List PollLinkEv}

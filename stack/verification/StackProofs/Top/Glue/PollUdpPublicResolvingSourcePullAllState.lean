@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+open StackEffect (UdpPullAllFast)
+
 /-- Why an entry left its row by a pull. -/
 inductive PublicSourcePullReason where
   /-- It can never go. The same pull answered `why`. -/

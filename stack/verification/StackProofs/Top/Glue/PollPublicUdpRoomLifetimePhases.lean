@@ -64,8 +64,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
     cases q with
     | true => cases Library.ok_inj pulled; exact first
     | false =>
-      obtain ⟨_, all, pulled⟩ := Library.bind_ok_inv pulled
-      cases Library.ok_inj pulled
+      obtain ⟨_, _, all, rfl⟩ := StackEffect.pull_transports_udp pulled
       exact first.trans (udpPullAll_aged storage entriesLaw all)
   have native := run
   unfold iface.InterfaceOf.pull_phase at native
@@ -121,27 +120,19 @@ private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpS
       obtain ⟨⟨lower, st2, dev2⟩, _, ran⟩ := Library.bind_ok_inv ran
       simp only [Std.uncurry_apply_pair] at ran
       cases lower with
-      | Retry | Nothing | Full => cases Library.ok_inj ran; exact first
+      | Retry | Nothing => cases Library.ok_inj ran; exact first
+      | Full =>
+        obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · (cases Library.ok_inj ran; exact first)
+        · (cases Library.ok_inj ran; exact first.trans (udpPullAll_aged storage entriesLaw pull))
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, _, ran⟩ := Library.bind_ok_inv ran
         simp only [Std.uncurry_apply_pair] at ran
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at ran
-          cases Library.ok_inj ran; exact first
-        | true =>
-          simp only [↓reduceIte] at ran
-          obtain ⟨tcpFirst, _, ran⟩ := Library.bind_ok_inv ran
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at ran
-            cases Library.ok_inj ran; exact first
-          | true =>
-            simp only [↓reduceIte] at ran
-            obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-            obtain ⟨_, all, ran⟩ := Library.bind_ok_inv ran
-            cases Library.ok_inj ran
-            exact first.trans (udpPullAll_aged storage entriesLaw all)
+        obtain ⟨_, pulled, ran⟩ := Library.bind_ok_inv ran
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pull, rfl⟩
+        · cases continues <;> (cases Library.ok_inj ran; exact first)
+        · cases continues <;> (cases Library.ok_inj ran; exact first.trans (udpPullAll_aged storage entriesLaw pull))
   · rw [ite_eq_right act] at ran
     cases Library.ok_inj ran; exact .refl _
 
@@ -164,16 +155,9 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
 
 private theorem pull_after_retry_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {s : State} {ready : Socks}
     (run : pullAfterRetry udp s = ok ready) : UdpTableAged udp s.sockets.udp ready.udp := by
-  unfold pullAfterRetry at run
-  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-  cases tcpFirst with
-  | false => cases Library.ok_inj run; exact .refl _
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, all, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact udpPullAll_aged storage entriesLaw all
+  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
+  · exact .refl _
+  · exact udpPullAll_aged storage entriesLaw pulled
 
 /-- The whole egress loop, resumed as often as it asks. -/
 theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {start out : State}

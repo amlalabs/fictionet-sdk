@@ -54,8 +54,7 @@ theorem PrefixUdp.maintenance_ready {s : iface.InterfaceOf R MB} {out : Stack R 
     cases Library.ok_inj pull
     exact ready
   | false =>
-    obtain ⟨_, pulled, pull⟩ := Library.bind_ok_inv pull
-    cases Library.ok_inj pull
+    obtain ⟨_, _, pulled, rfl⟩ := StackEffect.pull_transports_udp pull
     exact ready.pull_all_ready udpRows pulled
 
 include udpRows in
@@ -111,8 +110,7 @@ theorem PrefixSockets.pull {now}
     cases Library.ok_inj run
     exact ⟨cache, live.ready⟩
   | false =>
-    obtain ⟨_, pull, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, _, pull, rfl⟩ := StackEffect.pull_transports_udp run
     exact ⟨cache, PrefixUdp.pull_all_ready udpRows live.ready pull⟩
 
 theorem PrefixSockets.maintenance {s : iface.InterfaceOf R MB} {out : Stack R MB} {changed}

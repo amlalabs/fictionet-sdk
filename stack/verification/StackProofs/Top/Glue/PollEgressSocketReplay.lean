@@ -93,8 +93,8 @@ theorem egress_skipped_tcp_prepare {point : Point} {udpEmpty tcpIdle waits : Boo
 
 private theorem udp_pull_keeps_ready {state : State} {next : UdpSockets}
     (rows : RowsLawful UdpRows) (ready : Ready state)
-    (pull : sockets.udp.UdpSockets.pull_all udp state.sockets.udp
-      state.ifaceState.stack.last_now = ok next) :
+    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp state.sockets.udp
+      state.ifaceState.stack.last_now = ok (handed, next)) :
     Ready { state with sockets := { state.sockets with udp := next } } :=
   ⟨ready.cache, ready.ready.pull_all_ready rows pull⟩
 
@@ -103,8 +103,8 @@ scheduler's live socket facts, for every incoming UDP selection. -/
 theorem egress_udp_pull_all_with_idle_lower {Q A : Type} {tcpApi : Api TcpState Q A}
     {point : Point} {next : UdpSockets}
     (rows : RowsLawful UdpRows) (live : Live point)
-    (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-      point.concrete.ifaceState.stack.last_now = ok next) :
+    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+      point.concrete.ifaceState.stack.last_now = ok (handed, next)) :
     ∃ control joined,
       PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
         point.joined joined ∧
@@ -121,8 +121,8 @@ theorem egress_udp_pull_after_idle_with_idle_lower {Q A : Type} {tcpApi : Api Tc
       udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post)
     (socketsEq : post.concrete.sockets = pre.concrete.sockets)
     (preLive : Live pre) (postLive : Live post)
-    (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok next) :
+    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, next)) :
     ∃ pre' post',
       PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
         pre.joined pre'.joined ∧
@@ -168,11 +168,11 @@ theorem egressHistorySpec_of_lifted_socket_replay {Q A Q' A' : Type}
     obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live step
     exact ⟨control, joined, output, call, kept, egress_lower_step_keeps_socket_ready live.2 step⟩
   setTcpNow := fun _ => egress_set_tcp_socket_now
-  udpPullAll point _ live pull := by
+  udpPullAll point _ live _ pull := by
     obtain ⟨control, joined, reached, kept⟩ :=
       egress_udp_pull_all_with_idle_lower rows live pull (tcpApi := tcpApi) (point := point)
     exact ⟨control, joined, embed reached, kept⟩
-  udpPullAfterIdle _ _ _ idle socketsEq preLive postLive pull := by
+  udpPullAfterIdle _ _ _ idle socketsEq preLive postLive _ pull := by
     obtain ⟨pre, post, reached, receipts⟩ :=
       egress_udp_pull_after_idle_with_idle_lower rows idle socketsEq preLive postLive pull (tcpApi := tcpApi)
     exact ⟨pre, post, embed reached, receipts⟩
@@ -259,10 +259,10 @@ theorem egressHistorySpec_of_udp_network_ready {Q A Q' A' : Type}
     obtain ⟨control, joined, output, call, kept, network⟩ := lower point answer stack dev live step
     exact ⟨control, joined, output, call, ⟨kept, live.1.2⟩, network⟩
   setTcpNow _ live := ⟨⟨live.1.1, live.1.2⟩, live.2⟩
-  udpPullAll point _ live pull := by
+  udpPullAll point _ live _ pull := by
     obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed (tcpApi := tcpApi) live.1.1 pull
     exact ⟨_, _, embed reached.withScheduleCalls, ⟨related, live.1.2.pull_all_ready rows pull⟩, live.2⟩
-  udpPullAfterIdle _ _ _ idle socketsEq preLive postLive pull := by
+  udpPullAfterIdle _ _ _ idle socketsEq preLive postLive _ pull := by
     obtain ⟨pre, post, reached, call, preEq, postEq, same, preRelated, postRelated, preLower, postLower⟩ :=
       egress_udp_pull_after_idle_addressed (tcpApi := tcpApi) idle socketsEq preLive.1.1 postLive.1.1 pull
     have prePull := pull

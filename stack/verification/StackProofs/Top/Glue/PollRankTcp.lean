@@ -427,19 +427,9 @@ theorem pullAfterRetry_keeps_tcp
     {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (pulled : pullAfterRetry udpMem start = ok ready) :
     ready.tcp = start.sockets.tcp := by
-  unfold pullAfterRetry at pulled
-  obtain ⟨tcpFirst, _, rest⟩ := Library.bind_ok_inv pulled
-  cases tcpFirst with
-  | true =>
-    simp only [↓reduceIte] at rest
-    obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
-    obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
-    obtain rfl := Library.ok_inj rest
-    rfl
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at rest
-    obtain rfl := Library.ok_inj rest
-    rfl
+  rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
+  · exact rfl
+  · exact rfl
 
 end TcpRank
 

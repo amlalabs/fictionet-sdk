@@ -68,7 +68,7 @@ theorem transportRankSpec_concrete
     rw [hClk] at hLe hLt
     exact ⟨hLive, hLe, hLt, hTcp, hNow.trans hClk⟩
   udpPullAll := by
-    intro us us' hUdp pulled
+    intro us us' hUdp _ pulled
     obtain ⟨_, hLive, hLe⟩ :=
       udp_pull_all_egressWork_le udp hUdpEntries hUdpMeta hUdpRows hSendFacts hUdp pulled
     exact ⟨hLive, hLe⟩
@@ -233,10 +233,10 @@ theorem egress_calls_concrete
       tcpTurn := tcpTurnOk
       udpTurn := udpTurnOk
       udpPullAll := fun s hs => by
-        obtain ⟨us', ran, pulled, liveOut, _⟩ :=
+        obtain ⟨handed, us', ran, pulled, liveOut, _⟩ :=
           udp_pull_all_total_and_egressWork_le udp hUdpEntries hUdpMeta hUdpRows hSendFacts
             s.sockets.udp s.ifaceState.stack.last_now (liveUdp s hs)
-        exact ⟨us', ran, udpPullFrame s us' hs pulled liveOut⟩ }
+        exact ⟨handed, us', ran, udpPullFrame s us' hs pulled liveOut⟩ }
 
 /-- Concrete egress loop completion and `live` preservation, composing
 `egress_calls_concrete` and `poll_egress_rank_concrete`. -/

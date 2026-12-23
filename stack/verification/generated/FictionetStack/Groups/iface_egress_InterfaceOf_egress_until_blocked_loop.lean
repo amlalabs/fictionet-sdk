@@ -95,33 +95,43 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
           timestamp device1
       match w with
       | iface.Went.Sent =>
-        let (b, self2, device3, changed2) ←
+        let (more, self2, device3, changed2) ←
           iface.egress.InterfaceOf.lower_drain deviceDeviceInst
             { self1 with stack := s } timestamp device2 true
-        if b
-        then
-          let b1 ← tx.Stack.tcp_first self2.stack
-          if b1
+        let b ← tx.Stack.tcp_first self2.stack
+        let socket_set2 ←
+          if b
           then
+            do
             let i ← Stack.impl.last_now self2.stack
-            let us1 ←
+            let (_, us1) ←
               sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst
                 socket_set1.udp i
-            iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP UDP_EMPTY
-              TCP_IDLE deviceDeviceInst socketsTcpMemoryInst
-              socketsUdpMemoryInst self2 timestamp device3
-              { socket_set1 with udp := us1 } changed2
-          else
-            iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP UDP_EMPTY
-              TCP_IDLE deviceDeviceInst socketsTcpMemoryInst
-              socketsUdpMemoryInst self2 timestamp device3 socket_set1 changed2
-        else ok (changed2, false, self2, device3, socket_set1)
+            ok { socket_set1 with udp := us1 }
+          else ok socket_set1
+        if more
+        then
+          iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP UDP_EMPTY
+            TCP_IDLE deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst
+            self2 timestamp device3 socket_set2 changed2
+        else ok (changed2, false, self2, device3, socket_set2)
       | iface.Went.Retry =>
         ok (true, true, { self1 with stack := s }, device2, socket_set1)
       | iface.Went.Nothing =>
         ok (true, true, { self1 with stack := s }, device2, socket_set1)
       | iface.Went.Full =>
-        ok (true, false, { self1 with stack := s }, device2, socket_set1)
+        let b ← tx.Stack.tcp_first s
+        let socket_set2 ←
+          if b
+          then
+            do
+            let i ← Stack.impl.last_now s
+            let (_, us1) ←
+              sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst
+                socket_set1.udp i
+            ok { socket_set1 with udp := us1 }
+          else ok socket_set1
+        ok (true, false, { self1 with stack := s }, device2, socket_set2)
     | iface.Went.Nothing => ok (changed1, false, self1, device1, socket_set1)
     | iface.Went.Full => ok (changed1, false, self1, device1, socket_set1)
   else
@@ -143,34 +153,43 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
             timestamp device1
         match w with
         | iface.Went.Sent =>
-          let (b, self2, device3, changed2) ←
+          let (more, self2, device3, changed2) ←
             iface.egress.InterfaceOf.lower_drain deviceDeviceInst
               { self1 with stack := s } timestamp device2 true
-          if b
-          then
-            let b1 ← tx.Stack.tcp_first self2.stack
-            if b1
+          let b ← tx.Stack.tcp_first self2.stack
+          let socket_set2 ←
+            if b
             then
+              do
               let i ← Stack.impl.last_now self2.stack
-              let us1 ←
+              let (_, us1) ←
                 sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst
                   socket_set1.udp i
-              iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP
-                UDP_EMPTY TCP_IDLE deviceDeviceInst socketsTcpMemoryInst
-                socketsUdpMemoryInst self2 timestamp device3
-                { socket_set1 with udp := us1 } changed2
-            else
-              iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP
-                UDP_EMPTY TCP_IDLE deviceDeviceInst socketsTcpMemoryInst
-                socketsUdpMemoryInst self2 timestamp device3 socket_set1
-                changed2
-          else ok (changed2, false, self2, device3, socket_set1)
+              ok { socket_set1 with udp := us1 }
+            else ok socket_set1
+          if more
+          then
+            iface.egress.InterfaceOf.egress_until_blocked_loop IS_IP UDP_EMPTY
+              TCP_IDLE deviceDeviceInst socketsTcpMemoryInst
+              socketsUdpMemoryInst self2 timestamp device3 socket_set2 changed2
+          else ok (changed2, false, self2, device3, socket_set2)
         | iface.Went.Retry =>
           ok (true, true, { self1 with stack := s }, device2, socket_set1)
         | iface.Went.Nothing =>
           ok (true, true, { self1 with stack := s }, device2, socket_set1)
         | iface.Went.Full =>
-          ok (true, false, { self1 with stack := s }, device2, socket_set1)
+          let b ← tx.Stack.tcp_first s
+          let socket_set2 ←
+            if b
+            then
+              do
+              let i ← Stack.impl.last_now s
+              let (_, us1) ←
+                sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst
+                  socket_set1.udp i
+              ok { socket_set1 with udp := us1 }
+            else ok socket_set1
+          ok (true, false, { self1 with stack := s }, device2, socket_set2)
       | iface.Went.Nothing => ok (changed1, false, self1, device1, socket_set1)
       | iface.Went.Full => ok (changed1, false, self1, device1, socket_set1)
     else

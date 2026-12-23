@@ -195,18 +195,11 @@ theorem borrow_pull_phase_queued
       uncurry_apply_pair, hFirst, hUnspec, Bool.false_eq_true,
       borrow_udp_sendable_held sSync.udp.udp m portA hS4 hS6 hRem hEnt hFit]
   have hPullAll : sockets.udp.UdpSockets.pull_all borrowUdpSockMem sSync.udp iface1.stack.last_now =
-      ok sSync.udp := by
-    unfold sockets.udp.UdpSockets.pull_all sockets.udp.UdpSockets.rows
+      ok (false, sSync.udp) := by
     have hCnt' : borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
         sSync.udp.udp.rows = ok 2#usize := hCnt
-    rw [hCnt', Std.bind_ok]
-    simp only [show ¬ (2#usize : Usize) = 1#usize by decide, ↓reduceIte]
-    unfold sockets.udp.UdpSockets.pull_heads
-    rw [sockets.udp.UdpSockets.pull_heads_loop]
-    have once := pull_once_unnoted (udp := borrowUdpSockMem) (p := .Nothing) (out := sSync.udp.udp) sSync.udp
-      hUdpPull rfl
-    simp only [once, pullAnswers, Std.bind_ok, uncurry_apply_pair,
-      Bool.false_eq_true, ↓reduceIte]
+    exact (StackEffect.udpSockets_pull_all_several hCnt' (by decide)).mpr
+      (.last (pull_once_unnoted (udp := borrowUdpSockMem) (p := .Nothing) sSync.udp hUdpPull rfl) (.inr rfl))
   have hSync6 : Stack.sync6 iface1.stack = ok (false, iface1.stack) := by
     unfold Stack.sync6 fictionet_layer_ip.Host.configured6
     simp [hGenEq]

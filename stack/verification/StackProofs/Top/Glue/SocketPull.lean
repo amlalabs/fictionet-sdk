@@ -69,8 +69,9 @@ theorem socket_pull_transports_eq
       ok tcp' := by unfold tcp'; split <;> rfl
   have branch : sockets.SocketSet.Insts.Fictionet_stackUpper.pull tcp udp s now =
       (if quiet then ok { s with tcp := tcp', udp_quiet := quiet } else do
-        let us ← sockets.udp.UdpSockets.pull_all udp s.udp now
-        ok { s with tcp := tcp', udp := us, udp_quiet := quiet }) := by
+        let (handed, us) ← sockets.udp.UdpSockets.pull_all udp s.udp now
+        if handed then ok { s with tcp := tcp', udp := us, arrived_changed := true, udp_quiet := quiet }
+        else ok { s with tcp := tcp', udp := us, udp_quiet := quiet }) := by
     unfold sockets.SocketSet.Insts.Fictionet_stackUpper.pull sockets.upper.SocketSet.pull_transports
     rw [drained, Std.bind_ok, uncurry_apply_pair, flag, Std.bind_ok]
     change (do
@@ -83,12 +84,13 @@ theorem socket_pull_transports_eq
     exact branch
   | false =>
     have quietTcp : tcp'.host.reports_owed = false := by rw [sameHost]; exact tcpQuiet
-    obtain ⟨us, udpReports, next, pulled, noted, suffixRun, after⟩ :=
+    obtain ⟨handed, us, udpReports, next, pulled, noted, suffixRun, after⟩ :=
       socket_udp_pull_all_eq udp tcp.fictionet_layer_tcpmemoryMemoryInst
         tcp'.host quietTcp now turn holder stored udpLaw rows sendFacts s.udp sim
-    refine ⟨{ s with tcp := tcp', udp := us, udp_quiet := false },
+    refine ⟨{ s with tcp := tcp', udp := us, arrived_changed := handed || s.arrived_changed, udp_quiet := false },
       tcpReports, ?_, tcpPrefix, rfl, udpReports, next, suffixRun, noted, after⟩
-    simp only [branch, Bool.false_eq_true, ite_false, pulled, Std.bind_ok]
+    simp only [branch, Bool.false_eq_true, ite_false, pulled, Std.bind_ok, uncurry_apply_pair]
+    cases handed <;> rfl
 
 #print axioms socket_pull_transports_eq
 

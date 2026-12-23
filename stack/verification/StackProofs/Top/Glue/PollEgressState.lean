@@ -1,3 +1,4 @@
+import Library
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 import FictionetStack.Groups.Stack_impl_last_now
 import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
@@ -36,15 +37,43 @@ structure LowerStackReady (s : Stack R MB) : Prop where
 variable (udp : sockets.UdpMemory UM UE U P Rows Addr)
 
 /-- After retry gives the next turn to TCP, service the UDP reports
-before preparing more output. This changes only the UDP portion. -/
+before preparing more output or leaving the scheduler. This changes only the UDP portion. -/
 def pullAfterRetry (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) :
     Result (sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) := do
   let tcpFirst ← tx.Stack.tcp_first s.ifaceState.stack
   if tcpFirst then
     let now ← Stack.impl.last_now s.ifaceState.stack
-    let us ← sockets.udp.UdpSockets.pull_all udp s.sockets.udp now
+    let (_, us) ← sockets.udp.UdpSockets.pull_all udp s.sockets.udp now
     ok { s.sockets with udp := us }
   else
     ok s.sockets
+
+variable {udp}
+
+/-- UDP goes next and the sockets stay, or TCP goes next and `pull_all` ran at the stack's clock. -/
+theorem pullAfterRetry_cases {s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
+    {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} (run : pullAfterRetry udp s = ok ready) :
+    (tx.Stack.tcp_first s.ifaceState.stack = ok false ∧ s.sockets = ready) ∨
+    ∃ tick handed us, tx.Stack.tcp_first s.ifaceState.stack = ok true ∧
+      Stack.impl.last_now s.ifaceState.stack = ok tick ∧
+      sockets.udp.UdpSockets.pull_all udp s.sockets.udp tick = ok (handed, us) ∧
+      ready = { s.sockets with udp := us } := by
+  unfold pullAfterRetry at run
+  obtain ⟨tcpFirst, goes, run⟩ := Library.bind_ok_inv run
+  cases tcpFirst with
+  | false => exact .inl ⟨goes, Library.ok_inj run⟩
+  | true =>
+    obtain ⟨tick, clock, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨handed, us⟩, pulled, run⟩ := Library.bind_ok_inv run
+    exact .inr ⟨tick, handed, us, goes, clock, pulled, (Library.ok_inj run).symm⟩
+
+/-- A run that starts with this pull, from the rest of it. The device is not read. -/
+theorem pullAfterRetry_then {Out E : Type} {s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} {dev : E}
+    {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {target : Result Out}
+    {rest : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Result Out}
+    (pulled : pullAfterRetry udp s = ok ready) (then_ : rest ready = target) :
+    (do let set ← pullAfterRetry udp ⟨s.ifaceState, dev, s.sockets⟩; rest set) = target := by
+  have pulled : pullAfterRetry udp ⟨s.ifaceState, dev, s.sockets⟩ = ok ready := pulled
+  rw [pulled, Std.bind_ok, then_]
 
 end StackGlue.Poll

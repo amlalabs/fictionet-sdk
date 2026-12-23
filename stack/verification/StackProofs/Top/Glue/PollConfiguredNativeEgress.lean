@@ -282,7 +282,7 @@ theorem stable_egress_history_of_local_outer
     have nextLive := layerStatesLive_of_schedule_from (layerStatesLive_of_outerChainInv outer) hReach
     exact ⟨control, joined, frame, call, ⟨⟨kept, live.1.2⟩, ⟨written, keepsLower ready step⟩⟩, nextLive.outerInv⟩
   · intro _ ⟨live, outer⟩; exact ⟨live, outer⟩
-  · intro point _ ⟨live, outer⟩ pull
+  · intro point _ ⟨live, outer⟩ _ pull
     obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed
       (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu) live.1.1 pull
     have r : PollReach tcp udp api point.joined _ :=
@@ -290,7 +290,7 @@ theorem stable_egress_history_of_local_outer
         reached.withScheduleCalls
     exact ⟨_, _, r, ⟨⟨related, live.1.2.pull_all_ready udpHooks.udpRows pull⟩, live.2⟩,
       (layerStatesLive_of_egress_only_from outer r).outerInv⟩
-  · intro _ _ _ idle socketsEq ⟨preLive, preOuter⟩ ⟨postLive, _⟩ pull
+  · intro _ _ _ idle socketsEq ⟨preLive, preOuter⟩ ⟨postLive, _⟩ _ pull
     obtain ⟨pre, post, reached, call, preEq, postEq, same, preRelated, postRelated, preLower, postLower⟩ :=
       egress_udp_pull_after_idle_addressed (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn Tcp deviceMtu)
         idle socketsEq preLive.1.1 postLive.1.1 pull

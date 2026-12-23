@@ -52,9 +52,9 @@ theorem udp_pull_all_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSocks} {tick : U64}
     (hRead : ∃ n, (udpRowsOf udp).count before.udp.rows = ok n)
-    (run : sockets.udp.UdpSockets.pull_all udp before tick = ok after) :
+    {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) :
     UdpSocketsPollFrame udp before after :=
-  let ⟨_, _, noted⟩ := pull_all_pulled run
+  let ⟨_, _, noted, _⟩ := pull_all_pulled run
   .noted entries noted (udp_pull_run_txMonotone udpRows hRead (udp_pull_all_to_run udp run).1)
 
 theorem sync_sockets_slow_pollFrame

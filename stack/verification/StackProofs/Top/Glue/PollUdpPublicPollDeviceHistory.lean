@@ -112,7 +112,7 @@ theorem IndexedPublicPollEgressAt.pull
     {start : State} {linkHistory : List PollLinkEv}
     (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
     {after : sockets.udp.UdpSockets UM UE U P Rows Addr} {tick : U64}
-    (native : sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after)
+    {handed : Bool} (native : sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok (handed, after))
     (live : IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih
       start linkHistory) :
     IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih

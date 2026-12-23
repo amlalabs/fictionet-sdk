@@ -130,8 +130,7 @@ theorem socket_pull_transports_udp_run
     cases Library.ok_inj run
     exact Or.inl ⟨rfl, rfl⟩
   | false =>
-    obtain ⟨_, drain, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, _, drain, rfl⟩ := StackEffect.pull_transports_udp run
     exact Or.inr ⟨rfl, (udp_pull_all_to_run udp drain).1⟩
 
 /-- Apply the wildcard drain proof to the exact socket-set transport return. -/

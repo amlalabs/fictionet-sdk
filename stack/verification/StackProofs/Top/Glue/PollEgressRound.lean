@@ -25,8 +25,9 @@ inductive EgressAdvance (S : Type) where
   | stop (state : S) (changed resume : Bool)
 
 /-- One round, with the recursive and terminal continuations left open.
-The retry leg sends the lower frame first, drains any remaining lower
-frames, and runs the UDP pull when that gives TCP the next turn. -/
+The retry leg sends the lower frame first and drains any remaining lower
+frames. Whether or not the device had room for them, it runs the UDP pull when
+TCP has the next turn. -/
 def egressRoundBody {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -58,19 +59,13 @@ def egressRoundBody {Out : Type}
         let (continues, ifaceState, dev, marked) ← iface.egress.InterfaceOf.lower_drain
           driver lowerState.ifaceState now lowerState.dev true
         let drained := { lowerState with ifaceState, dev }
-        if continues then
-          let tcpFirst ← tx.Stack.tcp_first drained.ifaceState.stack
-          if tcpFirst then
-            let tick ← Stack.impl.last_now drained.ifaceState.stack
-            let us ← sockets.udp.UdpSockets.pull_all udp drained.sockets.udp tick
-            next { drained with sockets := { drained.sockets with udp := us } } marked
-          else
-            next drained marked
-        else
-          stop drained marked false
+        let sockets ← pullAfterRetry udp drained
+        if continues then next { drained with sockets } marked else stop { drained with sockets } marked false
       | .Retry => stop lowerState true true
       | .Nothing => stop lowerState true true
-      | .Full => stop lowerState true false
+      | .Full =>
+        let sockets ← pullAfterRetry udp lowerState
+        stop { lowerState with sockets } true false
     | .Nothing => stop turned marked false
     | .Full => stop turned marked false
   else
@@ -124,13 +119,10 @@ theorem egressRound_bind {Out : Type}
     congr 1
     funext drained
     obtain ⟨continues, state, dev, marked⟩ := drained
-    simp only [uncurry_apply_pair]
-    cases continues
-    · simp only [Bool.false_eq_true, ite_false, Std.bind_ok]
-    · simp only [↓reduceIte, Std.bind_assoc]
-      congr 1
-      funext tcpFirst
-      cases tcpFirst <;> simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc, Std.bind_ok]
+    simp only [uncurry_apply_pair, Std.bind_assoc]
+    congr 1
+    funext socketSet
+    cases continues <;> simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   · simp only [ready, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
 
 theorem choose_either {Out : Type} (a b : Bool) (yes no : Out) :
@@ -150,7 +142,7 @@ theorem egress_until_blocked_unroll
         isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
       (fun stop marked resume => ok (marked, resume, stop.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-  simp only [egressRoundBody, choose_either, EgressState.toTuple]
+  simp only [egressRoundBody, pullAfterRetry, choose_either, EgressState.toTuple, Std.bind_assoc]
   congr 1
 
 /-- A continuing scheduler round sent a transport frame or sent a lower frame
@@ -186,7 +178,7 @@ theorem egress_round_sent_of_next
       | Sent => exact .inr ⟨rfl, stack, devOut, sent⟩
       | Retry => cases Library.ok_inj step
       | Nothing => cases Library.ok_inj step
-      | Full => cases Library.ok_inj step
+      | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
     | Nothing => cases Library.ok_inj step
     | Full => cases Library.ok_inj step
   · simp only [enabled] at step

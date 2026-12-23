@@ -43,8 +43,8 @@ theorem egress_udp_pull_all_reaches {Q A : Type} {api : Api Layers Q A}
     (networkIdle : (networkTakes R MB).pull point.joined.lower point.concrete.ifaceState.stack.last_now =
       ok (.Nothing, point.joined.lower))
     (tcpIdle : point.concrete.sockets.tcp.host.reports_owed = false)
-    (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-      point.concrete.ifaceState.stack.last_now = ok nextUdp) :
+    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+      point.concrete.ifaceState.stack.last_now = ok (handed, nextUdp)) :
     let next : Point := ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := nextUdp } },
       point.control, { point.joined with upper := { point.joined.upper with second := nextUdp.udp } }⟩
     PollReach tcp udp api point.joined next.joined ∧ EgressRelated (tcp := tcp) next := by
@@ -68,8 +68,8 @@ theorem egress_udp_pull_after_idle {Q A : Type} {api : Api Layers Q A}
     (networkIdle : (networkTakes R MB).pull pre.joined.lower pre.concrete.ifaceState.stack.last_now =
       ok (.Nothing, pre.joined.lower))
     (tcpIdle : pre.concrete.sockets.tcp.host.reports_owed = false)
-    (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok nextUdp) :
+    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, nextUdp)) :
     ∃ pre' post',
       PollReach tcp udp api pre.joined pre'.joined ∧
       LowerCall driver now Tcp Udp pre' .Nothing none post' ∧

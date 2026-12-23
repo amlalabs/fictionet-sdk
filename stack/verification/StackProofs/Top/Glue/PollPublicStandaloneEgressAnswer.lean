@@ -203,23 +203,18 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
       obtain ⟨⟨lower, stack, nextDev⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       cases lower with
-      | Nothing | Retry | Full => exact .inr ⟨_, _, (Library.ok_inj run).symm⟩
+      | Nothing | Retry => exact .inr ⟨_, _, (Library.ok_inj run).symm⟩
+      | Full =>
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        exact .inr ⟨_, _, (Library.ok_inj run).symm⟩
       | Sent =>
         obtain ⟨⟨continues, _, _, drained⟩, drain, run⟩ := Library.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         obtain rfl := lower_drain_marked (lower_drain_to_run drain) rfl
+        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         cases continues with
         | false => exact .inr ⟨_, _, (Library.ok_inj run).symm⟩
-        | true =>
-          simp only [↓reduceIte] at run
-          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
-          cases tcpFirst with
-          | false => exact .inl ⟨_, (Library.ok_inj run).symm⟩
-          | true =>
-            simp only [↓reduceIte] at run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            exact .inl ⟨_, (Library.ok_inj run).symm⟩
+        | true => exact .inl ⟨_, (Library.ok_inj run).symm⟩
   · simp only [some_, Bool.false_eq_true, ↓reduceIte] at run
     exact .inl ⟨Bool.eq_false_iff.mpr some_, (Library.ok_inj run).symm⟩
 

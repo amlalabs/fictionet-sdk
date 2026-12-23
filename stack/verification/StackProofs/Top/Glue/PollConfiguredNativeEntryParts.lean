@@ -417,8 +417,7 @@ theorem native_pull_transports_preserves
     exact ⟨middle, reached, middleRel, hMidSt⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨udpOut, udpPull, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, udpOut, udpPull, rfl⟩ := StackEffect.pull_transports_udp run
     obtain ⟨udpSteps, _⟩ := udp_pull_all_to_run udp udpPull
     have sameUdp : middle.upper.second = before.udp.udp :=
       congrArg (fun j : Layers => j.upper.second) middleRel.2

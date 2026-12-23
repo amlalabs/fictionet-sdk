@@ -66,8 +66,8 @@ the exact previous TCP row table and pending reservations. -/
 theorem egress_udp_pull_all_reaches_addressed {Q A : Type} {tcpApi : Api TcpState Q A}
     {point : Point} {nextUdp : UdpSockets}
     (related : RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
-    (pulled : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-      point.concrete.ifaceState.stack.last_now = ok nextUdp) :
+    {handed : Bool} (pulled : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+      point.concrete.ifaceState.stack.last_now = ok (handed, nextUdp)) :
     let next : Point := ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := nextUdp } },
       point.control, { point.joined with upper := { point.joined.upper with second := nextUdp.udp } }⟩
     PollReach tcp udp (pollUdpCallsApi udp tcpApi) point.joined next.joined ∧
@@ -88,8 +88,8 @@ theorem egress_udp_pull_after_idle_addressed {Q A : Type} {tcpApi : Api TcpState
     (socketsEq : post.concrete.sockets = pre.concrete.sockets)
     (preRelated : RelatedByRows rowOps pre.concrete.ifaceState pre.concrete.sockets pre.control pre.joined)
     (postRelated : RelatedByRows rowOps post.concrete.ifaceState post.concrete.sockets post.control post.joined)
-    (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok nextUdp) :
+    {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, nextUdp)) :
     ∃ pre' post',
       PollReach tcp udp (pollUdpCallsApi udp tcpApi) pre.joined pre'.joined ∧
       LowerCall driver now Tcp Udp pre' .Nothing none post' ∧

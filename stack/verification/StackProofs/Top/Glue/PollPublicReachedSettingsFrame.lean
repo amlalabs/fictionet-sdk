@@ -307,8 +307,8 @@ theorem pull_transports (frame : TcpEntriesFrame tcp I) {ss after : Socks} {now 
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   split at run
   · cases Library.ok_inj run; exact step
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run; exact step
+  · obtain ⟨_, _, _, rfl⟩ := StackEffect.pull_transports_udp run
+    exact step
 
 theorem pull_phase (frame : TcpEntriesFrame tcp I) {s s' : iface.InterfaceOf R MB} {ss after : Socks} {udpEmpty : Bool}
     (run : iface.InterfaceOf.pull_phase tcp udp s ss = ok (udpEmpty, s', after)) (start : I ss.tcp) :

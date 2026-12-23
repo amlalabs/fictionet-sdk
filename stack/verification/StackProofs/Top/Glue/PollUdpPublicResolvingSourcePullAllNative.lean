@@ -15,6 +15,7 @@ is a parameter, and `udp_pull_all_drain` takes its law as a premise. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim
+open StackEffect (UdpPullAllFast)
 
 set_option autoImplicit false
 
@@ -23,17 +24,6 @@ namespace StackGlue.Poll
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
-
-/-- One row whose first entry may go, with no report owed and no row deferred. -/
-structure UdpPullAllFast (mem : memory.Memory UM U P Rows Addr) (u : UdpState) : Prop where
-  one : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 1#usize
-  free : u.send_error = none
-  clear : u.deferred_at = core.num.U64.MAX
-  head : ∃ sock m, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows 0#usize = ok (some sock) ∧
-    Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx =
-        ok (some m) ∧
-    Udp.queued_is_sendable mem u m = ok true
 
 /-- The pulls of one loop at `now`, with the state and the history after each.
 `Did h u p left h' u'` is what one pull that answered `p` did, and `left` what left
@@ -73,7 +63,8 @@ theorem udp_pull_all_drain {H L : Type} {udp : sockets.UdpMemory UM UE U P Rows 
     (local_ : ∀ {h : H} {u u' : UdpState} {p : layer.Pulled Ab}, At h u →
       (udpLayerTakes udp.fictionet_layer_udpmemoryMemoryInst).pull u now = ok (p, u') →
       ∃ left h', Did h u p left h' u' ∧ At h' u')
-    {s out : UdpSocks} {h : H} (at_ : At h s.udp) (run : sockets.udp.UdpSockets.pull_all udp s now = ok out) :
+    {s out : UdpSocks} {h : H} {handed : Bool} (at_ : At h s.udp)
+    (run : sockets.udp.UdpSockets.pull_all udp s now = ok (handed, out)) :
     (UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp ∧ out = s) ∨
     (¬ UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp ∧
       ∃ (rows : Usize) (reads : List (layer.Pulled Ab × UdpState)) (lefts : List L) (h' : H),
@@ -84,14 +75,7 @@ theorem udp_pull_all_drain {H L : Type} {udp : sockets.UdpMemory UM UE U P Rows 
           h' out.udp ∧ At h' out.udp) := by
   by_cases fast : UdpPullAllFast udp.fictionet_layer_udpmemoryMemoryInst s.udp
   · refine .inl ⟨fast, ?_⟩
-    obtain ⟨one, free, clear, sock, m, row, head, sendable⟩ := fast
-    unfold sockets.udp.UdpSockets.pull_all at run
-    obtain ⟨rows, count, run⟩ := Library.bind_ok_inv run
-    obtain rfl : rows = 1#usize := Library.ok_inj (count.symm.trans one)
-    unfold sockets.udp.UdpSockets.pull_single at run
-    simp only [↓reduceIte, free, core.option.Option.is_none, Option.isNone_none, clear, row, head, sendable,
-      Std.bind_ok] at run
-    exact (Library.ok_inj run).symm
+    exact (Library.ok_pair_inj ((StackEffect.udpSockets_pull_all_fast fast).symm.trans run)).2.symm
   · obtain ⟨rows, reads, count, native, frame⟩ := udp_pull_all_reads udp run
     obtain ⟨lefts, h', drain, last⟩ := UdpPullAllReads.drain local_ at_ native
     exact .inr ⟨fast, rows, reads, lefts, h', frame, count, drain, last⟩

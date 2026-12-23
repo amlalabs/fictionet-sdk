@@ -208,8 +208,12 @@ theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
           ({ iface1 with stack := st2 } : iface.InterfaceOf R MB).stack.last_now = s.ifaceState.stack.last_now :=
         ⟨hr2, hn1, hl2.trans hl1⟩
       cases lower with
-      | Retry | Nothing | Full =>
+      | Retry | Nothing =>
         cases Library.ok_inj hRound; exact h2
+      | Full =>
+        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          (cases Library.ok_inj hRound; exact h2)
       | Sent =>
         obtain ⟨⟨continues, iface3, dev3, marked3⟩, hDrain, hRound⟩ := Library.bind_ok_inv hRound
         simp only [Std.uncurry_apply_pair] at hRound
@@ -223,22 +227,9 @@ theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
             iface3.stack.last_now = s.ifaceState.stack.last_now := by
           rw [← hFrame]
           exact ⟨hr3, h2.2.1, hl3.trans h2.2.2⟩
-        cases continues with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hRound
-          cases Library.ok_inj hRound; exact h3
-        | true =>
-          simp only [↓reduceIte] at hRound
-          obtain ⟨tcpFirst, _, hRound⟩ := Library.bind_ok_inv hRound
-          cases tcpFirst with
-          | false =>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hRound
-            cases Library.ok_inj hRound; exact h3
-          | true =>
-            simp only [↓reduceIte] at hRound
-            obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
-            obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
-            cases Library.ok_inj hRound; exact h3
+        obtain ⟨_, pulled, hRound⟩ := Library.bind_ok_inv hRound
+        rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
+          cases continues <;> (cases Library.ok_inj hRound; exact h3)
   · rw [ite_eq_right hAct] at hRound
     cases Library.ok_inj hRound; exact ⟨hr, rfl, rfl⟩
 

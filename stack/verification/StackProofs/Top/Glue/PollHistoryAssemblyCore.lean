@@ -380,8 +380,8 @@ structure EgressHistorySpec
       tcp := { point.concrete.sockets.tcp with now := point.concrete.ifaceState.stack.last_now } } } }
   udpPullAll : ∀ (point : Point) (us' : sockets.udp.UdpSockets UM UE U P Rows Addr),
     inv point →
-    sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-      point.concrete.ifaceState.stack.last_now = ok us' →
+    ∀ {handed : Bool}, sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+      point.concrete.ifaceState.stack.last_now = ok (handed, us') →
     ∃ control' joined',
       PollReach tcp udp api point.joined joined' ∧
       inv ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := us' } },
@@ -391,8 +391,8 @@ structure EgressHistorySpec
       udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post →
     post.concrete.sockets = pre.concrete.sockets →
     inv pre → inv post →
-    sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok us' →
+    ∀ {handed : Bool}, sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, us') →
     ∃ pre' post',
       PollReach tcp udp api pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -457,8 +457,8 @@ theorem udpPullAfterIdle_of_upperOnly
     {inv : Point → Prop}
     (pullUpper : ∀ (point : Point) (us' : sockets.udp.UdpSockets UM UE U P Rows Addr),
       inv point →
-      sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-        point.concrete.ifaceState.stack.last_now = ok us' →
+      ∀ {handed : Bool}, sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+        point.concrete.ifaceState.stack.last_now = ok (handed, us') →
       ∃ upper',
         let next : Point := ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := us' } },
           point.control, { point.joined with upper := upper' }⟩
@@ -475,8 +475,8 @@ theorem udpPullAfterIdle_of_upperOnly
       udp.fictionet_layer_udpmemoryMemoryInst pre .Nothing none post)
     (hSock : post.concrete.sockets = pre.concrete.sockets)
     (hPre : inv pre) (hPost : inv post)
-    (pulled : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
-      post.concrete.ifaceState.stack.last_now = ok us') :
+    {handed : Bool} (pulled : sockets.udp.UdpSockets.pull_all udp post.concrete.sockets.udp
+      post.concrete.ifaceState.stack.last_now = ok (handed, us')) :
     ∃ pre' post',
       PollReach tcp udp api pre.joined pre'.joined ∧
       LowerCall driver now tcp.fictionet_layer_tcpmemoryMemoryInst

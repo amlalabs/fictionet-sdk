@@ -357,8 +357,7 @@ theorem pull_transports_reaches
       simpa [joinedView, hts1Host] using hreach
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hpull
-    obtain ⟨us, hudpRun, hpull⟩ := Library.bind_ok_inv hpull
-    cases Library.ok_inj hpull
+    obtain ⟨_, us, hudpRun, rfl⟩ := StackEffect.pull_transports_udp hpull
     obtain ⟨hudp, htbUdp⟩ := udp_pull_all_to_run udp hudpRun
     have hreach := tcp_udp_pull_runs_reaches (R := R) (MB := MB) tcp udp prior hlink0 hlink1 htcp hudp
     refine ⟨by simpa [joinedView, hts1Host] using hreach, rfl, by rwa [hts1Host], by rwa [hts1Host], htbUdp,
@@ -702,8 +701,7 @@ theorem pull_transports_facts
       | false => exact ⟨rfl, read⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨udpOut, drain, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
+    obtain ⟨_, udpOut, drain, rfl⟩ := StackEffect.pull_transports_udp run
     exact ⟨by rw [host, owed], by rw [host, tooBig], (udp_pull_all_to_run udp drain).2,
       fun quiet => by cases quiet⟩
 

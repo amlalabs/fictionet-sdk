@@ -157,8 +157,8 @@ theorem admitted_stable_egress_history_of_turn
     with_addressed_config_api run false
   have drain {point : Point} {out : sockets.udp.UdpSockets UM UE U P Rows Addr}
       (live : AdmittedStableEgressPoint bundle tick point)
-      (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
-        point.concrete.ifaceState.stack.last_now = ok out) :
+      {handed : Bool} (pull : sockets.udp.UdpSockets.pull_all udp point.concrete.sockets.udp
+        point.concrete.ifaceState.stack.last_now = ok (handed, out)) :
       let next : Point :=
         ⟨{ point.concrete with sockets := { point.concrete.sockets with udp := out } }, point.control,
           { point.joined with upper := { point.joined.upper with second := out.udp } }⟩
@@ -196,10 +196,10 @@ theorem admitted_stable_egress_history_of_turn
     have native := live.2.1
     exact ⟨live.1, ⟨native.socketsReady, native.lowerReady, native.lastNowLeMax, native.udpSources⟩,
       live.2.2.1, live.2.2.2⟩
-  · intro point out live pull
+  · intro point out live _ pull
     obtain ⟨reach, next⟩ := drain live pull
     exact ⟨_, _, reach, next⟩
-  · intro pre post out idle socketsEq preLive postLive pull
+  · intro pre post out idle socketsEq preLive postLive _ pull
     have prePull := pull
     rw [socketsEq, idle.idle_keeps_last_now] at prePull
     obtain ⟨reach, drained⟩ := drain preLive prePull

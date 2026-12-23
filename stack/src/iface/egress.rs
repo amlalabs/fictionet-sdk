@@ -492,17 +492,18 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 Went::Sent => changed = true,
                 Went::Retry => {
                     changed = true;
-                    match Self::lower_step(&mut self.stack, timestamp, device) {
-                        Went::Sent => {
-                            if !self.lower_drain(timestamp, device, &mut changed) {
-                                break;
-                            }
-                            if self.stack.tcp_first() {
-                                socket_set.udp.pull_all(self.stack.last_now());
-                            }
-                        }
+                    let more = match Self::lower_step(&mut self.stack, timestamp, device) {
+                        Went::Sent => self.lower_drain(timestamp, device, &mut changed),
+                        Went::Full => false,
                         Went::Nothing | Went::Retry => return (true, true),
-                        Went::Full => break,
+                    };
+                    // The unit refused may be UDP's: its socket has the
+                    // refusal when the poll returns, frame or no frame.
+                    if self.stack.tcp_first() {
+                        let _ = socket_set.udp.pull_all(self.stack.last_now());
+                    }
+                    if !more {
+                        break;
                     }
                 }
                 Went::Nothing | Went::Full => break,
@@ -530,7 +531,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) {
         loop {
             if self.stack.tcp_first() {
-                socket_set.udp.pull_all(self.stack.last_now());
+                let _ = socket_set.udp.pull_all(self.stack.last_now());
             }
             let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
                 timestamp, device, socket_set, true,

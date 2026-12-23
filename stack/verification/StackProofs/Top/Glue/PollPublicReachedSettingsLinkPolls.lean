@@ -426,17 +426,14 @@ private theorem egress_round_linkCalled {isIp udpEmpty tcpIdle : Bool} {s : Stat
       have h2 := lower_step_linkCalled step h1
       simp only [uncurry_apply_pair] at round
       cases lower with
-      | Retry | Nothing | Full => cases Library.ok_inj round; exact h2
+      | Retry | Nothing => cases Library.ok_inj round; exact h2
+      | Full => pop round; cases Library.ok_inj round; exact h2
       | Sent =>
         obtain ⟨⟨continues, iface3, _, _⟩, drain, round⟩ := Library.bind_ok_inv round
         have h3 : IfaceLinkCalled iface3 := lower_drain_linkCalled (lower_drain_to_run drain) h2
         simp only [uncurry_apply_pair] at round
-        split at round
-        · pop round
-          split at round
-          · pop round; pop round; cases Library.ok_inj round; exact h3
-          · cases Library.ok_inj round; exact h3
-        · cases Library.ok_inj round; exact h3
+        pop round
+        split at round <;> (cases Library.ok_inj round; exact h3)
   · cases Library.ok_inj round; exact ready
 
 private theorem until_blocked_linkCalled {isIp udpEmpty tcpIdle : Bool} {start out : State}

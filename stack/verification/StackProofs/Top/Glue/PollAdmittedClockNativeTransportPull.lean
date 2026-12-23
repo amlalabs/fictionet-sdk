@@ -146,8 +146,7 @@ theorem admitted_staged_outer_pull_transports
       cases Library.ok_inj run
       exact ready.socketsReady
     | false =>
-      obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run
+      obtain ⟨_, _, pulled, rfl⟩ := StackEffect.pull_transports_udp run
       exact ready.socketsReady.pull_all_ready udpRows pulled
   exact ⟨final, reached, rows, { ready with socketsReady := udpReady },
     reports, tcpNotice, udpNotice, quiet, history⟩
