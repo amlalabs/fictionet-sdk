@@ -76,6 +76,18 @@ private theorem walk (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesS
     cases Library.ok_inj run
     cases named
 
+/-- `SocketSet::add_udp` delegates to `UdpSockets::add` and updates only the UDP table. -/
+theorem add_udp_inner
+    {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {answer : core.result.Result sockets.UdpHandle sockets.Full}
+    (ran : sockets.SocketSet.add_udp tcp udp ss = ok (answer, after)) :
+    sockets.udp.UdpSockets.add udp ss.udp = ok (answer, after.udp) ∧
+      after = { ss with udp := after.udp } := by
+  unfold sockets.SocketSet.add_udp at ran
+  obtain ⟨⟨_, _⟩, inner, done_⟩ := Library.bind_ok_inv ran
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj done_)
+  exact ⟨inner, rfl⟩
+
 /-- An `add_udp` that answers a handle left a new socket in the handle's row. -/
 theorem add_udp_new (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
