@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 
@@ -111,53 +112,22 @@ theorem pull_reports (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {now : U6
     cases (Library.ok_pair_inj run).2
     exact rest mid _ loop step
 
-private theorem sweep_loop (frame : TcpSettingsFrame tcp I) (rows : Usize) :
-    ∀ (a : TcpSocks) (freed : Bool) (index : Usize) res,
-      sockets.tcp.TcpSockets.sweep_leaving_loop tcp a freed rows index = ok res → I a → I res.2 := by
-  apply sockets.tcp.TcpSockets.sweep_leaving_loop.fixpoint_induct tcp rows
-    (motive := fun loop => ∀ a freed index res, loop a freed index = ok res → I a → I res.2)
-  · exact Loop.answers_admissible3 _
-  · intro loop ih a freed index res run start
-    dsimp only at run
-    split at run
-    · obtain ⟨leaves, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨mid, _⟩, swept, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      refine ih _ _ _ _ run ?_
-      cases leaves with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at swept
-        cases (Library.ok_pair_inj swept).1; exact start
-      | true =>
-        simp only [↓reduceIte] at swept
-        obtain ⟨⟨settled, _⟩, _, swept⟩ := Library.bind_ok_inv swept
-        simp only [uncurry_apply_pair] at swept
-        obtain ⟨⟨_, _, _⟩, wrote, swept⟩ := Library.bind_ok_inv swept
-        cases (Library.ok_pair_inj swept).1
-        cases settled with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at wrote
-          obtain ⟨-, rfl, -⟩ := wrote; exact frame.same start rfl
-        | true =>
-          simp only [↓reduceIte] at wrote
-          obtain ⟨⟨entries, back⟩, lent, wrote⟩ := Library.bind_ok_inv wrote
-          simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at wrote
-          obtain ⟨_, write, wrote⟩ := Library.bind_ok_inv wrote
-          simp only [ok.injEq, Prod.mk.injEq] at wrote
-          obtain ⟨-, rfl, -⟩ := wrote
-          cases here : entries[index]? with
-          | none => rw [here] at write; cases Library.ok_inj write; exact frame.none_written start lent rfl
-          | some e => rw [here] at write; cases Library.ok_inj write; exact frame.kept_written start lent here rfl rfl
-    · cases Library.ok_inj run; exact start
+private theorem swept (frame : TcpSettingsFrame tcp I) {rows at_ : Usize} {a b : TcpSocks}
+    (walk : StackEffect.Swept tcp rows at_ a b) : I a → I b := by
+  induction walk with
+  | over _ => exact id
+  | stays _ _ _ _ ih => exact ih
+  | owes _ _ _ _ _ ih => exact fun start => ih (frame.same start rfl)
+  | @frees slot _ _ es _ _ _ _ _ _ _ lent _ ih =>
+    refine fun start => ih ?_
+    cases here : es[slot]? with
+    | none => exact frame.none_written start lent rfl
+    | some e => exact frame.kept_written start lent here rfl rfl
 
-theorem sweep_leaving (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {now : U64} {freed : Bool}
-    (run : sockets.tcp.TcpSockets.sweep_leaving tcp a now = ok (freed, b)) (start : I a) : I b := by
-  unfold sockets.tcp.TcpSockets.sweep_leaving at run
-  obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨rows, _, run⟩ := Library.bind_ok_inv run
-  exact frame.sweep_loop rows _ _ _ _ run (frame.pull_reports pull start)
+theorem sweep_leaving (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {now : U64} {told : Bool}
+    (run : sockets.tcp.TcpSockets.sweep_leaving tcp a now = ok (told, b)) (start : I a) : I b := by
+  obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp run
+  exact frame.swept walk (frame.pull_reports pull start)
 
 /-- Such a fact goes through every part of a poll. -/
 theorem entries (frame : TcpSettingsFrame tcp I) : TcpEntriesFrame tcp I :=

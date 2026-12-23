@@ -22,6 +22,7 @@ mod no_poll_alloc;
 mod open_stack_init;
 mod owned_build_past_memory;
 mod pair;
+mod poll_answer;
 mod polling_and_wakers;
 mod put_off_segments;
 mod silent_neighbour;

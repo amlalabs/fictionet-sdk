@@ -44,7 +44,11 @@ structure ClosingSweepBookkeeping
   touchedFalse : after.tcp.touched = false
   calledCleared : before.tcp.touched = true → after.tcp.called = false
   reportedCleared : before.tcp.touched = true → after.tcp.reported = false
-  sweptEq : swept = (before.arrived_changed || before.tcp.touched && (before.tcp.called || before.tcp.reported))
+  /-- A report the closing sweep itself takes from the layer counts too. -/
+  sweptEq : ∃ told,
+    swept = (before.arrived_changed || before.tcp.touched && (before.tcp.called || before.tcp.reported || told)) ∧
+    (told = true ↔ before.tcp.touched = true ∧ before.tcp.pending = true ∧
+      StackEffect.SweepHasReport tcp before.tcp)
   arrivedCleared : after.arrived_changed = false
   pendingWake :
     before.tcp.touched = true → before.tcp.pending = true →
@@ -181,7 +185,7 @@ theorem finish_egress_poll_bookkeeping
     exact ⟨rfl, rfl, rfl, ht,
       (fun hc => by rw [ht] at hc; cases hc),
       (fun hc => by rw [ht] at hc; cases hc),
-      (by simp [ht]), rfl,
+      ⟨false, by simp [ht], by simp [ht]⟩, rfl,
       (fun hc => by rw [ht] at hc; cases hc)⟩
   | true =>
     rw [ht, ite_eq_left rfl] at sweep
@@ -191,15 +195,17 @@ theorem finish_egress_poll_bookkeeping
     | false =>
       rw [hp, ite_eq_right Bool.false_ne_true] at sweep
       cases Library.ok_inj sweep
-      exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl), (by simp [ht]), rfl,
+      exact ⟨rfl, rfl, rfl, rfl, (fun _ => rfl), (fun _ => rfl), ⟨false, by simp [ht], by simp [hp]⟩, rfl,
         (fun _ hc => by rw [hp] at hc; cases hc)⟩
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
-      obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
+      obtain ⟨⟨told, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       cases Library.ok_inj sweep
       obtain ⟨_, _, _, _, _, _, _, _, _, hq2, hC, hN, hT, hCa, hR, _, hwake, _⟩ :=
         tcp_settle_pending_rows rowsLaw (Machines.Storage.RowsAgree.refl rowOps _) hsettle
-      refine ⟨rfl, hC, hN, hT, (fun _ => hCa), (fun _ => hR), (by simp [ht]), rfl, (fun _ _ => ⟨hq2, ?_⟩)⟩
+      refine ⟨rfl, hC, hN, hT, (fun _ => hCa), (fun _ => hR),
+        ⟨told, by simp [ht, Bool.or_assoc], by
+          simpa [ht, hp, StackEffect.SweepHasReport] using StackEffect.tcpSockets_settle_pending_reported hsettle⟩, rfl, (fun _ _ => ⟨hq2, ?_⟩)⟩
       intro hpf
       obtain ⟨hany, h0⟩ := hwake hpf
       exact ⟨hany, fun hc0 => (h0 hc0).1⟩
@@ -249,7 +255,7 @@ theorem finish_egress_poll_reaches_of_tcp_calls
       exact ⟨related.1, related.2⟩
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
-      obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
+      obtain ⟨⟨_, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       obtain ⟨_, hout⟩ := Prod.mk.inj (Library.ok_inj sweep)
       have hfirst : joined.upper.first = { mid.sockets.tcp.host with rows := joined.upper.first.rows } := by
         have hEq := congrArg (fun st : Layers => st.upper.first) related.2
@@ -389,7 +395,7 @@ theorem finish_egress_poll_no_settle_reaches
       exact ⟨related.1, related.2⟩
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
-      obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
+      obtain ⟨⟨_, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       obtain ⟨_, hout⟩ := Prod.mk.inj (Library.ok_inj sweep)
       have hfirst : joined.upper.first = { mid.sockets.tcp.host with rows := joined.upper.first.rows } := by
         have hEq := congrArg (fun st : Layers => st.upper.first) related.2

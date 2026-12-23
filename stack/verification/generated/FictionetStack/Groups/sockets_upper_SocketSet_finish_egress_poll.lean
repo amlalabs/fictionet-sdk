@@ -55,7 +55,7 @@ def sockets.upper.SocketSet.finish_egress_poll
       else ok (self.tcp.epoch, self.tcp.room_given)
     if self.tcp.pending
     then
-      let ts ←
+      let (b1, ts) ←
         sockets.tcp.TcpSockets.settle_pending TcpMemoryInst
           {
             self.tcp
@@ -66,8 +66,8 @@ def sockets.upper.SocketSet.finish_egress_poll
               epoch := i,
               room_given := b
           }
-      ok (self.arrived_changed || (self.tcp.called || self.tcp.reported),
-        { self with tcp := ts, arrived_changed := false })
+      ok ((self.arrived_changed || (self.tcp.called || self.tcp.reported)) ||
+        b1, { self with tcp := ts, arrived_changed := false })
     else
       ok (self.arrived_changed || (self.tcp.called || self.tcp.reported),
         {

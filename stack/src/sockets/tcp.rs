@@ -378,8 +378,8 @@ pub struct TcpSockets<TM: TcpMemory> {
     pub(crate) due_at: u64,
     /// The layer had an input since its last egress.
     pub(crate) input: bool,
-    /// The layer had an input or ran its egress, or `send_room` gave a room,
-    /// since the last poll ended.
+    /// The layer had an input, ran its egress or had a report, or
+    /// `send_room` gave a room, since the last poll ended.
     pub(crate) touched: bool,
     /// A host call changed a connection since the set last said so.
     pub(crate) called: bool,
@@ -583,24 +583,23 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     }
 
     /// Frees the entries of removed sockets whose rows owe nothing more.
-    /// True if one was freed.
+    /// True if the layer had a report, which is pulled first.
     #[cold]
     #[inline(never)]
     pub(crate) fn sweep_leaving(&mut self, now: u64) -> bool {
-        let _ = self.pull_reports(now);
-        let mut freed = false;
+        let reported = self.pull_reports(now);
         let rows = self.rows();
         let mut at = 0;
         while at < rows {
-            if self.leaving(at) && self.host.settle(at) {
-                if let Some(e) = self.entries.as_mut().get_mut(at) {
-                    e.state = Use::Free;
-                }
-                freed = true;
+            if self.leaving(at)
+                && self.host.settle(at)
+                && let Some(e) = self.entries.as_mut().get_mut(at)
+            {
+                e.state = Use::Free;
             }
             at += 1;
         }
-        freed
+        reported
     }
 
     /// Whether a removed socket's row still owes something.
@@ -625,12 +624,14 @@ impl<TM: TcpMemory> TcpSockets<TM> {
 
     /// After a poll that marked the layer pending: frees the entries whose
     /// rows settled, and keeps the mark while the layer still has work.
+    /// True if the layer had a report.
     #[cold]
     #[inline(never)]
-    pub(crate) fn settle_pending(&mut self) {
-        let _ = self.sweep_leaving(self.now);
+    pub(crate) fn settle_pending(&mut self) -> bool {
+        let reported = self.sweep_leaving(self.now);
         self.pending =
             self.any_leaving() || ((self.count == 0) && (Layer::wake(&self.host) != u64::MAX));
+        reported
     }
 
     /// Names a free row.

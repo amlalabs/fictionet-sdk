@@ -36,22 +36,21 @@ def sockets.tcp.TcpSockets.sweep_leaving_loop
   Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (freed : Bool) (rows : Std.Usize) («at» : Std.Usize) :
-  Result (Bool × (sockets.tcp.TcpSockets TM Clause0_Entries
-    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
-    Clause0_Clause0_Owed))
+  (rows : Std.Usize) («at» : Std.Usize) :
+  Result (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
   := do
   if «at» < rows
   then
     let b ← sockets.tcp.TcpSockets.leaving TcpMemoryInst self «at»
-    let (self1, freed1) ←
+    let self1 ←
       if b
       then
         do
         let (b1, t) ←
           fictionet_layer_tcp.Tcp.settle
             TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
-        let (t1, t2, b2) ←
+        let (t1, t2) ←
           if b1
           then
             do
@@ -69,14 +68,13 @@ def sockets.tcp.TcpSockets.sweep_leaving_loop
                 let s1 :=
                   get_mut_back (some { e with state := sockets.Use.Free })
                 ok (as_mut_back s1)
-            ok (t, t3, true)
-          else ok (t, self.entries, freed)
-        ok ({ self with host := t1, entries := t2 }, b2)
-      else ok (self, freed)
+            ok (t, t3)
+          else ok (t, self.entries)
+        ok { self with host := t1, entries := t2 }
+      else ok self
     let at1 ← «at» + 1#usize
-    sockets.tcp.TcpSockets.sweep_leaving_loop TcpMemoryInst self1 freed1 rows
-      at1
-  else ok (freed, self)
+    sockets.tcp.TcpSockets.sweep_leaving_loop TcpMemoryInst self1 rows at1
+  else ok self
 partial_fixpoint
 
 /-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::sweep_leaving]:
@@ -94,9 +92,11 @@ def sockets.tcp.TcpSockets.sweep_leaving
     Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
     Clause0_Clause0_Owed))
   := do
-  let (_, self1) ← sockets.tcp.TcpSockets.pull_reports TcpMemoryInst self now
+  let (reported, self1) ←
+    sockets.tcp.TcpSockets.pull_reports TcpMemoryInst self now
   let rows ← sockets.tcp.TcpSockets.rows TcpMemoryInst self1
-  sockets.tcp.TcpSockets.sweep_leaving_loop TcpMemoryInst self1 false rows
-    0#usize
+  let self2 ←
+    sockets.tcp.TcpSockets.sweep_leaving_loop TcpMemoryInst self1 rows 0#usize
+  ok (reported, self2)
 
 end fictionet_stack

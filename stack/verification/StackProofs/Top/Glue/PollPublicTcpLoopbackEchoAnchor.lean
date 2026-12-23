@@ -1,9 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicNetListenerHeadline
-import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import FictionetStack.Groups.sockets_tcp_TcpSockets_leaving
 import FictionetStack.Groups.sockets_tcp_icmp_message
-import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
 import FictionetStack.Groups.sockets_upper_SocketSet_finish_egress_poll
 import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_pull_one
@@ -139,42 +138,23 @@ theorem finish_egress_poll_leaving_slot0_open (ss : AppVecSockets)
         ite_eq_left (by decide : (0#usize : Usize) < 2#usize), hLeav0, Std.bind_ok, ite_eq_left rfl]
     · rw [show loopbackEntriesCount (some e2) = 3#usize from rfl,
         ite_eq_left (by decide : (0#usize : Usize) < 3#usize), hLeav0, Std.bind_ok, ite_eq_left rfl]
-  have hSweep : sockets.tcp.TcpSockets.sweep_leaving vecTcpSocketsMemory ts0 ts0.now = ok (false, ts0) := by
-    unfold sockets.tcp.TcpSockets.sweep_leaving
-    rw [pull_reports_quiet ts0 ts0.now hNoRep, Std.bind_ok, Std.uncurry_apply_pair,
-      hRowsLen, Std.bind_ok]
+  have walk : StackEffect.Swept vecTcpSocketsMemory (loopbackEntriesCount e2Opt) 0#usize ts0 ts0 := by
     rcases e2Opt with _ | e2
-    · rw [show loopbackEntriesCount none = 2#usize from rfl,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (0#usize : Usize) < 2#usize),
-        hLeav0, Std.bind_ok, ite_eq_left rfl, hSettle0',
-        Std.bind_ok, Std.uncurry_apply_pair, ite_eq_right (by decide : ¬ false = true),
-        Std.bind_ok, Std.uncurry_apply_pair, Std.uncurry_apply_pair, Std.bind_ok, Std.uncurry_apply_pair,
-        StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
-        Std.bind_ok, sockets.tcp.TcpSockets.sweep_leaving_loop,
-        ite_eq_left (by decide : (1#usize : Usize) < 2#usize), hLeav1, Std.bind_ok,
-        ite_eq_right (by decide : ¬ false = true), Std.bind_ok, Std.uncurry_apply_pair,
-        StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_right (by decide : ¬ (2#usize : Usize) < 2#usize)]
+    · exact .owes (by decide) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) hLeav0 hSettle0'
+        (.stays (by decide) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) hLeav1 (.over (by decide)))
     · have hLeav2 : sockets.tcp.TcpSockets.leaving vecTcpSocketsMemory ts0 2#usize = ok false := by
         have hAt2 : ts0.entries.val[2]? = some e2 := by
           change ss.tcp.entries.val[2]? = some e2; rw [hEntries]; rfl
         rw [vec_tcp_leaving_eq ts0 2#usize hAt2]
         cases hS : e2.state with | Leaving => exact (hE2 e2 rfl hS).elim | Free => rfl | Named => rfl
-      rw [show loopbackEntriesCount (some e2) = 3#usize from rfl,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (0#usize : Usize) < 3#usize),
-        hLeav0, Std.bind_ok, ite_eq_left rfl, hSettle0',
-        Std.bind_ok, Std.uncurry_apply_pair, ite_eq_right (by decide : ¬ false = true),
-        Std.bind_ok, Std.uncurry_apply_pair, Std.uncurry_apply_pair, Std.bind_ok, Std.uncurry_apply_pair,
-        StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl,
-        Std.bind_ok, sockets.tcp.TcpSockets.sweep_leaving_loop,
-        ite_eq_left (by decide : (1#usize : Usize) < 3#usize), hLeav1, Std.bind_ok,
-        ite_eq_right (by decide : ¬ false = true), Std.bind_ok, Std.uncurry_apply_pair,
-        StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok,
-        sockets.tcp.TcpSockets.sweep_leaving_loop,
-        ite_eq_left (by decide : (2#usize : Usize) < 3#usize), hLeav2, Std.bind_ok,
-        ite_eq_right (by decide : ¬ false = true), Std.bind_ok, Std.uncurry_apply_pair,
-        StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_right (by decide : ¬ (3#usize : Usize) < 3#usize)]
+      rw [show loopbackEntriesCount (some e2) = 3#usize from rfl]
+      exact .owes (by decide) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) hLeav0 hSettle0'
+        (.stays (by decide) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) hLeav1
+          (.stays (by decide) (StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl) hLeav2 (.over (by decide))))
+  have hSettled : sockets.tcp.TcpSockets.settle_pending vecTcpSocketsMemory ts0 =
+      ok (false, { ts0 with pending := true }) :=
+    StackEffect.tcpSockets_settle_pending_iff.mpr ⟨_, _, StackEffect.tcpSockets_sweep_leaving_iff.mpr
+      ⟨_, _, pull_reports_quiet ts0 ts0.now hNoRep, hRowsLen, walk⟩, hAny, .inl ⟨rfl, rfl⟩⟩
   unfold sockets.upper.SocketSet.finish_egress_poll
   rw [hTouched, ite_eq_left rfl]
   apply thenOk2 (a := ss.tcp.epoch) (b := false)
@@ -185,8 +165,7 @@ theorem finish_egress_poll_leaving_slot0_open (ss : AppVecSockets)
       epoch := ss.tcp.epoch, room_given := false } : _) = ts0 := by
     dsimp only [ts0]; rw [hRoom]
   rw [hTsEq]
-  unfold sockets.tcp.TcpSockets.settle_pending
-  rw [hSweep, Std.bind_ok, Std.uncurry_apply_pair, hAny, Std.bind_ok, ite_eq_left rfl, Std.bind_ok]
+  rw [hSettled, Std.bind_ok, Std.uncurry_apply_pair, Bool.or_false]
 
 /-- Settling poll `finish_egress_poll`: when `pending = true`, slot `0` is
 `Use.Leaving` with `Tcp.settle 0 = ok (true, hostReset)`, no other slot is
@@ -241,10 +220,6 @@ theorem finish_egress_poll_leaving_slot0_settles (ss : AppVecSockets)
     vec_tcp_rows_of_count hRowCntReset
   have hSettle0' : Tcp.settle vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst ts0.host 0#usize =
       ok (true, hostReset) := hSettle0
-  have hMut0 : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-      ts0.entries.slice 0#usize = ok (some e0, fun y => ts0.entries.slice.set_opt 0#usize y) := by
-    unfold core.slice.Slice.get_mut core.slice.index.SliceIndexUsizeSlice
-    change ok (ss.tcp.entries.val[0]?, _) = _; rw [hAt0]
   have hAny : sockets.tcp.TcpSockets.any_leaving vecTcpSocketsMemory ts1 = ok false := by
     unfold sockets.tcp.TcpSockets.any_leaving
     rw [hRowsLen1, Std.bind_ok]
@@ -273,45 +248,29 @@ theorem finish_egress_poll_leaving_slot0_settles (ss : AppVecSockets)
         hLeav2', Std.bind_ok, ite_eq_right (by decide : ¬ false = true),
         StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok,
         sockets.tcp.TcpSockets.any_leaving_loop, ite_eq_right (by decide : ¬ (3#usize : Usize) < 3#usize)]
-  have hSweep : sockets.tcp.TcpSockets.sweep_leaving vecTcpSocketsMemory ts0 ts0.now = ok (true, ts1) := by
-    unfold sockets.tcp.TcpSockets.sweep_leaving
-    rw [pull_reports_quiet ts0 ts0.now hNoRep, Std.bind_ok, Std.uncurry_apply_pair,
-      hRowsLen, Std.bind_ok]
-    have hAsMut : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts0.entries =
-        ok (ts0.entries.slice, fun s => alloc.vec.Vec.mk s) := rfl
+  have hAsMut : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut ts0.entries =
+      ok (ts0.entries.slice, fun s => alloc.vec.Vec.mk s) := rfl
+  have freed : (ts0.entries.slice[0#usize]?.map fun e => { e with state := .Free }) = some e0Free := by
+    rw [show ts0.entries.slice[0#usize]? = some e0 from hAt0]; rfl
+  have walk : StackEffect.Swept vecTcpSocketsMemory (loopbackEntriesCount e2Opt) 0#usize ts0 ts1 := by
     rcases e2Opt with _ | e2
-    · rw [show loopbackEntriesCount none = 2#usize from rfl,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (0#usize : Usize) < 2#usize),
-        hLeav0, Std.bind_ok, ite_eq_left rfl, hSettle0',
-        Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left rfl, hAsMut, Std.bind_ok,
-        Std.uncurry_apply_pair, hMut0, Std.bind_ok, Std.uncurry_apply_pair]
-      dsimp only; rw [Std.bind_ok, Std.bind_ok, Std.uncurry_apply_pair, Std.uncurry_apply_pair, Std.bind_ok,
-        Std.uncurry_apply_pair, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok]
-      change sockets.tcp.TcpSockets.sweep_leaving_loop vecTcpSocketsMemory ts1 true 2#usize 1#usize = _
-      rw [sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (1#usize : Usize) < 2#usize),
-        hLeav1', Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-        Std.uncurry_apply_pair, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_right (by decide : ¬ (2#usize : Usize) < 2#usize)]
+    · refine .frees (by decide) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) hLeav0 hSettle0' hAsMut ?_
+      rw [freed]
+      exact .stays (by decide) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) hLeav1' (.over (by decide))
     · have hLeav2' : sockets.tcp.TcpSockets.leaving vecTcpSocketsMemory ts1 2#usize = ok false := by
         have hAt2 : ts1.entries.val[2]? = some e2 := by
           change entries'.val[2]? = some e2; rw [hEntries'Val]; rfl
         rw [vec_tcp_leaving_eq ts1 2#usize hAt2]
         cases hS : e2.state with | Leaving => exact (hE2 e2 rfl hS).elim | Free => rfl | Named => rfl
-      rw [show loopbackEntriesCount (some e2) = 3#usize from rfl,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (0#usize : Usize) < 3#usize),
-        hLeav0, Std.bind_ok, ite_eq_left rfl, hSettle0',
-        Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left rfl, hAsMut, Std.bind_ok,
-        Std.uncurry_apply_pair, hMut0, Std.bind_ok, Std.uncurry_apply_pair]
-      dsimp only; rw [Std.bind_ok, Std.bind_ok, Std.uncurry_apply_pair, Std.uncurry_apply_pair, Std.bind_ok,
-        Std.uncurry_apply_pair, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok]
-      change sockets.tcp.TcpSockets.sweep_leaving_loop vecTcpSocketsMemory ts1 true 3#usize 1#usize = _
-      rw [sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (1#usize : Usize) < 3#usize),
-        hLeav1', Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-        Std.uncurry_apply_pair, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_left (by decide : (2#usize : Usize) < 3#usize),
-        hLeav2', Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
-        Std.uncurry_apply_pair, StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok,
-        sockets.tcp.TcpSockets.sweep_leaving_loop, ite_eq_right (by decide : ¬ (3#usize : Usize) < 3#usize)]
+      rw [show loopbackEntriesCount (some e2) = 3#usize from rfl]
+      refine .frees (by decide) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) hLeav0 hSettle0' hAsMut ?_
+      rw [freed]
+      exact .stays (by decide) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) hLeav1'
+        (.stays (by decide) (StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl) hLeav2' (.over (by decide)))
+  have hSettled : sockets.tcp.TcpSockets.settle_pending vecTcpSocketsMemory ts0 =
+      ok (false, { ts1 with pending := false }) :=
+    StackEffect.tcpSockets_settle_pending_iff.mpr ⟨_, _, StackEffect.tcpSockets_sweep_leaving_iff.mpr
+      ⟨_, _, pull_reports_quiet ts0 ts0.now hNoRep, hRowsLen, walk⟩, hAny, .inr (.inr ⟨rfl, hCountNz, rfl⟩)⟩
   refine ⟨?_, hEntries'Val⟩
   unfold sockets.upper.SocketSet.finish_egress_poll
   rw [hTouched, ite_eq_left rfl]
@@ -323,9 +282,7 @@ theorem finish_egress_poll_leaving_slot0_settles (ss : AppVecSockets)
       epoch := ss.tcp.epoch, room_given := false } : _) = ts0 := by
     dsimp only [ts0]; rw [hRoom]
   rw [hTsEq]
-  unfold sockets.tcp.TcpSockets.settle_pending
-  rw [hSweep, Std.bind_ok, Std.uncurry_apply_pair, hAny, Std.bind_ok,
-    ite_eq_right (by decide : ¬ false = true), ite_eq_right hCountNz, Std.bind_ok]
+  rw [hSettled, Std.bind_ok, Std.uncurry_apply_pair, Bool.or_false]
 
 /-! ### Post-handshake established pair anchor (two-row and three-row) -/
 

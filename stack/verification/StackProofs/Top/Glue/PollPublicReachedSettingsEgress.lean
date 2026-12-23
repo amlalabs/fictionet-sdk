@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollUdpRetryClock
 import StackProofs.Top.Glue.PollRankComposeCore
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdpFrame
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.Tx.SendTcpIp
 import StackProofs.Effect.Tx.SendTcpEth
 
@@ -241,19 +242,11 @@ theorem egress_loop_tcp_entries {isIp udpEmpty : Bool} {start out : State} {befo
 
 namespace TcpEntriesFrame
 
-private theorem settle_pending (frame : TcpEntriesFrame tcp I) {a b : sockets.tcp.TcpSockets TM TE B G C O}
-    (run : sockets.tcp.TcpSockets.settle_pending tcp a = ok b) (start : I a) : I b := by
-  unfold sockets.tcp.TcpSockets.settle_pending at run
-  obtain ⟨⟨_, mid⟩, sweep, run⟩ := Library.bind_ok_inv run
+private theorem settle_pending (frame : TcpEntriesFrame tcp I) {a b : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
+    (run : sockets.tcp.TcpSockets.settle_pending tcp a = ok (told, b)) (start : I a) : I b := by
+  obtain ⟨_, _, sweep, _, ends⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
   have first := frame.sweep sweep start
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · cases Library.ok_inj run; exact frame.same first rfl
-  · split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact frame.same first rfl
-    · cases Library.ok_inj run; exact frame.same first rfl
+  rcases ends with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact frame.same first rfl
 
 /-- The sweep that ends a poll. -/
 theorem finish_egress_poll (frame : TcpEntriesFrame tcp I) {ss after : Socks} {swept : Bool}
@@ -264,7 +257,7 @@ theorem finish_egress_poll (frame : TcpEntriesFrame tcp I) {ss after : Socks} {s
   · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     split at run
-    · obtain ⟨_, settle, run⟩ := Library.bind_ok_inv run
+    · obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
       exact frame.settle_pending settle (frame.same start rfl)
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run

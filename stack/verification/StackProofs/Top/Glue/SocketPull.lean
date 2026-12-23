@@ -60,12 +60,12 @@ theorem socket_pull_transports_eq
   obtain ⟨newTcp, tcpReports, drained, prefixRun, tcpQuiet⟩ :=
     socket_tcp_pull_reports_eq tcp udp.fictionet_layer_udpmemoryMemoryInst
       entriesLaw tcpLaw s.tcp s.udp.udp now turn holder countRead
-  let tcp' := if !tcpReports.isEmpty then { newTcp with reported := true } else newTcp
+  let tcp' := if !tcpReports.isEmpty then { newTcp with touched := true, reported := true } else newTcp
   have sameHost : tcp'.host = newTcp.host := by unfold tcp'; split <;> rfl
   have tcpPrefix : TcpReportPrefix tcp.fictionet_layer_tcpmemoryMemoryInst
       udp.fictionet_layer_udpmemoryMemoryInst now turn holder
       ⟨s.tcp.host, s.udp.udp⟩ tcpReports ⟨tcp'.host, s.udp.udp⟩ := sameHost ▸ prefixRun
-  have flag : (if !tcpReports.isEmpty then ok { newTcp with reported := true } else ok newTcp) =
+  have flag : (if !tcpReports.isEmpty then ok { newTcp with touched := true, reported := true } else ok newTcp) =
       ok tcp' := by unfold tcp'; split <;> rfl
   have branch : sockets.SocketSet.Insts.Fictionet_stackUpper.pull tcp udp s now =
       (if quiet then ok { s with tcp := tcp', udp_quiet := quiet } else do

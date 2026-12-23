@@ -274,7 +274,7 @@ theorem finish_egress_poll_keeps_too_big
       exact ⟨rfl, rfl⟩
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
-      obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
+      obtain ⟨⟨_, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj sweep)
       obtain ⟨midHost, _, _, _, _, hpull, hsettleSteps, _, _, _, _, _, _, _, _, _, _, _⟩ :=
         tcp_settle_pending_rows rowsLaw (Machines.Storage.RowsAgree.refl rowOps _) hsettle

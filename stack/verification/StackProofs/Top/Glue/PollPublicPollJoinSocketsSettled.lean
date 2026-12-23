@@ -59,7 +59,7 @@ theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu :
       exact ⟨rfl, [], .nil _⟩
     | true =>
       rw [pending, ite_eq_left rfl] at run
-      obtain ⟨ts, settle, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨_, ts⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       refine ⟨rfl, ?_⟩
       obtain ⟨_, _, _, _, _, pulls, settles, agree, _⟩ :=

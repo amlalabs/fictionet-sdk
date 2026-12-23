@@ -224,7 +224,7 @@ theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ table 
 
 theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => by
   obtain ⟨pulled, after, run, live⟩ := tables.tcp.pull_reports now
-  obtain ⟨tcp, sets, kept⟩ : ∃ tcp : p.TcpTable, (if pulled then ok { after with reported := true } else ok after) = ok tcp ∧
+  obtain ⟨tcp, sets, kept⟩ : ∃ tcp : p.TcpTable, (if pulled then ok { after with touched := true, reported := true } else ok after) = ok tcp ∧
       TcpTableLive p m tcp := by
     cases pulled with
     | true => exact ⟨_, rfl, live.of_host rfl⟩

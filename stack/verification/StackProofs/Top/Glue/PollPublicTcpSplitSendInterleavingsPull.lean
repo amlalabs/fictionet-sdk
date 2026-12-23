@@ -57,7 +57,7 @@ theorem socketSet_pull_transports_frame (laws : TcpStorageLaws TcpMem) (law : Sl
   have kept : TcpSlotFrame tcp slot before.tcp marked := by
     refine (tcpSockets_pull_reports_frame laws law slot pull).trans ?_
     cases found with
-    | true => obtain rfl := Library.ok_inj mark; exact .of_host (.of_rows rfl) rfl rfl id id
+    | true => obtain rfl := Library.ok_inj mark; exact .of_host (.of_rows rfl) rfl rfl id (fun _ => rfl)
     | false => obtain rfl := Library.ok_inj mark; exact .refl slot _
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   cases quiet with

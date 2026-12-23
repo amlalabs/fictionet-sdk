@@ -44,11 +44,11 @@ inductive EgressPollSwept (tcp : sockets.TcpMemory TM TE B G C O) (before : Sock
   | cleared (touched : before.tcp.touched = true) (settled : before.tcp.pending = false) :
       EgressPollSwept tcp before (before.arrived_changed || (before.tcp.called || before.tcp.reported))
         { before with tcp := tcpSweepCleared before.tcp, arrived_changed := false }
-  /-- A row was touched and the pending ones were settled. -/
-  | settled {after : sockets.tcp.TcpSockets TM TE B G C O} (touched : before.tcp.touched = true)
+  /-- A row was touched and the pending ones were settled. The bit has a report the settling found. -/
+  | settled {told : Bool} {after : sockets.tcp.TcpSockets TM TE B G C O} (touched : before.tcp.touched = true)
       (pending : before.tcp.pending = true)
-      (run : sockets.tcp.TcpSockets.settle_pending tcp (tcpSweepCleared before.tcp) = ok after) :
-      EgressPollSwept tcp before (before.arrived_changed || (before.tcp.called || before.tcp.reported))
+      (run : sockets.tcp.TcpSockets.settle_pending tcp (tcpSweepCleared before.tcp) = ok (told, after)) :
+      EgressPollSwept tcp before ((before.arrived_changed || (before.tcp.called || before.tcp.reported)) || told)
         { before with tcp := after, arrived_changed := false }
 
 theorem egress_poll_swept_of_run {before after : Sockets} {swept : Bool}
@@ -84,7 +84,7 @@ theorem egress_poll_swept_of_run {before after : Sockets} {swept : Bool}
       exact .cleared touched pending
     | true =>
       rw [pending, ite_eq_left rfl] at run
-      obtain ⟨after, settle, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨_, after⟩, settle, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact .settled touched pending settle
 

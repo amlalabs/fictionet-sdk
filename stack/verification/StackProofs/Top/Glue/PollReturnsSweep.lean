@@ -26,16 +26,16 @@ theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
   obtain ⟨settled, next, run⟩ := live.settle at_
   refine ⟨settled, next, run, fun two same => live.ran (two := two) (.of_settle (by rw [same]; exact run))⟩
 
-private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (freed : Bool) (at_ : Usize),
+private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (at_ : Usize),
     rows.val - at_.val ≤ left → TcpTableLive p m table →
-    ∃ freed' after, StackEffect.Swept p.tcp rows freed at_ table freed' after ∧ TcpTableLive p m after := by
+    ∃ after, StackEffect.Swept p.tcp rows at_ table after ∧ TcpTableLive p m after := by
   intro left
   induction left with
   | zero =>
-    intro table freed at_ bound live
-    exact ⟨_, _, .over (by intro more; change at_.val < rows.val at more; omega), live⟩
+    intro table at_ bound live
+    exact ⟨_, .over (by intro more; change at_.val < rows.val at more; omega), live⟩
   | succ left ih =>
-    intro table freed at_ bound live
+    intro table at_ bound live
     by_cases more : at_ < rows
     · have inside : at_.val < rows.val := more
       obtain ⟨next, adds, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
@@ -44,16 +44,16 @@ private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTa
       obtain ⟨entries, back, reads, borrow, _⟩ := p.storage.tcpEntries table.entries
       have asks := (StackEffect.tcpSockets_leaving_iff (i := at_)).mpr ⟨entries, reads, rfl⟩
       cases gone : entries[at_]?.any StackEffect.isLeaving <;> rw [gone] at asks
-      · obtain ⟨_, _, rest, live⟩ := ih freed next closer live
-        exact ⟨_, _, .stays more adds asks rest, live⟩
+      · obtain ⟨_, rest, live⟩ := ih next closer live
+        exact ⟨_, .stays more adds asks rest, live⟩
       · cases settled with
         | false =>
-          obtain ⟨_, _, rest, live⟩ := ih freed next closer (after { table with host } rfl)
-          exact ⟨_, _, .owes more adds asks settles rest, live⟩
+          obtain ⟨_, rest, live⟩ := ih next closer (after { table with host } rfl)
+          exact ⟨_, .owes more adds asks settles rest, live⟩
         | true =>
-          obtain ⟨_, _, rest, live⟩ := ih true next closer (after { table with host, entries := _ } rfl)
-          exact ⟨_, _, .frees more adds asks settles borrow rest, live⟩
-    · exact ⟨_, _, .over more, live⟩
+          obtain ⟨_, rest, live⟩ := ih next closer (after { table with host, entries := _ } rfl)
+          exact ⟨_, .frees more adds asks settles borrow rest, live⟩
+    · exact ⟨_, .over more, live⟩
 
 private theorem TcpTableLive.rows_returns (live : TcpTableLive p m one) :
     ∃ rows, sockets.tcp.TcpSockets.rows p.tcp one = ok rows := by
@@ -68,38 +68,38 @@ theorem TcpTableLive.wake_returns (live : TcpTableLive p m one) : ∃ wake,
   exact ⟨wake, (TcpLayerTop.wake_mtu _ m.base.mtu).symm.trans run⟩
 
 theorem TcpTableLive.settle_pending (live : TcpTableLive p m one) :
-    ∃ next, sockets.tcp.TcpSockets.settle_pending p.tcp one = ok next ∧ TcpTableLive p m next := by
+    ∃ told next, sockets.tcp.TcpSockets.settle_pending p.tcp one = ok (told, next) ∧ TcpTableLive p m next := by
   obtain ⟨_, pulled, pulls, live⟩ := live.pull_reports one.now
   obtain ⟨rows, counts⟩ := live.rows_returns
-  obtain ⟨_, swept, walk, live⟩ := swept_returns rows _ false 0#usize (Nat.le_refl _) live
-  have sweeps := StackEffect.tcpSockets_sweep_leaving_iff.mpr ⟨_, _, _, pulls, counts, walk⟩
+  obtain ⟨swept, walk, live⟩ := swept_returns rows _ 0#usize (Nat.le_refl _) live
+  have sweeps := StackEffect.tcpSockets_sweep_leaving_iff.mpr ⟨_, _, pulls, counts, walk⟩
   obtain ⟨rows', counts'⟩ := live.rows_returns
   obtain ⟨entries, _, reads, _⟩ := p.storage.tcpEntries swept.entries
   have asks := StackEffect.tcpSockets_any_leaving_iff.mpr ⟨rows', counts', .inr ⟨entries, reads, rfl⟩⟩
   obtain ⟨wake, wakes⟩ := live.wake_returns
   cases any : (entries.val.take rows'.val).any StackEffect.isLeaving <;> rw [any] at asks
   · by_cases named : swept.count = 0#usize
-    · exact ⟨_, StackEffect.tcpSockets_settle_pending_iff.mpr
-        ⟨_, _, _, sweeps, asks, .inr (.inl ⟨rfl, named, wake, wakes, rfl⟩)⟩, live.of_host rfl⟩
-    · exact ⟨_, StackEffect.tcpSockets_settle_pending_iff.mpr
-        ⟨_, _, _, sweeps, asks, .inr (.inr ⟨rfl, named, rfl⟩)⟩, live.of_host rfl⟩
-  · exact ⟨_, StackEffect.tcpSockets_settle_pending_iff.mpr
-      ⟨_, _, _, sweeps, asks, .inl ⟨rfl, rfl⟩⟩, live.of_host rfl⟩
+    · exact ⟨_, _, StackEffect.tcpSockets_settle_pending_iff.mpr
+        ⟨_, _, sweeps, asks, .inr (.inl ⟨rfl, named, wake, wakes, rfl⟩)⟩, live.of_host rfl⟩
+    · exact ⟨_, _, StackEffect.tcpSockets_settle_pending_iff.mpr
+        ⟨_, _, sweeps, asks, .inr (.inr ⟨rfl, named, rfl⟩)⟩, live.of_host rfl⟩
+  · exact ⟨_, _, StackEffect.tcpSockets_settle_pending_iff.mpr
+      ⟨_, _, sweeps, asks, .inl ⟨rfl, rfl⟩⟩, live.of_host rfl⟩
 
 theorem sweep_returns (p : PublicProfile) : SweepReturns p := by
   intro m ss tables
   unfold sockets.upper.SocketSet.finish_egress_poll
   split
-  · have rest : ∀ epoch room_given, ∃ next, sockets.tcp.TcpSockets.settle_pending p.tcp
-        { ss.tcp with touched := false, called := false, reported := false, epoch, room_given } = ok next := fun _ _ =>
-      let ⟨next, run, _⟩ := (tables.tcp.of_host (two := { ss.tcp with
+  · have rest : ∀ epoch room_given, ∃ told next, sockets.tcp.TcpSockets.settle_pending p.tcp
+        { ss.tcp with touched := false, called := false, reported := false, epoch, room_given } = ok (told, next) := fun _ _ =>
+      let ⟨told, next, run, _⟩ := (tables.tcp.of_host (two := { ss.tcp with
         touched := false, called := false, reported := false, epoch := _, room_given := _ }) rfl).settle_pending
-      ⟨next, run⟩
+      ⟨told, next, run⟩
     split <;> simp only [lift, Std.bind_ok, uncurry_apply_pair] <;> split
     all_goals first
       | exact ⟨_, _, rfl⟩
-      | (obtain ⟨next, run⟩ := rest _ _
-         exact ⟨_, _, by rw [run, Std.bind_ok]⟩)
+      | (obtain ⟨_, _, run⟩ := rest _ _
+         exact ⟨_, _, by rw [run, Std.bind_ok, uncurry_apply_pair]⟩)
   · exact ⟨_, _, rfl⟩
 
 theorem bootstrap_read_returns (p : PublicProfile) : BootstrapReadReturns p := by

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.TcpQuietWake
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import StackProofs.Top.Glue.PollReceivePrepPull
@@ -490,34 +491,19 @@ theorem tcp_wake_max_of_all_closed
 `pending = false`, then `Tcp.wake` is `U64.MAX`. -/
 theorem tcp_settle_pending_idle_wake
     (tcp : sockets.TcpMemory TM TE B G C O)
-    {ts ts' : sockets.tcp.TcpSockets TM TE B G C O}
-    (settled : sockets.tcp.TcpSockets.settle_pending tcp ts = ok ts') :
+    {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
+    (settled : sockets.tcp.TcpSockets.settle_pending tcp ts = ok (told, ts')) :
     ts'.count = 0#usize → ts'.pending = false →
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ts'.host = ok core.num.U64.MAX := by
   intro hCount hPending
-  unfold sockets.tcp.TcpSockets.settle_pending at settled
-  obtain ⟨⟨_, self1⟩, _, settled⟩ := Library.bind_ok_inv settled
-  simp only [uncurry_apply_pair] at settled
-  obtain ⟨anyLeaving, _, settled⟩ := Library.bind_ok_inv settled
-  cases anyLeaving with
-  | true =>
-    simp only [↓reduceIte, ok.injEq] at settled
-    subst ts'
-    cases hPending
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at settled
-    by_cases hZero : self1.count = 0#usize
-    · simp only [hZero, ↓reduceIte] at settled
-      obtain ⟨w, hWake, hRest⟩ := Library.bind_ok_inv settled
-      have hEq := Library.ok_inj hRest
-      subst ts'
-      have hMax : w = core.num.U64.MAX := by simpa using hPending
-      rw [← hMax]
-      exact hWake
-    · simp only [hZero, ↓reduceIte, ok.injEq] at settled
-      subst ts'
-      exact (hZero hCount).elim
+  obtain ⟨_, _, _, _, ⟨_, rfl⟩ | ⟨_, _, w, hWake, rfl⟩ | ⟨_, hSome, rfl⟩⟩ :=
+    StackEffect.tcpSockets_settle_pending_iff.mp settled
+  · cases hPending
+  · have hMax : w = core.num.U64.MAX := by simpa using hPending
+    rw [← hMax]
+    exact hWake
+  · exact (hSome hCount).elim
 
 /-- `SocketSet.finish_egress_poll` establishes the `PollWake` `tcpIdle`
 invariant: when `touched && pending`, `settle_pending` proves it
@@ -547,7 +533,7 @@ theorem tcp_finish_egress_poll_idle_wake
     cases hPend : ss.tcp.pending with
     | true =>
       simp only [hPend, ↓reduceIte] at finished
-      obtain ⟨ts', hSettle, hRest⟩ := Library.bind_ok_inv finished
+      obtain ⟨⟨_, ts'⟩, hSettle, hRest⟩ := Library.bind_ok_inv finished
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hRest)
       exact tcp_settle_pending_idle_wake tcp hSettle
     | false =>

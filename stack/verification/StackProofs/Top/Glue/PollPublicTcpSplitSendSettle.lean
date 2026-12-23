@@ -1,8 +1,7 @@
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import CoreProofs.Lemmas.Loop.Admissible
-import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
-import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 
 /-! # The sweep at the end of a poll leaves every room as it was
 
@@ -187,72 +186,31 @@ theorem tcpSockets_pull_reports_rooms (law : SliceLawful EntriesRef EntriesMut) 
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
     exact kept.trans (loop _ _ rest)
 
-theorem tcpSockets_sweep_leaving_loop_rooms (law : SliceLawful EntriesRef EntriesMut) (rows : Usize) :
-    ∀ (table : TcpSocks) (freed : Bool) (slot : Usize) (out : Bool × TcpSocks),
-      sockets.tcp.TcpSockets.sweep_leaving_loop tcp table freed rows slot = ok out →
-      TcpRoomsKept tcp table out.2 := by
-  apply sockets.tcp.TcpSockets.sweep_leaving_loop.fixpoint_induct tcp rows
-    (motive := fun loop => ∀ table freed slot out, loop table freed slot = ok out →
-      TcpRoomsKept tcp table out.2)
-  · exact Loop.answers_admissible3 _
-  · intro loop ih table freed slot out run
-    dsimp only at run
-    split at run
-    · obtain ⟨leaving, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨next, freed'⟩, step, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      refine TcpRoomsKept.trans ?_ (ih _ _ _ _ run)
-      cases leaving with
-      | false =>
-        obtain ⟨rfl, _⟩ := Library.ok_pair_inj step
-        exact ⟨rfl, rfl, .of_same rfl⟩
-      | true =>
-        simp only [↓reduceIte] at step
-        obtain ⟨⟨settled, host⟩, _, step⟩ := Library.bind_ok_inv step
-        simp only [uncurry_apply_pair] at step
-        obtain ⟨⟨host', entries', freed''⟩, wrote, step⟩ := Library.bind_ok_inv step
-        simp only [uncurry_apply_pair] at step
-        obtain ⟨rfl, _⟩ := Library.ok_pair_inj step
-        refine ⟨rfl, rfl, ?_⟩
-        cases settled with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at wrote
-          obtain ⟨_, same⟩ := Library.ok_pair_inj wrote
-          obtain ⟨rfl, _⟩ := Prod.mk.inj same
-          exact .of_same rfl
-        | true =>
-          simp only [↓reduceIte] at wrote
-          obtain ⟨⟨entries, back⟩, write, wrote⟩ := Library.bind_ok_inv wrote
-          simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at wrote
-          obtain ⟨stored, put, wrote⟩ := Library.bind_ok_inv wrote
-          obtain ⟨_, same⟩ := Library.ok_pair_inj wrote
-          obtain ⟨rfl, _⟩ := Prod.mk.inj same
-          refine tcpEntries_update_rooms law write (slot := slot)
-            (f := fun e => { e with state := .Free }) (fun _ => ⟨rfl, rfl, rfl⟩) ?_
-          unfold entriesUpdated
-          cases at_ : entries[slot]? <;> rw [at_] at put <;> exact (Library.ok_inj put).symm
-    · obtain rfl := Library.ok_inj run
-      exact ⟨rfl, rfl, .of_same rfl⟩
+/-- The walk over the places keeps every room. -/
+theorem tcpSwept_rooms (law : SliceLawful EntriesRef EntriesMut) {rows at_ : Usize} {table after : TcpSocks}
+    (walk : StackEffect.Swept tcp rows at_ table after) : TcpRoomsKept tcp table after := by
+  induction walk with
+  | over _ => exact ⟨rfl, rfl, .of_same rfl⟩
+  | stays _ _ _ _ ih => exact ih
+  | owes _ _ _ _ _ ih =>
+    refine TcpRoomsKept.trans ?_ ih
+    exact ⟨rfl, rfl, .of_same rfl⟩
+  | @frees slot _ _ es _ _ _ _ _ _ _ lent _ ih =>
+    refine TcpRoomsKept.trans ?_ ih
+    refine ⟨rfl, rfl, ?_⟩
+    refine tcpEntries_update_rooms law lent (slot := slot)
+      (f := fun e => { e with state := .Free }) (fun _ => ⟨rfl, rfl, rfl⟩) ?_
+    unfold entriesUpdated
+    cases es[slot]? <;> rfl
 
 /-- The sweep of the sockets that are leaving keeps every room. -/
 theorem tcpSockets_settle_pending_rooms (law : SliceLawful EntriesRef EntriesMut) {table after : TcpSocks}
-    (ran : sockets.tcp.TcpSockets.settle_pending tcp table = ok after) : TcpRoomsKept tcp table after := by
-  unfold sockets.tcp.TcpSockets.settle_pending sockets.tcp.TcpSockets.sweep_leaving at ran
-  obtain ⟨⟨_, swept⟩, sweep, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨_, pulled⟩, pull, sweep⟩ := Library.bind_ok_inv sweep
-  obtain ⟨_, _, sweep⟩ := Library.bind_ok_inv sweep
-  have kept := (tcpSockets_pull_reports_rooms law pull).trans
-    (tcpSockets_sweep_leaving_loop_rooms law _ _ _ _ _ sweep)
-  have last : ∀ {p : Bool}, { swept with pending := p } = after → TcpRoomsKept tcp table after := by
-    rintro _ rfl
+    {told : Bool} (ran : sockets.tcp.TcpSockets.settle_pending tcp table = ok (told, after)) :
+    TcpRoomsKept tcp table after := by
+  obtain ⟨_, _, sweep, _, ends⟩ := StackEffect.tcpSockets_settle_pending_iff.mp ran
+  obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
+  have kept := (tcpSockets_pull_reports_rooms law pull).trans (tcpSwept_rooms law walk)
+  rcases ends with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
     exact ⟨kept.epoch, kept.given, fun entries read => kept.entries entries read⟩
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran
-  · exact last (Library.ok_inj ran)
-  · split at ran
-    · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      exact last (Library.ok_inj ran)
-    · exact last (Library.ok_inj ran)
 
 end StackGlue.Poll

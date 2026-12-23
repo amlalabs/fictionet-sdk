@@ -59,7 +59,7 @@ theorem socketSet_finish_poll_rooms (law : SliceLawful EntriesRef EntriesMut) {b
     obtain ⟨count, rfl⟩ := count
     simp only [uncurry_apply_pair] at ran
     split at ran
-    · obtain ⟨settled, sweep, ran⟩ := Library.bind_ok_inv ran
+    · obtain ⟨⟨_, settled⟩, sweep, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
       have kept := tcpSockets_settle_pending_rooms law sweep
       exact ⟨kept.epoch.trans count, fun entries read => kept.entries entries read, fun _ => kept.given⟩

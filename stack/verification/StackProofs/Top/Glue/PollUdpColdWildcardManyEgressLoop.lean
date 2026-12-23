@@ -201,7 +201,7 @@ theorem coldWildcard_finish_egress_poll_udp {before after : Sockets} {swept : Bo
       rfl
     | true =>
       rw [pending, ite_eq_left rfl] at finish
-      obtain ⟨_, _, finish⟩ := Library.bind_ok_inv finish
+      obtain ⟨⟨_, _⟩, _, finish⟩ := Library.bind_ok_inv finish
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj finish)
       rfl
 

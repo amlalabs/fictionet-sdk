@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollEgress
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
+import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.Stack.SocketSetNew
 
 /-! # The TCP table between public calls
@@ -137,84 +138,23 @@ theorem tcp_entry_written_tags {ts : TcpSocks} {es : Slice sockets.TcpEntry} {ba
     · rw [slice_set_opt_some_getElem?_ne esRef slot i new (Ne.symm eq)] at h'
       cases Option.some.inj (h.symm.trans h'); exact ⟨rfl, id⟩
 
-omit tcpEntries in
-private theorem get_mut_entry (es : Slice sockets.TcpEntry) (slot : Usize) :
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) es slot =
-      ok (es[slot]?, fun y => es.set_opt slot y) := by
-  unfold core.slice.Slice.get_mut core.slice.index.SliceIndexUsizeSlice; rfl
-
-private theorem sweep_loop_tags (rows : Usize) : ∀ (ts : TcpSocks) (freed : Bool) (index : Usize) res,
-    sockets.tcp.TcpSockets.sweep_leaving_loop tcp ts freed rows index = ok res →
-    res.2.count = ts.count ∧ TcpTagsKept tcp ts res.2 := by
-  intro ts freed index
-  generalize distance : rows.val - index.val = n
-  induction n using Nat.strong_induction_on generalizing ts freed index with
-  | _ n ih =>
-  subst n
-  intro res run
-  rw [sockets.tcp.TcpSockets.sweep_leaving_loop.eq_def] at run
-  by_cases inRange : index < rows
-  · rw [ite_eq_left inRange] at run
-    obtain ⟨leaves, isLeaving, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨mid, freed'⟩, swept, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨next, added, nextVal⟩ := Loop.loopIndex_next index rows inRange
-    rw [added, Std.bind_ok] at run
-    have here : mid.count = ts.count ∧ TcpTagsKept tcp ts mid := by
-      cases leaves with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at swept
-        cases (Library.ok_pair_inj swept).1
-        exact ⟨rfl, .of_meta (.refl tcp ts)⟩
-      | true =>
-        simp only [↓reduceIte] at swept
-        obtain ⟨⟨settled, host⟩, _, swept⟩ := Library.bind_ok_inv swept
-        simp only [uncurry_apply_pair] at swept
-        obtain ⟨⟨host', entries', freed''⟩, wrote, swept⟩ := Library.bind_ok_inv swept
-        cases (Library.ok_pair_inj swept).1
-        refine ⟨rfl, ?_⟩
-        cases settled with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at wrote
-          obtain ⟨rfl, rfl, -⟩ := wrote
-          exact .of_meta (fun es read => TcpEntriesMetaEq.refl tcp ts es read)
-        | true =>
-          simp only [↓reduceIte] at wrote
-          obtain ⟨⟨es, back⟩, borrowed, wrote⟩ := Library.bind_ok_inv wrote
-          simp only [uncurry_apply_pair] at wrote
-          rw [get_mut_entry, Std.bind_ok] at wrote
-          simp only [uncurry_apply_pair] at wrote
-          obtain ⟨t, write, wrote⟩ := Library.bind_ok_inv wrote
-          simp only [ok.injEq, Prod.mk.injEq] at wrote
-          obtain ⟨rfl, rfl, -⟩ := wrote
-          obtain ⟨esRef, back0, readRef, borrowed0, _⟩ := tcpEntries ts.entries
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans borrowed))
-          have state : ∀ e, esRef[index]? = some e → e.state = .Leaving := by
-            intro e h
-            unfold sockets.tcp.TcpSockets.leaving core.slice.Slice.get core.slice.index.SliceIndexUsizeSlice at isLeaving
-            rw [readRef, Std.bind_ok] at isLeaving
-            change (do let o ← ok esRef[index]?; _) = _ at isLeaving
-            rw [h] at isLeaving
-            cases st : e.state <;> simp [st] at isLeaving ⊢
-          cases at_ : esRef[index]? with
-          | none =>
-            rw [at_] at write
-            cases Library.ok_inj write
-            exact tcp_entry_written_tags tcpEntries borrowed rfl fun e h => by rw [at_] at h; cases h
-          | some e =>
-            rw [at_] at write
-            cases Library.ok_inj write
-            refine tcp_entry_written_tags tcpEntries borrowed (next := some { e with state := .Free }) rfl
-              fun old h new eq => ?_
-            cases Option.some.inj (at_.symm.trans h)
-            cases eq
-            exact ⟨rfl, fun _ => by rw [state e at_]; exact nofun⟩
-    obtain ⟨count, tags⟩ := ih (rows.val - next.val)
-      (by change index.val < rows.val at inRange; omega) mid freed' next rfl res run
-    exact ⟨count.trans here.1, here.2.trans tags⟩
-  · rw [ite_eq_right inRange] at run
-    cases Library.ok_inj run
-    exact ⟨rfl, .of_meta (.refl tcp ts)⟩
+private theorem swept_tags {rows at_ : Usize} {ts res : TcpSocks} (walk : StackEffect.Swept tcp rows at_ ts res) :
+    res.count = ts.count ∧ TcpTagsKept tcp ts res := by
+  induction walk with
+  | over _ => exact ⟨rfl, .of_meta (.refl tcp _)⟩
+  | stays _ _ _ _ ih => exact ih
+  | @owes _ _ _ s _ _ _ _ _ _ ih =>
+    exact ⟨ih.1, (TcpTagsKept.of_meta fun es read => TcpEntriesMetaEq.refl tcp s es read).trans ih.2⟩
+  | @frees slot _ _ es _ s _ _ _ leaving _ lent _ ih =>
+    obtain ⟨esRef, asked, gone⟩ := StackEffect.tcpSockets_leaving_iff.mp leaving
+    obtain ⟨esRef', back0, readRef, borrowed0, _⟩ := tcpEntries s.entries
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (borrowed0.symm.trans lent))
+    obtain rfl := Library.ok_inj (readRef.symm.trans asked)
+    refine ⟨ih.1, (tcp_entry_written_tags tcpEntries lent rfl fun e h new eq => ?_).trans ih.2⟩
+    rw [h] at eq gone
+    obtain rfl := Option.some.inj eq
+    refine ⟨rfl, fun _ named => ?_⟩
+    simp [StackEffect.isLeaving, named] at gone
 
 /-- The sweep that ends a poll keeps the tags and the count. -/
 theorem finish_egress_poll_tcp_tags {ss after : Socks} {swept : Bool}
@@ -241,25 +181,14 @@ theorem finish_egress_poll_tcp_tags {ss after : Socks} {swept : Bool}
       exact same rfl rfl
     | true =>
       simp only [pending, ↓reduceIte] at run
-      obtain ⟨ts, settle, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨_, ts⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      unfold sockets.tcp.TcpSockets.settle_pending at settle
-      obtain ⟨⟨_, mid⟩, sweep, settle⟩ := Library.bind_ok_inv settle
-      simp only [uncurry_apply_pair] at settle
-      obtain ⟨_, _, settle⟩ := Library.bind_ok_inv settle
+      obtain ⟨mid, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
       have last : ts.count = mid.count ∧ TcpTagsKept tcp mid ts := by
-        split at settle
-        · cases Library.ok_inj settle; exact same rfl rfl
-        · split at settle
-          · obtain ⟨_, _, settle⟩ := Library.bind_ok_inv settle
-            cases Library.ok_inj settle; exact same rfl rfl
-          · cases Library.ok_inj settle; exact same rfl rfl
-      unfold sockets.tcp.TcpSockets.sweep_leaving at sweep
-      obtain ⟨⟨_, pulled⟩, pull, sweep⟩ := Library.bind_ok_inv sweep
-      simp only [uncurry_apply_pair] at sweep
-      obtain ⟨rows, _, sweep⟩ := Library.bind_ok_inv sweep
+        rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact same rfl rfl
+      obtain ⟨pulled, rows, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
       obtain ⟨_, count, meta_⟩ := tcpSockets_pull_reports_metaEq tcpEntries pull
-      obtain ⟨count', tags⟩ := sweep_loop_tags tcpEntries rows pulled false 0#usize _ sweep
+      obtain ⟨count', tags⟩ := swept_tags tcpEntries walk
       exact ⟨last.1.trans (count'.trans count), ((TcpTagsKept.of_meta meta_).trans tags).trans last.2⟩
 
 end Sweep

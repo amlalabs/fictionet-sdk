@@ -42,14 +42,18 @@ inductive TransportPullCalls (tcp : sockets.TcpMemory TM TE B G C O)
       (empty : sockets.udp.UdpSockets.waiting udp before.udp = ok false) :
       TransportPullCalls tcp udp tick before tcpReads middle true
         { before with
-          tcp := { middle with reported := middle.reported || !tcpReads.isEmpty }
+          tcp := { middle with
+            touched := middle.touched || !tcpReads.isEmpty
+            reported := middle.reported || !tcpReads.isEmpty }
           udp_quiet := true }
   | drained {udpAfter : sockets.udp.UdpSockets UM UE U P Rows Addr}
       (pulled : sockets.udp.UdpSockets.pull_all udp before.udp tick = ok udpAfter)
       (asked : before.udp.udp.send_error ≠ none ∨ sockets.udp.UdpSockets.waiting udp before.udp = ok true) :
       TransportPullCalls tcp udp tick before tcpReads middle false
         { before with
-          tcp := { middle with reported := middle.reported || !tcpReads.isEmpty }
+          tcp := { middle with
+            touched := middle.touched || !tcpReads.isEmpty
+            reported := middle.reported || !tcpReads.isEmpty }
           udp := udpAfter, udp_quiet := false }
 
 /-- What native `pull_transports` called and returned. -/
@@ -64,7 +68,9 @@ theorem socket_pull_transports_calls {before after : Sockets} {tick : U64}
   obtain ⟨⟨pulled, middle⟩, tcpRun, run⟩ := Library.bind_ok_inv run
   obtain ⟨reads, native, some_, owed, steps⟩ := tcp_pull_report_reads tcp tcpRun
   obtain ⟨kept, reported, run⟩ := Library.bind_ok_inv run
-  obtain rfl : kept = { middle with reported := middle.reported || !reads.isEmpty } := by
+  obtain rfl : kept = { middle with
+      touched := middle.touched || !reads.isEmpty
+      reported := middle.reported || !reads.isEmpty } := by
     rw [← some_]
     cases pulled with
     | true => cases Library.ok_inj reported; simp

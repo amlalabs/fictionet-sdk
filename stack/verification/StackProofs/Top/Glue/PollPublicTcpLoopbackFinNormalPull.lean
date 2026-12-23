@@ -103,7 +103,7 @@ theorem loopback_native_socket_drain_server_normal_report
 def loopbackNormalReportPulledSockets (ss : AppVecSockets) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) : AppVecSockets :=
   let host := { loopbackNormalReportHost ss.tcp.host server client extra with reports_owed := false }
-  { ss with tcp := { ss.tcp with host := host, reported := true }, udp_quiet := true }
+  { ss with tcp := { ss.tcp with host := host, touched := true, reported := true }, udp_quiet := true }
 
 /-- On the actual bare-IP interface the pull phase records the TCP report,
 leaves the entry in place, and returns without a lower-layer event. -/

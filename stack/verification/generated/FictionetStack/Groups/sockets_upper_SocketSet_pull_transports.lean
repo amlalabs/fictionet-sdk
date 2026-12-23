@@ -48,9 +48,10 @@ def sockets.upper.SocketSet.pull_transports
   := do
   let (b, ts) ←
     sockets.tcp.TcpSockets.pull_reports TcpMemoryInst self.tcp now
-  let ts1 ← if b
-              then ok { ts with reported := true }
-              else ok ts
+  let ts1 ←
+    if b
+    then ok { ts with touched := true, reported := true }
+    else ok ts
   let b1 := core.option.Option.is_none self.udp.udp.send_error
   let quiet ←
     if b1

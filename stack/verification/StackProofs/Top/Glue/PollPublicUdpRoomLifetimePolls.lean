@@ -32,7 +32,7 @@ theorem udpFinishEgress_same {before after : Socks} {swept : Bool}
   · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
     split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2; rfl
     · cases (Library.ok_pair_inj run).2; rfl
   · cases (Library.ok_pair_inj run).2; rfl

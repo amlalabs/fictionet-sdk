@@ -404,7 +404,7 @@ theorem AdmittedClockJoinedBundle.finish_egress_poll_preserves_outerChainInvAtIp
       rw [← ifaceEq, ← hout]; exact related
     | true =>
       rw [hp, ite_eq_left rfl] at sweep
-      obtain ⟨ts, hsettle, sweep⟩ := Library.bind_ok_inv sweep
+      obtain ⟨⟨_, ts⟩, hsettle, sweep⟩ := Library.bind_ok_inv sweep
       obtain ⟨_, hout⟩ := Prod.mk.inj (Library.ok_inj sweep)
       have hfirst : joined.upper.first = { mid.sockets.tcp.host with rows := joined.upper.first.rows } := by
         simpa [withTcpRows, joinedView] using congrArg (fun st : Layers => st.upper.first) related.2

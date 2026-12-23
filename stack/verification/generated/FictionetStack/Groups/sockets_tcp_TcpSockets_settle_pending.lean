@@ -33,21 +33,22 @@ def sockets.tcp.TcpSockets.settle_pending
   Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed) :
-  Result (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  Result (Bool × (sockets.tcp.TcpSockets TM Clause0_Entries
+    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+    Clause0_Clause0_Owed))
   := do
-  let (_, self1) ←
+  let (reported, self1) ←
     sockets.tcp.TcpSockets.sweep_leaving TcpMemoryInst self self.now
   let b ← sockets.tcp.TcpSockets.any_leaving TcpMemoryInst self1
   if b
-  then ok { self1 with pending := true }
+  then ok (reported, { self1 with pending := true })
   else
     if self1.count = 0#usize
     then
       let i ←
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
           TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host
-      ok { self1 with pending := (i != core.num.U64.MAX) }
-    else ok { self1 with pending := false }
+      ok (reported, { self1 with pending := (i != core.num.U64.MAX) })
+    else ok (reported, { self1 with pending := false })
 
 end fictionet_stack

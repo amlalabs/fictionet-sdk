@@ -47,6 +47,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     pub(crate) fn pull_transports(&mut self, now: u64) {
         if self.tcp.pull_reports(now) {
             self.tcp.reported = true;
+            self.tcp.touched = true;
         }
         let quiet = self.udp.udp.send_error.is_none() && !self.udp.waiting();
         self.udp_quiet = quiet;
@@ -96,7 +97,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
             self.tcp.called = false;
             self.tcp.reported = false;
             if self.tcp.pending {
-                self.tcp.settle_pending();
+                changed |= self.tcp.settle_pending();
             }
         }
         changed
