@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollReturnsConfigureLink
 import StackProofs.Top.Glue.PollReturnsConfigureIp
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
 import StackProofs.Top.Glue.PollNativeGivenSetters
-import StackProofs.Effect.Stack.KeptAddrs4
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
 
@@ -47,7 +46,12 @@ theorem LinkRequestsRun.install4 (runs : LinkRequestsRun now Takes) (asked : Std
       obtain ⟨added, host1, adds, ready1⟩ := ready.add4 cidr
       obtain ⟨next, steps, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have closer : limit.val - next.val ≤ left := by rw [sum]; change limit.val - (at_.val + 1) ≤ left; omega
-      obtain ⟨link1, installs, takes1⟩ := runs.address4 (.Install cidr.address) takes
+      obtain ⟨named, scan, _⟩ := contains_addr4_answers asked at_ cidr.address
+      obtain ⟨link1, installs, takes1⟩ : ∃ link1, (if named = true then ok link
+          else fictionet_layer_link.Link.address4 linkMem link (.Install cidr.address)) = ok link1 ∧ Takes link1 := by
+        cases named with
+        | true => exact ⟨link, rfl, takes⟩
+        | false => exact runs.address4 (.Install cidr.address) takes
       obtain ⟨mask, masks, _⟩ := Library.ok_of_spec (IpLayerHost.mask4_spec cidr.prefix)
       have adds : fictionet_layer_ip.Host.add4 (StackEffect.Tx.ipMem R MB) host cidr = ok (added, host1) := adds
       simp only [read, adds, Std.bind_ok, uncurry_apply_pair]
@@ -55,7 +59,7 @@ theorem LinkRequestsRun.install4 (runs : LinkRequestsRun now Takes) (asked : Std
         ih broadcasts count next closer few ready1 takes1
       cases added with
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, installs, steps]
+        simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
         exact rest _ _ few
       | true =>
         simp only [↓reduceIte]
@@ -70,11 +74,11 @@ theorem LinkRequestsRun.install4 (runs : LinkRequestsRun now Takes) (asked : Std
               (Array.update_spec broadcasts count (cidr.address ||| ~~~ mask) (by simpa using less))
             obtain ⟨count1, counts, value⟩ := Library.ok_of_spec
               (Usize.add_spec (x := count) (y := 1#usize) (by scalar_tac))
-            simp only [masks, writes, counts, Std.bind_ok, uncurry_apply_pair, installs, steps]
+            simp only [masks, writes, counts, Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
             exact rest _ _ (by rw [value]; change count.val + 1 ≤ 4; omega)
-          · simp only [Std.bind_ok, uncurry_apply_pair, installs, steps]
+          · simp only [Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
             exact rest _ _ few
-        · simp only [Std.bind_ok, uncurry_apply_pair, installs, steps]
+        · simp only [Std.bind_ok, uncurry_apply_pair, scan, installs, steps]
           exact rest _ _ few
     · exact ⟨_, _, _, _, rfl, few, ready, takes⟩
 
@@ -112,8 +116,8 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
   | true =>
     simp only [↓reduceIte]
     obtain ⟨redirect, takesOut⟩ := ready.take_redirect s.last_now
-    obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec (runs.rows4 takes) v4 fits4
-    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, clears, takes0⟩ := runs.clear4 kept _ (Nat.le_refl _) takes
+    obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, withdraws4, takes0⟩ :=
+      runs.withdraw4 v4 len4 _ 0#usize (Nat.le_refl _) takes
     obtain ⟨host1, link1, broadcasts, count, installs, few, ready1, takes1⟩ :=
       runs.install4 v4 fits4 s.ip _ (Array.repeat 4#usize 0#u32) 0#usize 0#usize (Nat.le_refl _) (Nat.zero_le _)
         ready.cleared takes0
@@ -127,7 +131,7 @@ theorem stack_configure_returns {s : Stack R MB} (runs : LinkRequestsRun s.last_
       ready1.rest routing s.last_now redirect asked6
     obtain ⟨copied, copies⟩ := stack_copied_returns { s with link := link4, ip }
     rw [show fictionet_layer_ip.Host.take_redirect4 (StackEffect.Tx.ipMem R MB) s.ip.host s.last_now = _ from takesOut, Std.bind_ok,
-      uncurry_apply_pair, keeps.run, Std.bind_ok, clears, Std.bind_ok]
+      uncurry_apply_pair, withdraws4, Std.bind_ok]
     simp only [uncurry_apply_pair]
     erw [installs]
     rw [Std.bind_ok]

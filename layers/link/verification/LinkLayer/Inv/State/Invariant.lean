@@ -144,8 +144,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 3. IPv4 addresses
   addrs4_len : s.addresses_len.val ≤ 4
   addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
-  addrs4_eq : q.addrs4 =
-    (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a))
+  /-- The same addresses. The native ones have an order of their own: the first is the sender of ARP requests. -/
+  addrs4_perm : q.addrs4.Perm
+    ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))
   -- 4. ARP cache & spacing
   nb_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →

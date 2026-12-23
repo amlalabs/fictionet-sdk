@@ -177,6 +177,7 @@ theorem configure_loop1_kept {v4 : Std.Array Cidr4 8#usize} {n : Usize} {h : Sta
             cases Library.ok_inj hsub; rfl
           · cases Library.ok_inj hsub; rfl
       rw [h2eq] at hl
+      obtain ⟨_, _, hl⟩ := Library.bind_ok_inv hl
       obtain ⟨l1, -, hl⟩ := Library.bind_ok_inv hl
       obtain ⟨i1, -, hl⟩ := Library.bind_ok_inv hl
       exact (host_add4_kept hadd).trans (ih h1 l1 bc1 bcN1 i1 res hl)

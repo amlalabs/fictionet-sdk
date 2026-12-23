@@ -1,5 +1,4 @@
 import LinkLayer.Top.HasIpv4Broadcasts
-import StackProofs.Effect.Stack.KeptAddrs4
 import Library
 import Table
 import IpLayer.Effect.Build
@@ -316,7 +315,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         have noRedirect := ip_new_redirect_unset hipNew
         simp only [fictionet_layer_ip.Host.take_redirect4, noRedirect, Bool.false_eq_true, ↓reduceIte,
           Std.bind_ok, Std.uncurry_apply_pair] at hconf
-        have hc0 : Stack.configure_loop0 link1 0#usize = ok
+        have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 link1 0#usize = ok
             (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
              link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
              link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
@@ -324,10 +323,8 @@ theorem stack_new_initial_parts {R MB : Usize}
              link1.owed_len, link1.owed_up, link1.owed_up_start, link1.owed_up_len,
              link1.upward_notices, link1.now, link1.due, link1.arp_due, link1.deferred,
              link1.last_deferral, link1.prior_deferral) := by
+          intro v4 n4
           rw [StackEffect.configure_loop0_eq]; simp [link1, LinkEffect.advancedLink, hlAlen]
-        obtain ⟨_, keepsCall, hconf⟩ := bindOk hconf
-        rw [StackEffect.kept_addrs4_none (link := link1) hlAlen] at keepsCall
-        cases Library.ok_inj keepsCall
         obtain ⟨_, hc0Call, hconf⟩ := bindOk hconf
         rw [hc0, ok.injEq] at hc0Call
         rcases hc0Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

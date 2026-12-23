@@ -110,7 +110,7 @@ private theorem next_small {p : Usize} (low : p.val < 8) : p.val + (1#usize : Us
 /-- A new link with an address of its own resolves 10.0.0.2 for a datagram. -/
 theorem resolves : ∃ s, Filled s [resolving] 7 := by
   obtain ⟨s0, made, start⟩ := LinkLayerAcceptance.started
-  obtain ⟨s1, given⟩ := LinkEffect.address4_held s0 (.Install 0x0a000001#u32) (by rw [start.addresses_len]; decide)
+  obtain ⟨s1, given⟩ := LinkEffect.install_held s0 0x0a000001#u32 (by rw [start.addresses_len]; decide)
   have frame := LinkEffect.address4_frame Mem given.run
   have reached1 : Reached s1 := .address4 (.new made) given.run
   have addressed : s1.addresses_len ≠ 0#usize := by

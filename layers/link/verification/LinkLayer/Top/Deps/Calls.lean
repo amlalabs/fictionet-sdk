@@ -421,14 +421,10 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       rw [advance_spec, Std.bind_ok]
       change (do let s2' ← fictionet_layer_link.Link.address4 Mem s1 rq; ok (fictionet_interface_packets.LinkAnswer.Done, s2')) = _
       rw [haddr4, bind_tc_ok]
-    have hs2_fields : s2.nd = s1.nd ∧ s2.now = s1.now ∧ s2.address = s1.address ∧
-        s2.owed = s1.owed ∧ s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len :=
+    have hs2_fields : s2.nd = s1.nd ∧ s2.now = s1.now ∧ s2.address = s1.address :=
       have kept := LinkEffect.address4_keeps_parts Mem haddr4
-      ⟨kept.nd, kept.now, kept.address, kept.owed, kept.owed_start, kept.owed_len⟩
-    have hq2_nd : q2.nd = q1.nd ∧ q2.arp = q1.arp := by
-      cases rq with
-      | Install a => simp [_root_.Link.Calls.Step, readAddress4Request] at hstep2; subst hstep2; split <;> exact ⟨rfl, rfl⟩
-      | Withdraw a => simp [_root_.Link.Calls.Step, readAddress4Request] at hstep2; subst hstep2; exact ⟨rfl, rfl⟩
+      ⟨kept.nd, kept.now, kept.address⟩
+    obtain ⟨hq2_nd, -, hq2_clock⟩ := address4_step_keeps hstep2
     let es : List _root_.Link.Calls.Ev := [.tick now1.val, .address4 (readAddress4Request rq)]
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q2 :=
       .snoc hrun1 hstep2
@@ -444,14 +440,14 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
             · simp at he'; subst he'; exact Or.inl rfl)
         inv2 hsol2 (LinkLayerWakeProgress.call_preserves_resolution_capacity inv hcap (show fictionet_layer_link.Link.call Mem s now (.Address4 rq) = ok (.Done, s2) from hcall))
-        (by rw [hq2_nd.2]; exact hnow1_val)
+        (by rw [hq2_clock]; exact hnow1_val)
         (fun hcl => by
           have hcl1 := hclean1 hcl
           rw [← hnow1_val]
-          exact cleanAt_of_nd_eq hcl1 (by rw [hq2_nd.2])
-            (by rw [hq2_nd.1]; exact nd_with_missed_false hcl1.1)
-            (by rw [hq2_nd.1]; exact hcl1.1) hs2_fields.2.2.1
-            (by rw [hs2_fields.2.2.2.1, hs2_fields.2.2.2.2.1, hs2_fields.2.2.2.2.2]))
+          exact cleanAt_of_nd_eq hcl1 (by rw [hq2_clock])
+            (by rw [hq2_nd]; exact nd_with_missed_false hcl1.1)
+            (by rw [hq2_nd]; exact hcl1.1) hs2_fields.2.2
+            (address4_owedNds inv1.addrs4_len inv1.owed_start_lt inv1.owed_len_le haddr4))
     have hrel' := finish_topRel_post.rel
     have hat := finish_topRel_post.at_time
     have hon := finish_topRel_post.on_time

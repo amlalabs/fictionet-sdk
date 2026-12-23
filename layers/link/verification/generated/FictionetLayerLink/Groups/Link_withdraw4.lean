@@ -5,6 +5,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_place4_loop
+public import FictionetLayerLink.Groups.close_up_loop
+public import FictionetLayerLink.Groups.Link_drop_owed_arp_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,22 +24,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::withdraw4]: loop 0:
-    Source: 'layers/link/src/lib.rs' -/
-@[rust_loop]
-def Link.withdraw4_loop
-  (i : Std.Usize) («at» : Std.Usize) (places : Slice Std.U32) :
-  Result (Slice Std.U32)
-  := do
-  let i1 ← «at» + 1#usize
-  if i1 < i
-  then
-    let i2 ← Slice.index_usize places i1
-    let s ← Slice.update places «at» i2
-    Link.withdraw4_loop i i1 s
-  else ok places
-partial_fixpoint
-
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::withdraw4]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.withdraw4
@@ -54,20 +40,21 @@ def Link.withdraw4
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let «at» ← Link.place4 memoryMemoryInst self address
-  if «at» = self.addresses_len
-  then ok self
+  let self1 ← Link.drop_owed_arp memoryMemoryInst self address
+  let «at» ← Link.place4 memoryMemoryInst self1 address
+  if «at» = self1.addresses_len
+  then ok self1
   else
     let (places, as_mut_back) ←
       memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
-        self.addresses
-    let places1 ← Link.withdraw4_loop self.addresses_len «at» places
-    let i ← self.addresses_len - 1#usize
+        self1.addresses
+    let places1 ← close_up places «at» self1.addresses_len
+    let i ← self1.addresses_len - 1#usize
     let places2 ← Slice.update places1 i 0#u32
     let t := as_mut_back places2
     let i1 ←
       Link.next_arp memoryMemoryInst
-        { self with addresses := t, addresses_len := i }
-    ok { self with addresses := t, addresses_len := i, arp_due := i1 }
+        { self1 with addresses := t, addresses_len := i }
+    ok { self1 with addresses := t, addresses_len := i, arp_due := i1 }
 
 end fictionet_layer_link

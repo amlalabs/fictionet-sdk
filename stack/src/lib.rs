@@ -22,13 +22,13 @@ mod upper;
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
 use fictionet_core::sat_mul_usize;
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::AddressRequest;
+use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
     Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, data_in, reassembly_bytes, reassembly_data,
+    SLOTS, Slot, data_in, mask4, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -169,7 +169,7 @@ pub const fn select_source4(addrs: &[Cidr4], len: usize, destination: u32) -> Op
             first = cidr.address;
         }
         if (!has_match) & (cidr.prefix <= 32) {
-            let mask = fictionet_layer_ip::mask4(cidr.prefix);
+            let mask = mask4(cidr.prefix);
             if (cidr.address & mask) == (destination & mask) {
                 has_match = true;
                 matched = cidr.address;
@@ -245,26 +245,22 @@ fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R,
     Ip::new(IpConfig::new(mtu), &limits, arenas)
 }
 
-/// How many of the IPv4 addresses `link` holds, from the first on, are those
-/// of `addrs4[..len]` in the same order. The link holds one given twice once.
-fn kept_addrs4(
-    link: &Link<LinkArrays>,
-    addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
-    len: usize,
-) -> usize {
-    let mut kept = 0;
+/// Returns whether `address` appears in `addrs4[..len]`.
+const fn contains_addr4(addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT], len: usize, address: u32) -> bool {
+    let limit = if len < IFACE_MAX_ADDR_COUNT {
+        len
+    } else {
+        IFACE_MAX_ADDR_COUNT
+    };
+    let mut found = false;
     let mut at = 0;
-    while (at < len) & (kept < link.addresses_len) {
-        let place = link.place4(addrs4[at].address);
-        if place > kept {
-            return kept;
-        }
-        if place == kept {
-            kept += 1;
+    while at < limit {
+        if addrs4[at].address == address {
+            found = true;
         }
         at += 1;
     }
-    kept
+    found
 }
 
 /// Returns whether `address` appears in `addrs6[..len]`.
@@ -611,14 +607,19 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let host = &mut self.ip.host;
         let redirect = host.take_redirect4(now);
         host.v4_len = 0;
-        // The addresses the link holds stay as far as they are the ones
-        // given, in order. The others go, and the rest of those given
-        // follow: an ARP request names the first as its sender.
         let link = &mut self.link;
-        let kept = kept_addrs4(link, addrs4, len4);
-        while link.addresses_len > kept {
-            let held = link.addresses[kept];
-            link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
+        // As for IPv6 below: the addresses left out go first, and one the link
+        // holds already stays, with the ARP replies queued for it. Installing
+        // it again only gives it its place in the list: the first address is
+        // the sender of the link's ARP requests.
+        let mut at = 0;
+        while at < link.addresses_len {
+            let held = link.addresses[at];
+            if contains_addr4(addrs4, len4, held) {
+                at += 1;
+            } else {
+                link.address4(Address4Request::Withdraw(held));
+            }
         }
 
         let mut broadcasts = [0; LinkConfig::DEFAULT.addresses];
@@ -628,13 +629,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             let cidr = addrs4[i];
             let added = host.add4(cidr);
             if added && cidr.prefix < 31 && broadcast_count < broadcasts.len() {
-                broadcasts[broadcast_count] =
-                    cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+                broadcasts[broadcast_count] = cidr.address | !mask4(cidr.prefix);
                 broadcast_count += 1;
             }
-            link.address4(fictionet_interface_packets::Address4Request::Install(
-                cidr.address,
-            ));
+            if !contains_addr4(addrs4, i, cidr.address) {
+                link.address4(Address4Request::Install(cidr.address));
+            }
             i += 1;
         }
         let broadcasts = &broadcasts[..broadcast_count];

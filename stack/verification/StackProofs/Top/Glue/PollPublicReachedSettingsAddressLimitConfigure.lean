@@ -92,7 +92,7 @@ private theorem install4_kept (addrs : Std.Array Cidr4 8#usize) (count : Usize) 
             · exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
           exact (Prod.mk.inj (Library.ok_inj inner)).1.symm.trans h0Eq
       simp only [Std.uncurry_apply_pair] at ran
-      pop ran; pop ran
+      pop ran; pop ran; pop ran
       exact (ih _ _ _ _ _ _ ran).trans ((congrArg limitsAndSet same).trans first)
     · cases Library.ok_inj ran; rfl
 

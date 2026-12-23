@@ -85,6 +85,7 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 : 
             exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
           · exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
         exact (Prod.mk.inj (Library.ok_inj inner)).1.symm.trans h0Eq
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨link1, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨next, added', run⟩ := Library.bind_ok_inv run
     have nextVal : next.val = i.val + 1 := Library.add_val added'

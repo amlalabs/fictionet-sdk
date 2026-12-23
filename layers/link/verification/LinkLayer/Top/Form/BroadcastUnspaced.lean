@@ -268,7 +268,7 @@ theorem own (takes : TakesCalls link) : link.nd.own_len.val ≤ 4 ∧
 theorem address4 (takes : TakesCalls link) (request : fictionet_interface_packets.Address4Request) :
     ∃ next, Link.address4 Mem link request = ok next ∧ TakesCalls next := by
   obtain ⟨ready, few, small⟩ := takes
-  obtain ⟨next, done⟩ := LinkEffect.address4_held link request few
+  obtain ⟨next, done⟩ := LinkEffect.address4_held link request few ready.owed_start ready.owed_len
   refine ⟨next, done.run, (address4_step_kept done.run).ready ready, done.len, ?_⟩
   rw [LinkEffect.address4_frame _ done.run]
   exact small

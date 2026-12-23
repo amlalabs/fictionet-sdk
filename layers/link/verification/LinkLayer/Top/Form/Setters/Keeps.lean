@@ -71,12 +71,12 @@ theorem link_address4_stable {s s' : ArrayLink}
     {rq : fictionet_interface_packets.Address4Request}
     (run : Link.address4 Mem s rq = ok s') :
     LinkConfigStable s s' ∧ s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-    s'.owed = s.owed ∧ s'.owed_up = s.owed_up ∧ s'.due = s.due := by
+    s'.owed_up = s.owed_up ∧ s'.due = s.due := by
   have hk := LinkEffect.address4_keeps_parts Mem run
   refine ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
     hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
     hk .ndOwn (by decide), hk .ndOwnLen (by decide),
-    hk .owed (by decide), hk .owedUp (by decide), hk .due (by decide)⟩
+    hk .owedUp (by decide), hk .due (by decide)⟩
 
 theorem set_ipv4_broadcasts_keeps {link link' : ArrayLink} {bs : Slice U32}
     (run : Link.set_ipv4_broadcasts Mem link bs = ok link') :

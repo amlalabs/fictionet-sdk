@@ -181,7 +181,7 @@ theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
   have inv := body.inv
   obtain ⟨s2_sh, q2_sh, post⟩ := address4_spec_with_frame inv.shadow rq
   let s2 : ArrayLink := withMtu s.device_mtu s2_sh
-  obtain ⟨ha4_real, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
+  obtain ⟨ha4_real, hd2, hnd2, hdue2⟩ :=
     address4_withMtu s.device_mtu (shadowLink s) rq s2_sh post.run
   rw [withMtu_withMtu, withMtu_self inv.s_link_mtu] at ha4_real
   have hsh_s2 : shadowLink s2 = s2_sh := by
@@ -196,13 +196,11 @@ theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
     change s2_sh.now = s.now
     have hf : s2_sh.now = (shadowLink s).now := by rw [post.frame]
     exact hf
-  have hq2Arp : q2.arp = cs.state.arp := by
-    have hst := post.step
-    cases rq with
-    | Install a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst; dsimp only [q2, unshadowState]; rw [hst]; split <;> rfl
-    | Withdraw a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst; dsimp only [q2, unshadowState]; rw [hst]; rfl
   have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout := by
-    rw [hq2Arp]; exact inv.fresh
+    obtain ⟨-, table, clock⟩ := address4_step_keeps post.step
+    change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
+    rw [table, clock]
+    exact inv.fresh
   have hcap2 : ResolutionCapacity (shadowLink s2) := by
     rw [hsh_s2]
     exact inv.cap.frame (by rw [post.frame]) (by rw [post.frame]) (by rw [post.frame])
@@ -215,7 +213,8 @@ theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
     cases nd0; simp only at hlm ⊢; subst hlm; rfl
   have inv2 : DisabledV6EthInv (effectiveConfig c₀ cs) s2 q2 :=
     mk_disabled_inv inv rfl hs2_nd hdue2 (by rw [hnow2]; exact inv.now_lt_max)
-      (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv.nd_empty.owed_no_nd)
+      (address4_no_nd (s' := s2_sh) inv.shadow.addrs4_len inv.shadow.owed_start_lt inv.shadow.owed_len_le post.run
+        inv.nd_empty.owed_no_nd)
       rfl rfl rfl hown2 hdups2 hcache2 hrouters2 hona2 hons2 hen2 hrs2
       (by rw [hsh_s2, hsh_q2]; exact post.inv) hcap2 hfresh2
   let cs' : LinkConfigState := { cs with state := q2 }

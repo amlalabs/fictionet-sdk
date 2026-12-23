@@ -21,7 +21,7 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ArpFld where
-  | clockEq | addrs4Len | addrs4Nodup | addrs4Eq | nbNodup | nbResolvedInTable
+  | clockEq | addrs4Len | addrs4Nodup | addrs4Perm | nbNodup | nbResolvedInTable
   | tablePro | tableNodup | askedBound | askedSpacing | nbAskedLe | arpDueBound
   | nbWantUnicast | nbArpUnresolvedWanted | nbArpAttempts | nbArpWaiting | nbArpCooldown
   | nbUsedBound | nbHintValid | nbEmptySpaced
@@ -32,7 +32,7 @@ def ArpFld.reads : ArpFld → List Part
   | .clockEq => [.now]
   | .addrs4Len => [.addressesLen]
   | .addrs4Nodup => [.addresses, .addressesLen]
-  | .addrs4Eq => [.addresses, .addressesLen]
+  | .addrs4Perm => [.addresses, .addressesLen]
   | .nbNodup => [.neighbours]
   | .nbResolvedInTable => [.neighbours, .now, .keepMs]
   | .tablePro => [.now]
@@ -55,7 +55,7 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .clockEq => [.arpClock]
   | .addrs4Len => []
   | .addrs4Nodup => []
-  | .addrs4Eq => [.addrs4]
+  | .addrs4Perm => [.addrs4]
   | .nbNodup => []
   | .nbResolvedInTable => [.arpTable]
   | .tablePro => [.arpTable]
@@ -83,8 +83,8 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .clockEq => q.arp.clock = s.now.val
   | .addrs4Len => s.addresses_len.val ≤ 4
   | .addrs4Nodup => (s.addresses.val.take s.addresses_len.val).Nodup
-  | .addrs4Eq => q.addrs4 =
-        (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a))
+  | .addrs4Perm => q.addrs4.Perm
+        ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))
   | .nbNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
           n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address
@@ -134,7 +134,7 @@ theorem ArpFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | clockEq => exact h.clock_eq
   | addrs4Len => exact h.addrs4_len
   | addrs4Nodup => exact h.addrs4_nodup
-  | addrs4Eq => exact h.addrs4_eq
+  | addrs4Perm => exact h.addrs4_perm
   | nbNodup => exact h.nb_nodup
   | nbResolvedInTable => exact h.nb_resolved_in_table
   | tablePro => exact h.table_pro
@@ -175,7 +175,7 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     simp only [ArpFld.holds] at h ⊢
     simp only [e0, e1]
     exact h
-  | addrs4Eq =>
+  | addrs4Perm =>
     have e0 : s'.addresses = s.addresses := ha .addresses (by decide)
     have e1 : s'.addresses_len = s.addresses_len := ha .addressesLen (by decide)
     have g0 : q'.addrs4 = q.addrs4 := hq .addrs4 (by decide)

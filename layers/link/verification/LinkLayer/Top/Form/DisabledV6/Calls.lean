@@ -487,7 +487,7 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
   | Address4 rq =>
     obtain ⟨s2_sh, q2_sh, post_a4⟩ := address4_spec_with_frame inv1.shadow rq
     let s2 : ArrayLink := withMtu s.device_mtu s2_sh
-    obtain ⟨ha4_real, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
+    obtain ⟨ha4_real, hd2, hnd2, hdue2⟩ :=
       address4_withMtu s.device_mtu (shadowLink s1) rq s2_sh post_a4.run
     rw [withMtu_withMtu, withMtu_self inv1.s_link_mtu] at ha4_real
     have hsh_s2 : shadowLink s2 = s2_sh := by
@@ -500,12 +500,10 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
     have hsh_q2 : shadowState q2 = q2_sh := shadowState_unshadowState hdis2 hmiss2 hmtu2
     have hnow2 : s2.now = s1.now := by change s2_sh.now = s1.now; rw [post_a4.frame]; rfl
     have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + c.station.timeout := by
-      have hst_a4 := post_a4.step
-      have h2 : q2.arp = q1.arp := by
-        cases rq with
-        | Install a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst_a4; dsimp only [q2, unshadowState]; rw [hst_a4]; split <;> rfl
-        | Withdraw a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst_a4; dsimp only [q2, unshadowState]; rw [hst_a4]; rfl
-      rw [h2]; exact inv1.fresh
+      obtain ⟨-, table, clock⟩ := address4_step_keeps post_a4.step
+      change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
+      rw [table, clock]
+      exact inv1.fresh
     have hcap2 : ResolutionCapacity (shadowLink s2) := by
       rw [hsh_s2]; exact inv1.cap.frame (by rw [post_a4.frame]) (by rw [post_a4.frame]) (by rw [post_a4.frame])
     have hs2_nd : s2.nd = s1.nd := by
@@ -515,7 +513,8 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
       generalize s.nd = nd0 at hlm ⊢; cases nd0; simp only at hlm ⊢; subst hlm; rfl
     have inv2 : DisabledV6EthInv c s2 q2 :=
       mk_disabled_inv inv1 rfl hs2_nd hdue2 (by rw [hnow2]; exact hlt_max)
-        (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
+        (address4_no_nd (s' := s2_sh) inv1.shadow.addrs4_len inv1.shadow.owed_start_lt inv1.shadow.owed_len_le post_a4.run
+          inv1.nd_empty.owed_no_nd)
         rfl rfl rfl hown2 hdups2 hcache2 hrouters2 hona2 hons2 hen2 hrs2
         (by rw [hsh_s2, hsh_q2]; exact post_a4.inv) hcap2 hfresh2
     have hcall : linkApi.call s now (.Address4 rq) = ok (.Done, s2) := by

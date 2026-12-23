@@ -191,7 +191,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             · have hnone : (q.station c).st.addrs.find? (·.1 == pkt.pro) = none := by
                 rw [List.find?_eq_none]
                 intro x hx
-                simp only [_root_.Link.Calls.State.station, inv.addrs4_eq, List.mem_map] at hx
+                simp only [_root_.Link.Calls.State.station, inv.addrs4_perm.mem_iff, List.mem_map] at hx
                 obtain ⟨a, -, rfl⟩ := hx
                 simp [beq_iff_eq, Ne.symm h2]
               rw [hnone]
@@ -206,7 +206,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               | none => rfl
               | some pair =>
                 have hmem := List.mem_of_find?_eq_some hfd
-                simp only [_root_.Link.Calls.State.station, inv.addrs4_eq, List.mem_map] at hmem
+                simp only [_root_.Link.Calls.State.station, inv.addrs4_perm.mem_iff, List.mem_map] at hmem
                 obtain ⟨a, -, heq⟩ := hmem
                 have hlen4 : pair.2.length = 4 := by rw [← heq]; exact bytes4_length a
                 simp [chk, hlen4, h4]
@@ -218,8 +218,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
         · have := hbad_hdr.1.1.2; simp [pkt, this, LinkEffect.ipv4_eq]
       obtain ⟨hgood_hrd, hgood_pro, hgood_hln, hgood_pln⟩ := hgood
       by_cases h0 : s.addresses_len = 0#usize
-      · have haddrs_nil : q.addrs4 = [] := by
-          simp [inv.addrs4_eq, h0]
+      · have haddrs_nil : q.addrs4 = [] := addrs4_nil inv (by simp [h0])
         have hrec_eq : ∀ tbl, _root_.Link.Arp.receive (q.station c).st chk tbl pkt = (tbl, none) := by
           intro tbl; unfold _root_.Link.Arp.receive
           have hsha6 : pkt.sha.length = 6 := by rw [hsha_len, hgood_hln]; rfl
@@ -329,11 +328,15 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
             intro he; have := congrArg List.length he
             rw [List.length_take, addrs_len_4, Nat.min_eq_left inv1.addrs4_len] at this
             simp at this; omega
-          cases htk : s.addresses.val.take s.addresses_len.val with
-          | nil => exact absurd htk hne_nil
-          | cons a0 rest =>
+          have same := inv1.addrs4_perm
+          cases held : q1.addrs4 with
+          | nil =>
+            rw [held] at same
+            exact absurd (List.map_eq_nil_iff.mp (List.nil_perm.mp same)) hne_nil
+          | cons p rest =>
+            obtain ⟨a0, -, rfl⟩ := List.mem_map.mp (same.mem_iff.mp (by rw [held]; exact List.mem_cons_self))
             refine ⟨a0, ?_⟩
-            simp [_root_.Link.Calls.State.station, inv1.addrs4_eq, htk, hgood_pro]
+            simp [_root_.Link.Calls.State.station, held, hgood_pro]
         obtain ⟨a0, hfind_eq⟩ := hfind_some
         have hhrd1 : (q1.station c).st.hrd = 1 := inv1.station_hrd
         have hsha6 : pkt.sha.length = 6 := by rw [hsha_len, h6]
