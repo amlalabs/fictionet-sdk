@@ -8,8 +8,8 @@ public import FictionetNet.Groups.wire_IpAddress
 public import FictionetNet.Groups.iface_InterfaceOf_poll_maintenance
 public import FictionetNet.Groups.iface_InterfaceOf_set_ip_addrs_loop
 public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAddressRefused_from
 public import FictionetNet.Groups.net_Net
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAddressRefused_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
