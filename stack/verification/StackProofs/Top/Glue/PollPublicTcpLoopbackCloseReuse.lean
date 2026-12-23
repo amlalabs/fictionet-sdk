@@ -22,6 +22,7 @@ Proves:
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
@@ -220,8 +221,10 @@ private theorem close_first_polls {serverPort clientPort : U16}
     tcpSockets_close_established_spec (tcp := vecTcpSocketsMemory) vecTcpStorageLaws hVecEntLaw
       a.lookupClient (by rw [a.hostRows]; exact loopbackTcpRowsOf_row1 _ _ _)
       a.clientEst.state a.clientEst.orphaned a.clientEst.sendFin a.clientEst.idle
-      a.clientEst.sendBufLen (by rw [a.tcpNow, a.hostClock])
-      (by rw [a.hostClock, a.clientEst.now])
+      a.clientEst.sendBufLen
+  have hCliRowNow : max (effNow a.ss0.tcp.host a.ss0.tcp.now) a.clientRow0.now = a.clientRow0.now := by
+    rw [effNow_idle (by rw [a.tcpNow, a.hostClock]), a.hostClock, a.clientEst.now, max_self]
+  rw [hCliRowNow] at hCliNextEq
   have hDropCli : sockets.tcp_calls.TcpSockets.drop_room vecTcpSocketsMemory a.ss0.tcp 1#usize =
       ok { a.ss0.tcp with entries := alloc.vec.Vec.mk (a.ss0.tcp.entries.slice.set_opt 1#usize
         (some { a.clientEntry0 with room := 0#usize })) } := by
@@ -409,8 +412,9 @@ theorem bare_ip_loopback_tcp_close_settle_reuse_from_echo
     tcpSockets_close_closeWait_spec (tcp := vecTcpSocketsMemory) vecTcpStorageLaws hVecEntLaw
       hLookAcc2 (by rw [hHost2, w.host2Rows]; exact loopbackTcpRowsOf_row0 _ _ _)
       w.srvCwState w.srvCwNotOrph w.srvCwNoFin w.srvCwSendEmpty
-      (by rw [hNow2, hHost2, w.host2Clock])
-      (by rw [hHost2, w.host2Clock, w.srvCwNow])
+  have hSrvRowNow : max (effNow ss2.tcp.host ss2.tcp.now) w.serverRowCw.now = w.serverRowCw.now := by
+    rw [effNow_idle (by rw [hNow2, hHost2, w.host2Clock]), hHost2, w.host2Clock, w.srvCwNow, max_self]
+  rw [hSrvRowNow] at hSrvQueuedEq
   have hSrvCloseDrop : sockets.tcp_calls.TcpSockets.drop_room vecTcpSocketsMemory ss2.tcp 0#usize =
       ok { ss2.tcp with entries := alloc.vec.Vec.mk (ss2.tcp.entries.slice.set_opt 0#usize
         (some { a.serverEntry0 with room := 0#usize })) } := by

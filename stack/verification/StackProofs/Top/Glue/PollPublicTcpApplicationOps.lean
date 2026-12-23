@@ -306,22 +306,6 @@ private theorem tcpSockets_drop_room_spec
       subst hEq; exact List.set_getElem_self hLt
     rw [hEqS, hId ts.entries es back hMut]
 
-private theorem step_clock_idle_eq {host : Tcp TM B G C O} {now : U64}
-    (hClk : now ≤ host.clock) :
-    Tcp.step_clock TcpMem host now = ok (host.clock, host) := by
-  rw [TcpLayerStepClock.step_clock_eq]
-  have hLe : (TcpLayerStepClock.clockAt now).val ≤ now.val := by
-    unfold TcpLayerStepClock.clockAt
-    split
-    · exact le_refl _
-    · rename_i h; rw [U64.max_eq] at h
-      show (18446744073709551614#u64 : U64).val ≤ now.val
-      change 18446744073709551614 ≤ now.val; omega
-  have hNotLt : ¬ (host.clock.val < (TcpLayerStepClock.clockAt now).val) := by
-    have h1 : now.val ≤ host.clock.val := hClk
-    omega
-  simp [TcpLayerStepClock.effNow, TcpLayerStepClock.stepped, hNotLt]
-
 /-- A call at a time the host's clock has reached runs at that clock. -/
 theorem effNow_idle {host : Tcp TM B G C O} {now : U64} (hClk : now ≤ host.clock) :
     effNow host now = host.clock := by
@@ -330,6 +314,12 @@ theorem effNow_idle {host : Tcp TM B G C O} {now : U64} (hClk : now ≤ host.clo
   apply UScalar.eq_of_val_eq
   rw [TcpLayerStepClock.effNow_val]
   omega
+
+private theorem later_eq (clock now : U64) :
+    (if clock > now then ok clock else ok now) = (ok (max clock now) : Result U64) := by
+  split
+  · rename_i ahead; rw [max_eq_left (le_of_lt ahead)]
+  · rename_i behind; rw [max_eq_right (not_lt.mp behind)]
 
 private theorem conn_unsent_zero_of_empty (row : conn.Conn B G)
     (hEmpty : row.send_buffer.len = 0#usize) :
@@ -355,9 +345,7 @@ theorem tcpSockets_close_established_spec
     (hNotOrph : row.orphaned = false)
     (hNoFin : row.incarnation.send.fin = .None)
     (hIdleOff : row.incarnation.idle = .Off)
-    (hSendEmpty : row.send_buffer.len = 0#usize)
-    (hClk : ts.now ≤ ts.host.clock)
-    (hRowNow : ts.host.clock ≤ row.now) :
+    (hSendEmpty : row.send_buffer.len = 0#usize) :
     ∃ after nextRow,
       sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) ∧
       nextRow = { row with
@@ -365,7 +353,7 @@ theorem tcpSockets_close_established_spec
           state := .FinWait1,
           cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
           send := { row.incarnation.send with fin := .Queued } },
-        owes := true, changed := true } ∧
+        now := max (effNow ts.host ts.now) row.now, owes := true, changed := true } ∧
       layer.Rows.row TcpRows after.host.rows at_ = ok (some nextRow) ∧
       layer.Rows.count TcpRows after.host.rows = layer.Rows.count TcpRows ts.host.rows ∧
       (∀ i, i ≠ at_ → layer.Rows.row TcpRows after.host.rows i = layer.Rows.row TcpRows ts.host.rows i) ∧
@@ -377,23 +365,24 @@ theorem tcpSockets_close_established_spec
   obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 ts.host.rows at_
   have eqRow := Library.ok_inj (get.symm.trans rowRead)
   subst o
+  let clock := effNow ts.host ts.now
+  let stepped : Tcp TM B G C O := { ts.host with clock }
+  have hStepClk : Tcp.step_clock TcpMem ts.host ts.now = ok (clock, stepped) := by
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]
   let nextRow : conn.Conn B G := { row with
     incarnation := { row.incarnation with
       state := .FinWait1,
       cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
       send := { row.incarnation.send with fin := .Queued } },
-    owes := true, changed := true }
-  have hStepClk : Tcp.step_clock TcpMem ts.host ts.now = ok (ts.host.clock, ts.host) :=
-    step_clock_idle_eq (tcp := tcp) hClk
-  have hRowNotGt : ¬ (ts.host.clock > row.now) := not_lt_of_ge hRowNow
+    now := max clock row.now, owes := true, changed := true }
   have hRowSelf : ({ row with
       incarnation := { row.incarnation with state := conn.State.Established },
-      orphaned := false } : conn.Conn B G) = row := by
+      orphaned := false, now := max clock row.now } : conn.Conn B G) = { row with now := max clock row.now } := by
     cases row with
     | mk inc a b c d e f g h =>
       cases inc; dsimp only at hEst hNotOrph ⊢; subst hEst; subst hNotOrph; rfl
   dsimp only at hRowSelf
-  have hCloseConn : user.Conn.close BRef BMut ERef EMut row = ok (.Ok (), nextRow) := by
+  have hCloseConn : user.Conn.close BRef BMut ERef EMut { row with now := max clock row.now } = ok (.Ok (), nextRow) := by
     unfold user.Conn.close user.Conn.close_refusal
     simp only [hNoFin, hEst, ↓reduceIte, Std.bind_ok]
     unfold alive.Conn.idle_on
@@ -405,14 +394,14 @@ theorem tcpSockets_close_established_spec
     | mk inc a b c d e f g h =>
       cases inc; dsimp only at hIdleOff ⊢; subst hIdleOff; rfl
   let repOwed : Bool := if nextRow.reports.pending then true else ts.host.reports_owed
-  let hostAfter : Tcp TM B G C O := { ts.host with rows := put (some nextRow), reports_owed := repOwed }
+  let hostAfter : Tcp TM B G C O := { stepped with rows := put (some nextRow), reports_owed := repOwed }
   have hCloseAt : stream.Tcp.close_at TcpMem ts.host ts.now at_ = ok (some (.Ok ()), hostAfter) := by
     unfold stream.Tcp.close_at
     rw [hStepClk, Std.bind_ok, Std.uncurry_apply_pair, rowMut, Std.bind_ok, Std.uncurry_apply_pair]
     simp only [hEst, Std.bind_ok, Std.uncurry_apply_pair, hNotOrph, Bool.false_or,
-      Bool.false_eq_true, ↓reduceIte, ite_eq_right hRowNotGt]
+      Bool.false_eq_true, ↓reduceIte, later_eq]
     rw [hRowSelf, hCloseConn, Std.bind_ok, Std.uncurry_apply_pair]
-    cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, hRep]
+    cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, stepped, hRep]
   let after : TcpSocks :=
     { ts1 with host := hostAfter, due_at := 0#u64, input := true, touched := true, called := true }
   have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) :=
@@ -434,16 +423,14 @@ theorem tcpSockets_close_closeWait_spec
     (hCw : row.incarnation.state = .CloseWait)
     (hNotOrph : row.orphaned = false)
     (hNoFin : row.incarnation.send.fin = .None)
-    (hSendEmpty : row.send_buffer.len = 0#usize)
-    (hClk : ts.now ≤ ts.host.clock)
-    (hRowNow : ts.host.clock ≤ row.now) :
+    (hSendEmpty : row.send_buffer.len = 0#usize) :
     ∃ after nextRow,
       sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) ∧
       nextRow = { row with
         incarnation := { row.incarnation with
           cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
           send := { row.incarnation.send with fin := .Queued } },
-        owes := true, changed := true } ∧
+        now := max (effNow ts.host ts.now) row.now, owes := true, changed := true } ∧
       layer.Rows.row TcpRows after.host.rows at_ = ok (some nextRow) ∧
       layer.Rows.count TcpRows after.host.rows = layer.Rows.count TcpRows ts.host.rows ∧
       (∀ i, i ≠ at_ → layer.Rows.row TcpRows after.host.rows i = layer.Rows.row TcpRows ts.host.rows i) ∧
@@ -455,22 +442,23 @@ theorem tcpSockets_close_closeWait_spec
   obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 ts.host.rows at_
   have eqRow := Library.ok_inj (get.symm.trans rowRead)
   subst o
+  let clock := effNow ts.host ts.now
+  let stepped : Tcp TM B G C O := { ts.host with clock }
+  have hStepClk : Tcp.step_clock TcpMem ts.host ts.now = ok (clock, stepped) := by
+    rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]
   let nextRow : conn.Conn B G := { row with
     incarnation := { row.incarnation with
       cold_mask := row.incarnation.cold_mask &&& (~~~conn.COLD_IW),
       send := { row.incarnation.send with fin := .Queued } },
-    owes := true, changed := true }
-  have hStepClk : Tcp.step_clock TcpMem ts.host ts.now = ok (ts.host.clock, ts.host) :=
-    step_clock_idle_eq (tcp := tcp) hClk
-  have hRowNotGt : ¬ (ts.host.clock > row.now) := not_lt_of_ge hRowNow
+    now := max clock row.now, owes := true, changed := true }
   have hRowSelf : ({ row with
       incarnation := { row.incarnation with state := conn.State.CloseWait },
-      orphaned := false } : conn.Conn B G) = row := by
+      orphaned := false, now := max clock row.now } : conn.Conn B G) = { row with now := max clock row.now } := by
     cases row with
     | mk inc a b c d e f g h =>
       cases inc; dsimp only at hCw hNotOrph ⊢; subst hCw; subst hNotOrph; rfl
   dsimp only at hRowSelf
-  have hCloseConn : user.Conn.close BRef BMut ERef EMut row = ok (.Ok (), nextRow) := by
+  have hCloseConn : user.Conn.close BRef BMut ERef EMut { row with now := max clock row.now } = ok (.Ok (), nextRow) := by
     unfold user.Conn.close user.Conn.close_refusal
     simp only [hNoFin, hCw, ↓reduceIte, Std.bind_ok]
     rw [conn_unsent_zero_of_empty (tcp := tcp)]; swap; exact hSendEmpty
@@ -480,14 +468,14 @@ theorem tcpSockets_close_closeWait_spec
     | mk inc a b c d e f g h =>
       cases inc; dsimp only at hCw ⊢; subst hCw; rfl
   let repOwed : Bool := if nextRow.reports.pending then true else ts.host.reports_owed
-  let hostAfter : Tcp TM B G C O := { ts.host with rows := put (some nextRow), reports_owed := repOwed }
+  let hostAfter : Tcp TM B G C O := { stepped with rows := put (some nextRow), reports_owed := repOwed }
   have hCloseAt : stream.Tcp.close_at TcpMem ts.host ts.now at_ = ok (some (.Ok ()), hostAfter) := by
     unfold stream.Tcp.close_at
     rw [hStepClk, Std.bind_ok, Std.uncurry_apply_pair, rowMut, Std.bind_ok, Std.uncurry_apply_pair]
     simp only [hCw, Std.bind_ok, Std.uncurry_apply_pair, hNotOrph, Bool.false_or,
-      Bool.false_eq_true, ↓reduceIte, ite_eq_right hRowNotGt]
+      Bool.false_eq_true, ↓reduceIte, later_eq]
     rw [hRowSelf, hCloseConn, Std.bind_ok, Std.uncurry_apply_pair]
-    cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, hRep]
+    cases hRep : nextRow.reports.pending <;> simp [repOwed, hostAfter, stepped, hRep]
   let after : TcpSocks :=
     { ts1 with host := hostAfter, due_at := 0#u64, input := true, touched := true, called := true }
   have hClose : sockets.tcp_calls.TcpSockets.close tcp ts handle = ok (.Ok (), after) :=
@@ -562,12 +550,8 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
     rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped_eq]
   let nextRow : conn.Conn B G := { row with now := max clock row.now, orphaned := true }
   have hRelApp : user.Conn.release_application BRef BMut ERef EMut row clock = ok nextRow := by
-    have later : (if clock > row.now then ok clock else ok row.now) = (ok (max clock row.now) : Result U64) := by
-      split
-      · rename_i ahead; rw [max_eq_left (le_of_lt ahead)]
-      · rename_i behind; rw [max_eq_right (not_lt.mp behind)]
     unfold user.Conn.release_application
-    simp only [hNotOrph, Bool.false_eq_true, ↓reduceIte, later, Std.bind_ok]
+    simp only [hNotOrph, Bool.false_eq_true, ↓reduceIte, later_eq, Std.bind_ok]
     unfold user.Conn.close user.Conn.close_refusal
     simp only [hFinQ, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, hCw, nextRow]
     cases row with
