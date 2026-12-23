@@ -159,6 +159,13 @@ inductive Unsent (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop
       (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : LinkWaits s r hop ∨ Unanswered s r d.link hop)
   | refused (no : noRoom)
 
+/-- What ends the connection of `d` without a frame of the peer: nobody answered for the hop its packets went to, or three
+minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set large enough to provide retransmission of the segment
+for at least 3 minutes"). -/
+def EndedAlone (clock : Int) (d : Dial) : Prop :=
+  (∃ hop seen at_, GoesTo s { r with ipLog := r.ipLog.take seen } at_ (d.path r) hop ∧ msOf d.now ≤ at_ ∧ at_ ≤ msOf clock ∧
+    Unanswered s r d.link hop) ∨ d.now + 180000000 ≤ clock
+
 /-- Why the SYN of `d` is not among the frames that went out, or did not go again. -/
 inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop where
   /-- TCP's record ends the connection, and there is a cause: a frame came since the dial, nobody
@@ -196,7 +203,7 @@ def StreamGone (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :
   ∀ window, g.answered d.handle = some window → 0 < window → g.gave d.handle ≠ [] → (g.got.drop d.got).length = 1 →
     (∃ syn ∈ g.sent.drop d.sent, ∃ data ∈ g.sent.drop d.sent, ∃ seq, CarriesSyn s.medium syn.2 d.toFlow seq ∧
       CarriesFirst s.medium data.2 d.toFlow ((seq + 1) % 2 ^ 32) (g.gave d.handle)) ∨
-    Unsent s r g noRoom addressing clock d
+    (Over o s r d.nm ∧ EndedAlone s r clock d) ∨ Unsent s r g noRoom addressing clock d
 
 /-- The user closed the connection. -/
 def closed (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Bool :=
@@ -257,7 +264,7 @@ def serviceOf : QueuedReply → Nat
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where
   syns : ∀ d ∈ g.dials, SynGone o s r g noRoom addressing clock d ∧ SynAgain o s r g noRoom addressing clock d
-  stream : ∀ d ∈ g.dials, StreamGone s r g noRoom addressing clock d
+  stream : ∀ d ∈ g.dials, StreamGone o s r g noRoom addressing clock d
   connections : ∀ nm, ¬ ConnectionNow o s r nm fun c log => MayGo c log ∧
     ¬ (0 < queued c.agreed (entries log) ∧ AwaitsTick c.agreed (entries log) (msOf clock)) ∧
     ¬ EcnHeld c.agreed (entries log) (msOf clock) ∧ ¬ Held s r noRoom (msOf clock) (connectionPath r nm c)
