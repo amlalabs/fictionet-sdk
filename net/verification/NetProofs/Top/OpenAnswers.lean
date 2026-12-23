@@ -131,7 +131,7 @@ theorem bind_udp_binds {p : PublicProfile} {T : Type} {into : core.convert.Into 
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp _ next added) r1
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ last asked) r3
-    obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r3 r4 asked found
+    obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r4 asked found
     exact ⟨status, told, isOpen, nonzero, port, .inl address⟩
   | _ => cases took
 

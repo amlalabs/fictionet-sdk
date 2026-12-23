@@ -1,0 +1,33 @@
+import Library
+import FictionetLayerUdp.Groups.Socket_check_source
+
+/-! # What `Socket::check_source` leaves alone -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_udp
+
+set_option autoImplicit false
+
+namespace UdpLayerSim
+
+/-- The source check keeps the port and the address a socket is bound to. -/
+theorem socket_check_source_keeps_name {M P A : Type} {refM : core.convert.AsRef M (Slice Meta)}
+    {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
+    {mutP : core.convert.AsMut P (Slice U8)} {lists : memory.AddressList A} {s s' : Socket M P} {source4 : U32}
+    {source6 : U128} {addresses : A}
+    (run : Socket.check_source refM mutM refP mutP lists s source4 source6 addresses = ok s') :
+    s'.port = s.port ∧ s'.address = s.address := by
+  unfold Socket.check_source at run
+  obtain ⟨⟨told, checked4, checked6⟩, picked, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  refine ⟨rfl, ?_⟩
+  show told = s.address
+  split at picked
+  · next none_ =>
+    obtain ⟨_, _, picked⟩ := Library.bind_ok_inv picked
+    obtain ⟨_, _, picked⟩ := Library.bind_ok_inv picked
+    exact (Prod.mk.inj (Library.ok_inj picked)).1.symm.trans none_.symm
+  · obtain ⟨⟨_, _⟩, _, picked⟩ := Library.bind_ok_inv picked
+    exact (Prod.mk.inj (Library.ok_inj picked)).1.symm
+
+end UdpLayerSim

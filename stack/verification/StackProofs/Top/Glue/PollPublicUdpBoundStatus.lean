@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindQueue
 import StackProofs.Top.Glue.PollReturnsUdpReceive
+import UdpLayer.Top.BoundPort
 
 /-! # What `status` tells of a UDP socket just bound -/
 
@@ -9,25 +10,6 @@ open fictionet_interface_datagrams_with_ports UdpLayerSim
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- The port a bind answers is not 0, and it is the one asked for when one was. -/
-private theorem bound_port {X M P R AD : Type} (mem : memory.Memory X M P R AD) {before after : Udp X M P R AD}
-    {slot : Usize} {request : BindRequest} {port : ReceivePort}
-    (ran : Udp.bind_at mem before slot request = ok (.Bound port, after)) :
-    port.port ≠ 0#u16 ∧ (request.port ≠ 0#u16 → port.port = request.port) := by
-  have wrote : ∀ {s s' : Udp X M P R AD} {req : BindRequest}, BindRowRun mem s slot req (.Bound port) s' →
-      port.port ≠ 0#u16 ∧ port.port = req.port := by
-    intro s s' req run
-    cases run with
-    | wrote _ bind _ =>
-      have nonzero : req.port ≠ 0#u16 := fun zero => by cases (socket_bind_zero zero bind).1
-      have same := BindOutcome.Bound.inj
-        (Prod.mk.inj (Library.ok_inj (bind.symm.trans (socket_bind_bound _ _ _ _ _ req nonzero)))).1
-      rw [same]
-      exact ⟨nonzero, rfl⟩
-  cases (bind_at_effect mem _ _ _ _ _).mp ran with
-  | named _ _ _ _ _ write => exact ⟨(wrote write).1, fun _ => (wrote write).2⟩
-  | drawn _ _ _ zero _ _ write => exact ⟨(wrote write).1, fun named => absurd zero named⟩
 
 variable {p : PublicProfile}
 
@@ -40,24 +22,16 @@ private theorem row_place {table : p.UdpTable} {handle : sockets.UdpHandle} {slo
 
 /-- After a bind that was taken, `status` tells an open socket, on the port asked for or one the layer drew,
 never 0, and on the address asked for. -/
-theorem udp_bind_status {before after : p.State} {m last : PublicModel p} {handle : sockets.UdpHandle}
-    {endpoint : sockets.ListenEndpoint} {found : Usize} (reached : PublicReached p before m)
-    (left : PublicReached p after last)
+theorem udp_bind_status {before after : p.State} {last : PublicModel p} {handle : sockets.UdpHandle}
+    {endpoint : sockets.ListenEndpoint} {found : Usize} (left : PublicReached p after last)
     (ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle endpoint = ok (.Ok (), after.sockets.udp))
     (names : sockets.udp.UdpSockets.row_of p.udp after.sockets.udp handle = ok (.Ok found)) :
     ∃ status, sockets.udp_calls.UdpSockets.status p.udp after.sockets.udp handle = ok (.Ok status) ∧
       status.is_open = true ∧ status.endpoint.port ≠ 0#u16 ∧
       (endpoint.port ≠ 0#u16 → status.endpoint.port = endpoint.port) ∧ status.endpoint.address = endpoint.address := by
-  obtain ⟨slot, row, port, lookup, read, _, run⟩ := (udpSockets_checked_bind_of_run ran).bound_at
-  obtain ⟨_, _, _, state⟩ := reached.udp.carrier.rows
-  obtain ⟨_, _, _, view⟩ := (reached.udpQueuesRead slot row read).2
-  have rows := p.storage.udpLayer.rows
-  obtain ⟨_, bound, _, _, now, same, boundPort, boundAddress, _⟩ :=
-    udp_bind_at_selected_queue_rechecked _ (UdpLayerRfc.Lawful.of_chain p.storage.udpLayer.metas)
-      ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨rows.1, rows.2.1⟩, rows.2.2.1, rows.2.2.2⟩ read view
-      state.body.config.addresses run
-  obtain ⟨nonzero, named⟩ := bound_port _ run
-  have onPort : bound.port = port.port := by rw [boundPort, same]
+  obtain ⟨slot, _, port, lookup, _, _, run⟩ := (udpSockets_checked_bind_of_run ran).bound_at
+  obtain ⟨bound, now, onPort, boundAddress⟩ := UdpLayerTop.bind_at_leaves _ p.storage.udpLayer.rows run
+  obtain ⟨nonzero, named⟩ := UdpLayerTop.bind_at_port _ run
   have there : ∀ {s : Usize}, sockets.udp.UdpSockets.row_of p.udp after.sockets.udp handle = ok (.Ok s) → s = slot :=
     fun selected => UScalar.eq_of_val_eq ((row_place selected).trans (row_place lookup).symm)
   obtain ⟨answer, told, observed⟩ :=
