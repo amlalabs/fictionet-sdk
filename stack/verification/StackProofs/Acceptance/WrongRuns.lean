@@ -110,6 +110,20 @@ theorem asked_here : askedOf hereCidrs.val false = [(3221225985, 24)] := by
   simp only [hereCidrs, Slice.from_val, askedOf]
   simp [isV6, value_here]
 
+/-- With the one address the host takes packets from 192.0.2.7, which is a host of the network. -/
+theorem takes_from_there {addressing : iface.Addressing} {d : Dial} (held : heldBy addressing false = [(3221225985, 24)])
+    (remote : d.remote = there) (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) :
+    TakesFrom addressing d := by
+  refine ⟨⟨_, by rw [source4, held]; exact List.mem_singleton.mpr rfl, source.symm⟩, ?_, ?_⟩
+  · rintro ⟨x, mem, eq⟩
+    rw [remote, show isV6 there.address = false from rfl, held, List.mem_singleton] at mem
+    rw [mem, remote, value_there] at eq
+    revert eq; decide
+  · rintro ⟨_, x, mem, _, _, last⟩
+    rw [held, List.mem_singleton] at mem
+    rw [mem, remote, value_there] at last
+    revert last; decide
+
 /-! ## A socket that dials -/
 
 /-- The call took no frame and gave none. -/

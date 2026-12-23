@@ -46,7 +46,7 @@ structure Read (s : Settings) (reply : Nat → List (Slice U8)) (h : sockets.Tcp
   has : d ∈ g.dials ∧ d.handle = h
   flows : d.toFlow = flow
   bare : s.medium = .Ip
-  holds : HoldsNow step.addressing d.source
+  takes : TakesFrom step.addressing d
   got : g.got.drop d.got = []
   syn : SynOf s.medium g d 0 seq 8192
   read : step.read = (reply seq).map (·.val)
@@ -104,8 +104,7 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
   split at has
   · rename_i good
     refine ⟨_, replying say q, _, more₂, n₂, d, seqOf f, rfl, ⟨⟨by rw [w.dials]; exact List.mem_singleton.mpr rfl, k.handle⟩,
-      flows, bare, ?_, ?_, ?_, ?_, ?_⟩⟩
-    · exact ⟨(3221225985, 24), by rw [k.source4, heldQ, w.addrs]; exact List.mem_singleton.mpr rfl, k.source.symm⟩
+      flows, bare, takes_from_there (heldQ.trans w.addrs) k.remote k.source4 k.source, ?_, ?_, ?_, ?_⟩⟩
     · exact List.drop_eq_nil_of_le (Nat.le_of_eq w.got)
     · refine ⟨with8192 f, ?_, by rw [bare, flows]; exact (with8192_syn good.1 _).mpr good.2, ?_⟩
       · rw [k.sent, List.drop_zero]
@@ -151,7 +150,7 @@ theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : e
   rw [call] at tcp
   have none_ := tcp.1
   have came : ∃ d ∈ g₁.dials, d.handle = h ∧ ResetCame s g₁ step d :=
-    ⟨d, k.has.1, k.has.2, k.bare, k.holds, k.got, 0, seq, 8192, resets seq, [], k.syn, by
+    ⟨d, k.has.1, k.has.2, k.bare, k.takes, k.got, 0, seq, 8192, resets seq, [], k.syn, by
       rw [k.read]; simp [withReset, octetsOut], by rw [k.room, resets_length]; decide, by rw [k.flows]; exact resets_syn seq⟩
   simp only [Program.after] at none_
   rw [ite_eq_left came] at none_
@@ -188,7 +187,7 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   rw [call] at tcp
   have read : step.read = [accepts seq, first seq] := by rw [k.read]; simp [withData, octetsOut]
   have came : ∃ d ∈ g₁.dials, d.handle = h ∧ OctetsCame s g₁ step d :=
-    ⟨d, k.has.1, k.has.2, k.bare, k.holds, by rw [read]; simp, 0, seq, 8192, 5000, accepts seq, first seq, k.syn, by
+    ⟨d, k.has.1, k.has.2, k.bare, k.takes.1, by rw [read]; simp, 0, seq, 8192, 5000, accepts seq, first seq, k.syn, by
       rw [k.got, read]; rfl, by rw [k.room, accepts_length]; decide, by rw [k.room, first_length]; decide,
       by rw [k.flows]; exact accepts_syn seq, by rw [k.flows]; exact first_octets seq⟩
   have shown : (g₁.after o s step r₁ more₁ n₁).shown h = four_ := by
