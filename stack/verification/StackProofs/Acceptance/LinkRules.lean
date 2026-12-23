@@ -68,11 +68,12 @@ def LinkHost.first (c : _root_.Link.Calls.Config) : LinkHost where
   state := .initial c
 
 open Classical in
-/-- No ARP question about a broadcast address is open. -/
+/-- No ARP question about a broadcast address is open. The times of the requests stay: the address may stop being one within the
+second, and "The recommended maximum rate is 1 per second per destination" (RFC 1122 2.3.2.1). -/
 def noBroadcast (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
   let single := fun row : _root_.Link.Bytes × Nat => decide (¬ c.station.isIpv4Broadcast row.1)
   { q with
-    arp := { q.arp with asked := q.arp.asked.filter single, unanswered := q.arp.unanswered.filter single }
+    arp := { q.arp with unanswered := q.arp.unanswered.filter single }
     failed4 := q.failed4.filter single }
 
 /-- Every reply owed goes from the hardware address `hw`. -/
