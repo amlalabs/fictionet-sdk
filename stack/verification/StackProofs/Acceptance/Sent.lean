@@ -169,10 +169,10 @@ def synTimes (medium : fictionet_layer_link.Medium) (d : Dial) : List Int :=
 /-- The SYN goes again while nothing comes back: a second after the first, then after twice the time
 each round ("Until a round-trip time (RTT) measurement has been made ... the sender SHOULD set RTO <-
 1 second", "The host MUST set RTO <- RTO * 2 ("back off the timer")", RFC 6298 2.1, 5.5). On bare IP,
-where no hop is asked for. -/
+where no hop is asked for. A time before 0 is 0 in TCP's record (`msOf`), so the second counts from there. -/
 def SynAgain (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=
   s.medium = .Ip → g.got.length = d.got → ∀ last, (synTimes g s.medium d).getLast? = some last →
-    clock < last + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨ NoSyn o s r g noRoom addressing clock d
+    clock < max last 0 + 1000 * (1000 * 2 ^ ((synTimes g s.medium d).length - 1) + 1) ∨ NoSyn o s r g noRoom addressing clock d
 
 /-- Once the answer to the SYN of `d` came with an open window, and no frame after it, the first octets that
 the program sent on the connection are among the frames that went out after the dial. With nothing in flight
