@@ -65,6 +65,24 @@ is, why, and whether it is meant to go away. Kinds are as in
   accepting failover announcements (VRRP, moved VMs) immediately.
 - **Goes away:** no.
 
+## Taught ARP pairs
+
+- **Does:** a user of the link can teach it an IPv4 pair (`Link::learn`). The
+  pair is merged as one from an ARP reply is (`Arp.learned`), the lock time
+  included, so within `LOCK_MS` of the entry's last update another hardware
+  address is not taken. It counts as a peer's pair in the bounded table (above).
+  A pair for a multicast address, the limited broadcast address or a directed
+  broadcast address of the interface is not taken. The sender filter below is
+  not applied to it.
+- **RFC 826:** the table gets its pairs from ARP packets; it names no other
+  source and no group addresses.
+- **Kind:** Chooses.
+- **Why:** a DHCP server answers a client that cannot answer ARP yet at the
+  hardware address the client gave (RFC 2131 section 4.1). Linux `arp_constructor`
+  (`net/ipv4/arp.c`) gives a multicast or broadcast address its fixed hardware
+  address and asks no ARP for it.
+- **Goes away:** no.
+
 ## ARP sender hardware address filter
 
 - **Does:** an Ethernet ARP packet whose sender hardware address is a group
@@ -189,6 +207,28 @@ is, why, and whether it is meant to go away. Kinds are as in
   32-bit `usize` overflow, and prevents IPv6 Neighbor Discovery from running on
   links unable to carry the minimum IPv6 packet size.
 - **Goes away:** no.
+
+## Bounded table of the interface's IPv6 addresses
+
+- **Does:** the link holds a fixed number of IPv6 addresses (`Config::addresses6`, 4 by
+  default), a duplicate that was not withdrawn included. With no place left,
+  another address is not installed and nothing is reported.
+- **RFC 4862 section 5.4, RFC 4861 section 5.1:** name no limit on the addresses
+  of an interface.
+- **Kind:** Adds a limit.
+- **Why:** the link's memory is fixed when it is made.
+- **Goes away:** no.
+
+## IPv6 addresses with a lifetime are not installed
+
+- **Does:** a request to install an address with a preferred or a valid lifetime
+  changes nothing.
+- **RFC 4862 section 5.5.4:** an address with a lifetime is deprecated and then
+  invalid when its lifetimes end.
+- **Kind:** Adds a limit.
+- **Why:** lifetimes come with stateless autoconfiguration, which the link does
+  not do.
+- **Goes away:** with stateless autoconfiguration.
 
 ## Enhanced duplicate address detection nonce reuse
 
