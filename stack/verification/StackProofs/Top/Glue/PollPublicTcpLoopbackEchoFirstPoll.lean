@@ -147,6 +147,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64)
     (window : U16) (fields : LoopbackTcpEchoSendFields client clientPort serverPort clientSeq serverSeq window)
+    (owned : client.orphaned = false)
     (planned : ∀ tx : ring.Ring (alloc.vec.Vec U8), tx.len = 6#usize →
       output.Conn.plan bRef bMut eRef eMut { client with owes := true, send_buffer := tx } =
         ok (.Segment { seq := clientSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }))
@@ -181,7 +182,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     exact fields.sent.seqBound
   obtain ⟨tx, sendNative, _, txOrigin, txLen, txCap, txWf, txBytes⟩ :=
     bare_ip_loopback_tcp_echo_client_queue_of_row ss hClient server client extra rows lookup room
-      fields.sent.state fields.sent.sendFin origin empty capacity sendBound
+      fields.sent.state fields.sent.sendFin owned origin empty capacity sendBound
   let clientQ : LoopbackTcpRow := { client with owes := true, send_buffer := tx }
   let hostQ : AppVecTcpHost := { ss.tcp.host with rows := loopbackTcpRowsOf server clientQ extra }
   let queued : AppVecSockets := { ss with tcp := { ss.tcp with
@@ -345,6 +346,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64)
     (fields : LoopbackTcpEchoInitialFields client clientPort serverPort clientSeq serverSeq)
+    (owned : client.orphaned = false)
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
@@ -364,7 +366,8 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq) :=
   bare_ip_loopback_tcp_echo_send_poll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq
-    8192#u16 fields.toLoopbackTcpEchoSendFields fields.planned (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩)
+    8192#u16 fields.toLoopbackTcpEchoSendFields owned fields.planned
+    (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩)
     (loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen fields.sent.recvEdge
       fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm) quiet now
     unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock turn mtu origin empty capacity

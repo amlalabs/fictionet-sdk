@@ -61,7 +61,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
   obtain ⟨tsCliSend, cliNext, hCliSend0, hCliRow1, _⟩ :=
     tcpSockets_send_slice_ready (tcp := vecTcpSocketsMemory) vecTcpStorageLaws
       a.lookupClient (by rw [a.hostRows]; exact loopbackTcpRowsOf_row1 _ _ _)
-      a.tcpRoomGiven (Or.inl a.clientEst.state) a.clientEst.sendFin hCliRingWf
+      a.tcpRoomGiven (Or.inl a.clientEst.state) a.clientEst.sendFin a.clientEst.orphaned hCliRingWf
       (by rw [loopbackEchoPayload_len]; decide) hCliFits hCliLim
   rw [loopbackEchoPayload_len_usize] at hCliSend0
   have hCliNextEq : cliNext = w.clientRowQueued := by
@@ -104,6 +104,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
         vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         a.clientRow0.send_buffer loopbackEchoPayload = ok (6#usize, ring') := hWr
     dsimp only at hSendEq
+    rw [ite_eq_right (Bool.eq_false_iff.mp a.clientEst.orphaned)] at hSendEq
     rw [hNotRef, Std.bind_ok] at hSendEq; dsimp only at hSendEq
     rw [hLimR', Std.bind_ok] at hSendEq
     simp only [Bool.false_eq_true, ↓reduceIte] at hSendEq
@@ -215,7 +216,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     tcpSockets_send_slice_ready (tcp := vecTcpSocketsMemory) vecTcpStorageLaws
       hLookAcc2 (by show tcpRows.row w.host2After.rows 0#usize = _; rw [w.host2Rows]; exact loopbackTcpRowsOf_row0 _ _ _)
       (by show tsCliSend.room_given = false; rw [hTsCliSendEq])
-      (Or.inl w.serverRxEst) w.serverRxNoFin w.serverRxSendRing
+      (Or.inl w.serverRxEst) w.serverRxNoFin w.serverRxNotOrph w.serverRxSendRing
       (by rw [loopbackEchoPayload_len]; decide)
       (by rw [loopbackEchoPayload_len]; exact w.serverRxSendRoom) w.serverRxSendLimit
   rw [loopbackEchoPayload_len_usize] at hSrvSend0
@@ -253,7 +254,8 @@ theorem bare_ip_loopback_tcp_echo_from_established
         vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         w.serverRowRx.send_buffer loopbackEchoPayload = ok (6#usize, ring') := hWr
-    dsimp only at hEq; rw [hNotRef, Std.bind_ok] at hEq; dsimp only at hEq
+    dsimp only at hEq
+    rw [ite_eq_right (Bool.eq_false_iff.mp w.serverRxNotOrph), hNotRef, Std.bind_ok] at hEq; dsimp only at hEq
     rw [hLimR', Std.bind_ok] at hEq; simp only [Bool.false_eq_true, ↓reduceIte] at hEq
     rw [hWr', Std.bind_ok, Std.uncurry_apply_pair, ite_eq_left (by decide : (6#usize : Usize) > 0#usize),
       Std.bind_ok, Std.uncurry_apply_pair] at hEq; dsimp only at hEq

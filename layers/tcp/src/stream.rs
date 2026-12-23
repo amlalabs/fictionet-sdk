@@ -197,8 +197,9 @@ impl<M: Memory> Tcp<M> {
     ///
     /// # Errors
     ///
-    /// `ConnectionDoesNotExist`, `ConnectionClosing`, or `InsufficientResources`
-    /// per `SendWritten`.
+    /// The error of `SendWritten` on the row's name: `ConnectionDoesNotExist`
+    /// (also on a released connection), `RemoteSocketUnspecified`,
+    /// `ConnectionClosing` or `InsufficientResources`.
     #[allow(
         clippy::inline_always,
         reason = "keeps send fast path inline in caller loops without call overhead"
@@ -208,6 +209,9 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return Err(TcpError::ConnectionDoesNotExist);
         };
+        if row.orphaned {
+            return Err(TcpError::ConnectionDoesNotExist);
+        }
         if let Some(e) = row.send_refusal() {
             return Err(tcp_error_of(e));
         }

@@ -145,7 +145,7 @@ fn write(w: &mut World, h: usize, p: &Place, at: usize, name: TcpName, b: &Seen)
     let answer = w.hosts[h].write_send_at(at, &data);
     let room = b.status.get(at).copied().flatten().map_or(0, |s| s.room);
     let right = match state {
-        _ if !p.held => Err(answer.expect_err("a place without a held name")),
+        _ if !p.held => Err(GONE),
         None => Err(GONE),
         Some(TcpState::Listen) => Err(TcpError::RemoteSocketUnspecified),
         _ if p.shut => Err(TcpError::ConnectionClosing),

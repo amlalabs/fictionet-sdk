@@ -175,6 +175,13 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (place : Usize) (da
   | some row =>
   have present := slotSome_of_read laws (counted_of_rel given.1.1) read
   have wrote : RowsHeld mem laws s (back (some row)) := .of_write select (.refl row)
+  cases owned : row.orphaned with
+  | true =>
+    exact ⟨_, _, TcpEffect.write_send_at_released mem s place data select owned, rfl,
+      fun _ => ⟨given.of_rowsHeld wrote, _, rfl⟩, fun who at_ held => by
+        subst at_
+        exact Bool.noConfusion (owned.symm.trans (given.owns present held).2)⟩
+  | false =>
   -- A SEND that a row past CLOSED refuses.
   have refused {who : TcpName} (at_ : who.row = place) (held : NameHeld l (tcpNameId who))
       (live : row.state ≠ .Closed) {e : user.CallError} {te : fictionet_interface_streams.tcp.TcpError}
@@ -194,7 +201,7 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (place : Usize) (da
     obtain ⟨te, told⟩ : ∃ te, tcp_error_of e = ok te := by
       rw [TcpEffect.tcp_error_of_eq]
       cases e <;> exact ⟨_, rfl⟩
-    refine ⟨_, _, TcpEffect.write_send_at_refused mem s place data select refusal told, rfl,
+    refine ⟨_, _, TcpEffect.write_send_at_refused mem s place data select owned refusal told, rfl,
       fun _ => ⟨given.of_rowsHeld wrote, _, rfl⟩, fun who at_ held => ⟨?_, fun cs reads => ?_⟩⟩
     · by_cases closed : row.state = .Closed
       · obtain ⟨_, rows⟩ := given.rows
@@ -226,7 +233,7 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (place : Usize) (da
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row
   cases past with
   | true =>
-    refine ⟨_, _, TcpEffect.write_send_at_past mem s place data select refusal limit, rfl,
+    refine ⟨_, _, TcpEffect.write_send_at_past mem s place data select owned refusal limit, rfl,
       fun _ => ⟨given.of_rowsHeld wrote, _, rfl⟩, fun who at_ held => ⟨?_, fun cs reads => ?_⟩⟩
     · exact refused at_ held live (e := .InsufficientResources) (by rw [TcpEffect.tcp_error_of_eq])
         ((TcpEffect.send_written_urgent_effect _ _ _ _ _ _ _ _).mpr (.pastLimit accepts limit))
@@ -235,11 +242,10 @@ theorem SizedRel.writeAt (given : SizedRel mem laws c s l h) (place : Usize) (da
         (.inr ⟨rfl, Nat.le_of_not_lt fun fits => Bool.noConfusion (below.mpr fits)⟩)
   | false =>
     obtain ⟨_, rows⟩ := given.rows
-    have owned := given.1.1.owned_of_send read accepts
     obtain ⟨count, held, copied, ran, taken, room, sent, octets, still⟩ := TcpLayerTopDataSend.write_taken
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) data
       (rows.slot_wf place row present).send_ring refusal limit
-    refine ⟨_, _, TcpEffect.write_send_at_taken mem s place data select refusal limit ran, rfl, fun no => ?_,
+    refine ⟨_, _, TcpEffect.write_send_at_taken mem s place data select owned refusal limit ran, rfl, fun no => ?_,
       fun who at_ named => ⟨⟨?_, fun zero => ?_⟩, fun cs reads => ?_⟩⟩
     · exact (live (closed_of_not_held given.1 present owned (no ⟨place, row.generation⟩ rfl)).1).elim
     · subst at_

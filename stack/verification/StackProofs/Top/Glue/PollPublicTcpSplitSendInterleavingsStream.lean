@@ -84,6 +84,10 @@ theorem tcpWriteSendAt_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {hos
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     exact .of_vacant laws select rfl
   | some row =>
+    dsimp only at run
+    split at run
+    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+      exact .of_write laws select rfl (fun here => (other here).elim)
     obtain ⟨refusal, _, run⟩ := Library.bind_ok_inv run
     cases refusal with
     | none =>

@@ -27,6 +27,9 @@ theorem TcpTableLive.write_send_at (live : TcpTableLive p m one) (at_ : Usize) (
   cases found with
   | none => exact ⟨_, rfl⟩
   | some row =>
+    dsimp only
+    split
+    · exact ⟨_, rfl⟩
     simp only [TcpEffect.send_refusal_eq, Std.bind_ok]
     cases TcpEffect.sendRefusal row with
     | some error =>

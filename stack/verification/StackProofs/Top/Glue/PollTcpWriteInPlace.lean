@@ -58,6 +58,8 @@ theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProof
   | none => exact left (by intro _ h; cases h) run
   | some row =>
     dsimp only at run
+    split at run
+    · exact left (by intro _ h; cases h) run
     obtain ⟨refusal, open_, run⟩ := Library.bind_ok_inv run
     cases refusal with
     | some _ =>

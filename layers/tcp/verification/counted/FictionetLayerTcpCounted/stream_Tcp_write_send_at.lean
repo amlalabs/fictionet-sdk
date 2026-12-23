@@ -39,39 +39,46 @@ def stream.Tcp.write_send_at
       fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
       { self with rows := t })
   | some row =>
-    let o1 ← user.Conn.send_refusal row
-    match o1 with
-    | none =>
-      let b ←
-        user.Conn.send_past_limit
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-      if b
-      then
-        let t := row_mut_back o
-        _root_.Counted.C.pure (core.result.Result.Err
-          fictionet_interface_streams.tcp.TcpError.InsufficientResources,
-          { self with rows := t })
-      else
-        let (count, r) ←
-          ring.Ring.write
+    if row.orphaned
+    then
+      let t := row_mut_back o
+      _root_.Counted.C.pure (core.result.Result.Err
+        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
+        { self with rows := t })
+    else
+      let o1 ← user.Conn.send_refusal row
+      match o1 with
+      | none =>
+        let b ←
+          user.Conn.send_past_limit
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            row.send_buffer data
-        if count > 0#usize
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        if b
         then
-          let t :=
-            row_mut_back (some { row with owes := true, send_buffer := r })
-          _root_.Counted.C.pure (core.result.Result.Ok count, { self with rows := t })
+          let t := row_mut_back o
+          _root_.Counted.C.pure (core.result.Result.Err
+            fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+            { self with rows := t })
         else
-          let t := row_mut_back (some { row with send_buffer := r })
-          _root_.Counted.C.pure (core.result.Result.Ok count, { self with rows := t })
-    | some e =>
-      let te ← tcp_error_of e
-      let t := row_mut_back o
-      _root_.Counted.C.pure (core.result.Result.Err te, { self with rows := t })
+          let (count, r) ←
+            ring.Ring.write
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              row.send_buffer data
+          if count > 0#usize
+          then
+            let t :=
+              row_mut_back (some { row with owes := true, send_buffer := r })
+            _root_.Counted.C.pure (core.result.Result.Ok count, { self with rows := t })
+          else
+            let t := row_mut_back (some { row with send_buffer := r })
+            _root_.Counted.C.pure (core.result.Result.Ok count, { self with rows := t })
+      | some e =>
+        let te ← tcp_error_of e
+        let t := row_mut_back o
+        _root_.Counted.C.pure (core.result.Result.Err te, { self with rows := t })
 
 theorem stream.Tcp.write_send_at.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

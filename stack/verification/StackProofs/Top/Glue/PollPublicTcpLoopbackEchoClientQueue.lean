@@ -29,6 +29,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok (loopbackEchoQueueSlot serverSends)))
     (roomGiven : ss.tcp.room_given = false)
     (state : client.incarnation.state = .Established) (fin : client.incarnation.send.fin = .None)
+    (owned : client.orphaned = false)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
     (capacityActual : client.send_buffer.storage.val.length = 8192)
     (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val) :
@@ -105,7 +106,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
     unfold stream.Tcp.write_send_at
     rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
-    rw [notRefused, Std.bind_ok]
+    rw [ite_eq_right (Bool.eq_false_iff.mp owned), notRefused, Std.bind_ok]
     dsimp only
     rw [limitRead, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -133,6 +134,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
     (roomGiven : ss.tcp.room_given = false)
     (state : client.incarnation.state = .Established) (fin : client.incarnation.send.fin = .None)
+    (owned : client.orphaned = false)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
     (capacityActual : client.send_buffer.storage.val.length = 8192)
     (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val) :
@@ -149,7 +151,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
       RingWf (bufLaw vecTcpStorageLaws) tx ∧
       ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val :=
   bare_ip_loopback_tcp_echo_queue_of_row ss hClient false server client extra layout lookup roomGiven state fin
-    origin ringEmpty capacityActual sendBound
+    owned origin ringEmpty capacityActual sendBound
 
 /-- The established-pair anchor supplies the exact native client queue inputs. -/
 theorem bare_ip_loopback_tcp_echo_client_queue
@@ -169,7 +171,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue
       ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val := by
   refine bare_ip_loopback_tcp_echo_client_queue_of_row a.ss0 a.hClient a.serverRow0 a.clientRow0
     tail.extraRow a.hostRows a.lookupClient a.tcpRoomGiven a.clientEst.state a.clientEst.sendFin
-    a.clientEst.sendBufStart a.clientEst.sendBufLen a.clientEst.sendBufCap ?_
+    a.clientEst.orphaned a.clientEst.sendBufStart a.clientEst.sendBufLen a.clientEst.sendBufCap ?_
   rw [a.clientEst.sendUna]
   exact a.clientEst.seqBound
 

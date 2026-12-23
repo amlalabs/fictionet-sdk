@@ -270,6 +270,9 @@ theorem builder_pre_poll_tcp_send_slice_before_connect_refused (law : RowsLawful
       exact hKeepErr hr1.symm ht.symm
     | some row =>
       dsimp only at hws
+      split at hws
+      · obtain ⟨hr1, ht⟩ := Library.ok_pair_inj hws
+        exact hKeepErr hr1.symm ht.symm
       obtain ⟨o1, ho1, hws⟩ := Library.bind_ok_inv hws
       have hRefSome : ∃ e, o1 = some e := by
         unfold user.Conn.send_refusal at ho1

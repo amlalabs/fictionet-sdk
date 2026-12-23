@@ -25,7 +25,7 @@ theorem tcpSockets_send_slice_ready
     (rowRead : layer.Rows.row TcpRows ts.host.rows at_ = ok (some row))
     (noRoom : ts.room_given = false)
     (sendState : row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait)
-    (noFin : row.incarnation.send.fin = .None)
+    (noFin : row.incarnation.send.fin = .None) (owned : row.orphaned = false)
     (ring : RingWf (bufLaw storage) row.send_buffer)
     (positive : 0 < data.length)
     (fits : data.length ≤ ((bufLaw storage).view row.send_buffer.storage).length -
@@ -70,7 +70,7 @@ theorem tcpSockets_send_slice_ready
     unfold stream.Tcp.write_send_at
     rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
-    rw [notRefused, Std.bind_ok]
+    rw [ite_eq_right (Bool.eq_false_iff.mp owned), notRefused, Std.bind_ok]
     dsimp only
     rw [limitRead, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]

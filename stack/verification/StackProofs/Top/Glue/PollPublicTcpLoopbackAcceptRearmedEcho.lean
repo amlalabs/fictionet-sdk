@@ -140,7 +140,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
     exact loopback_tcp_buf_len
   have next := bare_ip_loopback_tcp_echo_first_poll p3.iface3
     { before with tcp := bothSet } fixture.client server client (some listening) clientPort serverPort
-    p2.cliNext64 p2.synAckTx.srvNext64 firstFields p3.quiet3 p3.iface3Now p3.iface3Changed
+    p2.cliNext64 p2.synAckTx.srvNext64 firstFields row.owned p3.quiet3 p3.iface3Now p3.iface3Changed
     synced udpError udpCount (continuity.native.tcpPending.trans p4.polled.tcpPending)
     (continuity.native.tcpRoomGiven.trans p4.polled.tcpRoomGiven) rfl clientLookup
     (by change after.sockets.tcp.host.owed_len = _

@@ -89,7 +89,8 @@ theorem second_send (distinct : serverPort ≠ clientPort)
         e.client.sendMss e.client.receiveShift (by unfold arrive.ACK arrive.PSH arrive.SYN; decide) (by decide) (by decide))
   obtain ⟨first⟩ := bare_ip_loopback_tcp_echo_send_poll i ss client e.serverRow e.clientRow extra clientPort serverPort
     e.clientSeq e.serverSeq 8186#u16
-    (e.client.sends e.clientFin.1 e.clientEmpty.2 e.clientWake warm (by have := e.clientBound; omega)) planned
+    (e.client.sends e.clientFin.1 e.clientEmpty.2 e.clientWake warm (by have := e.clientBound; omega))
+    e.client.owned planned
     (fun rare => absurd (UScalar.eq_of_val_eq (by
       rw [UScalar.val_and, show TcpEffect.sentColdPayloadMask.val = 25 by
         unfold TcpEffect.sentColdPayloadMask
