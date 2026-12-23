@@ -52,7 +52,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
     rw [none_] at here; cases here
   have source : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst cfg facts capacity
       state.sockets.udp.udp [] [] run [] [] (fun _ => .none) none :=
-    publicSourceState_wildcards_iff.mpr ⟨coldWildcardManyResolving_none_iff.mpr owing, checked, none_⟩
+    publicSourceState_wildcards_iff.mpr ⟨coldWildcardManyResolving_none_iff.mpr owing, checked, none_, rfl⟩
   have rows : history.OnRows p.udp cfg facts capacity state.sockets :=
     ⟨(fun _ _ waits => nomatch waits), run, [], source⟩
   exact ⟨

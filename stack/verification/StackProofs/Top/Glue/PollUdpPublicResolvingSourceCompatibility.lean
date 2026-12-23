@@ -120,15 +120,16 @@ theorem PublicSourceHistory.Embeds.at_native_iff {history : PublicSourceHistory}
     {old : ColdWildcardResolvingHistory}
     (same_ : history.Embeds old) :
     history.At udp c₀ facts₀ n set ↔
-      old.At udp c₀ facts₀ n set ∧ UdpWildcardTableNative (udpMemOf udp) set.udp.udp := by
+      old.At udp c₀ facts₀ n set ∧ UdpWildcardTableNative (udpMemOf udp) set.udp.udp ∧
+        allTaken old.base.events.pulls = true := by
   rw [same_.at_iff]
   constructor
-  · rintro ⟨count, logged, q, tagged, st, checks, plain⟩
-    exact ⟨⟨count, logged, q, tagged, st⟩, (udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp checks,
-      plain⟩
-  · rintro ⟨⟨count, logged, q, tagged, st⟩, checks, plain⟩
+  · rintro ⟨count, logged, q, tagged, st, checks, plain, taken⟩
+    exact ⟨⟨count, logged, q, tagged, st⟩,
+      ⟨(udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp checks, plain⟩, taken⟩
+  · rintro ⟨⟨count, logged, q, tagged, st⟩, ⟨checks, plain⟩, taken⟩
     exact ⟨count, logged, q, tagged, st, (udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mpr checks,
-      plain⟩
+      plain, taken⟩
 
 /-- The same on `n` physical rows, however many are in use. -/
 theorem PublicSourceHistory.Embeds.on_rows_native_iff {history : PublicSourceHistory} {set : Sockets}
@@ -138,7 +139,7 @@ theorem PublicSourceHistory.Embeds.on_rows_native_iff {history : PublicSourceHis
       (ColdWildcardLookupsLogged old.base.tracked old.lookups old.log ∧
         ∃ q tagged, ColdWildcardManyResolvingState (udpMemOf udp) c₀ facts₀ n set.udp.udp
           old.base.events.ordinary old.base.events.pulls q tagged old.base.tracked old.lookups old.base.refusal) ∧
-      UdpWildcardTableNative (udpMemOf udp) set.udp.udp := by
+      UdpWildcardTableNative (udpMemOf udp) set.udp.udp ∧ allTaken old.base.events.pulls = true := by
   -- The relation on rows does not read the facade's count.
   have full := same_.at_native_iff (udp := udp) (c₀ := c₀) (facts₀ := facts₀) (n := n)
     (set := { set with udp := { set.udp with count := n } })
@@ -150,7 +151,8 @@ theorem PublicSourceHistory.Embeds.at_ordinary_native_iff {history : PublicSourc
     {base : ColdWildcardEgressHistory}
     {log : List ColdWildcardLookupEvent} (same_ : history.Embeds ⟨base, fun _ => .none, log⟩) :
     history.At udp c₀ facts₀ n set ↔
-      base.At udp c₀ facts₀ n set ∧ UdpWildcardTableNative (udpMemOf udp) set.udp.udp := by
+      base.At udp c₀ facts₀ n set ∧ UdpWildcardTableNative (udpMemOf udp) set.udp.udp ∧
+        allTaken base.events.pulls = true := by
   rw [same_.at_native_iff, coldWildcardResolving_at_none_iff]
 
 /-- The ordinary and owing stages on `n` physical rows. -/
@@ -160,7 +162,7 @@ theorem PublicSourceHistory.Embeds.owing_native_iff {history : PublicSourceHisto
     history.OnRows udp c₀ facts₀ n set ↔
       (∃ q tagged, ColdWildcardManyOwingState (udpMemOf udp) c₀ facts₀ n set.udp.udp base.events.ordinary
         base.events.pulls q tagged base.tracked base.refusal) ∧
-      UdpWildcardTableNative (udpMemOf udp) set.udp.udp := by
+      UdpWildcardTableNative (udpMemOf udp) set.udp.udp ∧ allTaken base.events.pulls = true := by
   rw [same_.on_rows_native_iff]
   simp only [coldWildcardManyResolving_none_iff]
   exact ⟨fun h => ⟨h.1.2, h.2⟩, fun h => ⟨⟨fun _ _ some_ => (by cases some_), h.1⟩, h.2⟩⟩
@@ -172,7 +174,7 @@ theorem PublicSourceHistory.Embeds.rel_native_iff {history : PublicSourceHistory
     history.OnRows udp c₀ facts₀ n set ↔
       ColdWildcardManyRel (udpMemOf udp) c₀ facts₀ n set.udp.udp base.events.ordinary base.events.pulls
         base.tracked base.refusal base.events.wildcards ∧
-      UdpWildcardTableNative (udpMemOf udp) set.udp.udp := by
+      UdpWildcardTableNative (udpMemOf udp) set.udp.udp ∧ allTaken base.events.pulls = true := by
   rw [same_.owing_native_iff]
   exact and_congr_left fun _ => ⟨
     fun ⟨q, tagged, st⟩ => ⟨q, tagged, st.run, st.kept, st.notUnfit, st.body, st.slotSound idle⟩,

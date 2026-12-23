@@ -137,14 +137,14 @@ theorem publicSourceState_wildcards_iff {mem : memory.Memory UM U P Rows Addr}
     PublicSourceState mem c₀ facts₀ n u l (h.map PublicUdpHistoryItem.layerEvent) q tagged
         (tracked.map .wildcard) lookups (publicSourceRefusalOf refusal) ↔
       ColdWildcardManyResolvingState mem c₀ facts₀ n u l h q tagged tracked lookups refusal ∧
-        UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u ∧ UdpNoBootstrapQueued mem u := by
+        UdpTableChecksTrue mem (cfgWithLive c₀ q.live) u ∧ UdpNoBootstrapQueued mem u ∧ allTaken h = true := by
   constructor
   · intro st
     obtain ⟨body, plain⟩ := publicSourceBody_wildcards_iff.mp (publicUdpPortHistory_layer h ▸ st.body)
-    exact ⟨⟨st.run, publicUdpReading_layer_iff.mp st.kept, st.notUnfit, body, st.slotSound, st.lookupSound⟩,
-      st.checks, plain⟩
-  · rintro ⟨st, checks, plain⟩
-    exact ⟨st.run, publicUdpReading_layer_iff.mpr st.kept, st.notUnfit,
+    exact ⟨⟨st.run, publicUdpReading_layer_iff.mp st.kept.toKept, st.notUnfit, body, st.slotSound, st.lookupSound⟩,
+      st.checks, plain, (allTaken_layer h).symm.trans st.kept.tookAll⟩
+  · rintro ⟨st, checks, plain, taken⟩
+    exact ⟨st.run, .of_layer st.kept taken, st.notUnfit,
       (publicUdpPortHistory_layer h).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨st.body, plain⟩, st.slotSound,
       st.lookupSound, checks⟩
 
@@ -184,7 +184,8 @@ theorem PublicSourceHistory.Embeds.at_iff {history : PublicSourceHistory} {old :
       ∃ q tagged, ColdWildcardManyResolvingState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n set.udp.udp
         old.base.events.ordinary old.base.events.pulls q tagged old.base.tracked old.lookups old.base.refusal ∧
         UdpTableChecksTrue udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q.live) set.udp.udp ∧
-        UdpNoBootstrapQueued udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp := by
+        UdpNoBootstrapQueued udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp ∧
+        allTaken old.base.events.pulls = true := by
   have logged : PublicSourceLookupsLogged history.entries history.lookups history.log.lookups ↔
       ColdWildcardLookupsLogged old.base.tracked old.lookups old.log := by
     rw [same_.entries, same_.lookups, same_.lookupLog]
@@ -210,10 +211,11 @@ theorem PublicSourceHistory.Embeds.of_ordinary {history : PublicSourceHistory} {
     (checks : ∀ q : RunWithConfig, Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
         base.events.ordinary q →
       UdpTableChecksTrue udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q.live) set.udp.udp)
-    (plain : UdpNoBootstrapQueued udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp) :
+    (plain : UdpNoBootstrapQueued udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp)
+    (taken : allTaken base.events.pulls = true) :
     history.At udp c₀ facts₀ n set := by
   obtain ⟨count, logged, q, tagged, st⟩ := coldWildcardResolving_at_none_iff (log := log).mpr at_
-  exact same_.at_iff.mpr ⟨count, logged, q, tagged, st, checks q st.run, plain⟩
+  exact same_.at_iff.mpr ⟨count, logged, q, tagged, st, checks q st.run, plain, taken⟩
 
 #print axioms publicSourceState_wildcards_iff
 #print axioms PublicSourceHistory.Embeds.at_iff

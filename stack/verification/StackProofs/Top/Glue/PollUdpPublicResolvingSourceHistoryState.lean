@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryLog
+import StackProofs.Top.Glue.PollUdpPublicTookAll
 
 /-! # The UDP table with every accepted public SEND
 
@@ -122,7 +123,7 @@ structure PublicSourceState (mem : memory.Memory UM U P Rows Addr)
     (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
-  kept : Kept (retainedUdpForm facts₀ c₀) publicUdpReading l h
+  kept : PublicUdpKept facts₀ c₀ l h
   notUnfit : u.send_error = none ∨ u.send_error_at ≠ UNFIT
   body : PublicSourceBody mem (cfgWithLive c₀ q.live) u q.res (publicUdpPortHistory h) n tagged entries lookups
     refusal

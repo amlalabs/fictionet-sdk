@@ -231,7 +231,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       have entries : history.entries ++ (PublicUdpOrdinalPosition.ordinary s.slot es.length s.packet).sourceEntry.toList =
           history.entries := List.append_nil _
       rw [model, entries]
-      refine ⟨st.run.snoc step, publicUdpReading_keep_ready_send st.kept st.run step,
+      refine ⟨st.run.snoc step, st.kept.ready_send st.run step,
         by rw [w.fields]; exact st.notUnfit, ?_,
         fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), checks_pushed st.checks w⟩
       · rw [ports]

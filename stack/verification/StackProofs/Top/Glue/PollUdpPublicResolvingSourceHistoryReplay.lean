@@ -183,17 +183,17 @@ theorem downs_layer (h : List UdpPullHistoryItem) : downs (h.map PublicUdpHistor
 facts. -/
 theorem publicUdpReading_append_layer {facts₀ : Udp.Host.Facts} {c₀ : Cfg}
     {l events : List RetainedUdpEvent} {history : List PublicUdpHistoryItem} {step : List UdpPullHistoryItem}
-    (before : Kept (retainedUdpForm facts₀ c₀) publicUdpReading l history)
+    (before : PublicUdpKept facts₀ c₀ l history)
     (allowed : (retainedUdpForm facts₀ c₀).Allowed (l ++ events))
     (below : events.flatMap (retainedUdpForm facts₀ c₀).below =
       tookBelow udpPullReading (publicUdpLayerItems history) step)
     (above : events.flatMap (retainedUdpForm facts₀ c₀).above =
       tookAbove udpPullReading (publicUdpLayerItems history) step)
     (up : List.Forall₂ udpPullReading.up (ups step) ((retainedUdpForm facts₀ c₀).madeUp events))
-    (down : List.Forall₂ udpPullReading.down (downs step) ((retainedUdpForm facts₀ c₀).madeDown events)) :
-    Kept (retainedUdpForm facts₀ c₀) publicUdpReading (l ++ events)
-      (history ++ step.map PublicUdpHistoryItem.layerEvent) := by
-  refine ⟨allowed, ?_, ?_, ?_, ?_⟩
+    (down : List.Forall₂ udpPullReading.down (downs step) ((retainedUdpForm facts₀ c₀).madeDown events))
+    (taken : allTaken step = true := by udp_all_taken) :
+    PublicUdpKept facts₀ c₀ (l ++ events) (history ++ step.map PublicUdpHistoryItem.layerEvent) := by
+  refine ⟨⟨allowed, ?_, ?_, ?_, ?_⟩, allTaken_append_of before.tookAll ((allTaken_layer step).trans taken)⟩
   · rw [List.flatMap_append, before.below, below, tookBelow_append, List.nil_append, publicUdpReading_below_layer]
   · rw [List.flatMap_append, before.above, above, tookAbove_append, List.nil_append, publicUdpReading_above_layer]
   · rw [Rfc.madeUp, List.flatMap_append, ups_append]

@@ -133,7 +133,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
       (udpRan_host_items_taken host)
     rw [List.map_map] at through
-    refine ⟨lower, ip, tcp, st'.kept, _, _, through, written.quiet (fun item here => by
+    refine ⟨lower, ip, tcp, st'.kept.toKept, _, _, through, written.quiet (fun item here => by
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here
         exact passes _ at_), ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge

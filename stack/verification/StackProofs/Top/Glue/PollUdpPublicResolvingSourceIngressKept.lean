@@ -17,17 +17,18 @@ private theorem flatMap_of_map {A B C : Type} (xs : List A) (f : A → List B) (
 
 theorem publicUdp_append_base_events {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {step : List UdpPullHistoryItem} {events : List (Udp.Host.ResolutionEvent Msg)}
-    (before : Kept (retainedUdpForm facts₀ c₀) publicUdpReading l h)
+    (before : PublicUdpKept facts₀ c₀ l h)
     (allowed : (retainedUdpForm facts₀ c₀).Allowed (l ++ events.map (fun e => .configured (.pull (.base e)))))
     (below : events.flatMap Udp.Host.ResolutionEvent.below = tookBelow udpPullReading (publicUdpLayerItems h) step)
     (above : (events.flatMap Udp.Host.ResolutionEvent.above).map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit) =
       tookAbove udpPullReading (publicUdpLayerItems h) step)
     (up : List.Forall₂ udpPullReading.up (ups step)
       ((events.flatMap Udp.Host.ResolutionEvent.up).map (Sum.inl : Udp.Host.Up Msg → Sum (Udp.Host.Up Msg) Bool)))
-    (down : List.Forall₂ udpPullReading.down (downs step) (events.flatMap Udp.Host.ResolutionEvent.down)) :
-    Kept (retainedUdpForm facts₀ c₀) publicUdpReading (l ++ events.map (fun e => .configured (.pull (.base e))))
+    (down : List.Forall₂ udpPullReading.down (downs step) (events.flatMap Udp.Host.ResolutionEvent.down))
+    (taken : allTaken step = true := by udp_all_taken) :
+    PublicUdpKept facts₀ c₀ (l ++ events.map (fun e => .configured (.pull (.base e))))
       (h ++ step.map PublicUdpHistoryItem.layerEvent) := by
-  refine publicUdpReading_append_layer before allowed ?_ ?_ ?_ ?_
+  refine publicUdpReading_append_layer before allowed ?_ ?_ ?_ ?_ taken
   · rw [List.flatMap_map]; exact below
   · rw [List.flatMap_map]
     change (events.flatMap fun e => e.above.map (Sum.inl : Udp.Host.Call → Sum Udp.Host.Call Unit)) = _
@@ -43,17 +44,19 @@ theorem publicUdp_append_base_events {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l
 /-- One arrival: the event takes the record `b` and gives the answer `a`. -/
 theorem publicUdp_append_arrival {facts₀ : Udp.Host.Facts} {c₀ : Cfg} {l : List RetainedUdpEvent}
     {h : List PublicUdpHistoryItem} {ev : Udp.Host.Ev Msg} {b : Bl} {a : UdpEffect.TakeArrival}
-    (before : Kept (retainedUdpForm facts₀ c₀) publicUdpReading l h)
+    (before : PublicUdpKept facts₀ c₀ l h)
     (allowed : (retainedUdpForm facts₀ c₀).Allowed (l ++ [.configured (.pull (.base (.ordinary ev)))]))
     (below : ev.below = [belowOf (.record b)]) (above : ev.above = [])
     (up : List.Forall₂ upRel (match (generalizing := false) a with | .Up x => [.record x] | _ => []) ev.up)
     (down : List.Forall₂ downRel
       (match (generalizing := false) a with | .Refused f => [.refusal f] | _ => []) ev.down) :
-    Kept (retainedUdpForm facts₀ c₀) publicUdpReading (l ++ [.configured (.pull (.base (.ordinary ev)))])
+    PublicUdpKept facts₀ c₀ (l ++ [.configured (.pull (.base (.ordinary ev)))])
       (h ++ (.below b :: answer a).map PublicUdpHistoryItem.layerEvent) := by
+  -- The arrival is taken, and none of the four answers adds a record left alone.
+  have taken : allTaken (.below b :: answer a : List UdpPullHistoryItem) = true := by cases a <;> rfl
   let xs : List UdpPullHistoryItem := .below b :: answer a
   generalize past : publicUdpLayerItems h = old
-  refine publicUdp_append_base_events (events := [.ordinary ev]) (step := xs) before allowed ?_ ?_ ?_ ?_
+  refine publicUdp_append_base_events (events := [.ordinary ev]) (step := xs) before allowed ?_ ?_ ?_ ?_ taken
   · rw [past]
     have rest : tookBelow udpPullReading (old ++ [.below b]) (answer a) = [] := by cases a <;> rfl
     change ev.below.map Sum.inl ++ [] = _

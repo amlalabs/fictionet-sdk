@@ -66,13 +66,16 @@ theorem PublicSourceHistory.Embeds.lift {history : PublicSourceHistory} {set set
     ∃ (after : ColdWildcardResolvingHistory) (added : ColdWildcardEgressEvents)
       (lookupAdded : List ColdWildcardLookupEvent), after.At udp c₀ facts₀ n set' ∧
       after.base.events = old.base.events.append added ∧ after.log = old.log ++ lookupAdded ∧
-      ∀ log : PublicUdpLog, log.Orders added lookupAdded →
+      ∀ log : PublicUdpLog, log.Orders added lookupAdded → allTaken added.pulls = true →
         (history.after after added log).Embeds after ∧
           (history.after after added log).At udp c₀ facts₀ n set' := by
-  obtain ⟨after, added, lookupAdded, at_, events, lookupLog⟩ := step (same_.at_native_iff.mp initial).1
-  refine ⟨after, added, lookupAdded, at_, events, lookupLog, fun log order => ?_⟩
+  have old_ := same_.at_native_iff.mp initial
+  obtain ⟨after, added, lookupAdded, at_, events, lookupLog⟩ := step old_.1
+  refine ⟨after, added, lookupAdded, at_, events, lookupLog, fun log order taken => ?_⟩
   have next := same_.after events lookupLog order
-  exact ⟨next, next.at_native_iff.mpr ⟨at_, checks⟩⟩
+  have all : allTaken after.base.events.pulls = true := by
+    rw [events]; exact allTaken_append_of old_.2.2 taken
+  exact ⟨next, next.at_native_iff.mpr ⟨at_, checks, all⟩⟩
 
 /-- The same for the ordinary and owing stages. -/
 theorem PublicSourceHistory.Embeds.lift_ordinary {history : PublicSourceHistory} {set set' : Sockets}
@@ -83,13 +86,16 @@ theorem PublicSourceHistory.Embeds.lift_ordinary {history : PublicSourceHistory}
     (checks : UdpWildcardTableNative (udpMemOf udp) set'.udp.udp) :
     ∃ (after : ColdWildcardEgressHistory) (added : ColdWildcardEgressEvents),
       after.At udp c₀ facts₀ n set' ∧ after.events = base.events.append added ∧
-      ∀ log : PublicUdpLog, log.Orders added [] →
+      ∀ log : PublicUdpLog, log.Orders added [] → allTaken added.pulls = true →
         (history.after ⟨after, fun _ => .none, past⟩ added log).Embeds ⟨after, fun _ => .none, past⟩ ∧
           (history.after ⟨after, fun _ => .none, past⟩ added log).At udp c₀ facts₀ n set' := by
-  obtain ⟨after, added, at_, events⟩ := step (same_.at_ordinary_native_iff.mp initial).1
-  refine ⟨after, added, at_, events, fun log order => ?_⟩
+  have old_ := same_.at_ordinary_native_iff.mp initial
+  obtain ⟨after, added, at_, events⟩ := step old_.1
+  refine ⟨after, added, at_, events, fun log order taken => ?_⟩
   have next := same_.after (after := ⟨after, fun _ => .none, past⟩) events (List.append_nil past).symm order
-  exact ⟨next, next.at_ordinary_native_iff.mpr ⟨at_, checks⟩⟩
+  have all : allTaken after.events.pulls = true := by
+    rw [events]; exact allTaken_append_of old_.2.2 taken
+  exact ⟨next, next.at_ordinary_native_iff.mpr ⟨at_, checks, all⟩⟩
 
 end Lift
 
@@ -126,10 +132,10 @@ theorem PublicSourceState.step_of_old_body
     (notUnfit : u'.send_error = none ∨ u'.send_error_at ≠ UNFIT)
     (slotSound : u'.send_error = none → q'.res.ReportSlotSound)
     (lookupSound : u'.send_error = none → ∀ i hop, lookups' i ≠ .failed hop)
-    (checks : UdpWildcardTableNative mem u') :
+    (checks : UdpWildcardTableNative mem u') (taken : allTaken step = true := by udp_all_taken) :
     PublicSourceState mem c₀ facts₀ n u' (l ++ events) (h ++ step.map PublicUdpHistoryItem.layerEvent) q' tagged'
       (tracked'.map .wildcard) lookups' (publicSourceRefusalOf refusal') :=
-  ⟨run, publicUdpReading_append_layer st.kept ⟨q', run⟩ below above up down, notUnfit,
+  ⟨run, publicUdpReading_append_layer st.kept ⟨q', run⟩ below above up down taken, notUnfit,
     (publicUdpPortHistory_append_layer h step).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨body, checks.2⟩, slotSound, lookupSound,
     (udpTableChecks_native_iff body.config body.bootstrapMode).mpr checks.1⟩
 

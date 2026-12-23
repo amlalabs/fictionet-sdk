@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 structure PublicSourceRunKept (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (l : List RetainedUdpEvent)
     (h : List PublicUdpHistoryItem) (q : RunWithConfig) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
-  kept : Kept (retainedUdpForm facts₀ c₀) publicUdpReading l h
+  kept : PublicUdpKept facts₀ c₀ l h
 
 /-- The run with the ordinary packets `rest` still queued. -/
 abbrev publicSourceRunLeft (q : RunWithConfig) (rest : List (Usize × Udp.Host.PendingSend)) : RunWithConfig :=

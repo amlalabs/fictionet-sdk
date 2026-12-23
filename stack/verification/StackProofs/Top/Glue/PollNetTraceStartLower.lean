@@ -86,7 +86,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
       ipLog := [], ipEvents := [], tcpLog := [], tcpEvents := [], udp := udp.history, accepted := [], ended := []
       owed := .start start.fresh.stack.ip }
   have udpReached := udp.reached m rfl rfl rfl rfl rfl rfl
-  have udpKept := udpReached.aligned.choose_spec.choose_spec.1.kept
+  have udpKept := udpReached.aligned.choose_spec.choose_spec.1.kept.toKept
   have cxEq : state.ifaceState.cx = start.fresh.cx := by
     have read := congrArg iface.InterfaceOf.cx whole
     exact read

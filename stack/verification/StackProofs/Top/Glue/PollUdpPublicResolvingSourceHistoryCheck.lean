@@ -187,7 +187,7 @@ theorem PublicSourceState.check_sources {mem : memory.Memory UM U P Rows Addr}
     cases hLive : q.live <;> rw [hLive] at z4 z6 <;>
       simp only [cfgWithLive] at z4 z6 ⊢ <;> simp only [udpCheckedLive, z4, z6]
   have table := udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads run
-  have kept' : Kept (retainedUdpForm facts₀ c₀) publicUdpReading (l ++ [.refresh (udpCheckedLive s a)]) (h ++ []) :=
+  have kept' : PublicUdpKept facts₀ c₀ (l ++ [.refresh (udpCheckedLive s a)]) (h ++ []) :=
     publicUdpReading_append_layer (step := []) st.kept ⟨_, run'⟩ rfl rfl .nil .nil
   rw [List.append_nil] at kept'
   refine ⟨run', kept', by rw [table.fields]; exact st.notUnfit, ?_, ?_, ?_, fun i sock' read => ?_⟩

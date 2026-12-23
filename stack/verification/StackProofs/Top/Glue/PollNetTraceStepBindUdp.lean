@@ -109,7 +109,7 @@ private theorem public_bind_model_step {mem : memory.Memory UM U P Rows Addr}
       udp'.sending = q.res.udp.sending ∧
       Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
         (l ++ [.configured (.pull (.base (.ordinary event)))]) { q with res := { q.res with udp := udp' } } ∧
-      Kept (retainedUdpForm facts₀ c₀) publicUdpReading
+      PublicUdpKept facts₀ c₀
         (l ++ [.configured (.pull (.base (.ordinary event)))])
         (h ++ (selectedBindItems slot req answer out).map PublicUdpHistoryItem.layerEvent) ∧
       UdpNonTxBody mem (cfgWithLive c₀ q.live) (publicSourceOrdinaryState refusal after) udp'
@@ -401,7 +401,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     have through := below.items (items.map PublicUdpHistoryItem.layerEvent)
       (udpRan_host_items_taken host)
     rw [List.map_map] at through
-    refine ⟨lower, ip, tcp, state.kept, _, _, ?_, terminal written, ?_,
+    refine ⟨lower, ip, tcp, state.kept.toKept, _, _, ?_, terminal written, ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge
         (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here)
         (udpRan_host_items_below host).2⟩

@@ -103,7 +103,7 @@ theorem PublicSourceHistory.ready_appended {udp : sockets.UdpMemory UM UE U P Ro
   · change PublicSourceState _ c₀ facts₀ n us'.udp (history.ordinary ++ _) (PublicUdpLog.model (history.log ++ _)) _ _ _
       history.lookups history.refusal
     rw [model]
-    refine ⟨st.run.snoc step, publicUdpReading_keep_ready_send st.kept st.run step,
+    refine ⟨st.run.snoc step, st.kept.ready_send st.run step,
       by rw [w.fields]; exact st.notUnfit, by rw [ports]; exact st.body.append_ready slotLt w p sent rfl other,
       fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), checks_written st.checks w⟩
     rcases List.mem_append.mp hx with old | new

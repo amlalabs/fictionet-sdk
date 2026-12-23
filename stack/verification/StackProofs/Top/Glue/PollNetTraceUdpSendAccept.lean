@@ -152,7 +152,7 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
   · obtain ⟨lower, ip, tcp, _, crossed, H, below, written, linked, merge⟩ := reached.crossed
-    refine ⟨lower, ip, tcp, st'.kept, _, _, events.crossed below, (written.quiet (send_items_finish events.model)).born _, ?_,
+    refine ⟨lower, ip, tcp, st'.kept.toKept, _, _, events.crossed below, (written.quiet (send_items_finish events.model)).born _, ?_,
       .second added.model merge
       (fun b here => by rw [(send_items_below events.model).1] at here; cases here) (send_items_below events.model).2⟩
     constructor
