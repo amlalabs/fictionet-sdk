@@ -14,9 +14,9 @@ use fictionet_interface_datagrams::{Datagram, DatagramEndpoints, LinkCast, Speci
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_proto_tcp::segment::{Outgoing, Summary};
 
-const PEER_ISS: u32 = 5_000;
+pub(super) const PEER_ISS: u32 = 5_000;
 
-fn dial(host: &mut Host, now: u64) -> TcpName {
+pub(super) fn dial(host: &mut Host, now: u64) -> TcpName {
     let open = TcpHostCall::OpenActive {
         row: 0,
         local_address: Address::v4(address(0)),
@@ -31,8 +31,12 @@ fn dial(host: &mut Host, now: u64) -> TcpName {
 }
 
 /// The segment `out` of the peer comes to the host.
-fn arrive(a: &mut Host, now: u64, out: &Outgoing, text: &[u8]) {
-    let bytes = bytes_of(&B_TO_A, out, text);
+pub(super) fn arrive(a: &mut Host, now: u64, out: &Outgoing, text: &[u8]) {
+    arrive_bytes(a, now, &bytes_of(&B_TO_A, out, text));
+}
+
+/// The segment `bytes` of the peer comes to the host.
+pub(super) fn arrive_bytes(a: &mut Host, now: u64, bytes: &[u8]) {
     let endpoints = DatagramEndpoints::V4 {
         source: address(1),
         destination: address(0),
@@ -42,7 +46,7 @@ fn arrive(a: &mut Host, now: u64, out: &Outgoing, text: &[u8]) {
         traffic_class: 0,
         delivery: endpoints.delivery(LinkCast::Unicast, false),
         source_class: endpoints.source_class(false, false),
-        packet: &bytes[..],
+        packet: bytes,
         start: 0,
         end: bytes.len() as u32,
         specific: Specific::Destination,
