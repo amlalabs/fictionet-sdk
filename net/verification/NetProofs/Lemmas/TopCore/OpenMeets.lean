@@ -113,7 +113,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       LinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst larenas.routers6 =
       fictionet_layer_link.nd.ROUTERS6.val := by
     change max 2 larenas.routers6.to_slice.val.length = fictionet_layer_link.nd.ROUTERS6.val
-    simp [Std.Array.val_to_slice, larenas.routers6.property, fictionet_layer_link.nd.ROUTERS6]
+    simp [Std.Array.val_to_slice, larenas.routers6.property, LinkConstants.routers6_val]
   rw [hrouters] at m₁
   have hmtu := (LinkEffect.link_new_device_mtu LinkMem fictionet_layer_link.memory.Config.DEFAULT
     larenas medium address sources (UScalar.cast .U32 mtu) st.link hlink_new).2

@@ -9,6 +9,7 @@ import NetProofs.Lemmas.FacadeTime
 import StorageLaws
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackForm
+import LinkLayer.Top.Constants
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -144,7 +145,7 @@ theorem tcp_receive_mss_room_of_link_new
     rw [LinkEffect.ipv6_disabled_eq, sameMtu] at familyEnabled
     have enough := of_decide_eq_false (Result.ok_injective familyEnabled)
     change ¬ mtu.val < fictionet_layer_link.nd.MIN_LINK_MTU.val at enough
-    simpa [fictionet_layer_link.nd.MIN_LINK_MTU] using Nat.le_of_not_gt enough
+    simpa [LinkConstants.min_link_mtu_val] using Nat.le_of_not_gt enough
 
 /-- A new link's clock is 0, so advancing it to 0 changes nothing. -/
 theorem link_new_advanced_zero {arenas : ArrayLinkArenas} {medium : fictionet_layer_link.Medium}
