@@ -1,0 +1,110 @@
+import StackProofs.Top.Glue.PollRefusedLoop
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRead
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
+
+/-! # The device calls of the three polls, by kind
+
+A native `poll` first receives all the device has, up to the time it has no frame, and then
+only asks for room and sends. A native `poll_egress` only asks for room and sends. A native
+`poll_ingress_single` makes one receive. The entries are those the same call leaves on the
+recording device from the empty list. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+variable {driver : device.Device D}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+
+/-- The native `poll`: the receives, from the device of the caller to the one its egress
+loop starts from, and then the calls of the loop, each an ask for room at the time of the
+poll, up to the device returned. -/
+theorem poll_asks {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    (returned : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+      ok (answer, out.toTuple)) (limit : Usize) :
+    ∃ input frames rxEntries loopEntries loopCalls,
+      pollBeforeEgress driver tcp udp start timestamp = ok input ∧
+      RxDeviceTrace driver input.now start.dev frames input.state.dev ∧
+      PublicDeviceOrder driver start.dev rxEntries
+        (frames.map (.received input.now limit) ++ [.nothing input.now]) input.state.dev ∧
+      PublicDeviceOrder driver input.state.dev loopEntries loopCalls out.dev ∧
+      PublicDeviceCall.AsksOnly loopCalls ∧ (∀ call ∈ loopCalls, call.now = input.now) ∧
+      iface.InterfaceOf.poll (recordingDevice driver) tcp udp start.ifaceState timestamp (start.dev, [])
+        start.sockets = ok (answer, (out.recorded (rxEntries ++ loopEntries)).toTuple) := by
+  obtain ⟨input, mid, changed, swept, prepared, loop, sweep, result, sameIface, sameDev⟩ :=
+    (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
+  obtain ⟨_, _, more, sends, order, times, asks, _, looped⟩ := egress_loop_answered loop
+  obtain ⟨entries, _, _, _, entered⟩ := poll_before_egress_recorded prepared
+  have first := entered []
+  rw [List.nil_append] at first
+  obtain ⟨frames, trace, _⟩ := poll_before_egress_observes_rx (recordingDevice driver) tcp udp first
+  obtain ⟨plain, rx, list, rxOrder⟩ := trace.entries limit
+  obtain rfl : entries = rx := list
+  have sendOrder : PublicDeviceOrder driver input.state.dev more sends out.dev := sameDev ▸ order
+  exact ⟨input, frames, entries, more, sends, prepared, plain, rxOrder, sendOrder, asks, times,
+    (public_poll_run_iff (recordingDevice driver) tcp udp (start.recorded []) (out.recorded (entries ++ more))
+      timestamp answer).2 ⟨input.recorded entries, mid.recorded (entries ++ more), changed, swept, first,
+        looped entries, sweep, result, sameIface, congrArg (·, entries ++ more) sameDev⟩⟩
+
+/-- The native `poll_egress`: every call is an ask for room at the time of the poll. -/
+theorem poll_egress_asks {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    (returned : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev
+      start.sockets = ok (answer, out.toTuple)) :
+    ∃ eff timed cfg synced isIp entry mid changed swept entries calls,
+      StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept answer
+        out ∧
+      PublicDeviceOrder driver start.dev entries calls out.dev ∧
+      PublicDeviceCall.AsksOnly calls ∧ (∀ call ∈ calls, call.now = eff) ∧
+      iface.egress.InterfaceOf.poll_egress (recordingDevice driver) tcp udp start.ifaceState timestamp
+        (start.dev, []) start.sockets = ok (answer, (out.recorded entries).toTuple) := by
+  obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, run⟩ :=
+    (standalone_egress_run_iff driver tcp udp).1 returned
+  obtain ⟨_, _, entries, calls, order, times, asks, _, looped⟩ := egress_loop_answered run.loop
+  have same : out.dev = mid.dev := by rw [run.final]
+  rw [run.device, ← same] at order
+  have again := looped []
+  rw [List.nil_append] at again
+  refine ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, entries, calls, run, order, asks, times, ?_⟩
+  refine (standalone_egress_run_iff (recordingDevice driver) tcp udp (start := start.recorded [])
+    (out := out.recorded entries)).2 ⟨eff, timed, cfg, synced, isIp, entry.recorded [], mid.recorded entries, changed,
+      swept, ?_⟩
+  exact ⟨run.advance, run.routes, run.entered, congrArg (·, []) run.device, run.medium, again, run.sweep, run.answer,
+    by rw [run.final]⟩
+
+/-- The native `poll_ingress_single`: one receive at the time of the poll, of the frame of
+its `IngressSingleRun`, released, or of none. It asks for no room. -/
+theorem poll_ingress_single_asks {start out : State} {timestamp : time.Instant}
+    {answer : iface.PollIngressSingleResult}
+    (returned : iface.ingress.InterfaceOf.poll_ingress_single driver tcp udp start.ifaceState timestamp start.dev
+      start.sockets = ok (answer, out.toTuple)) (limit : Usize) :
+    ∃ eff timed cfg acquiring active ready frame entries,
+      IngressSingleRun driver tcp udp timestamp start eff timed cfg acquiring active ready frame answer out ∧
+      PublicDeviceOrder driver start.dev entries
+        (frame.elim [.nothing eff] fun frame => [.received eff limit frame]) out.dev ∧
+      iface.ingress.InterfaceOf.poll_ingress_single (recordingDevice driver) tcp udp start.ifaceState timestamp
+        (start.dev, []) start.sockets = ok (answer, (out.recorded entries).toTuple) := by
+  obtain ⟨_, whole, _, _, _, all⟩ := poll_ingress_single_recorded returned
+  have again := all []
+  rw [List.nil_append] at again
+  obtain ⟨_, _, _, _, _, ready', _, native'⟩ :=
+    (ingress_single_run_iff (start := start.recorded []) (out := out.recorded whole)).1 again
+  obtain ⟨_, _, _, _, _, ready, _, native⟩ := ingress_single_run_iff.1 returned
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native'.advance.symm.trans native.advance)
+  have from_ : ready'.dev = (start.dev, []) := native'.device
+  obtain rfl := native'.receive.same_frame native.receive (by rw [from_, native.device])
+  obtain ⟨entries, list, order⟩ := native'.receive.entries limit
+  rw [from_] at list order
+  obtain rfl : whole = entries := list
+  exact ⟨_, _, _, _, _, _, _, whole, native, order, again⟩
+
+#print axioms poll_asks
+#print axioms poll_egress_asks
+#print axioms poll_ingress_single_asks
+
+end StackGlue.Poll
