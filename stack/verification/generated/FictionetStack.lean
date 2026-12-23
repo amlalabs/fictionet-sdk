@@ -181,7 +181,7 @@ public import FictionetStack.Groups.Stack_poll_maintenance_now
 public import FictionetStack.Groups.iface_InterfaceOf_pull_phase
 public import FictionetStack.Groups.iface_egress_InterfaceOf_acquisition_egress
 public import FictionetStack.Groups.contains_addr6_loop
-public import FictionetStack.Groups.kept_addrs4_loop
+public import FictionetStack.Groups.contains_addr4_loop
 public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count
 public import FictionetStack.Groups.Stack_configure_loop0

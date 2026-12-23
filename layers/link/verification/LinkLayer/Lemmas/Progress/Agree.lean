@@ -472,7 +472,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
       · exact h
     | withdraw a =>
       subst h1; subst h2
-      exact { h with addrs4_eq := by dsimp only; rw [h.addrs4_eq] }
+      exact { h with addrs4_eq := by dsimp only; rw [h.addrs4_eq], arp_eq := by dsimp only; rw [h.arp_eq] }
   | request t rq own' reports =>
     obtain ⟨-, m₁, hm1, h1'⟩ := h1
     obtain ⟨-, m₂, hm2, h2'⟩ := h2

@@ -27,13 +27,13 @@ def linkLiveBroadcasts (s : ArrayLink) : List U32 :=
 section Address4Frame
 
 /-- Exact native field frame and unchanged-clock `Link.call` correspondence for
-`Link.address4`: touches only `addresses`, `addresses_len`, and `arp_due`,
-preserving `now`, broadcasts, neighbours, ND state, pending frames, and pending
+`Link.address4`: touches only `addresses`, `addresses_len`, `arp_due`, and the
+frames owed, preserving `now`, broadcasts, neighbours, ND state, and pending
 Link-to-IP reports in exact FIFO order. -/
 theorem link_address4_native_frame
     {s s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
     (run : Link.address4 Mem s rq = ok s') :
-    LinkRecord.Keeps [.addresses, .addressesLen, .arpDue] s s' ∧
+    LinkRecord.Keeps [.addresses, .addressesLen, .arpDue, .owed, .owedStart, .owedLen] s s' ∧
     s'.now = s.now ∧
     linkLiveBroadcasts s' = linkLiveBroadcasts s ∧
     linkPendingReports s' = linkPendingReports s ∧

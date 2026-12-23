@@ -134,6 +134,17 @@ theorem sweep_frame {s s' : Link M A N O N6 R6 D6 Ow OU} {k : Usize} (sweep : Sw
   | keep _ _ _ _ ih => exact ih
   | drop _ _ pop _ ih => cases (pop_owed_effect mem _ _ _ _).mp pop <;> exact ih
 
+/-- The pass leaves no more frames owed than there were. -/
+theorem sweep_no_more {s s' : Link M A N O N6 R6 D6 Ow OU} {k : Usize} (sweep : SweepOwed mem gone size s k s') :
+    s'.owed_len.val ≤ s.owed_len.val := by
+  induction sweep with
+  | past _ => exact le_refl _
+  | keep _ _ _ _ ih => exact ih
+  | drop _ _ pop _ ih =>
+    cases (pop_owed_effect mem _ _ _ _).mp pop with
+    | first _ _ _ _ _ count => exact ih.trans (by dsimp only; omega)
+    | later _ _ _ _ _ _ count => exact ih.trans (by dsimp only; omega)
+
 /-- The link `t` with the ring of frames owed of `s`. -/
 abbrev withRing (t s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
   { t with owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len }

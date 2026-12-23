@@ -430,7 +430,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
         have hpermitted : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
           rcases heligible with hlive | hzero
           · right; rw [← hbytes_a]; exact (post_u.inv.arp_coolingDown_iff _).mpr hlive
-          · left; change q1_sh.addrs4 = []; simp [post_u.inv.addrs4_eq, hzero]
+          · left; change q1_sh.addrs4 = []; exact addrs4_nil post_u.inv (by simp [hzero])
         have href : _root_.Link.Calls.SendRefusable c q1 (readAddress rq.next_hop) rq.bytes.val .localNetwork := by
           rw [hhop]; exact Or.inr (Or.inl ⟨rfl, by simp [readAddress, a.property], hne_bc, hne_mc, hno_tbl, hpermitted⟩)
         let ev := _root_.Link.Calls.Ev.sendRefused (readAddress rq.next_hop) rq.bytes.val .localNetwork

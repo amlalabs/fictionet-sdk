@@ -284,7 +284,9 @@ public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.Link_withdraw4_loop
+public import FictionetLayerLink.Groups.close_up_loop
+public import FictionetLayerLink.Groups.Link_drop_owed_arp_loop
+public import FictionetLayerLink.Groups.Link_withdraw4
 public import FictionetLayerLink.Groups.Link_address4
 public import FictionetLayerLink.Groups.Link_call
 public import FictionetLayerLink.Groups.Link_impl_neighbours

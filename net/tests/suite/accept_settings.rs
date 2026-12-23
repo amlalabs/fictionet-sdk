@@ -179,6 +179,33 @@ fn accept_settings_named_neighbours() {
     }
 }
 
+#[test]
+fn accept_settings_arp() {
+    let (mut net, mut wire) = host(Medium::Ethernet, &[(v4(1), 24), (v4(3), 24)]);
+    for (asked, answered) in [(1, true), (3, true), (4, false), (255, false), (0, false)] {
+        wire.rx.push(arp(1, (9, PEER_MAC), (asked, [0; 6])));
+        let sent = arps(&poll(&mut net, &mut wire, 0));
+        assert_eq!(
+            sent,
+            if answered {
+                vec![(2, asked, 9)]
+            } else {
+                vec![]
+            },
+            "asked for {asked}"
+        );
+    }
+    // The device has no room for the reply, and the address goes before it does.
+    wire.rx.push(arp(1, (9, PEER_MAC), (3, [0; 6])));
+    wire.refuses = |_| true;
+    assert!(poll(&mut net, &mut wire, 1).is_empty());
+    assert!(!wire.refused.is_empty());
+    net.set_ip_addrs(&cidrs(&[(v4(1), 24)])).unwrap();
+    wire.refuses = |_| false;
+    let sent = arps(&poll(&mut net, &mut wire, 2));
+    assert!(sent.is_empty(), "a reply for an address given up: {sent:?}");
+}
+
 /// The broadcast address of the network goes to all, with no question; and nobody else's.
 #[test]
 fn accept_settings_directed_broadcast() {

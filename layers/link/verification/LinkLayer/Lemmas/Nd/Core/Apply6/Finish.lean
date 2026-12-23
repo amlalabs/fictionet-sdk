@@ -676,8 +676,8 @@ theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               rw [hs'_keep.addresses_len]; exact inv.addrs4_len
             case addrs4Nodup =>
               rw [hs'_keep.addresses, hs'_keep.addresses_len]; exact inv.addrs4_nodup
-            case addrs4Eq =>
-              rw [hqfin_addrs4, hs'_keep.addresses, hs'_keep.addresses_len]; exact inv.addrs4_eq
+            case addrs4Perm =>
+              rw [hqfin_addrs4, hs'_keep.addresses, hs'_keep.addresses_len]; exact inv.addrs4_perm
             case nbNodup =>
               rw [hs'_keep.neighbours]; exact inv.nb_nodup
             case nbResolvedInTable =>

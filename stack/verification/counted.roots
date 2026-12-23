@@ -9,6 +9,7 @@ fictionet_stack.Stack.configure_loop3
 fictionet_stack.Stack.drain_link_up
 fictionet_stack.Stack.drain_link_up_loop
 fictionet_stack.Stack.first_addresses
+fictionet_stack.contains_addr4_loop
 fictionet_stack.contains_addr6_loop
 fictionet_stack.install_routes
 fictionet_stack.install_routes_loop0

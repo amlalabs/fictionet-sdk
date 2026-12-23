@@ -91,14 +91,7 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
   have hstep := post.step
   have hinv' := post.inv
   have hframe := post.frame
-  have hqEq : q'.nd = cs.state.nd ∧ q'.arp = cs.state.arp := by
-    cases rq with
-    | Install a =>
-      simp [_root_.Link.Calls.Step, readAddress4Request] at hstep
-      subst hstep; split <;> exact ⟨rfl, rfl⟩
-    | Withdraw a =>
-      simp [_root_.Link.Calls.Step, readAddress4Request] at hstep
-      subst hstep; exact ⟨rfl, rfl⟩
+  obtain ⟨hNd, hTable, hClock⟩ := address4_step_keeps hstep
   let cs' : LinkConfigState := { cs with state := q' }
   have heff : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := rfl
   have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep, rfl, rfl⟩
@@ -115,19 +108,19 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
         have hcap := body.cap_fresh.1
         unfold ResolutionCapacity pendingArpCount pendingNdCount at hcap ⊢
         rwa [hOwedUpLenEq, hNbEq, hNdEq], by
-        simpa [cs', heff, hqEq.2] using body.cap_fresh.2⟩
+        simpa [cs', heff, hTable, hClock] using body.cap_fresh.2⟩
       quiet := by
         intro hsome hnm
-        have := body.quiet (by simpa [cs', hNowEq, hqEq.1] using hsome) (by simpa [cs', hqEq.1] using hnm)
-        simpa [cs', heff, hNowEq, hqEq.1] using this
+        have := body.quiet (by simpa [cs', hNowEq, hNd] using hsome) (by simpa [cs', hNd] using hnm)
+        simpa [cs', heff, hNowEq, hNd] using this
       ns_late := by
         intro hdef p hp
-        have := body.ns_late (by simpa [cs', hNowEq, hqEq.1] using hdef) p (by simpa [cs', hqEq.1] using hp)
-        simpa [cs', hNowEq, hqEq.1] using this
+        have := body.ns_late (by simpa [cs', hNowEq, hNd] using hdef) p (by simpa [cs', hNd] using hp)
+        simpa [cs', hNowEq, hNd] using this
       quiet_next := by
         intro hsome
-        have := body.quiet_next (by simpa [cs', hNowEq, hqEq.1] using hsome)
-        simpa [cs', heff, hNowEq, hqEq.1] using this }⟩
+        have := body.quiet_next (by simpa [cs', hNowEq, hNd] using hsome)
+        simpa [cs', heff, hNowEq, hNd] using this }⟩
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkConfigRel` (any ARP table), made
 while the Link's own clock may still be at an earlier `clock`: a poll with nothing due

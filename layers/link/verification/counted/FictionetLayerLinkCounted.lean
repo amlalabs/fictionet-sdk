@@ -36,6 +36,7 @@ public import FictionetLayerLinkCounted.Link_deferred_before
 public import FictionetLayerLinkCounted.Link_deferred_now
 public import FictionetLayerLinkCounted.Link_destination_for_send
 public import FictionetLayerLinkCounted.Link_destination_slot
+public import FictionetLayerLinkCounted.Link_drop_owed_arp_loop
 public import FictionetLayerLinkCounted.Link_drop_unsent
 public import FictionetLayerLinkCounted.Link_fail_due_arp_loop
 public import FictionetLayerLinkCounted.Link_failed4_loop
@@ -84,7 +85,7 @@ public import FictionetLayerLinkCounted.Link_unresolved
 public import FictionetLayerLinkCounted.Link_up_capacity
 public import FictionetLayerLinkCounted.Link_wake_deferred
 public import FictionetLayerLinkCounted.Link_wanted_loop
-public import FictionetLayerLinkCounted.Link_withdraw4_loop
+public import FictionetLayerLinkCounted.Link_withdraw4
 public import FictionetLayerLinkCounted.Link_wrap_resolved
 public import FictionetLayerLinkCounted.Link_wrapping6_loop
 public import FictionetLayerLinkCounted.Link_write_arp
@@ -94,6 +95,7 @@ public import FictionetLayerLinkCounted.after
 public import FictionetLayerLinkCounted.arrive_ip
 public import FictionetLayerLinkCounted.be32
 public import FictionetLayerLinkCounted.cast_of
+public import FictionetLayerLinkCounted.close_up_loop
 public import FictionetLayerLinkCounted.complete_short
 public import FictionetLayerLinkCounted.discovery_Link_admit_solicited
 public import FictionetLayerLinkCounted.discovery_Link_advertised

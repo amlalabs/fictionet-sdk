@@ -802,15 +802,19 @@ impl<M: Memory> Link<M> {
 
     /// IP installs or withdraws an IPv4 address the link answers ARP for
     /// (RFC 826, RFC 1122 3.3.4.1): a new one goes last, while there is
-    /// room; a withdrawn one leaves, the others keeping their order, so the
-    /// first is the one ARP requests carry.
+    /// room; one held already goes last again, with the replies queued for it;
+    /// a withdrawn one leaves. The others keep their order. The first is the
+    /// one ARP requests carry.
     pub fn address4(&mut self, request: Address4Request) {
         match request {
             Address4Request::Install(address) => {
-                if self.ours(address) {
+                let held = self.place4(address);
+                let places = self.addresses.as_mut();
+                if held < self.addresses_len {
+                    close_up(places, held, self.addresses_len);
+                    places[self.addresses_len - 1] = address;
                     return;
                 }
-                let places = self.addresses.as_mut();
                 if self.addresses_len < places.len() {
                     places[self.addresses_len] = address;
                     self.addresses_len += 1;
@@ -821,20 +825,34 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Withdraws the IPv4 address `address`, if held.
+    /// Withdraws the IPv4 address `address`, if held, and drops the ARP
+    /// replies queued for it.
     fn withdraw4(&mut self, address: u32) {
-        let mut at = self.place4(address);
+        self.drop_owed_arp(address);
+        let at = self.place4(address);
         if at == self.addresses_len {
             return;
         }
         let places = self.addresses.as_mut();
-        while at + 1 < self.addresses_len {
-            places[at] = places[at + 1];
-            at += 1;
-        }
+        close_up(places, at, self.addresses_len);
         self.addresses_len -= 1;
         places[self.addresses_len] = 0;
         self.arp_due = self.next_arp();
+    }
+
+    /// Drops the queued ARP replies that say `address` is at this host.
+    fn drop_owed_arp(&mut self, address: u32) {
+        let size = self.owed.as_ref().len();
+        let mut k = 0;
+        while k < self.owed_len {
+            let place = ring_at(self.owed_start, k, size);
+            let item = self.owed.as_ref()[place];
+            if matches!(item, Owed::Arp(out) if out.sender == address) {
+                let _ = self.pop_owed(k);
+            } else {
+                k += 1;
+            }
+        }
     }
 
     /// The places of the ARP cache.
@@ -2148,6 +2166,14 @@ pub enum Announced {
     No,
     /// An announcement.
     Yes,
+}
+
+/// Shifts the elements after `at`, up to `len`, down by one.
+const fn close_up(places: &mut [u32], mut at: usize, len: usize) {
+    while at + 1 < len {
+        places[at] = places[at + 1];
+        at += 1;
+    }
 }
 
 /// Shifts elements `offset + 1 .. len` down by one in a ring buffer of `places`.

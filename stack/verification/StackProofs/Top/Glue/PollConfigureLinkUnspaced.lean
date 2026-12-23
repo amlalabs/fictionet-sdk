@@ -62,6 +62,7 @@ theorem loop_broadcast {len count : Usize} {host taken last : StackHost R MB} {l
   simp only [lift, Std.bind_ok] at run
   rw [ite_eq_left room, mask, Std.bind_ok, joined, writes, Std.bind_ok, steps, Std.bind_ok] at run
   simp only [Std.bind_ok, uncurry_apply_pair] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨link1, _, run⟩ := Library.bind_ok_inv run
   rw [StackEffect.configure_loop1_eq, ite_eq_right (by
     intro again; change next.val < len.val at again; omega)] at run
@@ -109,8 +110,8 @@ theorem configured_link {before out : Stack R MB} {addrs6 : Std.Array fictionet_
         simp [Std.Array.to_slice, Std.Array.empty])
   subst yes
   obtain ⟨count, list⟩ := loop_broadcast one adds stages.address4
-  obtain ⟨cleared, clear, clearedIs⟩ := stages.clearV4
-  have clears : LinkAddress4Run before.link stages.linkCleared := clearedIs ▸ configure_loop0_calls clear
+  obtain ⟨cleared, clear, clearedIs⟩ := stages.withdraw4
+  have clears : LinkAddress4Run before.link stages.linkKept4 := clearedIs ▸ configure_loop0_calls clear
   have first := calls_keep clears
   have second := calls_keep (configure_loop1_calls stages.address4)
   have named : stages.broadcastSlice.val = [orderWitnessBcastRouter] := by

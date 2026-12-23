@@ -473,15 +473,15 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q)
     (rq : fictionet_interface_packets.Address4Request) :
     ∃ s' q', BareAddress4SpecPost c s q rq s' q' := by
-  obtain ⟨s', done⟩ := LinkEffect.address4_held s rq inv.addrs4_len
-  obtain ⟨step, nodup⟩ := address4_step inv.maxAddrs4_eq inv.addrs4_eq inv.addrs4_nodup done
+  have empty : s.owed_len.val = 0 := by rw [inv.owed_len_zero]; rfl
+  obtain ⟨s', done⟩ := LinkEffect.address4_held s rq inv.addrs4_len inv.owed_start_lt (by rw [empty]; omega)
+  obtain ⟨addrs4, step, same, nodup⟩ := address4_step inv.maxAddrs4_eq inv.addrs4_perm inv.addrs4_nodup done
   have kept := LinkEffect.address4_keeps_parts Mem done.run
   have due : s'.arp_due = core.num.U64.MAX := by
-    by_cases same : LinkEffect.heldAfter (LinkEffect.held4 s) rq = LinkEffect.held4 s
-    · rw [done.same same]
+    rcases done.due with ⟨-, due⟩ | set
+    · rw [due]
       exact inv.arp_due_max
-    · have set := done.due same
-      apply UScalar.eq_of_val_eq
+    · apply UScalar.eq_of_val_eq
       rw [u64_max_val]
       rcases Nat.eq_zero_or_pos s'.addresses_len.val with none | some
       · exact set.none none
@@ -489,12 +489,20 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · exact never
         · exact absurd waits (inv.nb_idle n (by rw [← kept.neighbours]; exact member)).1
   refine ⟨s', _, { run := done.run, step := step, inv := ?_ }⟩
-  exact LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen, .arpDue] [.addrs4] kept
+  exact LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen, .arpDue, .owed, .owedStart, .owedLen]
+    [.addrs4, .arpOwed] kept
     (by frame_same)
     (by
       bare_frame_rest
       case addrs4Len => exact done.len
       case addrs4Nodup => exact nodup
+      case addrs4Perm => exact same
+      case arpOwedNil =>
+        change repliesAfter q.arp.owed rq = []
+        rw [inv.arp_owed_nil]
+        cases rq <;> rfl
+      case owedStartLt => exact done.owedStart inv.owed_start_lt
+      case owedLenZero => exact UScalar.eq_of_val_eq (Nat.le_zero.mp (empty ▸ done.owedLen))
       case arpDueMax => exact due)
 
 theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}

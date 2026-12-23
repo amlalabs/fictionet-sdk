@@ -194,7 +194,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           have eligible : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
             rcases reason with cooling | absent
             · right; rw [← octets]; exact (inv1.arp_coolingDown_iff _).mpr cooling
-            · left; rw [haddrU]; simp [inv.addrs4_eq, absent]
+            · left; rw [haddrU]; exact addrs4_nil inv (by simp [absent])
           have missing : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧
               ea.1.spa = a.val.map _root_.Link.ofWire := by
             rintro ⟨ea, member, _, value⟩; exact hnone ea member (by rwa [octets])

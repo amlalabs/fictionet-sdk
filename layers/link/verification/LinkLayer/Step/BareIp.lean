@@ -153,7 +153,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       arp_asked_nil := rfl
       addrs4_len := by rw [ha4l]; decide
       addrs4_nodup := by rw [ha4l]; simp
-      addrs4_eq := by rw [ha4l]; rfl
+      addrs4_perm := by rw [ha4l]; exact .refl []
       nb_idle := fun n hn => by simp [hnb n hn, LinkEffect.no_neighbour_eq]
       arp_due_max := harpd
       deferred_never := LinkEffect.link_new_deferred _ config arenas _ address sources deviceMtu s₀ hnew

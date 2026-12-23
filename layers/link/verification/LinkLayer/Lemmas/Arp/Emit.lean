@@ -697,7 +697,7 @@ theorem header4_network_refusal {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [← hbytes_a]
       exact (inv1.arp_coolingDown_iff _).mpr live
     · left
-      simp [inv1.addrs4_eq, noLocal]
+      exact addrs4_nil inv1 (by simp [noLocal])
   have href : _root_.Link.Calls.SendRefusable c q1 (a.val.map _root_.Link.ofWire)
       rq.bytes.val .localNetwork :=
     Or.inr (Or.inl ⟨rfl, by simp [ha4], hne_bc_arr, hne_mc_arr, hno_tbl, permitted⟩)

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureCourse
+import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollConfigureLinkHeld
 
 /-! # The four native loops of one configuration under any receive limit
@@ -17,39 +18,45 @@ open LinkLayerForm
 
 namespace StackGlue.Poll
 
-/-- The IPv4 addresses asked for from place `i`, in their order. -/
-def asked4 (addrs4 : Array Cidr4 8#usize) (len4 i : Usize) : List U32 :=
-  ((addrs4.val.take len4.val).drop i.val).map Cidr4.address
-
 /-- `configure_loop0` as the tuple it returns. -/
-theorem loop0_row {link : StackDriven.LinkState} {kept : Usize} {t : _}
-    (run : Stack.configure_loop0 link kept = ok t) :
-    Stack.configure_loop0 (unboundedReceive link) kept = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+theorem loop0_row {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) :
+    Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct kept
-    (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t →
-      Stack.configure_loop0 (unboundedReceive link) kept = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ (link : StackDriven.LinkState) at_ t, f link at_ = ok t →
+      Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
-    (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t =>
-      Stack.configure_loop0 (unboundedReceive link) kept = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
+    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) at_ t =>
+      Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop0 t).receive_limit = link.receive_limit)
-    ?_ link t
-  intro rec ih link t h
+    ?_ link at_ t
+  intro rec ih link at_ t h
   dsimp only at h
   rw [Stack.configure_loop0, show (unboundedReceive link).addresses_len = link.addresses_len from rfl,
     show (unboundedReceive link).addresses = link.addresses from rfl]
-  by_cases more : link.addresses_len > kept
+  by_cases more : at_ < link.addresses_len
   · simp only [more, ↓reduceIte] at h ⊢
     obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
-    obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-    obtain ⟨called, same⟩ := unboundedReceive_address4 call
-    obtain ⟨rest, kept⟩ := ih next t h
-    refine ⟨?_, kept.trans same⟩
-    rw [read, Std.bind_ok]
-    erw [called]
-    rw [Std.bind_ok]
-    exact rest
+    obtain ⟨asked, scan, h⟩ := Library.bind_ok_inv h
+    rw [read, Std.bind_ok, scan, Std.bind_ok]
+    cases asked with
+    | true =>
+      simp only [↓reduceIte] at h ⊢
+      obtain ⟨next, step, h⟩ := Library.bind_ok_inv h
+      rw [step, Std.bind_ok]
+      exact ih link next t h
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+      obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
+      obtain ⟨called, same⟩ := unboundedReceive_address4 call
+      obtain ⟨rest, kept⟩ := ih next at_ t h
+      refine ⟨?_, kept.trans same⟩
+      erw [called]
+      rw [Std.bind_ok]
+      exact rest
   · simp only [more, ↓reduceIte, ok.injEq] at h ⊢
     subst h
     exact ⟨rfl, rfl⟩
@@ -95,52 +102,53 @@ theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} 
     subst h
     exact ⟨rfl, rfl⟩
 
-/-- The address read at place `i` is the next one asked for. -/
-theorem asked4_next {addrs4 : Array Cidr4 8#usize} {len4 i next : Usize} {cidr : Cidr4} (more : i < len4)
-    (read : Array.index_usize addrs4 i = ok cidr) (step : i + 1#usize = ok next) :
-    asked4 addrs4 len4 i = cidr.address :: asked4 addrs4 len4 next := by
-  have after : next.val = i.val + 1 := by
-    obtain ⟨_, stepped, value⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-    obtain rfl := Library.ok_inj (step.symm.trans stepped)
-    simpa using value
-  have here := index_usize_read read
-  have at_ : (addrs4.val.take len4.val)[i.val]? = some cidr := by
-    rw [List.getElem?_take_of_lt more]; exact here
-  obtain ⟨below, same⟩ := List.getElem?_eq_some_iff.mp at_
-  unfold asked4
-  rw [List.drop_eq_getElem_cons below, List.map_cons, same, after]
-
-theorem configure_loop0_unbounded {link : StackDriven.LinkState} {kept : Usize} {t : _}
-    (run : Stack.configure_loop0 link kept = ok t) :
-    (∃ u, Stack.configure_loop0 (unboundedReceive link) kept = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
+theorem configure_loop0_unbounded {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) :
+    (∃ u, Stack.configure_loop0 addrs4 len4 (unboundedReceive link) at_ = ok u ∧ unpackLoop0 u = unboundedReceive (unpackLoop0 t)) ∧
       (unpackLoop0 t).receive_limit = link.receive_limit := by
   obtain ⟨same, kept⟩ := loop0_row run
   exact ⟨⟨_, same, rfl⟩, kept⟩
 
-theorem configure_loop0_course {link : StackDriven.LinkState} {kept : Usize} {t : _} (now : U64)
-    (run : Stack.configure_loop0 link kept = ok t) :
+theorem configure_loop0_course {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : StackDriven.LinkState} {t : _} (now : U64)
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) :
     ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
-      steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address) := by
+      steps.map Prod.fst = (gone.map fun address => .address4 (.Withdraw address)) ∧
+      ∀ address ∈ gone, address ∉ asked4 addrs4 len4 0#usize := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct kept
-    (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t →
+  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ (link : StackDriven.LinkState) at_ t, f link at_ = ok t →
       ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
-        steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address))
-    (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t =>
+        steps.map Prod.fst = (gone.map fun address => .address4 (.Withdraw address)) ∧
+      ∀ address ∈ gone, address ∉ asked4 addrs4 len4 0#usize)
+    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) _ t =>
       ∃ steps, ∃ gone : List U32, ConfigureLinkCourse now link steps (unpackLoop0 t) ∧
-        steps.map Prod.fst = gone.map fun address => .address4 (.Withdraw address))
-    ?_ link t
-  intro rec ih link t h
+        steps.map Prod.fst = (gone.map fun address => .address4 (.Withdraw address)) ∧
+      ∀ address ∈ gone, address ∉ asked4 addrs4 len4 0#usize)
+    ?_ link at_ t
+  intro rec ih link at_ t h
   dsimp only at h
-  by_cases more : link.addresses_len > kept
+  by_cases more : at_ < link.addresses_len
   · simp only [more, ↓reduceIte] at h
     obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-    obtain ⟨steps, gone, course, names⟩ := ih next t h
-    exact ⟨_, held :: gone, .call (call := .address4 (.Withdraw held)) call course, by simp [names]⟩
+    obtain ⟨asked, scan, h⟩ := Library.bind_ok_inv h
+    cases asked with
+    | true =>
+      obtain ⟨next, _, h⟩ := Library.bind_ok_inv h
+      exact ih link next t h
+    | false =>
+      obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
+      obtain ⟨steps, gone, course, names, out⟩ := ih next at_ t h
+      obtain ⟨_, answers, reads⟩ := contains_addr4_answers addrs4 len4 held
+      cases Library.ok_inj (scan.symm.trans answers)
+      refine ⟨_, held :: gone, .call (call := .address4 (.Withdraw held)) call course, by simp [names], ?_⟩
+      rintro address (_ | ⟨_, left⟩)
+      · exact fun wanted => Bool.false_ne_true (reads.mpr wanted)
+      · exact out address left
   · simp only [more, ↓reduceIte, ok.injEq] at h
     subst h
-    exact ⟨[], [], .done link, rfl⟩
+    exact ⟨[], [], .done link, rfl, by simp⟩
 
 theorem configure_loop1_unbounded {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
@@ -167,14 +175,22 @@ theorem configure_loop1_unbounded {R MB : Usize} {addrs4 : Array Cidr4 8#usize} 
   · simp only [more, ↓reduceIte] at h ⊢
     obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨_, _⟩, add, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨host1, bcasts1, cnt1, _⟩, took, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨host1, bcasts1, cnt1, cidr1⟩, took, h⟩ := Library.bind_ok_inv h
+    obtain ⟨named, scan, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
     obtain ⟨i1, step, h⟩ := Library.bind_ok_inv h
-    obtain ⟨called, same⟩ := unboundedReceive_address4 call
+    obtain ⟨called, same⟩ : (if named = true then ok (unboundedReceive link)
+        else Link.address4 StackEffect.Tx.linkMem (unboundedReceive link) (.Install cidr1.address)) =
+          ok (unboundedReceive next) ∧ next.receive_limit = link.receive_limit := by
+      cases named with
+      | true => cases Library.ok_inj call; exact ⟨rfl, rfl⟩
+      | false =>
+        rw [ite_eq_right Bool.false_ne_true] at call ⊢
+        exact unboundedReceive_address4 call
     obtain ⟨rest, kept⟩ := ih host1 next bcasts1 cnt1 i1 r h
     refine ⟨?_, kept.trans same⟩
     refine ReceiveLimit.bind_ran read (ReceiveLimit.bind_ran add (ReceiveLimit.bind_ran took
-      (ReceiveLimit.bind_ran called (ReceiveLimit.bind_ran step ?_))))
+      (ReceiveLimit.bind_ran scan (ReceiveLimit.bind_ran called (ReceiveLimit.bind_ran step ?_)))))
     exact rest
   · simp only [more, ↓reduceIte, ok.injEq] at h ⊢
     subst h
@@ -185,17 +201,17 @@ theorem configure_loop1_course {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {le
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize} (now : U64)
     (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok (host', link', bcasts', cnt')) :
     ∃ steps, ConfigureLinkCourse now link steps link' ∧
-      steps.map Prod.fst = (asked4 addrs4 len4 i).map fun address => .address4 (.Install address) := by
+      steps.map Prod.fst = (installs4 addrs4 len4 i).map fun address => .address4 (.Install address) := by
   revert run
   refine Stack.configure_loop1.fixpoint_induct addrs4 len4
     (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
       (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize), f host link bcasts cnt i = ok r →
       ∃ steps, ConfigureLinkCourse now link steps r.2.1 ∧
-        steps.map Prod.fst = (asked4 addrs4 len4 i).map fun address => .address4 (.Install address))
+        steps.map Prod.fst = (installs4 addrs4 len4 i).map fun address => .address4 (.Install address))
     (Loop.answers_admissible5 fun (_ : StackHost R MB) (link : StackDriven.LinkState) _ _ (i : Usize)
       (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) =>
       ∃ steps, ConfigureLinkCourse now link steps r.2.1 ∧
-        steps.map Prod.fst = (asked4 addrs4 len4 i).map fun address => .address4 (.Install address))
+        steps.map Prod.fst = (installs4 addrs4 len4 i).map fun address => .address4 (.Install address))
     ?_ host link bcasts cnt i (host', link', bcasts', cnt')
   intro rec ih host link bcasts cnt i r h
   dsimp only at h
@@ -204,6 +220,7 @@ theorem configure_loop1_course {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {le
     obtain ⟨cidr, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨added, host0⟩, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨host1, bcasts1, cnt1, cidr1⟩, took, h⟩ := Library.bind_ok_inv h
+    obtain ⟨named, scan, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
     obtain ⟨i1, step, h⟩ := Library.bind_ok_inv h
     obtain ⟨steps, course, names⟩ := ih host1 next bcasts1 cnt1 i1 r h
@@ -215,16 +232,20 @@ theorem configure_loop1_course {R MB : Usize} {addrs4 : Array Cidr4 8#usize} {le
       · have out := Library.ok_inj took
         exact (congrArg (fun p => p.2.2.2) out).symm
     subst same
-    refine ⟨_, .call (call := .address4 (.Install cidr1.address)) call course, ?_⟩
-    rw [List.map_cons, names, asked4_next more read step, List.map_cons]
+    obtain ⟨_, answers, reads⟩ := contains_addr4_answers addrs4 i cidr1.address
+    cases Library.ok_inj (scan.symm.trans answers)
+    have after := Library.add_val step
+    cases named with
+    | true =>
+      cases Library.ok_inj call
+      exact ⟨steps, course, by rw [names, installs4_named more read after (reads.mp rfl)]⟩
+    | false =>
+      refine ⟨_, .call (call := .address4 (.Install cidr1.address)) call course, ?_⟩
+      rw [List.map_cons, names, installs4_new more read after fun held => Bool.false_ne_true (reads.mpr held),
+        List.map_cons]
   · simp only [more, ↓reduceIte, ok.injEq] at h
     subst h
-    refine ⟨[], .done link, ?_⟩
-    have past : len4.val ≤ i.val := Nat.le_of_not_lt more
-    have none_ : asked4 addrs4 len4 i = [] := by
-      unfold asked4
-      rw [List.drop_eq_nil_of_le ((List.length_take_le _ _).trans past)]; rfl
-    rw [none_]; rfl
+    exact ⟨[], .done link, by rw [installs4_past more]; rfl⟩
 
 theorem configure_loop2_unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link : StackDriven.LinkState} {t : _} (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :

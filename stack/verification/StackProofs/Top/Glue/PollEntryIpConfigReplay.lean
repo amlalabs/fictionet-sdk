@@ -309,6 +309,7 @@ theorem configure_loop1_ip_preserves_ipConfigRel
               exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
             · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
           exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨link1, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨q, liveOwed, body⟩ := hrel

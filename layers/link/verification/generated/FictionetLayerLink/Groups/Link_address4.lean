@@ -5,8 +5,9 @@ public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_next_arp_loop
-public import FictionetLayerLink.Groups.Link_ours_loop
-public import FictionetLayerLink.Groups.Link_withdraw4_loop
+public import FictionetLayerLink.Groups.Link_place4_loop
+public import FictionetLayerLink.Groups.close_up_loop
+public import FictionetLayerLink.Groups.Link_withdraw4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,13 +44,18 @@ def Link.address4
   := do
   match request with
   | fictionet_interface_packets.Address4Request.Install address =>
-    let b ← Link.ours memoryMemoryInst self address
-    if b
-    then ok self
+    let held ← Link.place4 memoryMemoryInst self address
+    let (places, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
+        self.addresses
+    if held < self.addresses_len
+    then
+      let places1 ← close_up places held self.addresses_len
+      let i ← self.addresses_len - 1#usize
+      let places2 ← Slice.update places1 i address
+      let t := as_mut_back places2
+      ok { self with addresses := t }
     else
-      let (places, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
-          self.addresses
       let i := Slice.len places
       if self.addresses_len < i
       then
