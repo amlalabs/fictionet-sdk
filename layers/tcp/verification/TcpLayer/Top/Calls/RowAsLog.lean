@@ -1,3 +1,4 @@
+import LayerTcpAcceptance.SettledGone
 import LayerTcpAcceptance.StatusSaysProof
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 import TcpLayer.Top.Calls.Relation
@@ -8,8 +9,7 @@ import TcpLayer.Top.Calls.Relation
 shows (`RowReads`): the state (RFC 9293 3.3.2), the octets SEND queued (3.10.2), the octets RECEIVE may give
 (3.10.3), the two FINs (3.10.4, 3.10.7.4) and both ends (3.9.1.1).
 
-A row in LISTEN has nothing queued, but the relation of the host does not say so; `RowReads.queued` says there
-only that the log has no octet given to SEND. -/
+The relation is `GivesRel`, the one the release theorem keeps: it says that a row in LISTEN has nothing queued. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -57,10 +57,8 @@ structure RowReads (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) (c : Inc 
   state : StateReads row c.agreed log
   /-- The octets given to SEND are those queued and those acknowledged. `ackedStreamOffset` counts our FIN too,
   once it is acknowledged. -/
-  queued : match row.incarnation.state with
-    | .Listen => written (entries log) = 0
-    | _ => row.send_buffer.len.val + ackedStreamOffset c.agreed (proj (entries log)) =
-        written (entries log) + (ourFinAcked c.agreed (proj (entries log))).toNat
+  queued : row.send_buffer.len.val + ackedStreamOffset c.agreed (proj (entries log)) =
+    written (entries log) + (if ourFinAcked c.agreed (proj (entries log)) then 1 else 0)
   /-- As many octets are unread as RCV.NXT passed and RECEIVE has not given. -/
   unread : (receivedStream (entries log)).length + row.recv_buffer.len.val =
     rcvdData c.agreed (proj (entries log))
@@ -122,7 +120,7 @@ private theorem state_reads {inc d : Inc Msg} {nm : Nat} {l : List (CallsEv Msg)
 
 /-- An open row, in every reading of the log, is what the log says now of the connection of its name. The row is
 released exactly when the application released the name; while it is not, the log does not give the name up. -/
-theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+theorem open_row_reads (given : GivesRel mem laws config key cookieKey deviceMtu s l h)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed) :
     let events := toHostLog (project l)
@@ -132,7 +130,7 @@ theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l
         (tcpCookieTags cookieKey) →
       ∃ c log, current (cs (tcpNameId nm)) (subLog (tcpNameId nm) events).length = some (c, log) ∧
         RowReads laws row c log (awaitsAt (tcpNameId nm) events) := by
-  obtain ⟨-, _, base, names, -⟩ := rel
+  obtain ⟨⟨-, _, base, names, -⟩, gives⟩ := given
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   obtain ⟨inc, active, positive⟩ := active_of_open rows.rows slot open_
@@ -188,15 +186,22 @@ theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     have finAcked : ourFinAcked inc.agreed inc.proto = ourFinAcked d.agreed d.proto :=
       Uniq.ourFinAcked_protoRel _ _ proto
     rw [wrote, finAcked, same.acked] at queue
-    split
-    · next listens_ =>
+    rw [show (if ourFinAcked d.agreed (proj (entries d.log)) then 1 else 0) = (ourFinAcked d.agreed d.proto).toNat by
+      change (if ourFinAcked d.agreed d.proto then 1 else 0) = _
+      cases ourFinAcked d.agreed d.proto <;> rfl]
+    by_cases listens_ : row.incarnation.state = .Listen
+    · have empty : row.send_buffer.len = 0#usize := gives.listens nm.row row slot listens_
       have none_ := listen_unacked active listens_
       have quiet : inc.proto = [] := (matched.listen_sync listens_).2.2.1
       unfold unacked at none_
       change _ - ackedStreamOffset inc.agreed inc.proto = 0 at none_
       rw [quiet, wrote] at none_
-      exact none_
-    · next past => exact queue past
+      have acked : ackedStreamOffset d.agreed d.proto = 0 := by rw [← same.acked, quiet]; rfl
+      have noFin : ourFinAcked d.agreed d.proto = false := by rw [← finAcked, quiet]; rfl
+      change _ + ackedStreamOffset d.agreed d.proto = _
+      rw [empty, acked, noFin]
+      exact none_.symm
+    · exact queue listens_
   · have count := (TcpLayerTopCloseRowEnd.unread_of_slot own rows.rows slot open_
       (List.mem_of_getLast? active.2.2.1) matched).1
     rw [same.received, given] at count
