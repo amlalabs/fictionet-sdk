@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Stream.ResendGate
 
 The facts the row-emit residual reads from the `prepare` that chose the row: the planner's
 flag facts and the held-planner bound (`prepare_row_plan_facts`), the R1/R2 check the plan
-passed (`prepare_resend_gate`), and the TOS byte the IP header carries
+passed (`prepare_resend_gate_owes`), and the TOS byte the IP header carries
 (`prepare_row_tx_tos`). They read the row, the built plan, the clock and the header only. -/
 
 open Aeneas Aeneas.Std Result
@@ -29,6 +29,7 @@ structure PreparedRowPlan (mem : memory.Memory M Bf Rn Rw Ow) (s' : Tcp M Bf Rn 
   held : HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built.plan
   gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan
+  owes : row.owes = true
   tos : ∃ tos : U8,
     conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -52,7 +53,8 @@ theorem PreparedRowPlan.of_prepare {mem : memory.Memory M Bf Rn Rw Ow}
     PreparedRowPlan mem s' hd row where
   flags := (prepare_row_plan_facts laws now hd at_ row prep selected hslot).1
   held := (prepare_row_plan_facts laws now hd at_ row prep selected hslot).2
-  gate := TcpLayerTopStreamResendGate.prepare_resend_gate laws now hd at_ row prep selected hslot
+  gate := (TcpLayerTopStreamResendGate.prepare_resend_gate_owes laws now hd at_ row prep selected hslot).1
+  owes := (TcpLayerTopStreamResendGate.prepare_resend_gate_owes laws now hd at_ row prep selected hslot).2
   tos := prepare_row_tx_tos now hd at_ row hRows prep selected hslot
 
 /-- The ECN field of the header's TOS byte is ECT(0) or ECT(1) only with ECN agreed. -/

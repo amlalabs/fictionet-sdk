@@ -294,7 +294,9 @@ theorem lost_part1
   have hDue1 : DueInv deviceMtu mem laws s1 cs1 ((l ++ es) ++ es1) :=
     TcpLayerTopFrameHostDue.due_after step hRows hDue
       (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot
-        rowShape id (sizeNext_replies inc t limit.val none)
+        rowShape id
+        (fun less => absurd ((congrArg (·.agreed.send_mss.val) rowShape).trans_lt less) (Nat.lt_irrefl _))
+        (sizeNext_replies inc t limit.val none)
         (sizeNext_snd inc t limit.val none)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
           (sizeNext_proto inc t limit.val none) rfl))

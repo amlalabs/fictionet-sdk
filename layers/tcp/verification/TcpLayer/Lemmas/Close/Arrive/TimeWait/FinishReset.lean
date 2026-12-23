@@ -597,7 +597,8 @@ theorem finish_tw_reset
       flight := by
         obtain ⟨_, cleared⟩ := hrst.flight_cleared
         rw [cleared]
-        exact FlightSlotWf.of_cleared _ _ _ _ _ _ }
+        exact FlightSlotWf.of_cleared _ _ _ _ _ _,
+      initial_none := hwf0.initial_none.of_frame hrst.send_iss (by rw [hrst.send_cold]) (by rw [hrst.send_max]) }
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       ∀ y0 m0, (inc0.start = .reopened ∧
@@ -747,6 +748,7 @@ theorem finish_tw_reset
         zwp_armed := fun _ hact' _ _ => absurd hrst.state hact'.2.1
         fin_queued_progress := fun hact' _ => absurd hrst.state hact'.2.1
         fin_queued_ready := fun hact' _ _ _ _ => absurd hrst.state hact'.2.1
+        text_kept := fun hact' => absurd hrst.state hact'.2.1
         unsent_progress := fun hact' _ _ _ _ => absurd hrst.state hact'.2.1
         pending_reset_tracked := fun hne => absurd hrst.reset hne }
   have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by

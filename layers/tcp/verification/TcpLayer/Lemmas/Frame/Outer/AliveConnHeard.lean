@@ -23,8 +23,8 @@ theorem alive_Conn_heard_out
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
     (now : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (alive.Conn.heard coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (alive.Conn.heard coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) id := by
   unfold alive.Conn.heard
   outer_run [alive_Conn_arm_idle_out, alive_Conn_forget_keep_alive_out]
 

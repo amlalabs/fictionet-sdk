@@ -294,6 +294,7 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
       fin_queued_progress := fun i r inc ha => by
         rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
       fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
+      text_kept := fun i r inc ha => hdue.text_kept i r inc ((hact_iff i r inc).mp ha)
       unsent_progress := fun i r inc ha => by
         rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
       pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)

@@ -275,7 +275,13 @@ private theorem path_mtu_facts {B E : Type} {row after : conn.Conn B E} {mtu : U
       · intro owed
         split
         · rfl
-        · exact owed
+        · rename_i kept
+          rcases owed with owed | less
+          · exact owed
+          · rw [sendRead] at less
+            change _ < row.incarnation.agreed.send_mss.val at less
+            have : ¬ mss.val < row.incarnation.agreed.send_mss.val := kept
+            omega
       · -- the window
         show PathMtuWindow row c.mss c.cwnd
         cases window with
@@ -474,7 +480,7 @@ theorem path_mtu_spec {B E : Type}
          cmss.val ≤ row.congestion.mss.val ∧
          (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
          (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-         (row.owes = true → ow = true) ∧
+         (row.owes = true ∨ smss.val < row.agreed.send_mss.val → ow = true) ∧
          row' = { row with
            owes := ow,
            incarnation.agreed := { row.agreed with send_mss := smss },

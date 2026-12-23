@@ -509,6 +509,7 @@ theorem TcpEventMtuOpenRel.step_open_active
         slot_wf := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
           · have hwf := hrows0.slot_wf at_ row hslot
+            have sending := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
             rw [show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
             refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
               (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
@@ -521,7 +522,7 @@ theorem TcpEventMtuOpenRel.step_open_active
               (fun h0 => by rw [hr'_st] at h0; cases h0),
               (fun _ => ?_),
               (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq
-                (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa)⟩
+                sending.1, fun _ => sending.2⟩
             · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                 fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
             · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -550,16 +551,7 @@ theorem TcpEventMtuOpenRel.step_open_active
           · have hwf := hrows0.slot_wf j rj hsj
             have hne_id := hslot_ne_nm j rj hja hsj
             refine
-              { recv_ring := hwf.recv_ring, send_ring := hwf.send_ring,
-                recv_storage := hwf.recv_storage, send_storage := hwf.send_storage,
-                early_rows := hwf.early_rows, sacked_rows := hwf.sacked_rows,
-                sack_board := hwf.sack_board, early_runs := hwf.early_runs,
-                ack_delay_le := hwf.ack_delay_le, challenge_le := hwf.challenge_le,
-                keep_alive_ms_ok := hwf.keep_alive_ms_ok, user_timeout_ms_ok := hwf.user_timeout_ms_ok,
-                keep_alive_intvl_ms_ok := hwf.keep_alive_intvl_ms_ok,
-                keep_alive_probes_ok := hwf.keep_alive_probes_ok,
-                idle_off_iff := hwf.idle_off_iff, closed := hwf.closed,
-                flight := hwf.flight,
+              { hwf with
                 listener := fun hl => by
                   obtain ⟨hw, c0, hlast, hm, hgp⟩ := hwf.listener hl
                   rw [hrmtu_other _ hm.in_names]

@@ -401,6 +401,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             · exact Or.inr (Or.inr (h.clock_mono hnow))
         fin_queued_ready := fun i r inc ha =>
           hdue.fin_queued_ready i r inc ((hactIff i r inc).mp ha)
+        text_kept := fun i r inc ha =>
+          hdue.text_kept i r inc ((hactIff i r inc).mp ha)
         fin_queued_progress := fun i r inc ha hf => by
           rcases hdue.fin_queued_progress i r inc ((hactIff i r inc).mp ha) hf with h | h | h | h
           · exact Or.inl h

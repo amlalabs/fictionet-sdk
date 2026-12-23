@@ -415,6 +415,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
         have h := hinv.fin_queued_progress inc ((hact_iff inc).mp ha)
         rwa [h_cb] at h
       fin_queued_ready := fun inc ha => hinv.fin_queued_ready inc ((hact_iff inc).mp ha)
+      text_kept := fun inc ha => (hinv.text_kept inc ((hact_iff inc).mp ha)).of_frame id
       unsent_progress := fun _ _ hft => False.elim (noPair hft)
       pending_report_pullable := fun inc ha => hinv.pending_report_pullable inc ((hact_iff inc).mp ha) }
 

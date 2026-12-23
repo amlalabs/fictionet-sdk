@@ -24,8 +24,8 @@ theorem arrive_Conn_arrive_open_syn_out
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
     (seg : arrive.Seg)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.arrive_open_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.arrive_open_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) id := by
   unfold arrive.Conn.arrive_open_syn
   outer_run [arrive_Conn_passive_back_to_listen_out, conn_Conn_owe_challenge_ack_out, arrive_Conn_crossing_syn_ack_arrived_out]
 

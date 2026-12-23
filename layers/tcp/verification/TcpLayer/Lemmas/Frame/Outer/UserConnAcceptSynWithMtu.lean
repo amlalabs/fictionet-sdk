@@ -31,8 +31,8 @@ theorem user_Conn_accept_syn_with_mtu_out
     (ends : conn.Ends)
     (now : Std.U64)
     (mtu : Std.U32)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now mtu) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now mtu) id := by
   unfold user.Conn.accept_syn_with_mtu
   outer_run [user_Conn_start_sending_out, arrive_Conn_agree_out, conn_Conn_refresh_cold_mask_out, arrive_Conn_offer_syn_window_out]
 

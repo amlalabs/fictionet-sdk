@@ -793,7 +793,7 @@ theorem arrive_process_step_rel_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 6. `DueInv`.
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.owed_conn_replies how_ne
@@ -855,6 +855,10 @@ theorem arrive_process_step_rel_with
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.fin_queued_ready hfin huna hbuf
       · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf
+    · intro i r0 inc0 hact_i
+      rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+      · subst i; subst r0; subst inc0; exact hok.text_kept
+      · exact hDue.text_kept i r0 inc0 hact0
     · intro i r0 inc0 hact_i hft0 hnss hbuf heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.unsent_progress hft0 hnss hbuf heq

@@ -153,6 +153,7 @@ theorem slotInv_update_cc_local
       zwp_armed := fun inc b ha => h.zwp_armed inc b (hback inc ha)
       fin_queued_progress := fun inc ha => h.fin_queued_progress inc (hback inc ha)
       fin_queued_ready := fun inc ha => h.fin_queued_ready inc (hback inc ha)
+      text_kept := fun inc ha => (h.text_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -439,6 +440,7 @@ theorem rel_of_slot_update_in_cs_plus
       zwp_armed := fun j r inc b ha => (hall j r ha.1).zwp_armed inc b ha.2
       fin_queued_progress := fun j r inc ha => (hall j r ha.1).fin_queued_progress inc ha.2
       fin_queued_ready := fun j r inc ha => (hall j r ha.1).fin_queued_ready inc ha.2
+      text_kept := fun j r inc ha => (hall j r ha.1).text_kept inc ha.2
       unsent_progress := fun j r inc ha => (hall j r ha.1).unsent_progress inc ha.2
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha => (hall j r ha.1).pending_report_pullable inc ha.2 }

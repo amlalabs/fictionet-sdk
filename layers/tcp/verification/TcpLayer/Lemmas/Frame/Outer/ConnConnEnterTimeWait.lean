@@ -21,8 +21,8 @@ theorem conn_Conn_enter_time_wait_out
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
     (now : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) id := by
   unfold conn.Conn.enter_time_wait
   outer_run []
 

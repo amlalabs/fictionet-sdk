@@ -717,6 +717,8 @@ theorem finish_tw_stay
             have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
           have hnone := (hrmi.fin_sent_iff h4t).2 (Or.inr hfq)
           unfold ourFinAcked at hofa; rw [hnone] at hofa; cases hofa
+        text_kept := fun _ => .of_empty (by
+          rw [hstay.send_buf_len, (timeWait_send_clean hR hRows hNb hact htw).2.2.1]; rfl)
         unsent_progress := fun _ _ _ hbuf _ => by
           rw [hstay.send_buf_len] at hbuf
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1

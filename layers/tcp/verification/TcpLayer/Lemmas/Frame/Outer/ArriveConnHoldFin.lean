@@ -17,8 +17,8 @@ theorem arrive_Conn_hold_fin_out {B E : Type}
     (iR : core.convert.AsRef B (Slice Std.U8)) (iM : core.convert.AsMut B (Slice Std.U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E) («at» : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.hold_fin iR iM eR eM self «at») id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.hold_fin iR iM eR eM self «at») id := by
   refine ⟨fun c' run => ?_⟩
   rcases TcpLayerTier1.hold_fin_cases iR iM eR eM self c' «at» run with
     same | ⟨_, _, shape, -⟩ | ⟨_, _, -, shape, -⟩

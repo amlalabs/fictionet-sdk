@@ -23,8 +23,8 @@ theorem arrive_Conn_arrive_fin_out
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.arrive_fin coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.arrive_fin coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
   unfold arrive.Conn.arrive_fin
   outer_run [conn_Conn_enter_time_wait_out, conn_Conn_refresh_cold_mask_out, alive_Conn_arm_idle_out]
 

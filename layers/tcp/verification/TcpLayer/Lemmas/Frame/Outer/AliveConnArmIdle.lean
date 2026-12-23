@@ -21,8 +21,8 @@ theorem alive_Conn_arm_idle_out
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
   rw [TcpEffect.arm_idle_eq]
   exact .of_ok h
 

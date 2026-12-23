@@ -60,7 +60,7 @@ theorem crossing_retry {B E : Type}
   obtain rfl := (Prod.mk.inj (TcpLayerArrive.ok_inj arrival')).2
   have tracked := TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native_flight bR bM eR eM
     row clock mss ws sack_perm seg bytes shift v noAck noRst synSet room positive hshift state
-    after arrival
+    after arrival |>.1
   have unaVal : after.send.una.val = row.send.una.val := congrArg UScalar.val sameUna
   have maxVal : after.send.max.val = row.send.max.val := congrArg UScalar.val sameMax
   refine RowRetry.of_unacked wf four (le_of_eq (congrArg UScalar.val una)) unsynced tracked

@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -642,6 +643,11 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         idle_off_iff := hidle_iff,
         closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
         flight := hflight',
+        initial_none := (hRows.slot_wf at_ c hslot).initial_none.of_run
+          (by
+            rw [htk.send_cold]
+            exact TcpLayerOuter.Out.initial (TcpLayerOuter.arrive_Conn_arrive_ack_with_out _ _ _ _ c sg sack sackLen) hgo)
+          g_iss (by rw [g_max]),
         connected := fun _ => ⟨by rw [g_iss]; exact o_ci,
           by have := congrArg UScalar.val g_iss; omega,
           g_un, g_nm, by rw [g_max]; exact o_ml,
@@ -681,6 +687,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl hreadyR, fun _ => Or.inl hreadyR⟩
       fin_queued_progress := fun _ => Or.inl hreadyR
       fin_queued_ready := fun _ _ _ _ => .inl hreadyR
+      text_kept := .of_ready hreadyR
       unsent_progress := fun _ _ _ _ => Or.inl hreadyR
       pending_reset_tracked := fun _ => howes'
       pending_report_pullable := fun h => absurd hmatch'.no_pending_obl h

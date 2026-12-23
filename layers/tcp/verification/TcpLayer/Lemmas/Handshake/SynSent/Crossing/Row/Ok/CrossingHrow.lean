@@ -62,10 +62,10 @@ theorem crossing_hrow {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
-  have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port none c1 := by
+  have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent c1 := by
     refine (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ ?_).run _ hheard
-    exact ⟨rfl, rfl, fun _ same => nomatch same⟩
-  have agreeKeeps : TcpLayerOuter.Has row.bound row.listener_port none c2 := by
+    exact ⟨rfl, rfl, fun _ same => (nomatch same), Or.inl rfl⟩
+  have agreeKeeps : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent c2 := by
     refine (TcpLayerOuter.arrive_Conn_agree_out bR bM eR eM _ _ _ _ _ _ ?_).run _ hagree
     exact ⟨heardKeeps.1, heardKeeps.2⟩
   rw [harr] at harr'
@@ -150,16 +150,16 @@ theorem crossing_hrow_unended {B E : Type}
       TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
         { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
         positive hshift
-    have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port (some row.orphaned) c1 := by
+    have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port (some row.orphaned) row.send_cold.iw_sent c1 := by
       refine (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ ?_).run _ hheard
-      exact ⟨rfl, rfl, fun _ same => ⟨quiet, Option.some.inj same⟩⟩
-    have agreeKeeps : TcpLayerOuter.Has row.bound row.listener_port (some row.orphaned) c2 := by
+      exact ⟨rfl, rfl, fun _ same => ⟨quiet, Option.some.inj same⟩, Or.inl rfl⟩
+    have agreeKeeps : TcpLayerOuter.Has row.bound row.listener_port (some row.orphaned) row.send_cold.iw_sent c2 := by
       refine (TcpLayerOuter.arrive_Conn_agree_out bR bM eR eM _ _ _ _ _ _ ?_).run _ hagree
       exact ⟨heardKeeps.1, heardKeeps.2⟩
     rw [harr] at harr'
     obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
     show _ = row.incarnation.ended
-    exact (agreeKeeps.2.2 _ rfl).1.trans quiet.symm
+    exact (agreeKeeps.2.2.1 _ rfl).1.trans quiet.symm
   · exact crossing_hrow bR bM eR eM row clock hnow mss ws sack_perm seg bytes shift v noAck noRst
       synSet room positive hshift after harr p fun inside => (List.mem_cons.mp inside).elim is hp
 

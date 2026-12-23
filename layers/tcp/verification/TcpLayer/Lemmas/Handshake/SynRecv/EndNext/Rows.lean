@@ -533,7 +533,7 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
       unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
-      fin_queued_progress := ?_, fin_queued_ready := ?_,
+      fin_queued_progress := ?_, fin_queued_ready := ?_, text_kept := ?_,
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
@@ -593,6 +593,10 @@ theorem endNext_due (H : EndNextStep mem laws config key cookieKey deviceMtu s s
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact .inl (H.fin_ready hfin huna hbuf)
     · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf hfree
+  · intro i r0 inc0 hact_i
+    rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
+    · exact H.text_ready
+    · exact hDue.text_kept i r0 inc0 hact0
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact H.unsent_progress hft_i hpos heq

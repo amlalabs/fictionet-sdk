@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoProcRowOk.FinAndSent
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
 import TcpLayer.Lemmas.Data.General.Go.Paced
 
 open Aeneas Aeneas.Std Result
@@ -664,7 +665,8 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           by rw [k.recv, k.recv_buffer]; exact o_er2, t_ps, by rw [hrid]; exact hM,
           by rw [k.generation]; exact o_gen⟩,
         (close_go_flight (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd
-          hgo hrun).slot⟩
+          hgo hrun).slot,
+        TcpLayerOuter.open_general_initial_none (hRows.slot_wf at_ c hslot).initial_none hrun k.iss k.max⟩
       rto_floor := t_rto
       persist_floor := t_persist
       persist_at_una := t_pw
@@ -691,6 +693,14 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             fun hlt => (retransmit hlt).imp id (fun h => h.imp id Or.inl)⟩
       fin_queued_progress := rc.fin_queued_progress
       fin_queued_ready := fun q u e _ => .inl (rc.fin_queued_ready q u e)
+      text_kept := fun _ _ same buffered _ _ _ => by
+        by_cases hcw : c.state = .CloseWait
+        · obtain ⟨-, hu, -⟩ := hcw_ready hcw
+          refine .inl (Or.inl (hu ?_))
+          have e : c'.send.una.val = c'.send.max.val := by rw [same]
+          have := g_nm
+          omega
+        · exact .inl (Or.inl (rc.owes_of_ne_closeWait hcw))
       unsent_progress := fun four nss buffered same => by
         by_cases hcw : c.state = .CloseWait
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw

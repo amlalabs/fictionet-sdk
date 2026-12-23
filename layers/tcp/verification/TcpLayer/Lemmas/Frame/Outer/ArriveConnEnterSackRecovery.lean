@@ -27,8 +27,8 @@ theorem arrive_Conn_enter_sack_recovery_out
     (ece_block : Bool)
     (advancing_ack : Bool)
     (new_sack : Bool)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack new_sack) id := by
   unfold arrive.Conn.enter_sack_recovery
   outer_run [arrive_Conn_cap_successive_loss_out, conn_Conn_clear_limited_transmit_out, arrive_Conn_init_recovery_budget_out, conn_Conn_refresh_cold_mask_out]
 

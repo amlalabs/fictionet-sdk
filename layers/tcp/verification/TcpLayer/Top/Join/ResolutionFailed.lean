@@ -353,6 +353,10 @@ theorem failed_deadlines
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present
       exact due.fin_queued_ready i old inc prior
+    case text_kept =>
+      intro i row inc present
+      obtain ⟨old, prior, rfl⟩ := active present
+      exact (due.text_kept i old inc prior).of_frame id
     case unsent_progress =>
       intro i row inc present
       obtain ⟨old, prior, rfl⟩ := active present

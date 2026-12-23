@@ -506,7 +506,7 @@ theorem icmp_error_with_quote_spec {B E : Type}
                 cmss.val ≤ row.congestion.mss.val ∧
                 (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
                 (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-                (row.owes = true → owes = true) ∧
+                (row.owes = true ∨ smss.val < row.agreed.send_mss.val → owes = true) ∧
                 reduced = { row with
                   owes := owes,
                   incarnation.agreed := { row.agreed with send_mss := smss },

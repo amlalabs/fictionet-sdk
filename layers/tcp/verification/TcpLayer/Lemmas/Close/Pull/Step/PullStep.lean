@@ -471,6 +471,10 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
           · subst j; subst r'; exact hdue.fin_queued_ready i r inc ha0 h1 h2 h3 hfree
           · exact hdue.fin_queued_ready j r' inc ha0 h1 h2 h3 hfree
+        text_kept := fun j r' inc ha => by
+          rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
+          · subst j; subst r'; exact (hdue.text_kept i r inc ha0).of_frame id
+          · exact hdue.text_kept j r' inc ha0
         fin_queued_progress := fun j r' inc ha hf => by
           have h0 : RowReadyOrDeferred r' ∨ r'.send.una.val < r'.send.max.val ∨
               TcpLayerTopInv.QueuedOutputTimer r' s.clock := by

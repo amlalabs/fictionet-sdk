@@ -476,7 +476,8 @@ theorem receive_taken
         · have := original.2 (Bool.eq_false_iff.mpr signaled) offset hasOffset
           omega
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_window := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+    live_dataUser_step_invs (hr_text := .inl (by rw [hrow'_eq])) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
+      (hr_window := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
       (hr_lh := by rw [hrow'_eq])
@@ -600,7 +601,8 @@ theorem receive_taken
           fun hst => by rw [hr_state] at hst; exact absurd hst hcl,
           fun hst => ⟨by rw [hr_timers]; exact (hwf0.listener (hr_state ▸ hst)).1,
                       by rw [hr_gen]; exact hgen_pos⟩,
-          fun hft => ?_, by rw [hrow'_eq]; exact hwf0.flight⟩
+          fun hft => ?_, by rw [hrow'_eq]; exact hwf0.flight,
+          by rw [hrow'_eq]; exact hwf0.initial_none⟩
         have hfw := hwf0.connected (hr_state ▸ hft)
         have receiveRoom := hfw.window_storage
         have issCycle := hfw.iss_min

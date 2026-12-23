@@ -668,7 +668,9 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           have e_flight : after.flight = offered.flight := by subst hsh; rfl
           rw [e_flight, hf.flight, hA_iss, hA_max, hA_sbuf]
           exact (hRows.slot_wf at_ row hslot).flight.una_grows (by rw [hA_una]; omega)
-            (Nat.le_refl _)⟩
+            (Nat.le_refl _),
+        (hRows.slot_wf at_ row hslot).initial_none.of_frame hA_iss
+          (congrArg conn.SendCold.iw_sent (e_send_cold.trans hf.send_cold)) (by rw [hA_max])⟩
       have hv_iss : after.send.iss.val = row.send.iss.val := by rw [hA_iss]
       have hv_una : after.send.una.val = ack.val := by rw [hA_una]
       have hv_max : after.send.max.val = row.send.max.val := by rw [hA_max]
@@ -792,6 +794,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
     fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
+    text_kept := .of_ready (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h

@@ -248,6 +248,27 @@ theorem open_passive_send_iss {B E : Type}
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   rfl
 
+/-- A passive OPEN keeps the ISS, SND.MAX and the count of the initial window. -/
+theorem open_passive_initial_none {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row row' : conn.Conn B E} {port : U16} {bound : conn.Bound}
+    {r : core.result.Result Unit user.CallError} {generation : U64}
+    (hcl : row.state = .Closed)
+    (h : user.Conn.open_passive bR bM eR eM row port bound generation = ok (r, row'))
+    (kept : TcpLayerTopInv.InitialNone row.send.iss row.send.max row.send_cold.iw_sent) :
+    TcpLayerTopInv.InitialNone row'.send.iss row'.send.max row'.send_cold.iw_sent := by
+  simp only [TcpEffect.open_passive_eq, TcpEffect.passiveRow, TcpEffect.open_passive_refusal_eq,
+    TcpEffect.openPassiveRefusal] at h
+  rw [show row.incarnation.state = .Closed from hcl] at h
+  simp only [lift, bind_ok] at h
+  rw [TcpEffect.reset_settings_eq, bind_ok] at h
+  obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
+    (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
+  rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
+  exact kept
+
 theorem open_passive_cold_mask_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

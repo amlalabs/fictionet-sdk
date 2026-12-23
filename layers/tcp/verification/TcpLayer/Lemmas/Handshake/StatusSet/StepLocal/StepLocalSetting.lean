@@ -474,7 +474,9 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                     by rw [hwf.retrans_probe]; exact a29.imp id (fun hle => Nat.le_trans hle hnow_ge),
                     c0, by rw [hslot_id_eq]; exact hlast, hrm_row'_mpr c0 hm,
                     by rw [hpres.generation]; exact hgp⟩,
-                by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight⟩
+                by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
+                hwf_i.initial_none.of_frame (by rw [hpres.send]) (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same)
+                  (by rw [hpres.send])⟩
             · have hwf_j := hrows.slot_wf j rj hsj
               exact { hwf_j with
                   listener := fun hlis => by
@@ -615,6 +617,14 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
               · exact .inr (by rw [hpres.send]; exact shut)
             · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
+          text_kept := fun j rj c0 ha => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
+            · exact (hdue.text_kept nm.row row c0 ha0).of_frame
+                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+                (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
+                (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed]) (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
+                (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
+            · exact hdue.text_kept j rj c0 ha0
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed nm.row row c0 idx rx ha0 hidx hna hno_ack

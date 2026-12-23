@@ -624,6 +624,10 @@ theorem close_sync_invariants
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact .inl (Or.inl (by rw [hr1_eq']))
           · exact hdue.fin_queued_ready j r' c ha0 h1 h2 h3 hfree
+        text_kept := fun j r' c hact => by
+          rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
+          · exact .of_ready (Or.inl (by rw [hr1_eq']))
+          · exact (hdue.text_kept j r' c ha0).of_frame id
         fin_queued_progress := fun j r' c hact hfq => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact Or.inl (Or.inl (by rw [hr1_eq']))

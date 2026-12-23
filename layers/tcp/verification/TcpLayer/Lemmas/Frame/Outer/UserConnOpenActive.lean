@@ -27,8 +27,8 @@ theorem user_Conn_open_active_listener_none
     row'.listener_port = none := by
   cases TcpEffect.open_active_to_run iR iM eR eM run with
   | opened _ _ _ _ _ _ startSending _ _ refreshColdMask =>
-    have started := (user_Conn_start_sending_out iR iM eR eM _ (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run _ startSending
-    have refreshed := (conn_Conn_refresh_cold_mask_out iR iM eR eM _ (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run _ refreshColdMask
+    have started := (user_Conn_start_sending_out iR iM eR eM _ (m := none) ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩).run _ startSending
+    have refreshed := (conn_Conn_refresh_cold_mask_out iR iM eR eM _ (m := none) ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩).run _ refreshColdMask
     exact refreshed.2.1.trans started.2.1
 
 end TcpLayerOuter

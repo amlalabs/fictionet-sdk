@@ -117,6 +117,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
       zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
       fin_queued_progress := fun _ _ => Or.inl ready
       fin_queued_ready := fun _ _ _ _ _ => .inl ready
+      text_kept := fun _ => .of_ready ready
       unsent_progress := fun _ _ _ _ _ => Or.inl ready
       pending_reset_tracked := fun pending => absurd reset pending }
 

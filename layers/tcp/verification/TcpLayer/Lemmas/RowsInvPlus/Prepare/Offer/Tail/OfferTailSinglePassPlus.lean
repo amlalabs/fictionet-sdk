@@ -265,12 +265,16 @@ theorem offer_tail_single_pass_plus
         have bounds := inv.slot_wf.connected
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlo, _⟩ := bounds four
         omega
-      obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi⟩ :=
+      obtain ⟨persist, wake, hHold, hSettled, hFloor, hArmed, _, _, hWake, hRmi, hSpent⟩ :=
         TcpLayerTopTimersProgress.offer_tail_held_timers_spec mem (stepped s now) i now row row back false
           owes noReset atStepped hSynFalse rfl hp hPrevFloor hRtFloor hRtoPos (by
             have bounds := inv.slot_wf.connected
             exact ⟨(bounds four).una_le_next, (bounds four).next_le_max⟩)
-      rw [clockSettled] at hHold hFloor hArmed hWake
+      rw [clockSettled] at hHold hFloor hArmed hWake hSpent
+      have heldReads : ∃ inc, RowReads deviceMtu row inc := by
+        obtain ⟨inc, last, _⟩ := (inv.slot_wf.connected four).matched
+        exact ⟨inc, ((nextRows.2.records i row nextSlot).last inc last).2.1⟩
+      obtain ⟨_, heldReads⟩ := heldReads
       let nextRow : conn.Conn Bf Rn :=
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
       let after : Tcp M Bf Rn Rw Ow :=
@@ -313,7 +317,8 @@ theorem offer_tail_single_pass_plus
               (TcpLayerTopTimersOfferRow.slotInv_held mem nextReads nextRows.1 invariant nextSlot noReset hp
                 hSettled hFloor hArmed hWake
                 (fun _ matched => hRmi (bufLaw laws) (runsLaw laws) matched)
-                (by rw [nextClock]; exact inputs.rto))
+                (by rw [nextClock]; exact inputs.rto)
+                (atTime.trans nextClock.symm) heldReads.cwnd_floor heldReads.mss_pos hSpent)
               update.clock hro hao)
       obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same
         H_held nextRows.2 nextSlot update rfl

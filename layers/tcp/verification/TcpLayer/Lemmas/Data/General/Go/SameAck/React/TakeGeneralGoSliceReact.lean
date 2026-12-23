@@ -474,6 +474,9 @@ theorem take_general_go_slice_react
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by rw [he]; omega))))
       (fun hq => Or.inl (Or.inl (t_fin (by rw [hq]; intro hh; cases hh))))
       (fun hq _ _ _ => Or.inl (t_fin (by rw [hq]; intro hh; cases hh)))
+      (fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
+        have e : c'.send.una.val = c'.send.max.val := by rw [he]
+        omega))))
       (fun _ _ hlen he => Or.inl (Or.inl (t_len (by
         have e : c'.send.una.val = c'.send.max.val := by rw [he]
         omega))))

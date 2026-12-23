@@ -301,7 +301,9 @@ theorem step_status_or_setting_conn_plus
           hstep.idle_off_iff, fun hcl => absurd (hpres.state ▸ hcl) hne_cl,
           fun hli => ⟨hstep.listen_wake hli, inc', by rw [hid_eq]; simp [cs'], by rw [hid_eq]; exact hrm',
             by rw [hpres.generation]; exact hgen_pos⟩,
-          fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight⟩
+          fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
+          hwf_i.initial_none.of_frame (by rw [hpres.send])
+            (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send])⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
         have a3 := (hwf_i.connected (hpres.state ▸ hft)).una_le_next
@@ -527,6 +529,15 @@ theorem step_status_or_setting_conn_plus
           · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact d2))
           · exact .inr (hpres.send ▸ shut)
         · exact hDue.fin_queued_ready j rj c0 ha0 hq hum hbl hfree
+      text_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
+        · exact (hDue.text_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
+            (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+            (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
+            (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed])
+            (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
+            (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
+        · exact hDue.text_kept j rj c0 ha0
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩

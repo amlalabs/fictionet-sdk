@@ -188,6 +188,8 @@ theorem tw_branch_rst
         recv_edge := by rw [hnr_core.recv, env.hc1_pres.recv],
         send_fin := rfl,
         send_iss := hnr_core.send_iss.trans (congrArg (·.iss) env.hc1_pres.send),
+        send_max := hnr_core.send_max.trans (congrArg (·.max) env.hc1_pres.send),
+        send_cold := hnr_core.send_cold.trans env.hc1_pres.send_cold,
         ack_delay_ms := hnr_core.ack_delay_ms.trans env.hc1_pres.ack_delay_ms,
         challenge := hnr_ch.trans env.hc1_pres.challenge,
         settings := hnr_core.settings.trans env.hc1_pres.settings,

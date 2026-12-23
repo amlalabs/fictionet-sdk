@@ -517,7 +517,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
               fun hft => ?_, by
                 change FlightSlotWf (runsLaw laws) shape.flight shape.send.iss shape.send.una
                   shape.send.max shape.send_buffer.len
-                rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight⟩
+                rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight,
+              hwf_i.initial_none.of_frame (by rw [hpres.send])
+                (by have same := congrArg conn.SendCold.iw_sent hpres.send_cold; exact same) (by rw [hpres.send])⟩
             rcases hwf_i.connected (hst_eq ▸ hft) with
               ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                a16, a17, a18, a19, a20, _, a22, _, _, a25, a26, a27, a28, a29, _⟩
@@ -757,6 +759,15 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
               · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
               · exact .inr (by rw [hpres.send]; exact shut)
             · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
+          text_kept := fun j rj c0 ha => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact (hdue.text_kept i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame
+                (fun d => d.imp hpres.owes_mono (fun d => by rw [hpres.cold_deferred]; exact d))
+                (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hpres.send])
+                (by rw [hpres.send_buffer]) (by rw [hpres.agreed]) (by rw [hpres.agreed])
+                (by have same := congrArg conn.SendCold.ts_bytes hpres.send_cold; exact same)
+                (by have same := congrArg conn.SendCold.ts_bytes_at hpres.send_cold; exact same) (fun h => hpres.ecn_hold.trans h) (by rw [hpres.timer_persist]) (by rw [hpres.state]; exact id)
+            · exact hdue.text_kept j rj c0 ha0
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc'_proto] at hidx hna hno_ack

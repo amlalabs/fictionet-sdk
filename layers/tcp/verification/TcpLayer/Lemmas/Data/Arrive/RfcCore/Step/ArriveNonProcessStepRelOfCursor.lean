@@ -596,7 +596,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
         by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
         fun hcl => absurd (hstate ▸ hcl) hne_cl,
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
-        fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight⟩
+        fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight,
+        hwf0.initial_none.of_frame hs_iss (by rw [hscold]) (by rw [hs_max])⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)
@@ -750,7 +751,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     arrive_nonProcess_step_due (inc' := inc') hDue hslot hft hact hne cursor hs'_clk hs'_rep
-      hstate hsend hsendBuf hsettings hscold hretrans hprobe_ans htimers hreset hrtt hecn_hold
+      hstate hsend hsendBuf hagreed hsettings hscold hretrans hprobe_ans htimers hreset hrtt hecn_hold
       hdef' howes_mono hack_mono hreply_owes hdrop_ack hslot_rel hrec_id' rfl hproto_inc' hmatch'
       hact_to_old hact0_at
   -- 9. `Allowed` & `Kept`:

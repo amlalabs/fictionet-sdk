@@ -300,7 +300,7 @@ private theorem first_tsVal_eq {net₂ : Network} {a₂ : Agreed} {y₁ y₂ : R
         rw [← pins one same.syn same.taken₁ value₁, ← pins two syn₂ same.taken₂ value₂]
 
 /-- With RFC 5961 4.2, the only <SYN> processed after the peer's is an old <SYN,ACK>. -/
-private theorem second_syn_processed_acks {x : Rx} (recv : RecvOk net cfg a p x)
+theorem second_syn_processed_acks {x : Rx} (recv : RecvOk net cfg a p x)
     (challenge : cfg.rfc5961Syn = true) (seen : (peerSyn p).isSome = true)
     (syn : x.seg.header.flags.syn = true) (reset : x.seg.header.flags.rst = false)
     (processed : x.d.action = .process) : x.seg.header.flags.ack = true := by

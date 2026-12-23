@@ -163,7 +163,9 @@ theorem arrive_reset_step_with
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
-    (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption) :
+    (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
+    (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -738,7 +740,8 @@ theorem arrive_reset_step_with
         (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; rewrite [conn.Timers.NONE_eq]; rfl, hdef0⟩),
         (fun hlis => by rw [hstate] at hlis; cases hlis),
         (fun hft' => by rw [hstate] at hft'; exact False.elim hft'),
-        by rw [hflight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _⟩
+        by rw [hflight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _,
+        hwf0.initial_none.of_frame hiss_kept hinitial_kept (by rw [hmax_kept])⟩
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']
@@ -814,7 +817,7 @@ theorem arrive_reset_step_with
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv deviceMtu mem laws s' cs2 (l ++ [ev1, ev2]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
       exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne)
         (by rw [hs'_clk]; omega)
@@ -861,6 +864,8 @@ theorem arrive_reset_step_with
       · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i hfin huna hlen
       exact hDue.fin_queued_ready i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hfin huna hlen
+    · intro i r0 inc0 hact_i
+      exact hDue.text_kept i r0 inc0 (hact_to_old i r0 inc0 hact_i).2
     · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
       rcases hDue.unsent_progress i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hft_i hne_ss hpos heq with a | b | c
       · exact Or.inl a

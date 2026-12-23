@@ -1,6 +1,7 @@
 import TcpLayer.Inv.TopInv.RowDefs.SendEnds
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
+import TcpLayer.Inv.TopInv.RowDefs.InitialNone
 
 /-! # Slot well-formedness: `RowSlotWfWith`, its frame and `RowSlotWf` -/
 
@@ -97,6 +98,9 @@ structure RowSlotWfWith
   send positions and the send buffer leaves this clause to its default. -/
   flight : FlightSlotWf (runsLaw laws) row.flight row.send.iss row.send.una row.send.max
     row.send_buffer.len := by flight_kept
+  /-- No segment of the initial window is counted before text goes. A step that keeps the send positions and
+  the count leaves this clause to its default. -/
+  initial_none : InitialNone row.send.iss row.send.max row.send_cold.iw_sent := by initial_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -119,8 +123,10 @@ theorem RowSlotWfWith.frame
       row'.timers.wake = seq.FAR ∧ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (listener : row'.state = .Listen → row'.timers.wake = seq.FAR ∧ matched')
     (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row')
-    (flight : row'.flight = row.flight := by rfl) :
+    (flight : row'.flight = row.flight := by rfl)
+    (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl) :
     RowSlotWfWith laws config matched' row' where
+  initial_none := h.initial_none.of_frame (by rw [send]) initial (by rw [send])
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring
   recv_storage := by rw [recv_buffer]; exact h.recv_storage

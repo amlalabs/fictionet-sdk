@@ -336,7 +336,7 @@ theorem call_close_early_subcase2b
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
-    refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _) }
+    refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _), initial_none := (by rw [hr1_eq']; exact hwfI.initial_none) }
     · rw [hr1_eq']; exact hwfI.recv_ring
     · rw [hr1_eq']; rcases hearly with hst | hst
       · rw [hst]; exact hwfI.send_ring
@@ -693,6 +693,8 @@ theorem call_close_early_subcase2b
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
         fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
+        text_kept := fun j r' c hact =>
+          hdue.text_kept j r' c (hactBack j r' c hact).2
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩

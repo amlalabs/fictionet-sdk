@@ -24,8 +24,8 @@ theorem arrive_Conn_note_urgent_out
     (self : conn.Conn B E)
     (seg : arrive.Seg)
     (base : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg base) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg base) id := by
   refine ⟨fun row run => ?_⟩
   obtain ⟨_, _, _, _, _, _, _, rfl⟩ := TcpEffect.note_urgent_writes _ _ _ _ run
   exact h

@@ -65,7 +65,7 @@ theorem selected_too_big_native_effect {B E : Type}
     after.reports = row.reports ∧ after.state = row.state ∧ after.ends = row.ends ∧
     after.send = row.send ∧ after.soft_error = row.soft_error ∧
     after.agreed = reduced.agreed ∧ after.send_cold = reduced.send_cold ∧
-    after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true → after.owes = true) ∧
+    after.congestion.mss = reduced.congestion.mss ∧ (row.owes = true ∨ after.agreed.send_mss.val < row.agreed.send_mss.val → after.owes = true) ∧
     (row.state ≠ .SynReceived → after.congestion.cwnd.val ≤ row.congestion.cwnd.val) ∧
     after.congestion.ssthresh = row.congestion.ssthresh ∧
     after.congestion.mss.val ≤ row.congestion.mss.val := by
@@ -74,12 +74,12 @@ theorem selected_too_big_native_effect {B E : Type}
   subst computed
   have stable : reduced.reports = row.reports ∧ reduced.state = row.state ∧
       reduced.ends = row.ends ∧ reduced.send = row.send ∧ reduced.soft_error = row.soft_error ∧
-      (row.owes = true → reduced.owes = true) ∧
+      (row.owes = true ∨ reduced.agreed.send_mss.val < row.agreed.send_mss.val → reduced.owes = true) ∧
       reduced.congestion.cwnd.val ≤ row.congestion.cwnd.val ∧
       reduced.congestion.ssthresh = row.congestion.ssthresh ∧
       reduced.congestion.mss.val ≤ row.congestion.mss.val := by
     rcases observed with rfl | ⟨_, _, write⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, id, Nat.le_refl _, rfl, Nat.le_refl _⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, fun owed => owed.elim id fun less => absurd less (Nat.lt_irrefl _), Nat.le_refl _, rfl, Nat.le_refl _⟩
     · obtain ⟨_, _, _, _, _, _, _, _, mssBound, _, _, keepOwed, window, shape⟩ := write
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, window.cwnd_le, ?_, ?_⟩ <;> rw [shape]
       · exact keepOwed

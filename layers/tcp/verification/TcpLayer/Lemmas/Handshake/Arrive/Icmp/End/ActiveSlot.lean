@@ -110,7 +110,8 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
   apply TcpLayerTopTimersTickCloseSlot.slotInv_closed
     (hka_intvl := by rw [shape]; rfl) (hka_probes := by rw [shape]; rfl)
     (hflight := by rw [shape]; rfl) (hfin_none := by rw [shape]; rfl)
-    (hiss_kept := by rw [shape]; rfl) old tuple
+    (hiss_kept := by rw [shape]; rfl)
+    (hinitial := by rw [shape]; exact old.slot_wf.initial_none) old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; exact recv)

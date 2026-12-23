@@ -758,6 +758,11 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hdue.fin_queued_ready j r0 inc ha0 hfin huna hbuf hfree
         · exact .inl (hready_defer armed)
+      text_kept := fun j r' inc ha => by
+        obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+        rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+        · exact hdue.text_kept j r0 inc ha0
+        · exact .of_ready (hready_defer armed)
       unsent_progress := fun j r' inc ha hft hns hbuf huna => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

@@ -34,7 +34,7 @@ def SegmentLimitWrite {B E : Type} (row after : conn.Conn B E) (cap options : Na
     cmss.val ≤ row.congestion.mss.val ∧
     (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
     (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-    (row.owes = true → owes = true) ∧
+    (row.owes = true ∨ smss.val < row.agreed.send_mss.val → owes = true) ∧
     PathMtuWindow row cmss after.congestion.cwnd ∧
     after = { row with
       owes := owes,
@@ -119,7 +119,13 @@ theorem SegmentLimitRun.write {B E : Type} {row after : conn.Conn B E} {cap : U3
     · intro owed
       split
       · rfl
-      · exact owed
+      · rename_i kept
+        rcases owed with owed | less
+        · exact owed
+        · rw [sendRead] at less
+          change _ < row.incarnation.agreed.send_mss.val at less
+          have : ¬ mss.val < row.incarnation.agreed.send_mss.val := kept
+          omega
     · show PathMtuWindow row c.mss c.cwnd
       cases window with
       | kept notBelow =>

@@ -23,8 +23,8 @@ theorem arrive_Conn_cap_successive_loss_out
     (una : Std.U64)
     (prev_cwnd : Std.U64)
     (prev_ssthresh : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.cap_successive_loss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una prev_cwnd prev_ssthresh) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.cap_successive_loss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una prev_cwnd prev_ssthresh) id := by
   unfold arrive.Conn.cap_successive_loss
   outer_run []
 

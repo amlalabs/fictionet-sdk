@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.Plan.StampSpent
 import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Output.PersistMs
 import TcpLayer.Effect.Output.ArmPersist
@@ -301,7 +302,8 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       (p' ≠ seq.FAR → row.incarnation.send.max ≠ row.incarnation.send.una →
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
-          (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
+          (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) ∧
+      (TcpLayerTopTimersPlan.StampSpent row → p'.val ≤ now.val + 1) := by
   obtain ⟨p1, hp1, hp1_off, hp1_on⟩ := arm_persist_spec bR bM eR eM row now
   have delayPositive : 1 ≤ persistDelay row := by
     unfold persistDelay
@@ -364,7 +366,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
   have hrun_hold : TcpEffect.HoldRun bR bM eR eM row now
       { row1 with incarnation := { row1.incarnation with timers := { row.incarnation.timers with persist := p2, wake := w' } } } :=
     .mk hp1 hroom hw''
-  refine ⟨p2, w', (TcpEffect.hold_effect bR bM eR eM row now _).mpr hrun_hold, hw'v, ?_, ?_, ?_⟩
+  refine ⟨p2, w', (TcpEffect.hold_effect bR bM eR eM row now _).mpr hrun_hold, hw'v, ?_, ?_, ?_, ?_⟩
   · intro hne
     by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     · by_cases hlt : next_ms < p1
@@ -423,6 +425,19 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         exact (finite (same.trans noPersist)).elim
     · have same : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right capped]
       exact (finite (same.trans noPersist)).elim
+  · intro spent
+    have stamps := spent.full.1
+    have spent1 : TcpLayerTopTimersPlan.StampSpent row1 := spent.of_same rfl rfl rfl rfl
+    have none_ : room = 0#u64 :=
+      ok_inj (hroom.symm.trans ((TcpEffect.ts_byte_room_effect bR bM eR eM row1 _).mpr spent1))
+    have capped : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true := by
+      simp [stOn, stamps, none_]
+    have soon : next_ms.val ≤ now.val + 1 := by rw [hnm_v]; exact Nat.min_le_left _ _
+    by_cases earlier : next_ms < p1
+    · have retry : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_left earlier]
+      rw [retry]; exact soon
+    · have same : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left capped, ite_eq_right earlier]
+      rw [same]; exact (Nat.le_of_not_lt earlier).trans soon
 
 /-- Holding output retains the flight timer and the initial sequence selection. -/
 theorem hold_keeps_selection {B E : Type}

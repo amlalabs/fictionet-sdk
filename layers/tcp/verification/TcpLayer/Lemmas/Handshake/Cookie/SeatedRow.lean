@@ -105,9 +105,9 @@ theorem seated_row_with_mtu
   have urgAct : a1.incarnation.send_cold.urgent_active = false := by
     change a1.send_cold.urgent_active = false
     rw [cold, conn.SendCold.EMPTY_eq]
-  have binding : TcpLayerOuter.Has listener.bound listener.listener_port none a1 :=
+  have binding : TcpLayerOuter.Has listener.bound listener.listener_port none listener.send_cold.iw_sent a1 :=
     (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out bR bM eR eM listener (some peerMss) none .No
-      (rebuiltSynSeg sg peerIsn) ends now mtu (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run a1 acceptSyn
+      (rebuiltSynSeg sg peerIsn) ends now mtu (m := none) ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩).run a1 acceptSyn
   have quietUrgent : (cookieAnnounced a1 (cookieAckOwed a1 free)).incarnation.send_cold.urgent_active =
       false := urgAct
   cases (TcpEffect.seat_iss_effect bR bM eR eM _ _ _).mp seatIss with

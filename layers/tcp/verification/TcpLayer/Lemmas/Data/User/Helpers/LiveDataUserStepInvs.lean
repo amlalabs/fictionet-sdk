@@ -148,6 +148,10 @@ theorem live_dataUser_step_invs
         { granularity := 1#u64, initial_rto := 1000#u64,
           minimum := 1000#u64, maximum := some 60000#u64 })
     (hr_sbuf_le : row.send_buffer.len.val ≤ row'.send_buffer.len.val)
+    (hr_text : row'.send_buffer.len = row.send_buffer.len ∨ row'.owes = true)
+    (hr_max_window : row'.send.max_window = row.send.max_window)
+    (hr_ts_bytes : row'.send_cold.ts_bytes = row.send_cold.ts_bytes)
+    (hr_ts_bytes_at : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
     (hr_zwp : 0 < row'.send_buffer.len.val → 0 < row.send_buffer.len.val ∨ row'.owes = true)
     (hr_cold : ColdMaskSound row')
     (hr_rxsh : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
@@ -747,7 +751,7 @@ theorem live_dataUser_step_invs
       rintro (h1 | h2)
       · exact Or.inl (hr_owes h1)
       · exact Or.inr (by rw [hr_def]; exact h2)
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact how
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rw [hproto_last'] at how
@@ -861,6 +865,14 @@ theorem live_dataUser_step_invs
           (by rw [← hr_una, ← hr_max]; exact heq) hempty_old (by rw [← hr_hold]; exact hfree)).imp
           hr_rod (fun shut => by rw [hr_window]; exact shut)
       · exact hdue.fin_queued_ready i r0 inc' hact0 hfq heq hempty hfree
+    · intro i r0 inc' hact
+      rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
+      · rcases hr_text with same | owes
+        · exact (hdue.text_kept nm.row row last hact0).of_frame hr_rod hr_iss hr_una hr_max hr_window
+            (by rw [hr_max_window]) same (by rw [hr_agreed]) (by rw [hr_agreed]) hr_ts_bytes hr_ts_bytes_at
+            (fun held => hr_hold.trans held) (by rw [hr_timers]) (by rw [hr_state]; exact id)
+        · exact .of_ready (Or.inl owes)
+      · exact hdue.text_kept i r0 inc' hact0
     · intro i r0 inc' hact hft hne hpos heq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · rcases hr_zwp hpos with hpos0 | how'

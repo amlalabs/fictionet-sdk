@@ -598,6 +598,9 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         fin_queued_ready := fun j r inc ha => (hact_to_b j r inc ha).elim
           (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact hdue.fin_queued_ready at_ row inc hab)
           (fun ⟨_, hab⟩ => hdue.fin_queued_ready j r inc hab)
+        text_kept := fun j r inc ha => (hact_to_b j r inc ha).elim
+          (fun ⟨hja, hr2e, hab⟩ => by subst j; subst r; exact (hdue.text_kept at_ row inc hab).of_frame id)
+          (fun ⟨_, hab⟩ => hdue.text_kept j r inc hab)
         fin_queued_progress := fun j r inc ha => by
           rw [h_ca, ← h_cb]
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩

@@ -844,6 +844,7 @@ theorem synSent_reset_step_records
       zwp_armed := fun _ ha => (ha.2.1 rfl).elim
       fin_queued_progress := fun ha => (ha.2.1 rfl).elim
       fin_queued_ready := fun ha => (ha.2.1 rfl).elim
+      text_kept := fun ha => (ha.2.1 rfl).elim
       unsent_progress := fun ha => (ha.2.1 rfl).elim
       pending_reset_tracked := fun h0 => False.elim (h0 hnr) }
   refine ⟨cs2, hR2, hRows', hNB', hDue', fun hold => ?_⟩

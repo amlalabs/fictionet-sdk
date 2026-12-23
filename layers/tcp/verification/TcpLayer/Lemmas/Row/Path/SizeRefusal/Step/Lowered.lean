@@ -363,16 +363,17 @@ theorem size_refusal_send_lowered_step
           (sizeNext_proto inc t limit.val current) rowShape
       · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
           timeWaitRow rowShape)
-  have keepsOwes : row.owes = true → w.owes = true := by
-    obtain ⟨_, _, _, owes', _, _, _, _, _, _, _, keep, _, shape⟩ := id write
-    intro old
-    have read : w.owes = owes' := by rw [shape]
-    rw [read]
-    exact keep old
+  have owesAfter : row.owes = true ∨ w.agreed.send_mss.val < row.agreed.send_mss.val → w.owes = true := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, keep, _, shape⟩ := id write
+    rw [shape]
+    exact keep
   have hDue'' : DueInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostDue.due_after step hRows hDue
       (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot
-        rowShape keepsOwes (sizeNext_replies inc t limit.val current)
+        rowShape (fun old => owesAfter (.inl old))
+        (fun less => (congrArg (·.owes) rowShape).symm.trans
+          (owesAfter (.inr ((congrArg (·.agreed.send_mss.val) rowShape).trans_lt less))))
+        (sizeNext_replies inc t limit.val current)
         (sizeNext_snd inc t limit.val current)
         (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
           (sizeNext_proto inc t limit.val current) rfl))

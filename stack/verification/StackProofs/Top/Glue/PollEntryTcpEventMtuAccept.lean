@@ -453,15 +453,7 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
           · have hw := hrows0.slot_wf j rj hs_old
             have hnm_ne := hslot_ne_nm j rj hja hs_old
             refine
-              { recv_ring := hw.recv_ring, send_ring := hw.send_ring,
-                recv_storage := hw.recv_storage, send_storage := hw.send_storage,
-                early_rows := hw.early_rows, sacked_rows := hw.sacked_rows,
-                sack_board := hw.sack_board, early_runs := hw.early_runs,
-                ack_delay_le := hw.ack_delay_le, challenge_le := hw.challenge_le,
-                keep_alive_ms_ok := hw.keep_alive_ms_ok, user_timeout_ms_ok := hw.user_timeout_ms_ok,
-                keep_alive_intvl_ms_ok := hw.keep_alive_intvl_ms_ok,
-                keep_alive_probes_ok := hw.keep_alive_probes_ok,
-                idle_off_iff := hw.idle_off_iff, closed := hw.closed, flight := hw.flight,
+              { hw with
                 listener := fun hl => by
                   obtain ⟨hwk, c0, hgl, hm, hg⟩ := hw.listener hl
                   rw [hrmtu_other _ hnm_ne hm.in_names, priorRecord _ hnm_ne hm.in_names]

@@ -28,9 +28,9 @@ theorem arrive_Conn_take_text_out
     (seg : arrive.Seg)
     (bytes : Slice Std.U8)
     (position : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position) Prod.snd := by
-  refine ⟨fun ⟨_, out⟩ run => TcpEffect.take_text_keeps (K := fun x y => Has b l m x → Has b l m y)
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position) Prod.snd := by
+  refine ⟨fun ⟨_, out⟩ run => TcpEffect.take_text_keeps (K := fun x y => Has b l m n x → Has b l m n y)
     (fun first second => second ∘ first) (fun _ _ _ _ _ => id)
     (fun held kept => (arrive_Conn_hold_early_out _ _ _ _ _ _ _ _ _ kept).run _ held)
     (fun wrote kept => (arrive_Conn_write_uncovered_out _ _ _ _ _ _ _ kept).run _ wrote)

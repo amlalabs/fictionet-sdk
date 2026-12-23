@@ -24,7 +24,7 @@ theorem SegmentLimitWrite.of_setPath {B E : Type} {row : conn.Conn B E} {pm : U6
     SegmentLimitWrite row (TcpLayerSentFrame.setPath pm row) cap options := by
   refine ⟨pm, row.agreed.send_mss, row.congestion.mss, row.owes, pmVal,
     (Nat.min_eq_left sendFits).symm, (Nat.min_eq_left congFits).symm, Nat.le_refl _,
-    Nat.le_refl _, id, id, id, ?_, rfl⟩
+    Nat.le_refl _, id, id, fun owed => owed.elim id fun less => absurd less (Nat.lt_irrefl _), ?_, rfl⟩
   exact ⟨fun _ lowered => absurd lowered (lt_irrefl _),
     fun _ lowered => absurd lowered (lt_irrefl _),
     fun _ lowered => absurd lowered (lt_irrefl _), fun _ => rfl⟩

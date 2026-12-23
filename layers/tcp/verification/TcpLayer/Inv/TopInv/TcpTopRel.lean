@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.RowDefs.TextKept
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -508,6 +509,8 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
     RowReadyOrDeferred row ∨ row.send.window = 0#u64
+  /-- Text that may go is owed (`TextKept`). -/
+  text_kept : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc → TextKept row
   unsent_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →

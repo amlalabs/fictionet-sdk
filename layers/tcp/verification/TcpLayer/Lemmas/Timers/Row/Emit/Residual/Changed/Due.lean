@@ -132,7 +132,7 @@ theorem changedDue_after_emit
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
         le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
-    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) :
+    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) (owes : row.owes = true) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -246,6 +246,7 @@ theorem changedDue_after_emit
       zwp_armed := fun b _ hpw hbuf => ?_
       fin_queued_progress := fun _ hfq' => ?_
       fin_queued_ready := fun _ hfq' hum' hbuf0' hfree' => ?_
+      text_kept := fun _ => ?_
       unsent_progress := fun _ _ _ hbuf' hum' => ?_
       pending_reset_tracked := fun hres => by
         exfalso; exact hres (hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)) }
@@ -514,6 +515,20 @@ theorem changedDue_after_emit
     exact (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0
       (hpost.ecn_hold_kept.symm.trans hfree')).imp (hready_of_owes how)
       (fun shut => by dsimp only [conn.Conn.send] at shut ⊢; rw [hcore.send_window_eq]; exact shut)
+  · -- `text_kept`: with nothing in flight and text left, the segment sent leaves the row owing
+    intro _ _ same some_ _ _ _
+    refine .inl (Or.inl ((hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ?_))))))).trans owes))
+    have bounds : row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
+      rw [hcur.next_val, hcur.max_val]
+      have : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
+      split <;> omega
+    have lower : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val := by
+      rw [hcore.send_una_eq, hcur.next_val]
+      have h1 : row.send.una.val ≤ row.send.next.val :=
+        ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
+      split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
+    have same' : row'.incarnation.send.una.val = row'.incarnation.send.max.val := congrArg UScalar.val same
+    exact ⟨by omega, UScalar.eq_of_val_eq (by omega)⟩
   · -- `unsent_progress`
     rcases hpersist_or_sat hbuf' hum'.symm with h1 | h2
     · exact Or.inr (Or.inl (Or.inl h1))

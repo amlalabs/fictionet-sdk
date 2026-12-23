@@ -124,6 +124,7 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       zwp_armed := fun _ _ active => absurd active inactive
       fin_queued_progress := fun _ active => absurd active inactive
       fin_queued_ready := fun _ active => absurd active inactive
+      text_kept := fun _ active => absurd active inactive
       unsent_progress := fun _ active => absurd active inactive
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun _ active => absurd active inactive }

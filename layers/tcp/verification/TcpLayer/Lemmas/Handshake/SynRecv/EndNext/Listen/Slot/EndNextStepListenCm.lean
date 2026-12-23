@@ -378,6 +378,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       rto_floor := fun h => absurd htn.1 h, persist_floor := fun h => absurd htn.2.1 h,
       persist_at_una := fun h => absurd htn.2.1 h,
       fin_ready := fun h => by simp [listenRow] at h,
+      text_ready := .of_empty rfl,
       start_clean := fun _ => by
         have hph : phase inc.agreed inc.proto = .synReceived := by
           rw [hm.phase_eq]; simp [rowPhase, hst]

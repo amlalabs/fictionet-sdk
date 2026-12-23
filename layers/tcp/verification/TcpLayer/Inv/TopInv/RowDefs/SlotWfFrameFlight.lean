@@ -33,7 +33,8 @@ theorem RowSlotWfWith.frame_flight
     (listener : row'.state = .Listen → row'.timers.wake = seq.FAR ∧ matched')
     (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row')
     (flight : FlightSlotWf (runsLaw laws) row'.flight row'.send.iss row'.send.una row'.send.max
-      row'.send_buffer.len) :
+      row'.send_buffer.len)
+    (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl) :
     RowSlotWfWith laws config matched' row' where
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring
@@ -54,5 +55,6 @@ theorem RowSlotWfWith.frame_flight
   listener := listener
   connected := connected
   flight := flight
+  initial_none := h.initial_none.of_frame (by rw [send]) initial (by rw [send])
 
 end TcpLayerTopInv

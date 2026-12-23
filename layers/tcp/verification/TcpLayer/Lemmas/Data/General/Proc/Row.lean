@@ -144,6 +144,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     row'.send.una = row'.send.max → row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ row'.send.window = 0#u64
+  text_kept : TextKept row'
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →

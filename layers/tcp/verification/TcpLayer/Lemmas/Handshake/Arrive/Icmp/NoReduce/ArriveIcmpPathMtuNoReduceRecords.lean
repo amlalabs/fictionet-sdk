@@ -821,7 +821,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
     arrive_icmp_path_mtu_no_reduce_due (inc' := inc') hdue hslot hne_cl hinc_last hrm hf_clk
-      hclk_le how hrep_owed_true rfl hinc'_proto hrm'.no_pending_obl hslot_cases hact_cases
+      hclk_le (fun old => how (.inl old)) (fun less => how (.inr less)) hrep_owed_true rfl hinc'_proto hrm'.no_pending_obl hslot_cases hact_cases
   have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩

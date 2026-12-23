@@ -58,6 +58,7 @@ theorem changedDue_of_procRowOk
   zwp_armed := fun b _ => hok.zwp_armed b
   fin_queued_progress := fun _ => hok.fin_queued_progress
   fin_queued_ready := fun _ => hok.fin_queued_ready
+  text_kept := fun _ => hok.text_kept
   unsent_progress := fun _ => hok.unsent_progress
   pending_reset_tracked := hok.pending_reset_tracked
 

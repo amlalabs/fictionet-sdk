@@ -254,6 +254,8 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   /-- The reset forgets our FIN and keeps ISS (`close_row`). -/
   send_fin : c'.send.fin = conn.Fin.None
   send_iss : c'.send.iss = row.send.iss
+  send_max : c'.send.max = row.send.max
+  send_cold : c'.send_cold = row.send_cold
   ack_delay_ms : c'.ack_delay_ms = row.ack_delay_ms
   challenge : c'.challenge = row.challenge
   settings : c'.settings = row.settings

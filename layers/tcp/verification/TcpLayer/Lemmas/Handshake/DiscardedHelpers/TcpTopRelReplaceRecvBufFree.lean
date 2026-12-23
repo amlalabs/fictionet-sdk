@@ -427,6 +427,10 @@ theorem tcpTopRel_replace_recv_buf_free
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.fin_queued_ready at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.fin_queued_ready j r inc ⟨hsb, hne, hlast, hrm⟩
+        text_kept := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+          · subst j; subst r; exact (hdue.text_kept at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩).of_frame id
+          · exact hdue.text_kept j r inc ⟨hsb, hne, hlast, hrm⟩
         unsent_progress := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

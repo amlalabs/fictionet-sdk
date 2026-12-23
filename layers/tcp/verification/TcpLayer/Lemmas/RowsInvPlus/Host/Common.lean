@@ -240,6 +240,8 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
             · exact Or.inr (Or.inr (d3.clock_mono hclk))
         fin_queued_ready := fun i row inc ha =>
           hDue.fin_queued_ready i row inc (hact_back i row inc ha)
+        text_kept := fun i row inc ha =>
+          hDue.text_kept i row inc (hact_back i row inc ha)
         fin_queued_progress := fun i row inc ha hf => by
           rcases hDue.fin_queued_progress i row inc (hact_back i row inc ha) hf with
             d1 | d2 | d3 | d4

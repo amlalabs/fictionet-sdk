@@ -74,6 +74,7 @@ theorem dueInv_congr (agree : ∀ n ∈ names (toHostLog l), cs₁ n = cs₂ n)
   zwp_armed i row inc b a := h.zwp_armed i row inc b (activeRowInc_congr agree a)
   fin_queued_progress i row inc a := h.fin_queued_progress i row inc (activeRowInc_congr agree a)
   fin_queued_ready i row inc a := h.fin_queued_ready i row inc (activeRowInc_congr agree a)
+  text_kept i row inc a := h.text_kept i row inc (activeRowInc_congr agree a)
   unsent_progress i row inc a := h.unsent_progress i row inc (activeRowInc_congr agree a)
   pending_reset_tracked := h.pending_reset_tracked
   pending_report_pullable i row inc a := h.pending_report_pullable i row inc (activeRowInc_congr agree a)

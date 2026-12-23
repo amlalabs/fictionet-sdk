@@ -178,6 +178,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
     RowReadyOrDeferred row ∨ row.send.window = 0#u64
+  text_kept : ∀ inc, ActiveAt deviceMtu laws cs l i row inc → TextKept row
   unsent_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
@@ -265,6 +266,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   zwp_armed := fun inc b ha => hdue.zwp_armed i row inc b ⟨hs, ha⟩
   fin_queued_progress := fun inc ha => hdue.fin_queued_progress i row inc ⟨hs, ha⟩
   fin_queued_ready := fun inc ha => hdue.fin_queued_ready i row inc ⟨hs, ha⟩
+  text_kept := fun inc ha => hdue.text_kept i row inc ⟨hs, ha⟩
   unsent_progress := fun inc ha => hdue.unsent_progress i row inc ⟨hs, ha⟩
   pending_reset_tracked := hdue.pending_reset_tracked i row hs
   pending_report_pullable := fun inc ha => hdue.pending_report_pullable i row inc ⟨hs, ha⟩

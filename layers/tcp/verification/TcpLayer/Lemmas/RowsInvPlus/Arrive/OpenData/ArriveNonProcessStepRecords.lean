@@ -561,6 +561,7 @@ theorem arrive_nonProcess_step_records
         · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega)))
       fin_queued_ready := fun hfin huna hlen hfree =>
         (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrow_rd_mono
+      text_kept := (hDue.text_kept at_ row inc hact0).of_frame hrow_rd_mono
       unsent_progress := fun hft_i hne_ss hpos heq => by
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)
@@ -677,7 +678,9 @@ theorem arrive_reset_step_records
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
     (hfin_none : row'.send.fin = conn.Fin.None := by first | rfl | assumption)
-    (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption) :
+    (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
+    (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
+    (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.InitialNoneSent
 import TcpLayer.Lemmas.Timers.Row.Emit.SentFlightOfSlot
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Reads
@@ -620,7 +621,8 @@ theorem changedRows_after_emit
           by
             have post := TcpLayerTopTimersRowEmit.sent_flight_post_of_slot hRows hslot ready hspan hsent
             exact (⟨post.wf htext_acked, post.beforeSyn (hRows.slot_wf at_ row hslot).planning.beforeSyn⟩ :
-              PlanningFlightWf (runsLaw laws) row').slot⟩
+              PlanningFlightWf (runsLaw laws) row').slot,
+          TcpLayerTopTimersRowEmit.initial_none_sent hwf0.initial_none f_rto_lo hsent hspan htext_acked hcore.send_iss_eq⟩
         · -- `SackBoardInv`
           obtain ⟨sb1, sb2, sb3⟩ := w_sack
           refine ⟨by rw [hcore.sacked_eq]; exact sb1, by rw [hcore.sacked_eq]; exact sb2, fun r hr => ?_⟩

@@ -579,7 +579,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 (fun _ => ?_),
                 by
                   have cleared := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
-                  exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared⟩
+                  exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared.1,
+                fun _ => (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa).2⟩
               · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
               · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
@@ -718,6 +719,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hr'_sfin] at hq; cases hq
             · exact hdue0.fin_queued_ready j rj c0 ha0 hq
+          text_kept := fun j rj c0 ha => by
+            rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+            · exact .of_ready (Or.inl hr'_owes)
+            · exact hdue0.text_kept j rj c0 ha0
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc_proto] at hidx; cases hidx

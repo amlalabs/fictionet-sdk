@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
 import TcpLayer.Lemmas.Data.General.Rx.PacedLog
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoProcRowOk.TailAndAlive
 open Aeneas Aeneas.Std Result
@@ -535,6 +536,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     -- The ACK of our SYN acknowledges the table and the receive tail keeps it.
     flight := (TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight_post state wf hlo hwnd hruns
       hroom hnot hseg hrst past hack hverd hrfin hnoKept hbytes hgo hrun).2,
+    initial_none := TcpLayerOuter.open_general_initial_none wf.initial_none hrun k.iss k.max,
     connected := fun _ => ?_ }
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by
@@ -811,6 +813,7 @@ theorem synRecv_go_procRowOk
         ⟨fun _ => Or.inl (Or.inl (hbuffered buffered)), fun hlt => by omega⟩
       fin_queued_progress := fun hq => Or.inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
       fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (hfinOwes (by rw [hq]; intro h; cases h)))
+      text_kept := fun _ _ _ buffered _ _ _ => .inl (Or.inl (hbuffered buffered))
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
       pending_report_pullable := fun h => absurd

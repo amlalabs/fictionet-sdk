@@ -220,7 +220,8 @@ theorem receive_unchanged
         rw [hproto_eq, hent_eq, received]
         exact hmatch0.rx_urgent_floor hft hne hnf
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_window := rfl) (hr_owner := rfl) (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
+    live_dataUser_step_invs (hr_text := .inl rfl) (hr_max_window := rfl) (hr_ts_bytes := rfl) (hr_ts_bytes_at := rfl)
+      (hr_window := rfl) (hr_owner := rfl) (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
       (hr_lka := rfl) (hr_lh := rfl) hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row0 init last ent hent_du hnow1_val hent_t hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'

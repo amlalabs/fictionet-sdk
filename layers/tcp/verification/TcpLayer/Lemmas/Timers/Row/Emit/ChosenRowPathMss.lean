@@ -49,8 +49,8 @@ theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf
     rw [built, tx_tos_path_mss]
     exact C.send
   plan := by
-    obtain ⟨flags, held, gate, tos⟩ := C.plan
-    refine ⟨?_, ?_, ?_, ?_⟩
+    obtain ⟨flags, held, gate, owes, tos⟩ := C.plan
+    refine ⟨?_, ?_, ?_, owes, ?_⟩
     · rw [built]; exact { flags with }
     · rw [built]; exact held
     · rw [built, clock]; exact gate
@@ -91,8 +91,8 @@ theorem ChosenRow.resolution_failed {mem : memory.Memory M Bf Rn Rw Ow}
       exact chosen.rowNow
     · rw [built]
       exact chosen.send
-    · obtain ⟨flags, held, resend, tos⟩ := chosen.plan
-      refine ⟨?_, ?_, ?_, ?_⟩
+    · obtain ⟨flags, held, resend, owes, tos⟩ := chosen.plan
+      refine ⟨?_, ?_, ?_, owes, ?_⟩
       · rw [built]
         exact { flags with }
       · rw [built]

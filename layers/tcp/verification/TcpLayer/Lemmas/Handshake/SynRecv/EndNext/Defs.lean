@@ -12,6 +12,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.RowDefs.TextKept
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
@@ -219,6 +220,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   persist_at_una : row'.timers.persist ≠ seq.FAR → row'.send.next = row'.send.una
   fin_ready : row'.send.fin = conn.Fin.Queued → row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize → RowReadyOrDeferred row'
+  text_ready : TextKept row'
   time_wait_exact : row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧

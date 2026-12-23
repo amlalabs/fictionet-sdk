@@ -215,6 +215,14 @@ theorem slotInv_planned_nothing
         exact (plan_nothing_excludes_queued_fin mem h live queued same nothing).elim
       fin_queued_ready := fun inc ha queued same _ _ =>
         (plan_nothing_excludes_queued_fin mem h (hback inc ha) queued same nothing).elim
+      text_kept := fun inc ha => by
+        have live := hback inc ha
+        by_cases four : HasFourTuple row.state
+        · by_cases tw : row.state = .TimeWait
+          · exact .of_empty (congrArg UScalar.val (emptyTimeWait inc live tw))
+          · exact fun _ _ same buffered _ _ _ =>
+              (plan_nothing_no_buffered mem h four tw nothing (nextUna four same) buffered).elim
+        · exact .of_no_peer four
       unsent_progress := fun inc ha four _ buffered same =>
         (persistProgress inc (hback inc ha) four (nextUna four same) buffered).imp id
           QueuedOutputTimer.of_persist

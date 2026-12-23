@@ -246,6 +246,7 @@ theorem slotInv_ecn_release
         ⟨fun _ => Or.inl (Or.inl owes), fun _ => Or.inl (Or.inl owes)⟩
       fin_queued_progress := fun _ _ _ => Or.inl (Or.inl owes)
       fin_queued_ready := fun _ _ _ _ _ _ => .inl (Or.inl owes)
+      text_kept := fun _ _ => .of_ready (Or.inl owes)
       unsent_progress := fun _ _ _ _ _ _ => Or.inl (Or.inl owes)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc0 ha hnp => by

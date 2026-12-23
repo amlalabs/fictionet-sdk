@@ -206,7 +206,8 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
-              by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot⟩
+              by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
+              fun _ => facts.sending.2.2⟩
             · rw [facts.ack_delay]; decide
             · rw [facts.default_settings.1, facts.default_settings.2]
               (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
@@ -277,6 +278,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         zwp_armed := fun i r c b ha => hDue.zwp_armed i r c b (active_back cs i r c ha)
         fin_queued_progress := fun i r c ha => hDue.fin_queued_progress i r c (active_back cs i r c ha)
         fin_queued_ready := fun i r c ha => hDue.fin_queued_ready i r c (active_back cs i r c ha)
+        text_kept := fun i r c ha => (hDue.text_kept i r c (active_back cs i r c ha)).of_frame id
         unsent_progress := fun i r c ha => hDue.unsent_progress i r c (active_back cs i r c ha)
         pending_reset_tracked := fun i r hs hne => by
           rcases back i r hs with hs0 | hf

@@ -553,7 +553,8 @@ theorem deferred_return_listen_branch
           (fun h0 => by simp [raiseFlags, R, listenOf, listenRow] at h0)
           hcold hlastN hmR
           (congrArg (·.keep_alive_intvl_ms) rr.settings)
-          (congrArg (·.keep_alive_probes) rr.settings))
+          (congrArg (·.keep_alive_probes) rr.settings)
+          (congrArg (·.iw_sent) rr.send_cold))
   have postReads := framed.2.1
   have postRows := framed.2.2.1
   have otherRecords := framed.2.2.2.2.2

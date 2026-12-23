@@ -434,9 +434,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case passive_binding_sync =>
     -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
     -- nor closes the record
-    have hHas : TcpLayerOuter.Has row.bound row.listener_port none row' := by
+    have hHas : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent row' := by
       refine (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
-      exact ⟨rfl, rfl, fun _ h => nomatch h⟩
+      exact ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩
     have hlistens : listens inc'.log = listens inc.log := by
       show listens (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
       rw [← List.append_assoc]

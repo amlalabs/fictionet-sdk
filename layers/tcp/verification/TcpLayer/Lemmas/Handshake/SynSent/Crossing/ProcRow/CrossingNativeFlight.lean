@@ -28,7 +28,7 @@ theorem crossing_native_flight {B E : Type}
     (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
     (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
       seg bytes shift = ok (.None, after)) :
-    after.flight = row.flight := by
+    after.flight = row.flight ∧ after.send_cold.iw_sent = row.send_cold.iw_sent := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, hheard, hagree, hrun, -⟩ :=
     crossing_spec_sound bR bM eR eM { row with now := clock } mss ws sack_perm seg bytes shift v
       noAck noRst synSet room positive hshift
@@ -50,11 +50,11 @@ theorem crossing_native_flight {B E : Type}
     have e := hoffH hid
     subst e
     subst hafter
-    rfl
+    exact ⟨rfl, rfl⟩
   | On =>
     obtain ⟨tm, e, -⟩ := honH hid
     subst e
     subst hafter
-    rfl
+    exact ⟨rfl, rfl⟩
 
 end TcpLayerTopHandshakeSynSentCrossingProcRow

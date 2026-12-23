@@ -49,6 +49,7 @@ theorem arrive_nonProcess_step_due
     (hstate : row'.state = row.state)
     (hsend : row'.send = { row.send with next := nx })
     (hsendBuf : row'.send_buffer = row.send_buffer)
+    (hagreed : row'.agreed = row.agreed)
     (hsettings : row'.settings = row.settings)
     (hscold : row'.send_cold = row.send_cold)
     (hretrans : row'.retrans = row.retrans)
@@ -82,7 +83,7 @@ theorem arrive_nonProcess_step_due
     intro h0; rcases h0 with ho | hd
     · exact Or.inl (howes_mono ho)
     · exact Or.inr (by rw [hdef']; exact hd)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i r0 inc0 hact_i how_ne
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
     · subst i; subst r0; subst inc0
@@ -245,6 +246,13 @@ theorem arrive_nonProcess_step_due
         (hs_fin.symm.trans hfin) (hs_una.symm.trans (huna.trans hs_max)) (hsendBuf ▸ hlen)
         (hecn_hold ▸ hfree)).imp hrow_rd_mono (fun shut => by rw [hsend]; exact shut)
     · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hlen hfree
+  · intro i r0 inc0 hact_i
+    rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
+    · subst i; subst r0; subst inc0
+      exact (hDue.text_kept at_ row inc hact0_at).of_frame hrow_rd_mono (by rw [hsend]) hs_una hs_max
+        (by rw [hsend]) (by rw [hsend]) (by rw [hsendBuf]) (by rw [hagreed]) (by rw [hagreed]) (by rw [hscold])
+        (by rw [hscold]) (fun held => hecn_hold.trans held) (by rw [htimers]) (by rw [hstate]; exact id)
+    · exact hDue.text_kept i r0 inc0 hact0
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
     · subst i; subst r0; subst inc0

@@ -613,6 +613,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           (fun h => h.imp id (fun h2 => h2.imp id (fun hf => by
             change seq.FAR.val ≤ s2.clock.val + max 1000 r'.rtt.rto.val; rw [h2_clk, hs1_clk]; omega)))
       fin_queued_ready := fun j r' inc ha => hdue.fin_queued_ready j r' inc (hact_back j r' inc ha)
+      text_kept := fun j r' inc ha => hdue.text_kept j r' inc (hact_back j r' inc ha)
       unsent_progress := fun j r' inc ha hft hns hbuf huna =>
         (hdue.unsent_progress j r' inc (hact_back j r' inc ha) hft hns hbuf huna).imp id
           (fun h => h.imp id (fun hf => by

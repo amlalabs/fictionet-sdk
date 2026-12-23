@@ -483,6 +483,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       zwp_armed := fun inc _ ha _ _ => ⟨fun _ => Or.inl (rdOf inc ha), fun _ => Or.inl (rdOf inc ha)⟩
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
       fin_queued_ready := fun inc ha _ _ _ _ => .inl (rdOf inc ha)
+      text_kept := fun inc ha => .of_ready (rdOf inc ha)
       unsent_progress := fun inc ha _ _ _ _ => Or.inl (rdOf inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
@@ -493,6 +494,10 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     refine { h.slot_wf with
         sack_board := hSack
         flight := h.slot_wf.flight.of_unsent hMaxIss _ _ _ _
+        initial_none := fun _ => by
+          have none := h.slot_wf.initial_none (by rw [hMaxIss]; exact Nat.le_succ _)
+          dsimp only
+          split <;> exact none
         closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
         listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
         connected := ?_ }

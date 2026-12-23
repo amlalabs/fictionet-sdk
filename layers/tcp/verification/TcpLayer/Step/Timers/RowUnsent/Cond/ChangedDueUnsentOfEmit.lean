@@ -380,6 +380,11 @@ theorem changedDue_unsent_of_emit {occ : Bool}
           exact hCDue.fin_queued_progress hact_emit queued
         · exact Or.inr (Or.inl (advanced.trans_le nextBounds.2))
       fin_queued_ready := fun _ => hCDue.fin_queued_ready hact_emit
+      text_kept := fun _ => by
+        rcases persist with kept | ⟨_, advanced⟩
+        · exact (hCDue.text_kept hact_emit).of_frame id (persist := (congrArg UScalar.val kept).le)
+        · exact .of_flight fun same =>
+            Nat.ne_of_lt (advanced.trans_le nextBounds.2) (congrArg UScalar.val same)
       unsent_progress := fun _ connected notSyn queued allAcked => by
         simp only [TcpLayerTopInv.QueuedOutputTimer, TcpLayerTopInv.QueuedTimerArmed]
         rw [hclk_eq, persist_of_no_progress (nextBounds.2.trans_eq (congrArg UScalar.val allAcked).symm)]

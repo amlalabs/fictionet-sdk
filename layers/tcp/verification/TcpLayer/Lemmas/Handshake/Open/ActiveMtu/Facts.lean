@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.FullSpec
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingCount
 
 /-! # The standalone OPEN's row facts, read at a device MTU
 
@@ -170,12 +171,15 @@ theorem open_active_mtu_next_rtt_config {c c' : conn.Conn B E} {ends : conn.Ends
   have h1 := TcpLayerTopHandshakeOpen.open_active_next_rtt_config iR iM eR eM h0
   exact h1
 
+/-- An active OPEN at any device MTU leaves the flight table cleared and no segment of the initial window
+counted. -/
 theorem open_active_mtu_flight {c c' : conn.Conn B E} {ends : conn.Ends}
     {now generation : U64} {mtu : U32}
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
-    c'.flight = TcpEffect.flightCleared c.flight := by
+    c'.flight = TcpEffect.flightCleared c.flight ∧ c'.send_cold.iw_sent = 0#u64 := by
   obtain ⟨c0, cg, h0, -, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
   have h1 := TcpLayerTopHandshakeConnOps.open_active_flight (bR := iR) (bM := iM) (eR := eR) (eM := eM) h0
-  exact h1
+  have h2 := TcpLayerTopHandshakeConnOps.open_active_none_counted h0
+  exact ⟨h1, h2⟩
 
 end TcpLayerTopHandshakeOpenMtu

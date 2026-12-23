@@ -771,6 +771,8 @@ theorem lastAck_close_step
           fun h0 => (h2 h0).imp id (fun h' => h'.imp id (fun progress => progress.clock_mono (by show s.clock.val ≤ now1.val; omega)))⟩
       fin_queued_ready := fun j r' c0 hact' h1 h2 h3 hfree =>
         hDue.fin_queued_ready j r' c0 (hact_back j r' c0 hact').2.2 h1 h2 h3 hfree
+      text_kept := fun j r' c0 hact' =>
+        hDue.text_kept j r' c0 (hact_back j r' c0 hact').2.2
       fin_queued_progress := fun j r' c0 hact' hfq =>
         (hDue.fin_queued_progress j r' c0 (hact_back j r' c0 hact').2.2 hfq).imp id
           (fun h' => h'.imp id (fun h'' => h''.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)))

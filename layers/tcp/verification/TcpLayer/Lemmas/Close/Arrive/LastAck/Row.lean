@@ -189,7 +189,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       send_fin := hfinNone
       send_iss := inRangeFacts.iss_kept
       slot_wf := fun cs l => by
-        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
+        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [hrecvBuf]; exact a1
         · rw [hrecvBuf]; exact a3
         · rw [h7]; exact a4
@@ -211,7 +211,10 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
         · intro hl; rw [hcl] at hl; cases hl
         · intro hf; rw [hcl] at hf; exact hf.elim
         · obtain ⟨_, post, _⟩ := inRangeFacts.flight_stage
-          exact post.afterFin.slot }
+          exact post.afterFin.slot
+        · have count := TcpLayerOuter.Out.initial
+            (TcpLayerOuter.arrive_Conn_arrive_ack_with_out _ _ _ _ c sg sack sack_len) hrun
+          exact hwf.initial_none.of_run count inRangeFacts.iss_kept (by rw [inRangeFacts.max_kept]) }
 
 theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)

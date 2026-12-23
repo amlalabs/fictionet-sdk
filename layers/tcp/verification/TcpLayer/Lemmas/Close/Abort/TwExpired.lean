@@ -453,7 +453,8 @@ theorem call_abort_tw_expired
         by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
       listener := fun h0 => by rw [hst1] at h0; cases h0
       connected := fun h0 => by rw [hst1] at h0; cases h0
-      flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _ }
+      flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
+      initial_none := by rw [hr1_eq]; exact hwfI.initial_none }
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       ∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
@@ -731,6 +732,8 @@ theorem call_abort_tw_expired
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
         fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
+        text_kept := fun j r' c hact =>
+          hdue.text_kept j r' c (hactBack j r' c hact).2
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩

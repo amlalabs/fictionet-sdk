@@ -566,7 +566,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
         mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
     rw [hacc] at actualRun
     obtain rfl := ok_inj actualRun
-    exact ⟨TcpLayerListenMtu.accept_syn_with_mtu_flight hacc, una.trans max.symm⟩
+    exact ⟨(TcpLayerListenMtu.accept_syn_with_mtu_flight hacc).1, una.trans max.symm⟩
   exact LastRecords.snoc records
     (fun _ waiting => by
       change row'.state = .FinWait2 at waiting

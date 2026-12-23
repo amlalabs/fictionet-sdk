@@ -30,6 +30,7 @@ theorem arrive_icmp_path_mtu_no_reduce_due
     (hf_clk : s'.clock = eff)
     (hclk_le : s.clock.val ≤ eff.val)
     (how : row.owes = true → ow = true)
+    (sizeOwes : smss.val < row.agreed.send_mss.val → ow = true)
     (hrep_owed_true : s.reports_owed = true → s'.reports_owed = true)
     (hinc'_agreed : inc'.agreed = inc.agreed)
     (hinc'_proto : inc'.proto = inc.proto)
@@ -146,6 +147,13 @@ theorem arrive_icmp_path_mtu_no_reduce_due
           · exact .inl (Or.inr hc)
           · exact .inr shut
         · exact hdue.fin_queued_ready j rj c0 ha0 hq huna hbuf hfree
+      text_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
+        · by_cases less : smss.val < row.agreed.send_mss.val
+          · exact .of_ready (.inl (sizeOwes less))
+          · exact (hdue.text_kept at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩).of_frame (fun d => d.imp how id)
+              (mss := Nat.le_of_not_lt less)
+        · exact hdue.text_kept j rj c0 ha0
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

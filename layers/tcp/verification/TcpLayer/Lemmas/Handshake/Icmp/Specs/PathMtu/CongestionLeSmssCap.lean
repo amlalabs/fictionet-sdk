@@ -295,7 +295,7 @@ def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat
     cmss.val ≤ row.congestion.mss.val ∧
     (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
     (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-    (row.owes = true → owes = true) ∧
+    (row.owes = true ∨ smss.val < row.agreed.send_mss.val → owes = true) ∧
     PathMtuWindow row cmss after.congestion.cwnd ∧
     after = { row with
       owes := owes,

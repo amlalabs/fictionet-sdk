@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -881,7 +882,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
         fun hft' => ?_,
         TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_ring
-          hwf.early_runs hle hedge' hbytes hrun⟩
+          hwf.early_runs hle hedge' hbytes hrun,
+        TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
@@ -952,6 +954,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨fun he => Or.inl (Or.inl (t_len (by rw [he]; omega))), h_zwp_rto⟩
     fin_queued_progress := fun hq => Or.inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
     fin_queued_ready := fun hq _ _ _ => .inl (Or.inl (t_finq (by rw [hq]; intro hh; cases hh)))
+    text_kept := fun _ _ he hlen _ _ _ => .inl (Or.inl (t_len (by
+      have e : c'.send.una.val = c'.send.max.val := by rw [he]
+      omega)))
     unsent_progress := fun _ _ hlen he => Or.inl (Or.inl (t_len (by
       have e : c'.send.una.val = c'.send.max.val := by rw [he]
       omega)))

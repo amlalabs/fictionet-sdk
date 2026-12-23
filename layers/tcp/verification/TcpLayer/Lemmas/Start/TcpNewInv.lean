@@ -202,7 +202,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
             ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
-            by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot⟩
+            by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot,
+              fun _ => facts.sending.2.2⟩
           · rw [facts.ack_delay]; decide
           · rw [facts.default_settings.1, facts.default_settings.2]
             (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
@@ -275,6 +276,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
         fin_queued_progress := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         fin_queued_ready := fun i row _ hact =>
+          absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
+        text_kept := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
         unsent_progress := fun i row _ hact =>
           absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1

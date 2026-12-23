@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralInitialNone
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -301,6 +302,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
     c'.ecn.timer_hold = false →
     RowReadyOrDeferred c')
+    (h_text_kept : TextKept c')
     (h_unsent_progress : HasFourTuple c'.state →
     c'.state ≠ .SynSent →
     0 < c'.send_buffer.len.val →
@@ -610,7 +612,8 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
         fun hft' => ?_,
         TcpLayerTopDataGeneralClassify.go_slice_flight env hest hwf.recv_ring hwf.early_runs hle
-          (Nat.lt_of_lt_of_le (hwf.connected hft).edge_lt_limit (Nat.sub_le _ _)) hbytes hrun⟩
+          (Nat.lt_of_lt_of_le (hwf.connected hft).edge_lt_limit (Nat.sub_le _ _)) hbytes hrun,
+        TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
@@ -662,6 +665,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         h_zwp_rto⟩
     fin_queued_progress := h_fin_queued_progress
     fin_queued_ready := fun q u e f => .inl (h_fin_queued_ready q u e f)
+    text_kept := h_text_kept
     unsent_progress := h_unsent_progress
     pending_reset_tracked := h_pending_reset_tracked
     pending_report_pullable := h_pending_report_pullable

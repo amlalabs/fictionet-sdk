@@ -229,7 +229,7 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.incarnation.wait_v6 = 0#u64 ∧
     row'.generation = 0#u64 ∧
     (row'.recv.fin = false ∧ row'.incarnation.ended = none) ∧
-    (row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE) ∧
+    (row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64) ∧
     ColdMaskSound row' := by
   rewrite [conn.Conn.reset_closed_in_place_eq] at h
   obtain ⟨incarnation, incarnationRun, h⟩ := bind_ok_inv h
@@ -259,7 +259,8 @@ theorem reset_closed_in_place_spec {B E : Type}
     ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl,
     ⟨by simp only [conn.Conn.recv, conn.Receiving.EMPTY_eq], rfl⟩,
     ⟨by simp only [conn.Conn.send, conn.Sending.EMPTY_eq],
-      by simp only [conn.Conn.send, conn.Sending.EMPTY_eq]⟩, ?_⟩
+      by simp only [conn.Conn.send, conn.Sending.EMPTY_eq],
+      by simp only [conn.Conn.send_cold, conn.SendCold.EMPTY_eq]⟩, ?_⟩
   all_goals try solve
     | simp only [conn.Conn.ack_delay_ms, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
         conn.Conn.send, conn.Conn.recv, conn.Conn.rtt_config, conn.Conn.state, conn.Conn.cold_mask,
@@ -397,7 +398,7 @@ structure InitialRowFacts
   /-- No OPEN has numbered the row, and it keeps nothing of a connection. -/
   unnumbered : row'.generation = 0#u64
   empty : row'.recv_buffer.len = 0#usize ∧ row'.recv.fin = false ∧ row'.incarnation.ended = none
-  sending : row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE
+  sending : row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64
 
 /-- A row whose buffers fit `config`'s layout (`row_fits_spec`), cleared to
 CLOSED in place, is a fresh row of that configuration. -/
@@ -461,7 +462,7 @@ theorem InitialRowFacts.rowClauses
   est_fin_none := fun hest => by rw [f.state] at hest; cases hest
   est_recv_fin := fun hest => by rw [f.state] at hest; cases hest
   closed_fin_none := fun _ => f.sending.1
-  iss_lt := by rw [f.sending.2]; have := seq.CYCLE_val; omega
+  iss_lt := by rw [f.sending.2.1]; have := seq.CYCLE_val; omega
   rx_shift_eq := f.receive_shift
   retrans_limits_wf := by
     rw [f.retrans]

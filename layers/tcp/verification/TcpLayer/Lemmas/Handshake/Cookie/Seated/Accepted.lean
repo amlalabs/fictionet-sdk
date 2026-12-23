@@ -159,9 +159,9 @@ theorem Run.acceptedFacts
   obtain ⟨probeSeen, probeAt, handoff, repair⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws)
       _ _ _ _ _ _ _ _ _ run.listening acc
-  have binding : TcpLayerOuter.Has row.bound row.listener_port none a1 :=
+  have binding : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent a1 :=
     (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ { row with now := eff } (some peerMss)
-      none .No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff deviceMtu (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run a1 run.accept
+      none .No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff deviceMtu (m := none) ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩).run a1 run.accept
   have stampsRead := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps _ _ _ _ (bufLaw laws)
     { row with now := eff } a1 (some peerMss) none .No (TcpEffect.rebuiltSynSeg sg peerIsn) ends eff deviceMtu
     run.listening acc
@@ -245,7 +245,7 @@ theorem Run.acceptedFacts
       acc
     receiveMss := (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu
       run.accept).2.1
-    flight := TcpLayerListenMtu.accept_syn_with_mtu_flight acc
+    flight := (TcpLayerListenMtu.accept_syn_with_mtu_flight acc).1
     nextRtt := nextRtt
     stamps := stOff
     keepAliveFrom := h2_kaf

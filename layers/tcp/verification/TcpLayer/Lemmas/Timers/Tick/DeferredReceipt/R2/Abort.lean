@@ -397,6 +397,10 @@ theorem deferred_r2_abort_branch
           (congrArg TcpEffect.flightCleared rr.flight))
       (hfin_none := by rw [hrowF])
       (hiss_kept := by rw [hrowF]; exact congrArg (·.iss) rr.send)
+      (hinitial := by
+        rw [hrowF]
+        exact hS.slot_wf.initial_none.of_frame (congrArg (·.iss) rr.send) (congrArg (·.iw_sent) rr.send_cold)
+          (congrArg (·.max.val) rr.send).ge)
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
     (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)

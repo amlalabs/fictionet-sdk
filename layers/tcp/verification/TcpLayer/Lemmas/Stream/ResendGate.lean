@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.SynAckHeld
+import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
@@ -40,7 +41,7 @@ SND.MAX with text, SYN or FIN, at the clock it plans with; a denied resend is re
 bare acknowledgment `plan_ack` builds. The first SYN,ACK after a crossing SYN goes whatever R2
 says (`TcpLayerRetransAllowed.FirstSynAckExempt`; RFC 9293 section 3.10.7.3). The offer plans at `max(now, clock)` and stores that clock,
 so a row that `prepare` selects with an occupying resend passed the gate at the prepared clock
-(`prepare_resend_gate`). -/
+(`prepare_resend_gate_owes`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -214,6 +215,26 @@ private theorem plan_row_resend_gate {B E : Type}
     · rw [TcpLayerTopTimersRowUnsent.if_false' htxt] at hplan
       exact hcheck_branch row1 hplan
 
+section Owes
+
+variable {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+  {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+  {row after : conn.Conn B E} {key : Array U8 32#usize} {built built' : output.Built} {now : U64} {res : U8}
+
+/-- A row planned with a segment owes as before. -/
+private theorem planned_owes (one : res = 1#u8)
+    (run : plan_row bR bM eR eM row key built now = ok (res, after, built')) : after.owes = row.owes :=
+  (TcpLayerNoHangs.plan_row_cold_owes bR bM eR eM now key row after built built' res run).2.resolve_right
+    fun none_ => by rw [one] at none_; exact absurd none_.2 (by decide)
+
+/-- A row to plan again owes as before. -/
+private theorem replanned_owes (again : res = PLAN_AGAIN)
+    (run : plan_row bR bM eR eM row key built now = ok (res, after, built')) : after.owes = row.owes :=
+  (TcpLayerNoHangs.plan_row_cold_owes bR bM eR eM now key row after built built' res run).2.resolve_right
+    fun none_ => by rw [again, PLAN_AGAIN_eq] at none_; exact absurd none_.2 (by decide)
+
+end Owes
+
 variable {M Bf Rn Rw Ow : Type}
 
 private theorem offer_tail_resend_gate
@@ -261,9 +282,10 @@ private theorem offer_tail_resend_gate
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
-        ResendGate c s1.clock s1.built.plan) := by
+        ResendGate c s1.clock s1.built.plan ∧ c.owes = true) := by
   split at h
-  · obtain ⟨⟨r, b⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  · rename_i owes
+    obtain ⟨⟨r, b⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     cases b with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -298,15 +320,16 @@ private theorem offer_tail_resend_gate
             rw [← hr4_eq]
             dsimp only
             rw [← hb4_eq, hclk]
-            exact plan_row_resend_gate _ _ _ _ row3 row5 s.key b3 b5 eff1 planned2 hp1_eq hp2
+            refine ⟨plan_row_resend_gate _ _ _ _ row3 row5 s.key b3 b5 eff1 planned2 hp1_eq hp2, ?_⟩
+            exact (planned_owes hp1_eq hp2).trans ((replanned_owes ‹_› hplan1).trans owes)
           · obtain ⟨hb4_eq, hp_eq⟩ := Prod.mk.inj (ok_inj hplan2)
             obtain ⟨hr4_eq, hpl1_eq⟩ := Prod.mk.inj hp_eq
             rw [← hpl1_eq] at hp1_eq
             rw [← hr4_eq]
             dsimp only
             rw [← hb4_eq, hclk]
-            exact plan_row_resend_gate _ _ _ _ { row with reset := r } row3 s.key s.built b3 eff1
-              planned hp1_eq hplan1
+            exact ⟨plan_row_resend_gate _ _ _ _ { row with reset := r } row3 s.key s.built b3 eff1
+              planned hp1_eq hplan1, (planned_owes hp1_eq hplan1).trans owes⟩
   · cases (Prod.mk.inj (ok_inj h)).1
 
 private theorem offer_after_tick_resend_gate
@@ -318,7 +341,7 @@ private theorem offer_after_tick_resend_gate
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
-        ResendGate c s1.clock s1.built.plan) := by
+        ResendGate c s1.clock s1.built.plan ∧ c.owes = true) := by
   simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -345,7 +368,7 @@ private theorem offer_resend_gate
     (s1.prepared = Prepared.Row at_ ∧
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
-        ResendGate c s1.clock s1.built.plan) := by
+        ResendGate c s1.clock s1.built.plan ∧ c.owes = true) := by
   simp only [TcpEffect.Tcp.offer_eq] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -373,7 +396,7 @@ private theorem choose_rows_cold_loop_resend_gate
       s1.prepared = Prepared.Row ridx ∧
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
-        ResendGate c s1.clock s1.built.plan := by
+        ResendGate c s1.clock s1.built.plan ∧ c.owes = true := by
   intro fuel s s1 now count at_ seen ridx len hfuel hloop
   obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) now count
     (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at_ seen _ hfuel trivial hloop
@@ -393,7 +416,7 @@ private theorem choose_len_loop0_resend_gate
       s1.prepared = Prepared.Reset ∨
       ∃ at_ c, s1.prepared = Prepared.Row at_ ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
-        ResendGate c s1.clock s1.built.plan := by
+        ResendGate c s1.clock s1.built.plan ∧ c.owes = true := by
   intro fuel
   induction fuel with
   | zero =>
@@ -429,7 +452,7 @@ private theorem choose_len_resend_gate
     (hsel : s1.prepared = Prepared.Row at_) :
     ∃ c : conn.Conn Bf Rn,
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
-      ResendGate c s1.clock s1.built.plan := by
+      ResendGate c s1.clock s1.built.plan ∧ c.owes = true := by
   simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
@@ -492,15 +515,15 @@ private theorem choose_len_resend_gate
       · rw [hsel] at hp1; obtain rfl := Prepared.Row.inj hp1; exact ⟨c, hc1, src⟩
     · cases (Prod.mk.inj (ok_inj hcl)).1
 /-- **The R1/R2 gate of a prepared row**: when `prepare` selects a row, an occupying plan that
-starts below SND.MAX passed `retransmission_allowed` at the prepared clock. -/
-theorem prepare_resend_gate {mem : memory.Memory M Bf Rn Rw Ow}
+starts below SND.MAX passed `retransmission_allowed` at the prepared clock. The row owes a segment. -/
+theorem prepare_resend_gate_owes {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpLayerTopInv.TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hprep : (TcpLayerTopInv.tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
     (hslot : TcpLayerTopInv.SlotSome mem s' at_ row) :
-    ResendGate row s'.clock s'.built.plan := by
+    ResendGate row s'.clock s'.built.plan ∧ row.owes = true := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   obtain ⟨c, hc, gate⟩ := choose_len_resend_gate mem laws.rows s s' now hd.len at_
@@ -509,6 +532,6 @@ theorem prepare_resend_gate {mem : memory.Memory M Bf Rn Rw Ow}
   obtain rfl : c = row := Option.some.inj (ok_inj (hc.symm.trans hslot_r))
   exact gate
 
-#print axioms prepare_resend_gate
+#print axioms prepare_resend_gate_owes
 
 end TcpLayerTopStreamResendGate

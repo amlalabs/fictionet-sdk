@@ -23,8 +23,8 @@ theorem arrive_Conn_agree_out
     (self : conn.Conn B E)
     (mss : Option Std.U16) (window_scale : Option Std.U8) (stamps : Option (Std.U32 × Std.U32))
     (sack_permitted : fictionet_proto_tcp.segment.Permitted) (offered_shift : Std.U8)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale stamps sack_permitted offered_shift) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale stamps sack_permitted offered_shift) id := by
   unfold arrive.Conn.agree
   outer_run [conn_Conn_refresh_cold_mask_out]
 

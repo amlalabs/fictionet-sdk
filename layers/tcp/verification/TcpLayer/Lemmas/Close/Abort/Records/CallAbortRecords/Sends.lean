@@ -86,7 +86,7 @@ theorem call_abort_r1_cold_and_slot_wf
     exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (htx_imp htx))),
       (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
   · intro cs' l'
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
     · rw [hr1_eq]; exact ringWf_clear hwfI.send_ring
     · rw [hr1_eq]; exact hwfI.recv_storage
@@ -112,6 +112,7 @@ theorem call_abort_r1_cold_and_slot_wf
     · intro h; rw [hst1] at h; cases h
     · intro h; rw [hst1] at h; cases h
     · rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
+    · rw [hr1_eq]; exact hwfI.initial_none
 
 theorem call_abort_sends_host_queue
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -466,6 +467,8 @@ theorem call_abort_sends_finish
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
         fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
           hdue.fin_queued_ready j r' c (hactBack j r' c hact).2 h1 h2 h3 hfree
+        text_kept := fun j r' c hact =>
+          hdue.text_kept j r' c (hactBack j r' c hact).2
         ack_deadline_armed := fun j r' c idx rx hact hrx hna hno => by
           obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed j r' c idx rx (hactBack j r' c hact).2 hrx hna hno
           refine ⟨h1, h2, h3, ?_⟩

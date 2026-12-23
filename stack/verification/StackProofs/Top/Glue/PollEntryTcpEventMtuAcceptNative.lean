@@ -500,6 +500,7 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted sg ends eff deviceMtu hlis hacc).2.2.1
+    have sending := TcpLayerListenMtu.accept_syn_with_mtu_flight (row' := row') hacc
     refine ⟨rowFacts.recvRing, rowFacts.sendRing, rowFacts.receiveCapacity, rowFacts.sendCapacity,
       rowFacts.earlyCapacity, rowFacts.sackedCapacity, rowFacts.sackBoard, rowFacts.earlyRuns,
       rowFacts.ackDelay, rowFacts.challengeBound, rowFacts.keepAliveBound, rowFacts.userTimeoutBound,
@@ -507,7 +508,8 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_probes_ok,
       rowFacts.idlePolicy, fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_,
       (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq
-        (show finalRow.flight = _ from TcpLayerListenMtu.accept_syn_with_mtu_flight (row' := row') hacc)⟩
+        (show finalRow.flight = _ from sending.1),
+      fun _ => sending.2⟩
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
         a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := rowFacts.liveBounds
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,

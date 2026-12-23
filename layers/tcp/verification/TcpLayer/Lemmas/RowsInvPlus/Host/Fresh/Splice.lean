@@ -427,6 +427,10 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.fin_queued_ready at_ row' c0 ha_rel
         · exact hDue.fin_queued_ready j rj c0 ha0
+      text_kept := fun j rj c0 ha => by
+        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
+        · exact (hDue_rel'.text_kept at_ row' c0 ha_rel).of_frame id
+        · exact hDue.text_kept j rj c0 ha0
       fin_queued_progress := fun j rj c0 ha hq => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.fin_queued_progress at_ row' c0 ha_rel hq

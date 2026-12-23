@@ -199,7 +199,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hf_i := (hrows.slot_wf at_ row hslot).connected hft
   have nativeEffect := selected_too_big_native_effect _ _ _ _ path frame.afterShape frame.keepsOwed
-  have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
+  have owesAfter := nativeEffect.2.2.2.2.2.2.2.2.2.1
+  have keepsOwes (old : row.owes = true) : row1.owes = true := owesAfter (.inl old)
   let final : Tcp M Bf Rn Rw Ow :=
     if row.reports.pending then
       { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
@@ -377,6 +378,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
             congestionWindow.val ≤ congestionMss.val) ∧
           FlightSlotWf (runsLaw laws) stored row.send.iss row.send.una row.send.max
             row.send_buffer.len ∧
+          (sendMss.val < row.agreed.send_mss.val → owes = true) ∧
           row1 = { row with
             owes := owes,
             incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -388,7 +390,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         _, _, _, _, cmssLe, _, mssEq, _, window, shape⟩ := id written
       refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, row1.owes, row1.flight, mssEq,
         fun _ => window, cmssLe, window.cwnd_le, fun floor => window.mss_le_cwnd cmssLe floor, ?_, ?_,
-        ?_⟩
+        fun less => owesAfter (.inr (by rw [frame.afterShape, shape]; exact less)), ?_⟩
       · -- at SND.UNA = ISS + 1 a window of one SMSS stays one (new) SMSS: the window keeps
         -- its number of segments (`PathMtuWindow`)
         intro una small
@@ -405,7 +407,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           nativeEffect.2.2.2.2.1 (Nat.le_trans hf_i.una_le_next hf_i.next_le_max) flightAfter
       · rw [frame.afterShape, shape]
     obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, stored, mssEq, cutWindow,
-      cutMssLe, cutCwndLe, cutFloor, cutOneSegment, storedWf, rowShape⟩ := finalRowShape
+      cutMssLe, cutCwndLe, cutFloor, cutOneSegment, storedWf, lowered, rowShape⟩ := finalRowShape
     have unchangedParts (part : TcpLayerTopFrame.Part)
         (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
         part.Same row row1 := by
@@ -684,7 +686,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       no_new_ack_after_path_reduction (reductionTailProto reported current) rfl
     have dueChecks :=
       path_reduction_due_checks step pathDue oldActive selectedPath
-        rowShape keepsOwes repliesRead sndRead dueAck
+        rowShape keepsOwes lowered repliesRead sndRead dueAck
     have postDue : DueInv deviceMtu mem laws final csNext (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks

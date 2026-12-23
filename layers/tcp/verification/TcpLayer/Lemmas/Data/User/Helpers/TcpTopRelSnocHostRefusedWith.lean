@@ -370,6 +370,7 @@ theorem tcpTopRel_snoc_hostRefused_with
       fun i row' inc b hact hpw hpos => ?_,
       fun i row' inc hact hfq => ?_,
       fun i row' inc hact => hdue.fin_queued_ready i row' inc ((hact_iff i row' inc).mp hact),
+      fun i row' inc hact => hdue.text_kept i row' inc ((hact_iff i row' inc).mp hact),
       fun i row' inc hact hft hne hpos heq => ?_,
       fun i row' hs' hrst => ?_,
       fun i row' inc hact hnp => by

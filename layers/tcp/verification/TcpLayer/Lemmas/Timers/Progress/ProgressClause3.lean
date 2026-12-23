@@ -123,15 +123,16 @@ theorem offer_tail_held_timers_spec
         {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg},
         RowMatchesInc deviceMtu lwB lwE l nm row inc →
         RowMatchesInc deviceMtu lwB lwE l nm
-          { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) := by
-  obtain ⟨persist, wake, holding, settled, floor, armed, timestamp⟩ :=
+          { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) ∧
+      (TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ (effNow s now).val + 1) := by
+  obtain ⟨persist, wake, holding, settled, floor, armed, timestamp, spentWake⟩ :=
     TcpLayerTopTimersEmitRow.hold_spec_with_timestamp_wake mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with owes := false } (effNow s now)
       previousFloor retransmitFloor rtoPositive
   refine ⟨persist, wake, holding, settled, floor, armed,
     offer_tail_held_spec mem s at_ now initial row back seats owes noReset atTime syn selected planned holding,
-    timestamp, ?_, ?_⟩
+    timestamp, ?_, ?_, fun spent => spentWake (spent.of_same rfl rfl rfl rfl)⟩
   · intro finite
     by_cases una : row.send.next = row.send.una
     · exact Or.inl una

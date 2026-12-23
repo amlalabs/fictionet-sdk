@@ -23,8 +23,8 @@ theorem arrive_Conn_init_recovery_budget_out
     (flight : Std.U64)
     (una : Std.U64)
     (next : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.init_recovery_budget coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flight una next) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.init_recovery_budget coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flight una next) id := by
   unfold arrive.Conn.init_recovery_budget
   outer_run []
 

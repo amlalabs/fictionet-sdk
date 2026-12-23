@@ -717,6 +717,7 @@ theorem deferred_backoff_branch
                 (by rw [hwf.congestion, hwf.cc]; unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩)
                 ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
               (by rw [hwf.flight, hwf.send, hwf.send_buffer]; exact w.flight.cancelled)
+              (by rw [hwf.send_cold])
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
@@ -771,6 +772,7 @@ theorem deferred_backoff_branch
         zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl howed, fun _ => Or.inl howed⟩
         fin_queued_progress := fun _ _ _ => Or.inl howed
         fin_queued_ready := fun _ _ _ _ _ _ => .inl howed
+        text_kept := fun _ _ => .of_ready howed
         unsent_progress := fun _ _ _ _ _ _ => Or.inl howed
         pending_reset_tracked := fun _ => hwf.owes
         pending_report_pullable := fun inc0 ha hnot => by

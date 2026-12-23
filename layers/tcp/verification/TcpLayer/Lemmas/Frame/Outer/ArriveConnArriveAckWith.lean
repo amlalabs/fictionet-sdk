@@ -26,8 +26,8 @@ theorem arrive_Conn_arrive_ack_with_out
     (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sack_len : Std.U8)
-    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len) Prod.snd := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
+    Out b l m n (arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len) Prod.snd := by
   unfold arrive.Conn.arrive_ack_with
   outer_run [conn_Conn_invalid_ack_paced_out, arrive_Conn_ack_of_syn_out, arrive_Conn_accept_ack_out]
 

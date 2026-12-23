@@ -436,10 +436,10 @@ theorem listener_keeps_port {B E : Type}
           ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
     listener.listener_port = row.listener_port := by
-  have kept : TcpLayerOuter.Has row.bound row.listener_port none accepted := by
+  have kept : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent accepted := by
     refine (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ _ _ _ _ _ _ _ _ ?_).run _ accepts
-    exact ⟨rfl, rfl, fun _ h => nomatch h⟩
-  have again : TcpLayerOuter.Has row.bound row.listener_port none restored := by
+    exact ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩
+  have again : TcpLayerOuter.Has row.bound row.listener_port none row.send_cold.iw_sent restored := by
     refine (TcpLayerOuter.arrive_Conn_listen_again_out _ _ _ _ _ ?_).run _ restore
     exact ⟨kept.1, kept.2⟩
   rw [shape]
@@ -589,7 +589,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
     (by rw [shape, layout]; exact accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
   · rw [shape, layout]; exact acceptedFacts.receiveCapacity
@@ -612,6 +612,9 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨by rw [shape]; exact wake, inc, historical, matched, by rwa [newGen]⟩
   · rw [newState]; exact False.elim
   · rw [shape, layout]; exact FlightSlotWf.of_cleared _ _ _ _ _ _
+  · rw [shape, layout]
+    have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted accepts
+    exact fun _ => counted
 
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
@@ -776,6 +779,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       zwp_armed := fun _ _ _ _ nonempty => by rw [shape, layout] at nonempty; exact (Nat.lt_irrefl 0 nonempty).elim
       fin_queued_progress := ?_
       fin_queued_ready := ?_
+      text_kept := fun _ _ => .of_empty (by rw [shape, layout]; rfl)
       unsent_progress := fun _ _ h => (noTuple h).elim
       pending_reset_tracked := fun h => by rw [shape, layout] at h; exact (h reset).elim
       pending_report_pullable := fun inc h pending => by

@@ -112,7 +112,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       cmss.val ≤ row.congestion.mss.val ∧
       (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
       (row.agreed.send_mss = row.congestion.mss → smss = cmss) ∧
-      (row.owes = true → ow = true) ∧
+      (row.owes = true ∨ smss.val < row.agreed.send_mss.val → ow = true) ∧
       (established inc.agreed inc.proto = true →
         cmss = row.congestion.mss ∧ reduced.congestion.cwnd = row.congestion.cwnd) ∧
       PathMtuWindow row cmss reduced.congestion.cwnd ∧
@@ -126,7 +126,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
   · subst reduced
     refine ⟨fun inc' hproto => ?_, fun _ => rfl, fun _ _ _ _ h => (Nat.lt_irrefl _ h.1).elim,
       row.send_cold.path_mss, row.agreed.send_mss, row.congestion.mss, row.owes,
-      Nat.le_refl _, Nat.le_refl _, id, id, id, fun _ => ⟨rfl, rfl⟩,
+      Nat.le_refl _, Nat.le_refl _, id, id, fun owed => owed.elim id fun less => absurd less (lt_irrefl _), fun _ => ⟨rfl, rfl⟩,
       ⟨fun _ lowered => absurd lowered (lt_irrefl _), fun _ lowered => absurd lowered (lt_irrefl _),
         fun _ lowered => absurd lowered (lt_irrefl _), fun _ => rfl⟩, rfl⟩
     exact path.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => by rw [hproto])

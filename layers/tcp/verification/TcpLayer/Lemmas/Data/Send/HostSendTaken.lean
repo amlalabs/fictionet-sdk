@@ -440,7 +440,11 @@ theorem send_written_live_step
             receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft (hr_state ▸ hne) (hr_recv ▸ hnf)
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_window := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+    live_dataUser_step_invs (hr_text := by
+        by_cases hc : 0 < (Slice.len data).val
+        · exact Or.inr (hcount_owes hc)
+        · exact Or.inl (UScalar.eq_of_val_eq (by omega))) (hr_max_window := by rw [hrow'_eq]) (hr_ts_bytes := by rw [hrow'_eq]) (hr_ts_bytes_at := by rw [hrow'_eq])
+      (hr_window := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
       (hr_lh := by rw [hrow'_eq])
@@ -609,7 +613,9 @@ theorem send_written_live_step
               have kept : FlightSlotWf (runsLaw laws) row0'.flight row0'.send.iss row0'.send.una
                   row0'.send.max row.send_buffer.len := by
                 rw [hrow'_eq]; exact hwf0.flight
-              exact kept.una_grows (Nat.le_refl _) (by omega)⟩)
+              exact kept.una_grows (Nat.le_refl _) (by omega),
+            by rw [hr_iss, hr_max, show row0'.send_cold.iw_sent = row.send_cold.iw_sent from by rw [hrow'_eq]]
+               exact hwf0.initial_none⟩)
   obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm count urgent data [] hallowed
   have hlogE : entries last'.log = entries last.log ++ [ent] := by
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by

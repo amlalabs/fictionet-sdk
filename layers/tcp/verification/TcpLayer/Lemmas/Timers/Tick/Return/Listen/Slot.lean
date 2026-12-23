@@ -92,7 +92,8 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d)
     (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
-    (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
+    (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl)
+    (hinitial : X.send_cold.iw_sent = row.send_cold.iw_sent := by rfl) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
   let listener := { listenRow X rs with incarnation.cold_mask := mask }
   change SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro' ao' i listener
@@ -190,6 +191,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
         simp [peerAckWindow, sndState, withPrefix, withPrefixAux, SndState.init] at h
       fin_queued_progress := fun _ _ h => by cases h
       fin_queued_ready := fun _ _ h => by cases h
+      text_kept := fun _ _ => .of_empty rfl
       unsent_progress := fun _ _ h => absurd h hnft
       pending_reset_tracked := fun h => absurd hreset' h
       pending_report_pullable := fun inc ha h => by
@@ -206,7 +208,9 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       listener := fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
         by rw [show listener.generation = row.generation from hgen]; exact hgen0⟩
       connected := fun h => absurd h hnft
-      flight := FlightSlotWf.of_cleared (runsLaw laws) X.flight _ _ _ _ }
+      flight := FlightSlotWf.of_cleared (runsLaw laws) X.flight _ _ _ _
+      initial_none := w.initial_none.of_frame (congrArg (·.iss) hsend) hinitial
+        (congrArg (·.max.val) hsend).ge }
   · show RingWf (bufLaw laws) { X.recv_buffer with start := 0#usize, len := 0#usize }
     rw [hrecvBuf]; exact ringWf_clear _ _ w.recv_ring
   · show RingWf (bufLaw laws) { X.send_buffer with start := 0#usize, len := 0#usize }
@@ -260,7 +264,8 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d)
     (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
-    (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
+    (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl)
+    (hinitial : X.send_cold.iw_sent = row.send_cold.iw_sent := by rfl) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro' ao' i (listenRow X rs) := by
   have same : ({ listenRow X rs with incarnation.cold_mask := (listenRow X rs).cold_mask } :
       conn.Conn Bf Rn) = listenRow X rs := by
@@ -269,7 +274,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     rfl
   have updated := slotInv_listenRow_with_mask (listenRow X rs).cold_mask h0 hst hrs hgen hreset hclose
     hrecv hsend hrecvBuf hsendBuf hearly hsacked hretrans hackd hka hut hidle hrtt hnext_rtt hnow hro hao
-    (same.symm ▸ hcold) hlast (same.symm ▸ hm) hka_intvl hka_probes
+    (same.symm ▸ hcold) hlast (same.symm ▸ hm) hka_intvl hka_probes hinitial
   rwa [same] at updated
 
 

@@ -170,6 +170,7 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row' ∨ row'.send.window = 0#u64
+  text_kept : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 → TextKept row'
   unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
@@ -314,7 +315,7 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
       unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
       fin_queued_progress := ?_,
-      fin_queued_ready := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
+      fin_queued_ready := ?_, text_kept := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i
     rcases active i r0 inc0 hact_i with C | hact1
@@ -375,6 +376,10 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.fin_queued_ready hact_i
     · exact before.fin_queued_ready i r0 inc0 hact1
+  · intro i r0 inc0 hact_i
+    rcases active i r0 inc0 hact_i with C | hact1
+    · exact C.text_kept hact_i
+    · exact before.text_kept i r0 inc0 hact1
   · intro i r0 inc0 hact_i hft0 hnss hbuf heq
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.unsent_progress hact_i hft0 hnss hbuf heq
@@ -521,6 +526,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
   fin_queued_ready := fun hact hfin huna hbuf hfree =>
     (hDue.fin_queued_ready at_ row inc (active_before H hact.2.1) hfin huna hbuf hfree).imp_left
       (ready_mono how)
+  text_kept := fun hact =>
+    (hDue.text_kept at_ row inc (active_before H hact.2.1)).of_frame (ready_mono how)
   unsent_progress := fun hact hft0 hnss hbuf heq => by
     rcases hDue.unsent_progress at_ row inc (active_before H hact.2.1) hft0 hnss hbuf heq with
       hrd | hp | hsat

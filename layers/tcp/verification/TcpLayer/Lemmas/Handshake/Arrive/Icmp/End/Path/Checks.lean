@@ -479,6 +479,7 @@ theorem path_reduction_due_checks
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
       flight := stored })
     (keepsOwes : row.owes = true → row1.owes = true)
+    (lowered : sendMss.val < row.agreed.send_mss.val → owes = true)
     (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
     (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
     (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next)
@@ -514,6 +515,7 @@ theorem path_reduction_due_checks
       zwp_armed := fun window _ read hasData => ?_
       fin_queued_progress := fun _ queued => ?_
       fin_queued_ready := fun _ queued matched hasData free => ?_
+      text_kept := fun _ => ?_
       unsent_progress := fun _ four notSyn hasData matched => ?_
       pending_reset_tracked := fun pending => ?_ }
   · rw [repliesRead] at pending
@@ -584,6 +586,11 @@ theorem path_reduction_due_checks
   · rw [rowShape] at queued matched hasData free
     exact (pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData free).imp
       readyAfter (fun shut => by rw [sendRead]; exact shut)
+  · have before := pathDue.text_kept at_ row incPath oldActive
+    by_cases less : sendMss.val < row.agreed.send_mss.val
+    · exact .of_ready (Or.inl (by rw [rowShape]; exact lowered less))
+    · subst rowShape
+      exact before.of_frame readyAfter (mss := Nat.le_of_not_lt less)
   · rw [rowShape] at four notSyn hasData matched
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated

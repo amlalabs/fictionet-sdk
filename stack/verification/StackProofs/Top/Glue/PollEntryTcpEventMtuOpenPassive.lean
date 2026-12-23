@@ -98,7 +98,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     TcpLayerTopHandshakeOpen.open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
-  have hr'_iss : row'.send.iss = row.send.iss := by
+  have hr'_sent : row'.send.iss = row.send.iss ∧ row'.send_cold.iw_sent = row.send_cold.iw_sent := by
     have run := hop
     rw [TcpEffect.open_passive_eq, refused, bind_ok] at run
     dsimp only at run
@@ -106,7 +106,9 @@ theorem TcpEventMtuOpenRel.step_open_passive
     obtain ⟨mask, refresh, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
     rw [refresh, bind_ok, TcpEffect.listen_again_eq, bind_ok] at run
-    exact (congrArg (fun x => x.2.send.iss) (ok_inj run)).symm
+    exact ⟨(congrArg (fun x => x.2.send.iss) (ok_inj run)).symm,
+      (congrArg (fun x => x.2.send_cold.iw_sent) (ok_inj run)).symm⟩
+  have hr'_iss := hr'_sent.1
   let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
   let nm : Nat := slotRecordId at_ row'
   obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_fl.rows at_ row back hmut row'
@@ -382,6 +384,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
       slot_wf := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
         · have hwf := hrows0.slot_wf at_ row hslot
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, counted⟩ := id hwf
           rw [show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
           refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
             (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
@@ -393,7 +396,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
             (fun h0 => by rw [hr'_st] at h0; cases h0),
             (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc, by simp [cs'], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
-            by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _⟩
+            (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _),
+            fun none_ => hr'_sent.2.trans (counted (by rw [← hr'_smax, ← hr'_iss]; exact none_))⟩
           · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,

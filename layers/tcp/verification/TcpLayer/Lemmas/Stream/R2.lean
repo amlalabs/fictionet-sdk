@@ -43,7 +43,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # TcpLayerTopStreamR2: R2 is not reached at a stream send
 
 A stream send of SND.UNA with data outstanding passed `check_retrans_r1_r2` at the prepared clock
-(`TcpLayerTopStreamResendGate.prepare_resend_gate`), which is the send's time. Read through the
+(`TcpLayerTopStreamResendGate.prepare_resend_gate_owes`), which is the send's time. Read through the
 row's records (the R1 count `RowRecovery.retrans_origin_sync`, the stall and probe clocks
 `RowMatchesInc.retrans_sync`, the answered probe `RowMatchesInc.alive_sync`, the thresholds
 `thresholds_of_row`), the gate says R2 is not reached (RFC 9293 section 3.8.3 (c)) or the

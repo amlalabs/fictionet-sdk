@@ -693,19 +693,19 @@ theorem synAck_offered_rowFacts {B E : Type}
     b_ends, -, -, b_sbuf, b_gen, b_bound, b_reset, b_reports⟩ := base
   subst hackeq
   have b_listen : offered.listener_port = c.listener_port := by
-    have h0 : TcpLayerOuter.Has c.bound c.listener_port none { c with owes := true } := ⟨rfl, rfl, fun _ h => nomatch h⟩
-    have h1 : TcpLayerOuter.Has c.bound c.listener_port none heardRow :=
+    have h0 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent { c with owes := true } := ⟨rfl, rfl, fun _ h => (nomatch h), Or.inl rfl⟩
+    have h1 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent heardRow :=
       (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ h0).run _ hheard
-    have h2 : TcpLayerOuter.Has c.bound c.listener_port none agreedRow := by
+    have h2 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent agreedRow := by
       refine (TcpLayerOuter.arrive_Conn_agree_out bR bM eR eM _ _ _ _ _ _ ?_).run _ hagree
       exact ⟨h1.1, h1.2⟩
-    have h3 : TcpLayerOuter.Has c.bound c.listener_port none masked := by
+    have h3 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent masked := by
       refine (TcpLayerOuter.conn_Conn_refresh_cold_mask_out bR bM eR eM _ ?_).run _ hmasked
       exact ⟨h2.1, h2.2⟩
-    have h4 : TcpLayerOuter.Has c.bound c.listener_port none acked := by
+    have h4 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent acked := by
       refine (TcpLayerOuter.arrive_Conn_syn_acked_out bR bM eR eM _ _ ?_).run _ hacked
       exact ⟨h3.1, h3.2⟩
-    have h5 : TcpLayerOuter.Has c.bound c.listener_port none offered := by
+    have h5 : TcpLayerOuter.Has c.bound c.listener_port none c.send_cold.iw_sent offered := by
       refine (TcpLayerOuter.arrive_Conn_offer_window_out bR bM eR eM _ ?_).run _ hoffered
       exact ⟨h4.1, h4.2⟩
     exact h5.2.1

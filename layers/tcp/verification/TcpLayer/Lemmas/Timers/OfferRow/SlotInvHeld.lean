@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
+import TcpLayer.Lemmas.Timers.OfferRow.HeldTextKept
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Plan.PlanOfTotal
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
@@ -475,7 +476,10 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
         { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+    (atTime : row.now = s.clock) (floor : TcpLayerTopRowReads.CwndFloor row)
+    (mssPos : TcpLayerTopRowReads.MssPos row)
+    (spentWake : TcpLayerTopTimersPlan.StampSpent row → persist.val ≤ s.clock.val + 1) :
     SlotInv laws config key cookieKey deviceMtu cs l s.clock s.reports_owed s.advice_owed i
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
@@ -623,6 +627,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
           exact (persistProgress same.symm (.of_queued queued)).imp id Or.inr
       fin_queued_ready := fun inc ha queued same empty free =>
         .inr (windowClosed inc (hback inc ha) queued same empty free)
+      text_kept := fun inc ha => textKept_held reads h (hback inc ha) floor mssPos held atTime spentWake
       unsent_progress := fun _ _ _ _ buffered same =>
         persistProgress same.symm (textWaits (nextUna same) buffered)
       pending_reset_tracked := fun reset => (reset noReset).elim
