@@ -9,7 +9,7 @@ import TcpLayer.Top.Calls.Relation
 
 `receive_gives_unread`: after the log of the host, any reading of any longer log gives the next RECEIVE on a name
 the first octets of what its row has unread, and no others (RFC 9293 3.10.3). A RECEIVE is the next one when no
-other event of the name is between.
+arrival and no other call of the name is between (`Quiet`); a timer may have run out.
 
 It holds in every state of the row. After an ABORT, and for a place no OPEN has taken, the row has nothing unread
 and no RECEIVE gives octets, not even an empty one (`no_receive_aborted`, `no_receive_first`).
@@ -34,8 +34,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation)
-    {more : List (HostEv Msg)} {x : Tagged Msg} {after : List (Tagged Msg)} {t : Nat} {d : Bytes}
-    (next : subLog (tcpNameId nm) more = x :: after) (receive : x.ev = .entry (.user t (.receive d)))
+    {more : List (HostEv Msg)} {between after : List (Tagged Msg)} {x : Tagged Msg} {t : Nat} {d : Bytes}
+    (next : subLog (tcpNameId nm) more = between ++ x :: after) (quiet : Quiet (between.map Tagged.ev))
+    (receive : x.ev = .entry (.user t (.receive d)))
     {ds : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l) ++ more) ds (tcpCookieTags cookieKey)) :
@@ -59,11 +60,7 @@ theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceM
       rw [numbered] at this
       exact absurd this (by decide)
     rw [none_, List.nil_append] at two
-    have events := two.2.2.2.2.2.1
-    rw [List.map_cons, receive] at events
-    obtain ⟨k, z, u, v, atZ, own', front, -⟩ := locate (before := []) events.symm
-    obtain ⟨quiet, rfl⟩ := List.append_eq_nil_iff.mp front.symm
-    exact no_receive_first two atZ quiet own'
+    exact no_receive_first two quiet.noOpen receive
   have numbered' : row.generation ≠ 0#u64 := owned.1 ▸ numbered
   by_cases gone : RecordGivenUp (subLog (slotRecordId nm.row row) (toHostLog (project l)))
   · exfalso
@@ -76,7 +73,7 @@ theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceM
     rw [split] at one
     rw [← is, split] at two
     refine no_receive_aborted one two (rows.rows.reopen_no_syn_data _ inNames)
-      (rows.rows.listen_start_clean _ inNames) over (t := e.time) ?_ noOpen receive
+      (rows.rows.listen_start_clean _ inNames) over (t := e.time) ?_ noOpen quiet.noOpen receive
     cases e with
     | user t call =>
       cases call with
@@ -85,18 +82,17 @@ theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceM
       | _ => cases discards
     | reclaimed t => exact nomatch base.only_logged _ _ _ (Uniq.mem_subLog inside) is'
     | _ => cases discards
-  obtain ⟨inc, last, inNames, fresh, same, notFresh⟩ : ∃ inc, (cs (slotRecordId nm.row row)).getLast? = some inc ∧
+  obtain ⟨inc, last, inNames, same, notFresh⟩ : ∃ inc, (cs (slotRecordId nm.row row)).getLast? = some inc ∧
       slotRecordId nm.row row ∈ HostForm.names (toHostLog (project l)) ∧
-      (ended inc.proto = true → nextStart inc.toConn = .fresh) ∧
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some ∧
       ∀ k, (cs (slotRecordId nm.row row))[k + 1]? = some inc → inc.start ≠ .fresh := by
     by_cases closed : row.incarnation.state = .Closed
     · have inNames := names.named slot numbered'
-      obtain ⟨inc, last, -, fresh, same, notFresh⟩ := unread_of_closed own rows base.open_first slot closed
+      obtain ⟨inc, last, -, -, same, notFresh⟩ := unread_of_closed own rows base.open_first slot closed
         numbered' owned.2 inNames gone
-      exact ⟨inc, last, inNames, fun _ => fresh, same, notFresh⟩
-    · obtain ⟨inc, active, live, same, notFresh⟩ := unread_of_open own rows.rows base.open_first slot closed
-      exact ⟨inc, active.2.2.1, active.in_names, fun over => (nomatch live.symm.trans over), same, notFresh⟩
+      exact ⟨inc, last, inNames, same, notFresh⟩
+    · obtain ⟨inc, active, -, same, notFresh⟩ := unread_of_open own rows.rows base.open_first slot closed
+      exact ⟨inc, active.2.2.1, active.in_names, same, notFresh⟩
   rw [is] at last inNames notFresh
   have one := own.1 _ inNames
   have cleanReopen := rows.rows.reopen_no_syn_data _ inNames
@@ -104,23 +100,24 @@ theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceM
   have syns := rows.rows.all_syns_ws _ inNames
   by_cases some_ : Uniq.pevs inc = []
   · rw [next_waits one two cleanReopen cleanListen (stays_of_logged own base.only_logged _) syns last some_ notFresh
-      receive]
+      quiet receive]
     exact List.nil_prefix
   · refine prefix_of_map_some (same ▸ ?_)
-    exact next_in_rest one two cleanReopen cleanListen last some_ (syns inc (List.mem_of_getLast? last)) fresh receive
+    exact next_in_rest one two cleanReopen cleanListen last some_ (syns inc (List.mem_of_getLast? last)) quiet receive
 
 theorem receive_before_open (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation)
     (waits : row.incarnation.state = .Listen ∨ row.incarnation.state = .SynSent ∨
       row.incarnation.state = .SynReceived)
-    {more : List (HostEv Msg)} {x : Tagged Msg} {after : List (Tagged Msg)} {t : Nat} {d : Bytes}
-    (next : subLog (tcpNameId nm) more = x :: after) (receive : x.ev = .entry (.user t (.receive d)))
+    {more : List (HostEv Msg)} {between after : List (Tagged Msg)} {x : Tagged Msg} {t : Nat} {d : Bytes}
+    (next : subLog (tcpNameId nm) more = between ++ x :: after) (quiet : Quiet (between.map Tagged.ev))
+    (receive : x.ev = .entry (.user t (.receive d)))
     {ds : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l) ++ more) ds (tcpCookieTags cookieKey)) :
     d = [] := by
-  have gives := receive_gives_unread rel read owned next receive reads
+  have gives := receive_gives_unread rel read owned next quiet receive reads
   obtain ⟨-, _, base, -, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read

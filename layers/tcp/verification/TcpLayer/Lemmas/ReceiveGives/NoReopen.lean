@@ -23,7 +23,8 @@ theorem Stays.front {M : Type} {tl₁ tl₂ : List (Tagged M)} (stays : Stays (t
   fun r member => stays r (by
     rw [List.map_append, entries_append, proj_append]; exact List.mem_append_left _ member)
 
-private theorem of_entries {M : Type} {e : Entry M} {l : List (Ev M)} (listed : e ∈ entries l) :
+/-- An entry of a log is one of its events, or stands for no protocol event. -/
+theorem of_entries {M : Type} {e : Entry M} {l : List (Ev M)} (listed : e ∈ entries l) :
     .entry e ∈ l ∨ .rebuilt e ∈ l ∨ e.event? = none := by
   induction l with
   | nil => cases listed

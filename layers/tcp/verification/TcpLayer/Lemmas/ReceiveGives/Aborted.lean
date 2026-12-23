@@ -3,12 +3,13 @@ import RfcFormTcpHeldSettings
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Trace.Base
 import TcpLayer.Lemmas.ReceiveGives.Again
 import TcpLayer.Lemmas.ReceiveGives.Cut
+import TcpLayer.Lemmas.ReceiveGives.Quiet
 
 /-! # No RECEIVE gives octets after the application's ABORT
 
 * `no_receive_unopened`: a log that starts afresh gives nothing before its OPEN (RFC 9293 3.10.3, CLOSED STATE:
   "error: connection does not exist").
-* `no_receive_first`: a RECEIVE is not the first event of a record.
+* `no_receive_first`: a record has no RECEIVE before its first OPEN.
 * `no_receive_aborted`: after an ABORT with no OPEN since, in any reading of a longer log (3.9.1.6: "This command
   causes all pending SENDs and RECEIVES to be aborted, the TCB to be removed"). The RECEIVE is either in the log of
   the ABORT, which is over by then, or in a later one, which starts afresh. -/
@@ -23,10 +24,6 @@ namespace TcpLayerReceiveGives
 variable {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig} {tl : List (Tagged M)} {xs ys : List (Inc M)}
   {s₁ s₂ : Inc M → Nat → List (Option Bool)} {h₁ h₂ : Inc M → Bool}
-
-private theorem start_nothing {a : Agreed} {p : List Event} (start : isStartPhase p = true) : rcvdData a p = 0 := by
-  rw [← phase_eq_start_iff a] at start
-  exact TcpLayerTopHandshakeSynRecv.rcvdData_zero_of_unsynchronized (by rw [beq_iff_eq.mp start]; nofun)
 
 /-- A log that starts afresh and has no OPEN stays at its start. -/
 private theorem start_of_unopened (reads : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂) {k : Nat} {z : Inc M}
@@ -74,24 +71,8 @@ theorem no_receive_unopened (reads : RecReads cfgOf secret tolPpm cfg tl ys s₂
         unfold Conn.log; rw [own]; exact List.mem_append_right _ (List.mem_append_left _ rebuilt))) member)
       cases c <;> simp_all [Entry.openCall, Ev.isOpen]
     | _ => cases opens
-  · rw [start_nothing start] at some_
+  · rw [rcvdData_of_start start] at some_
     exact absurd some_ (Nat.not_lt_zero _)
-
-/-- A RECEIVE is not the first event of a record. -/
-theorem no_receive_first (reads : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂) {k : Nat} {z : Inc M}
-    (atZ : ys[k]? = some z) (front : ((ys.take k).map fun z => z.own).flatten = []) {v : List (Ev M)} {t : Nat}
-    {d : Bytes} (own : z.own = .entry (.user t (.receive d)) :: v) : False := by
-  cases k with
-  | zero => exact no_receive_unopened reads atZ (first_of_recReads reads atZ).1 (u := []) own fun _ h => by cases h
-  | succ k =>
-    have size := (List.getElem?_eq_some_iff.mp atZ).1
-    have at₀ : ys[0]? = some ys[0] := List.getElem?_eq_getElem (by omega)
-    have closed := ended_of_lt_pred reads.2.1 at₀ (by omega)
-    have quiet : ys[0].own = [] := List.flatten_eq_nil_iff.mp front _ (List.mem_map_of_mem
-      (List.mem_of_getElem? (i := 0) (by rw [List.getElem?_take, ite_eq_left (by omega)]; exact at₀)))
-    unfold Conn.proto Conn.log at closed
-    rw [(first_of_recReads reads at₀).2, quiet] at closed
-    cases closed
 
 /-- After a log that is followed by one that starts afresh, with no OPEN since. -/
 private theorem no_receive_later (reads : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂) {k : Nat} {z : Inc M}
@@ -129,6 +110,39 @@ private theorem no_receive_later (reads : RecReads cfgOf secret tolPpm cfg tl ys
   exact no_receive_unopened reads atW (fresh i (Nat.le_refl _) w atW) own
     fun e member => noOpen e (by rw [front]; exact List.mem_append_right _ member)
 
+/-- A record has no RECEIVE before its first OPEN. -/
+theorem no_receive_first {between more : List (Tagged M)} {x : Tagged M}
+    (reads : RecReads cfgOf secret tolPpm cfg (between ++ x :: more) ys s₂ h₂)
+    (noOpen : ∀ e ∈ between.map Tagged.ev, e.isOpen = false) {t : Nat} {d : Bytes}
+    (receive : x.ev = .entry (.user t (.receive d))) : False := by
+  have events := reads.2.2.2.2.2.1
+  rw [List.map_append, List.map_cons, receive] at events
+  cases ys with
+  | nil => simp at events
+  | cons w ys =>
+    have at₀ : (w :: ys)[0]? = some w := rfl
+    have fresh := (first_of_recReads reads at₀).1
+    rw [List.map_cons, List.flatten_cons] at events
+    have past (m : List (Ev M)) (long : between.map Tagged.ev = w.own ++ m)
+        (rest : (ys.map fun z => z.own).flatten = m ++ .entry (.user t (.receive d)) :: more.map Tagged.ev) :
+        False := by
+      obtain ⟨_, _, _, trace⟩ := reads.2.2.2.2.2.2.2.2 w List.mem_cons_self
+      have start := start_of_unopened reads at₀ fresh (List.append_nil _).symm fun e member =>
+        noOpen e (by rw [long]; exact List.mem_append_left _ member)
+      have quiet : isStartPhase w.proto = true := by
+        unfold Conn.proto Conn.log
+        rw [carried_nil_of_fresh reads at₀ fresh, List.nil_append]
+        exact start
+      exact no_receive_later reads at₀ (nextStart_of_start trace.valid_trace quiet) rest
+        fun e member => noOpen e (by rw [long]; exact List.mem_append_right _ member)
+    rcases List.append_eq_append_iff.mp events.symm with ⟨m, long, rest⟩ | ⟨m, long, rest⟩
+    · exact past m long rest
+    · cases m with
+      | nil => exact past [] (by simpa using long.symm) rest.symm
+      | cons z m =>
+        obtain ⟨rfl, -⟩ := List.cons.inj rest
+        exact no_receive_unopened reads at₀ fresh long noOpen
+
 private theorem proj_length (us vs : List (Ev M)) :
     (proj (entries (us ++ vs))).length = (proj (entries us)).length + (proj (entries vs)).length := by
   rw [entries_append, proj_append, List.length_append]
@@ -137,30 +151,31 @@ private theorem pevs_length (zs : List (Inc M)) :
     (proj (entries (zs.map fun z => z.own).flatten)).length = (zs.map pevs).flatten.length := by
   rw [proj_entries_flatten]
 
-theorem no_receive_aborted {before since more : List (Tagged M)} {x y : Tagged M} {t t' : Nat} {d : Bytes}
+theorem no_receive_aborted {before since between more : List (Tagged M)} {x y : Tagged M} {t t' : Nat} {d : Bytes}
     (one : RecReads cfgOf secret tolPpm cfg (before ++ x :: since) xs s₁ h₁)
-    (two : RecReads cfgOf secret tolPpm cfg ((before ++ x :: since) ++ y :: more) ys s₂ h₂)
+    (two : RecReads cfgOf secret tolPpm cfg ((before ++ x :: since) ++ (between ++ y :: more)) ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     (over : ∀ c, xs.getLast? = some c → ended c.proto = true)
     (abort : x.ev = .entry (.user t .abort)) (noOpen : ∀ e ∈ since, e.ev.isOpen = false)
-    (receive : y.ev = .entry (.user t' (.receive d))) : False := by
+    (noOpen' : ∀ e ∈ between.map Tagged.ev, e.isOpen = false) (receive : y.ev = .entry (.user t' (.receive d))) : False := by
   have all₁ := one.2.2.2.2.2.1
   have all₂ := two.2.2.2.2.2.1
   rw [List.map_append, List.map_cons, abort] at all₁
-  rw [List.append_assoc, List.cons_append, List.map_append, List.map_cons, List.map_append, List.map_cons, abort,
-    receive] at all₂
+  rw [List.append_assoc, List.cons_append, List.map_append, List.map_cons, List.map_append, List.map_append,
+    List.map_cons, abort, receive, ← List.append_assoc (since.map _)] at all₂
   obtain ⟨j, w, uw, vw, atW, ownW, frontW, -⟩ := locate all₁.symm
   obtain ⟨k, z, u, v, atZ, own, front, back⟩ := locate all₂.symm
   obtain ⟨_, _, _, traceW⟩ := one.2.2.2.2.2.2.2.2 w (List.mem_of_getElem? atW)
   obtain ⟨_, _, _, traceZ⟩ := two.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
   have sizeW := (List.getElem?_eq_some_iff.mp atW).1
-  have noOpen' : ∀ e ∈ since.map Tagged.ev, e.isOpen = false := fun e member => by
+  have noOpen' : ∀ e ∈ since.map Tagged.ev ++ between.map Tagged.ev, e.isOpen = false := fun e member => by
+    refine (List.mem_append.mp member).elim (fun member => ?_) (noOpen' e)
     obtain ⟨y, inside, rfl⟩ := List.mem_map.mp member
     exact noOpen y inside
   have logZ : Entry.user t .abort ∈ entries z.log := by
     unfold Conn.log; rw [own, entries_append, entries_append]; simp [entries]
   -- In a log after the one with the ABORT.
-  have later (m : List (Ev M)) (sub : ∀ e ∈ m, e ∈ since.map Tagged.ev)
+  have later (m : List (Ev M)) (sub : ∀ e ∈ m, e ∈ since.map Tagged.ev ++ between.map Tagged.ev)
       (is : ((ys.drop (k + 1)).map fun z => z.own).flatten =
         m ++ .entry (.user t' (.receive d)) :: more.map Tagged.ev) : False := by
     have size : k + 1 < ys.length := by
@@ -231,25 +246,26 @@ theorem no_receive_aborted {before since more : List (Tagged M)} {x y : Tagged M
       have skip : proj (entries (.entry (.user t .abort) :: since.map Tagged.ev)) =
         proj (entries (since.map Tagged.ev)) := rfl
       rw [skip] at reach
-      have partZ : pevs z = (proj (entries u) ++ proj (entries (since.map Tagged.ev))) ++ proj (entries m) := by
-        unfold pevs; rw [own, long, entries_append, proj_append, List.append_assoc]
+      have partZ : pevs z = (proj (entries u) ++ proj (entries (since.map Tagged.ev ++ between.map Tagged.ev))) ++ proj (entries m) := by
+        unfold pevs; rw [own, long, entries_append, proj_append, List.append_assoc (proj _)]
         congr 1
-        change proj (entries (since.map Tagged.ev ++ _ :: m)) = _
+        change proj (entries ((since.map Tagged.ev ++ between.map Tagged.ev) ++ _ :: m)) = _
         rw [entries_append, proj_append]; rfl
       have noMore : proj (entries m) = [] := by
-        rw [partZ, List.length_append, List.length_append] at reach
+        rw [partZ, List.length_append, List.length_append, entries_append (since.map _), proj_append,
+          List.length_append] at reach
         exact List.length_eq_zero_iff.mp (by omega)
       have prefix_ : entries z.log = (entries z.carried ++ entries u ++ .user t .abort ::
-          entries (since.map Tagged.ev)) ++ .user t' (.receive d) :: entries m := by
+          entries (since.map Tagged.ev ++ between.map Tagged.ev)) ++ .user t' (.receive d) :: entries m := by
         unfold Conn.log
         rw [own, long, entries_append, entries_append]
-        change _ ++ (_ ++ .user t .abort :: entries (since.map Tagged.ev ++ _ :: m)) = _
+        change _ ++ (_ ++ .user t .abort :: entries ((since.map Tagged.ev ++ between.map Tagged.ev) ++ _ :: m)) = _
         rw [entries_append]
         simp [entries]
       have shut : ended (proj (entries z.carried ++ entries u ++ .user t .abort ::
-          entries (since.map Tagged.ev))) = true := by
+          entries (since.map Tagged.ev ++ between.map Tagged.ev))) = true := by
         have whole : z.proto = proj (entries z.carried ++ entries u ++ .user t .abort ::
-            entries (since.map Tagged.ev)) := by
+            entries (since.map Tagged.ev ++ between.map Tagged.ev)) := by
           unfold Conn.proto
           rw [prefix_, proj_append]
           change _ ++ proj (entries m) = _
