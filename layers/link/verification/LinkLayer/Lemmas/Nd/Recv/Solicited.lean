@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.HostRfc
 import LinkLayer.Lemmas.Nd.Recv.Advertised
 import LinkLayer.Lemmas.Nd.Recv.Deps
+import LinkLayer.Lemmas.Nd.Recv.FoundDuplicate
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.OweNd
 import LinkLayer.Lemmas.Nd.Recv.RouterAdvertised

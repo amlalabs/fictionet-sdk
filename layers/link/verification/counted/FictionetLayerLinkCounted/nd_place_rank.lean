@@ -19,7 +19,7 @@ def nd.place_rank (n : nd.Neighbour6) :
   := counted_do
   _root_.Counted.tick.{0}
   if n.failed
-  then _root_.Counted.C.pure 5#u8
+  then _root_.Counted.C.pure 0#u8
   else
     let idle ←
       match n.want_ns with
