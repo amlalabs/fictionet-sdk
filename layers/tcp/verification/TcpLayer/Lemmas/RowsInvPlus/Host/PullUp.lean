@@ -159,7 +159,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (witness : RowsWitnessAt mem laws config key cookieKey deviceMtu s l cs) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ p s' es, m.pull s now = ok (p, s') ∧
+    ∃ p s' es, es = pullSteps s (r.clock l now) p ∧ m.pull s now = ok (p, s') ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       RowsWitnessAt mem laws config key cookieKey deviceMtu s' (l ++ es) cs ∧ PullRowsFrame mem s s' := by
@@ -168,7 +168,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   cases hro : s.reports_owed
   · rw [hro] at hspec
     simp only [Bool.false_eq_true, ↓reduceIte] at hspec
-    refine ⟨.Nothing, s, [], hspec, ?_, ?_, (fun hrec => by simpa using hrec), ?_,
+    refine ⟨.Nothing, s, [], by simp only [pullSteps, hro, Bool.false_eq_true, ↓reduceIte], hspec, ?_, ?_, (fun hrec => by simpa using hrec), ?_,
       pullRowsFrame_of_same (fun _ _ slot => slot)⟩
     · simpa [pulled] using H
     · intro e he; cases he
@@ -221,7 +221,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
             (fun _ _ h0 => nomatch h0) hlatle)
       refine ⟨.Nothing, { s with clock := now1, rows := t', reports_owed := false },
-        [.clockTick tEv], hspec, by simpa [pulled] using plus_of_rowsWitness hRel' witness',
+        [.clockTick tEv], by simp only [pullSteps, hro, ↓reduceIte, tEv], hspec, by simpa [pulled] using plus_of_rowsWitness hRel' witness',
         ?_, ?_, witness', pullRowsFrame_of_same (fun i row => (slotSome_iff_of_rows hsk.1 hrowEq i row).mp)⟩
       · intro e he t' ht'; rw [List.mem_singleton] at he; subst he; cases ht'; rfl
       · exact TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl (Nat.le_max_right _ _)
@@ -233,7 +233,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       refine ⟨.Up (.Report rr), { s with clock := now1, rows := t', reports_owed := s.reports_owed },
         [.pullReport ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
           (tcpNameId rr.name) (tcpReportOf rr.report)],
-        ?_, plus_of_rowsWitness rel' witness', ?_, ?_, witness', frame⟩
+        rfl, ?_, plus_of_rowsWitness rel' witness', ?_, ?_, witness', frame⟩
       · simpa [hro] using hspec
       · intro e he t' ht'; rw [List.mem_singleton] at he; subst he; cases ht'; rfl
       · exact TcpLayerTopCloseReports.onTime_pullReport config.receive_bytes key hprs hndSlot hrem
@@ -243,12 +243,13 @@ theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-    ∃ p s' es, m.pull s now = ok (p, s') ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ pulled p) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+    ∃ p s', m.pull s now = ok (p, s') ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ pullSteps s (r.clock l now) p) (h ++ pulled p) ∧
+      r.At (r.clock l now) (pullSteps s (r.clock l now) p) ∧
+      OnTime r l (pullSteps s (r.clock l now) p) (r.clock l now) (r.clock l now) := by
   obtain ⟨_, witness⟩ := H.witness
-  obtain ⟨p, s', es, run, rel, atTime, onTime, _, _⟩ := pull_core_plus_at now H witness
-  exact ⟨p, s', es, run, rel, atTime, onTime⟩
+  obtain ⟨p, s', _, rfl, run, rel, atTime, onTime, _, _⟩ := pull_core_plus_at now H witness
+  exact ⟨p, s', run, rel, atTime, onTime⟩
 
 /-- **Field 4 (`pull_step_plus`)**: exact `TcpTopInvPlus` twin of
 `TcpLayerTopClosePullStep.pull_step`, including the `Takes.refused` branch. -/
@@ -266,7 +267,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
         RowsWitnessAt mem laws config key cookieKey deviceMtu s'' (l ++ es ++ es') cs ∧ s'' = s' := by
-  obtain ⟨p, s', es, hpull, hPlus', hAt, hOT, witness', frame⟩ := pull_core_plus_at now H witness
+  obtain ⟨p, s', es, _, hpull, hPlus', hAt, hOT, witness', frame⟩ := pull_core_plus_at now H witness
   refine ⟨p, s', es, hpull, hPlus', hAt, hOT, witness', frame, ?_⟩
   intro x hp why _
   subst hp

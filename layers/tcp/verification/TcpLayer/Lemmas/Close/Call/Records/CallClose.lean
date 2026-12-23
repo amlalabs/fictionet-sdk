@@ -34,7 +34,8 @@ theorem call_release_records
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data)
+      (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   by_cases live : ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =
       ok (some row) ∧ TcpEffect.namesLiveRow nm row
   · obtain ⟨row, read, named⟩ := live
@@ -68,7 +69,7 @@ theorem call_release
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     CallObl mem laws config key cookieKey deviceMtu s l h now (.Release nm, data) := by
   obtain ⟨cs, reads, rows, nb, due⟩ := rel.witness
-  exact (call_release_records now nm data rel reads rows nb due).toCallObl
+  exact (call_release_records now nm data rel reads rows nb due).toObl.toCallObl
 
 /-- **Phase 3, Field 2 (`call_close`).** -/
 theorem call_close
@@ -77,7 +78,7 @@ theorem call_close
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     CallObl mem laws config key cookieKey deviceMtu s l h now (.Close nm, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (call_close_records now nm data hrel hreads hrows hnb hdue).toCallObl
+  exact (call_close_records now nm data hrel hreads hrows hnb hdue).toObl.toCallObl
 
 end main
 

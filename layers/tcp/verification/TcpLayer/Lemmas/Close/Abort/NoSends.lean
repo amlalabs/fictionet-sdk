@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Abort.Steps
 import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
@@ -83,7 +84,7 @@ theorem call_abort_no_sends
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 : U64) (t_rows : Rw) (b : Bool)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
-    (hgen : r.generation = nm.generation)
+    (owned : TcpEffect.ownsName r nm.generation)
     (hne_cl : r.state ≠ conn.State.Closed)
     (hnow1 : now1.val = max s.clock.val (callTime now))
     (htw_due : ¬ TcpLayerTopCloseSpec.isTimeWaitDue r now1 = true)
@@ -115,11 +116,12 @@ theorem call_abort_no_sends
     (hr1_end : r1.recv_buffer.len = 0#usize ∧ r1.recv.fin = false ∧
       r1.incarnation.ended = r.incarnation.ended)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data)
+      (TcpLayerTopRowsInvPlus.abortSteps mem s nm data) := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
-  have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
+  have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [owned.1]
   set nmId := slotRecordId nm.row r
   have hwfI := hrows.slot_wf nm.row r hslI
   have hinc_ex : ∃ inc, (cs nmId).getLast? = some inc ∧
@@ -853,7 +855,10 @@ theorem call_abort_no_sends
           (hr1_end.2.2.trans hm.release_orphaned.2)
           (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc2_proto (by decide) (by decide))
           ((begun_of_match hm hne_cl).append (hinc2_ent.trans (List.append_assoc _ _ _))))
-  refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  refine ⟨(.Taken, []), s', es, by
+    rw [TcpLayerTopRowsInvPlus.abortSteps_silent hrow owned hne_cl habS]
+    simp only [TcpLayerTopRowsInvPlus.onRecord, hnm_eq]
+    rfl, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl <;> (cases ht0; rfl)

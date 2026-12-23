@@ -688,7 +688,8 @@ theorem call_release_early_records
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (empty : row.send.fin = .None) (early : row.state = .Listen ∨ row.state = .SynSent) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data)
+      (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   open TcpLayerStepClock in
   let clocks : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
   let L := l ++ clocks
@@ -828,7 +829,23 @@ theorem call_release_early_records
   obtain ⟨related, times1, onTime, recordStep⟩ := early_release_frame nm data clear report
     rel0 reads0 rows0 nb0 due0 slot0 notClosed hn ht last matched initEq window
     phaseRead stillEarly live noClose queue update afterEq
-  refine ⟨(.Taken, []), after, clocks ++ es, native, ?_, ?_, ?_, ?_⟩
+  have moved : t = max (callTime now) s.clock.val := by rw [rel.clock_inv.clock_eq]; rfl
+  have ticks : clocks = TcpLayerTopRowsInvPlus.movedClock s t := by
+    have value := TcpLayerStepClock.clockAt_val now
+    by_cases past : TcpLayerStepClock.clockAt now > s.clock
+    · have later : s.clock.val < (TcpLayerStepClock.clockAt now).val := past
+      have same : (TcpLayerStepClock.clockAt now).val = t := by omega
+      simp only [clocks, TcpLayerTopRowsInvPlus.movedClock, past, same, (show s.clock.val < t by omega), ↓reduceIte]
+    · have still : ¬ s.clock.val < (TcpLayerStepClock.clockAt now).val := past
+      simp only [clocks, TcpLayerTopRowsInvPlus.movedClock, past, (show ¬ s.clock.val < t by omega), ↓reduceIte]
+  have named : clocks ++ es = TcpLayerTopRowsInvPlus.releaseSteps mem s nm data t (.Taken, []) := by
+    obtain ⟨_, _, _, read⟩ := slot
+    rw [TcpLayerTopRowsInvPlus.releaseSteps_early read owned empty early, ticks]
+    rcases early with is | is <;>
+      simp only [es, tail, wire, hn, report, clear, is, TcpLayerTopRowsInvPlus.closedAtOnce,
+        TcpLayerTopRowsInvPlus.onRecord, Bool.false_and, Bool.true_and, Bool.false_eq_true, decide_eq_true_eq,
+        ↓reduceIte]
+  refine ⟨(.Taken, []), after, clocks ++ es, named, native, ?_, ?_, ?_, ?_⟩
   · simpa only [L, List.append_assoc] using related
   · intro e member time stamp
     rcases List.mem_append.1 member with tick | close

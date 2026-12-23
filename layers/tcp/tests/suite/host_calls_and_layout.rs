@@ -9,9 +9,10 @@
 
 use crate::common::Opens;
 use fictionet_core::Address;
-use fictionet_core::layer::Layer;
+use fictionet_core::layer::{Layer, Pulled, Takes};
+use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
-    TcpBound, TcpError, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpSetting, TcpState,
+    TcpBound, TcpError, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpReport, TcpSetting, TcpState,
 };
 use fictionet_layer_tcp::{
     Arenas, Bound, COLD_DEFERRED, CallError, CloseReport, Config, Conn, Ends, FAR, MAX_HALF,
@@ -596,5 +597,62 @@ fn an_open_of_a_row_that_owes_a_reset_leaves_the_reset_to_the_host() {
             }
         }
         assert_eq!(resets, 1, "{open:?}");
+    }
+}
+
+/// CLOSE and RELEASE end a connection in LISTEN or SYN-SENT at once, and an
+/// octet that waits is reported as lost (RFC 9293 section 3.10.4). The mark
+/// that some row has a report stays until a pull finds none.
+#[test]
+fn an_early_close_ends_the_connection_and_reports_the_octets_that_waited() {
+    let network = Network::V4 {
+        source: A_IP,
+        destination: B_IP,
+    };
+    let ends = Ends {
+        network,
+        local_port: 40000,
+        remote_port: 80,
+    };
+    for release in [false, true] {
+        for (active, count) in [(false, 0), (true, 0), (true, 1)] {
+            let mut a = make_host(1, 8);
+            let name = if active {
+                a.connect(0, ends, 10).expect("connect")
+            } else {
+                a.listen(0, 80, Bound::Any).expect("listen")
+            };
+            if count > 0 {
+                a.send_room(name).expect("room").0[0] = 1;
+                let urgent = false;
+                let send = TcpHostCall::SendWritten {
+                    name,
+                    count,
+                    urgent,
+                };
+                assert_eq!(a.host_call(20, send), TcpHostAnswer::Taken);
+            }
+            let end = if release {
+                TcpHostCall::Release { name }
+            } else {
+                TcpHostCall::Close { name }
+            };
+            assert_eq!(a.host_call(30, end), TcpHostAnswer::Taken);
+            assert_eq!((a.rows[0].incarnation.state, a.clock), (State::Closed, 30));
+
+            assert_eq!(a.reports_owed, count > 0, "{end:?}");
+            if count > 0 {
+                let Pulled::Up(Notice::Report(told)) = Takes::pull(&mut a, 40) else {
+                    panic!("{end:?}: the octet that waited is not reported")
+                };
+                assert_eq!((told.name, told.report), (name, TcpReport::Closing));
+                assert!(a.reports_owed, "the mark stays");
+                assert!(matches!(Takes::pull(&mut a, 50), Pulled::Nothing));
+                assert_eq!((a.reports_owed, a.clock), (false, 50));
+            }
+            let before = a.clock;
+            assert!(matches!(Takes::pull(&mut a, 60), Pulled::Nothing));
+            assert_eq!(a.clock, before, "a pull without the mark does nothing");
+        }
     }
 }

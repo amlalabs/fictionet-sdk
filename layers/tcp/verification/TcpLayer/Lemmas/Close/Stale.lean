@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Close.Abort.Steps
+import TcpLayer.Lemmas.RowsInvPlus.Host.Steps
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -172,8 +174,10 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
     (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why)))
+    {steps : Nat → HostA → List (CallsEv Msg)}
+    (named : ∀ t, steps t (ans, out') = [.hostRefused t (.call nm c) why] := by intro t; rfl)
     (given : c = .receive → why = .connectionDoesNotExist := by nofun) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now q := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now q steps := by
   have hltT : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := Nat.le_max_right _ _
   have hk := kept_refused config.receive_bytes key
@@ -208,7 +212,7 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     omega
   refine ⟨(ans, out'), s',
     [.hostRefused ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why],
-    hcall, hfr.1, ?_, ?_, cs, hfr.2.1, hfr.2.2.1, hfr.2.2.2.1, hfr.2.2.2.2,
+    (named _).symm, hcall, hfr.1, ?_, ?_, cs, hfr.2.1, hfr.2.2.1, hfr.2.2.2.1, hfr.2.2.2.2,
     fun hrec => TcpLayerTopRowsInvPlusSteps.recordsInv_of_closeStep hrec hstep⟩
   · intro e he t' ht
     rw [List.mem_singleton] at he
@@ -255,7 +259,8 @@ theorem call_release_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (stale : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       ¬ TcpEffect.namesLiveRow nm r) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data)
+      (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   obtain ⟨now1, clock, time, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have later : s.clock.val ≤ now1.val := by omega
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
@@ -300,7 +305,8 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data)
+      (TcpLayerTopRowsInvPlus.closeSteps mem s nm data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   have hclk : callTime now ≤ now1.val := by omega
@@ -367,7 +373,8 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
       TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data)
+      (TcpLayerTopRowsInvPlus.abortSteps mem s nm data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   have hclk : callTime now ≤ now1.val := by omega
@@ -380,6 +387,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     subst ha ht hb
     exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel hle) hnow1 (tcpNameId nm) .abort
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+        (named := fun _ => TcpLayerTopRowsInvPlus.abortSteps_stale (TcpLayerTopRowsInvPlus.liveRow_none hrow))
   | some r =>
     by_cases hg : TcpEffect.ownsName r nm.generation
     · have hsta : r.state = conn.State.Closed := hst r hrow hg
@@ -407,12 +415,14 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
       subst hte hans
       exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .abort
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+        (named := fun _ => TcpLayerTopRowsInvPlus.abortSteps_stale (TcpLayerTopRowsInvPlus.liveRow_closed hrow hsta))
     · obtain ⟨ha, hb, hset⟩ := hmis r rfl hg
       subst ha
       have hstep := step_rowset hrel hle hrow hset (X := r.now) rfl (Nat.le_refl _)
         (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel hrow)) hle) hb
       exact callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hnow1 (tcpNameId nm) .abort
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
+        (named := fun _ => TcpLayerTopRowsInvPlus.abortSteps_stale (TcpLayerTopRowsInvPlus.liveRow_stale hrow hg))
 
 theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {q : HostQ} (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
@@ -426,8 +436,8 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (given : c = .receive → why = .connectionDoesNotExist := by nofun) :
     CallObl mem laws config key cookieKey deviceMtu s l h now q := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hclk nm c why habove
-    hup given).toCallObl
+  exact (callObl_refused_records (steps := fun t _ => [.hostRefused t (.call nm c) why])
+    hrel hreads hrows hnb hdue hcall hstep hclk nm c why habove hup (given := given)).toObl.toCallObl
 
 end TcpLayerTopCloseStale
 

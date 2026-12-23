@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Abort.Steps
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Inv.TopInv.OfFrame
@@ -248,6 +249,10 @@ theorem call_abort_sends_finish
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
+    (named : TcpLayerTopRowsInvPlus.abortSteps mem s nm data
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (.Taken, []) =
+        [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+          (slotRecordId nm.row r) inc.pair tx more])
     (hslI : SlotSome mem s nm.row r)
     (hne_cl : r.state ≠ .Closed)
     (hlast : (cs (slotRecordId nm.row r)).getLast? = some inc)
@@ -323,7 +328,8 @@ theorem call_abort_sends_finish
       hostHandedOff (toHostLog (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])) cs' (slotRecordId j rr) c = true)
     (floor : HandoffIsnFloor deviceMtu mem laws { s with clock := now1, rows := t_rows, reports_owed := b } cs'
       (l ++ [.abortOwe ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row r) inc.pair tx more])) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data)
+      (TcpLayerTopRowsInvPlus.abortSteps mem s nm data) := by
   let nmId := slotRecordId nm.row r
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
   let t : Nat := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
@@ -546,7 +552,7 @@ theorem call_abort_sends_finish
         exact RowEnd.of_dropped gone3 (by rw [hr1_eq]) (by rw [hr1_eq])
           (by rw [hr1_eq]; exact hm.release_orphaned.2)
           (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc3_proto (by decide) (by decide)) begun3)
-  refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  refine ⟨(.Taken, []), s', es, named.symm, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl
   · exact onTime_of_close_abort_step hc hreads hrows hclk' hq' hR3 hrows'

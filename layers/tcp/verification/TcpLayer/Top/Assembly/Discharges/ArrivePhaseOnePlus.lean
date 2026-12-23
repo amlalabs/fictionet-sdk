@@ -809,12 +809,11 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         | ReceiveRead nm count =>
           exact (hadm.2 ⟨nm, count, rfl⟩).elim
         | Close nm =>
-          exact TcpLayerTopCloseCall.call_close_plus now nm data hRel
+          exact (TcpLayerTopCloseCall.call_close_plus now nm data hRel).toObl
         | Release nm =>
-          exact TcpLayerTopRowsInvPlus.callOblPlus_of_records hRel (fun _ reads rows nb due =>
-            TcpLayerTopCloseCall.call_release_records now nm data hRel.toRel reads rows nb due)
+          exact (TcpLayerTopCloseCall.call_release_plus now nm data hRel).toObl
         | Abort nm =>
-          exact TcpLayerTopCloseAbort.call_abort_plus now nm data hRel
+          exact (TcpLayerTopCloseAbort.call_abort_plus now nm data hRel).toObl
         | Status nm =>
           exact (TcpLayerTopRowsInvPlusHost.call_status_plus now nm data hRel).toObl
         | Set nm setting =>

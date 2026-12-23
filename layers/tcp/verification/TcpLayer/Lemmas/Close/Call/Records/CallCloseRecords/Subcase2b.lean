@@ -89,7 +89,7 @@ theorem call_close_early_subcase2b
     (ans : fictionet_interface_streams.tcp.TcpHostAnswer) (res : core.result.Result Unit user.CallError)
     (pre : List (Inc Msg)) (inc : Inc Msg)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
-    (hgen : r.generation = nm.generation)
+    (howner : TcpEffect.ownsName r nm.generation)
     (hne_cl : r.state ≠ .Closed)
     (hlast : (cs (slotRecordId nm.row r)).getLast? = some inc)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId nm.row r) r inc)
@@ -120,11 +120,12 @@ theorem call_close_early_subcase2b
         ((entries inc.log ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .close]) ++
           [.wire (.closed ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .userClose)])
         inc.start.isReopened (inc.own.any Ev.isRebuilt)) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data)
+      (TcpLayerTopRowsInvPlus.closeSteps mem s nm data) := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
-  have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
+  have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [howner.1]
   set nmId := slotRecordId nm.row r
   have hwfI := hrows.slot_wf nm.row r hslI
   have hinc_mem : inc ∈ cs nmId := List.mem_of_getLast? hlast
@@ -783,7 +784,15 @@ theorem call_close_early_subcase2b
           ⟨[.user t .close], _, [], rfl, rfl, rfl⟩ (by simp [proj, Entry.event?]) rfl (by simp) rfl (by rw [hr1_eq']) (by rw [hr1_eq'])
           (by rw [hr1_eq']) hgen1 (by decide) (by decide)
           (by rw [hr1_eq']; dsimp only; rw [hm.release_orphaned.2]; exact ⟨nofun, nofun, nofun⟩))
-  refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR2', hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  have named : es = TcpLayerTopRowsInvPlus.closeSteps mem s nm data t (.Taken, []) := by
+    rw [TcpLayerTopRowsInvPlus.closeSteps_taken hrow howner]
+    rcases hearly with is | is
+    · simp only [TcpLayerTopRowsInvPlus.closedAtOnce, is, TcpLayerTopRowsInvPlus.onRecord, hnm_eq]
+      rfl
+    · have empty : ¬ 0 < r.send_buffer.len.val := fun waits => hrep_cl ⟨is, waits⟩
+      simp only [TcpLayerTopRowsInvPlus.closedAtOnce, is, empty, ↓reduceIte, TcpLayerTopRowsInvPlus.onRecord, hnm_eq]
+      rfl
+  refine ⟨(.Taken, []), s', es, named, hcall, hrel', ?_, ?_, cs', hR2', hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl <;> (cases ht0; rfl)

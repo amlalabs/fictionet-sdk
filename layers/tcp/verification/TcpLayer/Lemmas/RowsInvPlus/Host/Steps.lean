@@ -253,6 +253,94 @@ theorem receiveSteps_refused {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf R
     receiveSteps mem s nm q t (.Refused te, out) = [onRecord nm (.refused t (.receive []) why)] := by
   simp only [receiveSteps, openedRow_opened read owned numbered, recordRefused_of is]
 
+/-- CLOSE or RELEASE of this row starts a close: no close came before it (`Conn::close`). -/
+def startsClose (row : conn.Conn Bf Rn) : Bool :=
+  match row.send.fin, row.state with
+  | .None, .Listen | .None, .SynSent | .None, .SynReceived | .None, .Established | .None, .CloseWait => true
+  | _, _ => false
+
+/-- What more a close that starts puts in the log. In LISTEN and SYN-SENT the connection ends at once,
+and octets that wait in SYN-SENT are reported as lost. -/
+def closedAtOnce (nm : TcpName) (row : conn.Conn Bf Rn) (t : Nat) : List (CallsEv Msg) :=
+  match row.state with
+  | .Listen => [onRecord nm (.wire (.closed t .userClose))]
+  | .SynSent => onRecord nm (.wire (.closed t .userClose)) ::
+      if 0 < row.send_buffer.len.val then [.queueReport (tcpNameId nm) t .closing] else []
+  | _ => []
+
+/-- CLOSE. -/
+def closeSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (data : Slice U8)
+    (t : Nat) (x : HostA) : List (CallsEv Msg) :=
+  match x.1 with
+  | .Taken => onRecord nm (.user t .close) :: ((namedRow mem s nm).map (closedAtOnce nm · t)).getD []
+  | .Refused te => refusedSteps t (.Close nm, data) te
+  | _ => []
+
+/-- The host's clock moved to `t`, which is no step of a connection. -/
+def movedClock (s : Tcp M Bf Rn Rw Ow) (t : Nat) : List (CallsEv Msg) :=
+  if s.clock.val < t then [.clockTick t] else []
+
+/-- RELEASE. A connection that it ends at once has the move of the clock as a step of its own. -/
+def releaseSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) (data : Slice U8)
+    (t : Nat) (x : HostA) : List (CallsEv Msg) :=
+  match x.1 with
+  | .Taken =>
+    match namedRow mem s nm with
+    | none => []
+    | some row =>
+      let released := .release t (tcpNameId nm) (startsClose row)
+      if startsClose row then
+        match row.state with
+        | .Listen | .SynSent => movedClock s t ++ released :: closedAtOnce nm row t
+        | _ => [released]
+      else [released]
+  | .Refused te => refusedSteps t (.Release nm, data) te
+  | _ => []
+
+/-- A pull hands up one report. With none to give, it clears the mark that some row has one
+(`reports_owed`), which moves the clock and is no step of a connection; without the mark it does nothing. -/
+def pullSteps (s : Tcp M Bf Rn Rw Ow) (t : Nat) : fictionet_core.layer.Pulled Ab → List (CallsEv Msg)
+  | .Up (.Report report) => [.pullReport t (tcpNameId report.name) (tcpReportOf report.report)]
+  | .Nothing => if s.reports_owed then [.clockTick t] else []
+  | _ => []
+
+section Closes
+
+variable {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow} {nm : TcpName}
+  {row : conn.Conn Bf Rn} {data : Slice U8} {t : Nat} {out : List U8}
+
+theorem slotRecordId_owned (owned : TcpEffect.ownsName row nm.generation) :
+    slotRecordId nm.row row = tcpNameId nm := by
+  unfold slotRecordId
+  rw [owned.1]
+
+variable (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+  (owned : TcpEffect.ownsName row nm.generation)
+include read owned
+
+theorem closeSteps_taken :
+    closeSteps mem s nm data t (.Taken, out) = onRecord nm (.user t .close) :: closedAtOnce nm row t := by
+  simp only [closeSteps, namedRow_owned read owned, Option.map_some, Option.getD_some]
+
+/-- A RELEASE of a connection that is closing already is the release alone. -/
+theorem releaseSteps_closing (closing : startsClose row = false) :
+    releaseSteps mem s nm data t (.Taken, out) = [.release t (tcpNameId nm) false] := by
+  simp only [releaseSteps, namedRow_owned read owned, closing, Bool.false_eq_true, ↓reduceIte]
+
+theorem releaseSteps_open (empty : row.send.fin = .None)
+    (is : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait) :
+    releaseSteps mem s nm data t (.Taken, out) = [.release t (tcpNameId nm) true] := by
+  rcases is with is | is | is <;>
+    simp only [releaseSteps, namedRow_owned read owned, startsClose, empty, is, ↓reduceIte]
+
+theorem releaseSteps_early (empty : row.send.fin = .None) (is : row.state = .Listen ∨ row.state = .SynSent) :
+    releaseSteps mem s nm data t (.Taken, out) =
+      movedClock s t ++ .release t (tcpNameId nm) true :: closedAtOnce nm row t := by
+  rcases is with is | is <;>
+    simp only [releaseSteps, namedRow_owned read owned, startsClose, empty, is, ↓reduceIte]
+
+end Closes
+
 /-- The obligation of the call `q` over the carried relation, with its log steps `steps` at the time
 of the call and its answer. -/
 def CallSteps (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -297,6 +385,12 @@ def CallStepsRecords (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
       (h ++ [.above (.call q), .up (.answer x)]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
     RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es)
+
+theorem CallStepsRecords.toObl {cs : Nat → List (Inc Msg)}
+    (named : CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now q steps) :
+    CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now q :=
+  let ⟨x, s', es, _, rest⟩ := named
+  ⟨x, s', es, rest⟩
 
 /-- A call whose steps are named at every witness has them over the carried relation. -/
 theorem callSteps_of_records (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)

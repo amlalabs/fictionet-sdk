@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Call.Records.CallClose
 import TcpLayer.Lemmas.Close.Call.Records.CallCloseRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Cookie.Tag
@@ -50,9 +51,20 @@ theorem call_close_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.Close nm, data) :=
-  TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
+    TcpLayerTopRowsInvPlus.CallSteps mem laws config key cookieKey deviceMtu s l h now (.Close nm, data)
+      (TcpLayerTopRowsInvPlus.closeSteps mem s nm data) :=
+  TcpLayerTopRowsInvPlus.callSteps_of_records H (fun _ reads rows notBefore due =>
     call_close_records now nm data H.toRel reads rows notBefore due)
+
+/-- `call_release_records`, carried over `TcpTopInvPlus`. -/
+theorem call_release_plus
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    TcpLayerTopRowsInvPlus.CallSteps mem laws config key cookieKey deviceMtu s l h now (.Release nm, data)
+      (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) :=
+  TcpLayerTopRowsInvPlus.callSteps_of_records H (fun _ reads rows notBefore due =>
+    call_release_records now nm data H.toRel reads rows notBefore due)
 
 end main
 

@@ -449,13 +449,21 @@ theorem call_release_same_state
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
     (refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data)
+      (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   obtain ⟨after, native, write, prepared, built, reports, advice⟩ :=
     release_same_state_native now nm data rel slot owned notClosed refusal
   obtain ⟨related, atTime, onTime, records, reads', rows', nb', due', _, recordStep⟩ :=
     release_prefix_step now nm data rel reads rows nb due slot owned notClosed notListen
       write prepared built reports advice
-  exact ⟨(.Taken, []), after, _, native, related, atTime, onTime, records, reads', rows', nb', due', recordStep⟩
+  have closing : TcpLayerTopRowsInvPlus.startsClose row = false := by
+    unfold TcpLayerTopRowsInvPlus.startsClose
+    rcases refusal with fin | closing
+    · split <;> first | rfl | exact (fin ‹_›).elim
+    · split <;> first | rfl | (rename_i is; rw [is] at closing; exact closing.elim)
+  refine ⟨(.Taken, []), after, _, ?_, native, related, atTime, onTime, records, reads', rows', nb', due', recordStep⟩
+  obtain ⟨_, _, _, read⟩ := slot
+  rw [TcpLayerTopRowsInvPlus.releaseSteps_closing read owned closing, TcpLayerTopRowsInvPlus.slotRecordId_owned owned]
 
 private theorem release_close_reads (l tail : List (CallsEv Msg)) (t n : Nat) :
     let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
@@ -710,7 +718,8 @@ theorem call_release_sync_records
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (empty : row.send.fin = .None)
     (synchronized : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data)
+      (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   have notClosed : row.state ≠ .Closed := by
     rcases synchronized with state | state | state <;> rw [state] <;> exact conn.State.noConfusion
   have notListen : row.state ≠ .Listen := by
@@ -874,7 +883,11 @@ theorem call_release_sync_records
     l [] t n rel.clock_inv.non_decreasing (Nat.le_max_right _ _)
     rel.kept.allowed.2.2.2.2.1 (by intro e member; cases member)
     (by intro e member; cases member) stagedOnTime
-  refine ⟨(.Taken, []), after, [.release t n true], native, ?_, ?_, finalOnTime, ?_⟩
+  have named : [.release t n true] = TcpLayerTopRowsInvPlus.releaseSteps mem s nm data t (.Taken, []) := by
+    obtain ⟨_, _, _, read⟩ := slot
+    rw [TcpLayerTopRowsInvPlus.releaseSteps_open read owned empty synchronized,
+      ← TcpLayerTopRowsInvPlus.slotRecordId_owned owned]
+  refine ⟨(.Taken, []), after, [.release t n true], named, native, ?_, ?_, finalOnTime, ?_⟩
   · simpa only [form, t, n, nameEq, release] using finalRel
   · intro e member time actual
     obtain rfl := List.mem_singleton.mp member

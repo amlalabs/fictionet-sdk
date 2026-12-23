@@ -795,7 +795,8 @@ theorem call_close_sync
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data)
+      (TcpLayerTopRowsInvPlus.closeSteps mem s nm data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
     TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm
@@ -821,7 +822,10 @@ theorem call_close_sync
     close_sync_transition now nm data hrel hreads hrows hnb hdue r r1 now1 t_rows b hrow
       howner.1 hnow1 hc_cl hset hb (fun _ _ released => by rw [howner.2] at released; cases released)
       hfin_none hsync_st
-  exact ⟨(.Taken, []), _, _, hcall, related, atTime, onTime, records⟩
+  refine ⟨(.Taken, []), _, _, ?_, hcall, related, atTime, onTime, records⟩
+  rw [TcpLayerTopRowsInvPlus.closeSteps_taken hrow howner]
+  rcases hsync_st with is | is | is <;>
+    simp only [TcpLayerTopRowsInvPlus.closedAtOnce, is, TcpLayerTopRowsInvPlus.onRecord, ← TcpLayerTopRowsInvPlus.slotRecordId_owned howner]
 
 end main
 end TcpLayerTopCloseCall

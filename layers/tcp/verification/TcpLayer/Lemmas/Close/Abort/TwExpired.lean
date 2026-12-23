@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Abort.Steps
 import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -92,7 +93,7 @@ theorem call_abort_tw_expired
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (r : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
-    (hgen : r.generation = nm.generation)
+    (owned : TcpEffect.ownsName r nm.generation)
     {now1 : U64}
     (hnow1 : now1.val = max s.clock.val (callTime now))
     {t_rows : Rw}
@@ -106,14 +107,15 @@ theorem call_abort_tw_expired
       (TcpLayerTopCloseSpec.closedRow
         { { r with now := if r.now.val < now1.val then now1 else r.now } with
           reports := { r.reports with close := conn.CloseReport.Normal, pending := true } })) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data)
+      (TcpLayerTopRowsInvPlus.abortSteps mem s nm data) := by
   have hle : s.clock.val ≤ now1.val := by omega
   have hne_cl : r.state ≠ conn.State.Closed := by rw [htw_st]; simp
   have hft : HasFourTuple r.state := by simp [HasFourTuple, htw_st]
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow
-  have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [hgen]
+  have hnm_eq : tcpNameId nm = slotRecordId nm.row r := by unfold slotRecordId; rw [owned.1]
   set nmId := slotRecordId nm.row r
   have hwfI := hrows.slot_wf nm.row r hslI
   obtain ⟨inc, hlast, hm, _⟩ := (hwfI.connected hft).matched
@@ -823,7 +825,10 @@ theorem call_abort_tw_expired
           ⟨[], _, [.report t .closedNormally], rfl, rfl, rfl⟩ (by simp [proj, Entry.event?]) rfl (by simp) rfl (by rw [hr1_eq]) (by rw [hr1_eq])
           (by rw [hr1_eq]) hgen1 (by decide) (by decide)
           (by rw [hr1_eq]; dsimp only; rw [hm.release_orphaned.2]; exact ⟨nofun, nofun, nofun⟩))
-  refine ⟨(.Refused .ConnectionDoesNotExist, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
+  refine ⟨(.Refused .ConnectionDoesNotExist, []), s', es, by
+    rw [TcpLayerTopRowsInvPlus.abortSteps_expired hrow owned hne_cl]
+    simp only [TcpLayerTopRowsInvPlus.onRecord, hnm_eq]
+    rfl, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> (cases ht0; rfl)

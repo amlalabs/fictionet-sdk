@@ -1,9 +1,13 @@
+import TcpLayer.Step.Close.Abort.Records.CallAbortPlus
+import TcpLayer.Step.Close.Call.Records.CallClosePlus
 import TcpLayer.Step.Data.Send.CallSendPlus
+import TcpLayer.Lemmas.RowsInvPlus.Host.PullUp
 import TcpLayer.Step.RowsInvPlus.Host.Active
 import TcpLayer.Step.RowsInvPlus.Host.Passive
 import TcpLayer.Step.RowsInvPlus.Host.Set
 import TcpLayer.Step.RowsInvPlus.Host.Status
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.Settle
 import TcpLayer.Top.Join.ReceiveStep
 
 /-! # What a call puts in the log, named from the run
@@ -27,12 +31,58 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {a : TcpSettleAnswer}
   {now : U64} {data : Slice U8}
 
-/-- The steps of a call of the application at `now`: `steps` at the clock of the host after it. The
-second case is no answer to such a call. -/
-def loggedAt (steps : Nat → HostA → List (CallsEv Msg)) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    TcpSettleAnswer → List TcpSettleEv
-  | .inl x => (steps (effNow s now).val x).map .base
-  | .inr _ => []
+/-- The steps of a call of the application at the time `t` of the host's clock, from its answer. -/
+def callSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) : HostQ → Nat → HostA → List (CallsEv Msg)
+  | (.OpenActive at_ la lp ra rp, data) => openActiveSteps mem s at_ la lp ra rp data
+  | (.OpenPassive at_ port bound, data) => openPassiveSteps mem s at_ port bound data
+  | (.SendWritten nm count urgent, data) => sendSteps mem s nm count urgent data
+  | (.ReceiveRead nm count, data) => receiveSteps mem s nm (.ReceiveRead nm count, data)
+  | (.Close nm, data) => closeSteps mem s nm data
+  | (.Release nm, data) => releaseSteps mem s nm data
+  | (.Abort nm, data) => abortSteps mem s nm data
+  | (.Status nm, data) => statusSteps nm data
+  | (.Set nm setting, data) => setSteps nm setting data
+
+/-- The step of a settlement: whether it cleared the row, and whether the row owed a reset. -/
+def settleSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) : Bool → List TcpSettleEv
+  | false => [.settleNoop at_.val]
+  | true => match rowAt mem s at_ with
+    | none => []
+    | some row => match row.reset with
+      | .None => [.settleClean at_.val]
+      | .Owed .. => [.settleFlush at_.val s.clock.val (tcpNameId { row := at_, generation := row.generation })]
+
+theorem settleSteps_of {at_ : Usize} {did : Bool} {e : TcpSettleEv} (event : SettleEvent mem s at_ did e) :
+    settleSteps mem s at_ did = [e] := by
+  cases event with
+  | noop => rfl
+  | clean read free => simp only [settleSteps, rowAt_of_read read, free]
+  | @flush row read owes =>
+    cases is : row.reset with
+    | None => exact (owes is).elim
+    | Owed => simp only [settleSteps, rowAt_of_read read, is]
+
+/-- **The steps that a call puts in TCP's log**, from the host before it, the time, the question and
+the answer. The log before the call is not read. An answer that is none to the question has no steps.
+
+A call the host refuses by itself (the name has no connection) is one `hostRefused`. Else:
+- OPEN: `flushAbort` if the row still owes the reset of its last connection, then the first entry of the
+  new connection.
+- SEND, RECEIVE, STATUS, SET: the call as one entry of the record, or the call and why the connection
+  refused it. A setting of this host alone is a `localSetting`.
+- CLOSE: the call; in LISTEN and SYN-SENT the end of the connection too, and the report of lost octets.
+- RELEASE: `release`. In LISTEN and SYN-SENT the end of the connection and that report follow it, and a
+  `clockTick` comes before it if the call moved the clock.
+- ABORT: `abortOwe` with the reset the row owes the peer, or the call and the end of the connection where
+  no reset is due. A TIME-WAIT that is over ends first, with its report, and the call is refused.
+- a settlement: one event (`settleSteps`).
+- a pull: `pullReport`; the report handed up; or a `clockTick` if there was none but a row had the mark. -/
+def hostSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64) :
+    TcpSettleCall → TcpSettleAnswer → List TcpSettleEv
+  | .inl q, .inl x => (callSteps mem s q (effNow s now).val x).map .base
+  | .inr (.inl at_), .inr (.inl did) => settleSteps mem s at_ did
+  | .inr (.inr ()), .inr (.inr report) => addressedReportEvents report (pullSteps s (effNow s now).val report)
+  | _, _ => []
 
 /-- A call whose steps are named over the invariant of the host and its names has them over `TcpRel`. -/
 theorem TcpRel.of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : HostQ}
@@ -49,8 +99,8 @@ theorem TcpRel.of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s 
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
             TcpEffect.ownsName row nm.generation → tcpNameId nm ∉ HostForm.names (toHostLog l))
     (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl q) = ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s' (l ++ loggedAt steps s now a)
-      (h ++ [.above (.call (.inl q)), .up (.answer a)]) := by
+    ∃ x, a = .inl x ∧ TcpRel mem laws config key cookieKey deviceMtu s'
+      (l ++ (steps (effNow s now).val x).map .base) (h ++ [.above (.call (.inl q)), .up (.answer a)]) := by
   obtain ⟨kept, hBase, base⟩ := rel
   obtain ⟨x, next, made, after, timed, receive⟩ := step ⟨base.1, base.2.1⟩
   dsimp only [tcpHostApiWithSettleOn] at run
@@ -67,7 +117,7 @@ theorem TcpRel.of_named (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     (base.2.1.opened.of_call base.1.toRel after.toRel made timed)
   have both := base.of_ordinary ⟨after, names⟩ rfl (·.of_waiterKept (.of_callRows rows))
     (·.of_callRows · inv.1.gen_mono rows)
-  exact step_base kept base both
+  exact ⟨x, rfl, step_base kept base both⟩
 
 /-- `TcpRel.of_named` for a call that is no RECEIVE, whose steps read no names. -/
 theorem TcpRel.of_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : HostQ}
@@ -75,79 +125,69 @@ theorem TcpRel.of_call (rel : TcpRel mem laws config key cookieKey deviceMtu s l
     (step : ∀ {l h}, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       CallSteps mem laws config key cookieKey deviceMtu s l h now q steps)
     (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl q) = ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s' (l ++ loggedAt steps s now a)
-      (h ++ [.above (.call (.inl q)), .up (.answer a)]) :=
+    ∃ x, a = .inl x ∧ TcpRel mem laws config key cookieKey deviceMtu s'
+      (l ++ (steps (effNow s now).val x).map .base) (h ++ [.above (.call (.inl q)), .up (.answer a)]) :=
   rel.of_named (fun before =>
     let ⟨x, next, made, after, timed, _⟩ := step before.1
     ⟨x, next, made, after, timed, fun nm count is => (other nm count is).elim⟩) run
 
-/-- STATUS puts in the log what `statusSteps` says of its answer. -/
-theorem status_logged (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.Status nm, data)) = ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s' (l ++ loggedAt (statusSteps nm data) s now a)
-      (h ++ [.above (.call (.inl (.Status nm, data))), .up (.answer a)]) :=
-  rel.of_call nofun (call_status_plus now nm data) run
-
-/-- A setting puts in the log what `setSteps` says of its answer. -/
-theorem set_logged (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
-    {setting : TcpSetting}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.Set nm setting, data)) = ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s' (l ++ loggedAt (setSteps nm setting data) s now a)
-      (h ++ [.above (.call (.inl (.Set nm setting, data))), .up (.answer a)]) :=
-  rel.of_call nofun (call_set_plus now nm setting data) run
-
-/-- A passive OPEN puts in the log what `openPassiveSteps` says of the row and the answer. -/
-theorem open_passive_logged (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ : Usize}
-    {port : U16} {bound : TcpBound}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.OpenPassive at_ port bound, data)) =
-      ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s'
-      (l ++ loggedAt (openPassiveSteps mem s at_ port bound data) s now a)
-      (h ++ [.above (.call (.inl (.OpenPassive at_ port bound, data))), .up (.answer a)]) :=
-  rel.of_call nofun (call_open_passive_plus now at_ port bound data) run
-
-/-- An active OPEN that the host admits (`tcpAdmits`) puts in the log what `openActiveSteps` says of
-the row and the answer. -/
-theorem open_active_logged (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ : Usize}
-    {la ra : fictionet_core.addresses.Address} {lp rp : U16}
-    (admitted : tcpAdmits deviceMtu (.OpenActive at_ la lp ra rp, data))
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.OpenActive at_ la lp ra rp, data)) =
-      ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s'
-      (l ++ loggedAt (openActiveSteps mem s at_ la lp ra rp data) s now a)
-      (h ++ [.above (.call (.inl (.OpenActive at_ la lp ra rp, data))), .up (.answer a)]) :=
-  rel.of_call nofun (call_open_active_plus now at_ la lp ra rp data admitted) run
-
-/-- SEND puts in the log what `sendSteps` says of the row and the answer. -/
-theorem send_logged (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
-    {count : Usize} {urgent : Bool}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.SendWritten nm count urgent, data)) =
-      ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s'
-      (l ++ loggedAt (sendSteps mem s nm count urgent data) s now a)
-      (h ++ [.above (.call (.inl (.SendWritten nm count urgent, data))), .up (.answer a)]) :=
-  rel.of_call nofun (TcpLayerTopDataSend.call_send_plus now nm count urgent data) run
-
-/-- RECEIVE puts in the log what `receiveSteps` says of the row and the answer. -/
-theorem receive_logged (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
-    {count : Usize}
-    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now (.inl (.ReceiveRead nm count, data)) =
-      ok (a, s')) :
-    TcpRel mem laws config key cookieKey deviceMtu s'
-      (l ++ loggedAt (receiveSteps mem s nm (.ReceiveRead nm count, data)) s now a)
-      (h ++ [.above (.call (.inl (.ReceiveRead nm count, data))), .up (.answer a)]) :=
-  rel.of_named (fun before => by
-    obtain ⟨x, next, _, rfl, made, after, timed, -, alone⟩ := receive_meets now nm count data before
-    refine ⟨x, next, made, after, timed, fun _ _ is => ?_⟩
-    cases is
-    exact alone) run
+/-- **The run decides the steps of the log.** After a call that the host admits, the relation holds for
+the log with `hostSteps` added, and the call and its answer added to the history. -/
+theorem TcpRel.host_steps (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {q : TcpSettleCall}
+    (admitted : (tcpHostApiWithSettleOn mem deviceMtu).admits s q)
+    (run : (tcpHostApiWithSettleOn mem deviceMtu).call s now q = ok (a, s')) :
+    TcpRel mem laws config key cookieKey deviceMtu s' (l ++ hostSteps mem s now q a)
+      (h ++ [.above (.call q), .up (.answer a)]) := by
+  rcases q with ⟨c, data⟩ | at_ | ⟨⟨⟩⟩
+  · have named : ∃ x, a = .inl x ∧ TcpRel mem laws config key cookieKey deviceMtu s'
+        (l ++ (callSteps mem s (c, data) (effNow s now).val x).map .base)
+        (h ++ [.above (.call (.inl (c, data))), .up (.answer a)]) := by
+      cases c with
+      | OpenActive at_ la lp ra rp => exact rel.of_call nofun (call_open_active_plus now at_ la lp ra rp data admitted) run
+      | OpenPassive at_ port bound => exact rel.of_call nofun (call_open_passive_plus now at_ port bound data) run
+      | SendWritten nm count urgent => exact rel.of_call nofun (TcpLayerTopDataSend.call_send_plus now nm count urgent data) run
+      | ReceiveRead nm count =>
+        exact rel.of_named (fun before => by
+          obtain ⟨x, next, _, rfl, made, after, timed, -, alone⟩ := receive_meets now nm count data before
+          refine ⟨x, next, made, after, timed, fun _ _ is => ?_⟩
+          cases is
+          exact alone) run
+      | Close nm => exact rel.of_call nofun (TcpLayerTopCloseCall.call_close_plus now nm data) run
+      | Release nm => exact rel.of_call nofun (TcpLayerTopCloseCall.call_release_plus now nm data) run
+      | Abort nm => exact rel.of_call nofun (TcpLayerTopCloseAbort.call_abort_plus now nm data) run
+      | Status nm => exact rel.of_call nofun (call_status_plus now nm data) run
+      | Set nm setting => exact rel.of_call nofun (call_set_plus now nm setting data) run
+    obtain ⟨x, rfl, after⟩ := named
+    exact after
+  · obtain ⟨did, next, e, made, event, after⟩ := settle_step rel at_
+    dsimp only [tcpHostApiWithSettleOn] at run
+    rw [made, bind_ok] at run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    simpa only [hostSteps, settleSteps_of event] using after
+  · obtain ⟨kept, hBase, base⟩ := rel
+    obtain ⟨p, next, made, after, timed, -⟩ := pull_core_plus now base.1
+    have clock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (project l) now =
+        (effNow s now).val := by
+      rw [effNow_val, base.1.clock_inv.clock_eq]
+      rfl
+    rw [clock] at after timed
+    obtain ⟨_, -, inv, -⟩ := base.1.witness
+    obtain ⟨_, counted, -⟩ := inv.1.count_ok
+    have rows := (RowsKept.refl s).of_pull laws counted made
+    have quiet : ∀ asked ∈ tookAbove tcpReading hBase (pulled p), asked = .call 0 .abort := by
+      cases p <;> simp [tookAbove, pulled]
+    have names := base.2.1.of_quiet (lasting_settledBefore l) base.1.toRel.kept after.toRel.kept
+      after.toRel.only_logged quiet rows.holders
+      (base.2.1.opened.of_quiet base.1.toRel.kept after.toRel quiet timed)
+    have both := base.of_rowsKept ⟨after, names⟩ (by cases p <;> rfl) rows
+    dsimp only [tcpTakes] at made
+    dsimp only [tcpHostApiWithSettleOn] at run
+    rw [made, bind_ok] at run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨kept_append_addressed_pull kept (open_resolution_kept base) (open_resolution_kept both),
+      hBase ++ pulled p, by
+        simpa only [hostSteps, project_append, project_addressedReportEvents, settledBefore_append_report] using both⟩
 
 end TcpTop
 
-#print axioms TcpTop.TcpRel.of_named
-#print axioms TcpTop.status_logged
-#print axioms TcpTop.set_logged
-#print axioms TcpTop.open_passive_logged
-#print axioms TcpTop.open_active_logged
-#print axioms TcpTop.send_logged
-#print axioms TcpTop.receive_logged
+#print axioms TcpTop.TcpRel.host_steps

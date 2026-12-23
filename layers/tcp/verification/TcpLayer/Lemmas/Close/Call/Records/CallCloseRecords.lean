@@ -90,7 +90,8 @@ theorem call_close_records
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Close nm, data)
+      (TcpLayerTopRowsInvPlus.closeSteps mem s nm data) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
       TcpEffect.namesLiveRow nm r
   · obtain ⟨r, hrow, hne_cl, howner⟩ := hlive
@@ -446,9 +447,9 @@ theorem call_close_records
         -- Now split on whether a `.closing` report is queued (`SynSent` with `0 < r.send_buffer.len.val`)
         by_cases hrep_cl : r.state = conn.State.SynSent ∧ 0 < r.send_buffer.len.val
         · exact call_close_early_subcase2a now nm data hrel hreads hrows hnb hdue r r1 now1 X t_rows b ans res pre inc
-            hrow hgen hne_cl hlast hm hcs_eq hnow1 hcall hc_cl hXdef hset hb hok_ans hfin_none hrep_cl hR2 hnet h3_pos
+            hrow howner hne_cl hlast hm hcs_eq hnow1 hcall hc_cl hXdef hset hb hok_ans hfin_none hrep_cl hR2 hnet h3_pos
         · exact call_close_early_subcase2b now nm data hrel hreads hrows hnb hdue r r1 now1 X t_rows b ans res pre inc
-            hrow hgen hne_cl hlast hm hcs_eq hnow1 hcall hc_cl hXdef hset hb hok_ans hfin_none hearly hrep_cl hR2 hno2_zero
+            hrow howner hne_cl hlast hm hcs_eq hnow1 hcall hc_cl hXdef hset hb hok_ans hfin_none hearly hrep_cl hR2 hno2_zero
       · -- **Branch 3: Synchronized CLOSE (`SynReceived`, `Established`, `CloseWait`) → stays LIVE!**
         have hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
             r.state = conn.State.CloseWait := by

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Close.Abort.NoSends
 import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import TcpLayer.Lemmas.Close.Abort.Records.StampedSentFits
 import TcpLayer.Lemmas.Close.Abort.Records.CallAbortRecords.Sends
+import TcpLayer.Lemmas.Close.Abort.Steps
 import TcpLayer.Lemmas.Close.Abort.TwExpired
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
@@ -48,6 +49,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.RouteFree
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
@@ -94,7 +96,8 @@ theorem call_abort_records
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
+    TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data)
+      (TcpLayerTopRowsInvPlus.abortSteps mem s nm data) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
       TcpEffect.namesLiveRow nm r
   · obtain ⟨r, hrow, hne_cl, howner⟩ := hlive
@@ -136,7 +139,7 @@ theorem call_abort_records
     · obtain ⟨hans_ref, hset_tw, hb_tw⟩ := htw_true htw_due
       subst hans_ref hb_tw
       obtain ⟨htw_st, htw_cond⟩ := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff r now1).mp htw_due
-      exact call_abort_tw_expired now nm data hrel hreads hrows hnb hdue r hrow hgen hnow1 hcall htw_st htw_cond hset_tw
+      exact call_abort_tw_expired now nm data hrel hreads hrows hnb hdue r hrow howner hnow1 hcall htw_st htw_cond hset_tw
     have htw_dec : TcpLayerTopCloseSpec.isTimeWaitDue r now1 = false := by
       cases h0 : TcpLayerTopCloseSpec.isTimeWaitDue r now1 <;> simp [h0] at htw_due ⊢
     obtain ⟨res, r1, hc_ab, hset, hb, hok_ans, -⟩ := htw_false htw_dec
@@ -236,6 +239,16 @@ theorem call_abort_records
       have hX_eq_t : X.val = t := by
         have h1 := hc.row_now_le _ r hslI
         rw [hXdef]; split_ifs <;> omega
+      have named : TcpLayerTopRowsInvPlus.abortSteps mem s nm data t (.Taken, []) =
+          [.abortOwe t nmId inc.pair tx more] := by
+        obtain ⟨_, _, _, _, _, _, _, diffserv, ttl, _⟩ := hm.settings_sync
+        have reset : tx = TcpLayerTopRowsInvPlus.abortReset r t :=
+          TcpLayerTopRowsInvPlus.abortReset_eq hnet_eq hnet_info.local_port hnet_info.remote_port hw_eq_empty hwv
+            (by rw [← hX_eq_t]; exact htvv)
+        have told : more = TcpLayerTopRowsInvPlus.abortMore r :=
+          TcpLayerTopRowsInvPlus.abortMore_eq hnet_eq diffserv ttl
+            (TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hreads hm.in_names inc hinc_mem)
+        rw [TcpLayerTopRowsInvPlus.abortSteps_sends hrow howner hne_cl habS, hnm_eq, hpair, reset, told]
       have hts_val : ∀ tv0 te0, ts_opt = some (tv0, te0) →
           tv0 = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net
             inc.pair.localSocket.port inc.pair.remoteSocket.port t := by
@@ -923,7 +936,7 @@ theorem call_abort_records
         rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
         exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
       exact call_abort_sends_finish (inc2 := inc2) (inc3 := inc3)
-        hrel hreads hrows hnb hdue hslI hne_cl hlast hm hcs_eq hle hset hb_eq
+        hrel hreads hrows hnb hdue named hslI hne_cl hlast hm hcs_eq hle hset hb_eq
         hr1_eq hr1_rst hcm_r1 hwf_r1 hcall ht_eq hnet hslotBack hslotFwd_ne hne_nmId
         rfl rfl hinc2_proto hinc3_proto hend3
         (by unfold gaveUp; rw [hinc3_ent]; simp [tr1, Entry.discards])
@@ -940,7 +953,7 @@ theorem call_abort_records
         hR3 hhost_eq hkept' hlat' hhost_le' hcs'_ne hcs'_nm hall_syns' hactBack
         hreop' hclk' hq' hls' complete recipient floor
     · -- **Case A: `¬ AbortSends r.state`** (`Listen`, `SynSent`, `Closing`, `LastAck`, `TimeWait`)
-      exact call_abort_no_sends now nm data hrel hreads hrows hnb hdue r r1 now1 t_rows b hrow hgen hne_cl hnow1
+      exact call_abort_no_sends now nm data hrel hreads hrows hnb hdue r r1 now1 t_rows b hrow howner hne_cl hnow1
         htw_due hset hb hcall hgen1 hst1 htim1 hrep_eq (by rw [hab_nosends habS, hlive_nr])
         (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]) (by rw [hr1_eq])
