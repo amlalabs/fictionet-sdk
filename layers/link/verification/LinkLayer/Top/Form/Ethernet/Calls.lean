@@ -219,6 +219,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
             ((linkConfigRfc c₀).clock (l ++ es) now)
             ((linkConfigRfc c₀).clock (l ++ es) now)) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+        0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -234,7 +235,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
   have hclk_q' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
     rw [post.inv.clock_eq, post.now_eq]
   refine ⟨a, s', post.run, hhands, ?_⟩
-  rcases post.below_eq with ⟨hb, hu⟩ | ⟨rfl, howes, hctrl, hb, hu⟩
+  rcases post.below_eq with ⟨hb, hu⟩ | ⟨rfl, howes, waits, hctrl, hb, hu⟩
   · left
     obtain ⟨es_all, _, fpost⟩ :=
       finish_linkConfigRel body post.runs (xs := .below below :: Machines.Calls.answer a)
@@ -261,7 +262,7 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
         (by rw [hu]; exact .nil)
         (by rw [post.down_nil]; exact .nil)
         post.time_ok post.inv hsol' hcap' hclk_q' post.clean
-    exact ⟨rfl, howes, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time⟩
+    exact ⟨rfl, howes, waits, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time⟩
 
 private theorem linkConfig_clock_after_tick_and_es {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {cs : LinkConfigState}

@@ -269,7 +269,7 @@ theorem linkClockRel_arrive_recovers_meets {c₀ : _root_.Link.Calls.Config}
   obtain ⟨a, s', harr, hhands, hdisj⟩ :=
     linkConfigRel_arrive_spec pollNow below ⟨cs, body.at_target⟩
   refine ⟨a, s', harrEq.trans harr, hhands, ?_⟩
-  rcases hdisj with hnorm | ⟨rfl, howes, hctrl, hrest⟩
+  rcases hdisj with hnorm | ⟨rfl, howes, -, hctrl, hrest⟩
   · exact Or.inl hnorm
   · right
     refine ⟨rfl, ?_, hctrl, hrest⟩

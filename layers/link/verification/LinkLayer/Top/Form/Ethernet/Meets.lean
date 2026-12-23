@@ -232,9 +232,9 @@ theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) :
     { kept := fun ⟨_, body⟩ => body.kept
       arrive := fun now b hrel => by
         obtain ⟨a, s', ha, hh, hdisj⟩ := linkConfigRel_arrive_spec now b hrel
-        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
+        rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | ⟨done, owes, -, rest⟩
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr h2⟩
+        · exact ⟨a, s', ha, hh, Or.inr ⟨done, owes, rest⟩⟩
       call := fun now call hadm hrel => linkConfigRel_call_spec now call hadm hrel
       pull := fun now hrel => linkConfigRel_pull_spec now hrel
       header := fun rq hrel => linkConfigRel_header_spec LinkLayerNdBridge.topDeps rq hrel

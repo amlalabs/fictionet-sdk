@@ -169,7 +169,10 @@ theorem disabledV6EthConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) :
       (fun _ _ => True) (fun _ _ => True) (DisabledV6EthConfigRel c₀)
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu)) where
   kept := fun ⟨_, body⟩ => body.kept
-  arrive := fun now b hrel => disabledV6EthConfigRel_arrive now b hrel
+  arrive := fun now b hrel => by
+    obtain ⟨a, s', run, hands, taken | ⟨done, owes, -, rest⟩⟩ := disabledV6EthConfigRel_arrive now b hrel
+    · exact ⟨a, s', run, hands, .inl taken⟩
+    · exact ⟨a, s', run, hands, .inr ⟨done, owes, rest⟩⟩
   call := fun now call _ hrel => disabledV6EthConfigRel_call now call hrel
   pull := fun now hrel => disabledV6EthConfigRel_pull now hrel
   header := fun rq hrel => disabledV6EthConfigRel_header rq hrel

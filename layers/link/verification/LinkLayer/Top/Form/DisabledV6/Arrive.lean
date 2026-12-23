@@ -29,6 +29,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
             ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now)) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+        0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -72,6 +73,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now)) ∨
          (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+        0 < s'.owed_len.val ∧
           (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
           ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -163,6 +165,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
               Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
                 ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now)) ∨
            (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
+        0 < s'.owed_len.val ∧
             (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
             ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
@@ -374,7 +377,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.1]; rfl)
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.1]; exact .nil)
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.2.1]; exact .nil) inv1
-                    exact ⟨.Done, s1, harr, trivial, Or.inr ⟨rfl, howes, hctrl, es_t.map LinkConfigEv.normal,
+                    exact ⟨.Done, s1, harr, trivial, Or.inr ⟨rfl, howes, by omega, hctrl, es_t.map LinkConfigEv.normal,
                       ⟨{ cs with state := q1 }, body1⟩,
                       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
                         rw [hclk_eq, ← hnow1_val]

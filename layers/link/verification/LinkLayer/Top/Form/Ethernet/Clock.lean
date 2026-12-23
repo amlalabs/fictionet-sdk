@@ -386,7 +386,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
   have hclean' : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) { s with now := targetClock } cs.state s'.now.val →
       LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' s'.now.val := by
     rw [post.now_eq]; exact post.clean
-  rcases post.below_eq with ⟨hb, hu⟩ | ⟨rfl, howes, _, hb, hu⟩
+  rcases post.below_eq with ⟨hb, hu⟩ | ⟨rfl, howes, _, _, hb, hu⟩
   · have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t := by
       rintro e he t rfl
       have hmem : _root_.Link.Calls.Below.later ∈ es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).below :=

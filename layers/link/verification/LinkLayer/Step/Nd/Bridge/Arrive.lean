@@ -544,7 +544,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       inv := inv_out
                       now_eq := hs_out_now
                       clean := hcl_out
-                      below_eq := Or.inr ⟨rfl, howes_ns, hctrl_nd,
+                      below_eq := Or.inr ⟨rfl, howes_ns, by omega, hctrl_nd,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_below hsil_t, hbel_nil]; rfl,
                           by rw [List.flatMap_append, List.flatMap_append, flatMap_silent_up hsil_t, hup_d]; rfl⟩ }⟩
                   exact hE0.trans <| hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
@@ -654,7 +654,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                       inv := inv_p
                       now_eq := by rw [hs_p_now]; exact hnow1_val
                       clean := fun hclean => hnow1_val ▸ hcl_pre (hnow1_val.symm ▸ hclean1 hclean)
-                      below_eq := Or.inr ⟨rfl, howes_arp, hctrl_arp,
+                      below_eq := Or.inr ⟨rfl, howes_arp, by rw [hsp_full]; decide, hctrl_arp,
                           by rw [List.flatMap_append, hbel_pre]; rfl,
                           by rw [List.flatMap_append, hup_pre]; rfl⟩ }⟩
                 · rw [ite_eq_right hsp_full] at hE
