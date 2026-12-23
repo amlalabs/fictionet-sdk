@@ -110,7 +110,7 @@ theorem seal_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
     (bytes : Slice U8) (L : Usize) (tag : Slice U8) :
     packet.seal I fr m pm seq bytes L tag ⦃ r => Sealed fr mac pm seq bytes L tag r ⦄ := by
   unfold packet.seal
-  simp only [packet.HEADER_LEN]
+  simp only [header_len_eq]
   step with packet_len_spec
   rcases o with _ | total
   · simp only [WP.spec_ok, Sealed, true_and]

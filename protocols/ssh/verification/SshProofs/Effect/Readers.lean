@@ -300,9 +300,19 @@ def climit : ssh.Content → Nat
   | .Name => 64
   | _ => 32768
 
+theorem max_payload_eq : ssh.MAX_PAYLOAD = 32768#usize := by
+  simp [ssh.MAX_PAYLOAD]
+
+theorem unimplemented_bytes_eq (u : ssh.Unimplemented) :
+    ssh.Unimplemented.bytes u = u.sequence.val := by
+  unfold ssh.Unimplemented.bytes
+  rfl
+
 theorem content_limit_eq (k : ssh.Content) :
     ∃ l : Usize, ssh.Content.limit k = ok l ∧ l.val = climit k := by
-  cases k <;> exact ⟨_, rfl, by simp [climit, ssh.MAX_NAME, ssh.MAX_PAYLOAD]⟩
+  cases k <;>
+    exact ⟨_, rfl, by
+      simp [climit, SshCodec.max_name_val, max_payload_eq]⟩
 
 theorem part_spec (source : Slice U8) (sp : fictionet_codec.parse.Span) :
     ssh.part source sp ⦃ r => match r with
@@ -470,6 +480,10 @@ theorem fits_eq (size : Usize) :
   by_cases h : size.val ≤ 32768
   · rw [ite_pos' h, ite_pos' (by scalar_tac)]
   · rw [ite_neg' h, ite_neg' (by scalar_tac)]
+
+theorem disconnect_code_ok (dr : ssh.DisconnectReason) :
+    ∃ c, ssh.DisconnectReason.code dr = ok c := by
+  cases dr <;> exact ⟨_, rfl⟩
 
 theorem reason_of_code (c : U32) :
     ∃ dr, ssh.DisconnectReason.of c = ok dr ∧ ssh.DisconnectReason.code dr = ok c := by

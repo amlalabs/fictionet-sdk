@@ -25,8 +25,8 @@ theorem spanIn_length {input : Slice U8} {sp : fictionet_codec.parse.Span} (h : 
     (spb input.val sp).length = sp.end.val - sp.start.val :=
   spb_length input.val sp h.1 (by simpa [Slice.length] using h.2)
 
-theorem code_ok (dr : ssh.DisconnectReason) : ∃ c, ssh.DisconnectReason.code dr = ok c := by
-  cases dr <;> exact ⟨_, rfl⟩
+theorem code_ok (dr : ssh.DisconnectReason) : ∃ c, ssh.DisconnectReason.code dr = ok c :=
+  SshReaders.disconnect_code_ok dr
 
 theorem sendable_eq (c : U32) :
     ((decide (c ≥ 1#u32) && decide (c ≤ 15#u32)) || decide (c ≥ 4261412864#u32)) =

@@ -189,7 +189,7 @@ theorem ignore_fits_spec (d : ssh.Ignore) :
         then .Ok () else .Err .Length ⦄ := by
   unfold ssh.Ignore.fits
   obtain ⟨l1, hl1, hl1v⟩ := span_len_eq d.data
-  simp only [hl1, bind_ok, ssh.MAX_DATA, ssh.MAX_PAYLOAD]
+  simp only [hl1, bind_ok, ssh.MAX_DATA, SshReaders.max_payload_eq]
   step*
 
 def IgnoreRead (source : Slice U8) (a : Usize) :

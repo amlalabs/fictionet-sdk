@@ -31,35 +31,16 @@ theorem read_pz_spec {T : Type} (inst : fictionet_pz.FromBytes T) (N : Usize)
       else (∃ a : Std.Array U8 N, a.val = (win r).take N.val ∧ out = .Ok (ofB a)) ∧
         Moved r r' N.val ⦄ := by
   have hl := win_length r hw
-  have hw1 := hw.1; have hw2 := hw.2
-  unfold tls.wire.Reader.read
-  rw [hsize]
-  simp only [bind_ok]
-  step with span_spec r N hw as ⟨out, r1, h⟩
-  split_ifs at h with hc
-  · obtain ⟨rfl, rfl⟩ := h
-    err_simp
-    simp [hc]
-  · obtain ⟨rfl, hm⟩ := h
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    have hsl : r.at.val ≤ r1.at.val ∧ r1.at.val ≤ r1.bytes.length := by
-      obtain ⟨hb, -, ha⟩ := hm
-      refine ⟨by omega, ?_⟩
-      rw [hb]; simp only [Slice.length]; omega
-    step as ⟨s, hs, hsl'⟩
-    rw [hpre]
-    simp only [bind_ok]
-    unfold Pz.readOf
-    have hlen : ¬ s.length < N.val := by rw [hsl']; obtain ⟨-, -, ha⟩ := hm; omega
-    simp only [hlen, ↓reduceDIte]
-    refine (WP.spec_ok _).mpr ?_
-    simp only [WP.uncurry'_pair, hc, ↓reduceIte]
-    refine ⟨⟨_, ?_, rfl⟩, hm⟩
-    rw [Pz.headOf_val, hs, take_win r N.val (by omega), hm.1]
-    simp only [List.slice, seg]
-    obtain ⟨-, -, ha⟩ := hm
-    rw [ha]
-    simp
+  refine WP.spec_mono (TlsCiphertext13.read_spec inst N ofB hsize hpre r hw.1 hw.2) ?_
+  rintro ⟨out, r'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  rw [hl]
+  split_ifs at h ⊢ with hc
+  · exact h
+  · obtain ⟨⟨a, ha, ho⟩, hb, he, hat⟩ := h
+    refine ⟨⟨a, ?_, ho⟩, hb, he, hat⟩
+    rw [ha, take_win r N.val (by have := hw.1; omega)]
+    simp [seg]
 
 /-- The spec's `uint16` whose encoding is two translated octets. -/
 theorem u16_of (l : List U8) (h : l.length = 2) :

@@ -847,7 +847,7 @@ theorem list_rest_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar 
   cases out2 with
   | Ok c =>
     obtain ⟨xs, hxs, hflat, hcount⟩ := h2 c rfl
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, list_new_eq,
       WP.spec_ok, WP.uncurry'_pair]
     refine ⟨hm, fun l hl => ?_⟩
     cases hl
@@ -886,7 +886,7 @@ theorem list_rest_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Gramm
   step with count_items_complete inst g Q rel hc _ hwq xs hxs (by rw [hwinq]; exact hflat)
     as ⟨out2, r2, h2⟩
   obtain ⟨c, rfl, hcount⟩ := h2
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, list_new_eq,
     WP.spec_ok, WP.uncurry'_pair]
   refine ⟨_, rfl, hm, ?_, hcount⟩
   show octs (seg r.bytes.val r.at.val r.end.val) = _

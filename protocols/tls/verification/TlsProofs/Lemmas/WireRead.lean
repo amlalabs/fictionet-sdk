@@ -527,7 +527,7 @@ theorem list_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α) (
     have hcast : (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val =
         (win r).length - w.val := by rw [cast_u64_val, hl1, hl1']
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok, lift]
     by_cases hc2 : (win r).length - w.val < v.val
     · have hgt : v > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
@@ -578,7 +578,7 @@ theorem list_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α
   have hcast : (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val =
       (win r).length - w.val := by rw [cast_u64_val, hl1, hl1']
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  unfold tls.wire.Reader.left
+  rw [TlsCiphertext13.left_eq]
   simp only [bind_ok, lift]
   have hgt : ¬ v > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
     show ¬ (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val < v.val

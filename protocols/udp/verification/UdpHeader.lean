@@ -92,8 +92,9 @@ theorem parse_ok (s : Slice U8) :
   · have : s.length < (8#usize).val := by simpa [Slice.length] using h8
     simp [h8]
   · have h8' : ¬ s.length < (8#usize).val := by simpa [Slice.length] using h8
-    simp only [h8', ↓reduceDIte, h8, ↓reduceIte, ofBytes_headOf, ProtoUdpEffect.header_check_eq,
-      length_num]
+    simp only [h8', ↓reduceDIte, h8, ↓reduceIte, ofBytes_headOf]
+    rw [ProtoUdpEffect.header_check_eq]
+    simp only [length_num]
     by_cases hl : (field16 s.val 4).val < 8
     · have : field16 s.val 4 < 8#u16 := by scalar_tac
       simp [this, hl]

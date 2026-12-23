@@ -123,7 +123,7 @@ theorem w_unimplemented (u : ssh.Unimplemented) (input out : Slice U8) (a : Usiz
     rintro ⟨r1, o1⟩ h1
     simp only [WP.uncurry'_pair] at h1 ⊢
     rcases r1 with n1 | e1
-    · rw [to_slice_val, ssh.Unimplemented.toBytes_val, ssh.Unimplemented.bytes, arr4_enc] at h1
+    · rw [to_slice_val, ssh.Unimplemented.toBytes_val, SshReaders.unimplemented_bytes_eq, arr4_enc] at h1
       have W := wrote_trans h0 h1
       refine ⟨frame_of W, core.num.U32.from_be_bytes u.sequence, ?_⟩
       refine ⟨Pz.u32_get _, ?_,

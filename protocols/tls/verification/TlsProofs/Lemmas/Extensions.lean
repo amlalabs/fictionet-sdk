@@ -210,7 +210,7 @@ theorem loop_drain (r : Rd) (seen : Std.Array U64 1024#usize) (count : Usize)
     tls.Extensions.impl.entries_loop r seen count failed ⦃ b a e c f =>
       b = r.bytes ∧ a = r.end ∧ e = r.end ∧ f = failed ⦄ := by
   rw [tls.Extensions.impl.entries_loop]
-  unfold tls.wire.Reader.left
+  rw [TlsCiphertext13.left_eq]
   simp only [bind_ok]
   have h0 : ¬ (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
     intro h'; have := win_pos r hw h'; omega
@@ -228,7 +228,7 @@ theorem loop_sound :
   | zero =>
     intro r seen count failed prev hn hw hmax hm hnd
     rw [tls.Extensions.impl.entries_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     have h0 : ¬ (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
       intro h; have := win_pos r hw h; omega
@@ -238,7 +238,7 @@ theorem loop_sound :
   | succ n ih =>
     intro r seen count failed prev hn hw hmax hm hnd
     rw [tls.Extensions.impl.entries_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     by_cases h0 : (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true
     · simp only [h0, ↓reduceIte]
@@ -327,7 +327,7 @@ theorem loop_complete :
     have hnil : (win r).length = 0 := by
       have := congrArg List.length hflat; simpa using this
     rw [tls.Extensions.impl.entries_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     have h0 : ¬ (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
       intro h; have := win_pos r hw h; omega
@@ -357,7 +357,7 @@ theorem loop_complete :
       obtain ⟨-, -, hd⟩ := hnd
       exact hd _ (List.mem_map_of_mem hy) _ (by simp) he
     rw [tls.Extensions.impl.entries_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     have h0 : (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
       simp only [bne_iff_ne, ne_eq]
@@ -495,7 +495,7 @@ theorem extensions_sound2 :
       err_simp
       exact ⟨_, by omega, hm, fun v hv => by cases hv⟩
     · obtain ⟨rfl, hm2⟩ := h2
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.Reader.impl.at]
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, at_eq]
       have hwq : Wf { bytes := r1.bytes, «at» := r1.at, «end» := r2.at } := by
         have := hwf1.1; have := hwf1.2; have := win_length r1 hwf1
         refine ⟨?_, ?_⟩
@@ -513,7 +513,7 @@ theorem extensions_sound2 :
         exact ⟨_, by omega, moved_trans hm hm2, fun v hv => by cases hv⟩
       | Ok c =>
         obtain ⟨xs, hxs, hflat, hc, hnd⟩ := hv3 c rfl
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+        simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, list_new_eq,
           WP.spec_ok, WP.uncurry'_pair]
         refine ⟨_, by omega, moved_trans hm hm2, fun v' hv' => ?_⟩
         cases hv'
@@ -570,7 +570,7 @@ theorem extensions_complete2 :
   have hc2 : ¬ (win r1).length < (UScalar.cast .Usize v).val := by omega
   simp only [hc2, ↓reduceIte] at h2
   obtain ⟨rfl, hm2⟩ := h2
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.Reader.impl.at]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, at_eq]
   have hwq : Wf { bytes := r1.bytes, «at» := r1.at, «end» := r2.at } := by
     have := hwf1.1; have := hwf1.2; have := win_length r1 hwf1
     refine ⟨?_, ?_⟩
@@ -584,7 +584,7 @@ theorem extensions_complete2 :
     as ⟨out3, r3, h3⟩
   obtain ⟨hat3, c, hc3, hcount⟩ := h3
   subst hc3
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, tls.wire.List.new,
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, list_new_eq,
     WP.spec_ok, WP.uncurry'_pair]
   refine ⟨_, rfl, ?_, ⟨?_, hcount⟩, ?_⟩
   · have := moved_trans hm hm2

@@ -180,7 +180,9 @@ theorem begin_body_eq (c : Cfg) (hc : c.Fits) :
       have hk : c.seen.kind.val = 4 := by
         have := congrArg UScalar.val heq; simpa [CodecMeaning.uscalar_mk_val] using this
       simp only [hk] at hp
-      simp only [RanR, payloadOf, hk, ↓reduceIte, uz_div6 _ hL, bind_ok, settingList_new_eq]
+      simp only [RanR, payloadOf, hk, ↓reduceIte, uz_div6 _ hL, bind_ok]
+      rw [settingList_new_eq]
+      simp only [bind_ok]
       rfl
     · rename_i heq
       have hk : c.seen.kind.val = 5 := by

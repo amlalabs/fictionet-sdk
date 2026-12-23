@@ -203,7 +203,8 @@ theorem byte_spec (r : Rd) (hw : Wf r) :
       else out = .Ok (win r)[0]! ∧ Moved r r' 1 ⦄ := by
   have hl := left_val r hw
   have hb := r.bytes.property
-  unfold tls.wire.Reader.byte tls.wire.Reader.left
+  unfold tls.wire.Reader.byte
+  rw [TlsCiphertext13.left_eq]
   simp only [bind_ok]
   by_cases hc : (win r).length < 1
   · have h0 : core.num.Usize.saturating_sub r.end r.at = 0#usize := by
@@ -399,7 +400,7 @@ theorem vector_spec (r : Rd) (w : Usize) (hw : Wf r) (h3 : w.val ≤ 3) :
     have h24 := pow_le_24 w.val h3
     have hcast : (UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at)).val =
         (win r).length - w.val := by rw [cast_u64_val, hl1, hl1']
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok, lift]
     by_cases hc2 : (win r).length - w.val < beOf 0 ((win r).take w.val)
     · have hgt : v > UScalar.cast .U64 (core.num.Usize.saturating_sub r1.end r1.at) := by
@@ -624,7 +625,7 @@ theorem count_loop_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar
   | zero =>
     intro r count failed hn hw hmax
     rw [tls.wire.count_items_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     have h0 : ¬ (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
       intro h; have := win_pos r hw h; omega
@@ -633,7 +634,7 @@ theorem count_loop_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar
   | succ n ih =>
     intro r count failed hn hw hmax
     rw [tls.wire.count_items_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     by_cases h0 : (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true
     · simp only [h0, ↓reduceIte]
@@ -718,7 +719,7 @@ theorem count_loop_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Gram
     have hnil : (win r).length = 0 := by
       have := congrArg List.length hflat; simpa using this
     rw [tls.wire.count_items_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     have h0 : ¬ (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
       intro h; have := win_pos r hw h; omega
@@ -742,7 +743,7 @@ theorem count_loop_complete {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Gram
     have hne' : (g.enc x).length ≠ 0 := by simpa using hne
     have hl := left_val r hw
     rw [tls.wire.count_items_loop]
-    unfold tls.wire.Reader.left
+    rw [TlsCiphertext13.left_eq]
     simp only [bind_ok]
     have h0 : (core.num.Usize.saturating_sub r.end r.at != 0#usize) = true := by
       simp only [bne_iff_ne, ne_eq]
@@ -884,6 +885,15 @@ theorem list_of_sound {T α : Type} (inst : tls.wire.Wire T) (g : Tls.Grammar α
         core.convert.FromSame, core.convert.FromSame.from, bind_tc_ok, WP.spec_ok,
         WP.uncurry'_pair]
       exact ⟨n.val, by omega, ⟨hb, he, ha⟩, fun l h => by cases h⟩
+
+theorem at_eq (r : Rd) : tls.wire.Reader.impl.at r = ok r.at := by
+  unfold tls.wire.Reader.impl.at
+  rfl
+
+theorem list_new_eq (T : Type _) (span : fictionet_codec.parse.Span) (count : Usize) :
+    tls.wire.List.new T span count = ok { span, count, item := () } := by
+  unfold tls.wire.List.new
+  rfl
 
 /-- What `list_of` gives on valid items. -/
 def ListDone {T α : Type} (g : Tls.Grammar α) (r : Rd) (n : Nat) (xs : List α)

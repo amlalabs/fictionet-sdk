@@ -67,7 +67,7 @@ theorem frame_header_effect (h : modbus.Header) (available : Usize) :
           show ¬ available.val < n.val
           omega
         simp only [hlt, ↓reduceIte]
-        exact ⟨_, rfl, .adu _ n hs hb hm ⟨by simp [modbus.HEADER_LEN], hnv'⟩ hnv'⟩
+        exact ⟨_, rfl, .adu _ n hs hb hm ⟨by rw [header_len_eq]; simp, hnv'⟩ hnv'⟩
 
 theorem frame_effect (sl : Slice U8) :
     modbus.frame sl = if sl.val.length < 7 then ok .NeedMore

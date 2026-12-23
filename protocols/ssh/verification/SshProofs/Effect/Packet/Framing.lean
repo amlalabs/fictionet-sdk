@@ -20,6 +20,9 @@ theorem usize_bits : UScalarTy.Usize.numBits ≤ UScalarTy.U64.numBits := by
 theorem cast_u64 (x : Usize) : (UScalar.cast .U64 x).val = x.val :=
   UScalar.cast_val_mod_pow_greater_numBits_eq .U64 x usize_bits
 
+theorem header_len_eq : packet.HEADER_LEN = 5#usize := by
+  simp [packet.HEADER_LEN]
+
 theorem align_spec (fr : packet.Framing) :
     packet.align fr ⦃ a => a.val = max fr.block.val 8 ⦄ := by
   have hc := cast_u64 fr.block

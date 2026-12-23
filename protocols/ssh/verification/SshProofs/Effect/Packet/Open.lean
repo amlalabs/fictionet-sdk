@@ -150,7 +150,7 @@ theorem open_spec {M : Type} (I : packet.PacketMac M) (m : M) (mac : Nat → Byt
   unfold packet.open
   have widen (byte : U8) :
       core.convert.num.FromU64U8.from byte = UScalar.cast .U64 byte := rfl
-  simp only [packet.HEADER_LEN, widen]
+  simp only [header_len_eq, widen]
   split
   · rename_i hshort
     simp only [WP.spec_ok, Opened]

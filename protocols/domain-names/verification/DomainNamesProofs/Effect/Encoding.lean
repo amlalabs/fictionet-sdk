@@ -1,7 +1,6 @@
 module
 
 public import DomainNamesProofs.Effect.Base
-import all FictionetProtoDomainNames.Groups.Label_Insts_Fictionet_proto_domain_namesLabelBytes_bytes
 import all FictionetProtoDomainNames.Groups.uncompressed_loop_body
 import all FictionetProtoDomainNames.Groups.write_label
 
@@ -145,7 +144,9 @@ theorem uncompressed_loop_body_effect (labels : Slice fictionet_proto_domain_nam
     have hx : Slice.index_usize labels i = ok labels.val[i.val] := by
       have hs := Slice.index_usize_spec labels i h
       cases he : Slice.index_usize labels i <;> simp_all
-    simp only [hi, h, ↓reduceIte, ↓reduceDIte, hx, bind_ok, label_bytes_effect]
+    simp only [hi, h, ↓reduceIte, ↓reduceDIte, hx, bind_ok]
+    rw [label_bytes_effect]
+    simp only [bind_ok]
   · have hi : ¬ i < Slice.len labels := by scalar_tac
     simp only [hi, h, ↓reduceIte, ↓reduceDIte]
 

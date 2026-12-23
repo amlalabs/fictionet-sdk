@@ -33,6 +33,12 @@ theorem usize_saturating_sub_val (a b : Usize) :
   rw [Nat.mod_eq_of_lt (by omega)]
   omega
 
+/-- `Reader::left` returns the saturating difference `end - at`. -/
+theorem left_eq (r : tls.wire.Reader) :
+    tls.wire.Reader.left r = ok (core.num.Usize.saturating_sub r.end r.at) := by
+  unfold tls.wire.Reader.left
+  rfl
+
 /-- `Reader::span`: `Cut` when fewer than `n` octets are left, the reader
 unchanged; else the span of the next `n`, the reader past them. -/
 theorem span_spec (r : tls.wire.Reader) (n : Usize) (h : r.at.val ≤ r.end.val) :
@@ -40,17 +46,57 @@ theorem span_spec (r : tls.wire.Reader) (n : Usize) (h : r.at.val ≤ r.end.val)
       if r.end.val - r.at.val < n.val then out = .Err .Cut ∧ r' = r
       else out = .Ok { start := r.at, «end» := r'.at } ∧ r'.at.val = r.at.val + n.val ∧
         r'.bytes = r.bytes ∧ r'.end = r.end ⦄ := by
-  unfold tls.wire.Reader.span tls.wire.Reader.left
+  unfold tls.wire.Reader.span
+  rw [left_eq]
+  simp only [bind_ok]
   have hs := usize_saturating_sub_val r.end r.at
   by_cases hn : r.end.val - r.at.val < n.val
   · have : n > core.num.Usize.saturating_sub r.end r.at := by scalar_tac
-    simp only [this, ↓reduceIte, bind_ok, WP.spec_ok, WP.uncurry', hn, and_self]
+    simp only [this, ↓reduceIte, WP.spec_ok, WP.uncurry', hn, and_self]
   · have : ¬ n > core.num.Usize.saturating_sub r.end r.at := by scalar_tac
-    simp only [this, ↓reduceIte, bind_ok, hn]
+    simp only [this, ↓reduceIte, hn]
     step as ⟨i, hi⟩
     simp [hi]
 
 #print axioms span_spec
+
+/-- `Reader::read` of a `fictionet-pz` struct of `N` octets. -/
+theorem read_spec {T : Type} (inst : fictionet_pz.FromBytes T) (N : Usize)
+    (ofB : Std.Array U8 N → T) (hsize : inst.SIZE = ok N)
+    (hpre : ∀ s, inst.read_from_prefix s = ok (Pz.readOf N ofB s))
+    (r : tls.wire.Reader) (h1 : r.at.val ≤ r.end.val) (h2 : r.end.val ≤ r.bytes.val.length) :
+    tls.wire.Reader.read inst r ⦃ out r' =>
+      if r.end.val - r.at.val < N.val then out = .Err .Cut ∧ r' = r
+      else (∃ a : Std.Array U8 N, a.val = (r.bytes.val.drop r.at.val).take N.val ∧ out = .Ok (ofB a)) ∧
+        r'.bytes = r.bytes ∧ r'.end = r.end ∧ r'.at.val = r.at.val + N.val ⦄ := by
+  unfold tls.wire.Reader.read
+  rw [hsize]
+  simp only [bind_ok]
+  step with span_spec r N h1 as ⟨out, r1, h⟩
+  split_ifs at h with hc
+  · obtain ⟨rfl, rfl⟩ := h
+    simp [hc, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+      core.convert.FromSame, core.convert.FromSame.from]
+  · obtain ⟨rfl, ha, hb, he⟩ := h
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    have hsl : r.at.val ≤ r1.at.val ∧ r1.at.val ≤ r1.bytes.length := by
+      refine ⟨by omega, ?_⟩
+      rw [hb]; simp only [Slice.length]; omega
+    step as ⟨s, hs, hsl'⟩
+    rw [hpre]
+    simp only [bind_ok]
+    unfold Pz.readOf
+    have hlen : ¬ s.length < N.val := by rw [hsl']; omega
+    simp only [hlen, ↓reduceDIte]
+    refine (WP.spec_ok _).mpr ?_
+    simp only [WP.uncurry'_pair, hc, ↓reduceIte]
+    refine ⟨⟨_, ?_, rfl⟩, hb, he, ha⟩
+    rw [Pz.headOf_val, hs, hb]
+    simp only [List.slice]
+    have hsub : r1.at.val - r.at.val = N.val := by omega
+    rw [hsub]
+    simp
 
 /-- `Reader::read` of the record header at the start of `b`: `Cut` below
 five octets, else the header the first five give, the reader past them. -/
@@ -62,34 +108,29 @@ theorem read_header (b : Slice U8) :
                        legacy_version := Std.Array.make 2#usize [b.val[1]!, b.val[2]!],
                        length := Std.Array.make 2#usize [b.val[3]!, b.val[4]!] } ∧
         r.bytes = b ∧ r.at.val = 5 ∧ r.end = Slice.len b ⦄ := by
-  unfold tls.wire.Reader.read tls.wire.Reader.span tls.wire.Reader.left
-  simp only [tls.RecordHeader.Insts.Fictionet_pzFromBytes.SIZE, bind_ok]
-  have hsub : (core.num.Usize.saturating_sub (Slice.len b) 0#usize).val = b.length := by
-    rw [usize_saturating_sub_val]; simp [Slice.len, Slice.length]
-  by_cases h5 : b.length < 5
-  · have : (5#usize) > core.num.Usize.saturating_sub (Slice.len b) 0#usize := by
-      scalar_tac
-    simp [this, h5, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  · have : ¬ (5#usize) > core.num.Usize.saturating_sub (Slice.len b) 0#usize := by
-      scalar_tac
-    have h5' : 5 ≤ b.val.length := by simp [Slice.length] at h5; omega
-    simp only [this, ↓reduceIte, h5]
-    step as ⟨i, hi⟩
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.slice.index.SliceIndexRangeUsizeSlice.index]
-    have hr : (0#usize) ≤ i ∧ i ≤ b.length := by scalar_tac
-    simp only [hr, and_self, ↓reduceIte, bind_ok, tls.RecordHeader.read_from_prefix_eq]
-    unfold Pz.readOf
-    have hl : ¬ (Slice.from (b.val.slice (0#usize).val i.val) (by scalar_tac) : Slice U8).length
-        < (5#usize).val := by
-      simp [Slice.length, List.slice, hi]; omega
-    simp only [hl, ↓reduceDIte]
-    refine (WP.spec_ok _).mpr ?_
-    refine ⟨?_, ?_⟩
-    · simp only [tls.RecordHeader.ofBytes, Pz.headOf_val]
-      simp [List.slice, hi, List.getElem!_eq_getElem?_getD]
-    · exact ⟨rfl, by scalar_tac, rfl⟩
+  have hlen : (Slice.len b).val = b.length := by simp [Slice.len, Slice.length]
+  refine WP.spec_mono
+    (read_spec tls.RecordHeader.Insts.Fictionet_pzFromBytes 5#usize tls.RecordHeader.ofBytes
+      (by simp [tls.RecordHeader.Insts.Fictionet_pzFromBytes.SIZE])
+      tls.RecordHeader.read_from_prefix_eq
+      { bytes := b, «at» := 0#usize, «end» := Slice.len b }
+      (by simp) (by simp [Slice.len, Slice.length])) ?_
+  rintro ⟨out, r⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  have hsub : (Slice.len b).val - (0#usize).val = b.length := by rw [hlen]; simp
+  rw [hsub] at h
+  have h5v : (5#usize).val = 5 := rfl
+  rw [h5v] at h
+  split_ifs at h ⊢ with h5
+  · exact h.1
+  · obtain ⟨⟨a, ha, rfl⟩, hb, he, hat⟩ := h
+    have hget : ∀ k, k < 5 → a.val[k]! = b.val[k]! := by
+      intro k hk
+      rw [ha]
+      simp [List.getElem!_eq_getElem?_getD, hk]
+    refine ⟨?_, hb, by simpa using hat, he⟩
+    simp only [tls.RecordHeader.ofBytes, hget 0 (by decide), hget 1 (by decide),
+      hget 2 (by decide), hget 3 (by decide), hget 4 (by decide)]
 
 
 #print axioms read_header

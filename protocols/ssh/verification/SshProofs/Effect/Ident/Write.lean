@@ -87,7 +87,7 @@ theorem comments_len_spec (comments : Option (Slice U8)) :
       | some t => (r.isSome = true ↔ (t.length < 255 ∧ ¬ (octs t.val).contains 0 ∧
           ¬ (octs t.val).contains 10)) ∧ ∀ n, r = some n → n.val = t.length + 1 ⦄ := by
   unfold ident.comments_len
-  have hmax : ident.MAX_LINE.val = 255 := by simp [ident.MAX_LINE]
+  have hmax : ident.MAX_LINE.val = 255 := max_line_val
   cases comments with
   | none => simp only [WP.spec_ok]
   | some t =>
@@ -194,7 +194,7 @@ theorem ident_line_spec (proto software : Slice U8) (comments : Option (Slice U8
     (out : Slice U8) :
     ident.ident_line proto software comments out ⦃ r out' =>
       LinePost proto software comments out r out' ⦄ := by
-  have hmax : ident.MAX_LINE.val = 255 := by simp [ident.MAX_LINE]
+  have hmax : ident.MAX_LINE.val = 255 := max_line_val
   have hlenI : (identLine (identArgs proto software comments)).length =
       7 + proto.length + software.length +
         tailLen comments := by

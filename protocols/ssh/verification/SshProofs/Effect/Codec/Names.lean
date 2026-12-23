@@ -77,13 +77,16 @@ theorem name_whole_eq (st : ssh.NameState) : ssh.name_whole st = ok (nwhole (nst
   cases hp : st.part <;>
     simp [nwhole, nst, dwhole, hp, Nat.pos_iff_ne_zero, e46, e0, Bool.and_comm]
 
+theorem max_name_val : ssh.MAX_NAME.val = 64 := by
+  simp [ssh.MAX_NAME]
+
 theorem name_octet_spec (st : ssh.NameState) (c : U8) (hinv : st.label_len.val ≤ st.name_len.val) :
     ssh.name_octet st c ⦃ r => match r with
       | .Ok st' => nstep (nst st) (oct c) = some (nst st') ∧ st'.label_len.val ≤ st'.name_len.val
       | .Err e => e = .Name ∧ nstep (nst st) (oct c) = none ⦄ := by
   unfold ssh.name_octet
   have hc : c.val < 256 := c.hBounds
-  have hmax : ssh.MAX_NAME.val = 64 := by simp [ssh.MAX_NAME]
+  have hmax : ssh.MAX_NAME.val = 64 := max_name_val
   split
   · rename_i hg
     have hg' : oct c < 33 ∨ 126 < oct c ∨ 64 ≤ (nst st).len := by

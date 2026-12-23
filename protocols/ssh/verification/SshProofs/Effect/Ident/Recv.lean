@@ -9,6 +9,9 @@ namespace SshIdent
 
 open Ssh SshPacket SshIdentFacts
 
+theorem max_line_val : ident.MAX_LINE.val = 255 := by
+  simp [ident.MAX_LINE]
+
 /-! ## A line, once its LF is found -/
 
 /-- `read_line` reads the line before the LF at `lf` as `readBody` does for

@@ -1,11 +1,12 @@
 module
 
 public import FictionetProtoUdp.Groups.udp_Header_new
+public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdpPz
 import PzProofs
-import all FictionetProtoUdp.Groups.udp_HEADER_LEN
 import all FictionetProtoUdp.Groups.udp_Header
 import all FictionetProtoUdp.Groups.udp_Header_new
+import all FictionetProtoUdp.Groups.udp_HEADER_LEN
 
 /-! # `udp::Header::new` and header wire-view equations
 

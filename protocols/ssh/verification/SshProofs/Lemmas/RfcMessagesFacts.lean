@@ -324,8 +324,7 @@ theorem post_unimplemented_ok (source : Slice U8) (u : ssh.Unimplemented) (n : U
   have hx : u.sequence = Std.Array.make 4#usize [source.val[1], source.val[1 + 1],
       source.val[1 + 2], source.val[1 + 3]] (by simp) := by
     apply Std.Array.ext
-    change ssh.Unimplemented.bytes u = _
-    rw [hb, take4 source.val 1 (by omega)]
+    rw [← SshReaders.unimplemented_bytes_eq u, hb, take4 source.val 1 (by omega)]
     rfl
   have hd : (octs source.val).drop 1 = encU32 (UInt32.ofNat (core.num.U32.from_be_bytes u.sequence).val) ++
       (octs source.val).drop n.val := by
