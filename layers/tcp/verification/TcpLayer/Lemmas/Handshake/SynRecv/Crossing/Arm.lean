@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.Out
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -376,6 +377,9 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey de
         omega))
       (pawsKept := hok.paws (by rw [hst'']; trivial) (by rw [hst'']; nofun))
       (agreedKept := fun _ => hsame)
+      (takesFirst := fun none_ => by
+        have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row hft (by rw [hsr]; nofun) hm
+        rw [none_] at seen; cases seen)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'

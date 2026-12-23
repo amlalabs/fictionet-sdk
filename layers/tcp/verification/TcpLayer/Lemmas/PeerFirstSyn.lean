@@ -1,4 +1,5 @@
 import TcpProtoSpec.SendStream
+import TcpLayer.Inv.TopInv.FirstValues
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.PeerSyns
 
 /-! # The peer's first SYN segment
@@ -9,6 +10,7 @@ segment without ACK is (`ack_of_processed`, RFC 9293 section 3.10.7.4, fifth che
 drop the segment and return"), so no initial SYN comes after a SYN,ACK. -/
 
 open TcpProtoSpec
+open TcpLayerTopInv (peerSyn_append)
 open TcpLayerTopDataRfcRx (withPrefix_snoc)
 
 set_option autoImplicit false
@@ -16,12 +18,6 @@ set_option autoImplicit false
 namespace TcpLayerPeerFirstSyn
 
 variable {net : Network} {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
-
-/-- The first SYN processed stays the first. -/
-theorem peerSyn_append {r : Rx} (first : peerSyn p = some r) (rest : List Event) :
-    peerSyn (p ++ rest) = some r := by
-  unfold peerSyn rxs at first ⊢
-  rw [List.filterMap_append, List.find?_append, first]; rfl
 
 /-- The synchronized checks process no segment without ACK. -/
 theorem ack_of_synced (ok : SyncedActionOk cfg a p x .process) : x.seg.header.flags.ack = true := by
@@ -165,6 +161,15 @@ theorem firstSynAck_none (unknown : peerSyn p = none) : TcpLayerOldSyn.firstSynA
         · cases tests
     · rfl
   | _ => rfl
+
+/-- Before a SYN of the peer is processed no initial SYN is. -/
+theorem no_initial_of_none (unknown : peerSyn p = none) : peerInitialSyn p = none := by
+  unfold peerInitialSyn
+  rw [Option.map_eq_none_iff, List.find?_eq_none]
+  intro z member initial
+  refine List.find?_eq_none.mp (show List.find? _ (rxs p) = none from unknown) z member ?_
+  simp only [Segment.isInitialSyn, Bool.and_eq_true] at initial
+  simp [Segment.isSyn, initial.1.1, initial.2]
 
 /-- The first SYN processed, when it is a SYN,ACK, is the SYN,ACK that counts. -/
 theorem firstSynAck_of_synAck {r : Rx} (first : peerSyn p = some r) (synAck : r.seg.header.flags.ack = true) :

@@ -136,8 +136,8 @@ theorem backoff_no_handoff {t : Nat} {cong : Option CongestionVars} {cr na rep :
     impossible | impossible <;> cases impossible
 
 /-- A backoff neither sends nor receives. -/
-theorem backoff_oneWay {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :
-    TcpLayerTopInv.OneWay (proj (rtoBackoffEntries t cong cr na rep : List (Entry M))) := by
+theorem backoff_oneWay {before : List Event} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :
+    TcpLayerTopInv.OneWay before (proj (rtoBackoffEntries t cong cr na rep : List (Entry M))) := by
   refine .inl (List.any_eq_false.mpr fun e member => ?_)
   obtain ⟨entry, inside, event⟩ := List.mem_filterMap.mp member
   rcases mem_backoff inside with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases event

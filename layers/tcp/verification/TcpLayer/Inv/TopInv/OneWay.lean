@@ -1,10 +1,12 @@
 import RfcFormTcpCalls.SendsCover
 import RfcFormTcpUniqAcks
+import TcpLayer.Inv.TopInv.FirstValues
 
 /-! # A step goes one way
 
-`OneWay es`: nothing arrives in `es`, or it sends nothing but resets. `HostOneWay` says it of what a
-step adds to the host's log; `HostOneWay.record` reads it for one record's log. -/
+`OneWay p es`: nothing arrives in `es`, or it sends nothing but resets and, after a log `p` with no SYN of
+the peer processed, processes none. `HostOneWay` says it of what a step adds to the host's log;
+`HostOneWay.record` reads it for one record's log. -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
@@ -14,9 +16,10 @@ namespace TcpLayerTopInv
 
 variable {Message : Type}
 
-/-- Nothing arrives, or no segment goes but resets. -/
-def OneWay (es : List Event) : Prop :=
-  es.any (fun e => e.rx?.isSome) = false ∨ es.any plainSend = false
+/-- Nothing arrives, or no segment goes but resets and the peer's first SYN is not among what is processed. -/
+def OneWay (p es : List Event) : Prop :=
+  es.any (fun e => e.rx?.isSome) = false ∨
+    (es.any plainSend = false ∧ (peerSyn p = none → es.any takesSyn = false))
 
 /-- The protocol events of an event of the host's log. -/
 def hostEvents : HostEv Message → List Event
@@ -24,11 +27,11 @@ def hostEvents : HostEv Message → List Event
   | _ => []
 
 /-- `OneWay` for the events a step adds to the host's log. -/
-def HostOneWay (evs : List (HostEv Message)) : Prop := OneWay (evs.flatMap hostEvents)
+def HostOneWay (p : List Event) (evs : List (HostEv Message)) : Prop := OneWay p (evs.flatMap hostEvents)
 
-theorem OneWay.kind {es : List Event} (way : OneWay es) :
+theorem OneWay.kind {p es : List Event} (way : OneWay p es) :
     (∀ e ∈ es, e.rx? = none) ∨ OnlyResets es := by
-  rcases way with none_ | resets
+  rcases way with none_ | ⟨resets, _⟩
   · refine .inl fun e member => ?_
     have := List.any_eq_false.mp none_ e member
     simpa using this
@@ -36,11 +39,30 @@ theorem OneWay.kind {es : List Event} (way : OneWay es) :
     have := List.any_eq_false.mp resets _ member
     simpa [plainSend] using this
 
-theorem OneWay.of_subset {es fs : List Event} (way : OneWay fs) (inside : ∀ e ∈ es, e ∈ fs) :
-    OneWay es := by
-  rcases way with none_ | resets
-  · exact .inl (List.any_eq_false.mpr fun e member => List.any_eq_false.mp none_ e (inside e member))
-  · exact .inr (List.any_eq_false.mpr fun e member => List.any_eq_false.mp resets e (inside e member))
+theorem OneWay.of_subset {p es fs : List Event} (way : OneWay p fs) (inside : ∀ e ∈ es, e ∈ fs) :
+    OneWay p es := by
+  have fewer {f : Event → Bool} (all : fs.any f = false) : es.any f = false :=
+    List.any_eq_false.mpr fun e member => List.any_eq_false.mp all e (inside e member)
+  exact way.imp fewer fun ⟨resets, first⟩ => ⟨fewer resets, fun none_ => fewer (first none_)⟩
+
+/-- A log that grows one way keeps the values of the peer's first SYN. -/
+theorem OneWay.takesFirst {a : Agreed} {p es : List Event} (way : OneWay p es) (old : TakesFirst a p) :
+    TakesFirst a (p ++ es) := by
+  rcases way with none_ | ⟨_, first⟩
+  · exact old.sends none_
+  · exact old.grow fun none_ => (peerSyn_still (first none_)).trans none_
+
+/-- An arrival that is not processed, or that follows the peer's first SYN. -/
+theorem OneWay.of_arrival {p more : List Event} {x : Rx}
+    (passed : x.d.action ≠ .process ∨ (peerSyn p).isSome = true)
+    (resets : more.any plainSend = false := by rfl) (sends : more.any takesSyn = false := by rfl) :
+    OneWay p (.received x :: more) := by
+  refine .inr ⟨by rw [List.any_cons, resets]; rfl, fun none_ => ?_⟩
+  rw [List.any_cons, sends, Bool.or_false]
+  rcases passed with other | seen
+  · change (x.seg.isSyn && x.d.action == .process) = false
+    rw [beq_false_of_ne other, Bool.and_false]
+  · rw [none_] at seen; cases seen
 
 /-- What the step adds to one record's log is among what it adds to the host's. -/
 theorem record_events {evs : List (HostEv Message)} {nm : Nat} {e : Event}
@@ -62,8 +84,8 @@ theorem record_events {evs : List (HostEv Message)} {nm : Nat} {e : Event}
     | _ => exact .inr (ih (by simpa [subLog] using member))
 
 /-- What the step adds to one record's log goes one way when the step does. -/
-theorem HostOneWay.record {evs : List (HostEv Message)} (way : HostOneWay evs) (nm : Nat) :
-    OneWay (proj (entries ((subLog nm evs).map Tagged.ev))) :=
+theorem HostOneWay.record {p : List Event} {evs : List (HostEv Message)} (way : HostOneWay p evs) (nm : Nat) :
+    OneWay p (proj (entries ((subLog nm evs).map Tagged.ev))) :=
   way.of_subset fun _ => record_events
 
 /-- A step that sends nothing but resets adds no other segment to a record's log. -/

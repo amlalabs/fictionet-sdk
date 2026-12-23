@@ -199,12 +199,6 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
   have choice {α : Type} (values : List α) : OptionChoice values values.head? := by
     cases values <;> simp [OptionChoice]
-  have mssChoice : OptionChoice wireSegment.mssValues (decoded.options.mss.map (·.val)) := by
-    rw [options.mss]
-    exact choice wireSegment.mssValues
-  have scaleChoice : OptionChoice wireSegment.wsValues (decoded.options.window_scale.map (·.val)) := by
-    rw [options.ws]
-    exact choice wireSegment.wsValues
   have timestampChoice : OptionChoice wireSegment.tsValues (decoded.options.timestamps.map fun ts =>
       (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)) := by
     change OptionChoice wireSegment.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
@@ -335,7 +329,7 @@ theorem listener_accept_run_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨suffix, related, atTime, onTime, records⟩ :=
     TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel (v6ev := v6ev) clock proto dg src dst net bytes sy input
       decoded wireSegment index row prior network decode admitSyn (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) slot listens wireRst wireNoAck
-      wireSyn wireNoFin receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
+      wireSyn wireNoFin receivedWire header options.mss options.ws timestampChoice options.sp inputBytes inputLocal
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
       clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote

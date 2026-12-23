@@ -40,6 +40,7 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (floor : HandoffIsnFloor deviceMtu mem laws s' cs' l' := by first | exact h.handoff_isn_floor | assumption)
     (paws : PawsUsed cs' l' := by first | exact h.paws_used | assumption)
     (sends : SendsCovered cs' l' := by first | exact h.sends_covered | assumption)
+    (firsts : FirstValues cs' l' := by first | exact h.first_values | assumption)
     (grown : ∃ more, toHostLog l' = toHostLog l ++ more := by
       first | exact ⟨_, toHostLog_append ..⟩ | exact ⟨[], (List.append_nil _).symm⟩) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
@@ -54,7 +55,8 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     handoff_recipient := recipient
     handoff_isn_floor := floor
     paws_used := paws
-    sends_covered := sends }
+    sends_covered := sends
+    first_values := firsts }
 
 /-- An append with no handoff close keeps the paired handoffs of the old log
 when record histories and the active row's handoff fields are preserved. -/
@@ -74,6 +76,7 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
   h.keep namesBack body (gen := gen) (grown := ⟨suffix, appended⟩)
     (paws := h.paws_used.same_records namesBack)
     (sends := h.sends_covered.same_records namesBack)
+    (firsts := h.first_values.same_records namesBack)
     (complete := appended.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       h.handOffs_complete noHandoff)
     (recipient := by

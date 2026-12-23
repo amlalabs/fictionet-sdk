@@ -563,6 +563,10 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
         rw [endProto]
         exact (hRows.sends_covered.of_last hnm hcs).append_quiet (es := [.closed t .toListenTimeout]),
       by rw [hprotoN]; exact TcpProtoSpec.HostCalls.SendsCover.nil⟩)
+    (firsts := ⟨by
+        rw [endProto]
+        exact (hRows.first_values.of_last hnm hcs).sends,
+      by rw [hprotoN]; exact .nil⟩)
       (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb) hRel hR hRows hnb hdueBefore hslot hup raiseFlags_ro
     raiseFlags_ao rfl rfl rfl rfl hst (Or.inl rfl)
     (fun _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)

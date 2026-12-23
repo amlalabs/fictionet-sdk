@@ -565,11 +565,6 @@ theorem listen_tick_records
             (Bool.or_eq_false_iff.mp hunicast).2
           have choice {α : Type} (values : List α) : OptionChoice values values.head? := by
             cases values <;> simp [OptionChoice]
-          have mssChoice : OptionChoice wireSegment.mssValues (decoded.options.mss.map (·.val)) := by
-            rw [options.mss]; exact choice wireSegment.mssValues
-          have scaleChoice : OptionChoice wireSegment.wsValues
-              (decoded.options.window_scale.map (·.val)) := by
-            rw [options.ws]; exact choice wireSegment.wsValues
           have timestampChoice : OptionChoice wireSegment.tsValues (decoded.options.timestamps.map fun ts =>
               (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)) := by
             change OptionChoice wireSegment.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
@@ -577,7 +572,7 @@ theorem listen_tick_records
           obtain ⟨suffix, cs', related, atSuf, onSuf, witness, facts⟩ :=
             TcpLayerTopHandshakeArriveListenSyn.listen_syn_records_of_step (v6ev := v6ev) eff proto dg src dst net bytes
               sy input decoded wireSegment slot current hRel_after hnet hdec hign htakes_after
-              hslot_after hlistens wireRst wireNoAck wireSyn wireNoFin wire header mssChoice scaleChoice
+              hslot_after hlistens wireRst wireNoAck wireSyn wireNoFin wire header options.mss options.ws
               timestampChoice options.sp inputBytes inputLocal noOptions unspecified noRoute
               inputAdmitted notGroup localUnicast below usable eff offsetTs final acceptedRow seg ends
               effective seqField flagsField windowField stampsMap endsLocal endsRemote

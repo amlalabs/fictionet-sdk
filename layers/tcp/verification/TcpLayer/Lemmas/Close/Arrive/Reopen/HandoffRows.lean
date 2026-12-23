@@ -206,7 +206,7 @@ theorem handoff_rows_inv
     (quiet : waiting.proto = [])
     (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (received : receive.ev = .entry (.received rx more))
-    (process : rx.d.action = .process)
+    (process : rx.d.action = .process) (values : FirstOf agreed rx.seg)
     (endsDonor : close.ev = closeEv reportTime .handOff)
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive (reportTag reportTime .closedNormally))
@@ -293,15 +293,18 @@ theorem handoff_rows_inv
           exact Or.inr openedUsed
       · rw [frame.other_records nd nl] at member
         exact Or.inl ⟨n, old, c, member, rfl⟩)
+  have proto : opened.proto = [.received rx] := by
+    rw [openedEq, received]
+    change proj (entries (waiting.carried ++ (waiting.own ++ [.entry (.received rx more)]))) = _
+    rw [← List.append_assoc, TcpProtoSpec.HostCalls.Uniq.entries_append,
+      TcpProtoSpec.HostCalls.Uniq.proj_append]
+    change waiting.proto ++ [.received rx] = _
+    rw [quiet]
+    rfl
+  have openedFirst : TakesFirst opened.agreed opened.proto := by
+    rw [proto, openedEq]
+    exact TakesFirst.of_arrival (p := []) rfl values
   have openedCovers : TcpProtoSpec.HostCalls.SendsCover opened.agreed opened.proto := by
-    have proto : opened.proto = [.received rx] := by
-      rw [openedEq, received]
-      change proj (entries (waiting.carried ++ (waiting.own ++ [.entry (.received rx more)]))) = _
-      rw [← List.append_assoc, TcpProtoSpec.HostCalls.Uniq.entries_append,
-        TcpProtoSpec.HostCalls.Uniq.proj_append]
-      change waiting.proto ++ [.received rx] = _
-      rw [quiet]
-      rfl
     rw [proto]
     exact TcpProtoSpec.HostCalls.SendsCover.nil.append_quiet (es := [.received rx])
   have sends : SendsCovered after lf := rows.sends_covered.step (fun n named c member => by
@@ -322,9 +325,27 @@ theorem handoff_rows_inv
           exact Or.inr openedCovers
       · rw [frame.other_records nd nl] at member
         exact Or.inl ⟨n, old, c, member, rfl, rfl⟩)
+  have firsts : FirstValues after lf := rows.first_values.step (fun n named c member => by
+    have old := handoff_old_name frame donorNamed listenerNamed named
+    by_cases nd : n = donorId
+    · rw [nd, donorRecordFinal] at member
+      rcases List.mem_append.mp member with prior | last
+      · exact Or.inl ⟨_, donorNamed, c, by rw [donorRecord]; exact List.mem_append_left _ prior, rfl, rfl⟩
+      · rw [List.mem_singleton.mp last]
+        exact Or.inr (TcpLayerTopTimersTickReads.takesFirst_extendMany
+          (rows.first_values.of_last donorNamed donorRecord))
+    · by_cases nl : n = listenerId
+      · rw [nl, listenerAfter] at member
+        rcases List.mem_append.mp member with prior | last
+        · exact Or.inl ⟨_, listenerNamed, c, by rw [listenerRecord]; exact List.mem_append_left _ prior,
+            rfl, rfl⟩
+        · rw [List.mem_singleton.mp last]
+          exact Or.inr openedFirst
+      · rw [frame.other_records nd nl] at member
+        exact Or.inl ⟨n, old, c, member, rfl, rfl⟩)
   have finalRows : RowsInv mem laws config tcpKey cookieKey deviceMtu final after lf := by
     refine rows.keep (fun _ => handoff_old_name frame donorNamed listenerNamed) body
-      (gen := by rw [run.host_frame]) (paws := paws) (sends := sends)
+      (gen := by rw [run.host_frame]) (paws := paws) (sends := sends) (firsts := firsts)
       (grown := ⟨_, frame.log_append⟩)
       (complete := by
         have pairedLog : toHostLog frame.receiveCalls = log ++ [.conn donorId close, .conn listenerId receive] := by

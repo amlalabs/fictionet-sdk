@@ -356,7 +356,7 @@ theorem synSent_drop_step_records
       match0 := hmatch0, quiet := hquiet,
       clk_le := by rw [hs'_clk]; exact Nat.le_max_right _ _,
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
-  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after Hstep hR hRows hR' hrel'.clock_inv
+  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after (way := .of_arrival (.inl hne)) Hstep hR hRows hR' hrel'.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes Hstep hRows hlive hnow_ge hmatch' hsyns)
     (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl) hlive (fun _ => rfl)
     (by intro n y u member impossible;
@@ -809,7 +809,7 @@ theorem synSent_reset_step_records
           (by simp [cs2]) hend2⟩
   have hchangedPairs : TcpLayerTopFrameHost.ChangedPairs mem s' at_ rowReset :=
     { unique_tcb := fun _ _ _ _ hf1 _ => False.elim hf1 }
-  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after Hstep hR hRows hR2 hrel'.clock_inv
+  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after (way := .of_arrival (.inl hne)) Hstep hR hRows hR2 hrel'.clock_inv
     hchangedRows hchangedPairs hlive (fun notClosed => False.elim (notClosed rfl))
     (by
       intro n y u member impossible

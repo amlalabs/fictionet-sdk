@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Resumed
 import TcpLayer.Lemmas.Close.Arrive.LastAck.RowEnd
 import TcpLayer.Lemmas.Data.General.Go.Reads
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
@@ -621,6 +622,11 @@ theorem lastAck_close_step
       (paws := hRows.paws_used.last hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) rfl)
       (sends := hRows.sends_covered.quiet hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) rfl
         (hincF_proto.trans (List.append_assoc _ _ _)))
+      (firsts := hRows.first_values.last hnames_sub hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) fun old => by
+        rw [hincF_proto, List.append_assoc]
+        refine old.grow fun none_ => ?_
+        have seen := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hph_sync
+        rw [none_] at seen; cases seen)
       hnames_sub
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
       rows := fun j r' hsl' => by

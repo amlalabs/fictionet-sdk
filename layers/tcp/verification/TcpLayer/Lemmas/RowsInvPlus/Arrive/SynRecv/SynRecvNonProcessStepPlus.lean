@@ -376,7 +376,7 @@ theorem synRecv_nonProcess_step_plus
       obtain ⟨state, passive, seat⟩ :=
         hRows.reopen_saved_sync at_ row inc (TcpLayerTopFrameHost.active_before H hne_cl) hftw
       exact ⟨state, passive, by reopen_seat seat⟩
-  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hRel'.clock_inv hC
+  have hRows' := TcpLayerTopFrameHostRows.rowsInv_after (way := .of_arrival (.inl hne)) H hR hRows hR' hRel'.clock_inv hC
     (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl) hne_cl (fun _ => rfl)
     (by intro n tag u member; simp [ev, toHostLog] at member; obtain ⟨_, rfl⟩ := member; nofun)
   have hact0 : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := TcpLayerTopFrameHost.active_before H hne_cl

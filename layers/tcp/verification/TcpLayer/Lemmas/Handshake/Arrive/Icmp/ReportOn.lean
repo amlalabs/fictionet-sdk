@@ -644,6 +644,9 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         (fun n ne _ => by simp [cs', ne]) rfl)
       (sends := hrows.sends_covered.quiet (inc' := inc') (added := []) (fun n => (hnames_iff n).mp) hcs_nm
         (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
+        (by rw [hinc'_proto, List.append_nil]))
+      (firsts := hrows.first_values.sends (inc' := inc') (added := []) (fun n => (hnames_iff n).mp) hcs_nm
+        (by simp [cs']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hinc'_proto, List.append_nil])) (fun _ hmem => (hnames_iff _).mp hmem)
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
       listen_start_clean := hlistenClean

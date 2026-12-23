@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentCrossingTaken.Rest
 import TcpLayer.Lemmas.Handshake.ReplyWithheld
 import TcpLayer.Lemmas.Stream.Closed.Rx
@@ -789,6 +790,13 @@ theorem arrive_synSent_unsent_crossing_taken
       arrival nextSeat
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     TcpLayerTopRowsInvPlusArriveSynSent.synSent_crossing_step_records
+      (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss optionsRep.ws
+        fun sh hw => by
+          have shift := ((TcpLayerTopHandshakeSynSentCrossingArrive.agree_crossing_parts _ _ _ _ _ _ _ _ _ _ _
+            hagree).2.2 sh hw).1
+          rw [afterShape]
+          dsimp only [conn.Conn.agreed]
+          split <;> exact shift)
       (s' := afterHost) (x := x) (m := m) (hs'_gen := sb.host_generation.symm)
       (hs'_ck := sb.host_cookies.symm) (hs'_am := sb.host_cookie_ack_mtu.symm) (hs'_dev := sb.host_device_mtu.symm)
       sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat

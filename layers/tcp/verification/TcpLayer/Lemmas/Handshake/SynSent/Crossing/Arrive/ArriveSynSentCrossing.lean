@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import RfcFormTcpHeldReadings
 import FictionetLayerTcp
@@ -399,7 +400,9 @@ theorem arrive_synSent_crossing
       reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   obtain ⟨related, atTime, onTime⟩ :=
-    TcpLayerTopHandshakeSynSentCrossingStep.synSent_crossing_step_rel (s' := afterHost) (x := x) (m := m)
+    TcpLayerTopHandshakeSynSentCrossingStep.synSent_crossing_step_rel (s' := afterHost)
+      (values := TcpLayerTopHandshakeSynSentFirstValues.crossing_firstOf optionsRep.mss wsHead
+        fun sh hw => by rw [sendShiftAfter]; exact (wsParts.2.2 sh hw).1) (x := x) (m := m)
       baseRel reads rows notBefore due slot state list matched
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter

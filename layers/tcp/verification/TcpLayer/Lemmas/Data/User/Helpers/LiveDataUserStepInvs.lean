@@ -568,6 +568,9 @@ theorem live_dataUser_step_invs
         (fun n ne _ => by simp [cs', ne]) rfl)
       (sends := hrows.sends_covered.quiet (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last']) (fun n ne _ => by simp [cs', ne]) rfl
+        (by rw [hproto_last', List.append_nil]))
+      (firsts := hrows.first_values.sends (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
+        (by simp [cs', last']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil])) (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩

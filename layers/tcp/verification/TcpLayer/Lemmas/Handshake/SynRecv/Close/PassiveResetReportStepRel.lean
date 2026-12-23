@@ -211,9 +211,23 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       exact TcpProtoSpec.HostCalls.SendsCover.nil
     · rw [closedRecord closed]
       exact endedCovers
+  have endedFirst : TakesFirst endedInc.agreed endedInc.proto := by
+    have grown : endedInc.proto = inc.proto ++ [.received x] := by
+      rw [endedRecord]; exact TcpLayerTopTimersTickReads.proto_extendMany inc _
+    rw [grown, show endedInc.agreed = inc.agreed by rw [endedRecord]; rfl]
+    exact (rows.first_values.of_last matched.in_names oldRecord).grow fun none_ =>
+      (peerSyn_passed (.inr (by rw [action]; nofun))).trans none_
+  have nextFirst : TakesFirst nextInc.agreed nextInc.proto := by
+    rcases settled with listening | closed
+    · have next := histories.2.2.2.2.2.2.2.1 (by rw [listening]; nofun)
+      rw [(next.listen_sync listening).2.2.1]
+      exact .nil
+    · rw [closedRecord closed]
+      exact endedFirst
   have out := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_arrival_clock
     (paws := ⟨by rw [endedRecord]; exact used, by rw [nextAgreed]; exact used⟩)
     (sends := ⟨endedCovers, nextCovers⟩)
+    (firsts := ⟨endedFirst, nextFirst⟩)
     (xs := tags) (es := es) (next := h ++ [.below b]) (cs' := cs') (ie := endedInc) (cn := nextInc)
     (hdtw := fun _ _ hb => (hb deferred).elim) rel reads rows notBefore due oldSlot update clk latest
     (by rw [arrivalClock]; exact rel.clock_inv.call_max_lt_far now)

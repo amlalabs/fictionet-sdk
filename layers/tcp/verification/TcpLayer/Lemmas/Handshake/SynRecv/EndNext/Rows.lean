@@ -362,6 +362,17 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
         rw [endNext_next_proto H]
         exact TcpProtoSpec.HostCalls.SendsCover.nil
       · exact Or.inl ⟨_, old, c, prior, rfl, rfl⟩))
+    (firsts := hRows.first_values.step (fun n named c member => by
+      have old := (endNext_names H _).mp named
+      rcases endNext_mem_cases H member with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨prior, _⟩
+      · refine Or.inr ?_
+        rw [endNext_ended_proto]
+        exact (hRows.first_values.of_last old H.cs_nm).grow fun none_ =>
+          (peerSyn_passed (.inr (by rw [H.act]; nofun))).trans none_
+      · refine Or.inr ?_
+        rw [endNext_next_proto H]
+        exact .nil
+      · exact Or.inl ⟨_, old, c, prior, rfl, rfl⟩))
     (fun _ hnm => (endNext_names H _).mp hnm)
     { count_ok := ?_, rows := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,

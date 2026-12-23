@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -634,7 +635,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names; rw [list] at hrecs
     exact start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (cookieKey := cookieKey) (deviceMtu := deviceMtu) (complete := rows.handOffs_complete) (hsettle := by
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (values := TcpLayerTopHandshakeSynSentFirstValues.synAck_firstOf optionsRep.mss wsHead) (cookieKey := cookieKey) (deviceMtu := deviceMtu) (complete := rows.handOffs_complete) (hsettle := by
       intro off _ act
       cases hr : rtt with
       | some r => exact ⟨r, rfl⟩

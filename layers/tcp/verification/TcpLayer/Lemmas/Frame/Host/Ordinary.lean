@@ -101,8 +101,8 @@ theorem oneWay_of_proto_append
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
     {added : List Event} (grown : inc2.proto = inc.proto ++ added)
-    (way : OneWay added := by first | exact Or.inl rfl | exact Or.inr rfl) :
-    HostOneWay (toHostLog evs) := by
+    (way : OneWay inc.proto added := by exact Or.inl rfl) :
+    HostOneWay inc.proto (toHostLog evs) := by
   have same := List.append_cancel_left ((proto_append H hR hR').symm.trans grown)
   rw [← same] at way
   refine way.of_subset fun e member => ?_

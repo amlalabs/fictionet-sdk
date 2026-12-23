@@ -96,7 +96,7 @@ theorem seat_rowsInv
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (synTaken : r.d.action = .process)
+    (synTaken : r.d.action = .process) (values : FirstOf a r.seg)
     (hproto' : (openInc inc p a r rm sx sm y ym es).proto = [.received r, .sent sx, .received y])
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) y.t e)
     -- The host's reading of the new log (part b2) and the clock after (part c).
@@ -315,6 +315,11 @@ theorem seat_rowsInv
     (paws := hrows.paws_used.last_used (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other (hok.paws hft' hns'))
     (sends := hrows.sends_covered.last (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other fun _ => by
       rw [hproto']; exact TcpProtoSpec.HostCalls.SendsCover.of_opening synTaken)
+    (firsts := hrows.first_values.last (fun n => (hnames' n).mp) hcs hcs'_nm hcs'_other fun _ => by
+      rw [hproto']
+      exact (TakesFirst.of_arrival (p := []) (more := []) rfl values).grow fun none_ =>
+        absurd none_ (by
+          rw [peerSyn_taken rfl (by rw [synSeg]; rfl) synTaken]; nofun))
     (fun _ hn => (hnames' _).mp hn)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := reopenNoSynData,
       listen_start_clean := listenStartClean, all_syns_ws := allSynsWs, slot_wf := ?_,

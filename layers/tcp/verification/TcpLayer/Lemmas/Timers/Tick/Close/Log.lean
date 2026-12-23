@@ -106,8 +106,8 @@ theorem closeEvs_no_handoff {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
   exact ordinary u ((Ev.entry.inj closes) ▸ included)
 
 /-- The events of a closing tick go one way when its entries do. -/
-theorem closeEvs_oneWay {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address} {E : List (Entry Msg)}
-    (way : OneWay (proj E)) : HostOneWay (toHostLog (E.map (closeEv nm p))) := by
+theorem closeEvs_oneWay {before : List Event} {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address} {E : List (Entry Msg)}
+    (way : OneWay before (proj E)) : HostOneWay before (toHostLog (E.map (closeEv nm p))) := by
   have entries_ : ∀ es : List (Entry Msg), entries ((es.map (tickTag p)).map Tagged.ev) = es := by
     intro es
     induction es with

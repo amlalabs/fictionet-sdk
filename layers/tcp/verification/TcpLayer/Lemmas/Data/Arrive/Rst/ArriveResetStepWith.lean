@@ -761,7 +761,7 @@ theorem arrive_reset_step_with
     rw [hstate] at live
     exact live.elim
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs2 (l ++ [ev1, ev2]) :=
-    rowsInv_after H hR hRows hR2 hclk' changed pairs hne_cl
+    rowsInv_after (way := .of_arrival (.inl hne)) H hR hRows hR2 hclk' changed pairs hne_cl
       (fun live => (live hstate).elim) (by
         intro _ tag _ member closes
         simp only [ev1, ev2, toHostLog, List.mem_cons, List.not_mem_nil, or_false, HostEv.conn.injEq] at member

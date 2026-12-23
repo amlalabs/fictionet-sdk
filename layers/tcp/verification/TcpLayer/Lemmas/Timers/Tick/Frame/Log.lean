@@ -190,8 +190,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet)
     (receiveQuiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet)
-    (way : HostOneWay (toHostLog es) := by
-      first | exact Or.inl rfl | exact Or.inr rfl | assumption) :
+    (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

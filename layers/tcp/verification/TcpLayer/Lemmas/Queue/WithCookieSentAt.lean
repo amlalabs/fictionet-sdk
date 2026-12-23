@@ -46,7 +46,8 @@ theorem RowsInv.with_cookie_sent_at (inv : RowsInv mem laws config key cookieKey
     handoff_recipient := inv.handoff_recipient
     handoff_isn_floor := inv.handoff_isn_floor
     paws_used := inv.paws_used
-    sends_covered := inv.sends_covered }
+    sends_covered := inv.sends_covered
+    first_values := inv.first_values }
 
 theorem NotBeforeInv.with_cookie_sent_at (inv : NotBeforeInv deviceMtu mem laws s cs l) (c : Option U64) :
     NotBeforeInv deviceMtu mem laws { s with cookie_sent_at := c } cs l := by

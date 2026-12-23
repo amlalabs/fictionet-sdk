@@ -821,6 +821,11 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       advice := adv
       ok := hok
       agreed := fun _ => rfl
+      takesFirst := fun none_ => .of_none (by
+        rw [proto, show inc.proto ++ Event.received x :: proj rr = (inc.proto ++ [.received x]) ++ proj rr by simp,
+          peerSyn_sends (List.any_eq_false.mpr fun e member => by
+            obtain ⟨⟨_, rfl⟩, -⟩ := proj_reactions hrsx e member; nofun)]
+        exact kept.peerSyn.trans none_)
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (burstEs_reactEntry x.t optRtt optUrg optCong emitCwndRed fun e he => (hrs e he).1)
       rto_est := est

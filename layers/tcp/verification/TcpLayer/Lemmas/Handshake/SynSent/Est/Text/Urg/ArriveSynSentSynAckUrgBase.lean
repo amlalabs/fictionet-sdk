@@ -293,7 +293,7 @@ theorem synAck_urgProcOut
     (hend : ended inc.proto = false)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
-    (hact : x.d.action = .process)
+    (hact : x.d.action = .process) (values : TcpLayerTopInv.FirstOf a' x.seg)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -368,6 +368,7 @@ theorem synAck_urgProcOut
     carried := rfl
     agreed := fun hs => absurd hs
       (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
+    takesFirst := fun none_ => by rw [synAckInc_proto]; exact .of_arrival none_ values
     syns := by
       rw [synAckInc_proto]
       exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hours

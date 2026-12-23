@@ -59,7 +59,7 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
       pair_eq := H.pair_eq, carried_eq := H.carried_eq, agreed_eq := H.agreed_eq,
       match0 := H.match0, quiet := H.quiet, clk_le := H.clk_le,
       reports_owed := fun owed => H.reports_owed.symm ▸ owed }
-  obtain ⟨x, tx, -, grown⟩ := H.proto_ext
+  obtain ⟨x, tx, passed, grown⟩ := H.proto_ext
   obtain ⟨y, m, reset, more, noKeep, logged⟩ := H.log_ext
   have sent : inc2.proto = inc.proto ++ [.received y, .sent reset] := by
     change proj (entries inc2.log) = _
@@ -72,6 +72,10 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopFrameHost.ordinary_of_proto_append step hR hR' grown
       (by intro u member; simp at member))
     (TcpLayerTopFrameHost.oneWay_of_proto_append step hR hR' sent
-      (.inr (by simp [plainSend, noKeep])))
+      (.of_arrival (.inl (by
+        have same := List.append_cancel_left (sent.symm.trans grown)
+        injection same with first _
+        injection first with first
+        rw [first]; exact passed)) (by simp [plainSend, noKeep])))
 
 end TcpLayerTopHandshakeConnRstRows

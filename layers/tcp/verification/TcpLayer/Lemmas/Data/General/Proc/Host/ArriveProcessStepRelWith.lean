@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.FirstValues
 import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -145,6 +146,7 @@ theorem arrive_process_step_rel_with
     (pawsKept : inc'.agreed.pawsEnabled = true)
     (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
       TcpLayerTopAgreedSameBase.Same inc.agreed inc'.agreed inc.proto)
+    (takesFirst : TcpProtoSpec.peerSyn inc.proto = none → TakesFirst inc'.agreed inc'.proto)
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
@@ -645,7 +647,17 @@ theorem arrive_process_step_rel_with
             ((hnames_eq nm).mpr hmatch0.in_names) (inc := inc') (by rw [hcs'_nm]; simp)
           rw [protoAppend] at events ⊢
           exact TcpLayerTopFrameSends.covers_of_arrival covers events agreedKept
-            (quiet_record sendsNothing nm)) (fun _ hnm => (hnames_eq _).mp hnm)
+            (quiet_record sendsNothing nm))
+      (firsts := hRows.first_values.last (fun n => (hnames_eq n).mp) hcs_nm hcs'_nm
+        (fun n ne _ => hcs'_other n ne) fun first => by
+          cases before : TcpProtoSpec.peerSyn inc.proto with
+          | none => exact takesFirst before
+          | some r =>
+            obtain ⟨_, _, events⟩ := TcpLayerTopFrameSends.events_of_reads hR hmatch0.in_names (inc := inc)
+              (by rw [hcs_nm]; simp)
+            rw [protoAppend]
+            exact TcpLayerTopFrameFirsts.of_same first events before (agreedKept (by rw [before]; rfl)))
+      (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 hs0

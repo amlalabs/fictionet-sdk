@@ -652,7 +652,8 @@ theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     handoff_recipient := h.handoff_recipient
     handoff_isn_floor := h.handoff_isn_floor
     paws_used := h.paws_used
-    sends_covered := h.sends_covered }
+    sends_covered := h.sends_covered
+    first_values := h.first_values }
 
 /-- Replacing `s.too_big` leaves `NotBeforeInv` unchanged. -/
 theorem NotBeforeInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}

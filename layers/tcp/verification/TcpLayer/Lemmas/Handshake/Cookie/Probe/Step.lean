@@ -343,7 +343,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
       (F.loc_eq.trans localNet.symm) rfl (F.loc_eq.trans localNet.symm) rfl ⟨rfl, rfl⟩ ⟨rfl, notPaced⟩
       F.below_eq hclk' hq' hs2_cnt hs2_at hs2_ne hgen (by rw [hsr]; trivial)
   --  after.
-  have hrows' := probe_rowsInv (s2 := final) (init := init)
+  have hrows' := probe_rowsInv (values := op.firstOf) (s2 := final) (init := init)
     (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym) (net := net)
     (peerMss := peerMss.val) (localMss := localMss) hR hRows F.slot F.lis hcs hclean F.takes F.net_of rfl hconf
     rfl rfl rfl rfl rfl rfl hR' hclk' hs2_cnt hs2_at hs2_ne rfl hgen hsr hok

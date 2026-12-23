@@ -131,7 +131,7 @@ theorem sendsCovered_step {loc : Std.Array U8 32#usize → LocalConfig} {key : S
     (before : cs nm = init ++ [inc]) (after : cs' nm = init ++ [inc'])
     (other : ∀ n, n ≠ nm → n ∈ names (toHostLog l) → cs' n = cs n)
     (agreed : inc'.agreed = inc.agreed) (grown : inc'.proto = inc.proto ++ added)
-    (way : OneWay added := by first | exact .inl rfl | exact .inr rfl | assumption) :
+    (way : OneWay inc.proto added := by first | exact .inl rfl | assumption) :
     SendsCovered cs' l' := by
   by_cases named : nm ∈ names (toHostLog l')
   · refine covered.last namesBack before after other fun old => ?_

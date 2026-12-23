@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.FirstValues
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Urg.ArriveSynSentSynAckUrgPast
 
 open Aeneas Aeneas.Std Result
@@ -631,7 +632,7 @@ theorem arrive_synSent_synAck_urgFinIn
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => synAck_urgProcOut (hsettle := by
+  have out := fun est => synAck_urgProcOut (values := TcpLayerTopHandshakeSynSentFirstValues.synAck_firstOf optionsRep.mss wsHead) (hsettle := by
       intro off _ act
       cases hr : rtt with
       | some r => exact ⟨r, rfl⟩

@@ -49,7 +49,7 @@ theorem seated_rowsInv
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (synTaken : r.d.action = .process) (_ackTaken : y.d.action = .process)
+    (synTaken : r.d.action = .process) (values : FirstOf a r.seg) (_ackTaken : y.d.action = .process)
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) y.t e)
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
@@ -73,7 +73,7 @@ theorem seated_rowsInv
         (init ++ [openInc inc p a r rm sx sm y ym (TcpLayerCookieHost2.cookieEs y.t optUrg cv)]))
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) :=
   seat_rowsInv hreads hrows hslot hlis hcs hclean htakes hnet_of hp confirms synSeg synAckSeg
-    synAt synAckAt synTaken (TcpLayerCookieHost2.openInc_proto hclean.1) hrest hreads' hclk' hs2_cnt hs2_at hs2_ne hs2_gen hr'_gen
+    synAt synAckAt synTaken values (TcpLayerCookieHost2.openInc_proto hclean.1) hrest hreads' hclk' hs2_cnt hs2_at hs2_ne hs2_gen hr'_gen
     (by rw [hest]; trivial) (by rw [hest]; nofun) hok
 
 #print axioms seated_rowsInv

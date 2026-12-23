@@ -626,6 +626,8 @@ theorem call_abort_no_sends
       (paws := hrows.paws_used.last (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
         (fun n ne _ => hcs'_ne n ne) rfl)
       (sends := hrows.sends_covered.quiet (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
+        (fun n ne _ => hcs'_ne n ne) rfl hinc2_proto)
+      (firsts := hrows.first_values.sends (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
         (fun n ne _ => hcs'_ne n ne) rfl hinc2_proto) (names_back_of_conns hhost_eq hm.in_names)
                                                                 {
     count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩

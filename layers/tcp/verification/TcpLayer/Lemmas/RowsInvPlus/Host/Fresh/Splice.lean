@@ -296,6 +296,14 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         (by simp [cs_comb]) (fun n _ old => hcomb_old n old)
         (hRows_rel'.sends_covered nm'
           (by rw [hthl, TcpLayerTopRecoverable.names_append]; exact List.mem_append_right _ (by simp [names]))
+          inc' (by rw [hcs_rel'_nm]; simp)))
+      (firsts := hRows.first_values.fresh (nm := nm') (inc := inc')
+        (fun n named => by
+          rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append] at named
+          exact named.symm.imp_left (fun new => by simpa [names] using new))
+        (by simp [cs_comb]) (fun n _ old => hcomb_old n old)
+        (hRows_rel'.first_values nm'
+          (by rw [hthl, TcpLayerTopRecoverable.names_append]; exact List.mem_append_right _ (by simp [names]))
           inc' (by rw [hcs_rel'_nm]; simp))) (fun _ hg => hg)
     { count_ok := hRows_rel'.count_ok
       rows := hRows_rel'.rows

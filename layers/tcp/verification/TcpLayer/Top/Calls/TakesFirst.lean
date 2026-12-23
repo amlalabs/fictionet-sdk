@@ -1,0 +1,61 @@
+import TcpLayer.Lemmas.PeerFirstSyn
+import TcpLayer.Lemmas.RowAsLog.UserCalls
+import TcpLayer.Top.Calls.Relation
+
+/-! # The host takes the first value of an option that a SYN has more than once
+
+`reading_takes_first`: the log of the host has a reading in which every connection agreed on the first MSS (RFC 9293
+3.7.1) and the first Window Scale (RFC 7323 2.2) of the peer's first SYN. RFC 9293 3.1 does not say which value counts
+when a SYN has an option twice; `AgreedOk` allows each. -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerRowAsLog
+
+set_option autoImplicit false
+
+namespace TcpTop
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv}
+  {h : List LayerEvSettle}
+
+/-- For `option` a function that gives the first of the values. `now` is any connection of the reading that a name has
+now, an ended one too. -/
+theorem reading_takes_first (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (option : List Nat → Nat) (first : ∀ v vs, option (v :: vs) = v) :
+    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
+        cs (tcpCookieTags cookieKey) ∧
+      ∀ nm ∈ names (toHostLog (project l)), ∀ c log,
+        current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) →
+        ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest →
+          (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
+          (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues)) := by
+  obtain ⟨-, _, base, -, -⟩ := rel
+  obtain ⟨cs, own, rows, -⟩ := base.witness
+  refine ⟨cs, own, fun nm named c log now syn rest syns => ?_⟩
+  obtain ⟨inside, rfl⟩ := current_is_last (own.1 nm named) now
+  have values : FirstOf c.agreed syn := by
+    obtain ⟨_, _, valid⟩ := TcpLayerTopFrameSends.events_of_reads own named inside
+    cases seen : peerSyn c.proto with
+    | none =>
+      have none_ : peerSyns c.proto = [] := by
+        rw [TcpLayerOldSyn.peerSyns_eq, TcpLayerPeerFirstSyn.firstSynAck_none seen,
+          TcpLayerPeerFirstSyn.no_initial_of_none seen]
+        rfl
+      exact nomatch none_.symm.trans syns
+    | some r =>
+      have head := TcpLayerPeerFirstSyn.peerSyns_head valid seen
+      rw [show peerSyns c.proto = syn :: rest from syns] at head
+      cases head
+      exact rows.rows.first_values nm named c inside r seen
+  constructor
+  · intro some_
+    obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
+    rw [is, first]; exact values.1 v (by rw [is]; rfl)
+  · intro some_
+    obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
+    rw [is, first]; exact values.2 v (by rw [is]; rfl)
+
+end TcpTop

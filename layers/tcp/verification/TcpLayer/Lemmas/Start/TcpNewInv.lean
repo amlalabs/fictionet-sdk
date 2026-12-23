@@ -195,6 +195,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
         all_syns_ws := fun _ hm => by simp [toHostLog, names] at hm
         paws_used := PawsUsed.of_no_names rfl
         sends_covered := SendsCovered.of_no_names rfl
+        first_values := FirstValues.of_no_names rfl
         slot_wf := fun i row hslot => by
           have facts := hrow_facts i row _ hslot rfl
           refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,

@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.FirstValues
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Accepted
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Proto
 import TcpLayer.Lemmas.Handshake.Cookie.Shape
@@ -129,6 +130,15 @@ theorem Seating.synAckWindow
     (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
     s.seg.header.window = 0 := by
   rw [op.synAckSeg]; rfl
+
+/-- The agreement has the rebuilt <SYN>'s one MSS; it has no Window Scale. -/
+theorem Seating.firstOf
+    (op : Seating deviceMtu laws config key l nm row inc eff sg ends peerMss peerIsn net tag localMss p a r rm s sm y) :
+    TcpLayerTopInv.FirstOf a r.seg := by
+  rw [op.synSeg]
+  refine ⟨fun m value => ?_, fun _ value => by cases value⟩
+  have same : (UInt16.ofNat peerMss.val).toNat = m := Option.some.inj value
+  rw [op.agreedMss, ← same, UInt16.toNat_ofNat_of_lt' peerMss.hBounds]
 
 /-- The seated log's entries: the LISTEN log, then the two rebuilt entries. -/
 theorem seatInc_entries (inc : Inc Msg) (p : Pair Address) (a : Agreed) (r : Rx) (rm : RecvMore)

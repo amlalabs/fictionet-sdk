@@ -706,7 +706,7 @@ theorem finish_tw_reset
       reopen_saved_sync := fun hact' _ => absurd hrst.state hact'.2.1 }
   -- `RowsInv`
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
-    TcpLayerTopFrameHostRows.rowsInv_after (way := by rw [hes]; exact Or.inr rfl)
+    TcpLayerTopFrameHostRows.rowsInv_after (way := by rw [hes]; exact .of_arrival (.inl hnp_rst))
       hstep hR hRows hR' hClk' hchanged
       { unique_tcb := fun _ _ _ _ hf1 => by rw [hrst.state] at hf1; cases hf1 }
       (by rw [htw]; exact conn.State.noConfusion) (fun live => absurd hrst.state live)

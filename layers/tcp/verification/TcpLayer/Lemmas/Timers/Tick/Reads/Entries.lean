@@ -241,6 +241,14 @@ theorem sendsCover_extendMany {c : Inc Message} {es : List (Ev Message)}
   rw [proto_extendMany]
   exact covers.append_quiet quiet
 
+/-- A log that grows by events with no arrival keeps the values of the peer's first SYN. -/
+theorem takesFirst_extendMany {c : Inc Message} {es : List (Ev Message)}
+    (first : TcpLayerTopInv.TakesFirst c.agreed c.proto)
+    (sends : (proj (entries es)).any (fun e => e.rx?.isSome) = false := by rfl) :
+    TcpLayerTopInv.TakesFirst (extendMany c es).agreed (extendMany c es).proto := by
+  rw [proto_extendMany]
+  exact first.sends sends
+
 theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
     (extendMany c es).own = c.own ++ es := rfl
 

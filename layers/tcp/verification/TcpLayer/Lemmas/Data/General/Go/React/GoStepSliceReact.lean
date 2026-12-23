@@ -526,6 +526,11 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
       advice := adv
       ok := hok
       agreed := fun _ => rfl
+      takesFirst := fun none_ => by
+        have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row
+          (TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest)
+          (by rcases hest with e | e | e <;> rw [e] <;> nofun) hmatch0
+        rw [none_] at seen; cases seen
       burst := TcpLayerTopDataGeneralGo.burst_of_procInc inc x m
         (reactEntry_urgent_react optUrg x.t fun e he => (hrsx e he).1)
       rto_est := est

@@ -585,7 +585,7 @@ theorem finish_tw_stay
         rw [htw] at this; cases this }
   -- `RowsInv`
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
-    TcpLayerTopFrameHostRows.rowsInv_after_handoff hstep hR hRows hR' hClk' hchanged
+    TcpLayerTopFrameHostRows.rowsInv_after_handoff (way := .of_arrival (.inr hps_some)) hstep hR hRows hR' hClk' hchanged
       (TcpLayerTopFrameHost.changedPairs_of_same hstep hRows hstay.ends (hstay.state.trans htw.symm))
       (by rw [htw]; exact conn.State.noConfusion)
       (fun _ _ => hstay.reopen_from_tw)

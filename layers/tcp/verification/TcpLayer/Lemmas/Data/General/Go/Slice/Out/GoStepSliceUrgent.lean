@@ -662,6 +662,9 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       advice := adv
       ok := hok
       agreed := fun _ => rfl
+      takesFirst := fun none_ => by
+        have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row (by rw [hest]; trivial) (by rw [hest]; nofun) hmatch0
+        rw [none_] at seen; cases seen
       burst := burst_of_procInc inc x m (reactEntry_optUrgent optUrg x.t)
       rto_est := est
       karn_settle := TcpLayerTopDataGeneralGo.karn_settle_of_keep hkeep

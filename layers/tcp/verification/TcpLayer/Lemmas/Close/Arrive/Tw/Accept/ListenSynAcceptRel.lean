@@ -53,8 +53,8 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
-    (hmss_oc : TcpProtoSpec.OptionChoice seg.mssValues (decoded.options.mss.map (·.val)))
-    (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
+    (mssHead : decoded.options.mss.map (·.val) = seg.mssValues.head?)
+    (wsHead : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
@@ -126,7 +126,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerListenMtu.accept_syn_with_mtu_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff deviceMtu hacc roomEnds
   obtain ⟨events, _, related, atTime, onTime, witness, accepted⟩ :=
     listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
-      hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc
+      hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead
       hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret hdisc_false hnotGroup
       hloc_grp_false hbelow_eq usable eff ts_off s2 row' sg ends heff hsg_seq hsg_flags hsg_window
       hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed finalOwedStart finalOwedLen finalKey finalTurn

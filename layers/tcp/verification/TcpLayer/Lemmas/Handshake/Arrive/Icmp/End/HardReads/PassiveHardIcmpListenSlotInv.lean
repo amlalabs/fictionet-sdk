@@ -241,6 +241,12 @@ theorem passiveHardIcmpEntries_quiet (t : Nat) (ie : IcmpError Msg) (reported : 
       TcpProtoSpec.HostCalls.plainSend = false := by
   cases reported <;> cases abandoned <;> rfl
 
+theorem passiveHardIcmpEntries_sends (t : Nat) (ie : IcmpError Msg) (reported : Bool)
+    (abandoned : Option Nat) :
+    (proj (entries ((passiveHardIcmpEntries t ie reported abandoned).map Ev.entry))).any
+      (fun e => e.rx?.isSome) = false := by
+  cases reported <;> cases abandoned <;> rfl
+
 theorem passive_hard_icmp_entries_quiet (t : Nat) (ie : IcmpError Msg)
     (reported : Bool) (abandoned : Option Nat) (pair : Lookup.Pair AddressesRoutes.Address)
     (e : Entry Msg) (member : e ∈ passiveHardIcmpEntries t ie reported abandoned) :

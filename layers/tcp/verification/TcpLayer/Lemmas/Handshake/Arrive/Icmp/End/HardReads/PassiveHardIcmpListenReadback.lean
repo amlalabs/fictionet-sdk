@@ -506,6 +506,10 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       (rows.sends_covered.of_last matched.in_names prior)
       (passiveHardIcmpEntries_quiet s.clock.val ie reported (passiveHardIcmpAbandon row)),
       by rw [emptyProto]; exact TcpProtoSpec.HostCalls.SendsCover.nil⟩)
+    (firsts := ⟨TcpLayerTopTimersTickReads.takesFirst_extendMany
+      (rows.first_values.of_last matched.in_names prior)
+      (passiveHardIcmpEntries_sends s.clock.val ie reported (passiveHardIcmpAbandon row)),
+      by rw [emptyProto]; exact .nil⟩)
     (hdtw := fun _ _ h => (h deferred).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset (by rw [state]; trivial) stateFinal
     (fun _ h => (h deferred).elim) host noWire noOpen tagTime atTime owed pend pending

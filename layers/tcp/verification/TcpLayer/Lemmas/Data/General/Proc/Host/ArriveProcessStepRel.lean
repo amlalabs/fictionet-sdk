@@ -107,6 +107,7 @@ theorem arrive_process_step_rel
     (pawsKept : inc'.agreed.pawsEnabled = true)
     (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
       TcpLayerTopAgreedSameBase.Same inc.agreed inc'.agreed inc.proto)
+    (takesFirst : TcpProtoSpec.peerSyn inc.proto = none → TakesFirst inc'.agreed inc'.proto)
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
@@ -123,7 +124,7 @@ theorem arrive_process_step_rel
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
     hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow' hdef'
-    hrep_row hurgent_row hadv_row hdtw hok pawsKept agreedKept handoffIssued
+    hrep_row hurgent_row hadv_row hdtw hok pawsKept agreedKept takesFirst handoffIssued
   exact ⟨hrel', hat, hot⟩
 
 #print axioms arrive_process_step_rel_with

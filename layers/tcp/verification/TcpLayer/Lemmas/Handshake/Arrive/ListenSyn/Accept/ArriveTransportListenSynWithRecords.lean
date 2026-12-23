@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.FirstValues
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -108,8 +109,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
-    (hmss_oc : TcpProtoSpec.OptionChoice seg.mssValues (decoded.options.mss.map (·.val)))
-    (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
+    (mssHead : decoded.options.mss.map (·.val) = seg.mssValues.head?)
+    (wsHead : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
@@ -248,7 +249,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
-        pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
+        pairEq hrec_raw hseg_hdr (TcpSegmentRfc.choice_of_head _ _ mssHead) (TcpSegmentRfc.choice_of_head _ _ wsHead) hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff (hrows.next_rtt_default at_ row hslot) positive
     dsimp only at matched
     rw [pairEq] at matched
@@ -433,7 +434,12 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         (ite_eq_left rfl) priorRecord rfl)
       (sends := hrows.sends_covered.last (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
         (ite_eq_left rfl) priorRecord fun _ => by
-          rw [hproto']; exact TcpProtoSpec.HostCalls.SendsCover.nil.append_quiet (es := [.received _])) (fun _ hmem => (hnames' _).mp hmem)
+          rw [hproto']; exact TcpProtoSpec.HostCalls.SendsCover.nil.append_quiet (es := [.received _]))
+      (firsts := hrows.first_values.last (inc' := inc') (fun n => (hnames' n).mp) hcs_nm
+        (ite_eq_left rfl) priorRecord fun _ => by
+          rw [hproto']
+          exact TakesFirst.of_arrival (p := []) rfl (listenSyn_firstOf (bufLaw laws) hlis hacc mssHead wsHead))
+      (fun _ hmem => (hnames' _).mp hmem)
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
@@ -602,8 +608,8 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
-    (hmss_oc : TcpProtoSpec.OptionChoice seg.mssValues (decoded.options.mss.map (·.val)))
-    (hws_oc : TcpProtoSpec.OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)))
+    (mssHead : decoded.options.mss.map (·.val) = seg.mssValues.head?)
+    (wsHead : decoded.options.window_scale.map (·.val) = seg.wsValues.head?)
     (hts_oc : TcpProtoSpec.OptionChoice seg.tsValues
       (decoded.options.timestamps.map fun ts => (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)))
     (hsp_oc : TcpSegmentRfc.isYes decoded.options.sack_permitted = seg.hasSackPermitted)
@@ -639,7 +645,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
   obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step (v6ev := v6ev) now proto dg srcA dstA net bytes syns segIn decoded
     seg at_ row hRel hnet_of hdec hign
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
-    hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
+    hrst hack hsyn hfin hrec_raw hseg_hdr mssHead wsHead hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
     hsourceMatch hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss eff ts_off s2
     row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed
     finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt

@@ -339,6 +339,9 @@ theorem call_abort_sends_finish
       (sends := TcpLayerTopFrameSends.sendsCovered_step (added := [.sent tx, .closed t .abort])
         hrows.sends_covered hR3 hm hne_cl (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm
         (fun n ne _ => hcs'_ne n ne) hinc3_agreed
+        (by rw [hinc3_proto, hinc2_proto, List.append_assoc]; rfl))
+      (firsts := hrows.first_values.sends (added := [.sent tx, .closed t .abort])
+        (names_back_of_conns hhost_eq hm.in_names) hcs_eq hcs'_nm (fun n ne _ => hcs'_ne n ne) hinc3_agreed
         (by rw [hinc3_proto, hinc2_proto, List.append_assoc]; rfl)) (names_back_of_conns hhost_eq hm.in_names)
     {
       count_ok := by obtain ⟨n, hn, hle0⟩ := hrows.count_ok; exact ⟨n, by rw [show s'.rows = t_rows from rfl, hset.1]; exact hn, hle0⟩

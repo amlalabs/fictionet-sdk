@@ -367,7 +367,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     (TcpLayerTopFrameHostRows.changedRows_now_owes H hRows hlive hn hmatch'' hsyns)
     (changedPairs_of_same H hRows rfl rfl) hlive (fun _ => rfl)
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
-    (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst)
+    (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst hne)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn
       (fun htw => by rcases hst with h0 | h0 <;> rw [h0] at htw <;> cases htw))

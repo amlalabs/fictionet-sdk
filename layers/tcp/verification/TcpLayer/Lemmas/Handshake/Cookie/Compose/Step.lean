@@ -358,7 +358,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       (toHostLog_cookieRest nm y.t optUrg cv) (cookieRest_internal nm y.t optUrg cv)
       F.below_eq hclk' hq' hs2_cnt hs2_at hs2_ne hgen (by rw [show c'.state = .Established from hest]; trivial)
   -- `RowsInv` after.
-  have hrows' := TcpLayerCookieRows.seated_rowsInv (s2 := final) (init := init) (optUrg := optUrg)
+  have hrows' := TcpLayerCookieRows.seated_rowsInv (values := op.toSeating.firstOf) (s2 := final) (init := init) (optUrg := optUrg)
     (cv := cv) (rest := rest) (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym) (net := net) (peerMss := peerMss.val) (localMss := localMss) hR hRows F.slot F.lis hcs hclean F.takes F.net_of rfl hconf rfl rfl rfl
     rfl rfl rfl (cookieRest_internal nm y.t optUrg cv) hR' hclk' hs2_cnt hs2_at hs2_ne rfl hgen hest hok
   -- The records step.

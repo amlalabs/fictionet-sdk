@@ -48,7 +48,7 @@ theorem probe_rowsInv
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg irs peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg irs localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (synTaken : r.d.action = .process) (_answered : y.d.action = .replyAck)
+    (synTaken : r.d.action = .process) (values : FirstOf a r.seg) (_answered : y.d.action = .replyAck)
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym)))
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
@@ -79,7 +79,7 @@ theorem probe_rowsInv
       openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ [] := (List.append_nil _).symm
   rw [hnil] at hreads' hclk' hok ⊢
   exact TcpLayerCookieRows.seat_rowsInv (es := []) hreads hrows hslot hlis hcs hclean htakes hnet_of hp
-    confirms synSeg synAckSeg synAt synAckAt synTaken hproto' (fun e he => by cases he) hreads' hclk'
+    confirms synSeg synAckSeg synAt synAckAt synTaken values hproto' (fun e he => by cases he) hreads' hclk'
     hs2_cnt hs2_at hs2_ne hs2_gen hr'_gen (by rw [hsr]; trivial) (by rw [hsr]; nofun) hok
 
 #print axioms probe_rowsInv

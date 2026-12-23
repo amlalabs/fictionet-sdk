@@ -98,12 +98,6 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
   have synFlag : seg.header.flags.syn = true := by rw [flags]; exact syn
   have choice {α : Type} (values : List α) : OptionChoice values values.head? := by
     cases values <;> simp [OptionChoice]
-  have mssChoice : OptionChoice seg.mssValues (decoded.options.mss.map (·.val)) := by
-    rw [options.mss]
-    exact choice seg.mssValues
-  have scaleChoice : OptionChoice seg.wsValues (decoded.options.window_scale.map (·.val)) := by
-    rw [options.ws]
-    exact choice seg.wsValues
   have timestampChoice : OptionChoice seg.tsValues (decoded.options.timestamps.map fun ts =>
       (UInt32.ofNat ts.value.val, UInt32.ofNat ts.echo.val)) := by
     change OptionChoice seg.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
@@ -115,7 +109,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
   exact arrive_transport_listen_syn_with_records (v6ev := v6ev) now proto dg src dst net unmapped bytes syns ce input decoded seg at_ row
     rel network decode admitSyn find selected listen
     (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag (by rw [flags]; exact fin) receivedWire header
-    mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
+    options.mss options.ws timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
     returnRoute
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss
     (fun r s' taken => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s s' now proto dg

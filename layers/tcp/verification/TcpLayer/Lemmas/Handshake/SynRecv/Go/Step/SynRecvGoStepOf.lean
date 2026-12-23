@@ -581,7 +581,7 @@ theorem synRecvGoStep : SynRecvGoStep cookieKey deviceMtu := by
     hsome hok fields.rto_est
   exact ⟨_, _, _, _, _, _,
     ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
-      hout.carried, hout.agreed, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
+      hout.carried, hout.agreed, hout.takesFirst, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
       hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
       hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una,
       hout.own_rebuilt⟩⟩

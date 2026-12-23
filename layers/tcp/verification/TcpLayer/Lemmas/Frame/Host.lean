@@ -391,8 +391,8 @@ theorem rowsInv_after_handoff
     (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
       row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (way : HostOneWay (toHostLog evs) := by
-      first | exact Or.inl rfl | exact Or.inr rfl | assumption) :
+    (way : HostOneWay inc.proto (toHostLog evs) := by
+      first | exact Or.inl rfl | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) := by
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
       ∀ y m0, (inc0.start = .reopened ∧
@@ -542,6 +542,9 @@ theorem rowsInv_after_handoff
     (sends := TcpLayerTopFrameSends.sendsCovered_step hRows.sends_covered hR' H.match0 live
       (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm (fun n ne _ => H.cs'_other n ne) H.agreed_eq
       protoAppend (way.record nm))
+    (firsts := hRows.first_values.last (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm
+      (fun n ne _ => H.cs'_other n ne) fun old => by
+        rw [H.agreed_eq, protoAppend]; exact (way.record nm).takesFirst old)
     (fun _ hnm => (names_after H _).mp hnm)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
@@ -634,8 +637,8 @@ theorem rowsInv_after
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (way : HostOneWay (toHostLog evs) := by
-      first | exact Or.inl rfl | exact Or.inr rfl | assumption) :
+    (way : HostOneWay inc.proto (toHostLog evs) := by
+      first | exact Or.inl rfl | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
   rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))

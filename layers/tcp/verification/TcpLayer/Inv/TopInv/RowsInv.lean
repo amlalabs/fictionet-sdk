@@ -4,6 +4,7 @@ import TcpLayer.Inv.TopInv.RowDefs.SlotWf
 import TcpLayer.Inv.TopInv.RowDefs.TsOffset
 import TcpLayer.Inv.TopInv.PawsUsed
 import TcpLayer.Inv.TopInv.SendsCovered
+import TcpLayer.Inv.TopInv.FirstValues
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -312,6 +313,8 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
   /-- Every segment sent, a reset apart, answers every ACK owed when it goes
   (RFC 9293 Section 3.10.7.4). -/
   sends_covered : SendsCovered cs l
+  /-- Every incarnation has the first MSS and the first Window Scale of the peer's first SYN. -/
+  first_values : FirstValues cs l
 
 /-- The generation of a name of the log is at most the host's. -/
 theorem RowsInv.gen_mono {mem : memory.Memory M Bf Rn Rw Ow}

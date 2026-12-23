@@ -75,15 +75,18 @@ theorem noHandOff_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : R
     intro impossible
     cases impossible
 
-/-- A segment answered with a reset: nothing else is sent. -/
-theorem oneWay_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
-    {tx : Tx} {more : SendMore} (reset : tx.seg.header.flags.rst = true) :
-    TcpLayerTopInv.HostOneWay (toHostLog [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) := by
-  refine .inr ?_
-  rw [toHostLog_connRst]
-  change (false || (!tx.seg.header.flags.rst || false)) = false
-  rw [reset]
-  rfl
+/-- A segment that is not processed, answered with a reset. -/
+theorem oneWay_connRst {before : List TcpProtoSpec.Event} {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
+    {tx : Tx} {more : SendMore} (reset : tx.seg.header.flags.rst = true)
+    (passed : x.d.action ≠ .process) :
+    TcpLayerTopInv.HostOneWay before (toHostLog [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)]) := by
+  refine .inr ⟨?_, fun _ => ?_⟩ <;> rw [toHostLog_connRst]
+  · change (false || (!tx.seg.header.flags.rst || false)) = false
+    rw [reset]
+    rfl
+  · change ((x.seg.isSyn && x.d.action == .process) || (false || false)) = false
+    rw [beq_false_of_ne passed, Bool.and_false]
+    rfl
 
 theorem owedState_snoc_connRst {L : List (CallsEv Msg)} {ost : OwedState}
     (h : owedState L = some ost) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)

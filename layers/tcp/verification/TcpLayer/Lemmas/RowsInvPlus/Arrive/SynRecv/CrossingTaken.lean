@@ -473,6 +473,9 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       (handoffIssued := Or.inr fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft hsent)
       (pawsKept := hok.paws (by rw [hst'']; trivial) (by rw [hst'']; nofun))
       (agreedKept := fun _ => hsame)
+      (takesFirst := fun none_ => by
+        have seen := TcpLayerTopDataGeneralGo.peerSyn_of_row hft (by rw [hsr]; nofun) hm
+        rw [none_] at seen; cases seen)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))

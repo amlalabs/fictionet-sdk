@@ -38,7 +38,8 @@ theorem RowsInv.with_owed (inv : RowsInv mem laws config key cookieKey deviceMtu
     handoff_recipient := inv.handoff_recipient
     handoff_isn_floor := inv.handoff_isn_floor
     paws_used := inv.paws_used
-    sends_covered := inv.sends_covered }
+    sends_covered := inv.sends_covered
+    first_values := inv.first_values }
 
 theorem NotBeforeInv.with_owed (inv : NotBeforeInv deviceMtu mem laws s cs l) (o : Ow) :
     NotBeforeInv deviceMtu mem laws { s with owed := o } cs l := by

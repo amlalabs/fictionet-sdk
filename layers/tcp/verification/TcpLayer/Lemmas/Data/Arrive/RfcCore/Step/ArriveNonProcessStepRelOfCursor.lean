@@ -643,7 +643,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
       obtain ⟨syn, passive, seated⟩ := hRows.reopen_saved_sync at_ row inc old (hreopen ▸ reopened)
       exact ⟨hstate.trans syn, hopened.trans passive, ReopenSeatIss.frame seated hs_iss (by rw [hreopen]) (fun due => ⟨hisn.trans due, hs_max⟩)⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) :=
-    rowsInv_after H hR hRows hR' hclk' changed (changedPairs_of_same H hRows hends hstate)
+    rowsInv_after (way := .of_arrival (.inl hne)) H hR hRows hR' hclk' changed (changedPairs_of_same H hRows hends hstate)
       hne_cl (fun _ => hreopen) (by
         intro record tag atTime member impossible
         simp only [ev, toHostLog, List.mem_singleton, HostEv.conn.injEq] at member

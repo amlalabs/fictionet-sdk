@@ -194,6 +194,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     (paws : ie.agreed.pawsEnabled = true ∧ cn.agreed.pawsEnabled = true)
     (sends : TcpProtoSpec.HostCalls.SendsCover ie.agreed ie.proto ∧
       TcpProtoSpec.HostCalls.SendsCover cn.agreed cn.proto)
+    (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
@@ -487,6 +488,11 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         · exact Or.inl ⟨n, h1, c, h2, rfl, rfl⟩
         · exact Or.inr sends.1
         · exact Or.inr sends.2))
+      (firsts := hRows.first_values.step (fun n hn c hc => by
+        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+        · exact Or.inl ⟨n, h1, c, h2, rfl, rfl⟩
+        · exact Or.inr firsts.1
+        · exact Or.inr firsts.2))
       (fun _ hg => by
         rcases hnames _ hg with hg' | hg'
         · exact hg'
@@ -620,6 +626,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (paws : ie.agreed.pawsEnabled = true ∧ cn.agreed.pawsEnabled = true)
     (sends : TcpProtoSpec.HostCalls.SendsCover ie.agreed ie.proto ∧
       TcpProtoSpec.HostCalls.SendsCover cn.agreed cn.proto)
+    (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
@@ -651,7 +658,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     hst_new hdefer hhost hlogged hxopen
     (fun x hx => (hxtime x hx).trans (congrArg some sameClock))
     (fun e he => (htime e he).trans (congrArg some sameClock))
-    howed hprs hpend history hnew hclosed hmatched hpathOk hkept paws sends
+    howed hprs hpend history hnew hclosed hmatched hpathOk hkept paws sends firsts
 
 theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -706,6 +713,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
     (paws : ie.agreed.pawsEnabled = true ∧ cn.agreed.pawsEnabled = true)
     (sends : TcpProtoSpec.HostCalls.SendsCover ie.agreed ie.proto ∧
       TcpProtoSpec.HostCalls.SendsCover cn.agreed cn.proto)
+    (firsts : TakesFirst ie.agreed ie.proto ∧ TakesFirst cn.agreed cn.proto)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
@@ -717,7 +725,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   refine rel_of_slot_reincarnate_with_input_records hRel hR hRows hnb hdueBefore hslot hup
     hro hao hgen hends hbound hreset (by rw [hst_old]; trivial) hst_new hdefer hhost hlogged hxopen
-    hxtime htime howed hprs hpend history hnew ?_ ?_ ?_ ?_ paws sends
+    hxtime htime howed hprs hpend history hnew ?_ ?_ ?_ ?_ paws sends firsts
   · intro n c closed _ _ _ _ _ _
     have hlatest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ s.clock.val := by
       rw [hRel.clock_inv.clock_eq]

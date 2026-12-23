@@ -181,6 +181,8 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
   negotiates nothing: the record keeps its `Agreed` (a SYN-SENT row's `<SYN,ACK>`
   fixes it). -/
   agreed : (TcpProtoSpec.peerSyn inc.proto).isSome = true → inc'.agreed = inc.agreed
+  /-- The arrival that brings the peer's SYN fixes the first value of each of its options. -/
+  takesFirst : TcpProtoSpec.peerSyn inc.proto = none → TakesFirst inc'.agreed inc'.proto
   syns : TcpProtoSpec.crossingSyns inc'.proto = false →
     ∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty
@@ -527,6 +529,7 @@ theorem arrive_process_step_rel_of_out
     (pawsKept := procOut_paws hRows hft hcs_nm hmatch0 hout hss)
     (agreedKept := fun seen => by
       rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
+    (takesFirst := hout.takesFirst)
     (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
