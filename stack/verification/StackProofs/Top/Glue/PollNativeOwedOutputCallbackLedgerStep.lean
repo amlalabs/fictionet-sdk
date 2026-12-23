@@ -87,7 +87,7 @@ theorem takenStep_owed {wide cfg : HostConfig} {ch : Choices} {q q' : Whole.Stat
 
 theorem ipEvolvedStep_owed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (step : IpNativeEvolvedStep c₀ st ev st') :
+    (step : IpEvolvedStep c₀ st ev st') :
     ((owedSent (.evolved ev) ++ st'.q.owed).map owedWire).Sublist
       ((st.q.owed ++ owedMade (.evolved ev)).map owedWire) := by
   cases ev with

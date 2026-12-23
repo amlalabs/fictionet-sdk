@@ -42,30 +42,33 @@ theorem fragment_past_final {r : Reassembly}
   exact ⟨f, g, x_final_mem, x_final, x_mem, x_past⟩
 
 /-- The reply an `expireReasm4` owes (RFC 792, RFC 1122 3.3.2): the slot's offset-zero fragment `z`, the
-time-exceeded datagram `out` carried by the owed frames, and its message `x`, by name. -/
+time-exceeded datagram `full` with its message `x`, and the datagram `out` the owed frames carry: `full`,
+or `full` with its quote cut (`QuoteCut`), by name. -/
 structure ExpireReasm4Reply (cfg : HostConfig) (q : State) (r : Reassembly)
-    (owe : List StackBoundary.Frame) (z : Zero) (out : Ipv4Datagram) (x : Icmp4Message) : Prop where
+    (owe : List StackBoundary.Frame) (z : Zero) (full out : Ipv4Datagram) (x : Icmp4Message) : Prop where
   zero_eq : r.zero = some z
   not_abandoned : r.abandoned = false
   owed_about : ¬ zeroNoErrorAbout4 z
-  carries : Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe
+  cut : out = full ∨ QuoteCut (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram full))) z.invoking full out
+  carries : Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram full))) out owe
   response : Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
     ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
       broadcastTo4 cfg (destination4 z.header)⟩
-    .reassemblyTimeout out x
+    .reassemblyTimeout full x
 
 /-- The second clause of an `expireReasm4`'s reply, from its named facts. -/
 theorem ExpireReasm4Reply.reply {cfg : HostConfig} {q : State} {r : Reassembly}
-    {owe : List StackBoundary.Frame} {z : Zero} {out : Ipv4Datagram} {x : Icmp4Message}
-    (hne : owe ≠ []) (hview : ExpireReasm4Reply cfg q r owe z out x) :
-    owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
-      Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
+    {owe : List StackBoundary.Frame} {z : Zero} {full out : Ipv4Datagram} {x : Icmp4Message}
+    (hne : owe ≠ []) (hview : ExpireReasm4Reply cfg q r owe z full out x) :
+    owe ≠ [] ∧ ∃ z full out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
+      let limit := min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram full))
+      (out = full ∨ QuoteCut limit z.invoking full out) ∧ Carries4Reply limit out owe ∧
       Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
         ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
           broadcastTo4 cfg (destination4 z.header)⟩
-        .reassemblyTimeout out x := by
-  obtain ⟨x_zero_eq, x_not_abandoned, x_owed_about, x_carries, x_response⟩ := hview
-  exact ⟨hne, z, out, x, x_zero_eq, x_not_abandoned, x_owed_about, x_carries, x_response⟩
+        .reassemblyTimeout full x := by
+  obtain ⟨x_zero_eq, x_not_abandoned, x_owed_about, x_cut, x_carries, x_response⟩ := hview
+  exact ⟨hne, z, full, out, x, x_zero_eq, x_not_abandoned, x_owed_about, x_cut, x_carries, x_response⟩
 
 /-- The datagram `full` a finished reassembly `r` (`n` octets, offset-zero fragment `z`) rebuilds:
 its octets `body` and ECN code `code`, by name (the first clause of `HeldReleasedCache4` on IPv4). -/

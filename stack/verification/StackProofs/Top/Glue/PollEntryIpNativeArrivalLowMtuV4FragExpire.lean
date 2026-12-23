@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHop
 import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
+import StackProofs.Effect.CutEnds
 
 /-! Native IPv4 reassembly timeout (`v4_timed_out_native`) across the full
 `68..65535` device MTU range directly on `IpNativeEvolvedInv`, emitting the
-exact `Expire4ReplyOk` / `Expire4NativeSilence` / silent-drop disjunction of
-`IpNativeEvolvedStep.configuredExpire4` under `NoStaleRoute4` and
+exact `Expire4ReplyOk` (its quote cut to an MTU below 96) / silent-drop disjunction of
+`IpEvolvedStep.configuredExpire4` under `NoStaleRoute4` and
 `Routes4NoBcastTie`. -/
 
 open Aeneas Aeneas.Std Result
@@ -28,7 +29,7 @@ private theorem exp4_low_bind {α β : Type} {x : Result α} {a : α} {f : α �
   rw [hx, bind_ok, hf]
 
 /-- Outcome of `v4.timed_out` on `IpNativeEvolvedInv` across all `68..65535` MTUs,
-matching the exact reply clause of `IpNativeEvolvedStep.configuredExpire4`. -/
+matching the exact reply clause of `IpEvolvedStep.configuredExpire4`. -/
 structure V4TimedOutNativePost
     (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
@@ -45,7 +46,6 @@ structure V4TimedOutNativePost
     (owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
       ∃ z, r.zero = some z ∧ ((hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = false ∨
         ((hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧ (hostOf c e4 e6 g4 g6).local4 (source4 z.invoking) = true) ∨
-        Expire4NativeSilence c₀ z ∨
         ¬ ∃ fs, Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z fs))) ∨
     (∃ z, r.zero = some z ∧ r.abandoned = false ∧ q.owed.length < q.ring ∧
       (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = true ∧
@@ -57,7 +57,7 @@ private theorem no_expire4ReplyOk_of_suppressed_native
     (hsupp : Icmp4ErrorSuppressed false (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 cfg (destination4 z.header)⟩) :
     ¬ ∃ fs, Expire4ReplyOk c₀ cfg r4 r6 paths now z fs := by
-  rintro ⟨fs, _, _, out, x, herr, _, _⟩
+  rintro ⟨fs, _, _, out, _, x, herr, _⟩
   exact herr.fields.not_suppressed hsupp
 
 /-- Native `v4.timed_out` across all `68..65535` device MTUs directly on
@@ -140,7 +140,7 @@ theorem v4_timed_out_native
     exact ⟨s.host, [], {
       run := by unfold v4.timed_out; rw [hslot, bind_ok, hcast]; simp
       now_eq := rfl, limit_last := rfl, config_eq := rfl, redir_eq := rfl, inv := hinv_nil
-      reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (no_expire4ReplyOk_of_suppressed_native hsupp)))⟩))⟩ }⟩
+      reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (no_expire4ReplyOk_of_suppressed_native hsupp))⟩))⟩ }⟩
   | Unicast =>
     have hlg_f : z.linkGroup = false := by rw [hlg_eq, hcast]; rfl
     have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
@@ -239,10 +239,12 @@ theorem v4_timed_out_native
            if b2 then ok s.host
            else do
              let from_ ← v4.source_for_error4 mem s.host dstU srcU
-             v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) quote
+             let cut ← v4.cut_to_fit s.host.config.mtu quote
+             v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) cut
          else do
            let from_ ← v4.source_for_error4 mem s.host dstU srcU
-           v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) quote) := by
+           let cut ← v4.cut_to_fit s.host.config.mtu quote
+           v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) cut) := by
       unfold v4.timed_out
       refine exp4_low_bind hslot ?_; rw [hcast]; refine exp4_low_bind (a := (.Unicast, true)) rfl ?_
       simp only [↓reduceIte, hnot_bad_hd, Bool.false_eq_true]
@@ -324,7 +326,7 @@ theorem v4_timed_out_native
           exact ⟨s.host, [], {
             run := by rw [hprefix, hmay]; rfl
             now_eq := rfl, limit_last := rfl, config_eq := rfl, redir_eq := rfl, inv := hinv_nil
-            reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (no_expire4ReplyOk_of_suppressed_native hsupp)))⟩))⟩ }⟩
+            reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (no_expire4ReplyOk_of_suppressed_native hsupp))⟩))⟩ }⟩
     · have hmay_t : mayReport4Bool ac .Unicast s24 s28 = true := Bool.eq_true_of_not_eq_false hmay
       obtain ⟨hac_ours, _, hs24_nz, hs28_n15⟩ := mayReport4Bool_elim ac .Unicast s24 s28 hmay_t
       have hs_nz24 : srcU.val / 2 ^ 24 ≠ 0 := by rw [← hs24v]; exact fun e => hs24_nz (UScalar.eq_of_val_eq e)
@@ -344,38 +346,34 @@ theorem v4_timed_out_native
           ∃ h' owe,
             (do
               let from_ ← v4.source_for_error4 mem s.host dstU srcU
-              v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) quote) = ok h' ∧
+              let cut ← v4.cut_to_fit s.host.config.mtu quote
+              v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) cut) = ok h' ∧
             h'.now = s.host.now ∧ h'.limit.last = s.host.limit.last ∧
             h'.config = s.host.config ∧ redirOf h' = redirOf s.host ∧
             IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
             ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
                 ∃ z', r.zero = some z' ∧ ((hostOf c e4 e6 g4 g6).local4 (destination4 z'.header) = false ∨
                   ((hostOf c e4 e6 g4 g6).rejectOwnSource4 = true ∧ (hostOf c e4 e6 g4 g6).local4 (source4 z'.invoking) = true) ∨
-                  Expire4NativeSilence c₀ z' ∨
                   ¬ ∃ fs, Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z' fs))) ∨
              (∃ z', r.zero = some z' ∧ r.abandoned = false ∧ q.owed.length < q.ring ∧
                 (hostOf c e4 e6 g4 g6).local4 (destination4 z'.header) = true ∧
                 Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z' owe)) := by
         intro hno_icmp_err
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ := native_v4_source_for_error4_spec hinv dstU srcU hloc_d
-        obtain ⟨h', owe, hsendp⟩ := native_v4_send_time_exceeded_spec hinv from_ srcU quote hq_ok (by rw [hquote_l, htot_val]; omega)
+        obtain ⟨cut, hcut, hsent, hfits⟩ := native_cut_to_fit hinv.cfgEq hinv.cfgOk (quote := quote)
+          (by rw [hquote_l, htot_val]; omega)
+        obtain ⟨h', owe, hsendp⟩ := native_v4_send_time_exceeded_spec hinv from_ srcU quote cut hsent hfits hq_ok
           (own_source4_of_held hinv.addr4 hloc_f)
         have hrun_t : (do
             let f0 ← v4.source_for_error4 mem s.host dstU srcU
-            v4.send mem s.host (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h' := by
-          rw [hfrom, bind_ok]; exact hsendp.run
+            let cut ← v4.cut_to_fit s.host.config.mtu quote
+            v4.send mem s.host (f0, srcU) (.V4TimeExceeded 1#u8) cut) = ok h' := by
+          rw [hfrom, bind_ok, hcut, bind_ok]; exact hsendp.run
         rcases hsendp.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, hconf_nh, hf_nh, hf_len, hf_tos, hcar, hwh_o, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, henc_o⟩
-        · rcases hfail with hbig | hnh_none | hfull
-          · have hsil : Expire4NativeSilence c₀ z := by
-              unfold Expire4NativeSilence
-              have htk_len : (z.invoking.take (v4HeaderLen z.invoking + 8)).length = quote.length := by
-                rw [List.length_take, hinv_len, hhl_inv, hquote_l, htot_val, hqlen_val]; omega
-              rw [htk_len, ← hmtu0]; exact hbig
-            exact ⟨h', [], hrun_t, hsendp.now_eq, by rw [hsendp.limit_eq], hsendp.config_eq, hsendp.redir_eq, hsendp.inv,
-              Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl hsil))⟩))⟩⟩
+        · rcases hfail with hnh_none | hfull
           · have hno_all := hnone_all hnh_none
             have hno_exp : ¬ ∃ fs, Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z fs := by
-              rintro ⟨fs, hne_fs, _, out, x, herr, hcar_r, hfs_ok⟩
+              rintro ⟨fs, hne_fs, _, out, part, x, herr, hcut_r, hcar_r, hfs_ok⟩
               cases fs with
               | nil => exact hne_fs rfl
               | cons f0 rest =>
@@ -389,20 +387,22 @@ theorem v4_timed_out_native
                   rcases hcar_r with ⟨f1, hfs_eq, hcar1, _⟩ | ⟨_, dgs, hfrag_spec, hfs_len, hparts⟩
                   · injection hfs_eq with hf0_eq _; subst hf0_eq
                     rw [key4_of_carries4 hcar1]
-                    unfold Whole.key4Datagram; rw [← hcar1.2, hftos0, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
+                    unfold Whole.key4Datagram; rw [← hcar1.2, hftos0, (StackEffect.ends_of_cut hcut_r).1, (StackEffect.ends_of_cut hcut_r).2, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
                   · cases dgs with
                     | nil => simp at hfs_len
                     | cons dg0 drest =>
                       have hcar0 : Carries4 dg0 f0 := (hparts (dg0, f0) List.mem_cons_self).1
                       have hdg0_spec := hfrag_spec.2.2.2.2.2 0 dg0 rfl
-                      have hdg0_src : dg0.header.src = out.header.src := hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                      have hdg0_dst : dg0.header.dst = out.header.dst := hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hdg0_src : dg0.header.src = out.header.src :=
+                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (StackEffect.ends_of_cut hcut_r).1
+                      have hdg0_dst : dg0.header.dst = out.header.dst :=
+                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (StackEffect.ends_of_cut hcut_r).2
                       rw [key4_of_carries4 hcar0]
                       unfold Whole.key4Datagram; rw [← hcar0.2, hftos0, hdg0_src, hdg0_dst, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
                 rw [hk_f0] at hfh0
                 exact not_firstHopWithStatic_of_configuredHop4_none_native hinv hns htie (hno_all e_src he_mem) ⟨f0.nextHop, hfh0⟩
             exact ⟨h', [], hrun_t, hsendp.now_eq, by rw [hsendp.limit_eq], hsendp.config_eq, hsendp.redir_eq, hsendp.inv,
-              Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr hno_exp))⟩))⟩⟩
+              Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno_exp)⟩))⟩⟩
           · have hring : q.ring ≤ q.owed.length := by rw [hinv.ringFrozen, hinv.owed.frames_len]; omega
             exact ⟨h', [], hrun_t, hsendp.now_eq, by rw [hsendp.limit_eq], hsendp.config_eq, hsendp.redir_eq, hsendp.inv,
               Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl hring))⟩⟩
@@ -465,30 +465,28 @@ theorem v4_timed_out_native
           have herr_for : Icmp4ErrorFor (errorContext4 (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6).upper4)
               z.invoking .reassemblyTimeout (.timeExceeded 1 (wire quote.val)) :=
             ⟨hfo0, hmf1, wire quote.val, rfl⟩
-          have hcar_reply : Whole.Carries4Reply
-              (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram out))) out [f] :=
-            Or.inl ⟨f, rfl, hcar, by
-              rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
-              simp only [show (Whole.key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte,
-                hostOf, RfcFormIpReading.ipHostOf, min_self]
-              exact hf_le_mtu⟩
+          have hquote_w8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8) := by
+            rw [hquote_prefix, List.take_eq_take_iff, htot_val, hqlen_val, hinv_len, hhl_inv]
+            omega
+          obtain ⟨part, hcut_reply, hcar_reply⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4)
+            (g6 := g6) q.paths hcar hquote_w8 hf_le_mtu
           have hfh_f : FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val (Whole.key4 f.bytes) f.nextHop := by
             have hk_f : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 srcU.val, 0⟩ := by
-              rw [key4_of_carries4 hcar]
+              rw [key4_of_carriesCut hcar]
               unfold Whole.key4Datagram; rw [hsrc_nat, hdst_nat, htos_o]
             rw [hk_f, hf_nh]
             exact firstHopWithStatic_of_configuredHop4_native hinv hns hconf_nh
           exact ⟨h', [f], hrun_t, hsendp.now_eq, by rw [hsendp.limit_eq], hsendp.config_eq, hsendp.redir_eq, hsendp.inv,
             Or.inr ⟨z, hz, hr_nab, hlt_ring, hloc_hdr,
-              ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val),
+              ⟨by simp, hno_icmp_err, out, part, .timeExceeded 1 (wire quote.val),
                 Icmp4ErrorResponseFields.spec {
                   trusted := Or.inl htrust, router_short_total := fun h _ => by cases h
                   not_suppressed := hnsupp, dst_not_directed_broadcast := hndir_dst
                   src_own := hown_src, may_send := hmay_send, whole := hwh_o
-                  encodes := ⟨f.bytes, hcar.1⟩, protocol_icmp := hpr_o
+                  encodes := hcar.1, protocol_icmp := hpr_o
                   dst_eq := hdst_out, payload_encodes := henc_o, error_for := herr_for
                   quote := hquote },
-                hcar_reply, fun f' hf' => by
+                hcut_reply, hcar_reply, fun f' hf' => by
                   simp only [List.mem_singleton] at hf'; subst hf'
                   exact ⟨by rw [← hmtu0]; exact hf_le_mtu, hf_tos, hfh_f⟩⟩⟩⟩
       by_cases hproto : sl.key.protocol = v4.ICMP
@@ -509,7 +507,7 @@ theorem v4_timed_out_native
           exact ⟨s.host, [], {
             run := by rw [hprefix]; simp only [hmay_t, Bool.true_eq_false, hproto, ↓reduceIte, hs6', bind_ok, hberr]
             now_eq := rfl, limit_last := rfl, config_eq := rfl, redir_eq := rfl, inv := hinv_nil
-            reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr (by rintro ⟨_, _, hn, _⟩; exact hn hzn)))⟩))⟩ }⟩
+            reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (by rintro ⟨_, _, hn, _⟩; exact hn hzn))⟩))⟩ }⟩
         | false =>
           obtain ⟨h', owe, hrun_t, hnow', hlim', hcfg', hred', hinv', hrep⟩ := hsend_branch (fun hzn => by have := hiff.mp hzn; rw [hb2] at this; cases this)
           exact ⟨h', owe, {

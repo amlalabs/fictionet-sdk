@@ -147,19 +147,14 @@ theorem native_v4_refused_routed
     obtain ⟨hop, hhop⟩ : ∃ hop, Host.next_hop4_for (StackEffect.Tx.ipMem R MB) s.host h.destination h.source 0#u8 =
         ok hop := (next_hop4_for_at_total (ipMem R MB) s.host s4 s.host.routes4.to_slice hs4 hs4le rfl
       h.destination h.source 0#u8 s.host.now).elim fun _ found => ⟨_, next_hop4_for_of_at found⟩
-    obtain ⟨room, hroom, hroom_val⟩ := ok_of_spec (show v4.HEADER + 8#usize ⦃ n => n.val = 28 ⦄ by
-      rw [show v4.HEADER = 20#usize by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl]
-      step as ⟨n, hn⟩; exact hn)
-    obtain ⟨size, hsize, _⟩ := ok_of_spec (Usize.add_spec (x := room) (y := qlen) (by
-      have : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
-      omega))
     have hrep_lim : v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) = ok s.host ∨
         v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) =
         if allowed then do
           let i1 ← h.header_len + 8#usize
           let quoted ← if Slice.len dslice < i1 then ok (Slice.len dslice) else ok i1
           let s1 ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) dslice { «end» := quoted }
-          v4.send (StackEffect.Tx.ipMem R MB) host1 (h.destination, h.source) (.V4DestinationUnreachable codeU .Unused) s1
+          let cut ← v4.cut_to_fit s.host.config.mtu s1
+          v4.send (StackEffect.Tx.ipMem R MB) host1 (h.destination, h.source) (.V4DestinationUnreachable codeU .Unused) cut
         else ok host1 := by
       generalize run : v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice
         (.V4DestinationUnreachable codeU .Unused) = result
@@ -167,11 +162,7 @@ theorem native_v4_refused_routed
       rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t, ite_eq_left rfl, ite_eq_right hfo_nz,
         ite_eq_right (by rw [hicmp_n]; exact hp1)] at run
       dsimp only at run
-      rw [hi1, bind_ok, hqlen_eq, bind_ok, hroom, bind_ok, hsize, bind_ok] at run
-      by_cases big : size > s.host.config.mtu
-      · rw [ite_eq_left big] at run
-        exact Or.inl run.symm
-      rw [ite_eq_right big, hhop, bind_ok] at run
+      rw [hi1, bind_ok, hqlen_eq, bind_ok, hhop, bind_ok] at run
       cases hop with
       | none => exact Or.inl run.symm
       | some _ =>
@@ -191,6 +182,8 @@ theorem native_v4_refused_routed
           core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) dslice { «end» := qlen } ⦃ sl =>
             sl.val = dslice.val.slice 0 qlen.val ∧ sl.length = qlen.val ⦄ by
         step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
+      obtain ⟨cut, hcut, hsent, hfits⟩ := native_cut_to_fit hinv.cfgEq hinv.cfgOk (quote := s1) (by
+        rw [hs1_len, hqlen_val]; omega)
       have hs1_qok : (wire s1.val).length ≥ 20 ∧ v4Version (wire s1.val) = 4 ∧
           v4Ihl (wire s1.val) ≥ 5 ∧ (wire s1.val).length ≥ v4HeaderLen (wire s1.val) := by
         have hs1_take : wire s1.val = (datagram4 (wire p.val)).take qlen.val := by
@@ -212,15 +205,16 @@ theorem native_v4_refused_routed
       obtain ⟨hop, routed⟩ := next_hop4_for_at_total (ipMem R MB) host1 s4 s.host.routes4.to_slice hs4 hs4le rfl
         h.destination h.source 0#u8 s.host.now
       obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_hop hinv1 h.destination h.source
-        (.V4DestinationUnreachable codeU .Unused) s1
+        (.V4DestinationUnreachable codeU .Unused) s1 cut hsent
         (.destinationUnreachable codeU.bv none (wire s1.val))
         (by exact ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩)
         hs1_qok (by
           have h96 : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
-          rw [hs1_len, hqlen_val]; omega)
+          have := hsent.length_le
+          rw [hs1_len, hqlen_val] at this; omega)
         routed
       have href_final : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h' := by
-        rw [href_step, hrep_lim]; simp only [↓reduceIte, hi1, bind_ok, hqlen_eq, hs1]; exact hsend.run
+        rw [href_step, hrep_lim]; simp only [↓reduceIte, hi1, bind_ok, hqlen_eq, hs1, hcut]; exact hsend.run
       have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]
       have hnow_kept : h'.now = s.host.now := by rw [hsend.now_eq]
       have hsendInv := hsend.inv
@@ -329,15 +323,14 @@ theorem native_v4_refused_routed
           refine ⟨by rw [hs1_take]; exact List.take_prefix _ _, ?_⟩
           rw [wire_length, show s1.val.length = s1.length from rfl, hs1_len, hqlen_val,
             hdg.length_eq, hdg.header_len, hhl, hdslice_len, htl]
-        have hcar_reply : Whole.Carries4Reply
-            (min cfg.mtu4 (q.paths.sendLimit cfg (Whole.key4Datagram out))) out [f] :=
-          Or.inl ⟨f, rfl, hcar, by
-            show f.bytes.length ≤ min (hostOf c e4 e6 g4 g6).mtu4
-              (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram out))
-            rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
-            simp only [show (Whole.key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte,
-              hostOf, RfcFormIpReading.ipHostOf, min_self]
-            exact (hsendInv.owedWire f (by simp)).1⟩
+        have hquote_w8 : wire s1.val =
+            (datagram4 (wire p.val)).take (v4HeaderLen (datagram4 (wire p.val)) + 8) := by
+          rw [show s1.val = dslice.val.take qlen.val by rw [hs1_eq]; simp [List.slice], wire_take, hdslice_w,
+            List.take_eq_take_iff, hdg.length_eq, hdg.header_len, hqlen_val, hhl,
+            hdslice_len, htl]
+          omega
+        obtain ⟨part, hcut_reply, hcar_reply⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4)
+          (g6 := g6) q.paths hcar hquote_w8 (hsendInv.owedWire f (by simp)).1
         cases why with
         | Protocol =>
           have herr_for : Icmp4ErrorFor
@@ -346,8 +339,8 @@ theorem native_v4_refused_routed
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by rw [hdg.protocol]; exact hp1v, by simp [errorContext4, hdg.protocol], wire s1.val, rfl⟩
           exact ⟨h', [f], {
             run := href_final
-            step := ⟨Or.inr ⟨out, _, hcar_reply, ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src,
-              hmay_send, hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩⟩, rfl⟩
+            step := ⟨Or.inr ⟨out, part, _, hcut_reply, hcar_reply, ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src,
+              hmay_send, hwhole_o, hcar.1, hpr_o, hdst_out, hx_o, herr_for, hquote⟩⟩, rfl⟩
             inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept }⟩
         | Port =>
           have herr_for : Icmp4ErrorFor
@@ -356,8 +349,8 @@ theorem native_v4_refused_routed
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by simp [errorContext4], wire s1.val, rfl⟩
           exact ⟨h', [f], {
             run := href_final
-            step := ⟨Or.inr ⟨out, _, hcar_reply, ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src,
-              hmay_send, hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩⟩, rfl⟩
+            step := ⟨Or.inr ⟨out, part, _, hcut_reply, hcar_reply, ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src,
+              hmay_send, hwhole_o, hcar.1, hpr_o, hdst_out, hx_o, herr_for, hquote⟩⟩, rfl⟩
             inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept }⟩
 
 end StackGlue.Poll

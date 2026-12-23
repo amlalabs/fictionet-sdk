@@ -40,7 +40,7 @@ structure NativeEndSlot6Post
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
     (owe : Option StackBoundary.Frame) : Prop where
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
-  step : IpNativeEvolvedStep c₀ st
+  step : IpEvolvedStep c₀ st
         (.normal (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe))
         { st with q := { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
@@ -229,7 +229,7 @@ theorem ipNativeEvolvedInv_end_slot6
   have mkStep6 : ∀ (owe : Option StackBoundary.Frame),
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k owe)
         { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } →
-      IpNativeEvolvedStep c₀ st (.normal (.expireReasm6 eff.val k owe))
+      IpEvolvedStep c₀ st (.normal (.expireReasm6 eff.val k owe))
         { st with q := { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } :=
     fun owe hS => (IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hS))

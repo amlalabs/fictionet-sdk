@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
+import StackProofs.Effect.CutEnds
 
 /-! Selected-row IPv4 first-hop soundness and refusal completeness without
 universal broadcast-tie disjointness, ordered ICMPv4 Time Exceeded outcome
@@ -226,7 +227,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
     (hord : OrderedRoute4Match r4 srcU.bv eff.val selected)
     (hall_none : ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address srcU 0#u8 = none) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs := by
-  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, part, x, herr, hcut, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -239,7 +240,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
   have hkey_f0 : Whole.key4 f0.bytes = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, 0⟩ := by
     have hcar0 : ∃ d, Carries4 d f0 ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
       rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨out, hc1, rfl, rfl⟩
+      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨part, hc1, (StackEffect.ends_of_cut hcut).1, (StackEffect.ends_of_cut hcut).2⟩
       · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf0_mem
         have hjl : j < dgs.length := by omega
         have hmem_zip : (dgs[j]'hjl, fs[j]'hj) ∈ dgs.zip fs := by
@@ -249,7 +250,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
         have hcf := (hzip _ hmem_zip).1
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
           hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-        exact ⟨dgs[j]'hjl, hcf, hsrc_f, hdst_f⟩
+        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (StackEffect.ends_of_cut hcut).1, hdst_f.trans (StackEffect.ends_of_cut hcut).2⟩
     obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
     rw [key4_of_carries4 hd0_car]; unfold Whole.key4Datagram
     have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
@@ -259,17 +260,15 @@ theorem no_orderedExpire4ReplyOk_of_all_none
   exact not_orderedFirstHopWithStatic_of_orderedHop4_none hinv.paths hRedirUsable noStale
     hord (hall_none e_src he_mem) ⟨f0.nextHop, hf0_fh⟩
 
-/-- Four-way native IPv4 Time Exceeded send classification under deterministic
-ordered routing, separating oversize silence and ring saturation from
-selected-row hop refusal and queued reply emission with exact bytes and
-ordered first hop. -/
+/-- Three-way native IPv4 Time Exceeded send classification under deterministic
+ordered routing: ring saturation, selected-row hop refusal, and queued reply
+emission with exact bytes and ordered first hop. `data` is the part of the quote
+`quote` that the MTU has room for. -/
 inductive OrderedTimeExceededOutcome
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (from_ to_ : U32) (data : Slice U8) (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
-  | nativeSilence (empty : owe = []) (sameLen : h'.icmp.len = s.host.icmp.len)
-      (oversize : c.mtu.val < 28 + data.length)
+    (from_ to_ : U32) (quote data : Slice U8) (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
   | ringFull (empty : owe = []) (sameLen : h'.icmp.len = s.host.icmp.len)
       (full : s.host.icmp.len.val = s.host.icmp.count.val)
   | hopRefused (empty : owe = []) (sameLen : h'.icmp.len = s.host.icmp.len)
@@ -290,9 +289,9 @@ inductive OrderedTimeExceededOutcome
           ⟨false, natBytes 4 from_.val, natBytes 4 to_.val, 0⟩ (natBytes 4 nh.val))
       (frameHop : f.nextHop = natBytes 4 nh.val)
       (frameLen : f.bytes.length = 28 + data.length) (frameTos : f.tos = 0)
-      (carries : Carries4 out f) (whole : Ipv4Whole out)
+      (carries : StackEffect.CarriesCut c.mtu.val quote out f) (whole : Ipv4Whole out)
       (srcEq : out.header.src = from_.bv) (dstEq : out.header.dst = to_.bv)
-      (encodes : Icmp4Encodes (.timeExceeded 1 (wire data.val)) out.payload)
+      (encodes : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload)
 
 private theorem icmp_slot_back_keeps
     {q : icmp.Icmp (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
@@ -381,35 +380,30 @@ private theorem icmp_push_tail_hop
     rw [hfrom, hval1, Slice.set_val_eq, ← hat_eq, List.getElem?_set_self (by simpa [Slice.length] using hat_lt)]
 
 /-- Exact ordered classification of native `v4.send` for ICMPv4 Time Exceeded
-on `IpNativeEvolvedInv` (ZERO `Routes4NoBcastTie`): distinguishes oversize
-silence, ring saturation, selected-row hop refusal, and queued reply frames
+on `IpNativeEvolvedInv` (ZERO `Routes4NoBcastTie`): distinguishes
+ring saturation, selected-row hop refusal, and queued reply frames
 while preserving exact bytes and owed-frame count. -/
 theorem native_v4_send_time_exceeded_ordered_outcome
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (from_ to_ : U32) (data : Slice U8)
-    (hquote_ok : (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-      v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val))
-    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (from_ to_ : U32) (quote data : Slice U8) (sent : StackEffect.QuoteSent c.mtu.val quote data)
+    (fits : 28 + data.length ≤ c.mtu.val)
+    (hquote_ok : (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧
+      v4Ihl (wire quote.val) ≥ 5 ∧ (wire quote.val).length ≥ v4HeaderLen (wire quote.val))
     (own : OwnSource4 (ipMem R MB) s.host from_) :
     ∃ h' owe,
       v4.send (ipMem R MB) s.host (from_, to_) (.V4TimeExceeded 1#u8) data = ok h' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
-      OrderedTimeExceededOutcome c e4 e6 r4 r6 g4 g6 s q from_ to_ data h' owe := by
-  obtain ⟨h', owe, post⟩ := native_v4_send_time_exceeded_spec hinv from_ to_ data hquote_ok hfit_u32 own
+      OrderedTimeExceededOutcome c e4 e6 r4 r6 g4 g6 s q from_ to_ quote data h' owe := by
+  obtain ⟨h', owe, post⟩ := native_v4_send_time_exceeded_spec hinv from_ to_ quote data sent fits hquote_ok own
   obtain ⟨selected, tableRun, hord, nhRun⟩ :=
     ipNative_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now own
   have hRedirUsable := redirUnicast_of_host hinv.redirGateway
   refine ⟨h', owe, post.run, post.inv, ?_⟩
-  rcases post.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
+  rcases post.outcome with ⟨rfl, hnh_none | hfull⟩ |
     ⟨nh, f, out, rfl, _, hfnh, hflen, hftos, hcar, hwh, _, _, _, hsrc, hdst, henc⟩
-  · have hsame : h'.icmp.len = s.host.icmp.len := by
-      apply UScalar.eq_of_val_eq
-      have h1 := post.inv.owed.frames_len; have h0 := hinv.owed.frames_len
-      simp only [List.append_nil] at h1; omega
-    exact .nativeSilence rfl hsame hbig
   · have hsame : h'.icmp.len = s.host.icmp.len := by
       apply UScalar.eq_of_val_eq
       have h1 := post.inv.owed.frames_len; have h0 := hinv.owed.frames_len

@@ -29,9 +29,9 @@ private theorem cap_runs_append
     {init : IpEvolvedState → Prop}
     {c₀ : Config}
     {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (h1 : Machines.Rfc.Runs init (IpNativeEvolvedStep c₀) l st)
-    (h2 : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st') :
-    Machines.Rfc.Runs init (IpNativeEvolvedStep c₀) (l ++ es) st' := by
+    (h1 : Machines.Rfc.Runs init (IpEvolvedStep c₀) l st)
+    (h2 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st') :
+    Machines.Rfc.Runs init (IpEvolvedStep c₀) (l ++ es) st' := by
   induction h2 with
   | nil hi => subst hi; simpa using h1
   | snoc _ hs ih => rw [← List.append_assoc]; exact ih.snoc hs
@@ -43,7 +43,7 @@ private theorem cap_runs_normal
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
     (hNr : ∀ e ∈ es, ¬ e.Reconfig) (hNs : ∀ e ∈ es, ¬ e.SetsHost) :
-    Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (es.map .normal) { st with q := q' } := by
+    Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (es.map .normal) { st with q := q' } := by
   induction hRuns with
   | nil hi => subst hi; exact .nil rfl
   | @snoc pre q0 q1 e hpre hs ih =>
@@ -86,7 +86,7 @@ structure CapEmptyPrepareStagesPost
     (st1 st2 : IpEvolvedState) (E : List IpEvolvedEv) : Prop where
   prep_ok : (ipTakes R MB).LayerInst.prepare s now = ok (o, s3)
   six_eq : s3.host.six = s.host.six
-  runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ E) st2
+  runs_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ E) st2
   sil_E : ∀ e ∈ E, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
@@ -118,7 +118,7 @@ structure CapEmptyPrepareStagesPost
 
 /-- Stages 1–7 of `Ip.prepare` on an empty-route capacity-aware state across
 `68..65535`. Runs on the shadow `IpNativeEvolvedInv` and transports both the
-native call and the silent `IpNativeEvolvedStep` trace back to `(s, st)`. -/
+native call and the silent `IpEvolvedStep` trace back to `(s, st)`. -/
 theorem ipNativeCapEmptyRoutes_prepare_stages
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -195,7 +195,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         Host.path_mtu_clock (ipMem R MB) h0p (callNow now) = ok h0c ∧
         h0c = { h0 with now := h0c.now, ident4_wake := idWake } ∧
         IpNativeEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 { sSh with host := h0c } st_a.q ∧
-        Machines.Rfc.Runs (· = stSh) (IpNativeEvolvedStep c₀) es_age st_a ∧
+        Machines.Rfc.Runs (· = stSh) (IpEvolvedStep c₀) es_age st_a ∧
         (∀ e ∈ es_age, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val) ∧
         (st_a.gateway4 = stSh.gateway4 ∧ st_a.addrs4 = stSh.addrs4 ∧ st_a.routes4 = stSh.routes4 ∧
@@ -216,7 +216,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
       have hinv_c := hinv0p.with_now h0p_le hcall_lt
       obtain ⟨k4, k6, qa, hStepA, hInvA, hqaEq⟩ :=
         hinv_c.age_step (callNow now).val (Nat.le_trans hinv.agedLe (by omega)) le_rfl
-      have hStepNat : IpNativeEvolvedStep c₀ stSh (.normal (.age (callNow now).val k4 k6)) { stSh with q := qa } :=
+      have hStepNat : IpEvolvedStep c₀ stSh (.normal (.age (callNow now).val k4 k6)) { stSh with q := qa } :=
         (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (stSh.hostConfig c₀) ipChoices stSh.q _ qa; rw [hHost]; exact hStepA))
       have hqa_aged_val : qa.aged = (callNow now).val := by rw [hqaEq]
@@ -241,7 +241,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
       ∃ h1 st1Sh es_drop,
         (if h0c.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) h0c (callNow now) else ok h0c) = ok h1 ∧
         IpNativeEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 { sSh with host := h1 } st1Sh.q ∧
-        Machines.Rfc.Runs (· = st_a) (IpNativeEvolvedStep c₀) es_drop st1Sh ∧
+        Machines.Rfc.Runs (· = st_a) (IpEvolvedStep c₀) es_drop st1Sh ∧
         (∀ e ∈ es_drop, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val) ∧
         (st1Sh.gateway4 = stSh.gateway4 ∧ st1Sh.addrs4 = stSh.addrs4 ∧ st1Sh.routes4 = stSh.routes4 ∧
@@ -348,7 +348,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
          else ok { sSh with host := h1 }) = ok s2Sh ∧
         IpNativeEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 s2Sh st2Sh.q ∧
         ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st2Sh.q.reasm ∧
-        Machines.Rfc.Runs (· = st1Sh) (IpNativeEvolvedStep c₀) es_exp st2Sh ∧
+        Machines.Rfc.Runs (· = st1Sh) (IpEvolvedStep c₀) es_exp st2Sh ∧
         (∀ e ∈ es_exp, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val) ∧
         (st2Sh.gateway4 = stSh.gateway4 ∧ st2Sh.addrs4 = stSh.addrs4 ∧ st2Sh.routes4 = stSh.routes4 ∧
@@ -535,13 +535,13 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
     · exact hsil_a e h1
     · exact hsil_d e h2
     · exact hsil_e e h3
-  have hrun_E_sh : Machines.Rfc.Runs (· = stSh) (IpNativeEvolvedStep c₀) E st2Sh :=
+  have hrun_E_sh : Machines.Rfc.Runs (· = stSh) (IpEvolvedStep c₀) E st2Sh :=
     cap_runs_append (cap_runs_append hrun_a hrun_d) hrun_e
   obtain ⟨hSt2ShSix, hrun_E_real⟩ := ipNativeEvolvedRuns_lift_six
     (fun e he => IpEvolvedEv.preservesSix_of_time_some (hsil_E e he).2.2.2.2) hHeldEq hDefEq hrun_E_sh
   let st1 : IpEvolvedState := { st1Sh with q := { st1Sh.q with six := st.q.six } }
   let st2 : IpEvolvedState := { st2Sh with q := { st2Sh.q with six := st.q.six } }
-  have hrun_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ E) st2 :=
+  have hrun_E : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ E) st2 :=
     cap_runs_append atSt.runs hrun_E_real
   have hInvCap3 : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s3 st2.q :=
     atSt.inv.of_shadowStep hSix3 hLim3 hSt2ShSix (hShEq3.symm ▸ hinv3Sh)

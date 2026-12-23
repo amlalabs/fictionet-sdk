@@ -57,7 +57,7 @@ theorem IpNativeCapEvolvedAt.snoc_normal
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
   .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
@@ -76,7 +76,7 @@ theorem IpNativeCapEvolvedRel.egressMtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
 private def capTakesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
   ∃ p g, ipEvolvedBelow c ev = [.input (.ipv6 p g)]
 
-private theorem cap_step_reasm_entry {c s s' ev} (step : IpNativeEvolvedStep c s ev s') :
+private theorem cap_step_reasm_entry {c s s' ev} (step : IpEvolvedStep c s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ capTakesV6 c ev := by
   cases ev with
   | normal e => obtain ⟨⟨_, q, took, rfl⟩, -⟩ := step; have entries := hostStep_reasm_entry took; exact entries
@@ -126,7 +126,7 @@ private theorem cap_runs_v6_reasm_origin {c e4 g4 g6 six log s}
     · obtain ⟨_, _, _, v6⟩ := key; rw [v4] at v6; cases v6
     · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
 
-private theorem cap_step_v6_transport_origin {c s s' ev} (step : IpNativeEvolvedStep c s ev s')
+private theorem cap_step_v6_transport_origin {c s s' ev} (step : IpEvolvedStep c s ev s')
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ ipEvolvedUp c ev) :
     capTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
@@ -512,7 +512,7 @@ theorem ipNativeCapEvolvedRel_call_pathTooBig
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (Whole.step_now (H := st.hosts c₀) hStepA (by simp [Whole.Ev.SetsHost])).trans atSt.hostConfig_eq
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact .snoc hRunsA (IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by

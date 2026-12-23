@@ -111,7 +111,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
   have last6 := ip_wrap4_keeps_last6 source destination wrap
   rcases branch with ⟨same, paths, replay⟩ |
       ⟨rs, rd, rt, rg, was, gone, quiet, _, paths, cleared, sendKept, replay⟩
-  · have step := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀) taking
+  · have step := ipEvolvedStep_routedWrap4_of_replay (c₀ := c₀) taking
       (rows.symm ▸ longest') bound (by rw [cfgEq]; exact replay)
     refine ⟨selected, { s with host := host' }, out', dg, false, wrap, outLen,
       by simpa only [length] using suffix, clock, choice', by simpa only [length] using longest',
@@ -119,7 +119,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       noStale.imp id fun fresh => ?_, persistentPathsAfterWrap4_clean6, Or.inl ⟨rfl, same, paths⟩, ?_⟩
     · rw [paths, same]; exact fresh
     · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic, mdlEq] using step, IpEvolvedEv.noEnd4 rfl⟩
-  · have step := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) taking
+  · have step := ipEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) taking
       (rows.symm ▸ longest') (bound rs rd rt rg was) quiet (by rw [cfgEq]; exact replay) cleared
       (by rw [keyEq]; exact sendKept)
     refine ⟨selected, { s with host := host' }, out', dg, true, wrap, outLen,

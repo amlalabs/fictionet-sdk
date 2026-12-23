@@ -69,7 +69,7 @@ theorem ipNativeCap_close_le
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
-    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st')
+    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
     (hinv' : IpNativeCapInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
     (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
     (hkept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
@@ -106,7 +106,7 @@ theorem ipNativeCap_close_le
       unfold Whole.Hosts.now at hSh; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts Whole.Hosts.now
       rw [haddrs4, hHeld, hDef]; exact hSh
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
       exact .snoc hruns' (IpEvolvedStep.normal id qa (by intro hr; cases hr) (by
@@ -343,11 +343,11 @@ theorem ipNativeCapEvolvedRel_refused_v6
       cases which <;> simpa [wEv, heff_val] using href.step
     obtain ⟨hq'Six, hstep⟩ := wholeStep_lift_six hstepSh st.q.six
     let q' : Whole.State := { qSh' with six := st.q.six }
-    have hstep_ev : IpNativeEvolvedStep c₀ st evE { st with q := q' } := by
+    have hstep_ev : IpEvolvedStep c₀ st evE { st with q := q' } := by
       refine ⟨by simp [wEv, Whole.Ev.SetsHost], by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q', ?_, rfl⟩
       · intro gw hgw; rw [← heff_val, atSt.routes6Eq]; exact href.route_ok gw hgw
       · rw [atSt.hostConfig_eq]; exact hstep
-    have hrun' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have hrun' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [evE]) { st with q := q' } := .snoc atSt.runs hstep_ev
     have hrunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evE]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun'

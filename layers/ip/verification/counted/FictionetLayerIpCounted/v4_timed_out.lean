@@ -7,6 +7,7 @@ public import FictionetLayerIpCounted.reasm_Reassembly_unit
 public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_Host_addressed4_loop
 public import FictionetLayerIpCounted.v4_ICMP
+public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_is_icmp_error
 public import FictionetLayerIpCounted.v4_source_for_error4_loop
 public import CoreProofs.Lemmas.CountedBound
@@ -109,12 +110,14 @@ def v4.timed_out
             else
               let «from» ←
                 v4.source_for_error4 memoryMemoryInst host dst src
+              let s7 ← v4.cut_to_fit host.config.mtu quote
               v4.send memoryMemoryInst host («from», src)
-                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) s7
           else
             let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
+            let s6 ← v4.cut_to_fit host.config.mtu quote
             v4.send memoryMemoryInst host («from», src)
-              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) s6
         else _root_.Counted.C.pure host
   else _root_.Counted.C.pure host
 
@@ -141,6 +144,7 @@ theorem v4.timed_out.up
   have := @fictionet_layer_ip.Counted.v4.may_report4.up
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.up
   have := @fictionet_layer_ip.Counted.v4.source_for_error4.up
+  have := @fictionet_layer_ip.Counted.v4.cut_to_fit.up
   have := @fictionet_layer_ip.Counted.v4.send.up
   unfold fictionet_layer_ip.v4.timed_out v4.timed_out
   count_walk
@@ -168,6 +172,7 @@ theorem v4.timed_out.down
   have := @fictionet_layer_ip.Counted.v4.may_report4.down
   have := @fictionet_layer_ip.Counted.v4.is_icmp_error.down
   have := @fictionet_layer_ip.Counted.v4.source_for_error4.down
+  have := @fictionet_layer_ip.Counted.v4.cut_to_fit.down
   have := @fictionet_layer_ip.Counted.v4.send.down
   unfold fictionet_layer_ip.v4.timed_out v4.timed_out
   count_walk

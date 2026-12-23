@@ -109,12 +109,12 @@ private theorem ipNativeCapEvolvedAt_reconfig6_arrives
     unfold Whole.Six.defaultRouter gw6' gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
-  have hStep : IpNativeEvolvedStep c₀ st ev st' := by
+  have hStep : IpEvolvedStep c₀ st ev st' := by
     refine ⟨hReport, hHeld', hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ [ev]) st' :=
+  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [ev]) st' :=
     .snoc atSt.runs hStep
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
@@ -172,7 +172,7 @@ theorem ipNativeCapEvolvedRel_notice_parameters
       Or.inl ⟨hrouter, by
         dsimp only [q']
         rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
-    have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨⟨id, q', hStepH, rfl⟩, rfl⟩
     have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkMtu seen)]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
@@ -247,7 +247,7 @@ private theorem ipNativeCapEvolvedAt_address_unchanged
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   let rep := RfcFormIpReading.ipAddressReportOf r_
   have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkAddress rep) st.q := Or.inl ⟨hConf, rfl⟩
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨⟨id, st.q, hStepH, rfl⟩, rfl⟩
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkAddress rep)]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'

@@ -121,16 +121,18 @@ def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : Li
   Whole.State.Initial st.q ∧ (hostsOfConfig c₀ c₀.gateway4 e4₀ g4 g6 six₀.table).Start st.q ∧ ctor st.q
 
 /-- Valid ICMPv4 Time Exceeded reply frames for a retained IPv4 reassembly zero-fragment
-under live IPv4 static routes `r4` at time `now`. -/
+under live IPv4 static routes `r4` at time `now`. The error's quote is whole, or cut because the
+MTU is too small for it (`QuoteCut`). -/
 def Expire4ReplyOk (c₀ : Config) (cfg : HostConfig) (r4 : List routes.Route4)
     (r6 : List routes.Route6) (paths : HostPaths) (now : Nat) (z : Zero)
     (owe : List StackBoundary.Frame) : Prop :=
-  owe ≠ [] ∧ ¬ Whole.zeroNoErrorAbout4 z ∧ ∃ out x,
+  owe ≠ [] ∧ ¬ Whole.zeroNoErrorAbout4 z ∧ ∃ full out x,
     Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
         broadcastTo4 cfg (destination4 z.header)⟩
-      .reassemblyTimeout out x ∧
-    Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram out))) out owe ∧
+      .reassemblyTimeout full x ∧
+    let limit := min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram full))
+    (out = full ∨ Whole.QuoteCut limit z.invoking full out) ∧ Whole.Carries4Reply limit out owe ∧
     ∀ f ∈ owe, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 ∧
       FirstHopWithStatic cfg r4 r6 paths now (Whole.key4 f.bytes) f.nextHop
 
@@ -255,44 +257,11 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
         IpEvolvedMove c₀ st (.configuredReconfig6 ev e6' gw6' now6 six') st'
   | ev, st' => IpEvolvedMove c₀ st ev st'
 
-/-- Exact `68..95` atomic ICMPv4 reassembly-timeout quote silence condition:
-the RFC 792 quote (`v4HeaderLen z.invoking + 8` octets, 28..68 octets depending
-on IPv4 options) plus the outer 20-byte IPv4 header and 8-byte ICMPv4 header
-exceeds `c₀.mtu.val`. -/
-def Expire4NativeSilence (c₀ : Config) (z : Zero) : Prop :=
-  c₀.mtu.val < 28 + (z.invoking.take (v4HeaderLen z.invoking + 8)).length
-
 /-- A plain step of the host is a step of the form: it leaves the IPv6 table (`Whole.step_six`). -/
 theorem IpEvolvedStep.normal {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev}
     (quiet : ¬ ev.SetsHost) (q' : Whole.State) (ordinary : ¬ ev.Reconfig)
     (step : Whole.Step ((st.hosts c₀).now st.q) ipChoices st.q ev q') :
     IpEvolvedStep c₀ st (.normal ev) { st with q := q' } :=
   ⟨⟨quiet, q', (Whole.hostStep_iff ordinary).2 step, rfl⟩, Whole.step_six step⟩
-
-/-- The steps of `evolved`, but the end of an IPv4 reassembly at its deadline by the native rule:
-that of `IpEvolvedMove` with the single disjunct `Expire4NativeSilence c₀ z` more (vacuous for all
-`96 ≤ c₀.mtu.val`). -/
-def NativeExpire4Over (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop) (c₀ : Config)
-    (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
-  | .configuredExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀
-      ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
-        ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
-            ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
-              Expire4NativeSilence c₀ z ∨
-              ¬ ∃ fs, Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
-         (∃ z, r.zero = some z ∧ r.abandoned = false ∧ st.q.owed.length < st.q.ring ∧
-            cfg.local4 (destination4 z.header) = true ∧
-            Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z owe)) ∧
-        st' = { st with q := { st.q with
-          owed := st.q.owed ++ owe
-          reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
-          held := if st.q.held = some k then none else st.q.held } }
-  | ev, st' => evolved st ev st'
-
-/-- Native-MTU transition relation: `IpEvolvedStep` with the native end of an IPv4 reassembly. -/
-def IpNativeEvolvedStep (c₀ : Config) : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop :=
-  NativeExpire4Over (IpEvolvedStep c₀) c₀
 
 end IpLayerTop

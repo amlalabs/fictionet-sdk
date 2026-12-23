@@ -123,7 +123,7 @@ theorem v4_refused_spec
     | held _ limited =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (limited.symm.trans hlim4_ok)
       exact hnone host1 hran hinv1 rfl rfl
-    | @sent _ s1 leaves limited quoted =>
+    | @sent _ s1 _ leaves limited quoted fitted =>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (limited.symm.trans hlim4_ok)
       have hac_ours : ac = .Ours := Library.ok_inj (hac.symm.trans leaves.ours)
       obtain ⟨haddr, hloc_d, _⟩ := hours.mp hac_ours
@@ -137,6 +137,9 @@ theorem v4_refused_spec
       have hs1_len : s1.length = qlen := by
         simp only [Slice.length, hs1_eq, List.length_take, hqlen_val]; omega
       have hs1_le68 : s1.length ≤ 68 := by rw [hs1_len, hqlen_val]; omega
+      have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
+      obtain rfl := Library.ok_inj ((v4_cut_to_fit_whole (quote := s1)
+        (by rw [hinv.cfgEq]; omega)).symm.trans fitted)
       have hs1_qok : (wire s1.val).length ≥ 20 ∧ v4Version (wire s1.val) = 4 ∧
           v4Ihl (wire s1.val) ≥ 5 ∧ (wire s1.val).length ≥ v4HeaderLen (wire s1.val) := by
         have hs1_take : wire s1.val = (datagram4 (wire p.val)).take qlen := by
@@ -306,7 +309,7 @@ theorem v4_refused_spec
               hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩
           exact ⟨h', [f], {
             run := href_final,
-            step := ⟨Or.inr ⟨out, _, Or.inl ⟨f, rfl, hcar, by
+            step := ⟨Or.inr ⟨out, out, _, .inl rfl, Or.inl ⟨f, rfl, hcar, by
               rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
               simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
               omega⟩, herr_resp⟩, rfl⟩,
@@ -326,7 +329,7 @@ theorem v4_refused_spec
               hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩
           exact ⟨h', [f], {
             run := href_final,
-            step := ⟨Or.inr ⟨out, _, Or.inl ⟨f, rfl, hcar, by
+            step := ⟨Or.inr ⟨out, out, _, .inl rfl, Or.inl ⟨f, rfl, hcar, by
               rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
               simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
               omega⟩, herr_resp⟩, rfl⟩,

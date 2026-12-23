@@ -721,8 +721,8 @@ theorem v4_expirable_of_zero
           rw [sendLimit_hostOf]
           simp only [show (Whole.key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte, hostOf, RfcFormIpReading.ipHostOf, min_self]
           dsimp only [f]; omega
-        exact Or.inr ⟨[f], z, out, .timeExceeded 1 quote, by simp, fun f' hf' => by simp at hf'; subst hf'; exact hok_f,
-          hz, hab, habout, hcar, herr_resp⟩
+        exact Or.inr ⟨[f], z, out, out, .timeExceeded 1 quote, by simp, fun f' hf' => by simp at hf'; subst hf'; exact hok_f,
+          hz, hab, habout, .inl rfl, hcar, herr_resp⟩
       · -- No `e ∈ e4` has `hop4For c e4 redir e.address src 0 = some nh` → NO `FirstHop` for ANY `out`!
         refine Or.inl (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr fun out x herr => ?_))⟩))
         have hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true := (herr.fields).src_own

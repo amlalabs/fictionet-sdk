@@ -89,6 +89,18 @@ fn layer_with(limits: Limits) -> Ip<Heap> {
     l
 }
 
+/// The layer on a link of this MTU, reassembling 1504 data octets: this
+/// host at `ME`/24.
+fn layer_at(mtu: usize) -> Ip<Heap> {
+    let limits = Limits::new(mtu, 1504);
+    let mut l = Ip::new(Config::new(mtu), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(l.host.add4(Cidr4 {
+        address: ME,
+        prefix: 24,
+    }));
+    l
+}
+
 type Layer4 = Ip<Heap>;
 
 fn ip() -> Layer4 {
@@ -127,6 +139,20 @@ fn frag4(protocol: u8, id: u16, offset: u16, more: bool, tos: u8, data: &[u8]) -
     let sum = internet(&p[..20]);
     p[10..12].copy_from_slice(&sum.to_be_bytes());
     p[20..].copy_from_slice(data);
+    p
+}
+
+/// The IPv4 packet `p`, whose header has no options, with `options` octets
+/// of No Operation options.
+fn with_options(mut p: Vec<u8>, options: usize) -> Vec<u8> {
+    p.splice(20..20, vec![1; options]);
+    let header = 20 + options;
+    p[0] = 0x40 | (header / 4) as u8;
+    let total = p.len() as u16;
+    p[2..4].copy_from_slice(&total.to_be_bytes());
+    p[10..12].fill(0);
+    let sum = internet(&p[..header]);
+    p[10..12].copy_from_slice(&sum.to_be_bytes());
     p
 }
 
@@ -1194,6 +1220,93 @@ fn four_ipv4_reassemblies_expiring_together_all_send_time_exceeded() {
         time_exceeded.len(),
         4,
         "all four timed-out IPv4 reassemblies must emit ICMP Time Exceeded code 1"
+    );
+}
+
+/// A Time Exceeded that is longer than the link's MTU with the whole header
+/// and eight octets of data still goes, its quote cut to the longest that
+/// fits, as Linux does (`__icmp_send`, `net/ipv4/icmp.c`); one that fits
+/// quotes all of them (RFC 1122 sections 3.2.2 and 3.3.2).
+#[test]
+fn a_time_exceeded_over_the_mtu_goes_with_its_quote_cut_to_fit() {
+    let mut wrong = Vec::new();
+    for mtu in 68..=97 {
+        for options in (0..=40).step_by(4) {
+            let mut l = layer_at(mtu);
+            let first = with_options(frag4(17, 16, 0, true, 0, &counting(8)), options);
+            assert!(done(l.arrive(0, v4in(&first))));
+            let quoted = (20 + options + 8).min(mtu - 28);
+            let out = drain(&mut l, 60_000);
+            let [m] = &out[..] else {
+                wrong.push((mtu, options, out.len()));
+                continue;
+            };
+            let h = header4(m).unwrap();
+            assert_eq!((h.source, h.destination, h.protocol), (ME, YOU, 1));
+            assert_eq!((h.total_len, m.len()), (28 + quoted, 28 + quoted));
+            assert_eq!(internet(&m[..20]), 0);
+            assert_eq!((m[20], m[21]), (11, 1));
+            assert_eq!(
+                &m[28..],
+                &first[..quoted],
+                "MTU {mtu}, {options} octets of options"
+            );
+            assert_eq!(internet(&m[20..]), 0);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "not one message, (MTU, octets of options, messages): {wrong:?}"
+    );
+}
+
+/// A Destination Unreachable, code 2 (protocol) or 3 (port), that is longer
+/// than the link's MTU with the whole header and eight octets of data still
+/// goes, its quote cut to the longest that fits, as Linux does
+/// (`__icmp_send`, `net/ipv4/icmp.c`); one that fits quotes all of them
+/// (RFC 1122 sections 3.2.2 and 3.2.2.1).
+#[test]
+fn a_destination_unreachable_over_the_mtu_goes_with_its_quote_cut_to_fit() {
+    let mut wrong = Vec::new();
+    for (code, protocol) in [(2, 200), (3, 17)] {
+        for mtu in 68..=97 {
+            for options in (0..=40).step_by(4) {
+                let mut l = layer_at(mtu);
+                let datagram =
+                    with_options(frag4(protocol, 16, 0, false, 0, &counting(8)), options);
+                let Arrival::Up(up) = l.arrive(0, v4in(&datagram)) else {
+                    panic!("a datagram to this host goes up");
+                };
+                let refusal = if code == 2 {
+                    PairRefusal::Neither(up)
+                } else {
+                    let (_, datagram) = transport(Some(up));
+                    PairRefusal::Refused(PortUnreachable { datagram })
+                };
+                l.refused(0, refusal);
+                let quoted = (20 + options + 8).min(mtu - 28);
+                let out = drain(&mut l, 0);
+                let [m] = &out[..] else {
+                    wrong.push((code, mtu, options, out.len()));
+                    continue;
+                };
+                let h = header4(m).unwrap();
+                assert_eq!((h.source, h.destination, h.protocol), (ME, YOU, 1));
+                assert_eq!((h.total_len, m.len()), (28 + quoted, 28 + quoted));
+                assert_eq!(internet(&m[..20]), 0);
+                assert_eq!((m[20], m[21]), (3, code));
+                assert_eq!(
+                    &m[28..],
+                    &datagram[..quoted],
+                    "code {code}, MTU {mtu}, {options} octets of options"
+                );
+                assert_eq!(internet(&m[20..]), 0);
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "not one message, (code, MTU, octets of options, messages): {wrong:?}"
     );
 }
 

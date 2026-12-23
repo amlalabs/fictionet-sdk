@@ -32,7 +32,7 @@ structure NativeV4IcmpSendHopPost
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8) (meaning : Icmp4Message)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (whole data : Slice U8) (meaning : Icmp4Message)
     (hop : Option U32)
     (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
   run : v4.send (ipMem R MB) s.host (from_, to_) msg data = ok h'
@@ -58,11 +58,11 @@ structure NativeV4IcmpSendHopPost
       s.host.icmp.len.val = s.host.icmp.count.val)) ∨
     (∃ nh f out, owe = [f] ∧ hop = some nh ∧
       f.nextHop = natBytes 4 nh.val ∧ f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
-      Carries4 out f ∧ Ipv4Whole out ∧
+      StackEffect.CarriesCut c.mtu.val whole out f ∧ Ipv4Whole out ∧
       out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧
       out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
       Icmp4Encodes meaning out.payload ∧ out.header.ihl.toNat = 5 ∧
-      out.header.totalLength.toNat = 28 + data.length)
+      out.header.totalLength.toNat = 28 + whole.length)
 
 /-- Postcondition of `v4.send` on `IpNativeRoutedInv`, carrying exact
 `OrderedRoute4Match` and `hop4WithStatic` for the queued reply frame. -/
@@ -71,7 +71,7 @@ structure NativeV4IcmpSendRoutedPost
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8) (meaning : Icmp4Message)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (whole data : Slice U8) (meaning : Icmp4Message)
     (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
   run : v4.send (ipMem R MB) s.host (from_, to_) msg data = ok h'
   now_eq : h'.now = s.host.now
@@ -98,11 +98,11 @@ structure NativeV4IcmpSendRoutedPost
       OrderedRoute4Match r4 to_.bv s.host.now.val sel ∧
       hop4WithStatic c e4 (redirOf s.host) sel from_ to_ 0#u8 = some nh ∧
       f.nextHop = natBytes 4 nh.val ∧ f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
-      Carries4 out f ∧ Ipv4Whole out ∧
+      StackEffect.CarriesCut c.mtu.val whole out f ∧ Ipv4Whole out ∧
       out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧
       out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
       Icmp4Encodes meaning out.payload ∧ out.header.ihl.toNat = 5 ∧
-      out.header.totalLength.toNat = 28 + data.length)
+      out.header.totalLength.toNat = 28 + whole.length)
 
 /-- Native IPv4 ICMP transmit path (`v4.send`) from any source, over `IpNativeRoutedInv`
 for Echo Reply, Destination Unreachable, and Time Exceeded. -/
@@ -111,24 +111,24 @@ theorem native_v4_icmp_send_hop
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
-    (meaning : Icmp4Message)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (whole data : Slice U8)
+    (sent : StackEffect.QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
     (message : match msg with
-      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire data.val)
+      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire whole.val)
       | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
-          meaning = .destinationUnreachable code.bv none (wire data.val)
-      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire data.val)
+          meaning = .destinationUnreachable code.bv none (wire whole.val)
+      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire whole.val)
       | _ => False)
     (hquote_ok : match msg with
       | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
-          (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-            v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
+          (wire whole.val).length ≥ 20 ∧ v4Version (wire whole.val) = 4 ∧
+            v4Ihl (wire whole.val) ≥ 5 ∧ (wire whole.val).length ≥ v4HeaderLen (wire whole.val)
       | _ => True)
     (hfit_u32 : 28 + data.length ≤ Usize.max)
     {hop : Option U32}
     (hnh_at : Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ 0#u8 s.host.now = ok hop) :
-    ∃ h' owe, NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning hop h' owe := by
-  obtain ⟨_, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
+    ∃ h' owe, NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg whole data meaning hop h' owe := by
+  obtain ⟨hmtu_lo, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hstep_len : v4.HEADER + 8#usize = ok 28#usize := by
@@ -237,28 +237,7 @@ theorem native_v4_icmp_send_hop
         have hlen3_s2 : s3.length = s2.length := hwr_i.length_eq
         have hlen3_eq : s3.length = 8 + data.length := hlen3_s2.trans hs2_len_eq
         obtain ⟨ok_s, s6, hseal, _⟩ := IcmpChecksum.sealed4 s3
-        have hwf_msg : match ({ checksum := 0#u16, message := msg } : fictionet_proto_ip.icmp.Header).message with
-            | .V4DestinationUnreachable _ _ | .V4Redirect _ _ | .V4TimeExceeded _ =>
-                let q := (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8
-                q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 ∧ q.length ≥ v4HeaderLen q
-            | .V4ParameterProblem c p =>
-                let q := (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8
-                (q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 ∧ q.length ≥ v4HeaderLen q) ∨
-                (c.val = 0 ∧ p.val = 0 ∧ V4BadIhlReportable q)
-            | .V4TimestampRequest _ | .V4TimestampReply _ => s2.length = 20
-            | .V4InformationRequest _ | .V4InformationReply _ => s2.length = 8
-            | _ => True := by
-          have hq_eq : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8 = wire data.val := by
-            rw [← List.map_drop, hs2_drop8]; rfl
-          cases msg <;> simp only [hq_eq] at message hquote_ok ⊢
-          all_goals trivial
-        have hws := IcmpWrite.icmp4_write_seal { checksum := 0#u16, message := msg } s2 hwf_msg
-        rw [hw_icmp, bind_ok] at hws
-        change (do let (ok', o') ← fictionet_proto_ip.icmp.seal4 s3; ok (core.result.Result.Ok (8#usize, ok'), o')) ⦃ _ ⦄ at hws
-        rw [hseal, bind_ok] at hws
-        change ok (core.result.Result.Ok (8#usize, ok_s), s6) ⦃ _ ⦄ at hws
-        rw [WP.spec_ok] at hws
-        obtain ⟨_, hlen6, _, henc_i⟩ := hws
+        have hlen6 := (StackEffect.seal4_answers hseal).1.trans hlen3_s2
         let out2 := back2 s3
         have hout2_len : out2.length = 28 + data.length := by
           have : out2.val.length = out1.val.length := by simp [out2, hback2, List.length_setSlice!]
@@ -272,7 +251,7 @@ theorem native_v4_icmp_send_hop
           have h1 : s3.val.length = 8 + data.length := by simpa [Slice.length] using hlen3_eq
           have h2 : out1.val.length = 28 + data.length := by simpa [Slice.length] using hout1_len
           rw [drop_setSlice_same _ _ _ (by omega), List.drop_eq_nil_of_le (by omega), List.append_nil]
-        rw [← hs5_is_s3] at hseal
+        have hseal5 : fictionet_proto_ip.icmp.seal4 s5 = ok (ok_s, s6) := hs5_is_s3 ▸ hseal
         let out3 := back3 s6
         have hout3_len : out3.length = 28 + data.length := by
           have : out3.val.length = out2.val.length := by simp [out3, hback3, List.length_setSlice!]
@@ -286,22 +265,8 @@ theorem native_v4_icmp_send_hop
           { tos := 0#u8, identification := 0#u16, dont_fragment := true,
             ttl := c.hop_limit, protocol := 1#u8, source := from_, destination := to_ }
         obtain ⟨out4, dg, hw4, hwr4⟩ := Ipv4Write.header_written out3 og4 (by omega) (by omega)
-        have hpay_eq : dg.payload = wire s6.val := by
-          rw [hwr4.payload_eq, ← wire_eq, ← wire_drop, hout3_drop20]
-        have hx_eq : Icmp4Encodes meaning dg.payload := by
-          rw [hpay_eq]
-          have hbv8 : ∀ u : U8, BitVec.ofNat 8 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
-          have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
-          have hd8 : (List.map (fun x : U8 => UInt8.ofBitVec x.bv) s2.val).drop 8 = wire data.val := by
-            rw [← List.map_drop, hs2_drop8]; rfl
-          cases msg with
-          | V4EchoReply e => simp only at message; subst message; simpa [wire, hd8, hbv16] using henc_i
-          | V4DestinationUnreachable code mtu =>
-            cases mtu with
-            | Unused => obtain ⟨_, hxe⟩ := message; subst hxe; simpa [wire, hd8, hbv8] using henc_i
-            | Mtu _ => simp at message
-          | V4TimeExceeded code => obtain ⟨_, hxe⟩ := message; subst hxe; simpa [wire, hd8, hbv8] using henc_i
-          | _ => simp at message
+        obtain ⟨full, hmeaning, hhead, htotal, hcarry⟩ := StackEffect.sent_error_whole (by omega) sent message hquote_ok
+          hs2_drop8 hs2_len_eq hw_icmp hseal hout3_drop20 hw4 hwr4
         let place1 := back0 out4
         have hplace1_len : place1.length = s.host.icmp.size.val := by
           have : place1.val.length = place.val.length := by simp [place1, hback0, List.length_setSlice!]
@@ -347,11 +312,16 @@ theorem native_v4_icmp_send_hop
           icmp_len_le := by show icmp'.len.val ≤ s.host.icmp.len.val + 1; omega
           owe_size := fun g hg => by simp only [List.mem_singleton] at hg; subst hg; omega
           inv := hinv'
-          outcome := Or.inr ⟨nh, f, dg, rfl, rfl, rfl, hf_len, rfl,
-            ⟨hwr4.encodes, hwr4.tos_eq.symm⟩, ⟨hwr4.offset_zero, hwr4.mf_clear⟩,
-            hwr4.tos_eq, hwr4.ttl_eq, hwr4.protocol_eq,
-            BitVec.eq_of_toNat_eq hwr4.src_eq, BitVec.eq_of_toNat_eq hwr4.dst_eq, hx_eq,
-            hwr4.ihl_eq, hwr4.total_length_eq.trans hout3_len⟩ }⟩
+          outcome := Or.inr ⟨nh, f, full, rfl, rfl, rfl, hf_len, rfl,
+            hcarry f ⟨hwr4.encodes, hwr4.tos_eq.symm⟩,
+            ⟨(congrArg (·.fragmentOffset.toNat) hhead).trans hwr4.offset_zero,
+              (congrArg (·.mf) hhead).trans hwr4.mf_clear⟩,
+            (congrArg (·.tos.toNat) hhead).trans hwr4.tos_eq,
+            (congrArg (·.ttl.toNat) hhead).trans hwr4.ttl_eq,
+            (congrArg (·.protocol.toNat) hhead).trans hwr4.protocol_eq,
+            (congrArg (·.src) hhead).trans (BitVec.eq_of_toNat_eq hwr4.src_eq),
+            (congrArg (·.dst) hhead).trans (BitVec.eq_of_toNat_eq hwr4.dst_eq), hmeaning,
+            (congrArg (·.ihl.toNat) hhead).trans hwr4.ihl_eq, htotal⟩ }⟩
         unfold v4.send; dsimp only
         refine step_bindS4 hstep_len ?_
         refine step_bindS4 hadd_len ?_
@@ -369,7 +339,7 @@ theorem native_v4_icmp_send_hop
           exact bind_ok true _) ?_
         refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
         refine step_bindS4 (by rw [hhdr4]; exact hidx3) ?_
-        refine step_bindS4 hseal ?_
+        refine step_bindS4 hseal5 ?_
         refine step_bindS4 (by rw [hcfg]; unfold v4.ICMP; exact hw4) ?_
         refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
         exact step_bindS4 hpush rfl
@@ -381,25 +351,25 @@ theorem native_v4_icmp_send_routed
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
-    (meaning : Icmp4Message)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (whole data : Slice U8)
+    (sent : StackEffect.QuoteSent c.mtu.val whole data) (meaning : Icmp4Message)
     (message : match msg with
-      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire data.val)
+      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire whole.val)
       | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
-          meaning = .destinationUnreachable code.bv none (wire data.val)
-      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire data.val)
+          meaning = .destinationUnreachable code.bv none (wire whole.val)
+      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire whole.val)
       | _ => False)
     (hquote_ok : match msg with
       | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
-          (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
-            v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
+          (wire whole.val).length ≥ 20 ∧ v4Version (wire whole.val) = 4 ∧
+            v4Ihl (wire whole.val) ≥ 5 ∧ (wire whole.val).length ≥ v4HeaderLen (wire whole.val)
       | _ => True)
     (hfit_u32 : 28 + data.length ≤ Usize.max)
     (own : OwnSource4 (ipMem R MB) s.host from_) :
-    ∃ h' owe, NativeV4IcmpSendRoutedPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning h' owe := by
+    ∃ h' owe, NativeV4IcmpSendRoutedPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg whole data meaning h' owe := by
   obtain ⟨sel, _, ordered, routed⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now own
-  obtain ⟨h', owe, sent⟩ := native_v4_icmp_send_hop hinv from_ to_ msg data meaning message hquote_ok hfit_u32 routed
-  refine ⟨h', owe, { sent with outcome := sent.outcome.imp_right ?_ }⟩
+  obtain ⟨h', owe, post⟩ := native_v4_icmp_send_hop hinv from_ to_ msg whole data sent meaning message hquote_ok hfit_u32 routed
+  refine ⟨h', owe, { post with outcome := post.outcome.imp_right ?_ }⟩
   rintro ⟨nh, f, out, one, next, rest⟩
   exact ⟨sel, nh, f, out, one, ordered, next, rest⟩
 

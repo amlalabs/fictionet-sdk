@@ -6,8 +6,8 @@ import IpLayer.Top.LaterClock
 
 /-! Native `Ip.end_slot` specification on expired IPv4 reassembly slots over
 `IpNativeEvolvedInv` across the full `68..65535` device MTU range, emitting
-exact `IpNativeEvolvedStep` transitions (`.normal (.expireReasm4 ...)` or
-`.configuredExpire4 ...`, including `Expire4NativeSilence` when `68 ≤ mtu < 96`). -/
+exact `IpEvolvedStep` transitions (`.normal (.expireReasm4 ...)` or
+`.configuredExpire4 ...`, its quote cut to the MTU when `mtu < 96`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -34,7 +34,7 @@ private theorem step_bind4 {α β : Type} {x : Result α} {a : α} {f : α → R
   rw [hx, bind_ok, hf]
 
 /-- Postcondition of `Ip.end_slot` on an expired IPv4 slot over `IpNativeEvolvedInv`,
-paired with its exact silent timed `IpNativeEvolvedStep`. -/
+paired with its exact silent timed `IpEvolvedStep`. -/
 structure NativeEndSlot4Post
     (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
@@ -48,7 +48,7 @@ structure NativeEndSlot4Post
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
     (owe : List StackBoundary.Frame) (ev : IpEvolvedEv) : Prop where
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
-  step : IpNativeEvolvedStep c₀ st ev
+  step : IpEvolvedStep c₀ st ev
         { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }
@@ -180,7 +180,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, hfree_ok, bind_ok]
   have mkNormalStep : ∀ (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 eff.val k [])
         { q with owed := q.owed ++ [], reasm := qr' }),
-      IpNativeEvolvedStep c₀ st (.normal (.expireReasm4 eff.val k []))
+      IpEvolvedStep c₀ st (.normal (.expireReasm4 eff.val k []))
         { st with q := { q with owed := q.owed ++ [], reasm := qr' } } := fun hStep =>
     (IpEvolvedStep.normal id _ (by simp [Whole.Ev.Reconfig]) (by
       change Whole.Step (st.hostConfig c₀) ipChoices q _ _
@@ -210,7 +210,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
     have mkSilent : ∀ (ev : IpEvolvedEv),
         v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } →
-        IpNativeEvolvedStep c₀ st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
+        IpEvolvedStep c₀ st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
         (ipEvolvedBelow c₀ ev = [] ∧ ipEvolvedAbove c₀ ev = [] ∧
           ipEvolvedUp c₀ ev = [] ∧ ipEvolvedDown c₀ ev = [] ∧ ipEvolvedTime c₀ ev = some eff.val) →
         ∃ h1 r1 owe ev', NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev' :=
@@ -381,10 +381,12 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
                if b2 then ok { s.host with now := eff }
                else do
                  let from_ ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-                 v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+                 let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+                 v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
              else do
                let from_ ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-               v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+               let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+               v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
            else ok { s.host with now := eff }) := by
         unfold v4.timed_out
         refine step_bind4 hslot_ok ?_; rw [hcast]
@@ -518,27 +520,26 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
           show quote.length ≥ v4Ihl z.invoking * 4
           rw [hquote_l, htot_val]; unfold v4HeaderLen at hhl_sl; omega
         obtain ⟨from_, hfrom, hloc_f, hall_none⟩ := native_v4_source_for_error4_spec hinv_eff dstU srcU hloc_d
-        obtain ⟨h1, owe, hsp⟩ := native_v4_send_time_exceeded_spec hinv_eff from_ srcU quote hq_ok (by omega)
+        obtain ⟨cut, hcut, hsent, hfits⟩ := native_cut_to_fit hinv_eff.cfgEq hinv_eff.cfgOk (quote := quote) (by omega)
+        have hcut_le := hsent.length_le
+        obtain ⟨h1, owe, hsp⟩ := native_v4_send_time_exceeded_spec hinv_eff from_ srcU quote cut hsent hfits hq_ok
           (own_source4_of_held hinv_eff.addr4 hloc_f)
         have htail_run : (do
             let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-            v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 := by
-          rw [hfrom, bind_ok, hsp.run]
+            let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+            v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) cut) = ok h1 := by
+          rw [hfrom, bind_ok, hcut, bind_ok, hsp.run]
         have mkSent : ¬ zeroNoErrorAbout4 z →
             v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
             ∃ h1' r1' owe' ev', NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' := by
           intro hno_icmp_err hto
-          have hstep_ev : IpNativeEvolvedStep c₀ st (.configuredExpire4 eff.val k owe)
+          have hstep_ev : IpEvolvedStep c₀ st (.configuredExpire4 eff.val k owe)
               { st with q := { q with owed := q.owed ++ owe, reasm := qr' } } := by
             refine ⟨r_ent, hmem, hk_v4, hexp_c0, hunf, ?_, by simp [q, qr', hheld_eq]⟩
-            rcases hsp.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
+            rcases hsp.outcome with ⟨rfl, hnh_none | hfull⟩ |
               ⟨nh, f, out, rfl, hConf, hfnh, hflen, hftos, hcar, hwh, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, hx_o⟩
-            · -- Oversize quote (`68 ≤ c₀.mtu.val < 96`): `Expire4NativeSilence c₀ z`!
-              left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl ?_)⟩))⟩
-              unfold Expire4NativeSilence
-              rw [← hMtu, ← hquote_w_8, wire_length]; exact hbig
             · -- No route for any local IPv4 address: `¬ ∃ fs, Expire4ReplyOk ...`!
-              left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ?_)⟩))⟩
+              left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr ?_⟩))⟩
               exact no_expire4ReplyOk_of_all_none_of_noBcastTie hHost hR4Eq hR6Eq hinv noStale noTie hsrc_bv (hall_none hnh_none)
             · -- Ring full (`st.q.ring ≤ st.q.owed.length`):
               left; refine ⟨rfl, Or.inr (Or.inr (Or.inl ?_))⟩

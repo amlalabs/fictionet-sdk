@@ -2,18 +2,13 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 import IpLayer.Top.Form.EvolvedStep
 
-/-! # Native 68-byte IP evolved RFC, `v4.send` `68..95` quote silence, and `InterfaceOf.new` startup
+/-! # Native 68-byte IP evolved RFC and `InterfaceOf.new` startup
 
 Completes the proof-side alignment between native `InterfaceOf::new` (`68 ≤ mtu ≤ 65535`)
 and the evolved IP RFC model:
-1. Binds the exact `68..95` atomic ICMPv4 reassembly-timeout quote silence disjunct
-   (`Expire4NativeSilence`) directly to translated `fictionet_layer_ip.v4.send`
-   (`layers/ip/src/v4.rs:746`) and existing permitted RFC 792/1122 behavior;
-2. Defines `ipNativeEvolvedRfc` over IP's `IpNativeEvolvedStep`
-   (`IpLayer.Top.Form.EvolvedStep`);
-3. Proves independent high-MTU equivalence (`96 ≤ c₀.mtu.val → IpNativeEvolvedStep ↔ IpEvolvedStep`,
-   lifted to runs and full RFC equality `ipNativeEvolvedRfc = ipEvolvedRfc`);
-4. Establishes `ipNativeEvolvedRel_start_of_iface_new` directly from `InterfaceOf.new`
+1. Defines `ipNativeEvolvedRfc` over IP's `IpEvolvedStep`
+   (`IpLayer.Top.Form.EvolvedStep`), and shows that it is `ipEvolvedRfc`;
+2. Establishes `ipNativeEvolvedRel_start_of_iface_new` directly from `InterfaceOf.new`
    with zero caller MTU guard across all media, recovering `IpEvolvedRel` whenever
    `576 ≤ s.cx.device_ip_mtu.val`. -/
 
@@ -28,104 +23,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-! ## Section 1: Exact `68..95` native `v4.send` quote-silence binding and RFC 792/1122 link -/
-
-section NativeV4TimeoutSilence
-
-/-- Exact native `v4.send` silent-drop check (`layers/ip/src/v4.rs:746`):
-whenever an atomic (unfragmented) ICMPv4 packet of length `28 + data.length`
-exceeds `host.config.mtu`, `v4.send` leaves `host` completely unchanged and
-queues no ICMP frame. -/
-theorem v4_send_drops_oversize_quote {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (ends : U32 × U32) (message : fictionet_proto_ip.icmp.Message) (data : Slice U8)
-    (hFit : 28 + data.length ≤ Usize.max)
-    (hOver : host.config.mtu.val < 28 + data.length) :
-    v4.send mem host ends message data = ok host := by
-  rcases ends with ⟨from_, to_⟩
-  obtain ⟨i, hi, hiv⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := (20#usize : Usize)) (y := 8#usize) (by scalar_tac))
-  have hi28 : i.val = 28 := by simpa using hiv
-  obtain ⟨len, hlen, hlenv⟩ := Library.ok_of_spec
-    (Usize.add_spec (x := i) (y := Slice.len data) (by
-      have hdl : (Slice.len data).val = data.length := rfl
-      omega))
-  have hlenEq : len.val = 28 + data.length := by
-    have hdl : (Slice.len data).val = data.length := rfl
-    omega
-  have hgt : len > host.config.mtu := by
-    show host.config.mtu.val < len.val; omega
-  have h28 : v4.HEADER + 8#usize = ok i := by rw [IpEffect.v4_HEADER_eq]; exact hi
-  unfold v4.send
-  change Std.bind (v4.HEADER + 8#usize) (fun x => Std.bind (x + Slice.len data)
-    (fun length => if length > host.config.mtu then ok host else _)) = ok host
-  rw [h28, bind_ok, hlen, bind_ok]
-  simp only [hgt, ↓reduceIte]
-
-/-- Every IPv4 header length read from the 4-bit IHL nibble is at most 60 octets,
-so the ICMPv4 timeout quote (`IHL * 4 + 8`) is unconditionally at most 68 octets. -/
-theorem expire4NativeSilence_quote_le_68 (z : Zero) :
-    (z.invoking.take (v4HeaderLen z.invoking + 8)).length ≤ 68 := by
-  have hIhl : v4HeaderLen z.invoking ≤ 60 := by
-    unfold v4HeaderLen v4Ihl
-    have hmod : byteAt z.invoking 0 % 16 < 16 := Nat.mod_lt _ (by decide)
-    omega
-  have hTake : (z.invoking.take (v4HeaderLen z.invoking + 8)).length ≤ v4HeaderLen z.invoking + 8 :=
-    List.length_take_le _ _
-  omega
-
-/-- Above 95 bytes (`96 ≤ c₀.mtu.val`), `Expire4NativeSilence` is unconditionally
-`False` for every invoking datagram (including maximum 60-byte IPv4 option headers). -/
-theorem expire4NativeSilence_false_of_ge_96 {c₀ : Config} (h96 : 96 ≤ c₀.mtu.val) (z : Zero) :
-    ¬ Expire4NativeSilence c₀ z := by
-  have hq := expire4NativeSilence_quote_le_68 z
-  unfold Expire4NativeSilence
-  omega
-
-/-- Direct binding from `Expire4NativeSilence` to native `v4.send` on the exact
-quote slice constructed by `v4.timed_out` (`wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8)`). -/
-theorem v4_send_drops_of_expire4NativeSilence {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config)
-    (from_ src : U32) (quote : Slice U8) (z : Zero)
-    (hCfg : host.config = c₀)
-    (hQuote : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
-    (hSil : Expire4NativeSilence c₀ z) :
-    v4.send mem host (from_, src) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote = ok host := by
-  have hLenEq : quote.length = (z.invoking.take (v4HeaderLen z.invoking + 8)).length := by
-    have hwl : (wire quote.val).length = quote.length := by
-      simp [wire, Slice.length]
-    rw [← hwl, hQuote]
-  have hLe68 : quote.length ≤ 68 := by rw [hLenEq]; exact expire4NativeSilence_quote_le_68 z
-  have hFit : 28 + quote.length ≤ Usize.max := by
-    have : 96 ≤ Usize.max := by scalar_tac
-    omega
-  exact v4_send_drops_oversize_quote mem host (from_, src)
-    (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote hFit
-    (by rw [hCfg, hLenEq]; exact hSil)
-
-/-- Permitted RFC 792 / RFC 1122 ICMPv4 error-silence baseline: `Whole.HandBack4`
-already permits silent error omission (`owe = []`), and `Expire4NativeSilence`
-precisely characterizes the `68..95` range where an atomic (unfragmented) ICMPv4
-Time Exceeded reply of wire length `28 + quote.length` cannot fit in `c₀.mtu.val`. -/
-theorem expire4NativeSilence_rfc792_permitted {c₀ : Config} {z : Zero}
-    (hSil : Expire4NativeSilence c₀ z) :
-    c₀.mtu.val < 96 ∧
-    c₀.mtu.val < 28 + (z.invoking.take (v4HeaderLen z.invoking + 8)).length ∧
-    (∀ cfg st p link why, Whole.HandBack4 cfg st p link why []) := by
-  have hq := expire4NativeSilence_quote_le_68 z
-  exact ⟨by unfold Expire4NativeSilence at hSil; omega, hSil, fun _ _ _ _ _ => Or.inl rfl⟩
-
-end NativeV4TimeoutSilence
-
-/-! ## Section 2: `IpNativeEvolvedStep`, `ipNativeEvolvedRfc`, and independent `96+` equivalence -/
+/-! ## Section 1: `IpEvolvedStep` and `ipNativeEvolvedRfc` -/
 
 section NativeEvolvedRfc
 
 abbrev IpNativeEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeEvolvedStep c₀) l st
+  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpEvolvedStep c₀) l st
 
 def NativeEvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (log : List IpEvolvedEv) : Prop :=
@@ -141,7 +45,7 @@ def ipNativeEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 
     Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
     (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
-    (IpNativeEvolvedStep c₀)
+    (IpEvolvedStep c₀)
     (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
     (ipEvolvedBelow c₀) (ipEvolvedAbove c₀) (ipEvolvedUp c₀) (ipEvolvedDown c₀) (ipEvolvedTime c₀)
   { base with
@@ -149,84 +53,16 @@ def ipNativeEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 
     controlOnly := fun log b => ∀ st, IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ log st →
       Whole.controlOnly (st.hostConfig c₀) [] b }
 
-/-- Every `IpEvolvedStep` is unconditionally an `IpNativeEvolvedStep`. -/
-theorem ipEvolvedStep_imp_native {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (h : IpEvolvedStep c₀ st ev st') :
-    IpNativeEvolvedStep c₀ st ev st' := by
-  cases ev with
-  | configuredExpire4 now k owe =>
-    obtain ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩ := h
-    refine ⟨r, hmem, hk4, htime, hunf, ?_, hst'⟩
-    rcases hbody with ⟨howe, hsil⟩ | hrep
-    · left
-      refine ⟨howe, ?_⟩
-      rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hno⟩
-      · exact Or.inl h1
-      · exact Or.inr (Or.inl h2)
-      · exact Or.inr (Or.inr (Or.inl h3))
-      · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
-      · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno)⟩))
-    · exact Or.inr hrep
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
-  | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact h
-
-/-- **Independent high-MTU step equivalence (`96 ≤ c₀.mtu.val`)**: above 95 bytes,
-`Expire4NativeSilence` is unconditionally false, so `IpNativeEvolvedStep` and
-`IpEvolvedStep` coincide identically. -/
-theorem ipNativeEvolvedStep_iff_evolved_of_ge_96 {c₀ : Config}
-    (h96 : 96 ≤ c₀.mtu.val) (st : IpEvolvedState) (ev : IpEvolvedEv) (st' : IpEvolvedState) :
-    IpNativeEvolvedStep c₀ st ev st' ↔ IpEvolvedStep c₀ st ev st' := by
-  constructor
-  · intro h
-    cases ev with
-    | configuredExpire4 now k owe =>
-      obtain ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩ := h
-      refine ⟨r, hmem, hk4, htime, hunf, ?_, hst'⟩
-      rcases hbody with ⟨howe, hsil⟩ | hrep
-      · left
-        refine ⟨howe, ?_⟩
-        rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hnat | hno⟩
-        · exact Or.inl h1
-        · exact Or.inr (Or.inl h2)
-        · exact Or.inr (Or.inr (Or.inl h3))
-        · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
-        · exact absurd hnat (expire4NativeSilence_false_of_ge_96 h96 z)
-        · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hno⟩))
-      · exact Or.inr hrep
-    | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
-    | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact h
-  · exact ipEvolvedStep_imp_native
-
-theorem ipNativeEvolvedStep_eq_evolved_of_ge_96 {c₀ : Config}
-    (h96 : 96 ≤ c₀.mtu.val) :
-    IpNativeEvolvedStep c₀ = IpEvolvedStep c₀ := by
-  funext st ev st'
-  exact propext (ipNativeEvolvedStep_iff_evolved_of_ge_96 h96 st ev st')
-
-/-- High-MTU run equivalence (`96 ≤ c₀.mtu.val`) for arbitrary start predicate `ctor`. -/
-theorem ipNativeEvolvedRuns_iff_evolved_of_ge_96
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    (h96 : 96 ≤ c₀.mtu.val) (l : List IpEvolvedEv) (st : IpEvolvedState) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st ↔
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st := by
-  rw [ipNativeEvolvedStep_eq_evolved_of_ge_96 h96]
-
-/-- Full RFC equality for all `96 ≤ c₀.mtu.val`: `ipNativeEvolvedRfc` and
+/-- RFC equality at every MTU: `ipNativeEvolvedRfc` and
 `ipEvolvedRfc` are identical `Machines.Rfc` objects (same `Allowed`, `Finished`,
 `controlOnly`, and boundary readings). -/
-theorem ipNativeEvolvedRfc_eq_evolved_of_ge_96
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    (h96 : 96 ≤ c₀.mtu.val) :
-    ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀ = ipEvolvedRfc c₀ e4₀ g4 g6 six₀ := by
-  unfold ipNativeEvolvedRfc ipEvolvedRfc NativeEvolvedOnTimeLog EvolvedOnTimeLog
-    IpNativeEvolvedRuns IpEvolvedRuns
-  rw [ipNativeEvolvedStep_eq_evolved_of_ge_96 h96]
+theorem ipNativeEvolvedRfc_eq_evolved
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} :
+    ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀ = ipEvolvedRfc c₀ e4₀ g4 g6 six₀ := rfl
 
 end NativeEvolvedRfc
 
-/-! ## Section 3: `IpNativeEvolvedAt`, `IpNativeEvolvedRel`, and `InterfaceOf.new` startup -/
+/-! ## Section 2: `IpNativeEvolvedAt`, `IpNativeEvolvedRel`, and `InterfaceOf.new` startup -/
 
 section NativeEvolvedRelation
 
@@ -246,7 +82,7 @@ structure IpNativeEvolvedAt
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
   places : IpPlaces six₀ s
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
@@ -280,17 +116,11 @@ theorem IpNativeEvolvedAt.toEvolved
     rcases h576 with hlo | hne
     · exact Or.inl (by rw [hMtu]; exact hlo)
     · exact Or.inr hne
-  have h96 : 96 ≤ c₀.mtu.val := by
-    rcases h576 with hlo | hne
-    · omega
-    · have := (nativeConfigOk_mtu6_ge_1280 atSt.inv.cfgOk hne).1
-      rw [hMtu] at this; omega
   exact { atSt with
     places := atSt.places.kept (by keeps_places)
-    runs := (ipNativeEvolvedRuns_iff_evolved_of_ge_96 h96 l st).mp atSt.runs
     inv := atSt.inv.toEvolved h576c
-    kept := by rw [← ipNativeEvolvedRfc_eq_evolved_of_ge_96 h96]; exact atSt.kept
-    now_eq := by rw [← ipNativeEvolvedRfc_eq_evolved_of_ge_96 h96]; exact atSt.now_eq }
+    kept := by rw [← ipNativeEvolvedRfc_eq_evolved]; exact atSt.kept
+    now_eq := by rw [← ipNativeEvolvedRfc_eq_evolved]; exact atSt.now_eq }
 
 /-- **Unconditional `InterfaceOf::new` startup into `IpNativeEvolvedRel`** with
 zero caller MTU guard across all supported media (IPv6-capable Ethernet,
@@ -353,16 +183,7 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
 
 end NativeEvolvedRelation
 
-#print axioms v4_send_drops_oversize_quote
-#print axioms expire4NativeSilence_quote_le_68
-#print axioms expire4NativeSilence_false_of_ge_96
-#print axioms v4_send_drops_of_expire4NativeSilence
-#print axioms expire4NativeSilence_rfc792_permitted
-#print axioms ipEvolvedStep_imp_native
-#print axioms ipNativeEvolvedStep_iff_evolved_of_ge_96
-#print axioms ipNativeEvolvedStep_eq_evolved_of_ge_96
-#print axioms ipNativeEvolvedRuns_iff_evolved_of_ge_96
-#print axioms ipNativeEvolvedRfc_eq_evolved_of_ge_96
+#print axioms ipNativeEvolvedRfc_eq_evolved
 #print axioms IpNativeEvolvedAt.toEvolved
 #print axioms ipNativeEvolvedRel_start_of_iface_new
 

@@ -80,7 +80,7 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧ IpNativeStaticRoutes4Clean e4 r4 s' after.paths ∧
-      (IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) { st with q := after } ↔
+      (IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) { st with q := after } ↔
         (direct cfg req.ipv6 req.source req.destination = false →
           st.q.paths.route (sendKey req) = some ⟨sendKey req, frame.nextHop⟩)) := by
   obtain ⟨selected, s', out', dg, wrap, _, bytes, payload, clock, longest, inv, cleanAfter, keyKept, branch⟩ :=

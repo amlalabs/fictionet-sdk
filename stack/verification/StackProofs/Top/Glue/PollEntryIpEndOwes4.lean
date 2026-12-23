@@ -28,19 +28,19 @@ theorem _root_.IpLayerTop.IpEvolvedState.QuietEnd4.of_suppressed {now : Nat} {z 
         broadcastTo4 (st.hostConfig c₀) (destination4 z.header)⟩) : st.QuietEnd4 c₀ now z := by
   by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
   · obtain ⟨at_, isNow, taken⟩ := taken
-    exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, _, _, _, response, _⟩ =>
-      response.fields.not_suppressed suppressed⟩))
-  · exact .inr (.inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
-      .inr fun ⟨_, _, _, _, _, response, _⟩ => response.fields.not_suppressed suppressed⟩))
+    exact .inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, _, _, _, _, response, _⟩ =>
+      response.fields.not_suppressed suppressed⟩)
+  · exact .inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
+      .inr fun ⟨_, _, _, _, _, _, response, _⟩ => response.fields.not_suppressed suppressed⟩)
 
 /-- About an ICMP message Linux sends no error about, the host owes none, whatever it takes in. -/
 theorem _root_.IpLayerTop.IpEvolvedState.QuietEnd4.of_noErrorAbout {now : Nat} {z : Zero} (none_ : zeroNoErrorAbout4 z) :
     st.QuietEnd4 c₀ now z := by
   by_cases taken : ∃ at_ : U64, at_.val = now ∧ (st.takenFor4 at_ z.invoking).v4.isSome = true
   · obtain ⟨at_, isNow, taken⟩ := taken
-    exact .inr (.inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, owed, _⟩ => owed none_⟩))
-  · exact .inr (.inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
-      .inr fun ⟨_, _, owed, _⟩ => owed none_⟩))
+    exact .inr (.inl ⟨at_, isNow, taken, fun ⟨_, _, owed, _⟩ => owed none_⟩)
+  · exact .inr (.inr ⟨fun at_ isNow => Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isNow, some_⟩,
+      .inr fun ⟨_, _, owed, _⟩ => owed none_⟩)
 
 /-- An event about a fragment names no end. -/
 theorem _root_.IpLayerTop.IpEvolvedState.namesEnd4_of_other {ev : Whole.Ev} (other : ∀ now k owe, ev ≠ .expireReasm4 now k owe)

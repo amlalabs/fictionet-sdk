@@ -34,7 +34,7 @@ theorem ipNativeRoutedInv_header_never4_selected
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) (t : Nat) :
     ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected ∧
-      IpNativeEvolvedStep c₀ st (sendEv
+      IpEvolvedStep c₀ st (sendEv
         (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))
         s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) st := by
   obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
@@ -54,7 +54,7 @@ theorem ipNativeRoutedInv_header_never4_selected
   cases addresses.Address.V4.inj (destination'.symm.trans destination)
   have first := fun pay hop =>
     ipNativeRouted_firstHop4_selected inv noStale source destination ordered pay hop
-  refine ipNativeEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
+  refine ipEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
     (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (Whole.StepSend4RefusedFacts.step
       ⟨fun pay length => ?_, inv.sent4Ids.unique, rfl⟩)
   rcases reason with ⟨rfl, rfl⟩ | ⟨most, nextHop, rfl, rfl⟩
@@ -94,7 +94,7 @@ theorem ipNativeRoutedInv_header_never4_event
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
-    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
+    ∃ e : IpEvolvedEv, IpEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧

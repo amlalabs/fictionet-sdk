@@ -3,7 +3,7 @@ import IpLayer.Top.LaterClock
 
 /-! Native `Ip.end_slot` and `Ip.expire_key` for IPv4 reassembly keys directly
 on `IpNativeEvolvedInv` across all `68..65535` device MTUs, producing exact
-`IpNativeEvolvedStep.configuredExpire4` transitions under `NoStaleRoute4` and
+`IpEvolvedStep.configuredExpire4` transitions under `NoStaleRoute4` and
 `Routes4NoBcastTie`. -/
 
 open Aeneas Aeneas.Std Result
@@ -32,7 +32,7 @@ private theorem ek4_low_bind {α β : Type} {x : Result α} {a : α} {f : α →
   rw [hx, bind_ok, hf]
 
 /-- Postcondition of `Ip.end_slot` on an expired active IPv4 slot in
-`IpNativeEvolvedInv`, directly producing an `IpNativeEvolvedStep.configuredExpire4` step. -/
+`IpNativeEvolvedInv`, directly producing an `IpEvolvedStep.configuredExpire4` step. -/
 structure EndSlot4NativePost
     (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
@@ -44,7 +44,7 @@ structure EndSlot4NativePost
   step : ∀ (st : IpEvolvedState),
     st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-    IpNativeEvolvedStep c₀ st ev
+    IpEvolvedStep c₀ st ev
       { st with q := { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
     { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
@@ -149,14 +149,13 @@ theorem end_slot4_native
           rw [hhc]
           rcases hto_post.reply with ⟨rfl, hsil⟩ | hrep
           · left; refine ⟨rfl, ?_⟩
-            rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hown | hnsil | hnoexp⟩
+            rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hown | hnoexp⟩
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (Or.inl h3))
             · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
             · exact False.elim (hown_case ⟨rfl, z, hz, hown⟩)
-            · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl hnsil)⟩))
-            · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hnoexp)⟩))
+            · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hnoexp⟩))
           · exact Or.inr hrep
         inv := hinv1, count := hfree_post.count_eq, data_max := hfree_post.data_max_eq
         holding := hfree_post.holding_eq, now_eq := hto_post.now_eq
@@ -205,7 +204,7 @@ structure ExpireKey4NativePost
       (∀ (st : IpEvolvedState),
         st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
         st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-        IpNativeEvolvedStep c₀ st ev { st with q := q0 }) ∧
+        IpEvolvedStep c₀ st ev { st with q := q0 }) ∧
       s1.host.now = eff ∧ q0.sent4 = q.sent4 ∧ q0.paths = q.paths ∧ redirOf s1.host = redirOf s.host)
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm

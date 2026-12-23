@@ -781,24 +781,35 @@ def Reject6 (cfg : HostConfig) (ch : Choices) (now : Nat) (past : List Nat) (p :
     | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
     | _, _ => False
 
+/-- The error `out` is the error `full` about `orig`, its quote cut to what a datagram of `limit` octets holds. Only when
+`limit` is too small for the least quote: "Every ICMP error message includes the Internet header and at least the first 8 data
+octets" (RFC 1122 3.2.2). Then the datagram is as long as `limit`: the 20 octets of its header, the 8 of the message, and the
+longest quote that fits, under a checksum of its own. Linux cuts so (`__icmp_send`; rfc/ip/DEVIATIONS.md). That `full` has no
+options is no rule of RFC 1122: it limits the departure to the errors this stack sends. -/
+def QuoteCut (limit : Nat) (orig : List UInt8) (full out : Ipv4Datagram) : Prop :=
+  limit < 28 + min orig.length (v4HeaderLen orig + 8) ∧ full.header.options = [] ∧
+  out.payload = withChecksum (full.payload.take (limit - 20)) 2 ∧
+  out.header = { full.header with totalLength := BitVec.ofNat 16 limit, checksum := out.header.checksum }
+
 /-- The IPv4 answer to a datagram `p` handed back for `why`: empty, or a
 Protocol or Port Unreachable `Icmp4ErrorResponse` allows (RFC 1122 3.2.2
 forbids one for a broadcast, a link broadcast, an ICMP error, a source that
-is not one host), carried whole or fragmented within the outbound path's
-effective limit (`Carries4Reply`). The transports above have the datagram's
-protocol exactly when `why` is not `noTransport`. The offending datagram is
-read as `Ipv4Arrival.octets` states it: "as received, up to Total Length"
-(`datagram4`, as `rfc/ip`'s own RECV builds its error context). -/
+is not one host), carried whole or fragmented within the outbound path's effective limit
+(`Carries4Reply`), or with its quote cut to that limit when even the least quote does not fit
+(`QuoteCut`). The transports above have the datagram's protocol exactly when `why` is not
+`noTransport`. The offending datagram is read as `Ipv4Arrival.octets` states it: "as received, up
+to Total Length" (`datagram4`, as `rfc/ip`'s own RECV builds its error context). -/
 def HandBack4 (cfg : HostConfig) (st : HostPaths) (p : List UInt8) (link : StackBoundary.LinkCast)
     (why : HandBack) (owe : List StackBoundary.Frame) : Prop :=
   owe = [] ∨
-  ∃ out x,
-    Carries4Reply (min cfg.mtu4 (st.sendLimit cfg (key4Datagram out))) out owe ∧
+  ∃ full out x,
+    let limit := min cfg.mtu4 (st.sendLimit cfg (key4Datagram full))
+    (out = full ∨ QuoteCut limit (datagram4 p) full out) ∧ Carries4Reply limit out owe ∧
     Icmp4ErrorResponse (errorContext4 cfg (fun n => decide (n ≠ v4Protocol p ∨ why ≠ .noTransport)))
       ⟨datagram4 p, link, broadcastTo4 cfg (destination4 p)⟩
       (match why with
         | .noTransport => Icmp4Cause.protocolUnreachable
-        | .noPort => Icmp4Cause.portUnreachable) out x
+        | .noPort => Icmp4Cause.portUnreachable) full x
 
 /-- The IPv6 answer to a packet `p` handed back for `why` at millisecond time
 `now`, after errors sent at millisecond times `past`: what `Icmp6ReportFor`

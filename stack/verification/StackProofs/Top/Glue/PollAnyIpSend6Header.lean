@@ -103,7 +103,7 @@ theorem SendView.unsent6_step {st : IpEvolvedState} {entries : List RouteEntry}
         ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val))
     (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
-    ∃ selected, ∀ (t : Nat) (why : StackBoundary.SendRefusal), IpNativeEvolvedStep c₀ st
+    ∃ selected, ∀ (t : Nat) (why : StackBoundary.SendRefusal), IpEvolvedStep c₀ st
       (sendEv (.send6Unsent t (RfcFormIpReading.ipRequestOf rq) why (addrOf hd.requested.next_hop)
           hd.requested.bytes.val hd.requested.tos.val) s.host.now
         (senderOf c e4 e6 r4 r6 s.host.now rq) none selected) st := by

@@ -89,7 +89,7 @@ theorem SendView.tooLarge6_step {st : IpEvolvedState} {entries : List RouteEntry
       FirstHop cfg { st.q.paths with routes := entries } k hop → FirstHop cfg st.q.paths k hop)
     (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most6))) :
-    ∃ selected, IpNativeEvolvedStep c₀ st
+    ∃ selected, IpEvolvedStep c₀ st
       (sendEv (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge) s.host.now
         (senderOf c e4 e6 r4 r6 s.host.now rq) none selected) st := by
   obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v6 inv aged destination

@@ -49,7 +49,7 @@ theorem IpNativeEvolvedAt.commit_step
       gateway4 := change.gateway4, addrs4 := change.addrs4
       routes4 := change.routes4, routes6 := change.routes6
       q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
-  have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.commit change]) after := .snoc atSt.runs ⟨fits, rfl⟩
   have init : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.commit change]) after :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)

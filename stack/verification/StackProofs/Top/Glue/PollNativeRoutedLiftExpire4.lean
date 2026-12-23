@@ -378,10 +378,12 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                if b2 then ok { s.host with now := eff }
                else do
                  let from_ ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-                 v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+                 let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+                 v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
              else do
                let from_ ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-               v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+               let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+               v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
            else ok { s.host with now := eff }) := by
         unfold v4.timed_out
         refine step_bindR4 hslot_ok ?_; rw [hcast]
@@ -406,7 +408,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
             rw [TakenAddress.names4, named, hdst_inv_u, word] at names
             simp at names
           refine mkSilent (.orderedExpire4 eff.val k []) hto_sil (mkQuiet (Or.inr (Or.inr (Or.inr ⟨z, hz,
-            Or.inr (Or.inr (Or.inr ⟨fun at_ isNow => ?_, Or.inl (by rw [hHost]; exact no.1)⟩))⟩)))) ⟨rfl, rfl, rfl, rfl, rfl⟩
+            Or.inr (Or.inr ⟨fun at_ isNow => ?_, Or.inl (by rw [hHost]; exact no.1)⟩)⟩)))) ⟨rfl, rfl, rfl, rfl, rfl⟩
           rw [UScalar.eq_of_val_eq isNow, ← hstate]; exact no.2
         · have hloc_dst_t : wide.local4 (destination4 z.invoking) = true := Bool.eq_true_of_not_eq_false hloc_dst
           have hne_not : ac ≠ .Not ↔ Addressed4 wide z.invoking .unicast := hne_w
@@ -489,7 +491,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                           dsimp only; rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
                           by_contra hnb; apply hvs_n; rintro ((hge14 | hmax) | h127 | hbc) <;> [omega; exact hlim_s (UScalar.eq_of_val_eq (by rw [hmax]; rfl)); omega; exact hnb hbc]
           have quiet : st.QuietEnd4 c₀ eff.val z := hsupp.elim (fun no => .of_suppressed (by rw [hHost]; exact no))
-            fun own => .inr (.inl (by rw [hHost]; exact own))
+            fun own => .inl (by rw [hHost]; exact own)
           exact mkSilent (.orderedExpire4 eff.val k []) hto_sil (mkQuiet (Or.inr (Or.inr (Or.inr ⟨z, hz, quiet⟩))))
             ⟨rfl, rfl, rfl, rfl, rfl⟩
       · have hmay_t : (isOurs && (s24 != 0#u32) && (s28 != 15#u32)) = true := Bool.eq_true_of_not_eq_false hmay
@@ -511,9 +513,12 @@ theorem ipNativeRoutedInv_end_slot4_ordered
           refine ⟨by rw [wire_length]; exact hquote_len.1, hv4q, by rw [hihlq]; exact htrust.2.2.1, ?_⟩
           unfold v4HeaderLen; rw [hihlq, wire_length]; show quote.length ≥ v4Ihl z.invoking * 4
           rw [hquote_l, htot_val]; unfold v4HeaderLen at hhl_sl; omega
+        obtain ⟨cut, hcut, hsent, hfits⟩ := native_cut_to_fit (host := se.host) hinv_eff.cfgEq hinv_eff.cfgOk (quote := quote)
+          (by omega)
+        have hcut_le := hsent.length_le
         have finish {from_ : U32} {hop : Option U32} {h1 : StackHost R MB} {owe : List StackBoundary.Frame}
             {ev : IpNativeRoutedEv}
-            (hsp : NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 se q from_ srcU (.V4TimeExceeded 1#u8) quote
+            (hsp : NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 se q from_ srcU (.V4TimeExceeded 1#u8) quote cut
               (.timeExceeded 1 (wire quote.val)) hop h1 owe)
             (hto : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1)
             (hstep_ev : IpNativeRoutedStep c₀ st ev { st with q := { q with owed := q.owed ++ owe, reasm := qr' } })
@@ -542,7 +547,8 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         obtain ⟨h1, htail_run, mkSent⟩ : ∃ h1,
             (do
               let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-              v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 ∧
+              let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+              v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) cut) = ok h1 ∧
             (¬ zeroNoErrorAbout4 z →
               v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
               ∃ h1' r1' owe' ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev') := by
@@ -555,16 +561,15 @@ theorem ipNativeRoutedInv_end_slot4_ordered
             obtain ⟨from_, hfrom, hloc_f, hall_none⟩ := native_v4_source_for_error4_ordered_routed hinv_eff dstU srcU hloc_d
             obtain ⟨sel, _, hord, lookup⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv_eff from_ srcU 0#u8 eff
               (own_source4_of_held hinv_eff.addr4 hloc_f)
-            obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_hop (s := se) hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote
-              (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega) lookup
-            refine ⟨h1, by rw [hfrom, bind_ok]; exact hsp.run, fun hno_icmp_err hto =>
+            obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_hop (s := se) hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote cut
+              hsent (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega) lookup
+            refine ⟨h1, by rw [hfrom, bind_ok, hcut, bind_ok]; exact hsp.run, fun hno_icmp_err hto =>
               finish (ev := .orderedExpire4 eff.val k owe) hsp hto ?_ ⟨rfl, rfl, rfl, rfl, rfl⟩ ?_⟩
             · refine ⟨r_ent, hmem, hk_v4, hexp_c0, hunf, ?_, by simp [q, qr', hheld_eq]⟩
               rcases hsp.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
                 ⟨nh, f, out, rfl, hhop, hfnh, hflen, hftos, hcar, hwh, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, hx_o, _, _⟩
-              · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl ?_⟩))⟩
-                unfold Expire4NativeSilence; rw [← hMtu, ← hquote_w_8, wire_length]; exact hbig
-              · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr ⟨fun at_ isNow => ?_, Or.inr ?_⟩))⟩))⟩
+              · omega
+              · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ⟨fun at_ isNow => ?_, Or.inr ?_⟩)⟩))⟩
                 · rw [UScalar.eq_of_val_eq isNow, ← hstate]; exact named
                 exact routed_no_orderedExpire4ReplyOk_of_all_none hHost hR4Eq hR6Eq hinv_eff noStale hsrc_bv (hall_none hnh_none)
               · left; refine ⟨rfl, Or.inr (Or.inr (Or.inl ?_))⟩
@@ -588,7 +593,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                 refine ⟨{}, sel, ?_, .inl rfl, fun gw chosen => ⟨srcU.bv, by
                   have longest := hord.toLongestPrefixRoute4; rw [chosen] at longest; exact longest⟩⟩
                 have hkey : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 srcU.val, (0#u8 : U8).val⟩ := by
-                  rw [key4_of_carries4 hcar]; unfold Whole.key4Datagram
+                  rw [key4_of_carriesCut hcar]; unfold Whole.key4Datagram
                   rw [hsrc_o, hdst_o, htos_o]; rfl
                 rw [hostConfigTaking_none, hkey, hfnh]
                 exact (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed hinv_eff.paths hinv_eff.redirUsable noStale sel
@@ -610,16 +615,15 @@ theorem ipNativeRoutedInv_end_slot4_ordered
               exact ⟨cidr, inside, congrArg UScalar.val (of_decide_eq_true same)⟩
             have hword : srcU = wireSource4 z.invoking := (UScalar.eq_of_val_eq (congrArg BitVec.toNat hsrc_bv)).symm
             have htaken : (st.takenFor4 eff z.invoking).v4.isSome = true := by rw [← hstate, named]; rfl
-            obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_hop (s := se) hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote
-              (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega) (reads.next_hop4_run from_ srcU 0#u8 eff)
-            refine ⟨h1, by rw [hfrom, bind_ok]; exact hsp.run, fun hno_icmp_err hto => ?_⟩
+            obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_hop (s := se) hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote cut
+              hsent (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega) (reads.next_hop4_run from_ srcU 0#u8 eff)
+            refine ⟨h1, by rw [hfrom, bind_ok, hcut, bind_ok]; exact hsp.run, fun hno_icmp_err hto => ?_⟩
             rcases hsp.outcome with ⟨rfl, why⟩ |
               ⟨nh, f, out, rfl, hhop, hfnh, hflen, hftos, hcar, hwh, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, hx_o, _, _⟩
             · refine finish hsp hto (ev := .orderedExpire4 eff.val k []) (mkQuiet ?_) ⟨rfl, rfl, rfl, rfl, rfl⟩ (fun _ h => nomatch h)
               rcases why with hbig | hnh_none | hfull
-              · refine Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl ?_⟩))
-                unfold Expire4NativeSilence; rw [← hMtu, ← hquote_w_8, wire_length]; exact hbig
-              · refine Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl ⟨eff, rfl, htaken, ?_⟩))⟩))
+              · omega
+              · refine Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl ⟨eff, rfl, htaken, ?_⟩)⟩))
                 rw [hHost, hR4Eq, ← hstate, ← hword]
                 exact taken_no_expire4_reply (s := se) hinv_eff noStale named hword (reads.source_for_error4_silent hfrom
                   (Library.ok_inj ((reads.next_hop4_run from_ srcU 0#u8 eff).symm.trans hnh_none)))

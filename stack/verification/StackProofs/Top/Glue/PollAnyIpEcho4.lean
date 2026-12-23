@@ -311,8 +311,8 @@ theorem native_v4_echo_from
         exact ⟨by rw [← hdata_w]; exact hdata1_rel.1, by rw [totalLength, hdata1_rel.2]; omega⟩
     have hhopRun : Host.next_hop4_for_at mem s.host h.destination h.source 0#u8 s.host.now =
         ok (view.nextHop4 s.host.now h.destination h.source 0#u8) := reads.next_hop4_run _ _ _ _
-    obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_hop hinv h.destination h.source (.V4EchoReply req) data1
-      (.echoReply 0 req.identifier.bv req.sequence.bv (wire data1.val)) rfl trivial (by
+    obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_hop hinv h.destination h.source (.V4EchoReply req) data1 data1
+      (Or.inl rfl) (.echoReply 0 req.identifier.bv req.sequence.bv (wire data1.val)) rfl trivial (by
         have : data1.length ≤ 65535 := by omega
         have : (65563 : Nat) ≤ Usize.max := by clear * -; scalar_tac
         omega)
@@ -342,7 +342,7 @@ theorem native_v4_echo_from
     have hlim' : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]
     have hnow' : h'.now = s.host.now := hsend.now_eq
     have inv' := hsend.inv
-    rcases hsend.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, next, nextHop, frameLen, _, carries,
+    rcases hsend.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, next, nextHop, frameLen, _, sent,
       wholeOut, _, ttl, protocol, source, dest, payload, ihl, totalLength⟩
     · rcases hfail with hbig | noHop | hfull
       · omega
@@ -383,7 +383,8 @@ theorem native_v4_echo_from
             outcome := ⟨Or.inr ⟨rfl, hnofh⟩, rfl⟩ },
           fun ⟨e, he⟩ => False.elim (hno_err e he)⟩, fun h => absurd hia h⟩
       · exact ⟨h', hwrap h' hdir_run, hlim', hnow', hsend.redir_eq, Or.inl ⟨hfull, by simpa using inv'⟩⟩
-    · have hms_o := hmay_send_of h.source out hnf ttl source dest
+    · have carries := sent.carries (by omega)
+      have hms_o := hmay_send_of h.source out hnf ttl source dest
       have hrep_o := replyFor out ⟨f.bytes, carries.1⟩ wholeOut hms_o ttl source dest protocol
         payload ihl totalLength
       refine ⟨h', hwrap h' hdir_run, hlim', hnow', hsend.redir_eq, Or.inr ⟨.reply out, [f], ?_, inv'⟩⟩

@@ -35,7 +35,7 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (f : fictionet_interface_datagrams.SendRefusal) (t : Nat) :
     ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
-      IpNativeEvolvedStep c₀ st (sendEv
+      IpEvolvedStep c₀ st (sendEv
         (.send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf f)
           (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
         s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) st := by
@@ -58,7 +58,7 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     have top := (nativeConfigOk_mtu4_ge_68 inv.cfgOk).2
     omega
   have size : hd.requested.bytes.val = 20 + rq.payload.val := by rw [bytes, len]; rfl
-  refine ipNativeEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
+  refine ipEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
     (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (Whole.StepSend4UnsentFacts.step ⟨fun pay length => ?_, rfl⟩)
   have length : pay.length = rq.payload.val := length
   obtain ⟨dg, built, total⟩ := ipNativeRouted_datagram4 inv source destination ttl sourceOk defined
@@ -82,7 +82,7 @@ theorem ipNativeRoutedInv_header_refusal4_event
     (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool) (t : Nat) :
     ∃ g, headerRefusal (ipLayer R MB) s hd.len selected f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
-      ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
+      ∃ e : IpEvolvedEv, IpEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
         ipEvolvedBelow c₀ e = [.unsent (sendRefusalOf f)] ∧
         ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
         ipEvolvedUp c₀ e = [.refused (sendRefusalOf g)] ∧

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredV4Error
 import IpLayer.Top.LaterClock
+import StackProofs.Effect.CutToFit
 
 /-! Exact configured IPv4 reassembly timeout (`Ip.end_slot` on expired IPv4
 slots) under `IpConfiguredSendInv` with nonempty live static routes `r4`/`r6`
@@ -295,10 +296,12 @@ theorem ipConfiguredSendInv_end_slot4
                if b2 then ok { s.host with now := eff }
                else do
                  let from_ ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-                 v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+                 let cut ← v4.cut_to_fit s.host.config.mtu quote
+                 v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
              else do
                let from_ ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-               v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+               let cut ← v4.cut_to_fit s.host.config.mtu quote
+               v4.send (ipMem R MB) { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
            else ok { s.host with now := eff }) := by
         unfold v4.timed_out
         refine step_bind4 hslot_ok ?_; rw [hcast]
@@ -345,10 +348,15 @@ theorem ipConfiguredSendInv_end_slot4
           have hhl_sl' := hhl_sl; unfold v4HeaderLen at hhl_sl'; omega
         obtain ⟨from_, hfrom, _⟩ := v4_source_for_error4_static_spec hinv_eff dstU srcU hloc_d
         obtain ⟨h1, owe, hsp⟩ := v4_send_time_exceeded_static_spec hinv_eff from_ srcU quote hq_ok (by omega)
+        have hcut : v4.cut_to_fit s.host.config.mtu quote = ok quote := StackEffect.cut_to_fit_whole (by
+          have := (hostOf_mtu4_ge_576 hinv.cfgOk).1
+          show 28 + quote.length ≤ s.host.config.mtu.val
+          rw [hinv.cfgEq]; omega)
         have htail_run : (do
             let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-            v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 := by
-          rw [hfrom, bind_ok, hsp.run]
+            let cut ← v4.cut_to_fit s.host.config.mtu quote
+            v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) cut) = ok h1 := by
+          rw [hfrom, bind_ok, hcut, bind_ok, hsp.run]
         have mkSent : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
             ∃ h1 r1 owe, ConfiguredEndSlot4Post c e4 e6 r4 r6 g4 g6 s q atIdx eff ss hvl h1 r1 owe := fun hto =>
           ⟨h1, r1, owe, {

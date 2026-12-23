@@ -2,7 +2,9 @@ import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V4.EndSlot
+import StackProofs.Effect.CutToFit
 import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
+import StackProofs.Effect.CutEnds
 
 /-! Evolved IPv4 reassembly timeout (`v4_timed_out_evolved`) producing the exact
 `Expire4ReplyOk` / silent-drop disjunction of `IpEvolvedStep.configuredExpire4`
@@ -81,7 +83,7 @@ private theorem no_expire4ReplyOk_of_suppressed
     (hsupp : Icmp4ErrorSuppressed false (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
       ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 cfg (destination4 z.header)⟩) :
     ¬ ∃ fs, Expire4ReplyOk c₀ cfg r4 r6 paths now z fs := by
-  rintro ⟨fs, _, _, out, x, herr, _, _⟩
+  rintro ⟨fs, _, _, out, _, x, herr, _⟩
   exact herr.fields.not_suppressed hsupp
 
 private theorem key4_of_carries4 {dg : Ipv4Datagram} {f : StackBoundary.Frame}
@@ -280,10 +282,12 @@ theorem v4_timed_out_evolved
            if b2 then ok s.host
            else do
              let from_ ← v4.source_for_error4 mem s.host dstU srcU
-             v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) quote
+             let cut ← v4.cut_to_fit s.host.config.mtu quote
+             v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) cut
          else do
            let from_ ← v4.source_for_error4 mem s.host dstU srcU
-           v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) quote) := by
+           let cut ← v4.cut_to_fit s.host.config.mtu quote
+           v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) cut) := by
       unfold v4.timed_out
       refine end_bind_ev4 hslot ?_; rw [hcast]; refine end_bind_ev4 (a := (.Unicast, true)) rfl ?_
       simp only [↓reduceIte, hnot_bad_hd, Bool.false_eq_true]
@@ -383,7 +387,8 @@ theorem v4_timed_out_evolved
           ∃ h' owe,
             (do
               let from_ ← v4.source_for_error4 mem s.host dstU srcU
-              v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) quote) = ok h' ∧
+              let cut ← v4.cut_to_fit s.host.config.mtu quote
+              v4.send mem s.host (from_, srcU) (.V4TimeExceeded 1#u8) cut) = ok h' ∧
             h' = { s.host with icmp := h'.icmp } ∧
             IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
             ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
@@ -397,10 +402,14 @@ theorem v4_timed_out_evolved
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ := ipEvolvedInv_source_for_error4 (plain4 := plain4) hinv dstU srcU hloc_d
         obtain ⟨h', hsendp⟩ := v4_send_evolved (plain4 := plain4) hinv from_ srcU (.V4TimeExceeded 1#u8) quote
           (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by rw [hquote_l, htot_val]; omega)
+        have hcut : v4.cut_to_fit s.host.config.mtu quote = ok quote := StackEffect.cut_to_fit_whole (by
+          have := (hostOf_mtu4_ge_576 hinv.cfgOk).1
+          rw [hinv.cfgEq, hquote_l, htot_val]; omega)
         have hrun_t : (do
             let f0 ← v4.source_for_error4 mem s.host dstU srcU
-            v4.send mem s.host (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h' := by
-          rw [hfrom, bind_ok]; exact hsendp.run
+            let cut ← v4.cut_to_fit s.host.config.mtu quote
+            v4.send mem s.host (f0, srcU) (.V4TimeExceeded 1#u8) cut) = ok h' := by
+          rw [hfrom, bind_ok, hcut, bind_ok]; exact hsendp.run
         obtain ⟨hmtu_lo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
         rcases hsendp.outcome with ⟨hfail, hinv'⟩ | ⟨nh, f, out, hq⟩
         · by_cases hfull0 : s.host.icmp.len.val = s.host.icmp.count.val
@@ -415,7 +424,7 @@ theorem v4_timed_out_evolved
               · exact absurd hfull hfull0
             have hno_all := hnone_all hnh_none
             have hno_exp : ¬ ∃ fs, Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z fs := by
-              rintro ⟨fs, hne_fs, _, out, x, herr, hcar_r, hfs_ok⟩
+              rintro ⟨fs, hne_fs, _, out, part, x, herr, hcut_r, hcar_r, hfs_ok⟩
               cases fs with
               | nil => exact hne_fs rfl
               | cons f0 rest =>
@@ -429,14 +438,16 @@ theorem v4_timed_out_evolved
                   rcases hcar_r with ⟨f1, hfs_eq, hcar1, _⟩ | ⟨_, dgs, hfrag_spec, hfs_len, hparts⟩
                   · injection hfs_eq with hf0_eq _; subst hf0_eq
                     rw [key4_of_carries4 hcar1]
-                    unfold Whole.key4Datagram; rw [← hcar1.2, hftos0, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
+                    unfold Whole.key4Datagram; rw [← hcar1.2, hftos0, (StackEffect.ends_of_cut hcut_r).1, (StackEffect.ends_of_cut hcut_r).2, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
                   · cases dgs with
                     | nil => simp at hfs_len
                     | cons dg0 drest =>
                       have hcar0 : Carries4 dg0 f0 := (hparts (dg0, f0) List.mem_cons_self).1
                       have hdg0_spec := hfrag_spec.2.2.2.2.2 0 dg0 rfl
-                      have hdg0_src : dg0.header.src = out.header.src := hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-                      have hdg0_dst : dg0.header.dst = out.header.dst := hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+                      have hdg0_src : dg0.header.src = out.header.src :=
+                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (StackEffect.ends_of_cut hcut_r).1
+                      have hdg0_dst : dg0.header.dst = out.header.dst :=
+                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (StackEffect.ends_of_cut hcut_r).2
                       rw [key4_of_carries4 hcar0]
                       unfold Whole.key4Datagram; rw [← hcar0.2, hftos0, hdg0_src, hdg0_dst, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
                 rw [hk_f0] at hfh0
@@ -513,7 +524,7 @@ theorem v4_timed_out_evolved
             rw [hk_f, hq.nextHop_eq]
             exact firstHopWithStatic_of_firstHop4Static hinv hns hq.hop
           exact ⟨h', [f], hrun_t, hsendp.same_non_icmp, hq.inv, Or.inr ⟨z, hz, hr_nab, hlt_ring, hloc_hdr,
-            ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val),
+            ⟨by simp, hno_icmp_err, out, out, .timeExceeded 1 (wire quote.val),
               Icmp4ErrorResponseFields.spec {
                 trusted := Or.inl htrust, router_short_total := fun h _ => by cases h
                 not_suppressed := hnsupp, dst_not_directed_broadcast := hndir_dst
@@ -521,7 +532,7 @@ theorem v4_timed_out_evolved
                 encodes := ⟨f.bytes, hq.carries.1⟩, protocol_icmp := hq.protocol
                 dst_eq := hdst_out, payload_encodes := hq.encodes, error_for := herr_for
                 quote := hquote },
-              hcar_reply, fun f' hf' => by
+              .inl rfl, hcar_reply, fun f' hf' => by
                 simp only [List.mem_singleton] at hf'; subst hf'
                 exact ⟨by rw [← hmtu0, hq.frame_len]; exact hq.len_le_mtu, hq.frame_tos, hfh_f⟩⟩⟩⟩
       by_cases hproto : sl.key.protocol = v4.ICMP

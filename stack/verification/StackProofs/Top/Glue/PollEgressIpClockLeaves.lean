@@ -102,8 +102,8 @@ private theorem ip_v4_timed_out_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Typ
         · split at ht
           · pop ht; pop ht; split at ht
             · cases Library.ok_inj ht; rfl
-            · pop ht; exact ip_v4_send_keeps_now ht
-          · pop ht; exact ip_v4_send_keeps_now ht
+            · pop ht; pop ht; exact ip_v4_send_keeps_now ht
+          · pop ht; pop ht; exact ip_v4_send_keeps_now ht
         · cases Library.ok_inj ht; rfl
   · cases Library.ok_inj ht; rfl
 

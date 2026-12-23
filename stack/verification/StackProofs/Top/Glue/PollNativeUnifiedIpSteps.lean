@@ -32,7 +32,7 @@ theorem ipNativeRoutedStep_lift_six
   have hHc := IpEvolvedState.hostConfig_withSix c₀ st realSix hHeld hDef
   cases ev with
   | evolved e =>
-    obtain ⟨six, lifted⟩ := ipNativeEvolvedStep_lift_six hPres hHeld hDef hStep.1
+    obtain ⟨six, lifted⟩ := ipEvolvedStep_lift_six hPres hHeld hDef hStep.1
     refine ⟨six, lifted, hStep.2.1, ?_⟩
     cases e with
     | taken => exact (IpEvolvedState.namesEnd4_congr hHc rfl rfl rfl rfl rfl _ _ _ _).mpr hStep.2.2

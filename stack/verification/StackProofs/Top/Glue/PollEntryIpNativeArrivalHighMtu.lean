@@ -128,7 +128,7 @@ theorem ipNativeEvolvedArrives_iff_evolved_of_ge_576
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b ↔
       IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
   unfold IpNativeEvolvedArrives IpEvolvedArrives
-  rw [ipNativeEvolvedRfc_eq_evolved_of_ge_96 (by omega),
+  rw [ipNativeEvolvedRfc_eq_evolved,
       ipNativeEvolvedRel_eq_evolved_of_ge_576 h576]
 
 /-- High-MTU (`576..65535`) IPv4 packet arrival on `IpNativeEvolvedAt`,
@@ -236,7 +236,7 @@ theorem ipNativeEvolvedRel_refused_of_ge_576
       OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es'
         ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)
         ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) := by
-  rw [ipNativeEvolvedRfc_eq_evolved_of_ge_96 (by omega),
+  rw [ipNativeEvolvedRfc_eq_evolved,
       ipNativeEvolvedRel_eq_evolved_of_ge_576 h576]
   exact ipEvolvedRel_refused (plain4 := plain4) now u (atSt.toEvolved (Or.inl h576)) hver herr_now hupward why hbu
 

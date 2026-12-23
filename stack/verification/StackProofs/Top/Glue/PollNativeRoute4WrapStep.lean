@@ -21,9 +21,9 @@ theorem routedWrap4EvictedRoutes_eq_redirectEvictedPaths
     (st : HostPaths) (rs rd : U32) (rt : U8) :
     routedWrap4EvictedRoutes st rs rd rt = (redirectEvictedPaths st rs rd rt).routes := rfl
 
-/-- Construct `IpNativeEvolvedStep` on `.routedWrap4` (unchanged Redirect branch)
+/-- Construct `IpEvolvedStep` on `.routedWrap4` (unchanged Redirect branch)
 directly from `StaticRouteSendReplay` and the pre-state Redirect binding. -/
-theorem ipNativeEvolvedStep_routedWrap4_of_replay
+theorem ipEvolvedStep_routedWrap4_of_replay
     {c₀ : Config}
     {st : IpEvolvedState} {now clock : Nat} {req : Send}
     {hop : List UInt8} {dg : Ipv4Datagram} {fr : StackBoundary.Frame}
@@ -38,14 +38,14 @@ theorem ipNativeEvolvedStep_routedWrap4_of_replay
     (replay : StaticRouteSendReplay
       (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 none) address)
       st.q redirBefore false (.send4 now clock req (.sent hop [dg]) [fr] .sent) q') :
-    IpNativeEvolvedStep c₀ st
+    IpEvolvedStep c₀ st
       (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) st.q.aged address sg4 redirBefore false)
       { st with q := q' } :=
   ⟨now, clock, req, hop, dg, fr, q', rfl, rfl, taking, longest, redirBound, Or.inl ⟨rfl, replay, rfl⟩⟩
 
-/-- Construct `IpNativeEvolvedStep` on `.routedWrap4` (Redirect-eviction branch)
+/-- Construct `IpEvolvedStep` on `.routedWrap4` (Redirect-eviction branch)
 directly from `StaticRouteSendReplayEvict` and the pre-state Redirect binding. -/
-theorem ipNativeEvolvedStep_routedWrap4_of_replay_evict
+theorem ipEvolvedStep_routedWrap4_of_replay_evict
     {c₀ : Config}
     {st : IpEvolvedState} {now clock : Nat} {req : Send}
     {hop : List UInt8} {dg : Ipv4Datagram} {fr : StackBoundary.Frame}
@@ -62,7 +62,7 @@ theorem ipNativeEvolvedStep_routedWrap4_of_replay_evict
       st.q rs rd rt rg (.send4 now clock req (.sent hop [dg]) [fr] .sent) q')
     (evicted : q'.paths.route (redirectPathKey rs rd rt) = none)
     (sendKept : q'.paths.route (sendKey req) = st.q.paths.route (sendKey req)) :
-    IpNativeEvolvedStep c₀ st
+    IpEvolvedStep c₀ st
       (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) st.q.aged address sg4
         (some (rs, rd, rt, rg)) true)
       { st with q := q' } := by
@@ -76,13 +76,13 @@ theorem ipNativeEvolvedStep_routedWrap4_of_replay_evict
 
 /-- Every `.routedWrap4` step preserves the persistent route lookup at `sendKey req`:
 if no persistent entry existed before `wrap`, none exists afterward. -/
-theorem ipNativeEvolvedStep_routedWrap4_preserves_sendKey
+theorem ipEvolvedStep_routedWrap4_preserves_sendKey
     {c₀ : Config}
     {st st' : IpEvolvedState} {now clock : Nat} {req : Send}
     {hop : List UInt8} {dg : Ipv4Datagram} {fr : StackBoundary.Frame}
     {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
     {redirBefore : Option (U32 × U32 × U8 × U32)} {evicted : Bool}
-    (step : IpNativeEvolvedStep c₀ st
+    (step : IpEvolvedStep c₀ st
       (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) lookupNow address sg4 redirBefore evicted)
       st') :
     st'.q.paths.route (sendKey req) = st.q.paths.route (sendKey req) := by
@@ -95,11 +95,11 @@ theorem ipNativeEvolvedStep_routedWrap4_preserves_sendKey
 
 /-- Every Redirect-evicting `.routedWrap4` step clears the full-key Redirect entry
 from the persistent route list. -/
-theorem ipNativeEvolvedStep_routedWrap4_evict_clears_redirect
+theorem ipEvolvedStep_routedWrap4_evict_clears_redirect
     {c₀ : Config}
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
     {redirBefore : Option (U32 × U32 × U8 × U32)}
-    (step : IpNativeEvolvedStep c₀ st
+    (step : IpEvolvedStep c₀ st
       (.routedWrap4 ev lookupNow address sg4 redirBefore true) st') :
     ∃ rs rd rt rg,
       redirBefore = some (rs, rd, rt, rg) ∧
@@ -112,11 +112,11 @@ theorem ipNativeEvolvedStep_routedWrap4_evict_clears_redirect
   · exact ⟨rs, rd, rt, rg, hred, hbound rs rd rt rg hred, hgone⟩
 
 /-- Every `.routedWrap4` step preserves all non-route path fields (`paths`, `failed`, `positive`). -/
-theorem ipNativeEvolvedStep_routedWrap4_preserves_non_route_paths
+theorem ipEvolvedStep_routedWrap4_preserves_non_route_paths
     {c₀ : Config}
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {address : TakenAddress} {sg4 : Option U32}
     {redirBefore : Option (U32 × U32 × U8 × U32)} {evicted : Bool}
-    (step : IpNativeEvolvedStep c₀ st
+    (step : IpEvolvedStep c₀ st
       (.routedWrap4 ev lookupNow address sg4 redirBefore evicted) st') :
     st'.q.paths.paths = st.q.paths.paths ∧
     st'.q.paths.failed = st.q.paths.failed ∧
@@ -138,10 +138,10 @@ theorem ipNativeEvolvedStep_routedWrap4_preserves_non_route_paths
 
 #print axioms routedWrap4PathView_eq_staticRoutePathView
 #print axioms routedWrap4EvictedRoutes_eq_redirectEvictedPaths
-#print axioms ipNativeEvolvedStep_routedWrap4_of_replay
-#print axioms ipNativeEvolvedStep_routedWrap4_of_replay_evict
-#print axioms ipNativeEvolvedStep_routedWrap4_preserves_sendKey
-#print axioms ipNativeEvolvedStep_routedWrap4_evict_clears_redirect
-#print axioms ipNativeEvolvedStep_routedWrap4_preserves_non_route_paths
+#print axioms ipEvolvedStep_routedWrap4_of_replay
+#print axioms ipEvolvedStep_routedWrap4_of_replay_evict
+#print axioms ipEvolvedStep_routedWrap4_preserves_sendKey
+#print axioms ipEvolvedStep_routedWrap4_evict_clears_redirect
+#print axioms ipEvolvedStep_routedWrap4_preserves_non_route_paths
 
 end StackGlue.Poll

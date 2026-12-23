@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeTimeExceeded4
 import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
+import StackProofs.Effect.CutEnds
 
 /-! Exact silence and queued-reply witnesses for ordered routed IPv4 expiry. -/
 
@@ -33,7 +34,7 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none
       hop4WithStatic c e4 (redirOf s.host) sel e.address srcU 0#u8 = none) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths s.host.now.val z fs := by
   rw [hHost, hR4Eq, hR6Eq]
-  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, part, x, herr, hcut, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -46,7 +47,7 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none
   have hkey_f0 : Whole.key4 f0.bytes = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, 0⟩ := by
     have hcar0 : ∃ d, Carries4 d f0 ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
       rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨out, hc1, rfl, rfl⟩
+      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨part, hc1, (StackEffect.ends_of_cut hcut).1, (StackEffect.ends_of_cut hcut).2⟩
       · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf0_mem
         have hjl : j < dgs.length := by omega
         have hmem_zip : (dgs[j]'hjl, fs[j]'hj) ∈ dgs.zip fs := by
@@ -56,7 +57,7 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none
         have hcf := (hzip _ hmem_zip).1
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
           hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-        exact ⟨dgs[j]'hjl, hcf, hsrc_f, hdst_f⟩
+        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (StackEffect.ends_of_cut hcut).1, hdst_f.trans (StackEffect.ends_of_cut hcut).2⟩
     obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
     rw [key4_of_carries4 hd0_car]; unfold Whole.key4Datagram
     have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
@@ -93,7 +94,7 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te
     (hord : OrderedRoute4Match r4 srcU.bv s.host.now.val sel)
     (hhop : hop4WithStatic c e4 (redirOf s.host) sel from_ srcU 0#u8 = some nh)
     (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)
-    (hcar : Carries4 out f) (hwh : Ipv4Whole out)
+    (hcar : StackEffect.CarriesCut c.mtu.val quote out f) (hwh : Ipv4Whole out)
     (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv) (hdst_o : out.header.dst = srcU.bv)
     (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
@@ -115,23 +116,18 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te
     (broadcastTo4_hostOf_iff c e4 e6 g4 g6) ((local4_hostOf_iff c e4 e6 g4 g6 from_).mpr hloc_f) (single hloc_f)
     (single hloc_d) hvs_src htrust hfo0 hmf1 hlg_f hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
     (notError_of_not_zeroNoErrorAbout4 hno_icmp_err)
-    hquote_w_8 hcar.1 hwh (by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega) hpr_o hsrc_o hdst_o hx_o
-  have hcar_rep : Carries4Reply (min (hostOf c e4 e6 g4 g6).mtu4
-      (st.q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out))) out [f] := by
-    left; refine ⟨f, rfl, hcar, ?_⟩
-    rw [sendLimit_hostOf]
-    simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte,
-      hostOf, RfcFormIpReading.ipHostOf, min_self]
-    exact hflen_le_mtu
+    hquote_w_8 hcar.1.choose_spec hwh (by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega) hpr_o hsrc_o hdst_o hx_o
+  obtain ⟨part, hcut_rep, hcar_rep⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
+    st.q.paths hcar hquote_w_8 hflen_le_mtu
   have hkey_f : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 srcU.val, 0⟩ := by
-    rw [key4_of_carries4 hcar]; unfold Whole.key4Datagram
+    rw [key4_of_carriesCut hcar]; unfold Whole.key4Datagram
     rw [hsrc_o, hdst_o, htos_o]; rfl
   have hofh : OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 st.q.paths s.host.now.val
       (Whole.key4 f.bytes) f.nextHop := by
     rw [hkey_f, hfnh]
     exact (routed_orderedFirstHopWithStatic_iff_orderedHop4 hinv.paths hinv.redirUsable hns hord).mpr ⟨nh, hhop, rfl⟩
-  refine ⟨by simp, hno_icmp_err, out, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
-    by rw [hHost]; exact hcar_rep, fun g hg => ?_⟩
+  refine ⟨by simp, hno_icmp_err, out, part, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
+    by rw [hHost]; exact hcut_rep, by rw [hHost]; exact hcar_rep, fun g hg => ?_⟩
   simp only [List.mem_singleton] at hg; subst hg
   exact ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, by rw [hHost, hR4Eq, hR6Eq]; exact hofh⟩
 

@@ -18,7 +18,7 @@ private theorem routed_step_reasm_entry
     {s s' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ routedTakesV6 c ev := by
   cases ev with
-  | evolved e => exact ipNativeEvolvedStep_reasm_entry step.1
+  | evolved e => exact ipEvolvedStep_reasm_entry step.1
   | orderedExpire4 now k owe =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl (List.mem_filter.mp held).1
@@ -56,7 +56,7 @@ private theorem routed_step_v6_transport_origin
     (made : Whole.Up.upward (.transport pr d) ∈ ipNativeRoutedUp c ev) :
     routedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
   cases ev with
-  | evolved e => exact ipNativeEvolvedStep_v6_transport_origin step.1 source made
+  | evolved e => exact ipEvolvedStep_v6_transport_origin step.1 source made
   | _ => cases made
 
 private theorem routed_runs_v6_transport_origin

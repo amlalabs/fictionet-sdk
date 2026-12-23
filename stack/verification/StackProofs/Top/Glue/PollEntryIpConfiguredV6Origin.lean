@@ -15,9 +15,9 @@ namespace StackGlue.Poll
 def evolvedTakesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
   ∃ p g, ipEvolvedBelow c ev = [.input (.ipv6 p g)]
 
-theorem ipNativeEvolvedStep_reasm_entry
+theorem ipEvolvedStep_reasm_entry
     {c : Config}
-    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c s ev s') :
+    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ evolvedTakesV6 c ev := by
   cases ev with
   | normal e =>
@@ -82,7 +82,7 @@ private theorem runs_v6_reasm_origin
     cases held
   | @snoc before s s' e _ step ih =>
     intro kr held key
-    rcases ipNativeEvolvedStep_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took
+    rcases ipEvolvedStep_reasm_entry step kr held with prior | ⟨a, b, pr, i, v4⟩ | took
     · obtain ⟨origin, member, evidence⟩ := ih kr prior key
       exact ⟨origin, List.mem_append_left _ member, evidence⟩
     · obtain ⟨_, _, _, v6⟩ := key
@@ -90,9 +90,9 @@ private theorem runs_v6_reasm_origin
       cases v6
     · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
 
-theorem ipNativeEvolvedStep_v6_transport_origin
+theorem ipEvolvedStep_v6_transport_origin
     {c : Config}
-    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c s ev s')
+    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpEvolvedStep c s ev s')
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ ipEvolvedUp c ev) :
     evolvedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
@@ -142,7 +142,7 @@ private theorem runs_v6_transport_origin
     rcases List.mem_append.mp made with earlier | current
     · obtain ⟨origin, member, took⟩ := ih earlier
       exact ⟨origin, List.mem_append_left _ member, took⟩
-    · rcases ipNativeEvolvedStep_v6_transport_origin step source current with took | ⟨kr, held, key⟩
+    · rcases ipEvolvedStep_v6_transport_origin step source current with took | ⟨kr, held, key⟩
       · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
       · obtain ⟨origin, member, took⟩ := runs_v6_reasm_origin prior kr held key
         exact ⟨origin, List.mem_append_left _ member, took⟩

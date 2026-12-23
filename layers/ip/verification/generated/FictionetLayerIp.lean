@@ -328,6 +328,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v6_timed_out
 public import FictionetLayerIp.Groups.v4_is_icmp_error
+public import FictionetLayerIp.Groups.v4_cut_to_fit
 public import FictionetLayerIp.Groups.v4_source_for_error4_loop
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4

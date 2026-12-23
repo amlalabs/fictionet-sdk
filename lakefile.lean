@@ -412,7 +412,7 @@ input_file layerIpAcceptanceReassemblyPins where
   srcDir := "layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpHost.StateRfcQuotes, `RfcFormIpReading, `IpHostAuditR3Witnesses,
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses,
-    `IpHostPmtuAgingWitnesses, `IpHostEvictWitnesses, `IpHostExpireWitnesses, `RfcFormRouter,
+    `IpHostPmtuAgingWitnesses, `IpHostEvictWitnesses, `IpHostExpireWitnesses, `IpHostQuoteCutWitnesses, `RfcFormRouter,
     `RfcFormIpAcquisitionCompletion]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]

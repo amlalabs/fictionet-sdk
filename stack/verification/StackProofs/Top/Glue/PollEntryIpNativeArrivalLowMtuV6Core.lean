@@ -280,7 +280,7 @@ theorem IpNativeEvolvedInv.with_reasm_eq
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }
 
-/-- Lift a `Whole.Step` run over non-reconfiguring events into `IpNativeEvolvedStep`
+/-- Lift a `Whole.Step` run over non-reconfiguring events into `IpEvolvedStep`
 via `.normal`. -/
 theorem runs_normal_of_whole_native
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
@@ -289,24 +289,17 @@ theorem runs_normal_of_whole_native
     (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig) (hNs : ∀ ev ∈ evs, ¬ ev.SetsHost)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q') :
-    Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (evs.map .normal) { st with q := q' } := by
-  suffices native : ∀ {es : List IpEvolvedEv} {st' : IpEvolvedState},
-      Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st' →
-      Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st' from
-    native (runs_normal_of_whole hHostCfg hNr hNs hRuns)
-  intro es st' run
-  induction run with
-  | nil hi => exact .nil hi
-  | snoc _ step ih => exact .snoc ih (ipEvolvedStep_imp_native step)
+    Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (evs.map .normal) { st with q := q' } :=
+  runs_normal_of_whole hHostCfg hNr hNs hRuns
 
-/-- Append a relative `IpNativeEvolvedStep` run onto a rooted run. -/
+/-- Append a relative `IpEvolvedStep` run onto a rooted run. -/
 theorem ipNativeEvolved_runs_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st)
-    (h2 : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st') :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st' := by
+    (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st)
+    (h2 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st') :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st' := by
   induction h2 with
   | nil h0 => subst h0; simpa using h1
   | snoc _ hstep ih => rw [← List.append_assoc]; exact .snoc ih hstep
@@ -324,7 +317,7 @@ theorem ipNativeEvolved_close_le
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
-    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st')
+    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
     (hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
     (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
     (hkept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
@@ -352,7 +345,7 @@ theorem ipNativeEvolved_close_le
     have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six (hinv'.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 hcfgBase))) hinv'.loopback hinv'.timeout4
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
       exact .snoc hruns' (IpEvolvedStep.normal id qa (by intro hr; cases hr) (by

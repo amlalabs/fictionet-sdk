@@ -26,7 +26,7 @@ theorem IpNativeUnifiedAt.record_header_never
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (rq : IpSend U32 Unit) (why : SendRefusal) (now : U64) (e : IpEvolvedEv)
     (step : let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-      IpNativeEvolvedStep c₀ sh e sh)
+      IpEvolvedStep c₀ sh e sh)
     (six : e.PreservesSix) (below : ipEvolvedBelow c₀ e = [])
     (above : ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)])
     (up : ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)]) (down : ipEvolvedDown c₀ e = [])
@@ -70,7 +70,7 @@ private theorem header_never_v6_event
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 shadow) (aged : shadow.q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
-    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ shadow e shadow ∧ e.PreservesSix ∧
+    ∃ e : IpEvolvedEv, IpEvolvedStep c₀ shadow e shadow ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollIpPrepareIdleRing
+import StackProofs.Effect.CutToFit
 
 /-! Preservation of `IpExpireHostFrame`, `IpIcmpRingWf`, and `IpHeadFitsAt`
 across `v4.send`, `v6.send`, `v4.timed_out`, `v6.report`, and `v6.timed_out`. -/
@@ -276,6 +277,13 @@ private theorem v6_send_keeps_frame_and_head
                       icmp_slot_push_keeps_head (h := h) hFl hEnt hWf hHd hSlot
                         (Or.inr ⟨place, idxBack _, rfl, hBackLen _, rfl, Or.inl rfl⟩)⟩
 
+private theorem cut_length_le {mtu : Usize} {quote cut : Slice U8}
+    (ran : v4.cut_to_fit mtu quote = ok cut) : cut.length ≤ quote.length := by
+  obtain ⟨_, ran', value⟩ := StackEffect.cut_to_fit_runs mtu quote
+  cases Library.ok_inj (ran.symm.trans ran')
+  show cut.val.length ≤ quote.val.length
+  rw [value]; exact List.length_take_le' _ _
+
 theorem v4_timed_out_keeps_frame_and_head
     {h h' : StackHostState R MB} {g : StackReasm R MB} {atIdx : Usize} {now : U64}
     {entries : Slice Pmtu6} {eff : U64}
@@ -357,11 +365,13 @@ theorem v4_timed_out_keeps_frame_and_head
               exact ⟨.refl h, rfl, fun _ _ hw hf => ⟨hw, hf⟩⟩
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte] at hRun
-              obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hRun
-              exact v4_send_keeps_frame_and_head hQuoteLen hSend
+              obtain ⟨_, _, hRun⟩ := Library.bind_ok_inv hRun
+              obtain ⟨_, hCut, hSend⟩ := Library.bind_ok_inv hRun
+              exact v4_send_keeps_frame_and_head (Nat.le_trans (cut_length_le hCut) hQuoteLen) hSend
           · simp only [hIcmp, ↓reduceIte] at hRun
-            obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hRun
-            exact v4_send_keeps_frame_and_head hQuoteLen hSend
+            obtain ⟨_, _, hRun⟩ := Library.bind_ok_inv hRun
+            obtain ⟨_, hCut, hSend⟩ := Library.bind_ok_inv hRun
+            exact v4_send_keeps_frame_and_head (Nat.le_trans (cut_length_le hCut) hQuoteLen) hSend
 
 private theorem v6_report_send_tail
     {h h' : StackHostState R MB} {s : Slice U8} {invoking : Array (Slice U8) 3#usize}

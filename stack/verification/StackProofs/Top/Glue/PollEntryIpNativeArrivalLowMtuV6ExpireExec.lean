@@ -245,10 +245,12 @@ private theorem end_slot4_native_exec
                if b2 then ok { s.host with now := eff }
                else do
                  let from_ ← v4.source_for_error4 mem { s.host with now := eff } dstU srcU
-                 v4.send mem { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+                 let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+                 v4.send mem { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
              else do
                let from_ ← v4.source_for_error4 mem { s.host with now := eff } dstU srcU
-               v4.send mem { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) quote
+               let cut ← v4.cut_to_fit ({ s.host with now := eff } : StackHost R MB).config.mtu quote
+               v4.send mem { s.host with now := eff } (from_, srcU) (.V4TimeExceeded 1#u8) cut
            else ok { s.host with now := eff }) := by
         unfold v4.timed_out
         refine v6_low_bind hslot_ok ?_; rw [hcast]
@@ -280,7 +282,8 @@ private theorem end_slot4_native_exec
           have hhl_sl : v4HeaderLen z.invoking = sl.head.val := hhl_inv
           rw [hhl_eq, wire_length, hq_vl]; omega
         obtain ⟨from_, hsrc_err, hloc_f, _⟩ := native_v4_source_for_error4_spec hinv_eff dstU srcU hloc_d
-        obtain ⟨h1, owe, hsend_post⟩ := native_v4_send_time_exceeded_spec hinv_eff from_ srcU quote hq_ok (by omega)
+        obtain ⟨cut, hcut, hsent, hfits⟩ := native_cut_to_fit hinv_eff.cfgEq hinv_eff.cfgOk (quote := quote) (by omega)
+        obtain ⟨h1, owe, hsend_post⟩ := native_v4_send_time_exceeded_spec hinv_eff from_ srcU quote cut hsent hfits hq_ok
           (own_source4_of_held hinv_eff.addr4 hloc_f)
         have hicmp_le : s.host.icmp.len.val ≤ h1.icmp.len.val := by
           have h1l := hsend_post.inv.owed.frames_len; have h0l := hinv.owed.frames_len
@@ -310,12 +313,12 @@ private theorem end_slot4_native_exec
           | false =>
             have hto : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := by
               rw [hto_prefix, hmay_t]; simp only [hic, ↓reduceIte]
-              exact v6_low_bind hs6 (v6_low_bind hb2 (v6_low_bind hsrc_err hsend_post.run))
+              exact v6_low_bind hs6 (v6_low_bind hb2 (v6_low_bind hsrc_err (v6_low_bind hcut hsend_post.run)))
             exact ⟨h1, r1, owe, by rw [hend_body]; simp only [hcond_t, ↓reduceIte, hto, bind_ok],
               hmk h1 owe hsend_post.inv, hfree_post.count_eq, hicmp_le, hsend_post.now_eq⟩
         · have hto : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := by
             rw [hto_prefix, hmay_t]; simp only [hic, ↓reduceIte]
-            exact v6_low_bind hsrc_err hsend_post.run
+            exact v6_low_bind hsrc_err (v6_low_bind hcut hsend_post.run)
           exact ⟨h1, r1, owe, by rw [hend_body]; simp only [hcond_t, ↓reduceIte, hto, bind_ok],
             hmk h1 owe hsend_post.inv, hfree_post.count_eq, hicmp_le, hsend_post.now_eq⟩
   · exact ⟨{ s.host with now := eff }, r1, [], by rw [hend_body]; simp only [hsend, Bool.false_eq_true, ↓reduceIte],

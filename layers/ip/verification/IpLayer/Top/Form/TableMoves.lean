@@ -115,39 +115,20 @@ theorem IpEvolvedStep.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (al
       ((IpEvolvedStep.move first).keeps_table (by simp) (by simp) (by simp))
       (second.keeps_table (by simp) (by simp) (by simp))⟩
 
-theorem NativeExpire4Over.weaker {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (step : IpNativeEvolvedStep c₀ st ev st') : NativeExpire4Over (IpEvolvedMove c₀) c₀ st ev st' := by
-  cases ev with
-  | configuredExpire4 => exact step
-  | _ => simp only [IpNativeEvolvedStep, NativeExpire4Over] at step ⊢; exact step.move
-
-theorem NativeExpire4Over.beside {a b a' b' : IpEvolvedState} {ev : IpEvolvedEv} (alike : TableAlike a b)
-    (first : IpNativeEvolvedStep c₀ a ev a') (second : NativeExpire4Over (IpEvolvedMove c₀) c₀ b ev b') :
-    IpNativeEvolvedStep c₀ b ev b' ∧ TableAlike a' b' := by
-  cases ev with
-  | configuredExpire4 =>
-    refine ⟨second, ?_⟩
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := first
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := second
-    exact alike
-  | _ =>
-    simp only [IpNativeEvolvedStep, NativeExpire4Over] at first second ⊢
-    exact IpEvolvedStep.beside alike first second
-
 theorem RoutedOver.weaker {st st' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st ev st') :
-    RoutedOver (NativeExpire4Over (IpEvolvedMove c₀) c₀) c₀ st ev st' := by
+    RoutedOver (IpEvolvedMove c₀) c₀ st ev st' := by
   cases ev with
-  | evolved => exact ⟨NativeExpire4Over.weaker step.1, step.2⟩
+  | evolved => exact ⟨step.1.move, step.2⟩
   | orderedExpire4 => exact step
   | routedRedirect4 _ k => cases k <;> exact step
 
 theorem RoutedOver.beside {a b a' b' : IpEvolvedState} {ev : IpNativeRoutedEv} (alike : TableAlike a b)
     (first : IpNativeRoutedStep c₀ a ev a')
-    (second : RoutedOver (NativeExpire4Over (IpEvolvedMove c₀) c₀) c₀ b ev b') :
+    (second : RoutedOver (IpEvolvedMove c₀) c₀ b ev b') :
     IpNativeRoutedStep c₀ b ev b' ∧ TableAlike a' b' := by
   cases ev with
   | evolved =>
-    obtain ⟨step, alike'⟩ := NativeExpire4Over.beside alike first.1 second.1
+    obtain ⟨step, alike'⟩ := IpEvolvedStep.beside alike first.1 second.1
     exact ⟨⟨step, second.2⟩, alike'⟩
   | orderedExpire4 =>
     refine ⟨second, ?_⟩
@@ -171,7 +152,7 @@ theorem RoutedOver.beside {a b a' b' : IpEvolvedState} {ev : IpNativeRoutedEv} (
 abbrev IpNativeRoutedMoves (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=
   Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
-    (RoutedOver (NativeExpire4Over (IpEvolvedMove c₀) c₀) c₀) l st
+    (RoutedOver (IpEvolvedMove c₀) c₀) l st
 
 /-- On a log the form allows, and on each first part of it, a run of the moves is a run of the steps. -/
 theorem ipNativeRouted_runs_iff {log pre post : List IpNativeRoutedEv}
@@ -179,7 +160,7 @@ theorem ipNativeRouted_runs_iff {log pre post : List IpNativeRoutedEv}
     (st : IpEvolvedState) :
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st ↔ IpNativeRoutedMoves c₀ e4₀ g4 g6 six₀ pre st :=
   runs_prefix_iff (strong := IpNativeRoutedStep c₀)
-    (step := RoutedOver (NativeExpire4Over (IpEvolvedMove c₀) c₀) c₀) RoutedOver.weaker
+    (step := RoutedOver (IpEvolvedMove c₀) c₀) RoutedOver.weaker
     ipEvolvedStart_alike RoutedOver.beside allowed part st
 
 /-- `Finished` asks of an allowed log what it would ask of the runs of the moves. -/

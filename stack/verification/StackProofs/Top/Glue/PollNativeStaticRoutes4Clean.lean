@@ -18,7 +18,7 @@ variable {R MB : Usize}
 Non-broadcast installed gateways give the remaining prepare condition. -/
 theorem IpNativeStaticRoutes4Clean.of_commit
     {c₀ : Config} {before after : IpEvolvedState} {change : IpCommit} (s : StackDriven.IpState R MB)
-    (committed : IpNativeEvolvedStep c₀ before (.commit change) after)
+    (committed : IpEvolvedStep c₀ before (.commit change) after)
     (redirect : redirOf s.host = change.redirect (before.settings c₀)
       ⟨before.gateway4, before.addrs4, before.routes4⟩)
     (legal : ∀ row ∈ change.routes4, bcastHop4 change.addrs4 row.gateway = false) :

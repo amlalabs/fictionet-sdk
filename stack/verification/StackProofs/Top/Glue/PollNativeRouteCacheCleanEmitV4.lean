@@ -121,7 +121,7 @@ theorem ipNativeCleanRel_prepared_emit
     let ev : IpEvolvedEv := .configuredOut eff.val frame
     have wireSize := related.inv.owedWire frame (by rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-    have step : IpNativeEvolvedStep c₀ state ev { state with q := q } :=
+    have step : IpEvolvedStep c₀ state ev { state with q := q } :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
     have timed := related.inv.with_now effGe effLt
     have inv : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' q :=
@@ -143,13 +143,13 @@ theorem ipNativeCleanRel_prepared_emit
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 related.cfgBase))) inv.loopback inv.timeout4
-    have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after := by
+    have stepAge : IpEvolvedStep c₀ { state with q := q } ageEvent after := by
       refine (IpEvolvedStep.normal id aged (by simp [Whole.Ev.Reconfig]) ?_)
       change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
         ipChoices q (.age eff.val keep4 keep6) aged
       rw [sameConfig]
       exact age
-    have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [ev, ageEvent]) after := by
       rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
       exact (related.runs.snoc step).snoc stepAge
@@ -318,7 +318,7 @@ theorem ipNativeCleanRel_header_of_rfcPost_clean
     have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
-    have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ es) { st with q := q2 } := by
       rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
       exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
@@ -458,14 +458,14 @@ theorem ipNativeCleanAt_header_v4_now
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [ev, eva]
       have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-          (IpNativeEvolvedStep c₀) (l ++ [ev]) { st with q := q1 } :=
+          (IpEvolvedStep c₀) (l ++ [ev]) { st with q := q1 } :=
         .snoc atSt.runs hStep1
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ =
           hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-          (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
+          (IpEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)

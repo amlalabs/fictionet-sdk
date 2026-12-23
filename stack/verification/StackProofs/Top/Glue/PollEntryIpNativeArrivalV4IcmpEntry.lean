@@ -56,14 +56,6 @@ private theorem latest_of_timed {E B U W D : Type} {r : Machines.Rfc E B U W D}
       atTime x (List.mem_cons_of_mem _ hx)), List.cons_ne_nil, ↓reduceIte, Option.getD_some]
     split <;> omega
 
-private theorem native_runs_of_evolved {c₀ : Config}
-    {start : IpEvolvedState → Prop} {es : List IpEvolvedEv} {endState : IpEvolvedState}
-    (run : Machines.Rfc.Runs start (IpEvolvedStep c₀) es endState) :
-    Machines.Rfc.Runs start (IpNativeEvolvedStep c₀) es endState := by
-  induction run with
-  | nil hi => exact .nil hi
-  | snoc _ step ih => exact .snoc ih (ipEvolvedStep_imp_native step)
-
 private theorem reasm_of_silent_run {cfg : HostConfig} {start endState : Whole.State} {es : List Whole.Ev}
     (run : Machines.Rfc.Runs (· = start) (Whole.Step cfg ipChoices) es endState)
     (preserves : ∀ ev ∈ es, ∀ {q q'}, Whole.Step cfg ipChoices q ev q' → q'.reasm = q.reasm) :
@@ -196,7 +188,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     have notSets : ∀ ev ∈ pre, ¬ ev.SetsHost := fun ev mem sets => by
       have te := sTimed ev mem
       cases ev <;> first | exact sets.elim | cases te
-    have nativePre := native_runs_of_evolved (runs_normal_of_whole atE.hostConfig_eq sOrdinary notSets sRuns)
+    have nativePre := (runs_normal_of_whole atE.hostConfig_eq sOrdinary notSets sRuns)
     have reasmPre : state.reasm = qE.reasm := by
       refine reasm_of_silent_run sRuns ?_
       intro ev member before after step
@@ -254,11 +246,11 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     have downPre : preE.flatMap (ipEvolvedDown c₀) = [] :=
       List.flatMap_eq_nil_iff.mpr fun e mem => (silent e mem).2.2.2
     have initRuns {lg endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-        (IpNativeEvolvedStep c₀) lg endState) :
+        (IpEvolvedStep c₀) lg endState) :
         IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ lg endState :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
     have finalize {hostF qF es xs}
-        (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+        (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
           (l ++ es) { st with q := qF })
         (inv : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 { sE with host := hostF } qF)
         (reasmEq : qF.reasm = qE.reasm)
@@ -297,7 +289,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     · let q1 := { state with paths := paths, owed := owed }
       let recv := Whole.Ev.icmp4 t (wire p.val) (castOf link) .none action owe
       let ev := IpEvolvedEv.routed recv t sg none
-      have ranIcmp : IpNativeEvolvedStep c₀ { st with q := state } ev { st with q := q1 } := by
+      have ranIcmp : IpEvolvedStep c₀ { st with q := state } ev { st with q := q1 } := by
         refine ⟨by simp [recv, Whole.Ev.SetsHost], by simp [recv, Whole.Ev.Reconfig], Or.inr rfl, ?_, ?_, q1, ?_, rfl⟩
         · intro gw isGateway
           rw [atSt.routes4Eq, time]
@@ -315,7 +307,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       let age := IpEvolvedEv.normal (.age t k4 k6)
       let es0 := preE ++ [ev, age]
       have ageCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = cfg := cfgEq
-      have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+      have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
           ((l ++ preN) ++ es0) { st with q := qa } := by
         rw [show (l ++ preN) ++ es0 = (((l ++ preN) ++ preE) ++ [ev]) ++ [age] by simp [es0, List.append_assoc]]
         refine .snoc (.snoc runsPre ranIcmp) (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) ?_)

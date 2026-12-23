@@ -423,12 +423,13 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ q.ring ≤ q.owed.length ∨
             ∃ z, r.zero = some z ∧
               expireReasm4QuoteSilent cfg q.paths z)) ∨
-         (owe ≠ [] ∧ ∃ z out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
-            Carries4Reply (min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram out))) out owe ∧
+         (owe ≠ [] ∧ ∃ z full out x, r.zero = some z ∧ r.abandoned = false ∧ ¬ zeroNoErrorAbout4 z ∧
+            let limit := min cfg.mtu4 (q.paths.sendLimit cfg (key4Datagram full))
+            (out = full ∨ QuoteCut limit z.invoking full out) ∧ Carries4Reply limit out owe ∧
             Icmp4ErrorResponse (errorContext4 cfg cfg.upper4)
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                 broadcastTo4 cfg (destination4 z.header)⟩
-              .reassemblyTimeout out x)) ∧
+              .reassemblyTimeout full x)) ∧
         q' = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
   | .frag6 now p group position field, q' =>

@@ -197,6 +197,7 @@ public import FictionetLayerIpCounted.v4_arrive
 public import FictionetLayerIpCounted.v4_broadcast_hop4_loop
 public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_classify4
+public import FictionetLayerIpCounted.v4_cut_to_fit
 public import FictionetLayerIpCounted.v4_datagram
 public import FictionetLayerIpCounted.v4_deliver
 public import FictionetLayerIpCounted.v4_echo

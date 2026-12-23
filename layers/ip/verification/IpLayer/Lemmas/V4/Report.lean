@@ -1,4 +1,5 @@
 import IpLayer.Top.Join.HostParts
+import IpLayer.Lemmas.V4.CutToFit
 import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import FictionetLayerIp.Groups.v4_report
 import Library
@@ -7,9 +8,9 @@ import Library
 
 `v4::report` (`layers/ip/src/v4.rs`) makes the ICMPv4 error about a datagram.
 It sends none about a datagram RFC 1122 section 3.2.2 forbids one for, and none
-that cannot leave (no room in the MTU, no first hop, no place among the messages
-owed); it takes a token of the error rate only for an error that could leave
-(`ErrorLeaves`), and sends that error when the rate lets it (`ReportAnswer`).
+that cannot leave (no first hop, no place among the messages owed); it takes a
+token of the error rate only for an error that could leave (`ErrorLeaves`), and
+sends that error, its quote cut to the MTU, when the rate lets it (`ReportAnswer`).
 
 This is IP's one file that opens `v4.report`: `v4_report_runs` runs it,
 `v4_report_commutes` moves it past a change to fields it does not read, and
@@ -36,12 +37,11 @@ structure ErrorLeaves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   first_fragment : h.fragment_offset = 0#u16
   not_error : h.protocol = v4.ICMP → h.header_len.val ≤ d.length ∧
     icmp4NoErrorAbout (wire (d.val.drop h.header_len.val)) = false
-  fits : 28 + min d.length (h.header_len.val + 8) ≤ host.config.mtu.val
   hop : ∃ hop, Host.next_hop4_for mem host h.destination h.source 0#u8 = ok (some hop)
   room : host.icmp.len.val < host.icmp.count.val
 
 /-- What `v4.report` of `error` does: nothing to the host unless the error can leave; then it
-takes a token, and sends the error if there was one. -/
+takes a token, and sends the error if there was one, its quote cut to the MTU. -/
 inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (h : fictionet_proto_ip.ipv4.Header)
@@ -52,11 +52,12 @@ inductive ReportAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   | held {limit : icmp.Limit} (leaves : ErrorLeaves mem host cast h d)
       (limited : icmp.Limit.take host.limit4 now = ok (false, limit)) :
       ReportAnswer mem host now cast h d error (ok { host with limit4 := limit })
-  | sent {limit : icmp.Limit} {quote : Slice U8} (leaves : ErrorLeaves mem host cast h d)
+  | sent {limit : icmp.Limit} {quote cut : Slice U8} (leaves : ErrorLeaves mem host cast h d)
       (limited : icmp.Limit.take host.limit4 now = ok (true, limit))
-      (quoted : quote.val = d.val.take (min d.length (h.header_len.val + 8))) :
+      (quoted : quote.val = d.val.take (min d.length (h.header_len.val + 8)))
+      (fitted : v4.cut_to_fit host.config.mtu quote = ok cut) :
       ReportAnswer mem host now cast h d error
-        (v4.send mem { host with limit4 := limit } (h.destination, h.source) error quote)
+        (v4.send mem { host with limit4 := limit } (h.destination, h.source) error cut)
 
 private theorem may_report4_answers (source : U32) (cast : v4.Cast4)
     (link : fictionet_interface_packets.LinkCast) :
@@ -74,11 +75,6 @@ private theorem may_report4_answers (source : U32) (cast : v4.Cast4)
   unfold v4.may_report4
   cases cast <;> cases link <;>
     simp [shift24, shift28, bind_ok, net_zero, top_e]
-
-private theorem header_and_type : v4.HEADER + 8#usize = ok 28#usize := by
-  have named : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  obtain ⟨sum, run, value⟩ := Library.usize_add_ok 20#usize 8#usize (by scalar_tac)
-  rw [named, run]; congr 1; exact UScalar.eq_of_val_eq value
 
 /-- The number of octets quoted. -/
 private theorem quoted_len {d : Slice U8} {i quoted : Usize}
@@ -154,9 +150,6 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     split <;> exact ⟨_, rfl⟩
   have quoted_eq : quoted.val = min d.length (h.header_len.val + 8) := by
     rw [quoted_len quoted_run, past_eq]; rfl
-  obtain ⟨size, size_run, size_eq⟩ := Library.usize_add_ok 28#usize quoted (by
-    show 28 + quoted.val ≤ _; omega)
-  have size_eq : size.val = 28 + quoted.val := size_eq
   rcases Classical.em (h.protocol = v4.ICMP) with icmp | icmp
   on_goal 1 =>
     obtain ⟨message, read, asked⟩ := data_read (other icmp).1
@@ -165,14 +158,7 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   on_goal 2 => rw [ite_eq_right icmp]
   all_goals
     dsimp only
-    rw [past_run, bind_ok, quoted_run, bind_ok, header_and_type, bind_ok, size_run, bind_ok]
-    by_cases big : size > host.config.mtu
-    · rw [ite_eq_left big]
-      exact .silent fun leaves => by
-        have := leaves.fits
-        have : host.config.mtu.val < size.val := big
-        omega
-    rw [ite_eq_right big, hopped, bind_ok]
+    rw [past_run, bind_ok, quoted_run, bind_ok, hopped, bind_ok]
     cases hop with
     | none =>
       simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte]
@@ -192,7 +178,6 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     have leaves : ErrorLeaves mem host cast h d :=
       { ours := is_ours ▸ classified, link := link, source_not_zero := not_zero, source_not_class_e := not_e,
         first_fragment := first, not_error := other,
-        fits := by have : ¬ host.config.mtu.val < size.val := big; omega
         hop := ⟨hop, hopped⟩
         room := by have : ¬ host.icmp.count.val ≤ host.icmp.len.val := full; omega }
     cases token with
@@ -202,8 +187,9 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
           (core.slice.index.SliceIndexRangeToUsizeSlice U8) d { «end» := quoted } = ok quote :=
         (Library.ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := quoted } d
           (by show quoted.val ≤ d.length; omega))).imp fun _ found => found.1
-      rw [ite_eq_left rfl, quote_run, bind_ok]
-      exact .sent leaves limited (by rw [quote_val (by omega) quote_run, quoted_eq])
+      obtain ⟨cut, fitted, _⟩ := v4_cut_to_fit_runs host.config.mtu quote
+      rw [ite_eq_left rfl, quote_run, bind_ok, fitted, bind_ok]
+      exact .sent leaves limited (by rw [quote_val (by omega) quote_run, quoted_eq]) fitted
 
 /-- A change to fields `v4.report` neither reads nor writes may come before it or after it. -/
 theorem v4_report_commutes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

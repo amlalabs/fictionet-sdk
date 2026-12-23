@@ -65,7 +65,7 @@ structure V4FragmentNativePost
        (∀ st : IpEvolvedState,
          st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
          st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-         IpNativeEvolvedStep c₀ st ev { st with q := q0 }) ∧
+         IpEvolvedStep c₀ st ev { st with q := q0 }) ∧
        s1.host.now.val = t ∧ q0.sent4 = q.sent4 ∧ q0.paths = q.paths ∧
        redirOf s1.host = redirOf s.host)) ∧
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
@@ -77,7 +77,7 @@ structure V4FragmentNativePost
 /-- Native `v4.fragment` directly on `IpNativeEvolvedInv` across all `68..65535`
 device MTUs with arbitrary live static routes `r4`/`r6`, preserving retained
 legacy IPv4 reassemblies and owed frames while emitting exact
-`IpNativeEvolvedStep` / `Whole.Step` witnesses. -/
+`IpEvolvedStep` / `Whole.Step` witnesses. -/
 theorem v4_fragment_native
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -240,7 +240,7 @@ theorem v4_fragment_native
          (∀ st : IpEvolvedState,
            st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
            st.routes4 = r4 → st.routes6 = r6 → st.q = q_o →
-           IpNativeEvolvedStep c₀ st ev { st with q := q }) ∧
+           IpEvolvedStep c₀ st ev { st with q := q }) ∧
          s.host.now.val = t ∧ q.sent4 = q_o.sent4 ∧ q.paths = q_o.paths ∧
          redirOf s.host = redirOf s_o.host)) := by
     rcases hexp.pre_cases with h | ⟨owe, ev, hpre, hevk, hst, hnow, hs4, hpth, hred⟩

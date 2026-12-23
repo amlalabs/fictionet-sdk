@@ -56,7 +56,7 @@ structure V4FragmentRoutedPost
 /-- Native `v4.fragment` directly on `IpNativeRoutedInv` across all `68..65535`
 device MTUs with arbitrary live static routes `r4`/`r6`, preserving retained
 legacy IPv4 reassemblies and owed frames while emitting exact
-`IpNativeEvolvedStep` / `Whole.Step` witnesses. -/
+`IpEvolvedStep` / `Whole.Step` witnesses. -/
 theorem v4_fragment_routed
     {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}

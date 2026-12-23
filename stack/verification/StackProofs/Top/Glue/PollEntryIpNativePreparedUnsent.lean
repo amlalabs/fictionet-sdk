@@ -58,7 +58,7 @@ theorem ipNativeEvolvedRel_prepared_unsent
       rw [pop.run, bind_ok]
     have wireSize := related.inv.owedWire frame (by rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-    have step : IpNativeEvolvedStep c₀ state ev next :=
+    have step : IpEvolvedStep c₀ state ev next :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, rfl⟩
     have runs := related.runs.snoc step
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=

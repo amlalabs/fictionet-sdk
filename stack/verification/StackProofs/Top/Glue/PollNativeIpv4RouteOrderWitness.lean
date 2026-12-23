@@ -395,7 +395,7 @@ theorem orderWitness_bcast_first_native_effects
       ∃ h', v4.send (ipMem R MB) s.host (orderWitnessSrc4, orderWitnessDst4) (.V4TimeExceeded 1#u8) data = ok h' ∧
         h'.icmp.len = s.host.icmp.len ∧
         OrderedTimeExceededOutcome c [orderWitnessCidr4] [] r4 r6 st.groups4 st.groups6 s st.q
-          orderWitnessSrc4 orderWitnessDst4 data h' []) := by
+          orderWitnessSrc4 orderWitnessDst4 data data h' []) := by
   let r4 := [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
   let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
   have hWin : OrderedRoute4Winner r4 orderWitnessDst4.bv s.host.now.val 0 (orderWitnessRowBcast exp) := by
@@ -460,13 +460,11 @@ theorem orderWitness_bcast_first_native_effects
     obtain ⟨_, _, _, hclause⟩ := ipNativeEvolvedAt_header_noRoute_v4_ordered atSt (Or.inr hNoStale) hdst hhdr
     exact ⟨hhdr, hclause⟩
   · intro data hq hfit hroom
-    have hmtu_le := (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).2
-    have h4g : 4294967295 ≤ Usize.max := by scalar_tac
     obtain ⟨h', owe, hrun, _, hout⟩ :=
-      native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data hq (by omega)
+      native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data data
+        (Or.inl rfl) hfit hq
         (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
     cases hout with
-    | nativeSilence _ _ hbig => omega
     | ringFull _ _ hfull => omega
     | hopRefused howe hsame sel' tbl' ord' noH noFH =>
       subst howe
@@ -624,13 +622,11 @@ theorem orderWitness_unicast_first_native_effects
         exact ⟨s', out', dg, hwrap, hlen, hdrop, hclk, hsr⟩
       · rw [hredNone] at hred'; cases hred'
   · intro data hq hfit hroom
-    have hmtu_le := (nativeConfigOk_mtu4_ge_68 atSt.inv.cfgOk).2
-    have h4g : 4294967295 ≤ Usize.max := by scalar_tac
     obtain ⟨h', owe, hrun, _, hout⟩ :=
-      native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data hq (by omega)
+      native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data data
+        (Or.inl rfl) hfit hq
         (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
     cases hout with
-    | nativeSilence _ _ hbig => omega
     | ringFull _ _ hfull => omega
     | hopRefused _ _ sel' _ ord' noH _ =>
       have : sel' = some orderWitnessUnicastRouter := ord'.unique hOrd
@@ -638,7 +634,7 @@ theorem orderWitness_unicast_first_native_effects
     | queued sel' nh f dg _ hinc _ ord' hopEq _ hfnh hflen hftos hcar hwh hsrc hdst henc =>
       have : sel' = some orderWitnessUnicastRouter := ord'.unique hOrd
       subst this; rw [hHopSome, Option.some.injEq] at hopEq; subst hopEq
-      exact ⟨h', f, dg, hrun, hinc, hfnh, hflen, hftos, hcar, hwh, hsrc, hdst, henc, hOrdFH⟩
+      exact ⟨h', f, dg, hrun, hinc, hfnh, hflen, hftos, hcar.carries hfit, hwh, hsrc, hdst, henc, hOrdFH⟩
 
 end OrderedIpv4RouteWitness
 

@@ -184,7 +184,7 @@ private theorem drain_reasm_aux (H : Whole.Hosts) (cfg : HostConfig) (ch : Whole
             { mem := hmem, key_v4 := ⟨s, d, p, i, rfl⟩, timed_out := Nat.le_refl _, unfinished := hunf_r,
               reply := Or.inr (Whole.ExpireReasm4Reply.reply hrep.owe_ne
                 { zero_eq := hrep.zero_eq, not_abandoned := hrep.not_abandoned, owed_about := hrep.owed_about,
-                  carries := hrep.carries,
+                  cut := hrep.cut, carries := hrep.carries,
                   response := hrep.response }),
               state_eq := ?_ }
           cases q; simp_all

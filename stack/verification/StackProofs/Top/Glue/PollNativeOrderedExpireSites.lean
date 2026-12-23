@@ -151,14 +151,13 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
           rw [hhc]
           rcases hto_post.reply with ⟨rfl, hsil⟩ | hrep
           · left; refine ⟨rfl, ?_⟩
-            rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hown | hnsil | hnoexp⟩
+            rcases hsil with h1 | h2 | h3 | ⟨z, hz, hloc | hown | hnoexp⟩
             · exact Or.inl h1
             · exact Or.inr (Or.inl h2)
             · exact Or.inr (Or.inr (Or.inl h3))
             · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
             · exact False.elim (hown_case ⟨rfl, z, hz, hown⟩)
-            · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl hnsil)⟩))
-            · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hnoexp)⟩))
+            · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hnoexp⟩))
           · exact Or.inr hrep
         inv := hinv1, count := hfree_post.count_eq, data_max := hfree_post.data_max_eq
         holding := hfree_post.holding_eq, now_eq := hto_post.now_eq
@@ -237,7 +236,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean
     heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
 
 /-- Shared ordered postcondition of `Ip.expire_key` on a `.V4` key across all
-`68..65535` device MTUs, emitting `IpNativeOrderedEvolvedStep`. -/
+`68..65535` device MTUs, emitting `IpOrderedEvolvedStep`. -/
 structure NativeOrderedExpireKey4Post
     (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
@@ -251,7 +250,7 @@ structure NativeOrderedExpireKey4Post
       (∀ (st : IpEvolvedState),
         st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
         st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-        IpNativeOrderedEvolvedStep c₀ st ev { st with q := q0 }) ∧
+        IpOrderedEvolvedStep c₀ st ev { st with q := q0 }) ∧
       s1.host.now = eff ∧ q0.sent4 = q.sent4 ∧ q0.paths = q.paths ∧ redirOf s1.host = redirOf s.host)
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
@@ -402,13 +401,12 @@ theorem end_slot4_evolved_ordered
     ∃ h1 r1 owe ev, EvolvedOrderedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s q atIdx eff
       (keyOf (ss.val[atIdx.val]'hvl).key) h1 r1 owe ev := by
   have h576 : 576 ≤ c.mtu.val := by have hge := hinv.cfgOk.mtu_ge; split at hge <;> omega
-  have h96 : 96 ≤ c₀.mtu.val := by rw [← hmtu0]; omega
   obtain ⟨h1, r1, owe, ev, p⟩ := ipNativeEvolvedInv_end_slot4_ordered (plain4 := plain4) hinv.toNative hmtu0 hns
     hreasm atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   exact ⟨h1, r1, owe, ev, {
     run := p.run, ev_kind := p.ev_kind
     step := fun st hhc hr4 hr6 hq =>
-      (ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 h96 _ _ _).mp (p.step st hhc hr4 hr6 hq)
+      p.step st hhc hr4 hr6 hq
     inv := p.inv.toEvolved (Or.inl h576), count := p.count, data_max := p.data_max
     holding := p.holding, now_eq := p.now_eq, limit_last := p.limit_last
     config_eq := p.config_eq, redir_eq := p.redir_eq }⟩
@@ -460,7 +458,6 @@ theorem expire_key4_evolved_ordered
     (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s1 q0 pre, EvolvedOrderedExpireKey4Post c₀ c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
   have h576 : 576 ≤ c.mtu.val := by have hge := hinv.cfgOk.mtu_ge; split at hge <;> omega
-  have h96 : 96 ≤ c₀.mtu.val := by rw [← hmtu0]; omega
   obtain ⟨s1, q0, pre, p⟩ := expire_key4_native_ordered (plain4 := plain4) hinv.toNative hinv6 hunf hmtu0 hns
     key hcanon hv4 eff heff_ge heff_lt
   refine ⟨s1, q0, pre, {
@@ -473,10 +470,10 @@ theorem expire_key4_evolved_ordered
   rcases p.pre_cases with hnil | ⟨owe, ev, hpre, hkind, hstep, hrest⟩
   · exact Or.inl hnil
   · exact Or.inr ⟨owe, ev, hpre, hkind, fun st hhc hr4 hr6 hq =>
-      (ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 h96 _ _ _).mp (hstep st hhc hr4 hr6 hq), hrest⟩
+      hstep st hhc hr4 hr6 hq, hrest⟩
 
 /-- Empty-route (`r4 = []`) legacy projection from `NativeOrderedEndSlot4Post`
-to `IpNativeEvolvedStep`. -/
+to `IpEvolvedStep`. -/
 theorem NativeOrderedEndSlot4Post.to_legacy_step_of_empty_r4
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -487,14 +484,14 @@ theorem NativeOrderedEndSlot4Post.to_legacy_step_of_empty_r4
     (st : IpEvolvedState)
     (hhc : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hr4 : st.routes4 = []) (hr6 : st.routes6 = r6) (hq : st.q = q) :
-    IpNativeEvolvedStep c₀ st ev
+    IpEvolvedStep c₀ st ev
       { st with q := { q with
           owed := q.owed ++ owe,
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } :=
-  (ipNativeOrderedEvolvedStep_nil_iff hr4).mp (p.step st hhc hr4 hr6 hq)
+  (ipOrderedEvolvedStep_nil_iff hr4).mp (p.step st hhc hr4 hr6 hq)
 
 /-- `Routes4NoBcastTie` legacy projection from `NativeOrderedEndSlot4Post` to
-`IpNativeEvolvedStep`. -/
+`IpEvolvedStep`. -/
 theorem NativeOrderedEndSlot4Post.to_legacy_step_of_noBcastTie
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -506,11 +503,11 @@ theorem NativeOrderedEndSlot4Post.to_legacy_step_of_noBcastTie
     (hhc : st.hostConfig c₀ = hostOf c st.addrs4 e6 g4 g6)
     (he4 : st.addrs4 = e4) (hr4 : st.routes4 = r4) (hr6 : st.routes6 = r6) (hq : st.q = q)
     (htie : Routes4NoBcastTie e4 r4) :
-    IpNativeEvolvedStep c₀ st ev
+    IpEvolvedStep c₀ st ev
       { st with q := { q with
           owed := q.owed ++ owe,
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } :=
-  ipNativeOrderedEvolvedStep_to_native_of_noBcastTie hhc (by rw [he4, hr4]; exact htie)
+  ipOrderedEvolvedStep_to_evolved_of_noBcastTie hhc (by rw [he4, hr4]; exact htie)
     (p.step st (by rw [hhc, he4]) hr4 hr6 hq)
 
 end OrderedExpireSites

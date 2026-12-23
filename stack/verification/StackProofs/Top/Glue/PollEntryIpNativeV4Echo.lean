@@ -296,8 +296,8 @@ theorem native_v4_echo
       · simp only [show ¬ 5 * 4 + 8 + data.length ≤ c.mtu.val by omega, ↓reduceIte]
         simp only [hle, ↓reduceIte] at hdata1_rel
         exact ⟨by rw [← hdata_w]; exact hdata1_rel.1, by rw [totalLength, hdata1_rel.2]; omega⟩
-    obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_spec hinv h.destination h.source (.V4EchoReply req) data1
-      (.echoReply 0 req.identifier.bv req.sequence.bv (wire data1.val)) rfl trivial (by
+    obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_spec hinv h.destination h.source (.V4EchoReply req) data1 data1
+      (Or.inl rfl) (.echoReply 0 req.identifier.bv req.sequence.bv (wire data1.val)) rfl trivial (by
         have : data1.length ≤ 65535 := by omega
         have : (65563 : Nat) ≤ Usize.max := by clear * -; scalar_tac
         omega)
@@ -327,7 +327,7 @@ theorem native_v4_echo
     have hlim' : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]
     have hnow' : h'.now = s.host.now := hsend.now_eq
     have inv' := hsend.inv
-    rcases hsend.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, hop, nextHop, frameLen, _, carries,
+    rcases hsend.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, hop, nextHop, frameLen, _, sent,
       wholeOut, _, ttl, protocol, source, dest, payload, ihl, totalLength⟩
     · rcases hfail with hbig | noHop | hfull
       · omega
@@ -378,7 +378,8 @@ theorem native_v4_echo
       · exact ⟨h', {
           run := hwrap h' hdir_run, limit_last := hlim', now_kept := hnow', redirect_kept := hsend.redir_eq
           outcome := Or.inl ⟨hfull, by simpa using inv'⟩ }⟩
-    · have hms_o := hmay_send_of h.source out hnf ttl source dest
+    · have carries := sent.carries (by omega)
+      have hms_o := hmay_send_of h.source out hnf ttl source dest
       have hrep_o := replyFor out ⟨f.bytes, carries.1⟩ wholeOut hms_o ttl source dest protocol
         payload ihl totalLength
       refine ⟨h', {

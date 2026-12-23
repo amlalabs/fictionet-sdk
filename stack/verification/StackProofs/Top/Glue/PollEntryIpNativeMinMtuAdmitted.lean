@@ -76,7 +76,7 @@ theorem IpNativeEvolvedAt.snoc_normal
     (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
   .snoc atSt.runs (IpEvolvedStep.normal quiet q' hNr (by
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
@@ -280,7 +280,7 @@ theorem ipNativeEvolvedRel_call_pathTooBig
   have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInvA.six (hInvA.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInvA.loopback hInvA.timeout4
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact .snoc hRunsA (IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by

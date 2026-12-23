@@ -458,7 +458,7 @@ structure IpNativeCapEvolvedAt
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
   places : IpPlaces six₀ s
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st
   inv : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h

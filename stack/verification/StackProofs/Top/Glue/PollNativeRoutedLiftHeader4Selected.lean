@@ -206,7 +206,7 @@ theorem ipNativeRouted_firstHop4_selected
 
 /-- One event from a step under the selected IPv4 row of the reached state, at the host with the
 source of the request among its own. -/
-theorem ipNativeEvolvedStep_routed4_of_selected
+theorem ipEvolvedStep_routed4_of_selected
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit} {sa da : Array U8 4#usize}
     {ev : Whole.Ev} {dst : BitVec 32} {selected : Option U32} {clock : U64}
@@ -218,7 +218,7 @@ theorem ipNativeEvolvedStep_routed4_of_selected
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
       (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev st.q)
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    IpNativeEvolvedStep c₀ st
+    IpEvolvedStep c₀ st
       (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) selected none) st := by
   refine sendEv_step (q' := st.q) steady plain aged ?_ datagram ?_ (fun _ h => nomatch h) (by rw [host]; exact step) quiet
   · rw [senderOf_v4 source destination]
@@ -229,6 +229,6 @@ theorem ipNativeEvolvedStep_routed4_of_selected
 #print axioms ipNativeRouted_header4_never_selected
 #print axioms ipNativeRouted_datagram4
 #print axioms ipNativeRouted_firstHop4_selected
-#print axioms ipNativeEvolvedStep_routed4_of_selected
+#print axioms ipEvolvedStep_routed4_of_selected
 
 end StackGlue.Poll

@@ -84,7 +84,7 @@ theorem ipNativeEvolvedRel_headerRefusal_of_step
     {f g : fictionet_interface_datagrams.SendRefusal} {ev : IpEvolvedEv}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hSameReason : sendRefusalOf g = sendRefusalOf f)
-    (step : IpNativeEvolvedStep c₀ st ev st)
+    (step : IpEvolvedStep c₀ st ev st)
     (hB : ipEvolvedBelow c₀ ev = [.unsent (sendRefusalOf f)])
     (hA : ipEvolvedAbove c₀ ev = [.request (RfcFormIpReading.ipRequestOf rq)])
     (hD : ipEvolvedDown c₀ ev = [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val])
@@ -165,7 +165,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
-      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
@@ -232,7 +232,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
-      have step : IpNativeEvolvedStep c₀ st (.normal e) st := by
+      have step : IpEvolvedStep c₀ st (.normal e) st := by
         refine (IpEvolvedStep.normal (by cases e <;> first | exact id | cases hAbv) st.q hNr ?_)
         change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q
         rw [atSt.hostConfig_eq]

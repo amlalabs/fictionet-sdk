@@ -16,7 +16,7 @@ import IpLayer.Top.Form.Rfc
    eviction, off-link send-cache preservation, and first-hop/refusal equivalences.
 2. Facts of IP's `IpNativeRoutedEv` / `IpNativeRoutedStep` / `ipNativeRoutedRfc`
    (`IpLayer.Top.Form.Rfc`),
-   reusing `IpNativeEvolvedStep` wherever it admits the native event while adding
+   reusing `IpEvolvedStep` wherever it admits the native event while adding
    exact operative transitions for ordered IPv4 reassembly expiry (admitting
    broadcast-tie silence) and routed IPv4 Redirect delivery/reassembly (admitting
    zero/broadcast default routers and nonempty owed-frame eviction rerouting),
@@ -228,22 +228,22 @@ theorem ipNativeRoutedRfc_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 :
 
 #print axioms ipNativeRoutedRfc_controlOnly
 
-/-- Every `IpNativeEvolvedStep` that ends no IPv4 reassembly embeds into `IpNativeRoutedStep`. -/
-theorem ipNativeEvolvedStep_imp_routed {c₀ : Config}
+/-- Every `IpEvolvedStep` that ends no IPv4 reassembly embeds into `IpNativeRoutedStep`. -/
+theorem ipEvolvedStep_imp_routed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (h : IpNativeEvolvedStep c₀ st ev st') (other : ev.endsReasm4 = false) :
+    (h : IpEvolvedStep c₀ st ev st') (other : ev.endsReasm4 = false) :
     IpNativeRoutedStep c₀ st (.evolved ev) st' := ⟨h, IpEvolvedEv.noEnd4 other⟩
 
 /-- On the empty-route domain (`st.routes4 = []` and `st.routes6 = []`),
 whole-datagram `.routedRedirect4` projects directly to legacy
-`IpNativeEvolvedStep (.normal (.icmp4 ...))`. -/
+`IpEvolvedStep (.normal (.icmp4 ...))`. -/
 theorem ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
     {c₀ : Config}
     {st st' : IpEvolvedState} {now : Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32}
     (hEmpty4 : st.routes4 = []) (hEmpty6 : st.routes6 = [])
     (hStep : IpNativeRoutedStep c₀ st (.routedRedirect4 now none p link act sg) st') :
-    sg = none ∧ IpNativeEvolvedStep c₀ st (.normal (.icmp4 now p link .none act [])) st' := by
+    sg = none ∧ IpEvolvedStep c₀ st (.normal (.icmp4 now p link .none act [])) st' := by
   obtain ⟨hp1, hacc, hsr, hrecv, hsg, paths', owed', hans, hrer, _, hst'⟩ := hStep
   have hsg_none : sg = none := by
     cases sg with
@@ -266,14 +266,14 @@ theorem ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
 
 /-- On the empty-route domain (`st.routes4 = []` and `st.routes6 = []`),
 reassembled `.routedRedirect4` projects directly to legacy
-`IpNativeEvolvedStep (.normal (.completeReasmIcmp4 ...))`. -/
+`IpEvolvedStep (.normal (.completeReasmIcmp4 ...))`. -/
 theorem ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
     {c₀ : Config}
     {st st' : IpEvolvedState} {now : Nat} {k : Key} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32}
     (hEmpty4 : st.routes4 = []) (hEmpty6 : st.routes6 = [])
     (hStep : IpNativeRoutedStep c₀ st (.routedRedirect4 now (some k) p link act sg) st') :
-    sg = none ∧ IpNativeEvolvedStep c₀ st (.normal (.completeReasmIcmp4 now k p link .none act [])) st' := by
+    sg = none ∧ IpEvolvedStep c₀ st (.normal (.completeReasmIcmp4 now k p link .none act [])) st' := by
   obtain ⟨r, n, z, body, code, paths', owed', hmem, hkv4, hfin, hfits, hreasm, hecn, hfull, hlg,
     hp1, hacc, hrecv, hsg, hans, hrer, _, hst'⟩ := hStep
   have hsg_none : sg = none := by
@@ -313,7 +313,7 @@ theorem ipNativeRoutedStep_preserves_routes6Clean
     (hEvolvedClean : ∀ e, ev = .evolved e → IpNativeRoutes6CacheCleanStep st e st') :
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases ev with
-  | evolved e => exact ipNativeEvolvedStep_preserves_routes6Clean hClean hStep.1 (hEvolvedClean e rfl)
+  | evolved e => exact ipEvolvedStep_preserves_routes6Clean hClean hStep.1 (hEvolvedClean e rfl)
   | orderedExpire4 now k owe =>
     obtain ⟨_, _, _, _, _, _, hst'⟩ := hStep; rw [hst']; exact hClean
   | routedRedirect4 now k p link act sg taken =>
@@ -434,7 +434,7 @@ end RoutedLiftBase
 #print axioms routed_firstHop4_of_configuredHop4_some_provisional
 #print axioms routed_no_firstHop4_of_configuredHop4_none_operative
 #print axioms routed_no_firstHop4_of_configuredHop4_none_provisional
-#print axioms ipNativeEvolvedStep_imp_routed
+#print axioms ipEvolvedStep_imp_routed
 #print axioms ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
 #print axioms ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
 #print axioms ipNativeRoutedStep_preserves_routes6Clean

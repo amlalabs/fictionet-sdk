@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollAnyIpNextHop4
 import StackProofs.Top.Glue.PollNativeTimeExceeded4
 import StackProofs.Top.Glue.PollNativeRoutedEndOwes4
 import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
+import StackProofs.Effect.CutEnds
 
 /-! # The Time Exceeded about a fragment whose destination the host only takes in
 
@@ -127,7 +128,7 @@ theorem taken_no_expire4_reply (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
       (ipAdmissionView s.host).nextHop4 s.host.now from_ srcU 0#u8 = none) :
     ¬ ∃ fs, TakenExpire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) q.paths (takenFor4 s.host z.invoking)
       (selectRoute4 r4 srcU s.host.now) z fs := by
-  rintro ⟨fs, some_, _, out, x, response, carries, each⟩
+  rintro ⟨fs, some_, _, out, part, x, response, cut, carries, each⟩
   obtain ⟨f, inside⟩ := List.exists_mem_of_ne_nil fs some_
   obtain ⟨_, tos, first⟩ := each f inside
   let from_ : U32 := ⟨out.header.src⟩
@@ -141,7 +142,7 @@ theorem taken_no_expire4_reply (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
       exact .inl (UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) taken))
   have to_ : out.header.dst.toNat = srcU.val := by
     rw [response.fields.dst_eq, sourceIs]; rfl
-  rw [key4_of_carries4Reply carries inside tos, to_] at first
+  rw [key4_of_carries4Reply carries inside tos, (StackEffect.ends_of_cut cut).1, (StackEffect.ends_of_cut cut).2, to_] at first
   obtain ⟨next, found, _⟩ := (takenFor4_firstHop (tos := 0#u8) (from_ := from_) inv noStale named sourceIs which).mp first
   rw [none_ from_ (which.imp id fun held => ?_)] at found
   · cases found
@@ -168,7 +169,7 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     (which : from_ = dstU ∨ IsLocal4 e4 from_)
     (found : (ipAdmissionView s.host).nextHop4 s.host.now from_ srcU 0#u8 = some next)
     (hop : f.nextHop = natBytes 4 next.val) (short : f.bytes.length ≤ c.mtu.val)
-    (carries : Carries4 out f) (whole : Ipv4Whole out)
+    (carries : StackEffect.CarriesCut c.mtu.val quote out f) (whole : Ipv4Whole out)
     (tos : out.header.tos.toNat = 0) (ttl : out.header.ttl.toNat = c.hop_limit.val)
     (icmp : out.header.protocol.toNat = 1) (from__ : out.header.src = from_.bv) (to_ : out.header.dst = srcU.bv)
     (payload : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
@@ -205,25 +206,23 @@ theorem expire4_taken_reply {z : Zero} {dstU srcU from_ next : U32}
     (broadcastTo4_hostOf_iff c e4 e6 g4 g6) own (which.elim (fun same => same ▸ takenSingle) heldSingle)
     takenSingle sourceFacts trusted first more single kept destinationIs srcWord dstWord named_ notClassE
     (notError_of_not_zeroNoErrorAbout4 noError)
-    quoted carries.1 whole (by rw [ttl]; have := inv.cfgOk.hop_limit_pos; omega) icmp from__ to_ payload
-  have fits : Carries4Reply (min wide.mtu4 (q.paths.sendLimit wide (key4Datagram out))) out [f] := by
-    show Carries4Reply (min (hostOf c e4 e6 g4 g6).mtu4
-      (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram out))) out [f]
-    left; refine ⟨f, rfl, carries, ?_⟩
-    rw [sendLimit_hostOf]
-    simp only [show (key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte,
-      hostOf, RfcFormIpReading.ipHostOf, min_self]
-    exact short
+    quoted carries.1.choose_spec whole (by rw [ttl]; have := inv.cfgOk.hop_limit_pos; omega) icmp from__ to_ payload
+  obtain ⟨part, cut, fits⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
+    q.paths carries quoted short
+  have frameTos : f.tos = 0 := by
+    obtain ⟨_, carried, same⟩ := carries.key
+    rw [carried.2, ← tos]
+    exact congrArg PathKey.tos same
   have first : FirstHop wide q.paths (Whole.key4 f.bytes) f.nextHop := by
     have keyIs : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 srcU.val, (0#u8 : U8).val⟩ := by
-      rw [key4_of_carries4 carries]; unfold Whole.key4Datagram
+      rw [key4_of_carriesCut carries]; unfold Whole.key4Datagram
       rw [from__, to_, tos]; rfl
     rw [keyIs, hop]
     exact (takenFor4_firstHop inv noStale named
       (UScalar.eq_of_val_eq (congrArg BitVec.toNat srcWord).symm) which).mpr ⟨next, found, rfl⟩
-  refine ⟨⟨by simp, noError, out, _, response, fits, fun f' inside => ?_⟩, first⟩
+  refine ⟨⟨by simp, noError, out, part, _, response, cut, fits, fun f' inside => ?_⟩, first⟩
   obtain rfl := List.mem_singleton.mp inside
-  exact ⟨by rw [← mtu]; exact short, by rw [carries.2, tos], first⟩
+  exact ⟨by rw [← mtu]; exact short, frameTos, first⟩
 
 #print axioms takenFor4_state
 #print axioms takenFor4_firstHop

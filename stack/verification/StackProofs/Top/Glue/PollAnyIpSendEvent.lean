@@ -48,7 +48,7 @@ theorem sendEv_step {st : IpEvolvedState} {q' : Whole.State}
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address)
       ipChoices st.q ev q')
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    IpNativeEvolvedStep c₀ st (sendEv ev clock address sg4 sg6) { st with q := q' } := by
+    IpEvolvedStep c₀ st (sendEv ev clock address sg4 sg6) { st with q := q' } := by
   unfold sendEv
   split
   · rename_i nothing
@@ -62,7 +62,7 @@ theorem sendEv_step {st : IpEvolvedState} {q' : Whole.State}
 
 /-- And the other way: the event is a step of the host with the address among its own. -/
 theorem sendEv_step_inv {st st' : IpEvolvedState} (plain : sendsError6 ev = false)
-    (step : IpNativeEvolvedStep c₀ st (sendEv ev clock address sg4 sg6) st') :
+    (step : IpEvolvedStep c₀ st (sendEv ev clock address sg4 sg6) st') :
     ∃ q', Whole.Step (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address)
       ipChoices st.q ev q' ∧ st' = { st with q := q' } := by
   unfold sendEv at step
@@ -101,7 +101,7 @@ theorem IpNativeEvolvedAt.step_send {R MB : Usize} {c : Config} {e4₀ e4 : List
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6)
       (senderOf c e4 e6 r4 r6 s.host.now rq)) ipChoices st.q ev q')
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    IpNativeEvolvedStep c₀ st (sendEv ev s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) sg4 sg6)
+    IpEvolvedStep c₀ st (sendEv ev s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) sg4 sg6)
       { st with q := q' } :=
   sendEv_step steady plain atSt.aged.symm
     atSt.sender_taking datagram (by rw [atSt.routes4Eq]; exact lookup4) (by rw [atSt.routes6Eq]; exact lookup6)

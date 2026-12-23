@@ -1,19 +1,20 @@
 import StackProofs.Top.Glue.PollNativeOrderedExpireSites
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderWitness
+import StackProofs.Effect.CutEnds
 
 /-! Concrete accepted-configuration expiry witnesses and tie-order separation
 proofs:
 1. Both accepted `Stack.configure` broadcast-tie route orders satisfy
    `IpNativeStaticRoutes4CacheClean` and `IpEvolvedArriveReadyOrdered` while
    refuting `Routes4NoBcastTie`.
-2. On Order A (`[rowBcast, rowUnicast]`), `IpNativeOrderedEvolvedStep` admits
+2. On Order A (`[rowBcast, rowUnicast]`), `IpOrderedEvolvedStep` admits
    silent native expiry `.configuredExpire4 eff k []` via ordered hop refusal,
-   while legacy `IpNativeEvolvedStep` cannot allow `.configuredExpire4 eff k []`
-   whenever `96 ≤ c₀.mtu.val` and an unordered `Expire4ReplyOk` frame exists
+   while `IpEvolvedStep` cannot allow `.configuredExpire4 eff k []`
+   whenever an unordered `Expire4ReplyOk` frame exists
    (witnessed non-vacuously by swapping any Order B reply frame).
 3. On Order B (`[rowUnicast, rowBcast]`), native `Ip.end_slot` emits the exact
    ordered reply frame with `nextHop = 10.0.0.2`, admitted by both
-   `IpNativeOrderedEvolvedStep` and legacy `IpNativeEvolvedStep`, and projects
+   `IpOrderedEvolvedStep` and `IpEvolvedStep`, and projects
    to `Expire4ReplyOk` on Order A.
 4. On two tied non-broadcast unicast static routes (`10.0.0.2` vs `10.0.0.3`
    under `10.0.0.1/24`), `Routes4NoBcastTie` holds and existence equivalence
@@ -176,8 +177,8 @@ theorem orderWitness_expire4ReplyOk_swap_orders
     (hrep : OrderedExpire4ReplyOk c₀ cfg
       [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 paths now z owe) :
     Expire4ReplyOk c₀ cfg [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 paths now z owe := by
-  obtain ⟨hne, owed, out, x, herr, hcar, hfw⟩ := hrep.toExpire4ReplyOk
-  refine ⟨hne, owed, out, x, herr, hcar, fun f hf => ⟨(hfw f hf).1, (hfw f hf).2.1, ?_⟩⟩
+  obtain ⟨hne, owed, full, out, x, herr, hcut, hcar, hfw⟩ := hrep.toExpire4ReplyOk
+  refine ⟨hne, owed, full, out, x, herr, hcut, hcar, fun f hf => ⟨(hfw f hf).1, (hfw f hf).2.1, ?_⟩⟩
   have hfh := (hfw f hf).2.2
   generalize hhop : f.nextHop = hop at hfh ⊢
   cases hfh with
@@ -211,7 +212,7 @@ theorem orderWitness_bcast_first_no_orderedExpire4ReplyOk
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = orderWitnessDst4.bv) :
     ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 paths now z fs := by
-  rintro ⟨fs, hne, _, out, x, herr, hcar, hfw⟩
+  rintro ⟨fs, hne, _, out, part, x, herr, hcut, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
   have hf0_tos := (hfw f0 hf0_mem).2.1
@@ -228,7 +229,7 @@ theorem orderWitness_bcast_first_no_orderedExpire4ReplyOk
       ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩ := by
     have hcar0 : ∃ d, Carries4 d f0 ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
       rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨out, hc1, rfl, rfl⟩
+      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨part, hc1, (StackEffect.ends_of_cut hcut).1, (StackEffect.ends_of_cut hcut).2⟩
       · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf0_mem
         have hjl : j < dgs.length := by omega
         have hmem_zip : (dgs[j]'hjl, fs[j]'hj) ∈ dgs.zip fs := by
@@ -238,7 +239,7 @@ theorem orderWitness_bcast_first_no_orderedExpire4ReplyOk
         have hcf := (hzip _ hmem_zip).1
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
           hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-        exact ⟨dgs[j]'hjl, hcf, hsrc_f, hdst_f⟩
+        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (StackEffect.ends_of_cut hcut).1, hdst_f.trans (StackEffect.ends_of_cut hcut).2⟩
     obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
     rw [key4_of_carries4 hd0_car]; unfold Whole.key4Datagram
     have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
@@ -272,14 +273,13 @@ theorem orderWitness_bcast_first_no_orderedExpire4ReplyOk
         orderWitnessBcastRouter legal
     rw [orderWitness_bcast_true'] at hnb; cases hnb
 
-/-- On Order A (`[rowBcast, rowUnicast]`), at `96 ≤ c₀.mtu.val`, with an unfinished IPv4
+/-- On Order A (`[rowBcast, rowUnicast]`), with an unfinished IPv4
 zero-fragment from `192.0.2.1` to `10.0.0.1` for which an unordered `Expire4ReplyOk` frame
-exists, the ordered steps admit the silent expiry `.configuredExpire4 eff k []` exactly when
-the timeout they read has elapsed. The legacy steps refuse it. -/
+exists, the ordered step admits the silent expiry `.configuredExpire4 eff k []` exactly when
+the timeout it reads has elapsed. `IpEvolvedStep` refuses it. -/
 theorem orderWitness_bcast_first_steps_iff_elapsed
     {c₀ c : Config} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {eff : Nat} {k : Key} {r : Reassembly} {z : Zero} {exp : U64}
-    (h96 : 96 ≤ c₀.mtu.val)
     (hhc : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] g4 g6)
     (hr4 : st.routes4 = [orderWitnessRowBcast exp, orderWitnessRowUnicast exp])
     (hpaths : st.q.paths.routes = [])
@@ -302,11 +302,8 @@ theorem orderWitness_bcast_first_steps_iff_elapsed
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
     (¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] st.routes6 st.q.paths eff z fs) ∧
-    (IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ↔
-      r.deadline ≤ eff) ∧
     (IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ↔
       r.deadline ≤ eff) ∧
-    ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
     ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
   intro st'
   have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
@@ -316,42 +313,37 @@ theorem orderWitness_bcast_first_steps_iff_elapsed
     refine ⟨r, hmem, hk4, htime, hunf, Or.inl ⟨rfl, ?_⟩, by simp [st', hheld]⟩
     rw [hhc, hr4]
     exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr hNoOrd⟩))
-  have due (step : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st') :
+  have due (step : IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st') :
       r.deadline ≤ eff := by
     obtain ⟨r', member, _, time, _, _, _⟩ := step
     rwa [huniq r' member] at time
-  have hNotLegacy : ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
+  have hNotLegacy : ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
     intro hleg
     obtain ⟨r', hmem', _, _, _, hbody, _⟩ := hleg
     have hr_eq : r' = r := huniq r' hmem'
     subst hr_eq
     rw [hhc, hr4] at hbody
     rcases hbody with ⟨_, hsil⟩ | ⟨_, _, _, _, _, hrep⟩
-    · rcases hsil with hnone | hab' | hring' | ⟨z', hz', hloc | hnat | hno⟩
+    · rcases hsil with hnone | hab' | hring' | ⟨z', hz', hloc | hno⟩
       · rw [hzero] at hnone; cases hnone
       · rw [hab] at hab'; cases hab'
       · omega
       · rw [hzero, Option.some.injEq] at hz'; subst hz'
         rw [hdst, orderWitness_local4_src c g4 g6] at hloc; cases hloc
-      · exact expire4NativeSilence_false_of_ge_96 h96 z' hnat
       · rw [hzero, Option.some.injEq] at hz'; subst hz'
         exact hno hexLegacy
     · exact hrep.1 rfl
-  exact ⟨hNoOrd, ⟨due, fun time => ipOrderedEvolvedStep_imp_native (hOrdStep time)⟩,
-    ⟨fun step => due (ipOrderedEvolvedStep_imp_native step), hOrdStep⟩,
-    hNotLegacy, fun step => hNotLegacy (ipEvolvedStep_imp_native step)⟩
+  exact ⟨hNoOrd, ⟨due, hOrdStep⟩, hNotLegacy⟩
 
 /-- **Exact operative separation on Order A (`[rowBcast, rowUnicast]`):**
-at `96 ≤ c₀.mtu.val` with an expired IPv4 zero-fragment from `192.0.2.1` to
+with an expired IPv4 zero-fragment from `192.0.2.1` to
 `10.0.0.1` (for which an unordered `Expire4ReplyOk` frame exists — witnessed
 non-vacuously by any Order B reply via `orderWitness_expire4ReplyOk_swap_orders`),
-`IpNativeOrderedEvolvedStep` and `IpOrderedEvolvedStep` ADMIT the silent native
-expiry `.configuredExpire4 eff k []`, whereas legacy `IpNativeEvolvedStep` and
-`IpEvolvedStep` REFUSE `.configuredExpire4 eff k []`. -/
+`IpOrderedEvolvedStep` admits the silent expiry `.configuredExpire4 eff k []`, and
+`IpEvolvedStep` refuses it. -/
 theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     {c₀ c : Config} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {eff : Nat} {k : Key} {r : Reassembly} {z : Zero} {exp : U64}
-    (h96 : 96 ≤ c₀.mtu.val)
     (hhc : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] g4 g6)
     (hr4 : st.routes4 = [orderWitnessRowBcast exp, orderWitnessRowUnicast exp])
     (hpaths : st.q.paths.routes = [])
@@ -375,22 +367,20 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
     (¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] st.routes6 st.q.paths eff z fs) ∧
-    IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
     IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
-    ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
     ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
   intro st'
-  obtain ⟨noReply, native, ordered, legacyNative, legacy⟩ := orderWitness_bcast_first_steps_iff_elapsed h96 hhc hr4
+  obtain ⟨noReply, ordered, notEvolved⟩ := orderWitness_bcast_first_steps_iff_elapsed hhc hr4
     hpaths hmem huniq hk4 hunf hheld hzero hab hring hdst hsrc_bv hnow hexLegacy
   have elapsed : r.deadline ≤ eff := htime
-  exact ⟨noReply, native.mpr elapsed, ordered.mpr elapsed, legacyNative, legacy⟩
+  exact ⟨noReply, ordered.mpr elapsed, notEvolved⟩
 
 /-- **Order A (`[rowBcast, rowUnicast]`) native `Ip.end_slot` expiry witness:**
 with zero `Routes4NoBcastTie`, `ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean`
 executes `Ip.end_slot` on an expired zero-fragment from `192.0.2.1` to `10.0.0.1`
-with `owe = []` and `IpNativeOrderedEvolvedStep`, and at `96 ≤ c₀.mtu.val` (given
+with `owe = []` and `IpOrderedEvolvedStep`, and (given
 any unordered `Expire4ReplyOk`, e.g. via `orderWitness_expire4ReplyOk_swap_orders`),
-proves legacy `IpNativeEvolvedStep` refuses that exact transition. -/
+proves legacy `IpEvolvedStep` refuses that exact transition. -/
 theorem orderWitness_bcast_first_end_slot4_silent_ordered
     {c₀ c : Config} {e4₀ : List Cidr4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -429,7 +419,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
       NativeOrderedEndSlot4Post c₀ c [orderWitnessCidr4] []
         [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 st.groups4 st.groups6 s st.q
         atIdx eff ss hvl h1 r1 [] ev ∧
-      IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
+      IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
   intro k st'
   have hClean : IpNativeStaticRoutes4CacheClean
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] s st.q.paths :=
@@ -456,20 +446,20 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     · rfl
   subst howe_nil
   have hhk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by unfold k keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hordStep : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
+  have hordStep : IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
     refine ⟨r_ent, hmem, hhk4, ?_, hunf, Or.inl ⟨rfl, ?_⟩, by
       simp [st', atSt.inv.heldNone]⟩
     · exact hexp
     rw [hHost, atSt.routes4Eq, atSt.routes6Eq]
-    exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr (Or.inr hNoOrd)⟩))
+    exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr hNoOrd⟩))
   exact ⟨h1, r1, ev, post, hordStep⟩
 
 /-- **Order B (`[rowUnicast, rowBcast]`) native `Ip.end_slot` expiry witness:**
 with zero `Routes4NoBcastTie`, `ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean`
 executes `Ip.end_slot` on an expired zero-fragment from `192.0.2.1` to `10.0.0.1`
-with `IpNativeOrderedEvolvedStep`; whenever a reply frame is queued (`owe ≠ []`),
+with `IpOrderedEvolvedStep`; whenever a reply frame is queued (`owe ≠ []`),
 every frame uses `nextHop = 10.0.0.2`, `OrderedExpire4ReplyOk` holds on Order B,
-legacy `IpNativeEvolvedStep` also admits `.configuredExpire4 eff.val k owe`, AND
+legacy `IpEvolvedStep` also admits `.configuredExpire4 eff.val k owe`, AND
 the same `owe` witnesses legacy unordered `Expire4ReplyOk` on Order A via
 `orderWitness_expire4ReplyOk_swap_orders`. -/
 theorem orderWitness_unicast_first_end_slot4_ordered
@@ -516,7 +506,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
           [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 st.q.paths eff.val z owe ∧
         Expire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
           [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 st.q.paths eff.val z owe ∧
-        IpNativeEvolvedStep c₀ st (.configuredExpire4 eff.val k owe) (st' owe) ∧
+        IpEvolvedStep c₀ st (.configuredExpire4 eff.val k owe) (st' owe) ∧
         ∀ f ∈ owe, f.nextHop = natBytes 4 orderWitnessUnicastRouter.val) := by
   intro k st'
   have hClean : IpNativeStaticRoutes4CacheClean
@@ -539,13 +529,13 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     · exact False.elim (hne rfl)
     · rw [hzero, Option.some.injEq] at hz'; subst hz'
       have hSwap := orderWitness_expire4ReplyOk_swap_orders hrep
-      have hLegacy : IpNativeEvolvedStep c₀ st (.configuredExpire4 eff.val k owe) (st' owe) := by
+      have hLegacy : IpEvolvedStep c₀ st (.configuredExpire4 eff.val k owe) (st' owe) := by
         refine ⟨r_ent, hmem', hk4', htime', hunf', ?_, hq'⟩
         rw [hHost, atSt.routes4Eq, atSt.routes6Eq]
         exact Or.inr ⟨z, hzero, hab', hring', hloc', hrep.toExpire4ReplyOk⟩
       have hHops : ∀ f ∈ owe, f.nextHop = natBytes 4 orderWitnessUnicastRouter.val := by
         intro f hf
-        obtain ⟨_, _, out, _, herr, hcar, hfw⟩ := hrep
+        obtain ⟨_, _, out, part, _, herr, hcut, hcar, hfw⟩ := hrep
         have hown : (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6).local4 (natBytes 4 out.header.src.toNat) = true :=
           herr.fields.src_own
         let hsrc_u : U32 := UScalar.ofNat out.header.src.toNat
@@ -557,7 +547,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
         have hdst_o : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) := herr.fields.dst_eq
         have hcar0 : ∃ d, Carries4 d f ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
           rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-          · simp only [List.mem_singleton] at hf; subst hf; exact ⟨out, hc1, rfl, rfl⟩
+          · simp only [List.mem_singleton] at hf; subst hf; exact ⟨part, hc1, (StackEffect.ends_of_cut hcut).1, (StackEffect.ends_of_cut hcut).2⟩
           · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf
             have hjl : j < dgs.length := by omega
             have hmem_zip : (dgs[j]'hjl, owe[j]'hj) ∈ dgs.zip owe := by
@@ -567,7 +557,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
             have hcf := (hzip _ hmem_zip).1
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
               hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-            exact ⟨dgs[j]'hjl, hcf, hsrc_f, hdst_f⟩
+            exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (StackEffect.ends_of_cut hcut).1, hdst_f.trans (StackEffect.ends_of_cut hcut).2⟩
         obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
         have hkey_f : Whole.key4 f.bytes =
             ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩ := by
@@ -681,7 +671,7 @@ theorem orderWitness_tied_unicast_frame_separation
     simp only [r4, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr'
     rcases hr' with rfl | rfl <;> simp [toSpecRoute4, orderWitnessRowUnicast, orderWitnessRowUnicastAlt]
   refine ⟨hTie, hWin, hOrdYes, hOrdNoAlt, hUnordAlt, fun z f hkf hfnh hrep => ?_⟩
-  obtain ⟨_, _, _, _, _, _, hfw⟩ := hrep
+  obtain ⟨_, _, _, _, _, _, _, _, hfw⟩ := hrep
   have hofh := (hfw f List.mem_cons_self).2.2
   rw [hkf, hfnh] at hofh
   exact hOrdNoAlt hofh

@@ -181,13 +181,14 @@ theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' 
       · exact Or.inr (Or.inr (Or.inr fun out x resp ⟨hop, fh⟩ => h4 out x resp ⟨hop, back _ hop rfl fh⟩))
   · right
     obtain ⟨rep⟩ := hne
-    have hlim : (strip6 st).sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram rep.out) =
-        st.sendLimit (hostOf { c with gateway6 := gw } e4 e6' g4 g6) (Whole.key4Datagram rep.out) := by
+    have hlim : (strip6 st).sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram rep.full) =
+        st.sendLimit (hostOf { c with gateway6 := gw } e4 e6' g4 g6) (Whole.key4Datagram rep.full) := by
       simp only [HostPaths.sendLimit, discovers, Whole.key4Datagram, Bool.false_eq_true, ↓reduceIte]
       rfl
     exact ⟨
       { owe := rep.owe
         z := rep.z
+        full := rep.full
         out := rep.out
         x := rep.x
         owe_ne := rep.owe_ne
@@ -196,6 +197,7 @@ theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' 
         zero_eq := rep.zero_eq
         not_abandoned := rep.not_abandoned
         owed_about := rep.owed_about
+        cut := by rw [← hlim]; exact rep.cut
         carries := by rw [← hlim]; exact rep.carries
         response := rep.response }⟩
 

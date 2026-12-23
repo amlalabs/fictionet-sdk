@@ -456,14 +456,14 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     let ev : IpEvolvedEv := .normal (.icmp4 t (wire p.val) (castOf link) out action [])
     let age : IpEvolvedEv := .normal (.age t k4 k6)
     have runsRecv : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-        (IpNativeEvolvedStep c₀) ((l ++ preN) ++ [ev]) { st with q := qE } :=
+        (IpEvolvedStep c₀) ((l ++ preN) ++ [ev]) { st with q := qE } :=
       atE.snoc_normal received (by simp [Whole.Ev.Reconfig])
     have cfgEq : ({ st with q := qE } : IpEvolvedState).hostConfig c₀ = cfg := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
       exact hostsOfConfig_now atSt.cfgBase nextInv.six (nextInv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) nextInv.loopback nextInv.timeout4
     have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-        (IpNativeEvolvedStep c₀) ((l ++ preN) ++ [ev, age]) { st with q := qa } := by
+        (IpEvolvedStep c₀) ((l ++ preN) ++ [ev, age]) { st with q := qa } := by
       rw [show (l ++ preN) ++ [ev, age] = ((l ++ preN) ++ [ev]) ++ [age] by simp]
       exact .snoc runsRecv (IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (({ st with q := qE } : IpEvolvedState).hostConfig c₀) ipChoices qE _ qa

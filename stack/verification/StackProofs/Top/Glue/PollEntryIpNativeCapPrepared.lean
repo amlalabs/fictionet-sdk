@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 
 /-!
-Step-lifting across `q.six` for non-reconfiguring `IpNativeEvolvedStep` traces,
+Step-lifting across `q.six` for non-reconfiguring `IpEvolvedStep` traces,
 plus `IpNativeCapPreparedFrameFits`, `emit`, `unsent`, and `deferred` for the
 capacity-aware IPv6 relation across the full `68..65535` MTU range.
 -/
@@ -94,17 +94,17 @@ theorem takenStep_lift_six {wide cfg : HostConfig} {q q' : Whole.State} {ev : Wh
     cases owe <;> exact ⟨r, n, z, body, code, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, rfl⟩
   | _ => exact (wholeStep_lift_six (takenStep_plain rfl hStep) realSix).2
 
-/-- Lift a single `q.six`-preserving `IpNativeEvolvedStep` across any `realSix`
+/-- Lift a single `q.six`-preserving `IpEvolvedStep` across any `realSix`
 sharing `held` and `defaultRouter`. -/
-theorem ipNativeEvolvedStep_lift_six
+theorem ipEvolvedStep_lift_six
     {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv} {realSix : Whole.Six}
     (hPres : ev.PreservesSix)
     (hHeld : realSix.held = st.q.six.held)
     (hDef : realSix.defaultRouter = st.q.six.defaultRouter)
-    (hStep : IpNativeEvolvedStep c₀ st ev st') :
+    (hStep : IpEvolvedStep c₀ st ev st') :
     st'.q.six = st.q.six ∧
-      IpNativeEvolvedStep c₀
+      IpEvolvedStep c₀
         { st with q := { st.q with six := realSix } }
         ev
         { st' with q := { st'.q with six := realSix } } := by
@@ -168,7 +168,7 @@ theorem ipNativeEvolvedStep_lift_six
   | setting _ => exact False.elim hPres
   | configuredReconfig6 _ _ _ _ _ => exact False.elim hPres
 
-/-- Lift a finite run of `q.six`-preserving `IpNativeEvolvedStep` events across
+/-- Lift a finite run of `q.six`-preserving `IpEvolvedStep` events across
 any `realSix` sharing `held` and `defaultRouter`. -/
 theorem ipNativeEvolvedRuns_lift_six
     {c₀ : Config}
@@ -176,15 +176,15 @@ theorem ipNativeEvolvedRuns_lift_six
     (hPres : ∀ e ∈ es, e.PreservesSix)
     (hHeld : realSix.held = st.q.six.held)
     (hDef : realSix.defaultRouter = st.q.six.defaultRouter)
-    (hRuns : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st') :
+    (hRuns : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st') :
     st'.q.six = st.q.six ∧
       Machines.Rfc.Runs (· = { st with q := { st.q with six := realSix } })
-        (IpNativeEvolvedStep c₀) es { st' with q := { st'.q with six := realSix } } := by
+        (IpEvolvedStep c₀) es { st' with q := { st'.q with six := realSix } } := by
   induction hRuns with
   | nil hi => subst hi; exact ⟨rfl, .nil rfl⟩
   | @snoc pre s1 s2 e hpre hs ih =>
     obtain ⟨hs1Six, hpre'⟩ := ih (fun x hx => hPres x (List.mem_append_left _ hx))
-    obtain ⟨hs2Six, hs'⟩ := ipNativeEvolvedStep_lift_six
+    obtain ⟨hs2Six, hs'⟩ := ipEvolvedStep_lift_six
       (hPres e (List.mem_append_right _ (by simp)))
       (hHeld.trans (congrArg Whole.Six.held hs1Six.symm))
       (hDef.trans (congrArg Whole.Six.defaultRouter hs1Six.symm)) hs
@@ -340,7 +340,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
     let ev : IpEvolvedEv := .configuredOut eff.val frame
     have wireSize := related.inv.shadowInv.owedWire frame (by change frame ∈ state.q.owed; rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-    have step : IpNativeEvolvedStep c₀ state ev { state with q := q } :=
+    have step : IpEvolvedStep c₀ state ev { state with q := q } :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
     have timed := related.inv.shadowInv.with_now effGe effLt
     have invSh : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 (withShadowSix s' e6) qSh :=
@@ -361,12 +361,12 @@ theorem ipNativeCapEvolvedRel_prepared_emit
     have sameConfig : ({ state with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 := by
       have h0 := related.hostConfig_eq
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at h0 ⊢; exact h0
-    have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after :=
+    have stepAge : IpEvolvedStep c₀ { state with q := q } ageEvent after :=
       (IpEvolvedStep.normal id aged (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
           ipChoices q (.age eff.val keep4 keep6) aged
         rw [sameConfig]; exact age))
-    have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [ev, ageEvent]) after := by
       rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
       exact (related.runs.snoc step).snoc stepAge
@@ -453,7 +453,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
       rw [pop.run, bind_ok]
     have wireSize := related.inv.shadowInv.owedWire frame (by change frame ∈ state.q.owed; rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-    have step : IpNativeEvolvedStep c₀ state ev next :=
+    have step : IpEvolvedStep c₀ state ev next :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, rfl⟩
     have runs := related.runs.snoc step
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=

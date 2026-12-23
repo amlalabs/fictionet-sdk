@@ -32,12 +32,12 @@ theorem expire4_owes_step {k : Key} {r : Reassembly} {z : Zero} {now : U64} {owe
   refine ⟨⟨id, (fun no => by cases no), .inr rfl, IpEvolvedState.takenFor4_taking now _,
     fun gw chosen => ⟨_, selectRoute4_longest _ _ _ chosen⟩, (fun _ no => by cases no), _, ?_, rfl⟩,
     rfl, rfl, r, z, entry, zero, rfl, taken, rfl, reply⟩
-  obtain ⟨some_, owed, out, x, response, fits, _⟩ := reply
+  obtain ⟨some_, owed, full, out, x, response, cut, fits, _⟩ := reply
   exact StepExpireReasm4Facts.step (ch := ipChoices) (r := r) {
     mem := entry, key_v4 := key
     timed_out := ended
     unfinished := open_
-    reply := Or.inr ⟨some_, z, out, x, zero, live, owed, fits, response⟩
+    reply := Or.inr ⟨some_, z, full, out, x, zero, live, owed, cut, fits, response⟩
     state_eq := rfl }
 
 #print axioms expire4_owes_step

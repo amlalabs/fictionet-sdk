@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 /-- Exact operative event alphabet extending `IpEvolvedEv` only at the two sites
-where legacy `IpNativeEvolvedStep` cannot admit the native behavior:
+where legacy `IpEvolvedStep` cannot admit the native behavior:
 * `.orderedExpire4`: ordered IPv4 reassembly expiry (`OrderedExpire4ReplyOk`),
   admitting broadcast-tie silence when a broadcast row precedes a unicast row. A silent end has a
   reason (`IpEvolvedState.QuietEnd4`), also about a destination the host only takes in;
@@ -124,9 +124,9 @@ def RoutedOver (evolved : IpEvolvedState → IpEvolvedEv → IpEvolvedState → 
           held := if st.q.held = some k then none else st.q.held } }
 
 /-- Exact operative transition relation for routed native IP states: the routed events over
-`IpNativeEvolvedStep`. -/
+`IpEvolvedStep`. -/
 def IpNativeRoutedStep (c₀ : Config) : IpEvolvedState → IpNativeRoutedEv → IpEvolvedState → Prop :=
-  RoutedOver (IpNativeEvolvedStep c₀) c₀
+  RoutedOver (IpEvolvedStep c₀) c₀
 
 abbrev IpNativeRoutedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=

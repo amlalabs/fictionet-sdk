@@ -87,6 +87,13 @@ theorem carries4Reply_held {limit : Nat} {out : Ipv4Datagram} {fs : List StackBo
       exact src
     exact carries4_held paired (by rw [src]; exact own)
 
+/-- Cutting the quote of an error leaves its source. -/
+theorem cut_source {limit : Nat} {orig : List UInt8} {full out : Ipv4Datagram}
+    (cut : out = full ∨ QuoteCut limit orig full out) : full.header.src = out.header.src := by
+  rcases cut with rfl | ⟨_, _, _, header⟩
+  · rfl
+  · rw [header]
+
 /-- An encoded ICMPv6 packet the node may put on the network goes from one of its unicast
 addresses, once it does so when the source is the unspecified address. -/
 theorem encodes6_held {c : Ipv6Config} {p : Ipv6Packet} {out : List UInt8}
@@ -392,9 +399,9 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
   case handBack4 =>
     obtain ⟨answer, rfl⟩ := step
     refine both held ?_
-    rcases answer with rfl | ⟨out, x, carries, error⟩
+    rcases answer with rfl | ⟨full, out, x, cut, carries, error⟩
     · intro f member; cases member
-    · exact carries4Reply_held carries error.2.2.2.2.1
+    · exact carries4Reply_held carries (cut_source cut ▸ error.2.2.2.2.1)
   case handBack6 =>
     obtain ⟨answer, rfl⟩ := step
     refine both held (fun f member => ?_)
@@ -405,9 +412,9 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
   case expireReasm4 =>
     obtain ⟨_, _, _, _, _, answer, rfl⟩ := step
     refine both held ?_
-    rcases answer with ⟨rfl, _⟩ | ⟨_, _, out, x, _, _, _, carries, error⟩
+    rcases answer with ⟨rfl, _⟩ | ⟨_, _, full, out, x, _, _, _, cut, carries, error⟩
     · intro f member; cases member
-    · exact carries4Reply_held carries error.2.2.2.2.1
+    · exact carries4Reply_held carries (cut_source cut ▸ error.2.2.2.2.1)
   case expireReasm6 =>
     obtain ⟨_, _, _, _, _, answer, rfl⟩ := step
     refine both held (fun f member => ?_)

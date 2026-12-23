@@ -92,7 +92,7 @@ theorem ipNativeEvolvedAt_headerRefusal_v4
       rw [← atSt.aged]
       rw [eq, Option.map_some] at longest
       exact longest
-    have routed : IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) gateway none) st :=
+    have routed : IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) gateway none) st :=
       atSt.step_send (by simp [send, Whole.Ev.Reconfig]) rfl rfl lpm4 (by intro _ impossible; cases impossible)
         actualStep
     rw [sameReason] at up

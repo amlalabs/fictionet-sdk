@@ -73,16 +73,10 @@ theorem ipEvolvedStep_places6 {c₀ : Config} {st st' : IpEvolvedState} {ev : Ip
     | timeout => obtain ⟨_, _, rfl⟩ := step; rfl
   | _ => simp only [IpEvolvedStep, IpEvolvedMove] at step; grind
 
-theorem ipNativeEvolvedStep_places6 {c₀ : Config} {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (step : IpNativeEvolvedStep c₀ st ev st') : st'.places6 = st.places6 := by
-  cases ev with
-  | configuredExpire4 => simp only [IpNativeEvolvedStep, NativeExpire4Over] at step; grind
-  | _ => simp only [IpNativeEvolvedStep, NativeExpire4Over] at step; exact ipEvolvedStep_places6 step
-
 theorem ipNativeRoutedStep_places6 {c₀ : Config} {st st' : IpEvolvedState} {ev : IpNativeRoutedEv}
     (step : IpNativeRoutedStep c₀ st ev st') : st'.places6 = st.places6 := by
   cases ev with
-  | evolved ev => exact ipNativeEvolvedStep_places6 step.1
+  | evolved ev => exact ipEvolvedStep_places6 step.1
   | orderedExpire4 => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
   | routedRedirect4 now k => cases k <;> simp only [IpNativeRoutedStep, RoutedOver] at step <;> grind
 
@@ -103,9 +97,9 @@ theorem ipEvolvedRuns_places6 {l : List IpEvolvedEv}
   runs_places6 ipEvolvedStep_places6 runs
 
 theorem ipNativeEvolvedRuns_places6 {l : List IpEvolvedEv}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st) :
+    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st) :
     st.places6 = six₀.places :=
-  runs_places6 ipNativeEvolvedStep_places6 runs
+  runs_places6 ipEvolvedStep_places6 runs
 
 theorem ipNativeRoutedRuns_places6 {l : List IpNativeRoutedEv}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st) :

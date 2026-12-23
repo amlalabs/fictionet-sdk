@@ -48,7 +48,7 @@ theorem send6_step {ev : Whole.Ev} {q' : Whole.State} {selected : Option U128} {
     (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev q')
     (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    IpNativeEvolvedStep c₀ st (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) none selected)
+    IpEvolvedStep c₀ st (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) none selected)
       { st with q := q' } :=
   sendEv_step steady plain aged.symm (view.taking clock) datagram (fun _ h => nomatch h)
     (fun router chosen => ⟨dst, by rw [view.rows6]; exact longest router chosen⟩) (by rw [view.host]; exact step) quiet

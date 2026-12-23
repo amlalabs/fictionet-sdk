@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollNativeRoute4WrapStep
 
 /-! Operative IPv4 static-route wrap transition (`IpEvolvedEv.routedWrap4`)
 connecting `ipNative_route4_wrap_of_offered_header` and
-`ipNativeEvolvedAt_wrap4_iff_cached_firstHop` directly to `IpNativeEvolvedStep`
+`ipNativeEvolvedAt_wrap4_iff_cached_firstHop` directly to `IpEvolvedStep`
 (`PollNativeRoute4WrapStep` has its constructors):
 1. Proves `ipNativeEvolvedAt_wrap4_operative`, retaining `.routed` whenever the
    cached-first-hop criterion already holds and selecting `.routedWrap4` with
@@ -67,7 +67,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
       IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧
       IpNativeStaticRoutes4Clean e4 r4 s' after.paths ∧
       after.paths.route (sendKey req) = st.q.paths.route (sendKey req) ∧
-      IpNativeEvolvedStep c₀ st ev { st with q := after } ∧
+      IpEvolvedStep c₀ st ev { st with q := after } ∧
       ipEvolvedBelow c₀ ev = [] ∧
       ipEvolvedAbove c₀ ev = [.send req] ∧
       ipEvolvedUp c₀ ev = [] ∧
@@ -112,7 +112,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
   by_cases hCached : direct cfg req.ipv6 req.source req.destination = false →
       st.q.paths.route (sendKey req) = some ⟨sendKey req, frame.nextHop⟩
   · -- Retain the existing operative `.routed` event when cached-first-hop holds.
-    have hStepRouted : IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
+    have hStepRouted : IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
         { st with q := after } := by
       have view := clean.pathView_eq installed
       have hWhole : Whole.Step cfg ipChoices st.q send after := by
@@ -161,13 +161,13 @@ theorem ipNativeEvolvedAt_wrap4_operative
       fun heq => hCached (fun _ => heq)
     rcases branch with ⟨hSameRedir, hSamePaths, hReplay⟩ |
         ⟨rs, rd, rt, rg, hRedWas, hRedGone, hQuiet, hPathsEv, hGoneKey, hReplayEv⟩
-    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀) hTaking
+    · have hStep := ipEvolvedStep_routedWrap4_of_replay (c₀ := c₀) hTaking
         hLongestSt hRedirBound (by rw [hHostCfg]; exact hReplay)
       exact ⟨selected, s', out', dg, .routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) false,
         wrap, outLen, bytes, payload, clock, longest, inv', cleanAfter clean, keyKept, hStep,
         rfl, rfl, rfl, rfl, rfl,
         Or.inr ⟨hRemote, hNoMatch, Or.inl ⟨hSameRedir, hSamePaths, rfl⟩⟩⟩
-    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) hTaking
+    · have hStep := ipEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) hTaking
         hLongestSt (hRedirBound rs rd rt rg hRedWas) hQuiet (by rw [hHostCfg]; exact hReplayEv)
         hGoneKey keyKept
       exact ⟨selected, s', out', dg,
@@ -214,8 +214,8 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) st.q.aged (selected.map UScalar.bv) ∧
-      ¬ IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) { st with q := after } ∧
-      IpNativeEvolvedStep c₀ st
+      ¬ IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) { st with q := after } ∧
+      IpEvolvedStep c₀ st
         (.routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted) { st with q := after } ∧
       after.paths.route (sendKey req) = none ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧
@@ -239,7 +239,7 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
     have hEq : direct cfg req.ipv6 req.source req.destination =
         direct (sendHost c e4 e6 st.groups4 st.groups6 r4 r6 s.host.now rq) req.ipv6 req.source req.destination := rfl
     rw [hEq]; exact remote
-  have hNoRouted : ¬ IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
+  have hNoRouted : ¬ IpEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
       { st with q := after } := by
     intro hR
     obtain ⟨modeled, hWhole, hEq⟩ := sendEv_step_inv rfl hR

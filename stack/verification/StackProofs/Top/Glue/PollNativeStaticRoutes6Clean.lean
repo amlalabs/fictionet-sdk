@@ -353,11 +353,11 @@ native transition relation, explicitly covering timer advancement (`.age`),
 route commit (`.commit`), IPv6 link reconfiguration (`.configuredReconfig6`),
 both operative wraps (`.routedWrap4` and `.routedWrap6`), configured outputs,
 expiries, arrivals, and refusals. -/
-theorem ipNativeEvolvedStep_preserves_routes6Clean
+theorem ipEvolvedStep_preserves_routes6Clean
     {c₀ : Config}
     {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (clean : IpNativeStaticRoutes6Clean st.routes6 st.q.paths)
-    (step : IpNativeEvolvedStep c₀ st e st')
+    (step : IpEvolvedStep c₀ st e st')
     (stepClean : IpNativeRoutes6CacheCleanStep st e st') :
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases e with
@@ -431,17 +431,17 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
       exact fun _ entry member => by simpa using (List.mem_filter.mp member).2
 
 /-- Trace-level preservation of `IpNativeStaticRoutes6Clean` across any run of
-`IpNativeEvolvedStep` from `ipEvolvedStart` whose steps satisfy
+`IpEvolvedStep` from `ipEvolvedStart` whose steps satisfy
 `IpNativeRoutes6CacheCleanStep`. -/
 theorem ipNativeEvolvedRuns_routes6Clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-      (IpNativeEvolvedStep c₀) l st)
+      (IpEvolvedStep c₀) l st)
     (cleanSteps : ∀ pre e mid mid',
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) pre mid →
-      IpNativeEvolvedStep c₀ mid e mid' →
+      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) pre mid →
+      IpEvolvedStep c₀ mid e mid' →
       (∃ post, l = pre ++ e :: post) →
       IpNativeRoutes6CacheCleanStep mid e mid') :
     IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by
@@ -452,7 +452,7 @@ theorem ipNativeEvolvedRuns_routes6Clean
   | @snoc log mid after ev hprev hstep ih =>
     have hmid := ih (fun pre e s0 s1 hr hs ⟨post, heq⟩ =>
       cleanSteps pre e s0 s1 hr hs ⟨post ++ [ev], by rw [heq]; simp [List.append_assoc]⟩)
-    exact ipNativeEvolvedStep_preserves_routes6Clean hmid hstep
+    exact ipEvolvedStep_preserves_routes6Clean hmid hstep
       (cleanSteps log ev mid after hprev hstep ⟨[], rfl⟩)
 
 /-! ### Unconditional IPv4 `TooLarge` refusal under `IpNativeStaticRoutes4Clean` -/
@@ -614,7 +614,7 @@ end NativeStaticRoutes6Clean
 #print axioms IpNativeStaticRoutes6Clean.pathView_eq
 #print axioms routedWrap6PathView_eq_staticRoutePathView
 #print axioms IpNativeStaticRoutes6Clean.staticRoutePathView_eq
-#print axioms ipNativeEvolvedStep_preserves_routes6Clean
+#print axioms ipEvolvedStep_preserves_routes6Clean
 #print axioms ipNativeEvolvedRuns_routes6Clean
 #print axioms ipNativeV4RefusalOperativeReady_tooLarge_of_clean
 #print axioms ipNativeEvolvedAt_header_tooLarge_v4_of_clean

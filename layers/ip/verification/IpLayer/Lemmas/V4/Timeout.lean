@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.SpecFields.Accept4
 import IpLayer.Lemmas.V4.Base.V4Send
+import IpLayer.Lemmas.V4.CutToFit
 import IpLayer.Lemmas.V4.Deliver.HandleRedirect
 import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import IpLayer.Lemmas.WireMut
@@ -436,10 +437,12 @@ theorem v4_timed_out_spec
              if b2 then ok s.host
              else do
                let from_ ← v4.source_for_error4 mem s.host dstU srcU
-               v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+               let cut ← v4.cut_to_fit s.host.config.mtu quote
+               v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) cut
            else do
              let from_ ← v4.source_for_error4 mem s.host dstU srcU
-             v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+             let cut ← v4.cut_to_fit s.host.config.mtu quote
+             v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) cut
          else ok s.host) := by
       unfold v4.timed_out
       refine step_bind hslot ?_
@@ -593,7 +596,8 @@ theorem v4_timed_out_spec
           ∃ h' owe, TimedOut4Sent mem c e4 e6 g4 g6 s q t k
             (do
               let from_ ← v4.source_for_error4 mem s.host dstU srcU
-              v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote)
+              let cut ← v4.cut_to_fit s.host.config.mtu quote
+              v4.send mem s.host (from_, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) cut)
             h' owe := by
         intro _ hno_about
         have hno_icmp_err := icmp4NotError_of_not_zeroNoErrorAbout4 hno_about
@@ -619,14 +623,15 @@ theorem v4_timed_out_spec
             (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩
             ⟨by rw [wire_length]; exact hquote_len.1, hq_v4, hq_ihl, hq_hl⟩ (by omega)
         have hsend := hsendp.run
+        have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
         have hnow' := hsendp.now
         have hres := hsendp.outcome
         have htail_run :
             (do
               let f0 ← v4.source_for_error4 mem s.host dstU srcU
-              v4.send mem s.host (f0, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote) = ok h' := by
-          rw [hfrom, bind_ok, hsend]
-        have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
+              let cut ← v4.cut_to_fit s.host.config.mtu quote
+              v4.send mem s.host (f0, srcU) (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) cut) = ok h' := by
+          rw [hfrom, bind_ok, v4_cut_to_fit_whole (by rw [hinv.cfgEq]; omega), bind_ok, hsend]
         rcases hres with ⟨hfail, hinv'⟩ |
           ⟨nh, f, out, hq⟩
         · by_cases hfull0 : s.host.icmp.len.val = s.host.icmp.count.val
@@ -795,9 +800,9 @@ theorem v4_timed_out_spec
                 key_v4 := hk_v4
                 timed_out := hexp
                 unfinished := hunf
-                reply := Or.inr (ExpireReasm4Reply.reply (z := z) (out := out)
+                reply := Or.inr (ExpireReasm4Reply.reply (z := z) (full := out) (out := out)
                     (x := .timeExceeded 1 (wire quote.val)) (by simp)
-                    { zero_eq := hz, not_abandoned := hr_nab, owed_about := hno_about, carries := hcar_rep,
+                    { zero_eq := hz, not_abandoned := hr_nab, owed_about := hno_about, cut := .inl rfl, carries := hcar_rep,
                       response := herr_resp })
                 state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] }
               inv := by simpa [State.owe] using hinv'

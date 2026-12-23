@@ -78,31 +78,6 @@ theorem ipEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmem
 
-/-- The same for the native rule. -/
-theorem ipNativeEvolvedStep_opened {st st' : IpEvolvedState} {e : IpEvolvedEv}
-    (hs : IpNativeEvolvedStep c₀ st e st') {k : Key} {r : Reassembly} (hm : (k, r) ∈ st'.q.reasm) :
-    (∃ old, (k, old) ∈ st.q.reasm ∧ old.first = r.first ∧ (old = r ∨ st.q.held = none)) ∨
-      ipEvolvedTime c₀ e = some r.first := by
-  cases e with
-  | configuredExpire4 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
-    exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
-  | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
-    exact ipEvolvedStep_opened (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) hs) hm
-
-theorem ipNativeEvolvedStep_untimed_keeps {st st' : IpEvolvedState} {e : IpEvolvedEv}
-    {k : Key} {r : Reassembly}
-    (hinv : IpLayerRuns.SpecInv st.q) (hs : IpNativeEvolvedStep c₀ st e st')
-    (hmem : (k, r) ∈ st.q.reasm) (hun : ¬ ∃ n z, Finished r n z) (hsound : IpLayerRuns.Sound r)
-    (untimed : ipEvolvedTime c₀ e = none) : (k, r) ∈ st'.q.reasm := by
-  cases e with
-  | configuredExpire4 _ _ _ => cases untimed
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
-  | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
-    exact ipEvolvedStep_untimed_keeps hinv
-      (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) hs) hmem hun hsound untimed
-
 /-- A list that is not empty has an entry that is due first. -/
 theorem min_deadline_entry (due : Key × Reassembly → Nat) :
     ∀ (l : List (Key × Reassembly)), l ≠ [] →
@@ -121,7 +96,5 @@ theorem min_deadline_entry (due : Key × Reassembly → Nat) :
       · omega
       · exact hmin x hx'
 
-#print axioms ipNativeEvolvedStep_opened
-#print axioms ipNativeEvolvedStep_untimed_keeps
 
 end StackGlue.Poll

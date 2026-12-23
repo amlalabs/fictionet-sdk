@@ -1,5 +1,6 @@
 import IpWork.V4TimeoutCapacity
 import IpWork.ReadV4
+import IpWork.CutToFitCapacity
 import FictionetLayerIpCounted.v4_report
 import FictionetLayerIpCounted.v4_taken
 import FictionetLayerIpCounted.v4_refused
@@ -43,13 +44,15 @@ theorem v4.report_capacity_work
     core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice U8)) a r = ok (v, back) → v.length ≤ n.val :=
       fun _ a r v back h => Counted.array_mut_range_to_length a r v back h
+  have hCut := v4.cut_to_fit_capacity
   unfold v4.report v4.reportBound
   bound_walk_split
   all_goals
     bound_prep
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [show (0#usize : Usize).val = 0 from rfl, show (8#usize : Usize).val = 8 from rfl,
+      Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
     simp only [Nat.mul_add] at *
-    scalar_tac
+    omega
 
 theorem v4.refused_capacity_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

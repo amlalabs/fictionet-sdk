@@ -796,11 +796,13 @@ def V4SilentExpire (cfg : HostConfig) (paths : HostPaths)
     Whole.expireReasm4QuoteSilent cfg paths z
 
 /-- The reply an IPv4 reassembly entry `r` expires with: frames `owe`, all satisfying `P`, that carry the
-time-exceeded datagram `out` (message `x`) about the offset-zero fragment `z`. -/
+time-exceeded datagram `full` (message `x`) about the offset-zero fragment `z` as `out`: whole, or with its
+quote cut (`QuoteCut`). -/
 structure V4ExpireReply (cfg : HostConfig) (paths : HostPaths)
     (P : StackBoundary.Frame → Prop) (r : FictionetSpec.Ip.Host.Reassembly) : Type where
   owe : List StackBoundary.Frame
   z : FictionetSpec.Ip.Host.Zero
+  full : FictionetSpec.Ip.Ipv4Datagram
   out : FictionetSpec.Ip.Ipv4Datagram
   x : FictionetSpec.Ip.Icmp4Message
   owe_ne : owe ≠ []
@@ -808,11 +810,13 @@ structure V4ExpireReply (cfg : HostConfig) (paths : HostPaths)
   zero_eq : r.zero = some z
   not_abandoned : r.abandoned = false
   owed_about : ¬ Whole.zeroNoErrorAbout4 z
-  carries : Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram out))) out owe
+  cut : out = full ∨
+    Whole.QuoteCut (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram full))) z.invoking full out
+  carries : Whole.Carries4Reply (min cfg.mtu4 (paths.sendLimit cfg (Whole.key4Datagram full))) out owe
   response : FictionetSpec.Ip.Icmp4ErrorResponse (Whole.errorContext4 cfg cfg.upper4)
     ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
       broadcastTo4 cfg (destination4 z.header)⟩
-    .reassemblyTimeout out x
+    .reassemblyTimeout full x
 
 /-- Condition under which an IPv4 reassembly entry can expire in `Whole.Step.expireReasm4`,
 either silently (`owe = []`) or emitting frames `owe ≠ []` all satisfying `P`. -/

@@ -57,6 +57,29 @@
   short to hold its type.
 - **Goes away** No.
 
+## An ICMP error about an IPv4 datagram has its quote cut to a small MTU
+
+- **Does** When the MTU is too small for an ICMP error with the datagram's
+  whole header and 8 octets of its data, the error goes with a shorter quote,
+  the longest that fits. The limit is the smaller of the link's MTU and the path
+  estimate for the error's destination, and the quote is cut only when that is
+  below 96 octets. A Fragmentation Needed that reports less than 552 is taken as
+  552, or as the path's current estimate if that is less; that no estimate falls
+  below the smaller of the link's MTU and 552 is not proved (#926). The quoted
+  header itself can be cut: an MTU of 68 leaves 40 octets of quote, and a header
+  has up to 60. This holds for the Time Exceeded of a reassembly and for a
+  Destination Unreachable. Only an error whose own header has no options is cut,
+  and this host's errors never have any.
+  The whole error, sent in fragments, stays allowed too; this host sends the
+  short one.
+- **RFC 1122 section 3.2.2** "Every ICMP error message includes the Internet
+  header and at least the first 8 data octets of the datagram that triggered
+  the error".
+- **Kind** Departs.
+- **Why** Linux does the same: `__icmp_send` (net/ipv4/icmp.c) cuts the quote to
+  the MTU. Sections 3.2.2.1 and 3.3.2 ask for the messages.
+- **Goes away** No.
+
 ## A partial IPv4 fragment overlap discards the datagram
 
 - **Does** A fragment that overlaps stored octets and also supplies new
@@ -93,8 +116,9 @@
 ## IPv4 path MTU floor of 552
 
 - **Does** A Fragmentation Needed a transport took that reports an IPv4
-  MTU below 552 leaves the path's estimate at 552 (or the link's MTU, if
-  less), and holds the path there (`MIN_PMTU4`, `lower_pmtu4`). TCP uses
+  MTU below 552 leaves the path's estimate at 552 (or where it was, if less),
+  and holds the path there (`MIN_PMTU4`, `lower_pmtu4`). That no estimate falls
+  below the smaller of the link's MTU and 552 is not proved (#926). TCP uses
   `Want`, which sets DF except while the path is held. `Do` always sets DF
   and `Dont` always clears it. Datagrams with DF clear each get an
   Identification from the host counter (`ident4`) so routers can fragment

@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_unit
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot
 public import FictionetLayerIp.Groups.v4_is_icmp_error
+public import FictionetLayerIp.Groups.v4_cut_to_fit
 public import FictionetLayerIp.Groups.v4_source_for_error4_loop
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
@@ -123,12 +124,14 @@ def v4.timed_out
             else
               let «from» ←
                 v4.source_for_error4 memoryMemoryInst host dst src
+              let s7 ← v4.cut_to_fit host.config.mtu quote
               v4.send memoryMemoryInst host («from», src)
-                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+                (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) s7
           else
             let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
+            let s6 ← v4.cut_to_fit host.config.mtu quote
             v4.send memoryMemoryInst host («from», src)
-              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
+              (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) s6
         else ok host
   else ok host
 

@@ -1091,7 +1091,18 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
     }
     let from = source_for_error4(host, dst, src);
     let error = icmp::Message::V4TimeExceeded { code: 1 };
-    send(host, (from, src), error, quote);
+    send(host, (from, src), error, cut_to_fit(host.config.mtu, quote));
+}
+
+/// RFC 1122 section 3.2.2 asks an ICMP error to quote "at least the first 8 data octets"; an `mtu`
+/// too small for all of `quote` gets the longest part that fits, as Linux's `__icmp_send` cuts it.
+fn cut_to_fit(mtu: usize, quote: &[u8]) -> &[u8] {
+    let room = mtu.saturating_sub(HEADER + 8);
+    if quote.len() > room {
+        &quote[..room]
+    } else {
+        quote
+    }
 }
 
 /// A transport refused the datagram `p`, which came as `cast`: Destination
@@ -1148,11 +1159,10 @@ fn report<M: Memory>(
     } else {
         h.header_len + 8
     };
-    // An error that cannot leave (no room in the MTU, no first hop, no place
-    // among the owed messages) takes no token, as in `v6::report`: the rate is
-    // of the errors sent (RFC 1812 section 4.3.2.8, which is for routers).
-    if (HEADER + 8 + quoted > host.config.mtu)
-        || host.next_hop4_for(h.destination, h.source, 0).is_none()
+    // An error that cannot leave (no first hop, no place among the owed
+    // messages) takes no token, as in `v6::report`: the rate is of the errors
+    // sent (RFC 1812 section 4.3.2.8, which is for routers).
+    if host.next_hop4_for(h.destination, h.source, 0).is_none()
         || (host.icmp.len >= host.icmp.count)
     {
         return;
@@ -1160,7 +1170,8 @@ fn report<M: Memory>(
     if !host.limit4.take(now) {
         return;
     }
-    send(host, (h.destination, h.source), error, &d[..quoted]);
+    let quote = cut_to_fit(host.config.mtu, &d[..quoted]);
+    send(host, (h.destination, h.source), error, quote);
 }
 
 /// Whether the `ICMPv4` message `message` is one no ICMP error may be sent

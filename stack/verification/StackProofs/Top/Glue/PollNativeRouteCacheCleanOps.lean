@@ -59,7 +59,7 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
       Last6Fresh r6 s' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧
       routedWrap6PathView st.q.paths = st.q.paths ∧
-      IpNativeEvolvedStep c₀ st ev { st with q := after } ∧
+      IpEvolvedStep c₀ st ev { st with q := after } ∧
       IpNativeRoutes6CacheCleanStep st ev { st with q := after } ∧
       ipEvolvedBelow c₀ ev = [] ∧
       ipEvolvedAbove c₀ ev = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
@@ -78,7 +78,7 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
   let ev6 : IpEvolvedEv :=
     .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
       st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected
-  have hStep6 : IpNativeEvolvedStep c₀ st ev6 { st with q := after } := by
+  have hStep6 : IpEvolvedStep c₀ st ev6 { st with q := after } := by
     rcases hBranch with ⟨_, rfl⟩ | ⟨_, rfl⟩
     · obtain ⟨q', hWhole, hEq⟩ := sendEv_step_inv rfl hStep
       have hq' : q' = after := congrArg IpEvolvedState.q hEq.symm
@@ -170,14 +170,14 @@ theorem ipNativeCleanAt_header_v6_now
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [ev, eva]
       have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-          (IpNativeEvolvedStep c₀) (l ++ [ev]) { st with q := q1 } :=
+          (IpEvolvedStep c₀) (l ++ [ev]) { st with q := q1 } :=
         .snoc atSt.runs hStep1
       have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ =
           hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six (hInv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hInv1.loopback hInv1.timeout4
       have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
-          (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
+          (IpEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 (IpEvolvedStep.normal id q2 (by simp [Whole.Ev.Reconfig]) (by
           change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)

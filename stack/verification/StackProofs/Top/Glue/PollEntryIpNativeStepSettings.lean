@@ -43,13 +43,13 @@ theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.hostConfig (same : second.
     same.groups6, gateway, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
 
 theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st')
+    (runs : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st')
     (timed : ∀ e ∈ es, ∃ t, ipEvolvedTime c₀ e = some t) : st'.SameSettings st := by
   induction runs with
   | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | snoc _ step ih =>
     obtain ⟨t, now⟩ := timed _ (List.mem_append_right _ (List.mem_singleton_self _))
-    obtain ⟨a, b, c, d, e, f, g⟩ := ipNativeEvolvedStep_keeps_settings now step
+    obtain ⟨a, b, c, d, e, f, g⟩ := ipEvolvedStep_keeps_settings now step
     exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, e, f, g⟩
       (ih fun e inside => timed e (List.mem_append_left _ inside))
 

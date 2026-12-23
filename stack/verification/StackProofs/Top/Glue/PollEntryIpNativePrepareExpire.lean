@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredExpire
 
 /-! Full native `Ip.expire` loop specification over `IpNativeEvolvedInv` across
 the entire `68..65535` device MTU range, emitting exact silent timed
-`IpNativeEvolvedStep` traces. -/
+`IpEvolvedStep` traces. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -24,7 +24,7 @@ section NativePrepareExpire
 variable {R MB : Usize}
 
 /-- Postcondition of `Ip.expire` over `IpNativeEvolvedInv` with exact silent timed
-`IpNativeEvolvedStep` trace `es`. -/
+`IpEvolvedStep` trace `es`. -/
 structure NativeExpirePost
     (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
@@ -32,7 +32,7 @@ structure NativeExpirePost
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (eff : U64)
     (s' : StackDriven.IpState R MB) (st' : IpEvolvedState) (es : List IpEvolvedEv) : Prop where
   run : Ip.expire (ipMem R MB) s eff = ok s'
-  runs : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st'
+  runs : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st'
   silent : ∀ e ∈ es, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some eff.val
   sameMeta : st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
@@ -75,7 +75,7 @@ private theorem ipNativeEvolvedInv_expire_loop
         Ip.expire_loop (ipMem R MB) s eff atIdx =
           ok (s'.host, s'.reasm.memory, s'.reasm.slots, s'.reasm.count, s'.reasm.data_max,
               s'.reasm.holding, s'.reasm.earliest, s'.deferred_at, s'.retry, s'.failed_v6) ∧
-        Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st' ∧
+        Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es st' ∧
         (∀ e ∈ es, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
           ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some eff.val) ∧
         (st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧ st'.routes4 = st.routes4 ∧
@@ -132,7 +132,7 @@ private theorem ipNativeEvolvedInv_expire_loop
           ∃ s1 st1 es1,
             (do let b0 ← reasm.Reassembly.expired (ipMem R MB) s.reasm atIdx eff
                 if b0 then Ip.end_slot (ipMem R MB) s atIdx eff else ok s) = ok s1 ∧
-            Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es1 st1 ∧
+            Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) es1 st1 ∧
             (∀ e ∈ es1, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
               ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some eff.val) ∧
             (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
@@ -230,9 +230,9 @@ private theorem ipNativeEvolvedInv_expire_loop
         ih s1 st1 nextIdx (by rw [hcnt1, hnext_v]; omega) (by rw [hcnt1, hnext_v]; omega)
           hHost1 (hmeta1.1.trans hGw) (hmeta1.2.1.trans hA4) (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
           hinv1 hinv6_1 hclean1 hunf1 hnow1_le heff_lt (by rw [hnext_v]; exact hscan1)
-      have hruns12 : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (es1 ++ es2) st2 := by
-        have hlift : ∀ l2 st2', Machines.Rfc.Runs (· = st1) (IpNativeEvolvedStep c₀) l2 st2' →
-            Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (es1 ++ l2) st2' := by
+      have hruns12 : Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (es1 ++ es2) st2 := by
+        have hlift : ∀ l2 st2', Machines.Rfc.Runs (· = st1) (IpEvolvedStep c₀) l2 st2' →
+            Machines.Rfc.Runs (· = st) (IpEvolvedStep c₀) (es1 ++ l2) st2' := by
           intro l2 st2' hr
           induction hr with
           | nil hi => subst hi; simpa using hruns1
@@ -274,7 +274,7 @@ private theorem ipNativeEvolvedInv_expire_loop
         fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩⟩
 
 /-- Exact `Ip.expire` specification on `IpNativeEvolvedInv` across the full
-`68..65535` device MTU range, returning the exact silent timed `IpNativeEvolvedStep` trace. -/
+`68..65535` device MTU range, returning the exact silent timed `IpEvolvedStep` trace. -/
 theorem ipNativeEvolvedInv_expire
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}

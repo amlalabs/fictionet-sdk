@@ -136,10 +136,10 @@ theorem ipNativeRoutedInv_wrap6_of_header
     exact (firstHop6_taking rfl).mpr (firstHop6_provisional_of_routed inv hHopEq.symm)
   have replay := (staticRouteSendReplay_send6_routed (now := s'.host.now.val) inv.paths hFamily
     hSent6 hDf hNd first (Or.inl (Nat.le_min.mp hWithin).2) (Nat.le_min.mp hWithin).1 hTosFrame).1
-  have step : IpNativeEvolvedStep c₀ st
+  have step : IpEvolvedStep c₀ st
       (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent) st.q.aged sender selected)
       { st with q := after } := by
-    apply ipNativeEvolvedStep_routedWrap6_of_replay (redir := redirOf s.host)
+    apply ipEvolvedStep_routedWrap6_of_replay (redir := redirOf s.host)
       ⟨s.host.now, aged.symm, view.taking _⟩ hLongestReq
     simpa only [hHostCfg] using replay
   refine ⟨selected, s', out', hWrap, hwb.length_eq, by simpa only [hLenVal] using hwb.drop_eq,

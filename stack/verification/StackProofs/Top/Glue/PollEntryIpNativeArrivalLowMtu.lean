@@ -136,7 +136,7 @@ theorem ipNativeEvolved_v4_done_close
   let ev4 : IpEvolvedEv := .normal (.recv4 (wire p.val) (castOf link) .none)
   have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
-  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ (pre ++ [ev4])) { st with q := q1 } := by
     rcases hpreCase with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, hStepA⟩
     · simpa [ev4] using atSt.snoc_normal hstep4 (by intro hr; cases hr)
@@ -221,12 +221,12 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ pre) { st with q := q1 } := by
     rcases hpreCase with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, hStepA⟩
     · simpa using atSt.runs
     · exact atSt.snoc_normal hStepA (by intro hr; cases hr)
-  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ (pre ++ [.normal ev])) { st with q := q' } := by
     rw [← List.append_assoc]
     exact .snoc hRunsP (IpEvolvedStep.normal quiet q' hnr (by
@@ -299,7 +299,7 @@ theorem ipNativeEvolvedAt_v4_enter_at
     · intro x hx; simp at hx
     · simp only [List.append_nil]
   · have hHost : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := atSt.hostConfig_eq
-    have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+    have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) { st with q := q1 } :=
       atSt.snoc_normal hStepA (by intro hr; cases hr)
     have hRunInit : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)])
@@ -572,7 +572,7 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
   let ev6 : IpEvolvedEv := .normal (.recv6 (wire p.val) mc .none)
   have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
-  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
+  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ (pre ++ [ev6])) { st with q := q1 } := by
     rcases hpreCase with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, hStepA⟩
     · simpa [ev6] using atSt.snoc_normal hstep6 (by intro hr; cases hr)
