@@ -219,15 +219,17 @@ hypotheses for the two kinds of memory a socket set uses:
 | Borrowed slices (`&mut [T]`), as `Builder::build_in` takes | `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`, `stack_reach_joined_open_api_borrowed`, `iface_reach_joined_open_api_borrowed` | `net/verification/NetProofs/Top/Concrete.lean`, `stack/verification/StackProofs/Top/HeadlineJoinConcrete.lean` |
 | Owned vectors (`Vec<T>`), as `Builder::build` allocates | `net_meets_rfc_open_vec`, `net_on_time_open_vec`, `stack_reach_joined_open_api_vec`, `iface_reach_joined_open_api_vec` | the same files |
 
-No theorem is about `Builder::build` or `Builder::build_in` themselves: neither is
-translated. What they call to make the interface and the socket set is proved in
-`net/verification/NetProofs/Top/Calls/Start.lean`.
+`Builder::build` makes a network the theorem on the public calls may start
+from, or answers one of its refusals: `build_cases`, in
+`net/verification/NetProofs/Top/Calls/Build.lean`. No theorem is about
+`Builder::build_in`: it is not translated.
 
 The storage these use is built in
 `stack/verification/StackProofs/Lemmas/StackStorageSliceVec.lean` to match
 the types `fictionet-net` declares (`BorrowTcp`, `BorrowUdp`, `OwnedTcp`,
-`OwnedUdp`). Since `fictionet-net` is not translated, that match is by
-reading the code, not checked by Lean.
+`OwnedUdp`). Lean checks that match for the owned types, in
+`net/verification/NetProofs/Lemmas/Calls/OwnedMemory.lean`. For the borrowed
+types it is by reading the code: no theorem says it.
 
 **The layer theorems are not empty.** Each layer has acceptance files
 (`layers/*/verification/Layer*Acceptance*.lean`). Each check applies a
@@ -264,12 +266,19 @@ settlement and reuse traces.
   `sliceLawful_mutSlice`, `sliceLawful_vec` and the row and place laws
   beside them, in
   `base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`).
+- That the allocator answers `Vec::try_reserve_exact` as the model in
+  `net/verification/NetModels/TryReserveExact.lean` says. The model may
+  refuse any request, so no theorem assumes there is memory. But it answers
+  equal requests equally: no theorem covers a run in which the allocator
+  grants a request and refuses a later one for as many values of the same
+  type.
 - That the Lean specifications say what the RFCs say. Review and the
   acceptance files check this; no proof can.
 
 ### What is not proved yet
 
-- The outer `fictionet-net` Rust facade is outside the Lean translation.
+- `Builder::build_in` and the other parts of `fictionet-net` that are not
+  translated (`left_out` in `tools/xtask/src/main.rs` lists them).
 - Termination of an arbitrary device or an unbounded stream of incoming
   frames. The public trace theorem covers finite sequences of calls that
   return, including errors and refusals.
@@ -299,9 +308,10 @@ These crates have a checked-in Lean translation, in
 - Under `base/`: `codec`, `core`, `core-examples`, `crypto/kdf`, `pz`,
   `pz/check` and `simd`.
 - `wire/`.
+- `net/`, except what `left_out` in `tools/xtask/src/main.rs` lists.
 
-The rest are not translated. Among them are `fictionet-net` (`net/`), the
-other engines, `base/crypto` and `tls-rustls/`. A translated crate is not
+The rest are not translated. Among them are the other engines,
+`base/crypto` and `tls-rustls/`. A translated crate is not
 necessarily proved: the release theorems are what is proved.
 
 ### Checking it yourself

@@ -7,8 +7,8 @@ checks the user's UDP ports and makes the interface on the device. It always
 answers, leaves the device as it was, and gives each refusal in exactly one
 case. The starting time plays no part in it.
 
-`Builder::build` itself is not translated (Aeneas has no model of
-`Vec::try_reserve_exact`), so no theorem says that it runs this. -/
+What `Builder::build` makes of the answer is in `NetProofs/Top/Calls/Build.lean`.
+`Builder::build_in` is not translated, so no theorem says that it runs this. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll

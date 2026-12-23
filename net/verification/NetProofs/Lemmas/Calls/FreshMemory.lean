@@ -5,9 +5,8 @@ import StackProofs.Lemmas.OwnedUdpNew
 /-! # New memory on the heap for a socket set
 
 What `iface::owned::set_memory` allocates for `cfg`: vectors of the sizes its
-layout asks for, every place at its starting value. That function is not
-translated (Aeneas has no model of `Vec::try_reserve_exact`), so nothing here
-says it returns such memory. -/
+layout asks for, every place at its starting value. That it returns such memory
+when the allocator gives it is in `NetProofs/Lemmas/Calls/HeapMemory.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open SameVec StackEffect

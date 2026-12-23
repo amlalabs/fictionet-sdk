@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetStack.Groups.sockets_layout_LayoutError
 public import FictionetNet.Groups.iface_arenas_Arena
+public import FictionetNet.Groups.iface_DeviceRefused
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,34 +55,19 @@ inductive net.error.Error where
 | PrefixTooLong : net.error.Error
 | NoUdpPorts : net.error.Error
 
-/-- [fictionet_net::net::error::{impl core::clone::Clone for fictionet_net::net::error::Error}::clone]:
-    Source: 'net/src/net/error.rs'
+/-- [fictionet_net::net::error::{impl core::convert::From<fictionet_net::iface::DeviceRefused> for fictionet_net::net::error::Error}::from]:
+    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs'
     Visibility: public -/
-def net.error.Error.Insts.CoreCloneClone.clone
-  (self : net.error.Error) : Result net.error.Error := do
-  ok self
+def net.error.Error.Insts.CoreConvertFromDeviceRefused.from
+  (dr : iface.DeviceRefused) : Result net.error.Error := do
+  ok net.error.Error.Device
 
-/-- Trait implementation: [fictionet_net::net::error::{impl core::clone::Clone for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
+/-- Trait implementation: [fictionet_net::net::error::{impl core::convert::From<fictionet_net::iface::DeviceRefused> for fictionet_net::net::error::Error}]
+    Source: 'net/src/net/error.rs'; this code is generated from a macro invocation in: 'net/src/net/error.rs' -/
 @[expose, reducible]
-def net.error.Error.Insts.CoreCloneClone : core.clone.Clone net.error.Error
-  := {
-  clone := net.error.Error.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_net::net::error::{impl core::marker::Copy for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
-@[expose, reducible]
-def net.error.Error.Insts.CoreMarkerCopy : core.marker.Copy net.error.Error
-  := {
-  cloneInst := net.error.Error.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_net::net::error::{impl core::marker::StructuralPartialEq for fictionet_net::net::error::Error}]
-    Source: 'net/src/net/error.rs' -/
-@[expose, reducible]
-def net.error.Error.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq net.error.Error := {
+def net.error.Error.Insts.CoreConvertFromDeviceRefused : core.convert.From
+  net.error.Error iface.DeviceRefused := {
+  «from» := net.error.Error.Insts.CoreConvertFromDeviceRefused.from
 }
 
 end fictionet_net

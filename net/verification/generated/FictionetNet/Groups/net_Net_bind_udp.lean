@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.net_Net
+public import FictionetNet.Groups.net_handles_UdpSocket
 public import FictionetNet.Groups.wire_IpListenEndpoint
 public import FictionetNet.Groups.net_Net_new_udp
 public import FictionetNet.Groups.net_Net_bind_row

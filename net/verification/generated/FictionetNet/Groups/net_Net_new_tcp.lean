@@ -10,9 +10,9 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_options
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromFull_from
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromInvalidHandle_from
-public import FictionetNet.Groups.net_Net
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

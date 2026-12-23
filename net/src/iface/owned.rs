@@ -54,57 +54,97 @@ impl<const ACQUIRE: bool> UdpMemory for OwnedUdp<ACQUIRE> {
     }
 }
 
+/// An empty vector with room for `n` values, or `None` when the allocator
+/// gives none.
+fn room<T>(n: usize) -> Option<Vec<T>> {
+    let mut v = Vec::new();
+    match v.try_reserve_exact(n) {
+        Ok(()) => Some(v),
+        Err(_) => None,
+    }
+}
+
 /// `n` places of `value`, or `None` when the allocator gives no room for
 /// them.
 fn places<T: Clone>(n: usize, value: T) -> Option<Vec<T>> {
-    let mut v = Vec::new();
-    v.try_reserve_exact(n).ok()?;
+    let Some(mut v) = room(n) else { return None };
     v.resize(n, value);
     Some(v)
 }
 
-/// `cfg.connections` closed rows, each on its own buffers and run tables, or
-/// `None` when the allocator gives no room for them.
-#[allow(clippy::arithmetic_side_effects, reason = "`at` is below the count")]
+/// A closed row on its own buffers and run tables, or `None` when the
+/// allocator gives no room for them.
+fn tcp_row(cfg: &fictionet_layer_tcp::Config) -> Option<OwnedTcpRow> {
+    let Some(rx) = places(cfg.receive_bytes, 0) else {
+        return None;
+    };
+    let Some(tx) = places(cfg.send_bytes, 0) else {
+        return None;
+    };
+    let Some(early) = places(cfg.early_runs, Run::EMPTY) else {
+        return None;
+    };
+    let Some(sacked) = places(cfg.runs, Run::EMPTY) else {
+        return None;
+    };
+    let Some(flights) = places(flight_runs_for(cfg.send_bytes), Run::EMPTY) else {
+        return None;
+    };
+    Some(Conn::closed_with_flight(rx, tx, early, sacked, flights))
+}
+
+/// `cfg.connections` closed rows, or `None` when the allocator gives no room
+/// for them.
 fn tcp_rows(cfg: &fictionet_layer_tcp::Config) -> Option<Vec<OwnedTcpRow>> {
-    let flights = flight_runs_for(cfg.send_bytes);
-    let mut rows = Vec::new();
-    rows.try_reserve_exact(cfg.connections).ok()?;
-    let mut at = 0;
-    while at < cfg.connections {
-        rows.push(Conn::closed_with_flight(
-            places(cfg.receive_bytes, 0)?,
-            places(cfg.send_bytes, 0)?,
-            places(cfg.early_runs, Run::EMPTY)?,
-            places(cfg.runs, Run::EMPTY)?,
-            places(flights, Run::EMPTY)?,
-        ));
-        at += 1;
+    let Some(mut rows) = room(cfg.connections) else {
+        return None;
+    };
+    while rows.len() < cfg.connections {
+        let Some(row) = tcp_row(cfg) else { break };
+        rows.push(row);
     }
-    Some(rows)
+    if rows.len() == cfg.connections {
+        Some(rows)
+    } else {
+        None
+    }
 }
 
 /// An empty queue on its own entries and octets, or `None` when the
 /// allocator gives no room for them.
 fn queue(cfg: &fictionet_layer_udp::Config) -> Option<Queue<Vec<Meta>, Vec<u8>>> {
-    Some(Queue::new(
-        places(cfg.entries, Meta::EMPTY)?,
-        places(cfg.payload_bytes, 0)?,
-    ))
+    let Some(entries) = places(cfg.entries, Meta::EMPTY) else {
+        return None;
+    };
+    let Some(payload) = places(cfg.payload_bytes, 0) else {
+        return None;
+    };
+    Some(Queue::new(entries, payload))
 }
 
-/// `cfg.sockets` unbound rows, each on its own two queues, or `None` when the
-/// allocator gives no room for them.
-#[allow(clippy::arithmetic_side_effects, reason = "`at` is below the count")]
+/// An unbound row on its own two queues, or `None` when the allocator gives
+/// no room for them.
+fn udp_row(cfg: &fictionet_layer_udp::Config) -> Option<OwnedUdpRow> {
+    let Some(rx) = queue(cfg) else { return None };
+    let Some(tx) = queue(cfg) else { return None };
+    Some(unbound(rx, tx))
+}
+
+/// `cfg.sockets` unbound rows, or `None` when the allocator gives no room for
+/// them.
 fn udp_rows(cfg: &fictionet_layer_udp::Config) -> Option<Vec<OwnedUdpRow>> {
-    let mut rows = Vec::new();
-    rows.try_reserve_exact(cfg.sockets).ok()?;
-    let mut at = 0;
-    while at < cfg.sockets {
-        rows.push(unbound(queue(cfg)?, queue(cfg)?));
-        at += 1;
+    let Some(mut rows) = room(cfg.sockets) else {
+        return None;
+    };
+    while rows.len() < cfg.sockets {
+        let Some(row) = udp_row(cfg) else { break };
+        rows.push(row);
     }
-    Some(rows)
+    if rows.len() == cfg.sockets {
+        Some(rows)
+    } else {
+        None
+    }
 }
 
 /// Everything a socket set for `cfg` holds, `need` its layout, or `None` when
@@ -113,13 +153,28 @@ fn set_memory<const ACQUIRE: bool>(
     cfg: &SocketConfig,
     need: &SocketLayout,
 ) -> Option<SetMemory<OwnedTcp, OwnedUdp<ACQUIRE>>> {
+    let Some(tcp_rows) = tcp_rows(&cfg.tcp) else {
+        return None;
+    };
+    let Some(tcp_owed) = places(cfg.tcp.resets, NO_RESET) else {
+        return None;
+    };
+    let Some(tcp_entries) = places(need.tcp_entries, TcpEntry::EMPTY) else {
+        return None;
+    };
+    let Some(udp_rows) = udp_rows(&cfg.udp) else {
+        return None;
+    };
+    let Some(udp_entries) = places(need.udp_entries, UdpEntry::EMPTY) else {
+        return None;
+    };
     Some(SetMemory {
-        tcp_rows: tcp_rows(&cfg.tcp)?,
-        tcp_owed: places(cfg.tcp.resets, NO_RESET)?,
-        tcp_entries: places(need.tcp_entries, TcpEntry::EMPTY)?,
-        udp_rows: udp_rows(&cfg.udp)?,
+        tcp_rows,
+        tcp_owed,
+        tcp_entries,
+        udp_rows,
         udp_addresses: UdpAddresses::NONE,
-        udp_entries: places(need.udp_entries, UdpEntry::EMPTY)?,
+        udp_entries,
     })
 }
 

@@ -268,20 +268,27 @@ theorems rely only on Lean's standard axioms.
   (`net/verification/NetProofs/Top/Concrete.lean`) discharge them for the
   slices you hand in and for the vectors an owned network allocates. Their
   storage is built to match this crate's `BorrowTcp`, `BorrowUdp`,
-  `OwnedTcp` and `OwnedUdp`; since this crate is not translated, that
-  match is by reading the code.
+  `OwnedTcp` and `OwnedUdp`. Lean checks that match for the owned types
+  (`net/verification/NetProofs/Lemmas/Calls/OwnedMemory.lean`); for the
+  borrowed types no theorem says it, and the match is by reading the code.
+- That the allocator answers `Vec::try_reserve_exact` as the model in
+  `net/verification/NetModels/TryReserveExact.lean` says. The model may
+  refuse any request, so no theorem assumes there is memory. But it answers
+  equal requests equally: no theorem covers a run in which the allocator
+  grants a request and refuses a later one for as many values of the same
+  type.
 - That the Lean specifications say what the RFCs say. This is checked by
   review and by the test files above, not by a proof.
 
 ### What is not proved yet
 
-- `Builder::build` and `Builder::build_in`, the calls that make a network.
-  They are not translated. That the interface and the socket set they join are
-  a start of the stack theorem is proved, in
-  `net/verification/NetProofs/Top/Calls/Start.lean`; that they give those
-  parts memory of the right sizes is not.
-- This crate's own code (`net/src`), which connects your device and
-  sockets to the stack. It is not translated to Lean.
+- `Builder::build_in`, which makes a network on memory you hand over. It is
+  not translated. For `Builder::build` it is proved that the network it makes
+  is one the theorem on the public calls may start from
+  (`net/verification/NetProofs/Top/Calls/Build.lean`).
+- The other parts of this crate that are not translated: the calls that take
+  a closure (`listen_with`, `send_with` and the like), `phy::Loopback`, and
+  the comparison, hash and print impls.
 - That `poll` does what the join does. `poll` calls `fictionet-stack`'s
   own fused entrances, not the join. The proof that those calls do what
   the join does is in progress.

@@ -742,7 +742,7 @@ fn deliver(
         let files = used_files(run, used, used_module)?;
         imports.insert(used_module.to_owned(), split::exports(&files)?);
     }
-    let files = split::split(source, module, &imports)?;
+    let files = split::split(source, module, &imports, &models(&translation.name))?;
     for (relative, contents) in &files {
         let path = folder.join(relative);
         let old = optional(fs::read(&path))?;
@@ -813,7 +813,7 @@ fn used_files(
             .used_module(used)?
             .ok_or_else(|| Error::other(format!("fictionet-{used} translation failed")))?;
         let source = std::str::from_utf8(&source).map_err(Error::other)?;
-        return split::split(source, used_module, &split::Imports::new());
+        return split::split(source, used_module, &split::Imports::new(), &models(used));
     }
     let folder = run
         .root
@@ -848,14 +848,10 @@ fn used_files(
 /// caller of a left-out item must be left out too: Aeneas stops on a call to
 /// an item it does not have.
 ///
-/// In net, no theorem covers what is left out here, for five reasons:
+/// In net, no theorem covers what is left out here, for four reasons:
 /// - `iface::fixed`, and `Builder::build_in`, which calls it, cut a caller's
 ///   arenas into rows of borrowed buffers inside a borrow, which Aeneas does
 ///   not support;
-/// - the functions of `iface::owned` that allocate, and `Builder::build`,
-///   which calls them, ask the allocator with `Vec::try_reserve_exact`, which
-///   would translate to axioms; what `build` does before and after them,
-///   `net::interface` and `iface::build::set_of`, is translated;
 /// - the calls that hand a caller's closure a `&mut` (`listen_with` and the
 ///   others below): Aeneas's `FnOnce` gives back the closure's answer and
 ///   loses what it wrote;
@@ -880,19 +876,7 @@ fn left_out(name: &str) -> Vec<String> {
     }
     if name == "net" {
         items.push(format!("{krate}::iface::fixed"));
-        for made in [
-            "places",
-            "tcp_rows",
-            "queue",
-            "udp_rows",
-            "set_memory",
-            "owned_on",
-        ] {
-            items.push(format!("{krate}::iface::owned::{made}"));
-        }
-        for made in ["build", "build_in"] {
-            items.push(format!("{krate}::net::builder::_::{made}"));
-        }
+        items.push(format!("{krate}::net::builder::_::build_in"));
         items.push(format!("{krate}::phy::loopback"));
         for compared in ["hash::Hash", "cmp::Ord", "cmp::PartialOrd<_>"] {
             items.push(format!("{{impl core::{compared} for {krate}}}"));
@@ -1047,6 +1031,31 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
     "interface-byte-stream",
 ];
 
+/// The items of the standard library that Aeneas has no model of and a crate's
+/// translation takes from a model written by hand: the crate, the item, and
+/// the Lean module with the model, in the crate's `verification` folder.
+const MODELED: [(&str, &str, &str); 2] = [
+    (
+        "net",
+        "alloc.collections.TryReserveError",
+        "NetModels.TryReserveExact",
+    ),
+    (
+        "net",
+        "alloc.vec.Vec.try_reserve_exact",
+        "NetModels.TryReserveExact",
+    ),
+];
+
+/// The modules of a crate's hand-written models, by item.
+fn models(name: &str) -> split::Models {
+    MODELED
+        .iter()
+        .filter(|(krate, ..)| *krate == name)
+        .map(|&(_, item, module)| (item, module))
+        .collect()
+}
+
 /// The Aeneas arguments that depend on the crate: the crates it uses, whose
 /// signatures only are kept, and loops as recursion outside the crates
 /// translated as core is.
@@ -1057,6 +1066,10 @@ fn aeneas_crates(translation: &Translation) -> Vec<String> {
     }
     if !TRANSLATED_AS_CORE.contains(&translation.name.as_str()) {
         crates.push("-loops-to-rec".to_owned());
+    }
+    // Its external items have models, so none makes a file noncomputable.
+    if !models(&translation.name).is_empty() {
+        crates.push("-all-computable".to_owned());
     }
     crates
 }

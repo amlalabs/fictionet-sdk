@@ -10,10 +10,10 @@ public import FictionetStack.Groups.sockets_udp_UdpOptions
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_bind
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromBindError_from
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpOptionsError_from
 public import FictionetNet.Groups.net_handles_UdpSocket
-public import FictionetNet.Groups.net_Net
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

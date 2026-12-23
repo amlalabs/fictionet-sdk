@@ -26,6 +26,10 @@ open fictionet_layer_tcp Machines.Storage
 
 namespace TcpClone
 
+theorem run_copies : Copies assemble.Run.Insts.CoreCloneClone := fun _ => rfl
+
+theorem owed_copies : Copies Owed.Insts.CoreCloneClone := fun _ => rfl
+
 theorem ring_copies {B : Type} {b : core.clone.Clone B} (hb : Copies b) :
     Copies (ring.Ring.Insts.CoreCloneClone b) := by
   intro x
@@ -89,7 +93,7 @@ theorem owned_copies
         (core.clone.CloneallocvecVec assemble.Run.Insts.CoreCloneClone)))
       (core.clone.CloneallocvecVec Owed.Insts.CoreCloneClone)) :=
   tcp_copies memory
-    (copies_vec (conn_copies (copies_vec fun _ => rfl) (copies_vec fun _ => rfl)))
-    (copies_vec fun _ => rfl)
+    (copies_vec (conn_copies (copies_vec fun _ => rfl) (copies_vec run_copies)))
+    (copies_vec owed_copies)
 
 end TcpClone

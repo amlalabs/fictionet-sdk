@@ -6,8 +6,8 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetNet.Groups.iface_types_Route
 public import FictionetNet.Groups.iface_InterfaceOf_set_routes_loop
 public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromRouteTableFull_from
 public import FictionetNet.Groups.net_Net
+public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromRouteTableFull_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -11,8 +11,8 @@ import UdpLayer.Top.InUse
 `set_of` makes both transport layers and the socket set, on memory already
 allocated. On memory of the sizes `cfg`'s layout asks for it always answers.
 
-That `Builder::build` allocates such memory is not proved: its allocation is
-not translated (Aeneas has no model of `Vec::try_reserve_exact`). -/
+That `Builder::build` allocates such memory, or answers the allocator's refusal,
+is in `NetProofs/Top/Calls/Build.lean`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect

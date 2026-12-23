@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_Use
-public import FictionetNet.Groups.net_handles_TcpStream
 public import FictionetNet.Groups.net_Net
+public import FictionetNet.Groups.net_handles_TcpStream
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

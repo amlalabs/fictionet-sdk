@@ -45,6 +45,10 @@ theorem tcp_handle_copies : Copies sockets.TcpHandle.Insts.CoreCloneClone := fun
 
 theorem udp_handle_copies : Copies sockets.UdpHandle.Insts.CoreCloneClone := fun _ => rfl
 
+theorem tcp_entry_copies : Copies sockets.TcpEntry.Insts.CoreCloneClone := fun _ => rfl
+
+theorem udp_entry_copies : Copies sockets.UdpEntry.Insts.CoreCloneClone := fun _ => rfl
+
 theorem listening_copies : Copies sockets.listener.Listening.Insts.CoreCloneClone := fun _ => rfl
 
 theorem context_copies : Copies iface.context.Context.Insts.CoreCloneClone := by
@@ -136,10 +140,10 @@ abbrev ownedSet
 theorem owned_copies (tcpMemory) (udpMemory) :
     Copies (ownedSet (TM := TM) (UM := UM) tcpMemory udpMemory) :=
   set_copies tcpMemory udpMemory
-    (tcp_sockets_copies _ (TcpClone.owned_copies _) (copies_vec fun _ => rfl))
+    (tcp_sockets_copies _ (TcpClone.owned_copies _) (copies_vec tcp_entry_copies))
     (udp_sockets_copies _
       (UdpClone.owned_copies _ (UdpClone.addresses_copies (copies_array (fun _ => rfl) _)
         (copies_array (fun _ => rfl) _)))
-      (copies_vec fun _ => rfl))
+      (copies_vec udp_entry_copies))
 
 end StackClone

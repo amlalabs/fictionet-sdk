@@ -5,10 +5,10 @@ public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_listener_SocketSet_accept
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromAcceptError_from
 public import FictionetNet.Groups.net_handles_TcpListener
 public import FictionetNet.Groups.net_handles_TcpStream
-public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_Net_accept_closure
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

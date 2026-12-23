@@ -8,9 +8,9 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendError_from
 public import FictionetNet.Groups.net_handles_BootstrapSocket
-public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_broadcast
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

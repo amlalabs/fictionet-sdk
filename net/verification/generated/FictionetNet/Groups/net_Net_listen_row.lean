@@ -10,10 +10,10 @@ public import FictionetStack.Groups.sockets_tcp_TcpOptions
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
 public import FictionetNet.Groups.net_error_Error
+public import FictionetNet.Groups.net_Net
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromListenError_from
 public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromOptionsError_from
 public import FictionetNet.Groups.net_handles_TcpListener
-public import FictionetNet.Groups.net_Net
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

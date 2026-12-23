@@ -10,8 +10,8 @@ Whatever memory the set is on, and at whatever time the interface was made, the
 two together are a state the stack's public trace may start from, on the
 settings the user gave.
 
-That a public constructor joins the two is not proved: `Builder::build` and
-`Builder::build_in` are not translated. -/
+That `Builder::build` joins the two is in `NetProofs/Top/Calls/Build.lean`. That
+`Builder::build_in` does is not proved: it is not translated. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll

@@ -7,9 +7,9 @@ import StackProofs.Top.Glue.PollNetTraceReplay
 `Net` holds the interface and the sockets; the caller holds the device. The
 three together are the state the stack's public calls run on.
 
-A network here is any value of the type `Net`. That `Builder::build` or
-`Builder::build_in` makes one the stack's theorems start from is not proved:
-neither is translated. -/
+A network here is any value of the type `Net`. That `Builder::build` makes one
+the stack's theorems start from is in `NetProofs/Top/Calls/Build.lean`. That
+`Builder::build_in` does is not proved: it is not translated. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll

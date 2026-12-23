@@ -9,7 +9,6 @@ public import FictionetNet.Groups.iface_InterfaceOf_new
 public import FictionetNet.Groups.net_limits_Limits
 public import FictionetNet.Groups.net_config_Config
 public import FictionetNet.Groups.net_error_Error
-public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromDeviceRefused_from
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -562,6 +562,13 @@ input_file layerUdpAcceptancePins where
 
 /-! ## `net/` -/
 
+-- What the translation of `net` takes from models written by hand.
+@[default_target] lean_lib netModels where
+  srcDir := "net/verification"
+  roots := #[`NetModels]
+  globs := #[.submodules `NetModels]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib FictionetNet where
   srcDir := "net/verification/generated"
 
