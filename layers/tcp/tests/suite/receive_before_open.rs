@@ -7,7 +7,9 @@
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpState};
 use fictionet_layer_tcp::{Bound, Ends, Syns};
 
-use crate::common::{A_TO_B, Host, Opens, drain, made, settle};
+use crate::common::{
+    A_TO_B, F_RST, F_SYN, Host, Opens, drain, made, seq_of, settle, text_at, with_flags,
+};
 
 /// Every way to read the connection `name` says that nothing is ready yet.
 fn waits(h: &mut Host, name: TcpName, state: TcpState) {
@@ -68,4 +70,19 @@ fn a_read_in_syn_received_waits_for_the_text() {
     let mut out = [0; 4];
     assert_eq!(b.read_recv_at(0, &mut out).map(|r| r.0), Ok(4));
     assert_eq!(&out, b"text");
+}
+
+/// Text that comes on the SYN is not taken, so the listener has nothing
+/// unread to lose when a reset puts it back in LISTEN.
+#[test]
+fn a_listener_back_in_listen_had_nothing_unread() {
+    let (mut a, _, mut b, server) = opening();
+    let syn = drain(&mut a, 1).remove(0);
+    let with_text = text_at(&A_TO_B, &syn, seq_of(&syn), b"text");
+    let _ = b.take(&A_TO_B, &with_text, Syns::Taken, 1);
+    waits(&mut b, server, TcpState::SynReceived);
+    let reset = with_flags(&A_TO_B, &syn, F_RST, F_SYN);
+    let reset = text_at(&A_TO_B, &reset, seq_of(&syn).wrapping_add(1), &[]);
+    let _ = b.take(&A_TO_B, &reset, Syns::Taken, 2);
+    waits(&mut b, server, TcpState::Listen);
 }
