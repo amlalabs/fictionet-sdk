@@ -15,7 +15,7 @@ namespace LinkLayerBroadcasts
 open scoped Classical in
 /-- What the loop leaves of `row` at place `j`, from place `at_` on. -/
 noncomputable def left (cur : ArrayLink) (at_ : Nat) (j : Nat) (row : Neighbour) : Neighbour :=
-  if at_ ≤ j ∧ j < cur.neighbours_used.val ∧ Link.broadcast4 Mem cur row.address = ok true
+  if at_ ≤ j ∧ j < cur.neighbours_used.val ∧ Link.broadcast_hop4 Mem cur row.address = ok true
   then clearedRow row cur.now else row
 
 private theorem step_val {at_ next used : Usize} (inside : at_ < used) (add : at_ + 1#usize = ok next) :

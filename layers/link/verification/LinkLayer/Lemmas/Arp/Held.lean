@@ -522,8 +522,12 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
   obtain ⟨⟨o, slot⟩, eslot, ho⟩ := Library.bind_ok_inv hnone
   simp only [Std.uncurry_apply_pair, ok.injEq] at ho
   subst ho
+  by_cases linkLocal : core.num.U32.from_be_bytes a = LINK_LOCAL_BROADCAST
+  · rw [LinkEffect.destination_slot_link_local Mem s a linkLocal, ok.injEq, Prod.mk.injEq] at eslot
+    cases eslot.1
   unfold fictionet_layer_link.Link.destination_slot at eslot
   simp only [lift, Std.bind_ok] at eslot
+  rw [ite_eq_right linkLocal] at eslot
   obtain ⟨oc, eoc, eslot⟩ := Library.bind_ok_inv eslot
   cases oc with
   | some _ => simp only [ok.injEq, Prod.mk.injEq] at eslot; cases eslot.1

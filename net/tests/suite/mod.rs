@@ -48,6 +48,7 @@ mod tcp_endpoint_boundaries;
 mod tcp_read_after_end;
 mod typed_set;
 mod udp_any_ip_source_not_held;
+mod udp_link_local_broadcast;
 mod udp_no_source_address;
 mod udp_path_mtu;
 mod udp_reserve_change;

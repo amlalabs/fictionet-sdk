@@ -62,6 +62,11 @@ theorem LinkTold.station {told : List (Nat × List U8)} {s s_ : ArrayLink} (h : 
       low, List.cons.injEq, and_true, value]
     refine ⟨rfl, rfl, rfl, ?_, ?_, ?_⟩ <;> omega
   · rw [ite_eq_right group]
+    by_cases linkLocal : core.num.U32.from_be_bytes hop = LINK_LOCAL_BROADCAST
+    · rw [destination_slot_link_local Mem s hop linkLocal, ok.injEq, Prod.mk.injEq, Option.some.injEq] at slotted
+      rw [ite_eq_left (.inr (.inr (by rw [linkLocal, link_local_broadcast_eq]; rfl))), ← slotted.1,
+        LinkEffect.broadcast_eq]
+      rfl
     obtain ⟨_, run, _, arms⟩ := ok_of_spec (destination_slot_v4_spec Mem s s.neighbours.to_slice rfl
       s.ipv4_broadcasts.to_slice rfl coherent.used_le hint hop)
     obtain rfl := Library.ok_inj (run.symm.trans slotted)
@@ -72,7 +77,10 @@ theorem LinkTold.station {told : List (Nat × List U8)} {s s_ : ArrayLink} (h : 
       · have ones : hop.val = [255#u8, 255#u8, 255#u8, 255#u8] := LinkLayerReceive.map_ofWire_inj ones
         exact .inl (by rw [hop_value hop ones]; rfl)
       · obtain rfl : hop = other := Std.Array.ext _ _ (LinkLayerReceive.map_ofWire_inj same)
-        exact broadcast_iff.mp (by simpa only [Array.val_to_slice] using broadcast)
+        rcases broadcast with ones | directed | is
+        · exact (broadcast_iff.mp (.inl ones)).imp_right .inl
+        · exact (broadcast_iff.mp (.inr (by simpa only [Array.val_to_slice] using directed))).imp_right .inl
+        · exact absurd is linkLocal
     have single : ¬ (hop.val.getD 0 0#u8).val / 16 = 14 := by
       simp only [octets, List.getD_cons_zero]
       omega
@@ -82,7 +90,9 @@ theorem LinkTold.station {told : List (Nat × List U8)} {s s_ : ArrayLink} (h : 
       · rw [LinkEffect.broadcast_eq]
         rfl
       · exact absurd multicast single
-      · exact absurd (.inr (is ▸ all)) (rows n (by simpa using member) ⟨resolved, live⟩).1
+      · have listed := all.imp_right fun rest => rest.resolve_right fun eq =>
+          linkLocal (UScalar.eq_of_val_eq (by rw [eq, link_local_broadcast_eq]; rfl))
+        exact absurd (.inr (is ▸ listed)) (rows n (by simpa using member) ⟨resolved, live⟩).1
     · rw [ite_eq_right all]
       rcases arm with ⟨broadcast, _⟩ | ⟨multicast, _⟩ | ⟨n, member, is, resolved, live, link⟩
       · exact absurd (all_ broadcast) all

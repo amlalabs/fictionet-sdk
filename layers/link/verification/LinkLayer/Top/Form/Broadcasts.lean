@@ -14,7 +14,8 @@ namespace LinkLayerForm
 def isIpv4BroadcastBool (sc : _root_.Link.Station.Config) (address : _root_.Link.Bytes) : Bool :=
   match address with
   | [_, _, _, last] =>
-    address == [255, 255, 255, 255] || (last.toNat % 4 == 3 && sc.ipv4Broadcasts.contains address)
+    address == [255, 255, 255, 255] || address == [169, 254, 255, 255] ||
+      (last.toNat % 4 == 3 && sc.ipv4Broadcasts.contains address)
   | _ => false
 
 theorem isIpv4BroadcastBool_eq_true_iff (sc : _root_.Link.Station.Config)
@@ -38,11 +39,13 @@ theorem isIpv4BroadcastBool_eq_true_iff (sc : _root_.Link.Station.Config)
             simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.contains_eq_mem,
               decide_eq_true_eq]
             constructor
-            · rintro (h | ⟨hmod, hmem⟩)
+            · rintro ((h | h) | ⟨hmod, hmem⟩)
               · exact Or.inl h
-              · exact Or.inr ⟨a, b, d, last, rfl, hmod, hmem⟩
-            · rintro (h | ⟨a', b', d', last', heq, hmod, hmem⟩)
-              · exact Or.inl h
+              · exact Or.inr (Or.inl h)
+              · exact Or.inr (Or.inr ⟨a, b, d, last, rfl, hmod, hmem⟩)
+            · rintro (h | h | ⟨a', b', d', last', heq, hmod, hmem⟩)
+              · exact Or.inl (Or.inl h)
+              · exact Or.inl (Or.inr h)
               · cases heq; exact Or.inr ⟨hmod, hmem⟩
           | cons _ _ => simp
 

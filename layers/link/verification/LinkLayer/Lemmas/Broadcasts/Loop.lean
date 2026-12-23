@@ -70,7 +70,7 @@ theorem loop_returns : ∀ (fuel : Nat) (cur : ArrayLink) (at_ : Usize), cur.nei
         (Slice.index_usize_spec cur.neighbours.to_slice at_
           (by simp [Array.val_to_slice, cur.neighbours.property]; exact at8))
       obtain ⟨broadcast, test, _⟩ := LinkStationSend.ok_of_spec
-        (LinkStationSend.broadcast4_spec Mem cur cur.ipv4_broadcasts.to_slice rfl entry.address)
+        (LinkStationSend.broadcast_hop4_spec Mem cur cur.ipv4_broadcasts.to_slice rfl entry.address)
       obtain ⟨next, add, value⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have value : next.val = at_.val + 1 := by scalar_tac
       cases broadcast with

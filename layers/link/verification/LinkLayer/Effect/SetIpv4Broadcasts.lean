@@ -120,7 +120,7 @@ inductive SetIpv4BroadcastsLoopRun
       at_ < cur.neighbours_used →
       mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s →
       Slice.index_usize s at_ = ok entry →
-      Link.broadcast4 mem cur entry.address = ok true →
+      Link.broadcast_hop4 mem cur entry.address = ok true →
       Link.forget_neighbour_hint mem cur at_ = ok mid →
       mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut mid.neighbours = ok (sMut, back) →
       Slice.index_mut_usize sMut at_ = ok (row, put) →
@@ -132,7 +132,7 @@ inductive SetIpv4BroadcastsLoopRun
       at_ < cur.neighbours_used →
       mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref cur.neighbours = ok s →
       Slice.index_usize s at_ = ok entry →
-      Link.broadcast4 mem cur entry.address = ok false →
+      Link.broadcast_hop4 mem cur entry.address = ok false →
       at_ + 1#usize = ok atNext →
       SetIpv4BroadcastsLoopRun mem cur atNext final →
       SetIpv4BroadcastsLoopRun mem cur at_ final
@@ -256,7 +256,7 @@ private theorem loop1_to_run_aux
       obtain ⟨s, href, h⟩ := Library.bind_ok_inv h
       obtain ⟨entry, hidx, h⟩ := Library.bind_ok_inv h
       obtain ⟨b, hbcast, h⟩ := Library.bind_ok_inv h
-      have hbcast' : Link.broadcast4 mem cur entry.address = ok b := by
+      have hbcast' : Link.broadcast_hop4 mem cur entry.address = ok b := by
         cases cur; exact hbcast
       have hfit : at_.val + 1 ≤ Usize.max := by
         have h1 : at_.val < cur.neighbours_used.val := hlt

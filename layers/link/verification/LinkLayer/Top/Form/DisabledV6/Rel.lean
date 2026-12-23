@@ -109,8 +109,8 @@ theorem disabledV6EthConfigRel_readback {c₀ : _root_.Link.Calls.Config}
 
 /-! ## `withMtu` commutation and `nd` preservation for `Link.set_ipv4_broadcasts` -/
 
-private theorem broadcast4_withMtu (mtu : U32) (s : ArrayLink) (addr : U32) :
-    Link.broadcast4 Mem (withMtu mtu s) addr = Link.broadcast4 Mem s addr := rfl
+private theorem broadcast_hop4_withMtu (mtu : U32) (s : ArrayLink) (addr : U32) :
+    Link.broadcast_hop4 Mem (withMtu mtu s) addr = Link.broadcast_hop4 Mem s addr := rfl
 
 private theorem trim_neighbours_withMtu (mtu : U32) {s s' : ArrayLink}
     (htrim : Link.trim_neighbours Mem s = ok s') :
@@ -128,9 +128,9 @@ private theorem set_ipv4_broadcasts_loop_withMtu (mtu : U32)
   | @clear cur mid final at_ atNext s sMut back entry row put hlt hRef hIdx hBcast hForget hMut hUpd hAdd _ ih =>
     have hForg' : Link.forget_neighbour_hint Mem (withMtu mtu cur) at_ = ok (withMtu mtu mid) :=
       (forget_neighbour_hint_withMtu mtu cur at_ mid hForget).1
-    exact .clear hlt hRef hIdx (by rw [broadcast4_withMtu]; exact hBcast) hForg' hMut hUpd hAdd ih
+    exact .clear hlt hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hForg' hMut hUpd hAdd ih
   | keep hlt hRef hIdx hBcast hAdd _ ih =>
-    exact .keep hlt hRef hIdx (by rw [broadcast4_withMtu]; exact hBcast) hAdd ih
+    exact .keep hlt hRef hIdx (by rw [broadcast_hop4_withMtu]; exact hBcast) hAdd ih
 
 /-- Native `Link.set_ipv4_broadcasts` commutes with `withMtu` (it never reads
 `device_mtu` or `nd.link_mtu`). -/
