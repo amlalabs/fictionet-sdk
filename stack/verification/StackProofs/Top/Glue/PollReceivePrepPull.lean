@@ -545,7 +545,7 @@ theorem set_sizes_loop0_none
         s.udp.source4, s.udp.source6, s.udp.addresses,
         s.udp.size4_max, s.udp.size6_max, s.udp.send_error,
         s.udp.send_error_at, s.udp.ephemeral_key, s.udp.ephemeral_binds,
-        s.udp.deferred_at, s.udp.bootstrap, s.udp.too_big, s.entries,
+        s.udp.deferred_at, s.udp.bootstrap, s.udp.too_big, s.udp.config, s.entries,
         s.count, s.queue_entries, s.queue_bytes) := by
   rw [sockets.udp.UdpSockets.set_sizes_loop0.eq_def]
   simp [noErr, core.option.Option.is_some]
@@ -558,7 +558,7 @@ theorem set_sizes_loop1_none
     sockets.udp.UdpSockets.set_sizes_loop1 udp s now =
       ok (s.set, s.udp.rows, s.udp.turn, s.udp.chosen, s.udp.source4, s.udp.source6, s.udp.addresses,
         s.udp.size4_max, s.udp.size6_max, s.udp.send_error, s.udp.send_error_at, s.udp.ephemeral_key,
-        s.udp.ephemeral_binds, s.udp.deferred_at, s.udp.bootstrap, s.udp.too_big, s.entries,
+        s.udp.ephemeral_binds, s.udp.deferred_at, s.udp.bootstrap, s.udp.too_big, s.udp.config, s.entries,
         s.count, s.queue_entries, s.queue_bytes, s.payload4_max, s.payload6_max) := by
   rw [sockets.udp.UdpSockets.set_sizes_loop1.eq_def]
   simp [noErr, core.option.Option.is_some]

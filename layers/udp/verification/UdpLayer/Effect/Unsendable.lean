@@ -221,12 +221,12 @@ inductive QueueFailedResolution (s : Udp X M P R AD) (count : Usize) : Udp X M P
 
 private abbrev queueFields (s : Udp X M P R AD) :=
   (s.rows, s.turn, s.chosen, s.source4, s.source6, s.addresses, s.size4_max, s.size6_max,
-    s.send_error, s.send_error_at, s.ephemeral_key, s.ephemeral_binds, s.deferred_at, s.bootstrap, s.too_big)
+    s.send_error, s.send_error_at, s.ephemeral_key, s.ephemeral_binds, s.deferred_at, s.bootstrap, s.too_big, s.config)
 
 private abbrev queueLoop (s : Udp X M P R AD) (count at_ : Usize) :=
   Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
     s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
-    s.deferred_at s.bootstrap s.too_big count at_
+    s.deferred_at s.bootstrap s.too_big s.config count at_
 
 private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
     ∀ (remaining : Nat) (at_ : Usize) (s' : Udp X M P R AD),
@@ -247,7 +247,7 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
     cases s
     cases s'
     simp only [queueFields, Prod.mk.injEq] at same
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
     exact ⟨.unchanged, fun _ i _ lower upper _ _ => False.elim (by omega)⟩
   | succ remaining ih =>
     intro at_ s' left run
@@ -329,7 +329,7 @@ private theorem queueLoop_effect (s : Udp X M P R AD) (count : Usize) :
           cases popped
           cases s'
           simp only [queueFields, Prod.mk.injEq] at same
-          obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+          obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
           exact ⟨.queued inside read failed empty drop, fun impossible => by cases impossible⟩
 
 theorem queue_failed_resolution_readback (s s' : Udp X M P R AD) (count : Usize)
@@ -350,7 +350,7 @@ theorem queue_failed_resolution_readback (s s' : Udp X M P R AD) (count : Usize)
   · rw [size, Std.bind_ok] at run
     obtain ⟨values, loop, result⟩ := Library.bind_ok_inv run
     obtain ⟨rows, turn, chosen, source4, source6, addresses, size4, size6, error, handle,
-      key, binds, deferred, bootstrap, tooBig⟩ := values
+      key, binds, deferred, bootstrap, tooBig, config⟩ := values
     simp only [Std.uncurry_apply_pair] at result
     have assembled := Library.ok_inj result
     have readback : queueLoop mem s count 0#usize = ok (queueFields s') := by

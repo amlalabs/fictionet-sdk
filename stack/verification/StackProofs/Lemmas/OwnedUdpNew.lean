@@ -43,18 +43,27 @@ theorem vec_udp_new_answers (boot : Bootstrap) (config : memory.Config)
     reads metas bytes
     (fun i sock below read => by
       obtain rfl : sock = emptySocket config := same_row read
+      exact ⟨_, _, _, _, rfl, rfl, rfl, rfl⟩)
+  have sized : ∀ (i : Usize) (sock : VecUdpRow), i.val < config.sockets.val →
+      (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst.row (same (emptySocket config) config.sockets) i =
+        ok (some sock) →
+      ∃ o, UdpLayerSim.QueuesFit (vecUdpMemory boot).coreconvertAsRefSelf_MetaSliceMetaInst
+        (vecUdpMemory boot).coreconvertAsRefSelf_PayloadSliceU8Inst sock config.entries.val config.payload_bytes.val
+        (Usize.max / 2) o := by
+      intro i sock below read
+      obtain rfl : sock = emptySocket config := same_row read
       have entries : 2 * config.entries.val ≤ 2 * config.sockets.val * config.entries.val :=
         Nat.mul_le_mul_right _ (by omega)
       have payload : 2 * config.payload_bytes.val ≤ 2 * config.sockets.val * config.payload_bytes.val :=
         Nat.mul_le_mul_right _ (by omega)
       have metaLen := same_length Meta.EMPTY config.entries
       have byteLen := same_length 0#u8 config.payload_bytes
-      refine ⟨(same Meta.EMPTY config.entries).slice, (same 0#u8 config.payload_bytes).slice,
-        (same Meta.EMPTY config.entries).slice, (same 0#u8 config.payload_bytes).slice,
-        rfl, rfl, rfl, rfl, ⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩ <;> omega)
-  exact ⟨made, run, takes.trans ⟨fun t => ⟨t.entries, t.payload⟩, fun ⟨entries, payload⟩ =>
-    ⟨entries, payload, .inl (by simp [memory.HostConfig.ZERO]), .inl (by simp [memory.HostConfig.ZERO]), no_group, no_any_ip,
-      le_rfl⟩⟩,
+      refine ⟨⟨(same Meta.EMPTY config.entries).slice, (same 0#u8 config.payload_bytes).slice,
+        (same Meta.EMPTY config.entries).slice, (same 0#u8 config.payload_bytes).slice⟩,
+        rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> dsimp only <;> omega
+  exact ⟨made, run, takes.trans ⟨fun ⟨t, _⟩ => ⟨t.entries, t.payload⟩, fun ⟨entries, payload⟩ =>
+    ⟨⟨entries, payload, .inl (by simp [memory.HostConfig.ZERO]), .inl (by simp [memory.HostConfig.ZERO]), no_group, no_any_ip,
+      le_rfl⟩, sized⟩⟩,
     fun s is => Library.ok_inj ((vec_count s.rows).symm.trans (rows s is))⟩
 
 end StackEffect

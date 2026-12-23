@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.ToUdp
 public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetLayerUdp.Groups.Socket_receive
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_query
 public import FictionetLayerUdp.Groups.Udp_send
 public import FictionetLayerUdp.Groups.Udp_end_bootstrap

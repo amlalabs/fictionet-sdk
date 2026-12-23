@@ -10,7 +10,7 @@ public import FictionetLayerUdp.Groups.ephemeral_draw
 public import FictionetLayerUdp.Groups.Socket_bind
 public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_select_ephemeral_loop
 public import FictionetLayerUdp.Groups.Udp_find_free_row_loop
 public section

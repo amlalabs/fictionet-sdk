@@ -56,7 +56,7 @@ private theorem socket_failed_v6_rows (law : RowsLawful TcpRows)
   obtain rfl := Library.ok_inj run
   obtain ⟨written, wrote, agreed⟩ := TcpLayerTop.failed_v6_rows_agree law same nativeTcp
   rcases drained with ⟨_, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _⟩
+    _, _, _, _, _, _, _, _, _, _, _, _⟩
   exact ⟨written, by simp [socketWithRows, wrote, nativeUdp, nativeDrain], agreed⟩
 
 private theorem drain_run_rows (law : RowsLawful TcpRows)

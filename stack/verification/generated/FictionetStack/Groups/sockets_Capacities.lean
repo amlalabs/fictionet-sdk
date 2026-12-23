@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.stream_Tcp_in_use_loop
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_in_use_loop
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint

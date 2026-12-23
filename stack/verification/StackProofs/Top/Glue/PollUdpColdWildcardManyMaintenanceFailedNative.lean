@@ -39,11 +39,12 @@ theorem udp_failed_v6_marks {mem : memory.Memory UM U P Rows Addr} (rows : RowsO
 private theorem scan_first {mem : memory.Memory UM U P Rows Addr} (s : UdpState) (n : Usize) :
     ∀ (k : Nat) (at_ : Usize) (out : Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
         Option fictionet_interface_datagrams.SendRefusal × Usize × Std.Array U8 32#usize × U64 × U64 ×
-        BootstrapMode UM × Option fictionet_interface_datagrams.TooBig),
+        BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
+        fictionet_layer_udp.memory.Config),
       n.val - at_.val = k →
       Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max none s.send_error_at s.ephemeral_key s.ephemeral_binds
-        s.deferred_at s.bootstrap s.too_big n at_ = ok out →
+        s.deferred_at s.bootstrap s.too_big s.config n at_ = ok out →
       out.2.2.2.2.2.2.2.2.1 ≠ none →
       ∀ j sk, at_.val ≤ j.val → j.val < out.2.2.2.2.2.2.2.2.2.1.val →
         (uRowsFn mem).row s.rows j = ok (some sk) → sk.tx.len ≠ 0#usize → sk.wait_v6 ≠ .Failed := by

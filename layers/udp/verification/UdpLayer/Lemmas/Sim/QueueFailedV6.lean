@@ -24,7 +24,7 @@ private theorem loop_returns {s : Udp X M P R AD} {n : Usize}
     ∀ (left : Nat) (at_ : Usize), n.val - at_.val = left →
       ∃ result, Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max none s.send_error_at s.ephemeral_key s.ephemeral_binds
-        s.deferred_at s.bootstrap s.too_big n at_ = ok result := by
+        s.deferred_at s.bootstrap s.too_big s.config n at_ = ok result := by
   have refuse : ∀ (i : Usize) sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       sock.tx.len ≠ 0#usize → ∃ dropped, Udp.refuse mem { s with send_error := none } i = ok dropped := by

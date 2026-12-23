@@ -137,21 +137,23 @@ theorem TableAcceptedViews.after_queue_failed_v6 {mem : memory.Memory UM U P Row
     cases Library.ok_inj hok
     let mkU (r : Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
         Option Nr × Usize × Std.Array U8 32#usize × U64 × U64 × BootstrapMode UM ×
-        Option fictionet_interface_datagrams.TooBig) : UdpState :=
+        Option fictionet_interface_datagrams.TooBig ×
+        fictionet_layer_udp.memory.Config) : UdpState :=
       { rows := r.1, turn := r.2.1, chosen := r.2.2.1, source4 := r.2.2.2.1,
         source6 := r.2.2.2.2.1, addresses := r.2.2.2.2.2.1, size4_max := r.2.2.2.2.2.2.1,
         size6_max := r.2.2.2.2.2.2.2.1, send_error := r.2.2.2.2.2.2.2.2.1,
         send_error_at := r.2.2.2.2.2.2.2.2.2.1, ephemeral_key := r.2.2.2.2.2.2.2.2.2.2.1,
         ephemeral_binds := r.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := r.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        bootstrap := r.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+        bootstrap := r.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, config :=
+        r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
     have hLoop : ∀ at_ res,
         Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses
           u.size4_max u.size6_max none u.send_error_at u.ephemeral_key
-          u.ephemeral_binds u.deferred_at u.bootstrap u.too_big n at_ = ok res →
+          u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config n at_ = ok res →
         TableAcceptedViews mem n (mkU res) := by
       apply Udp.queue_failed_v6_loop.fixpoint_induct mem u.rows u.turn u.chosen u.source4 u.source6
         u.addresses u.size4_max u.size6_max none u.send_error_at u.ephemeral_key
-        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big n
+        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config n
         (motive := fun loop => ∀ at_ res, loop at_ = ok res → TableAcceptedViews mem n (mkU res))
       · exact Loop.answers_admissible1 _
       · intro loop ih at_ res hstep

@@ -6,7 +6,7 @@ public import FictionetLayerUdp.Groups.EPHEMERAL_MIN
 public import FictionetLayerUdp.Groups.EPHEMERAL_MAX
 public import FictionetLayerUdp.Groups.EPHEMERAL_COUNT
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_port_overlaps_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error

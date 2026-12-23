@@ -5,7 +5,7 @@ public import FictionetLayerUdp.Groups.Bootstrap
 public import FictionetLayerUdp.Groups.BootstrapRefusal
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.BootstrapMode_acquiring
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_revoke_ended_loop
 public import FictionetLayerUdp.Groups.Udp_port_shared_loop
 public section

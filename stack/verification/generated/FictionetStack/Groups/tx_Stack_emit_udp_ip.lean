@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_IpPlan

@@ -979,6 +979,8 @@ pub struct Udp<M: Memory> {
     /// Fragmentation Needed or Packet Too Big about a datagram one of its
     /// sockets sent ([`Learns`]), until the layer below is told.
     pub too_big: Option<TooBig>,
+    /// The configuration this layer was made with.
+    config: Config,
 }
 
 impl<M: Memory> Clone for Udp<M>
@@ -1003,6 +1005,7 @@ where
             deferred_at: self.deferred_at,
             bootstrap: self.bootstrap.clone(),
             too_big: self.too_big,
+            config: self.config,
         }
     }
 }
@@ -1010,9 +1013,10 @@ where
 impl<M: Memory> Udp<M> {
     /// The layer for `config` and `host` on the arenas `arenas`; `None` when
     /// `config.entries == 0`, a configured host address is a group address,
-    /// the addresses carry `any_ip`, or an arena does not fit
-    /// `layout(config)`. Clears every socket row and its
-    /// queues so the returned layer starts empty with no bound receive ports.
+    /// the addresses carry `any_ip`, there are fewer rows than
+    /// `layout(config)` says, or a socket's queues are not of its sizes.
+    /// Clears every socket row and its queues so the returned layer starts
+    /// empty with no bound receive ports.
     #[must_use]
     pub fn new(config: &Config, host: &HostConfig, arenas: Arenas<M>) -> Option<Self> {
         if (config.entries == 0) | (config.payload_bytes < MIN_RECEIVE_BUFFER) {
@@ -1063,7 +1067,15 @@ impl<M: Memory> Udp<M> {
             deferred_at: u64::MAX,
             bootstrap: BootstrapMode::configured(),
             too_big: None,
+            config: *config,
         })
+    }
+
+    /// The configuration this layer was made with: each queue has exactly its
+    /// `entries` and `payload_bytes`.
+    #[must_use]
+    pub const fn config(&self) -> Config {
+        self.config
     }
 }
 

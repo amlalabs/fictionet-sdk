@@ -49,11 +49,11 @@ theorem udp_drop_unfit_sources_commute
   have hcomm : ∀ at_ res,
       Udp.drop_unfit_loop mem u.rows u.turn u.chosen v4 v6 addrs u.size4_max u.size6_max
         u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap
-        u.too_big cnt at_ = ok res →
+        u.too_big u.config cnt at_ = ok res →
       ∃ resOld,
         Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses u.size4_max
           u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at
-          u.bootstrap u.too_big cnt at_ = ok resOld ∧
+          u.bootstrap u.too_big u.config cnt at_ = ok resOld ∧
         resOld.2.2.2.1 = u.source4 ∧ resOld.2.2.2.2.1 = u.source6 ∧ resOld.2.2.2.2.2.1 = u.addresses ∧
         res = (resOld.1, resOld.2.1, resOld.2.2.1, v4, v6, addrs,
           resOld.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.1,
@@ -62,12 +62,12 @@ theorem udp_drop_unfit_sources_commute
           resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2) := by
     apply Udp.drop_unfit_loop.fixpoint_induct mem u.rows u.turn u.chosen v4 v6 addrs u.size4_max
       u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at
-      u.bootstrap u.too_big cnt
+      u.bootstrap u.too_big u.config cnt
       (motive := fun loop => ∀ at_ res, loop at_ = ok res →
         ∃ resOld,
           Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses u.size4_max
             u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at
-            u.bootstrap u.too_big cnt at_ = ok resOld ∧
+            u.bootstrap u.too_big u.config cnt at_ = ok resOld ∧
           resOld.2.2.2.1 = u.source4 ∧ resOld.2.2.2.2.1 = u.source6 ∧ resOld.2.2.2.2.2.1 = u.addresses ∧
           res = (resOld.1, resOld.2.1, resOld.2.2.1, v4, v6, addrs,
             resOld.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.1,
@@ -112,7 +112,7 @@ theorem udp_drop_unfit_sources_commute
       send_error := resOld.2.2.2.2.2.2.2.2.1, send_error_at := resOld.2.2.2.2.2.2.2.2.2.1,
       ephemeral_key := resOld.2.2.2.2.2.2.2.2.2.2.1, ephemeral_binds := resOld.2.2.2.2.2.2.2.2.2.2.2.1,
       deferred_at := resOld.2.2.2.2.2.2.2.2.2.2.2.2.1, bootstrap := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      too_big := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+      too_big := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, config := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
   exact ⟨uOld, by simp only [hcnt, Std.bind_ok, hloopOld]; rfl, by rw [hresEq], h4, h6, ha⟩
 
 /-- Rewrite a UDP state as overwriting temporary source fields back to its own fields. -/
@@ -174,11 +174,11 @@ private theorem udp_queue_failed_v6_preserves_sources
   have hkeep : ∀ at_ res,
       Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses u.size4_max
         u.size6_max none u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap
-        u.too_big cnt at_ = ok res →
+        u.too_big u.config cnt at_ = ok res →
       res.2.2.2.1 = u.source4 ∧ res.2.2.2.2.1 = u.source6 ∧ res.2.2.2.2.2.1 = u.addresses := by
     apply Udp.queue_failed_v6_loop.fixpoint_induct mem u.rows u.turn u.chosen u.source4 u.source6
       u.addresses u.size4_max u.size6_max none u.send_error_at u.ephemeral_key u.ephemeral_binds
-      u.deferred_at u.bootstrap u.too_big cnt
+      u.deferred_at u.bootstrap u.too_big u.config cnt
       (motive := fun loop => ∀ at_ res, loop at_ = ok res →
         res.2.2.2.1 = u.source4 ∧ res.2.2.2.2.1 = u.source6 ∧ res.2.2.2.2.2.1 = u.addresses)
     · exact Loop.answers_admissible1 _

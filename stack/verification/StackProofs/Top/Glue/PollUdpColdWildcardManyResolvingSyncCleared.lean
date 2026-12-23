@@ -32,13 +32,15 @@ inductive UdpScanCleared (mem : memory.Memory UM U P Rows Addr) (lookups : ColdW
 /-- The two results of a loop, put back in a host. -/
 private def loopUdp (r : Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
       Option Nr × Usize × Std.Array U8 32#usize × U64 × U64 × BootstrapMode UM ×
-      Option fictionet_interface_datagrams.TooBig) : UdpState :=
+      Option fictionet_interface_datagrams.TooBig ×
+        fictionet_layer_udp.memory.Config) : UdpState :=
   { rows := r.1, turn := r.2.1, chosen := r.2.2.1, source4 := r.2.2.2.1,
     source6 := r.2.2.2.2.1, addresses := r.2.2.2.2.2.1, size4_max := r.2.2.2.2.2.2.1,
     size6_max := r.2.2.2.2.2.2.2.1, send_error := r.2.2.2.2.2.2.2.2.1,
     send_error_at := r.2.2.2.2.2.2.2.2.2.1, ephemeral_key := r.2.2.2.2.2.2.2.2.2.2.1,
     ephemeral_binds := r.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := r.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    bootstrap := r.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+    bootstrap := r.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, config :=
+    r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
 
 private def waitFailed : WaitV6 → Result Bool
   | .None => ok false
@@ -91,18 +93,18 @@ theorem udp_drop_unfit_cleared {mem : memory.Memory UM U P Rows Addr} (laws : Ro
   have all : ∀ at_ res,
       Udp.drop_unfit_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count at_ = ok res →
+        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count at_ = ok res →
       ∃ resP, Udp.drop_unfit_loop mem rowsP s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count at_ = ok resP ∧
+        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count at_ = ok resP ∧
         UdpScanCleared mem lookups s (loopUdp res) { s with rows := rowsP } (loopUdp resP) := by
     apply Udp.drop_unfit_loop.fixpoint_induct mem s.rows s.turn s.chosen s.source4 s.source6
       s.addresses s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-      s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count
+      s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count
       (motive := fun loop => ∀ at_ res, loop at_ = ok res → ∃ resP,
         Udp.drop_unfit_loop mem rowsP s.turn s.chosen s.source4 s.source6 s.addresses
           s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-          s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count at_ = ok resP ∧
+          s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count at_ = ok resP ∧
         UdpScanCleared mem lookups s (loopUdp res) { s with rows := rowsP } (loopUdp resP))
     · exact Loop.answers_admissible1 _
     · intro loop ih at_ res step
@@ -191,18 +193,18 @@ theorem udp_queue_failed_cleared {mem : memory.Memory UM U P Rows Addr} (laws : 
   have all : ∀ at_ res,
       Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count at_ = ok res →
+        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count at_ = ok res →
       ∃ resP, Udp.queue_failed_v6_loop mem rowsP s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count at_ = ok resP ∧
+        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count at_ = ok resP ∧
         UdpScanCleared mem lookups s (loopUdp res) { s with rows := rowsP } (loopUdp resP) := by
     apply Udp.queue_failed_v6_loop.fixpoint_induct mem s.rows s.turn s.chosen s.source4 s.source6
       s.addresses s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-      s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count
+      s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count
       (motive := fun loop => ∀ at_ res, loop at_ = ok res → ∃ resP,
         Udp.queue_failed_v6_loop mem rowsP s.turn s.chosen s.source4 s.source6 s.addresses
           s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-          s.ephemeral_binds s.deferred_at s.bootstrap s.too_big count at_ = ok resP ∧
+          s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config count at_ = ok resP ∧
         UdpScanCleared mem lookups s (loopUdp res) { s with rows := rowsP } (loopUdp resP))
     · exact Loop.answers_admissible1 _
     · intro loop ih at_ res step

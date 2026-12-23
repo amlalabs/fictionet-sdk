@@ -113,7 +113,8 @@ theorem UdpSetPulled.cons {now : U64} {s mid s' : UdpSet} {had : Bool}
 /-- The set a `pull_heads_loop` or a `set_sizes_loop1` answers with, field by field. -/
 abbrev udpSetOf (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
-    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × UE × Usize × Usize × Usize ×
+    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
+    fictionet_layer_udp.memory.Config × UE × Usize × Usize × Usize ×
     Usize × Usize) : UdpSet :=
   { set := out.1,
     udp :=
@@ -122,18 +123,20 @@ abbrev udpSetOf (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × U
         size6_max := out.2.2.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.2.2.1,
         send_error_at := out.2.2.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.2.2.1,
         ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
-    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    payload4_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    payload6_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        config := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
+    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    payload4_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    payload6_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
 
 /-- The set a `set_sizes_loop0` on `s` answers with, field by field: it leaves the payload limits. -/
 abbrev udpSetOf0 (s : UdpSet) (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
-    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × UE × Usize × Usize × Usize) :
+    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
+    fictionet_layer_udp.memory.Config × UE × Usize × Usize × Usize) :
     UdpSet :=
   { set := out.1,
     udp :=
@@ -142,11 +145,12 @@ abbrev udpSetOf0 (s : UdpSet) (out : U32 × Rows × Usize × Usize × U32 × U12
         size6_max := out.2.2.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.2.2.1,
         send_error_at := out.2.2.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.2.2.1,
         ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
-    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
+        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        config := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
+    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
     payload4_max := s.payload4_max,
     payload6_max := s.payload6_max }
 
@@ -154,7 +158,8 @@ abbrev udpSetOf0 (s : UdpSet) (out : U32 × Rows × Usize × Usize × U32 × U12
 changed. -/
 abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
     Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
-    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig × UE × Usize × Usize × Usize ×
+    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
+    fictionet_layer_udp.memory.Config × UE × Usize × Usize × Usize ×
     Usize × Usize × Bool) : UdpSet :=
   { set := out.1,
     udp :=
@@ -163,13 +168,14 @@ abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Add
         size6_max := out.2.2.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.2.2.1,
         send_error_at := out.2.2.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.2.2.1,
         ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
-    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    payload4_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    payload6_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
+        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        config := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
+    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    queue_entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    queue_bytes := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    payload4_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+    payload6_max := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
 
 theorem pull_heads_eq (s : UdpSet) (now : U64) : sockets.udp.UdpSockets.pull_heads udp s now =
     (do let out ← sockets.udp.UdpSockets.pull_heads_loop udp s now; ok (udpSetOf out)) := rfl
@@ -403,14 +409,14 @@ owed one. -/
 theorem report_failed_v6_loop_drained {s : UdpSet} {changed : Bool} {now : U64} {out}
     (run : sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out) :
     UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
+      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
   revert run
   suffices all : ∀ s changed out, sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out →
       UdpSetDrained udp now s (udpSetOfFailed out) ∧
-        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
+        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
   apply sockets.upper.SocketSet.report_failed_v6_loop.fixpoint_induct udp now
     (motive := fun loop => ∀ s changed out, loop s changed = ok out → UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
+      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
     (Loop.answers_admissible2 _)
   intro loop ih s changed out run
   cases owed : s.udp.send_error with

@@ -7,8 +7,8 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_wrap_resolved
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.tx_EthPlan

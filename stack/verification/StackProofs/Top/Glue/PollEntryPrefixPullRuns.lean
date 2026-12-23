@@ -185,20 +185,21 @@ private theorem udp_queue_failed_v6_keeps_too_big
     have hloop : ∀ at_ res,
         fictionet_layer_udp.Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6
           u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-          u.ephemeral_binds u.deferred_at u.bootstrap u.too_big count at_ = ok res →
-        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = u.too_big := by
+          u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count at_ = ok res →
+        res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.too_big := by
       apply fictionet_layer_udp.Udp.queue_failed_v6_loop.fixpoint_induct mem u.rows u.turn u.chosen
         u.source4 u.source6 u.addresses u.size4_max u.size6_max u.send_error u.send_error_at
-        u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big count
+        u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count
         (motive := fun loop => ∀ at_ res, loop at_ = ok res →
-          res.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = u.too_big)
+          res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.too_big)
       · exact Loop.answers_admissible1
           (fun (_ : Usize)
             (res : UdpRows × Usize × Usize × U32 × U128 × Addresses × Usize × Usize ×
               Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize ×
               U64 × U64 × fictionet_layer_udp.BootstrapMode UM ×
-              Option fictionet_interface_datagrams.TooBig) =>
-            res.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = u.too_big)
+              Option fictionet_interface_datagrams.TooBig ×
+        fictionet_layer_udp.memory.Config) =>
+            res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.too_big)
       · intro loop ih at_ res hrun
         dsimp only at hrun
         split at hrun
@@ -234,10 +235,11 @@ theorem udp_drop_unfit_case
       u' = { dropped with send_error := some (.TooLarge limit), send_error_at := fictionet_layer_udp.UNFIT } := by
   let finish (res : UdpRows × Usize × Usize × U32 × U128 × Addresses × Usize × Usize ×
       Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize ×
-      U64 × U64 × fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig) :
+      U64 × U64 × fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
+        fictionet_layer_udp.memory.Config) :
       fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses :=
-    let (a,b,c,d,e,f,g,h,i,j,k,l,m,n,o) := res
-    ⟨a,b,c,d,e,f,g,h,i,j,k,l,m,n,o⟩
+    let (a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p) := res
+    ⟨a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p⟩
   let post := fun v => v = u ∨ ∃ at_ dropped limit,
     fictionet_layer_udp.Udp.refuse mem u at_ = ok dropped ∧
     v = { dropped with send_error := some (.TooLarge limit), send_error_at := fictionet_layer_udp.UNFIT }
@@ -246,11 +248,11 @@ theorem udp_drop_unfit_case
   have hloop : ∀ at_ res,
       fictionet_layer_udp.Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6
         u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big count at_ = ok res →
+        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count at_ = ok res →
       post (finish res) := by
     apply fictionet_layer_udp.Udp.drop_unfit_loop.fixpoint_induct mem u.rows u.turn u.chosen
       u.source4 u.source6 u.addresses u.size4_max u.size6_max u.send_error u.send_error_at
-      u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big count
+      u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config count
       (motive := fun loop => ∀ at_ res, loop at_ = ok res →
         post (finish res))
     · exact Loop.answers_admissible1 (fun (_ : Usize) res => post (finish res))

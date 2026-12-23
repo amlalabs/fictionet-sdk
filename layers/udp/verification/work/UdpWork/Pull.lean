@@ -28,7 +28,7 @@ theorem Udp.queue_failed_v6_loop_rounds_le {M : Type _} {Meta : Type _} {Payload
     (count index : Usize) :
     Bounded (Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
       s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
-      s.deferred_at s.bootstrap s.too_big count index) ((count.val - index.val) * 2 + Udp.refuse.cost) := by
+      s.deferred_at s.bootstrap s.too_big s.config count index) ((count.val - index.val) * 2 + Udp.refuse.cost) := by
   generalize remaining : count.val - index.val = rounds
   induction rounds using Nat.strong_induction_on generalizing index with
   | h rounds ih =>

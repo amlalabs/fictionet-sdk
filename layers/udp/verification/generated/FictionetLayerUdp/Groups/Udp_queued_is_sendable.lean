@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.Udp_sendable
 public section

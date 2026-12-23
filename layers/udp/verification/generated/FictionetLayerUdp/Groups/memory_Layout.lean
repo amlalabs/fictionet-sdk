@@ -64,16 +64,16 @@ def memory.queues_fit_loop
       let rx_p := Slice.len s2
       let s3 ← coreconvertAsRefPSliceU8Inst.as_ref row.tx.payload
       let tx_p := Slice.len s3
-      if (rx_m < layout.entries) || (rx_m > half)
+      if (rx_m != layout.entries) || (rx_m > half)
       then ok false
       else
-        if (tx_m < layout.entries) || (tx_m > half)
+        if (tx_m != layout.entries) || (tx_m > half)
         then ok false
         else
-          if (rx_p < layout.payload_bytes) || (rx_p > half)
+          if (rx_p != layout.payload_bytes) || (rx_p > half)
           then ok false
           else
-            if (tx_p < layout.payload_bytes) || (tx_p > half)
+            if (tx_p != layout.payload_bytes) || (tx_p > half)
             then ok false
             else
               let at1 ← «at» + 1#usize

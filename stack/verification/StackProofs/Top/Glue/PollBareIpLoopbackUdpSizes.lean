@@ -66,7 +66,7 @@ private theorem drop_unfit_keeps_both_rows (u : AppVecUdpState) (rowA rowB : Row
     simp [emptyB]
   let scan := fun at_ => Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6
     u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds
-    u.deferred_at u.bootstrap u.too_big 2#usize at_
+    u.deferred_at u.bootstrap u.too_big u.config 2#usize at_
   have advanceA := StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
   have firstStep : scan 0#usize = scan 1#usize := by
     dsimp only [scan]

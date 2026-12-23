@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.BindRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindRequest
 public import FictionetLayerUdp.Groups.ephemeral_draw
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_port_overlaps_loop
 public import FictionetLayerUdp.Groups.Udp_select_ephemeral_loop
 public import FictionetLayerUdp.Groups.Udp_bind_invalid

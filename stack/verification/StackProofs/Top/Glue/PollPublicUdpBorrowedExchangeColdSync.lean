@@ -245,17 +245,17 @@ theorem borrow_cold_sync_sockets_slow
   have hDropUnfit : Udp.drop_unfit borrowUdpMem u2 = ok u2 := by
     have hLoop2 : Udp.drop_unfit_loop borrowUdpMem u2.rows u2.turn u2.chosen u2.source4 u2.source6
         u2.addresses u2.size4_max u2.size6_max u2.send_error u2.send_error_at u2.ephemeral_key
-        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big 2#usize 2#usize =
+        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big u2.config 2#usize 2#usize =
         ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
             u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-            u2.deferred_at, u2.bootstrap, u2.too_big) := by
+            u2.deferred_at, u2.bootstrap, u2.too_big, u2.config) := by
       rw [Udp.drop_unfit_loop]; simp
     have hLoop1 : Udp.drop_unfit_loop borrowUdpMem u2.rows u2.turn u2.chosen u2.source4 u2.source6
         u2.addresses u2.size4_max u2.size6_max u2.send_error u2.send_error_at u2.ephemeral_key
-        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big 2#usize 1#usize =
+        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big u2.config 2#usize 1#usize =
         ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
             u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-            u2.deferred_at, u2.bootstrap, u2.too_big) := by
+            u2.deferred_at, u2.bootstrap, u2.too_big, u2.config) := by
       rw [Udp.drop_unfit_loop]
       have hR1' : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u2.rows 1#usize = ok (some rowB) := hRow1
       have hW1 : rowB.wait_v6 = .None := rfl
@@ -268,10 +268,10 @@ theorem borrow_cold_sync_sockets_slow
       exact hLoop2
     have hLoop0 : Udp.drop_unfit_loop borrowUdpMem u2.rows u2.turn u2.chosen u2.source4 u2.source6
         u2.addresses u2.size4_max u2.size6_max u2.send_error u2.send_error_at u2.ephemeral_key
-        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big 2#usize 0#usize =
+        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big u2.config 2#usize 0#usize =
         ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
             u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-            u2.deferred_at, u2.bootstrap, u2.too_big) := by
+            u2.deferred_at, u2.bootstrap, u2.too_big, u2.config) := by
       rw [Udp.drop_unfit_loop]
       have hR0' : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u2.rows 0#usize = ok (some rowA) := hRow0
       have hW0 : rowA.wait_v6 = .None := rfl

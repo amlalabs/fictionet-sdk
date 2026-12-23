@@ -7,9 +7,9 @@ public import FictionetLayerUdpCounted.Socket_close
 public import FictionetLayerUdpCounted.any_group
 public import FictionetLayerUdpCounted.group4
 public import FictionetLayerUdpCounted.group6
-public import FictionetLayerUdpCounted.memory_Config
 public import FictionetLayerUdpCounted.memory_Layout
 public import FictionetLayerUdpCounted.memory_Memory
+public import FictionetLayerUdpCounted.memory_layout
 public import FictionetLayerUdpCounted.source4_of_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -125,7 +125,8 @@ def Udp.new
                   ephemeral_binds := 0#u64,
                   deferred_at := core.num.U64.MAX,
                   bootstrap := bm,
-                  too_big := none
+                  too_big := none,
+                  config
                 })
             else _root_.Counted.C.pure none
 

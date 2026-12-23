@@ -185,8 +185,8 @@ pub struct Arenas<M: Memory> {
     pub addresses: M::Addresses,
 }
 
-/// Whether every row of `rows` that holds a socket has queues at least as
-/// large as `layout` says, and bounded by `usize::MAX / 2` so queue index
+/// Whether every row of `rows` that holds a socket has queues of the size
+/// `layout` says, no smaller and no larger, and bounded by `usize::MAX / 2` so queue index
 /// arithmetic never overflows.
 pub fn queues_fit<E, P, R>(rows: &R, layout: &Layout) -> bool
 where
@@ -203,16 +203,16 @@ where
             let tx_m = row.tx.meta.as_ref().len();
             let rx_p = row.rx.payload.as_ref().len();
             let tx_p = row.tx.payload.as_ref().len();
-            if (rx_m < layout.entries) | (rx_m > half) {
+            if (rx_m != layout.entries) | (rx_m > half) {
                 return false;
             }
-            if (tx_m < layout.entries) | (tx_m > half) {
+            if (tx_m != layout.entries) | (tx_m > half) {
                 return false;
             }
-            if (rx_p < layout.payload_bytes) | (rx_p > half) {
+            if (rx_p != layout.payload_bytes) | (rx_p > half) {
                 return false;
             }
-            if (tx_p < layout.payload_bytes) | (tx_p > half) {
+            if (tx_p != layout.payload_bytes) | (tx_p > half) {
                 return false;
             }
         }

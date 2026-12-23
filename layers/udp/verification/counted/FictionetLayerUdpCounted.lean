@@ -102,9 +102,9 @@ public import FictionetLayerUdpCounted.held4_loop
 public import FictionetLayerUdpCounted.held6_loop
 public import FictionetLayerUdpCounted.holds
 public import FictionetLayerUdpCounted.matches_remote
-public import FictionetLayerUdpCounted.memory_Config
 public import FictionetLayerUdpCounted.memory_Layout
 public import FictionetLayerUdpCounted.memory_Memory
+public import FictionetLayerUdpCounted.memory_layout
 public import FictionetLayerUdpCounted.not_single_host
 public import FictionetLayerUdpCounted.overlaps
 public import FictionetLayerUdpCounted.port_family

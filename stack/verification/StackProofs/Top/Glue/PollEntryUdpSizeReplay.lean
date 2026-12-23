@@ -29,14 +29,16 @@ private abbrev uRows (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_cor
 
 private def unpackUdp (U P : Type)
     (out : Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize × Option Nr × Usize ×
-      Std.Array U8 32#usize × U64 × U64 × BootstrapMode UM × Option fictionet_interface_datagrams.TooBig) :
+      Std.Array U8 32#usize × U64 × U64 × BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
+        fictionet_layer_udp.memory.Config) :
     Udp UM U P Rows Addr :=
   { rows := out.1, turn := out.2.1, chosen := out.2.2.1, source4 := out.2.2.2.1,
     source6 := out.2.2.2.2.1, addresses := out.2.2.2.2.2.1, size4_max := out.2.2.2.2.2.2.1,
     size6_max := out.2.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.2.1,
     send_error_at := out.2.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.2.1,
     ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+    bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, config :=
+    out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
 
 private theorem rowsOkOfLawful {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsLawful (uRows mem)) : RowsOk (uRows mem) :=
@@ -82,11 +84,12 @@ private theorem queue_failed_v6_frame {mem : memory.Memory UM U P Rows Addr}
     (w.send_error = none ∨ w.send_error_at ≠ UNFIT) ∧ (w.send_error = none → w = u)
   suffices hmain : ∀ at_ res, Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6
       u.addresses u.size4_max u.size6_max none u.send_error_at u.ephemeral_key u.ephemeral_binds
-      u.deferred_at u.bootstrap u.too_big n at_ = ok res → Q (unpackUdp U P res) from
+      u.deferred_at u.bootstrap u.too_big u.config n at_ = ok res → Q (unpackUdp U P res) from
     hmain 0#usize res hloop
   apply Udp.queue_failed_v6_loop.fixpoint_induct mem u.rows u.turn u.chosen u.source4 u.source6
     u.addresses u.size4_max u.size6_max none u.send_error_at u.ephemeral_key u.ephemeral_binds
-    u.deferred_at u.bootstrap u.too_big n (motive := fun loop => ∀ at_ res, loop at_ = ok res → Q (unpackUdp U P res))
+    u.deferred_at u.bootstrap u.too_big u.config n (motive := fun loop => ∀ at_ res, loop at_ = ok res → Q
+    (unpackUdp U P res))
   · exact Loop.answers_admissible1 _
   · intro loop ih at_ res hstep; dsimp only at hstep; split at hstep
     · rename_i hlt; obtain ⟨o2, _, hstep⟩ := Library.bind_ok_inv hstep
@@ -105,7 +108,7 @@ private theorem queue_failed_v6_frame {mem : memory.Memory UM U P Rows Addr}
     · cases Library.ok_inj hstep
       have heq : unpackUdp U P (u.rows, u.turn, u.chosen, u.source4, u.source6, u.addresses,
           u.size4_max, u.size6_max, none, u.send_error_at, u.ephemeral_key, u.ephemeral_binds,
-          u.deferred_at, u.bootstrap, u.too_big) = u := by cases u; cases hnoErr; rfl
+          u.deferred_at, u.bootstrap, u.too_big, u.config) = u := by cases u; cases hnoErr; rfl
       dsimp only [Q]; rw [heq]; exact ⟨hcount, rfl, rfl, rfl, rfl, rfl, Or.inl hnoErr, fun _ => rfl⟩
 
 /-! ## Section 1: Purely native whole-call characterization -/
@@ -284,7 +287,8 @@ theorem udp_sockets_set_sizes_native_exact
       size6_max := out0.2.2.2.2.2.2.2.2.1, send_error := out0.2.2.2.2.2.2.2.2.2.1, send_error_at := out0.2.2.2.2.2.2.2.2.2.2.1,
       ephemeral_key := out0.2.2.2.2.2.2.2.2.2.2.2.1, ephemeral_binds := out0.2.2.2.2.2.2.2.2.2.2.2.2.1,
       deferred_at := out0.2.2.2.2.2.2.2.2.2.2.2.2.2.1, bootstrap := out0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      too_big := out0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
+      too_big := out0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
+        config := out0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
   have hDrop := (set_sizes_exact (uMem udp) hPreCnt hset).1 hpreNone
   obtain ⟨hSizedCnt, hSizedS4, hSizedS6, hSizedSrc4, hSizedSrc6, hSizedAddr⟩ :=
     drop_unfit_outcome_frame hRows (u := { uPre with size4_max := s4, size6_max := s6 }) hPreCnt hDrop

@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Udp
+import FictionetLayerUdp.Groups.memory_Config
 
 /-! # The parts of the UDP layer's record
 

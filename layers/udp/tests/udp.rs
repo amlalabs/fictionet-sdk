@@ -115,11 +115,11 @@ fn resolution_failure_does_not_report_an_empty_socket() {
     assert!(matches!(udp.pull(1), Pulled::Nothing));
 }
 
-/// The layer takes its arenas once and refuses any smaller than the
-/// layout of its configuration: too few sockets, or a queue short of
-/// entries or octets, or an invalid host/buffer config.
+/// The layer takes its arenas once and refuses any that differ from the
+/// layout of its configuration: too few sockets, or a queue with more or
+/// fewer entries or octets, or an invalid host/buffer config.
 #[test]
-fn arenas_smaller_than_the_layout_are_refused() {
+fn arenas_that_differ_from_the_layout_are_refused() {
     let need = layout(&CONFIG);
     assert_eq!(need.rows, 2);
     assert_eq!(need.entries_total, 16);
@@ -143,6 +143,15 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let mut short = row(0);
     short.tx = Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER - 1]);
     assert!(!make(vec![row(53), short]));
+    let queue = |entries, octets| Queue::new(vec![Meta::EMPTY; entries], vec![0; octets]);
+    for (entries, octets) in [(5, MIN_RECEIVE_BUFFER), (4, MIN_RECEIVE_BUFFER + 1)] {
+        let mut long = row(0);
+        long.rx = queue(entries, octets);
+        assert!(!make(vec![row(53), long]), "rx {entries} {octets}");
+        let mut long = row(0);
+        long.tx = queue(entries, octets);
+        assert!(!make(vec![row(53), long]), "tx {entries} {octets}");
+    }
     // Below RFC minimum receive buffer is refused.
     let small_cfg = Config {
         payload_bytes: MIN_RECEIVE_BUFFER - 1,
@@ -2418,6 +2427,31 @@ fn ephemeral_ports_come_from_their_own_keystream() {
             first_ephemeral(fictionet_core::UdpPortSource::new(key)),
             want
         );
+    }
+}
+
+/// The layer tells the configuration it was made with, on no sockets too.
+#[test]
+fn the_configuration_is_told() {
+    for config in [
+        CONFIG,
+        Config {
+            sockets: 0,
+            entries: 9,
+            payload_bytes: 2000,
+        },
+    ] {
+        let made: Udp<Heap> = Udp::new(
+            &config,
+            &HostConfig::ZERO,
+            Arenas {
+                rows: (0..config.sockets).map(|_| row(0)).collect(),
+                addresses: Addresses::NONE,
+            },
+        )
+        .expect("the arenas fit the layout");
+        assert_eq!(made.config(), config);
+        assert_eq!(made.clone().config(), config);
     }
 }
 

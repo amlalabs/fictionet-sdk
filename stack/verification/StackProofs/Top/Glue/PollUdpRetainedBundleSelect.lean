@@ -429,7 +429,7 @@ theorem RetainedUdpNormalBody.queue_failed_v6_returns {mem : memory.Memory UM U 
   have loopRet : ∀ (k : Nat) (at_ : Usize), n.val - at_.val = k → at_.val ≤ n.val →
       ∃ out, Udp.queue_failed_v6_loop mem s.rows s.turn s.chosen s.source4 s.source6
         s.addresses s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key
-        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big n at_ = ok out := by
+        s.ephemeral_binds s.deferred_at s.bootstrap s.too_big s.config n at_ = ok out := by
     intro k
     induction k with
     | zero =>
@@ -437,7 +437,7 @@ theorem RetainedUdpNormalBody.queue_failed_v6_returns {mem : memory.Memory UM U 
       have hge : ¬ at_ < n := by scalar_tac
       exact ⟨(s.rows, s.turn, s.chosen, s.source4, s.source6, s.addresses, s.size4_max,
         s.size6_max, s.send_error, s.send_error_at, s.ephemeral_key, s.ephemeral_binds,
-        s.deferred_at, s.bootstrap, s.too_big), by rw [Udp.queue_failed_v6_loop]; simp [hge]⟩
+        s.deferred_at, s.bootstrap, s.too_big, s.config), by rw [Udp.queue_failed_v6_loop]; simp [hge]⟩
     | succ k ih =>
       intro at_ hk hle
       have hlt : at_ < n := by scalar_tac

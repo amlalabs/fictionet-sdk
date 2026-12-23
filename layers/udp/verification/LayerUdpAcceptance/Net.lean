@@ -53,11 +53,11 @@ def defaultArenas : memory.Arenas Unit (Slice Meta) (Slice U8) (Option Sock) Ads
 /-- The initial empty UDP layer built by `Udp.new` on `defaultConfig`,
 `defaultHost`, `defaultArenas`. -/
 def initLayer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
+  (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32) (config := defaultConfig))
 
 /-- The layer after binding socket 0 to port 53 on every local address. -/
 def bound53Layer : Udp Unit (Slice Meta) (Slice U8) (Option Sock) Ads :=
-  (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32))
+  (UdpBuild.udp (some sock53Top) noAddrs 1480#usize 1460#usize (source4 := 167772161#u32) (config := defaultConfig))
 
 theorem oneRow_ok : (UdpLayerSim.RowsOk oneRow) := by
   refine ⟨RowsLaw.of_chain _ oneRow_law, ?_, ?_⟩
@@ -120,8 +120,8 @@ theorem udp_new_net_default :
         obtain rfl := Option.some.inj (Library.ok_inj read)
         refine ⟨⟨netQueue8192.meta, netQueue8192.payload, netQueue8192.meta, netQueue8192.payload⟩,
           { rx_meta := rfl, rx_payload := rfl, tx_meta := rfl, tx_payload := rfl
-            rx_entries := metas.ge, tx_entries := metas.ge
-            rx_bytes := octets.ge, tx_bytes := octets.ge
+            rx_entries := metas, tx_entries := metas
+            rx_bytes := octets, tx_bytes := octets
             rx_meta_half := by rw [metas]; omega
             tx_meta_half := by rw [metas]; omega
             rx_payload_half := by rw [octets]; omega
@@ -138,7 +138,7 @@ theorem udp_new_net_default :
   rw [rows] at fields
   rw [run, fields]
   change ok (some (UdpBuild.udp (some sock0) noAddrs 1480#usize 1460#usize
-    (source4 := UdpEffect.source4Of 167772161#u32 ad))) = _
+    (source4 := UdpEffect.source4Of 167772161#u32 ad) (config := defaultConfig))) = _
   rw [source]
   rfl
 

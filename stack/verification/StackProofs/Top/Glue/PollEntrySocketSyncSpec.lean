@@ -360,15 +360,17 @@ theorem udp_drop_unfit_zero_send_eq
   have hstay : ∀ at_ res,
       fictionet_layer_udp.Udp.drop_unfit_loop udpMem u.rows u.turn u.chosen u.source4 u.source6 u.addresses
         u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds
-        u.deferred_at u.bootstrap u.too_big n at_ = ok res →
+        u.deferred_at u.bootstrap u.too_big u.config n at_ = ok res →
       res = (u.rows, u.turn, u.chosen, u.source4, u.source6, u.addresses, u.size4_max, u.size6_max,
-        u.send_error, u.send_error_at, u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big) := by
+        u.send_error, u.send_error_at, u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big,
+        u.config) := by
     apply fictionet_layer_udp.Udp.drop_unfit_loop.fixpoint_induct udpMem u.rows u.turn u.chosen
       u.source4 u.source6 u.addresses u.size4_max u.size6_max u.send_error u.send_error_at
-      u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big n
+      u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config n
       (motive := fun loop => ∀ at_ res, loop at_ = ok res →
         res = (u.rows, u.turn, u.chosen, u.source4, u.source6, u.addresses, u.size4_max, u.size6_max,
-          u.send_error, u.send_error_at, u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big))
+          u.send_error, u.send_error_at, u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big,
+          u.config))
     · exact Loop.answers_admissible1 _
     · intro loop ih at_ res hstep; dsimp only at hstep; split at hstep
       · rename_i hlt; obtain ⟨o2, hrow, hstep⟩ := Library.bind_ok_inv hstep

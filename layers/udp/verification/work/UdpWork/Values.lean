@@ -116,7 +116,7 @@ theorem Udp.drop_unfit_count {M : Type _} {Meta : Type _} {Payload : Type _} {Ro
   have loop : ∀ (index : Usize) {out c},
       (Udp.drop_unfit_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
         s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
-        s.deferred_at s.bootstrap s.too_big count index).run = ok (out, c) →
+        s.deferred_at s.bootstrap s.too_big s.config count index).run = ok (out, c) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count out.1 =
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows := by
     intro index
@@ -136,7 +136,7 @@ theorem Udp.drop_unfit_count {M : Type _} {Meta : Type _} {Payload : Type _} {Ro
         have tail : ∀ {cost}, ((Counted.lift (index + 1#usize)).bind fun index' =>
             Udp.drop_unfit_loop mem s.rows s.turn s.chosen s.source4 s.source6 s.addresses
               s.size4_max s.size6_max s.send_error s.send_error_at s.ephemeral_key s.ephemeral_binds
-              s.deferred_at s.bootstrap s.too_big count index').run = ok (out, cost) →
+              s.deferred_at s.bootstrap s.too_big s.config count index').run = ok (out, cost) →
             mem.fictionet_corelayerRowsSelf_RowsSocketInst.count out.1 =
               mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows := by
           intro cost run

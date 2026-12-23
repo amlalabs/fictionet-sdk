@@ -8,10 +8,10 @@ public import FictionetLayerUdp.Groups.group4
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Socket_close
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.memory_Layout
 public import FictionetLayerUdp.Groups.memory_Arenas
-public import FictionetLayerUdp.Groups.memory_Config
+public import FictionetLayerUdp.Groups.memory_layout
 public import FictionetLayerUdp.Groups.memory_HostConfig
 public import FictionetLayerUdp.Groups.source4_of_loop
 public import FictionetLayerUdp.Groups.any_group
@@ -142,7 +142,8 @@ def Udp.new
                   ephemeral_binds := 0#u64,
                   deferred_at := core.num.U64.MAX,
                   bootstrap := bm,
-                  too_big := none
+                  too_big := none,
+                  config
                 })
             else ok none
 

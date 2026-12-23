@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Learns
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

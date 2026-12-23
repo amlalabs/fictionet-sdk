@@ -12,7 +12,7 @@ public import FictionetLayerUdp.Groups.Socket_receive_port
 public import FictionetLayerUdp.Groups.Socket_bind
 public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_own
 public import FictionetLayerUdp.Groups.overlaps
 public import FictionetLayerUdp.Groups.Udp_bind_ephemeral

@@ -2,6 +2,7 @@ import RestsOnFoundations
 import UdpLayer.Top.CallForm
 import UdpLayer.Top.SentSource
 import UdpLayer.Top.SentUnit
+import UdpLayer.Top.New
 
 /-! The release theorems of the library `layerUdp`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/
@@ -12,3 +13,5 @@ foundations alone (`RestsOnFoundations`). -/
   UdpLayerTop.sent_units_tos_zero
   UdpLayerTop.udp_prepare_receiver_limit_none
   UdpLayerTop.sent_units_source_held
+  UdpLayerSim.udp_new_answers
+  UdpLayerSim.udp_new_tells_config

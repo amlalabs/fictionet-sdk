@@ -96,7 +96,7 @@ theorem udp_queue_failed_returns {mem : memory.Memory UM U P Rows Addr} (rows : 
   have loop : ∀ (k : Nat) (at_ : Usize), n.val - at_.val = k → at_.val ≤ n.val →
       ∃ out, Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses u.size4_max
         u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap
-        u.too_big n at_ = ok out := by
+        u.too_big u.config n at_ = ok out := by
     intro k
     induction k with
     | zero =>

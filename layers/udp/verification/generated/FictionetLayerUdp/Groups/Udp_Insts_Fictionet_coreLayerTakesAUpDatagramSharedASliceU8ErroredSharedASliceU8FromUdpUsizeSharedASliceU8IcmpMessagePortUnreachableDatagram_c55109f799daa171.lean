@@ -13,7 +13,7 @@ public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.RecvError
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.Udp_take
 public import FictionetLayerUdp.Groups.Udp_report_taken
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerHoldsTuple_release

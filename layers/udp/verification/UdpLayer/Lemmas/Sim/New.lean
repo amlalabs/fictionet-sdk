@@ -7,6 +7,7 @@ import UdpLayer.Record.Build.Udp
 import UdpLayer.Effect.SocketClose
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
+import UdpLayer.Top.QueuesFit
 
 /-! # Constructor (`Udp::new`)
 
@@ -36,49 +37,9 @@ theorem bind_eq_ok {α β : Type} {m : Result α} {f : α → Result β} {b : β
     rw [bind_tc_div] at h
     exact absurd h.symm (by intro h'; have := congrArg Result.match h'; simp at this)
 
-/-- The slices behind a socket's receive and send queues. -/
-structure QueueSlices where
-  /-- The receive queue's metadata. -/
-  rxm : Slice Meta
-  /-- The receive queue's payload. -/
-  rxp : Slice U8
-  /-- The send queue's metadata. -/
-  txm : Slice Meta
-  /-- The send queue's payload. -/
-  txp : Slice U8
-
-/-- The slices `o` are those of socket `sock`'s queues: each metadata slice has
-from `entries` to `half` places, each payload slice from `bytes` to `half`. -/
-structure QueuesFit (sock : Socket M P) (entries bytes half : Nat) (o : QueueSlices) :
-    Prop where
-  /-- The receive queue's metadata. -/
-  rx_meta : refM.as_ref sock.rx.meta = ok o.rxm
-  /-- The receive queue's payload. -/
-  rx_payload : refP.as_ref sock.rx.payload = ok o.rxp
-  /-- The send queue's metadata. -/
-  tx_meta : refM.as_ref sock.tx.meta = ok o.txm
-  /-- The send queue's payload. -/
-  tx_payload : refP.as_ref sock.tx.payload = ok o.txp
-  /-- The receive metadata holds `entries` places. -/
-  rx_entries : entries ≤ o.rxm.length
-  /-- The receive metadata fits `half`. -/
-  rx_meta_half : o.rxm.length ≤ half
-  /-- The send metadata holds `entries` places. -/
-  tx_entries : entries ≤ o.txm.length
-  /-- The send metadata fits `half`. -/
-  tx_meta_half : o.txm.length ≤ half
-  /-- The receive payload holds `bytes` octets. -/
-  rx_bytes : bytes ≤ o.rxp.length
-  /-- The receive payload fits `half`. -/
-  rx_payload_half : o.rxp.length ≤ half
-  /-- The send payload holds `bytes` octets. -/
-  tx_bytes : bytes ≤ o.txp.length
-  /-- The send payload fits `half`. -/
-  tx_payload_half : o.txp.length ≤ half
-
 /-- When `memory.queues_fit_loop` returns `ok true`, every populated socket
 from `at'` up to `count` has receive and send queues whose metadata and payload
-slices meet `layout` and fit `half`. -/
+slices have the sizes of `layout` and fit `half`. -/
 theorem queues_fit_loop_spec
     (rows : R) (layout : memory.Layout) (half count : Usize) :
     ∀ (k : Nat) (at' : Usize), count.val - at'.val = k → at'.val ≤ count.val →
@@ -121,24 +82,24 @@ theorem queues_fit_loop_spec
         have h2 := slice_len_val txm
         have h3 := slice_len_val rxp
         have h4 := slice_len_val txp
-        have hb1 : layout.entries.val ≤ rxm.length ∧ rxm.length ≤ half.val := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc1
-          have : ¬ (Slice.len rxm).val < layout.entries.val := hc1.1
+        have hb1 : rxm.length = layout.entries.val ∧ rxm.length ≤ half.val := by
+          simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Decidable.not_not, decide_eq_true_eq, not_or] at hc1
+          have : (Slice.len rxm).val = layout.entries.val := congrArg UScalar.val hc1.1
           have : ¬ half.val < (Slice.len rxm).val := hc1.2
           omega
-        have hb2 : layout.entries.val ≤ txm.length ∧ txm.length ≤ half.val := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc2
-          have : ¬ (Slice.len txm).val < layout.entries.val := hc2.1
+        have hb2 : txm.length = layout.entries.val ∧ txm.length ≤ half.val := by
+          simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Decidable.not_not, decide_eq_true_eq, not_or] at hc2
+          have : (Slice.len txm).val = layout.entries.val := congrArg UScalar.val hc2.1
           have : ¬ half.val < (Slice.len txm).val := hc2.2
           omega
-        have hb3 : layout.payload_bytes.val ≤ rxp.length ∧ rxp.length ≤ half.val := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc3
-          have : ¬ (Slice.len rxp).val < layout.payload_bytes.val := hc3.1
+        have hb3 : rxp.length = layout.payload_bytes.val ∧ rxp.length ≤ half.val := by
+          simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Decidable.not_not, decide_eq_true_eq, not_or] at hc3
+          have : (Slice.len rxp).val = layout.payload_bytes.val := congrArg UScalar.val hc3.1
           have : ¬ half.val < (Slice.len rxp).val := hc3.2
           omega
-        have hb4 : layout.payload_bytes.val ≤ txp.length ∧ txp.length ≤ half.val := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc4
-          have : ¬ (Slice.len txp).val < layout.payload_bytes.val := hc4.1
+        have hb4 : txp.length = layout.payload_bytes.val ∧ txp.length ≤ half.val := by
+          simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, Decidable.not_not, decide_eq_true_eq, not_or] at hc4
+          have : (Slice.len txp).val = layout.payload_bytes.val := congrArg UScalar.val hc4.1
           have : ¬ half.val < (Slice.len txp).val := hc4.2
           omega
         exact ⟨{ rxm := rxm, rxp := rxp, txm := txm, txp := txp },
@@ -149,7 +110,7 @@ theorem queues_fit_loop_spec
         exact ih at1 (by omega) (by omega) hloop i sock (by omega) hi2 hsi
 
 /-- The converse: with every row readable and every populated socket's queues
-within the layout and `half`, `memory.queues_fit_loop` answers `true`. -/
+of the layout's sizes and within `half`, `memory.queues_fit_loop` answers `true`. -/
 private theorem queues_fit_loop_of (rows : R) (layout : memory.Layout) (half count : Usize)
     (reads : ∀ i, ∃ o, rowsI.row rows i = ok o)
     (fits : ∀ (i : Usize) (sock : Socket M P), i.val < count.val →
@@ -173,17 +134,45 @@ private theorem queues_fit_loop_of (rows : R) (layout : memory.Layout) (half cou
     | none => simp only [added, bind_ok, rest]
     | some sock =>
       obtain ⟨o, fit⟩ := fits at' sock inside read
-      have within : ∀ {T : Type} (l : Slice T) (least : Usize), least.val ≤ l.length → l.length ≤ half.val →
-          ((Slice.len l < least) || (Slice.len l > half)) = false := by
-        intro T l least low high
+      have within : ∀ {T : Type} (l : Slice T) (size : Usize), l.length = size.val → l.length ≤ half.val →
+          ((Slice.len l != size) || (Slice.len l > half)) = false := by
+        intro T l size sized high
         have len := slice_len_val l
-        rw [Bool.or_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
-        exact ⟨by change ¬ (Slice.len l).val < least.val; omega,
-          by change ¬ half.val < (Slice.len l).val; omega⟩
+        rw [Bool.or_eq_false_iff, bne_eq_false_iff_eq, decide_eq_false_iff_not]
+        exact ⟨UScalar.eq_of_val_eq (len.trans sized), by change ¬ half.val < (Slice.len l).val; omega⟩
       simp only [fit.rx_meta, fit.tx_meta, fit.rx_payload, fit.tx_payload, bind_ok,
         within _ _ fit.rx_entries fit.rx_meta_half, within _ _ fit.tx_entries fit.tx_meta_half,
         within _ _ fit.rx_bytes fit.rx_payload_half, within _ _ fit.tx_bytes fit.tx_payload_half,
         Bool.false_eq_true, ↓reduceIte, added, rest]
+
+/-- On rows whose queues can be read, of any sizes, `memory.queues_fit_loop` answers. -/
+private theorem queues_fit_loop_returns (rows : R) (layout : memory.Layout) (half count : Usize)
+    (reads : ∀ i, ∃ o, rowsI.row rows i = ok o)
+    (slices : ∀ (i : Usize) (sock : Socket M P), i.val < count.val → rowsI.row rows i = ok (some sock) →
+      ∃ rxm rxp txm txp, refM.as_ref sock.rx.meta = ok rxm ∧ refP.as_ref sock.rx.payload = ok rxp ∧
+        refM.as_ref sock.tx.meta = ok txm ∧ refP.as_ref sock.tx.payload = ok txp) :
+    ∀ (k : Nat) (at' : Usize), count.val - at'.val = k →
+      ∃ fits, memory.queues_fit_loop refM refP rowsI rows layout half count at' = ok fits := by
+  intro k
+  induction k with
+  | zero =>
+    intro at' left
+    rw [memory.queues_fit_loop, ite_eq_right (by scalar_tac : ¬ at' < count)]
+    exact ⟨_, rfl⟩
+  | succ k ih =>
+    intro at' left
+    have inside : at'.val < count.val := by omega
+    obtain ⟨at1, added, value⟩ := usize_succ at' count inside
+    have rest := ih at1 (by omega)
+    obtain ⟨o, read⟩ := reads at'
+    rw [memory.queues_fit_loop, ite_eq_left (show at' < count from inside), read, bind_ok]
+    cases o with
+    | none => simp only [added, bind_ok]; exact rest
+    | some sock =>
+      obtain ⟨_, _, _, _, rxm, rxp, txm, txp⟩ := slices at' sock inside read
+      simp only [rxm, rxp, txm, txp, added, bind_ok]
+      repeat' split
+      all_goals first | exact ⟨_, rfl⟩ | exact rest
 
 /-- What `Udp.new_loop` from `at'` leaves of the rows `rows`: the rows
 `rows'` it answers, with the same count and slot count, the places before
@@ -314,8 +303,8 @@ theorem source4Of_spec (s4 : U32) (a : UdpEffect.AddressLists) :
 
 /-- What `Udp::new` takes: at least one entry a queue and room for the largest
 datagram a host must receive; sources and held addresses that are no group
-address, `any_ip` off; as many rows as configured; and queues over slices that
-hold the configured entries and octets, none past half the address space. -/
+address, `any_ip` off; as many rows as configured; and queues over slices of
+the configured entries and octets, none past half the address space. -/
 structure NewAccepts (config : memory.Config) (host : memory.HostConfig)
     (arenas : memory.Arenas X M P R AD) (b : Bootstrap) (ad : UdpEffect.AddressLists) (n : Usize) :
     Prop where
@@ -341,7 +330,7 @@ structure NewAccepts (config : memory.Config) (host : memory.HostConfig)
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count arenas.rows = ok n
   /-- There is a row for each configured socket. -/
   sockets : config.sockets.val ≤ n.val
-  /-- Each socket's queues have the configured room. -/
+  /-- Each socket's queues have the configured sizes. -/
   queues : ∀ (i : Usize) sock, i.val < n.val →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) →
     ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -366,12 +355,12 @@ structure NewRows (rows : R) (n : Usize) (rows' : R) : Prop where
           deferred := false, tx := UdpQueue.cleared sock.tx, wait_v6 := .None })
 
 /-- The state `Udp::new` starts in, on what it took. -/
-structure NewState (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) (b : Bootstrap)
+structure NewState (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD) (b : Bootstrap)
     (ad : UdpEffect.AddressLists) (n : Usize) (s : Udp X M P R AD) : Prop where
   /-- Every field but the rows. -/
   fields : s = UdpBuild.udp s.rows arenas.addresses host.size4_max host.size6_max
     (source4 := UdpEffect.source4Of host.source4 ad) (source6 := host.source6)
-    (ephemeral_key := host.ephemeral_key) (bootstrap := UdpBuild.bootstrapMode b)
+    (ephemeral_key := host.ephemeral_key) (bootstrap := UdpBuild.bootstrapMode b) (config := config)
   /-- The rows. -/
   rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst → NewRows mem arenas.rows n s.rows
 
@@ -422,7 +411,7 @@ private theorem layout_of {config : memory.Config} (some_ : config.entries ≠ 0
   simp only [sockets, run1, run2, bind_ok]
   exact ⟨_, rfl⟩
 
-/-- `queues_fit` answers `true` on queues with the configured room. -/
+/-- `queues_fit` answers `true` on queues of the configured sizes. -/
 private theorem queues_fit_of {config : memory.Config} {need : memory.Layout} {rows : R} {n : Usize}
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (laid : memory.layout config = ok need)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count rows = ok n)
@@ -450,7 +439,7 @@ private theorem min_receive : MIN_RECEIVE_BUFFER.val = Udp.Host.minReceiveBuffer
 state it starts in. -/
 theorem new_start {config : memory.Config} {host : memory.HostConfig} {arenas : memory.Arenas X M P R AD}
     {s : Udp X M P R AD} (start : Udp.new mem config host arenas = ok (some s)) :
-    ∃ b ad n, NewAccepts mem config host arenas b ad n ∧ NewState mem host arenas b ad n s := by
+    ∃ b ad n, NewAccepts mem config host arenas b ad n ∧ NewState mem config host arenas b ad n s := by
   unfold Udp.new at start
   split at start; · simp at start
   rename_i sizes
@@ -551,8 +540,7 @@ theorem new_answers {config : memory.Config} {host : memory.HostConfig} {arenas 
     bind_ok, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, rfl⟩
 
-/-- `Udp::new` answers, with a layer or with `None`, on readable addresses and on rows whose queues have the
-configured room. -/
+/-- `Udp::new` answers, with a layer or with `None`, on addresses and queues that can be read. -/
 theorem new_returns {config : memory.Config} (host : memory.HostConfig) {arenas : memory.Arenas X M P R AD}
     {b : Bootstrap} {ad : UdpEffect.AddressLists} {n : Usize}
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -560,10 +548,12 @@ theorem new_returns {config : memory.Config} (host : memory.HostConfig) {arenas 
     (payload : 2 * config.sockets.val * config.payload_bytes.val ≤ Usize.max)
     (addresses : UdpEffect.ReadsAs mem.AddressListInst arenas.addresses ad)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count arenas.rows = ok n)
-    (queues : ∀ (i : Usize) sock, i.val < n.val →
+    (slices : ∀ (i : Usize) sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row arenas.rows i = ok (some sock) →
-      ∃ o, QueuesFit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        sock config.entries.val config.payload_bytes.val (Usize.max / 2) o)
+      ∃ rxm rxp txm txp, mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref sock.rx.meta = ok rxm ∧
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sock.rx.payload = ok rxp ∧
+        mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref sock.tx.meta = ok txm ∧
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sock.tx.payload = ok txp)
     (mode : mem.BOOTSTRAP = ok b) :
     ∃ made, Udp.new mem config host arenas = ok made := by
   obtain ⟨_, group, _⟩ := group4_spec host.source4
@@ -586,8 +576,21 @@ theorem new_returns {config : memory.Config} (host : memory.HostConfig) {arenas 
   rw [laid, bind_ok, count, bind_ok]
   split
   · exact ⟨_, rfl⟩
+  obtain ⟨half, halves, _⟩ := half_max
+  obtain ⟨fits, fit⟩ := queues_fit_loop_returns _ _ _ arenas.rows need half n
+    (fun i => let ⟨o, _, access⟩ := laws.law.agree arenas.rows i; ⟨o, access.row⟩) slices n.val 0#usize (by simp)
+  have fit : memory.queues_fit mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows need = ok fits := by
+    unfold memory.queues_fit
+    rw [halves, bind_ok, count, bind_ok]
+    exact fit
+  rw [fit, bind_ok]
+  cases fits with
+  | false => exact ⟨_, rfl⟩
+  | true =>
   obtain ⟨rows', out⟩ := new_loop_spec mem laws n n.val 0#usize arenas.rows (by simp) (by simp) count
-  rw [queues_fit_of mem laws laid count queues, bind_ok, ite_eq_left rfl, out.loop, bind_ok,
+  rw [ite_eq_left rfl, out.loop, bind_ok,
     UdpEffect.source4_of_eq addresses, bind_ok, (UdpEffect.bootstrap_mode_configured_iff mem _).2 ⟨b, mode, rfl⟩,
     bind_ok]
   exact ⟨_, rfl⟩

@@ -290,7 +290,8 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
            ephemeral_binds := 0#u64
            deferred_at := core.num.U64.MAX
            bootstrap := { mode := .Off, memory := () }
-           too_big := none }
+           too_big := none
+           config := concreteUdpCfg }
        entries := mkSlice [eA, eB] (by simp)
        count := 2#usize
        queue_entries := 2#usize

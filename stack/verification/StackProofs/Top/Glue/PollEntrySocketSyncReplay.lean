@@ -74,7 +74,8 @@ theorem sync_sockets_slow_factor
     ∃ addrs' uPre uSized uDrained uChecked tMtu,
       SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu := by
   unfold iface.InterfaceOf.sync_sockets_slow at run
-  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq] at run
+  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq,
+  StackEffect.config_gen_eq] at run
   rcases hsrc : s.stack.sources with ⟨v4, v6⟩
   rcases hsz : s.stack.sizes with ⟨s4, s6⟩
   rw [hsrc, hsz] at run
@@ -162,11 +163,11 @@ theorem udp_queue_failed_v6_sources_commute
   have hcomm : ∀ at_ res,
       fictionet_layer_udp.Udp.queue_failed_v6_loop udpMem u.rows u.turn u.chosen v4 v6 addrs
         u.size4_max u.size6_max none u.send_error_at u.ephemeral_key u.ephemeral_binds
-        u.deferred_at u.bootstrap u.too_big cnt at_ = ok res →
+        u.deferred_at u.bootstrap u.too_big u.config cnt at_ = ok res →
       ∃ resOld,
         fictionet_layer_udp.Udp.queue_failed_v6_loop udpMem u.rows u.turn u.chosen
           u.source4 u.source6 u.addresses u.size4_max u.size6_max none u.send_error_at
-          u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big cnt at_ = ok resOld ∧
+          u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config cnt at_ = ok resOld ∧
         res = (resOld.1, resOld.2.1, resOld.2.2.1, v4, v6, addrs,
           resOld.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.1,
           resOld.2.2.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.2.2.1,
@@ -176,12 +177,12 @@ theorem udp_queue_failed_v6_sources_commute
           resOld.2.2.2.2.2.2.2.2.2.1 ≠ fictionet_layer_udp.UNFIT) := by
     apply fictionet_layer_udp.Udp.queue_failed_v6_loop.fixpoint_induct udpMem u.rows u.turn u.chosen
       v4 v6 addrs u.size4_max u.size6_max none u.send_error_at u.ephemeral_key u.ephemeral_binds
-      u.deferred_at u.bootstrap u.too_big cnt
+      u.deferred_at u.bootstrap u.too_big u.config cnt
       (motive := fun loop => ∀ at_ res, loop at_ = ok res →
         ∃ resOld,
           fictionet_layer_udp.Udp.queue_failed_v6_loop udpMem u.rows u.turn u.chosen
             u.source4 u.source6 u.addresses u.size4_max u.size6_max none u.send_error_at
-            u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big cnt at_ = ok resOld ∧
+            u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config cnt at_ = ok resOld ∧
           res = (resOld.1, resOld.2.1, resOld.2.2.1, v4, v6, addrs,
             resOld.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.1,
             resOld.2.2.2.2.2.2.2.2.2.1, resOld.2.2.2.2.2.2.2.2.2.2.1,
@@ -250,7 +251,7 @@ theorem udp_queue_failed_v6_sources_commute
       ephemeral_binds := resOld.2.2.2.2.2.2.2.2.2.2.2.1,
       deferred_at := resOld.2.2.2.2.2.2.2.2.2.2.2.2.1,
       bootstrap := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      too_big := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
+      too_big := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, config := resOld.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
   refine ⟨uOld, ?_, ?_, hne⟩
   · simp only [hcnt, Std.bind_ok, hloopOld]; rfl
   · rw [hresEq]

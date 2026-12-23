@@ -171,7 +171,8 @@ theorem sync_sockets_slow_native_drain_and_payload_order
         preReports postReports k ipReports := by
   have hraw := run
   unfold iface.InterfaceOf.sync_sockets_slow at hraw
-  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq] at hraw
+  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq,
+  StackEffect.config_gen_eq] at hraw
   rcases hsrc : s.stack.sources with ⟨v4, v6⟩
   rcases hsz : s.stack.sizes with ⟨s4, s6⟩
   rw [hsrc, hsz] at hraw
@@ -516,11 +517,11 @@ private theorem queue_failed_v6_keeps_bootstrap
     have hloopB : ∀ at_ res,
         Udp.queue_failed_v6_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses
           u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds
-          u.deferred_at u.bootstrap u.too_big cnt at_ = ok res →
+          u.deferred_at u.bootstrap u.too_big u.config cnt at_ = ok res →
         res.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.bootstrap := by
       apply Udp.queue_failed_v6_loop.fixpoint_induct mem u.rows u.turn u.chosen u.source4 u.source6
         u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big cnt
+        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config cnt
         (motive := fun loop => ∀ at_ res, loop at_ = ok res →
           res.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = u.bootstrap)
       · exact Loop.answers_admissible1 _

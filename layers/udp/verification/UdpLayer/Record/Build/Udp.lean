@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Udp
+import FictionetLayerUdp.Groups.memory_Config
 import UdpLayer.Record.Build.BootstrapMode
 
 /-! # The builder of `fictionet_layer_udp.Udp`
@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace UdpBuild
 
-/-- A UDP layer on `rows` and `addresses` with the largest datagram sizes given: by default no source address, no chosen row, no send error, no deferred wake and no bootstrap mode, as `Udp::new` leaves it. -/
+/-- A UDP layer on `rows` and `addresses` with the largest datagram sizes given: by default no source address, no chosen row, no send error, no deferred wake and no bootstrap mode, as `Udp::new` leaves it, and a configuration of zeros. -/
 @[simp] abbrev udp
     {X M P R AD : Type}
     (rows : R)
@@ -29,7 +29,8 @@ namespace UdpBuild
     (ephemeral_key : Std.Array U8 32#usize := Std.Array.repeat 32#usize 0#u8)
     (ephemeral_binds : U64 := 0#u64)
     (deferred_at : U64 := core.num.U64.MAX)
-    (bootstrap : BootstrapMode X := bootstrapMode Bootstrap.Off) :
+    (bootstrap : BootstrapMode X := bootstrapMode Bootstrap.Off)
+    (config : memory.Config := { sockets := 0#usize, entries := 0#usize, payload_bytes := 0#usize }) :
     Udp X M P R AD :=
   { rows := rows,
     turn := turn,
@@ -45,6 +46,7 @@ namespace UdpBuild
     ephemeral_key := ephemeral_key,
     ephemeral_binds := ephemeral_binds,
     deferred_at := deferred_at,
-    bootstrap := bootstrap }
+    bootstrap := bootstrap,
+    config := config }
 
 end UdpBuild

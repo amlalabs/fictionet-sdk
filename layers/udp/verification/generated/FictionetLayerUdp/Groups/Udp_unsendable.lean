@@ -10,7 +10,7 @@ public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.Socket_check_source
 public import FictionetLayerUdp.Groups.unspecified
 public import FictionetLayerUdp.Groups.memory_Memory
-public import FictionetLayerUdp.Groups.Udp
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.unspecified_source
 public import FictionetLayerUdp.Groups.fits_family
 public import FictionetLayerUdp.Groups.Udp_deferred_chosen

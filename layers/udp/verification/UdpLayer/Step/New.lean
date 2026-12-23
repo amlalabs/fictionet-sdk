@@ -207,7 +207,7 @@ theorem new_sim
                     layout := by simp [UdpRing.Layout]
                     fitsP := by omega
                     fitsM := by omega }
-                cap := h5
+                cap := h5.ge
                 datagrams := fun _ h => by cases h
                 unbound := fun _ => rfl
                 held := fun h => absurd rfl h }⟩
@@ -224,7 +224,7 @@ theorem new_sim
                     layout := by simp [UdpRing.Layout]
                     fitsP := by omega
                     fitsM := by omega }
-                cap := h7
+                cap := h7.ge
                 sends := .nil }⟩ }
   · intro p
     simp only [List.not_mem_nil, false_iff, not_exists, not_and]

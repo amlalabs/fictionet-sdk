@@ -295,7 +295,7 @@ private theorem udp_queues_fit :
     refine thenOk (vec_read queue.meta) (thenOk (vec_read queue.meta)
       (thenOk (vec_read queue.payload) (thenOk (vec_read queue.payload) ?_)))
     simpa only [udpLayout, metaLen, payloadLen, fitMeta, fitPayload, advance, Std.bind_ok,
-      decide_false, Bool.false_eq_true, ↓reduceIte, lt_irrefl, Bool.or_self, Bool.or_false] using after
+      decide_false, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false, Bool.or_self, Bool.or_false] using after
   exact step _ _ (Or.inl rfl) (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
     (step _ _ (Or.inr rfl) (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) done)
 
