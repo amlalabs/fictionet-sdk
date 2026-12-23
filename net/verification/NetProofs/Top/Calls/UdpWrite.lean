@@ -2,17 +2,22 @@ import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.SocketsOn
 import NetProofs.Lemmas.Calls.Views
 
-/-! # The calls that write a datagram in place are the stack's
+/-! # The calls that write a datagram are the stack's
 
-`reserve` is the stack's `send_room` and `commit` its `send_written`. The socket is
-of either kind, a `UdpSocket` or a `BootstrapSocket`: `h` is the handle it holds
-(`udp_socket_handle`, `bootstrap_socket_handle`).
+`reserve` is the stack's `send_room`, `commit` its `send_written`, and `send_to`
+its `send_slice`. The socket is of either kind, a `UdpSocket` or a
+`BootstrapSocket`: `h` is the handle it holds (`udp_socket_handle`,
+`bootstrap_socket_handle`).
+
+Each theorem is about a view call composed by hand over `mutRef`
+(`NetProofs/Lemmas/Calls/References.lean`), which is written by hand and
+assumed, not proved, to match core's `Deref` and `DerefMut` for `&mut T`.
 
 Each theorem about the stack's trace starts from a net call that returned, on a
 handle whose tag is not 0 (`minted`), as every handle the stack gives has. That a
 call returns is not proved. The `_eq` theorems ask only which handle the socket
 holds: the net call returns exactly when the stack's does,
-and for `reserve` the conversion of the user's address too. -/
+and for `reserve` and `send_to` the conversion of the user's address too. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll
@@ -112,5 +117,54 @@ theorem udp_commit {p : PublicProfile} {S : Type} {bound : fictionet_net.net.han
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest
   exact ⟨r.1, r.2, run, rfl, rfl⟩
+
+/-! ## `send_to` -/
+
+/-- `net.udp_mut(socket).send_to(data, to)`, the borrow given back. `to` is of any
+type `T` with a conversion `into` to `UdpMetadata`. Composed by hand, as the
+user's line composes the two calls. `mutRef` stands for the `&mut UdpSockets`
+that `Net::udp_mut` puts in `SocketsOn::sockets`, written through in
+`Udp::send_to` (`.send_slice(..)`, `net/src/net/view.rs`). -/
+def udpSendTo {p : PublicProfile} {S T : Type} (bound : fictionet_net.net.handles.BoundUdp S)
+    (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) (socket : S) (data : Slice U8)
+    (to_ : T) : Result (core.result.Result Unit fictionet_net.net.error.Error × NetOf p) := do
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+  let (answer, view) ← fictionet_net.net.view.UdpSocketsOnSShared0Stack.send_to p.udp (mutRef _) into view data to_
+  ok (answer, back view)
+
+/-- It converts `to`, runs the stack's `send_slice` on the socket's row with what
+that gave, and nothing else. -/
+theorem udp_send_to_eq {p : PublicProfile} {S T : Type} {bound : fictionet_net.net.handles.BoundUdp S}
+    (into : core.convert.Into T fictionet_net.net.view.UdpMetadata) (n : NetOf p) {socket : S} {h : sockets.UdpHandle}
+    (data : Slice U8) (to_ : T) (names : bound.privateUdpInst.handle socket () = ok h) :
+    udpSendTo bound into n socket data to_ = (do
+      let addresses ← into.into to_
+      let r ← sockets.udp_calls.UdpSockets.send_slice p.udp n.sockets.udp n.iface.core.stack h data addresses
+      ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
+  simp only [udpSendTo, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnSShared0Stack.send_to,
+    mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
+  congr 1
+  funext addresses
+  congr 1
+  funext ⟨given, _⟩
+  cases given <;> simp [core.result.Result.map_err, answerOf, from_udp_send_error_eq,
+    fictionet_net.P.Insts.CoreOpsFunctionFnOnceTupleUdpSendErrorError.call_once]
+
+/-- So it is one public `send_slice` to the addresses `to` converts to, whose
+answer the user gets. -/
+theorem udp_send_to {p : PublicProfile} {S T : Type} {bound : fictionet_net.net.handles.BoundUdp S}
+    {into : core.convert.Into T fictionet_net.net.view.UdpMetadata} {n n' : NetOf p} {dev : p.D} {socket : S}
+    {h : sockets.UdpHandle} {data : Slice U8} {to_ : T} {answer}
+    (names : bound.privateUdpInst.handle socket () = ok h) (minted : h.tag ≠ 0#u64)
+    (ran : udpSendTo bound into n socket data to_ = ok (answer, n')) :
+    ∃ addresses given next below, into.into to_ = ok addresses ∧ answer = answerOf udpSendError given ∧
+      Leaves (before := stateOf n dev) (one (.udpSendSlice h minted data addresses given next below))
+        (stateOf n' dev) := by
+  rw [udp_send_to_eq into n data to_ names] at ran
+  obtain ⟨addresses, converted, ran⟩ := Counted.bind_ok_inv ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl⟩ := rest
+  exact ⟨addresses, r.1, r.2, run, converted, rfl, rfl⟩
 
 end NetCalls

@@ -1,9 +1,14 @@
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.Views
 
-/-! # The calls that write a stream in place are the stack's
+/-! # The calls that write a stream are the stack's
 
-`reserve` is the stack's `send_room` and `commit` its `send_written`.
+`reserve` is the stack's `send_room`, `commit` its `send_written`, and `send`
+its `send_slice`.
+
+Each theorem is about a view call composed by hand over `mutRef`
+(`NetProofs/Lemmas/Calls/References.lean`), which is written by hand and
+assumed, not proved, to match core's `Deref` and `DerefMut` for `&mut T`.
 
 Each theorem about the stack's trace starts from a net call that returned, on a
 handle whose tag is not 0 (`minted`), as every handle the stack gives has. That a
@@ -90,6 +95,42 @@ theorem tcp_commit {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fi
       Leaves (before := stateOf n dev) (one (.tcpSendWritten stream.h minted count given next below))
         (stateOf n' dev) := by
   rw [tcp_commit_eq] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl⟩ := rest
+  exact ⟨r.1, r.2, run, rfl, rfl⟩
+
+/-! ## `send` -/
+
+/-- `net.tcp_mut(stream).send(data)`, the borrow given back, composed as
+`tcpReserve` is; `mutRef` stands for the same reference, written through in
+`Tcp::send` (`self.table.send_slice(..)`, `net/src/net/view.rs`). -/
+def tcpSend {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (data : Slice U8) :
+    Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p) := do
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+  let (answer, view) ← fictionet_net.net.view.Tcp.send p.tcp (mutRef _) view data
+  ok (answer, back view)
+
+/-- It runs the stack's `send_slice` on the stream's row and nothing else. -/
+theorem tcp_send_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream)
+    (data : Slice U8) :
+    tcpSend n stream data = (do
+      let r ← sockets.tcp_data.TcpSockets.send_slice p.tcp n.sockets.tcp stream.h data
+      ok (answerOf sendError r.1, { n with sockets := { n.sockets with tcp := r.2 } })) := by
+  simp only [tcpSend, net_tcp_mut_eq, fictionet_net.net.view.Tcp.send, mutRef, Std.bind_ok, Std.bind_assoc,
+    Std.uncurry, id]
+  congr 1
+  funext ⟨given, _⟩
+  cases given <;> simp [core.result.Result.map_err, answerOf, from_send_error_eq,
+    fictionet_net.P.Insts.CoreOpsFunctionFnOnceTupleSendErrorError.call_once]
+
+/-- So it is one public `send_slice`, whose answer the user gets. -/
+theorem tcp_send {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fictionet_net.net.handles.TcpStream}
+    {data : Slice U8} {answer} (minted : stream.h.tag ≠ 0#u64) (ran : tcpSend n stream data = ok (answer, n')) :
+    ∃ given next below, answer = answerOf sendError given ∧
+      Leaves (before := stateOf n dev) (one (.tcpSendSlice stream.h minted data given next below))
+        (stateOf n' dev) := by
+  rw [tcp_send_eq] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   simp only [ok.injEq, Prod.mk.injEq] at rest
   obtain ⟨rfl, rfl⟩ := rest

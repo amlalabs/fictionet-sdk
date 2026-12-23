@@ -2,12 +2,17 @@ import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.SocketsOn
 import NetProofs.Lemmas.Calls.Views
 
-/-! # The calls that read a datagram in place are the stack's
+/-! # The calls that read a datagram are the stack's
 
-`peek` is the stack's `peek` and `recv_from_with` its `recv`. The octets and the
-addresses the user sees are the ones the stack lends. The socket is of either
-kind, a `UdpSocket` or a `BootstrapSocket`: `h` is the handle it holds
-(`udp_socket_handle`, `bootstrap_socket_handle`).
+`peek` is the stack's `peek`, `peek_slice` its `peek_slice`, `recv_from` its
+`recv_slice`, and `recv_from_with` its `recv`. The octets and the addresses the
+user sees or receives in `out` are the ones the stack lends or copies. The
+socket is of either kind, a `UdpSocket` or a `BootstrapSocket`: `h` is the
+handle it holds (`udp_socket_handle`, `bootstrap_socket_handle`).
+
+Each theorem is about a view call composed by hand over `sharedRef` or `mutRef`
+(`NetProofs/Lemmas/Calls/References.lean`), which are written by hand and
+assumed, not proved, to match core's `Deref` and `DerefMut` for references.
 
 Each theorem about the stack's trace starts from a net call that returned, on a
 handle whose tag is not 0 (`minted`), as every handle the stack gives has. That a
@@ -130,5 +135,103 @@ theorem udp_recv_from_with {p : PublicProfile} {S F R : Type} {bound : fictionet
     simp only [ok.injEq, Prod.mk.injEq] at rest
     obtain ⟨rfl, rfl⟩ := rest
     exact ⟨⟨result, called, rfl⟩, run, rfl⟩
+
+/-! ## `peek_slice` -/
+
+/-- `net.udp(socket).peek_slice(out)`. Composed by hand, as the user's line
+composes the two calls. `sharedRef` stands for the `&UdpSockets` that `Net::udp`
+puts in `Udp::table`, read through in `Udp::peek_slice`
+(`self.table.peek_slice(..)`, `net/src/net/view.rs`). -/
+def udpPeekSlice {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
+    (socket : S) (out : Slice U8) :
+    Result (core.result.Result (Usize × fictionet_net.net.view.UdpMetadata) fictionet_net.net.error.Error ×
+      Slice U8) := do
+  let view ← fictionet_net.net.Net.udp p.tcp p.udp bound n socket
+  fictionet_net.net.view.Udp.peek_slice p.udp (sharedRef _) view out
+
+/-- It runs the stack's `peek_slice` on the socket's row and nothing else; the
+caller gets the buffer the stack filled. -/
+theorem udp_peek_slice_eq {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
+    {socket : S} {h : sockets.UdpHandle} (out : Slice U8) (names : bound.privateUdpInst.handle socket () = ok h) :
+    udpPeekSlice bound n socket out = (do
+      let r ← sockets.udp_calls.UdpSockets.peek_slice p.udp n.sockets.udp h out
+      ok (answerOf udpRecvError r.1, r.2)) := by
+  simp only [udpPeekSlice, net_udp_eq bound n names, fictionet_net.net.view.Udp.peek_slice, sharedRef,
+    Std.bind_ok, Std.uncurry]
+  congr 1
+  funext ⟨given, _⟩
+  rcases given with ⟨_, _⟩ | _ <;> simp [answerOf, core.convert.IntoFrom.into, from_udp_recv_error_eq]
+
+/-- So it is one public `peek_slice`, and the user gets the length, the addresses
+and the filled buffer it produces. -/
+theorem udp_peek_slice {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} {n : NetOf p}
+    {dev : p.D} {socket : S} {h : sockets.UdpHandle} {out filled : Slice U8} {answer}
+    (names : bound.privateUdpInst.handle socket () = ok h) (minted : h.tag ≠ 0#u64)
+    (ran : udpPeekSlice bound n socket out = ok (answer, filled)) :
+    ∃ given below, answer = answerOf udpRecvError given ∧
+      Leaves (before := stateOf n dev) (one (.udpPeekSlice h minted out given filled below)) (stateOf n dev) := by
+  rw [udp_peek_slice_eq n out names] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl⟩ := rest
+  exact ⟨r.1, run, rfl, rfl⟩
+
+/-- `net.udp_mut(socket).peek_slice(out)` reads the same: the view it lends gives
+what `net.udp(socket).peek_slice(out)` gives, and, given back, leaves the network
+as it was. `mutRef` stands for the `&mut UdpSockets` that `Net::udp_mut` puts in
+`SocketsOn::sockets`, read through by the translated `Deref` of `SocketsOn`. -/
+theorem udp_mut_peek_slice {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
+    {socket : S} {h : sockets.UdpHandle} (out : Slice U8) (names : bound.privateUdpInst.handle socket () = ok h) :
+    ∃ view back, fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket = ok (view, back) ∧ back view = n ∧
+      fictionet_net.net.view.Udp.peek_slice p.udp
+          (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDeref _ (mutRef _).derefInst) view out =
+        udpPeekSlice bound n socket out := by
+  refine ⟨_, _, net_udp_mut_eq bound n names, rfl, ?_⟩
+  simp only [udpPeekSlice, net_udp_eq bound n names, fictionet_net.net.view.Udp.peek_slice,
+    sockets_on_deref_eq, mutRef, sharedRef, Std.bind_ok]
+
+/-! ## `recv_from` -/
+
+/-- `net.udp_mut(socket).recv_from(out)`, the borrow given back and the filled
+buffer returned. Composed by hand, as the user's line composes the two calls.
+`mutRef` stands for the `&mut UdpSockets` that `Net::udp_mut` puts in
+`SocketsOn::sockets`, written through in `Udp::recv_from`
+(`self.table.recv_slice(..)`, `net/src/net/view.rs`), by the translated
+`DerefMut` of `SocketsOn`. -/
+def udpRecvFrom {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.BoundUdp S) (n : NetOf p)
+    (socket : S) (out : Slice U8) :
+    Result (core.result.Result (Usize × fictionet_net.net.view.UdpMetadata) fictionet_net.net.error.Error ×
+      NetOf p × Slice U8) := do
+  let (view, back) ← fictionet_net.net.Net.udp_mut p.tcp p.udp bound n socket
+  let (answer, view, filled) ← fictionet_net.net.view.Udp.recv_from p.udp
+    (fictionet_net.net.view.SocketsOn.Insts.CoreOpsDerefDerefMut _ (mutRef _)) view out
+  ok (answer, back view, filled)
+
+/-- It runs the stack's `recv_slice` on the socket's row and nothing else; the
+caller gets the buffer the stack filled. -/
+theorem udp_recv_from_eq {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
+    {socket : S} {h : sockets.UdpHandle} (out : Slice U8) (names : bound.privateUdpInst.handle socket () = ok h) :
+    udpRecvFrom bound n socket out = (do
+      let r ← sockets.udp_calls.UdpSockets.recv_slice p.udp n.sockets.udp h out
+      ok (answerOf udpRecvError r.1, { n with sockets := { n.sockets with udp := r.2.1 } }, r.2.2)) := by
+  simp only [udpRecvFrom, net_udp_mut_eq bound n names, fictionet_net.net.view.Udp.recv_from,
+    sockets_on_deref_mut_eq, mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
+  congr 1
+  funext ⟨given, _, _⟩
+  rcases given with ⟨_, _⟩ | _ <;> simp [answerOf, core.convert.IntoFrom.into, from_udp_recv_error_eq]
+
+/-- So it is one public `recv_slice`, whose answer and filled buffer the user gets. -/
+theorem udp_recv_from {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} {n n' : NetOf p}
+    {dev : p.D} {socket : S} {h : sockets.UdpHandle} {out filled : Slice U8} {answer}
+    (names : bound.privateUdpInst.handle socket () = ok h) (minted : h.tag ≠ 0#u64)
+    (ran : udpRecvFrom bound n socket out = ok (answer, n', filled)) :
+    ∃ given next below, answer = answerOf udpRecvError given ∧
+      Leaves (before := stateOf n dev) (one (.udpRecvSlice h minted out given next filled below))
+        (stateOf n' dev) := by
+  rw [udp_recv_from_eq n out names] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl, rfl⟩ := rest
+  exact ⟨r.1, r.2.1, run, rfl, rfl⟩
 
 end NetCalls

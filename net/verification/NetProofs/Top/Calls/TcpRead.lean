@@ -1,11 +1,16 @@
 import NetProofs.Lemmas.Calls.DataAnswers
 import NetProofs.Lemmas.Calls.Views
 
-/-! # The calls that read a stream in place are the stack's
+/-! # The calls that read a stream are the stack's
 
-`fill_buf` is the stack's `readable`, `peek` its `peek`, `consume` its
-`consume`, and `recv_with` a `readable` and then a `consume`. The octets the user
-sees are the ones the stack lends.
+`fill_buf` is the stack's `readable`, `peek` its `peek`, `peek_slice` its
+`peek_slice`, `consume` its `consume`, `recv` its `recv_slice`, and `recv_with`
+a `readable` and then a `consume`. The octets the user sees or receives in `out`
+are the ones the stack lends or copies.
+
+Each theorem is about a view call composed by hand over `sharedRef` or `mutRef`
+(`NetProofs/Lemmas/Calls/References.lean`), which are written by hand and
+assumed, not proved, to match core's `Deref` and `DerefMut` for references.
 
 Each theorem about the stack's trace starts from a net call that returned, on a
 handle whose tag is not 0 (`minted`), as every handle the stack gives has. That a
@@ -215,5 +220,90 @@ theorem tcp_recv_with {p : PublicProfile} {F R : Type} {call : core.ops.function
     simp only [ok.injEq, Prod.mk.injEq] at rest
     obtain ⟨rfl, rfl⟩ := rest
     exact ⟨took.1, took.2, r.1, r.2, run, called, rfl, rfl⟩
+
+/-! ## `peek_slice` -/
+
+/-- `net.tcp(stream).peek_slice(out)`, composed as `tcpFillBuf` is; `sharedRef`
+stands for the same reference, read through in `Tcp::peek_slice`
+(`self.table.peek_slice(..)`, `net/src/net/view.rs`). -/
+def tcpPeekSlice {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
+    Result (core.result.Result Usize fictionet_net.net.error.Error × Slice U8) := do
+  let view ← fictionet_net.net.Net.tcp p.tcp p.udp n stream
+  fictionet_net.net.view.Tcp.peek_slice p.tcp (sharedRef _) view out
+
+/-- It runs the stack's `peek_slice` on the stream's row and nothing else; the
+caller gets the buffer the stack filled. -/
+theorem tcp_peek_slice_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream)
+    (out : Slice U8) :
+    tcpPeekSlice n stream out = (do
+      let r ← sockets.tcp_data.TcpSockets.peek_slice p.tcp n.sockets.tcp stream.h out
+      ok (answerOf recvError r.1, r.2)) := by
+  simp only [tcpPeekSlice, net_tcp_eq, fictionet_net.net.view.Tcp.peek_slice, sharedRef, Std.bind_ok]
+  congr 1
+  funext ⟨given, out1⟩
+  cases given <;> simp [core.result.Result.map_err, answerOf, from_recv_error_eq,
+    fictionet_net.P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError.call_once]
+
+/-- So it is one public `peek_slice`, whose answer and filled buffer the user gets. -/
+theorem tcp_peek_slice {p : PublicProfile} {n : NetOf p} {dev : p.D} {stream : fictionet_net.net.handles.TcpStream}
+    {out filled : Slice U8} {answer} (minted : stream.h.tag ≠ 0#u64)
+    (ran : tcpPeekSlice n stream out = ok (answer, filled)) :
+    ∃ given below, answer = answerOf recvError given ∧
+      Leaves (before := stateOf n dev) (one (.tcpPeekSlice stream.h minted out given filled below))
+        (stateOf n dev) := by
+  rw [tcp_peek_slice_eq] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl⟩ := rest
+  exact ⟨r.1, run, rfl, rfl⟩
+
+/-- `net.tcp_mut(stream).peek_slice(out)` reads the same: the view it lends gives
+what `net.tcp(stream).peek_slice(out)` gives, and, given back, leaves the network
+as it was. `mutRef` stands for the `&mut TcpSockets` that `Net::tcp_mut` puts in
+`Tcp::table`. -/
+theorem tcp_mut_peek_slice {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream)
+    (out : Slice U8) :
+    ∃ view back, fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream = ok (view, back) ∧ back view = n ∧
+      fictionet_net.net.view.Tcp.peek_slice p.tcp (mutRef _).derefInst view out = tcpPeekSlice n stream out := by
+  refine ⟨_, _, net_tcp_mut_eq n stream, rfl, ?_⟩
+  simp only [tcpPeekSlice, net_tcp_eq, mutRef, Std.bind_ok]
+
+/-! ## `recv` -/
+
+/-- `net.tcp_mut(stream).recv(out)`, the borrow given back and the filled buffer
+returned, composed as `tcpConsume` is; `mutRef` stands for the same reference,
+written through in `Tcp::recv` (`self.table.recv_slice(..)`, `net/src/net/view.rs`). -/
+def tcpRecv {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream) (out : Slice U8) :
+    Result (core.result.Result Usize fictionet_net.net.error.Error × NetOf p × Slice U8) := do
+  let (view, back) ← fictionet_net.net.Net.tcp_mut p.tcp p.udp n stream
+  let (answer, view, filled) ← fictionet_net.net.view.Tcp.recv p.tcp (mutRef _) view out
+  ok (answer, back view, filled)
+
+/-- It runs the stack's `recv_slice` on the stream's row and nothing else; the
+caller gets the buffer the stack filled. -/
+theorem tcp_recv_eq {p : PublicProfile} (n : NetOf p) (stream : fictionet_net.net.handles.TcpStream)
+    (out : Slice U8) :
+    tcpRecv n stream out = (do
+      let r ← sockets.tcp_data.TcpSockets.recv_slice p.tcp n.sockets.tcp stream.h out
+      ok (answerOf recvError r.1, { n with sockets := { n.sockets with tcp := r.2.1 } }, r.2.2)) := by
+  simp only [tcpRecv, net_tcp_mut_eq, fictionet_net.net.view.Tcp.recv, mutRef, Std.bind_ok, Std.bind_assoc,
+    Std.uncurry, id]
+  congr 1
+  funext ⟨given, _, _⟩
+  cases given <;> simp [core.result.Result.map_err, answerOf, from_recv_error_eq,
+    fictionet_net.P.Insts.CoreOpsFunctionFnOnceTupleRecvErrorError.call_once]
+
+/-- So it is one public `recv_slice`, whose answer and filled buffer the user gets. -/
+theorem tcp_recv {p : PublicProfile} {n n' : NetOf p} {dev : p.D} {stream : fictionet_net.net.handles.TcpStream}
+    {out filled : Slice U8} {answer} (minted : stream.h.tag ≠ 0#u64)
+    (ran : tcpRecv n stream out = ok (answer, n', filled)) :
+    ∃ given next below, answer = answerOf recvError given ∧
+      Leaves (before := stateOf n dev) (one (.tcpRecvSlice stream.h minted out given next filled below))
+        (stateOf n' dev) := by
+  rw [tcp_recv_eq] at ran
+  obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
+  simp only [ok.injEq, Prod.mk.injEq] at rest
+  obtain ⟨rfl, rfl, rfl⟩ := rest
+  exact ⟨r.1, r.2.1, run, rfl, rfl⟩
 
 end NetCalls
