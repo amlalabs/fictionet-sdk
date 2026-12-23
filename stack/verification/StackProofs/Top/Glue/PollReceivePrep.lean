@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollConfigGenCount
-import StackProofs.Top.Glue.PollClockClamp
+import StackProofs.Effect.Facade.Clock
 import StackProofs.Top.Glue.ClockedSockets
 import Library
 import StackProofs.Top.Glue.PollRelation
@@ -74,7 +74,7 @@ theorem advance_time_related
       Related.frame related id rfl⟩
     cases timestamp; cases hnow : self.now; simp only [hnow] at hsame; subst hsame; rfl
   · rw [ite_eq_right hsame]
-    obtain ⟨clamped, hclamp, hmsVal, hadv, hinv⟩ :=
+    obtain ⟨clamped, hclamp, hmsVal, hadv, _, hinv⟩ :=
       clamp_micros_spec self.now.micros self.stack.last_now timestamp.micros
     rw [hclamp, Std.bind_ok]
     have hstack :

@@ -108,7 +108,7 @@ theorem MaintenanceClock.times {before timed : iface.InterfaceOf R MB} {timestam
     obtain rfl := Library.ok_inj (read.symm.trans timeRead)
     exact ⟨by rw [eq, ← value, max_self], le_refl _, maxTime, timeRead⟩
   | clamped _ clamp =>
-    obtain ⟨found, ran, value, _, reached⟩ :=
+    obtain ⟨found, ran, value, _, _, reached⟩ :=
       clamp_micros_spec before.now.micros before.stack.last_now timestamp.micros
     obtain rfl := Library.ok_inj (ran.symm.trans clamp)
     exact ⟨value, reached maxTime timeRead⟩

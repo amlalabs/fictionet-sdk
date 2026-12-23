@@ -63,8 +63,8 @@ theorem PublicReached.sockets_wake_returns (reached : PublicReached p before m) 
 
 theorem PublicReached.pollAt_returns (reached : PublicReached p before m) (timestamp : time.Instant) :
     (PublicAsk.pollAt timestamp : PublicAsk p).Returns before := by
-  obtain ⟨base, baseRun⟩ := effective_micros_total before.ifaceState.stack.last_now timestamp.micros
-  obtain ⟨raw, rawRun⟩ := micros_to_ms_total timestamp.micros
+  obtain ⟨base, baseRun, _⟩ := effective_micros_spec before.ifaceState.stack.last_now timestamp.micros
+  obtain ⟨raw, rawRun, _⟩ := micros_to_ms_spec timestamp.micros
   obtain ⟨wake, wakeRun⟩ := reached.sockets_wake_returns
   obtain ⟨lower, lowerRun⟩ := reached.lower_wake_returns
   have next : ∃ o, Stack.next_poll_ms before.ifaceState.stack raw wake = ok o := by
@@ -74,7 +74,7 @@ theorem PublicReached.pollAt_returns (reached : PublicReached p before m) (times
     repeat' first | split | simp only [Std.bind_ok]
     all_goals exact ⟨_, rfl⟩
   obtain ⟨next, nextRun⟩ := next
-  obtain ⟨at_, atRun⟩ := poll_at_micros_total base next
+  obtain ⟨at_, atRun, _⟩ := poll_at_micros_spec base next
   change ∃ answer next, iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
   unfold iface.InterfaceOf.poll_at
   simp only [StackEffect.last_now_eq, StackTime.total_micros_eq]
@@ -88,7 +88,7 @@ theorem PublicReached.pollAt_returns (reached : PublicReached p before m) (times
 
 theorem PublicReached.pollDelay_returns (reached : PublicReached p before m) (timestamp : time.Instant) :
     (PublicAsk.pollDelay timestamp : PublicAsk p).Returns before := by
-  obtain ⟨base, baseRun⟩ := effective_micros_total before.ifaceState.stack.last_now timestamp.micros
+  obtain ⟨base, baseRun, _⟩ := effective_micros_spec before.ifaceState.stack.last_now timestamp.micros
   obtain ⟨at_, next, atRun⟩ := reached.pollAt_returns timestamp
   change ∃ answer next, iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)
   unfold iface.InterfaceOf.poll_delay
@@ -97,7 +97,7 @@ theorem PublicReached.pollDelay_returns (reached : PublicReached p before m) (ti
   cases at_ with
   | none => exact ⟨_, _, rfl⟩
   | some due =>
-    obtain ⟨delay, delayRun⟩ := poll_delay_micros_total base due.micros
+    obtain ⟨delay, delayRun, _⟩ := poll_delay_micros_spec base due.micros
     exact ⟨some ⟨delay⟩, next, by simp [time.Duration.from_micros, delayRun]⟩
 
 #print axioms PublicReached.pollAt_returns

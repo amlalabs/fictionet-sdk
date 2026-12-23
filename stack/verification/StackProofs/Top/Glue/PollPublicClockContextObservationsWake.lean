@@ -117,7 +117,7 @@ theorem public_wake_reads_of_joined
     ready.tcpIdle ready.udpIdle joinedWake
   have delayEq := poll_delay_joined_eq tcp udp s ss control joined timestamp wake related
     ready.tcpIdle ready.udpIdle joinedWake
-  obtain ⟨raw, rawRun⟩ := micros_to_ms_total timestamp.micros
+  obtain ⟨raw, rawRun, _⟩ := micros_to_ms_spec timestamp.micros
   have rawRead : iface.instant_to_ms timestamp = ok raw := by
     unfold iface.instant_to_ms
     simp only [StackTime.total_micros_eq]

@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollLinkPullBranch
-import StackProofs.Top.Glue.PollClockClamp
+import StackProofs.Effect.Facade.Clock
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Time.FromMicros
