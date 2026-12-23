@@ -314,9 +314,15 @@ def DirectedBroadcast (addressing : iface.Addressing) (a : addresses.Address) : 
   isV6 a = false ∧ ∃ c ∈ heldBy addressing false, c.2 < 31 ∧ Shares false c (valueOf a) ∧
     valueOf a % 2 ^ (32 - c.2) = 2 ^ (32 - c.2) - 1
 
+/-- The host takes packets that the peer of `d` sends to it: it holds the address they go to, and the peer's is neither
+one of its own nor the broadcast address of one of its networks ("A host MUST silently discard an incoming datagram
+containing an IP source address that is invalid by the rules of this section", RFC 1122 3.2.1.3). -/
+def TakesFrom (addressing : iface.Addressing) (d : Dial) : Prop :=
+  HoldsNow addressing d.source ∧ ¬ HoldsNow addressing d.remote.address ∧ ¬ DirectedBroadcast addressing d.remote.address
+
 /-- The first frame since the dial, on bare IPv4, resets it, and came in this call. -/
 def ResetCame (s : Settings) (g : Program) (step : Step) (d : Dial) : Prop :=
-  s.medium = .Ip ∧ HoldsNow step.addressing d.source ∧ g.got.drop d.got = [] ∧
+  s.medium = .Ip ∧ TakesFrom step.addressing d ∧ g.got.drop d.got = [] ∧
   ∃ at_ seq window frame more, SynOf s.medium g d at_ seq window ∧ step.read = frame :: more ∧
     frame.length ≤ min g.limit.val s.mtu.val ∧ ResetsSyn d.toFlow seq frame
 
