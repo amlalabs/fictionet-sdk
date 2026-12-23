@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Address4
 import LinkLayer.Lemmas.Arp.AnycastOver
 import LinkLayer.Lemmas.Arp.SweepOwed
 import LinkLayer.Step.DisabledV6Eth.Tick
@@ -120,9 +121,6 @@ theorem arp_group4_withMtu (mtu : U32) (s : ArrayLink) (a : U32) :
   rw [h1, h2]; congr 1
   exact Bool.eq_iff_iff.mpr (iff1.trans iff2.symm)
 
-theorem ours_withMtu (mtu : U32) (s : ArrayLink) (a : U32) :
-    Link.ours Mem (withMtu mtu s) a = Link.ours Mem s a := rfl
-
 theorem place_of_withMtu (mtu : U32) (s : ArrayLink) (a : U32) :
     Link.place_of Mem (withMtu mtu s) a = Link.place_of Mem s a := rfl
 
@@ -171,30 +169,9 @@ theorem place_for_withMtu (mtu : U32) (s : ArrayLink) (now : U64) (orig : Origin
   rw [neighbours_len_withMtu, free_place_withMtu]
   rfl
 
-theorem place4_withMtu (mtu : U32) (s : ArrayLink) (a : U32) :
-    Link.place4 Mem (withMtu mtu s) a = Link.place4 Mem s a := rfl
-
 theorem next_arp_withMtu (mtu : U32) (s : ArrayLink) :
-    Link.next_arp Mem (withMtu mtu s) = Link.next_arp Mem s := by
-  obtain ⟨r1, hr1, h01, ha1⟩ := next_arp_spec (withMtu mtu s)
-  obtain ⟨r2, hr2, h02, ha2⟩ := next_arp_spec s
-  rw [hr1, hr2]; congr 1
-  apply UScalar.eq_of_val_eq
-  by_cases h0 : s.addresses_len.val = 0
-  · rw [h01 h0, h02 h0]
-  · have hpos : s.addresses_len.val > 0 := Nat.pos_of_ne_zero h0
-    have p1 := ha1 hpos
-    have p2 := ha2 hpos
-    have hmax_val := u64_max_nat
-    have hle1 : r1.val ≤ r2.val := by
-      rcases p2.reached with hmax | ⟨n, hmem, hk, hw, heq⟩
-      · have := r1.hBounds; rw [hmax]; scalar_tac
-      · rw [heq]; exact p1.below n hmem hk hw
-    have hle2 : r2.val ≤ r1.val := by
-      rcases p1.reached with hmax | ⟨n, hmem, hk, hw, heq⟩
-      · have := r2.hBounds; rw [hmax]; scalar_tac
-      · rw [heq]; exact p2.below n hmem hk hw
-    omega
+    Link.next_arp Mem (withMtu mtu s) = Link.next_arp Mem s :=
+  next_arp_same rfl rfl
 
 theorem write_arp_withMtu (mtu : U32) (s : ArrayLink) (arp : ArpOut) (out : Slice U8) :
     Link.write_arp Mem (withMtu mtu s) arp out = Link.write_arp Mem s arp out := rfl
@@ -712,48 +689,13 @@ theorem address4_withMtu (mtu : U32) (s : ArrayLink) (rq : fictionet_interface_p
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
   intro s' h
-  cases rq with
-  | Install a =>
-    unfold Link.address4 at h ⊢
-    dsimp only at h ⊢
-    rw [ours_withMtu]
-    dsimp only [withMtu]
-    obtain ⟨b, hb, h⟩ := bind_ok_elim h; rw [hb, Std.bind_ok]
-    by_cases hb_t : b = true
-    · rw [ite_eq_left hb_t] at h ⊢
-      rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [ite_eq_right hb_t] at h ⊢
-      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h ⊢
-      by_cases hlt : s.addresses_len < s.addresses.to_slice.len
-      · simp only [hlt, ↓reduceIte] at h ⊢
-        obtain ⟨pl, hpl, h⟩ := bind_ok_elim h; rw [hpl, Std.bind_ok]
-        obtain ⟨nl, hnl, h⟩ := bind_ok_elim h; rw [hnl, Std.bind_ok]
-        obtain ⟨due1, hdue1, h⟩ := bind_ok_elim h
-        have hdue1' : Link.next_arp Mem { s with device_mtu := mtu, nd := { s.nd with link_mtu := mtu }, addresses := arrayMutBack s.addresses pl, addresses_len := nl } = ok due1 :=
-          (next_arp_withMtu mtu { s with addresses := arrayMutBack s.addresses pl, addresses_len := nl }).trans hdue1
-        rw [hdue1', Std.bind_ok]
-        rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · simp only [hlt, ↓reduceIte] at h ⊢
-        rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | Withdraw a =>
-    unfold Link.address4 Link.withdraw4 at h ⊢
-    dsimp only at h ⊢
-    rw [place4_withMtu]
-    dsimp only [withMtu]
-    obtain ⟨at', hat', h⟩ := bind_ok_elim h; rw [hat', Std.bind_ok]
-    by_cases hat_eq : at' = s.addresses_len
-    · simp only [hat_eq, ↓reduceIte] at h ⊢
-      rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · simp only [hat_eq, ↓reduceIte] at h ⊢
-      simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h ⊢
-      obtain ⟨pl, hpl, h⟩ := bind_ok_elim h; rw [hpl, Std.bind_ok]
-      obtain ⟨nl, hnl, h⟩ := bind_ok_elim h; rw [hnl, Std.bind_ok]
-      obtain ⟨pl2, hpl2, h⟩ := bind_ok_elim h; rw [hpl2, Std.bind_ok]
-      obtain ⟨due1, hdue1, h⟩ := bind_ok_elim h
-      have hdue1' : Link.next_arp Mem { s with device_mtu := mtu, nd := { s.nd with link_mtu := mtu }, addresses := arrayMutBack s.addresses pl2, addresses_len := nl } = ok due1 :=
-        (next_arp_withMtu mtu { s with addresses := arrayMutBack s.addresses pl2, addresses_len := nl }).trans hdue1
-      rw [hdue1', Std.bind_ok]
-      rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
+  obtain ⟨t', run, table, count, due⟩ := LinkEffect.address4_reads (s := s) (t := withMtu mtu s) rfl rfl h
+  have shape := LinkEffect.address4_frame Mem h
+  have kept := LinkEffect.address4_keeps_parts Mem h
+  have same : t' = withMtu mtu s' := by
+    rw [LinkEffect.address4_frame Mem run, table, count, due rfl rfl]
+    conv_rhs => rw [shape]
+    rfl
+  exact ⟨by rw [run, same], kept.device_mtu, kept.nd, kept.due, kept.owed, kept.owed_start, kept.owed_len⟩
 
 end LinkLayerDisabledV6Eth

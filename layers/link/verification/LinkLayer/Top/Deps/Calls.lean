@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Address4
 import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -421,70 +422,9 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       change (do let s2' ← fictionet_layer_link.Link.address4 Mem s1 rq; ok (fictionet_interface_packets.LinkAnswer.Done, s2')) = _
       rw [haddr4, bind_tc_ok]
     have hs2_fields : s2.nd = s1.nd ∧ s2.now = s1.now ∧ s2.address = s1.address ∧
-        s2.owed = s1.owed ∧ s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len := by
-      cases rq with
-      | Install a =>
-        unfold fictionet_layer_link.Link.address4 at haddr4
-        dsimp only at haddr4
-        rw [ours_spec s1 a inv1.addrs4_len, Std.bind_ok] at haddr4
-        by_cases hm : a ∈ s1.addresses.val.take s1.addresses_len.val
-        · simp only [hm, decide_true, ↓reduceIte, ok.injEq] at haddr4; subst haddr4; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · simp only [hm, decide_false, Bool.false_eq_true, ↓reduceIte, array_as_mut_eq, Std.bind_ok] at haddr4
-          change (if s1.addresses_len < s1.addresses.to_slice.len then do let places1 ← s1.addresses.to_slice.update s1.addresses_len a; let i1 ← s1.addresses_len + 1#usize; let i2 ← fictionet_layer_link.Link.next_arp Mem { s1 with addresses := arrayMutBack s1.addresses places1, addresses_len := i1 }; ok { s1 with addresses := arrayMutBack s1.addresses places1, addresses_len := i1, arp_due := i2 } else ok { s1 with addresses := arrayMutBack s1.addresses s1.addresses.to_slice }) = ok s2 at haddr4
-          by_cases hlt4 : s1.addresses_len.val < 4
-          · have hlt : s1.addresses_len < s1.addresses.to_slice.len := by
-              simp [Slice.len, Array.val_to_slice, s1.addresses.property]; scalar_tac
-            rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at haddr4
-            obtain ⟨pl1, hpl1, -⟩ := LinkStationSend.ok_of_spec
-              (Slice.update_spec s1.addresses.to_slice s1.addresses_len a
-                (by simp [Slice.length, Array.val_to_slice, s1.addresses.property]; exact hlt4))
-            obtain ⟨nl, hnl, -⟩ := LinkStationSend.ok_of_spec
-              (Usize.add_spec (x := s1.addresses_len) (y := 1#usize) (by scalar_tac))
-            simp only [hpl1, hnl, Std.bind_ok] at haddr4
-            let s_tmp : ArrayLink := { s1 with addresses := arrayMutBack s1.addresses pl1, addresses_len := nl }
-            obtain ⟨due, hdue, -, -⟩ := next_arp_spec s_tmp
-            change (do let due ← fictionet_layer_link.Link.next_arp Mem s_tmp; ok { s_tmp with arp_due := due }) = ok s2 at haddr4
-            simp only [hdue, Std.bind_ok, ok.injEq] at haddr4; subst haddr4
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · have hnot_lt : ¬ (s1.addresses_len < s1.addresses.to_slice.len) := by
-              intro h
-              have h4 : s1.addresses.to_slice.len.val = 4 := by
-                simp [Slice.len, Array.val_to_slice, s1.addresses.property]
-              have hlt : s1.addresses_len.val < s1.addresses.to_slice.len.val := h
-              omega
-            rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt), ok.injEq] at haddr4; subst haddr4
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | Withdraw a =>
-        unfold fictionet_layer_link.Link.address4 fictionet_layer_link.Link.withdraw4 at haddr4
-        dsimp only at haddr4
-        obtain ⟨at', place4_post⟩ := place4_spec s1 a inv1.addrs4_len
-        have hat' := place4_post.run
-        have hat'_le := place4_post.le
-        rw [hat', Std.bind_ok] at haddr4
-        by_cases heq : at' = s1.addresses_len
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true heq), ok.injEq] at haddr4; subst haddr4
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · simp only [heq, ↓reduceIte, array_as_mut_eq, Std.bind_ok] at haddr4
-          have hat'_lt : at'.val < s1.addresses_len.val := by
-            have : at'.val ≠ s1.addresses_len.val := fun e => heq (UScalar.eq_of_val_eq e); omega
-          obtain ⟨pl1, hpl1, hpl1_len, -⟩ := withdraw4_loop_spec s1.addresses_len inv1.addrs4_len
-            (s1.addresses_len.val - 1 - at'.val) s1.addresses.to_slice at'
-            (by simp [Array.val_to_slice, s1.addresses.property]) hat'_lt rfl
-          change (do let places1 ← fictionet_layer_link.Link.withdraw4_loop s1.addresses_len at' s1.addresses.to_slice; let i ← s1.addresses_len - 1#usize; let places2 ← places1.update i 0#u32; let i1 ← fictionet_layer_link.Link.next_arp Mem { s1 with addresses := arrayMutBack s1.addresses places2, addresses_len := i }; ok { s1 with addresses := arrayMutBack s1.addresses places2, addresses_len := i, arp_due := i1 }) = ok s2 at haddr4
-          simp only [hpl1, Std.bind_ok] at haddr4
-          have hpos : 0 < s1.addresses_len.val := by omega
-          obtain ⟨nl, hnl, hnlv⟩ := LinkStationSend.ok_of_spec
-            (Usize.sub_spec (x := s1.addresses_len) (y := 1#usize) (by scalar_tac))
-          simp only [hnl, Std.bind_ok] at haddr4
-          obtain ⟨pl2, hpl2, -⟩ := LinkStationSend.ok_of_spec
-            (Slice.update_spec pl1 nl 0#u32 (by
-              have := inv1.addrs4_len; have h1v : (1#usize).val = 1 := rfl; simp [Slice.length, hpl1_len]; omega))
-          simp only [hpl2, Std.bind_ok] at haddr4
-          let s_tmp : ArrayLink := { s1 with addresses := arrayMutBack s1.addresses pl2, addresses_len := nl }
-          obtain ⟨due, hdue, -, -⟩ := next_arp_spec s_tmp
-          change (do let due ← fictionet_layer_link.Link.next_arp Mem s_tmp; ok { s_tmp with arp_due := due }) = ok s2 at haddr4
-          simp only [hdue, Std.bind_ok, ok.injEq] at haddr4; subst haddr4
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+        s2.owed = s1.owed ∧ s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len :=
+      have kept := LinkEffect.address4_keeps_parts Mem haddr4
+      ⟨kept.nd, kept.now, kept.address, kept.owed, kept.owed_start, kept.owed_len⟩
     have hq2_nd : q2.nd = q1.nd ∧ q2.arp = q1.arp := by
       cases rq with
       | Install a => simp [_root_.Link.Calls.Step, readAddress4Request] at hstep2; subst hstep2; split <;> exact ⟨rfl, rfl⟩

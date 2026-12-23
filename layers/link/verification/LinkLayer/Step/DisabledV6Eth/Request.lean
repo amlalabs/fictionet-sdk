@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Address4
 import LinkLayer.Step.DisabledV6Eth.AddressOff
 import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Step.DisabledV6Eth.Output
@@ -69,30 +70,9 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     have hcap2 : ResolutionCapacity (shadowLink s2) := by
       rw [hsh_s2]
       have hnb_eq : s2_sh.neighbours = (shadowLink s1).neighbours ∧
-          s2_sh.nd = (shadowLink s1).nd ∧ s2_sh.owed_up_len = (shadowLink s1).owed_up_len := by
-        cases rq with
-        | Install a =>
-          have ha := post_a4.run; unfold Link.address4 at ha; dsimp only at ha
-          obtain ⟨b, -, ha⟩ := bind_ok_elim ha
-          by_cases hb : b = true
-          · rw [ite_eq_left hb, ok.injEq] at ha; subst ha; exact ⟨rfl, rfl, rfl⟩
-          · rw [ite_eq_right hb] at ha
-            simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at ha
-            by_cases hlt : (shadowLink s1).addresses_len < (shadowLink s1).addresses.to_slice.len
-            · rw [ite_eq_left hlt] at ha
-              obtain ⟨_, -, ha⟩ := bind_ok_elim ha; obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-              obtain ⟨_, -, ha⟩ := bind_ok_elim ha; rw [ok.injEq] at ha; subst ha; exact ⟨rfl, rfl, rfl⟩
-            · rw [ite_eq_right hlt, ok.injEq] at ha; subst ha; exact ⟨rfl, rfl, rfl⟩
-        | Withdraw a =>
-          have ha := post_a4.run; unfold Link.address4 Link.withdraw4 at ha; dsimp only at ha
-          obtain ⟨at', -, ha⟩ := bind_ok_elim ha
-          by_cases hat : at' = (shadowLink s1).addresses_len
-          · rw [ite_eq_left hat, ok.injEq] at ha; subst ha; exact ⟨rfl, rfl, rfl⟩
-          · rw [ite_eq_right hat] at ha
-            simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at ha
-            obtain ⟨_, -, ha⟩ := bind_ok_elim ha; obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-            obtain ⟨_, -, ha⟩ := bind_ok_elim ha; obtain ⟨_, -, ha⟩ := bind_ok_elim ha
-            rw [ok.injEq] at ha; subst ha; exact ⟨rfl, rfl, rfl⟩
+          s2_sh.nd = (shadowLink s1).nd ∧ s2_sh.owed_up_len = (shadowLink s1).owed_up_len :=
+        have kept := LinkEffect.address4_keeps_parts Mem post_a4.run
+        ⟨kept.neighbours, kept.nd, kept.owed_up_len⟩
       exact inv1.cap.frame hnb_eq.1 (congrArg (·.cache) hnb_eq.2.1) (by rw [hnb_eq.2.2])
     have hs2_nd : s2.nd = s1.nd := by
       have h1 : s2.nd = { s2_sh.nd with link_mtu := s.device_mtu } := rfl

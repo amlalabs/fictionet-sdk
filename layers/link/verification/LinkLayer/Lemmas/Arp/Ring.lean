@@ -522,6 +522,12 @@ theorem place4_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤
   simp only [array_as_ref_eq, Std.bind_ok]
   exact post.run
 
+/-- `place4` reads the addresses and their count alone. -/
+theorem place4_same {s t : ArrayLink} (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len)
+    (addr : U32) : fictionet_layer_link.Link.place4 Mem t addr = fictionet_layer_link.Link.place4 Mem s addr := by
+  unfold fictionet_layer_link.Link.place4
+  rw [table, count]
+
 theorem ours_loop_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤ 4) :
     ∀ (k : Nat) (at' : Usize), s.addresses_len.val - at'.val = k → at'.val ≤ s.addresses_len.val →
       ∃ b, fictionet_layer_link.Link.ours_loop s.addresses_len addr s.addresses.to_slice at' = ok b ∧
@@ -587,6 +593,12 @@ theorem ours_spec (s : ArrayLink) (addr : U32) (hlen : s.addresses_len.val ≤ 4
       rw [List.getElem_take] at hget
       rw [List.getElem?_eq_getElem (by omega), hget]
   cases b <;> simp_all
+
+/-- `ours` reads the addresses and their count alone. -/
+theorem ours_same {s t : ArrayLink} (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len)
+    (addr : U32) : fictionet_layer_link.Link.ours Mem t addr = fictionet_layer_link.Link.ours Mem s addr := by
+  unfold fictionet_layer_link.Link.ours
+  rw [table, count]
 
 theorem ours_iff_mem_addrs4 {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (addr : U32) :

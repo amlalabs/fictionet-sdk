@@ -57,17 +57,8 @@ theorem bare_cache_ref (a : Std.Array nd.Neighbour6 8#usize) :
 private theorem bare_routers_ref (a : Std.Array nd.Router6 2#usize) :
     Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref a = ok a.to_slice := rfl
 
-theorem bare_addrs_ref (a : Std.Array U32 4#usize) :
-    Mem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref a = ok a.to_slice := rfl
-
 theorem bare_owed_ref (a : Std.Array Owed 8#usize) :
     Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref a = ok a.to_slice := rfl
-
-theorem bare_arrayMutBack_self {T : Type} {n : Usize} (a : Std.Array T n) :
-    arrayMutBack a a.to_slice = a := by
-  rw [Std.Array.eq_iff]
-  exact (arrayMutBack_val a a.to_slice (by simp [Array.val_to_slice, a.property])).trans
-    (Array.val_to_slice a)
 
 theorem bare_usize_add1_bound {i : Usize} (hi : i.val ≤ 16) :
     i.val + (1#usize).val ≤ Usize.max := by
