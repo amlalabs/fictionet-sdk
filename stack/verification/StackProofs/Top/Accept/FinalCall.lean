@@ -52,7 +52,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
       show GroupsSound _ (groupsAfter told.groups step.call)
       rw [tells.groups, c.ran.shown.said]
       exact GroupsSound.step c.stood.with_.reached c.stood.settings.groups c.stood.groups
-    addrs := c.stood.addrs.step c.ran.shown }
+    addrs := c.stood.addrs.step c.stood.addresses c.ran.shown }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :
