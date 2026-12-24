@@ -161,7 +161,7 @@ theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservati
       cases call <;> cases said
       obtain ⟨slot', _, row', ⟨_, bound'⟩, calls'⟩ := udpBind_calls saw read
       obtain rfl : slot' = slot := UScalar.eq_of_val_eq (row'.trans row.symm)
-      cases bound.symm.trans bound'
+      cases (Prod.mk.inj (Library.ok_inj (bound.symm.trans bound'))).1
       cases calls.symm.trans calls'
       exact held.bound program has row nonzero rows
     · obtain ⟨-, has, rfl, -⟩ := udp
