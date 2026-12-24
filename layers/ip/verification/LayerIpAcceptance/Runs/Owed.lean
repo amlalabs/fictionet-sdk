@@ -192,7 +192,7 @@ def _root_.FictionetSpec.Ip.Host.Whole.Ev.named : Whole.Ev → Option Nat
   | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now .. | .send4 now .. | .send4Unsent now ..
   | .send4Refused now .. | .send6 now .. | .send6Unsent now .. | .out now _ | .outTooBig now _ | .frag4 now .. | .discardOverlap4 now ..
   | .completeReasmIcmp4 now .. | .dropFull4 now .. | .expireReasm4 now .. | .frag6 now .. | .completeReasmIcmp6 now ..
-  | .completeReasmReject6 now .. | .dropFull6 now .. | .releaseHeld now .. | .expireReasm6 now .. | .raise now .. | .forget now _
+  | .completeReasmFrag6 now .. | .completeReasmReject6 now .. | .dropFull6 now .. | .releaseHeld now .. | .expireReasm6 now .. | .raise now .. | .forget now _
   | .pathTooBig now _ | .age now .. => some now
   | _ => none
 

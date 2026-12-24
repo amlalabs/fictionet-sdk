@@ -52,7 +52,8 @@ def Arrived (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (e : IpNati
   let told := fun p => Told6 cfg st.q st.q.aged (Answerable6 st cfg p) (longest6 st cfg p)
   match wholeEvent e with
   | some (.recv6 p _ .none) => Silent6 cfg st.q st.q.aged p
-  | some (.completeReasm6 _ full _ .none) => Dropped6 cfg st.q.loopback full
+  | some (.completeReasm6 k full _ .none) => Silent6 cfg (released st.q k) st.q.aged full
+  | some (.completeReasmFrag6 now k p group position field) => told p (.completeReasmFrag6 now k p group position field)
   | some (.icmp6 now p group out act owe) => told p (.icmp6 now p group out act owe)
   | some (.completeReasmIcmp6 now k p group out act owe) => told p (.completeReasmIcmp6 now k p group out act owe)
   | some ev => told [] ev

@@ -207,6 +207,32 @@ def expireReasm4QuoteSilent (cfg : HostConfig) (paths : HostPaths) (z : Zero) : 
       .reassemblyTimeout out x →
       ¬ ∃ hop, FirstHop cfg paths (key4Datagram out) hop)
 
+/-- The fragment `p`, its Fragment header at `position`, is kept: it opens a reassembly or joins the one of its datagram, and a
+reassembly it finishes is held (RFC 8200 4.5). -/
+def Queued6 (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
+    (q' : State) : Prop :=
+  q.held = none ∧
+  WellFormed6 p ∧ Addressed6 cfg p ∧
+    walkFrom cfg p (limit6 p) (byteAt p 6) 40 6 true = .fragment position field ∧
+    Queueable cfg p (limit6 p) position ∧
+    let k := Key.v6 (source6 p) (destination6 p) (fragId p position)
+    let g := piece6 p (limit6 p) position
+    let z := zeroIf6 cfg p (limit6 p) position field group g
+    let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
+    ∃ r',
+      (((∀ r, (k, r) ∉ q.reasm) ∧
+        r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
+               zero := z, abandoned := false }) ∨
+       (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
+        let bad := r.abandoned = true ∨ ∃ h ∈ r.fragments, Overlap g h ∧ (ch.dropDuplicates6 = true ∨ ¬ SameFragment g h)
+        (bad ∧ r' = { r with abandoned := true }) ∨
+        (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
+                               last := if g.more then r.last else some g.finish,
+                               zero := match r.zero with | some z0 => some z0 | none => z }))) ∧
+    (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
+     ((∃ n z', Finished r' n z') ∧
+      q' = { q with reasm := rest ++ [(k, r')], held := some k }))
+
 /-- One event, over the state, by the rules of `rfc/ip`. A next hop the link
 could not resolve (`linkUnreachable`) takes with it the ICMP messages owed to
 it: they are this host's own replies and errors, so the indication RFC 4861
@@ -428,28 +454,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
               .reassemblyTimeout full x)) ∧
         q' = { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
-  | .frag6 now p group position field, q' =>
-      q.held = none ∧
-      WellFormed6 p ∧ Addressed6 cfg p ∧
-        walkFrom cfg p (limit6 p) (byteAt p 6) 40 6 true = .fragment position field ∧
-        Queueable cfg p (limit6 p) position ∧
-        let k := Key.v6 (source6 p) (destination6 p) (fragId p position)
-        let g := piece6 p (limit6 p) position
-        let z := zeroIf6 cfg p (limit6 p) position field group g
-        let rest := q.reasm.filter (fun e => decide (e.1 ≠ k))
-        ∃ r',
-          (((∀ r, (k, r) ∉ q.reasm) ∧
-            r' = { first := now, deadline := now + timeout cfg k, fragments := [g], last := if g.more then none else some g.finish,
-                   zero := z, abandoned := false }) ∨
-           (∃ r, (k, r) ∈ q.reasm ∧ now < r.deadline ∧
-            let bad := r.abandoned = true ∨ ∃ h ∈ r.fragments, Overlap g h ∧ (ch.dropDuplicates6 = true ∨ ¬ SameFragment g h)
-            (bad ∧ r' = { r with abandoned := true }) ∨
-            (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
-                                   last := if g.more then r.last else some g.finish,
-                                   zero := match r.zero with | some z0 => some z0 | none => z }))) ∧
-        (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
-         ((∃ n z', Finished r' n z') ∧
-          q' = { q with reasm := rest ++ [(k, r')], held := some k }))
+  | .frag6 now p group position field, q' => Queued6 cfg ch q now p group position field q'
   | .dropFull6 now p _, q' =>
       q.held = none ∧ (∃ position, Frag6Input cfg p position ∧ q.slots ≤ q.reasm.length ∧
         ∀ e ∈ q.reasm, e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position) ∧ now < e.2.deadline) ∧
@@ -461,6 +466,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
         Recv6 cfg full group out ∧
         (¬ ∃ position, Accepted6 cfg full 58 position) ∧
+        (∀ position, Frag6Input cfg full position → FragDrop6 cfg ch full position) ∧
         q' = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       held := if q.held = some k then none else q.held }
   | .completeReasmIcmp6 now k full group out act owe, q' =>
@@ -476,6 +482,14 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           q' = { q with paths := paths, owed := q.owed ++ owe, sent6Frag := sent6Frag',
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
+  | .completeReasmFrag6 now k full group position field, q' =>
+      ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
+        r.abandoned = false ∧ ¬ r.TooLong ∧
+        Finished r n z ∧ Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
+        full = rebuildEcn6 z body code ∧ group = z.linkGroup ∧
+        Queued6 cfg ch { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
+                                held := if q.held = some k then none else q.held }
+          now full group position field q'
   | .completeReasmReject6 now k full group e owe, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧
         r.abandoned = false ∧ ¬ r.TooLong ∧
@@ -825,7 +839,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .out now .. | .outTooBig now .. | .frag4 now .. | .discardOverlap4 now ..
         | .dropFull4 now .. | .dropFull6 now ..
         | .completeReasmIcmp4 now .. | .expireReasm4 now ..
-        | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
+        | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmFrag6 now .. | .completeReasmReject6 now ..
         | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now ..
         | .pathTooBig now .. | .age now .. => some now
         | _ => none)

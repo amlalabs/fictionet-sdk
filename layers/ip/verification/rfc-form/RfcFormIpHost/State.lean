@@ -798,6 +798,10 @@ inductive Ev where
   | completeReasm6 (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
   | completeReasmIcmp6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
       (act : Icmp6Action) (owe : List StackBoundary.Frame)
+  /-- The packet `full` that a reassembly makes has a Fragment header of its own, at `position`: it is kept as a fragment, as if it
+  had come whole. RFC 8200 4.1: "IPv6 nodes must accept and attempt to process extension headers in any order and occurring any
+  number of times in the same packet". -/
+  | completeReasmFrag6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool) (position field : Nat)
   | completeReasmReject6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool)
       (e : Ipv6Error) (owe : Option StackBoundary.Frame)
   | dropReasm6 (k : Key)

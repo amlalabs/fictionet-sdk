@@ -102,6 +102,10 @@ def ReasmDrop6 (cfg : HostConfig) (q : State) (r : Reassembly) : Prop :=
     (∃ n z, Finished r n z ∧ (65535 < z.header.length - 40 + n ∨
       ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧ Unroomed6 cfg q (rebuildEcn6 z body code)))
 
+/-- `q` without the reassembly `k`. -/
+def released (q : State) (k : Key) : State :=
+  { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := if q.held = some k then none else q.held }
+
 /-- What the event says of the packet that arrived, or of the reassembly that came to its end, holds of it. Silence is for `Mended6`,
 but for a fragment dropped for a full table: that needs a reason of `Silent6`. `hop`,
 `most`: of the path of an Echo Reply, as in `EchoDrop6`. -/
@@ -113,6 +117,7 @@ def Told6 (cfg : HostConfig) (q : State) (now : Nat) (hop : Prop) (most : Nat) :
   | .icmp6 _ p _ _ _ owe | .completeReasmIcmp6 _ _ p _ _ _ owe =>
       ¬ Dropped6 cfg q.loopback p ∧ (EchoRequest6 cfg p → (owe = [] ↔ EchoDrop6 cfg q hop most p))
   | .frag6 _ p _ position _ => ¬ Dropped6 cfg q.loopback p ∧ ¬ FragDrop6 cfg q now p position
+  | .completeReasmFrag6 _ k p _ position _ => ¬ Dropped6 cfg q.loopback p ∧ ¬ FragDrop6 cfg (released q k) now p position
   | .dropReasm6 k => ∃ r, (k, r) ∈ q.reasm ∧ ReasmDrop6 cfg q r
   | _ => True
 
@@ -121,10 +126,6 @@ def Told6 (cfg : HostConfig) (q : State) (now : Nat) (hop : Prop) (most : Nat) :
 def Completed6 (q : State) (k : Key) (full : List UInt8) (group : Bool) : Prop :=
   ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d i, k = .v6 s d i) ∧ r.abandoned = false ∧ ¬ r.TooLong ∧ Finished r n z ∧
     Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧ full = rebuildEcn6 z body code ∧ group = z.linkGroup
-
-/-- `q` without the reassembly `k`. -/
-def released (q : State) (k : Key) : State :=
-  { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := if q.held = some k then none else q.held }
 
 /-- An ESP or AH header ends the walk of `p`, and the packet is handed up as one of that protocol, with the record `received6`. -/
 def IpsecUp6 (cfg : HostConfig) (q : State) (p : List UInt8) (group : Bool) (protocol : Nat) (d : Received) : Prop :=
@@ -140,7 +141,7 @@ def IpsecUp6 (cfg : HostConfig) (q : State) (p : List UInt8) (group : Bool) (pro
   them. -/
 def Mended6 (cfg : HostConfig) (q : State) (now : Nat) : Ev → State → Prop
   | .recv6 p _ .none, q' => q' = q ∧ Silent6 cfg q now p
-  | .completeReasm6 k full group .none, q' => q' = released q k ∧ Completed6 q k full group ∧ Dropped6 cfg q.loopback full
+  | .completeReasm6 k full group .none, q' => q' = released q k ∧ Completed6 q k full group ∧ Silent6 cfg (released q k) now full
   | .icmp6 _ p _ out _ owe, q' => q' = q ∧ out = .none ∧ owe = [] ∧ ¬ Dropped6 cfg q.loopback p ∧ EchoRequest6 cfg p ∧ Unroomed6 cfg q p
   | .reject6 _ p _ e owe, q' => q' = q ∧ owe = none ∧ ¬ Dropped6 cfg q.loopback p ∧ Stops6 cfg p e ∧ Unroomed6 cfg q p
   | .recv6 p group (.transport protocol d), q' => q' = q ∧ IpsecUp6 cfg q p group protocol d
@@ -173,10 +174,10 @@ theorem other_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {now most
     (other : ∀ position field, walked cfg p ≠ .fragment position field) : Dropped6 cfg q.loopback p ∨ NeedsNoMessage6 cfg p :=
   (silence step).imp_right (·.resolve_right fun ⟨_, _, walk, _⟩ => other _ _ walk)
 
-/-- A completed reassembly goes in silence only when the packet it makes has a reason of `Dropped6`. -/
+/-- A completed reassembly goes in silence only when the packet it makes would, had it come whole. -/
 theorem reassembly_silence {cfg : HostConfig} {ch : Choices} {q q' : State} {now most : Nat} {hop : Prop} {k : Key} {full : List UInt8}
     {group : Bool} (step : ArriveStep6 cfg ch q now hop most (.completeReasm6 k full group .none) q') :
-    Dropped6 cfg q.loopback full :=
+    Silent6 cfg (released q k) now full :=
   step.elim (fun h => h.2.elim) (·.2.2)
 
 end IpLayerAcceptance.Runs
