@@ -181,7 +181,6 @@ theorem NameKept.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu be
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨_, counted⟩ := counted
-    exact .of_holders ((RowsKept.refl before).of_pull laws counted made).holders
+    exact .of_holders ((RowsKept.refl before).of_pull laws made).holders
 
 end TcpTop

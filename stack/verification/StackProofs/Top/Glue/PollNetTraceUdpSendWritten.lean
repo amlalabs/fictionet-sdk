@@ -127,19 +127,18 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
     let s := udpWrittenSend slot row' entry (octetsOf pay.val (udpSplitMeta row' entry))
     obtain ⟨run, added, queued, events, holds, valid, there⟩ :=
       PublicReached.udpAccepted (call := .udpSendWritten handle minted (.Ok _) next ran) rfl reached table roomsNext
-        slot_ s es.length fun q tagged st => ?_
-    · exact .made ⟨slot, entry, row', es, met, pay, selected, rows.read, queue.view, run, added, _, queued, events,
-      holds,
-        rfl, rfl⟩ valid there
-    refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote
-      ⟨queue.view, view, rfl, fun _ _ => rfl⟩
-      ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩ (made.shape slot) ?_
-    · show entry.pending.len.val = (octetsOf pay.val (udpSplitMeta row' entry)).length
-      have : pay.val.length = pay.length := rfl
-      simp only [octetsOf, udpSplitMeta, UdpBuild.queueMeta, List.length_take, List.length_drop]
-      omega
-    · refine made.check.imp id (Or.imp id fun ⟨boot, zero⟩ => ⟨boot, zero, ?_⟩)
-      exact Library.ok_inj (st.body.boot.mode.symm.trans (boots boot))
+        slot_ s es.length fun q tagged st => by
+        refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote
+          ⟨queue.view, view, rfl, fun _ _ => rfl⟩
+          ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩ (made.shape slot) ?_
+        · show entry.pending.len.val = (octetsOf pay.val (udpSplitMeta row' entry)).length
+          have : pay.val.length = pay.length := rfl
+          simp only [octetsOf, udpSplitMeta, UdpBuild.queueMeta, List.length_take, List.length_drop]
+          omega
+        · refine made.check.imp id (Or.imp id fun ⟨boot, zero⟩ => ⟨boot, zero, ?_⟩)
+          exact Library.ok_inj (st.body.boot.mode.symm.trans (boots boot))
+    exact .made ⟨slot, entry, row', es, met, pay, selected, rows.read, queue.view, run, added, _, queued,
+      events, holds, rfl, rfl⟩ valid there
 
 #print axioms PublicCall.udpSendWritten_steps
 

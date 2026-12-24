@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceSawOne
+import StackProofs.Top.Accept.ListensPassive
 import StackProofs.Top.Accept.StandsReads
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Accept.RoomsLent
@@ -6,6 +7,7 @@ import StackProofs.Top.Accept.RunRecords
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.SettingsKept
+import StackProofs.Top.Accept.TcpLeavingCalls
 import StackProofs.Top.Accept.TcpSetsNamed
 import StackProofs.Top.Glue.PollPublicUdpUnowed
 import StackProofs.Top.Glue.PollReturnsTcpTable
@@ -15,18 +17,21 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 `StandsWith` is what a replay carries along a trace, with the model named: the state is reached with
 the model, the records are the model's, the ledger is what the native state holds, the TCP table
 is kept, IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
-(`HoldsSettings`), UDP owes no refusal, TCP's log names every connection with a SET on record (`SetsNamed`), and
-a room with octets in the ledger is lent in the code (`RoomsLent`).
+(`HoldsSettings`), UDP owes no refusal, TCP's log names every connection with a SET on record
+(`SetsNamed`), the connection of a socket that listens was opened passively (`ListensPassive`), a room
+with octets in the ledger is lent in the code (`RoomsLent`), and a row that its socket left and that is
+over waits for a sweep (`TcpLeavingKept`).
 `StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
 
-Of the nine parts the step proves eight for every call: the state after is reached with the model
+Of the eleven parts the step proves ten for every call: the state after is reached with the model
 after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the
 settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
-(`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), and the rooms (`RoomsLent.step`), given the ledger. The
-ninth, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call, and is proved here for the calls the
-text shows as `.reads` only. For every other call it is NOT PROVED.
+(`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), the listeners (`ListensPassive.step`),
+the rows left (`PublicReached.leaving_kept`), and the rooms (`RoomsLent.step`), given the ledger. The eleventh, the ledger (`ProgramOf`), is
+`KeepsProgram`, one statement for each call, and is proved here for the calls the text shows as
+`.reads` only. For every other call it is NOT PROVED.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call
@@ -57,7 +62,9 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none
   sets : SetsNamed r
+  listens : ListensPassive g r
   lent : RoomsLent state g
+  leaving : TcpLeavingKept p.tcp state.sockets.tcp
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
     {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=
@@ -97,7 +104,10 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     holds := stands.holds.follows valid.follows
     unowed := stands.reached.udpUnowed stands.unowed call
     sets := stands.sets.step stands.reached stands.table saw reached (stands.records.step valid read) ran.shown tells
-    lent := stands.lent.step stands.reached stands.program ran.shown tells program }
+    listens := stands.listens.step stands.reached stands.records stands.program stands.table saw reached
+      (stands.records.step valid read) ran.shown tells
+    lent := stands.lent.step stands.reached stands.program ran.shown tells program
+    leaving := stands.reached.leaving_kept reached stands.table stands.leaving call }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by

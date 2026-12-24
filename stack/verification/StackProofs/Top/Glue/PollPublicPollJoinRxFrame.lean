@@ -153,7 +153,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
         (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
   · have rested : PublicJoinedSince m before.ifaceState.stack.last_now
-    (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
+        (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧
           IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart before.ifaceState.stack.ip m.ipLog

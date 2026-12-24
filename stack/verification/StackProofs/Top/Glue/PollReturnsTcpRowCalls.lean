@@ -106,19 +106,19 @@ end Host
 
 variable {p : PublicProfile} {m : PublicModel p} {one : p.TcpTable}
 
-theorem TcpTableLive.close_at (live : TcpTableLive p m one) (now : U64) (at_ : Usize) :
-    ∃ answer next, stream.Tcp.close_at p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now at_ = ok (answer, next) ∧
+theorem TcpTableLive.close_at (live : TcpTableLive p m one) (at_ : Usize) :
+    ∃ answer next, stream.Tcp.close_at p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host one.now at_ = ok (answer, next) ∧
       TcpTableLive p m { one with host := next } := by
   obtain ⟨answer, next, ran⟩ := tcp_close_at_returns (at_ := at_) p.storage.tcpLayer.rows fun generation =>
-    let ⟨_, _, ran⟩ := live.host_call now (.Close ⟨at_, generation⟩) nofun nofun
+    let ⟨_, _, ran⟩ := live.host_call one.now (.Close ⟨at_, generation⟩) nofun nofun
     ⟨_, ran⟩
   exact ⟨answer, next, ran, live.ran (.of_close_at p.storage.tcpLayer.rows ran)⟩
 
-theorem TcpTableLive.abort_at (live : TcpTableLive p m one) (now : U64) (at_ : Usize) :
-    ∃ answer next, stream.Tcp.abort_at p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now at_ = ok (answer, next) ∧
+theorem TcpTableLive.abort_at (live : TcpTableLive p m one) (at_ : Usize) :
+    ∃ answer next, stream.Tcp.abort_at p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host one.now at_ = ok (answer, next) ∧
       TcpTableLive p m { one with host := next } := by
   obtain ⟨answer, next, ran⟩ := tcp_abort_at_returns (at_ := at_) p.storage.tcpLayer.rows fun generation =>
-    let ⟨_, _, ran⟩ := live.host_call now (.Abort ⟨at_, generation⟩) nofun nofun
+    let ⟨_, _, ran⟩ := live.host_call one.now (.Abort ⟨at_, generation⟩) nofun nofun
     ⟨_, ran⟩
   exact ⟨answer, next, ran, live.ran (.of_abort_at p.storage.tcpLayer.rows ran)⟩
 

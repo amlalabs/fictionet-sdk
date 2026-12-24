@@ -72,17 +72,16 @@ theorem RowsKept.of_tick_row (laws : TcpStorageLaws mem) {at_ : Usize} {now : U6
     · obtain rfl := tick
       keeps_row
 
-/-- `pull` drops the mark of a row with no report to hand up, and hands up one report. -/
-theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {count : Usize} {now : U64} {up}
-    (held : RowsKept mem origin before)
-    (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
-    (run : (tcpTakes mem).pull before now = ok (up, after)) : RowsKept mem origin after := by
+/-- `pull` drops the mark of a row with no report to hand up, and hands up one report: it writes reports alone. -/
+theorem RowsRel.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
+    (run : (tcpTakes mem).pull before now = ok (up, after)) :
+    RowsRel mem (fun _ old row => ∃ reports, row = { old with reports }) before after := by
   have skimmed : ∀ {t : Rw} {lo hi : Nat}, TcpLayerTopClosePull.Skimmed mem before.rows t lo hi →
       ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i ∨
         ∃ old row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i = ok (some old) ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (some row) ∧
-          SameHolder old row := by
+          ∃ reports, row = { old with reports } := by
     intro t lo hi skim i
     by_cases inside : lo ≤ i.val ∧ i.val < hi
     · obtain ⟨o, read, _, late⟩ := (skim.2 i).1 inside.1 inside.2
@@ -91,9 +90,10 @@ theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {count : Usize} {now : U64}
       | some old =>
         simp only [TcpLayerTopClosePull.skim] at late
         split at late
-        · exact .inr ⟨old, _, read, late, ⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
+        · exact .inr ⟨old, _, read, late, _, rfl⟩
         · exact .inl (late.trans read.symm)
     · exact .inl ((skim.2 i).2 inside)
+  have all : ∀ (_ : Usize) (row : conn.Conn Bf Rn), ∃ reports, row = { row with reports } := fun _ _ => ⟨_, rfl⟩
   have spec := TcpLayerTopClosePull.takes_pull_spec mem before now
   change (tcpTakes mem).pull before now = _ at spec
   rw [run] at spec
@@ -101,27 +101,33 @@ theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {count : Usize} {now : U64}
   | false =>
     rw [owed] at spec
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj spec
-    exact held
+    exact .of_rows all rfl
   | true =>
     rw [ite_eq_left owed] at spec
     let clocked : Tcp M Bf Rn Rw Ow := if before.clock.val < (TcpLayerStepClock.clockAt now).val then
       { before with clock := TcpLayerStepClock.clockAt now } else before
     have same : clocked.rows = before.rows := by
       dsimp only [clocked]; split <;> rfl
-    obtain ⟨_, t, _, pulled, out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows clocked count
-      (by rw [same]; exact countRead)
+    have native := spec.symm
+    rw [TcpEffect.Tcp.pull_report_eq] at native
+    obtain ⟨count, countRead, _⟩ := Library.bind_ok_inv native
+    obtain ⟨_, t, _, pulled, out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows clocked count countRead
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj (spec.trans pulled)
     rw [same] at out
     rcases out with ⟨_, _, skim⟩ | ⟨i, row, _, reports, tr, _, _, skim, read, _, _, _, counted, reads, _⟩
-    · exact held.trans (.of_reads skim.1 (skimmed skim))
-    · refine held.trans (.of_reads (counted.trans skim.1) fun j => ?_)
+    · exact .of_reads all skim.1 (skimmed skim)
+    · refine .of_reads all (counted.trans skim.1) fun j => ?_
       by_cases chosen : j = i
       · subst chosen
-        exact .inr ⟨row, { row with reports }, read, (reads j).trans (ite_eq_left rfl),
-          ⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
+        exact .inr ⟨row, { row with reports }, read, (reads j).trans (ite_eq_left rfl), _, rfl⟩
       · rcases skimmed skim j with same | ⟨old, next, prior, late, holder⟩
         · exact .inl ((reads j).trans ((ite_eq_right chosen).trans same))
         · exact .inr ⟨old, next, prior, (reads j).trans ((ite_eq_right chosen).trans late), holder⟩
+
+theorem RowsKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up} (held : RowsKept mem origin before)
+    (run : (tcpTakes mem).pull before now = ok (up, after)) : RowsKept mem origin after :=
+  held.trans ((RowsRel.of_pull laws run).mono fun _ _ _ ⟨_, same⟩ => by
+    subst same; exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩)
 
 #print axioms RowsKept.of_pull
 #print axioms RowsKept.of_unblocked

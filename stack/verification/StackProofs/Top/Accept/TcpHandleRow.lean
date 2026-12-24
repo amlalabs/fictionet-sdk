@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.NamedLookup
-import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpRunsKept
+import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PollTcpAbortTaken
 import TcpLayer.Top.Calls.IoAnswersCore
 

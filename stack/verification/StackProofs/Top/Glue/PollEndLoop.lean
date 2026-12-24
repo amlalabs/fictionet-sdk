@@ -77,18 +77,20 @@ private theorem tcp_end_of_nothing {s : State} {set set' : Socks} {due waits bef
   | true => exact .asked reads turn (turn_tcp_nothing turn)
 
 /-- A round that stopped the loop, asked for no other phase and answered no Full. -/
-theorem EgressRoundAnswered.tcp_end {s out : State} {before changed : Bool}
-    (done : EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before (.stop out changed false) true) :
+theorem EgressRoundAnswered.tcp_end {s out : State} {before changed resume : Bool}
+    (done : EgressRoundAnswered isIp udpEmpty tcpIdle driver now tcp udp s before (.stop out changed resume) true)
+    (once : resume = false) :
     EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out := by
   cases done with
   | quiet reads idle => exact tcp_end_of_quiet reads idle
   | nothing reads _ turn => exact tcp_end_of_nothing reads turn
+  | _ => cases once
 
 theorem EgressRoundsAnswered.tcp_end {s out : State} {before changed resume noFull : Bool}
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed resume noFull)
     (once : resume = false) (none : noFull = true) : EgressTcpEnd isIp udpEmpty tcpIdle driver now tcp udp out := by
   induction run with
-  | stop done => subst once none; exact done.tcp_end
+  | stop done => subst none; exact done.tcp_end once
   | next _ _ ih => exact ih once (noFull_and.mpr none).2
 
 theorem EgressPhaseAnswered.tcp_end {start out : State} {before changed resume noFull : Bool}

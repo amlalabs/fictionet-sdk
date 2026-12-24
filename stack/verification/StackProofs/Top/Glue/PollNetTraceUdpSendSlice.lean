@@ -159,17 +159,17 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     let s := publicUdpSendOf slot row entry to_ data loc sc
     obtain ⟨run, added, queued, events, holds, valid, there⟩ :=
       PublicReached.udpAccepted (call := .udpSendSlice handle minted data to_ (.Ok _) next ran) rfl reached table rooms
-        (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length fun q tagged st => ?_
-    · exact .made ⟨slot, row, entry, loc, sc, input, run, added, _, queued, events, holds, rfl, rfl⟩ valid there
-    have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
-    refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote pushed
-      ⟨rfl, rfl, rfl, rfl, reads, by simp [s, publicUdpSendOf]⟩
-      ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩ ?_
-    rcases ends.check with ⟨boot, permitted, _, zero⟩ | unchecked | ⟨held, _⟩
-    · refine .inr (.inr ⟨boot, ⟨_, zero, ?_⟩, (st.checks slot row input.rowAt).1 permitted⟩)
-      apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-    · exact .inl unchecked
-    · exact .inr (.inl held)
+        (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length fun q tagged st => by
+        have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
+        refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote pushed
+          ⟨rfl, rfl, rfl, rfl, reads, by simp [s, publicUdpSendOf]⟩
+          ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩ ?_
+        rcases ends.check with ⟨boot, permitted, _, zero⟩ | unchecked | ⟨held, _⟩
+        · refine .inr (.inr ⟨boot, ⟨_, zero, ?_⟩, (st.checks slot row input.rowAt).1 permitted⟩)
+          apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
+        · exact .inl unchecked
+        · exact .inr (.inl held)
+    exact .made ⟨slot, row, entry, loc, sc, input, run, added, _, queued, events, holds, rfl, rfl⟩ valid there
 
 #print axioms PublicCall.udpSendSlice_steps
 #print axioms udpSockets_send_slice_occupied

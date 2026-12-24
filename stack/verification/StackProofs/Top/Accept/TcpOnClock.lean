@@ -58,7 +58,8 @@ theorem callTime_after (there : PublicReached p after next) {step : Step} (shown
 theorem callTime_before (reached : PublicReached p before m) (other : call.isPoll = false) {step : Step}
     (shown : StepOf call step) : callTime before.ifaceState.stack.last_now = msOf step.now := by
   have kept : after.ifaceState.now.micros.val = before.ifaceState.now.micros.val := by
-    cases call <;> first | exact now_after reached _ | cases other
+    have now := now_after reached call
+    cases call <;> first | exact now | cases other
   rw [callTime_now reached, shown.clock_after, kept]
 
 theorem polls_shownBy (call : PublicCall p before after) : polls (shownBy call) = call.isPoll := by

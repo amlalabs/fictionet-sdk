@@ -85,7 +85,7 @@ theorem tcp_pull_reports_calls {ts ts' : TcpSocks} {pulled : Bool}
     ∃ calls, tcpPullCalls tcp ts.now ts = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' :=
   let ⟨calls, named, ran, kept⟩ :=
     tcp_reports_taken_calls (laws := laws) (mtu := mtu) (StackEffect.tcpSockets_pull_reports_taken run)
-  ⟨calls, named, ran, .inl kept, (StackEffect.ClockKept.pull_reports_leaves rfl).of_run run⟩
+  ⟨calls, named, ran, .inl kept, ((StackEffect.ClockKept.pull_reports_leaves (.refl _)).of_run run).1⟩
 
 /-- The entry of `slot` after TCP's host calls `calls`: each report pulled for `slot` is kept on it. -/
 def tcpEntryAfterCalls (slot : Usize) (entry : sockets.TcpEntry)

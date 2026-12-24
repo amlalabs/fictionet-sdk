@@ -140,8 +140,7 @@ theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettl
       ∃ told, TellsTcp o s (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) step
         (userCalls (tcpHostEvents calls)) g told (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw valid reached shown read
-  obtain ⟨_, steps, has', silent, rfl, rfl⟩ := saw_tcp_step saw has
-  obtain rfl := has'.unique has
+  obtain ⟨steps, silent, rfl, rfl⟩ := saw.of_tcp has
   obtain rfl := no_items read (udps_tcpRanSeen steps _)
   have records := stands.records.step valid read
   rw [recordsSeen_tcpRanSeen] at records

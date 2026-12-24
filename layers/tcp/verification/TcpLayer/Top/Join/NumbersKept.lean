@@ -189,8 +189,7 @@ theorem RowsHeldBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨_, counted⟩ := counted
-    exact ((RowsKept.refl before).of_pull laws counted pull).holders.heldBut
+    exact (HoldersKept.of_pull laws pull).heldBut
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
@@ -266,12 +265,12 @@ theorem call_keeps_generation (laws : TcpStorageLaws mem) {mtu : U32}
     cases callRows_in_place laws counted inner with
     | kept rows => exact (rows.holders.back i row slot).imp fun _ found => ⟨found.1, found.2.generation⟩
     | opened answered => cases answered; exact none_.elim
-    | released _ _ others prior _ there holder =>
-      refine Classical.byCases (fun here => ?_) fun here =>
-        (others.back i row here slot).imp fun _ found => ⟨found.1, found.2.generation⟩
-      subst here
-      obtain rfl := SlotSome.unique slot there
-      exact ⟨_, prior, (SameHolder.of_waiter holder.2).generation⟩
+    | @released who _ _ _ _ others prior _ there holder =>
+      by_cases here : i = who.row
+      · subst here
+        obtain rfl := SlotSome.unique slot there
+        exact ⟨_, prior, (SameHolder.of_waiter holder.2).generation⟩
+      · exact (others.back i row here slot).imp fun _ found => ⟨found.1, found.2.generation⟩
 
 #print axioms call_keeps_generation
 

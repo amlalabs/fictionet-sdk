@@ -55,6 +55,8 @@ structure ClosedRowHeld {Bf Rn : Type}
   why : match row.incarnation.ended with
     | some e => ∃ e', endError e = some e' ∧ endsWith inc.agreed inc.proto e' = true
     | none => row.recv.fin = false → ∀ e, e.isEnd = true → endsWith inc.agreed inc.proto e = false
+  /-- "Reset" is said only of a connection whose SYN was acknowledged; before that it is "refused". -/
+  reset : row.incarnation.ended = some .ConnectionReset → (sndState inc.agreed inc.proto).synAcked = true
   /-- Every RECEIVE told an end was told this one. -/
   told : ∀ t d e, Entry.refused t (.receive d) e ∈ entries inc.log → e.isEnd = true →
     row.incarnation.ended.bind endError = some e
