@@ -48,7 +48,7 @@ open StackGlue.Poll NetCalls
 
 set_option autoImplicit false
 
-namespace NetAccept
+namespace NetAccept.NetworkWrong
 
 def idle : NetworkCalls := { nativeNetwork with poll := fun _ n _ dev => ok (.None, n, dev) }
 def never : NetworkCalls := { nativeNetwork with pollAt := fun _ n _ => ok (none, n) }
@@ -152,13 +152,12 @@ private theorem a_row_waits (start : PublicNetStart Lo (OwnedLoopbackExchange.in
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, _⟩ := (before e (.nil _)).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
-  have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   have inside : slot.val < m.base.udpRows.val := by
     by_contra past
     cases Library.ok_inj (input.rowAt.symm.trans
-      (laws.past _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
+      (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
   obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
@@ -171,11 +170,10 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
   obtain ⟨_, reached, _⟩ := (before e (.nil _)).tablesKept first (start.tablesKept first)
   obtain ⟨_, after, _⟩ := (before e (one (sending e))).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
-  have laws := udpRowsOkOfLawful storage.rows
   obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   have inside : slot.val < _ := Nat.lt_of_not_le fun past =>
-    nomatch Library.ok_inj (input.rowAt.symm.trans (laws.past _ _ _ reached.udp.carrier.table.rowCount past))
+    nomatch Library.ok_inj (input.rowAt.symm.trans (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount past))
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
   obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
@@ -516,4 +514,4 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (pkt :
 #print axioms untold_refuted
 #print axioms real_use
 
-end NetAccept
+end NetAccept.NetworkWrong

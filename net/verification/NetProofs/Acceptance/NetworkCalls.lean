@@ -24,7 +24,7 @@ wire is `ProgramMeetsRfc`.
 
 The program gives a list of addresses or routes; the stack gets that whole list, in order, each entry
 the same in the stack's type. The stack holds four addresses of a family and eight routes. A list it has no place
-for is refused (`Fits`), and a refused call changes nothing, as the documentation of the three calls that refuse says.
+for is refused (`ListFits`), and a refused call changes nothing, as the documentation of the three calls that refuse says.
 
 Named from the proofs beside the calls: `PublicProfile` and `NetOf` (a network on any memory and
 device), and `givenCidr`, `givenRoute`, `givenAddress`, `shownCidr`, `shownRoute`, `shownAddress` (the
@@ -235,7 +235,7 @@ def IsUnspecified : IpAddress → Prop
 /-- The lists the stack takes, if a host may hold each address: four of a family at most, and IPv6 addresses only on a
 link whose IP MTU is 1280 or more (RFC 8200 5). It is the condition the stack's own text of `set_ip_addrs` calls
 `ListFits`, here for the program's list. -/
-def Fits (n : NetOf p) (cidrs : Slice IpCidr) : Prop :=
+def ListFits (n : NetOf p) (cidrs : Slice IpCidr) : Prop :=
   open Classical in
   cidrs.length ≤ 8 ∧ (cidrs.val.filter fun c => IsIpv4 c.address).length ≤ 4 ∧
     (cidrs.val.filter fun c => ¬ IsIpv4 c.address).length ≤ 4 ∧
@@ -263,10 +263,10 @@ addresses, and a bind is asked of those. Nothing is said here of such a network;
 structure AddressesMeetTheirUse (calls : NetworkCalls) : Prop where
   /-- "`Address`, with the addresses as they were, for more than half of `IFACE_MAX_ADDR_COUNT` in one family ... or any
   IPv6 address on a link whose IP MTU is under 1280". -/
-  fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → ¬ Fits n cidrs →
+  fits : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → ¬ ListFits n cidrs →
     calls.setIpAddrs p n cidrs = ok (.Err .Address, n)
   /-- A list that fits, of addresses a host may have, is taken. -/
-  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → Fits n cidrs → HostMayHold cidrs →
+  taken : ∀ (p : PublicProfile) (n : NetOf p) (cidrs : Slice IpCidr), Reached n → ListFits n cidrs → HostMayHold cidrs →
     ∃ next, calls.setIpAddrs p n cidrs = ok (.Ok (), next)
   /-- The program reads the list it gave, in its order. -/
   shown : ∀ (p : PublicProfile) (n next : NetOf p) (cidrs : Slice IpCidr), calls.setIpAddrs p n cidrs = ok (.Ok (), next) →

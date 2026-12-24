@@ -3,7 +3,7 @@ import Library
 
 /-! # The sizes TCP picks when the user gives none
 
-The one place proofs read `memory::runs_for` and `RESETS`. -/
+The one place proofs read `memory::runs_for` and `RESETS`. And the mark of what waits is a mark. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,6 +27,11 @@ theorem runs_for_val (send : Usize) : ∃ runs, memory.runs_for send = ok runs �
 /-- A new network owes resets in more than no place. -/
 theorem resets_some : RESETS.val ≠ 0 := by
   unfold RESETS
+  decide
+
+/-- The mark for a report or a reset that waits is not the empty mark. -/
+theorem deferred_owed_some : DEFERRED_OWED ≠ 0#u8 := by
+  unfold DEFERRED_OWED
   decide
 
 end TcpLayerTop

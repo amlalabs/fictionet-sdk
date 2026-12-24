@@ -10,9 +10,9 @@ import StackProofs.Top.Glue.PollReturnsNeighbour
 import StackProofs.Top.Glue.PollReturnsTrace
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
-import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Top.CallForm.PrepareClosed
-import UdpLayer.Effect.Holds
+import TcpLayer.Top.Limits
+import UdpLayer.Top.HoldsNone
 
 /-! # Wrong calls that `AddressesMeetTheirUse` and `NeighbourMeetsItsUse` refuse
 
@@ -26,7 +26,7 @@ open StackGlue.Poll NetCalls
 
 set_option autoImplicit false
 
-namespace NetAccept
+namespace NetAccept.NetworkWrong
 
 /-- `n`, whose host holds the first `count` addresses of `v4`, no IPv6 address, and none by `any_ip`. -/
 def holding {p : PublicProfile} (n : NetOf p) (v4 : Std.Array fictionet_layer_ip.Cidr4 4#usize) (count : Usize) : NetOf p :=
@@ -70,12 +70,10 @@ private theorem holding_ones {p : PublicProfile} (n : NetOf p) (v4 : Std.Array f
   have number : core.num.U32.from_be_bytes (Array.repeat 4#usize 1#u8) = 16843009#u32 := by decide
   unfold Stack.holds_source fictionet_layer_ip.Ip.any_ip
   simp only [lift, Std.bind_ok, view.holds4_run, number]
-  rw [UdpEffect.holds_eq (a := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, false⟩)
-    ⟨rfl, rfl, rfl⟩]
-  have none_ : UdpEffect.holdsOf 0#u32 0#u128
-      ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, false⟩
-      (.V4 (Array.repeat 4#usize 1#u8)) = false := by decide
-  rw [none_, Std.bind_ok, Bool.or_false]
+  rw [UdpLayerTop.holds_none
+      (lists := ⟨(Array.repeat 4#usize 0#u32).to_slice, (Array.repeat 4#usize 0#u128).to_slice, false⟩) ⟨rfl, rfl, rfl⟩
+      (by simp [Array.val_to_slice, Array.repeat_val]) (by simp [Array.val_to_slice, Array.repeat_val]) rfl,
+    Std.bind_ok, Bool.or_false]
   rfl
 
 private def one_ : IpAddress := .Ipv4 { octets := Array.repeat 4#usize 1#u8 }
@@ -147,13 +145,11 @@ theorem deafTcp_refuted : ¬ NeighbourMeetsItsUse deafTcp := by
     exact ⟨_, rfl⟩
   have again := StackEffect.learn_neighbour4_of (above := ofSockets Lo) (s := n.iface.core.stack) learned ipTold heard
   have none_ := (meets.waits Lo n _ address link (by simp only [deafTcp, again, Std.bind_ok, n]; rfl)).tcp
-  change fictionet_layer_tcp.DEFERRED_OWED = 0#u8 at none_
-  rw [fictionet_layer_tcp.DEFERRED_OWED_eq] at none_
-  cases none_
+  exact TcpLayerTop.deferred_owed_some none_
 
 #print axioms refusesAll_refuted
 #print axioms homeless_refuted
 #print axioms squats_refuted
 #print axioms deafTcp_refuted
 
-end NetAccept
+end NetAccept.NetworkWrong

@@ -1,3 +1,5 @@
+import LinkLayer.Top.Called.Lookup
+import LinkLayer.Top.NewProbes
 import NetProofs.Acceptance.NetworkCallsWrongUse
 import StackProofs.Effect.InterfaceLists
 import StackProofs.Top.Glue.PollInitialIface
@@ -7,16 +9,14 @@ import StackProofs.Top.Glue.PollInterfaceConstructor
 
 * `untested`: `set_ip_addrs` makes a new IPv6 address the host's at once, on a link that tests addresses. The clause
   `tested` refuses it.
-* `forgets`: `learn_neighbour4` returns and the link knows no more than before. The clause `known` refuses it. -/
+* `knowsNothing`: `learn_neighbour4` returns and the link knows no more than before. The clause `known` refuses it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls IpLayerTop
 
-attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
-
 set_option autoImplicit false
 
-namespace NetAccept
+namespace NetAccept.NetworkWrong
 
 /-- `n`, whose host holds the first IPv6 address of `cidrs`. -/
 def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice IpCidr) : NetOf p :=
@@ -30,7 +30,7 @@ def holdingFirst {p : PublicProfile} (n : NetOf p) (cidrs : Slice IpCidr) : NetO
 
 def untested : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n cidrs => ok (.Ok (), holdingFirst n cidrs) }
 
-def forgets : NetworkCalls := { nativeNetwork with learnNeighbour4 := fun _ n _ _ => ok n }
+def knowsNothing : NetworkCalls := { nativeNetwork with learnNeighbour4 := fun _ n _ _ => ok n }
 
 /-- A device of Ethernet that takes every frame and has none. -/
 def quiet : device.Device Unit where
@@ -45,10 +45,9 @@ private abbrev Eth : PublicProfile := .owned 7172#usize 6000#usize quiet .Off
 private def station : Std.Array U8 6#usize := Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)
 
 /-- A network on it, as constructed: no address, no neighbour, one probe for each address. -/
-private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) ∧ NeighbourTableReady n.iface.core.stack.link ∧
+private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) ∧ LinkLayerTop.LinkCalled n.iface.core.stack.link ∧
     n.iface.core.stack.ip.host.config.any_ip = false ∧ n.iface.core.stack.link.medium = .Ethernet ∧
     n.iface.core.stack.link.nd.dad_transmits = 1#u8 ∧ n.iface.core.stack.link.broadcasts_len = 0#usize ∧
-    n.iface.core.stack.link.neighbour_hint = fictionet_layer_link.NeighbourHint.EMPTY ∧
     n.iface.core.stack.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR := by
   obtain ⟨iface0, ss, ⟨old⟩⟩ := some_start
   obtain ⟨fresh, made, _⟩ := standard_ethernet_interface_constructor quiet () false station old.linkSources old.ports old.now
@@ -65,26 +64,16 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
       iface := rfl, tcpNew := old.tcpNew, installed := old.installed, udpNew := old.udpNew, socketsNew := old.socketsNew }
   obtain ⟨caps, medium, _, _, _, link0, _, _, _, capable, ⟨_, linked⟩, _, linkNew, link, _, _, _, _, _, _, _, _, config, _⟩ :=
     (iface_new_initial_facts _ _ _ _ _ _ _ _ made).readback
-  obtain ⟨_, _, _, _, broadcasts, rows, _⟩ := link_new_initial_fields _ _ _ _ _ _ linkNew
+  obtain ⟨linkMedium, _, _, _, broadcasts, rows, _⟩ := link_new_initial_fields _ _ _ _ _ _ linkNew
   have ethernet : medium = .Ethernet := by
     obtain rfl := Library.ok_inj capable
     unfold iface.link_of station at linked
     simp only [lift, Std.bind_ok] at linked
     exact (congrArg Prod.fst (Library.ok_inj linked)).symm
-  match LinkEffect.link_new_to_run _ _ _ _ _ _ _ _ linkNew with
-  | .created (ndCall := ndNew) (fields := fields) .. =>
-    obtain ⟨_, nd⟩ := LinkEffect.nd_new_to_run _ _ _ _ _ _ _ _ _ ndNew
-    refine ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, .nil _, by decide⟩, start.neighbours, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · exact congrArg (·.any_ip) config
-    · exact (congrArg (·.medium) link).trans (fields.mediumEq.trans ethernet)
-    · refine (congrArg (·.nd.dad_transmits) link).trans ?_
-      change link0.nd.dad_transmits = _
-      rw [fields.ndEq, nd.dadTransmitsEq]
-      unfold fictionet_layer_link.nd.DUP_ADDR_DETECT_TRANSMITS
-      rfl
-    · exact (congrArg (·.broadcasts_len) link).trans broadcasts
-    · exact (congrArg (·.neighbour_hint) link).trans fields.neighbourHintEq
-    · exact (congrArg (·.neighbours.val) link).trans rows
+  exact ⟨{ iface := { core := limited }, sockets := ss }, ⟨_, _, ⟨start⟩, .nil _, by show (0 : Nat) < 2 ^ 61; decide⟩,
+    start.linkCalled, congrArg (·.any_ip) config, (congrArg (·.medium) link).trans (linkMedium.trans ethernet),
+    (congrArg (·.nd.dad_transmits) link).trans (LinkLayerTop.link_new_probes_once linkNew),
+    (congrArg (·.broadcasts_len) link).trans broadcasts, (congrArg (·.neighbours.val) link).trans rows⟩
 
 /-- Nine IPv6 addresses, one of them on no list of eight. -/
 private def candidate (i : Fin 9) : fictionet_net.core.net.ip_addr.Ipv6Addr :=
@@ -134,27 +123,16 @@ theorem untested_refuted : ¬ NetworkCallsMeet untested := by
   obtain ⟨_, _, sends⟩ := Library.bind_ok_inv sends
   cases Library.ok_inj sends
 
-theorem forgets_refuted : ¬ NeighbourMeetsItsUse forgets := by
+theorem knowsNothing_refuted : ¬ NeighbourMeetsItsUse knowsNothing := by
   intro meets
-  obtain ⟨n, stamps, ready, _, ethernet, _, broadcasts, hint, rows⟩ := fresh_ethernet
+  obtain ⟨n, stamps, called, _, ethernet, _, broadcasts, rows⟩ := fresh_ethernet
   have reached := stamps.reached
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   have number : number4 address = 16843009#u32 := by decide
   have empty : ∀ row ∈ n.iface.core.stack.link.neighbours.val, row = fictionet_layer_link.NO_NEIGHBOUR := by
     rw [rows]; exact fun _ mem => List.eq_of_mem_replicate mem
-  have none_ : linkOf n (number4 address) = ok none := by
-    obtain ⟨at_, found⟩ := neighbour_place ready (number4 address)
-    unfold linkOf fictionet_layer_link.Link.lookup
-    rw [LinkEffect.cached_link_eq, hint, ite_eq_right (by
-      unfold fictionet_layer_link.NeighbourHint.EMPTY; rintro ⟨-, before⟩; exact absurd before (by scalar_tac)), Std.bind_ok]
-    dsimp only
-    unfold fictionet_layer_link.Link.lookup_slot
-    rw [found.run, Std.bind_ok, LinkLayerArp.held_eq_spec]
-    rcases there : n.iface.core.stack.link.neighbours.val[at_.val]? with _ | row
-    · simp
-    · obtain rfl := empty row (List.mem_of_getElem? there)
-      unfold fictionet_layer_link.NO_NEIGHBOUR
-      simp
+  have none_ : linkOf n (number4 address) = ok none :=
+    called.knows_none (fun row mem => by rw [empty row mem]; unfold fictionet_layer_link.NO_NEIGHBOUR; rfl) _ _
   have knows := meets.known Eth n n address station reached rfl ethernet
     ⟨by rw [number]; decide, by rw [number]; decide, by rw [broadcasts]; simp⟩
     ⟨fictionet_layer_link.NO_NEIGHBOUR, by rw [rows]; simp, .inr (by unfold fictionet_layer_link.NO_NEIGHBOUR; exact ⟨rfl, rfl⟩)⟩
@@ -162,6 +140,6 @@ theorem forgets_refuted : ¬ NeighbourMeetsItsUse forgets := by
   cases Library.ok_inj (none_.symm.trans knows)
 
 #print axioms untested_refuted
-#print axioms forgets_refuted
+#print axioms knowsNothing_refuted
 
-end NetAccept
+end NetAccept.NetworkWrong
