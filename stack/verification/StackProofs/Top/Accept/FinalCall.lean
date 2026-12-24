@@ -40,13 +40,19 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (placed : DraftAsPlaced after.sockets told step.call) :
     Stood codeOffsets s n after next
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)) (r.and (recordsSeen seen items)) where
-  with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran.shown c.items tells
-    placed (tcpClock g step)
-  holds := c.holds
-  starts := c.starts
-  settings := SettingsHeld.step c.stood.with_.reached c.stood.settings c.ran.shown tells
-  addresses := c.stood.addresses.step call
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)) (r.and (recordsSeen seen items)) :=
+  { c.stood with
+    with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran.shown c.items tells
+      placed (tcpClock g step)
+    holds := c.holds
+    starts := c.starts
+    settings := SettingsHeld.step c.stood.with_.reached c.stood.settings c.ran.shown tells
+    addresses := c.stood.addresses.step call
+    groups := by
+      show GroupsSound _ (groupsAfter told.groups step.call)
+      rw [tells.groups, c.ran.shown.said]
+      exact GroupsSound.step c.stood.with_.reached c.stood.settings.groups c.stood.groups
+    addrs := c.stood.addrs.step c.ran.shown }
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :

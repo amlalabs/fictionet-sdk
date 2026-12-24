@@ -4,6 +4,8 @@ import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StartsAtStation
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Glue.PollPublicAddressesHeld
+import StackProofs.Top.Accept.GroupsJoined
+import StackProofs.Top.Accept.AddressesShown
 
 /-! # What stands between two calls of a program
 
@@ -11,7 +13,7 @@ import StackProofs.Top.Glue.PollPublicAddressesHeld
 state is reached at the model `m`, the records `r` are the model's after the `n` Link events of the
 constructor, the ledger `g` is true of the state (`StandsWith`), the settings `s` are the model's
 (`HoldsSettings`), and what the proofs of single clauses carry from call to call (`StartsAtStation`,
-`SettingsHeld`, `AddressesHeld`).
+`SettingsHeld`, `AddressesHeld`, `GroupsSound`, `AddrsHeld`), and that IP has the MTU of the settings.
 
 `Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
 since a program trace names no device between two calls.
@@ -40,6 +42,9 @@ structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : Pu
   starts : StartsAtStation n m
   settings : SettingsHeld state g
   addresses : AddressesHeld state.ifaceState.cx
+  groups : GroupsSound state.ifaceState.stack.ip g.groups
+  addrs : AddrsHeld state.ifaceState.cx g
+  ipMtu : s.ip.mtu.val = s.mtu.val
 
 /-- The medium of the native Link is the one of the settings. -/
 theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
@@ -54,31 +59,31 @@ def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p
 /-- It does not read the device: it moves to any device of any type. -/
 theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
     {r : Records} (stood : Stood o s n state m g r) {D : Type} (driver : device.Device D) (device : D) :
-    Stood (p := p.on driver) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g r where
-  with_ :=
-    { reached := reached_on stood.with_.reached driver device
-      records := { stood.with_.records with }
-      program := { stood.with_.program with }
-      table := tcpTableKept_on stood.with_.table driver }
-  holds := { stood.holds with }
-  starts := { stood.starts with }
-  settings := { stood.settings with }
-  addresses := stood.addresses
+    Stood (p := p.on driver) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g r :=
+  { stood with
+    with_ :=
+      { reached := reached_on stood.with_.reached driver device
+        records := { stood.with_.records with }
+        program := { stood.with_.program with }
+        table := tcpTableKept_on stood.with_.table driver }
+    holds := { stood.holds with }
+    starts := { stood.starts with }
+    settings := { stood.settings with } }
 
 /-- And back to the device type of the profile. -/
 theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : device.Device D}
     {state : (p.on driver).State} {m : PublicModel (p.on driver)} {g : Program} {r : Records}
     (stood : Stood o s n state m g r) (device : p.D) :
-    Stood (p := p) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g r where
-  with_ :=
-    { reached := reached_back stood.with_.reached device
-      records := { stood.with_.records with }
-      program := { stood.with_.program with }
-      table := tcpTableKept_back (driver := driver) stood.with_.table }
-  holds := { stood.holds with }
-  starts := { stood.starts with }
-  settings := { stood.settings with }
-  addresses := stood.addresses
+    Stood (p := p) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g r :=
+  { stood with
+    with_ :=
+      { reached := reached_back stood.with_.reached device
+        records := { stood.with_.records with }
+        program := { stood.with_.program with }
+        table := tcpTableKept_back (driver := driver) stood.with_.table }
+    holds := { stood.holds with }
+    starts := { stood.starts with }
+    settings := { stood.settings with } }
 
 /-- One call from a state that stands, with the step of the model its code made, the step of the run and
 the items of what UDP logged in it. -/
