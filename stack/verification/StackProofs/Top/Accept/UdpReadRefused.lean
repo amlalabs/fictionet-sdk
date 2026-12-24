@@ -47,16 +47,17 @@ private theorem nothing_found (stands : StandsWith o s n before m g r) (minted :
       rw [none_] at some_
       exact absurd some_ (by decide)
     refine ⟨.none_ no, fun _ => Option.eq_none_iff_forall_ne_some.mpr fun shown here => ?_⟩
-    obtain ⟨slot, port, bound, may⟩ := stands.program.next handle shown.1 shown.2 here
-    exact no slot port bound _ _ may
+    obtain ⟨_, _, _, _, _, _, _, head, -⟩ := (stands.program.next handle shown here).2
+    obtain ⟨port, bound⟩ := udp_head_bound stands minted head
+    exact no _ port bound _ _ (receivable_head stands minted head)
 
 /-- A buffer too short for the oldest datagram. -/
-private theorem too_short (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
-    (minted : handle.tag ≠ 0#u64) {slot : Usize} {row : Socket p.U p.P} {back : Option (Socket p.U p.P) → p.Rows}
-    {d : Meta} {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
+private theorem too_short (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
+    {slot : Usize} {row : Socket p.U p.P} {back : Option (Socket p.U p.P) → p.Rows} {d : Meta} {rest : List Meta}
+    {met : Slice Meta} {pay : Slice U8}
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back d rest met pay) {most : Nat}
     (short : most < (udpReadOctets pay.val d).length) : TellsReadRefused s r g handle most .Truncated :=
-  have ⟨port, bound⟩ := udp_head_bound stands names minted head
+  have ⟨port, bound⟩ := udp_head_bound stands minted head
   ⟨.short slot port bound _ _ (receivable_head stands minted head) short, nofun⟩
 
 theorem udpRecv_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
@@ -65,8 +66,7 @@ theorem udpRecv_refused (stands : StandsWith o s n before m g r) (minted : handl
   nothing_found stands minted (native_udp_recv_of_run p.storage.udpLayer
     (stands.reached.udp.carrier.rows.readable p.storage.udpLayer) ran) most
 
-theorem udpRecvSlice_refused (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
-    (minted : handle.tag ≠ 0#u64)
+theorem udpRecvSlice_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.recv_slice p.udp before.sockets.udp handle out = ok (.Err e, next, filled)) :
     TellsReadRefused s r g handle out.length e := by
   have native := native_udp_recv_slice_of_run p.storage.udpLayer
@@ -74,7 +74,7 @@ theorem udpRecvSlice_refused (stands : StandsWith o s n before m g r) (names : U
   cases e with
   | Truncated =>
     obtain ⟨-, _, _, _, _, _, _, _, head, short, -⟩ := native
-    exact too_short stands names minted head short
+    exact too_short stands minted head short
   | InvalidHandle | WouldBlock => exact nothing_found stands minted native.2 _
 
 /-- What `peek` refuses, `recv` refuses. -/
@@ -95,8 +95,7 @@ theorem udpPeek_refused (stands : StandsWith o s n before m g r) (minted : handl
   peek_refused stands minted
     (.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran) most
 
-theorem udpPeekSlice_refused (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
-    (minted : handle.tag ≠ 0#u64)
+theorem udpPeekSlice_refused (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.peek_slice p.udp before.sockets.udp handle out = ok (.Err e, filled)) :
     TellsReadRefused s r g handle out.length e := by
   cases UdpPeekSliceRead.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran with
@@ -106,7 +105,7 @@ theorem udpPeekSlice_refused (stands : StandsWith o s n before m g r) (names : U
     | datagram slot _ row d rest _ octets _ at_ view kind value =>
       obtain ⟨_, back, read, access⟩ := p.storage.udpLayer.rows.1 before.sockets.udp.udp.rows slot
       cases Library.ok_inj (read.symm.trans at_.rowAt)
-      refine too_short stands names minted ⟨at_.selected, read, access, view, kind⟩ ?_
+      refine too_short stands minted ⟨at_.selected, read, access, view, kind⟩ ?_
       rw [udpReadOctets, ← value]
       exact short
 
