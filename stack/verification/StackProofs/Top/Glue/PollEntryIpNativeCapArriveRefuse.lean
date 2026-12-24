@@ -451,50 +451,11 @@ theorem ipNativeCapEvolvedRel_notice_unreachable
     (rel : IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeCapEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Unreachable u_) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  let mem := ipMem R MB
-  obtain ⟨i', hdrop⟩ := IpLayerDropTo.drop_to_spec mem atSt.inv.shadowInv.memLaws s.host.icmp st.q.owed u_.next_hop
-    atSt.inv.shadowInv.owed atSt.inv.shadowInv.icmpCountHalf
-  let fail' : U64 := match (generalizing := false) u_.next_hop with | .V4 _ => s.failed_v6 | .V6 _ => u_.resolution
-  let s1 : StackDriven.IpState R MB := { s with host := { s.host with icmp := i' }, failed_v6 := fail' }
-  have hunr : Ip.unreachable mem s u_.next_hop u_.resolution = ok s1 := by
-    unfold Ip.unreachable; rw [hdrop.run, bind_ok]
-    cases hnh : u_.next_hop <;> simp [s1, fail', hnh, bind_ok]
-  let q' : Whole.State := { st.q with owed := st.q.owed.filter (Keep u_.next_hop) }
-  have hinv1Sh : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s1 e6) (withShadowQSix q' s1.host.six e6) :=
-    { atSt.inv.shadowInv with
-      pmax := atSt.inv.shadowInv.pmax.frame rfl rfl rfl
-      routeCache := ⟨atSt.inv.shadowInv.routeCache.last4_empty, atSt.inv.shadowInv.routeCache.last6_valid⟩
-      owed := hdrop.owes
-      icmpCountHalf := by show i'.count.val + i'.count.val ≤ _; rw [hdrop.count_eq]; exact atSt.inv.shadowInv.icmpCountHalf
-      icmpSizeMtu := by show c.mtu.val ≤ i'.size.val; rw [hdrop.size_eq]; exact atSt.inv.shadowInv.icmpSizeMtu
-      icmpSizeMax := by show i'.size.val ≤ 65535; rw [hdrop.size_eq]; exact atSt.inv.shadowInv.icmpSizeMax
-      owedWire := fun f hf => atSt.inv.shadowInv.owedWire f (List.mem_filter.mp hf).1
-      ringFrozen := by show st.q.ring = i'.count.val; rw [hdrop.count_eq]; exact atSt.inv.shadowInv.ringFrozen }
-  obtain ⟨s'Sh, hlowerSh, hhostSh, hinv'Sh⟩ := hinv1Sh.lower_progress
-  have hlp : ∀ (u : StackDriven.IpState R MB) x lim,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem (withSixLimIp u x lim) =
-        Std.bind (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem u)
-          (fun r => ok (withSixLimIp r x lim)) := by
-    intro u x lim
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
-    frame_steps
-  obtain ⟨s', hlower, hSix', hLim', hShEq'⟩ :=
-    sixLim_transport_state (f := Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem)
-      hlp hlowerSh
-  have hnow' : s'.host.now = s.host.now := by
-    have h1 : (withShadowSix s' e6).host = s'Sh.host := congrArg (·.host) hShEq'
-    have h2 : s'.host.now = s'Sh.host.now := congrArg (·.now) h1
-    rw [h2, hhostSh]; rfl
-  have hfil : st.q.owed.filter (Keep u_.next_hop) =
-      st.q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
-    rw [ipAddrOf_eq]; rfl
-  have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
-      (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)) q' :=
-    congrArg (fun o => ({ st.q with owed := o } : Whole.State)) hfil
-  have hRuns' := atSt.snoc_normal hStep (by intro hr; cases hr)
+  obtain ⟨s', harr, hhost, left⟩ := atSt.inv.toNativeInv.arrive_unreachable now u_
+  have hnow' : s'.host.now = s.host.now := by rw [hhost]
+  have hRuns' := atSt.snoc_normal (step_hopLost _ st.q u_.next_hop) (by intro hr; cases hr)
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀
-      (l ++ [.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))]) { st with q := q' } :=
+      (l ++ [.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))]) { st with q := hopLost u_.next_hop st.q } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hKept' := ipNativeCap_kept_snoc (xs := .below (.Unreachable u_) :: Machines.Calls.answer .Done)
@@ -505,25 +466,15 @@ theorem ipNativeCapEvolvedRel_notice_unreachable
   have hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)
       [.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))] := by
     intro x hx _ ht'; simp only [List.mem_singleton] at hx; subst hx; cases ht'
-  have hInvCap' : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-    atSt.inv.of_shadowStep hSix' hLim' rfl (hShEq'.symm ▸ hinv'Sh)
-  refine ⟨.Done, s', (by
-    show (ipTakes R MB).arrive s now (.Unreachable u_) = ok (.Done, s')
-    dsimp only [ipTakes]
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]
-    change (do let s1' ← Ip.unreachable mem s u_.next_hop u_.resolution
-               let s2' ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1'
-               ok (fictionet_core.layer.Arrival.Done, s2')) = ok (fictionet_core.layer.Arrival.Done, s')
-    rw [hunr, bind_ok, hlower, bind_ok]), trivial,
+  refine ⟨.Done, s', harr, trivial,
     Or.inl ⟨[.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))],
-      fun _ => ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-        places := atSt.places.kept (ip_lower_progress_keeps_six_fit hlower).2.1, runs := hRuns', inv := hInvCap'
+      fun _ => ⟨c, e4, e6, r4, r6, { st with q := hopLost u_.next_hop st.q }, { atSt with
+        places := atSt.places.kept (congrArg tableLimits hhost :), runs := hRuns', inv := left.toCap
         kept := hKept'
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by change st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,
       hAt, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowInv.sound k r hm) hRunInit'
-        hinv'Sh.heldNone (fun f0 hf0 => by rw [← hMtu]; exact hinv'Sh.owedWire f0 hf0) hAt,
+        left.heldNone (fun f0 hf0 => by rw [← hMtu]; exact left.owedWire f0 hf0) hAt,
       ⟨(fun h => by cases h), (fun _ h => by cases h)⟩⟩⟩
 
 end CapArriveRefuse

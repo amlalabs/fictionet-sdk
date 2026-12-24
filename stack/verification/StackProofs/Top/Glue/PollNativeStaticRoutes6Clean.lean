@@ -316,7 +316,10 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     rcases hfail with rfl | ⟨_, _, hadv⟩
     · exact fun _ hm => Or.inl hm
     · rw [hadv.1]; exact fun _ hm => Or.inl hm
-  | linkUnreachable _ => rw [hstep]; exact fun _ hm => Or.inl hm
+  | linkUnreachable _ =>
+    obtain ⟨_, rfl | ⟨_, gone⟩, rfl⟩ := hstep
+    · exact fun _ left => .inl (List.mem_filter.mp left).1
+    · rw [gone.1]; exact fun _ hm => Or.inl hm
   | raise _ _ _ => obtain ⟨paths, hraise, rfl⟩ := hstep; rw [hraise.2.2.2.2.2.2.1]; exact fun _ hm => Or.inl hm
   | forget _ _ => obtain ⟨paths, hforg, rfl⟩ := hstep; rw [hforg.2.2.2.1]; exact fun _ hm => Or.inl hm
   | maxSizes _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm

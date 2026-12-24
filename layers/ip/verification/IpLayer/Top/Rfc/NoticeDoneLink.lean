@@ -72,7 +72,8 @@ theorem notice_failure_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 
 /-- A next hop the link could not resolve (`ToIp::Unreachable`, RFC 4861 7.2.2): IP answers
 `Done`; the RFC host takes `linkUnreachable` of the hop, and owes exactly what it owed less the
-messages to that hop; IP changes only its ICMP queue, and the deferral `lower_progress` may clear. -/
+messages to that hop, and routes nothing through it (`IpLayerDropTo.hopLost`); IP changes only its ICMP
+queue, whether it holds a Redirect, and the deferral `lower_progress` may clear. -/
 theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (H : Whole.Hosts) {c : Config} {e4 : List Cidr4}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
@@ -81,9 +82,9 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     (now : U64) (u_ : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     ∃ s', NoticeDone mem H c e4 e6 g4 g6 ct s l h now (.Unreachable u_)
         (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)) s'
-        { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } ∧
+        (IpLayerDropTo.hopLost u_.next_hop q) ∧
       s' = { s with
-        host := { s.host with icmp := s'.host.icmp }
+        host := { s.host with icmp := s'.host.icmp, redirect4_set := IpLayerDropTo.holdsPast s.host u_.next_hop }
         deferred_at := s'.deferred_at
         retry := s'.retry
         failed_v6 := match u_.next_hop with
@@ -95,24 +96,8 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop u_.resolution
   obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
-  let failure := match u_.next_hop with | .V4 _ => s.failed_v6 | .V6 _ => u_.resolution
-  have hs1 : s1 = { s with host := { s.host with icmp := s1.host.icmp }, failed_v6 := failure } := by
-    obtain ⟨i, post⟩ := IpLayerDropTo.drop_to_spec mem hinv.memLaws s.host.icmp q.owed u_.next_hop
-      hinv.owed hinv.icmpCountHalf
-    have hu : Ip.unreachable mem s u_.next_hop u_.resolution =
-        ok { s with host := { s.host with icmp := i }, failed_v6 := failure } :=
-      IpLayerDropTo.unreachable_run (resolution := u_.resolution) post.run
-    rw [hunr, ok.injEq] at hu
-    rw [hu]
-  have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
-      q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
-    rw [ipAddrOf_eq]; rfl
-  have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-      (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))
-      { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } := by
-    show _ = _
-    exact congrArg (fun o => ({ q with owed := o } : Whole.State)) hfil
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+  obtain ⟨_, _, hs1⟩ := IpLayerDropTo.unreachable_ran hunr
+  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc (step_hopLost _ q u_.next_hop) (by not_reconfig) (by not_sets_host)
   have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
   refine ⟨s', { arrive := ?_, at_ := ?_, onTime := ?_, rel := ?_ }, ?_⟩
   · show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')
@@ -140,8 +125,8 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
         (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
     · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hrq.now_eq]; simp
-  · have hs' := lower_progress_shape mem hlower
-    rw [hs', hs1]
+  · rw [lower_progress_shape mem hlower, hs1]
+    rfl
 
 /-- Immediately after IP takes an IPv6 unreachable notice, taking the
 pending failure reads that notice's token and records it on the same history. -/
@@ -159,7 +144,7 @@ theorem notice_unreachable_take_failed (mem : memory.Memory M A4 A6 R4 R6 Sl Re 
     let event := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop)
     ∃ received next,
       NoticeDone mem H c e4 e6 g4 g6 ct s l h now record event received
-        { q with owed := q.owed.filter (IpLayerDropTo.Keep notice.next_hop) } ∧
+        (IpLayerDropTo.hopLost notice.next_hop q) ∧
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem received =
         ok (some notice.resolution, next) ∧
       IpRelHosts mem H c₀ e4 g4 g6 ct next (l ++ [event])

@@ -82,15 +82,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop u_.resolution
   obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
   have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
-  have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
-      q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
-    rw [ipAddrOf_eq]; rfl
-  have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-      (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))
-      { q with owed := q.owed.filter (IpLayerDropTo.Keep u_.next_hop) } := by
-    show _ = _
-    exact congrArg (fun o => ({ q with owed := o } : Whole.State)) hfil
-  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig) (by not_sets_host)
+  obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc (step_hopLost _ q u_.next_hop) (by not_reconfig) (by not_sets_host)
   have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
   have harr : m.arrive s now (.Unreachable u_) = ok (.Done, s') := by
     show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Unreachable u_) = ok (.Done, s')

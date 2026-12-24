@@ -446,8 +446,7 @@ theorem step_owedSource {ch : Choices} {q q' : State} {e : Ev} (step : Step cfg 
     obtain ⟨rest, front, _, _, rfl⟩ := step
     rw [front] at held; exact fun f member => held f (List.mem_cons_of_mem _ member)
   case linkUnreachable =>
-    simp only [Step] at step
-    subst step
+    obtain ⟨_, _, rfl⟩ := step
     exact fun f member => held f (List.mem_filter.mp member).1
   all_goals
     simp only [Step, Aged] at step

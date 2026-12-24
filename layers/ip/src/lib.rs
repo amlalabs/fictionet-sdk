@@ -2588,13 +2588,19 @@ impl<M: Memory> Ip<M> {
 
     /// The link could not resolve `hop` (RFC 4861 section 7.2.2): the ICMP
     /// messages owed to it are dropped, so they no longer hold up the ones
-    /// behind them.
+    /// behind them. A Redirect to `hop` ends (RFC 1122 section 3.3.1.4), so
+    /// its path goes by its route again.
     #[cold]
     #[inline(never)]
     fn unreachable(&mut self, hop: Address, resolution: u64) {
         self.host.icmp.drop_to(hop);
-        if matches!(hop, Address::V6(_)) {
-            self.failed_v6 = resolution;
+        match hop {
+            Address::V4(router) => {
+                if self.host.redirect4_gw == u32::from_be_bytes(router) {
+                    self.host.redirect4_set = false;
+                }
+            }
+            Address::V6(_) => self.failed_v6 = resolution,
         }
     }
 

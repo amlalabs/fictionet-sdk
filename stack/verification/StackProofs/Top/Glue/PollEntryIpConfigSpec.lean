@@ -181,7 +181,8 @@ private theorem step_preserves_six {cfg : HostConfig} {ch : Whole.Choices}
   cases ev with
   | recv4 | recv6 | handBack4 | send4Unsent | send6Unsent | send6Refused | maxSizes => rw [h.2]
   | reject6 | handBack6 => rw [h.2]; rfl
-  | errorBack | linkUnreachable | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | linkMtu
+  | linkUnreachable => obtain ⟨_, _, rfl⟩ := h; rfl
+  | errorBack | setAcquiring4 | setLoopback | setAnyIp | setGateway4 | linkMtu
   | linkAddress => rw [h]
   | setReassemblyTimeout => obtain ⟨_, ⟨_, hq'⟩ | ⟨_, hq'⟩⟩ := h <;> rw [hq']
   | send4Refused => rw [h.2.2]

@@ -3,6 +3,7 @@ import CallTime
 import IpLayer.Effect.Host.Add6
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Lemmas.Host.HostJoinGroup6
+import IpLayer.Step.DropTo
 import StackProofs.Lemmas.EffectSupport
 
 /-! # What IP keeps when the drain hands it a link notice
@@ -392,30 +393,27 @@ theorem link_parameters_frame (h : StackHost R MB) (p : fictionet_interface_pack
   · rw [ite_eq_right valid]
     exact ⟨h, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- With no ICMP message owed, a failure changes only the IPv6 handoff field. -/
+/-- With no ICMP message owed, a failure ends a Redirect through the hop and changes the IPv6 handoff field. -/
 theorem unreachable_empty (ip : StackIp R MB) (hop : fictionet_core.addresses.Address)
     (resolution : U64) (hicmp : ip.host.icmp.len = 0#usize) :
     Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution =
-      ok { ip with failed_v6 := match (generalizing := false) hop with
-        | .V4 _ => ip.failed_v6
-        | .V6 _ => resolution } := by
-  have hloop : icmp.Icmp.drop_to_loop (StackEffect.stackMem R MB) ip.host.icmp hop 0#usize 0#usize =
-      ok (ip.host.icmp.queue, ip.host.icmp.bytes, ip.host.icmp.count, ip.host.icmp.size,
-        ip.host.icmp.start, ip.host.icmp.len) := by
-    rw [icmp.Icmp.drop_to_loop]
-    simp [hicmp]
-  unfold Ip.unreachable icmp.Icmp.drop_to
-  rw [hloop]
-  cases hop <;> simp [Std.bind_ok, Std.uncurry_apply_pair]
+      ok { ip with
+        host := { ip.host with redirect4_set := IpLayerDropTo.holdsPast ip.host hop }
+        failed_v6 := match (generalizing := false) hop with
+          | .V4 _ => ip.failed_v6
+          | .V6 _ => resolution } := by
+  refine IpLayerDropTo.unreachable_run ?_
+  unfold icmp.Icmp.drop_to
+  rw [icmp.Icmp.drop_to_loop]
+  simp [hicmp]
 
 /-- Dropping the messages owed to a hop keeps IP's IPv6 configuration. -/
 theorem unreachable_six (ip ip' : StackIp R MB) (hop : fictionet_core.addresses.Address)
     (resolution : U64)
     (run : Ip.unreachable (StackEffect.stackMem R MB) ip hop resolution = ok ip') :
     ip'.host.six = ip.host.six := by
-  unfold Ip.unreachable at run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  cases hop <;> simp only [Std.bind_ok, ↓reduceIte] at run <;> rw [← Library.ok_inj run]
+  obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran run
+  rfl
 
 /-- IP's `arrive` of a link notice, as `deliver_link_up_notice` makes it. -/
 theorem deliver_address_eq (ip : StackIp R MB) (now : U64) (r : fictionet_interface_packets.AddressReport) :
@@ -479,11 +477,14 @@ theorem deliver_quiet (ip : StackIp R MB) (now : U64) (record : fictionet_interf
     refine ⟨ip2, ?_, (q0.trans q1).trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_parameters_eq, run0, bind_ok, run1, bind_ok, run2, bind_ok]
   | Unreachable u =>
-    let ip1 := { ip with failed_v6 := match u.next_hop with
-      | .V4 _ => ip.failed_v6
-      | .V6 _ => u.resolution }
+    let ip1 := { ip with
+      host := { ip.host with redirect4_set := IpLayerDropTo.holdsPast ip.host u.next_hop }
+      failed_v6 := match u.next_hop with
+        | .V4 _ => ip.failed_v6
+        | .V6 _ => u.resolution }
+    have quiet : KeepsQuiet ip ip1 := ⟨rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨ip2, run2, host2, reasm2⟩ := lower_progress_frame ip1
-    refine ⟨ip2, ?_, keepsQuiet_of_host host2 reasm2⟩
+    refine ⟨ip2, ?_, quiet.trans (keepsQuiet_of_host host2 reasm2)⟩
     rw [deliver_unreachable_eq, unreachable_empty ip u.next_hop u.resolution hicmp, bind_ok]
     rw [run2, bind_ok]
 
@@ -500,10 +501,8 @@ theorem deliver_unreachable_v6_slot (ip : StackIp R MB) (now : U64)
   have same : next = delivered := congrArg Prod.snd (Library.ok_inj run)
   subst next
   have slot : mid.failed_v6 = token := by
-    unfold Ip.unreachable at unreachable
-    obtain ⟨_, _, unreachable⟩ := Library.bind_ok_inv unreachable
-    simp only [Std.bind_ok, ↓reduceIte] at unreachable
-    exact (congrArg Ip.failed_v6 (Library.ok_inj unreachable)).symm
+    obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran unreachable
+    rfl
   rcases IpEffect.ip_lower_progress_effect (StackEffect.stackMem R MB) mid with unchanged | cleared
   · rw [unchanged] at progress
     exact (congrArg Ip.failed_v6 (Library.ok_inj progress)).symm.trans slot

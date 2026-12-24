@@ -32,7 +32,7 @@ theorem ip_router6_moves {router : U128} (ran : Ip.router6 mem ip now router = o
 
 theorem ip_unreachable_moves {hop : fictionet_core.addresses.Address} {resolution : U64}
     (ran : Ip.unreachable mem ip hop resolution = ok ip') : IpMoves mem now ip ip' := by
-  obtain ⟨_, _, rfl⟩ := IpLayerDropTo.unreachable_ran ran
+  obtain ⟨_, -, rfl⟩ := IpLayerDropTo.unreachable_ran ran
   exact .of_host (.same rfl rfl ⟨rfl, rfl⟩) rfl
 
 theorem ip_lower_progress_moves

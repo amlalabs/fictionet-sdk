@@ -107,8 +107,7 @@ private theorem step_owesOwn {cfg : HostConfig} {q q' : Whole.State} {ev : Whole
     obtain ⟨rest, front, _, _, rfl⟩ := step
     exact ⟨own.tail front rfl, fun _ => List.not_mem_nil⟩
   case linkUnreachable =>
-    simp only [Whole.Step] at step
-    subst step
+    obtain ⟨_, _, rfl⟩ := step
     exact ⟨own.same rfl (List.map_subset _ fun _ member => (List.mem_filter.mp member).1), fun _ => List.not_mem_nil⟩
   case releaseHeld =>
     obtain ⟨_, _, _, _, _, _, member, _⟩ := step

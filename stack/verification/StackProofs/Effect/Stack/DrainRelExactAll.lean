@@ -58,17 +58,21 @@ def NoticeSpec (now : U64) (item : fictionet_layer_link.OwedUp) (ip : StackIp R 
   match item with
   | .Unreachable hop token =>
     c' = c ∧ e6' = e6 ∧
-      q' = { q with owed := q.owed.filter (IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))) } ∧
+      q' = IpLayerDropTo.hopLost (.V6 (core.num.U128.to_be_bytes hop)) q ∧
       ip' = { ip with
-        host := { ip.host with icmp := ip'.host.icmp }
+        host := { ip.host with
+          icmp := ip'.host.icmp
+          redirect4_set := IpLayerDropTo.holdsPast ip.host (.V6 (core.num.U128.to_be_bytes hop)) }
         deferred_at := ip'.deferred_at
         retry := ip'.retry
         failed_v6 := token }
   | .Unreachable4 hop =>
     c' = c ∧ e6' = e6 ∧
-      q' = { q with owed := q.owed.filter (IpLayerDropTo.Keep (.V4 (core.num.U32.to_be_bytes hop))) } ∧
+      q' = IpLayerDropTo.hopLost (.V4 (core.num.U32.to_be_bytes hop)) q ∧
       ip' = { ip with
-        host := { ip.host with icmp := ip'.host.icmp }
+        host := { ip.host with
+          icmp := ip'.host.icmp
+          redirect4_set := IpLayerDropTo.holdsPast ip.host (.V4 (core.num.U32.to_be_bytes hop)) }
         deferred_at := ip'.deferred_at
         retry := ip'.retry }
   | .Parameters p =>

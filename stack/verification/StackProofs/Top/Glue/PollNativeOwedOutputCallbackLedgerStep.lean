@@ -36,7 +36,7 @@ theorem wholeStep_owed {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {e
     obtain ⟨rest, queue, _, _, rfl⟩ := step
     simp [owedSentBy, owedMadeBy, queue]
   | linkUnreachable =>
-    obtain rfl := step
+    obtain ⟨_, _, rfl⟩ := step
     simp only [owedSentBy, owedMadeBy, List.nil_append, List.append_nil]
     exact List.filter_sublist.map _
   | _ =>

@@ -60,70 +60,19 @@ theorem ipNativeUnifiedRel_notice_unreachable_quiet
     (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Unreachable u) := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  let mem := ipMem R MB
-  have old := atSt.inv.shadowRouted
-  obtain ⟨icmp, drop⟩ := drop_to_spec mem old.memLaws s.host.icmp st.q.owed u.next_hop old.owed old.icmpCountHalf
-  let failed : U64 :=
-    match (generalizing := false) u.next_hop with
-    | .V4 _ => s.failed_v6
-    | .V6 _ => u.resolution
-  let s₁ : StackDriven.IpState R MB :=
-    { s with host := { s.host with icmp }, failed_v6 := failed }
-  have unreachable : Ip.unreachable mem s u.next_hop u.resolution = ok s₁ := by
-    unfold Ip.unreachable
-    rw [drop.run, bind_ok]
-    cases hop : u.next_hop <;> simp [s₁, failed, hop, bind_ok]
-  let q₁ : Whole.State := { st.q with owed := st.q.owed.filter (Keep u.next_hop) }
-  have shadow : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s₁ e6)
-      (withShadowQSix q₁ s.host.six e6) := {
-    old with
-    pmax := old.pmax.frame rfl rfl rfl
-    routeCache := ⟨old.routeCache.last4_empty, old.routeCache.last6_valid⟩
-    owed := drop.owes
-    icmpCountHalf := by
-      show icmp.count.val + icmp.count.val ≤ _
-      rw [drop.count_eq]
-      exact old.icmpCountHalf
-    icmpSizeMtu := by
-      show c.mtu.val ≤ icmp.size.val
-      rw [drop.size_eq]
-      exact old.icmpSizeMtu
-    icmpSizeMax := by
-      show icmp.size.val ≤ 65535
-      rw [drop.size_eq]
-      exact old.icmpSizeMax
-    owedWire := fun f member => old.owedWire f (List.mem_filter.mp member).1
-    ringFrozen := by
-      show st.q.ring = icmp.count.val
-      rw [drop.count_eq]
-      exact old.ringFrozen }
-  have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s₁ q₁ :=
-    atSt.inv.of_shadowStep (s' := s₁) (qSh' := withShadowQSix q₁ s.host.six e6) rfl rfl rfl shadow
-  obtain ⟨s', lower, host, inv'⟩ := inv.lower_progress
+  obtain ⟨s', actual, host, left⟩ := atSt.inv.toRoutedInv.arrive_unreachable now u
   let ev : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop)))
-  have filtered : st.q.owed.filter (Keep u.next_hop) =
-      st.q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u.next_hop)) := by
-    rw [ipAddrOf_eq]
-    rfl
-  have step : IpNativeRoutedStep c₀ st ev { st with q := q₁ } := by
-    refine ⟨(IpEvolvedStep.normal id q₁ (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
-    exact congrArg (fun owed => ({ st.q with owed } : Whole.State)) filtered
+  have step : IpNativeRoutedStep c₀ st ev { st with q := hopLost u.next_hop st.q } :=
+    ⟨.normal id _ (by simp [Whole.Ev.Reconfig]) (step_hopLost _ st.q u.next_hop), IpEvolvedEv.noEnd4 rfl⟩
   have runs := atSt.runs.snoc step
-  have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) { st with q := q₁ } :=
+  have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) { st with q := hopLost u.next_hop st.q } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
       hi.2.2.2.2.2.1, trivial⟩) runs
-  have actual : (ipTakes R MB).arrive s now (.Unreachable u) = ok (.Done, s') := by
-    dsimp only [ipTakes]
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]
-    change (do let sa ← Ip.unreachable mem s u.next_hop u.resolution
-               let sb ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem sa
-               ok (fictionet_core.layer.Arrival.Done, sb)) = _
-    rw [unreachable, bind_tc_ok, lower, bind_tc_ok]
-  exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := q₁ }) { atSt with
-    places := atSt.places.kept (by rw [host]; rfl)
-    runs, inv := inv'
-    noStale4 := by rw [host]; exact atSt.noStale4
+  exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := hopLost u.next_hop st.q }) { atSt with
+    places := atSt.places.kept (congrArg tableLimits host :)
+    runs, inv := left.toUnified
+    noStale4 := by rw [host, redirOf_past]; exact atSt.noStale4.imp_right (·.past _)
+    clean6 := atSt.clean6.of_subset_routes fun _ left => .inl (List.mem_filter.mp left).1
     lt1280NoV6 := by rw [host]; exact atSt.lt1280NoV6
     kept := kept_native_routed_append runsInit atSt.kept rfl rfl .nil .nil
     control := atSt.control.step step

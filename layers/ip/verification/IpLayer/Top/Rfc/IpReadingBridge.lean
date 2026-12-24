@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.UnresolvedHop
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Step.Send
@@ -12,7 +13,7 @@ import IpLayer.Lemmas.SpecFields.StepSend
 
 /-! # Bridge lemmas between `IpLayer*` and `RfcFormIpReading`
 
-This file: `ipWire_eq_wire`, `ipAddrOf_eq`, `ipCastOf_eq`, `ipSpecOf_eq`, `ipSendRefusalOf_eq`,
+This file: `ipWire_eq_wire`, `ipAddrOf_eq`, `step_hopLost`, `ipCastOf_eq`, `ipSpecOf_eq`, `ipSendRefusalOf_eq`,
 `ipSendOf_eq`, `readUp4_to_reading`, `readUp6_to_reading`. -/
 
 open Aeneas Aeneas.Std Result
@@ -33,6 +34,12 @@ theorem ipWire_eq_wire (l : List U8) : RfcFormIpReading.ipWire l = wire l := rfl
 theorem ipAddrOf_eq (a : fictionet_core.addresses.Address) :
     RfcFormIpReading.ipAddrOf a = addrOf a := by
   cases a <;> rfl
+
+/-- A host that forgets the routes through a next hop its link gave up takes `linkUnreachable`. -/
+theorem step_hopLost (cfg : HostConfig) (q : Whole.State) (hop : fictionet_core.addresses.Address) :
+    Whole.Step cfg ipChoices q (.linkUnreachable (RfcFormIpReading.ipAddrOf hop)) (IpLayerDropTo.hopLost hop q) := by
+  rw [ipAddrOf_eq]
+  exact ⟨_, .inl rfl, rfl⟩
 
 theorem ipCastOf_eq (c : fictionet_interface_packets.LinkCast) :
     RfcFormIpReading.ipCastOf c = castOf c := by
