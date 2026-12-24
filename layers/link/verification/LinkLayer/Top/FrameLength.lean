@@ -1,5 +1,7 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.RequestHeader
+import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Step.Called
@@ -65,5 +67,16 @@ theorem long_frame_long_unit {s s_ : ArrayLink} {request : fictionet_interface_p
     (ran : linkLayer.header s request = ok (.Now hd, s_)) {unit : Nat}
     (long : 310 < max (hd.len.val + unit) hd.least.val) : 296 < unit := by
   rcases header_length ran with ⟨-, len, least⟩ | ⟨-, len, least⟩ <;> omega
+
+/-- **`send_to` returning `Now` on Ethernet is `header` returning `Now` (14 octets, least 60).** -/
+theorem header_of_send_to_now {s s_ : ArrayLink} {request : fictionet_interface_packets.Frame U32}
+    {mac : Std.Array U8 6#usize} (ethernet : s.medium = .Ethernet)
+    (ran : Link.send_to Mem s request = ok (.Now mac, s_)) :
+    ∃ hd, linkLayer.header s request = ok (.Now hd, s_) ∧ hd.len.val = 14 ∧ hd.least.val = 60 := by
+  have prepared := ethernet_send_to_prepared ethernet ran
+  have headed := (send_to_header_now Mem s s_ request _ _ mac prepared).2
+  rcases header_length headed with ⟨-, len, least⟩ | ⟨ip, -⟩
+  · exact ⟨_, headed, len, least⟩
+  · rw [ethernet] at ip; cases ip
 
 end LinkLayerTop
