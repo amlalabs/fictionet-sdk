@@ -9,7 +9,7 @@ import StackProofs.Top.Accept.UdpNamesCall
 ledger has for it, and every other row is bound to nothing. Every public call keeps it, by what the call told
 (`UdpNamesHeld.step`).
 
-NOT here: that it holds when the network is made.
+When the network is made it holds by `UdpNamesHeld.start` (UdpNamesStart.lean).
 
 Nothing here is a clause of the whole-stack statement. -/
 

@@ -167,7 +167,7 @@ theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : s
       (after.udp.udp.send_error = before.udp.udp.send_error ∧
         after.udp.udp.send_error_at = before.udp.udp.send_error_at) := by
   have laws := storage.rows
-  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_steady storage call) call.entries
+  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_aged storage call).steady call.entries
   have rewritten : ∀ {f}, UdpRowsRechecked udp.fictionet_layer_udpmemoryMemoryInst f before.udp.udp.rows
         after.udp.udp.rows → after.udp = { before.udp with udp := after.udp.udp } →
       UdpSocketOccupiedTable udp after.udp capacity := by

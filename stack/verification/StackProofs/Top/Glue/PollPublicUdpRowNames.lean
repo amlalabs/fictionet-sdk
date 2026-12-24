@@ -97,13 +97,14 @@ theorem UdpSendRoomCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS
   | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
   | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
-theorem UdpSendWrittenCall.names {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (call : UdpSendWrittenCall udp before handle answer after) :
+theorem UdpSendWrittenCall.names {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    (call : UdpSendWrittenCall udp before st handle answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases call with
   | invalidHandle => rfl
   | noRoom _ _ _ frame | noRow _ _ _ _ frame => rw [frame]
-  | moved _ _ _ _ _ rows => exact udpNameAt_same rows.rows
+  | moved _ _ _ _ _ rows | refused _ _ _ _ _ rows => exact udpNameAt_same rows.rows
   | queued _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem udpSockets_send_slice_names (storage : UdpStorageLaws (udpMemOf udp)) (entriesLaw : EntriesLaw udp)
