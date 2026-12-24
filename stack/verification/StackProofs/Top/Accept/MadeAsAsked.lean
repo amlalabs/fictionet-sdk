@@ -1,29 +1,29 @@
-import StackProofs.Acceptance.WholeStack
-import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
+import StackProofs.Top.Accept.RunSettings
+import StackProofs.Top.Glue.PollNetTraceStartReached
+import StackProofs.Top.Glue.PollInitialIface
+import StackProofs.Lemmas.IpLayerAnswers
+import IpLayer.Top.PathMtuExpiry
+import LinkLayer.Top.Settings
+import TcpLayer.Top.Calls.NewCount
+import UdpLayer.Top.New
 
 /-! # The settings of a network as its constructors made it
 
-`MadeAsAsked` (#865, start rows 5 to 10) is NOT PROVED here.
+`made_as_run` is the start clause of the whole-stack statement for the stack that runs: for every network the public
+constructors make there are settings `s` with `MadeAsRun codeOffsets start s`, and so with `MadeAsAsked`.
+
+Every field is proved with nothing assumed:
+
+* `device`, `expiry`: what `link_of` picks, the MTU, IP's settings and the ten minutes, from the start theorem.
+* `link`: `LinkLayerTop.link_new_settings` on the `Link::new` run of the interface. The address is the one
+  `Link::new` was given and the reachable time the one it drew.
+* `tcpPlaces`: `TcpTop.new_rows_count`.
+* the UDP fields: `UdpLayerTop.UdpNewMade`, which the start theorem gives for the model's configuration.
+* `udpRows`: `Udp::new` takes only storage whose every place holds a socket (`udp_new_rows_populated`).
+* `udpFacts`: UDP's facts of the model's configuration, at the port draw of this code.
 
 `startSettings` reads the settings off the model `public_net_constructed_reached` gives and off the
-native state. For these settings the fields `ipMtu`, `tcp`, `tcpKey`, `cookieKey`, `udp`,
-`receiveLimit` and `started` hold with nothing assumed (`startSettings_asked`). They are seven fields
-of the clause, not the clause.
-
-The other fields wait for facts that are not proved. Each private lemma below takes its fact as a
-hypothesis and is no proved field:
-
-* `tcpPlaces`: `O12`, of `Tcp::new` alone (TCP).
-* `link`: `L1`, of `Link::new` alone (Link), and `LinkMadeAs`, of the start theorem (the stack's start).
-  The address is the one `Link::new` was given (six zeros on bare IP) and the reachable time the one it
-  drew (`drawnReachable`).
-* `device`, `expiry`: `StartRow5`, of the constructors alone, and that the model's IP settings are
-  the native ones (the stack's start).
-* `udpFacts`: that the offsets' draw of a UDP port is the UDP layer's (row 4).
-
-`udpPlaces`, `udpAddresses`, `udpSizes`, `udpBootstrap`, `udpBuffer`, `udpRows` and `udpKey` have no
-lemma here. The UDP configuration of the model is a witness the start theorem hides, and a fact of
-`Udp::new` alone (U4) names another witness; only the start theorem can say they are one. -/
+native state. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim
@@ -37,8 +37,8 @@ open StackGlue.Poll
 variable {p : PublicProfile} {state : p.State}
 
 /-- The settings of a fresh network: those of its model, the UDP sizes it was given, and the receive
-limit and the clock of the native state. `tcpPlaces` is the number of rows of TCP's storage. -/
-def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces : Nat) : Settings where
+limit and the clock of the native state. `tcpPlaces` and `udpPlaces` are the rows of the two tables. -/
+def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces udpPlaces : Nat) : Settings where
   mtu := m.base.mtu
   medium := m.base.medium
   link := m.base.linkCfg
@@ -48,7 +48,7 @@ def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlace
   tcpKey := m.base.tcpKey
   cookieKey := m.base.cookieKey
   udp := start.udpCfg
-  udpPlaces := m.base.udpRows.val
+  udpPlaces
   udpStart := m.base.udpCfg
   udpFacts := m.base.udpFacts
   receiveLimit := state.ifaceState.stack.link.receive_limit
@@ -57,151 +57,160 @@ def startSettings (start : PublicNetStart p state) (m : PublicModel p) (tcpPlace
 /-- Seven fields of `MadeAsAsked` for the settings of a fresh network: the IP MTU is the device's, TCP's
 settings and keys and UDP's sizes are the ones given, and so are the receive limit and the clock. -/
 theorem startSettings_asked (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m)
-    (tcpPlaces : Nat) :
-    (startSettings start m tcpPlaces).ip.mtu.val = (startSettings start m tcpPlaces).mtu.val ∧
-      (startSettings start m tcpPlaces).tcp = start.tcpCfg ∧
-      (startSettings start m tcpPlaces).tcpKey = start.tcpKey ∧
-      (startSettings start m tcpPlaces).cookieKey = start.cookieKey ∧
-      (startSettings start m tcpPlaces).udp = start.udpCfg ∧
-      (startSettings start m tcpPlaces).receiveLimit = start.receiveLimit ∧
-      (startSettings start m tcpPlaces).started = start.now.micros.val := by
-  obtain ⟨limit, _, _, facts⟩ := new_iface_with_receive_policy start.ifaceNew start.limited
-  have clock : state.ifaceState.now = start.fresh.now := by
-    have read := congrArg iface.InterfaceOf.now start.iface
-    exact read
-  refine ⟨m.base.ipMtu, initial.tcpCfg, initial.tcpKey, initial.cookieKey, rfl, limit, ?_⟩
-  change state.ifaceState.now.micros.val = _
-  rw [clock, facts.nowEq]
+    (tcpPlaces udpPlaces : Nat) :
+    (startSettings start m tcpPlaces udpPlaces).ip.mtu.val = (startSettings start m tcpPlaces udpPlaces).mtu.val ∧
+      (startSettings start m tcpPlaces udpPlaces).tcp = start.tcpCfg ∧
+      (startSettings start m tcpPlaces udpPlaces).tcpKey = start.tcpKey ∧
+      (startSettings start m tcpPlaces udpPlaces).cookieKey = start.cookieKey ∧
+      (startSettings start m tcpPlaces udpPlaces).udp = start.udpCfg ∧
+      (startSettings start m tcpPlaces udpPlaces).receiveLimit = start.receiveLimit ∧
+      (startSettings start m tcpPlaces udpPlaces).started = start.now.micros.val :=
+  ⟨m.base.ipMtu, initial.tcpCfg, initial.tcpKey, initial.cookieKey, rfl, initial.receiveLimit, by
+    change (state.ifaceState.now.micros.val : Int) = _
+    rw [initial.now]⟩
 
-/-! ## Joins that wait for a fact -/
+/-- What `link_of` picks, with the medium and the station written as the text writes them. -/
+private theorem link_picks (caps : device.DeviceCapabilities) (address : Option (Std.Array U8 6#usize))
+    (medium : fictionet_layer_link.Medium) (mac : Std.Array U8 6#usize) :
+    (∃ mtu, iface.link_of caps address = ok (medium, mac, mtu)) →
+    medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
+      mac = (match caps.medium, address with | .Ethernet, some a => a | _, _ => Array.repeat 6#usize 0#u8) := by
+  rintro ⟨mtu, run⟩
+  obtain ⟨a, b⟩ := link_of_picks run
+  generalize caps.medium = cm at a b ⊢
+  cases cm <;> cases address <;> exact ⟨a, b⟩
 
-/-- O12 (TCP): `Tcp::new` makes a host only on storage with at least as many rows as asked for. -/
-def O12 (p : PublicProfile) : Prop :=
-  ∀ (config : fictionet_layer_tcp.memory.Config) (arenas : fictionet_layer_tcp.memory.Arenas p.TM p.B p.G p.C p.O)
-    (key : Std.Array U8 32#usize) (made : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O),
-    fictionet_layer_tcp.Tcp.new p.tcp.fictionet_layer_tcpmemoryMemoryInst config arenas key = ok (some made) →
-    ∃ n, p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-        arenas.rows = ok n ∧ config.connections.val ≤ n.val
+/-- The medium `link_of` picks, as the text writes it. -/
+private theorem link_picks_medium (caps : device.DeviceCapabilities) (address : Option (Std.Array U8 6#usize))
+    (medium : fictionet_layer_link.Medium) :
+    (∃ mac mtu, iface.link_of caps address = ok (medium, mac, mtu)) →
+    medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) := by
+  rintro ⟨mac, mtu, run⟩
+  have a := (link_of_picks run).1
+  generalize caps.medium = cm at a ⊢
+  cases cm <;> cases address <;> exact a
 
-/-- Not a proved field: it waits for `O12`. -/
-private theorem tcpPlaces_of_O12 (o12 : O12 p) (start : PublicNetStart p state) (m : PublicModel p) :
-    ∃ n, p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-        start.tcpArenas.rows = ok n ∧ (startSettings start m n.val).tcpPlaces = n.val ∧
-      start.tcpCfg.connections.val ≤ n.val :=
-  let ⟨n, counted, enough⟩ := o12 _ _ _ _ start.tcpNew
-  ⟨n, counted, rfl, enough⟩
-
-/-- L1 (Link): the link `Link::new` makes on the stack's arrays keeps a station for 60 s, calls a
-neighbour unreachable after 3 s, holds 16 notices and two routers, and draws its reachable time between
-a half and one and a half of 30 s (RFC 4861 6.3.2). -/
-def L1 : Prop :=
-  ∀ (arenas : StackHeadlineJoin.ArrayLinkArenas) (medium : fictionet_layer_link.Medium)
-    (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources) (mtu : U32) made,
-    fictionet_layer_link.Link.new StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT arenas medium
-      address sources mtu = ok (some made) →
-    fictionet_layer_link.KEEP_MS = 60000#u64 ∧
-      fictionet_layer_link.memory.Config.DEFAULT.unreachable_ms = 3000#u64 ∧
-      fictionet_layer_link.memory.Config.DEFAULT.upward_notices = 16#usize ∧
-      fictionet_layer_link.nd.REACHABLE_TIME_MS = 30000#u64 ∧
-      _root_.Link.Calls.linkRouterPlaces StackEffect.Tx.linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst
-        arenas.routers6 = 2 ∧
-      ∀ bare, 15000 ≤ (_root_.Link.Calls.linkLayerConfig address sources.nd bare fictionet_layer_link.nd.sample_from
-          60000#u64 3000#u64 16#usize 30000#u64 2 mtu).vars₀.reachableTime ∧
-        (_root_.Link.Calls.linkLayerConfig address sources.nd bare fictionet_layer_link.nd.sample_from
-          60000#u64 3000#u64 16#usize 30000#u64 2 mtu).vars₀.reachableTime ≤ 45000
-
-/-- What the start theorem hides of Link: the model's Link settings are those of the link `Link::new`
-made, at the hardware address the interface was given on Ethernet, and at six zeros on bare IP. -/
-def LinkMadeAs (start : PublicNetStart p state) (m : PublicModel p) (address : Std.Array U8 6#usize) : Prop :=
-  ∃ (arenas : StackHeadlineJoin.ArrayLinkArenas) (made : _),
-    fictionet_layer_link.Link.new StackEffect.Tx.linkMem fictionet_layer_link.memory.Config.DEFAULT arenas
-      m.base.medium address start.linkSources m.base.mtu = ok (some made) ∧
-    m.base.linkCfg = _root_.Link.Calls.linkLayerConfig address start.linkSources.nd
-      (match m.base.medium with | .Ethernet => false | .Ip => true) fictionet_layer_link.nd.sample_from
-      fictionet_layer_link.KEEP_MS fictionet_layer_link.memory.Config.DEFAULT.unreachable_ms
-      fictionet_layer_link.memory.Config.DEFAULT.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
-      (_root_.Link.Calls.linkRouterPlaces StackEffect.Tx.linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst
-        arenas.routers6) m.base.mtu ∧
-    (m.base.medium = .Ethernet → start.address = some address) ∧
-    (m.base.medium = .Ip → address = Array.repeat 6#usize 0#u8)
-
-/-- The reachable time Link draws at `Link::new` from the sources the interface was given: what
-`sample_from` answers on the stream of `linkSources.nd` for the base of 30 s. -/
-def drawnReachable (start : PublicNetStart p state) (m : PublicModel p) (address : Std.Array U8 6#usize) : Nat :=
-  (_root_.Link.Calls.linkLayerConfig address start.linkSources.nd
-    (match m.base.medium with | .Ethernet => false | .Ip => true) fictionet_layer_link.nd.sample_from
-    60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu).vars₀.reachableTime
-
-/-- Not a proved field: it waits for `L1` and `LinkMadeAs`. The hardware address is the one `Link::new`
-was given and the reachable time the one it drew, not any in the range. -/
-private theorem link_of_L1 (l1 : L1) (start : PublicNetStart p state) (m : PublicModel p)
-    (address : Std.Array U8 6#usize) (made : LinkMadeAs start m address) (tcpPlaces : Nat) :
-    (startSettings start m tcpPlaces).link =
-        linkSettings (startSettings start m tcpPlaces).medium address (startSettings start m tcpPlaces).mtu.val
-          (drawnReachable start m address) ∧
-      15000 ≤ drawnReachable start m address ∧ drawnReachable start m address ≤ 45000 ∧
-      ((startSettings start m tcpPlaces).medium = .Ethernet → start.address = some address) ∧
-      ((startSettings start m tcpPlaces).medium = .Ip → address = Array.repeat 6#usize 0#u8) := by
-  obtain ⟨arenas, link, new, cfg, given, zeros⟩ := made
-  obtain ⟨keep, unreachable, notices, base, places, range⟩ := l1 _ _ _ _ _ _ new
-  refine ⟨?_, (range _).1, (range _).2, given, zeros⟩
-  change m.base.linkCfg = linkSettings m.base.medium address m.base.mtu.val (drawnReachable start m address)
-  rw [cfg, keep, unreachable, notices, base, places]
-  unfold drawnReachable
-  generalize m.base.medium = medium
-  cases medium <;> rfl
-
-/-- Start row 5, of the constructors alone: the medium is Ethernet on an Ethernet device with an address,
-the MTU is the device's without the Ethernet header, or the most the arenas take, and IP starts with no
-gateway, a hop limit of 64, a reassembly time of 60 s and ten minutes for a path's MTU. -/
-def StartRow5 (start : PublicNetStart p state) : Prop :=
-  ∃ caps most, p.driver.capabilities start.device = ok caps ∧
-    state.ifaceState.stack.link.medium =
-      (match caps.medium, start.address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
-    arena_mtu p.R p.MB = ok most ∧
-    state.ifaceState.cx.device_ip_mtu.val = min (caps.max_transmission_unit.val -
-      match state.ifaceState.stack.link.medium with | .Ethernet => 14 | .Ip => 0) most.val ∧
-    state.ifaceState.stack.ip.host.config = {
-      gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := state.ifaceState.stack.ip.host.config.mtu
-      path_mtu_expiry_ms := (600000#u64, 600000#u64), reassembly_timeout_ms := 60000#u64
-      any_ip := false, loopback := caps.loopback }
-
-/-- Not proved fields (`device` and `expiry`): they wait for `StartRow5` and for `native`, that the model's
-IP settings are the native ones, which the start theorem hides. -/
-private theorem device_of_row5 (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m)
-    (row5 : StartRow5 start) (native : m.base.ipCfg = state.ifaceState.stack.ip.host.config) (tcpPlaces : Nat) :
+/-- The device, the MTU, IP's settings and the ten minutes of a fresh network (`device` and `expiry`). -/
+theorem startSettings_device (start : PublicNetStart p state) {m : PublicModel p}
+    (initial : p.InitialModel start m) (tcpPlaces udpPlaces : Nat) :
     (∃ caps most, p.driver.capabilities start.device = ok caps ∧
-      (startSettings start m tcpPlaces).medium =
+      (startSettings start m tcpPlaces udpPlaces).medium =
         (match caps.medium, start.address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) ∧
       arena_mtu p.R p.MB = ok most ∧
-      (startSettings start m tcpPlaces).mtu.val = min (caps.max_transmission_unit.val -
-        match (startSettings start m tcpPlaces).medium with | .Ethernet => 14 | .Ip => 0) most.val ∧
-      (startSettings start m tcpPlaces).ip = {
-        gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8, mtu := (startSettings start m tcpPlaces).ip.mtu
-        path_mtu_expiry_ms := (startSettings start m tcpPlaces).ip.path_mtu_expiry_ms
+      (startSettings start m tcpPlaces udpPlaces).mtu.val = min (caps.max_transmission_unit.val -
+        match (startSettings start m tcpPlaces udpPlaces).medium with | .Ethernet => 14 | .Ip => 0) most.val ∧
+      (startSettings start m tcpPlaces udpPlaces).ip = {
+        gateway4 := 0#u32, gateway6 := 0#u128, hop_limit := 64#u8
+        mtu := (startSettings start m tcpPlaces udpPlaces).ip.mtu
+        path_mtu_expiry_ms := (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms
         reassembly_timeout_ms := 60000#u64, any_ip := false, loopback := caps.loopback }) ∧
-      (startSettings start m tcpPlaces).ip.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
-  obtain ⟨caps, most, capable, medium, arenas, mtu, config⟩ := row5
-  have ip : (startSettings start m tcpPlaces).ip = state.ifaceState.stack.ip.host.config := native
-  have expiry : state.ifaceState.stack.ip.host.config.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
-    rw [config]
-  refine ⟨⟨caps, most, capable, ?_, arenas, ?_, ?_⟩, ?_⟩
-  · change m.base.medium = _
-    rw [initial.medium]
-    exact medium
+      (startSettings start m tcpPlaces udpPlaces).ip.path_mtu_expiry_ms = (600000#u64, 600000#u64) := by
+  obtain ⟨caps, mac, _, arenas, capable, linked, _, _⟩ := initial.linkCfg
+  have medium := link_picks_medium caps start.address m.base.medium ⟨_, _, linked⟩
+  obtain ⟨caps', capable', used⟩ := initial.usedMtu
+  cases Library.ok_inj (capable.symm.trans capable')
+  obtain ⟨caps', mtu, capable', _, ip⟩ := initial.ipCfg
+  cases Library.ok_inj (capable.symm.trans capable')
+  obtain ⟨most, arena, mostVal⟩ := StackDifftest.arena_mtu_val p.R p.MB
+  have expiry : fictionet_layer_ip.PATH_MTU_EXPIRY_MS = 600000#u64 :=
+    UScalar.eq_of_val_eq IpLayerTop.path_mtu_expiry_ms_val
+  refine ⟨⟨caps, most, capable, medium, arena, ?_, ?_⟩, ?_⟩
   · change m.base.mtu.val = min (_ - match m.base.medium with | .Ethernet => 14 | .Ip => 0) _
-    rw [initial.mtu, initial.medium]
-    exact mtu
-  · rw [ip, expiry]
-    exact config
-  · rw [ip]
-    exact expiry
+    rw [used, mostVal, medium]
+    unfold usedMtu StackGlue.Poll.deviceMtu
+    generalize caps.medium = cm
+    cases cm <;> cases start.address <;> rfl
+  · have held : (startSettings start m tcpPlaces udpPlaces).ip = initStackIpConfig mtu caps.loopback := ip
+    rw [held]
+    rfl
+  · change m.base.ipCfg.path_mtu_expiry_ms = _
+    rw [ip]
+    change (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS) = _
+    rw [expiry]
 
-/-- Not a proved field: it waits for `draw`, that the offsets' draw of a UDP port is the UDP layer's (row 4). -/
-private theorem udpFacts_of_row4 (o : Offsets)
-    (draw : ∀ key k ports bound, ephemeralDrawOf key k ports bound = o.udpPort key k)
-    (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces : Nat) :
-    UdpFactsOf o (startSettings start m tcpPlaces).udpStart (startSettings start m tcpPlaces).udpFacts :=
+/-- The address `link_of` picks is the one `givenAddress` names, and on Ethernet it is the program's. -/
+private theorem given_of_picked (caps : device.DeviceCapabilities) (address : Option (Std.Array U8 6#usize))
+    (medium : fictionet_layer_link.Medium) (mac : Std.Array U8 6#usize) :
+    medium = (match caps.medium, address with | .Ethernet, some _ => .Ethernet | _, _ => .Ip) →
+    mac = (match caps.medium, address with | .Ethernet, some a => a | _, _ => Array.repeat 6#usize 0#u8) →
+    (match medium, address with | .Ethernet, some a => a | _, _ => Array.repeat 6#usize 0#u8) = mac ∧
+      (medium = .Ethernet → address = some mac) := by
+  rintro rfl rfl
+  generalize caps.medium = cm
+  cases cm <;> cases address <;> simp
+
+/-- Link's settings of a fresh network (`link`, and the equation of `MadeAsRun`): the hardware address is
+the one `Link::new` was given and the reachable time the one it drew, between 15 and 45 seconds. -/
+theorem link_as_made (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m) :
+    m.base.linkCfg = linkSettings m.base.medium (givenAddress start m.base.medium) m.base.mtu.val
+        (drawnReachableTime start m.base.medium m.base.mtu) ∧
+      15000 ≤ drawnReachableTime start m.base.medium m.base.mtu ∧
+      drawnReachableTime start m.base.medium m.base.mtu ≤ 45000 ∧
+      (m.base.medium = .Ethernet → start.address = some (givenAddress start m.base.medium)) := by
+  have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.device state.dev
+    start.now start.fresh start.ifaceNew
+  obtain ⟨caps, medium, mac, _, arenas, link, _, _, _, capable, ⟨_, linked⟩, arrays, new, _⟩ := facts.readback
+  obtain ⟨caps', mac', _, arenas', capable', linked', arrays', cfg⟩ := initial.linkCfg
+  cases Library.ok_inj (capable.symm.trans capable')
+  cases Library.ok_inj (arrays.symm.trans arrays')
+  have same := Library.ok_inj (linked.symm.trans linked')
+  simp only [Prod.mk.injEq] at same
+  obtain ⟨rfl, rfl, -⟩ := same
+  obtain ⟨pickedMedium, pickedMac⟩ := link_picks caps start.address _ _ ⟨_, linked⟩
+  obtain ⟨given, ether⟩ := given_of_picked caps start.address _ _ pickedMedium pickedMac
+  replace given : givenAddress start m.base.medium = mac := given
+  have cx : state.ifaceState.cx = start.fresh.cx := by
+    have read := congrArg iface.InterfaceOf.cx start.iface
+    exact read
+  have mtu : m.base.mtu = start.fresh.cx.device_ip_mtu := initial.mtu.trans (congrArg (·.device_ip_mtu) cx)
+  rw [← mtu] at new
+  have settings := LinkLayerTop.link_new_settings new
+  dsimp only at settings
+  have bare : fictionet_layer_link.Medium.rec (motive := fun _ => Bool) false true m.base.medium =
+      isIpMediumBool m.base.medium := by
+    cases m.base.medium <;> rfl
+  rw [bare] at settings
+  obtain ⟨_, _, numbers, reachable, low, high, _, vars⟩ := settings
+  replace cfg := cfg.trans numbers
+  rw [numbers] at vars
+  have held : (_root_.Link.Calls.linkLayerConfig mac start.linkSources.nd (isIpMediumBool m.base.medium)
+      fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu).vars₀ =
+      ⟨m.base.mtu.val, 0, 30000, reachable, 1000⟩ := vars
+  have drawn : drawnReachableTime start m.base.medium m.base.mtu = reachable := by
+    have read : drawnReachableTime start m.base.medium m.base.mtu =
+        (_root_.Link.Calls.linkLayerConfig (givenAddress start m.base.medium) start.linkSources.nd
+          (isIpMediumBool m.base.medium) fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2
+          m.base.mtu).vars₀.reachableTime := by
+      unfold drawnReachableTime
+      cases m.base.medium <;> rfl
+    rw [given, held] at read
+    exact read
+  rw [drawn, given]
+  refine ⟨?_, low, high, ether⟩
+  have eta : _root_.Link.Calls.linkLayerConfig mac start.linkSources.nd (isIpMediumBool m.base.medium)
+      fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu =
+      { _root_.Link.Calls.linkLayerConfig mac start.linkSources.nd (isIpMediumBool m.base.medium)
+          fictionet_layer_link.nd.sample_from 60000#u64 3000#u64 16#usize 30000#u64 2 m.base.mtu with
+        vars₀ := ⟨m.base.mtu.val, 0, 30000, reachable, 1000⟩ } := by
+    rw [← held]
+  refine cfg.trans (Eq.trans eta ?_)
+  cases m.base.medium <;> rfl
+
+/-- UDP starts with as many ports as its table has rows: `Udp::new` takes only storage whose every place
+holds a socket. -/
+private theorem udpRows_every_place_holds_a_socket (start : PublicNetStart p state) {n : Usize}
+    (counted : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
+      start.udpArenas.rows = ok n) :
+    Udp.Host.udpSlotCount p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
+      start.udpArenas.rows = n.val :=
+  (UdpLayerTop.udp_new_slotCount_eq_count _ _ counted).mpr
+    (UdpLayerSim.udp_new_rows_populated start.udpNew counted)
+
+/-- UDP's facts of a fresh network are the ones `rfc/udp` asks of its settings, with the port draw of
+this code (`codeOffsets`). Nothing is assumed; the settings are those of the start model. -/
+theorem startSettings_udpFacts (start : PublicNetStart p state) (m : PublicModel p) (tcpPlaces udpPlaces : Nat) :
+    UdpFactsOf codeOffsets (startSettings start m tcpPlaces udpPlaces).udpStart
+      (startSettings start m tcpPlaces udpPlaces).udpFacts :=
   let layer := m.base.udpLayer
   { settings := layer.settings, sendBuffer := layer.send_buffer, noOptions := layer.max_send_options
     ports := layer.max_ports, addresses := layer.host_addresses, noTunnels := layer.send_tunnel_ports
@@ -210,9 +219,51 @@ private theorem udpFacts_of_row4 (o : Offsets)
     draw := by
       change m.base.udpFacts.ephemeralDraw = _
       rw [layer.ephemeral_draw]
-      funext k ports bound
-      exact draw _ _ _ _ }
+      rfl }
+
+/-- The settings of a fresh network are as asked and as run. -/
+theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} (initial : p.InitialModel start m) :
+    ∃ s, MadeAsRun codeOffsets start s := by
+  obtain ⟨tcpRows, tcpCounted, tcpEnough⟩ := TcpTop.new_rows_count start.tcpNew
+  have made := initial.udpMade
+  obtain ⟨udpRows, udpCounted, udpEnough⟩ := made.places
+  obtain ⟨ipMtu, tcp, tcpKey, cookieKey, udp, limit, started⟩ :=
+    startSettings_asked start initial tcpRows.val udpRows.val
+  obtain ⟨device, expiry⟩ := startSettings_device start initial tcpRows.val udpRows.val
+  obtain ⟨link, low, high, ether⟩ := link_as_made start initial
+  exact ⟨startSettings start m tcpRows.val udpRows.val,
+    { asked :=
+        { device, ipMtu, expiry
+          link := ⟨_, _, link, low, high, ether⟩
+          tcp, tcpKey, cookieKey, udp
+          tcpPlaces := ⟨tcpRows, tcpCounted, rfl, tcpEnough⟩
+          udpPlaces := ⟨udpRows, udpCounted, rfl, udpEnough⟩
+          udpAddresses := ⟨made.addrs, made.anyIp, made.s6, made.s4⟩
+          udpSizes := made.sizes
+          udpBootstrap := made.boot
+          udpBuffer := made.cap
+          udpRows := made.slotCount.trans (udpRows_every_place_holds_a_socket start udpCounted)
+          udpKey := made.ephemeralKey
+          udpFacts := startSettings_udpFacts start m tcpRows.val udpRows.val
+          receiveLimit := limit
+          started }
+      link }⟩
+
+/-- **The start clause for the stack that runs.** A network the public constructors made has settings
+that are as asked, at the offsets of this code, with the address and the reachable time of the run. -/
+theorem made_as_run (start : PublicNetStart p state) : ∃ s, MadeAsRun codeOffsets start s :=
+  let ⟨_, initial, _⟩ := public_net_constructed_reached start
+  startSettings_made start initial
+
+theorem made_as_asked (start : PublicNetStart p state) : ∃ s, MadeAsAsked codeOffsets start s :=
+  let ⟨s, run⟩ := made_as_run start
+  ⟨s, run.asked⟩
 
 #print axioms startSettings_asked
+#print axioms startSettings_device
+#print axioms link_as_made
+#print axioms startSettings_udpFacts
+#print axioms made_as_run
+#print axioms made_as_asked
 
 end StackAccept
