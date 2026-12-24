@@ -1,18 +1,21 @@
 import StackProofs.Top.Glue.PollReturnsTcpHost
+import StackProofs.Top.Glue.PollTcpHeldFor
 import TcpLayer.Top.Join.NumbersKept
 import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.RowsNumberedInPlace
 import TcpLayer.Top.Join.SeatsKept
+import TcpLayer.Top.Join.Unopened
 
-/-! # The host calls of one call on the table number no row but those they open or settle
+/-! # The host calls of one call on the table change who holds no row but those they open, release or settle
 
-`TcpHostRan.numbers` reads it off the calls and their answers, so a refused OPEN numbers nothing.
-`TcpHostRan.opened` is the other half: the row an OPEN was answered for has the name's generation after
-the list, where no later call numbers it. `TcpHostRan.seats`: no call takes a row out of its place. -/
+`TcpHostRan.numbers` reads it off the calls and their answers, so a refused OPEN or RELEASE changes nothing.
+`TcpHostRan.opened` is the other half: the row an OPEN was answered for is held for the name after the
+list, where no later call changes who holds it. `TcpHostRan.seats`: no call takes a row out of its place. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (NumbersWithin RowsNumberedBut RowsKept RowsNumbered SeatsKept TcpSettleCall TcpSettleAnswer LayerEvSettle)
+open TcpLayerTopJoin (NumbersWithin OpensWithin RowsNumberedBut RowsKept RowsNumbered SeatsKept TcpSettleCall
+  TcpSettleAnswer LayerEvSettle)
 
 set_option autoImplicit false
 
@@ -55,7 +58,7 @@ theorem TcpHostRan.within (ran : TcpHostRan mem laws deviceMtu opens timed now h
   | nil => exact nofun
   | call _ within _ _ ih => exact List.forall_mem_cons.mpr ⟨within.numbers _, ih⟩
   | rows _ _ ih | room _ _ ih => exact ih
-  | sent _ _ _ _ _ _ ih | received _ _ _ _ _ _ _ ih => exact List.forall_mem_cons.mpr ⟨trivial, ih⟩
+  | sent _ _ _ _ _ _ ih | received _ _ _ _ _ _ _ ih => exact List.forall_mem_cons.mpr ⟨OpensWithin.numbers nofun _, ih⟩
 
 theorem TcpHostRan.numbers (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
@@ -141,13 +144,13 @@ theorem TcpHostRan.at_call {question : TcpSettleCall} {answer : TcpSettleAnswer}
       obtain ⟨mid, next, first, found⟩ := ih same
       exact ⟨mid, next, .received untimed place owned some_ held consumed first, found⟩
 
-/-- The row an OPEN was answered for, after a list of calls that ends with calls that do not number it. -/
+/-- The row an OPEN was answered for, after a list of calls that ends with calls that do not change who holds it. -/
 theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call} {data : Slice U8} {octets : List U8}
     (opening : TcpLayerTopJoin.opensCall call = true) {pre post : List (TcpSettleCall × TcpSettleAnswer)}
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
     (ran : TcpHostRan mem laws deviceMtu opens timed now host (pre ++ (.inl (call, data), .inl (.Named who, octets)) :: post) last)
     (later : ∀ c ∈ post, NumbersWithin (· ≠ who.row) c.1 c.2) :
-    ∀ row, SlotSome mem last who.row row → row.generation = who.generation := by
+    ∀ row, SlotSome mem last who.row row → HeldFor (some who.generation) row := by
   obtain ⟨_, _, first, admitted, run, rest⟩ := ran.at_call
     ⟨fun _ _ _ _ same => by cases same; cases opening, fun _ _ _ same => by cases same; cases opening⟩
   obtain ⟨_, there⟩ := first.related live
@@ -157,7 +160,8 @@ theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call}
   obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj run
   cases Sum.inl.inj said
-  exact same.trans (TcpLayerTopJoin.opened_number laws (related_counted there) inner opening held)
+  obtain ⟨number, numbered, owned⟩ := TcpLayerTopJoin.opened_number laws (related_counted there) inner opening held
+  exact HeldFor.kept ⟨number, fun zero => numbered (Option.some.inj zero), owned⟩ same
 
 end
 
@@ -186,7 +190,12 @@ theorem TcpTableLive.seats (live : TcpTableLive p m one)
   obtain ⟨⟨_, calls⟩, _⟩ := ran
   exact calls.seats rel
 
-/-- The row an OPEN was answered for has the generation of the name. -/
+theorem TcpTableLive.unopened (live : TcpTableLive p m one) :
+    TcpLayerTopJoin.RowsUnopened p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host := by
+  obtain ⟨_, _, rel⟩ := live
+  exact rel.unopened
+
+/-- The row an OPEN was answered for is held for the name. -/
 theorem TcpTableLive.opened (live : TcpTableLive p m one) {who : fictionet_interface_streams.tcp.TcpName} {call}
     {data : Slice U8} {octets : List U8} {pre post : List (TcpSettleCall × TcpSettleAnswer)}
     (opening : TcpLayerTopJoin.opensCall call = true)
@@ -194,7 +203,7 @@ theorem TcpTableLive.opened (live : TcpTableLive p m one) {who : fictionet_inter
       (pre ++ (.inl (call, data), .inl (.Named who, octets)) :: post) two)
     (later : ∀ c ∈ post, NumbersWithin (· ≠ who.row) c.1 c.2) :
     ∀ row, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst two.host who.row row →
-      row.generation = who.generation := by
+      HeldFor (some who.generation) row := by
   obtain ⟨_, _, rel⟩ := live
   exact ran.1.opened opening rel later
 

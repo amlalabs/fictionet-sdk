@@ -1,12 +1,14 @@
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.TcpRunsKept
 import StackProofs.Top.Glue.PollTcpAbortTaken
+import TcpLayer.Top.Calls.IoAnswersCore
 
-/-! # The host calls on the row of a handle, read off the ledger
+/-! # The row of a handle, read off the ledger
 
-The entry of a handle the program holds keeps the connection of the ledger, and the row has its generation
-(`TcpNamedNumbered`). So an ABORT of the row that is taken is on that connection, and with none a settlement
-lets the row go.
+The entry of a handle the program holds keeps the connection of the ledger, and the row is held for it
+(`TcpNamedNumbered`): it has its generation and is not released (`ProgramOf.row_owns`). So an ABORT of the row
+that is taken is on that connection, and with none a settlement lets the row go.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -44,6 +46,21 @@ theorem ProgramOf.tcp_name_at (program : ProgramOf o s before g r) (minted : han
   unfold sockets.tcp.TcpSockets.name_at
   rw [read, Std.bind_ok, got, Std.bind_ok, nm]
   cases e.opened <;> rfl
+
+/-- The connection the ledger has for a handle holds the row. -/
+theorem ProgramOf.row_owns (program : ProgramOf o s before g r) (table : PublicTcpTableKept p before.sockets.tcp)
+    {nm : fictionet_interface_streams.tcp.TcpName} (has : g.nm handle = some nm) :
+    TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm := by
+  obtain ⟨e, named⟩ := (program.tcps handle).mp (program.tcpTable.name_row has).1
+  have sock := program.tcp handle e named
+  obtain ⟨-, ⟨es, read, here⟩, -⟩ := named
+  rw [← handleRow_val handle.row] at here
+  obtain ⟨number, opened, rfl⟩ := Option.map_eq_some_iff.mp (sock.nm.symm.trans has)
+  obtain ⟨row, slot⟩ := table.seated es read _ e here
+  have held := table.named es read _ e row here sock.named slot
+  rw [opened] at held
+  obtain ⟨_, _, _, place⟩ := slot
+  exact ⟨fun zero => held.numbered (congrArg some zero), row, place, held.generation, held.owned⟩
 
 /-- An ABORT of the row that is taken is on the connection of the ledger. -/
 theorem ProgramOf.abort_taken (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)

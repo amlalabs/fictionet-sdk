@@ -252,7 +252,7 @@ theorem tcp_release_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : 
     obtain ⟨took, flag, step⟩ := Library.bind_ok_inv step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     have asked : TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts [(.inl (.Release nm, tcpNoOctets), .inl (said, []))]
-        { ts with host } := .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun nofun call
+        { ts with host } := .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
     cases said with
     | Taken =>
       cases Library.ok_inj flag

@@ -31,7 +31,7 @@ Arms of the clause, not the clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
-open TcpLayerTopJoin (NumbersWithin TcpSettleCall TcpSettleAnswer)
+open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -75,7 +75,10 @@ private def BeforeOpen (slot : Usize) (c : TcpSettleCall × TcpSettleAnswer) : P
 
 private theorem BeforeOpen.quiet {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer} (before : BeforeOpen slot c) :
     NumbersWithin (fun _ => False) c.1 c.2 := by
-  rcases before with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl | ⟨_, rfl⟩, rfl⟩ <;> trivial
+  rcases before with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩
+  · trivial
+  · trivial
+  · exact OpensWithin.numbers nofun _
 
 private theorem BeforeOpen.abort_at {slot : Usize} {who : TcpName} {answer : TcpSettleAnswer}
     (before : BeforeOpen slot (.inl (.Abort who, tcpNoOctets), answer)) : who.row = slot := by

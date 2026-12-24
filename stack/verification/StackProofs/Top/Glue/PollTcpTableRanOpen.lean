@@ -16,7 +16,7 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_listen
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
-open TcpLayerTopJoin (openedRow)
+open TcpLayerTopJoin (holderRow)
 
 set_option autoImplicit false
 
@@ -218,7 +218,7 @@ theorem tcp_open_passive_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {a
   unfold sockets.tcp_calls.TcpSockets.open_passive at run
   obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
-  have within : ∀ row, TcpLayerTopJoin.openedRow (.OpenPassive at_ port bound) = some row → opens row :=
+  have within : ∀ row, TcpLayerTopJoin.holderRow (.OpenPassive at_ port bound) = some row → opens row :=
     fun _ same => by cases same; exact asked
   have opened : TcpTableRanCalls tcp laws mtu opens timed ts
       [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (said, []))] { ts with host } :=

@@ -232,7 +232,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
     exact (unblocked_polled told).rows_numbered entries p.storage.tcpLayer numbered (frame.entries.unblocked told start)
   | addTcp _ _ ran => exact live.numbered_add_tcp numbered ran
   | removeTcp _ _ _ _ ran => exact live.numbered_remove_tcp numbered ran
-  | releaseTcp _ _ _ _ ran => exact live.numbered_release_tcp numbered ran
+  | releaseTcp _ minted _ _ ran => exact live.numbered_release_tcp kept.ready.entries numbered minted ran
   | accept _ minted _ _ _ ran => exact live.numbered_accept kept.ready numbered minted ran
   | listen _ minted _ _ _ ran => exact live.numbered_listen kept.ready.entries numbered minted ran
   | connect _ minted _ _ _ _ _ ran =>

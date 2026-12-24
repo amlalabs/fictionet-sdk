@@ -17,7 +17,7 @@ Arms of the clause, not the clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostAnswer)
-open TcpLayerTopJoin (NumbersWithin TcpSettleCall TcpSettleAnswer)
+open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -52,7 +52,7 @@ private theorem userCalls_abort_settle {who : TcpName} {ans : TcpHostAnswer} {sl
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
   {m : PublicModel p} {handle : sockets.TcpHandle}
 
-/-- What the ABORT of the handle's row tells, where no call before it numbers a row. -/
+/-- What the ABORT of the handle's row tells, where no call before it changes who holds a row. -/
 private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : PublicReached p before m)
     (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64) {slot : Usize}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {opens : Usize → Prop}
@@ -69,7 +69,7 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
     rw [program.abort_taken reached.tcpLive table minted row rfl ran (fun c mem => by
       rcases List.mem_append.mp mem with early | last
       · exact quiet c early
-      · cases List.mem_singleton.mp last; trivial) (List.mem_append_right _ (List.mem_singleton.mpr rfl))]
+      · cases List.mem_singleton.mp last; exact OpensWithin.numbers nofun _) (List.mem_append_right _ (List.mem_singleton.mpr rfl))]
     exact .inl rfl
   · have refused : Refusals (userCalls (tcpHostEvents [(.inl (.Abort ⟨slot, number⟩, tcpNoOctets),
         .inl (.Refused e, []))])) := fun c hc => by

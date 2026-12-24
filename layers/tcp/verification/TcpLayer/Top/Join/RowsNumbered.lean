@@ -17,11 +17,11 @@ import TcpLayer.Top.Join.ResolutionArrival
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.RowsKeptResolution
 
-/-! # What a poll asks of TCP keeps the generation of every row
+/-! # What a poll asks of TCP keeps the generation of every row, and whether it is released
 
 `RowsNumbered mem before after`: every place holds a row after the step exactly when it held one
-before, in the same generation. Each lemma is of a run that returned, on lawful storage: it asks no
-invariant of the host, so the stack can use it for any host it holds. -/
+before, in the same generation and released if it was. Each lemma is of a run that returned, on lawful
+storage: it asks no invariant of the host, so the stack can use it for any host it holds. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -32,12 +32,12 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before after : Tcp M Bf Rn Rw Ow}
 
-/-- Every row has the generation it had. -/
+/-- Every row has the generation it had, and is released if it was. -/
 abbrev RowsNumbered (mem : memory.Memory M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow → Tcp M Bf Rn Rw Ow → Prop :=
-  RowsRel mem fun _ old row => row.generation = old.generation
+  RowsRel mem fun _ old row => row.generation = old.generation ∧ row.orphaned = old.orphaned
 
 theorem RowsKept.numbered (kept : RowsKept mem before after) : RowsNumbered mem before after :=
-  kept.mono fun _ _ _ same => same.generation
+  kept.mono fun _ _ _ same => ⟨same.generation, same.orphaned⟩
 
 theorem RowsNumbered.of_rows (same : after.rows = before.rows) : RowsNumbered mem before after :=
   (RowsKept.of_rows same).numbered
@@ -46,14 +46,14 @@ theorem RowsNumbered.refl (s : Tcp M Bf Rn Rw Ow) : RowsNumbered mem s s := .of_
 
 theorem RowsNumbered.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RowsNumbered mem a b)
     (second : RowsNumbered mem b c) : RowsNumbered mem a c :=
-  first.comp second fun _ _ _ _ early late => late.trans early
+  first.comp second fun _ _ _ _ early late => ⟨late.1.trans early.1, late.2.trans early.2⟩
 
 theorem RowsNumbered.of_write (laws : TcpStorageLaws mem) {at_ : Usize} {old row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (select : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut before.rows at_ = ok (some old, back))
-    (written : after.rows = back (some row)) (same : row.generation = old.generation) :
+    (written : after.rows = back (some row)) (same : row.generation = old.generation ∧ row.orphaned = old.orphaned) :
     RowsNumbered mem before after :=
-  RowsRel.of_write laws select written (fun _ _ => rfl) same
+  RowsRel.of_write laws select written (fun _ _ => ⟨rfl, rfl⟩) same
 
 theorem RowsNumbered.of_step_clock {asked now : U64} (run : Tcp.step_clock mem before asked = ok (now, after)) :
     RowsNumbered mem before after :=
@@ -89,7 +89,7 @@ theorem RowsNumbered.of_failed (laws : TcpStorageLaws mem) {now token : U64}
     obtain rfl := Library.ok_inj ((TcpEffect.failed_v6_zero mem before now).symm.trans run)
     exact .refl _
   · obtain ⟨_, counted⟩ := TcpEffect.failed_v6_count mem (now := now) zero run
-    exact (RowsRel.of_failed laws counted run).mono fun _ _ _ same => same.1.generation
+    exact (RowsRel.of_failed laws counted run).mono fun _ _ _ same => ⟨same.1.generation, same.1.orphaned⟩
 
 theorem RowsNumbered.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
     (run : (tcpTakes mem).pull before now = ok (up, after)) : RowsNumbered mem before after := by
@@ -141,7 +141,7 @@ theorem RowsNumbered.of_unsent_chosen (laws : TcpStorageLaws mem) {now : U64}
       obtain rfl := Library.ok_inj write
       rw [TcpLayerTopTimersBurst.refused_after_sent_eq] at refused
       obtain rfl := Library.ok_inj refused
-      have same := TcpLayerSentFrame.sent_keeps_generation sent
+      have same := TcpLayerSentFrame.sent_keeps_number sent
       refine .of_write laws select rows ?_
       unfold TcpLayerTopTimersBurst.unsentAfterSent
       exact same
@@ -179,7 +179,7 @@ theorem RowsNumbered.of_emit (laws : TcpStorageLaws mem) {now : U64} {out out' :
       · obtain ⟨_, _, write⟩ := Library.bind_ok_inv write
         obtain ⟨_, sent, write⟩ := Library.bind_ok_inv write
         obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
-        have same := TcpLayerSentFrame.sent_keeps_generation sent
+        have same := TcpLayerSentFrame.sent_keeps_number sent
         exact .of_write laws select rows same
       · obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
         exact (RowsKept.of_same_back laws select rows).numbered
@@ -222,7 +222,7 @@ theorem RowsNumbered.of_deferred (laws : TcpStorageLaws mem) {now : U64}
       obtain ⟨_, again, shape⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields _ _ _ _ row _ _
       obtain rfl := Library.ok_inj (again.symm.trans armed)
       refine .of_write laws select rows ?_
-      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> rfl
+      rcases shape with rfl | ⟨_, _, _, _, rfl, _⟩ <;> exact ⟨rfl, rfl⟩
 
 theorem RowsNumbered.of_unsent (laws : TcpStorageLaws mem) {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
@@ -254,7 +254,7 @@ theorem RowsNumbered.of_unsent (laws : TcpStorageLaws mem) {now : U64}
         obtain ⟨rfl, _⟩ := Library.ok_pair_inj write
         rw [TcpEffect.conn_resolution_failed_v6_eq] at failed
         obtain rfl := Library.ok_inj failed
-        exact .of_write laws select rfl rfl
+        exact .of_write laws select rfl ⟨rfl, rfl⟩
   | TooLarge limit =>
     dsimp only at run
     rw [TcpEffect.Tcp.too_large_chosen_eq] at run
@@ -268,7 +268,8 @@ theorem RowsNumbered.of_unsent (laws : TcpStorageLaws mem) {now : U64}
       | some row =>
         obtain ⟨limited, cut, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, _, _, _, shaped, _⟩ := TcpLayerTopTimersBurst.segment_limit_written cut
-        have same : limited.generation = row.generation := by rw [shaped]; rfl
+        have same : limited.generation = row.generation ∧ limited.orphaned = row.orphaned := by
+          rw [shaped]; exact ⟨rfl, rfl⟩
         split at run
         · obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
           obtain rfl := Library.ok_inj run
@@ -292,7 +293,7 @@ theorem RowsNumbered.of_waiting (laws : TcpStorageLaws mem) {token : U64}
       exact (RowsKept.of_vacant laws select rfl).numbered
     | some row =>
       obtain rfl := Library.ok_inj run
-      exact .of_write laws select rfl rfl
+      exact .of_write laws select rfl ⟨rfl, rfl⟩
 
 theorem RowsNumbered.of_learned {lesson} (run : (tcpLearns mem).learned before = ok (lesson, after)) :
     RowsNumbered mem before after := by

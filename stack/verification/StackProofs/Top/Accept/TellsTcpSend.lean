@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
 import StackProofs.Top.Glue.PollTcpTableHostKept
@@ -16,8 +17,6 @@ NOT PROVED here:
   false of the code there: `row_may_send` returns `false` while `takesData` holds.
 
 Premises that are open facts:
-* `owns`: the connection the program knows for the handle still has its row, numbered with its name and not
-  released. No fact about a reached state says so yet, so an arm that takes it is not proved of a run.
 * `sized`: the row's send buffer is as long as the settings ask. TCP's relation gives only that it is no shorter.
 * `hCalls`: which host calls an accepted `send_slice` made. The record of the call must name them.
 
@@ -43,7 +42,7 @@ theorem tellsTcp_sendSlice_ok (reached : PublicReached p before m) (records : Re
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8}
     {count : Usize} {next : p.TcpTable} {nm : TcpName}
     (hasNm : g.nm handle = some nm)
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (.Ok count, next))
     (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r')
     (base' : BaseAsAsked s m')
@@ -55,6 +54,7 @@ theorem tellsTcp_sendSlice_ok (reached : PublicReached p before m) (records : Re
     TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g
       { g with room := put g.room handle [], gave := put g.gave handle (g.gave handle ++ data.val.take count.val) }
       (.tcpSend handle data.val (.Ok count)) := by
+  have owns := program.row_owns table hasNm
   unfold sockets.tcp_data.TcpSockets.send_slice at ran
   obtain ⟨found, hRow, ran⟩ := Library.bind_ok_inv ran
   cases found with
@@ -143,8 +143,7 @@ no data (`SendRefused.state`) and connections at the sequence-position limit
 theorem tellsTcp_sendSlice_refused_state (reached : PublicReached p before m)
     (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {next : p.TcpTable}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (sized : ∀ nm, g.nm handle = some nm →
       TcpTop.RowSendSized p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm.row s.tcp.send_bytes)
     (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data =
@@ -191,7 +190,7 @@ theorem tellsTcp_sendSlice_refused_state (reached : PublicReached p before m)
         have hWrite' : fictionet_layer_tcp.stream.Tcp.write_send_at p.tcp.fictionet_layer_tcpmemoryMemoryInst
             (tcpAtMtu before.sockets.tcp.host s.mtu) nm.row data = ok (.Err err, tcpAtMtu host' s.mtu) := TcpTop.write_send_at_any_mtu hWrite s.mtu
         rcases TcpTop.write_send_at_err_refused (tcpRel_of_reached reached records base)
-            (owns nm hNm) (sized nm hNm) hWrite' with hNoData | hPositions
+            (program.row_owns table hNm) (sized nm hNm) hWrite' with hNoData | hPositions
         · refine .state fun nm' hasNm' => ?_
           rw [hNm] at hasNm'
           obtain rfl := Option.some.inj hasNm'
@@ -213,8 +212,7 @@ theorem tellsTcp_sendRoom_ok (reached : PublicReached p before m) (records : Rec
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {lent written : Slice U8}
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Ok lent, back))
     (sameLen : written.length = lent.length) (step : Step) :
     TellsTcp codeOffsets s r step [] g { g with room := put g.room handle written.val }
@@ -227,7 +225,7 @@ theorem tellsTcp_sendRoom_ok (reached : PublicReached p before m) (records : Rec
     have may : fictionet_layer_tcp.stream.Tcp.row_may_send p.tcp.fictionet_layer_tcpmemoryMemoryInst
         before.sockets.tcp.host connection.row = ok true := by rw [names.row]; exact state
     obtain ⟨takes, open_⟩ := TcpTop.row_may_send_takes_data (tcpRel_of_reached reached records base)
-      (owns _ hasNm) may
+      (program.row_owns table hasNm) may
     have some_ : written.val ≠ [] := List.ne_nil_of_length_pos (by
       have : written.val.length = lent.val.length := sameLen
       have : 0 < lent.val.length := nonempty
@@ -253,8 +251,7 @@ theorem tellsTcp_sendRoom_refused_full (reached : PublicReached p before m)
     (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle =
       ok (.Err .WouldBlock, back))
     (step : Step) :
@@ -273,15 +270,14 @@ theorem tellsTcp_sendRoom_refused_full (reached : PublicReached p before m)
       | some pair => exact .inr ⟨pair.1, pair.2, rfl, empty pair.1 pair.2 rfl⟩
     obtain ⟨_, roomMtu⟩ := TcpTop.send_room_any_mtu room_ s.mtu
     exact ⟨rfl, rfl, .full ⟨_, hasNm, connectionNow_of_log (TcpTop.send_room_full_log
-      (tcpRel_of_reached reached records base) (owns _ hasNm) may roomMtu none_)⟩ rfl⟩
+      (tcpRel_of_reached reached records base) (program.row_owns table hasNm) may roomMtu none_)⟩ rfl⟩
 
 /-- The `Err .InvalidState` arm of `TellsTcp` for `tcpSendRoom` outside `SynSent`/`SynReceived`. -/
 theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
     (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (notOpening : ∀ nm, g.nm handle = some nm →
       fictionet_layer_tcp.stream.Tcp.row_state p.tcp.fictionet_layer_tcpmemoryMemoryInst
         before.sockets.tcp.host nm.row ≠ ok (some .SynSent) ∧
@@ -316,7 +312,7 @@ theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
       | none =>
         obtain ⟨cs, c, log, inNames, reads, now, first, over⟩ :=
           TcpTop.status_none_closed_log (tcpRel_of_reached reached records base)
-            (owns _ held) read_
+            (program.row_owns table held) read_
         exact connectionNow_of_log ⟨cs, c, log, inNames, reads, now, first,
           fun takes => by rw [over] at takes; cases takes.2.1⟩
   | @notSending slot entry connection selected names state =>
@@ -324,7 +320,7 @@ theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
     have mayNot : fictionet_layer_tcp.stream.Tcp.row_may_send p.tcp.fictionet_layer_tcpmemoryMemoryInst
         before.sockets.tcp.host nm.row = ok false := by rw [names.row]; exact state
     exact connectionNow_of_log (TcpTop.row_may_send_false_takes_no_data
-      (tcpRel_of_reached reached records base) (owns _ hasNm) mayNot (notOpening _ hasNm))
+      (tcpRel_of_reached reached records base) (program.row_owns table hasNm) mayNot (notOpening _ hasNm))
 
 #print axioms tellsTcp_sendSlice_ok
 #print axioms tellsTcp_sendSlice_refused_handle

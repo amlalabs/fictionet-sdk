@@ -17,7 +17,7 @@ Nothing here is a clause of the whole-stack statement. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopJoin (NumbersWithin TcpSettleCall TcpSettleAnswer)
+open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -530,14 +530,14 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
     (stands.program.tcpNow.trans (congrArg UScalar.val hNow).symm)
     (by intro polled last; rw [hFields.2.2] at last; cases last)
 
-/-- No call of `remove` before its settlement numbers a row. -/
+/-- No call of `remove` before its settlement changes who holds a row. -/
 private theorem quiet_abort_pulls {who : TcpName} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
-    {pulls : List (TcpSettleCall × TcpSettleAnswer)} (said : ans = .Taken ∨ ∃ e, ans = .Refused e)
+    {pulls : List (TcpSettleCall × TcpSettleAnswer)}
     (hPulls : ∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) :
     ∀ c ∈ (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) :: pulls, NumbersWithin (fun _ => False) c.1 c.2 := by
   intro c mem
   rcases List.mem_cons.mp mem with rfl | pull
-  · rcases said with rfl | ⟨_, rfl⟩ <;> trivial
+  · exact OpensWithin.numbers nofun _
   · obtain ⟨_, rfl⟩ := hPulls c pull; trivial
 
 /-- Shared `ProgramOf` preservation for `removeTcp` and `releaseTcp` answering `Ok ()`, given
@@ -797,7 +797,7 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
       cases Option.some.inj (now_.symm.trans here)
       rw [hCallsEq] at ran0
       rw [stands.program.settled stands.reached.tcpLive stands.table minted hRow (pre := _ :: pulls) ran0
-        (quiet_abort_pulls said hPulls) unopened, gone] at state
+        (quiet_abort_pulls hPulls) unopened, gone] at state
       cases state
 
 /-- `ProgramOf` preservation for `releaseTcp` answering `Ok ()`. -/
@@ -869,7 +869,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
           · rcases hPref with ⟨rfl, _⟩ | ⟨_, _, rfl⟩
             · cases early
             · cases List.mem_singleton.mp early; trivial
-          · exact quiet_abort_pulls said hPulls c late) unopened
+          · exact quiet_abort_pulls hPulls c late) unopened
         obtain ⟨_, now_, free⟩ := freed over e was
         cases Option.some.inj (now_.symm.trans here)
         cases gone.symm.trans free
