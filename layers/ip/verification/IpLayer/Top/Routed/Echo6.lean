@@ -101,8 +101,8 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
           Answered6 mem c₀ h (callNow now) s st ev (st.takenFor6 c₀ (callNow now) (wire p.val)) router st0 s' st' ∧
           (ev = .recv6 (wire p.val) group .none ∨
             ∃ act owe, ev = .icmp6 (callNow now).val (wire p.val) group .none act owe)) ∨
-        Unanswered6 mem c₀ h (callNow now) s st s'
-          (EchoRequest6 (hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ (callNow now) (wire p.val))) (wire p.val))) := by
+        let cfg := hostConfigTaking (st.hostConfig c₀) (st.takenFor6 c₀ (callNow now) (wire p.val))
+        Unanswered6 mem c₀ h (callNow now) s st s' (Addressed6 cfg (wire p.val) ∧ EchoRequest6 cfg (wire p.val))) := by
   rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
     ⟨s1, host, q, at1, redirect, message, accepted, names, quiet, last⟩
   · exact ⟨s', run, .inl ⟨st0, st0, _, none, answered, .inl rfl⟩⟩
@@ -123,7 +123,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
   case inr =>
     refine ⟨_, run, .inr ⟨quiet.left, quiet.redirect.trans redirect, late, full, left, ?_⟩⟩
     rw [at_.host]
-    exact ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩
+    exact ⟨accepted.2.1, offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩
   have at2 := quiet.left
   obtain ⟨host', act, owe, told⟩ := v6_echo_told at2.inv (by rw [aged, time]) message.toPlaced6 accepted.2.1 clean means
     (hasFragmentHeader6 (wire p.val))
