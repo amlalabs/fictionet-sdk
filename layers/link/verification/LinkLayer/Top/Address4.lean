@@ -105,7 +105,7 @@ theorem install_alone (s : ArrayLink) (address : U32)
 /-- The IPv4 addresses the link holds, the one installed last at the end. -/
 abbrev held4 (s : ArrayLink) : List U32 := s.addresses.val.take s.addresses_len.val
 
-variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {address : U32}
+variable {ahead : Prop} {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {address : U32}
 
 /-- A withdrawal takes the address out and leaves the others in their order: any link. -/
 theorem withdraw_leaves (rows : s.addresses_len.val ≤ 4) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
@@ -141,7 +141,7 @@ theorem withdraw_held (inv : StateInv c s q) (run : Link.address4 Mem s (.Withdr
   exact done.held
 
 /-- The same on bare IP. -/
-theorem bare_withdraw_held (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+theorem bare_withdraw_held (inv : BareIpInv (ahead := ahead) c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
     held4 s' = (held4 s).erase address := by
   obtain ⟨_, done⟩ := LinkEffect.address4_held s (.Withdraw address) inv.addrs4_len inv.owed_start_lt
     (by rw [inv.owed_len_zero]; decide)
