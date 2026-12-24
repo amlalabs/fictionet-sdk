@@ -149,7 +149,8 @@ theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservati
   cases renamed : renames one.call with
   | false =>
     refine held.same ?_ (tells.sameUdpNames renamed)
-    split at rows <;> first | exact rows | simp_all [renames]
+    generalize one.call = shown at rows renamed
+    split at rows <;> first | exact rows | cases renamed
   | true =>
     have udp := tells.2.1
     rcases renames_cases renamed with ⟨h, is⟩ | ⟨h, at_, is⟩ | ⟨h, is⟩ <;> rw [is] at rows udp said
