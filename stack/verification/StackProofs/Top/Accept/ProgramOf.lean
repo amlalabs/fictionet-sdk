@@ -150,6 +150,11 @@ def TcpPlaces (s : Settings) (table : p.TcpTable) : Prop :=
       es.length = s.tcpPlaces) ∧
     s.tcpPlaces ≤ U32.max
 
+/-- What the log says of a connection the program knows the end of: it is over, or, after a CLOSE, its user ended
+it. An ABORT and a reset leave no connection (RFC 9293 3.10.5, 3.10.7.4). -/
+def OverAs (how : Ending) (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Prop :=
+  ended (proj (entries log)) = true ∨ how = .closing ∧ userEnded log = true
+
 /-- The native state and the records hold what the program knows. -/
 structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program) (r : Records) : Prop where
   tcps : ∀ h, h ∈ g.tcps ↔ ∃ e, TcpNamed state.sockets h e
@@ -163,9 +168,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   leaving : ∀ row e, TcpEntryAt state.sockets row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row
   /-- A row was given out as often as its entry counts. -/
   tcpRows : ∀ row e, TcpEntryAt state.sockets row e → e.generation.val = g.tcpRows.count row
-  /-- A connection the program ended, or that the peer reset, is over or closed by the user on record. -/
-  over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
-    ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
+  /-- A connection the program ended, or that the peer reset, is so on record. -/
+  over : ∀ {how} h nm, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   /-- What was shown and not taken is what a RECEIVE may give, or the connection is over and nothing waits. -/
   shown : ShownReceivable o s g r
   /-- A connection runs with the options of its socket, by the settings its user gave it on record. -/

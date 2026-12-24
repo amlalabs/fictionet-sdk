@@ -7,8 +7,8 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 
 `NameShut mem s nm`: no row holds the connection `nm` with an open send side. For a name the log gave it says the same
 as the log: the connection ended, or its user closed, aborted or released it (`NameShut.log`, `NameShut.of_reading`).
-A call of the host keeps it (`NameShut.of_api`): only an OPEN opens a send side, and it gives the row a name above
-those of the log.
+`NameClosed mem s nm` says that it ended. A call of the host keeps both (`NameKept.of_api`): only an OPEN opens a send
+side, and it gives the row a name above those of the log.
 
 RFC 9293 3.10.4 to 3.10.6: after CLOSE, ABORT or the end of the connection "connection closing" or "connection does not
 exist" is all that a SEND is answered. -/
@@ -36,6 +36,10 @@ theorem ConnectionLog.mono {P Q : Inc Msg → List (Ev Msg) → Prop}
 /-- Each row that has the name is CLOSED, or its FIN is queued or sent. -/
 def NameShut (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
   ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → TcpEffect.SendShut row
+
+/-- Each row that has the name is CLOSED. For a name of the log its connection ended (`unheld_connectionLog`). -/
+def NameClosed (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
+  ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → row.incarnation.state = .Closed
 
 /-- A name of the log that no row holds with an open send side: its connection ended, or its user ended it. -/
 theorem NameShut.log (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
@@ -73,53 +77,94 @@ theorem NameShut.of_reading (rel : TcpRel mem laws config key cookieKey deviceMt
       simp at over
     exact .inr ⟨fun listens_ => fin ((rows.rows.pre_sync_clean nm.row row slot).2.1 listens_).1, fin⟩
 
+/-- A connection that ended, in a reading of the log: each row that has its name is CLOSED. -/
+theorem NameClosed.of_reading (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
+    (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
+    (over : ended (proj (entries log)) = true) : NameClosed mem s nm := fun _ slot same => by
+  by_contra open_
+  exact nomatch (open_row_going rel slot.choose_spec.2.2 same open_ cs reads c log now).symm.trans over
+
 /-! ## What a call of the host keeps -/
 
-theorem NameShut.of_holders (shut : NameShut mem before nm) (kept : HoldersKept mem before after) :
-    NameShut mem after nm := fun row slot same => by
-  obtain ⟨old, prior, held⟩ := kept.back _ row slot
-  exact held.shut (shut old prior (held.generation.symm.trans same))
+/-- Each row that has the name after a step had it before. A send side that was over stays over, and a CLOSED row
+stays CLOSED. -/
+def NameKept (mem : memory.Memory M Bf Rn Rw Ow) (before after : Tcp M Bf Rn Rw Ow) (nm : TcpName) : Prop :=
+  ∀ row, SlotSome mem after nm.row row → row.generation = nm.generation →
+    ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧
+      (TcpEffect.SendShut old → TcpEffect.SendShut row) ∧
+      (old.incarnation.state = .Closed → row.incarnation.state = .Closed)
 
-private theorem NameShut.of_but (shut : NameShut mem before nm) {place : Usize}
-    (others : RowsKeptBut mem place before after)
-    (here : ∀ row, SlotSome mem after place row → nm.row = place → row.generation = nm.generation →
-      TcpEffect.SendShut row) : NameShut mem after nm := fun row slot same => by
-  by_cases at_ : nm.row = place
-  · exact here row (at_ ▸ slot) at_ same
-  · obtain ⟨old, prior, held⟩ := others.back _ row at_ slot
-    exact held.shut (shut old prior (held.generation.symm.trans same))
+theorem NameKept.shut (kept : NameKept mem before after nm) (shut : NameShut mem before nm) :
+    NameShut mem after nm := fun row slot same =>
+  let ⟨old, prior, named, stays, _⟩ := kept row slot same
+  stays (shut old prior named)
+
+theorem NameKept.closed (kept : NameKept mem before after nm) (closed : NameClosed mem before nm) :
+    NameClosed mem after nm := fun row slot same =>
+  let ⟨old, prior, named, _, stays⟩ := kept row slot same
+  stays (closed old prior named)
+
+theorem NameKept.refl (s : Tcp M Bf Rn Rw Ow) : NameKept mem s s nm := fun row slot same =>
+  ⟨row, slot, same, id, id⟩
+
+theorem NameKept.trans {mid : Tcp M Bf Rn Rw Ow} (first : NameKept mem before mid nm)
+    (second : NameKept mem mid after nm) : NameKept mem before after nm := fun row slot same =>
+  let ⟨_, slot₁, same₁, shut₁, closed₁⟩ := second row slot same
+  let ⟨old, slot₀, same₀, shut₀, closed₀⟩ := first _ slot₁ same₁
+  ⟨old, slot₀, same₀, shut₁ ∘ shut₀, closed₁ ∘ closed₀⟩
+
+private theorem had_before {old row : conn.Conn Bf Rn} (held : HeldAs old row)
+    (prior : SlotSome mem before nm.row old) (same : row.generation = nm.generation) :
+    ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧
+      (TcpEffect.SendShut old → TcpEffect.SendShut row) ∧
+      (old.incarnation.state = .Closed → row.incarnation.state = .Closed) :=
+  ⟨old, prior, held.generation.symm.trans same, held.shut, held.closed⟩
+
+theorem NameKept.of_holders (kept : HoldersKept mem before after) : NameKept mem before after nm :=
+  fun row slot same =>
+    let ⟨_, prior, held⟩ := kept.back _ row slot
+    had_before held prior same
 
 /-- A call of the application: an OPEN gives a name above those before. -/
-theorem NameShut.of_call (shut : NameShut mem before nm) (below : nm.generation.val ≤ before.generation.val)
-    {call answer} (rows : CallRows mem before after call answer) : NameShut mem after nm := by
+theorem NameKept.of_call (below : nm.generation.val ≤ before.generation.val) {call answer}
+    (rows : CallRows mem before after call answer) : NameKept mem before after nm := fun row slot same => by
   cases rows with
-  | kept rows _ _ => exact shut.of_holders rows.holders
-  | opened _ later others slot holder _ =>
-    refine shut.of_but others fun row found _ same => ?_
-    obtain rfl := SlotSome.unique found slot
-    have : row.generation.val = _ := congrArg (·.1) holder
-    rw [same] at this
-    dsimp only at this
-    omega
-  | released _ _ others prior _ slot holder _ =>
-    refine shut.of_but others fun row found at_ same => ?_
-    obtain rfl := SlotSome.unique found slot
-    exact holder.2.shut (shut _ (at_ ▸ prior) ((UScalar.eq_of_val_eq holder.2.generation).symm.trans same))
+  | kept rows _ _ => exact NameKept.of_holders rows.holders row slot same
+  | @opened at_ _ _ _ later others opened holder _ =>
+    by_cases here : nm.row = at_
+    · obtain rfl := SlotSome.unique (here ▸ slot) opened
+      have : row.generation.val = _ := congrArg (·.1) holder
+      rw [same] at this
+      dsimp only at this
+      omega
+    · obtain ⟨_, prior, held⟩ := others.back _ row here slot
+      exact had_before held.toHeldAs prior same
+  | @released who old _ _ _ others prior _ left holder _ =>
+    by_cases here : nm.row = who.row
+    · obtain rfl := SlotSome.unique (here ▸ slot) left
+      exact ⟨old, here ▸ prior, (UScalar.eq_of_val_eq holder.2.generation).symm.trans same, holder.2.shut,
+        holder.2.closed⟩
+    · obtain ⟨_, prior, held⟩ := others.back _ row here slot
+      exact had_before held.toHeldAs prior same
 
-theorem NameShut.of_settle (laws : TcpStorageLaws mem) (shut : NameShut mem before nm)
-    (numbered : nm.generation ≠ 0#u64) {at_ : Usize}
+theorem NameKept.of_settle (laws : TcpStorageLaws mem) (numbered : nm.generation ≠ 0#u64) {at_ : Usize}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
-    {did : Bool} (run : Tcp.settle mem before at_ = ok (did, after)) : NameShut mem after nm := by
+    {did : Bool} (run : Tcp.settle mem before at_ = ok (did, after)) : NameKept mem before after nm := by
   rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
-  · exact shut
-  · exact shut.of_but cleared.others fun row slot _ same =>
-      (numbered (same.symm.trans (cleared.fresh row slot).1)).elim
+  · exact .refl _
+  intro row slot same
+  by_cases here : nm.row = at_
+  · exact (numbered (same.symm.trans (cleared.fresh row (here ▸ slot)).1)).elim
+  · obtain ⟨_, prior, held⟩ := cleared.others.back _ row here slot
+    exact had_before held.toHeldAs prior same
 
 /-- Any call the host's table makes. -/
-theorem NameShut.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu before l h)
-    (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l))) (shut : NameShut mem before nm)
+theorem NameKept.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu before l h)
+    (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
     {now : U64} {q : TcpSettleCall} {a : TcpSettleAnswer} {mtu : U32}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now q = ok (a, after)) : NameShut mem after nm := by
+    (run : (tcpHostApiWithSettleOn mem mtu).call before now q = ok (a, after)) : NameKept mem before after nm := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
   obtain ⟨positive, below⟩ := rows.rows.gen_mono nm.row nm.generation named
@@ -128,15 +173,15 @@ theorem NameShut.of_api (rel : TcpRel mem laws config key cookieKey deviceMtu be
   | .inl q =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact shut.of_call below (callRows_in_place laws counted made)
+    exact .of_call below (callRows_in_place laws counted made)
   | .inr (.inl at_) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact shut.of_settle laws (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) counted made
+    exact .of_settle laws (fun zero => by rw [zero] at positive; exact absurd positive (by decide)) counted made
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     obtain ⟨_, counted⟩ := counted
-    exact shut.of_holders ((RowsKept.refl before).of_pull laws counted made).holders
+    exact .of_holders ((RowsKept.refl before).of_pull laws counted made).holders
 
 end TcpTop

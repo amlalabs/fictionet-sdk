@@ -142,7 +142,7 @@ private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n befor
     {first second : Slice U8} {now : U64} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
-    (name : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp at_ = ok (.Ok nm)) (some_ : 0 < count.val)
+    (ofRow : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp at_ = ok (.Ok nm)) (some_ : 0 < count.val)
     (runs : fictionet_layer_tcp.stream.Tcp.readable TcpMem before.sockets.tcp.host nm = ok (first, second))
     (fits : count.val ≤ first.val.length)
     (called : fictionet_layer_tcp.Tcp.host_call TcpMem before.sockets.tcp.host now (.ReceiveRead nm count) =
@@ -151,7 +151,7 @@ private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n befor
       (userCalls (tcpHostEvents [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))]))
       g told (.tcpConsume handle count (.Ok ())) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have has : g.nm handle = some nm := recv_name_says stands.program minted row name
+  have has : g.nm handle = some nm := recv_name_says stands.program minted row ofRow
   have owns := TcpTop.readable_nonempty_owns rel runs (List.ne_nil_of_length_pos (Nat.lt_of_lt_of_le some_ fits))
   have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) now (.ReceiveRead nm count) (fun _ _ _ _ _ is => nomatch is)
   obtain rfl := TcpTop.host_receive_answer_of_readable rel runs some_ fits (ignores.at called s.mtu)
@@ -176,23 +176,23 @@ theorem tellsCall_tcpConsume (handle : sockets.TcpHandle) (minted : handle.tag �
   cases case_ with
   | unknown row =>
     exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
-  | unnamed row name =>
-    exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .never (recv_name_says stands.program minted row name)⟩
-  | nothing row name zero =>
+  | unnamed row ofRow =>
+    exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .never (recv_name_says stands.program minted row ofRow)⟩
+  | nothing row ofRow zero =>
     subst zero
-    exact ⟨_, _, [], recv_name_says stands.program minted row name, rfl, .inl List.nil_prefix, ⟨[], rfl, rfl⟩,
+    exact ⟨_, _, [], recv_name_says stands.program minted row ofRow, rfl, .inl List.nil_prefix, ⟨[], rfl, rfl⟩,
       rfl⟩
-  | past row name runs =>
+  | past row ofRow runs =>
     rw [Records.and_silent _ silent rfl]
-    have has := recv_name_says stands.program minted row name
+    have has := recv_name_says stands.program minted row ofRow
     refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl,
       .count count rfl fun nm is octets size => .inl fun may => ?_⟩
     obtain rfl := Option.some.inj (has.symm.trans is)
     have front := readable_prefix_of_receivable (tcpRel_of_reached stands.reached stands.records stands.holds)
       (stands.program.row_owns stands.table is) runs may
-    exact Nat.not_lt.mpr (size ▸ front.length_le) (overAll rfl _ _ _ _ row name runs)
-  | took row name some_ runs fits called =>
-    exact tellsTcp_consume_took stands minted row name some_ runs fits called _ step
+    exact Nat.not_lt.mpr (size ▸ front.length_le) (overAll rfl _ _ _ _ row ofRow runs)
+  | took row ofRow some_ runs fits called =>
+    exact tellsTcp_consume_took stands minted row ofRow some_ runs fits called _ step
 
 #print axioms tellsCall_tcpRecvSlice
 #print axioms tellsCall_tcpConsume
