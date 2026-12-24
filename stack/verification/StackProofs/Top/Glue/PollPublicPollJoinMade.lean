@@ -55,7 +55,7 @@ theorem PublicPollMade.atEnd (ran : PublicPollMade (T := T) p a b m d made e) :
   let ⟨rows, next, seen, listed, saw, here, steps⟩ := ran
   ⟨rows, next, seen, listed, ⟨saw.follows, saw.device, saw.frames, saw.bypass, saw.read, saw.overLimit, saw.limit,
     saw.quiet,
-    ⟨rfl, by rw [saw.timed.time]; exact saw.timed.stamped⟩, saw.there⟩, here, steps⟩
+    saw.timed.atEnd, saw.there⟩, here, steps⟩
 
 theorem PublicPollMade.map (ran : PublicPollMade (T := T) p a b m d made₁ e) (steps : ∀ x, made₁ x → made x) :
     PublicPollMade (T := T) p a b m d made e :=

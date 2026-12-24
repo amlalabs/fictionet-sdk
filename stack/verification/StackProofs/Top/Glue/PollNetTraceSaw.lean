@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
 import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
-import StackProofs.Top.Glue.PollPublicTcpTimed
+import StackProofs.Top.Glue.PollPublicTimed
 import StackProofs.Top.Glue.PollNetTraceUdpSends
 import StackProofs.Top.Glue.PollNetTraceSettingCalls
 
@@ -49,7 +49,7 @@ states before and after. Stated so far for: `setAnyIp`, `joinGroup4`, `joinGroup
 
 THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
 from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
-events are on the clock the stack has after the call (`PublicTcpTimed`). Which events they are is NOT FIXED here:
+events are on the clock the stack has after the call (`PublicTimed`). Which events they are is NOT FIXED here:
   `Valid` and `PublicReached`, which stand
 beside `Saw` everywhere it is used, say what they fit.
 
@@ -100,7 +100,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   /-- A poll is quiet for Link and IP, and TCP's events are on the clock the stack has after it. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
       (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen)
-      (timed : PublicTcpTimed after.ifaceState.stack model next after.ifaceState.stack.last_now) :
+      (timed : PublicTimed after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/
   | udp {before after : p.State} (call : PublicCall p before after) (model : PublicModel p) (record : UdpRecord)

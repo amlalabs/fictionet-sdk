@@ -16,6 +16,21 @@ namespace StackGlue.Poll
 
 variable {S Bl Ab Rq Rd Rf Ur Q A N K E B U W D : Type}
 
+/-- Calls at `T`, and then more of them. -/
+theorem _root_.Machines.Calls.Stamped.trans {r : Rfc E B U W D} {T : U64} {g l l' : List E}
+    (first : Stamped r g T l) (next : Stamped r l T l') : Stamped r g T l' := by
+  obtain ⟨es, rfl, at_, on⟩ := next
+  exact first.grow at_ on
+
+/-- What a preparation logged. Where it offered nothing, no deadline of the next millisecond is missed either. -/
+theorem _root_.Machines.Calls.Stamped.prepared {r : Rfc E B U W D} {T : U64} {g l es : List E} {O : Type} {offer : Option O}
+    (stamped : Stamped r g T l) (at_ : r.At (r.clock l T) es)
+    (offered : ∀ header, offer = some header → OnTime r l es (r.clock l T) (r.clock l T))
+    (idle : offer = none → OnTime r l es (r.clock l T + 1) (r.clock l T)) : Stamped r g T (l ++ es) := by
+  cases offer with
+  | none => exact stamped.grow_quiet at_ (idle rfl)
+  | some header => exact stamped.grow at_ (offered header rfl)
+
 /-- The layer went on from the log `l₀` and the history `h₀` by calls at `T`: `h` passed since, and
 the log grew on the clock. -/
 def LayerTimed (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (r : Rfc E B U W D) (T : U64)
@@ -41,6 +56,15 @@ theorem LayerTimed.grow {s : S} {l₀ l es : List E} {h₀ h xs : List (Ev Bl Ab
     LayerTimed Rel r T l₀ h₀ s (h ++ xs) :=
   ⟨l ++ es, by simpa only [List.append_assoc] using rel,
     by simpa only [List.append_assoc] using stamped.grow timed kept⟩
+
+/-- The same, where nothing passed. -/
+theorem LayerTimed.silent {s : S} {l₀ l es : List E} {h₀ h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
+    (stamped : Stamped r l₀ T (l₀ ++ l)) (rel : Rel s (l₀ ++ l ++ es) (h₀ ++ h))
+    (timed : r.At (r.clock (l₀ ++ l) T) es)
+    (onTime : OnTime r (l₀ ++ l) es (r.clock (l₀ ++ l) T) (r.clock (l₀ ++ l) T)) :
+    LayerTimed Rel r T l₀ h₀ s h :=
+  ⟨l ++ es, by simpa only [List.append_assoc] using rel, by
+    simpa only [List.append_assoc] using stamped.grow timed onTime⟩
 
 /-- A call that left the log as it was. -/
 theorem LayerTimed.quiet {s : S} {l₀ l : List E} {h₀ h xs : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
