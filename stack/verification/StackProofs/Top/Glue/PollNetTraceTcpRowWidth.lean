@@ -66,7 +66,7 @@ theorem public_net_tcp_entries_fit (start : PublicNetStart p initial) (calls : P
       p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
         final.sockets.tcp.host.rows = ok rows ∧ entries.length ≤ rows.val := by
   obtain ⟨n, counted, again⟩ := TcpTop.new_all_rows p.storage.tcpLayer start.tcpNew start.installed
-  obtain ⟨_, _, table, _, rows, top, _, _, made, _, took, _, rowsRead, width, _, _, _, _, sockets⟩ :=
+  obtain ⟨_, _, table, _, rows, top, _, _, made, _, took, _, rowsRead, width, _, _, _, _, _, sockets⟩ :=
     StackEffect.socketSet_new_ok_iff.mp start.socketsNew
   have host : initial.sockets.tcp.host = start.tcpHost := (socket_set_new_fields start.socketsNew).tcpHostEq
   obtain ⟨fresh, count, readFresh, countRead, size, _⟩ :=

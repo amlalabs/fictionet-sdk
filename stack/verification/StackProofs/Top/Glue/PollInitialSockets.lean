@@ -100,7 +100,7 @@ theorem socket_set_new_fields
     (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok ss)) :
     SocketSetNewFields tcp udp tcpHost udpLayer ss := by
-  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp hNew
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU

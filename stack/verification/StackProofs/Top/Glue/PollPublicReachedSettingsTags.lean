@@ -107,7 +107,7 @@ theorem socketSet_new_tcp_named_tagged {id : U32} {tcpHost : fictionet_layer_tcp
     {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities} {start : Socks}
     (constructed : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok start)) : TcpNamedTagged tcp start.tcp := by
-  obtain ⟨_, _, t, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, t, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp constructed
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU

@@ -412,7 +412,7 @@ theorem udpSocketTableInv_of_new
         sock.tx.len = 0#usize := by
     intro n hn i sock hi hRow
     exact hGuards.2.2.2.1 n hn hFields.udpCount i sock hi hRow
-  obtain ⟨_, _, _, udp2, _, _, _, _, made, madeU, _, hUdpMatch, _, _, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, _, udp2, _, _, _, _, made, madeU, _, hUdpMatch, _, _, _, _, _, _, _, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp sockNew
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU

@@ -299,7 +299,7 @@ theorem tcpTableReady_of_new
   obtain ⟨_, _, _, _, owed, mask, _, count, countRead, rows⟩ :=
     tcp_new_initial_fields (tcp := tcp) tcpRows startTcp installed onDevice
   refine ⟨⟨?_⟩, fun _ _ => ?_⟩
-  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, rfl⟩ :=
+  · obtain ⟨_, _, t, _, _, _, _, _, made, madeU, matchT, _, _, _, _, _, _, _, _, rfl⟩ :=
       StackEffect.socketSet_new_ok_iff.mp new
     obtain rfl := Library.ok_inj made
     obtain rfl := Library.ok_inj madeU

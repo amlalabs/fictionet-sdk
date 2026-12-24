@@ -61,7 +61,8 @@ theorem row_u32_answers (n : Usize) : ∃ o, sockets.row_u32 n = ok o ∧ (o.isS
     exact ⟨_, by rw [ite_eq_right over], by simp; omega⟩
 
 /-- `SocketSet::new` on `connections` and `count` new entries, over layers of as many rows that are not in use,
-always answers: a set exactly when both counts fit `u32`, and otherwise `TooManyRows`. -/
+with the capacities the layers tell, always answers: a set exactly when both counts fit `u32`, and otherwise
+`TooManyRows`. -/
 theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : U32) {connections count : Usize}
     {tcp : fictionet_layer_tcp.Tcp Unit (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
       (alloc.vec.Vec (fictionet_layer_tcp.conn.Conn (alloc.vec.Vec U8)
@@ -72,7 +73,12 @@ theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : 
     (tcpRows : tcp.rows.slice.len = connections) (udpRows : udp.rows.slice.len = count)
     (tcpFree : fictionet_layer_tcp.stream.Tcp.in_use vecTcpMemory tcp = ok false)
     (udpFree : fictionet_layer_udp.Udp.in_use (vecUdpMemory boot) udp = ok false)
-    (capacities : sockets.Capacities) :
+    (capacities : sockets.Capacities)
+    (told : ∃ buffers queues, fictionet_layer_tcp.Tcp.buffer_sizes vecTcpMemory tcp = ok buffers ∧
+      fictionet_layer_udp.Udp.impl.config (vecUdpMemory boot) udp = ok queues ∧
+      capacities =
+        { tcp_receive := buffers.receive_bytes, tcp_send := buffers.send_bytes,
+          udp_entries := queues.entries, udp_payload := queues.payload_bytes }) :
     ∃ made, sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory boot) id
         (tcp, same sockets.TcpEntry.EMPTY connections) (udp, same sockets.UdpEntry.EMPTY count) capacities = ok made ∧
       if connections.val ≤ U32.max ∧ count.val ≤ U32.max then ∃ set, made = .Ok set else made = .Err .TooManyRows := by
@@ -109,7 +115,7 @@ theorem vec_socket_set_new_answers (boot : fictionet_layer_udp.Bootstrap) (id : 
   · obtain ⟨_, rfl⟩ := Option.isSome_iff_exists.mp (oSome.mpr small.1)
     obtain ⟨_, rfl⟩ := Option.isSome_iff_exists.mp (qSome.mpr small.2)
     refine ⟨_, socketSet_new_ok_iff.mpr ⟨t, u, t, u, connections, _, count, _, rfl, rfl, tcpMatch, udpMatch, tcpCount,
-      oRun, udpCount, qRun, tcpFree, udpFree, rfl⟩, ?_⟩
+      oRun, udpCount, qRun, tcpFree, udpFree, told, rfl⟩, ?_⟩
     rw [ite_eq_left small]
     exact ⟨_, rfl⟩
   · refine ⟨_, socketSet_new_too_many_rows (tcp1 := t) (udp1 := u) rfl rfl tcpMatch udpMatch tcpCount oRun udpCount

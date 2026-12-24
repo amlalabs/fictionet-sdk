@@ -3,7 +3,8 @@
 //! waiting to go would have it with no handle to reach it, no wake to send
 //! it, and a row the set hands out as free. The layers are used before the
 //! set through the calls the stack itself makes on them. Each case runs on
-//! heap and on fixed memory.
+//! heap and on fixed memory. Nor does it take capacities other than those the
+//! layers were made with.
 
 #[path = "../benches/direct/flow.rs"]
 #[allow(
@@ -208,13 +209,22 @@ impl Made for Fixed {
     }
 }
 
+const CAPACITIES: Capacities = Capacities {
+    tcp_receive: BUF,
+    tcp_send: BUF,
+    udp_entries: QUEUED,
+    udp_payload: MIN_RECEIVE_BUFFER,
+};
+
 fn set<M: Made>(tcp: Tcp<M>, udp: Udp<M>) -> Result<SocketSet<M, M>, NewError> {
-    let capacities = Capacities {
-        tcp_receive: BUF,
-        tcp_send: BUF,
-        udp_entries: QUEUED,
-        udp_payload: MIN_RECEIVE_BUFFER,
-    };
+    set_with(tcp, udp, CAPACITIES)
+}
+
+fn set_with<M: Made>(
+    tcp: Tcp<M>,
+    udp: Udp<M>,
+    capacities: Capacities,
+) -> Result<SocketSet<M, M>, NewError> {
     SocketSet::new(
         1,
         (tcp, M::tcp_entries()),
@@ -569,6 +579,26 @@ fn set_up<M: Made>() {
     assert!(set(tcp, udp).is_ok());
 }
 
+/// Capacities that are not the layers', each alone: none, one less and one
+/// more.
+fn other_capacities<M: Made>() {
+    let fields: [fn(&mut Capacities) -> &mut usize; 4] = [
+        |c| &mut c.tcp_receive,
+        |c| &mut c.tcp_send,
+        |c| &mut c.udp_entries,
+        |c| &mut c.udp_payload,
+    ];
+    for field in fields {
+        let mut told = CAPACITIES;
+        let made = *field(&mut told);
+        for other in [0, made - 1, made + 1] {
+            *field(&mut told) = other;
+            let set = set_with(<M as Made>::tcp(), <M as Made>::udp(), told);
+            assert_eq!(set.err(), Some(NewError::Capacities), "{told:?}");
+        }
+    }
+}
+
 /// Layers used and wholly settled again are taken, and their first
 /// connection works from the time they reached.
 fn used_and_settled<M: Made>() {
@@ -850,6 +880,12 @@ fn a_refused_connect_leaves_its_row_free() {
 fn a_layer_with_an_aborted_listener_is_taken() {
     aborted_listener::<Heap>();
     aborted_listener::<Fixed>();
+}
+
+#[test]
+fn capacities_that_are_not_the_layers_are_refused() {
+    other_capacities::<Heap>();
+    other_capacities::<Fixed>();
 }
 
 #[test]

@@ -7,6 +7,7 @@ import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred
 import StackProofs.Effect.Stack.SocketSetNew
 import TcpLayer.Top.Calls.InUse
+import TcpLayer.Top.Calls.Sizes
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Stack.LastNow
@@ -386,7 +387,7 @@ theorem socketSet_new_with_tcp_mtu
     sockets.SocketSet.new tcp udp id ({ tcpHost with device_mtu := mtu }, tcpEntries)
       (udpState, udpEntries) caps = ok (.Ok (withTcpMtu ss mtu)) := by
   obtain ⟨one, _, two, _, _, _, _, _, made, udpMade, matched, udpMatched, tcpCount, tcpWidth, udpCount, udpWidth,
-    tcpFree, udpFree, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp hNew
+    tcpFree, udpFree, ⟨_, _, tcpTold, udpTold, sizes⟩, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp hNew
   have made' : sockets.tcp.TcpSockets.new tcp id { tcpHost with device_mtu := mtu } tcpEntries caps.tcp_receive caps.tcp_send =
       ok (withTcpSocksMtu one mtu) := by
     unfold sockets.tcp.TcpSockets.new at made ⊢
@@ -407,7 +408,9 @@ theorem socketSet_new_with_tcp_mtu
       rw [looped, Std.bind_ok]
       cases (Library.ok_pair_inj matched).2; rfl
   exact StackEffect.socketSet_new_ok_iff.mpr ⟨_, _, _, _, _, _, _, _, made', udpMade, matched', udpMatched,
-    tcpCount, tcpWidth, udpCount, udpWidth, (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree, rfl⟩
+    tcpCount, tcpWidth, udpCount, udpWidth,
+    (TcpLayerTopStart.set_device_mtu_in_use _ two.host mtu).trans tcpFree, udpFree,
+    ⟨_, _, (TcpTop.set_device_mtu_buffer_sizes two.host mtu).trans tcpTold, udpTold, sizes⟩, rfl⟩
 
 /-- Replay successful polling after an actual cold builder setup across the
 full device MTU range. Native observations start with the cold sockets.

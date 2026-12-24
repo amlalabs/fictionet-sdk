@@ -247,7 +247,7 @@ theorem standard_borrowed_socket_start :
               · cases Library.ok_inj hUdp
   have hSockFields := socket_set_new_fields hSock
   have hSockExtra : ss.tcp.set = 7#u32 ∧ ss.udp.set = 7#u32 ∧ ss.udp.entries = concreteUdpEntries := by
-    obtain ⟨_, _, tcp2, udp2, _, _, _, _, made, madeU, hTcpMatch, hUdpMatch, _, _, _, _, _, _, rfl⟩ :=
+    obtain ⟨_, _, tcp2, udp2, _, _, _, _, made, madeU, hTcpMatch, hUdpMatch, _, _, _, _, _, _, _, rfl⟩ :=
       StackEffect.socketSet_new_ok_iff.mp hSock
     obtain rfl := Library.ok_inj made
     obtain rfl := Library.ok_inj madeU
