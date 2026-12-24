@@ -30,4 +30,16 @@ theorem interface_routes_within {s} (ran : iface.InterfaceOf.routes on = ok s) :
   rw [held, fictionet_layer_ip.given.GivenRoutes.list, List.length_take, on.cx.given_routes.view.property]
   exact Nat.min_le_right _ _
 
+/-- `InterfaceOf::ip_addrs` reads the context alone. -/
+theorem interface_ip_addrs_of_context {on' : iface.InterfaceOf R MB} (same : on'.cx = on.cx) :
+    iface.InterfaceOf.ip_addrs on' = iface.InterfaceOf.ip_addrs on := by
+  unfold iface.InterfaceOf.ip_addrs
+  rw [same]
+
+/-- `InterfaceOf::routes` reads the context alone. -/
+theorem interface_routes_of_context {on' : iface.InterfaceOf R MB} (same : on'.cx = on.cx) :
+    iface.InterfaceOf.routes on' = iface.InterfaceOf.routes on := by
+  unfold iface.InterfaceOf.routes
+  rw [same]
+
 end StackEffect

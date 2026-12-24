@@ -21,7 +21,7 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Input" => PollEgressInput R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-private theorem pull_phase_keeps_context {before after : iface.InterfaceOf R MB}
+theorem pull_phase_keeps_context {before after : iface.InterfaceOf R MB}
     {sockets written : Sockets} {empty : Bool}
     (run : iface.InterfaceOf.pull_phase tcp udp before sockets = ok (empty, after, written)) :
     after.cx = before.cx := by
@@ -295,6 +295,19 @@ private theorem resume_keeps_context {before after : State} {isIp udpEmpty tcpId
   | @again before _ _ ready _ _ phase _ ih =>
     have kept := blocking_keeps_context (egress_phase_to_run (start := { before with sockets := ready }) phase)
     exact ih.trans kept
+
+/-- The egress loop continues to use the context it started with. -/
+theorem egress_loop_run_keeps_context {before after : State} {isIp udpEmpty prior changed : Bool}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty before after prior changed) :
+    after.ifaceState.cx = before.ifaceState.cx := by
+  obtain ⟨_, mid, resume, _, blocking, tail⟩ := run
+  have context := blocking_keeps_context blocking
+  cases resume with
+  | false =>
+    have same : after = mid := tail
+    rw [same]
+    exact context
+  | true => exact (resume_keeps_context tail).trans context
 
 /-- A complete native poll continues to use the context from its input. -/
 theorem public_poll_keeps_context {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}

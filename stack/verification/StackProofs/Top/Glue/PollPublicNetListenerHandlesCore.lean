@@ -256,6 +256,20 @@ theorem tcpSockets_status_err_of_row_of_err {tcp : sockets.TcpMemory TM TE B G C
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from]
 
+/-- `status` refuses only a handle the lookup refuses. -/
+theorem tcpSockets_status_err_spec {tcp : sockets.TcpMemory TM TE B G C O}
+    {ts : TcpSocks} {h : sockets.TcpHandle} {e : sockets.InvalidHandle}
+    (hSt : sockets.tcp.TcpSockets.status tcp ts h = ok (.Err e)) :
+    sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ()) := by
+  unfold sockets.tcp.TcpSockets.status at hSt
+  obtain ⟨r, hRow, hSt⟩ := Library.bind_ok_inv hSt
+  cases r with
+  | Ok slot =>
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSt
+    obtain ⟨st', hAt, hSt⟩ := Library.bind_ok_inv hSt
+    cases Library.ok_inj hSt
+  | Err u => exact hRow
+
 theorem tcpSockets_options_ok_spec {tcp : sockets.TcpMemory TM TE B G C O}
     {ts : TcpSocks} {h : sockets.TcpHandle} {opts : sockets.tcp.TcpOptions}
     (hOpts : sockets.tcp.TcpSockets.options tcp ts h = ok (.Ok opts)) :
@@ -387,6 +401,43 @@ theorem tcpSockets_set_options_err_eq {tcp : sockets.TcpMemory TM TE B G C O}
     obtain ⟨⟨_, b⟩, _, hSet⟩ := Library.bind_ok_inv hSet
     cases b with
     | true => dsimp only at hSet; cases (Library.ok_pair_inj hSet).2; rfl
+    | false =>
+      dsimp only at hSet
+      pop hSet; pop hSet; pop hSet; pop hSet; pop hSet; pop hSet; pop hSet
+      obtain ⟨o2, _, hSet⟩ := Library.bind_ok_inv hSet
+      cases o2 with
+      | none => cases Library.ok_inj hSet
+      | some _ => pop hSet; cases Library.ok_inj hSet
+
+/-- Why `set_options` refused: the lookup refused the handle, or the hop limit asked for is 0. -/
+theorem tcpSockets_set_options_err_spec {tcp : sockets.TcpMemory TM TE B G C O}
+    {ts ts' : TcpSocks} {h : sockets.TcpHandle} {opts : sockets.tcp.TcpOptions}
+    {err : sockets.tcp.OptionsError}
+    (hSet : sockets.tcp.TcpSockets.set_options tcp ts h opts = ok (.Err err, ts')) :
+    (err = .InvalidHandle ∧ sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ())) ∨
+      (err = .InvalidOption ∧ opts.hop_limit = some 0#u8) := by
+  unfold sockets.tcp.TcpSockets.set_options at hSet
+  obtain ⟨r, hRow, hSet⟩ := Library.bind_ok_inv hSet
+  cases r with
+  | Err _ =>
+    cases (Library.ok_pair_inj hSet).1
+    exact .inl ⟨rfl, hRow⟩
+  | Ok _ =>
+    obtain ⟨⟨o, b⟩, hop, hSet⟩ := Library.bind_ok_inv hSet
+    cases b with
+    | true =>
+      dsimp only at hSet
+      cases (Library.ok_pair_inj hSet).1
+      refine .inr ⟨rfl, ?_⟩
+      cases limit : opts.hop_limit with
+      | none => rw [limit] at hop; cases (Library.ok_pair_inj hop).2
+      | some i =>
+        rw [limit] at hop
+        obtain ⟨b1, inner, hop⟩ := Library.bind_ok_inv hop
+        cases (Library.ok_pair_inj hop).2
+        split at inner
+        · rfl
+        · cases Library.ok_inj inner
     | false =>
       dsimp only at hSet
       pop hSet; pop hSet; pop hSet; pop hSet; pop hSet; pop hSet; pop hSet
