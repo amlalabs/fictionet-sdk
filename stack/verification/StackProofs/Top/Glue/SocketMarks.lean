@@ -53,4 +53,15 @@ theorem failed_v6_marks {before after : Socks} {now hop : U64}
   rw [same]
   exact ⟨fun was => by simp [was], id, id⟩
 
+/-- A failed lookup of which UDP makes an error marks the sockets. -/
+theorem failed_v6_error_marks {before after : Socks} {now hop : U64} {failed why}
+    (run : (socketUpper tcp udp).failed_v6 before now hop = ok after)
+    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now hop = ok failed)
+    (owed : failed.send_error = some why) : after.arrived_changed = true := by
+  obtain ⟨_, _, _, _, ran, _, _, same⟩ := socket_failed_v6_eq run
+  obtain rfl := Library.ok_inj (lost.symm.trans ran)
+  rw [same]
+  simp [owed]
+
 end StackGlue.Poll
