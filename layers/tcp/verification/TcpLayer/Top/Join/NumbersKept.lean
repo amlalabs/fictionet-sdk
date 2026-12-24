@@ -13,8 +13,7 @@ was asked for; no other call of the host writes one. A RELEASE leaves its row re
 settlement leave theirs not released, and no other call changes that.
 
 `RowsHeldBut mem opens before after`: outside the places `opens`, a row after the step is held as it was
-(`HeldAs`). `RowsNumberedBut` says less: it has the generation it had and is released if it was. `NumbersKept`
-says less still: it has that generation, or 0. -/
+(`HeldAs`). `NumbersKept` says less: it has the generation it had, or 0. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -35,17 +34,8 @@ def NumbersKept (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (be
 def RowsHeldBut (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (before after : Tcp M Bf Rn Rw Ow) : Prop :=
   ∀ i row, SlotSome mem after i row → ¬ opens i → ∃ old, SlotSome mem before i old ∧ HeldAs old row
 
-/-- Outside the places `opens`, a row after the step has the generation it had, and is released if it was. -/
-def RowsNumberedBut (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (before after : Tcp M Bf Rn Rw Ow) :
-    Prop :=
-  ∀ i row, SlotSome mem after i row → ¬ opens i →
-    ∃ old, SlotSome mem before i old ∧ row.generation = old.generation ∧ row.orphaned = old.orphaned
-
-theorem RowsNumberedBut.kept (step : RowsNumberedBut mem opens before after) : NumbersKept mem opens before after :=
-  fun i row slot other => .inr ((step i row slot other).imp fun _ found => ⟨found.1, found.2.1⟩)
-
-theorem RowsHeldBut.numbered (step : RowsHeldBut mem opens before after) : RowsNumberedBut mem opens before after :=
-  fun i row slot other => (step i row slot other).imp fun _ found => ⟨found.1, found.2.generation, found.2.orphaned⟩
+theorem RowsHeldBut.kept (step : RowsHeldBut mem opens before after) : NumbersKept mem opens before after :=
+  fun i row slot other => .inr ((step i row slot other).imp fun _ found => ⟨found.1, found.2.generation⟩)
 
 theorem RowsHeldBut.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RowsHeldBut mem opens a b)
     (second : RowsHeldBut mem opens b c) : RowsHeldBut mem opens a c := fun i row slot other => by
@@ -60,7 +50,7 @@ theorem RowsKeptBut.heldBut {at_ : Usize} (others : RowsKeptBut mem at_ before a
   (others.back i row (fun here => other (here ▸ asked)) slot).imp fun _ found => ⟨found.1, found.2.toHeldAs⟩
 
 theorem HoldersKept.numbers (step : HoldersKept mem before after) : NumbersKept mem opens before after :=
-  step.heldBut.numbered.kept
+  step.heldBut.kept
 
 theorem NumbersKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : NumbersKept mem opens a b)
     (second : NumbersKept mem opens b c) : NumbersKept mem opens a c := fun i row slot other => by
@@ -99,22 +89,16 @@ theorem settle_held (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     · rw [no] at yes; cases yes
     · exact (cleared.fresh row slot).1
 
-theorem settle_numbered (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem before at_ = ok (did, after)) :
-    RowsNumberedBut mem (fun i => did = true ∧ i = at_) before after ∧
-      (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) :=
-  (settle_held laws run).imp_left RowsHeldBut.numbered
-
-/-- What `settle_numbered` says, where the settled place may be any. -/
+/-- What `settle_held` says of the generations, where the settled place may be any. -/
 theorem settle_numbers (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     (run : Tcp.settle mem before at_ = ok (did, after)) :
     NumbersKept mem opens before after ∧
       (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) := by
-  obtain ⟨others, zero⟩ := settle_numbered laws run
+  obtain ⟨others, zero⟩ := settle_held laws run
   refine ⟨fun i row slot _ => ?_, zero⟩
   by_cases settled : did = true ∧ i = at_
   · obtain ⟨yes, rfl⟩ := settled; exact .inl (zero yes row slot)
-  · exact .inr ((others i row slot settled).imp fun _ found => ⟨found.1, found.2.1⟩)
+  · exact .inr ((others i row slot settled).imp fun _ found => ⟨found.1, found.2.generation⟩)
 
 /-! ## A call -/
 

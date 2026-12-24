@@ -1,16 +1,15 @@
-import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Top.Glue.PollTcpNamedNumbered
 
-/-! # The rows of the entries keep their generations through a poll
+/-! # The rows of the entries are held as they were through a poll
 
-The phases of a poll number no row. The sweep that ends it settles the rows of leaving entries alone, and
+The phases of a poll leave who holds each row. The sweep that ends it settles the rows of leaving entries alone, and
 leaves generation 0 in the row of an entry it frees. A removed or released socket's entry is left and settled
 the same way. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
-open TcpLayerTopJoin (HoldersKept RowsNumberedBut settle_numbered)
+open TcpLayerTopJoin (HeldAs HoldersKept RowsHeldBut settle_held)
 
 set_option autoImplicit false
 
@@ -23,15 +22,13 @@ variable {one two three : sockets.tcp.TcpSockets TM TE B G C O}
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- An entry in use after the step was in use before it, and its row has the generation it had and is released
-if it was. -/
+/-- An entry in use after the step was in use before it, and its row is held as it was. -/
 def TcpNamedRowsKept (tcp : sockets.TcpMemory TM TE B G C O) (one two : TcpSocks) : Prop :=
   ∀ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es' →
     ∃ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es ∧
       ∀ (i : Usize) e', es'[i]? = some e' → e'.state = .Named → (∃ e, es[i]? = some e ∧ e.state = .Named) ∧
         ∀ row, SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst two.host i row →
-          ∃ old, SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst one.host i old ∧
-            row.generation = old.generation ∧ row.orphaned = old.orphaned
+          ∃ old, SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst one.host i old ∧ HeldAs old row
 
 theorem TcpNamedRowsKept.trans (first : TcpNamedRowsKept tcp one two) (second : TcpNamedRowsKept tcp two three) :
     TcpNamedRowsKept tcp one three := by
@@ -44,16 +41,12 @@ theorem TcpNamedRowsKept.trans (first : TcpNamedRowsKept tcp one two) (second : 
   refine ⟨before, fun row slot => ?_⟩
   obtain ⟨old, held, same⟩ := late row slot
   obtain ⟨older, there, equal⟩ := early old held
-  exact ⟨older, there, same.1.trans equal.1, same.2.trans equal.2⟩
+  exact ⟨older, there, equal.trans same⟩
 
-/-- A step that keeps the entries and numbers no row. -/
-theorem TcpNamedRowsKept.of_entries (numbers : RowsNumberedBut Mem (fun _ => False) one.host two.host)
+/-- A step that keeps the entries and who holds each row. -/
+theorem TcpNamedRowsKept.of_entries (held : RowsHeldBut Mem (fun _ => False) one.host two.host)
     (entries : two.entries = one.entries) : TcpNamedRowsKept tcp one two :=
-  fun es read => ⟨es, entries ▸ read, fun i e here inUse => ⟨⟨e, here, inUse⟩, fun row slot => numbers i row slot id⟩⟩
-
-theorem TcpNamedRowsKept.same (host : two.host = one.host) (entries : two.entries = one.entries) :
-    TcpNamedRowsKept tcp one two :=
-  .of_entries (by rw [host]; exact (HoldersKept.refl _).heldBut.numbered) entries
+  fun es read => ⟨es, entries ▸ read, fun i e here inUse => ⟨⟨e, here, inUse⟩, fun row slot => held i row slot id⟩⟩
 
 /-- The two halves of a step: what became of the rows, and what the entries keep. -/
 theorem TcpNamedNumbered.rows_kept (named : TcpNamedNumbered tcp one) (rows : TcpNamedRowsKept tcp one two)
@@ -62,9 +55,9 @@ theorem TcpNamedNumbered.rows_kept (named : TcpNamedNumbered tcp one) (rows : Tc
   obtain ⟨es, read, back⟩ := entries es' read'
   obtain ⟨e, here, was, same⟩ := back i e' id here' inUse
   obtain ⟨_, _, held⟩ := rows es' read'
-  obtain ⟨old, prior, number⟩ := (held i e' here' inUse).2 row slot
+  obtain ⟨old, prior, same_⟩ := (held i e' here' inUse).2 row slot
   rw [same]
-  exact (named es read i e old here was prior).kept number
+  exact (named es read i e old here was prior).kept same_
 
 section
 
@@ -72,13 +65,13 @@ variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntry
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include tcpEntries
 
-theorem TcpNamedRowsKept.of_meta (numbers : HoldersKept Mem one.host two.host) (entries : TcpEntriesMetaEq tcp one two) :
+theorem TcpNamedRowsKept.of_meta (held : HoldersKept Mem one.host two.host) (entries : TcpEntriesMetaEq tcp one two) :
     TcpNamedRowsKept tcp one two := by
   intro es' read'
   obtain ⟨es, _, read, _⟩ := tcpEntries one.entries
   obtain ⟨es'', read'', length, same⟩ := entries es read
   obtain rfl := Library.ok_inj (read''.symm.trans read')
-  refine ⟨es, read, fun i e' here' inUse => ⟨?_, fun row slot => numbers.heldBut.numbered i row slot id⟩⟩
+  refine ⟨es, read, fun i e' here' inUse => ⟨?_, held.back i⟩⟩
   have lt : i.val < es.val.length := by
     have : i.val < es''.val.length := (List.getElem?_eq_some_iff.mp here').1
     have : es''.val.length = es.val.length := length
@@ -87,18 +80,10 @@ theorem TcpNamedRowsKept.of_meta (numbers : HoldersKept Mem one.host two.host) (
     rw [slice_getElem?_eq_val]; exact List.getElem?_eq_getElem lt
   exact ⟨_, here, (same i _ e' here here').1.symm.trans inUse⟩
 
-variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
-include laws
-
-theorem TcpNamedRowsKept.pull_reports {now : U64} {pulled : Bool}
-    (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two)) : TcpNamedRowsKept tcp one two :=
-  .of_meta tcpEntries (tcp_pull_reports_numbered laws run) (tcpSockets_pull_reports_metaEq tcpEntries run).2.2
-
-omit laws in
 /-- One entry written that is not in use after it. The step numbers no row but that entry's. -/
 private theorem TcpNamedRowsKept.write {at_ : Usize} {but : Usize → Prop} {es : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {f : sockets.TcpEntry → sockets.TcpEntry}
-    (numbers : RowsNumberedBut Mem but one.host two.host) (one_ : ∀ i, but i → i = at_)
+    (held : RowsHeldBut Mem but one.host two.host) (one_ : ∀ i, but i → i = at_)
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back))
     (wrote : two.entries = back (es.set_opt at_ (es[at_]?.map f))) (left : ∀ old, (f old).state ≠ .Named) :
     TcpNamedRowsKept tcp one two := by
@@ -123,74 +108,38 @@ private theorem TcpNamedRowsKept.write {at_ : Usize} {but : Usize → Prop} {es 
         exact (left old inUse).elim
       · rw [slice_set_opt_some_getElem?_ne esRef at_ i _ (Ne.symm eq)] at here'
         exact ⟨here', eq⟩
-  exact ⟨⟨e', found.1, inUse⟩, fun row slot => numbers i row slot fun asked => found.2 (one_ i asked)⟩
+  exact ⟨⟨e', found.1, inUse⟩, fun row slot => held i row slot fun asked => found.2 (one_ i asked)⟩
 
-/-- An entry made free after its row was let go. -/
-private theorem TcpNamedRowsKept.settled {at_ : Usize} {host} {es : Slice sockets.TcpEntry}
-    {back : Slice sockets.TcpEntry → TE}
-    (settle : fictionet_layer_tcp.Tcp.settle tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (true, host))
-    (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back))
-    (hosts : two.host = host)
-    (wrote : two.entries = back (es.set_opt at_ (es[at_]?.map fun e => { e with state := .Free }))) :
-    TcpNamedRowsKept tcp one two :=
-  .write tcpEntries (hosts ▸ (settle_numbered laws settle).1) (fun _ asked => asked.2) lent wrote nofun
-
-omit tcpEntries in
-private theorem TcpNamedRowsKept.unsettled {at_ : Usize} {host}
-    (settle : fictionet_layer_tcp.Tcp.settle tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (false, host)) :
-    TcpNamedRowsKept tcp one { one with host } :=
-  .of_entries (fun i row slot _ => (settle_numbered laws settle).1 i row slot nofun) rfl
-
-omit laws in
 /-- An entry left after a host call that changes who holds no row but that entry's. -/
 theorem TcpNamedRowsKept.leave {slot : Usize} (entries : two.entries = one.entries)
-    (numbers : RowsNumberedBut Mem (· = slot) one.host two.host)
+    (held : RowsHeldBut Mem (· = slot) one.host two.host)
     (run : sockets.tcp.TcpSockets.leave tcp two slot = ok three) : TcpNamedRowsKept tcp one three := by
   obtain ⟨_, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp run
-  exact .write tcpEntries numbers (fun _ here => here) (entries ▸ lent) rfl nofun
+  exact .write tcpEntries held (fun _ here => here) (entries ▸ lent) rfl nofun
 
-theorem TcpNamedRowsKept.free_if_settled {slot : Usize}
-    (run : sockets.tcp.TcpSockets.free_if_settled tcp one slot = ok two) : TcpNamedRowsKept tcp one two := by
-  obtain ⟨_, _, _, _, pull, settle, last⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp run
-  have pulled := TcpNamedRowsKept.pull_reports tcpEntries laws pull
-  rcases last with ⟨rfl, rfl⟩ | ⟨rfl, _, _, lent, rfl⟩
-  · exact pulled.trans (.unsettled laws settle)
-  · exact pulled.trans (.settled tcpEntries laws settle lent rfl rfl)
+variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+include laws
 
-private theorem TcpNamedRowsKept.walk {rows i : Usize} (walk : StackEffect.Swept tcp rows i one two) :
-    TcpNamedRowsKept tcp one two := by
-  induction walk with
-  | over => exact .same rfl rfl
-  | stays _ _ _ _ ih => exact ih
-  | owes _ _ _ settle _ ih => exact (TcpNamedRowsKept.unsettled laws settle).trans ih
-  | frees _ _ _ settle lent _ ih => exact (TcpNamedRowsKept.settled tcpEntries laws settle lent rfl rfl).trans ih
-
-private theorem TcpNamedRowsKept.settle_pending {reported : Bool}
-    (run : sockets.tcp.TcpSockets.settle_pending tcp one = ok (reported, two)) : TcpNamedRowsKept tcp one two := by
-  obtain ⟨mid, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
-  obtain ⟨pulled, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-  have kept := (TcpNamedRowsKept.pull_reports tcpEntries laws pull).trans (TcpNamedRowsKept.walk tcpEntries laws walk)
-  rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact kept.trans (.same rfl rfl)
+theorem tcpNamedRowsKept_frame (one : TcpSocks) : TcpRowsFrame tcp (TcpNamedRowsKept tcp one) where
+  phase held entries kept := kept.trans (.of_meta tcpEntries held entries)
+  settled := by
+    rintro _ _ _ ⟨_, settle, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ kept
+    · exact kept.trans (.of_entries (fun i row slot _ => (settle_held laws settle).1 i row slot nofun) entries)
+    · exact kept.trans (.write tcpEntries (settle_held laws settle).1 (fun _ asked => asked.2) lent wrote nofun)
 
 /-- What a poll does to the rows of the entries in use. -/
 theorem TcpTablePolled.named_rows {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {reads : U64} (moved : TcpTablePolled tcp udp reads one after) : TcpNamedRowsKept tcp one after.tcp := by
-  have phases {two} (kept : TcpSocketsPolled tcp reads one two) : TcpNamedRowsKept tcp one two :=
-    .of_meta tcpEntries (kept.numbers laws) kept.entries
-  cases moved with
-  | polled kept => exact phases kept
-  | swept kept sweep =>
-    refine (phases kept).trans ?_
-    rcases finish_egress_poll_tcp sweep with ⟨host, entries⟩ | ⟨from_, host, entries, _, settle⟩
-    · exact .same host entries
-    · exact (TcpNamedRowsKept.same host entries).trans (TcpNamedRowsKept.settle_pending tcpEntries laws settle)
+    {reads : U64} (moved : TcpTablePolled tcp udp reads one after) : TcpNamedRowsKept tcp one after.tcp :=
+  (tcpNamedRowsKept_frame tcpEntries laws one).polled laws tcpEntries moved
+    (.of_entries (HoldersKept.refl _).heldBut rfl)
 
 /-- A poll keeps the rows of the entries. -/
 theorem TcpTablePolled.rows_numbered {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (numbered : TcpRowsNumbered tcp one)
     (entries : TcpOpenedKept tcp (fun _ => False) one after.tcp) : TcpRowsNumbered tcp after.tcp :=
-  ⟨moved.free_unnamed laws tcpEntries numbered.free, numbered.named.rows_kept (moved.named_rows tcpEntries laws) entries,
-    moved.seated tcpEntries laws numbered.seated⟩
+  ⟨(tcpFreeUnnamed_frame tcpEntries laws).polled laws tcpEntries moved numbered.free,
+    numbered.named.rows_kept (moved.named_rows tcpEntries laws) entries,
+    (tcpSeated_frame tcpEntries laws).polled laws tcpEntries moved numbered.seated⟩
 
 end
 

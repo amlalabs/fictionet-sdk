@@ -15,7 +15,7 @@ list, where no later call changes who holds it. `TcpHostRan.seats`: no call take
 
 open Aeneas Aeneas.Std Result fictionet_core
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (HeldAs NumbersWithin OpensWithin RowsHeldBut RowsNumberedBut RowsKept HoldersKept SeatsKept TcpSettleCall
+open TcpLayerTopJoin (HeldAs NumbersWithin OpensWithin RowsHeldBut RowsKept HoldersKept SeatsKept TcpSettleCall
   TcpSettleAnswer LayerEvSettle slotSome_of_read)
 
 set_option autoImplicit false
@@ -82,11 +82,6 @@ theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens timed now 
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
     exact (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.consume_keeps_waiter consumed))).holders.heldBut.trans
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
-
-theorem TcpHostRan.numbers (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
-    {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
-    (within : ∀ c ∈ calls, NumbersWithin but c.1 c.2) : RowsNumberedBut mem but host last :=
-  (ran.heldBut live within).numbered
 
 theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events) :
@@ -175,7 +170,7 @@ theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call}
   obtain ⟨_, there⟩ := first.related live
   obtain ⟨_, _, after⟩ := related_call there admitted run
   intro row slot
-  obtain ⟨old, held, same⟩ := rest.numbers after later who.row row slot fun ne => ne rfl
+  obtain ⟨old, held, same⟩ := rest.heldBut after later who.row row slot fun ne => ne rfl
   obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj run
   cases Sum.inl.inj said
@@ -188,19 +183,19 @@ variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens b
   {calls : List (TcpSettleCall × TcpSettleAnswer)}
 
 /-- The same of a call on a table TCP's theorem speaks of: the device MTU is no part of a row. -/
-theorem TcpTableLive.numbers_of (live : TcpTableLive p m one)
+theorem TcpTableLive.heldBut_of (live : TcpTableLive p m one)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens false one calls two)
     (within : ∀ c ∈ calls, NumbersWithin but c.1 c.2) :
-    RowsNumberedBut p.tcp.fictionet_layer_tcpmemoryMemoryInst but one.host two.host := by
+    RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst but one.host two.host := by
   obtain ⟨_, _, rel⟩ := live
-  exact ran.1.numbers rel within
+  exact ran.1.heldBut rel within
 
-theorem TcpTableLive.numbers (live : TcpTableLive p m one)
+theorem TcpTableLive.heldBut (live : TcpTableLive p m one)
     (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens false one two) :
-    RowsNumberedBut p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host := by
+    RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, calls⟩, _⟩ := ran
-  exact calls.numbers rel calls.within
+  exact calls.heldBut rel calls.within
 
 theorem TcpTableLive.seats (live : TcpTableLive p m one)
     (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens false one two) :

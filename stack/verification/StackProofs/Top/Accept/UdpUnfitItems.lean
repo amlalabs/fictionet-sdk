@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.ProgramOf
 import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Accept.QuietRecords
 import StackProofs.Top.Accept.UdpCrossedOnce
 import StackProofs.Top.Glue.PollPublicUdpUnfitLog
 
@@ -29,39 +30,6 @@ theorem _root_.StackGlue.Poll.UdpUnfitLog.items {log : PublicUdpLog} {items : Li
     rw [(read.crossing crossing.taken).unique crossing]
     exact all
 
-/-- The calls of the program in the items, each with its answer. -/
-def callsIn : List UdpEv → List UdpEv
-  | .above (.call (.inl (.inl call))) :: .up (.answer (.inl (.inl answer))) :: rest =>
-    .above (.call (.inl (.inl call))) :: .up (.answer (.inl (.inl answer))) :: callsIn rest
-  | _ :: rest => callsIn rest
-  | [] => []
-
-theorem udpCalls_callsIn (log : List UdpEv) : udpCalls (callsIn log) = udpCalls log := by
-  fun_induction callsIn log <;> simp_all [udpCalls]
-
-theorem permittedAt_callsIn (slot : Usize) (log : List UdpEv) :
-    ∀ now, permittedAt slot (callsIn log) now = permittedAt slot log now := by
-  fun_induction callsIn log <;> intro now <;> simp_all [permittedAt]
-
-/-- Such items add no call. -/
-theorem callsIn_unfit {more : List UdpEv} (unfit : ∀ e ∈ more, UdpUnfitItem e) (log : List UdpEv) :
-    callsIn (log ++ more) = callsIn log := by
-  fun_induction callsIn log with
-  | case1 call answer rest ih => rw [List.cons_append, List.cons_append, callsIn, ih]
-  | case2 e rest single ih =>
-    rw [List.cons_append, callsIn.eq_2, ih]
-    intro call answer tail is was
-    cases rest with
-    | nil => exact nomatch unfit _ ((show more = _ from was) ▸ List.mem_cons_self)
-    | cons b tail' => exact single call answer tail' is (by rw [(List.cons.inj was).1])
-  | case3 =>
-    rw [List.nil_append]
-    induction more with
-    | nil => rfl
-    | cons e rest ih =>
-      have later := ih fun e here => unfit e (.tail _ here)
-      cases unfit e (.head _) <;> simpa [callsIn] using later
-
 namespace UnfitItems
 
 variable {items : List UdpItem} (unfit : UnfitItems items)
@@ -75,16 +43,15 @@ theorem ordinary : ∀ e ∈ ordinaryIn items, UdpUnfitItem e := fun e here => b
 theorem errorsOn (slot : Usize) : errorsOn slot (passedIn items) = [] :=
   List.filterMap_eq_nil_iff.mpr fun e here => by cases unfit.passed e here <;> rfl
 
-theorem callsIn_append (log : List UdpItem) : callsIn (ordinaryIn (log ++ items)) = callsIn (ordinaryIn log) := by
-  rw [show ordinaryIn (log ++ items) = _ from List.filterMap_append]
-  exact callsIn_unfit unfit.ordinary _
+theorem noCall : NoUdpCall (ordinaryIn items) :=
+  ⟨fun _ here => nomatch unfit.ordinary _ here, fun _ here => nomatch unfit.ordinary _ here⟩
 
 theorem udpCalls_append (log : List UdpItem) : udpCalls (ordinaryIn (log ++ items)) = udpCalls (ordinaryIn log) := by
-  rw [← udpCalls_callsIn, unfit.callsIn_append, udpCalls_callsIn]
+  rw [ordinaryIn_append, unfit.noCall.udpCalls_append]
 
 theorem permittedAt_append (slot : Usize) (log : List UdpItem) (now : Bool) :
     permittedAt slot (ordinaryIn (log ++ items)) now = permittedAt slot (ordinaryIn log) now := by
-  rw [← permittedAt_callsIn, unfit.callsIn_append, permittedAt_callsIn]
+  rw [ordinaryIn_append, unfit.noCall.permittedAt_append]
 
 theorem udpCalls : udpCalls (ordinaryIn items) = [] := unfit.udpCalls_append []
 

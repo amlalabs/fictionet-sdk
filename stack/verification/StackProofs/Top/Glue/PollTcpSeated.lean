@@ -3,7 +3,7 @@ import StackProofs.Effect.Sockets.TcpSweepLeaving
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
-import StackProofs.Top.Glue.PollTcpFreeUnnamedPolls
+import StackProofs.Top.Glue.PollTcpRowsFrame
 import TcpLayer.Top.Join.FreshRows
 import TcpLayer.Top.Join.SeatsKept
 
@@ -98,36 +98,13 @@ theorem tcpPlacesKept_frame (one : TcpSocks) : TcpSettingsFrame tcp (TcpPlacesKe
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws
 
-private theorem TcpSeated.pull_reports (seated : TcpSeated tcp one) {now : U64} {pulled : Bool}
-    (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two)) : TcpSeated tcp two :=
-  seated.step (tcp_pull_reports_numbered laws run).seats (.of_meta tcpEntries (tcpSockets_pull_reports_metaEq tcpEntries run).2.2)
-
-private theorem TcpSeated.walk {rows i : Usize} (walk : StackEffect.Swept tcp rows i one two)
-    (seated : TcpSeated tcp one) : TcpSeated tcp two := by
-  induction walk with
-  | over => exact seated
-  | stays _ _ _ _ ih => exact ih seated
-  | owes _ _ _ settle _ ih => exact ih (seated.step (settle_seats laws settle) (.of_entries rfl))
-  | frees _ _ _ settle lent _ ih => exact ih (seated.step (settle_seats laws settle) (.written tcpEntries lent rfl))
-
-private theorem TcpSeated.settle_pending {reported : Bool} (seated : TcpSeated tcp one)
-    (run : sockets.tcp.TcpSockets.settle_pending tcp one = ok (reported, two)) : TcpSeated tcp two := by
-  obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
-  obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-  have seated := TcpSeated.walk tcpEntries laws walk (seated.pull_reports tcpEntries laws pull)
-  rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact seated.same rfl rfl
-
 /-- A poll keeps it. -/
-theorem TcpTablePolled.seated {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {reads : U64}
-    (moved : TcpTablePolled tcp udp reads one after) (seated : TcpSeated tcp one) : TcpSeated tcp after.tcp := by
-  have phases {two} (kept : TcpSocketsPolled tcp reads one two) : TcpSeated tcp two :=
-    seated.step (kept.numbers laws).seats (.of_meta tcpEntries kept.entries)
-  cases moved with
-  | polled kept => exact phases kept
-  | swept kept sweep =>
-    rcases finish_egress_poll_tcp sweep with ⟨host, entries⟩ | ⟨_, host, entries, _, settle⟩
-    · exact (phases kept).same host entries
-    · exact ((phases kept).same host entries).settle_pending tcpEntries laws settle
+theorem tcpSeated_frame : TcpRowsFrame tcp (TcpSeated tcp) where
+  phase held entries seated := seated.step held.seats (.of_meta tcpEntries entries)
+  settled := by
+    rintro _ _ _ ⟨_, settle, ⟨_, entries⟩ | ⟨_, _, _, lent, wrote⟩⟩ seated
+    · exact seated.step (settle_seats laws settle) (.of_entries entries)
+    · exact seated.step (settle_seats laws settle) (.written tcpEntries lent wrote)
 
 end
 
