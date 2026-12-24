@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Late.Connection
 import TcpLayer.Lemmas.Late.RowWake
+import TcpLayer.Top.Wake.PutOff
 
 /-! # The wake comes no later than an ACK or a TIME-WAIT is over
 
@@ -25,15 +26,13 @@ theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey devi
       (toHostLog l) cs (tcpCookieTags cookieKey))
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {inc : Inc Msg} (member : inc ∈ cs nm)
     (live : ended inc.proto = false) {i : Nat} {x : Rx} (owed : Unacked inc i x) :
-    w.val ≤ x.t + ackDelayMs ∨ CallsEv.deferred s.clock.val nm ∈ l := by
+    w.val ≤ x.t + ackDelayMs ∨ TcpTop.PutOff mem s nm := by
   obtain ⟨own, reads₀, rows, notBefore, due⟩ := rel.witness
   obtain ⟨at_, row, inc₀, active, rfl, owed₀⟩ := row_owes reads₀ rows reads named member live owed
   obtain ⟨open_, connected, sent, where_⟩ :=
     due.ack_deadline_armed at_ row inc₀ i x active owed₀.1 owed₀.2.1 owed₀.2.2
   by_cases putOff : RowPutOff s row
-  · right
-    rw [putOff.2]
-    exact rel.host_queue.deferred_row_logged at_ row active.1 open_ putOff.1
+  · exact .inr ⟨putOff.2, at_, row, active.1, rfl, open_, putOff.1⟩
   left
   obtain ⟨timers, now⟩ := (wake_row rows rel.host_queue active.1 open_ run).1 putOff
   rcases where_ with ⟨ack, owes⟩ | ⟨_, bit, _⟩ | ⟨_, inTime⟩

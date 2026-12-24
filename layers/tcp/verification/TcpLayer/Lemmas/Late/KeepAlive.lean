@@ -130,7 +130,7 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
     (first : keepAlivesUnanswered inc.agreed inc.proto = 0) {t : Nat}
     (moved : ∀ e ∈ entries inc.log, Moves e → e.time ≤ t) :
     w.val ≤ t + (keepAliveNow tcpEndpointConfig (entries inc.log)).2 ∨
-      CallsEv.deferred s.clock.val nm ∈ l := by
+      TcpTop.PutOff mem s nm := by
   obtain ⟨own, reads₀, rows, notBefore, -⟩ := rel.witness
   have synced : phase inc.agreed inc.proto ≠ .start := by
     intro start
@@ -174,9 +174,7 @@ theorem wake_before_keep_alive (rel : TcpTopRel mem laws config key cookieKey de
   have onRow : row.keep_alive_ms ≠ seq.FAR := by simpa [isOn] using on
   rw [ms onRow]
   by_cases putOff : RowPutOff s row
-  · right
-    rw [putOff.2]
-    exact rel.host_queue.deferred_row_logged i row active.1 active.2.1 putOff.1
+  · exact .inr ⟨putOff.2, i, row, active.1, rfl, active.2.1, putOff.1⟩
   left
   obtain ⟨timers, now⟩ := (wake_row rows rel.host_queue active.1 active.2.1 run).1 putOff
   obtain ⟨idle, -, -, armed, owedDue⟩ := notBefore.idle_deadlines_exact i row active.1
