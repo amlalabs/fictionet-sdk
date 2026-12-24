@@ -68,17 +68,6 @@ theorem callsAnswered (calls : List (TcpSettleCall × TcpSettleAnswer))
       · exact (answered call List.mem_cons_self).elim
     · exact .other nofun nofun (.other nofun nofun (ih answered))
 
-/-- A SEND on record is a call of the user. -/
-private theorem userCalls_ne_nil {events : List LayerEvSettle} {call data}
-    (here : .above (.call (.inl (call, data))) ∈ events) : userCalls events ≠ [] := by
-  fun_induction userCalls events with
-  | case1 | case2 => exact List.cons_ne_nil _ _
-  | case3 _ _ _ noCall ih =>
-    rcases List.mem_cons.mp here with is | later
-    · exact (noCall _ _ is.symm).elim
-    · exact ih later
-  | case4 => cases here
-
 /-- **`SentTold` goes on over every public call.** -/
 theorem SentTold.call (sent : SentTold r.tcpLog r.tcpEvents) (stands : StandsWith o s n before m g r)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls r.tcpEvents) (saw : call.Saw m next seen)
