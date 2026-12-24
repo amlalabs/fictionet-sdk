@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Alive.PutOff
+import TcpLayer.Effect.Conn.Unblocked
 import TcpLayer.Effect.Output.StartWait
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc.Spec
@@ -329,5 +330,21 @@ theorem putOff_timers (waits : Bool) {row : conn.Conn B E} (h : row.incarnation.
   rw [TcpEffect.putOff_of_not_half_open waits
     (Bool.eq_false_iff.mpr fun half => h ((TcpEffect.halfOpenPassive_iff row).mp half).1)]
   rfl
+
+/-- `unblocked` keeps what the invariant says of the row's idle timers. -/
+theorem RowTimers.unblocked {row : conn.Conn B E} (h : RowTimers row) (inputs : TimerInputs row) :
+    RowTimers (TcpEffect.clearDeferredRow row) := by
+  unfold TcpEffect.clearDeferredRow
+  split
+  · exact h.putOff false inputs
+  · exact h
+
+/-- Outside SYN-RECEIVED `unblocked` leaves every timer as it was. -/
+theorem unblocked_timers {row : conn.Conn B E} (h : row.incarnation.state ≠ .SynReceived) :
+    (TcpEffect.clearDeferredRow row).incarnation.timers = row.incarnation.timers := by
+  unfold TcpEffect.clearDeferredRow
+  split
+  · exact putOff_timers false h
+  · rfl
 
 end TcpLayerRowTimers
