@@ -3,7 +3,8 @@ import IpLayer.Lemmas.Host.AddrsValid
 /-! # Which addresses `Ip::addrs_valid` refuses
 
 `addrs_valid_answers` states the answer in the numbers of the addresses: which networks they are
-in, and the broadcast address of each network in the list. -/
+in, and the broadcast address of each network in the list. `broadcastOf4_iff`, `addr4Ok_iff` and
+`same_network4_iff` say in the same numbers what the proofs of the host say of bits. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerHost
@@ -67,17 +68,37 @@ private theorem directed_val {c : Cidr4} (short : c.«prefix».val < 31) :
     rw [BitVec.getLsbD_of_ge _ _ (Nat.le_of_not_lt inside)]
     simp [high, low, Nat.add_sub_cancel' high, Nat.testBit_lt_two_pow big]
 
-private theorem broadcastOf4_iff (c : Cidr4) (a : Nat) :
+/-- The same address as IP's host rules have it. -/
+theorem broadcastOf4_iff (c : Cidr4) (a : Nat) :
     BroadcastOf4 c a ↔ c.«prefix».val < 31 ∧ a = (directed c).toNat :=
   and_congr_right fun short => by rw [directed_val short]
 
-private theorem addr4Ok_iff (all : List Cidr4) (c : Cidr4) : Addr4Ok all c ↔ ¬ NotForHosts4 all c := by
+/-- The addresses the proofs call good are those a host may hold. -/
+theorem addr4Ok_iff (all : List Cidr4) (c : Cidr4) : Addr4Ok all c ↔ ¬ NotForHosts4 all c := by
   simp only [NotForHosts4, broadcastOf4_iff, not_or, not_and, not_exists, not_lt, not_le]
   constructor
   · rintro ⟨size, zero, loop, below, limited, others⟩
     exact ⟨size, zero, loop, below, fun short same => limited short same.symm, others⟩
   · rintro ⟨size, zero, loop, below, limited, others⟩
     exact ⟨size, zero, loop, below, fun short same => limited short same.symm, others⟩
+
+/-- Two addresses agree under the mask of a prefix exactly when their network numbers are the same. -/
+theorem same_network4_iff (a b : BitVec 32) (length : Nat) (fits : length ≤ 32) :
+    a &&& maskOf length = b &&& maskOf length ↔ a.toNat / 2 ^ (32 - length) = b.toNat / 2 ^ (32 - length) := by
+  have shape : ∀ k : Fin 33, RfcFormIpReading.ipMask4 k.val = BitVec.allOnes 32 <<< (32 - k.val) := by decide
+  have mask : maskOf length = BitVec.allOnes 32 <<< (32 - length) := shape ⟨length, by omega⟩
+  have shifted (x : BitVec 32) : x &&& maskOf length = (x >>> (32 - length)) <<< (32 - length) := by
+    rw [mask]; ext i h; simp [BitVec.getElem_shiftLeft]; grind
+  have back (x : BitVec 32) : (x &&& maskOf length) >>> (32 - length) = x >>> (32 - length) := by
+    rw [mask]; ext i h; simp [BitVec.getElem_ushiftRight]; grind
+  have value (x : BitVec 32) : (x >>> (32 - length) : BitVec 32).toNat = x.toNat / 2 ^ (32 - length) := by
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  constructor
+  · intro same
+    have := congrArg (fun x : BitVec 32 => (x >>> (32 - length) : BitVec 32).toNat) same
+    simpa only [back, value] using this
+  · intro same
+    rw [shifted, shifted, BitVec.eq_of_toNat_eq ((value a).trans (same.trans (value b).symm))]
 
 private theorem addr6Ok_iff (c : Cidr6) : Addr6Ok c ↔ ¬ NotForHosts6 c := by
   unfold Addr6Ok NotForHosts6; omega

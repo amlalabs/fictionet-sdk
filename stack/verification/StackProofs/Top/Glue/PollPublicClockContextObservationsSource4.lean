@@ -1,6 +1,7 @@
 import FictionetStack
 import CoreProofs.Lemmas.Loop.For
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Top.HostAddresses
 
 /-! # Which IPv4 address the socket layer picks
 
@@ -19,6 +20,12 @@ namespace StackGlue.Poll
 def sourceOnNetwork4 (destination : U32) (c : Cidr4) : Bool :=
   decide (c.prefix.val ≤ 32 ∧ c.address.bv &&& IpLayerHost.maskOf c.prefix.val =
     destination.bv &&& IpLayerHost.maskOf c.prefix.val)
+
+/-- The same in network numbers. -/
+theorem sourceOnNetwork4_iff (destination : U32) (c : Cidr4) : sourceOnNetwork4 destination c = true ↔
+    c.prefix.val ≤ 32 ∧ c.address.val / 2 ^ (32 - c.prefix.val) = destination.val / 2 ^ (32 - c.prefix.val) := by
+  rw [sourceOnNetwork4, decide_eq_true_eq]
+  exact and_congr_right fun fits => IpLayerTop.same_network4_iff _ _ _ fits
 
 /-- The first address on the destination's network, else the first address. -/
 def sourceChoice4 (addrs : List Cidr4) (destination : U32) : Option U32 :=

@@ -1,3 +1,4 @@
+import IpLayer.Top.HostAddresses
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
@@ -216,6 +217,13 @@ theorem native_configure_valid4 {before out : Stack R MB} {addrs4 : Array Cidr4 
   obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
   have good := (good.mp rfl).1
   rwa [slice, front] at good
+
+/-- The same in the numbers of the addresses. -/
+theorem native_configure_held4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
+    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
+    ∀ c ∈ addrs4.val.take n4.val, ¬ IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c := fun c held =>
+  (IpLayerTop.addr4Ok_iff _ c).mp (native_configure_valid4 ran c held)
 
 /-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for. -/
 theorem native_configure_installs4 {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}

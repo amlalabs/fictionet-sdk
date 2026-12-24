@@ -8,12 +8,12 @@ import StackProofs.Top.Glue.PollPublicContextKept
 /-! # The IPv4 addresses the interface answers from are ones a host may hold
 
 `AddressesHeld`: the IPv4 addresses the context answers from are those the interface was given, and each
-is one IP accepts (`Addr4Ok`: its prefix is at most 32 bits, and so on). It holds of a new interface
+is one a host may hold (`NotForHosts4` says which are not: a prefix over 32 bits, and so on). It holds of a new interface
 and every public call keeps it: `set_ip_addrs` takes no list that IP refuses, and `set_routes` makes the
 addressing again from the addresses given before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open fictionet_layer_ip IpLayerHost
+open fictionet_layer_ip
 
 set_option autoImplicit false
 
@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 
 structure AddressesHeld (cx : iface.context.Context) : Prop where
   asGiven : requested4 cx.addressing = IpGiven.fours cx.given_addrs.list
-  valid : ∀ c ∈ requested4 cx.addressing, Addr4Ok (requested4 cx.addressing) c
+  valid : ∀ c ∈ requested4 cx.addressing, ¬ IpLayerTop.NotForHosts4 (requested4 cx.addressing) c
 
 private theorem AddressesHeld.of_same {cx next : iface.context.Context} (held : AddressesHeld cx)
     (addressing : next.addressing = cx.addressing) (given : next.given_addrs = cx.given_addrs) : AddressesHeld next :=
@@ -62,8 +62,8 @@ theorem AddressesHeld.step {p : PublicProfile} {before after : p.State} (held : 
       refine ⟨?_, ?_⟩
       · change requested4 mid.cx.addressing = _
         rw [addressing]; exact split_fours split
-      · change ∀ c ∈ requested4 mid.cx.addressing, Addr4Ok (requested4 mid.cx.addressing) c
-        rw [addressing]; exact native_configure_valid4 installed
+      · change ∀ c ∈ requested4 mid.cx.addressing, ¬ IpLayerTop.NotForHosts4 (requested4 mid.cx.addressing) c
+        rw [addressing]; exact native_configure_held4 installed
   | setRoutes routes answer next ran =>
     change AddressesHeld next.cx
     rcases StackEffect.iface_set_routes_context ran with same | ⟨_, _, _, _, _, routing, split, same⟩

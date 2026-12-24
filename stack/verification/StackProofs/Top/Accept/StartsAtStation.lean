@@ -1,3 +1,4 @@
+import LinkLayer.Top.Settings
 import StackProofs.Top.Glue.PollNetTraceStationCallWrites
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
@@ -14,7 +15,6 @@ set_option autoImplicit false
 namespace StackAcceptJoin
 
 open StackGlue.Poll LinkLayerForm
-open StackEffect.Tx (linkMem)
 
 variable {p : PublicProfile}
 
@@ -44,9 +44,7 @@ theorem made_station {R MB : Usize} {D : Type} {driver : device.Device D} {addre
   obtain rfl := Library.ok_inj (capable.symm.trans capable')
   obtain rfl : mac = mac' := congrArg (·.2.1) (Library.ok_inj (linked.symm.trans linked'))
   have same : s.stack.link.address = mac := by
-    rw [linkEq]
-    match LinkEffect.link_new_to_run linkMem _ arenas medium' mac sources _ (some link) linkNew with
-    | .created (fields := fields) .. => exact fields.addressEq
+    rw [linkEq]; exact (LinkLayerTop.link_new_settings linkNew).2.1
   rw [same]; rfl
 
 /-- What the constructor put on Link's log left the station at the address of the settings. -/

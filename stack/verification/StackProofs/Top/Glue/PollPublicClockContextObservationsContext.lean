@@ -52,6 +52,12 @@ private theorem directed_eq (c : Cidr4) :
 def broadcastOf4 (destination : U32) (c : Cidr4) : Bool :=
   decide (c.prefix.val < 31 ∧ destination.bv = IpLayerHost.directed c)
 
+/-- The same in numbers. -/
+theorem broadcastOf4_reads (destination : U32) (c : Cidr4) :
+    broadcastOf4 destination c = true ↔ IpLayerTop.BroadcastOf4 c destination.val := by
+  rw [broadcastOf4, decide_eq_true_eq, IpLayerTop.broadcastOf4_iff]
+  exact and_congr_right fun _ => ⟨congrArg BitVec.toNat, BitVec.eq_of_toNat_eq⟩
+
 private theorem broadcast_loop (remote : U32) (addrs : Array Cidr4 8#usize) (limit : Usize) (fits : limit.val ≤ 8) :
     ∀ at_ : Usize, iface.context.Context.directed_broadcast_loop remote addrs limit at_ =
       ok (((addrs.val.take limit.val).drop at_.val).any (broadcastOf4 remote)) := by

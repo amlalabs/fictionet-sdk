@@ -23,30 +23,11 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile}
 
-/-- Two addresses agree under a mask of `length` leading ones exactly when they agree in those bits. -/
-private theorem masked_iff (a b : BitVec 32) (length : Nat) (fits : length ≤ 32) :
-    a &&& IpLayerHost.maskOf length = b &&& IpLayerHost.maskOf length ↔
-      a.toNat / 2 ^ (32 - length) = b.toNat / 2 ^ (32 - length) := by
-  have shape : ∀ k : Fin 33, RfcFormIpReading.ipMask4 k.val = BitVec.allOnes 32 <<< (32 - k.val) := by decide
-  have mask : IpLayerHost.maskOf length = BitVec.allOnes 32 <<< (32 - length) := shape ⟨length, by omega⟩
-  have shifted (x : BitVec 32) : x &&& IpLayerHost.maskOf length = (x >>> (32 - length)) <<< (32 - length) := by
-    rw [mask]; ext i h; simp [BitVec.getElem_shiftLeft]; grind
-  have back (x : BitVec 32) : (x &&& IpLayerHost.maskOf length) >>> (32 - length) = x >>> (32 - length) := by
-    rw [mask]; ext i h; simp [BitVec.getElem_ushiftRight]; grind
-  have value (x : BitVec 32) : (x >>> (32 - length) : BitVec 32).toNat = x.toNat / 2 ^ (32 - length) := by
-    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
-  constructor
-  · intro same
-    have := congrArg (fun x : BitVec 32 => (x >>> (32 - length) : BitVec 32).toNat) same
-    simpa only [back, value] using this
-  · intro same
-    rw [shifted, shifted, BitVec.eq_of_toNat_eq ((value a).trans (same.trans (value b).symm))]
-
 /-- An IPv4 address is on the network of one held, as the text says it and as the code asks it. -/
-private theorem on_network_iff {c : Cidr4} (fits : c.prefix.val ≤ 32) (remote : U32) :
-    sourceOnNetwork4 remote c = true ↔ Shares false (c.address.val, c.prefix.val) remote.val := by
-  rw [sourceOnNetwork4, decide_eq_true_eq, masked_iff _ _ _ fits]
-  exact ⟨fun h => h.2.symm, fun h => ⟨fits, h.symm⟩⟩
+private theorem on_network_iff {held : List Cidr4} {c : Cidr4} (may : ¬ IpLayerTop.NotForHosts4 held c) (remote : U32) :
+    sourceOnNetwork4 remote c = true ↔ Shares false (c.address.val, c.prefix.val) remote.val :=
+  (sourceOnNetwork4_iff remote c).trans
+    ⟨fun h => h.2.symm, fun h => ⟨Nat.not_lt.mp fun over => may (.inl over), h.symm⟩⟩
 
 /-- An address that `source_for` answers is a source for `remote`. -/
 theorem sourceFor_some (s : Settings) (r : Records) {cx : iface.context.Context} (held : AddressesHeld cx)
@@ -66,10 +47,10 @@ theorem sourceFor_some (s : Settings) (r : Records) {cx : iface.context.Context}
       · exact List.mem_of_head? first
     refine ⟨rfl, ⟨_, four c own, value.symm⟩, fun _ ⟨_, mem, shares⟩ => ?_⟩
     obtain ⟨d, there, rfl⟩ := List.mem_map.mp mem
-    have near := (on_network_iff (held.valid d there).prefix_le (core.num.U32.from_be_bytes octets)).mpr shares
+    have near := (on_network_iff (held.valid d there) (core.num.U32.from_be_bytes octets)).mpr shares
     rcases Option.or_eq_some_iff.mp found with same | ⟨none, -⟩
     · exact ⟨_, four c own, value.symm,
-        (on_network_iff (held.valid c own).prefix_le _).mp (List.find?_some same)⟩
+        (on_network_iff (held.valid c own) _).mp (List.find?_some same)⟩
     · exact absurd near (List.find?_eq_none.mp none d there)
   | V6 octets =>
     have six (c : Cidr6) (mem : c ∈ requested6 cx.addressing) :
