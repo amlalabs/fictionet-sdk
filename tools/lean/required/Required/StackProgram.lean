@@ -82,7 +82,7 @@ StackProofs.Acceptance.Datagrams 6084398527308274631
 StackProofs.Acceptance.Device 13515868485099846790
 StackProofs.Acceptance.Late 9649373089777714205
 StackProofs.Acceptance.LeftOnly 13028534710664566964
-StackProofs.Acceptance.LinkRules 5074524832614681744
+StackProofs.Acceptance.LinkRules 5489199110498535848
 StackProofs.Acceptance.Messages 14278287529534716
 StackProofs.Acceptance.NextHop 2986623775221255170
 StackProofs.Acceptance.Program 17305211506801443009
