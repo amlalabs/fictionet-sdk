@@ -206,6 +206,12 @@ inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop 
   | over (over : Over o s r d.nm) (cause : g.got.length ≠ d.got ∨ (∃ hop, Unanswered s r d.link hop) ∨
       d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock) :
       NoSyn addressing clock d
+  /-- The SYN was lost for a hop that did not answer, and an answer came that acknowledges it: "If SND.UNA > ISS (our SYN has
+  been ACKed), change the connection state to ESTABLISHED" (RFC 9293 3.10.7.3). It does not go again. -/
+  | acknowledged (hop : List UInt8) (went : ∃ sent ∈ g.sent, AsksFor s.medium sent.2 hop) (no : Unanswered s r 0 hop) (syn : Tx)
+      (is : syn.seg.header.flags.syn = true) (lost : RefusedFor s r d hop syn) (came : g.got.length ≠ d.got)
+      (acked : ConnectionNow o s r d.nm fun c log => established c.agreed (proj (entries log)) = true) :
+      NoSyn addressing clock d
   | unsent (why : Unsent o s r g noRoom addressing clock d) : NoSyn addressing clock d
 
 /-- The SYN of this very connection went, after the dial: it has the connection's own ISS. -/

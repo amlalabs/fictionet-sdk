@@ -96,7 +96,7 @@ StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 8119166445103437689
 StackProofs.Acceptance.Rules 16410274650420877386
-StackProofs.Acceptance.Sent 2370868672080231033
+StackProofs.Acceptance.Sent 8504213323192397202
 StackProofs.Acceptance.Tells 1440387451544397643
 StackProofs.Acceptance.WholeStack 2116140016550311596
 StackProofs.Acceptance.Wire 18249570537258575610
