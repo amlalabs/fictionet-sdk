@@ -18,6 +18,8 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
 
+theorem u32_max_val : core.num.U32.MAX.val = U32.max := by simp [core.num.U32.MAX, U32.max, U32.numBits]; rfl
+
 /-- A handle's row as an index. -/
 theorem handleRow_val (x : U32) : (UScalar.cast .Usize x : Usize).val = x.val := by
   have bound : x.val < 2 ^ 32 := x.hBounds
