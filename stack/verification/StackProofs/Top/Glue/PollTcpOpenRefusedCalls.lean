@@ -56,7 +56,7 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
   (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
-include tcpEntries laws
+include tcpEntries
 
 theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
     (run : sockets.tcp_calls.TcpSockets.listen tcp ts handle endpoint = ok (.Err error, ts'))
@@ -81,7 +81,7 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
       simp only [Std.uncurry_apply_pair] at run
       obtain ⟨first, firstNamed, named⟩ := Library.bind_ok_inv named
       rw [open_, Std.bind_ok] at named
-      obtain ⟨-, -, -, -, ⟨es1, read1, -, -⟩, calls1⟩ := tcp_open_passive_entries tcpEntries laws open_ firstNamed read
+      obtain ⟨-, -, -, -, ⟨es1, read1, -, -⟩, calls1⟩ := tcp_open_passive_entries tcpEntries open_ firstNamed read
       cases opened with
       | Ok nm =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -91,7 +91,7 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
         simp only [Std.uncurry_apply_pair] at run
         obtain ⟨second, secondNamed, named⟩ := Library.bind_ok_inv named
         rw [waited, Std.bind_ok] at named
-        have calls2 := (tcp_listen_after_time_wait_entries tcpEntries laws waited secondNamed read1).2.2.2.2.2
+        have calls2 := (tcp_listen_after_time_wait_entries tcpEntries waited secondNamed read1).2.2.2.2.2
         cases again with
         | Ok nm =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
@@ -110,6 +110,7 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
             · exact .refused rfl _
             · exact .abort _ said
 
+include laws in
 theorem public_tcp_connect_err_calls {cx cx' : iface.context.Context} {remote : sockets.Endpoint}
     {endpoint : sockets.ListenEndpoint} {error}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle cx remote endpoint = ok (.Err error, ts', cx'))

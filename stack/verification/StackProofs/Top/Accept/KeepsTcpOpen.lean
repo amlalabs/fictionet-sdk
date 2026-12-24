@@ -1,7 +1,7 @@
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.KeepsSetters
-import StackProofs.Top.Glue.PollTcpTableRanOpen
+import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 import StackProofs.Effect.GivenReads
 
@@ -48,7 +48,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, _, hNow, hEp, slot, nm, bound, es', pre, post, hRow, hNmRow, _, _, hRef', hLen',
     hAt', hOther', hCallsEq, hPre, hPost, _⟩ :=
-    public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer ran named0 hRead
+    public_tcp_listen_ok_entries p.storage.tcpEntries ran named0 hRead
   -- Tie `nmTold` from `OpensOnce` to `nm` from `tcpListenCalls` via `OpensOnce.eq_of_mem`.
   have hMem : UserCall.opened (.OpenPassive slot endpoint.port bound) nm ∈ userCalls (tcpHostEvents calls) := by
     rw [hCallsEq]; exact mem_userCalls_openPassive
