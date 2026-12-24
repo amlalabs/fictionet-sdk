@@ -448,7 +448,8 @@ theorem nextRow_of_listenFresh_listening (program : ProgramOf o s before g r)
     { ackDelay := hAck, timestamps := hTs, nagle := hNag, hopLimit := hHL, tos := hTos, algorithm := hAlg,
       userTimeout := by rw [hTo]; cases listener.options.timeout <;> rfl,
       keepAlive := by rw [hKa]; cases listener.options.keep_alive <;> rfl }
-  let g1 : Program := { g with tcps := h :: g.tcps, tcpRows := h.row :: g.tcpRows,
+  let g1 : Program := { g with
+    tcps := h :: g.tcps, tcpRows := h.row :: g.tcpRows,
     options := put g.options h listener.options }
   have hG1Nm : g1.nm h = none := program.unheld h fresh
   have hBefore : ∀ c ∈ pre, BeforeOpen slotSet c :=

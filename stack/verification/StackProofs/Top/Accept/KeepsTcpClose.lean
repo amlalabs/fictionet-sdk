@@ -291,7 +291,8 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
   have told_ := tells.1
   rw [said] at told_
   obtain ⟨_, rfl, _, _, _⟩ := told_
-  have hAfter := Program.after_tcp_step codeOffsets s { g with options := put g.options handle asked,
+  have hAfter := Program.after_tcp_step codeOffsets s { g with
+      options := put g.options handle asked,
       answered := put g.answered handle none } step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
     (recordsSeen (tcpRanSeen (p := p) steps calls) []) tcpNow
     (by simp [Step.noPoll, said, shownBy]) onDevice.1 (by rw [hMore])
@@ -331,7 +332,8 @@ theorem keepsProgram_setTcpOptions_ok_unopened (handle : sockets.TcpHandle) (min
   have told_ := tells.1
   rw [said] at told_
   obtain ⟨_, rfl, _, _, _⟩ := told_
-  have hAfter := Program.after_tcp_step o s { g with options := put g.options handle asked,
+  have hAfter := Program.after_tcp_step o s { g with
+      options := put g.options handle asked,
       answered := put g.answered handle none } step (r.and {}) {} tcpNow
     (by simp [Step.noPoll, said, shownBy]) onDevice.1 rfl
   refine keeps_setTcpOptions_ok handle minted asked next ran stands saw shown read tells clock ?_ ?_

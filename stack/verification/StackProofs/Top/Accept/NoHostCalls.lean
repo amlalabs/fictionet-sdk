@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger
+import StackProofs.Top.Glue.PollTcpSetsNothing
 
 /-! # The TCP calls the socket set refused by itself made no host call
 
@@ -41,12 +42,8 @@ theorem abortTcp_refused_no_call {e : sockets.InvalidHandle} {next : p.TcpTable}
 theorem setTcpOptions_refused_no_call {options : sockets.tcp.TcpOptions} {e : sockets.tcp.OptionsError}
     {next : p.TcpTable}
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
-    (PublicCall.setTcpOptions (p := p) handle minted options _ _ ran).TcpCallsOf [] := by
-  rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨_, _, at_⟩
-  · simp only [PublicCall.TcpCallsOf, tcpSetOptionsCalls, refused, Std.bind_ok]
-  · rcases tcpSockets_set_options_err_spec ran with ⟨-, refused⟩ | ⟨-, zero⟩
-    · simp only [PublicCall.TcpCallsOf, tcpSetOptionsCalls, refused, Std.bind_ok]
-    · simp only [PublicCall.TcpCallsOf, tcpSetOptionsCalls, at_.selected, zero, Std.bind_ok, ↓reduceIte]
+    (PublicCall.setTcpOptions (p := p) handle minted options _ _ ran).TcpCallsOf [] :=
+  tcpSetOptionsCalls_refused p.storage.tcpEntries ran
 
 theorem listen_unknown_no_call {at_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable}

@@ -274,7 +274,8 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
     (hRef' : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set'.tcp.entries = ok es')
     (hLen' : es'.length = es.length)
     (hAt' : ∀ e, es[slot]? = some e →
-      es'[slot]? = some { e with opened := some nm.generation, listen := lis.getD ⟨none, 0#u16⟩,
+      es'[slot]? = some { e with
+        opened := some nm.generation, listen := lis.getD ⟨none, 0#u16⟩,
         icmp := none, abandoned := 0#u64, room := 0#usize })
     (hOther' : ∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot → es[j]? = some e₀ →
       es'[j]? = some (tcpEntryAfterCalls j e₀ calls))

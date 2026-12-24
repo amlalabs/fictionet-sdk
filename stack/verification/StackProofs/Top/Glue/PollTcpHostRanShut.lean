@@ -27,7 +27,7 @@ variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O
   {calls : List (TcpSettleCall × TcpSettleAnswer)} {log : List TcpLayerTopJoin.TcpSettleEv}
   {events : List LayerEvSettle} {nm : TcpName}
 
-private theorem named_append {id : Nat} {l es : List TcpLayerTopJoin.TcpSettleEv}
+theorem named_append {id : Nat} {l es : List TcpLayerTopJoin.TcpSettleEv}
     (named : id ∈ names (toHostLog (project l))) : id ∈ names (toHostLog (project (l ++ es))) := by
   unfold TcpLayerTopJoin.project at named ⊢
   rw [List.flatMap_append, toHostLog_append, Uniq.names_append]

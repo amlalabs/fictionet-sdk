@@ -1,0 +1,251 @@
+import StackProofs.Top.Glue.PollReturnsTcpTable
+import StackProofs.Top.Glue.PollTcpSetsNothing
+import TcpLayer.Top.Calls.IoAnswersCore
+
+/-! # A SET is on a connection TCP's log names
+
+`listen`, `connect` and `accept` set the options of the connection they opened, and `set_options` those of the
+connection its entry keeps. Either way the entry is in use after the call and keeps that connection
+(`SetsKept`), and its row is numbered for it, so TCP's log names it. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines.Storage
+open fictionet_interface_streams.tcp (TcpName TcpHostCall)
+open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+local notation "HostCalls" => List (TcpSettleCall × TcpSettleAnswer)
+
+section
+
+variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {one two : sockets.tcp.TcpSockets TM TE B G C O}
+  {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.TcpHandle}
+  {calls : HostCalls}
+
+/-- Every SET among the calls is on the connection an entry in use of the table keeps. -/
+def SetsKept (tcp : sockets.TcpMemory TM TE B G C O) (calls : HostCalls)
+    (ts : sockets.tcp.TcpSockets TM TE B G C O) : Prop :=
+  ∀ c ∈ calls, ∀ nm setting data, c.1 = .inl (.Set nm setting, data) →
+    ∃ es e, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es ∧ es[nm.row]? = some e ∧
+      e.state = .Named ∧ e.opened = some nm.generation
+
+theorem SetsNothing.kept {run : Result HostCalls} (nothing : SetsNothing run) (made : run = ok calls) :
+    SetsKept tcp calls two :=
+  fun c mem nm setting data is => (nothing calls made c mem nm setting data is).elim
+
+/-- The calls of an OPEN that was answered with a name the entry then keeps. -/
+private theorem opened_sets_kept {who : TcpName} {call : TcpHostCall} {data : Slice U8} {octets : List U8}
+    {pre post : HostCalls} {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry} (opens : opensCall call = true)
+    (before : ∀ c ∈ pre, TcpUnopened who.row c)
+    (later : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set who setting, tcpNoOctets), .inl (answer, [])))
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es)
+    (here : es[who.row]? = some e) (inUse : e.state = .Named) (opened : e.opened = some who.generation) :
+    SetsKept tcp (pre ++ [(.inl (call, data), .inl (.Named who, octets))] ++ post) two := by
+  intro c mem nm setting data is
+  rcases List.mem_append.mp mem with mem | mem
+  · rcases List.mem_append.mp mem with mem | mem
+    · exact ((before c mem).not_set _ _ _ is).elim
+    · cases List.mem_singleton.mp mem
+      cases is
+      cases opens
+  · obtain ⟨_, _, rfl⟩ := later c mem
+    cases is
+    exact ⟨es, e, read, here, inUse, opened⟩
+
+variable (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+  tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+include entries
+
+theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {options answer}
+    (run : sockets.tcp.TcpSockets.set_options tcp one handle options = ok (answer, two))
+    (named : tcpSetOptionsCalls tcp one handle options = ok calls) : SetsKept tcp calls two := by
+  cases answer with
+  | Err _ =>
+    cases Library.ok_inj ((tcpSetOptionsCalls_refused entries run).symm.trans named)
+    exact nofun
+  | Ok _ =>
+    obtain ⟨es, _, read, _⟩ := entries one.entries
+    obtain ⟨-, -, -, -, -, slot, _, _, row, read', -, -, -, -, -, -, -, -, -, wrote, -, sets⟩ :=
+      public_tcp_set_options_ok_entries entries run named read
+    obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
+    cases Library.ok_inj (held.symm.trans read)
+    have sets := sets e here
+    cases opened : e.opened with
+    | none =>
+      rw [opened] at sets
+      cases sets
+      exact nofun
+    | some _ =>
+      rw [opened] at sets
+      intro c mem nm setting data is
+      obtain ⟨_, _, rfl⟩ := sets.2 c mem
+      cases is
+      exact ⟨_, _, read', wrote e here, counted.named tag row read here, opened⟩
+
+/-- The entry `add_tcp` gives keeps no connection, so its first options make no host call. -/
+theorem tcpSetOptionsCalls_added {options answer}
+    (add : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok handle, after))
+    (run : sockets.tcp.TcpSockets.set_options tcp after.tcp handle options = ok (answer, two))
+    (named : tcpSetOptionsCalls tcp after.tcp handle options = ok calls) : calls = [] := by
+  cases answer with
+  | Err _ => exact Library.ok_inj (named.symm.trans (tcpSetOptionsCalls_refused entries run))
+  | Ok _ =>
+    obtain ⟨_, _, _, _, taken⟩ := StackEffect.add_tcp_taken entries add
+    obtain ⟨-, -, -, -, -, _, _, _, row, -, -, -, -, -, -, -, -, -, -, -, -, sets⟩ :=
+      public_tcp_set_options_ok_entries entries run named taken.left
+    obtain ⟨_, _, _, rfl, _⟩ := tcpSockets_row_of_ok_iff.1 row
+    simpa only [StackEffect.newTcpEntry, tcpEntry_empty_fields.1] using sets _ taken.now
+
+variable (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
+include laws
+
+theorem tcpListenCalls_refused_set_nothing {endpoint error}
+    (run : sockets.tcp_calls.TcpSockets.listen tcp one handle endpoint = ok (.Err error, two)) :
+    SetsNothing (tcpListenCalls tcp one handle endpoint) := fun _ named c mem nm setting data =>
+  let ⟨_, _, unopened⟩ := public_tcp_listen_err_calls entries laws run named c mem
+  unopened.not_set nm setting data
+
+theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {endpoint answer}
+    (run : sockets.tcp_calls.TcpSockets.listen tcp one handle endpoint = ok (answer, two))
+    (named : tcpListenCalls tcp one handle endpoint = ok calls) : SetsKept tcp calls two := by
+  cases answer with
+  | Err _ => exact (tcpListenCalls_refused_set_nothing entries laws run).kept named
+  | Ok _ =>
+    obtain ⟨es, _, read, _⟩ := entries one.entries
+    obtain ⟨-, -, -, -, _, nm, _, _, _, _, row, rfl, -, -, read', -, wrote, -, rfl, before, later, -⟩ :=
+      public_tcp_listen_ok_entries entries laws run named read
+    obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
+    cases Library.ok_inj (held.symm.trans read)
+    exact opened_sets_kept rfl (fun c mem => .of_before (before c mem) fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩) later
+      read' (wrote e here) (counted.named tag row read here) rfl
+
+theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {cx cx'}
+    {remote endpoint answer}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp one handle cx remote endpoint = ok (answer, two, cx'))
+    (named : tcpConnectCalls tcp one handle cx remote endpoint = ok calls) : SetsKept tcp calls two := by
+  cases answer with
+  | Err _ =>
+    exact fun c mem nm setting data is =>
+      let ⟨_, _, unopened⟩ := public_tcp_connect_err_calls entries laws run named c mem
+      (unopened.not_set nm setting data is).elim
+  | Ok _ =>
+    obtain ⟨es, _, read, _⟩ := entries one.entries
+    obtain ⟨-, -, -, -, -, _, nm, _, _, _, _, _, _, row, rfl, -, -, -, read', -, wrote, -, rfl, before, later, -⟩ :=
+      public_tcp_connect_ok_entries entries laws run named read
+    obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
+    cases Library.ok_inj (held.symm.trans read)
+    exact opened_sets_kept rfl (fun c mem => .of_before (before c mem) fun ⟨_, error, is⟩ => ⟨_, error, rfl, is⟩)
+      later read' (wrote e here) (counted.named tag row read here) rfl
+
+/-- `listen_fresh` sets the options of its new row alone, and of none it took back. -/
+theorem ListenFreshRun.sets_kept (ready : TcpTableReady tcp ss.tcp) {endpoint options result}
+    (arm : ListenFreshRun tcp udp ss endpoint options result after)
+    (named : tcpListenFreshCalls tcp udp ss endpoint options = ok calls) : SetsKept tcp calls after.tcp := by
+  unfold tcpListenFreshCalls at named
+  cases arm with
+  | full add =>
+    rw [add] at named
+    cases Library.ok_inj named
+    exact nofun
+  | listening add set listen =>
+    rw [add] at named
+    obtain ⟨_, first, named⟩ := Library.bind_ok_inv named
+    cases tcpSetOptionsCalls_added entries add set first
+    rw [set] at named
+    obtain ⟨_, listened, named⟩ := Library.bind_ok_inv named
+    rw [listen] at named
+    cases Library.ok_inj named
+    have tag := StackEffect.add_tcp_tagged entries add
+    exact tcp_listen_sets_kept entries laws
+      ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries tag listen listened
+  | listenRefused add set listen =>
+    rw [add] at named
+    obtain ⟨_, first, named⟩ := Library.bind_ok_inv named
+    cases tcpSetOptionsCalls_added entries add set first
+    rw [set] at named
+    obtain ⟨_, listened, named⟩ := Library.bind_ok_inv named
+    rw [listen] at named
+    obtain ⟨_, removed, named⟩ := Library.bind_ok_inv named
+    cases Library.ok_inj named
+    exact fun c mem => (List.mem_append.mp mem).elim
+      ((tcpListenCalls_refused_set_nothing entries laws listen).kept listened c)
+      ((tcpRemoveTcpCalls_set_nothing entries).kept removed c)
+  | optionsRefused add set =>
+    rw [add] at named
+    obtain ⟨_, first, named⟩ := Library.bind_ok_inv named
+    cases tcpSetOptionsCalls_added entries add set first
+    rw [set] at named
+    obtain ⟨_, removed, named⟩ := Library.bind_ok_inv named
+    cases Library.ok_inj named
+    exact (tcpRemoveTcpCalls_set_nothing entries).kept removed
+
+theorem tcp_accept_sets_kept (ready : TcpTableReady tcp ss.tcp) {listener kept : sockets.listener.Listening} {answer}
+    (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
+    (run : sockets.listener.SocketSet.accept tcp udp ss listener = ok (answer, after, kept))
+    (named : tcpAcceptCalls tcp udp ss listener = ok calls) : SetsKept tcp calls after.tcp := by
+  cases accept_run run with
+  | unarmed row arm | unarmedRefused row arm =>
+    simp only [tcpAcceptCalls, row] at named
+    exact arm.sets_kept entries laws ready named
+  | handover row status state closed arm =>
+    exact arm.sets_kept entries laws ready ((tcpAcceptCalls_handover row status state closed).symm.trans named)
+  | stale row status =>
+    simp only [tcpAcceptCalls, row, status, Std.bind_ok] at named
+    cases Library.ok_inj named
+    exact nofun
+  | pending row status state =>
+    rcases state with state | state <;>
+    · simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay] at named
+      cases Library.ok_inj named
+      exact nofun
+  | relisten row status closed nothing listen | relistenRefused row status closed nothing listen =>
+    simp only [tcpAcceptCalls, row, status, Std.bind_ok, closed, tcpAcceptWay, nothing, ↓reduceIte] at named
+    exact tcp_listen_sets_kept entries laws ready.entries (minted _ row) listen named
+
+end
+
+variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {call : PublicCall p before after}
+  {calls : HostCalls}
+
+private theorem PublicCall.TcpCallsOf.sets_kept (has : call.TcpCallsOf calls)
+    (ready : TcpTableReady p.tcp before.sockets.tcp) : SetsKept p.tcp calls after.sockets.tcp := by
+  have entries := p.storage.tcpEntries
+  have laws := p.storage.tcpLayer
+  cases call with
+  | setTcpOptions _ minted _ _ _ ran => exact tcp_set_options_sets_kept entries ready.entries minted ran has
+  | listen _ minted _ _ _ ran => exact tcp_listen_sets_kept entries laws ready.entries minted ran has
+  | connect _ minted _ _ _ _ _ ran => exact tcp_connect_sets_kept entries laws ready.entries minted ran has
+  | accept _ minted _ _ _ ran => exact tcp_accept_sets_kept entries laws ready minted ran has
+  | tcpSendRoom => cases has; exact nofun
+  | tcpConsume => exact tcpConsumeCalls_set_nothing.kept has
+  | abortTcp => exact tcpAbortCalls_set_nothing.kept has
+  | closeTcp => exact tcpCloseCalls_set_nothing.kept has
+  | tcpRecvSlice => exact tcpRecvSliceCalls_set_nothing.kept has
+  | tcpSendSlice => exact tcpSendSliceCalls_set_nothing.kept has
+  | tcpSendWritten => exact tcpSendWrittenCalls_set_nothing.kept has
+  | removeTcp => exact (tcpRemoveTcpCalls_set_nothing entries).kept has
+  | releaseTcp => exact (tcpReleaseTcpCalls_set_nothing entries).kept has
+  | _ => exact has.elim
+
+/-- **A SET a call made is on a connection TCP's log names after the call.** -/
+theorem PublicReached.set_named (reached : PublicReached p before m)
+    (kept : PublicTcpTableKept p before.sockets.tcp) (reached' : PublicReached p after next)
+    (has : call.TcpCallsOf calls) {nm : TcpName} {setting data answer}
+    (set : (.inl (.Set nm setting, data), answer) ∈ calls) :
+    tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project next.tcpLog)) := by
+  obtain ⟨es, e, read, here, inUse, opened⟩ := has.sets_kept kept.ready _ set _ _ _ rfl
+  have kept := reached.tcpTableKept kept call
+  obtain ⟨row, slot⟩ := kept.seated es read _ e here
+  have held := kept.named es read _ e row here inUse slot
+  rw [opened] at held
+  exact TcpTop.row_named reached'.tcp slot.choose_spec.2.2 held.generation
+    fun zero => held.numbered (congrArg some zero)
+
+#print axioms PublicReached.set_named
+
+end StackGlue.Poll
