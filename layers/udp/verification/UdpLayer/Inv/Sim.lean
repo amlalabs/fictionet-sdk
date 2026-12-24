@@ -5,6 +5,7 @@ import LayerRfc
 import UdpLayer.Lemmas.Queue
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Top.Items
+import UdpLayer.Top.LayerFacts
 import UdpLayer.Top.Settings
 
 /-! # The UDP layer's state read as `rfc/udp`'s host
@@ -232,19 +233,6 @@ theorem listed_mem_hostAddressesOf {c : Cfg} {a : Udp.Host.Address} (h : a ∈ l
   split
   · exact h
   · exact List.mem_append_left _ h
-
-/-- The RFC 6056 Algorithm 1 ephemeral-port configuration used by `Udp::bind`. -/
-def ephemeralFacts : Udp.Ephemeral.Facts :=
-  { range := Udp.Ephemeral.Range.whole, algorithm := .simple }
-
-/-- Environment draw corresponding to `ephemeral_draw key (k % 2^64)`. -/
-noncomputable def ephemeralDrawOf (key : Std.Array U8 32#usize) (k : Nat) (_ : List Udp.Host.ReceivePort)
-    (_ : Udp.Host.BindRequest) : Udp.Ephemeral.Draw := by
-  classical
-  let step : U64 := UScalar.ofNatCore (k % 2 ^ 64) (Nat.mod_lt k (by decide))
-  exact if h : ∃ r, ephemeral_draw key step = ok r then
-    { rand := (Classical.choose h).val }
-  else { rand := 0 }
 
 /-- The octets of IP options in front of a received datagram's data. -/
 def optLen (m : Meta) : Nat :=

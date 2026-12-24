@@ -260,31 +260,6 @@ theorem kept_step {facts : Udp.Host.Facts}
     Kept (Udp.Host.form Msg facts) Udp.Host.udpReading (l ++ es) (h ++ xs) :=
   extend_kept k ⟨q', runs_of_runSteps hr hsteps⟩ hb ha hu hd
 
-/-- The facts `facts` of the layer, read through its configuration `c`. -/
-structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
-  /-- The receive buffer is the configured capacity. -/
-  settings : facts.settings = { receiveBuffer := some c.cap }
-  /-- So is the send buffer. -/
-  send_buffer : facts.sendBuffer = some c.cap
-  /-- No IP options on a send. -/
-  max_send_options : facts.maxSendOptions = some 0
-  /-- As many ports as rows. -/
-  max_ports : facts.maxPorts = some c.slotCount
-  /-- The host's addresses are the configuration's. -/
-  host_addresses : facts.hostAddresses = hostAddressesOf c
-  /-- No zero-checksum tunnel port. -/
-  send_tunnel_ports : facts.sendTunnelPorts = Udp.noTunnelPorts
-  /-- No local fragmentation. -/
-  local_fragmentation : facts.localFragmentation = false
-  /-- The send facts are the configuration's. -/
-  send_facts : facts.sendFacts = sendFactsOf c
-  /-- So is the host's view. -/
-  host : facts.host = hostViewOf c
-  /-- The ephemeral-port facts are the layer's. -/
-  ephemeral : facts.ephemeral = ephemeralFacts
-  /-- So is the ephemeral-port draw, from the configured key. -/
-  ephemeral_draw : facts.ephemeralDraw = ephemeralDrawOf c.ephemeralKey
-
 theorem udpLayerFacts_eq {X AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
     (s4 : U32) (ad : UdpEffect.AddressLists) (b : Bootstrap) (off : ad.any_ip = false) :
