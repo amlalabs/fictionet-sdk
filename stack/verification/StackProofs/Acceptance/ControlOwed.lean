@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTrace
 import StackProofs.Acceptance.ControlArrivals
+import StackProofs.Acceptance.LeftOnly
 
 /-! # Which control message is owed for which event
 
@@ -7,7 +8,7 @@ IP's rules (`ipNativeRoutedRfc`) say which ICMP, IGMP or MLD message an event ma
 host owe, and that a message leaves once, in order. They let three events go by with no
 message and no reason: a datagram that TCP and UDP refused, over IPv4 and over IPv6, and an
 IPv6 reassembly whose time is over. `Explained` asks for the reason, from a closed list.
-`Arrived` says what the host may do with a packet that arrives. `LeftOnly` says when a layer may leave a packet it was given alone.
+`Arrived` says what the host may do with a packet that arrives.
 
 No function of the stack is named here: only the rules of `rfc/ip` and `rfc/link`, and what
 crossed the layers. -/
@@ -106,15 +107,6 @@ inductive ControlRun (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState 
       (step : IpNativeRoutedStep c₀ st e st') (explained : Explained c₀ (errors4 log) st e)
       (routed : RoutedOwn c₀ st st' e) (arrived : Arrived c₀ st e) :
       ControlRun c₀ start (log ++ [e]) st'
-
-/-- Every packet the layer was given and left alone is one its rules let it leave, and `busy`
-held of its record at that moment. -/
-def LeftOnly {E B U W D Bl Ab Rq Ur Rd Rf Q A N : Type} (r : Rfc E B U W D)
-    (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)) (busy : List E → B → Prop)
-    (log : List E) (events : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
-  ∀ before b after, events = before ++ .offered b :: after →
-    ∃ done later, log = done ++ later ∧ Kept r rd done before ∧
-      r.controlOnly done (rd.below (downs before) (.record b)) ∧ busy done (rd.below (downs before) (.record b))
 
 /-- When IP may leave a packet alone: it asks for a message and the ring of owed messages is
 full, or it is a Redirect and a message is owed. An IPv6 packet asks for one when it is an Echo
