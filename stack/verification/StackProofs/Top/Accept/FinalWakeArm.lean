@@ -30,14 +30,14 @@ theorem WakeArm.of_tcp {o : Offsets} {s : Settings} {r : Records} {step : Step} 
     WakeArm step fun from_ due => ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t := by
   unfold WakeTcp at wake
   unfold WakeArm
-  cases said : step.call <;> simp only [said] at wake ⊢ <;> first | exact wake | trivial
+  cases said : step.call <;> simp only [said] at wake ⊢ <;> exact wake
 
 theorem WakeArm.of_ip {s : Settings} {r : Records} {step : Step} (wake : WakeIpBoth s r step) :
     WakeArm step fun from_ due =>
       ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t := by
   unfold WakeIpBoth at wake
   unfold WakeArm
-  cases said : step.call <;> simp only [said] at wake ⊢ <;> first | exact wake | trivial
+  cases said : step.call <;> simp only [said] at wake ⊢ <;> exact wake
 
 /-- The six fields, and the clause for every other call, give `PollSays`. -/
 theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Program} {step : Step}
