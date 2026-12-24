@@ -1,9 +1,9 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V4.EndSlot
+import IpLayer.Top.Routed.PathsHop
 
 /-! Native IPv4 static-route hop bridge (`firstHopWithStatic_of_configuredHop4_native`,
 `not_firstHopWithStatic_of_configuredHop4_none_native`) and reassembly-filter
@@ -148,7 +148,7 @@ theorem firstHopWithStatic_of_configuredHop4_native
       | none => rfl
       | some gw => simp [staticRoutes4Of, LongestPrefixRoute4] at hlpm
     subst hsg
-    exact (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos (natBytes 4 nh.val)).mpr
+    exact (RoutedPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos (natBytes 4 nh.val)).mpr
       ⟨nh, heq.symm, rfl⟩
   · obtain ⟨sg, hlpm, heq⟩ := hhop
     have hhop' : hop4WithStatic c e4 (redirOf s.host) sg src dst tos = some nh := heq.symm
@@ -216,7 +216,7 @@ theorem not_firstHopWithStatic_of_configuredHop4_none_native
   rintro ⟨hop, hfh⟩
   rcases hns with rfl | hns_ok
   · rw [native_firstHopWithStatic_v4_nil_iff _ _ _ _ _ rfl] at hfh
-    obtain ⟨y, hy, _⟩ := (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos hop).mp hfh
+    obtain ⟨y, hy, _⟩ := (RoutedPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos hop).mp hfh
     obtain ⟨sg, hlpm, heq⟩ := hno
     have hsg : sg = none := by
       cases sg with

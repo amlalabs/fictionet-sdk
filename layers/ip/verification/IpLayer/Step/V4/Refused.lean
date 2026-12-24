@@ -115,7 +115,7 @@ theorem v4_refused_spec
         simp only [Slice.length, hs1_eq, List.length_take, hqlen_val]; omega
       have hs1_le68 : s1.length ≤ 68 := by rw [hs1_len, hqlen_val]; omega
       have hmtu := hostOf_mtu4_ge_576 hinv.cfgOk
-      obtain rfl := Library.ok_inj ((v4_cut_to_fit_whole (quote := s1)
+      obtain rfl := Library.ok_inj ((IpLayerTop.cut_to_fit_whole (quote := s1)
         (by rw [hinv.cfgEq]; omega)).symm.trans fitted)
       have hs1_qok : (wire s1.val).length ≥ 20 ∧ v4Version (wire s1.val) = 4 ∧
           v4Ihl (wire s1.val) ≥ 5 ∧ (wire s1.val).length ≥ v4HeaderLen (wire s1.val) := by
@@ -142,16 +142,23 @@ theorem v4_refused_spec
             have h96 : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
             omega)
       have hv4s := hsend.run
-      have hlim' := hsend.limit
-      have hnow' := hsend.now
+      have hlim' : h'.limit = host1.limit := by rw [hsend.kept]
+      have hnow' : h'.now = host1.now := by rw [hsend.kept]
       have hsend_res := hsend.outcome
       have hv4s' : v4.send mem host1 (h.destination, h.source) (.V4DestinationUnreachable (unreachableCode why) .Unused) s1 = ok h' := hv4s
       have href_final : v4.refused mem s.host now cast p why = ok h' := hran.trans hsend.run
       rcases hsend_res with ⟨_, hinv'⟩ |
-        ⟨nh, f, out, hle_mtu_s, _, _, hcar, hwhole_o, _, _, _, _, _, _, _, httl_o, hpr_o, hsrc_o, hdst_o, _, hx_o,
-         _, hf_len_s, _, howed_f, hinv'⟩
+        ⟨nh, f, out, _, hq, hinv'⟩
       · exact hnone h' href_final hinv' (congrArg icmp.Limit.last hlim') hnow'
       · -- Frame `f` queued! Prove `HandBack4` (`Icmp4ErrorResponse`)!
+        have hcar := hq.carries.carries (by omega)
+        have hwhole_o := hq.unfragmented
+        have httl_o := hq.ttl_eq
+        have hpr_o := hq.protocol_icmp
+        have hsrc_o := hq.src_eq
+        have hdst_o := hq.dst_eq
+        have hx_o := hq.payload_encodes
+        have hf_len_s := hq.length_eq
         have h20w : 20 ≤ (wire p.val).length := hwf.1
         have hdst_nb : destination4 (wire p.val) = natBytes 4 h.destination.val := by
           have h4 : (destination4 (wire p.val)).length = 4 := by

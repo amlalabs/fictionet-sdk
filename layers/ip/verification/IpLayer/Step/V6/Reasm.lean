@@ -2,9 +2,9 @@ import IpLayer.Lemmas.V4.Reasm.Ipv4ReassembledHeaderEq
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStored
 import IpLayer.Lemmas.SpecFields.ProtoFrag
 
-/-! # IPv6 reassembly (`v6.held`, `v6.timed_out`, `v6.reassembled`)
+/-! # IPv6 reassembly (`v6.held`, `v6.reassembled`)
 
-This file: `reasmV6Inv_nil`, `reasmV6Inv_append_v4`, `reasmV6Inv_append_v6`, `reasmV6Stored_nil`, `reasmV6Stored_append_v4`, `v6_timed_out_spec`, and more. -/
+This file: `reasmV6Inv_nil`, `reasmV6Inv_append_v4`, `reasmV6Inv_append_v6`, `reasmV6Stored_nil`, `reasmV6Stored_append_v4`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble IpLayerV4
@@ -41,33 +41,6 @@ theorem reasmV6Stored_append_v4 {protocol : FictionetSpec.Ip.Ipv6Config}
     (h : ReasmV6Stored protocol qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
     (hv4 : ∃ s d p i, k = .v4 s d p i) :
     ReasmV6Stored protocol (qr ++ [(k, r)]) := reasmV6Entries_append_v4 h hv4
-
-theorem v6_timed_out_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    (atIdx : Usize) (now : U64)
-    (hnow_eq : now.val = s.host.now.val)
-    (hat : atIdx.val < s.reasm.count.val)
-    (ss : Slice reasm.Slot) (bs : Slice U8)
-    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
-    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
-    (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
-    (hhead_pos : 0 < (ss.val[atIdx.val]'hvl).head.val)
-    (hv6_sl : (ss.val[atIdx.val]'hvl).key.version = .V6)
-    (k : FictionetSpec.Ip.Host.Key) (r : FictionetSpec.Ip.Host.Reassembly)
-    (hmem : (k, r) ∈ q.reasm)
-    (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
-      (ss.val[atIdx.val]'hvl) k r)
-    (hexp : r.deadline ≤ now.val)
-    (hunf : ¬ ∃ n z, Finished r n z) :
-    ∃ h' owe, V6TimedOutPost mem c e4 e6 g4 g6 s q atIdx now k h' owe :=
-  v6_timed_out_stored_spec mem c e4 e6 g4 g6 s q hinv (hostOf c e4 e6 g4 g6) rfl hinv6
-    atIdx now hnow_eq hat ss bs hss hbs hvl hgath hhead_pos hv6_sl k r hmem hmatch hexp hunf
-
 
 /-- What `ipv6.rejoin` writes: the datagram `rebuildEcn6` rebuilds, addressed to the host. -/
 structure RejoinPost (cfg : HostConfig) (unit : Slice U8) (field : Usize) (next ecn : U8) (body : Bytes)

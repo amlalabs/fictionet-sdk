@@ -109,7 +109,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
   rw [hInstEq] at addrs
   have old := inv.shadowRouted
   have hCfgEq : s.host.config = c := old.cfgEq
-  have hCfgOk' : NativeConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
+  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
     { old.cfgOk with
       mtu_ge := by
         show (if e6' = [] then 68 else 1280) ≤ c.mtu.val
@@ -145,7 +145,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         icmpSizeMtu := by show c.mtu.val ≤ I.size.val; rw [hsize]; exact old.icmpSizeMtu
         icmpSizeMax := by show I.size.val ≤ 65535; rw [hsize]; exact old.icmpSizeMax
         owedWire := hOwedWire'
-        paths := ConfiguredPaths.strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl old.paths
+        paths := RoutedPaths.strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl old.paths
         ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact old.ringFrozen
         sixLen := by show (shadowSixOf e6' _ _ _).len.val ≤ 8; rw [shadowSixOf_len hLe8]; exact hLe8
         six := .of_sixRel_held (shadowSixOf_sixRel hLe8 (gatewayOf_eq six1)) (installedAssigned6_length_le_cap s six1)

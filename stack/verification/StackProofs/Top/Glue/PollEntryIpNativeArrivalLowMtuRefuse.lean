@@ -3,8 +3,8 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 
 /-! Low-MTU (`68..575`) native structural invariants and refusal theorems
 directly on `IpNativeEvolvedRel`:
-- `NativeConfigOk.e6_nil_of_lt_1280`, `IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280`,
-  `IpNativeEvolvedInv.data_max_ge_556`, and `NativeConfigOk.liftConfigOk_576`
+- `RoutedConfigOk.e6_nil_of_lt_1280`, `IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280`,
+  `IpNativeEvolvedInv.data_max_ge_556`, and `RoutedConfigOk.liftConfigOk_576`
   capture the exact low-MTU structural facts without weakening `ConfigOk`;
 - `v6_own6_false_of_v6_len_zero`, `v6_report_eq_host_of_v6_len_zero`,
   `v6_refused_eq_host_of_v6_len_zero`, and `ipNativeEvolvedRel_refused_v6_of_lt_1280`
@@ -35,10 +35,10 @@ private theorem low_refuse_bind {α β : Type} {x : Result α} {a : α} {f : α 
 
 /-! ## Section 1: Low-MTU structural invariants (`68 ≤ c.mtu.val < 576`) -/
 
-/-- Whenever `c.mtu.val < 1280`, `NativeConfigOk` forces `e6 = []`. -/
-theorem NativeConfigOk.e6_nil_of_lt_1280
+/-- Whenever `c.mtu.val < 1280`, `RoutedConfigOk` forces `e6 = []`. -/
+theorem _root_.IpLayerTop.RoutedConfigOk.e6_nil_of_lt_1280
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (h : NativeConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280) :
+    (h : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280) :
     e6 = [] := by
   have hge := h.mtu_ge
   by_cases he : e6 = []
@@ -77,9 +77,9 @@ theorem IpNativeEvolvedInv.data_max_ge_556
 produces a `ConfigOk` witness with identical addresses, groups, hop limit,
 timeout, and `any_ip` flags, enabling reuse of MTU-independent `IpLayer`
 addressing lemmas without modifying `ConfigOk`. -/
-theorem NativeConfigOk.liftConfigOk_576
+theorem _root_.IpLayerTop.RoutedConfigOk.liftConfigOk_576
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (h : NativeConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 576) :
+    (h : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 576) :
     ConfigOk { c with mtu := 576#usize } e4 e6 g4 g6 where
   mtu_ge := by
     have he6 := h.e6_nil_of_lt_1280 (by omega)
@@ -424,10 +424,8 @@ theorem ipNativeEvolvedRel_refused_v6_of_lt_1280
 
 end NativeArrivalLowMtuRefuse
 
-#print axioms NativeConfigOk.e6_nil_of_lt_1280
 #print axioms IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
 #print axioms IpNativeEvolvedInv.data_max_ge_556
-#print axioms NativeConfigOk.liftConfigOk_576
 #print axioms hostOf_with_mtu_addressed4
 #print axioms hostOf_with_mtu_addressed6
 #print axioms v6_own6_false_of_v6_len_zero

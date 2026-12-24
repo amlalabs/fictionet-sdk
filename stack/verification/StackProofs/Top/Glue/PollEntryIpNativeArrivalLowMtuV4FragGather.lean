@@ -217,7 +217,7 @@ theorem v4_fragment_native
     unfold keyOf Host.key4; dsimp only [key]; rw [hks_v, hkd_v, hki_v, ← hsrc_nb, ← hdst_nb, hpr, hid]
   have hto_eq_o : timeout (hostOf c e4 e6 g4 g6) (keyOf key) = s.host.config.reassembly_timeout_ms.val := by
     rw [hkey_eq, hinv.cfgEq]; unfold timeout hostOf RfcFormIpReading.ipHostOf Host.key4
-    have hto_pos : 0 < c.reassembly_timeout_ms.val := hinv.cfgOk.toConfigOkWithMtu1280.reassembly_timeout_pos
+    have hto_pos : 0 < c.reassembly_timeout_ms.val := hinv.cfgOk.reassembly_timeout_pos
     dsimp only; omega
   rename' s => s_o, hinv => hinv_o, hinv6 => hinv6_o
   obtain ⟨s, q, pre, hexp⟩ := expire_key4_native (plain4 := plain4) hHost hR4Eq hR6Eq hinv_o hinv6_o hunf hmtu0 hns htie key hcanon rfl eff heff_ge heff_lt

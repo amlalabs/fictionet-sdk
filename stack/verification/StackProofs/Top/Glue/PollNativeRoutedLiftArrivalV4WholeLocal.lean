@@ -171,7 +171,7 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
   let cfg := hostOf c e4 e6 st.groups4 st.groups6
   have inv := ready.inv
-  have cfg1280 := inv.cfgOk.asConfigOk
+  have cfg1280 := inv.cfgOk.at1280 (any := false)
   have infoAll := info
   obtain ⟨addresses, read, bound, same⟩ := inv.addr4
   obtain ⟨wellFormed, clean, _, _, head, total, tos, _, _, more, offset, _, protocol, src, dst⟩ := info

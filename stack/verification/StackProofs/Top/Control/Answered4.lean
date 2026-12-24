@@ -66,14 +66,10 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
 theorem arrival4_explained (past : List Nat) {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
     (is_ : wholeEvent e = some ev) (answers : answer4 ev ≠ []) (rule : AnswerRule4 c₀ st e) :
     Explained c₀ past st e ∧ RoutedOwn c₀ st st' e ∧ Arrived c₀ st e := by
-  have named : e.rule = some (ev, takenIn e) := by
-    cases e with
-    | evolved e => cases e <;> first | cases is_; rfl | cases is_
-    | _ => cases is_
   refine ⟨?_, fun _ more added f inside => ?_, ?_⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
   · rw [step_answer step is_ answers added] at inside
-    obtain ⟨-, now, clock, routed⟩ := rule ev _ named
+    obtain ⟨-, now, clock, routed⟩ := rule ev _ (rule_of_wholeEvent is_)
     obtain ⟨four, first⟩ := routed f inside
     refine ⟨now, clock, ?_⟩
     rw [ite_eq_right (by unfold version; omega)]

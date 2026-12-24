@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpRefusedV6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import IpLayer.Lemmas.V6.Base.DecodeRead
 
 /-! Exact native IPv6 upper delivery on the unified routed relation. -/
 
@@ -73,7 +73,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_read_quiet
         · obtain ⟨u, record, actual, delivery, step⟩ :=
             native_v6_arrive_handed_up inv (callNow now) p mc header pr offset decode tail bound accepted transport
           have short : limit6 (wire p.val) < 2 ^ 32 := by
-            rw [← (native_v6_decode_ok_readback p header decode).2.1]
+            rw [← (decode6_readback p header decode).2.1]
             have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
             omega
           exact ⟨some u, .transport pr.val record, .inr ⟨u, record, rfl, accepted, delivery⟩, actual, step,

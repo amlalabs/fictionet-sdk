@@ -50,7 +50,7 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   completes : ∃ evC qC, IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qC } ∧
     ipNativeRoutedBelow c₀ evC = [] ∧ ipNativeRoutedAbove c₀ evC = [] ∧
     (ipNativeRoutedTime c₀ evC = none ∨ ipNativeRoutedTime c₀ evC = some t) ∧ evC.PreservesSix ∧
-    qC.held = none ∧ (∀ f ∈ qC.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) ∧ ArrivalRule4 c₀ { st with q := q } evC
+    qC.held = none ∧ (∀ f ∈ qC.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) ∧ AnswerRule4 c₀ { st with q := q } evC
   sound : ∀ k r, (k, r) ∈ q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r
   drop : ∃ s' es q', (ipTakes R MB).HoldsInst.release s now none = ok s' ∧
     RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.limit4 s.host.now.val t q [.releaseHeld] [] s' es q'
@@ -141,7 +141,7 @@ theorem routed_v4_held_read
       (endsReasm4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
       (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) aboveW)
   have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by
-    rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC (arrivalRule4_quiet kind silent)
+    rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC (answerRule4_quiet kind silent)
   have obsC : RoutedV4Obs c₀ [evC] [] [] [up] := .one belowC aboveC upC downC
   have readyRel : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] sRel.host.now.val qRel := by
     rw [clockRel]; exact suffixC
@@ -236,7 +236,7 @@ theorem routed_v4_held_read
     held := v4_held_routed_held held
     reads := reads
     completes := ⟨_, qRel, routedC, belowC, aboveC, timeC, ordinaryC, rfl, fun f member => by
-      rw [← base.mtu]; exact invRel.owedWire f member, arrivalRule4_quiet kind silent⟩
+      rw [← base.mtu]; exact invRel.owedWire f member, answerRule4_quiet kind silent⟩
     sound := fun k r member open_ => by
       by_cases same : k = held.k
       · subst same

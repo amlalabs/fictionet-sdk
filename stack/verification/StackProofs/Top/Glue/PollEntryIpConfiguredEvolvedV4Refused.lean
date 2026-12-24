@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Wire
 import IpLayer.Step.V4.Refused
-import StackProofs.Effect.CutToFit
+import IpLayer.Top.Error4.Cut
 
 /-! Unconditional native `v4.refused` on `IpEvolvedInv` with arbitrary live
 static routes `r4`/`r6`, retained legacy IPv4 owed frames, and retained legacy
@@ -154,7 +154,7 @@ theorem v4_refused_evolved
           core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) dslice { «end» := qlen } ⦃ sl =>
             sl.val = dslice.val.slice 0 qlen.val ∧ sl.length = qlen.val ⦄ by
         step as ⟨sl, hsl, hsll⟩; exact ⟨hsl, hsll⟩)
-      have hcut : v4.cut_to_fit s.host.config.mtu s1 = ok s1 := StackEffect.cut_to_fit_whole (by
+      have hcut : v4.cut_to_fit s.host.config.mtu s1 = ok s1 := IpLayerTop.cut_to_fit_whole (by
         rw [hinv.cfgEq]; have := (hostOf_mtu4_ge_576 hinv.cfgOk).1; omega)
       have hs1_qok : (wire s1.val).length ≥ 20 ∧ v4Version (wire s1.val) = 4 ∧
           v4Ihl (wire s1.val) ≥ 5 ∧ (wire s1.val).length ≥ v4HeaderLen (wire s1.val) := by
@@ -184,8 +184,8 @@ theorem v4_refused_evolved
         rw [href_step, hrep_lim]; simp only [↓reduceIte, hi1, bind_ok, hqlen_eq, hs1, hcut]; exact hsend.run
       have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.same_non_icmp]
       have hnow_kept : h'.now = s.host.now := by rw [hsend.same_non_icmp]
-      rcases hsend.outcome with ⟨_, hinv'⟩ | ⟨_, f, out, hle_mtu_s, _, _, hcar, hwhole_o, _, _, _, _, _, _, _,
-          httl_o, hpr_o, hsrc_o, hdst_o, _, hx_o, hf_len_s, _, hinv'⟩
+      rcases hsend.outcome with ⟨_, hinv'⟩ | ⟨_, f, out, hle_mtu_s, _, _, hcar, hwhole_o, _, _, _,
+          httl_o, hpr_o, hsrc_o, hdst_o, hx_o, hf_len_s, _, hinv'⟩
       · exact hnone h' href_final hinv' hlim_last hnow_kept
       · have h20w : 20 ≤ (wire p.val).length := hwf.1
         have hdst_nb : destination4 (wire p.val) = natBytes 4 h.destination.val := by

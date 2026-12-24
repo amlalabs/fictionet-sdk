@@ -42,14 +42,14 @@ theorem persistentPathsAfterWrap4_clean6 {r6 : List routes.Route6} {st : HostPat
   · exact hClean.of_subset_routes fun e hm => Or.inl (List.mem_filter.mp hm).1
   · exact hClean
 
-/-- Unified provisional IPv4 send replay on `ConfiguredPaths` across both the
+/-- Unified provisional IPv4 send replay on `RoutedPaths` across both the
 unchanged-Redirect and cleared-Redirect branches. -/
 theorem staticRouteSendReplay_send4_of_redirect_branch_routed
     {c : Config} {cfg : HostConfig}
     {q : Whole.State} {redirBefore redirAfter : Option (U32 × U32 × U8 × U32)}
     {now clock : Nat} {req : Send} {hop : List UInt8} {datagram : Ipv4Datagram}
     {wire : List Ipv4Datagram} {frames : List StackBoundary.Frame} {keep : Nat → Bool}
-    (valid : ConfiguredPaths c redirBefore q.paths)
+    (valid : RoutedPaths c redirBefore q.paths)
     (branch : redirAfter = redirBefore ∨
       ∃ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) ∧ redirAfter = none)
     (mayForget : ∀ i, keep i = false → (q.pmtu4.entry i).isSome = true →
@@ -70,7 +70,7 @@ theorem staticRouteSendReplay_send4_of_redirect_branch_routed
     let after := { q with
       paths := persistentPathsAfterWrap4 q.paths redirBefore redirAfter
       sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
-    ConfiguredPaths c redirAfter after.paths ∧
+    RoutedPaths c redirAfter after.paths ∧
       ((redirAfter = redirBefore ∧ after.paths = q.paths ∧
           StaticRouteSendReplay cfg q redirBefore false ev after) ∨
         (∃ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) ∧ redirAfter = none ∧
@@ -104,16 +104,16 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {host_new : StackHost R MB}
     {dg : Ipv4Datagram} {src32 dst32 : U32} {tos : U8}
-    (hPaths : ConfiguredPaths c (redirOf s.host) q.paths)
+    (hPaths : RoutedPaths c (redirOf s.host) q.paths)
     (hredir : redirOf host_new = redirOf s.host ∨
       ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
         redirOf host_new = none ∧ q.owed = [] ∧ ¬ (rs = src32 ∧ rd = dst32 ∧ rt = tos))
-    (hmkInv : ∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin →
+    (hmkInv : ∀ paths_fin, RoutedPaths c (redirOf host_new) paths_fin →
       paths_fin.paths = q.paths.paths →
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
         { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] }) :
     let paths_fin := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
-    ConfiguredPaths c (redirOf host_new) paths_fin ∧
+    RoutedPaths c (redirOf host_new) paths_fin ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
         { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, (hostOf c e4 e6 g4 g6).mdl, dg)] } ∧
       ((redirOf host_new = redirOf s.host ∧ paths_fin = q.paths) ∨
@@ -128,11 +128,11 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch
   have hpmtu : paths_fin.paths = q.paths.paths := persistentPathsAfterWrap4_paths _ _ _
   rcases hredir with hsame | ⟨rs, rd, rt, rg, hwas, hnow, howed, hne⟩
   · have hpf : paths_fin = q.paths := by simp only [paths_fin, hsame, persistentPathsAfterWrap4_same]
-    have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by rw [hsame, hpf]; exact hPaths
+    have hinvP : RoutedPaths c (redirOf host_new) paths_fin := by rw [hsame, hpf]; exact hPaths
     exact ⟨hinvP, hmkInv paths_fin hinvP hpmtu, Or.inl ⟨hsame, hpf⟩⟩
   · have hpf : paths_fin = redirectEvictedPaths q.paths rs rd rt := by
       simp only [paths_fin, hwas, hnow, persistentPathsAfterWrap4_cleared]
-    have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by
+    have hinvP : RoutedPaths c (redirOf host_new) paths_fin := by
       rw [hnow, hpf]; exact redirectEvictedPaths_pathsInv (hwas ▸ hPaths)
     exact ⟨hinvP, hmkInv paths_fin hinvP hpmtu,
       Or.inr ⟨rs, rd, rt, rg, hwas, hnow, howed, hne, hpf,

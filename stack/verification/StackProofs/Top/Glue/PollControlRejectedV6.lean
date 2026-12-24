@@ -1,12 +1,12 @@
 import IpLayer.Top.OverPaddedReport
+import IpLayer.Top.Refused6
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Control.Judged6
-import StackProofs.Top.Glue.PollControlRefusedV6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalError
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6ParameterBody
-import StackProofs.Top.Glue.PollNativeOwedHop6Route
+import StackProofs.Top.Glue.PollControlRefusedV6
 import StackProofs.Top.Glue.PollNativeAccounted6
-import StackProofs.Top.Glue.PollNativeRefused6
+import StackProofs.Top.Glue.PollNativeOwedHop6Route
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6ParameterBody
 
 /-! # An IPv6 packet with a wrong header is answered, or dropped in silence
 

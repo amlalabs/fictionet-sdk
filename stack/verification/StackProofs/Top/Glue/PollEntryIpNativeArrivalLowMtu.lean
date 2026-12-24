@@ -368,7 +368,7 @@ theorem ipNativeEvolvedAt_arrive_v4_malformed
 
 /-- Unaddressed IPv4 packet (`¬ Addressed4`) when `s.host.acquiring4 = .No`
 across low-MTU `68..575` states and arbitrary live routes: uses
-`NativeConfigOk.liftConfigOk_576` without modifying `ConfigOk`. -/
+`RoutedConfigOk.liftConfigOk_576` without modifying `ConfigOk`. -/
 theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}

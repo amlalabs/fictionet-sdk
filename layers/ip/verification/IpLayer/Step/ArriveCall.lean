@@ -22,15 +22,23 @@ theorem arrive_ipv4 (none_ : ip.host.routes4_len = 0#usize) (now : U64) (p : Sli
   have empty : (ip.host.routes4_len != 0#usize) = false := by rw [none_]; decide
   simp only [Machines.call_time_eq, empty, Bool.false_eq_true, ↓reduceIte, bind_ok]
 
+/-- An IPv6 packet arrives: with routes of its own the host takes the time of the call first. -/
+theorem arrive_ipv6_sets_now (now : U64) (p : Slice U8) (group : Bool) :
+    (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      mem).arrive ip now (.Packet (.Ipv6 p group)) = (do
+        let host ← if ip.host.routes6_len != 0#usize then Host.set_now mem ip.host (Machines.callNow now) else ok ip.host
+        v6.arrive mem { ip with host } (Machines.callNow now) (if group then .Multicast else .Unicast) p) := by
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    mem ip now (.Packet (.Ipv6 p group)) = _
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  have cast : cast6 group = ok (if group then .Multicast else .Unicast) := by unfold cast6; cases group <;> rfl
+  simp only [Machines.call_time_eq, bind_ok, cast]
+
 theorem arrive_ipv6 (none_ : ip.host.routes6_len = 0#usize) (now : U64) (p : Slice U8) (group : Bool) :
     (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
       mem).arrive ip now (.Packet (.Ipv6 p group)) =
         v6.arrive mem ip (Machines.callNow now) (if group then .Multicast else .Unicast) p := by
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    mem ip now (.Packet (.Ipv6 p group)) = _
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-  have empty : (ip.host.routes6_len != 0#usize) = false := by rw [none_]; decide
-  have cast : cast6 group = ok (if group then .Multicast else .Unicast) := by unfold cast6; cases group <;> rfl
-  simp only [Machines.call_time_eq, empty, Bool.false_eq_true, ↓reduceIte, bind_ok, cast]
+  rw [arrive_ipv6_sets_now]
+  simp only [none_, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
 
 end IpLayerTop

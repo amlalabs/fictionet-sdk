@@ -1,6 +1,6 @@
 import IpLayer.Top.ErrorRate
 import IpLayer.Top.Join.HostParts
-import IpLayer.Lemmas.V4.CutToFit
+import IpLayer.Top.Error4.Cut
 import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
 import IpLayer.Lemmas.V4.Base.Taken
 import IpLayer.Lemmas.V4.Refused
@@ -205,7 +205,7 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
           (core.slice.index.SliceIndexRangeToUsizeSlice U8) d { «end» := quoted } = ok quote :=
         (Library.ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := quoted } d
           (by show quoted.val ≤ d.length; omega))).imp fun _ found => found.1
-      obtain ⟨cut, fitted, _⟩ := v4_cut_to_fit_runs host.config.mtu quote
+      obtain ⟨cut, fitted, _⟩ := IpLayerTop.cut_to_fit_runs host.config.mtu quote
       rw [ite_eq_left rfl, quote_run, bind_ok, fitted, bind_ok]
       exact .sent leaves left (fun _ before =>
         let after := counted_take limited before

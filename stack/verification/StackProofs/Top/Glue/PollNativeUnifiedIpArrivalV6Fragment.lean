@@ -73,6 +73,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
     (by change ReasmV6Inv _ q1.reasm; rw [prelude.reasm]; exact atSt.v6_entries) unfinished host1 atSt.routes6Eq
     (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq
     (atSt.noStale4.imp id fun fresh e member => by rw [prelude.redirect]; exact fresh e (prelude.routes ▸ member))
+    (atSt.clean6.of_same_routes prelude.routes)
     (callNow now) limit (by rw [nowT]; exact prelude.admitted) takenNow
     (fun some_ => prelude.aged.trans (congrArg (·.val) (moved some_))) link p header offset decode fragment accepted
   have actual : (ipTakes R MB).arrive s now b = ok (a, next) :=

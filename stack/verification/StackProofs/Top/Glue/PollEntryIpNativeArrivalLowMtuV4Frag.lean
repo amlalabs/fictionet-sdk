@@ -102,7 +102,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       rw [← hclkE, hcE, callNow_val]
     have ht_lt : t < U64.max := by rw [ht]; have := atE.inv.nowBelowMax; rw [callNow_val]; omega
     have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-    have hok1280 : ConfigOk { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 := atE.inv.cfgOk.toConfigOkWithMtu1280
+    have hok1280 : ConfigOk { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 := atE.inv.cfgOk.at1280
     obtain ⟨hwf, hclean, _, _, hhl, htl, htos, hid, _, hmf, hfo, _, hpr, hsrc, hdst⟩ := htaken.1
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_none_taken (ipMem R MB) rfl hok1280 sE.host rfl atE.inv.cfgEq atE.inv.routes4Take ready.plain4 atE.inv.addr4 atE.inv.addr6

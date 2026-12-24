@@ -1,10 +1,9 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
-import StackProofs.Effect.ErrorCut
-import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
-import StackProofs.Effect.CutEnds
+import IpLayer.Top.Error4.Key
+import IpLayer.Top.Routed.PathsHop
+import IpLayer.Top.Error4.TimeExceeded
 
 /-! IPv4 static-route alignment (`IpNativeStaticRoutes4Clean`, `ConfiguredHop4` ↔
 `FirstHopWithStatic`) and `Expire4ReplyOk` bridge lemmas over the full `68..65535`
@@ -150,7 +149,7 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hPaths : RoutedPaths c (redirOf s.host) paths)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst nh : U32} {tos : U8}
     (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
@@ -160,7 +159,7 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
   · subst hr4
     rw [firstHopWithStatic_v4_iff_of_nil _ _ _ _ _ rfl]
     have hEq := configuredHop4_empty.mp hHop
-    have hfh := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
+    have hfh := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
     rw [← hEq] at hfh; exact hfh.1
   · obtain ⟨sg, hlpm, hEq⟩ := hHop
     have hf := hPaths.failed; have hred := hPaths.inForce
@@ -255,7 +254,7 @@ theorem firstHopWithStatic_of_configuredHop4_some
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hPaths : RoutedPaths c (redirOf s.host) paths)
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
     {now : U64} {src dst nh : U32} {tos : U8}
     (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
@@ -270,7 +269,7 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hPaths : RoutedPaths c (redirOf s.host) paths)
     (hRedir : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     (noTie : Routes4NoBcastTie e4 r4)
@@ -282,7 +281,7 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
   · subst hr4
     rintro ⟨hop, hfh⟩
     rw [firstHopWithStatic_v4_iff_of_nil _ _ _ _ _ rfl] at hfh
-    have none4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst 0#u8
+    have none4 := RoutedPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst 0#u8
     rw [← configuredHop4_empty.mp hNone] at none4
     exact none4 ⟨hop, hfh⟩
   · obtain ⟨sg, hlpm, hEq⟩ := hNone
@@ -380,7 +379,7 @@ theorem no_firstHopWithStatic_of_configuredHop4_none
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hPaths : RoutedPaths c (redirOf s.host) paths)
     (hRedir : RedirUnicast e4 (redirOf s.host))
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
     {now : U64} {src dst : U32}
@@ -389,59 +388,6 @@ theorem no_firstHopWithStatic_of_configuredHop4_none
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, 0⟩ hop :=
   no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie hPaths hRedir
     hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie hNone
-
-/-- The IPv4 path key read from wire bytes carrying `d` equals `key4Datagram d`. -/
-theorem key4_of_carries4 {d : Ipv4Datagram} {f : StackBoundary.Frame}
-    (h : Whole.Carries4 d f) :
-    Whole.key4 f.bytes = Whole.key4Datagram d := by
-  have hm := h.1.2.2.2.2
-  unfold ipv4Meaning at hm
-  dsimp only at hm
-  split at hm
-  · rename_i hcond
-    cases hopt : interpretAll (frameIpv4Options 20 (slice f.bytes 20 (v4HeaderLen f.bytes - 20))).items true true with
-    | error _ => rw [hopt] at hm; cases hm
-    | ok opts =>
-      rw [hopt] at hm
-      have hd := Option.some.inj hm
-      subst hd
-      have h20 : 20 ≤ f.bytes.length := hcond.1
-      have hsrc : source4 f.bytes = natBytes 4 (BitVec.ofNat 32 (v4Src f.bytes)).toNat := by
-        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by unfold v4Src; exact beNat_lt f.bytes 12 4)]
-        exact IpLayerWireFacts.slice_natBytes f.bytes 12 4 (by omega)
-      have hdst : destination4 f.bytes = natBytes 4 (BitVec.ofNat 32 (v4Dst f.bytes)).toNat := by
-        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by unfold v4Dst; exact beNat_lt f.bytes 16 4)]
-        exact IpLayerWireFacts.slice_natBytes f.bytes 16 4 (by omega)
-      have htos : v4Tos f.bytes = (BitVec.ofNat 8 (v4Tos f.bytes)).toNat := by
-        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by unfold v4Tos byteAt; cases f.bytes[1]? <;> simp; exact UInt8.toNat_lt _)]
-      unfold Whole.key4 Whole.key4Datagram
-      dsimp only
-      rw [hsrc, hdst]
-      congr 1
-  · cases hm
-
-/-- The IPv4 path key of a frame that carries the error `full`, whole or cut, is that of `full`. -/
-theorem key4_of_carriesCut {mtu : Nat} {quote : Slice U8} {full : Ipv4Datagram} {f : StackBoundary.Frame}
-    (sent : StackEffect.CarriesCut mtu quote full f) : Whole.key4 f.bytes = Whole.key4Datagram full := by
-  obtain ⟨_, carries, same⟩ := sent.key
-  rw [key4_of_carries4 carries, same]
-
-/-- A frame that carries the error `full` is the reply the rules allow within the host's limit. -/
-theorem carries4Reply_of_carriesCut {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} {quote : Slice U8} {full : Ipv4Datagram} {f : StackBoundary.Frame}
-    {orig : List UInt8} (paths : HostPaths) (sent : StackEffect.CarriesCut c.mtu.val quote full f)
-    (quoted : wire quote.val = orig.take (v4HeaderLen orig + 8)) (fits : f.bytes.length ≤ c.mtu.val) :
-    let limit := min (hostOf c e4 e6 g4 g6).mtu4
-      (paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram full))
-    ∃ out, (out = full ∨ QuoteCut limit orig full out) ∧ Carries4Reply limit out [f] := by
-  have limit : min (hostOf c e4 e6 g4 g6).mtu4
-      (paths.sendLimit (hostOf c e4 e6 g4 g6) (key4Datagram full)) = c.mtu.val := by
-    rw [sendLimit_hostOf]
-    simp only [show (key4Datagram full).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte,
-      hostOf, RfcFormIpReading.ipHostOf, min_self]
-  dsimp only
-  rw [limit]
-  exact sent.reply quoted fits
 
 /-- A legal IPv4 expiry response is impossible when each local source has
 no native hop and the active longest-prefix route choices agree. -/
@@ -471,7 +417,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
   have hkey_f0 : Whole.key4 f0.bytes = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, 0⟩ := by
     have hcar0 : ∃ d, Carries4 d f0 ∧ d.header.src = out.header.src ∧ d.header.dst = out.header.dst := by
       rcases hcar with ⟨f1, rfl, hc1, _⟩ | ⟨_, dgs, hfrag, hlen, hzip⟩
-      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨sent, hc1, StackEffect.ends_of_cut hcut⟩
+      · simp only [List.mem_singleton] at hf0_mem; subst hf0_mem; exact ⟨sent, hc1, IpLayerTop.ends_of_cut hcut⟩
       · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hf0_mem
         have hjl : j < dgs.length := by omega
         have hmem_zip : (dgs[j]'hjl, fs[j]'hj) ∈ dgs.zip fs := by
@@ -481,7 +427,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
         have hcf := (hzip _ hmem_zip).1
         obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hsrc_f, hdst_f, _⟩ :=
           hfrag.2.2.2.2.2 j (dgs[j]'hjl) (List.getElem?_eq_getElem hjl)
-        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (StackEffect.ends_of_cut hcut).1, hdst_f.trans (StackEffect.ends_of_cut hcut).2⟩
+        exact ⟨dgs[j]'hjl, hcf, hsrc_f.trans (IpLayerTop.ends_of_cut hcut).1, hdst_f.trans (IpLayerTop.ends_of_cut hcut).2⟩
     obtain ⟨d0, hd0_car, hd0_src, hd0_dst⟩ := hcar0
     have hkey_d := key4_of_carries4 hd0_car
     rw [hkey_d]; unfold Whole.key4Datagram
@@ -536,13 +482,13 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
     (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)
-    (hcar : StackEffect.CarriesCut c.mtu.val quote out f) (hwh : Ipv4Whole out)
+    (hcar : IpLayerTop.CarriesCut c.mtu.val quote out f) (hwh : Ipv4Whole out)
     (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
     (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
     Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z [f] := by
   let c576 : Config := { c with mtu := 1280#usize }
-  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
+  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.at1280
   obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c576 e4 e6 g4 g6 hok576 from_ hloc_f
   obtain ⟨hnb_d, hlt14_d, hne0_d, _⟩ := local4_facts c576 e4 e6 g4 g6 hok576 dstU hloc_d
   have hvs_src : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
@@ -561,7 +507,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     rcases hs with hforb | ⟨hrot, _⟩
     · rcases hforb with ⟨hp1z, hlenz, herrz⟩ | hbc_d | hmc_d | hlim_d | h0_d | hlb | hfo_ne |
         h0_s | h127_s | hbc_s | hlim_s | hmc_s | hce_s
-      · rw [notError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1z hlenz] at herrz; cases herrz
+      · rw [IpLayerV4.icmp4NotError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1z hlenz] at herrz; cases herrz
       · rw [hdst_hdr, hdst_inv_u, broadcastTo4_hostOf_iff] at hbc_d; exact hnb_d hbc_d
       · unfold v4IsMulticast at hmc_d; rw [hdst_bv] at hmc_d; change dstU.val / 2 ^ 28 = 14 at hmc_d; omega
       · unfold v4IsLimitedBroadcast at hlim_d; rw [hdst_bv] at hlim_d; exact hnb_d (Or.inl (by simpa using hlim_d))
@@ -650,7 +596,7 @@ theorem expire4ReplyOk_of_queued_te
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
     (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)
-    (hcar : StackEffect.CarriesCut c.mtu.val quote out f) (hwh : Ipv4Whole out)
+    (hcar : IpLayerTop.CarriesCut c.mtu.val quote out f) (hwh : Ipv4Whole out)
     (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
     (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :

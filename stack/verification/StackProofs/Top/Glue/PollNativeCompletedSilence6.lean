@@ -1,5 +1,5 @@
+import IpLayer.Top.Refused6
 import IpLayer.Top.Unreported6
-import StackProofs.Top.Glue.PollNativeRefused6
 
 /-! # A completed IPv6 packet that ends in silence
 

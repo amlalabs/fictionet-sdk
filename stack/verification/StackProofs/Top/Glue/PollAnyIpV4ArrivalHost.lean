@@ -1,7 +1,7 @@
-import StackProofs.Top.Glue.PollAnyIpArrive4
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionSlot
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
+import IpLayer.Top.Admission.Arrive4
 
 /-! # The host and the event of an IPv4 arrival, with `any_ip` on or off
 
@@ -76,17 +76,16 @@ theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
     by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
 
-/-- The native settings are valid IP settings with `any_ip` off, at an MTU both versions take. -/
-theorem NativeConfigOk.asConfigOk (valid : NativeConfigOk c e4 e6 g4 g6) :
-    ConfigOk { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6 where
-  mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
-  mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
-  hop_limit_pos := valid.hop_limit_pos
-  reassembly_timeout_pos := valid.reassembly_timeout_pos
-  addrs4_ok := valid.addrs4_ok
-  addrs6_ok := valid.addrs6_ok
-  groups4_ok := valid.groups4_ok
-  groups6_ok := valid.groups6_1280
+/-- The stack takes in for a datagram what the state of the relation does at its clock. -/
+theorem takenFor4_state {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip)
+    (addresses : st.addrs4 = e4) (routes : st.routes4 = r4) (p : List UInt8) :
+    takenFor4 s.host p = st.takenFor4 s.host.now p := by
+  obtain ⟨_, config, held, listed⟩ := inv.reading
+  refine (IpEvolvedState.takenFor4_view (view := ipAdmissionView s.host) (by rw [config]; exact anyIp.symm)
+    (held.trans addresses.symm) (listed.trans routes.symm) ?_ p).symm
+  rw [config]
+  exact (Bool.not_inj (congrArg HostConfig.rejectOwnSource4 host)).symm
 
 open scoped Classical in
 /-- The native address class of a datagram is the RFC one at the wider host. -/
@@ -102,7 +101,7 @@ theorem class4_words (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Lis
         ¬ IsLocal4 e4 destination ∧ ¬ IsBcast4 e4 destination) := by
   obtain ⟨reads, config, held, _⟩ := inv.reading
   have found := addressed4_taking (mtu := 1280#usize) (timeout := c.reassembly_timeout_ms) (e6 := e6) (g4 := g4) (g6 := g6) reads
-    (by rw [config, held]; exact inv.cfgOk.asConfigOk) inv.groups4Len inv.groups4Take long from_ to_ link
+    (by rw [config, held]; exact inv.cfgOk.at1280) inv.groups4Len inv.groups4Take long from_ to_ link
   rw [config, held] at found
   unfold hostTaking4 takenFor4
   rw [show wireSource4 p = source from word4_of from_, show wireDestination4 p = destination from word4_of to_]
@@ -356,7 +355,7 @@ theorem hostTaking4_local (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p 
     simpa using both
   rcases either with held | named
   · rw [octets, local4_hostOf_iff] at held
-    exact local4_facts { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6 inv.cfgOk.asConfigOk _ held
+    exact local4_facts { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6 inv.cfgOk.at1280 _ held
   · obtain ⟨d, is, _⟩ := (Option.any_eq_true _ _).mp (show (takenFor4 s.host p).v4.any _ = true from named)
     obtain ⟨rfl, _, _, _⟩ := takenFor4_named.2.2 d is
     exact takenFor4_single inv is

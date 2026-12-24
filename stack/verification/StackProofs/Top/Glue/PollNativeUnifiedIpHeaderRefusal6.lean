@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
 import StackProofs.Top.Glue.PollAnyIpSend6Unified
+import IpLayer.Top.Routed.PathsHop
 
 /-! Recording an actual selected IPv6 header refusal on the unified relation. -/
 
@@ -35,7 +35,7 @@ private theorem firstHop6_of_routed_header
         obtain ⟨row, belongs, _⟩ := longest
         cases belongs
     subst selected
-    have first := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 none _ inv.toEvolvedV6Only.paths src dst tos
+    have first := RoutedPaths.firstHop6_of c e4 e6 g4 g6 none _ inv.toEvolvedV6Only.paths src dst tos
     change hop6Of c.gateway6 e6 dst = some hop at native
     rw [native] at first
     exact (firstHop_v6_filter_iff rfl).mp first.1

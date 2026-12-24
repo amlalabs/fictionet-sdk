@@ -69,7 +69,7 @@ structure V4ReassembledNativePost
 
 private theorem answer4_reassembled_other_native
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (hcfgOk : NativeConfigOk c e4 e6 g4 g6) (q : Whole.State) (t : Nat) (sl : reasm.Slot)
+    (hcfgOk : RoutedConfigOk c e4 e6 g4 g6) (q : Whole.State) (t : Nat) (sl : reasm.Slot)
     (unit1 : Slice U8) (h1 : fictionet_proto_ip.ipv4.Header)
     (hdst1 : h1.destination.val = v4Dst (wire unit1.val)) (ac : v4.Cast4)
     (hbc1 : ac = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) ∧
@@ -150,7 +150,7 @@ theorem v4_reassembled_native
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
   let c1280 : Config := { c with mtu := 1280#usize }
-  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
+  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hinv.cfgOk.at1280
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hvl0, hslot⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
   have hsl0 : ss.val[atIdx.val]'hvl0 = sl := rfl

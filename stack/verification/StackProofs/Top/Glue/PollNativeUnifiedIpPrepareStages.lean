@@ -1,3 +1,4 @@
+import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftPrepareStages
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
@@ -58,36 +59,24 @@ structure UnifiedPrepareStagesPost
         entries { «end» := owedCount s3.host } = ok active ∧
       IpHeadFitsAt (ipMem R MB) q1 active s3.host.payload_max.2 (callNow now) s3.host.config.path_mtu_expiry_ms.2 ∧
       (callNow now = s3.host.now ∨ active.length = 0)
-  /-- Each end of an IPv6 reassembly has its reason, or its route. -/
-  explained : TimerRun c₀ st E st2
+  /-- Each end of a reassembly has its reason, or its route. -/
+  explained : AccountedRun c₀ st E st2
 
-/-- A run of the timer is one over any IPv6 record with the same addresses and the same router. -/
-theorem TimerRun.lift_six {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
+/-- Such a run is one over any IPv6 record with the same addresses and the same router. -/
+theorem AccountedRun.lift_six {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
     {realSix : Whole.Six} (kept : ∀ e ∈ es, e.PreservesSix) (held : realSix.held = st.q.six.held)
-    (router : realSix.defaultRouter = st.q.six.defaultRouter) (run : TimerRun c₀ st es st') :
-    st'.q.six = st.q.six ∧ TimerRun c₀ { st with q := { st.q with six := realSix } } es
+    (router : realSix.defaultRouter = st.q.six.defaultRouter) (run : AccountedRun c₀ st es st') :
+    st'.q.six = st.q.six ∧ AccountedRun c₀ { st with q := { st.q with six := realSix } } es
       { st' with q := { st'.q with six := realSix } } := by
   induction run with
   | nil here => subst here; exact ⟨rfl, .nil rfl⟩
-  | @snoc _ a b e _ step grown =>
+  | @snoc _ a b e _ one grown =>
     obtain ⟨same, before⟩ := grown fun x member => kept x (List.mem_append_left _ member)
     have heldA := held.trans (congrArg Whole.Six.held same.symm)
     have routerA := router.trans (congrArg Whole.Six.defaultRouter same.symm)
     obtain ⟨sameB, lifted⟩ := ipNativeRoutedStep_lift_six
-      (kept e (List.mem_append_right _ (List.mem_singleton_self _))) heldA routerA step.1
-    refine ⟨sameB.trans same, before.snoc ⟨lifted, ?_⟩⟩
-    cases step.2 with
-    | clock => exact .clock ..
-    | tooBig => exact .tooBig ..
-    | end4 ends four => exact .end4 ends four
-    | end6 reason =>
-      refine .end6 ?_
-      rw [IpEvolvedState.hostConfig_withSix c₀ a realSix heldA routerA]
-      exact reason
-    | end6Over clock gateway reason =>
-      refine .end6Over clock gateway ?_
-      rw [IpEvolvedState.hostConfig_withSix c₀ a realSix heldA routerA]
-      exact reason
+      (kept e (List.mem_append_right _ (List.mem_singleton_self _))) heldA routerA one.1
+    exact ⟨sameB.trans same, before.snoc ⟨lifted, fun past => (one.2 past).withSix realSix heldA routerA⟩⟩
 
 /-- Run the routed native staging on the shadow and lift just its silent
 suffix to the same reached public state and the actual native IPv6 capacity. -/
@@ -115,7 +104,7 @@ theorem ipNativeUnifiedAt_prepare_stages
   obtain ⟨choice, postSh, firstSh, lastSh, events, sp⟩ :=
     ipNativeRouted_prepare_stages_from (st := stSh) (l := []) now
       atSt.inv.shadowRouted atSt.v6_entries hConfig atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
-      hSpec (Machines.Rfc.Runs.nil (init := (· = stSh)) rfl) atSt.noStale4 hClk
+      hSpec (Machines.Rfc.Runs.nil (init := (· = stSh)) rfl) atSt.noStale4 atSt.clean6 hClk
   obtain ⟨post, run, hSix, hLim, hShadow⟩ := sixLim_transport
     (f := fun ip => (ipTakes R MB).LayerInst.prepare ip now)
     (fun s0 x lim => ip_layer_prepare_sixLim (ipMem R MB) s0 now x lim) sp.prep_ok
@@ -163,9 +152,9 @@ theorem ipNativeUnifiedAt_prepare_stages
     some_of_owed := sp.some_of_owed
     owed_extra := sp.owed_extra
     head_fit := ?_
-    explained := (TimerRun.lift_six
+    explained := (AccountedRun.lift_six
       (fun ev member => IpNativeRoutedEv.preservesSix_of_time_some (sp.sil_E ev member).2.2.2.2)
-      hHeld hRouter (sp.explained atSt.clean6)).2 }⟩
+      hHeld hRouter sp.explained).2 }⟩
   intro f rest hHead
   obtain ⟨ring, entries, active, owed, read, segment, fits, clock⟩ := sp.head_fit f rest hHead
   have samePmtu : post.host.pmtu6 = postSh.host.pmtu6 := congrArg (·.host.pmtu6) hShadow

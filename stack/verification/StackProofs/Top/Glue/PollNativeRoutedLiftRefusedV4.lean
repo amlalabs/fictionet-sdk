@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeRefusedV4Unaddressed
-import StackProofs.Top.Glue.PollNativeRoutedLiftSend4
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollNativeRefusedReason4
 
 open Aeneas Aeneas.Std Result

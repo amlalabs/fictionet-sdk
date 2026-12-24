@@ -71,7 +71,7 @@ theorem EndSaid6.reason {s : StackDriven.IpState R MB} {q q' : Whole.State} {t :
       rcases timed with none_ | same
       · cases none_
       · exact Option.some.inj same
-    have paths : ConfiguredPaths c (redirOf s.host) q.paths := by
+    have paths : RoutedPaths c (redirOf s.host) q.paths := by
       have kept := inv.paths
       cases owe <;> exact kept
     exact ⟨said.1, fun clean f some_ => ⟨(said.2 f some_).version, (said.2 f some_).firstHop paths clean address⟩⟩

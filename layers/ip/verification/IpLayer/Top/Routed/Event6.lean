@@ -1,0 +1,71 @@
+import IpLayer.Top.Routed.Reasons6
+import IpLayer.Top.Runs.EndOwes4
+import IpLayer.Top.Runs.TakenState
+
+/-! # The event of IP's record for an IPv6 packet
+
+`routedEv_step`: a step of the rules, on the host that counts the address it takes in as its own, is the step
+`routedEv` names in IP's record. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire IpLayerHost
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+
+set_option autoImplicit false
+
+namespace IpLayerTop
+
+variable {c₀ : Config} {st : IpEvolvedState} {ev : Whole.Ev} {now : U64} {p : List UInt8} {router : Option U128}
+
+theorem routedEv_rule : (routedEv ev now (st.takenFor6 c₀ now p) router).rule = some (ev, st.takenFor6 c₀ now p) := by
+  unfold routedEv IpEvolvedState.takenFor6
+  dsimp only
+  split <;> [rfl; (cases router <;> rfl)]
+
+theorem routedEv_up (address : TakenAddress) :
+    ipNativeRoutedUp c₀ (routedEv ev now address router) = ipNativeRoutedUp c₀ (.evolved (.normal ev)) := by
+  unfold routedEv
+  split <;> [rfl; (cases router <;> rfl)]
+
+theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 destination.val)
+    (quiet : ¬ ev.SetsHost) (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false)
+    (clock : (st.takenFor6 c₀ now p).v6.isSome = true ∨ router.isSome = true →
+      now.val = st.q.aged ∨ ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now.val)
+    (selected : ∀ gw, router = some gw →
+      ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst now.val (some gw.bv))
+    {q : Whole.State}
+    (step : TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) none router) (st.takenFor6 c₀ now p))
+      (hostConfigWithStatic (st.hostConfig c₀) none router) ipChoices st.q ev q) :
+    IpNativeRoutedStep c₀ st (routedEv ev now (st.takenFor6 c₀ now p) router) { st with q } := by
+  have there : (⟨addr6 (destination6 p)⟩ : U128) = destination := by rw [to_, addr6_natBytes]
+  unfold routedEv
+  unfold IpEvolvedState.takenFor6 at step clock ⊢
+  dsimp only at step clock ⊢
+  rw [there] at step clock ⊢
+  split at step
+  · rename_i taken
+    rw [ite_eq_left taken] at clock ⊢
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at taken
+    replace taken := And.intro taken.1.2 taken.2
+    rw [to_] at taken
+    refine ⟨⟨quiet, ordinary, clock (.inl rfl), ⟨nofun, fun _ named => ?_, nofun⟩, nofun, selected, q, step, rfl⟩,
+      IpEvolvedEv.noEnd4 other⟩
+    cases named
+    exact taken
+  · rename_i free
+    rw [ite_eq_right free] at clock ⊢
+    rw [hostConfigTaking_none, takenStep_self] at step
+    cases router with
+    | none => exact ⟨IpEvolvedStep.normal quiet q ordinary step, IpEvolvedEv.noEnd4 other⟩
+    | some gw => exact ⟨⟨quiet, ordinary, clock (.inr rfl) |>.imp_left id, nofun, selected, q, step, rfl⟩,
+        IpEvolvedEv.noEnd4 other⟩
+
+/-- An event that owes nothing owes each message by its own route. -/
+theorem owedByRoute_none {st' : IpEvolvedState} {e : IpNativeRoutedEv} (same : st'.q.owed = st.q.owed) :
+    OwedByRoute c₀ st st' e := by
+  intro _ _ _ more owed f member
+  rw [same] at owed
+  obtain rfl : more = [] := by simpa using owed
+  cases member
+
+end IpLayerTop

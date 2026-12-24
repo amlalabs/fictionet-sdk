@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
-import StackProofs.Top.Glue.PollNativeRoutedLiftSend4
+import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollAnyIpNextHopWithin4
 import StackProofs.Top.Glue.PollNativeRouter4Hop
 import StackProofs.Top.Glue.PollAnyIpV4Arrival
@@ -353,7 +353,7 @@ theorem native_v4_echo_from
         (source := h.destination) (destination := h.source) (tos := 0#u8) viewCfg viewAddrs viewRoutes (by
           rw [reads.redirect4]
           exact firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
-            hinv.paths hinv.redirUsable hns sel (fun empty => by show selectRoute4 r4 _ _ = none; rw [empty]; rfl)
+            hinv.paths (redirUnicast_of_host hinv.redirGateway) hns sel (fun empty => by show selectRoute4 r4 _ _ = none; rw [empty]; rfl)
             h.destination h.source 0#u8 hop)
     rcases hsend.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, next, nextHop, frameLen, _, sent,
       wholeOut, tos, ttl, protocol, source, dest, payload, ihl, totalLength⟩
@@ -403,10 +403,8 @@ theorem native_v4_echo_from
           rw [key4_of_carries4 carries]; unfold key4Datagram; rw [source, dest, tos]; rfl
         refine ⟨by_contra fun other => carries.1.1 .badVersion ⟨by omega, other⟩, ?_⟩
         rw [key, nextHop]
-        have chosen := selectRoute4_ordered s.host.routes4.to_slice s.host.routes4_len h.source s.host.now
-        rw [Array.val_to_slice, show s.host.routes4.val.take s.host.routes4_len.val = r4 from hinv.routes4Take] at chosen
-        exact orderedFirstHop_of_router4 rfl hinv.paths.failed (by rw [addr4_natBytes]; exact chosen)
-          ((hops _).mpr ⟨nh, next, rfl⟩)
+        exact (orderedFirstHop4_iff hinv.paths.failed (by
+          rw [addr4_natBytes]; exact selectRoute4_ordered r4 h.source s.host.now)).mpr ((hops _).mpr ⟨nh, next, rfl⟩)
       exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
         Answer4ResponseFields.spec (now := t) {
           x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)

@@ -118,7 +118,7 @@ structure IpConfiguredInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : ConfiguredPaths c (redirOf s.host) q.paths
+  paths : RoutedPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
   ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val
   ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2

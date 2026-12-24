@@ -630,7 +630,7 @@ theorem ip_prepare_out
       rw [hq1o, List.nil_append] at hx
       have hfx : f ∈ x := by rw [← hx, hq2]; exact List.mem_cons_self
       have h1280 := hxs f hfx
-      exact fitsCurrentLink6 (q := q2) (k := Whole.key6 f.bytes) rfl hinv2.paths
+      exact fitsCurrentLink6 (q := q2) (k := Whole.key6 f.bytes) rfl hinv2.paths.2.1
         (by omega) hinv2.pmax.mtu6_floor hinv2.pmax.mtu6_le
     | cons f1 r1 =>
       rw [hq1o, List.cons_append, hq2] at hx

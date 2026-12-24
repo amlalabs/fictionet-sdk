@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 
 open Aeneas Aeneas.Std
-open fictionet_layer_ip IpLayerHost
+open fictionet_layer_ip IpLayerHost IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -29,7 +29,7 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
     {redir : Option (U32 × U32 × U8 × U32)} {now clock : Nat} {req : Send}
     {hop : List UInt8} {datagram : Ipv4Datagram} {wire : List Ipv4Datagram}
     {frames : List StackBoundary.Frame} {keep : Nat → Bool}
-    (valid : ConfiguredPaths c redir q.paths)
+    (valid : RoutedPaths c redir q.paths)
     (mayForget : ∀ i, keep i = false → (q.pmtu4.entry i).isSome = true →
       Ipv4PmtuIncreaseAllowed now (q.pmtu4.tooBigAt i) none)
     (built : Ipv4Built cfg clock req datagram
@@ -46,7 +46,7 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
     (unique : Ipv4IdentificationUniqueEach (q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·))) :
     let after := { q with sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     StaticRouteSendReplay cfg q redir false (.send4 now clock req (.sent hop wire) frames .sent) after ∧
-      ConfiguredPaths c redir after.paths := by
+      RoutedPaths c redir after.paths := by
   let view := staticRoutePathView q.paths redir false
   let key := sendKey req
   have family : key.ipv6 = false := built.1
@@ -70,7 +70,7 @@ theorem staticRouteSendReplay_send4 {c : Config} {cfg : HostConfig} {q : Whole.S
 state records the same source and destination pair and retains its PMTU. -/
 theorem staticRouteSendReplay_send6 {c : Config} {cfg : HostConfig} {q : Whole.State}
     {redir : Option (U32 × U32 × U8 × U32)} {now : Nat} {req : Send} {frame : StackBoundary.Frame}
-    (valid : ConfiguredPaths c redir q.paths) (family : req.ipv6 = true)
+    (valid : RoutedPaths c redir q.paths) (family : req.ipv6 = true)
     (sent : Whole.Sends6 cfg req frame)
     (df : Ipv6DontFragmentHonored req [frame] .sent)
     (nd : Ipv6NdNoFragment req [frame])
@@ -81,7 +81,7 @@ theorem staticRouteSendReplay_send6 {c : Config} {cfg : HostConfig} {q : Whole.S
     (tos : frame.tos = trafficClass6 frame.bytes) :
     let after := { q with sent6 := q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
     StaticRouteSendReplay cfg q redir true (.send6 now req [frame] .sent) after ∧
-      ConfiguredPaths c redir after.paths := by
+      RoutedPaths c redir after.paths := by
   let view := staticRoutePathView q.paths redir true
   let key := Whole.key6 frame.bytes
   let transientPaths : HostPaths := { view with routes := ⟨key, frame.nextHop⟩ :: view.routes }

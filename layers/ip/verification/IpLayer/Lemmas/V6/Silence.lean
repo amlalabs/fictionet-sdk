@@ -58,12 +58,13 @@ private theorem within_of_reached {b : Bytes} (well : WellFormed6 b)
   | some _ => exact (walkFrom_not_reached_of_optionLimit c e4 e6 g4 g6 b well.2.2 well.1 well.2.1 limit reached).elim
 
 /-- A packet the decoder refuses reaches no upper layer. -/
-theorem reasm_not_acc_of_decode_err (b : Bytes) (refusal : fictionet_proto_ip.ipv6.Error)
+theorem refused_not_walked (b : Bytes) (well : WellFormed6 b) (refusal : fictionet_proto_ip.ipv6.Error)
     (has : match refusal with
       | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 b = some q.val
       | _ => match Ipv6Walk.spec6 refusal with | some err => Ipv6HasError Ipv6Walk.C b err | none => False)
-    (pr pos : Nat) : ¬ Accepted6 (hostOf c e4 e6 g4 g6) b pr pos := by
-  rintro ⟨⟨long, version, whole⟩, -, walked⟩
+    (pr pos : Nat) : walkFrom (hostOf c e4 e6 g4 g6) b (limit6 b) (byteAt b 6) 40 6 true ≠ .upper pr pos := by
+  intro walked
+  obtain ⟨long, version, whole⟩ := well
   have within := within_of_reached c e4 e6 g4 g6 ⟨long, version, whole⟩ (by rw [walked]; trivial)
   obtain ⟨err, spec, has⟩ : ∃ err, Ipv6Walk.spec6 refusal = some err ∧ Ipv6HasError Ipv6Walk.C b err := by
     cases refusal with
@@ -83,6 +84,14 @@ theorem reasm_not_acc_of_decode_err (b : Bytes) (refusal : fictionet_proto_ip.ip
     | ipsec pr' at_ => obtain ⟨_, other⟩ := agree.ipsec pr' at_ ends; rw [walked] at other; cases other
     | noNext at_ => have other := agree.no_next at_ ends; rw [walked] at other; cases other
     | fragmentData at_ => obtain ⟨_, _, other⟩ := agree.fragment at_ ends; rw [walked] at other; cases other
+
+/-- So no upper layer takes it. -/
+theorem reasm_not_acc_of_decode_err (b : Bytes) (refusal : fictionet_proto_ip.ipv6.Error)
+    (has : match refusal with
+      | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 b = some q.val
+      | _ => match Ipv6Walk.spec6 refusal with | some err => Ipv6HasError Ipv6Walk.C b err | none => False)
+    (pr pos : Nat) : ¬ Accepted6 (hostOf c e4 e6 g4 g6) b pr pos :=
+  fun taken => refused_not_walked c e4 e6 g4 g6 b taken.1 refusal has pr pos taken.2.2
 
 /-- The errors of a packet whose walk ends at a Fragment header. -/
 theorem fragment_error_of_decode (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)

@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHop
-import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 import StackProofs.Top.Glue.PollEntryIpNativeRefusedV4LowMtu
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
 
 /-! Native `v4.held` specification across all `68..65535` MTUs (`v4_held_native_spec`),
 held-datagram invariant (`V4HeldNative`), and native `held`/`release` proofs
@@ -40,14 +40,14 @@ def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : List Ci
 
 /-- With `any_ip` off it is the class of `addressed4_spec`. -/
 theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
-    {g6 : List U128} (hcfg : host.config = c) (hok : NativeConfigOk c e4 e6 g4 g6) (off : c.any_ip = false)
+    {g6 : List U128} (hcfg : host.config = c) (hok : RoutedConfigOk c e4 e6 g4 g6) (off : c.any_ip = false)
     {s4 : Slice Cidr4} (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
     {w : List UInt8} (long : 20 ≤ w.length) (cast : fictionet_interface_packets.LinkCast) :
     V4Class host c e4 e6 g4 g6 w cast := by
   intro source destination from_ to_
-  have valid := hok.toConfigOkWithMtu1280
+  have valid := hok.at1280 (any := c.any_ip)
   obtain ⟨ac, run, is⟩ := ok_of_spec (addressed4_spec (ipMem R MB) _ e4 e6 g4 g6 valid host s4 hs4 hs4le hs4eq
     hg4le hg4eq (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hcfg]; exact off)) (by rw [hcfg]) source destination cast)
   have facts := addressed4_iff_spec _ e4 e6 g4 g6 valid w long source destination from_ to_ cast
@@ -55,10 +55,10 @@ theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 :
   exact ⟨ac, run, by rw [is]; split_ifs <;> cases cast <;> nofun, facts⟩
 
 /-- Native `v4.held` specification across all `68..65535` device MTUs using
-`NativeConfigOk.toConfigOkWithMtu1280` (since `v4.held` never reads `host.config.mtu`). -/
+`RoutedConfigOk.at1280` (since `v4.held` never reads `host.config.mtu`). -/
 theorem v4_held_class_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : StackHost R MB) (hok : NativeConfigOk c e4 e6 g4 g6)
+    (host : StackHost R MB) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
@@ -72,7 +72,7 @@ theorem v4_held_class_spec
             RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) .none) := by
   let mem := ipMem R MB
   let c1280 : Config := { c with mtu := 1280#usize }
-  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hok.toConfigOkWithMtu1280
+  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hok.at1280
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec unit)
   cases ot with
   | none =>
@@ -274,7 +274,7 @@ theorem v4_held_class_spec
 /-- `v4_held_class_spec` with `any_ip` off. -/
 theorem v4_held_native_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : StackHost R MB) (hcfg : host.config = c) (hok : NativeConfigOk c e4 e6 g4 g6)
+    (host : StackHost R MB) (hcfg : host.config = c) (hok : RoutedConfigOk c e4 e6 g4 g6)
     (hnoany : c.any_ip = false)
     (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)

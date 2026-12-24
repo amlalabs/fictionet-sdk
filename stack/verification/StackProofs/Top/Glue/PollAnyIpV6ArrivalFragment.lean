@@ -31,7 +31,7 @@ theorem native_v6_arrive_gathers (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s
     (tail : header.tail = .Fragment offset)
     (accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)) :
     v6.arrive (ipMem R MB) s now link p = v6.gather (ipMem R MB) s now link p header offset := by
-  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
+  obtain ⟨wf, _, _, source, destination, _, _⟩ := decode6_readback p header decode
   obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
     v6_ends_hostTaking6 inv wf.1 source destination
   obtain ⟨rfl, rfl⟩ := meaning.1 accepted

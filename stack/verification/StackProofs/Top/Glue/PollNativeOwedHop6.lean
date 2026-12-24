@@ -29,18 +29,6 @@ structure RoutedFrame6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r6 : Li
   longest : LongestPrefixRoute6 (r6.map toSpecRoute6) (addr6 (destination6 f.bytes)) now
     (selected.map UScalar.bv)
 
-/-- The native lookup gives the longest static route of the host. -/
-theorem IpEvolvedInv.longest6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (dst : U128) :
-    LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val
-      ((selectRoute6 r6 dst s.host.now).map UScalar.bv) := by
-  have longest := selectRoute6_longest_prefix s.host.routes6.to_slice s.host.routes6_len dst s.host.now
-  have rows : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
-    simpa only [Array.val_to_slice, liveRoutes6] using inv.routes6Take
-  rwa [rows] at longest
-
 /-- A frame that encodes an IPv6 packet to `dst` is owed over the longest static route to `dst`. -/
 theorem RoutedFrame6.of_encodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}

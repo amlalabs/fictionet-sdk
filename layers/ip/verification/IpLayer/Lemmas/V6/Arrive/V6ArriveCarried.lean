@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.V6.Arrive.V6Deliver
+import IpLayer.Lemmas.V6.Arrive.V6Ends
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
 import IpLayer.Lemmas.V6.ProblemReport
 import IpLayer.Top.Fragment.Refused
@@ -192,39 +193,6 @@ theorem v6_arrive_report_spec
       Or.inr ⟨s, q, [], Or.inl (.refl ..), hinv, hinv6, rfl, ev, q', hstep_p, hbel, habv, hdwn,
         Or.inr ⟨htm, hnow'⟩,
         Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6, hqs'⟩⟩⟩⟩
-
-/-- What `v6.ends` finds: the packet's addresses, or nothing when it has no IPv6 header. -/
-theorem v6_ends_spec (p : Slice U8)
-    (dec : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error)
-    (decoded : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok dec) :
-    v6.ends dec p ⦃ found => match found with
-      | none => ¬ (40 ≤ (wire p.val).length ∧ v6Version (wire p.val) = 6)
-      | some (source, destination) => 40 ≤ (wire p.val).length ∧ v6Version (wire p.val) = 6 ∧
-          source.val = v6Src (wire p.val) ∧ destination.val = v6Dst (wire p.val) ⦄ := by
-  cases dec with
-  | Ok h =>
-    have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
-    rw [decoded, WP.spec_ok] at shown
-    obtain ⟨-, long, -, version, -, source, destination, -⟩ := shown
-    unfold v6.ends; rw [WP.spec_ok]
-    exact ⟨long, version, source, destination⟩
-  | Err refusal =>
-    unfold v6.ends
-    apply WP.spec_bind (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
-    intro fixed read
-    cases fixed with
-    | none =>
-      simp only [WP.spec_ok]
-      rintro ⟨long, version⟩
-      rcases read with ⟨short, -⟩ | ⟨-, other⟩
-      · have short : (wire p.val).length < 40 := short
-        omega
-      · exact other.2 version
-    | some fixed =>
-      have fields := Ipv6FixedFields.of read
-      simp only [WP.spec_ok]
-      exact ⟨fields.len_ge_40, fields.version_6, fields.source_eq, fields.destination_eq⟩
 
 /-- Actual IPv6 arrival with stored fragment facts and a conditional live remainder:
 - Non-ICMP transport packets NEVER bail out on `icmp.len >= icmp.count`!

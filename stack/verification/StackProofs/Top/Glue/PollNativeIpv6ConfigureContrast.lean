@@ -119,7 +119,7 @@ theorem native_low_mtu_configure_then_synthetic_assigned
       Ip.address6 (ipMem R0 MB0) configured.ip now (.Assigned 2#u128) = ok after ∧
       configured.link.device_mtu.val = 576 ∧ after.host.config.mtu = 576#usize ∧
       liveAddrs6 after = [oneIpv6Address] ∧
-      ¬ NativeConfigOk after.host.config [] (liveAddrs6 after) [] [] ∧
+      ¬ IpLayerTop.RoutedConfigOk after.host.config [] (liveAddrs6 after) [] [] ∧
       ¬ linkSixNoticeMtuOk configured.link.device_mtu (.Address (.Assigned 2#u128)) := by
   obtain ⟨cold, start⟩ := standard_stack_constructor .Ip emptyMac (mtu := 576#usize) (by decide) (by decide) sources now rfl
   have fresh := native_contrast_fresh_stack sources now 576#usize (by decide) start

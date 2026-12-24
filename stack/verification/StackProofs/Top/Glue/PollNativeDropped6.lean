@@ -2,7 +2,7 @@ import IpLayer.Top.Unreported6
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalError
 import StackProofs.Top.Glue.PollNativeAccounted6
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import IpLayer.Lemmas.V6.Base.DecodeRead
 
 /-! # An IPv6 packet the host drops whatever it is
 
@@ -48,13 +48,13 @@ theorem native_v6_dropped (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (no
   · exact absurd addressed foreign
   · obtain ⟨run, step⟩ := native_v6_arrive_no_delivery inv now p mc header decode addressed tail
     refine ⟨run, step, ?_⟩
-    obtain ⟨wf, limit, _, _, _, jumbo, walk⟩ := native_v6_decode_ok_readback p header decode
+    obtain ⟨wf, limit, _, _, _, jumbo, walk⟩ := decode6_readback p header decode
     rcases tail with ⟨at_, tail⟩ | ⟨pr, at_, tail, size⟩
     · rw [tail] at walk
       refine .inr (.inr (.inr (.inr (.inl ?_))))
       rw [walked, hostTaking6, walkFrom_taking]
       exact (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
-        (native_v6_decode_ok_option_limit p header decode)).no_next at_.val walk
+        (decode6_option_limit p header decode)).no_next at_.val walk
     · refine .inr (.inr (.inr (.inr (.inr ⟨?_, not_stops6_of_upper decode tail⟩))))
       have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
       rw [← limit]; omega

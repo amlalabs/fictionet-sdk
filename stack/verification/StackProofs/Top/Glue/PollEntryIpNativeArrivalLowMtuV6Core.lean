@@ -55,7 +55,7 @@ theorem v6_low_bind {α β : Type} {x : Result α} {a : α} {f : α → Result �
 `Addressed6 (hostOf c e4 e6 g4 g6)` targets a multicast IPv6 address. -/
 theorem addressed6_multicast_of_lt_1280
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    (hOk : NativeConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280)
+    (hOk : RoutedConfigOk c e4 e6 g4 g6) (hlt : c.mtu.val < 1280)
     {p : Bytes} (_h40 : 40 ≤ p.length)
     (hAddr : Addressed6 (hostOf c e4 e6 g4 g6) p) :
     multicast6 (destination6 p) = true := by

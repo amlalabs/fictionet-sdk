@@ -89,10 +89,10 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
       (limit6 (wire p.val)) (byteAt (wire p.val) 6) 40 6 true = .problem 1 field false := by
     rintro header rfl
     obtain ⟨pr, at_, tail⟩ := wrong header rfl
-    obtain ⟨wf, _, _, _, _, jumbo, walk⟩ := native_v6_decode_ok_readback p header decode
+    obtain ⟨wf, _, _, _, _, jumbo, walk⟩ := decode6_readback p header decode
     rw [tail] at walk
     exact (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
-      (native_v6_decode_ok_option_limit p header decode)).ipsec pr.val at_.val walk
+      (decode6_option_limit p header decode)).ipsec pr.val at_.val walk
   have none_accepted : ∀ protocol pos,
       ¬ Accepted6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) protocol pos := by
     intro protocol pos taken
@@ -109,7 +109,7 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
         source.val = v6Src (wire p.val) ∧ destination.val = v6Dst (wire p.val) := by
     cases decoded with
     | Ok header =>
-      obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
+      obtain ⟨wf, _, _, source, destination, _, _⟩ := decode6_readback p header decode
       exact .inr ⟨_, _, rfl, wf.1, wf.2.1, source, destination⟩
     | Err refusal =>
       obtain ⟨fixed?, fixedRun, fixedInfo⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)

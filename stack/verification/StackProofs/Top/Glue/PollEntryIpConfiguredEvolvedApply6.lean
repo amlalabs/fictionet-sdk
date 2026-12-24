@@ -1,9 +1,9 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpApply6
 import StackProofs.Top.Glue.PollEntryIpReconfigRecheck
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Lemmas.Reconfig.Inv
 import IpLayer.Top.Rfc.NoticeReconfig
+import IpLayer.Top.Routed.Paths6
 
 /-! Static-route `Ip.apply6` (`apply6_static_spec`) and `IpEvolvedInv`
 preservation across IPv6 reconfiguration (`ipEvolvedInv_reconfig_static`) and

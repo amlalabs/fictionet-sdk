@@ -65,7 +65,7 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
         (by rw [keep.2.1]; exact inv.timeout4)
         ordinary step (other e (List.mem_append_right _ List.mem_cons_self)).1
         (Whole.not_setsHost_of_above_nil (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) above)) ordinary time
-      ((other e (List.mem_append_right _ List.mem_cons_self)).2.elim arrivalRule4_normal)), obs.after (.one below above up down)⟩
+      ((other e (List.mem_append_right _ List.mem_cons_self)).2.elim answerRule4_normal)), obs.after (.one below above up down)⟩
 
 /-- The native settlement of owed control messages before an ICMP delivery. -/
 private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -248,7 +248,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (takenFor4_taking (s := { s with host := host1 }) inv1 host_ anyIp base.addrs4Eq base.routes4Eq
         (arrivingDatagram ev) fun _ is => ⟨(Option.some.inj is).symm, info.well_formed.1⟩)
       (fun gw is => by
-        have found := selectRoute4_longest_prefix host1.routes4.to_slice host1.routes4_len header.source host1.now
+        have found := selectRoute4_longest (host1.routes4.to_slice.val.take host1.routes4_len.val) header.source host1.now
         have table : host1.routes4.to_slice.val.take host1.routes4_len.val = r4 := by
           rw [Array.val_to_slice]; exact inv1.routes4Take
         rw [table, is] at found
@@ -259,7 +259,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     have after := suffix.append (.at_clock (st := { st with q := state }) (n0 := host.now.val)
       (t := max (callTime now) s.host.now.val) routed (arrivalEv4_preservesSix ordinary _ _ _)
       (reads.2.2.2.2.trans (by rw [← atCall]; rfl))
-      (arrivalRule4_answered trivial takenFor4_named.2.1 rfl (by rw [host_, base.routes4Eq, base.routes6Eq]; exact hops)))
+      (answerRule4_answered trivial takenFor4_named.2.1 rfl (by rw [host_, base.routes4Eq, base.routes6Eq]; exact hops)))
     obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
       (by rw [clock]; exact after) inv settledReady.v6_entries fresh settledReady.clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl)
@@ -299,7 +299,7 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       have after := ipNativeRoutedStep_preserves_routes6Clean step before fun _ no => by cases no
       simpa only [base.routes6Eq] using after
     obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl (.inr fun _ _ no => nomatch no)))
+      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl fun _ _ no => nomatch no))
       inv settledReady.v6_entries noStale clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done
 

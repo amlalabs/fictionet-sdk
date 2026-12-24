@@ -2,9 +2,9 @@ import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V4.EndSlot
-import StackProofs.Effect.CutToFit
-import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
-import StackProofs.Effect.CutEnds
+import IpLayer.Top.Error4.Cut
+import IpLayer.Top.Error4.Whole
+import IpLayer.Top.Error4.TimeExceeded
 
 /-! Evolved IPv4 reassembly timeout (`v4_timed_out_evolved`) producing the exact
 `Expire4ReplyOk` / silent-drop disjunction of `IpEvolvedStep.configuredExpire4`
@@ -402,7 +402,7 @@ theorem v4_timed_out_evolved
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ := ipEvolvedInv_source_for_error4 (plain4 := plain4) hinv dstU srcU hloc_d
         obtain ⟨h', hsendp⟩ := v4_send_evolved (plain4 := plain4) hinv from_ srcU (.V4TimeExceeded 1#u8) quote
           (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by rw [hquote_l, htot_val]; omega)
-        have hcut : v4.cut_to_fit s.host.config.mtu quote = ok quote := StackEffect.cut_to_fit_whole (by
+        have hcut : v4.cut_to_fit s.host.config.mtu quote = ok quote := IpLayerTop.cut_to_fit_whole (by
           have := (hostOf_mtu4_ge_576 hinv.cfgOk).1
           rw [hinv.cfgEq, hquote_l, htot_val]; omega)
         have hrun_t : (do
@@ -418,7 +418,7 @@ theorem v4_timed_out_evolved
             exact ⟨h', [], hrun_t, hsendp.same_non_icmp, by simpa using hinv',
               Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl hring))⟩⟩
           · have hnh_none : Host.next_hop4_for mem s.host from_ srcU 0#u8 = ok none := by
-              rcases hfail with ⟨hbig, _⟩ | ⟨_, hn, _⟩ | hfull
+              rcases hfail with hbig | ⟨_, hn⟩ | hfull
               · rw [hquote_l, htot_val] at hbig; omega
               · exact hn
               · exact absurd hfull hfull0
@@ -438,16 +438,16 @@ theorem v4_timed_out_evolved
                   rcases hcar_r with ⟨f1, hfs_eq, hcar1, _⟩ | ⟨_, dgs, hfrag_spec, hfs_len, hparts⟩
                   · injection hfs_eq with hf0_eq _; subst hf0_eq
                     rw [key4_of_carries4 hcar1]
-                    unfold Whole.key4Datagram; rw [← hcar1.2, hftos0, (StackEffect.ends_of_cut hcut_r).1, (StackEffect.ends_of_cut hcut_r).2, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
+                    unfold Whole.key4Datagram; rw [← hcar1.2, hftos0, (IpLayerTop.ends_of_cut hcut_r).1, (IpLayerTop.ends_of_cut hcut_r).2, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
                   · cases dgs with
                     | nil => simp at hfs_len
                     | cons dg0 drest =>
                       have hcar0 : Carries4 dg0 f0 := (hparts (dg0, f0) List.mem_cons_self).1
                       have hdg0_spec := hfrag_spec.2.2.2.2.2 0 dg0 rfl
                       have hdg0_src : dg0.header.src = out.header.src :=
-                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (StackEffect.ends_of_cut hcut_r).1
+                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (IpLayerTop.ends_of_cut hcut_r).1
                       have hdg0_dst : dg0.header.dst = out.header.dst :=
-                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (StackEffect.ends_of_cut hcut_r).2
+                        hdg0_spec.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (IpLayerTop.ends_of_cut hcut_r).2
                       rw [key4_of_carries4 hcar0]
                       unfold Whole.key4Datagram; rw [← hcar0.2, hftos0, hdg0_src, hdg0_dst, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
                 rw [hk_f0] at hfh0
@@ -467,7 +467,7 @@ theorem v4_timed_out_evolved
             unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast
             simp only [Bool.false_eq_true, false_and, or_false, hlg_f, hdst_b_f, hfo0, hsrc_bv, hdst_bv]
             rintro (⟨hp1, hlen_gt, herr_t⟩ | hbc | hmc | hlim | h0d | hlb | hfnz | h0s | h127s | hdir_s | hlims | hmcs | hces)
-            · rw [notError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
+            · rw [IpLayerV4.icmp4NotError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
             · cases hbc
             · unfold v4IsMulticast at hmc; simp only [UScalar.bv_toNat] at hmc; omega
             · unfold v4IsLimitedBroadcast at hlim; exact hnb_d (Or.inl (by simpa using hlim))

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
-import IpLayer.Top.Form.Rfc
+import IpLayer.Top.Routed.At
 
 /-! What the ends of reassemblies at their deadline leave of the native IP state and the model. -/
 
@@ -21,20 +21,6 @@ abbrev NoSweep (q : Whole.State) (k : Key) (t : Nat) : Prop :=
 that arrives at `t` ends no IPv6 reassembly, so it owes no ICMPv6 error. -/
 abbrev NoSweep6 (q : Whole.State) (k : Key) (t : Nat) : Prop :=
   (∃ r, (k, r) ∈ q.reasm) ∨ ∀ e ∈ q.reasm, (∃ source destination id, e.1 = .v6 source destination id) → t < e.2.deadline
-
-/-- The time and the key of an event that ends a reassembly at its deadline. -/
-def _root_.IpLayerTop.IpEvolvedEv.reasmEnd : IpEvolvedEv → Option (Nat × Key)
-  | .configuredExpire4 now k _ => some (now, k)
-  | .normal (.expireReasm4 now k _) | .normal (.expireReasm6 now k _) | .routed (.expireReasm4 now k _) ..
-  | .routed (.expireReasm6 now k _) .. | .taken (.expireReasm4 now k _) .. | .taken (.expireReasm6 now k _) .. =>
-      some (now, k)
-  | _ => none
-
-/-- The time and the key of an event that ends a reassembly at its deadline. -/
-def _root_.IpLayerTop.IpNativeRoutedEv.reasmEnd : IpNativeRoutedEv → Option (Nat × Key)
-  | .evolved ev => ev.reasmEnd
-  | .orderedExpire4 now k _ => some (now, k)
-  | _ => none
 
 /-- The state after the reassemblies of `ends` ended at `eff`: each stood in the table past its
 deadline. Nothing else of the table's shape or of the model changed but what those ends owe. -/

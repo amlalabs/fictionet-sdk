@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import IpLayer.Lemmas.V6.Base.DecodeRead
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 import StackProofs.Lemmas.Driven.IpMemory
 import IpLayer.Top.Arrive.Packet

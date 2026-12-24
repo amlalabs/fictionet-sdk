@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollAnyIpClass6
+import IpLayer.Top.Admission.Class6
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 
 /-! Where IPv6 takes nothing in: `any_ip` is off, there is no IPv6 route, or no IPv6 address is held. -/

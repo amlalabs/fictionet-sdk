@@ -2,8 +2,8 @@ import StackProofs.Top.Glue.PollNativeReasmSweep
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.EndSlot
-import StackProofs.Top.Glue.ZeroNoErrorAbout4Facts
 import IpLayer.Top.LaterClock
+import IpLayer.Top.Error4.TimeExceeded
 
 /-! Native `Ip.end_slot` specification on expired IPv4 reassembly slots over
 `IpNativeEvolvedInv` across the full `68..65535` device MTU range, emitting
@@ -115,7 +115,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
   let k := keyOf sl.key
   let qr' := q.reasm.filter (fun p => decide (p.1 ≠ k))
   let c576 : Config := { c with mtu := 1280#usize }
-  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
+  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.at1280
   have hk_v4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by
     dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
   have hexp_c0 : r_ent.deadline ≤ eff.val := hexp_rfc

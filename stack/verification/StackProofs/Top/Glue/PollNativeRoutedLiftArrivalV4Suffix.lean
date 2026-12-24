@@ -85,8 +85,7 @@ theorem RoutedV4Base.normal
 /-- The exact events a call adds after `st`, all at the call clock `t`, each answer on its own path. -/
 structure RoutedV4Suffix (c₀ : Config)
     (st : IpEvolvedState) (before t : Nat) (es : List IpNativeRoutedEv) (after : Nat) (q : Whole.State) : Prop where
-  answered : Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ ArrivalRule4 c₀ a e) es
-    { st with q := q }
+  answered : RunsAnswered4 c₀ st es { st with q := q }
   keepsSix : ∀ e ∈ es, e.PreservesSix
   timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some t
   clock : (after = before ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨
@@ -130,10 +129,9 @@ theorem RoutedV4Suffix.append (first : RoutedV4Suffix c₀ st n0 t es n1 q1)
 /-- One event with no model clock. -/
 theorem RoutedV4Suffix.untimed (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = none)
-    (rule : ArrivalRule4 c₀ st ev := by first | exact arrivalRule4_quiet trivial rfl | exact arrivalRule4_normal trivial rfl) :
+    (rule : AnswerRule4 c₀ st ev := by first | exact answerRule4_quiet trivial rfl | exact answerRule4_normal trivial rfl) :
     RoutedV4Suffix c₀ st n0 t [ev] n0 q1 where
-  answered := by simpa using (Machines.Rfc.Runs.nil rfl :
-    Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ ArrivalRule4 c₀ a e) [] st).snoc ⟨step, rule⟩
+  answered := by simpa using (Machines.Rfc.Runs.nil rfl : RunsAnswered4 c₀ st [] st).snoc ⟨step, .inr rule⟩
   keepsSix := fun e member => by rw [List.mem_singleton.mp member]; exact six
   timed := fun e member => by rw [List.mem_singleton.mp member]; exact Or.inl time
   clock := Or.inl ⟨rfl, fun e member => by rw [List.mem_singleton.mp member]; exact time⟩
@@ -141,10 +139,9 @@ theorem RoutedV4Suffix.untimed (step : IpNativeRoutedStep c₀ st ev { st with q
 /-- One event at the call clock. -/
 theorem RoutedV4Suffix.at_clock (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = some t)
-    (rule : ArrivalRule4 c₀ st ev := by first | exact arrivalRule4_quiet trivial rfl | exact arrivalRule4_normal trivial rfl) :
+    (rule : AnswerRule4 c₀ st ev := by first | exact answerRule4_quiet trivial rfl | exact answerRule4_normal trivial rfl) :
     RoutedV4Suffix c₀ st n0 t [ev] t q1 where
-  answered := by simpa using (Machines.Rfc.Runs.nil rfl :
-    Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ ArrivalRule4 c₀ a e) [] st).snoc ⟨step, rule⟩
+  answered := by simpa using (Machines.Rfc.Runs.nil rfl : RunsAnswered4 c₀ st [] st).snoc ⟨step, .inr rule⟩
   keepsSix := fun e member => by rw [List.mem_singleton.mp member]; exact six
   timed := fun e member => by rw [List.mem_singleton.mp member]; exact Or.inr time
   clock := Or.inr ⟨rfl, ev, List.mem_singleton.mpr rfl, time⟩
@@ -152,7 +149,7 @@ theorem RoutedV4Suffix.at_clock (step : IpNativeRoutedStep c₀ st ev { st with 
 /-- One event with no model clock or the call clock, once the host clock is there. -/
 theorem RoutedV4Suffix.one (step : IpNativeRoutedStep c₀ st ev { st with q := q1 })
     (six : ev.PreservesSix) (time : ipNativeRoutedTime c₀ ev = none ∨ ipNativeRoutedTime c₀ ev = some t)
-    (rule : ArrivalRule4 c₀ st ev) : RoutedV4Suffix c₀ st t t [ev] t q1 :=
+    (rule : AnswerRule4 c₀ st ev) : RoutedV4Suffix c₀ st t t [ev] t q1 :=
   time.elim (.untimed step six · rule) (.at_clock step six · rule)
 
 /-- The messages that make room in a full ring go at the call clock, with no boundary observation. -/
@@ -169,7 +166,7 @@ theorem RoutedV4Suffix.drops {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {d
     exact ⟨f, rfl⟩
   refine ⟨_, {
     answered := runs_step_mem (runs_native_normal_to_routed host (room.run t) ?_ ?_ ?_) fun e inside _ _ one =>
-      ⟨one, by obtain ⟨f, rfl⟩ := shape e inside; exact arrivalRule4_normal trivial rfl⟩
+      ⟨one, .inr <| by obtain ⟨f, rfl⟩ := shape e inside; exact answerRule4_normal trivial rfl⟩
     keepsSix := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; intro no; cases no
     timed := fun e inside => by obtain ⟨f, rfl⟩ := shape e inside; exact Or.inr rfl
     clock := ?_ }, ?_⟩

@@ -201,7 +201,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
         payload_max := (p4.1, p6.2),
         six := { NO_CONFIGURED6 with gateway := cfg.gateway6, changes := 1#u64 } } } := by
     dsimp only [s]; simp only [hout, hostEq, rH.outEq, hpay4Eq, hpay6Eq]; rfl
-  have hcfgOk : NativeConfigOk cfg [] [] [] [] :=
+  have hcfgOk : RoutedConfigOk cfg [] [] [] [] :=
     { mtu_ge := by simpa [cfg, initStackIpConfig] using hMtu68
       mtu_le := hMtuHi
       hop_limit_pos := by show 0 < (64#u8 : U8).val; decide
@@ -263,7 +263,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       paths := by
         have hRedir : redirOf s.host = none := by rw [hsEq]; rfl
         rw [hRedir]
-        exact ConfiguredPaths.of_pathsInv <| pathsInv_initial cfg q₀.paths
+        exact RoutedPaths.of_pathsInv <| pathsInv_initial cfg q₀.paths
           (initialWholeState_initial (slots := s.reasm.count.val) (ring := s.host.icmp.count.val)
             (pmtu4 := s.host.path_mtu_entries.1.val) (pmtu6 := s.host.path_mtu_entries.2.val)
             (arenaData4 := some s.reasm.data_max.val) (six := RfcFormIpReading.ipSixOf 0#u128 [])

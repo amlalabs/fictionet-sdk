@@ -62,7 +62,7 @@ theorem routed_v4_fragment_arrival
     rw [hostM]; exact addressed
   obtain ⟨a, s', post⟩ := v4_fragment_routed (c₀ := c₀) (cM := cM) (e4M := e4M) (base.config (q := st.q) inv.six inv.gateway4 inv.loopback inv.timeout4)
     anyIp base.addrs4Eq base.routes4Eq base.routes6Eq
-    inv ready.v6_entries unfinished base.mtu ready.noStale (callNow now) t atCall bounded
+    inv ready.v6_entries unfinished ready.noStale ready.clean6 (callNow now) t atCall bounded
     link p parsed taken wf clean addressedM (by cases judged <;> rfl) notWhole
     head total tos ident offset more protocol src dst
   have arrived : v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') := by
@@ -78,11 +78,7 @@ theorem routed_v4_fragment_arrival
   refine ⟨a, s', arrived, ?_⟩
   obtain ⟨s1, q0, pre, ends, timer, inv1, v61, _, aged0, paths0, redirect1, body⟩ := post.after_pre
   have before := ends.run
-  have works : WorkingRoutes4 st :=
-    ⟨inv.paths.failed, s.host.routes4.to_slice, s.host.routes4_len, by
-      rw [Array.val_to_slice]; exact inv.routes4Take.trans base.routes4Eq.symm⟩
-  have ruled : Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ ArrivalRule4 c₀ a e) pre
-      { st with q := q0 } := runs_step_imp (fun step => ⟨step.1, .inl step.2⟩) ((timer ready.clean6).working works).2
+  have ruled : RunsAnswered4 c₀ st pre { st with q := q0 } := runs_step_imp (fun one => ⟨one.1, .inl one.2⟩) timer
   have noStale1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) q0.paths := by rw [redirect1, paths0]; exact ready.noStale
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧

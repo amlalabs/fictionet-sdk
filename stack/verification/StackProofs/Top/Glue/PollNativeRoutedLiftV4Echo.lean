@@ -34,7 +34,7 @@ structure NativeV4EchoRoutedPost
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
 
 private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} (config : NativeConfigOk c e4 e6 g4 g6)
+    {g4 : List U32} {g6 : List U128} (config : RoutedConfigOk c e4 e6 g4 g6)
     (dest : U32) (localDest : IsLocal4 e4 dest) :
     ¬ IsBcast4 e4 dest ∧ dest.val / 268435456 < 14 ∧ dest.val / 16777216 ≠ 0 ∧
       dest.val / 16777216 ≠ 127 := by
@@ -86,7 +86,7 @@ theorem native_v4_echo_routed
   rw [none_] at outcome
   refine ⟨h', run, limit, now, redirect, outcome.imp_right fun ⟨act, owe, answer, inv, _⟩ =>
     ⟨act, owe, _, fun gw is_ => ⟨h.source.bv, ?_⟩, by rw [hostConfigTaking_none] at answer; exact answer, inv⟩⟩
-  have found := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len h.source s.host.now
+  have found := selectRoute4_longest (s.host.routes4.to_slice.val.take s.host.routes4_len.val) h.source s.host.now
   have table : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
     rw [Array.val_to_slice]; exact hinv.routes4Take
   rw [table, is_] at found

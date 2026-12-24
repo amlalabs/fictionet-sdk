@@ -436,9 +436,9 @@ theorem hop4WithStatic_of_remote_of_redirect_miss
 #print axioms hop4WithStatic_of_remote_of_redirect_miss
 #print axioms next_hop4_for_at_static_spec
 
-/-- Replacing the static lookup with its selected gateway leaves the
-IPv6 connected-prefix scan unchanged. -/
-private theorem next_hop6_loop_static_eq
+/-- The loop over the addresses with the router `selected` of a static route, if there is one, is the one of a host
+whose default router it is. -/
+theorem next_hop6_loop_static_eq
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (addressLen routeLen : Usize) (routes : R6)
     (addresses : Slice Cidr6) (table : Slice fictionet_layer_ip.routes.Route6)

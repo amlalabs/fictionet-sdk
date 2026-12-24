@@ -1,6 +1,6 @@
 import IpLayer.Top.Runs.FinishWitness
 import StackProofs.Acceptance.ControlOwed
-import StackProofs.Top.Glue.PollEntryIpTaken
+import IpLayer.Top.Runs.TakenState
 
 /-! # A message to a router the host does not know
 

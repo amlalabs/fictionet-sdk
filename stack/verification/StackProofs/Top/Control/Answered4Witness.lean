@@ -1,6 +1,6 @@
 import StackProofs.Top.Control.Answered4
 import StackProofs.Top.Glue.PollInitialIfaceReadback
-import StackProofs.Top.Glue.PollEntryIpTaken
+import IpLayer.Top.Runs.TakenState
 
 /-! # An answered Echo Request: the answer by its own path, and one by a stranger
 

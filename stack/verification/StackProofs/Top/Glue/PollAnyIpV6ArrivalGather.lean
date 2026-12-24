@@ -1,12 +1,12 @@
-import StackProofs.Top.Control.End4
+import StackProofs.Top.Glue.PollControlEndV6
 import StackProofs.Top.Glue.PollNativeGatherEnd6
 import StackProofs.Top.Glue.PollNativeGatherRun6
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
-import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalQuiet
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
+import IpLayer.Top.Runs.TakenState
 
 /-! # Gathering an IPv6 fragment for an address held, joined or taken in, on the live routes
 
@@ -103,7 +103,7 @@ private theorem native_v6_gather_routed_alone {s : StackDriven.IpState R MB} {st
   obtain ⟨a, s', cleared, body⟩ := cleared_gather6_taking taken.fits inv.toEvolvedV6Only entries unfinished now bounded
     admitted cast p header offset alone decode fragment accepted
   obtain ⟨_, table⟩ := inv.reasm
-  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
+  obtain ⟨wf, _, _, source, destination, _, _⟩ := decode6_readback p header decode
   have time : max now.val s.host.now.val = now.val := Nat.max_eq_left admitted
   obtain ⟨actual, slot, noRedirect⟩ := v6_gather_clearV4 table
     (fun f read => by
@@ -137,11 +137,7 @@ private theorem native_v6_gather_routed_alone {s : StackDriven.IpState R MB} {st
         lifted (fun clean one => by
           have reason := EndOwed6.reason owed inv.paths clean
           rw [← host] at reason
-          have event : TimerEvent c₀ st (routedEv6 (.expireReasm6 now.val k owe) now.val sg6) := by
-            cases sg6 with
-            | none => exact .end6 reason
-            | some gateway => exact .end6Over now gateway reason
-          exact ⟨one, fun _ _ => event.accounted (inv.working4 rfl) one⟩) rfl rfl rfl rfl (Or.inr rfl)
+          exact ⟨one, fun _ _ => controlled_expireReasm6 now sg6 one reason⟩) rfl rfl rfl rfl (Or.inr rfl)
       refine ⟨_, run, kept, fun some_ => ?_, Or.inr time1⟩
       exact (IpLayerRuns.step_aged_at step (Or.inr rfl)).elim (fun same => same.trans (aged some_)) id
   rcases rest with ⟨rfl, rfl, ⟨kept, entries1⟩, why, drop⟩ | ⟨rfl, time1, ⟨kept, entries1⟩, full⟩ | ⟨time1, q1, pos, field, step, whole, rest⟩
@@ -196,7 +192,7 @@ theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEv
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes6 : st.routes6 = r6)
     (anyIp : st.anyIp = c.any_ip) (addresses4 : st.addrs4 = e4) (routes4 : st.routes4 = r4)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (now : U64) (bounded : now.val < U64.max) (admitted : s.host.now.val ≤ now.val)
     (taken : TakenAt6 st (hostOf c e4 e6 g4 g6) e6 now address)
     (aged : address.isSome = true → st.q.aged = now.val)
@@ -214,27 +210,30 @@ theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEv
       header offset alone decode fragment accepted
   have absent : ∀ r, (Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) offset.val), r) ∉
       st.q.reasm := fun r held => alone (.inl ⟨r, held⟩)
-  obtain ⟨s1, st1, pre, all⟩ := ipNativeRoutedInv_expire (c₀ := c₀) now
-    (UScalar.eq_of_val_eq (congrArg HostConfig.mtu4 host).symm) anyIp host addresses4 routes4 routes6 inv entries noStale
-    unfinished admitted bounded
-  have clock1 : s1.host.now.val ≤ now.val := (ip_expire_keeps all.run admitted (Nat.le_refl _)).1
-  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
+  obtain ⟨s1, pre, st1, ran, all⟩ := expire_routed
+    (inv.at_ entries unfinished host anyIp addresses4 routes4 routes6 noStale clean6) now
+    (by rwa [callNow_of_lt bounded])
+  rw [callNow_of_lt bounded] at all
+  have ended := all.toEnded
+  have inv1 := ended.native inv
+  have clock1 : s1.host.now.val ≤ now.val := (ip_expire_keeps ran admitted (Nat.le_refl _)).1
+  obtain ⟨wf, _, _, source, destination, _, _⟩ := decode6_readback p header decode
   obtain ⟨_, table⟩ := inv.reasm
-  obtain ⟨_, table1⟩ := all.inv.reasm
+  obtain ⟨_, table1⟩ := inv1.reasm
   have time {x : U64} (le : x.val ≤ now.val) : (if now > x then now else x) = now := by
     split_ifs with moved
     · rfl
     · exact UScalar.eq_of_val_eq (Nat.le_antisymm le (Nat.le_of_not_lt moved))
   have ends := decode_fragment_props c e4 e6 g4 g6 p header offset decode fragment
   have after := v6_gather_after_expire (mem := ipMem R MB) cast p header offset ends.header_fits ends.end_le ends.end_eq
-    (cfg := hostOf c e4 e6 g4 g6) inv.reassemblyData4 (time admitted) (time clock1) all.swept.data_max fun f read => by
+    (cfg := hostOf c e4 e6 g4 g6) inv.reassemblyData4 (time admitted) (time clock1) all.data_max fun f read => by
       have key := keyOf_fragmentKey6 (by simpa [wire_length] using wf.1) source destination read
       have canonical : KeyCanonical (fragmentKey6 header f) := rfl
       constructor
       · rw [ip_expire_key_run _ _ _ _ _ (reasm_find_absent table canonical (by rw [key]; exact absent)), ite_eq_left rfl]
-        exact all.run
-      · exact ip_expire_key_none_due table1 all.not_due (reasm_find_absent table1 canonical (by
-          rw [key]; exact fun r held => absent r (all.swept.reasm_subset _ held)))
+        exact ran
+      · exact ip_expire_key_none_due table1 all.none_due (reasm_find_absent table1 canonical (by
+          rw [key]; exact fun r held => absent r (all.kept _ held)))
   rcases after with ⟨why, dropped⟩ | same
   · have walk := ends.walk_eq
     rw [← walkFrom_taking (taken := { v6 := address })] at walk
@@ -251,36 +250,35 @@ theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEv
       outcome := Or.inl ⟨rfl, inv, entries, Or.inl ⟨rfl, rfl, fun e member => by
         rw [List.nil_append, List.mem_singleton] at member
         subst e; exact (arrivalEv6_time ..).trans rfl⟩⟩ }⟩
-  · have settings := ipNativeRoutedRuns_same all.runs fun e member => ⟨_, (all.silent e member).2.2.2.2⟩
+  · have settings := ipNativeRoutedRuns_same ended.runs fun e member => ⟨_, (ended.silent e member).2.2.2.2⟩
     have run0 : RoutedRun6 c₀ now.val st pre st1.q [] := {
-      runs := all.swept.settings ▸ all.runs
-      judged := fun clean => all.swept.settings ▸
-        TimerRun.judged (inv.working4 routes4) (all.explained (by rwa [← routes6]))
-      below := List.flatMap_eq_nil_iff.mpr fun e member => (all.silent e member).1
-      above := List.flatMap_eq_nil_iff.mpr fun e member => (all.silent e member).2.1
-      up := List.flatMap_eq_nil_iff.mpr fun e member => (all.silent e member).2.2.1
-      down := List.flatMap_eq_nil_iff.mpr fun e member => (all.silent e member).2.2.2.1
-      timed := fun e member => .inr (all.silent e member).2.2.2.2
-      preservesSix := fun e member => IpNativeRoutedEv.preservesSix_of_time_some (all.silent e member).2.2.2.2
-      routes := by rw [all.sameMeta.2.2.2.2.2.2]
-      six := all.sameMeta.2.2.2.2.1
+      runs := (ended.swept inv).settings ▸ ended.runs
+      judged := fun _ => (ended.swept inv).settings ▸ runs_step_imp (fun one => ⟨one.1, fun _ => one.2⟩) ended.accounted
+      below := List.flatMap_eq_nil_iff.mpr fun e member => (ended.silent e member).1
+      above := List.flatMap_eq_nil_iff.mpr fun e member => (ended.silent e member).2.1
+      up := List.flatMap_eq_nil_iff.mpr fun e member => (ended.silent e member).2.2.1
+      down := List.flatMap_eq_nil_iff.mpr fun e member => (ended.silent e member).2.2.2.1
+      timed := fun e member => .inr (ended.silent e member).2.2.2.2
+      preservesSix := fun e member => IpNativeRoutedEv.preservesSix_of_time_some (ended.silent e member).2.2.2.2
+      routes := by rw [all.rest]
+      six := by rw [all.rest]
       loopback := settings.loopback
       timeout4 := settings.qTimeout4
       gateway4 := settings.qGateway4 }
-    obtain ⟨a, s', es, q', gathered, post⟩ := native_v6_gather_routed_alone (st := { st with q := st1.q }) all.inv all.inv6
-      (fun e member => unfinished e (all.swept.reasm_subset e member))
+    obtain ⟨a, s', es, q', gathered, post⟩ := native_v6_gather_routed_alone (st := { st with q := st1.q }) inv1 all.at_.stored
+      all.at_.unfinished
       ((IpEvolvedState.hostConfig_of_now run0.six run0.loopback run0.timeout4 run0.gateway4).trans host) routes4 routes6 now bounded
       clock1 (taken.of_same rfl rfl (congrArg Whole.Six.held run0.six))
-      (fun some_ => all.sameMeta.2.2.2.2.2.1.trans (aged some_)) cast p header offset (.inr all.not_due) decode fragment accepted
+      (fun some_ => by rw [all.rest]; exact aged some_) cast p header offset (.inr all.none_due) decode fragment accepted
     refine ⟨a, s', pre ++ es, q', same _ gathered, {
-      run := run0.append post.run, slot := post.slot.trans (ip_expire_keeps all.run admitted (Nat.le_refl _)).2
+      run := run0.append post.run, slot := post.slot.trans (ip_expire_keeps ran admitted (Nat.le_refl _)).2
       outcome := post.outcome.imp (fun ⟨done, inv2, entries2, clock2⟩ => ⟨done, inv2, entries2, ?_⟩)
         fun ⟨held, time, ⟨e, member, at_⟩, rest⟩ => ⟨held, time, ⟨e, List.mem_append_right _ member, at_⟩, rest⟩ }⟩
     rcases clock2 with ⟨rfl, rfl, quiet⟩ | moved
     · by_cases none_ : pre = []
-      · obtain ⟨rfl, rfl⟩ := all.none_expired none_
+      · obtain ⟨rfl, rfl⟩ := ended.none_expired none_
         exact .inl ⟨rfl, rfl, by rw [none_]; exact quiet⟩
-      · exact .inr (congrArg UScalar.val (all.now_eq none_))
+      · exact .inr (congrArg UScalar.val (ended.now_eq none_))
     · exact .inr moved
 
 #print axioms native_v6_gather_routed_taking

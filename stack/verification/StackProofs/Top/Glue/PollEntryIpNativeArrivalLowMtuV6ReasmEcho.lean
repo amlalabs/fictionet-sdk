@@ -1,5 +1,5 @@
+import IpLayer.Top.Refused6
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
-import StackProofs.Top.Glue.PollNativeRefused6
 
 /-! Low-MTU (`68..575`) native IPv6 reassembly structures (`V6HeldNative`,
 `SilentStep6Native`, `V6ReassembledNativePost`) and silent `v6.echo_whole`. -/

@@ -1,7 +1,7 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import StackProofs.Top.Glue.PollNativeOwedHop6
 import IpLayer.Lemmas.V6.Send.V6Parameter
+import IpLayer.Top.Routed.Paths6
 
 /-! Unconditional `v6.parameter` directly on `IpEvolvedInv` with arbitrary live
 static routes `r4`/`r6`, emitting `Whole.Step (hostConfigWithStatic ... none sg6)`. -/
@@ -351,7 +351,7 @@ theorem v6_parameter_from
                 unfold Whole.key6; rw [source6_eq out_w (by omega), destination6_eq out_w (by omega), hsrc_w, hdst_w, htc_w]
               change ¬ ∃ hop, FirstHop _ _ (Whole.key6 out_w) hop
               rw [hkey_w]
-              have hpaths' : ConfiguredPaths c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
+              have hpaths' : RoutedPaths c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
               have hfh := hpaths'.firstHop6 e4 e6 g4 g6 (natBytes 16 from_.val) src_ 0
               change hop6Of c'.gateway6 e6 src_ = none at hnh_n
               rw [hnh_n] at hfh; exact hfh

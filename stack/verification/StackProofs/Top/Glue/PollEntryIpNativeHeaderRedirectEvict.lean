@@ -8,7 +8,7 @@ send replay:
    cleared Redirect key while preserving PMTU (`paths`), `failed`, `positive`,
    every IPv6 lookup, and every distinct IPv4 lookup (including the distinct
    SEND key);
-2. Establishes `ConfiguredPaths c none` on `redirectEvictedPaths` and proves
+2. Establishes `RoutedPaths c none` on `redirectEvictedPaths` and proves
    `staticRoutePathView_restore_evict` and `staticRouteSendReplay_send4_evict`
    as companions to `staticRoutePathView_restore` and
    `staticRouteSendReplay_send4`, retaining the actual `sent4` history after
@@ -69,13 +69,13 @@ private theorem findKey_after_filter_of_kept {rows : List RouteEntry} {keep : Ro
     · simp [same] at hFind
       cases kept : keep row <;> simp [kept, same, ih hFind]
 
-/-- Evicting the cleared Redirect key restores `ConfiguredPaths c none` from
-`ConfiguredPaths c (some (rs, rd, rt, rg))` without altering PMTU, `failed`, or
+/-- Evicting the cleared Redirect key restores `RoutedPaths c none` from
+`RoutedPaths c (some (rs, rd, rt, rg))` without altering PMTU, `failed`, or
 `positive` fields. -/
 theorem redirectEvictedPaths_pathsInv {c : Config} {st : HostPaths}
     {rs rd : U32} {rt : U8} {rg : U32}
-    (valid : ConfiguredPaths c (some (rs, rd, rt, rg)) st) :
-    ConfiguredPaths c none (redirectEvictedPaths st rs rd rt) := by
+    (valid : RoutedPaths c (some (rs, rd, rt, rg)) st) :
+    RoutedPaths c none (redirectEvictedPaths st rs rd rt) := by
   refine ⟨valid.failed, valid.learned,
     fun entry member => valid.entries6 entry (List.mem_filter.mp member).1, ?_,
     fun _ _ _ _ impossible => by cases impossible⟩
@@ -166,13 +166,13 @@ theorem redirectEvictedPaths_lookup_same_pair_diff_tos {st : HostPaths}
   redirectEvictedPaths_lookup_distinct_v4 (fun ⟨_, _, ht⟩ => diffTos ht.symm)
 
 /-- Discarding the provisional send cache into `redirectEvictedPaths` preserves
-`ConfiguredPaths c none` and all non-route path fields (`failed`, `positive`, `paths`).
+`RoutedPaths c none` and all non-route path fields (`failed`, `positive`, `paths`).
 Companion to `staticRoutePathView_restore` for the cleared-Redirect case. -/
 theorem staticRoutePathView_restore_evict {c : Config} {cfg : HostConfig} {st after : HostPaths}
     {rs rd : U32} {rt : U8} {rg : U32} {k : PathKey} {hop : List UInt8}
-    (valid : ConfiguredPaths c (some (rs, rd, rt, rg)) st)
+    (valid : RoutedPaths c (some (rs, rd, rt, rg)) st)
     (sent : CacheAfterSend cfg (staticRoutePathView st (some (rs, rd, rt, rg)) k.ipv6) k hop after) :
-    ConfiguredPaths c none { after with routes := (redirectEvictedPaths st rs rd rt).routes } ∧
+    RoutedPaths c none { after with routes := (redirectEvictedPaths st rs rd rt).routes } ∧
       ({ after with routes := (redirectEvictedPaths st rs rd rt).routes } : HostPaths) =
         redirectEvictedPaths st rs rd rt := by
   have failed : after.failed = st.failed := sent.1
@@ -204,13 +204,13 @@ def StaticRouteSendReplayEvict (cfg : HostConfig) (q : Whole.State)
 /-- Companion to `staticRouteSendReplay_send4` when `wrap4` clears an active
 IPv4 Redirect: replays the exact IPv4 wire list in the provisional view,
 discards the provisional send cache into `redirectEvictedPaths`, establishes
-`ConfiguredPaths c none`, and retains the actual `sent4` history along with `sent6`,
+`RoutedPaths c none`, and retains the actual `sent4` history along with `sent6`,
 `owed`, `aged`, and all non-route path fields. -/
 theorem staticRouteSendReplay_send4_evict {c : Config} {cfg : HostConfig} {q : Whole.State}
     {rs rd : U32} {rt : U8} {rg : U32} {now clock : Nat} {req : Send}
     {hop : List UInt8} {datagram : Ipv4Datagram} {wire : List Ipv4Datagram}
     {frames : List StackBoundary.Frame} {keep : Nat → Bool}
-    (valid : ConfiguredPaths c (some (rs, rd, rt, rg)) q.paths)
+    (valid : RoutedPaths c (some (rs, rd, rt, rg)) q.paths)
     (mayForget : ∀ i, keep i = false → (q.pmtu4.entry i).isSome = true →
       Ipv4PmtuIncreaseAllowed now (q.pmtu4.tooBigAt i) none)
     (built : Ipv4Built cfg clock req datagram
@@ -230,7 +230,7 @@ theorem staticRouteSendReplay_send4_evict {c : Config} {cfg : HostConfig} {q : W
       sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
     StaticRouteSendReplayEvict cfg q rs rd rt rg
         (.send4 now clock req (.sent hop wire) frames .sent) after ∧
-      ConfiguredPaths c none after.paths ∧
+      RoutedPaths c none after.paths ∧
       after.paths.paths = q.paths.paths ∧
       after.paths.failed = q.paths.failed ∧
       after.paths.positive = q.paths.positive ∧
@@ -294,13 +294,13 @@ theorem persistentPathsAfterWrap4_positive (st : HostPaths)
 
 /-- Unified provisional IPv4 send replay across both the unchanged-Redirect and
 cleared-Redirect outcomes: discards the provisional send cache into
-`persistentPathsAfterWrap4`, establishes `ConfiguredPaths c redirAfter`, and retains
+`persistentPathsAfterWrap4`, establishes `RoutedPaths c redirAfter`, and retains
 the actual `sent4` history, `sent6`, `owed`, `aged`, and non-route path fields. -/
 theorem staticRouteSendReplay_send4_of_redirect_branch {c : Config} {cfg : HostConfig}
     {q : Whole.State} {redirBefore redirAfter : Option (U32 × U32 × U8 × U32)}
     {now clock : Nat} {req : Send} {hop : List UInt8} {datagram : Ipv4Datagram}
     {wire : List Ipv4Datagram} {frames : List StackBoundary.Frame} {keep : Nat → Bool}
-    (valid : ConfiguredPaths c redirBefore q.paths)
+    (valid : RoutedPaths c redirBefore q.paths)
     (branch : redirAfter = redirBefore ∨
       ∃ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) ∧ redirAfter = none)
     (mayForget : ∀ i, keep i = false → (q.pmtu4.entry i).isSome = true →
@@ -321,7 +321,7 @@ theorem staticRouteSendReplay_send4_of_redirect_branch {c : Config} {cfg : HostC
     let after := { q with
       paths := persistentPathsAfterWrap4 q.paths redirBefore redirAfter
       sent4 := q.sent4 ++ wire.head?.toList.map (now, cfg.mdl, ·) }
-    ConfiguredPaths c redirAfter after.paths ∧
+    RoutedPaths c redirAfter after.paths ∧
       after.paths.paths = q.paths.paths ∧
       after.paths.failed = q.paths.failed ∧
       after.paths.positive = q.paths.positive ∧
@@ -363,17 +363,17 @@ theorem ipNativeEvolvedInv_wrap4_rebuild_of_redirect_branch
       (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize)}
     {mdl : Nat} {dg : Ipv4Datagram} {src32 dst32 : U32} {tos : U8}
-    (hPaths : ConfiguredPaths c (redirOf s.host) q.paths)
+    (hPaths : RoutedPaths c (redirOf s.host) q.paths)
     (hredir : redirOf host_new = redirOf s.host ∨
       ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
         redirOf host_new = none ∧ q.owed = [] ∧
         ¬ (rs = src32 ∧ rd = dst32 ∧ rt = tos))
-    (hmkInv : ∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin →
+    (hmkInv : ∀ paths_fin, RoutedPaths c (redirOf host_new) paths_fin →
       paths_fin.paths = q.paths.paths →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
         { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, mdl, dg)] }) :
     let paths_fin := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
-    ConfiguredPaths c (redirOf host_new) paths_fin ∧
+    RoutedPaths c (redirOf host_new) paths_fin ∧
       paths_fin.paths = q.paths.paths ∧
       paths_fin.failed = q.paths.failed ∧
       paths_fin.positive = q.paths.positive ∧
@@ -395,12 +395,12 @@ theorem ipNativeEvolvedInv_wrap4_rebuild_of_redirect_branch
   rcases hredir with hsame | ⟨rs, rd, rt, rg, hwas, hnow, howed, hne⟩
   · have hpf : paths_fin = q.paths := by
       simp only [paths_fin, hsame, persistentPathsAfterWrap4_same]
-    have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by
+    have hinvP : RoutedPaths c (redirOf host_new) paths_fin := by
       rw [hsame, hpf]; exact hPaths
     exact ⟨hinvP, hpmtu, hfailed, hpos, hmkInv paths_fin hinvP hpmtu, Or.inl ⟨hsame, hpf⟩⟩
   · have hpf : paths_fin = redirectEvictedPaths q.paths rs rd rt := by
       simp only [paths_fin, hwas, hnow, persistentPathsAfterWrap4_cleared]
-    have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by
+    have hinvP : RoutedPaths c (redirOf host_new) paths_fin := by
       rw [hnow, hpf]
       exact redirectEvictedPaths_pathsInv (hwas ▸ hPaths)
     exact ⟨hinvP, hpmtu, hfailed, hpos, hmkInv paths_fin hinvP hpmtu,

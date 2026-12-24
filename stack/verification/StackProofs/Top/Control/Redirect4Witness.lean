@@ -1,6 +1,6 @@
 import StackProofs.Top.Control.Quiet4
 import StackProofs.Top.Glue.PollInitialIfaceReadback
-import StackProofs.Top.Glue.PollEntryIpTaken
+import IpLayer.Top.Runs.TakenState
 
 /-! # A Redirect the host follows
 

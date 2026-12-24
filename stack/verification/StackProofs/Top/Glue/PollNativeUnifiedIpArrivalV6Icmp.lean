@@ -79,10 +79,10 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
   · have leftOriginal := prelude.leftOwed left
     have accepted : Accepted6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val))
         (wire p.val) 58 offset.val := by
-      obtain ⟨wf, _, _, _, _, jumbo, walked⟩ := native_v6_decode_ok_readback p header decode
+      obtain ⟨wf, _, _, _, _, jumbo, walked⟩ := decode6_readback p header decode
       rw [tail] at walked
       exact accepted6_taking.2 ⟨wf, acceptedHere, (walkChain_to_walkFrom c e4 e6 st.groups4 st.groups6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
-        (native_v6_decode_ok_option_limit p header decode)).upper _ _ walked⟩
+        (decode6_option_limit p header decode)).upper _ _ walked⟩
     have done : (ipTakes R MB).arrive s now b = ok (.Done, s1) := by
       rw [finished, unchanged] at actual
       exact actual
@@ -196,7 +196,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
         rw [timeEq] at answered
         exact answered checkedStep
       · refine (icmp6_not_echo_accounted past checkedStep (by rwa [cfg3]) ?_).2
-        rw [← (native_v6_decode_ok_readback p header decode).2.1]
+        rw [← (decode6_readback p header decode).2.1]
         have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
         omega
     have dropsPlain : dropEvents.all unjudged = true := by

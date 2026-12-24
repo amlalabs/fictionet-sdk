@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollControlRunSteps
+import StackProofs.Top.Glue.PollControlEnds
 import StackProofs.Top.Glue.PollNativeEventOwed6
 
 /-! # A refused IPv6 datagram is explained
@@ -20,17 +20,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize} {c₀ : Config}
-
-/-- The five reasons read off the native report are those of the text. -/
-theorem quietError6_reasons {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
-    (quiet : QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group) :
-    StackAccept.QuietError6 c₀ st now p group := by
-  rcases quiet with forbidden | limit | ring | noHop | noAddress
-  · exact .forbidden forbidden
-  · exact .limit limit
-  · exact .ring ring
-  · exact .noHop noHop
-  · exact .noAddress noAddress
 
 /-- The event of a refused IPv6 datagram has all three. -/
 theorem controlled_handBack6 {past : List Nat} {st st' : IpEvolvedState} {t : U64}

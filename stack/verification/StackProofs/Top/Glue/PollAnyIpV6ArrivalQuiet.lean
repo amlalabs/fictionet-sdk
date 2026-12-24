@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHost
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import IpLayer.Lemmas.V6.Base.DecodeRead
 import StackProofs.Top.Glue.PollNativeSweptGather6
 
 /-! # IPv6 arrivals that leave the host as it is, with `any_ip` on or off
@@ -51,7 +51,7 @@ theorem native_v6_arrive_not_accepted (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4
   obtain ⟨decoded, run, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   cases decoded with
   | Ok header =>
-    obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header run
+    obtain ⟨wf, _, _, source, destination, _, _⟩ := decode6_readback p header run
     obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
       v6_ends_hostTaking6 inv wf.1 source destination
     refine v6_arrive_not_ours run sourceRun fun yes => ?_
@@ -96,9 +96,9 @@ theorem native_v6_arrive_no_delivery (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 
       Whole.Step (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
         (.recv6 (wire p.val) mc .none) q := by
   obtain ⟨wf, limit, _, source, destination, jumbo, walk⟩ :=
-    native_v6_decode_ok_readback p header decode
+    decode6_readback p header decode
   have view := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
-    (native_v6_decode_ok_option_limit p header decode)
+    (decode6_option_limit p header decode)
   obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
     v6_ends_hostTaking6 inv wf.1 source destination
   obtain ⟨rfl, rfl⟩ := meaning.1 accepted

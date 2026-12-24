@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Model
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import IpLayer.Lemmas.V6.Base.DecodeRead
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Icmp
 
 /-! Exact native whole ICMPv6 body on the reached routed relation. -/
@@ -82,16 +82,16 @@ theorem native_v6_icmp_routed_taking
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
   have orig : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 := inv.toEvolvedV6Only
-  obtain ⟨wf, limit, endLe, source, destination, jumbo, walk0⟩ := native_v6_decode_ok_readback p header decode
+  obtain ⟨wf, limit, endLe, source, destination, jumbo, walk0⟩ := decode6_readback p header decode
   rw [tail] at walk0
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper 58 offset.val) := walk0
   have h40 : 40 ≤ p.length := by simpa [wire_length] using wf.1
   have short : limit6 (wire p.val) < 2 ^ 32 := by
     rw [← limit]; exact Nat.lt_of_le_of_lt bound (by simp [U32.max, U32.numBits])
-  obtain ⟨after, fits⟩ := native_v6_upper_inside decode tail
+  obtain ⟨after, fits⟩ := decode6_upper_inside decode tail
   have accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) 58 offset.val :=
     accepted6_taking.2 ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
-      (native_v6_decode_ok_option_limit p header decode)).upper _ _ walk⟩
+      (decode6_option_limit p header decode)).upper _ _ walk⟩
   by_cases normalMtu : 576 ≤ c.mtu.val
   · obtain ⟨post⟩ := v6_icmp_taking sV6 qV6 now link p header offset (orig.toEvolved (Or.inl normalMtu))
       aged room decode tail addressed accepted h40 wf.2.1 after fits endLe bound limit source destination

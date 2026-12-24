@@ -1,13 +1,13 @@
 import StackProofs.Top.Glue.PollNativeIpAdmissionReading
-import StackProofs.Top.Glue.PollNativeIpAdmissionRecheck
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Effect.Stack.DrainNotice
+import IpLayer.Top.Admission.Reads
 
 /-! The reading of the stack's own IP host. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_stack fictionet_layer_ip IpLayerHost
+open fictionet_stack fictionet_layer_ip IpLayerHost IpLayerTop
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false

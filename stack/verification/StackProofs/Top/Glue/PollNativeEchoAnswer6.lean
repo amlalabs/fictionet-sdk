@@ -1,5 +1,5 @@
 import LayerIpAcceptance.Runs.Arrive6
-import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
+import IpLayer.Top.Routed.Paths6
 import StackProofs.Top.Glue.PollEntryIpTakenAccept
 import StackProofs.Top.Glue.PollEntryIpTakenPaths
 import StackProofs.Top.Glue.PollNativeEchoReply6
@@ -23,7 +23,7 @@ variable {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
 
 /-- An asker for whom the host has no router and no static route has no first hop by the rules. -/
 theorem no_first_hop6 {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths} {now : Nat} {asker : U128}
-    (kept : ConfiguredPaths c redirect paths) (none_ : hop6Of c.gateway6 e6 asker = none)
+    (kept : RoutedPaths c redirect paths) (none_ : hop6Of c.gateway6 e6 asker = none)
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) (addr6 (natBytes 16 asker.val)) now none)
     (source : List UInt8) (address : Option U128) :
     ¬ ∃ hop, OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) r4 r6 paths now
@@ -43,7 +43,7 @@ theorem no_first_hop6 {redirect : Option (U32 × U32 × U8 × U32)} {paths : Hos
 
 /-- Whether an asker has a first hop does not depend on the address the reply goes from. -/
 theorem first_hop6_any_source {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths} {now : Nat} {asker : U128}
-    (kept : ConfiguredPaths c redirect paths) (clean : IpNativeStaticRoutes6Clean r6 paths) {source : List UInt8}
+    (kept : RoutedPaths c redirect paths) (clean : IpNativeStaticRoutes6Clean r6 paths) {source : List UInt8}
     {address : Option U128}
     (there : ∃ hop, OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) r4 r6 paths now
       ⟨true, source, natBytes 16 asker.val, 0⟩ hop) (other : List UInt8) :
@@ -112,7 +112,7 @@ theorem noOwnUnicast6_taking {address : Option U128} (fits : ({ v6 := address } 
 /-- The answer to an Echo Request goes to a first hop of its path, and it is absent only for a reason of
 `EchoDrop6`. -/
 theorem echo6_answer {q : Whole.State} {redirect : Option (U32 × U32 × U8 × U32)} {address : Option U128}
-    (kept : ConfiguredPaths c redirect q.paths) (clean : IpNativeStaticRoutes6Clean r6 q.paths)
+    (kept : RoutedPaths c redirect q.paths) (clean : IpNativeStaticRoutes6Clean r6 q.paths)
     (fits : ({ v6 := address } : TakenAddress).Fits6 e6) {p : List UInt8} {position most now : Nat} (accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) p 58 position)
     {cfg : HostConfig} {ch : Choices} {paths' : HostPaths}
     {frags' : List (Nat × BitVec 128 × BitVec 128 × BitVec 32 × FictionetSpec.Ip.Bytes)} {act : Icmp6Action}

@@ -19,25 +19,20 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : L
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
 /-- Such a host is still well configured, for calls that read neither its MTU nor `any_ip`. -/
-theorem configOk_withTaken6 (ok_ : NativeConfigOk c e4 e6 g4 g6) {taken : TakenAddress}
+theorem configOk_withTaken6 (ok_ : RoutedConfigOk c e4 e6 g4 g6) {taken : TakenAddress}
     (unicast : ∀ d, taken.v6 = some d → unicastSource6 d = true) :
-    ConfigOk { c with mtu := 1280#usize, any_ip := false } e4 (withTaken6 e6 taken) g4 g6 where
-  hop_limit_pos := ok_.hop_limit_pos
-  reassembly_timeout_pos := ok_.reassembly_timeout_pos
-  mtu_ge := by
-    show (if withTaken6 e6 taken = [] then 576 else 1280) ≤ (1280#usize : Usize).val
-    split <;> decide
-  mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
-  addrs4_ok := ok_.addrs4_ok
-  addrs6_ok := addrs6_withTaken6 ok_.addrs6_ok unicast
-  groups4_ok := ok_.groups4_ok
-  groups6_ok := ok_.groups6_1280
+    ConfigOk { c with mtu := 1280#usize, any_ip := false } e4 (withTaken6 e6 taken) g4 g6 :=
+  { ok_.at1280 with
+    mtu_ge := by
+      show (if withTaken6 e6 taken = [] then 576 else 1280) ≤ (1280#usize : Usize).val
+      split <;> decide
+    addrs6_ok := addrs6_withTaken6 ok_.addrs6_ok unicast }
 
 theorem walkFrom_hostOf (x4 y4 : List Cidr4) (x6 y6 : List Cidr6) (c' : Config) :
     walkFrom (hostOf c' x4 x6 g4 g6) = walkFrom (hostOf c y4 y6 g4 g6) :=
   walkFrom_same rfl rfl
 
-theorem configOk_hostTaking6 (ok_ : NativeConfigOk c e4 e6 g4 g6) (p : Bytes) :
+theorem configOk_hostTaking6 (ok_ : RoutedConfigOk c e4 e6 g4 g6) (p : Bytes) :
     ConfigOk { c with mtu := 1280#usize, any_ip := false } e4
       (withTaken6 e6 (takenFor6 s.host p)) g4 g6 :=
   configOk_withTaken6 ok_ fun d named =>

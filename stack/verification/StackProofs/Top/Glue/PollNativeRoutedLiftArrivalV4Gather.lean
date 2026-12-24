@@ -47,7 +47,7 @@ structure V4FragmentRoutedPost
   after_pre : ∃ s1 q0 pre,
     RoutedFragmentEnds c₀ (FragDrop4 (hostOf cM e4M e6 g4 g6) st.q (wire p.val) ∧ a = .Done ∧ s' = s)
       (Host.key4 (wire p.val)) t s st s1 q0 pre ∧
-    (IpNativeStaticRoutes6Clean r6 st.q.paths → TimerRun c₀ st pre { st with q := q0 }) ∧
+    AccountedRun c₀ st pre { st with q := q0 } ∧
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
     q0.sent4 = st.q.sent4 ∧ q0.aged = st.q.aged ∧ q0.paths = st.q.paths ∧
@@ -68,8 +68,8 @@ theorem v4_fragment_routed
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -201,7 +201,8 @@ theorem v4_fragment_routed
   have hkey_eq : keyOf key = Host.key4 (wire p.val) := by
     unfold keyOf Host.key4; dsimp only [key]; rw [hks_v, hkd_v, hki_v, ← hsrc_nb, ← hdst_nb, hpr, hid]
   rename' s => s_o, q => q_o, hinv => hinv_o, hinv6 => hinv6_o
-  obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed hHost hAny hA4 hR4Eq hR6Eq hinv_o hinv6_o hunf hmtu0 hns key hcanon rfl eff heff_ge heff_lt
+  obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed
+    (hinv_o.at_ hinv6_o hunf hHost hAny hA4 hR4Eq hR6Eq hns clean6) hinv_o hcanon rfl heff_ge heff_lt
   have hinvT := hexp.inv
   have hinv6 := hexp.v6_entries
   have hns_s : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths := by
@@ -211,7 +212,7 @@ theorem v4_fragment_routed
     rwa [heff_val, hkey_eq] at ends
   have hto_k : timeout (hostOf cM e4M e6 g4 g6) (Host.key4 (wire p.val)) = s.host.config.reassembly_timeout_ms.val := by
     rw [hinvT.cfgEq]; unfold timeout hostOf RfcFormIpReading.ipHostOf Host.key4
-    have hto_pos : 0 < c.reassembly_timeout_ms.val := hinvT.cfgOk.toConfigOkWithMtu1280.reassembly_timeout_pos
+    have hto_pos : 0 < c.reassembly_timeout_ms.val := hinvT.cfgOk.reassembly_timeout_pos
     dsimp only; rw [hcM]; omega
   have core : ∃ a s', v4.fragment mem s_o now link p = ok (a, s') ∧
         (match (generalizing := false) a with | .Refused _ => False | _ => True) ∧
@@ -464,7 +465,7 @@ theorem v4_fragment_routed
                     refine ⟨(IpEvolvedStep.normal id _ (by intro hr; cases hr) ?_), IpEvolvedEv.noEnd4 rfl⟩
                     change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
                     rw [host, start]; exact hdrop_lift _ hdrop_ev
-                  rule := fun _ _ _ _ _ => arrivalRule4_normal trivial rfl
+                  rule := fun _ _ _ _ _ => answerRule4_normal trivial rfl
                   below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                   time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr
                   inv := hinv3

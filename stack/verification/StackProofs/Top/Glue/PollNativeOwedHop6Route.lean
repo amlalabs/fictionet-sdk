@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNativeOwedHop6
-import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import IpLayer.Top.Form.FirstHop
+import IpLayer.Top.Routed.Paths6
 
 /-! # An ICMPv6 message the host owes goes to a first hop of its own path
 
@@ -21,7 +21,7 @@ theorem RoutedFrame6.firstHop {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths} {now : Nat}
     {selected : Option U128} {f : StackBoundary.Frame}
     (frame : RoutedFrame6 c e4 e6 r6 g4 g6 none now selected f)
-    (kept : ConfiguredPaths c redirect paths) (clean : IpNativeStaticRoutes6Clean r6 paths)
+    (kept : RoutedPaths c redirect paths) (clean : IpNativeStaticRoutes6Clean r6 paths)
     (address : Option U128) :
     OrderedFirstHopWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) r4 r6 paths
       now (Whole.key6 f.bytes) f.nextHop := by

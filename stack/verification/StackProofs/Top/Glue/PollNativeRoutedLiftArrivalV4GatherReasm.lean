@@ -71,7 +71,7 @@ structure V4SilentRouted
   step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
   rule : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.routes4 = r4 → st.routes6 = r6 →
-    st.q = q → ArrivalRule4 c₀ st ev
+    st.q = q → AnswerRule4 c₀ st ev
   below_nil : ipNativeRoutedBelow c₀ ev = []
   above_nil : ipNativeRoutedAbove c₀ ev = []
   up_nil : ipNativeRoutedUp c₀ ev = []
@@ -128,8 +128,8 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
     sent4_eq := post.sent4_eq, errors6_eq := post.errors6_eq }
   swap
   · rcases post.time_ok with ⟨untimed, -⟩ | timed
-    · exact arrivalRule4_quiet post.kind (by cases ev <;> first | rfl | cases untimed)
-    · exact arrivalRule4_answered (now := s.host.now.val) post.kind nothing (timed.trans (by rw [atTime])) (by
+    · exact answerRule4_quiet post.kind (by cases ev <;> first | rfl | cases untimed)
+    · exact answerRule4_answered (now := s.host.now.val) post.kind nothing (timed.trans (by rw [atTime])) (by
         rw [host, routes4, routes6, start]; exact post.routed)
   have step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
       (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k, owed := left } ev q' :=
@@ -278,7 +278,7 @@ theorem v4_reassembled_routed
   let sl := ss.val[atIdx.val]'hvl
   let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k))
   let c1280 : Config := { c with mtu := 1280#usize }
-  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
+  have hok1280 : ConfigOk c1280 e4 e6 g4 g6 := hinv.cfgOk.at1280
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hvl0, hslot⟩ := reasm_slot_spec mem s.reasm atIdx hreasm.wf hat ss hss
   have hsl0 : ss.val[atIdx.val]'hvl0 = sl := rfl
@@ -631,7 +631,7 @@ theorem v4_reassembled_routed
                     exact ⟨cidr, inside, decide_eq_true (UScalar.eq_of_val_eq value)⟩
                   refine ⟨by unfold IpAdmissionView.sends4; rw [holds]; rfl,
                     by rw [none_]; unfold IpAdmissionView.takenFrom4; rw [holds]; simp,
-                    local4_facts _ e4 e6 g4 g6 hinv.cfgOk.asConfigOk _ ⟨cidr, inside, value⟩⟩
+                    local4_facts _ e4 e6 g4 g6 (hinv.cfgOk.at1280 (any := false)) _ ⟨cidr, inside, value⟩⟩
                 | taken d named =>
                   obtain ⟨is, takes, free, _⟩ := takenFor4_named.2.2 d named
                   have quiet := (takenFor4_unicast named).2.2
@@ -693,7 +693,7 @@ theorem v4_reassembled_routed
                   (takenFor4 s.host (wire unit1.val))
                 have hrok : ∀ gw, sg4 = some gw → ∃ dst4,
                     LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some gw.bv) := fun gw chosen => by
-                  have longest := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len h1.source s.host.now
+                  have longest := selectRoute4_longest (s.host.routes4.to_slice.val.take s.host.routes4_len.val) h1.source s.host.now
                   have listed : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
                     simpa [liveRoutes4] using hinv.routes4Take
                   rw [listed, show selectRoute4 r4 h1.source s.host.now = some gw from chosen] at longest
@@ -772,7 +772,7 @@ theorem v4_reassembled_routed
                           by rw [start]; exact hfit_lim, hreasm_body, hecn_rfc, hfull_eq, hlg_eq.symm, hp1v, haccM, hri_none,
                           by rw [routes4]; exact selected, answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
                         rw [start]; simp [qrRest, hinv.heldNone]
-                      rule := fun _ _ _ _ _ => .inr fun _ _ no => nomatch no
+                      rule := fun _ _ _ _ _ _ _ no => nomatch no
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                       time_ok := Or.inr rfl, keepsSix := trivial, inv := inv', no_stale := fun _ => stale
                       routes6 := keeps6

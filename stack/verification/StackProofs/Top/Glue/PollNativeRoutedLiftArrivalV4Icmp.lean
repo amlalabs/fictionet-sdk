@@ -348,7 +348,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
     hcast_ne hcast_acq haddr hbc hmc icmp time (fun h8 host1 inv1 => by
       obtain ⟨s4, read, le, eq⟩ := inv1.addr4
       obtain ⟨ou, run, meaning⟩ := ok_of_spec (quoted_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6
-        (hinv.cfgOk.toConfigOkWithMtu1280) host1 s4 read le eq h { cast := cast, link := link } p (wire p.val) rfl hwf
+        (hinv.cfgOk.at1280) host1 s4 read le eq h { cast := cast, link := link } p (wire p.val) rfl hwf
         hhl htl httl hsrc hdst h8 hcast_ne haddr hours hbc)
       rw [run, WP.spec_ok]
       cases ou with

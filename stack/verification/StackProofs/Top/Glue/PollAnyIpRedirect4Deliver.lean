@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpRedirect4
-import StackProofs.Top.Glue.PollNativeIpAdmissionRoute4
+import IpLayer.Top.Routes.Select4
 
 /-! # Delivery of a whole IPv4 Redirect, with `any_ip` on or off
 
@@ -56,7 +56,7 @@ theorem RoutedRedirectTaken.event {w : List UInt8} {link : StackBoundary.LinkCas
     (ipAdmissionView s.host).redirectTaking arrived asked w, run, now_, limit, rfl, rfl, ?_, inv', stale, keep,
     fun cfg anyIp addresses routes4 paths_ askedOk => ?_⟩
   · intro gw is
-    have longest := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len
+    have longest := selectRoute4_longest (s.host.routes4.to_slice.val.take s.host.routes4_len.val)
       (wireDestination4 ((payload4 w).drop 8)) s.host.now
     have listed : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
       rw [Array.val_to_slice]; exact inv.routes4Take

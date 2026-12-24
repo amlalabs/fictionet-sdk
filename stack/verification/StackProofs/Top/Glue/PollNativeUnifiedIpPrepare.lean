@@ -1,4 +1,3 @@
-import StackProofs.Top.Control.End4
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareStages
 import StackProofs.Top.Glue.PollEntryIpNativePrepare
@@ -6,7 +5,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepare
 /-! Full native `Ip.prepare`, `emit`, `unsent`, and `deferred` refinement over
 `IpNativeRoutedRel` across the full `68..65535` device MTU range under ONLY
 `r4 = [] ∨ NoStaleRoute4` (ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, ZERO
-`noRedir4`, preserving `ConfiguredPaths` and `IpNativeStaticRoutes6Clean`). -/
+`noRedir4`, preserving `RoutedPaths` and `IpNativeStaticRoutes6Clean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -25,14 +24,6 @@ namespace StackGlue.Poll
 section UnifiedPrepareFull
 
 variable {R MB : Usize}
-
-/-- The routes of the state related to the host are those of its table. -/
-theorem IpNativeUnifiedAt.working4 {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-    {ctor : Whole.State → Prop} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
-    {r6 : List routes.Route6} {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
-    {st : IpEvolvedState} (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    WorkingRoutes4 st :=
-  atSt.inv.shadowRouted.working4 atSt.routes4Eq
 
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
 theorem ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280
@@ -224,7 +215,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
       (∀ e ∈ es, IpEvQuiet e) ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) st'.q.paths) ∧
       (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 st'.q.paths) ∧
-      TimerRun c₀ st es st' ∧ r.At (r.clock l now) es ∧
+      AccountedRun c₀ st es st' ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd →
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (1280 < s'.host.config.mtu.val → IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h)) ∧
@@ -247,7 +238,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
   obtain ⟨es, st_fin, hAtFin, hQuiet_es, hTimer, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :
       ∃ es st_fin,
         IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧
-        (∀ e ∈ es, IpEvQuiet e) ∧ TimerRun c₀ st es st_fin ∧
+        (∀ e ∈ es, IpEvQuiet e) ∧ AccountedRun c₀ st es st_fin ∧
         st_fin.q.paths.routes = st.q.paths.routes ∧
         r.At (r.clock l now) es ∧
         st_fin.q.owed = st2.q.owed ∧ st_fin.q.reasm = st2.q.reasm := by
@@ -275,7 +266,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
         kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
         control := atSt.control.longer fun run => by
-          have ends := sp.explained.control atSt.working4 run
+          have ends := sp.explained.control run
           rwa [hE_nil] at ends
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
@@ -329,6 +320,7 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
         dsimp only [st_fin]
         rw [hqFinEq]
         exact sp.meta_eq.2.2.2.2.2
+      have explained : AccountedRun c₀ st es st_fin := sp.explained.snoc ⟨hStepNat, fun _ => controlled_age hStepNat⟩
       exact ⟨es, st_fin, {
         cfgBase := by
           show c = { st2.settings c₀ with gateway4 := st2.gateway4, gateway6 := c.gateway6 }
@@ -351,12 +343,12 @@ theorem ipNativeUnifiedAt_prepare_spec_quiet
           rw [sp.same.groups4, sp.same.groups6, hqFinEq]; exact sp.inv6_2
         kept := kept_append_silent_routed hrunInit_fin atSt.kept
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
-        control := atSt.control.longer (TimerRun.control atSt.working4 (sp.explained.snoc ⟨hStepNat, .clock ..⟩))
+        control := atSt.control.longer explained.control
         errors := atSt.errors_after (ip_prepare_keeps_six_fit sp.prep_ok).limit4_eq (errorTimes4_silent hrun_fin (List.subset_append_right _ _)
           (List.flatMap_eq_nil_iff.mpr fun e he => (hsil_es e he).2.1))
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
         (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),
-        sp.explained.snoc ⟨hStepNat, .clock ..⟩, routesFin,
+        explained, routesFin,
         hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
   have hns_fin : r4 = [] ∨ NoStaleRoute4 (redirOf s3.host) st_fin.q.paths := by
     rw [sp.redir_eq]

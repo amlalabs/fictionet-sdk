@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeOwedHopTaken4
+import IpLayer.Top.InitialState
+import IpLayer.Top.Routed.OrderedHop4
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 
 /-! # The first hop of an error about an address taken in: one that holds, one refused
@@ -28,17 +29,14 @@ private def toFar : PathKey := ⟨false, natBytes 4 (0xc6336407#u32 : U32).val, 
 private theorem chosen : selectRoute4 rows far 5#u64 = some 0x0a000002#u32 := by decide
 
 private theorem ordered : OrderedRoute4Match rows (addr4 toFar.destination) 5 (some 0x0a000002#u32) := by
-  have fits : rows.length ≤ Usize.max := by simp only [rows, List.length_cons, List.length_nil]; scalar_tac
-  have match_ := selectRoute4_ordered (.from rows fits) 2#usize far 5#u64
-  rw [Slice.from_val, show rows.take (2#usize : Usize).val = rows from rfl, chosen] at match_
-  rw [show addr4 toFar.destination = far.bv from addr4_natBytes far]
-  exact match_
+  rw [show addr4 toFar.destination = far.bv from addr4_natBytes far, ← chosen]
+  exact selectRoute4_ordered rows far 5#u64
 
 /-- The error goes to the router of the first of the two rows. -/
 theorem taken4_error_by_first_row :
     OrderedFirstHopWithStatic (hostConfigTaking host takes) rows [] paths 5 toFar
       (natBytes 4 (0x0a000002#u32 : U32).val) :=
-  orderedFirstHop_of_router4 rfl rfl ordered
+  (orderedFirstHop4_iff rfl ordered).mpr
     (.byDefault _ (by decide) (fun _ found => nomatch found) (List.mem_singleton.mpr rfl)
       (fun no => nomatch no.2.1) (by unfold LinkBroadcastLegal; decide))
 

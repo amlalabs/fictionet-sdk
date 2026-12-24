@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import StackProofs.Top.Glue.PollIpv4StaticCacheObligations
 
 open Aeneas Aeneas.Std
-open fictionet_layer_ip IpLayerHost
+open fictionet_layer_ip IpLayerHost IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -39,7 +39,7 @@ private theorem findKey_after_filter_of_kept {rows : List RouteEntry} {keep : Ro
 
 theorem staticRoutePathView_pathsInv {c : Config} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} (family : Bool)
-    (valid : ConfiguredPaths c redir st) : ConfiguredPaths c redir (staticRoutePathView st redir family) := by
+    (valid : RoutedPaths c redir st) : RoutedPaths c redir (staticRoutePathView st redir family) := by
   exact {
     failed := valid.failed, learned := valid.learned
     entries6 := fun entry member => valid.entries6 entry (List.mem_filter.mp member).1
@@ -84,7 +84,7 @@ path in the provisional view. -/
 theorem staticRoutePathView_redirect_firstHop {c : Config} {cfg : HostConfig} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {rs rd : U32} {rt : U8} {rg : U32}
     {family : Bool} {hop : List UInt8}
-    (valid : ConfiguredPaths c redir st) (hRedirect : redir = some (rs, rd, rt, rg))
+    (valid : RoutedPaths c redir st) (hRedirect : redir = some (rs, rd, rt, rg))
     (remote : direct cfg false (natBytes 4 rs.val) (natBytes 4 rd.val) = false)
     (first : FirstHop cfg (staticRoutePathView st redir family)
       ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ hop) :
@@ -97,7 +97,7 @@ theorem staticRoutePathView_redirect_firstHop {c : Config} {cfg : HostConfig} {s
 provisional view when there is no active Redirect for the path. -/
 theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {router hop : List UInt8}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (noRedirect : ∀ entry, activeRedirect redir = some entry → entry.key ≠ k)
     (remote : direct cfg k.ipv6 k.source k.destination = false)
     (routers : defaultGateways cfg k.ipv6 = [router]) :
@@ -123,12 +123,12 @@ theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : H
       exact List.not_mem_nil member
 
 /-- The provisional send still creates the RFC cache entry. Restoring the
-persistent routes preserves `ConfiguredPaths` and the send's other path fields. -/
+persistent routes preserves `RoutedPaths` and the send's other path fields. -/
 theorem staticRoutePathView_restore {c : Config} {cfg : HostConfig} {st after : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {hop : List UInt8}
-    (valid : ConfiguredPaths c redir st)
+    (valid : RoutedPaths c redir st)
     (sent : CacheAfterSend cfg (staticRoutePathView st redir k.ipv6) k hop after) :
-    ConfiguredPaths c redir { after with routes := st.routes } ∧
+    RoutedPaths c redir { after with routes := st.routes } ∧
       ({ after with routes := st.routes } : HostPaths) = st := by
   have failed : after.failed = st.failed := sent.1
   have positive : after.positive = st.positive := sent.2.1

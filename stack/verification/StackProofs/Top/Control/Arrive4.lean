@@ -1,5 +1,5 @@
 import StackProofs.Top.Control.Answered4
-import StackProofs.Top.Control.End4
+import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Control.Quiet4
 
 /-! # Every event of a native IPv4 arrival
@@ -39,23 +39,16 @@ private theorem hand_back_shown {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
   | _ => cases is_
 
 /-- One event of an IPv4 arrival, or of the end of its delivery, that hands no datagram back. -/
-theorem arrivalRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (past : List Nat)
-    (step : IpNativeRoutedStep c₀ st e st') (rule : ArrivalRule4 c₀ st e) (none_ : HandsNoneBack c₀ e) :
+theorem answerRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (past : List Nat)
+    (step : IpNativeRoutedStep c₀ st e st') (rule : AnswerRule4 c₀ st e) (none_ : HandsNoneBack c₀ e) :
     Accounted c₀ past st e st' := by
-  rcases rule with ⟨works, timer⟩ | rule
-  · exact timer.accounted works step
   cases is_ : wholeEvent e with
   | none => exact ⟨by simp only [Explained, is_], fun some_ => absurd is_ some_, by simp only [Arrived, is_]⟩
   | some ev =>
     by_cases answers : answer4 ev = []
     swap
     · exact arrival4_explained past step is_ answers rule
-    have kind : ev.AtArrival4 := by
-      have named : e.rule = some (ev, takenIn e) := by
-        cases e with
-        | evolved e => cases e <;> first | cases is_; rfl | cases is_
-        | _ => cases is_
-      exact (rule ev _ named).1
+    have kind : ev.AtArrival4 := (rule ev _ (rule_of_wholeEvent is_)).1
     have silent : owedMadeBy ev = [] := by
       cases ev <;> first | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | exact answers
     refine ⟨?_, routed_of_none step is_ silent, ?_⟩
@@ -63,22 +56,13 @@ theorem arrivalRule4_explained {st st' : IpEvolvedState} {e : IpNativeRoutedEv} 
         | exact kind.elim | exact absurd none_ (hand_back_shown step is_) | simp only [Explained, is_]
     · cases ev <;> first | exact kind.elim | simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]
 
-private theorem arrivalRule4_with_six {st : IpEvolvedState} {e : IpNativeRoutedEv} (rule : ArrivalRule4 c₀ st e)
+private theorem answerRule4_with_six {st : IpEvolvedState} {e : IpNativeRoutedEv} (rule : AnswerRule4 c₀ st e)
     (real : Whole.Six) (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
-    ArrivalRule4 c₀ { st with q := { st.q with six := real } } e := by
+    AnswerRule4 c₀ { st with q := { st.q with six := real } } e := by
   have host := IpEvolvedState.hostConfig_withSix c₀ st real held router
-  rcases rule with ⟨works, timer⟩ | rule
-  · refine .inl ⟨works, ?_⟩
-    cases timer with
-    | clock => exact .clock _ _ _
-    | tooBig => exact .tooBig _ _
-    | end4 ends four => exact .end4 ends four
-    | end6 reason => exact .end6 (by rw [host]; exact reason)
-    | end6Over clock gateway reason => exact .end6Over clock gateway (by rw [host]; exact reason)
-  · refine .inr ?_
-    intro ev address is_
-    rw [host]
-    exact rule ev address is_
+  intro ev address is_
+  rw [host]
+  exact rule ev address is_
 
 variable {start : IpEvolvedState → Prop} {l0 es : List IpNativeRoutedEv} {st last : IpEvolvedState}
 
@@ -98,12 +82,13 @@ theorem RunsAnswered4.control (run : RunsAnswered4 c₀ st es last) (keeps : ∀
     have held' := held.trans (congrArg Whole.Six.held same.symm)
     have router' := router.trans (congrArg Whole.Six.defaultRouter same.symm)
     obtain ⟨next, step⟩ := ipNativeRoutedStep_lift_six (keeps e here) held' router' one.1
-    obtain ⟨explained, routed, arrived⟩ := arrivalRule4_explained (errors4 (l0 ++ log)) step
-      (arrivalRule4_with_six one.2 real held' router') (none_ e here)
+    obtain ⟨explained, routed, arrived⟩ := one.2.elim
+      (fun all => (all (errors4 (l0 ++ log))).withSix real held' router')
+      fun rule => answerRule4_explained _ step (answerRule4_with_six rule real held' router') (none_ e here)
     rw [← List.append_assoc]
     exact ⟨next.trans same, .next runs step explained routed arrived⟩
 
-#print axioms arrivalRule4_explained
+#print axioms answerRule4_explained
 #print axioms RunsAnswered4.control
 
 end StackGlue.Poll

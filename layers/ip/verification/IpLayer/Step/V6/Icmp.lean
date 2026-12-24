@@ -184,8 +184,8 @@ theorem v6_refused_spec
             (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr) := by
           cases why <;> [exact Or.inr (Or.inr ⟨1#u8, UScalar.cast .U32 h.field, by decide, rfl⟩); exact Or.inl ⟨4#u8, by decide, rfl⟩]
         obtain ⟨h', owe, hrep_ok, hcore', hlast, howes', hcnt', hsz', hlim', hpost⟩ :=
-          v6_report_spec mem c e4 e6 g4 g6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk hinv.addr6 hinv.routes6Empty
-            hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv hinv_40 (hinv_v6.trans hcond.2.2) (by rw [hinv_dst]; exact hdst_nl)
+          v6_report_spec mem c e4 e6 g4 g6 c.gateway6 s.host q now cast hinv.memLaws hinv.cfgEq hinv.cfgOk.routed hinv.addr6
+            hinv.owed hinv.icmpSizeMtu hinv.icmpCountHalf hinv.limit hmono inv hinv_40 (hinv_v6.trans hcond.2.2) (by rw [hinv_dst]; exact hdst_nl) (fun src _ => hinv.next_hop6 src)
             rep hrep_valid
         have href_eq : v6.refused mem s.host now cast p why = ok h' := by
           unfold v6.refused
@@ -207,8 +207,11 @@ theorem v6_refused_spec
         | none =>
           exact hnone_ok h' href_eq hcore' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim')
         | some f =>
-          obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen, hftos, hftc, hfdst_f, howed_f, hsrc_a,
+          obtain ⟨hs_nz, hs_nl, hs_nm, hallow, hrl', hflen, hfits, ⟨src_, hsrc_v, goes⟩, hsrc_a,
             pk, x, hx_eq, henc, hmay, hexts, htail, hi_enc⟩ := hpost
+          have hftos := goes.tos; have hftc := goes.traffic_class
+          have hfdst_f := goes.destination.trans hsrc_v
+          have howed_f := goes.owed_ok e4 g4 g6 (redirOf s.host) hfits
           rw [hinv_src] at hs_nz hs_nl hs_nm hfdst_f
           rw [hinv_dst] at hallow hsrc_a
           dsimp only [rep] at hallow hx_eq

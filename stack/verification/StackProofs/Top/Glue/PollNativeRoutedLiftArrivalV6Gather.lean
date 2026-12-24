@@ -3,9 +3,8 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Replay
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
+import IpLayer.Lemmas.V6.Base.DecodeRead
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
-import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Gather
 import StackProofs.Top.Glue.PollNativeV4Slot
@@ -13,6 +12,7 @@ import StackProofs.Top.Glue.PollNativeEchoLowMtu6
 import StackProofs.Top.Glue.PollNativeGatherReason6
 import StackProofs.Top.Glue.PollNativeReasmSweep
 import StackProofs.Top.Glue.PollNativeSweptGather6
+import IpLayer.Top.Runs.TakenState
 
 /-! Native IPv6 fragment gathering on the live routed state, at every MTU.
 The checked gathering theorems run on the state with its IPv4 Redirect, last
@@ -532,7 +532,7 @@ theorem cleared_gather6_taking
     ∃ a s', v6.gather (ipMem R MB) s now cast p header offset = ok (a, s') ∧
       ClearedGather6 c e4 e6 r4 r6 g4 g6 now.val cast p s q a s'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) := by
-  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
+  obtain ⟨wf, _, _, source, destination, _, _⟩ := decode6_readback p header decode
   have long : 40 ≤ p.length := by simpa [wire_length] using wf.1
   have read := decode_fragment_props c e4 e6 g4 g6 p header offset decode fragment
   have time : now.val = max now.val s.host.now.val := (Nat.max_eq_left admitted).symm

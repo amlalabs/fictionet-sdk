@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerIp.Groups.Acquiring
 
 /-! # Two parts of IP's host: the path MTUs and what is owed
@@ -50,6 +51,15 @@ does, since only an IPv4 error for a refused datagram counts in `limit4`. -/
 abbrev withOwedSameLimit4 (h r : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   withOwed h (r.limit, h.limit4, r.icmp)
+
+/-- After a call that keeps all but what the host owes, the host is the one before it, owing what it owes now. -/
+theorem kept_of_owed {h h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {x : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
+    {part : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → icmp.Limit × icmp.Limit × icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (owed : x = Std.bind x (fun r => ok (withOwed h (part r)))) (ran : x = ok h') : h' = withOwed h (hostOwed h') := by
+  rw [ran, bind_ok] at owed
+  obtain ⟨_, rfl⟩ : ∃ o, h' = withOwed h o := ⟨_, Library.ok_inj owed⟩
+  rfl
 
 theorem bind_congr_fun {α β : Type} {x : Result α} {f g : α → Result β}
     (h : ∀ y, f y = g y) : Std.bind x f = Std.bind x g := by

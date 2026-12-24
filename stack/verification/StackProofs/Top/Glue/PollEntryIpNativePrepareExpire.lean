@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollEntryIpNativePrepareExpire4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareExpire6
-import StackProofs.Top.Glue.PollEntryIpConfiguredExpire
 
 /-! Full native `Ip.expire` loop specification over `IpNativeEvolvedInv` across
 the entire `68..65535` device MTU range, emitting exact silent timed

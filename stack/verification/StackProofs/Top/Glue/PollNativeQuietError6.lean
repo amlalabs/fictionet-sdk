@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
-import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Form.FirstHop
+import IpLayer.Top.Routed.Paths6
 
 /-! # Why the host sends no ICMPv6 error about a packet
 
@@ -32,18 +32,11 @@ def QuietError6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.R
     ⟨true, destination6 p, source6 p, 0⟩ hop) ∨
   ¬ ∃ a, (nodeAddresses cfg).ownUnicast a
 
-/-- The only reasons for no Time Exceeded when the IPv6 reassembly `r` ends at `now` (RFC 8200 4.5):
-its first fragment did not come, fragments overlapped, or one of `QuietError6`. -/
-def QuietEnd6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (q : Whole.State) (now : Nat) (r : Reassembly) : Prop :=
-  r.zero = none ∨ r.abandoned = true ∨
-  ∃ z, r.zero = some z ∧ QuietError6 cfg r4 r6 q now z.invoking z.linkGroup
-
 /-- With no route in the native lookup there is no first hop, whatever the IPv4 routes. -/
 theorem noFirstHop6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths} {now : U64} {dst : U128}
-    {src : List UInt8} {tos : Nat} (kept : ConfiguredPaths c redirect paths)
+    {src : List UInt8} {tos : Nat} (kept : RoutedPaths c redirect paths)
     (route : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val none)
     (none : hop6Of c.gateway6 e6 dst = none) :
     ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val

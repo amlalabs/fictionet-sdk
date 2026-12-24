@@ -392,7 +392,7 @@ theorem native_v4_redirect_taking
     intro hop
     rw [sgIs]
     have heldIff := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
-      hinv.paths hinv.redirUsable hns (selectRoute4 r4 qdst s.host.now) (fun empty => by rw [empty]; rfl) qsrc qdst qtos hop
+      hinv.paths (redirUnicast_of_host hinv.redirGateway) hns (selectRoute4 r4 qdst s.host.now) (fun empty => by rw [empty]; rfl) qsrc qdst qtos hop
     exact nextHop4_firstHop_within (view := view) (e6 := e6) (g4 := g4) (g6 := g6) (clock := s.host.now)
       (paths := q.paths) (hop := hop) (source := qsrc) (destination := qdst) (tos := qtos)
       viewCfg viewAddrs viewRoutes (by rw [reads.redirect4]; exact heldIff)
@@ -561,7 +561,7 @@ theorem native_v4_redirect_taking
     redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos, redirect4_set := true, redirect4_gw := gw }
   let st' : HostPaths := routedRedirectPaths q.paths kq gw
   let owed' : List StackBoundary.Frame := owed1.map (rerouteFrame kq (natBytes 4 gw.val))
-  have hp' : ConfiguredPaths c (redirOf h') st' := by
+  have hp' : RoutedPaths c (redirOf h') st' := by
     refine ⟨hinv.paths.failed, hinv.paths.learned, ?_, ?_, ?_⟩
     · intro e he v6; simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
       rcases he with rfl | ⟨horig, _⟩
@@ -610,7 +610,7 @@ theorem native_v4_redirect_taking
         st' ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 next.val) := by
     intro src dst tos next is
     have heldIff := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6) (r4 := r4)
-      hp' hinv'.redirUsable (Or.inr hno_stale') (selectRoute4 r4 dst s.host.now)
+      hp' (redirUnicast_of_host hinv'.redirGateway) (Or.inr hno_stale') (selectRoute4 r4 dst s.host.now)
       (fun empty => by show selectRoute4 r4 _ _ = none; rw [empty]; rfl) src dst tos (natBytes 4 next.val)
     have takenIff := nextHop4_firstHop_within (view := view1) (e6 := e6) (g4 := g4) (g6 := g6) (clock := s.host.now)
       (paths := st') (hop := natBytes 4 next.val) (source := src) (destination := dst) (tos := tos)
