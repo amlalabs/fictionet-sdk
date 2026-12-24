@@ -24,7 +24,7 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
-local notation "TcpRow" => layer.Rows.row TcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+local notation "TcpRow" => layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-! ## `send_slice` -/
 
