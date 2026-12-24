@@ -90,7 +90,7 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
     | @cons _ up _ _ is none_ =>
       cases none_
       cases up with
-      | inl up => exact ⟨_, congrArg (fun up => [Sum.inl up]) ((udpReading_up_iff _ _).mp is)⟩
+      | inl up => exact ⟨_, congrArg (fun up => [Sum.inl up]) ((udpReading_up_iff (.answer (some (.Received slot (some held)), out')) up).mp is)⟩
       | inr _ => exact (show False from is).elim
   rw [gives] at given
   have again := receive_stays kept.allowed asked gives silent grown.allowed fun call here =>
