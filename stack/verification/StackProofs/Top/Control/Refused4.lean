@@ -40,7 +40,7 @@ theorem RefusalAnswer4.with_six {past : List Nat} {at_ : U64} {p : List UInt8} {
     (held : real.held = st.q.six.held) (router : real.defaultRouter = st.q.six.defaultRouter) :
     RefusalAnswer4 c₀ { st with q := { st.q with six := real } } past at_ p link owe := by
   have host := IpEvolvedState.hostConfig_withSix c₀ st real held router
-  refine ⟨answer.version, ?_, ?_⟩
+  refine ⟨answer.version, ?_, ?_, answer.from_⟩
   · rw [host]; exact answer.silent
   · rw [host]; exact answer.routed
 

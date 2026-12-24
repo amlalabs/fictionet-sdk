@@ -85,9 +85,13 @@ theorem native_v4_refused_routed
         RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 h'.limit4 []) →
       ∃ h'' owe, NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h'' owe := fun h' hr hi hl hn hm =>
     ⟨h', [], { run := hr, step := ⟨Or.inl rfl, by simp⟩, inv := by simpa using hi, limit_last := hl, now_kept := hn, message := hm }⟩
+  have hnothing {after : icmp.Limit} (reason : Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _)
+      (counted : ∀ past, ErrorsCounted s.host.limit4 now.val past → ErrorsCounted after now.val past) :
+      RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 after [] :=
+    { silent := fun _ => reason, counted := counted, routed := fun _ no => by cases no, from_ := fun _ no => by cases no }
   have hquiet (reason : Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _) :
       RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 s.host.limit4 [] :=
-    { silent := fun _ => reason, counted := fun _ counted => counted, routed := fun _ no => by cases no }
+    hnothing reason fun _ counted => counted
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
   cases ot with
   | none => exact hnone s.host (by unfold v4.refused; rw [hot, bind_ok]) hinv rfl rfl fun _ _ =>
@@ -216,9 +220,8 @@ theorem native_v4_refused_routed
       exact post
     cases allowed with
     | false => exact hnone host1 (by rw [href_step, hrep_lim]; rfl) hinv1 rfl rfl fun _ _ =>
-        { silent := fun _ _ past counted => .inr (.inr (.inr (.inl ((htook past counted).allowed_false rfl).2)))
-          counted := fun past counted => ⟨((htook past counted).allowed_false rfl).1, (htook past counted).last_tick.le⟩
-          routed := fun _ no => by cases no }
+        hnothing (fun _ past counted => .inr (.inr (.inr (.inl ((htook past counted).allowed_false rfl).2))))
+          fun past counted => ⟨((htook past counted).allowed_false rfl).1, (htook past counted).last_tick.le⟩
     | true =>
       obtain ⟨s1, hs1, hs1_eq, hs1_len⟩ := ok_of_spec (show
           core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) dslice { «end» := qlen } ⦃ sl =>
@@ -269,7 +272,8 @@ theorem native_v4_refused_routed
         have hmessage (clock : now = s.host.now) (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) :
             RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 h'.limit4 [f] := by
           have hlimit4 : h'.limit4 = lim4' := hsend.limit4_eq
-          refine { silent := (fun no => by cases no), counted := fun past counted => ?_, routed := fun g inside => ?_ }
+          refine { silent := (fun no => by cases no), counted := fun past counted => ?_, routed := fun g inside => ?_
+                   from_ := fun g inside => ?_ }
           · rw [hlimit4]
             exact ⟨((htook past counted).allowed_true rfl).1, (htook past counted).last_tick.le⟩
           · obtain rfl := List.mem_singleton.mp inside
@@ -283,6 +287,14 @@ theorem native_v4_refused_routed
               unfold Whole.key4Datagram
               rw [hsrc_bv, hdst_bv, htos_o]
               exact (hordered noStale g.nextHop).mpr ⟨nh, hopSome, hnext⟩
+          · obtain rfl := List.mem_singleton.mp inside
+            have key := key4_of_carriesCut hcar
+            unfold Whole.key4Datagram at key
+            rw [hsrc_bv] at key
+            have size := hsend.owe_size g inside
+            have cut_ := hsent.length_le
+            rw [hs1_len, hqlen_val] at cut_
+            exact ⟨(congrArg PathKey.source key).trans hdst_nb.symm, by omega⟩
         have hdg := datagram4_header_eq (wire p.val) hwf
         have htrust_d : V4HeaderTrusted (datagram4 (wire p.val)) :=
           V4HeaderTrustedFields.spec

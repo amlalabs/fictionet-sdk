@@ -1590,6 +1590,47 @@ fn a_destination_unreachable_over_the_mtu_goes_with_its_quote_cut_to_fit() {
     );
 }
 
+/// The Destination Unreachable about a refused datagram comes from the address the datagram was sent
+/// to, held or only taken in under `any_ip`, and has at most the 576 octets that every host takes
+/// (RFC 791 section 3.1), whatever the datagram's options and length.
+#[test]
+fn a_destination_unreachable_comes_from_the_address_the_datagram_was_sent_to() {
+    const TAKEN: u32 = 0x0a01_0009;
+    let mut l = layer();
+    assert!(l.host.add_route4(Route4 {
+        prefix: TAKEN - 9,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    l.set_any_ip(0, true);
+    let mut now = 0;
+    for to in [ME, TAKEN] {
+        for options in (0..=40).step_by(4) {
+            for data in [8, 1400] {
+                let mut plain = frag4(17, 16, 0, false, 0, &counting(data));
+                plain[16..20].copy_from_slice(&to.to_be_bytes());
+                let datagram = with_options(plain, options);
+                let (_, d) = transport(match l.arrive(now, v4in(&datagram)) {
+                    Arrival::Up(up) => Some(up),
+                    other => panic!("a datagram to {to:x} goes up, not {other:?}"),
+                });
+                l.refused(now, PairRefusal::Refused(PortUnreachable { datagram: d }));
+                let out = drain(&mut l, now);
+                let [m] = &out[..] else {
+                    panic!("one message, not {}", out.len());
+                };
+                let h = header4(m).unwrap();
+                assert_eq!((h.source, h.destination, h.protocol), (to, YOU, 1));
+                assert_eq!((m[20], m[21]), (3, 3));
+                assert_eq!(m.len(), 28 + 20 + options + 8);
+                assert!(m.len() <= 576);
+                now += 1_000;
+            }
+        }
+    }
+}
+
 /// No Time Exceeded goes about an ICMP message Linux counts as an error:
 /// types 3, 4, 5, 11 and 12 (RFC 1122 section 3.2.2), and also 1, 2, 6, 7,
 /// 9, 10 and every type above 18, or a message too short to hold its type
