@@ -105,7 +105,8 @@ theorem tcpSetOptionsCalls_added {options answer}
 theorem tcpListenCalls_refused_set_nothing {endpoint error}
     (run : sockets.tcp_calls.TcpSockets.listen tcp one handle endpoint = ok (.Err error, two)) :
     SetsNothing (tcpListenCalls tcp one handle endpoint) := fun _ named c mem nm setting data =>
-  let ⟨_, _, unopened⟩ := public_tcp_listen_err_calls entries run named c mem
+  let ⟨_, _, -, -, unopened⟩ := public_tcp_listen_err_calls entries run named
+  let ⟨_, _, unopened⟩ := unopened c mem
   unopened.not_set nm setting data
 
 theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {endpoint answer}
@@ -130,7 +131,8 @@ theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handl
   cases answer with
   | Err _ =>
     exact fun c mem nm setting data is =>
-      let ⟨_, _, unopened⟩ := public_tcp_connect_err_calls entries run named c mem
+      let ⟨_, _, -, -, unopened⟩ := public_tcp_connect_err_calls entries run named
+      let ⟨_, _, unopened⟩ := unopened c mem
       (unopened.not_set nm setting data is).elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
