@@ -103,8 +103,8 @@ theorem PublicCall.lower_shown {before after : p.State} (call : PublicCall p bef
   | setReassemblyTimeout _ _ _ ran =>
     obtain ⟨next, valid, there⟩ := PublicCall.setReassemblyTimeout_shows reached ran
     exact ⟨next, _, valid, there,
-      by simp [lowerSeen, PublicObservation.linkSteps, List.filterMap_append, List.filterMap_map],
-      by simp [lowerSeen, PublicObservation.ipSteps, List.filterMap_append, List.filterMap_map]⟩
+      by simp [lowerSeen, PublicObservation.linkSteps, List.filterMap_map],
+      by simp [lowerSeen, PublicObservation.ipSteps, List.filterMap_map]⟩
   | setHardwareAddr _ _ _ ran =>
     rcases PublicCall.setHardwareAddr_shows reached ran with
       ⟨station, valid, given, -, yes, next, went, there⟩ | ⟨-, -, -, went, there⟩
