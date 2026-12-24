@@ -160,7 +160,7 @@ theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p befo
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  .tcpRanOn (iface := before.ifaceState) reached.lower device reached named ran ip
+  .tcpRanOn (next := next) (iface := before.ifaceState) (call := call) reached.lower device reached named ran ip
 
 /-- A bind the layer heard, or a datagram that was queued. -/
 theorem PublicCall.StepsSaw.made {next : PublicModel p} {seen : List (PublicObservation p)}
