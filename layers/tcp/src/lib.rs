@@ -2413,6 +2413,8 @@ impl<M: Memory> Tcp<M> {
             Prepared::Row(row) => {
                 if let Some(c) = self.rows.row_mut(row) {
                     c.arm_deferred_first(&self.built.plan, now);
+                    // Text held back beside a put-off ACK waits from here.
+                    c.start_wait();
                     c.put_off(true);
                     c.owes = false;
                 }

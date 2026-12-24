@@ -558,6 +558,29 @@ fn text_put_off_and_then_held_back_goes_at_a_late_poll() {
     }
 }
 
+/// An ACK is put off below while text waits for a larger window. The text has
+/// waited since that poll, so a poll 4 s later sends what fits (RFC 9293
+/// 3.8.6.2.1).
+#[test]
+fn text_held_back_beside_a_put_off_ack_goes_at_a_late_poll() {
+    for sends_first in [true, false] {
+        let mut r = Run::open(0, 4000, &[]);
+        r.w.now = 1000;
+        r.peer_sends(F_ACK | F_FIN, 100, &[]);
+        if sends_first {
+            r.send(400);
+        }
+        r.put_off();
+        if !sends_first {
+            r.send(400);
+            r.put_off();
+        }
+        r.w.now = 5000;
+        let sent: usize = r.all().iter().map(|s| text_len(s)).sum();
+        assert_eq!(sent, 100, "the SEND came first: {sends_first}");
+    }
+}
+
 /// Ten ready octets are read by place at `now`, and no window update is owed.
 /// The wake before the read and the wake after it.
 fn wakes_of_read(r: &mut Run, now: u64) -> (u64, u64) {
