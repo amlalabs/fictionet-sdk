@@ -159,11 +159,4 @@ theorem keepsProgram_pollDelay {o : Offsets} {s : Settings} {before : p.State}
     (by simp [Step.givesNothing, said, shownBy])
   exact program
 
-#print axioms settledOf_of_none
-#print axioms settledOf_start
-#print axioms settledOf_after_non_poll
-#print axioms settledOf_after_non_poll_of_tells
-#print axioms keepsProgram_pollAt
-#print axioms keepsProgram_pollDelay
-
 end StackAccept

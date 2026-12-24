@@ -35,6 +35,4 @@ theorem CallRan.wakeLater (c : CallRan o s n call m next seen entries calls item
   | pollDelay _ _ _ ran => exact wakeIn_later stands ran shown
   | _ => trivial
 
-#print axioms CallRan.wakeLater
-
 end StackAccept
