@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollTcpTableRanSettings
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendSlice
 import StackProofs.Top.Glue.PollTcpTableRanOpen
+import StackProofs.Top.Glue.PollTcpTableRanConnect
+import StackProofs.Top.Glue.PollTcpTableRanAccept
 
 /-! # The host calls of a public call on the TCP table
 
@@ -14,9 +16,12 @@ path the code took (`tcpConsumeCalls`, PollTcpTableRanConsume.lean), so the list
 (`PublicCall.TcpCallsOf.unique`).
 
 STATED SO FAR: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom` (which makes no host call: it lends the
-free room of the row), `setTcpOptions`, `tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp` and `listen`.
-For every other call (`accept`, `connect`, `tcpSendWritten` among them) it is `False`: nothing is said of
-them here.
+free room of the row), `setTcpOptions`, `tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`,
+`connect` and `accept`. For every other call (`tcpSendWritten` among them) it is `False`: nothing is said
+of them here.
+
+NO HOST CALL: `connect` sets the host's device MTU before its OPEN, and `accept` adds a row (`add_tcp`).
+Neither is a call of TCP's host interface, so neither stands in the list.
 
 THE PULL THAT GAVE NOTHING. `pull_reports` asks the host for a report until it gives none. Each ask is a
 host call and stands in the list (`tcpPullCalls`, PollTcpTableRanPull.lean), the last one too, which
@@ -56,6 +61,9 @@ def PublicCall.TcpCallsOf {before after : p.State} :
   | .removeTcp handle _ _ _ _, calls => tcpRemoveTcpCalls p.tcp before.sockets.tcp handle = ok calls
   | .releaseTcp handle _ _ _ _, calls => tcpReleaseTcpCalls p.tcp before.sockets.tcp handle = ok calls
   | .listen handle _ endpoint _ _ _, calls => tcpListenCalls p.tcp before.sockets.tcp handle endpoint = ok calls
+  | .connect handle _ remote endpoint _ _ _ _, calls =>
+    tcpConnectCalls p.tcp before.sockets.tcp handle before.ifaceState.cx remote endpoint = ok calls
+  | .accept listener _ _ _ _ _, calls => tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls
   | _, _ => False
 
 /-- The host calls of a call are one list. -/

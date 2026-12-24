@@ -14,8 +14,8 @@ added and what the program was told. `ClosedMeetsRfc` names each of them:
   (RunSettings.lean, part 1). The settings are bound before the calls.
 
 THE RECORDS: `RunFrom` takes at each call the step the call's native code made (`PublicCall.Saw`). That
-is stated for the calls that call no layer, `setReceiveLimit`, and ten calls on the TCP table
-(all but `accept`, `connect` and `tcpSendWritten`); for every other call `Saw` has no case yet, so
+is stated for the calls that call no layer, `setReceiveLimit`, and twelve calls on the TCP table
+(all but `tcpSendWritten`); for every other call `Saw` has no case yet, so
 `ClosedMeetsRfc` as it stands here cannot be proved for a trace that holds one. After a host call on
 TCP the steps of TCP's own log are still free. RunRecords.lean says what is fixed and what is not.
 

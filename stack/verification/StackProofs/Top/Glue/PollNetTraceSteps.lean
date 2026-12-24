@@ -128,9 +128,9 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | addTcp _ _ ran => exact (PublicCall.addTcp_steps reached ran).steps
   | removeTcp _ _ _ _ ran => exact (PublicCall.removeTcp_steps reached ran).steps
   | releaseTcp _ _ _ _ ran => exact (PublicCall.releaseTcp_steps reached ran).steps
-  | accept _ _ _ _ _ ran => exact PublicCall.accept_steps reached ran
+  | accept _ _ _ _ _ ran => exact (PublicCall.accept_steps reached ran).steps
   | listen _ _ _ _ _ ran => exact (PublicCall.listen_steps reached ran).steps
-  | connect _ _ _ _ _ _ _ ran => exact PublicCall.connect_steps reached ran
+  | connect _ _ _ _ _ _ _ ran => exact (PublicCall.connect_steps reached ran).steps
   | setTcpOptions _ _ _ _ _ ran => exact (PublicCall.setTcpOptions_steps reached ran).steps
   | closeTcp _ _ _ _ ran => exact (PublicCall.closeTcp_steps reached ran).steps
   | abortTcp _ _ _ _ ran => exact (PublicCall.abortTcp_steps reached ran).steps

@@ -26,7 +26,7 @@ exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `step
 `steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
 with after the calls, since no fact of the TCP layer names the step of a host call from the run.
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
-`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`. NOT for `accept`, `connect`, `tcpSendWritten`.
+`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`. NOT for `tcpSendWritten`.
 
 NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
 

@@ -35,8 +35,8 @@ WHAT IS NOT FIXED YET.
 * A place with no row, or with a closed or orphaned one (`abortTcp`, `closeTcp`, and the ABORT inside
   `removeTcp`, `releaseTcp` and `listen`): the code names no connection there, and the history holds
   ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
-* `Saw` has no case for any other call (the polls, the settings that reach a layer, three calls on the
-  TCP table (`accept`, `connect`, `tcpSendWritten`), the UDP calls that call their layer), so for a trace with one of them
+* `Saw` has no case for any other call (the polls, the settings that reach a layer, one call on the
+  TCP table (`tcpSendWritten`), the UDP calls that call their layer), so for a trace with one of them
   `RunFrom` cannot hold at all: the statement is not provable for such a trace until `Saw` states
   that call. For those calls the events that crossed the layers' sides have to be named from the body
   of each call, and the other three RFC logs (`linkLog`, `ipLog`, `udpRun`) come from each layer's own
