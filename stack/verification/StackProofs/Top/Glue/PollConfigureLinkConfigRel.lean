@@ -41,7 +41,7 @@ private theorem linkConfigRel_withdraw {c₀ : _root_.Link.Calls.Config} {h₁ :
     (rel : LinkConfigRel c₀ link events h₁ ∧ link.now = clock) :
     ∃ next more, discovery.Link.request StackEffect.Tx.linkMem link now (.Withdraw address) = ok next ∧
       (LinkConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧
-        linkRequests6 more = withdrawals6 clock [address] := by
+        linkRequests6 more = withdrawals6 clock.val [address] := by
   obtain ⟨next, _, _, run, after⟩ := rel.1.request6_step (.Withdraw address)
   rw [request6_withdraw_ignores_now link link.now now address] at run
   exact ⟨next, _, run, ⟨after, (request6_keeps run).1.2.1.trans rel.2⟩, by rw [rel.2]; rfl⟩
@@ -81,7 +81,7 @@ theorem ConfigureWithdrawals.linkConfigRel {c₀ : _root_.Link.Calls.Config}
     {gone : List U128} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
-      linkRequests6 es₁ = withdrawals6 link.now gone := by
+      linkRequests6 es₁ = withdrawals6 link.now.val gone := by
   obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay
     (Rel := fun s l => LinkConfigRel c₀ s l h₁ ∧ s.now = link.now) linkConfigRel_withdraw ⟨hrel, rfl⟩
   exact ⟨es₁, rel, clock, requests⟩
@@ -94,11 +94,11 @@ theorem ConfigureInstalls.linkConfigRel {c₀ : _root_.Link.Calls.Config}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (hClock : added = [] ∨ now = link.now)
     (hrel : LinkConfigRel c₀ link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
-      linkRequests6 es₁ = installs6 link.now added := by
+      linkRequests6 es₁ = installs6 link.now.val added := by
   rcases hClock with rfl | rfl
   · rw [calls.none_added]
     exact ⟨[], by simpa using hrel, rfl, rfl⟩
-  · obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay (time := link.now)
+  · obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay (time := link.now.val)
       (Rel := fun s l => LinkConfigRel c₀ s l h₁ ∧ s.now = link.now)
       (fun address rel => by
         obtain ⟨next, _, _, run, after⟩ := rel.1.request6_step (.Install address false none none)
@@ -143,9 +143,9 @@ theorem NativeStackConfigureStages.LinkCalls.linkConfigRel {R MB : Usize}
     (calls : stages.LinkCalls gone added) (hClock : added = [] ∨ self.last_now = self.link.now)
     (hrel : LinkConfigRel c₀ self.link g₁ h₁) :
     ∃ es₁, LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
-      linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.link.now added ∧
+      linkRequests6 es₁ = withdrawals6 self.link.now.val gone ++ installs6 self.link.now.val added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
-  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now)
+  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now.val)
     (Rel := fun s l => LinkConfigRel c₀ s l h₁ ∧ s.now = self.link.now)
     linkConfigRel_address4 linkConfigRel_broadcasts linkConfigRel_withdraw ⟨hrel, rfl⟩
   obtain ⟨two, rel, _, installed⟩ := calls.installs.linkConfigRel (by rwa [clock]) rel

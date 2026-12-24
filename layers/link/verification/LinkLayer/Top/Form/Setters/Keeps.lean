@@ -87,9 +87,24 @@ theorem set_ipv4_broadcasts_keeps {link link' : ArrayLink} {bs : Slice U32}
   rw [LinkLayerTop.set_ipv4_broadcasts_frame run]
   exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+private def LinkRequest6Frame (a b : ArrayLink) : Prop :=
+  LinkConfigStable a b ∧
+  b.addresses = a.addresses ∧ b.addresses_len = a.addresses_len ∧
+  b.ipv4_broadcasts = a.ipv4_broadcasts ∧ b.broadcasts_len = a.broadcasts_len ∧
+  b.arp_due = a.arp_due ∧ b.broadcasts_capacity = a.broadcasts_capacity
+
+private theorem LinkRequest6Frame.refl (a : ArrayLink) : LinkRequest6Frame a a :=
+  ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem LinkRequest6Frame.trans {a b c : ArrayLink}
+    (h1 : LinkRequest6Frame a b) (h2 : LinkRequest6Frame b c) : LinkRequest6Frame a c :=
+  ⟨h1.1.trans h2.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
+    h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
+    h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1, h2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2⟩
+
 private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
     (run : discovery.Link.drop_owed_na Mem s addr = ok s') :
-    LinkRequest6Keeps s s' := by
+    LinkRequest6Frame s s' := by
   unfold discovery.Link.drop_owed_na at run
   obtain ⟨sl, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨t, hloop, run⟩ := Library.bind_ok_inv run
@@ -99,8 +114,8 @@ private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
   clear hs' run
   revert hloop
   refine discovery.Link.drop_owed_na_loop.fixpoint_induct Mem addr (Slice.len sl)
-    (motive := fun f => ∀ cur k t, f cur k = ok t → LinkRequest6Keeps cur (ofFields t))
-    (Loop.answers_admissible2 fun cur _ t => LinkRequest6Keeps cur (ofFields t))
+    (motive := fun f => ∀ cur k t, f cur k = ok t → LinkRequest6Frame cur (ofFields t))
+    (Loop.answers_admissible2 fun cur _ t => LinkRequest6Frame cur (ofFields t))
     ?_ s 0#usize t
   intro rec ih cur k t h
   dsimp only at h
@@ -115,12 +130,13 @@ private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
       simp only [↓reduceIte] at h
       obtain ⟨⟨_, cur1⟩, hpop, h⟩ := Library.bind_ok_inv h
       have hk := LinkEffect.pop_owed_keeps_parts Mem hpop
-      have hstep : LinkRequest6Keeps cur cur1 :=
+      have hstep : LinkRequest6Frame cur cur1 :=
         ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
           hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
           hk .addresses (by decide), hk .addressesLen (by decide),
           hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
-          hk .arpDue (by decide)⟩
+          hk .arpDue (by decide),
+          hk .broadcastsCapacity (by decide)⟩
       exact hstep.trans (ih cur1 k t h)
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -132,7 +148,7 @@ private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
 
 private theorem withdraw_own_keeps {s s' : ArrayLink} {addr : U128}
     (run : discovery.Link.withdraw_own Mem s addr = ok s') :
-    LinkRequest6Keeps s s' := by
+    LinkRequest6Frame s s' := by
   unfold discovery.Link.withdraw_own at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   split at run
@@ -148,17 +164,18 @@ private theorem withdraw_own_keeps {s s' : ArrayLink} {addr : U128}
 
 private theorem schedule_keeps_req6 {s s' : ArrayLink} {t : U64}
     (run : Link.schedule Mem s t = ok s') :
-    LinkRequest6Keeps s s' := by
+    LinkRequest6Frame s s' := by
   have hk := LinkEffect.schedule_keeps_parts Mem run
   exact ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
     hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
     hk .addresses (by decide), hk .addressesLen (by decide),
-    hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide), hk .arpDue (by decide)⟩
+    hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide), hk .arpDue (by decide),
+          hk .broadcastsCapacity (by decide)⟩
 
 private theorem new_own_keeps {s s' : ArrayLink} {now : U64} {addr : U128}
     {anycast : Bool} {own : nd.Own}
     (run : discovery.Link.new_own Mem s now addr anycast = ok (own, s')) :
-    LinkRequest6Keeps s s' := by
+    LinkRequest6Frame s s' := by
   unfold discovery.Link.new_own at run
   obtain ⟨⟨m, b⟩, hm, run⟩ := Library.bind_ok_inv run
   have hmEq : m = s.medium := by cases hmed : s.medium <;> simp_all
@@ -169,14 +186,14 @@ private theorem new_own_keeps {s s' : ArrayLink} {now : U64} {addr : U128}
     obtain ⟨s1, hsch, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
     have hs1 := schedule_keeps_req6 hsch
-    simpa [LinkRequest6Keeps, LinkConfigStable, hmEq] using hs1
+    simpa [LinkRequest6Frame, LinkConfigStable, hmEq] using hs1
   · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    simp [LinkRequest6Keeps, LinkConfigStable, hmEq]
+    simp [LinkRequest6Frame, LinkConfigStable, hmEq]
 
-theorem request6_keeps {s s' : ArrayLink} {now : U64}
+private theorem request6_frame {s s' : ArrayLink} {now : U64}
     {rq : fictionet_interface_packets.AddressRequest}
     (run : discovery.Link.request Mem s now rq = ok s') :
-    LinkRequest6Keeps s s' := by
+    LinkRequest6Frame s s' := by
   unfold discovery.Link.request at run
   cases rq with
   | Withdraw addr =>
@@ -195,7 +212,7 @@ theorem request6_keeps {s s' : ArrayLink} {now : U64}
       · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨keepNa, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨s1, hs1, run⟩ := Library.bind_ok_inv run
-        have h1 : LinkRequest6Keeps s s1 := by
+        have h1 : LinkRequest6Frame s s1 := by
           cases keepNa with
           | true =>
             simp only [↓reduceIte, ok.injEq] at hs1; subst hs1; exact .refl s
@@ -213,16 +230,16 @@ theorem request6_keeps {s s' : ArrayLink} {now : U64}
                exact (Library.ok_pair_inj hm).1.symm)
           obtain ⟨⟨e, b2⟩, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨s3, hs3, run⟩ := Library.bind_ok_inv run
-          have h3 : LinkRequest6Keeps s2 s3 := by
+          have h3 : LinkRequest6Frame s2 s3 := by
             split at hs3
             · obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
               obtain ⟨⟨_, _⟩, _, hs3⟩ := Library.bind_ok_inv hs3
               obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
               obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
               obtain ⟨_, _, hs3⟩ := Library.bind_ok_inv hs3
-              simpa [LinkRequest6Keeps, LinkConfigStable, hmEq] using schedule_keeps_req6 hs3
+              simpa [LinkRequest6Frame, LinkConfigStable, hmEq] using schedule_keeps_req6 hs3
             · cases Result.ok_injective hs3
-              simp [LinkRequest6Keeps, LinkConfigStable, hmEq]
+              simp [LinkRequest6Frame, LinkConfigStable, hmEq]
           obtain ⟨⟨own, s4⟩, hs4, run⟩ := Library.bind_ok_inv run
           have h4 := (h2.trans h3).trans (new_own_keeps hs4)
           obtain ⟨⟨_, assignedNow⟩, _, run⟩ := Library.bind_ok_inv run
@@ -240,12 +257,27 @@ theorem request6_keeps {s s' : ArrayLink} {now : U64}
             cases Result.ok_injective run
             unfold Link.owe_up at howe
             have hk := LinkEffect.queue_up_keeps_parts Mem howe
-            have h5 : LinkRequest6Keeps s4 s' :=
+            have h5 : LinkRequest6Frame s4 s' :=
               ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
                 hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
                 hk .addresses (by decide), hk .addressesLen (by decide),
                 hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
-                hk .arpDue (by decide)⟩
+                hk .arpDue (by decide),
+          hk .broadcastsCapacity (by decide)⟩
             exact h4.trans h5
+
+theorem request6_keeps {s s' : ArrayLink} {now : U64}
+    {rq : fictionet_interface_packets.AddressRequest}
+    (run : discovery.Link.request Mem s now rq = ok s') :
+    LinkRequest6Keeps s s' := by
+  obtain ⟨stable, addresses, used, broadcasts, length, due, _⟩ := request6_frame run
+  exact ⟨stable, addresses, used, broadcasts, length, due⟩
+
+theorem request6_keeps_broadcasts_capacity {s s' : ArrayLink} {now : U64}
+    {rq : fictionet_interface_packets.AddressRequest}
+    (run : discovery.Link.request Mem s now rq = ok s') :
+    s'.broadcasts_capacity = s.broadcasts_capacity := by
+  obtain ⟨_, _, _, _, _, _, capacity⟩ := request6_frame run
+  exact capacity
 
 end LinkLayerForm

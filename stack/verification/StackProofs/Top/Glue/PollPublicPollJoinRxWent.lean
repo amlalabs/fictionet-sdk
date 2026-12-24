@@ -109,9 +109,9 @@ private theorem delivered_view {s : p.Iface} {next : Stack p.R p.MB} {before aft
 theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val)
     (cap : T.val < U64.max) (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
     {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control} {frame : Slice U8}
-    (now : s.stack.last_now = T) (at_ : PublicJoinedSince m (PublicAtMost p T) (joinedView s before control) [])
+    (now : s.stack.last_now = T) (at_ : PublicJoinedSince m T (PublicAtMost p T) (joinedView s before control) [])
     (ran : Stack.deliver_frame (socketUpper p.tcp p.udp) s.stack before frame = ok (next, after)) :
-    ∃ holder H, PublicJoinedSince m (PublicAtMost p T)
+    ∃ holder H, PublicJoinedSince m T (PublicAtMost p T)
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] := by
   have hostsRan := (socket_hosts_read p.storage.udpEntries s control).deliver_frame ran
@@ -119,7 +119,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
   have joined : Stack.deliver_frame Hosts s.stack (socketTransports before) frame =
       StackGlue.joinedDelivery PTcp PUdp s.stack (socketTransports before) s.stack.turn control.holder
         control.networkPending control.transportPending frame → ∃ holder H,
-      PublicJoinedSince m (PublicAtMost p s.stack.last_now)
+      PublicJoinedSince m s.stack.last_now (PublicAtMost p s.stack.last_now)
         (joinedView { s with stack := next } after { control with holder }) H ∧
       framesOf H = [.received frame.val] ∧ (downs H).filterMap wentFrame = [] := fun same_ => by
     obtain ⟨_, holder, arrived⟩ := delivered_view hostsRan same_

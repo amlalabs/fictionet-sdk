@@ -34,9 +34,9 @@ theorem publicSourceLookupFailures_sends (entries : List PublicSourceEntry) (loo
   · rfl
 
 /-- The notices that a lookup failed passed nothing. -/
-theorem PublicUdpCrossing.lookupFailures {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log h) (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (token : U64) : PublicUdpCrossing (log ++ publicSourceLookupFailures entries lookups token) h := by
+theorem PublicUdpCrossing.lookupFailures {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log h) (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
+    (token : U64) : PublicUdpCrossing old (log ++ publicSourceLookupFailures entries lookups token) h := by
   have each : ∀ event ∈ publicSourceLookupFailures entries lookups token,
       ∃ occ hop, event = .lookup (.failed occ hop) := by
     intro event member
@@ -60,10 +60,11 @@ theorem PublicUdpCrossing.lookupFailures {log : PublicUdpLog} {h : List PublicUd
 /-- What a scan took leaves two events, and nothing passed. -/
 theorem PublicUdpCrossing.expiredDrops {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {n : Usize}
     {u u' : Udp UM U P Rows Addr} {entries entries' : List PublicSourceEntry}
-    {lookups lookups' : ColdWildcardLookups} {first : List PublicSourceDrop} {log : PublicUdpLog}
-    {h : List PublicUdpHistoryItem} (before : PublicUdpCrossing log h)
+    {lookups lookups' : ColdWildcardLookups} {first : List PublicSourceDrop}
+    {old : List PublicUdpSend} {log : PublicUdpLog}
+    {h : List PublicUdpHistoryItem} (before : PublicUdpCrossing old log h)
     (scan : PublicSourceScan mem n u u' entries lookups first entries' lookups') :
-    PublicUdpCrossing (log ++ first.flatMap (·.leftLog)) h := by
+    PublicUdpCrossing old (log ++ first.flatMap (·.leftLog)) h := by
   cases scan with
   | occupied | nothing => rwa [List.flatMap_nil, List.append_nil]
   | took d _ drop =>
@@ -199,7 +200,7 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
       have crossed := ((at_.crossing.layer [.failed token.val] (by simp)).lookupFailures next.entries next.lookups
         token).expiredDrops scan
       rw [List.append_assoc, List.append_assoc] at crossed
-      change PublicUdpCrossing (log ++ added) _
+      change PublicUdpCrossing _ (log ++ added) _
       rw [show added = _ from List.append_assoc ..]
       exact crossed
     ledger := ledger'

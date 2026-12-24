@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollTcpHostRanRelated
+import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # Calls that reach the TCP layer
 
@@ -57,6 +58,17 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
     simp [tcpRanSeen, linkSteps, links, ipSteps, ips, udpSteps, udps, udpEnds, deviceLinkFrames, device, framesRead,
       framesOverLimit]
 
+/-- Neither Link's nor IP's log has a step in it. -/
+theorem tcpRanSeen_lower :
+    linkSteps (tcpRanSeen (p := p) steps calls) = [] ∧ ipSteps (tcpRanSeen (p := p) steps calls) = [] :=
+  let ⟨noLink, _, noIp, _⟩ := seen_others (p := p) steps calls
+  ⟨noLink, noIp⟩
+
+/-- Nor does UDP's. -/
+theorem tcpRanSeen_udps : udps (tcpRanSeen (p := p) steps calls) = [] :=
+  let ⟨_, _, _, _, _, noUdp, _⟩ := seen_others (p := p) steps calls
+  noUdp
+
 end Seen
 
 /-- The model after the host calls `calls`, with the steps `steps` of TCP's own log. -/
@@ -64,51 +76,30 @@ abbrev PublicModel.tcpRan (model : PublicModel p) (steps : List TcpLayerTopJoin.
     (calls : List (TcpSettleCall × TcpSettleAnswer)) : PublicModel p :=
   { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls }
 
-/-- A way with no host call keeps TCP's relation as it is: no step is added to its log. -/
-theorem TcpHostRan.related_quiet {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {opens : Usize → Prop} {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu opens host calls last) (none_ : calls = [])
-    {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
-    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
-    TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu last log events := by
-  induction ran with
-  | nil host => exact live
-  | call admitted within ran _ ih => cases none_
-  | rows same _ ih => exact ih none_ (openResolutionRelWithSettle_of_rowsAgree same live)
-  | room held _ ih => exact ih none_ (live.of_rowsHeld held)
-  | sent place owned ran written _ ih => cases none_
-  | received place owned some_ held consumed _ ih => cases none_
-
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU: the step it made. The interface may change where the model does not read it.
-With no host call, TCP's log gets no step. -/
+With no host call, TCP's log gets no step. Where no call was made on a row by its place, the steps are on the clock
+of the TCP table. -/
 theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
-      (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
+    {opens : Usize → Prop} {timed : Bool} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed
+      before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
+        (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
-    ∃ steps, (calls = [] → steps = []) ∧ call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
+    ∃ steps, (calls = [] → steps = []) ∧
+      (timed = true →
+        Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) ∧
+      call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
-  obtain ⟨steps, quiet, live⟩ : ∃ steps, (calls = [] → steps = []) ∧
-      TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
-        model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu (tcpAtMtu next.host model.base.mtu)
-        (model.tcpLog ++ steps) (model.tcpEvents ++ tcpHostEvents calls) := by
-    by_cases none_ : calls = []
-    · refine ⟨[], fun _ => rfl, ?_⟩
-      have kept := ran.related_quiet none_ reached.tcp
-      subst none_
-      simpa [tcpHostEvents] using kept
-    · obtain ⟨steps, live⟩ := ran.related reached.tcp
-      exact ⟨steps, fun none' => absurd none' none_, live⟩
+  obtain ⟨steps, live, quiet, timed⟩ := ran.stepped reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
-  refine ⟨steps, quiet, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
+  refine ⟨steps, quiet, fun all => timed all _ (.refl _ _), .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
+    List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
   · rw [links, deviceFrames]; rfl
@@ -135,22 +126,24 @@ theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
-      (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
+    {opens : Usize → Prop} {timed : Bool} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed
+      before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
+        (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model :=
-  let ⟨_, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
+  let ⟨_, _, _, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran mtu ip
   ⟨_, _, valid, after⟩
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
 interface's device MTU. -/
 theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
-      (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
+    {opens : Usize → Prop} {timed : Bool} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens timed
+      before.sockets.tcp.now (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls
+        (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model :=

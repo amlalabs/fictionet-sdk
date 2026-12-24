@@ -26,6 +26,8 @@ set_option autoImplicit false
 
 namespace LinkLayerBareIp
 
+variable {ahead : Prop}
+
 /-! ## Section 4: `MeetsRfc` obligations for bare IP -/
 
 theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
@@ -464,15 +466,15 @@ private theorem bare_header_answer {c : _root_.Link.Calls.Config} {s l h}
 /-! ## Section 5: `call` on bare IP -/
 
 /-- What `bare_address4_spec` gives about `s'`, `q'`. -/
-structure BareAddress4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+structure BareAddress4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) (ahead : Prop := False) : Prop where
   run : Link.address4 Mem s rq = ok s'
   step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q'
-  inv : BareIpInv c s' q'
+  inv : BareIpInv (ahead := ahead) c s' q'
 
 theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv c s q)
+    {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q)
     (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s' q', BareAddress4SpecPost c s q rq s' q' := by
+    ∃ s' q', BareAddress4SpecPost (ahead := ahead) c s q rq s' q' := by
   have empty : s.owed_len.val = 0 := by rw [inv.owed_len_zero]; rfl
   obtain ⟨s', done⟩ := LinkEffect.address4_held s rq inv.addrs4_len inv.owed_start_lt (by rw [empty]; omega)
   obtain ⟨addrs4, step, same, nodup⟩ := address4_step inv.maxAddrs4_eq inv.addrs4_perm inv.addrs4_nodup done
@@ -506,7 +508,7 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       case arpDueMax => exact due)
 
 theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) (addr : U128) :
+    {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q) (addr : U128) :
     discovery.Link.drop_owed_na Mem s addr = ok s :=
   (LinkEffect.drop_owed_na_effect Mem _ _ _).mpr ⟨_, bare_owed_ref _, .past (by rw [inv.owed_len_zero]; decide)⟩
 

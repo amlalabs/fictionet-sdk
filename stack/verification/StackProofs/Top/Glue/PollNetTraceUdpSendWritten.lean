@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
+import StackProofs.Top.Glue.PollNetTraceUdpSaw
 
 /-! # `send_written` on a reached state
 
@@ -66,7 +66,7 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
       sockets.udp.UdpSendError} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model := by
+    (before.withUdp next)).StepsSaw model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have call := udpSockets_send_written_call storage p.storage.udpEntries ran
@@ -76,10 +76,12 @@ theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {
   cases answer with
   | Err why =>
     have same_ := call.refusal_rows
-    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table rooms
+    exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here) table rooms
       slot_ fun q tagged st =>
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
-  | Ok _ => exact .udpPushed rfl reached table rooms (.written ran)
+  | Ok result =>
+    cases result
+    exact .udpPushed rfl reached table rooms (.written handle ran) (fun {s _ _} native made => ⟨s, native, made⟩)
 
 #print axioms PublicCall.udpSendWritten_steps
 

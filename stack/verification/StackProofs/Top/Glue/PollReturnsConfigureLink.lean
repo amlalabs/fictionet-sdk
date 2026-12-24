@@ -247,8 +247,8 @@ theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
   rows4 := fun ⟨_, _, _, rel, _⟩ => let ⟨_, body⟩ := rel.at_target; body.inv.shadow.addrs4_len
   own := fun ⟨_, _, _, rel, _⟩ => rel.at_target.rows_fit
 
-theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h where
+theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Config) (now : U64) :
+    LinkRequestsRun now fun link => ∃ l h, BareIpLogRel ahead c₀ link l h where
   address4 := fun request ⟨_, _, rel⟩ =>
     let ⟨next, run, after, _⟩ := rel.address4_step request
     ⟨next, run, _, _, after⟩
@@ -259,7 +259,11 @@ theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
     let ⟨next, _, _, run, after, _⟩ := rel.request6_step now request
     ⟨next, run, _, _, after⟩
   rows4 := fun ⟨_, _, _, body⟩ => body.inv.addrs4_len
-  own := fun ⟨_, _, rel⟩ => rel.rows_fit
+  own := fun ⟨_, _, _, body⟩ => ⟨body.inv.own_len_le, body.inv.own_nodup⟩
+
+theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
+    LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h :=
+  linkRequestsRun_bareIpLog c₀ now
 
 #print axioms LinkRequestsRun.any_receive_limit
 #print axioms linkRequestsRun_ethernet

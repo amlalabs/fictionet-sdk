@@ -50,7 +50,7 @@ theorem JoinResolution.chainUpper
     ⟨_, (chain_failed (tells := tells) (learns := learns) now t i).1,
       (chain_failed (tells := tells) (learns := learns) now t i).2⟩
   resolving := resolving
-  waiting := fun t _ _ e i _ _ _ => chain_waiting (tells := tells) (learns := learns) t e i
+  waiting := fun t _ _ _ e i _ _ _ => chain_waiting (tells := tells) (learns := learns) t e i
 
 end ChainUpper
 
@@ -84,7 +84,7 @@ theorem JoinResolution.pairUpper
     pair_failed_v6 t (fun now ht i => fA now t i₁ e ht i) (fun now ht i => fB now t i₁ e ht i)
       now ht i
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l _ _ _ _ _ _ _ _ hd} t _ e _ _ _ _ _ => by
+  waiting := fun {l _ _ _ _ _ _ _ _ hd} t _ e _ _ _ _ _ _ => by
     rw [noResolution l hd.requested] at e
     simp at e
 
@@ -123,13 +123,13 @@ theorem JoinResolution.pairUpperResolving
       lo.LayerInst.take_failed_v6 l = ok (some t, l') → okT now → IB b h → ∃ b',
       lb.LayerInst.failed_v6 b now t = ok b' ∧ IB b' (h ++ [.failed t.val]))
     (wA : ∀ {l l' g a₀ h₀ a h a' now hd} (t : U64), I₁ l g →
-      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IA a₀ h₀ →
+      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → okT now → IA a₀ h₀ →
       la.LayerInst.prepare a₀ now = ok (some hd, a) → IA a h →
       la.LayerInst.deferred a now = ok a' → ∃ w d,
         la.LayerInst.waiting_for_v6 a t = ok w ∧ la.LayerInst.deferred w now = ok d ∧
         IA d (h ++ [Ev.waiting t.val, Ev.deferred (callTime now)]))
     (wB : ∀ {l l' g b₀ h₀ b h b' now hd} (t : U64), I₁ l g →
-      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → IB b₀ h₀ →
+      lo.LayerInst.resolving_v6 l hd.requested = ok (some t, l') → okT now → IB b₀ h₀ →
       lb.LayerInst.prepare b₀ now = ok (some hd, b) → IB b h →
       lb.LayerInst.deferred b now = ok b' → ∃ w d,
         lb.LayerInst.waiting_for_v6 b t = ok w ∧ lb.LayerInst.deferred w now = ok d ∧
@@ -141,12 +141,12 @@ theorem JoinResolution.pairUpperResolving
       now ht i
   resolving := resolving
   waiting := by
-    intro l l' h u u' k now u₀ k₀ hd t i₁ er ed _ i₀ ep i
+    intro l l' h u u' k now u₀ k₀ hd t i₁ er hnow ed _ i₀ ep i
     obtain ⟨h₁, h₂, ia, ib, mg⟩ := i
     obtain ⟨g₁, g₂, ia₀, ib₀, -⟩ := i₀
     rcases pair_prepare_turn ep with ⟨ht, ep'⟩ | ⟨ht, ep'⟩
     · obtain ⟨a', ea, -⟩ := (pair_deferred_first (num := num) ht).1 ed
-      obtain ⟨w, d, ew, ed', id⟩ := wA t i₁ er ia₀ ep' ia ea
+      obtain ⟨w, d, ew, ed', id⟩ := wA t i₁ er hnow ia₀ ep' ia ea
       refine ⟨{ u with first := w }, { u with first := d, turn := .Second }, ?_, ?_,
         _, h₂, id, ib, ?_⟩
       · exact (pair_waiting_for_v6_first (num := num) ht).2 ⟨w, ew, rfl⟩
@@ -154,7 +154,7 @@ theorem JoinResolution.pairUpperResolving
       · simpa [Ev.lift] using
           Merge.first [Ev.waiting t.val, Ev.deferred (callTime now)] mg (by simp)
     · obtain ⟨b', eb, -⟩ := (pair_deferred_second (num := num) ht).1 ed
-      obtain ⟨w, d, ew, ed', id⟩ := wB t i₁ er ib₀ ep' ib eb
+      obtain ⟨w, d, ew, ed', id⟩ := wB t i₁ er hnow ib₀ ep' ib eb
       refine ⟨{ u with second := w }, { u with second := d, turn := .First }, ?_, ?_,
         h₁, _, ia, id, ?_⟩
       · exact (pair_waiting_for_v6_second (num := num) ht).2 ⟨w, ew, rfl⟩

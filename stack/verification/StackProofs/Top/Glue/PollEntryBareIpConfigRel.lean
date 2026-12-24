@@ -31,6 +31,6 @@ theorem bareIpConfig_linkRoutesStep (c₀ : _root_.Link.Calls.Config) :
       hrun, hrel'⟩
   | request6 now rq =>
     obtain ⟨link', own', reports, hrun, hrel', _⟩ := hrel.request6_step now rq
-    exact ⟨link', [.directRequest6 link.now.val (readAddressRequest rq) own' reports], hrun, hrel'⟩
+    exact ⟨link', _, hrun, hrel'⟩
 
 end StackGlue.Poll

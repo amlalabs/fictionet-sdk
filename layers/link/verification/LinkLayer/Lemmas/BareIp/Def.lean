@@ -29,9 +29,10 @@ structure OwnAssignedFacts (o : nd.Own) : Prop where
   assigned : o.state = .Assigned
   deadline_max : o.deadline = core.num.U64.MAX
 
-/-- State invariant for a `Link<Arrays>` running on `Medium.Ip` (`c.bareIp = true`). -/
+/-- State invariant for a `Link<Arrays>` running on `Medium.Ip` (`c.bareIp = true`). With `ahead` the rules'
+clock may be ahead of the link's: time passed and the link was not told. -/
 structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
-    (q : _root_.Link.Calls.State) : Prop where
+    (q : _root_.Link.Calls.State) (ahead : Prop := False) : Prop where
   bareIp_true : c.bareIp = true
   transmits_zero : c.transmits = 0
   maxAddrs4_eq : c.maxAddrs4 = some 4
@@ -42,7 +43,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   medium : s.medium = .Ip
   device_mtu_eq : c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
   device_mtu_le : s.device_mtu.val ≤ 65535
-  clock_eq : q.arp.clock = s.now.val
+  clock : s.now.val ≤ q.arp.clock ∧ (ahead ∨ q.arp.clock = s.now.val)
   arp_table_nil : q.arp.table = []
   arp_owed_nil : q.arp.owed = []
   arp_asked_nil : q.arp.asked = []
@@ -88,7 +89,15 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   owed_up_len_le : s.owed_up_len.val ≤ s.upward_notices.val
   owed_up_eq : q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
 
-/-- Top-level relation for `Medium.Ip`: `Runs` + `Kept` + `BareIpInv`. -/
+variable {ahead : Prop} {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+
+theorem BareIpInv.clock_eq (inv : BareIpInv c s q) : q.arp.clock = s.now.val :=
+  inv.clock.2.resolve_left id
+
+theorem BareIpInv.to_ahead (inv : BareIpInv (ahead := ahead) c s q) : BareIpInv (ahead := True) c s q :=
+  { inv with clock := ⟨inv.clock.1, .inl trivial⟩ }
+
+/-- Top-level relation for `Medium.Ip`: `Runs` + `Kept` + `BareIpInv`, with the link told of all time that passed. -/
 def BareIpRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
     (l : List _root_.Link.Calls.Ev)
     (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))

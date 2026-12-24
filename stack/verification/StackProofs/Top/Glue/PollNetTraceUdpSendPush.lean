@@ -49,7 +49,8 @@ structure UdpSendEvents (s : PublicUdpSend) (added : PublicUdpLog) : Prop where
   lookups : added.lookups = []
   model : added.model = [] ∨ added.model = publicUdpReadySendItems s.packet
   /-- What they pass over UDP's boundaries is the model's items and nothing else. -/
-  crossed : ∀ {log crossed}, PublicUdpCrossing log crossed → PublicUdpCrossing (log ++ added) (crossed ++ added.model)
+  crossed : ∀ {old log crossed}, PublicUdpCrossing old log crossed →
+    PublicUdpCrossing old (log ++ added) (crossed ++ added.model)
 
 /-- A ledger aligned before an accepted send is aligned after it with one more row. -/
 theorem PublicUdpOrdinalAlignment.born {ledger : List PublicUdpOrdinalEntry} {history after : PublicSourceHistory}
@@ -108,7 +109,8 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
   have cfg := st.body.config
   -- An entry outside the ordinary run.
   have outside : ∀ (e : PublicSourceEntry) (event : PublicSourceEvent),
-      (∀ {log crossed}, PublicUdpCrossing log crossed → PublicUdpCrossing (log ++ [.source event]) crossed) →
+      (∀ {old log crossed}, PublicUdpCrossing old log crossed →
+        PublicUdpCrossing old (log ++ [.source event]) crossed) →
       (PublicUdpOrdinalPosition.source e).Holds s → e.slot = s.slot → e.pos = es.length →
       e.QueuedPhase (cfgWithLive c₀ q.live) u.chosen u.send_error → e.Match pay'.val m →
       ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by

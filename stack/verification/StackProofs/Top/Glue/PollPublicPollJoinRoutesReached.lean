@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesLower
+import StackProofs.Top.Glue.PollConfigureLinkEvents
 import StackProofs.Top.Glue.PollPublicConfigureReachedFields
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionBook
@@ -90,8 +91,32 @@ theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p
     have unbounded := (stack_configure_unbounded ran.native).1
     have ready : LowerStackReady (unlimitedStack before.stack) :=
       ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
-    obtain ⟨target, link, ip, lower, -⟩ := at_.lower.configured ready at_.maxTime unbounded
-    exact rest target link ip lower
+    obtain ⟨target, staged⟩ := at_.lower.staged ready at_.maxTime
+    obtain ⟨_, _, ipKept, _, clock⟩ := stack_configure_factor unbounded
+    have whole := callNow_eq_of_le_max_instant_ms at_.maxTime
+    have targetLe : target.val ≤ before.stack.last_now.val := by
+      have le := staged.targetTime
+      rwa [whole.2] at le
+    obtain ⟨stages⟩ := Stack_configure_native_stages ran.native
+    obtain ⟨_, _, made⟩ := stages.linkCalls
+    obtain ⟨_, _, course, _, _⟩ := stages.linkCourse made
+    obtain ⟨link, stage, _⟩ := link_configured (before := unlimitedStack before.stack)
+      (out := unlimitedStack next.stack) staged.link at_.medium targetLe whole.1 course.unbounded.1
+    obtain ⟨_, _, _, _, _, _, atSt⟩ := staged.ip
+    have ip := (atSt.commit_step unbounded).1
+    have commitEq : commitOf (unlimitedStack before.stack) (unboundedStack next.stack) =
+        commitOf before.stack next.stack := rfl
+    rw [commitEq] at ip
+    refine rest (linkCallClock before.stack) link [.evolved (.commit (commitOf before.stack next.stack))]
+      (.inl ⟨stage, ?_, ⟨_, _, _, _, _, _, ip⟩, ?_⟩)
+    · change (linkCallClock before.stack).val ≤ (Machines.callNow (unboundedStack next.stack).last_now).val
+      rw [clock]
+      change (linkCallClock before.stack).val ≤ (Machines.callNow before.stack.last_now).val
+      rw [whole.2]
+      exact linkCallClock_le at_.ready.linkClock
+    · change (unboundedStack next.stack).ip.host.now.val ≤ Machines.callTime (unboundedStack next.stack).last_now
+      rw [ipKept.2.2.2.2.1, clock]
+      exact staged.clock
 
 /-- The crossings below TCP and UDP are the ones there were. -/
 theorem PublicLowerReached.joined {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m)

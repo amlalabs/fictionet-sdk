@@ -246,7 +246,7 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     JoinResolution.pairUpperResolving
       (fun i => chain_take_failed ipTakeFailed i)
       (fun q i => chain_resolving m₂.lawful resi.resolving ipResolving q i)
-      tcpFailed udpFailed tcpWaiting udpWaiting
+      tcpFailed udpFailed (fun t i e _ => tcpWaiting t i e) (fun t i e _ => udpWaiting t i e)
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
   have hc := chain_lawful join.toHeldLessons retries res hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
     hand

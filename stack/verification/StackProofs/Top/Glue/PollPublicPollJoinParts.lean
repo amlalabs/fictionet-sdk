@@ -10,18 +10,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem PublicUdpCrossing.append {log more : PublicUdpLog} {crossed added : List PublicUdpHistoryItem}
-    (first : PublicUdpCrossing log crossed) (next : PublicUdpCrossing more added) :
-    PublicUdpCrossing (log ++ more) (crossed ++ added) := by
+theorem PublicUdpCrossing.append {old : List PublicUdpSend} {log more : PublicUdpLog}
+    {crossed added : List PublicUdpHistoryItem}
+    (first : PublicUdpCrossing old log crossed) (next : PublicUdpCrossing (old ++ log.sends) more added) :
+    PublicUdpCrossing old (log ++ more) (crossed ++ added) := by
   induction next with
   | nil => simpa using first
   | model item taken _ ih => simpa only [List.append_assoc] using ih.model item taken
   | wrote reads asks length _ ih => simpa only [List.append_assoc] using ih.wrote reads asks length
-  | refused selects reads asks _ ih => simpa only [List.append_assoc] using ih.refused selects reads asks
+  | refused selects reads asks sent _ ih =>
+    simpa only [List.append_assoc] using ih.refused selects reads asks (by simpa [List.append_assoc] using sent)
   | later _ ih => simpa only [List.append_assoc] using ih.later
   | waits _ ih => simpa only [List.append_assoc] using ih.waits
   | expired reads _ ih => simpa only [List.append_assoc] using ih.expired reads
-  | passedUp reads _ ih => simpa only [List.append_assoc] using ih.passedUp reads
+  | passedUp reads ends _ ih => simpa only [List.append_assoc] using ih.passedUp reads ends
   | inside quiet _ ih => simpa only [List.append_assoc] using ih.inside quiet
 
 section Joins

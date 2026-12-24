@@ -54,13 +54,13 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
         ok (unit, next) ∧
       ∀ some_, unit = some some_ →
         UnitSends (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst next now some_ := by
-  have live : PublicTcpSince m before.sockets.tcp.host [] := by
+  have live : PublicTcpSince m now before.sockets.tcp.host [] := by
     have tcp := reached.tcp
     unfold PublicTcpReached at tcp
     unfold PublicSynced at synced
     rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced]] at tcp
-    exact ⟨[], by simpa using tcp⟩
-  obtain ⟨unit, next, _, run, _, after, outputs⟩ := publicTcp_lawful.prepare now trivial live
+    exact LayerTimed.start tcp
+  obtain ⟨unit, next, _, run, _, after, outputs⟩ := publicTcp_lawful.prepare now rfl live
   refine ⟨unit, next, run, fun some_ is => ?_⟩
   obtain ⟨_, size, emits, refuses, defers⟩ := outputs some_ is
   refine ⟨size, fun out length => ?_, fun why => ?_, ?_, fun hop nonzero _ => ?_⟩
@@ -70,8 +70,8 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
     exact ⟨u', unsent⟩
   · obtain ⟨u', deferred, _⟩ := defers
     exact ⟨u', deferred⟩
-  · obtain ⟨_, was⟩ := live
-    obtain ⟨_, rel⟩ := after
+  · obtain ⟨_, was, _⟩ := live
+    obtain ⟨_, rel, _⟩ := after
     obtain ⟨marked, u', _, marks, deferred, _⟩ := tcp_lookup_waiting_grows hop nonzero was (is ▸ run) rel
     exact ⟨marked, u', marks, deferred⟩
 

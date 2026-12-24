@@ -210,7 +210,7 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
           rw [show ({ ({ iface1 with stack := stack2 } : p.Iface) with stack := iface3.stack } : p.Iface) = iface3 from
             frame] at ready
           obtain ⟨stackReady, maxTime⟩ : LowerStackReady stack2 ∧ stack2.last_now ≤ facade.MAX_INSTANT_MS := by
-            obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, there⟩, _⟩ := afterLower
+            obtain ⟨_, _, _, _, ⟨_, _, _, _, _, _, _, _, _, there⟩, _⟩ := afterLower
             exact ⟨there.lower.ready, there.lower.maxTime⟩
           rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, after, _, clock, pull, rfl⟩
           · exact ready

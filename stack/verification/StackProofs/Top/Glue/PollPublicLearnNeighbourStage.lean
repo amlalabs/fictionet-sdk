@@ -6,6 +6,7 @@ import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.LimitKept
 import StackProofs.Top.Glue.PollPublicLearnNeighbourModel
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitArp
+import StackProofs.Top.Glue.PollLinkCallClock
 
 /-! # The public neighbour call, for the Link of any medium
 
@@ -13,7 +14,7 @@ The Link's relation may stand at an earlier clock than the stack's. The call rea
 time passes first, with no call. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
-open LinkLayerForm
+open LinkLayerForm LinkLayerState
 
 set_option autoImplicit false
 
@@ -53,51 +54,54 @@ theorem stack_learn_neighbour4_told (ran : Stack.learn_neighbour4 above before u
   obtain ⟨merged, link, ip, learned, told, heard, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   exact ⟨told, heard⟩
 
-/-- What the call adds to Link's log. On bare IP nothing. On Ethernet first events of Link's own form, which are no
-setting; then the pair taught at the stack's clock when the call changed Link, and nothing more when it did not. -/
+/-- What the call adds to Link's log. On bare IP nothing. On Ethernet first time passes to the stack's clock, by
+events of Link's own form; then the pair is taught at that clock when the call changed Link, and nothing more when it
+did not. -/
 def LearnShown (medium : Medium) (before after : Stack R MB) (address : U32) (mac : Std.Array U8 6#usize)
     (events : List LinkConfigEv) : Prop :=
   match medium with
   | .Ip => events = []
-  | .Ethernet => ∃ own : List _root_.Link.Calls.Ev,
-      after.link = before.link ∧ events = own.map .normal ∨
-        after.link ≠ before.link ∧ events = own.map .normal ++ [.directLearn4 address mac before.last_now]
+  | .Ethernet => ∃ own : List _root_.Link.Calls.Ev, OnlyTime before.last_now.val own ∧
+      (after.link = before.link ∧ events = own.map .normal ∨
+        after.link ≠ before.link ∧ events = own.map .normal ++ [.directLearn4 address mac before.last_now])
 
-theorem LearnShown.of_taught {events : List LinkConfigEv} (own : List _root_.Link.Calls.Ev)
+theorem LearnShown.of_taught {events : List LinkConfigEv} {own : List _root_.Link.Calls.Ev}
+    (just : OnlyTime before.last_now.val own)
     (taught : after.link = before.link ∧ events = [] ∨
       after.link ≠ before.link ∧ events = [.directLearn4 address mac before.last_now]) :
     LearnShown .Ethernet before after address mac (own.map .normal ++ events) := by
   rcases taught with ⟨same, rfl⟩ | ⟨other, rfl⟩
-  · exact ⟨own, .inl ⟨same, List.append_nil _⟩⟩
-  · exact ⟨own, .inr ⟨other, rfl⟩⟩
+  · exact ⟨own, just, .inl ⟨same, List.append_nil _⟩⟩
+  · exact ⟨own, just, .inr ⟨other, rfl⟩⟩
 
 /-- The call moves the Link's history by the events `LearnShown` names, which cross no side. -/
 theorem stack_learn_neighbour4_stage {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : Medium} {target : U64}
-    {l : List LinkConfigEv} {h : LinkCrossed}
-    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage before.link target l h)
-    (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
+    {l : List LinkConfigEv} {h : LinkCrossed} {ahead : Prop}
+    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage before.link target l h)
+    (on : before.link.medium = medium) (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
-    ∃ later events, later.val ≤ before.last_now.val ∧ LearnShown medium before after address mac events ∧
-      (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage after.link later (l ++ events) h := by
+    ∃ events, LearnShown medium before after address mac events ∧
+      (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage after.link (linkCallClock before) (l ++ events) h := by
   have limit : after.link.receive_limit = before.link.receive_limit :=
     let ⟨_, _, _, learned, _, _, same⟩ := StackEffect.learn_neighbour4_ran ran
     same ▸ LinkLayerTop.learn_keeps_receive_limit learned
   cases medium with
   | Ip =>
     obtain ⟨clock, _, rel⟩ := stack_learn_neighbour4_bareIp stage.1.1 ran
-    exact ⟨target, [], early, rfl, ⟨by rw [List.append_nil]; exact rel, clock.trans stage.1.2⟩, limit.trans stage.2⟩
+    exact ⟨[], rfl, ⟨by rw [List.append_nil]; exact rel, clock.trans (linkCallClock_ip on).symm⟩, limit.trans stage.2⟩
   | Ethernet =>
     obtain ⟨_, learned⟩ := stack_learn_neighbour4_call ran
+    rw [linkCallClock_ethernet on]
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at stage ⊢
-      obtain ⟨ticks, _, now_⟩ := stage.1.1.later early
+      obtain ⟨ticks, just, now_⟩ := stage.1.1.later early
       obtain ⟨events, shown, rel⟩ := stack_learn_neighbour4_linkClockRel now_ ran
-      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, ⟨by rw [← List.append_assoc]; exact rel,
+      exact ⟨_, .of_taught just shown, ⟨by rw [← List.append_assoc]; exact rel,
         stage.1.2.taught learned⟩, limit.trans stage.2⟩
     · rw [configuredLinkStage_disabledV6 six] at stage ⊢
-      obtain ⟨ticks, _, now_⟩ := stage.1.1.later early cap
+      obtain ⟨ticks, just, now_⟩ := stage.1.1.later early cap
       obtain ⟨events, shown, rel⟩ := stack_learn_neighbour4_disabledV6ClockRel now_ ran
-      exact ⟨before.last_now, _, Nat.le_refl _, .of_taught ticks shown, ⟨by rw [← List.append_assoc]; exact rel,
+      exact ⟨_, .of_taught just shown, ⟨by rw [← List.append_assoc]; exact rel,
         stage.1.2.taught learned⟩, limit.trans stage.2⟩
 
 #print axioms stack_learn_neighbour4_unlimited

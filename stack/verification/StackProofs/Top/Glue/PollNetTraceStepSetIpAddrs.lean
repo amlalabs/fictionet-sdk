@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
-import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! The public `setIpAddrs` call moves a reached state to a reached state. -/
 
@@ -10,25 +9,35 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `setIpAddrs` moves a reached state to a reached state. A refused list leaves the interface
-as it was and shows nothing. Any other list is the `configure` of the addressing made from it,
-accepted or refused, with the list kept beside the stack when accepted. -/
+/-- `setIpAddrs` made the step `SettingOf` names. A refused list leaves the interface as it was and shows
+nothing. Any other list is the `configure` of the addressing made from it, accepted or refused, with the list
+kept beside the stack when accepted. -/
 theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {cidrs : Slice fictionet_layer_ip.given.GivenCidr} {answer : Bool} {next : p.Iface}
       (ran : iface.InterfaceOf.set_ip_addrs before.ifaceState cidrs = ok (answer, next)) :
     (PublicCall.setIpAddrs (p := p) (before := before) cidrs answer next ran : PublicCall p before
-    (before.withIface next)).Steps model := by
+    (before.withIface next)).StepsSaw model := by
   rcases set_ip_addrs_made ran with
     ⟨refused, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, fits, routed, configured, rfl⟩
-  · exact .quiet rfl reached (Or.inl ⟨refused, rfl⟩)
-  · cases answer
-    all_goals
-      obtain ⟨target, seen, valid, there⟩ := reached.configure_steps configured (.setIpAddrs cidrs _ _ ran) rfl
-        (Or.inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, rfl⟩)
-    · exact ⟨target, seen, valid, there⟩
-    · exact ⟨target, seen, valid, there.sameStack (next := { mid with cx := { mid.cx with given_addrs := addrs } })
-        rfl rfl rfl⟩
+  · exact .setting (.quiet _ rfl (.inl ⟨refused, rfl⟩)) reached (Or.inl ⟨refused, rfl, rfl, rfl⟩)
+  · obtain ⟨link, ip, calls, adds, there⟩ := reached.configuredNamed (native_interface_configure_of_run configured)
+    obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
+    have follows := model.configured_follows (if answer then { v4, n4, v6, n6, routing } else model.applied)
+      (if answer then linkCallClock before.ifaceState.stack else model.linkTarget) link ip (owed := ⟨mid.stack.ip⟩)
+    refine .setting {
+        follows, frames, device := by rw [device]; rfl
+        ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩],
+          .inr ⟨addrs, v4, n4, v6, n6, routing, listed, split, fits, routed, by cases answer <;> rfl⟩,
+          .own follows calls rfl rfl rfl List.prefix_rfl⟩
+        bypass := fun _ here => by simp [configurationSeen] at here
+        read := fun _ here => by rw [read] at here; cases here
+        overLimit := fun _ here => by rw [over] at here; cases here } ?_
+      (Or.inr ⟨addrs, v4, n4, v6, n6, routing, link, ip, listed, split, fits, routed, by cases answer <;> exact adds,
+        by cases answer <;> rfl, rfl⟩)
+    cases answer with
+    | false => exact there
+    | true => exact there.sameStack rfl rfl rfl
 
 #print axioms PublicCall.setIpAddrs_steps
 

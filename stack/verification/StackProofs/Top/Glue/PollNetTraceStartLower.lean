@@ -66,7 +66,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   have fresh : unlimitedStack state.ifaceState.stack = start.fresh.stack :=
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent⟩ :=
-    made_link_pack_of_iface_new start.ifaceNew
+    made_link_log_pack_of_iface_new start.ifaceNew True
   obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive
@@ -153,7 +153,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
       · change Kept (retainedUdpForm udp.udpFacts udp.udpCfg) publicUdpReading udp.history.ordinary
           udp.history.log.model at udpKept ⊢
         exact udpKept
-      · change PublicUdpCrossing udp.history.log []
+      · change PublicUdpCrossing [] udp.history.log []
         rw [udp.log]
         exact .nil
     · exact .inr (by rw [(socket_set_new_fields start.socketsNew).configGen]; decide)

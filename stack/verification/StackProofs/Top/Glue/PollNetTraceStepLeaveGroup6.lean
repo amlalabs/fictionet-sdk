@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -7,17 +8,16 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- `leaveGroup6` shows one event of IP: the call, with its answer. -/
-theorem PublicCall.leaveGroup6_shows {p : PublicProfile} {before : p.State} {model : PublicModel p}
+theorem PublicCall.leaveGroup6_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {group : U128} {answer : Bool} {next : Stack p.R p.MB}
       (ran : Stack.leave_group6 before.ifaceState.stack group = ok (answer, next)) :
-    ∃ after, (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran : PublicCall p before
-        (before.withStack next)).Valid p model after
-          (configurationSeen []
-            [.evolved (.setting (.group (groupCallOf (.leave6 group) before.ifaceState.stack next answer)))]) ∧
-      PublicReached p (before.withStack next) after :=
-  reached.grouped (call := .leave6 group) ran (.leave6 ran) rfl rfl rfl
+    (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran : PublicCall p before
+        (before.withStack next)).StepsSaw model :=
+  let ⟨valid, there⟩ := reached.grouped (call := .leave6 group) ran (.leave6 ran)
+    (made := .leaveGroup6 group answer next ran) rfl rfl rfl
+  .setting valid there (And.intro rfl rfl)
 
-#print axioms PublicCall.leaveGroup6_shows
+#print axioms PublicCall.leaveGroup6_steps
 
 end StackGlue.Poll

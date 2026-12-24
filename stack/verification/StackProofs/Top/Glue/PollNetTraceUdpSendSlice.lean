@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
+import StackProofs.Top.Glue.PollNetTraceUdpSaw
 
 /-! # `send_slice` on a reached state
 
@@ -41,7 +41,7 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp before.ifaceState.stack handle data to_ = ok
       (answer, next)) :
     (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer next ran : PublicCall p
-      before (before.withUdp next)).Steps model := by
+      before (before.withUdp next)).StepsSaw model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have table := udpSockets_send_slice_occupied storage p.storage.udpEntries reached.udp.carrier.table minted ran
@@ -49,10 +49,12 @@ theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
   cases answer with
   | Err why =>
     obtain ⟨_, same_, _⟩ := udp_send_slice_refused_of_run storage p.storage.udpEntries ran
-    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table rooms
+    exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here) table rooms
       (by rw [same_.sameFields]; exact ⟨rfl, rfl⟩) fun q tagged st =>
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
-  | Ok _ => exact .udpPushed rfl reached table rooms (.slice ran)
+  | Ok result =>
+    cases result
+    exact .udpPushed rfl reached table rooms (.slice handle data to_ ran) (fun {s _ _} native made => ⟨s, native, made⟩)
 
 #print axioms PublicCall.udpSendSlice_steps
 #print axioms udpSockets_send_slice_occupied
