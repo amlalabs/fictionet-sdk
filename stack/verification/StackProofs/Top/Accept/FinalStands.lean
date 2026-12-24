@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.ProgramTrace
+import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.StartsAtStation
 import StackProofs.Top.Accept.SettingReadsRun
@@ -65,7 +66,7 @@ theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : P
     with_ :=
       { reached := reached_on stood.with_.reached driver device
         records := { stood.with_.records with }
-        program := { stood.with_.program with }
+        program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_on stood.with_.table driver }
     holds := { stood.holds with }
     starts := { stood.starts with }
@@ -80,7 +81,7 @@ theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : d
     with_ :=
       { reached := reached_back stood.with_.reached device
         records := { stood.with_.records with }
-        program := { stood.with_.program with }
+        program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
         table := tcpTableKept_back (driver := driver) stood.with_.table }
     holds := { stood.holds with }
     starts := { stood.starts with }
