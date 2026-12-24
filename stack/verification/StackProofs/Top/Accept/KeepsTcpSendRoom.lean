@@ -88,7 +88,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
       written.length = first.length) :
     KeepsProgram o s
       (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Ok lent) back written ran length) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -148,7 +148,7 @@ theorem keepsProgram_tcpSendRoom_refused_handle (handle : sockets.TcpHandle) (mi
       written.length = first.length) :
     KeepsProgram o s (PublicCall.tcpSendRoom (p := p) (before := before) handle minted (.Err .InvalidHandle) back
       written ran length) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call rfl
   obtain rfl := no_items read rfl
   have said := shown.said

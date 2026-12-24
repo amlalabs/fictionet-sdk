@@ -30,7 +30,7 @@ theorem open_row_live (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
       (entries log).any Entry.abortCall = false ∧ pastListenLog log = true := by
   have four : HasFourTuple row.state := by
     change HasFourTuple row.incarnation.state
-    cases state : row.incarnation.state <;> first | trivial | exact absurd state open_ | exact absurd state past
+    cases state : row.incarnation.state <;> trivial
   refine active_connectionLog rel read named open_ fun cs inc reads now active => ?_
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨inNames, holds⟩ := TcpLayerCalls.record_of_row base.toRel reads active.1 four
