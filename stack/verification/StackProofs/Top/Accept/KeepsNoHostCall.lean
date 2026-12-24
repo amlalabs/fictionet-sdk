@@ -45,7 +45,7 @@ theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p befor
     rw [TcpClock, noClock] at clock
     exact clock.trans (stands.program.tcpNow.trans program.tcpNow.symm)
   obtain ⟨now, nowRan, at_, -⟩ := shown.device
-  have stood : StandsAt o s n _ told r := ⟨m, stands.reached, stands.records, program, stands.table.ready⟩
+  have stood : StandsAt o s n _ told r := ⟨_, stands.reached, stands.records, program, stands.table.ready⟩
   obtain ⟨_, _, _, after_, _⟩ :=
     stood.same_state ⟨now, nowRan, at_⟩ shown.addressing noPoll device limit anyIp nothing
   exact after_

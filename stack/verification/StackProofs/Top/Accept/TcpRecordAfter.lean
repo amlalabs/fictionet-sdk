@@ -276,7 +276,8 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
       rw [closed] at waits
       rcases waits with is | is <;> cases is
     · unfold TcpTop.BeforeEstablished
-      cases state : row.incarnation.state <;> simp_all [tcpSocketState]
+      revert waits
+      cases row.incarnation.state <;> simp [tcpSocketState]
   · intro notListen notSent notReceived notClosed
     refine connectionNow_of_log ((TcpTop.open_row_handshake rel read same ?_).mono fun _ _ said => said.2 ?_)
     · intro closed
