@@ -1,6 +1,7 @@
 import RestsOnFoundations
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongEcho
+import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongOldRoute
 import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
@@ -20,6 +21,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.right_station
   StackAccept.replies_far
   StackAccept.first_excused
+  StackAccept.room_no_reason
   StackAccept.right_unreachable
 
 #rests_on_foundations
@@ -48,6 +50,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.hidesGroups_refuted
   StackAccept.hidesAddresses_refuted
   StackAccept.alwaysListens_refuted
+  StackAccept.refusesListen_refuted
   StackAccept.forgetsNagle_refuted
   StackAccept.neverWakes_refuted
   StackAccept.ignoresReset_refuted
