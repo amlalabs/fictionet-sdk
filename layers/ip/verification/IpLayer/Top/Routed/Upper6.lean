@@ -31,14 +31,30 @@ theorem not_stops6_of_decode
   · rw [ipsecField, walk] at ipsec
     cases ipsec
 
+private theorem walks_of_decode
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header)) :
+    WalkAgrees (ipv6Walk Ipv6Walk.C (wire p.val)) (walked (hostOf c e4 e6 g4 g6) (wire p.val)) := by
+  obtain ⟨whole, -, -, -, -, jumbo, -⟩ := decode6_readback p header decode
+  exact walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) whole.2.2 jumbo whole.1 whole.2.1
+    (decode6_option_limit p header decode)
+
 theorem walked_of_decode
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header)) (upper : header.tail = .Upper protocol offset) :
     walked (hostOf c e4 e6 g4 g6) (wire p.val) = .upper protocol.val offset.val := by
-  obtain ⟨whole, -, -, -, -, jumbo, walk⟩ := decode6_readback p header decode
+  obtain ⟨-, -, -, -, -, -, walk⟩ := decode6_readback p header decode
   rw [upper] at walk
-  exact (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) whole.2.2 jumbo whole.1 whole.2.1
-    (decode6_option_limit p header decode)).upper _ _ walk
+  exact (walks_of_decode decode).upper _ _ walk
+
+/-- The rules' host reads no next header where the decoder reads none. -/
+theorem noNext_of_decode
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header)) (none_ : header.tail = .NoNext offset) :
+    walked (hostOf c e4 e6 g4 g6) (wire p.val) = .noNext := by
+  obtain ⟨-, -, -, -, -, -, walk⟩ := decode6_readback p header decode
+  rw [none_] at walk
+  exact (walks_of_decode decode).no_next _ walk
 
 /-- A whole packet for this host that is read to an upper layer or to a fragment is not one to drop whatever it is. -/
 theorem not_dropped6 {cfg : HostConfig} {loopback : Bool} {b : List UInt8} (well : WellFormed6 b)

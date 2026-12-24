@@ -29,7 +29,7 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
           ipNativeRoutedUp c₀ (routedEv ev (callNow now) (st.takenFor6 c₀ (callNow now) (wire p.val)) router) = [up]) := by
   rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
     ⟨s1, host, q, at1, redirect, message, accepted, -, quiet, ⟨time, aged, -, run⟩ | ⟨-, asks, -⟩⟩
-  · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, by rw [routedEv_up]; rfl⟩⟩
+  · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, by rw [(routedEv_shows _ _ _ _).2.2.1]; rfl⟩⟩
   on_goal 2 => exact absurd asks.1 other
   obtain ⟨a, out, act, ran, step, told⟩ := v6_icmp_told mem (cfg := hostConfigTaking h.host _) (fun _ => rfl) host q
     (callNow now) group message accepted other
@@ -37,14 +37,14 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
   have none_ : ({ q with owed := q.owed ++ [] } : Whole.State) = q := by simp
   refine ⟨a, { s1 with host }, { st with q }, _, .icmp6 (callNow now).val (wire p.val) group out act [], none, run,
     quiet.answered (host' := host) at1 redirect message accepted nofun (by rw [none_]; exact step) (fun request => ?_)
-      (by simp) (by rw [none_]; exact quiet.left) rfl, by simp, ?_⟩
+      (by simp) (by rw [none_]; exact quiet.left) rfl time, by simp, ?_⟩
   · obtain ⟨position, here, -, -, _, _, _, _, means⟩ := request
     cases accepted.2.2.symm.trans here
     obtain ⟨type, long⟩ := type_of_meaning means
     refine absurd ?_ other
     simpa [icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop,
       show 0 < limit6 (wire p.val) - offset.val by simp [slice] at long; omega] using type
-  · rw [routedEv_up]
+  · rw [(routedEv_shows _ _ _ _).2.2.1]
     cases a with
     | Done => cases told; exact .inl ⟨rfl, rfl⟩
     | Up above =>

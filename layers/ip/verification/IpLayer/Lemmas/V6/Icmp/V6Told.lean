@@ -19,7 +19,7 @@ namespace IpLayerV6
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The octets of the ICMPv6 message in the packet `p` stand from `at_` to `header.end`, and `header` has the addresses
+/-- The octets of the upper layer in the packet `p` stand from `at_` to `header.end`, and `header` has the addresses
 of `p`. -/
 structure Placed6 (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) : Prop where
   long : 40 ≤ p.length
@@ -30,6 +30,14 @@ structure Placed6 (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (at_ 
   limit : header.end.val = limit6 (wire p.val)
   source : header.source.val = v6Src (wire p.val)
   destination : header.destination.val = v6Dst (wire p.val)
+
+theorem Placed6.of_decode {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {protocol : U8} {at_ : Usize}
+    (decode : fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
+    (upper : header.tail = .Upper protocol at_) (bound : header.end.val ≤ U32.max) : Placed6 p header at_ := by
+  obtain ⟨whole, limit, inside, source, destination, -, -⟩ := decode6_readback p header decode
+  obtain ⟨after, fits⟩ := decode6_upper_inside decode upper
+  exact ⟨by simpa [wire_length] using whole.1, after, fits, inside, bound, limit, source, destination⟩
 
 /-- The packet `p` has the ICMPv6 message `at_` to `header.end`. -/
 structure Message6 (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) : Prop
@@ -42,11 +50,8 @@ structure Message6 (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet) (at_
 theorem Message6.of_decode {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {at_ : Usize}
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
-    (upper : header.tail = .Upper 58#u8 at_) (bound : header.end.val ≤ U32.max) : Message6 p header at_ := by
-  obtain ⟨whole, limit, inside, source, destination, -, -⟩ := decode6_readback p header decode
-  obtain ⟨after, fits⟩ := decode6_upper_inside decode upper
-  exact ⟨⟨by simpa [wire_length] using whole.1, after, fits, inside, bound, limit, source, destination⟩, decode, upper,
-    whole.2.1⟩
+    (upper : header.tail = .Upper 58#u8 at_) (bound : header.end.val ≤ U32.max) : Message6 p header at_ :=
+  ⟨.of_decode decode upper bound, decode, upper, (decode6_readback p header decode).1.2.1⟩
 
 /-- `v6.icmp` with its packet and its message read. -/
 theorem v6_icmp_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

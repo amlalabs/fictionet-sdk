@@ -101,6 +101,19 @@ theorem accepted6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UInt
   exact and_congr_right fun _ => and_congr_left fun _ =>
     ⟨fun _ => accepted, fun _ => addressed6_withTaken6 accepted loopback⟩
 
+/-- What such a packet hands to a transport is the same. -/
+theorem recv6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UInt8}
+    (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p)
+    (loopback : c'.loopback = c.loopback) {group : Bool} {protocol : Nat} {record : Received}
+    (received : Recv6 (hostOf c' e4 (withTaken6 e6 taken) g4 g6) p group (.transport protocol record)) :
+    Recv6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p group (.transport protocol record) := by
+  obtain ⟨position, here, h58, h50, h51, upper, spec, interfaces, specOk, listed, record_⟩ := received
+  refine ⟨position, (accepted6_withTaken6 accepted loopback).1 here, h58, h50, h51, upper, spec, interfaces, specOk,
+    fun a => ?_, record_⟩
+  have each := listed a
+  rw [ite_eq_left rfl] at each ⊢
+  rw [each, own6_withTaken6 (c := c')]; rfl
+
 #print axioms configOk_withTaken6
 #print axioms accepted6_withTaken6
 

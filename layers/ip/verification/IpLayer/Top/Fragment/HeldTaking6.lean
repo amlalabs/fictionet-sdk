@@ -94,13 +94,8 @@ theorem v6_held_taking {taken : TakenAddress}
   | some u =>
     refine post.imp ?_ ?_
     · rintro ⟨pr, record, received, noIcmp, read, delivered⟩
-      refine ⟨pr, record, ?_, fun ⟨pos, here⟩ => noIcmp ⟨pos, same.2 here⟩, read, delivered⟩
-      obtain ⟨position, here, h58, h50, h51, upper, spec, interfaces, specOk, listed, record_⟩ := received
-      refine ⟨position, same.1 here, h58, h50, h51, upper, spec, interfaces, specOk, ?_, record_⟩
-      intro a
-      have each := listed a
-      rw [ite_eq_left rfl] at each ⊢
-      rw [each, own6_withTaken6 (c := c')]; rfl
+      exact ⟨pr, record, recv6_withTaken6 accepted loopback received, fun ⟨pos, here⟩ => noIcmp ⟨pos, same.2 here⟩, read,
+        delivered⟩
     · rintro ⟨pos, out, pr, x, here, received, read, answer, meaning⟩
       exact ⟨pos, out, pr, x, same.1 here, recvIcmp6_withTaken6 loopback accepted received, read,
         fun q now st sent6 sent6Frag => answer6_up_withTaken6 (answer q now st sent6 sent6Frag), meaning⟩

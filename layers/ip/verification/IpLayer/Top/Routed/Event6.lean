@@ -29,10 +29,17 @@ theorem routedEv_rule : (routedEv ev now (st.takenFor6 c₀ now p) router).rule 
   dsimp only
   split <;> rfl
 
-theorem routedEv_up (address : TakenAddress) :
-    ipNativeRoutedUp c₀ (routedEv ev now address router) = ipNativeRoutedUp c₀ (.evolved (.normal ev)) := by
+/-- `routedEv` shows what the event of the rules shows, whatever is taken in and by whatever router. -/
+theorem routedEv_shows (ev : Whole.Ev) (now : U64) (address : TakenAddress) (router : Option U128) :
+    ipNativeRoutedBelow c₀ (routedEv ev now address router) = ipNativeRoutedBelow c₀ (.evolved (.normal ev)) ∧
+    ipNativeRoutedAbove c₀ (routedEv ev now address router) = ipNativeRoutedAbove c₀ (.evolved (.normal ev)) ∧
+    ipNativeRoutedUp c₀ (routedEv ev now address router) = ipNativeRoutedUp c₀ (.evolved (.normal ev)) ∧
+    ipNativeRoutedDown c₀ (routedEv ev now address router) = ipNativeRoutedDown c₀ (.evolved (.normal ev)) ∧
+    ipNativeRoutedTime c₀ (routedEv ev now address router) = ipNativeRoutedTime c₀ (.evolved (.normal ev)) := by
   unfold routedEv
-  split <;> [rfl; (cases router <;> rfl)]
+  split
+  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · cases router <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem routedEv_step {destination : U128} (to_ : destination6 p = natBytes 16 destination.val)
     (quiet : ¬ ev.SetsHost) (ordinary : ¬ ev.Reconfig) (other : endsReasm4 ev = false)

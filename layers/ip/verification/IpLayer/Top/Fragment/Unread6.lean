@@ -84,7 +84,7 @@ theorem RoutedAt.gather_unread (at_ : RoutedAt mem c₀ h s st) (clock : h.route
     (why : data.length = 0 ∨ 128 < at_f.val ∨ s.reasm.data_max.val < start.val + data.length) :
     Gathers6 mem c₀ h now s st cast p header at_f := by
   obtain ⟨before, st0, first, quiet, still, drop, left, same, routes, six, -⟩ :=
-    at_.unread6 clock (cast != .Unicast) to_
+    at_.recv6 clock (cast != .Unicast) to_
       (fun _ => recv6_silent
         (fun _ _ accepted => by have := accepted.2.2; rw [walkFrom_taking, props.walk_eq] at this; cases this)
         fun position fragment => by
@@ -94,7 +94,7 @@ theorem RoutedAt.gather_unread (at_ : RoutedAt mem c₀ h s st) (clock : h.route
           exact fragDrop6_of_read (c := h.config) (e4 := h.addresses4) (e6 := h.addresses6) (g4 := h.groups4)
             (g6 := h.groups6) props.at_ge_40 at_.inv.dataRoom.2 piece.start_eq
             ((congrArg List.length piece.bytes).trans (wire_length data.val)) why)
-      fun _ _ room => at_.unread_reason clock to_ addressed props piece why room
+      fun _ _ room => by rw [ite_eq_left rfl]; exact at_.unread_reason clock to_ addressed props piece why room
   refine ⟨.Done, s, _, st0, v6_gather_dropped now reads why, .dropped first quiet (.inl rfl) drop left, same, routes, six,
     rfl, still.imp (fun none_ => ⟨rfl, fun e inside => ?_⟩) id⟩
   subst none_

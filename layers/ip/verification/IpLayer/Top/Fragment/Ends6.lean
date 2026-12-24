@@ -74,7 +74,7 @@ theorem HeldAt.ends (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h s
   have rule : (routedEv ev now (sty.takenFor6 c₀ now p) router).rule = some (ev, sty.takenFor6 c₀ now p) := by
     rw [← taken]; exact routedEv_rule
   refine ⟨_, { sty with q := q' }, .inr (.inl ⟨rfl, left, before, _, ev, router, rfl, ran, between, ends,
-    (routedEv_up _).trans nothing, moved, ?_, ?_⟩), rfl, routes.trans quiet.same.1, six.trans quiet.same.2.1,
+    (routedEv_shows _ _ _ _).2.2.1.trans nothing, moved, ?_, ?_⟩), rfl, routes.trans quiet.same.1, six.trans quiet.same.2.1,
     redirect.trans quiet.redirect, clock⟩
   · have reason := reason qx with_ host_
     unfold Reasoned6 at reason ⊢

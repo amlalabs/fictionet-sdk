@@ -60,8 +60,8 @@ theorem wrong_not_walked {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : 
 variable {c₀ : Config} {h : Hosted} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} {now : U64}
 
 /-- A packet too short for a destination is dropped, and the host takes no address in for it. -/
-private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st) (redirect : redirOf s'.host = redirOf s.host)
-    {p : List UInt8} (group : Bool) (short : p.length < 40) :
+private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st) (clock : s'.host.now = s.host.now ∨ s'.host.now = now)
+    (redirect : redirOf s'.host = redirOf s.host) {p : List UInt8} (group : Bool) (short : p.length < 40) :
     Answered6 mem c₀ h now s st (.recv6 p group .none) (st.takenFor6 c₀ now p) none st s' st := by
   have none_ : st.takenFor6 c₀ now p = {} := by
     unfold IpEvolvedState.takenFor6
@@ -71,7 +71,7 @@ private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st) (redirect : re
     recv6_silent (fun _ _ taken => absurd taken.1.1 (by omega)) fun _ fragment => absurd fragment.1.1 (by omega)
   rw [none_]
   exact {
-    first := ⟨[], .nil rfl, by simp⟩
+    first := ⟨[], .nil rfl, List.forall_mem_nil _, clock.imp_left (⟨·, rfl, rfl, rfl⟩)⟩
     step := ⟨⟨IpEvolvedStep.normal (by not_sets_host) st.q id silent, IpEvolvedEv.noEnd4 rfl⟩,
       .inl (.inl (.inl (.inl short))), owedByRoute_none rfl⟩
     left := at_, same := ⟨rfl, rfl, rfl, rfl⟩, redirect }
@@ -80,13 +80,13 @@ private theorem RoutedAt.short6 (at_ : RoutedAt mem c₀ h s' st) (redirect : re
 private theorem Quiet6.then_answered {s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} (quiet : Quiet6 mem c₀ h now s1 st host q)
     {ev : Whole.Ev} {address : TakenAddress} {router : Option U128} {st0 st' : IpEvolvedState}
-    (answered : Answered6 mem c₀ h now s { st with q } ev address router st0 s' st') :
+    (answered : Answered6 mem c₀ h now s { st with q } ev address router st0 s' st') (late : s'.host.now = now) :
     Answered6 mem c₀ h now s st ev address router st0 s' st' := by
   obtain ⟨before, run, between⟩ := quiet.first
-  obtain ⟨after, run', between'⟩ := answered.first
+  obtain ⟨after, run', between', -⟩ := answered.first
   exact { answered with
     first := ⟨before ++ after, IpLayerExpire.runs_append run run', fun e member =>
-      (List.mem_append.mp member).elim (between e) (between' e)⟩
+      (List.mem_append.mp member).elim (between e) (between' e), .inr late⟩
     same := ⟨answered.same.1, answered.same.2.1.trans quiet.same.1, answered.same.2.2.1.trans quiet.same.2.1,
       answered.same.2.2.2.trans quiet.same.2.2⟩ }
 
@@ -133,7 +133,7 @@ private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl R
     ∃ st', Answered6 mem c₀ h now s st (.reject6 now.val (wire p.val) (cast != .Unicast) err owe)
       (st.takenFor6 c₀ now (wire p.val)) none st { s1 with host := host' } st' := by
   refine ⟨_, {
-    first := ⟨[], .nil rfl, by simp⟩
+    first := ⟨[], .nil rfl, List.forall_mem_nil _, .inr (made.core.now_eq.trans clock)⟩
     step := ⟨routedEv_step (router := none) to_ (by not_sets_host) id rfl (fun _ => .inr rfl) nofun
       (by rw [at_.host]; exact made.step), ?_, ?_⟩
     left := made.left at_ clock
@@ -181,7 +181,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   have cast : ((if group then .Multicast else .Unicast : fictionet_interface_packets.LinkCast) != .Unicast) = group := by
     cases group <;> simp
   obtain ⟨s1, at1, clock, reached, redirect, waits, called⟩ := at_.arrive6 forward p group
-  replace clock := clock.imp_left And.left
+  replace clock := clock.imp_left fun ⟨none_, same⟩ => And.intro none_ (congrArg (·.host.now) same)
   rw [called]
   obtain ⟨answer, posed, said⟩ := ok_of_spec
     (problemOf_report h.config h.addresses4 h.addresses6 h.groups4 h.groups6 p decoded decode)
@@ -191,7 +191,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     refine ⟨s1, v6_arrive_headless decode ends, .inl ?_⟩
     by_cases long : 40 ≤ (wire p.val).length
     swap
-    · exact ⟨st, st, _, at1.short6 redirect group (by omega), .inl rfl⟩
+    · exact ⟨st, st, _, at1.short6 (clock.imp_left And.right) redirect group (by omega), .inl rfl⟩
     have to_ : destination6 (wire p.val) = natBytes 16 (⟨BitVec.ofNat 128 (v6Dst (wire p.val))⟩ : U128).val := by
       rw [destination6_eq _ long]
       exact congrArg _ (Nat.mod_eq_of_lt (IpLayerWire.beNat_lt _ 24 16)).symm
@@ -205,7 +205,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   obtain ⟨long, version, from_, to_⟩ := read
   have there : destination6 (wire p.val) = natBytes 16 destination.val := by rw [destination6_eq _ long, to_]
   obtain ⟨good, ours, sends, mine, meant⟩ := at1.inv.ends6 long from_ to_
-  rw [← at1.taken6 clock there] at meant
+  rw [← at1.taken6 (clock.imp_left And.left) there] at meant
   by_cases both : good = true ∧ ours = true
   case neg =>
     have foreign := mt meant.mp both
@@ -233,9 +233,11 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
   rcases at1.makes_room again reached True (fun host => ok (fictionet_core.layer.Arrival.Done, { s1 with host })) (fun time host => do
       let host' ← v6.parameter mem host time (if group then .Multicast else .Unicast) p problem
       ok (fictionet_core.layer.Arrival.Done, { s1 with host := host' })) with
-    ⟨host, q, quiet, time, -, room, run⟩ | ⟨host, quiet, -, full, still, run⟩
+    ⟨host, q, quiet, time, -, room, run⟩ | ⟨host, quiet, -, full, still, late, run⟩
   case inr =>
-    exact ⟨_, run, .inr { left := quiet.left, redirect := quiet.redirect.trans redirect, full, waits := waits still
+    exact ⟨_, run, .inr { left := quiet.left, redirect := quiet.redirect.trans redirect, full
+                          clock := late.elim (fun same => clock.imp (fun stays => same.trans stays.2) same.trans) .inr
+                          waits := waits still
                           asks := ⟨err, by rw [at_.host]; exact stops⟩ }⟩
   have at2 := quiet.left
   have taken : ({ st with q } : IpEvolvedState).takenFor6 c₀ (callNow now) (wire p.val) =
@@ -266,10 +268,10 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
       (fun _ => recv6_silent (OverPadded6.unread over).1 fun _ fragment => absurd fragment
         ((OverPadded6.unread over).2 _))
       (.inl (.inr (.inr (.inr (.inl over)))))
-    exact ⟨st0, st0, _, quiet.then_answered answered, .inl rfl⟩
+    exact ⟨st0, st0, _, quiet.then_answered answered (made.core.now_eq.trans time), .inl rfl⟩
   · obtain ⟨st', answered⟩ := made.answered at2 time (quiet.redirect.trans redirect) there
       (refused6_of_stops decode ipsec named stops addressed over)
     rw [cast] at answered
-    exact ⟨_, st', _, quiet.then_answered answered, .inr ⟨err, owe, by rw [at_.host]; exact has, rfl⟩⟩
+    exact ⟨_, st', _, quiet.then_answered answered (made.core.now_eq.trans time), .inr ⟨err, owe, by rw [at_.host]; exact has, rfl⟩⟩
 
 end IpLayerTop

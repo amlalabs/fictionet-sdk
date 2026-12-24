@@ -107,21 +107,21 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
     ⟨s1, host, q, at1, redirect, message, accepted, names, quiet, last⟩
   · exact ⟨s', run, .inl ⟨st0, st0, _, none, answered, .inl rfl⟩⟩
   rcases request_reads message request with ⟨reads, error⟩ | ⟨code, echo, reads, clean, means⟩
-  · -- A message with an error is dropped, room or not.
-    have run : (ipCompletionNativeLayer mem).arrive s now (.Packet (.Ipv6 p group)) = ok (.Done, { s1 with host }) := by
-      rcases last with ⟨-, -, -, run⟩ | ⟨-, -, -, -, run⟩
-      · rw [run, v6_icmp_reads mem host _ false message reads]; dsimp only; rw [bind_ok]; rfl
-      · exact run
+  · -- A message with an error is dropped, and asks for no place in the ring.
+    rcases last with ⟨time, -, -, run⟩ | ⟨-, asks, -⟩
+    swap
+    · exact absurd error.choose_spec (asks.2 _)
+    rw [v6_icmp_reads mem host _ false message reads] at run
     refine ⟨_, run, .inl ⟨{ st with q }, _, .icmp6 (callNow now).val (wire p.val) group .none .discard [], none,
       quiet.answered (host' := host) at1 redirect message accepted nofun
         (StepIcmp6Facts.step { upward := rfl, accepted, state_eq := rfl
                                answer := ⟨fun no => absurd error.choose_spec (no _), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩ })
-        (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl, .inr ⟨_, _, rfl⟩⟩⟩
+        (fun ⟨position, here, _, clean, _⟩ => ?_) (by simp) (by simpa using quiet.left) rfl time, .inr ⟨_, _, rfl⟩⟩⟩
     cases accepted.2.2.symm.trans here
     exact absurd error.choose_spec (clean _)
-  rcases last with ⟨time, aged, room, run⟩ | ⟨rfl, -, full, left, run⟩
+  rcases last with ⟨time, aged, room, run⟩ | ⟨rfl, -, full, left, late, run⟩
   case inr =>
-    refine ⟨_, run, .inr ⟨quiet.left, quiet.redirect.trans redirect, full, left, ?_⟩⟩
+    refine ⟨_, run, .inr ⟨quiet.left, quiet.redirect.trans redirect, late, full, left, ?_⟩⟩
     rw [at_.host]
     exact ⟨offset.val, accepted.2.2, accepted.1, clean, _, _, _, _, means⟩
   have at2 := quiet.left
@@ -139,7 +139,7 @@ theorem arrive_echo6 {c₀ : Config} {h : Hosted}
       (StepIcmp6Facts.step
         { upward := ?_, accepted := (accepted6_hostConfigWithStatic_iff _ none _ _ _ _).mpr accepted, state_eq := rfl
           answer := ?_ }) (fun _ => ?_) (fun f member => ?_)
-      (told.left at2) (hostSameCore_redirOf told.core), .inr ⟨_, _, rfl⟩⟩⟩
+      (told.left at2) (hostSameCore_redirOf told.core) (told.core.now_eq.trans time), .inr ⟨_, _, rfl⟩⟩⟩
   · cases act <;> first | rfl | exact absurd rfl (told.alone _ _)
   · have answer := told.answer (callNow now).val (room ⟨request, clean⟩)
     dsimp only at answer

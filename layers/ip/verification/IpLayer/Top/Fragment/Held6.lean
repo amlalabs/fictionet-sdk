@@ -93,7 +93,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
       .inl ⟨_, rfl⟩, ⟨step (by not_sets_host) id rfl ⟨entry, n, z, body, code, inside, key, live, fits, finished, bytes,
         ecn, full, group, received, noIcmp,
         fun position kept => (Whole.Accepted6.not_fragment accepted position kept).elim, rfl⟩, ?_,
-        owedByRoute_none rfl⟩, by rw [routedEv_up]; rfl, reads, accepted.1, fun protocol d same => ?_⟩
+        owedByRoute_none rfl⟩, by rw [(routedEv_shows _ _ _ _).2.2.1]; rfl, reads, accepted.1, fun protocol d same => ?_⟩
     · unfold Reasoned6
       rw [routedEv_rule]
       exact small accepted
@@ -118,7 +118,7 @@ theorem reads_held6 {k : Key} {entry : Reassembly} {made : Slice U8} {cast : fic
         cases accepted.2.2.symm.trans again.2.2
         rw [icmp6Message_eq_of_meaning _ _ asks] at quotes
         cases quotes
-    · rw [routedEv_up]
+    · rw [(routedEv_shows _ _ _ _).2.2.1]
       cases out with
       | none => rcases above with (_ | _) | _ <;> exact reads.elim
       | _ => rfl

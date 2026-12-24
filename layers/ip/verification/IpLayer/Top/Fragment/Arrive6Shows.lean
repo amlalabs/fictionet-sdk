@@ -32,18 +32,6 @@ theorem Shows6.append {now : Nat} {es fs : List IpNativeRoutedEv} {x y : List Wh
   down := fun e member => (List.mem_append.mp member).elim (one.down e) (two.down e)
   timed := fun e member => (List.mem_append.mp member).elim (one.timed e) (two.timed e)
 
-/-- `routedEv` shows what the event of the rules shows, whatever is taken in and by whatever router. -/
-theorem routedEv_shows (ev : Whole.Ev) (now : U64) (address : TakenAddress) (router : Option U128) :
-    ipNativeRoutedBelow c₀ (routedEv ev now address router) = ipNativeRoutedBelow c₀ (.evolved (.normal ev)) ∧
-    ipNativeRoutedAbove c₀ (routedEv ev now address router) = ipNativeRoutedAbove c₀ (.evolved (.normal ev)) ∧
-    ipNativeRoutedUp c₀ (routedEv ev now address router) = ipNativeRoutedUp c₀ (.evolved (.normal ev)) ∧
-    ipNativeRoutedDown c₀ (routedEv ev now address router) = ipNativeRoutedDown c₀ (.evolved (.normal ev)) ∧
-    ipNativeRoutedTime c₀ (routedEv ev now address router) = ipNativeRoutedTime c₀ (.evolved (.normal ev)) := by
-  unfold routedEv
-  split
-  · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · cases router <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-
 theorem shows_one {now : Nat} {e : IpNativeRoutedEv} {below : List Whole.Below} (shown : ipNativeRoutedBelow c₀ e = below)
     (above : ipNativeRoutedAbove c₀ e = []) (up : ipNativeRoutedUp c₀ e = []) (down : ipNativeRoutedDown c₀ e = [])
     (timed : ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some now) : Shows6 c₀ now [e] below := by

@@ -45,7 +45,7 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
     (∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = now.val ∧ (asks → q.owed.length < q.ring) ∧
         run = next now host) ∨
       ∃ host, Quiet6 mem c₀ h now s st host st.q ∧ asks ∧ st.q.ring ≤ st.q.owed.length ∧ LeftOwed mem s.host now ∧
-        run = full host := by
+        (host.now = s.host.now ∨ host.now = now) ∧ run = full host := by
   dsimp only
   -- From a ring with room the clock goes on, and the estimates age.
   have goes : ∀ {host1 left before}, RoutedAt mem c₀ h { s with host := host1 } { st with q := { st.q with owed := left } } →
@@ -77,6 +77,8 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
   · rename_i full
     obtain ⟨host, left, before, run, drops, between, suffix, settled, redirect, count, still, -, -, -, clock⟩ :=
       at_.settles now now.val
+    replace clock := clock.imp_right fun late =>
+      UScalar.eq_of_val_eq (y := now) (by rw [late, again]; exact max_eq_left reached)
     rw [run, bind_ok]
     split
     · rename_i stays
@@ -88,10 +90,10 @@ theorem RoutedAt.makes_room {β : Type} (at_ : RoutedAt mem c₀ h s st) (again 
       dsimp only at length
       rw [count] at stays
       obtain rfl : left = st.q.owed := suffix.eq_of_length_le (by omega)
-      exact .inr ⟨host, ⟨settled, ⟨before, drops, between⟩, redirect, rfl, rfl, rfl⟩, full.1, by omega, still (by omega), rfl⟩
+      exact .inr ⟨host, ⟨settled, ⟨before, drops, between⟩, redirect, rfl, rfl, rfl⟩, full.1, by omega, still (by omega), clock, rfl⟩
     · rename_i room
       exact .inl (goes settled drops between (fun _ => by omega) redirect
-        (clock.trans (by rw [again]; exact max_le le_rfl reached)))
+        (clock.elim (fun same => same ▸ reached) fun late => late ▸ le_rfl))
   · rename_i room
     exact .inl (goes (left := st.q.owed) (before := []) at_ (.nil rfl) (by simp)
       (fun wanted => by by_contra no; exact room ⟨wanted, by omega⟩) rfl reached)

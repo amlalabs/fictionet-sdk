@@ -26,12 +26,10 @@ private theorem RoutedAt.echo_room (at_ : RoutedAt mem c₀ h s st) (again : cal
     ∃ host q, Quiet6 mem c₀ h now s st host q ∧ host.now = now ∧ q.aged = st.q.aged ∧
       (if s.host.icmp.len >= s.host.icmp.count then Host.settle_owed mem s.host now else ok s.host) = ok host := by
   split
-  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, -, -, -, -, first, last⟩ :=
+  · obtain ⟨host, left, before, run, drops, between, -, settled, redirect, -, -, -, -, late⟩ :=
       at_.settles now now.val
-    rw [again, clock, max_self] at last
-    rw [clock] at first
     exact ⟨host, _, ⟨settled, ⟨before, drops, between⟩, redirect, rfl, rfl, rfl⟩,
-      UScalar.eq_of_val_eq (Nat.le_antisymm last first), rfl, run⟩
+      late.elim (·.trans clock) fun late => UScalar.eq_of_val_eq (by rw [late, again, clock, max_self]), rfl, run⟩
   · exact ⟨s.host, st.q, .start at_, clock, rfl, rfl⟩
 
 open scoped Classical in
