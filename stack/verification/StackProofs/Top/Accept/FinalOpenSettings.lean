@@ -3,8 +3,8 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: the fields of `SettingsAsked` that no theorem gives for one call
 
 NOT PROVED. Each lemma is one field of `SettingsAsked` (the field `settings` of `CallShows`) for one call
-of a program, from what stands before it. `noTimeout` and `noStation` are proved (`refusedRight`) and
-are not here. Nothing else is in this file. -/
+of a program, from what stands before it. `noTimeout` and `noStation` are proved (`refusedRight`), and so is
+`addresses` (`AddrsHeld.shown`); they are not here. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -36,11 +36,6 @@ theorem anyIp (c : CallRan codeOffsets s n call m next seen entries calls items 
 theorem timeout (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ ms answer, .evolved (.setting (.timeout ms answer)) ∈ (recordsSeen seen items).ipLog →
       ∃ asked, step.call = .reassemblyTimeout asked answer ∧ ms.val = asked.micros.val / 1000 := sorry
-
-theorem addresses (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ v6, heldBy step.addressing v6 = (match step.call with
-      | .addresses asked true => askedOf asked v6
-      | _ => g.addrs v6) := sorry
 
 theorem noAddresses (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ asked, step.call = .addresses asked false →

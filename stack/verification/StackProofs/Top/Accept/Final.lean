@@ -39,7 +39,10 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       holds := .of_start run made
       starts := starts_at_station start made reached
       settings := SettingsHeld.start run.asked made reached
-      addresses := AddressesHeld.start start }⟩
+      addresses := AddressesHeld.start start
+      groups := GroupsSound.start made reached
+      addrs := AddrsHeld.start start rfl
+      ipMtu := run.asked.ipMtu }⟩
 
 /-- **The whole stack.** NOT PROVED: it rests on the open lemmas of the FinalOpen files. -/
 theorem programMeetsRfc : ProgramMeetsRfc := by

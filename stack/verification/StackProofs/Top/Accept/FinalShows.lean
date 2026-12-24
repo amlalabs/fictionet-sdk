@@ -17,7 +17,7 @@ import StackProofs.Top.Accept.TcpRulesOfCode
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `asked`, `clock`, `tcpClock`; of
-`settings` the fields `noTimeout` and `noStation`; `inForce` for every call but the polls (from
+`settings` the fields `noTimeout`, `noStation` and `addresses`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `tcp` and `ip` of `WakesFor`; of `reads` the
 readings `FinalOpen.readJoined` names. Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -44,7 +44,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   anyIp := FinalOpen.anyIp c
   timeout := FinalOpen.timeout c
   noTimeout := (refusedRight c.stood.with_.reached c.stood.holds.medium call c.ran.shown).noTimeout
-  addresses := FinalOpen.addresses c
+  addresses := c.stood.addrs.shown c.ran.shown
   noAddresses := FinalOpen.noAddresses c
   noRoutes := FinalOpen.noRoutes c
   station := FinalOpen.station c
