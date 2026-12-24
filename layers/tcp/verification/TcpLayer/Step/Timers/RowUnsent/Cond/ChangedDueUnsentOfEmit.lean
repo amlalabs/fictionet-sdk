@@ -123,9 +123,9 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     -- a refused segment that occupied sequence space left SND.NXT past ISS; an
     -- acknowledgment alone leaves the row as `sent` made it, a held SYN,ACK still owed
     (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
-    RowMatchesInc deviceMtu lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) nm
+    RowMatchesInc deviceMtu lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal true]) nm
       (unsentWithWaitCleared occ after) inc2 := by
-  have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) =
+  have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal true]) =
       toHostLog (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) := by
     rw [toHostLog_append, toHostLog_append, toHostLog_unsentSeg_eq_emitCallsEvs]
   have hm1 := rowMatchesInc_of_toHostLog_eq hlog hm
@@ -180,7 +180,7 @@ theorem changedRows_unsent_of_emit {occ : Bool}
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2)
     (hrm_unsent : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
-      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
+      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       (slotRecordId at_ after)
       (unsentWithWaitCleared occ after) inc2)
     (hCR : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
@@ -189,7 +189,7 @@ theorem changedRows_unsent_of_emit {occ : Bool}
     let row' : conn.Conn Bf Rn :=
       (unsentWithWaitCleared occ after)
     ChangedRows mem laws config key cookieKey deviceMtu s'' cs'
-      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
+      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       at_ row' inc2 := by
   let row' : conn.Conn Bf Rn :=
     (unsentWithWaitCleared occ after)
@@ -287,7 +287,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
     let row' : conn.Conn Bf Rn :=
       (unsentWithWaitCleared occ after)
     ChangedNotBefore deviceMtu mem laws s'' cs'
-      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
+      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       at_ row' inc2 := by
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have wf := hCR.slot_wf.connected hft
@@ -345,7 +345,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
     let row' : conn.Conn Bf Rn :=
       (unsentWithWaitCleared occ after)
     ChangedDue deviceMtu mem laws s'' cs'
-      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
+      (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal true])
       at_ row' inc2 := by
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have hact_emit : ActiveRowInc deviceMtu mem laws s_emit cs'

@@ -293,9 +293,9 @@ theorem witness_deferred_below_ack_pos :
 /-- Positive witness: `unsentSeg` projects to `.sent` in `toHostLog`, emits
 `[.sendError reason]` on `below`, and emits `[.conn ...]` on `down`. -/
 theorem witness_unsent_seg_pos :
-    CallsEv.below (Message := Unit) (.unsentSeg 1 testPair testTx testMore (.refused .noRoute)) =
+    CallsEv.below (Message := Unit) (.unsentSeg 1 testPair testTx testMore (.refused .noRoute) true) =
       [.sendError .noRoute] ∧
-    CallsEv.down (Message := Unit) (.unsentSeg 1 testPair testTx testMore (.refused .noRoute)) =
+    CallsEv.down (Message := Unit) (.unsentSeg 1 testPair testTx testMore (.refused .noRoute) true) =
       [.conn (.v4 0) (.v4 0) (.segment testTx.bytes testTx.ect testTx.dontFragment testMore)] :=
   ⟨rfl, rfl⟩
 

@@ -324,7 +324,7 @@ theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | unsentConnReply _ _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
-        | unsentSeg _ _ _ _ _ | pathLimited _ _ _ _ _ _ =>
+        | unsentSeg _ _ _ _ _ _ | pathLimited _ _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | deferred _ _ | queueReport _ _ _ | release _ _ _ | resolution _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
@@ -722,7 +722,7 @@ theorem toHostLog_above_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.Calls
     | keepAliveAbortOwe _ _ _ _ _ =>
       simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
         TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above] using ih h.2
-    | pathLimited _ _ _ _ _ _ lost =>
+    | pathLimited _ _ _ _ _ _ lost | unsentSeg _ _ _ _ _ lost =>
       cases lost <;> simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
         TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above] using ih h.2
     | _ =>
@@ -759,6 +759,7 @@ theorem toHostLog_below_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.Calls
         TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] using ih h.2
     | pathLimited =>
       simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
+    | unsentSeg _ _ _ _ _ lost => cases lost <;> exact ih h.2
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog]
       exact ih h.2
@@ -791,7 +792,7 @@ theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCalls.CallsE
       have hhe : he.down = [] := h.1
       simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, hhe, List.nil_append] at hd
       exact ih h.2 hzs d hd
-    | unsentSeg _ _ _ _ _ =>
+    | unsentSeg _ _ _ _ _ _ =>
       simp [TcpProtoSpec.HostCalls.CallsEv.down] at h
     | pathLimited =>
       simp [TcpProtoSpec.HostCalls.CallsEv.down] at h

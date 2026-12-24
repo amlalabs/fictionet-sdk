@@ -98,7 +98,7 @@ theorem skimmed_rows_eq {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
 /-! ## Neutral `clockTick` step when `pull_report` finds nothing -/
 
 theorem neutral_clockTick (t : Nat) : Neutral (CallsEv.clockTick (Message := Msg) t) :=
-  ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+  ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
 theorem kept_clockTick (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
@@ -372,7 +372,7 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 /-! ## Complete `MeetsRfc.pull` (including `Takes.refused` via `CallsEv.upperRefusal`) -/
 
 theorem neutral_upperRefusal (t : Nat) : Neutral (.upperRefusal t) :=
-  ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+  ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
 theorem kept_upperRefusal (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}

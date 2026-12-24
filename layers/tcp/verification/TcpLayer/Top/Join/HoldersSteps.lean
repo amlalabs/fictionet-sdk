@@ -187,7 +187,12 @@ theorem RunsKept.of_unsent (laws : TcpStorageLaws mem) {now : U64}
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem before now why = _ at run
   rw [TcpEffect.Tcp.layer_unsent_eq] at run
   cases why with
-  | Arguments | NoRoute | LocalNetwork => exact .of_unsent_chosen laws run
+  | Arguments | NoRoute =>
+    dsimp only at run
+    split at run
+    · exact .of_deferred laws run
+    all_goals exact .of_unsent_chosen laws run
+  | LocalNetwork => exact .of_unsent_chosen laws run
   | AddressUnreachable6 =>
     obtain ⟨⟨table, _, _⟩, marked, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run

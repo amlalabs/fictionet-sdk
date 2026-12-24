@@ -290,7 +290,7 @@ theorem callSteps_of_refused
   have hlatle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
-  have hneu : TcpLayerTopCloseLog.Neutral ev := ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
+  have hneu : TcpLayerTopCloseLog.Neutral ev := ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
   have hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l

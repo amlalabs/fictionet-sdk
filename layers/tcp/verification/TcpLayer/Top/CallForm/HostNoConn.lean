@@ -80,35 +80,6 @@ theorem hostThrottle_of_noConn {Secret : Type}
   intro _ nm event _ _ member _
   exact (closed (.conn nm event) (List.mem_of_getElem? member)).1.elim
 
-/-- The last two rules of the call form for a host with no connection: no segment of a
-connection is refused for its size, and what the log says of a RECEIVE the host refused
-(`recv`) stands. -/
-theorem pathLimit_of_noConn {Secret : Type}
-    {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
-    {cookies : Option TcpProtoSpec.Cookie.Tag}
-    (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))
-    (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
-      fun _ _ => False) :
-    TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l cookies
-      fun _ _ => False := by
-  refine ⟨?_, recv⟩
-  intro i x member _ _
-  have logged : TcpProtoSpec.HostCalls.toHostLog [x] ⊆ TcpProtoSpec.HostCalls.toHostLog l := by
-    intro e he
-    obtain ⟨pre, post, split⟩ := List.append_of_mem (List.mem_of_getElem? member)
-    rw [split, show pre ++ x :: post = pre ++ ([x] ++ post) from rfl,
-      TcpProtoSpec.HostCalls.toHostLog_append, TcpProtoSpec.HostCalls.toHostLog_append]
-    exact List.mem_append_right _ (List.mem_append_left _ he)
-  cases x with
-  | pathLimited nm pair t limit tx more lost =>
-    exact (closed (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
-      (logged (by cases lost <;> simp [TcpProtoSpec.HostCalls.toHostLog]))).1.elim
-  | unsentSeg nm pair tx more _ =>
-    exact (closed (.conn nm ⟨some pair, none, .entry (.sent tx more)⟩)
-      (logged (by simp [TcpProtoSpec.HostCalls.toHostLog]))).1.elim
-  | _ => trivial
-
 private theorem evOk_of_names_nil {mmsS : TcpProtoSpec.IpVersion → Nat} {pre : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (hn : TcpProtoSpec.HostForm.names pre = []) {e : TcpProtoSpec.HostForm.HostEv Msg}
     (hne : match e with
@@ -173,9 +144,15 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
           · obtain ⟨c, hc, ht⟩ := ihy hx' (fun z hz => hncr z (List.mem_cons_of_mem _ hz))
             exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
         | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _
-        | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _
+        | queueReport _ _ _ | negativeAdvice _ _ _ | release _ _ _
         | cookieOwe _ _ _ _ =>
           exact (hncr _ List.mem_cons_self).1.elim
+        | unsentSeg _ _ _ _ _ lost =>
+          cases lost with
+          | false =>
+            obtain ⟨c, hc, ht⟩ := ihy hx hncr
+            exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
+          | true => exact (hncr _ List.mem_cons_self).1.elim
         | pathLimited nm pair t limit _ _ =>
           exact (hncr (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
             (by simp [TcpProtoSpec.HostCalls.toHostLog])).1.elim
@@ -206,9 +183,13 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       obtain ⟨c, hc, hct⟩ := hmem_time b hb hncr
       exact hnd.1 c hc ta tb hta (hct.trans htb)
     | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _
-    | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _
+    | queueReport _ _ _ | negativeAdvice _ _ _ | release _ _ _
     | cookieOwe _ _ _ _ =>
       exact (hnc _ List.mem_cons_self).1.elim
+    | unsentSeg _ _ _ _ _ lost =>
+      cases lost with
+      | false => exact ih hnc hnd.2
+      | true => exact (hnc _ List.mem_cons_self).1.elim
     | pathLimited nm pair t limit _ _ =>
       exact (hnc (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
         (by simp [TcpProtoSpec.HostCalls.toHostLog])).1.elim

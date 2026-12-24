@@ -359,14 +359,6 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     have tk : ∀ (a r : List (CallsEv Msg)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
       intro a r j
       rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-    have lowers : ∀ (cs' : Nat → List (Inc Msg)) (k : Nat) nm pair limit,
-        lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs'
-            (toHostLog l ++ [he] ++ toHostLog (post.take k)) nm pair limit =
-          lowersPath (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs'
-            (toHostLog l ++ toHostLog (post.take k)) nm pair limit := by
-      intro cs' k nm pair limit
-      unfold lowersPath
-      rw [subLog_insert_non_conn nm _ _ he hnc]
     have postTake : ∀ k, ∀ b ∈ toHostLog (post.take k), ∀ tb, b.time = some tb → t ≤ tb := by
       intro k b hb tb htb
       apply postTime b _ tb htb
@@ -450,7 +442,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         have reads' := hostReads_insert (toHostLog (post.take k)) cs' reads (postTake k)
         have := h (l.length + 1 + k) x hi' cs' (by rw [hostIns]; exact reads')
         rw [hostIns] at this
-        exact (sizeRefusalOk_congr (lowers cs' k)).mp this
+        exact (sizeRefusalOk_congr fun nm => subLog_insert_non_conn nm _ _ he hnc).mp this
     · intro h i x hi cs' reads
       by_cases hlt : i < l.length
       · have hi' : (l ++ post)[i]? = some x := by
@@ -480,7 +472,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           have reads' := hostReads_drop (toHostLog (post.take k)) cs' reads
           have := h (l.length + k) x hi' cs' (by rw [hostPlain]; exact reads')
           rw [hostPlain] at this
-          exact (sizeRefusalOk_congr (lowers cs' k)).mpr this
+          exact (sizeRefusalOk_congr fun nm => subLog_insert_non_conn nm _ _ he hnc).mpr this
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t

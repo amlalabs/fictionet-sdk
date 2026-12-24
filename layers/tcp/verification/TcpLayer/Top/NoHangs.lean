@@ -7,6 +7,7 @@ import TcpLayer.Step.NoHangs.RankRest
 import TcpLayer.Step.NoHangs.PullNotTaken
 import TcpLayer.Step.NoHangs.Emit
 import TcpLayer.Step.NoHangs.Unsent
+import TcpLayer.Top.NoHangs.UnsentWork
 import TcpLayer.Step.NoHangs.Deferred
 import TcpLayer.Step.NoHangs.SilentMss
 import TcpLayer.Step.NoHangs.Pull
@@ -37,8 +38,8 @@ so `MeetsRfc` holds on it (`MeetsRfc.restrict`).
   `deferred_silentMss_lt_of_below`): a size refusal that lowers a row's send
   MSS keeps `nhSilent` and lowers the send MSS. It is within `tcpTicks`
   (`nhSilentMss_le_ticks`).
-* `ends`: every move lowers `nhWork now` (`emit_work_lt`, `unsent_work_lt`,
-  `deferred_work_lt_of_below`, `up_work_lt`).
+* `ends`: every move lowers `nhWork now` (`emit_work_lt`, `unsent_workLt`,
+  `deferred_workLt`, `up_work_lt`).
 * `wakes`: the rank is `nhRank` (`rank_step_le`, `rank_rest_le`,
   `rank_rest_lt`).
 
@@ -193,13 +194,13 @@ theorem tcp_no_hangs
         fictionet_interface_datagrams.SendRefusal.Arguments ceil.1 ceil.2
       rw [same] at d
       obtain ⟨es, rel₁⟩ := next rel e
-      exact ⟨unsent_work_lt now rel e rel₁ d, unsent_silentMss_lt now early rel e rel₁ d⟩
+      exact ⟨(unsent_workLt now rel e rel₁ d).nhWork_lt _, unsent_silentMss_lt now early rel e rel₁ d⟩
     · have below : s₁'.prepared = .Reset → (effNow s₁' now).val < seq.FAR.val - 1 :=
         fun hr => by
           by_contra hn
           exact ceil ⟨hr, hn⟩
       obtain ⟨es, rel₁⟩ := next rel e
-      exact ⟨deferred_work_lt_of_below now rel e rel₁ d below,
+      exact ⟨(deferred_workLt now rel e rel₁ d below).nhWork_lt _,
         deferred_silentMss_lt_of_below now early rel e rel₁ d below⟩
   -- Silent moves lower `nhSilentMss now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
@@ -241,7 +242,7 @@ theorem tcp_no_hangs
         exact emit_work_lt now rel e rel₁ len w
       | unsent e u =>
         obtain ⟨es, rel₁⟩ := next rel e
-        exact unsent_work_lt now rel e rel₁ u
+        exact (unsent_workLt now rel e rel₁ u).nhWork_lt _
       | deferred e d => exact (defMove early rel e d).1
     · intro now s s' w early p re ew le ne
       exact (noRest early p re ew le ne).elim

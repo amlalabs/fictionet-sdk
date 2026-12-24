@@ -238,6 +238,31 @@ theorem rmi_same_host_local {Bf' Rn' : Type}
       obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
       exact ⟨c1, c2, c3, c4, by rw [hsame]; exact c5, c6⟩ }
 
+/-- A step that keeps the rows and the host log keeps `RowsInv`, under the same reading. -/
+theorem rowsInv_same_host_same_rows
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hrows_eq : s'.rows = s.rows)
+    (hsame : toHostLog (l ++ es) = toHostLog l)
+    (hrec_back : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    RowsInv mem laws config key cookieKey deviceMtu s' cs (l ++ es) := by
+  have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
+    unfold SlotSome; rw [hrows_eq]
+  exact TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) hRows (by rw [hrows_eq])
+    (fun i r hs => (hslot_iff i r).1 hs)
+    (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => rmi_same_host_local _ _ hsame hm)
+    (fun i row _ ha => ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩)
+    (fun nm inc ⟨i, row, hs, hst, hid, hm⟩ =>
+      ⟨i, row, (hslot_iff i row).2 hs, hst, hid, rmi_same_host_local _ _ hsame hm⟩)
+    (fun _ _ _ _ _ he3 hrec' =>
+      let ⟨ha, hf⟩ := he3 (hrec_back hrec')
+      ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
+        TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩)
+
 /-- Generic `RecordsStep` builder for any step that preserves `rows` and `toHostLog`
 while advancing `clock` monotonically. -/
 theorem recordsStep_same_host_same_rows
@@ -262,14 +287,7 @@ theorem recordsStep_same_host_same_rows
       ActiveRowInc deviceMtu mem laws s cs l i row inc := fun i row inc ha =>
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host_local _ _ hsame.symm ha.2.2.2⟩
   refine ⟨cs, by rw [hsame]; exact hR, ?_, ?_, ?_, fun hrec => recordsInv_of_rows_eq hrec hrows_eq⟩
-  · exact
-      TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) hRows (by rw [hrows_eq]) (fun i r hs => (hslot_iff i r).1 hs)
-        (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => rmi_same_host_local _ _ hsame hm) hact_back
-        (fun nm inc ⟨i, row, hs, hst, hid, hm⟩ => ⟨i, row, (hslot_iff i row).2 hs, hst, hid, rmi_same_host_local _ _ hsame hm⟩)
-        (fun _ _ _ _ _ he3 hrec' =>
-          let ⟨ha, hf⟩ := he3 (hrec_back hrec')
-          ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
-            TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩)
+  · exact rowsInv_same_host_same_rows hRows hrows_eq hsame hrec_back hs'_gen
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_back i row inc ha)
         persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_back i row inc ha)

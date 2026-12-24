@@ -300,7 +300,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             hrq_pay'.trans hbs_len.symm⟩)
         ⟨{ ost with replies := rest }, by unfold owedState at host_eq ⊢; rw [owedFrom_append, host_eq]; simp [owedFrom, hstep]⟩
         ⟨prs, by unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl⟩
-        hnd
+        hnd fun _ _ => sizeRefusalOk_of_quiet rfl
     obtain ⟨hClk', hQ'⟩ := pop_owed_host_queue_and_clock (s'' := { s_tk with prepared := .Nothing })
       now ev ost (.reply arr seg bs) rest
       H.toRel f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 host_eq hrep_eq hstep rfl
@@ -372,7 +372,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
             by rw [hrq_tos]; exact hect.symm, hrq_pay'.trans hbs_len.symm⟩)
         ⟨{ ost with replies := rest }, by unfold owedState at host_eq ⊢; rw [owedFrom_append, host_eq]; simp [owedFrom, hstep]⟩
         ⟨prs, by unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl⟩
-        hnd
+        hnd fun _ _ => sizeRefusalOk_of_quiet rfl
     obtain ⟨hClk', hQ'⟩ := pop_owed_host_queue_and_clock (s'' := { s_tk with prepared := .Nothing })
       now ev ost (.conn src' dst' tx more) rest
       H.toRel f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 host_eq hrep_eq hstep rfl

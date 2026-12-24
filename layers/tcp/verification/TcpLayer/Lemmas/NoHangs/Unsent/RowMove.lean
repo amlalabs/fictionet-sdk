@@ -6,11 +6,12 @@ import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
+import TcpLayer.Effect.Tcp.PutsOff
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Kept.NotLowered
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.SentFrame.Sent
 
-/-! # A refused row segment lowers `nhSilent`
+/-! # A row's segment that is refused and lost lowers `nhSilent`
 
 `unsent_row_silent_lt`: `unsent` on a chosen row (`Tcp::unsent_chosen`,
 `layers/tcp/src/lib.rs`) writes back only that row, as `sent` and
@@ -50,7 +51,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
-    (selected : s₁.prepared = .Row at_)
+    (selected : s₁.prepared = .Row at_) (lost : ¬ TcpEffect.PutsOff s₁ f)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ ∨
       ∃ limit, f = .TooLarge limit ∧ SizeLowered mem s₁ now limit at_ s' := by
@@ -248,7 +249,8 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     cases f with
     | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
     | AddressUnreachable6 => exact absurd rfl resolution
-    | Arguments | NoRoute | LocalNetwork => exact hmove
+    | Arguments | NoRoute => exact (lost ⟨⟨at_, selected⟩, by simp⟩).elim
+    | LocalNetwork => exact hmove
   refine Or.inl (shared {} s₁.reports_owed s₁.rows rfl (fun j => ?_) hunsent)
   by_cases hj : j = at_
   · subst hj; rw [ite_eq_left rfl]; exact hrow

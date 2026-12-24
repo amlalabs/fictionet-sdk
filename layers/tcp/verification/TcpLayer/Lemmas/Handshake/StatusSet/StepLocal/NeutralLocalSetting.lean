@@ -35,6 +35,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 queues or pulls no report. -/
 theorem neutral_localSetting (t : Nat) (nm : Nat) :
     TcpLayerTopCloseLog.Neutral (.localSetting t nm) :=
-  ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h => nomatch h⟩
+  ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
 
 end TcpLayerTopHandshakeStatusSet

@@ -345,7 +345,7 @@ theorem refused_upperRefusal_plus
     (hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)])) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)]) := by
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
-    ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
+    ⟨rfl, fun _ => rfl, fun _ => rfl, nofun, rfl⟩
   have hsame : toHostLog (l' ++ [.upperRefusal t']) = toHostLog l' := by
     rw [toHostLog_append]; simp [toHostLog]
   have hlatle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l' ≤

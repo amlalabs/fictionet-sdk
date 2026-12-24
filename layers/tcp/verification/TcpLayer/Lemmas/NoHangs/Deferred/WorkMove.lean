@@ -87,8 +87,7 @@ theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
     (waits : marked = s₁ ∨ ∃ token, (tcpTakes mem).LayerInst.waiting_for_v6 s₁ token = ok marked)
     (hmove : (tcpTakes mem).LayerInst.deferred marked now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
-    retryBurst mem s' < retryBurst mem s₁ ∨
-      (retryBurst mem s' ≤ retryBurst mem s₁ ∧ tailHead mem s' < tailHead mem s₁) := by
+    WorkLt mem s' s₁ := by
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok

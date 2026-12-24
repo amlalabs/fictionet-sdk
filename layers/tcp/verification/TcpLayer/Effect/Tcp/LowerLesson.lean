@@ -96,18 +96,6 @@ private theorem too_large_chosen_keeps_lesson {limit : icmp.Limit}
         exact (step_clock_keeps_lesson mem clock).trans rfl
       · exact (unsent_chosen_keeps_lesson mem run).trans rfl
 
-/-- `unsent` preserves the pending path lesson. -/
-theorem unsent_keeps_lesson {why : TcpLayerTopInv.Nr}
-    (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unsent s now why = ok t) : t.too_big = s.too_big := by
-  replace run := (Tcp.layer_unsent_eq mem s now why).symm.trans run
-  cases why with
-  | TooLarge => exact too_large_chosen_keeps_lesson mem run
-  | Arguments | NoRoute | LocalNetwork => exact unsent_chosen_keeps_lesson mem run
-  | AddressUnreachable6 =>
-    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    exact (unsent_chosen_keeps_lesson mem run).trans rfl
-
 /-- `deferred` preserves the pending path lesson. -/
 theorem deferred_keeps_lesson (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.deferred s now = ok t) :
     t.too_big = s.too_big := by
@@ -119,6 +107,23 @@ theorem deferred_keeps_lesson (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.def
     | (obtain rfl := Library.ok_inj run; rfl)
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound; split_pairs
        rw [← take_owed_keeps_lesson mem call]))
+
+/-- `unsent` preserves the pending path lesson. -/
+theorem unsent_keeps_lesson {why : TcpLayerTopInv.Nr}
+    (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unsent s now why = ok t) : t.too_big = s.too_big := by
+  replace run := (Tcp.layer_unsent_eq mem s now why).symm.trans run
+  cases why with
+  | TooLarge => exact too_large_chosen_keeps_lesson mem run
+  | Arguments | NoRoute =>
+    dsimp only at run
+    split at run
+    · exact deferred_keeps_lesson mem run
+    all_goals exact unsent_chosen_keeps_lesson mem run
+  | LocalNetwork => exact unsent_chosen_keeps_lesson mem run
+  | AddressUnreachable6 =>
+    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    exact (unsent_chosen_keeps_lesson mem run).trans rfl
 
 /-- `unblocked` preserves the pending path lesson. -/
 theorem unblocked_keeps_lesson (run : (TcpLayerTopInv.tcpTakes mem).LayerInst.unblocked s = ok t) :
