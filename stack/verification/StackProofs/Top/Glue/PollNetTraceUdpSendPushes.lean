@@ -157,7 +157,7 @@ theorem PublicReached.pushExact {p : PublicProfile} {before : p.State} {model : 
       ⟨row, tx, es, waited, met, met', pay, pay', _, wrote, pushed, rfl, rfl, rfl, rfl, reads, by simp [publicUdpSendOf]⟩,
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩, fun q tagged st =>
         check_of_ends (udpSendEnds_of_run (st.checks slot row input.rowAt) input.source) (st.checks slot row input.rowAt).1⟩
-  | written ran =>
+  | written _ ran =>
     cases udpSockets_send_written_call storage p.storage.udpEntries ran with
     | @queued _ slot entry row tx loc check selected _ placed _ appended rows _ frame found held =>
     have inside := within rows.read
