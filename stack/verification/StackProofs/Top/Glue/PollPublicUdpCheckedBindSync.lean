@@ -33,7 +33,7 @@ theorem public_bind_sync_reaches_indexed_udp
     (addresses : UdpAddressesLawful udp)
     {ifaceState : iface.InterfaceOf R MB} {before synced : Socks}
     {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
-    (layerFacts : LayerFactsOf cfg facts) (valid : StackUdpSourcesValid ifaceState.stack)
+    (valid : StackUdpSourcesValid ifaceState.stack)
     (live : history.At udp cfg facts n before)
     (native : iface.InterfaceOf.sync_sockets tcp udp ifaceState before = ok synced) :
     ∃ needs, facade.needs_config_sync before.config_gen ifaceState.stack.config_gen = ok needs ∧
@@ -48,7 +48,7 @@ theorem public_bind_sync_reaches_indexed_udp
     exact history.reaches_self live
   | true =>
     simp only [↓reduceIte] at done
-    exact coldWildcardMany_sync_sockets_of_run storage addresses layerFacts.send_facts valid live done
+    exact coldWildcardMany_sync_sockets_of_run storage addresses valid live done
 
 #print axioms public_sync_sockets_of_run
 #print axioms public_bind_sync_reaches_indexed_udp

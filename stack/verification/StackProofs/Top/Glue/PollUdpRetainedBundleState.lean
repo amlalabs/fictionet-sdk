@@ -1,7 +1,9 @@
+import UdpLayer.Top.Form.RetainedProjects
 import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
+import StackProofs.Top.Glue.PollUdpLiveFacts
 
 /-! Snapshot-free live retained UDP bundle relation, constructor witness,
-embeddings from configured states, and cold wildcard placeholder separation. -/
+and cold wildcard placeholder separation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -42,7 +44,7 @@ structure RetainedRow (mem : memory.Memory UM U P Rows Addr)
 structure RetainedUdpNormalBody (mem : memory.Memory UM U P Rows Addr)
     (c : Cfg) (s : UdpState) (q : Udp.Host.RunWithResolution)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
   count : (uRowsBund mem).count s.rows = ok n
@@ -83,6 +85,52 @@ theorem RetainedUdpNormalBody.toTableAccepted {mem : memory.Memory UM U P Rows A
   refine ⟨es, met, pay, hTx.view, List.Forall₂.length_eq hTx.sends, fun k hk1 hk2 => ?_⟩
   exact ((List.forall₂_iff_get.mp hTx.sends).2 k hk1 hk2).accepted
 
+/-- A state whose queued sends all have the source the settings of now give them, with the record of
+how each was accepted, is a retained state. -/
+theorem UdpSizeNormalBody.toRetained {mem : memory.Memory UM U P Rows Addr}
+    {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'}
+    {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (b : UdpSizeNormalBody mem c s q ups n tagged) (hAcc : RetainedTableAccepted mem c q n s tagged) :
+    RetainedUdpNormalBody mem c s q ups n tagged := by
+  have hPerm : ((List.range n.val).flatMap (fun i =>
+      tagged.filterMap fun e => if e.1.val = i then some e.2.taken else none)).Perm
+        q.udp.sending := by
+    rw [← b.agrees, ← b.queueMap]
+    exact flatMap_filterMap_perm_map (fun e he => (b.tagPresent e he).1)
+  refine
+    { config := b.sim.config, bootstrapMode := b.sim.bootstrapMode, ephemeral := b.sim.ephemeral,
+      count := b.sim.count, slots := b.sim.slots, ports := b.sim.ports, nodup := b.sim.nodup,
+      apart := b.sim.apart, heldPorts := b.sim.heldPorts, errs := b.sim.errs,
+      sentBound := b.sim.sentBound, perm := hPerm, far := b.sim.far, boot := b.sim.boot,
+      agrees := b.agrees, queueMap := b.queueMap, heads := b.heads,
+      emptyRow := fun i hi hN => by
+        have hEmp : pendingAtRow i tagged = [] := by
+          by_contra hNe
+          cases hP : pendingAtRow i tagged with
+          | nil => exact hNe hP
+          | cons hd _ =>
+            have hMem : hd ∈ pendingAtRow i tagged := by rw [hP]; exact List.mem_cons_self
+            obtain ⟨e, heMem, heEq⟩ := List.mem_filterMap.mp hMem
+            split at heEq
+            · rename_i hEi; obtain ⟨_, sk, hR⟩ := b.tagPresent e heMem
+              rw [hEi, hN] at hR; cases Library.ok_inj hR
+            · cases heEq
+        obtain ⟨_, _, hRowsSim, _⟩ := b.sim.rows
+        exact ⟨hEmp, (hRowsSim i hi hN).2⟩
+      fifo := fun i sock hi hR => by
+        have r0 := b.fifo i sock hi hR
+        obtain ⟨es, met, pay, hTx⟩ := r0.tx
+        obtain ⟨es2, met2, pay2, hV2, hLen2, hAcc2⟩ := hAcc i sock hi hR
+        obtain ⟨rfl, rfl, rfl⟩ := view_det hTx.view hV2
+        refine ⟨r0.handle, r0.rx, ⟨es, met, pay, ⟨hTx.view, hTx.cap, ?_⟩⟩⟩
+        rw [List.forall₂_iff_get]
+        refine ⟨hLen2, fun k hk1 hk2 => ?_⟩
+        have hSendK : SendOf c pay.val (es[k]'hk1) ((pendingAtRow i tagged)[k]'hk2).taken := by
+          have := (List.forall₂_iff_get.mp hTx.sends).2 k hk1 (by simpa [List.length_map] using hk2)
+          simpa using this
+        exact RetainedSendOf.of_sendOf hSendK (hAcc2 k hk1 hk2)
+      tailsReady := b.tailsReady, tagPresent := b.tagPresent, emptyReady := b.emptyReady }
+
 /-- `RetainedUdpNormalBody` is invariant under extending `ups` when `handlePort`
 is preserved at every row index. -/
 theorem RetainedUdpNormalBody.with_ups {mem : memory.Memory UM U P Rows Addr}
@@ -122,7 +170,7 @@ theorem RetainedUdpNormalBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
     ⟨b.config.cfg_ok.min_receive_buffer, b.config.cfg_ok.s4_not_group, b.config.cfg_ok.s6_not_group,
      b.config.cfg_ok.addrs4, b.config.cfg_ok.addrs6_not_group⟩
   exact
-    { config := ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, b.config.send_error, hOk'⟩
+    { config := ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, hOk'⟩
       bootstrapMode := b.bootstrapMode, ephemeral := b.ephemeral, count := b.count, slots := b.slots,
       ports := b.ports, nodup := b.nodup, apart := b.apart, heldPorts := b.heldPorts,
       errs := b.errs, sentBound := b.sentBound, perm := b.perm, far := b.far,
@@ -191,7 +239,7 @@ theorem RetainedUdpNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Addr}
     (hne : sock.tx.len ≠ 0#usize) (href : Udp.refuse mem s i = ok uRef)
     (se' : Option Nr) (sea' : Usize) (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT) :
+    (hbound' : errs'.length ≤ sent') :
     ∃ earlier packet later m, ∃ pay : Slice U8,
       tagged = earlier ++ (i, packet) :: later ∧
       pendingAtRow i earlier = [] ∧
@@ -267,7 +315,7 @@ theorem RetainedUdpNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Addr}
         refine ⟨earlier, packet, later, m, pay, hSplit, hNoEarlier, hHR, hFront, hSendM, hBounds, ?_, hAccRef⟩
         refine
           { config := ⟨b.config.source4, b.config.source6, b.config.size4_max, b.config.size6_max,
-              b.config.addresses, hsea', b.config.cfg_ok⟩
+              b.config.addresses, b.config.cfg_ok⟩
             bootstrapMode := b.bootstrapMode, ephemeral := b.ephemeral
             count := hwrit.count.trans b.count
             slots := (udpSlotCount_row_mut (uRowsBund mem) rows b.count hrow hrm).trans b.slots
@@ -389,34 +437,17 @@ theorem RetainedUdpNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Addr}
               · subst hEq; simp only [↓reduceIte, ok.injEq, Option.some.injEq] at hR; subst sk; rfl
               · rw [ite_eq_right hEq] at hR; exact b.emptyReady j sk hj hR h0 }
 
-/-- Internal two-mode size tracking on `RetainedUdpNormalBody`: either normal
-(not staged `UNFIT`) or holding an already-popped `StagedUnfit` occurrence. -/
-inductive RetainedUdpSizeMode (mem : memory.Memory UM U P Rows Addr)
-    (c : Cfg) (s : UdpState) (q : Udp.Host.RunWithResolution)
-    (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
-  | normal
-      (notUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
-      (body : RetainedUdpNormalBody mem c s q ups n tagged)
-  | unfit (st : StagedUnfit c q tagged)
-      (err : s.send_error = some st.refusal)
-      (atUnfit : s.send_error_at = UNFIT)
-      (noIpErr : q.udp.errors = [])
-      (agrees : q.agrees)
-      (queueMap : tagged.map Prod.snd = q.pending)
-      (body : RetainedUdpNormalBody mem c { s with send_error := none } st.poppedRun ups n (st.pre ++ st.post))
-
-/-- Orthogonal source-sync mode (`.synced` / `.pendingCheck`) paired with
-`RetainedUdpSizeMode`. -/
+/-- Whether the sources and addresses UDP holds are those its queued datagrams were
+checked against (`synced`), or were written and are not checked yet (`pendingCheck`). -/
 inductive RetainedUdpSyncMode (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (s : UdpState) (q : RunWithConfig)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
-  | synced (sizeMode : RetainedUdpSizeMode mem (cfgWithLive c₀ q.live) s q.res ups n tagged)
+  | synced (body : RetainedUdpNormalBody mem (cfgWithLive c₀ q.live) s q.res ups n tagged)
   | pendingCheck (p : PendingSourceCheck mem c₀ s q)
-      (sizeMode : RetainedUdpSizeMode mem (cfgWithLive c₀ q.live)
+      (body : RetainedUdpNormalBody mem (cfgWithLive c₀ q.live)
         { s with source4 := p.old4, source6 := p.old6, addresses := p.oldAddrs } q.res ups n tagged)
 
-/-- General internal sync relation over `retainedUdpForm` covering both
-`.synced`/`.pendingCheck` and `.normal`/`.unfit` modes. -/
+/-- The sync relation over `retainedUdpForm`, sources checked or not. -/
 structure RetainedUdpSyncRel (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s : UdpState)
     (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem)
@@ -425,7 +456,7 @@ structure RetainedUdpSyncRel (mem : memory.Memory UM U P Rows Addr)
   kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h
   mode : RetainedUdpSyncMode mem c₀ s q (ups (projectUdpHistory h)) n tagged
 
-/-- Steady-state live retained UDP bundle witness (`.synced` + `.normal` +
+/-- Steady-state live retained UDP bundle witness (`.synced` +
 `ReportSlotSound`), snapshot-free and closed under arbitrary slow syncs, calls,
 arrivals, and egress. -/
 structure RetainedUdpBundleState (mem : memory.Memory UM U P Rows Addr)
@@ -434,7 +465,6 @@ structure RetainedUdpBundleState (mem : memory.Memory UM U P Rows Addr)
     (q : RunWithConfig) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h
-  notUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT
   body : RetainedUdpNormalBody mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged
   slotSound : q.res.ReportSlotSound
 
@@ -451,7 +481,7 @@ theorem RetainedUdpBundleState.toSyncRel {mem : memory.Memory UM U P Rows Addr}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (st : RetainedUdpBundleState mem c₀ facts₀ n s l h q tagged) :
     RetainedUdpSyncRel mem c₀ facts₀ n s l h q tagged :=
-  ⟨st.run, st.kept, .synced (.normal st.notUnfit st.body)⟩
+  ⟨st.run, st.kept, .synced st.body⟩
 
 theorem RetainedUdpBundleRel.kept {mem : memory.Memory UM U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState}
@@ -466,7 +496,7 @@ theorem RetainedUdpBundleRel.clear_too_big {mem : memory.Memory UM U P Rows Addr
     (rel : RetainedUdpBundleRel mem c₀ facts₀ n s l h) :
     RetainedUdpBundleRel mem c₀ facts₀ n { s with too_big := none } l h :=
   let ⟨q, tagged, st⟩ := rel
-  ⟨q, tagged, ⟨st.run, st.kept, st.notUnfit, st.body.clear_too_big, st.slotSound⟩⟩
+  ⟨q, tagged, ⟨st.run, st.kept, st.body.clear_too_big, st.slotSound⟩⟩
 
 theorem RetainedUdpBundleRel.count_eq {mem : memory.Memory UM U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState}
@@ -494,105 +524,13 @@ theorem RetainedUdpBundleRel.wildcard_placeholder_disjoint {mem : memory.Memory 
   obtain ⟨k, hk1, rfl⟩ := List.getElem_of_mem hm
   exact fun hw => wildcard_placeholder_not_accepted hw (hEnt k hk1 (hLen ▸ hk1))
 
-/-- Embed any `UdpConfiguredStable` state carrying `RetainedTableAccepted` into
-`RetainedUdpBundleState`. -/
-theorem RetainedUdpBundleState.of_configuredStable {mem : memory.Memory UM U P Rows Addr}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState}
-    {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
-    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    (st : UdpConfiguredStable mem c₀ facts₀ n s l h q tagged)
-    (hAcc : RetainedTableAccepted mem (cfgWithLive c₀ q.live) q.res n s tagged) :
-    RetainedUdpBundleState mem c₀ facts₀ n s (l.map RetainedUdpEvent.configured) h q tagged := by
-  obtain ⟨hRunR, hKeptR⟩ := udpConfiguredForm_lift_retained st.run st.kept
-  have hSim := st.body.sim
-  have hPerm : ((List.range n.val).flatMap (fun i =>
-      tagged.filterMap fun e => if e.1.val = i then some e.2.taken else none)).Perm
-        q.res.udp.sending := by
-    rw [← st.body.agrees, ← st.body.queueMap]
-    exact flatMap_filterMap_perm_map (fun e he => (st.body.tagPresent e he).1)
-  refine ⟨hRunR, hKeptR, st.notUnfit, ?_, st.slotSound⟩
-  refine
-    { config := hSim.config, bootstrapMode := hSim.bootstrapMode, ephemeral := hSim.ephemeral,
-      count := hSim.count, slots := hSim.slots, ports := hSim.ports, nodup := hSim.nodup,
-      apart := hSim.apart, heldPorts := hSim.heldPorts, errs := hSim.errs,
-      sentBound := hSim.sentBound, perm := hPerm, far := hSim.far, boot := hSim.boot,
-      agrees := st.body.agrees, queueMap := st.body.queueMap, heads := st.body.heads,
-      emptyRow := fun i hi hN => by
-        have hEmp : pendingAtRow i tagged = [] := by
-          by_contra hNe
-          cases hP : pendingAtRow i tagged with
-          | nil => exact hNe hP
-          | cons hd _ =>
-            have hMem : hd ∈ pendingAtRow i tagged := by rw [hP]; exact List.mem_cons_self
-            obtain ⟨e, heMem, heEq⟩ := List.mem_filterMap.mp hMem
-            split at heEq
-            · rename_i hEi; obtain ⟨_, sk, hR⟩ := st.body.tagPresent e heMem
-              rw [hEi, hN] at hR; cases Library.ok_inj hR
-            · cases heEq
-        obtain ⟨_, _, hRowsSim, _⟩ := hSim.rows
-        exact ⟨hEmp, (hRowsSim i hi hN).2⟩
-      fifo := fun i sock hi hR => by
-        have r0 := st.body.fifo i sock hi hR
-        obtain ⟨es, met, pay, hTx⟩ := r0.tx
-        obtain ⟨es2, met2, pay2, hV2, hLen2, hAcc2⟩ := hAcc i sock hi hR
-        obtain ⟨rfl, rfl, rfl⟩ := view_det hTx.view hV2
-        refine ⟨r0.handle, r0.rx, ⟨es, met, pay, ⟨hTx.view, hTx.cap, ?_⟩⟩⟩
-        rw [List.forall₂_iff_get]
-        refine ⟨hLen2, fun k hk1 hk2 => ?_⟩
-        have hSendK : SendOf (cfgWithLive c₀ q.live) pay.val (es[k]'hk1) ((pendingAtRow i tagged)[k]'hk2).taken := by
-          have := (List.forall₂_iff_get.mp hTx.sends).2 k hk1 (by simpa [List.length_map] using hk2)
-          simpa using this
-        exact RetainedSendOf.of_sendOf hSendK (hAcc2 k hk1 hk2)
-      tailsReady := st.body.tailsReady, tagPresent := st.body.tagPresent, emptyReady := st.body.emptyReady }
-
-/-- Constructor witness from actual `Udp.new`: establishes
-`RetainedUdpBundleRel mem c₀ facts₀ n s₀ [] []` directly from `Udp.new`,
-matching `udpConfiguredStableRel_of_new`. -/
-theorem retainedUdpBundleRel_of_new
-    (mem : memory.Memory UM U P Rows Addr)
-    (hRows : RowsLawful (uRowsBund mem))
-    (config : memory.Config) (host : memory.HostConfig)
-    (arenas : memory.Arenas UM U P Rows Addr) (s₀ : UdpState)
-    (start : Udp.new mem config host arenas = ok (some s₀)) :
-    let v4 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) []
-    let v6 := Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) []
-    let s4 := Udp.Host.readOr (source4_of mem.AddressListInst host.source4 arenas.addresses) host.source4
-    ∃ (c₀ : Cfg) (n : Usize) (facts₀ : Udp.Host.Facts),
-      facts₀ = Udp.Host.udpLayerFacts s4 host.source6 v4 v6 host.size4_max host.size6_max
-        config.payload_bytes host.ephemeral_key
-        (Udp.Host.udpSlotCount (uRowsBund mem) arenas.rows) ephemeral_draw ∧
-      LayerFactsOf c₀ facts₀ ∧
-      FactsMatchesBase facts₀ c₀ ∧
-      c₀.slotCount = Udp.Host.udpSlotCount (uRowsBund mem) arenas.rows ∧
-      RetainedUdpBundleRel mem c₀ facts₀ n s₀ [] [] := by
-  intro v4 v6 s4
-  obtain ⟨c₀, n, facts₀, hF, hLf, hFb, hSlots, ⟨q, tagged, hSt⟩⟩ :=
-    udpConfiguredStableRel_of_new mem hRows config host arenas s₀ start
-  have hAcc : RetainedTableAccepted mem (cfgWithLive c₀ q.live) q.res n s₀ tagged := by
-    intro j sock hj hRow
-    obtain ⟨es, met, pay, hTx⟩ := (hSt.body.fifo j sock hj hRow).tx
-    have hLen : es.length = (pendingAtRow j tagged).length := by
-      simpa [List.length_map] using List.Forall₂.length_eq hTx.sends
-    have hNil : pendingAtRow j tagged = [] := by
-      have hRun0 := hSt.run
-      generalize hLEq : ([] : List UdpConfiguredEvent) = l0 at hRun0
-      cases hRun0 with
-      | nil hInit =>
-        have hTagNil : tagged = [] := List.eq_nil_of_map_eq_nil (by rw [hInit.2] at hSt; exact hSt.body.queueMap)
-        simp [pendingAtRow, hTagNil]
-      | snoc _ _ => exact absurd hLEq.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
-    refine ⟨es, met, pay, hTx.view, hLen, fun k _ hkp => by rw [hNil] at hkp; cases hkp⟩
-  exact ⟨c₀, n, facts₀, hF, hLf, hFb, hSlots,
-    q, tagged, RetainedUdpBundleState.of_configuredStable hSt hAcc⟩
-
 end RetainedLiveBundleState
 
 #print axioms RetainedUdpNormalBody.toTableAccepted
+#print axioms UdpSizeNormalBody.toRetained
 #print axioms RetainedUdpNormalBody.no_debt
 #print axioms RetainedUdpNormalBody.pop_at_row
 #print axioms RetainedUdpBundleRel.clear_too_big
 #print axioms RetainedUdpBundleRel.wildcard_placeholder_disjoint
-#print axioms RetainedUdpBundleState.of_configuredStable
-#print axioms retainedUdpBundleRel_of_new
 
 end StackGlue.Poll

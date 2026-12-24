@@ -1,5 +1,4 @@
 import LinkLayer.Top.HasIpv4Broadcasts
-import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
@@ -160,7 +159,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
     simp only [h] at noV4
     subst noV4
     rfl
-  have hc0 : Stack.configure_loop0 active 0#usize = ok
+  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 active 0#usize = ok
       (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
        active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
        active.neighbours, active.neighbours_used, active.neighbour_hint, active.keep_ms,
@@ -168,6 +167,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
        active.owed_len, active.owed_up, active.owed_up_start, active.owed_up_len,
        active.upward_notices, active.now, active.due, active.arp_due, active.deferred,
        active.last_deferral, active.prior_deferral) := by
+    intro v4 n4
     rw [StackEffect.configure_loop0_eq]; simp [active, LinkEffect.advancedLink, noAddrs]
   have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
       now 0#usize active 0#usize = ok
@@ -208,7 +208,7 @@ theorem stack_new_answers (R0 MB0 : Usize) (medium : fictionet_layer_link.Medium
       (runThen (empty_prefix _) (runThen (empty_prefix _) (runThen empty_addresses_valid ?_))))
     simp only [↓reduceIte]
     refine runThen (take_redirect4_unset ip now (ip_new_redirect_unset ipNew)) ?_
-    refine runThen (StackEffect.kept_addrs4_none (link := active) noAddrs _ _) (runThen hc0 ?_)
+    refine runThen (hc0 _ _) ?_
     rw [host]
     refine runThen hc1 ?_
     refine runThen (empty_prefix _) (runThen (LinkLayerTop.has_no_ipv4_broadcasts active noBroadcasts _ rfl)

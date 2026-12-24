@@ -11,33 +11,17 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-private noncomputable def ipv4Work : Nat :=
-  13 + (1 + (Link.neighbours_len.cost + 8 * (2 + spaced_from.cost + Link.ready_at.cost)))
+private noncomputable def ipv4Work (N : Nat) : Nat := Link.withdraw4Work N
 
 theorem Link.address4_configured_work (self : ArrayLink)
-    (request : fictionet_interface_packets.Address4Request) :
-    Bounded (Link.address4 Mem self request) ipv4Work := by
+    (request : fictionet_interface_packets.Address4Request) (N : Nat) (held : self.owed_len.val ≤ N) :
+    Bounded (Link.address4 Mem self request) (ipv4Work N) := by
   cases request with
   | Install address =>
     apply (Link.install4_configured_work self address).mono
-    unfold ipv4Work
+    unfold ipv4Work Link.withdraw4Work
     omega
-  | Withdraw address => exact Link.withdraw4_configured_work self address
-
-theorem Link.call_configured_work (self : ArrayLink) (now : U64)
-    (call : fictionet_interface_packets.LinkCall) (A C : Nat)
-    (requestCost : ∀ self now request, Bounded (discovery.Link.request Mem self now request) A)
-    (confirmCost : ∀ self now confirm, Bounded (discovery.Link.confirm6 Mem self now confirm) C) :
-    Bounded (Link.call Mem self now call)
-      (1 + (Link.advance.cost + (ipv4Work + A + C + 49))) := by
-  unfold Link.call
-  apply Bounded.bind_tick
-  apply Bounded.bind (Link.advance.bounded Mem self now)
-  intro next
-  have ipv4 := Link.address4_configured_work next
-  have report := address_report_work next
-  have parameters := discovery.Link.parameters_configured_work next
-  cases call <;> bound_done_split
+  | Withdraw address => exact Link.withdraw4_configured_work self address N held
 
 private theorem advance_owed_len (self : ArrayLink) (now : U64) (next : ArrayLink)
     (c : Nat) (run : (Link.advance Mem self now).run = ok (next, c)) :
@@ -52,6 +36,22 @@ private theorem advance_owed_len (self : ArrayLink) (now : U64) (next : ArrayLin
   · have e := Library.ok_inj native
     subst next
     rfl
+
+theorem Link.call_configured_work (self : ArrayLink) (now : U64)
+    (call : fictionet_interface_packets.LinkCall) (N A C : Nat) (held : self.owed_len.val ≤ N)
+    (requestCost : ∀ self now request, Bounded (discovery.Link.request Mem self now request) A)
+    (confirmCost : ∀ self now confirm, Bounded (discovery.Link.confirm6 Mem self now confirm) C) :
+    Bounded (Link.call Mem self now call)
+      (1 + (Link.advance.cost + (ipv4Work N + A + C + 49))) := by
+  unfold Link.call
+  apply Bounded.bind_tick
+  apply Bounded.bind_dep (Link.advance.bounded Mem self now)
+  intro next c run
+  have ipv4 := fun request => Link.address4_configured_work next request N
+    (by rw [advance_owed_len self now next c run]; exact held)
+  have report := address_report_work next
+  have parameters := discovery.Link.parameters_configured_work next
+  cases call <;> bound_done_split
 
 theorem discovery.Link.confirm6_configured_work (self : ArrayLink) (now : U64)
     (confirm : fictionet_interface_packets.Confirm) (A : Nat)
@@ -74,7 +74,7 @@ theorem Link.call_fixed_work (self : ArrayLink) (now : U64)
     (applyCost : ∀ self now address after actions, Bounded
       (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.Yes) A) :
     Bounded (Link.call Mem self now call)
-      (1 + (Link.advance.cost + (ipv4Work +
+      (1 + (Link.advance.cost + (ipv4Work N +
         (1 + max (discovery.Link.configured_install_cost N) (discovery.Link.configured_withdraw_cost N)) +
         (1 + (Link.ipv6_disabled.cost + (12 + nd.nud_step.cost + A))) +
         49))) := by
@@ -87,7 +87,7 @@ theorem Link.call_fixed_work (self : ArrayLink) (now : U64)
   have request := fun r => discovery.Link.request_configured_work next next.now r N nextHeld
   have confirm := fun cf => discovery.Link.confirm6_configured_work next next.now cf A
     (fun self address after actions => applyCost self next.now address after actions)
-  have ipv4 := Link.address4_configured_work next
+  have ipv4 := fun request => Link.address4_configured_work next request N nextHeld
   have report := address_report_work next
   have parameters := discovery.Link.parameters_configured_work next
   cases call <;> bound_done_split

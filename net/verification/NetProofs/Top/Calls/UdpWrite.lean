@@ -96,11 +96,10 @@ def udpCommit {p : PublicProfile} {S : Type} (bound : fictionet_net.net.handles.
 theorem udp_commit_eq {p : PublicProfile} {S : Type} {bound : fictionet_net.net.handles.BoundUdp S} (n : NetOf p)
     {socket : S} {h : sockets.UdpHandle} (names : bound.privateUdpInst.handle socket () = ok h) :
     udpCommit bound n socket = (do
-      let r ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp h
+      let r ← sockets.udp_calls.UdpSockets.send_written p.udp n.sockets.udp n.iface.core.stack h
       ok (answerOf udpSendError r.1, { n with sockets := { n.sockets with udp := r.2 } })) := by
   simp only [udpCommit, net_udp_mut_eq bound n names, fictionet_net.net.view.UdpSocketsOnSShared0Stack.commit,
-    sockets_on_deref_mut_eq, mutRef, Std.bind_ok, Std.bind_assoc,
-    Std.uncurry, id]
+    mutRef, Std.bind_ok, Std.bind_assoc, Std.uncurry, id]
   congr 1
   funext ⟨given, _⟩
   cases given <;> simp [core.result.Result.map_err, answerOf, from_udp_send_error_eq,

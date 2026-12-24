@@ -355,10 +355,7 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
       rw [LinkLayerState.advance_spec, Std.bind_ok]
       change (do let s2' ← fictionet_layer_link.Link.address4 Mem s1 rq; ok (fictionet_interface_packets.LinkAnswer.Done, s2')) = _
       rw [post.run, bind_tc_ok]
-    have hq2_nd : q2.nd = q1.nd ∧ q2.arp = q1.arp := by
-      cases rq with
-      | Install _ => have hs := post.step; simp [_root_.Link.Calls.Step, readAddress4Request] at hs; rw [hs]; split <;> exact ⟨rfl, rfl⟩
-      | Withdraw _ => have hs := post.step; simp [_root_.Link.Calls.Step, readAddress4Request] at hs; rw [hs]; exact ⟨rfl, rfl⟩
+    obtain ⟨hq2_nd, -, hq2_clock⟩ := address4_step_keeps post.step
     let es : List _root_.Link.Calls.Ev := [.tick now1.val, .address4 (readAddress4Request rq)]
     have hrun_es : Machines.Rfc.Runs (fun x => x = cs.state) (_root_.Link.Calls.Step c) es q2 :=
       .snoc hrun1 post.step
@@ -377,13 +374,14 @@ theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}
         post.inv hsol2
         (LinkLayerWakeProgress.call_preserves_resolution_capacity body.inv body.cap_fresh.1
           (show fictionet_layer_link.Link.call Mem s now (.Address4 rq) = ok (.Done, s2) from hcall))
-        (by rw [hq2_nd.2]; exact hnow1_val)
+        (by rw [hq2_clock]; exact hnow1_val)
         (fun hcl => by
           have hcl1 := hclean1 hcl
           rw [← hnow1_val]
-          exact cleanAt_of_nd_eq hcl1 (by rw [hq2_nd.2])
-            (by rw [hq2_nd.1]; exact nd_with_missed_false hcl1.1)
-            (by rw [hq2_nd.1]; exact hcl1.1) (by rw [post.frame]) (by rw [post.frame]))
+          exact cleanAt_of_nd_eq hcl1 (by rw [hq2_clock])
+            (by rw [hq2_nd]; exact nd_with_missed_false hcl1.1)
+            (by rw [hq2_nd]; exact hcl1.1) (by rw [post.frame])
+            (address4_owedNds inv1.addrs4_len inv1.owed_start_lt inv1.owed_len_le post.run))
     exact ⟨.Done, s2, es_all.map LinkConfigEv.normal, hcall, fpost.rel, fpost.at_time, fpost.on_time, by simp, linkConfigKept_logs_call (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp)⟩
   | Address rq =>
     obtain ⟨s2, es2, q2, post⟩ := deps.request_spec inv1 rq

@@ -51,7 +51,7 @@ theorem ColdWildcardManyBody.with_refusal {mem : memory.Memory UM U P Rows Addr}
     ColdWildcardManyBody mem c { s with send_error := some why, send_error_at := occ.slot } q ups n
       tagged tracked (some (occ, why)) :=
   { b with
-    config := { b.config with send_error := Or.inr (ne_unfit inside) }
+    config := b.config
     report := ⟨rfl, rfl, by have := b.report; rw [ColdWildcardManyReport, free] at this; exact this,
       inside, live⟩
     queuedPhase := queuedPhase }
@@ -120,7 +120,7 @@ private theorem unsent_tracked_head {mem : memory.Memory UM U P Rows Addr}
   have inside := (b.present t hMem).1
   have next := (taken.with_selection (turn := s'.turn) (same_ _) (phases _)).with_refusal (occ := t.occ) (why := why)
     rfl inside ⟨_, hAt⟩ (phases _)
-  refine ⟨rfl, left, behind, fun w hw => ?_, q, tagged, st.run, st.kept, ?_, ?_, st.slotSound⟩
+  refine ⟨rfl, left, behind, fun w hw => ?_, q, tagged, st.run, st.kept, ?_, st.slotSound⟩
   · obtain ⟨lt, old, hOld⟩ := b.present w (keep w hw)
     obtain ⟨es, metW, payW, tx⟩ := (b.fifo _ old lt hOld).tx
     obtain ⟨mW, checkW, at_, checked, entryW⟩ := tx.wildcards w (keep w hw) rfl
@@ -138,7 +138,6 @@ private theorem unsent_tracked_head {mem : memory.Memory UM U P Rows Addr}
         at_, ?_, checked, entryW⟩
       unfold ColdWildcardTracked.behindHead
       rw [ite_eq_right hSlot]; exact at_
-  · rw [left.frame]; exact Or.inr (ne_unfit inside)
   · rw [left.frame]; exact next
 
 /-- Native `unsent` of the prepared wildcard, with any number of others queued. -/

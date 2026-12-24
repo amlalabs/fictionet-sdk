@@ -146,7 +146,7 @@ theorem looped_fragment_poll (sources : fictionet_layer_link.Sources) (ports : e
     rw [udpRowsEq]; exact ⟨_, rfl, rfl, rfl⟩
   obtain ⟨rows, gen, syncRun, _, syncedRows⟩ :=
     routed_sync_rows next (clockedSockets ss next.stack.last_now) x source sizes still.tcpDeferred
-      (by rw [clockedSockets_config_gen, still.generation]; decide) still.udpError still.udpDeferred rowsNow addr empty
+      (by rw [clockedSockets_config_gen, still.generation]; decide) still.udpDeferred rowsNow addr empty
   -- the call returns, so each of its steps is the one that runs
   obtain ⟨answer, out, run⟩ : ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
       iface.ingress.InterfaceOf.poll_ingress_single Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice ss =

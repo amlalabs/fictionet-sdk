@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollBuilderPrePollTcp
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
@@ -299,14 +299,14 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
     change core.num.Usize.MAX.val < x.val at hx
     have hM : core.num.Usize.MAX.val = Usize.max := rfl
     rw [hM] at hx; scalar_tac
-  have hEndsNotTooLarge : ∀ (row : Socket U P) (r1 : core.result.Result _ sockets.udp.UdpSendError),
+  have hEndsNotTooLarge : ∀ (row : Socket U P) (to_ : sockets.udp.UdpTo) (r1 : core.result.Result _ sockets.udp.UdpSendError),
       sockets.udp_calls.ends_of (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
         (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
         row to_ data.len (ss.udp.payload4_max, ss.udp.payload6_max) = ok r1 →
       r1 ≠ .Err .TooLarge := by
-    intro row r1 hEnds hEq
+    intro row to_ r1 hEnds hEq
     subst hEq
     unfold sockets.udp_calls.ends_of at hEnds
     rw [hMax4, hMax6] at hEnds
@@ -364,160 +364,36 @@ theorem builder_pre_poll_udp_send_slice_refused_receipt
                 dsimp only at hEnds
                 obtain ⟨_, _, hEnds⟩ := Library.bind_ok_inv hEnds
                 cases Library.ok_inj hEnds
-  have hPushFalseUnchanged : ∀ (q q' : Queue U P) loc rem dstP ent,
-      Queue.push (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-        q loc rem dstP ent data = ok (false, q') →
-      q' = q := by
-    intro q q' loc rem dstP ent hPush
-    unfold Queue.push at hPush
-    obtain ⟨⟨o, q1⟩, hRes, hPush⟩ := Library.bind_ok_inv hPush
-    simp only [Std.uncurry_apply_pair] at hPush
-    cases o with
-    | none =>
-      dsimp only at hPush
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj hPush
-      unfold Queue.reserve at hRes
-      obtain ⟨oP, _, hRes⟩ := Library.bind_ok_inv hRes
-      cases oP with
-      | none => exact (Library.ok_pair_inj hRes).2.symm
-      | some _ =>
-        dsimp only at hRes
-        obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-        obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-        obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-        obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
-        simp only [Std.uncurry_apply_pair] at hRes
-        obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-        obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-        obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-        cases (Library.ok_pair_inj hRes).1
-    | some _ =>
-      dsimp only at hPush
-      obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-      simp only [Std.uncurry_apply_pair] at hPush
-      obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-      obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-      simp only [Std.uncurry_apply_pair] at hPush
-      obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-      cases (Library.ok_pair_inj hPush).1
   obtain ⟨hInv', _, _, _⟩ := udpSockets_send_slice_preserves_tableInv udpRows entriesLaw tableInv hNz run
   have hReady : PrefixUdp.socketReady udp { ss with udp := us' } :=
     hInv'.toSocketReady (_tcp := tcp)
-  have hUnp := run
-  unfold sockets.udp_calls.UdpSockets.send_slice at hUnp
-  obtain ⟨r, hRowOf, hUnp⟩ := Library.bind_ok_inv hUnp
-  cases r with
-  | Err _ =>
-    dsimp only at hUnp
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-    exact ⟨(fun h => by cases h), fun _ _ => ⟨fun _ => rfl, rfl, hInv', hReady, fun _ => cold⟩⟩
-  | Ok slot =>
-    dsimp only at hUnp
-    obtain ⟨⟨es, _⟩, hMut, hUnp⟩ := Library.bind_ok_inv hUnp
-    simp only [Std.uncurry_apply_pair] at hUnp
-    obtain ⟨⟨oE, _⟩, hGet, hUnp⟩ := Library.bind_ok_inv hUnp
-    simp only [Std.uncurry_apply_pair] at hUnp
-    cases oE with
-    | none =>
-      dsimp only at hUnp
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-      exact ⟨(fun h => by cases h), fun _ _ => ⟨fun _ => rfl, rfl, hInv', hReady, fun hEq =>
-        { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
-          stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
-          shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
-    | some entry =>
-      dsimp only at hUnp
-      obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 ss.udp.udp.rows slot
-      obtain ⟨limits, limitsAt, hUnp⟩ := Library.bind_ok_inv hUnp
-      rw [hRowMut, Std.bind_ok, Std.uncurry_apply_pair] at hUnp
-      cases oRow with
-      | none =>
-        dsimp only at hUnp
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-        have hBack := udpRows.2.2.2 ss.udp.udp.rows slot rowBack hRowMut
-        refine ⟨(fun h => by cases h), fun _ _ => ⟨fun i => by dsimp only; rw [hBack],
-          by dsimp only; rw [hBack], hInv', hReady, fun hEq =>
-            { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
-              stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
-              shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
-      | some row =>
-        dsimp only at hUnp
-        obtain ⟨r1, hEnds, hUnp⟩ := Library.bind_ok_inv hUnp
-        cases r1 with
-        | Err e1 =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hUnp
-          obtain ⟨rErr, hFr, hUnp⟩ := Library.bind_ok_inv hUnp
-          unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual at hFr
-          obtain ⟨e2, hFrom, hFr⟩ := Library.bind_ok_inv hFr
-          unfold core.convert.FromSame at hFrom
-          cases Library.ok_inj hFrom
-          cases Library.ok_inj hFr
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-          obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
-          have hTooLarge : core.result.Result.Err (core.convert.FromSame.from e1) =
-              (core.result.Result.Err sockets.udp.UdpSendError.TooLarge :
-                core.result.Result Unit sockets.udp.UdpSendError) →
-              ∃ slot es entry, sockets.udp.UdpSockets.row_of udp ss.udp h = ok (.Ok slot) ∧
-                udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref ss.udp.entries = ok es ∧
-                es.val[slot.val]? = some entry ∧ entry.df_mode = .Do := by
-            intro hEq
-            by_cases mode : entry.df_mode = .Do
-            · obtain ⟨es', _, readEs, mutEs, _⟩ := entriesLaw ss.udp.entries
-              obtain ⟨rfl, -⟩ := Library.ok_pair_inj (hMut.symm.trans mutEs)
-              refine ⟨slot, es, entry, hRowOf, readEs, ?_, mode⟩
-              simp only [core.slice.Slice.get_mut] at hGet
-              exact (Library.ok_pair_inj hGet).1
-            · rw [limits_to_of_not_do _ _ mode] at limitsAt
-              obtain rfl := Library.ok_inj limitsAt
-              have hE1 : e1 = .TooLarge := by
-                unfold core.convert.FromSame.from at hEq
-                cases hEq; rfl
-              exact absurd (by rw [hE1]) (hEndsNotTooLarge row (.Err e1) hEnds)
-          refine ⟨hTooLarge, fun _ _ =>
-            ⟨fun i => by dsimp only; rw [hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
-              hc, hInv', hReady, fun hEq =>
-                { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
-                  stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
-                  shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
-        | Ok ends =>
-          have hEnds := udpSendEnds_taken (udpSendEnds_of (table := ss.udp) limitsAt hEnds)
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hUnp
-          obtain ⟨c, _, hUnp⟩ := Library.bind_ok_inv hUnp
-          split at hUnp
-          rotate_left
-          obtain ⟨u, _, hUnp⟩ := Library.bind_ok_inv hUnp
-          split at hUnp
-          · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-            obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
-            refine ⟨(fun h => by cases h), fun _ _ =>
-              ⟨fun i => by dsimp only; rw [hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
-                hc, hInv', hReady, fun hEq =>
-                  { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
-                    stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
-                    shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
-          all_goals
-            obtain ⟨⟨bPush, q'⟩, hPush, hUnp⟩ := Library.bind_ok_inv hUnp
-            simp only [Std.uncurry_apply_pair] at hUnp
-            cases bPush with
-            | true =>
-              simp only [↓reduceIte] at hUnp
-              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-              exact ⟨(fun h => by cases h), fun _ hImp => by cases hImp⟩
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hUnp
-              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hUnp
-              have hqEq := hPushFalseUnchanged row.tx q' ends.1 ends.2.1 to_.remote.port _ hPush
-              subst hqEq
-              obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
-              refine ⟨(fun h => by cases h), fun _ _ =>
-                ⟨fun i => by dsimp only; rw [hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
-                  hc, hInv', hReady, fun hEq =>
-                    { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen,
-                      stackGenMarked := cold.stackGenMarked, ctxMtu := cold.ctxMtu,
-                      shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := _ } deviceMtu) cold.shadowLive rfl hEq hReady }⟩⟩
+  have kept : us'.udp = ss.udp.udp →
+      ColdBuilderTcpLive bundle linkLaws initial allowTcp s { ss with udp := us' } control joinedShadow := fun hEq =>
+    { coldTcpMtu := cold.coldTcpMtu, coldGen := cold.coldGen, stackGenMarked := cold.stackGenMarked
+      ctxMtu := cold.ctxMtu
+      shadowLive := pollLiveState_udp_stutter_step (ss' := withTcpMtu { ss with udp := us' } deviceMtu)
+        cold.shadowLive rfl hEq hReady }
+  have call := udpSockets_send_slice_call udpRows entriesLaw run
+  have same_ : ∀ err, res = .Err err → UdpSplitRowsSame udp ss.udp.udp.rows us'.udp.rows := by
+    rintro err rfl
+    cases call with
+    | invalidHandle => exact ⟨rfl, fun _ => rfl⟩
+    | refused _ _ _ frame => rw [frame]; exact ⟨rfl, fun _ => rfl⟩
+    | full _ _ _ _ _ mutRow _ frame => rw [frame]; exact udpSplitRowsSame_of_back udpRows mutRow
+  refine ⟨?_, fun err is_ => ⟨(same_ err is_).rows, (same_ err is_).count, hInv', hReady, kept⟩⟩
+  rintro rfl
+  cases call with
+  | @refused _ slot entry _ selected now =>
+    obtain ⟨es, read, at_⟩ := selected.read
+    refine ⟨slot, es, entry, selected.selected, read, at_, ?_⟩
+    by_contra mode
+    cases now with
+    | ends _ found =>
+      obtain ⟨limits, limitsAt, ends⟩ := Library.bind_ok_inv found
+      rw [limits_to_of_not_do _ _ mode] at limitsAt
+      obtain rfl := Library.ok_inj limitsAt
+      obtain ⟨_, _, ends⟩ := udpEndsFrom_inv ends
+      exact hEndsNotTooLarge _ _ _ ends rfl
 
 end PrePollUdpMatchesAndRefusals
 

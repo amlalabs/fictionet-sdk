@@ -21,7 +21,8 @@ theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀
   medium_eq rel := (linkConfigRel_linkCoherent rel).1
   agrees := by
     rintro s l h ⟨cs, body⟩
-    refine ⟨cs, body.runs, body.inv.addrs4_eq, fun _ => ?_, fun ran => resolving_iff body.inv ran⟩
+    refine ⟨cs, body.runs, ⟨body.inv.addrs4_nodup, body.inv.addrs4_perm⟩, fun _ => ?_,
+      fun ran => resolving_iff body.inv ran⟩
     rw [← linkConfigRuns_address body.runs]
     exact body.inv.station_mac.symm
   resolving request rel := linkConfigRel_resolving_v6 rel request

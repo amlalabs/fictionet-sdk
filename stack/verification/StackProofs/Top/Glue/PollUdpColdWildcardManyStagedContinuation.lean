@@ -142,7 +142,7 @@ theorem coldWildcardMany_staged_first_sync_to_egress_device_frames_ip_delta
         hands ipMtu lower valid firstLive firstPull
     obtain ⟨hFirst, esFirst, hFirstLive, hFirstEq⟩ := firstReach
     obtain ⟨hPrepared, esPrep, hPrepLive, hPrepEq⟩ :=
-      coldWildcardMany_prepare_sockets_bootstrap_of_run storage addresses layerFacts.send_facts
+      coldWildcardMany_prepare_sockets_bootstrap_of_run storage addresses
         beforeRxValid hFirstLive prepare
     obtain ⟨acqValid, _, _, acqLower⟩ := beforeRxLower.set_acquiring4 beforeRxValid acquire
     obtain ⟨frames, le', lhe', ie', ihe', es, hs, trace, flag, afterRx, udpRx, deviceRx, ipRx⟩ :=

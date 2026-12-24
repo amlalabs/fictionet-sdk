@@ -210,7 +210,10 @@ inductive DatagramRefused (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp
   | source (a : addresses.Address) (named : to_.«local» = some a ∨ g.bound h = some a)
       (bad : isV6 a ≠ isV6 to_.remote.address ∨ Unspecified a ∨ ¬ HoldsNow addressing a ∨ Tentative s r addressing a) :
       DatagramRefused h len to_ .Unaddressable
-  | noSource (none_ : heldBy addressing (isV6 to_.remote.address) = []) : DatagramRefused h len to_ .Unaddressable
+  /-- The interface has no address of the family, or for IPv6 the host does not have those it was given: "A tentative
+  address is not considered "assigned to an interface"" (RFC 4862 5.4). -/
+  | noSource (none_ : ∀ c ∈ heldBy addressing (isV6 to_.remote.address), isV6 to_.remote.address = true ∧
+      NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) : DatagramRefused h len to_ .Unaddressable
   /-- IPv6 does not run on the link: "IPv6 requires that every link in the Internet have an MTU of
   1280 octets or greater" (RFC 8200 5). -/
   | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused h len to_ .Unaddressable
@@ -232,6 +235,11 @@ inductive WrittenRefused (h : sockets.UdpHandle) : sockets.udp.UdpSendError → 
   | handle (unknown : h ∉ g.udps) : WrittenRefused h .InvalidHandle
   /-- No datagram was placed, or the queue moved since. -/
   | none_ (no : g.draft h = none ∨ g.drafted h < r.ended.length) : WrittenRefused h .InvalidCount
+  /-- The host, the path or the socket's options changed since the datagram was placed, and it is refused now for a reason a send at this
+  moment may have, but want of room: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of the
+  host" (RFC 1122 4.1.3.6). -/
+  | judged (data : List U8) (to_ : sockets.udp.UdpTo) (placed : g.draft h = some (data, to_)) {e : sockets.udp.UdpSendError}
+      (why : DatagramRefused s r g addressing h data.length to_ e) (room : e ≠ .WouldBlock) : WrittenRefused h e
 
 inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
   | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle

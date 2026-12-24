@@ -101,7 +101,6 @@ theorem PublicSourceState.arrive {mem : memory.Memory UM U P Rows Addr} {c₀ : 
   exact ⟨ev, { q with res := { q.res with udp := udp' } }, gain, result.below, result.above, native.not_held,
     native.hands, fate, runs,
     publicUdp_append_arrival st.kept ⟨_, runs⟩ result.below result.above result.up result.down,
-    by rw [error.1, error.2]; exact st.notUnfit,
     body.with_nonTx table sameTx rfl (by rw [rxOnly.fields]) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep result.noDelivery,
     fun empty => st.lookupSound (error.1.symm.trans empty), arrive_checks rxOnly st.checks⟩

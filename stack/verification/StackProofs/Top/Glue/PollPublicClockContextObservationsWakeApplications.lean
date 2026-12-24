@@ -106,7 +106,7 @@ theorem public_wake_observed_warm
       udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) := by
     rw [relation]
     exact retainedUdpRouteLifecycleBatchLaws_openTcp tcpLaws linkLaws acquireEvent ipAcquire ipConfigure
-      ipCommitReadback udpLaws udpAddresses sendFacts
+      ipCommitReadback udpLaws udpAddresses
   have table := (udpSocketTableInv_of_new udpLaws.rows entries startUdp sockNew).1
   obtain ⟨_, _, live, _, _, _⟩ := pollLiveState_of_new
     (api := openPollAddressedConfigApi tcp udp s.cx.device_ip_mtu false)
@@ -192,7 +192,7 @@ theorem public_wake_observed_cold_startup
       udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) := by
     rw [relation]
     exact retainedUdpRouteLifecycleBatchLaws_openTcp tcpLaws linkLaws acquireEvent ipAcquire ipConfigure
-      ipCommitReadback udpLaws udpAddresses sendFacts
+      ipCommitReadback udpLaws udpAddresses
   have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu =
       ok { tcp₁ with device_mtu := s.cx.device_ip_mtu } := rfl
   have sockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew
@@ -285,7 +285,7 @@ theorem public_wake_observed_cold
       udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) := by
     rw [relation]
     exact retainedUdpRouteLifecycleBatchLaws_openTcp tcpLaws linkLaws acquireEvent ipAcquire ipConfigure
-      ipCommitReadback udpLaws udpAddresses sendFacts
+      ipCommitReadback udpLaws udpAddresses
   have onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu =
       ok { tcp₁ with device_mtu := s.cx.device_ip_mtu } := rfl
   have sockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew

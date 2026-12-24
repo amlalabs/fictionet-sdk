@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
+import UdpLayer.Top.Pull
 import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # Borrowed bare-IP loopback UDP sender selection and pull phases
@@ -184,16 +185,13 @@ theorem borrow_pull_phase_queued
   have hUdpPull :
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         borrowUdpMem sSync.udp.udp iface1.stack.last_now = ok (.Nothing, sSync.udp.udp) := by
-    unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
     have hFirst : Udp.first borrowUdpMem sSync.udp.udp 0#usize = ok (some m) := by
       unfold Udp.first; simp only [hR0, Std.bind_ok]; exact hFrontA
     have hUnspec : unspecified_source borrowUdpMem m sSync.udp.udp.bootstrap = ok false := by
       unfold unspecified_source; rw [hBoot]; simp [hEnt]
-    rw [hSendErr]
-    simp only [hDefAt, ↓reduceIte,
-      borrow_udp_next_sender_zero sSync.udp.udp rowA rowB hRows hTurn hTxPos, Std.bind_ok,
-      uncurry_apply_pair, hFirst, hUnspec, Bool.false_eq_true,
-      borrow_udp_sendable_held sSync.udp.udp m portA hS4 hS6 hRem hEnt hFit]
+    exact UdpLayerTop.udp_pull_sendable _ _ hSendErr hDefAt
+      (borrow_udp_next_sender_zero sSync.udp.udp rowA rowB hRows hTurn hTxPos) hFirst hUnspec
+      (borrow_udp_sendable_held sSync.udp.udp m portA hS4 hS6 hRem hEnt hFit)
   have hPullAll : sockets.udp.UdpSockets.pull_all borrowUdpSockMem sSync.udp iface1.stack.last_now =
       ok (false, sSync.udp) := by
     have hCnt' : borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count

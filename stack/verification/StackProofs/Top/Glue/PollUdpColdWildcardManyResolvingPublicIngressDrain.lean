@@ -157,8 +157,8 @@ theorem ColdWildcardResolvingRefill.drained {mem : memory.Memory UM U P Rows Add
             (coldWildcardOrdinaryLeft tracked₁ rest tagged₁) (coldWildcardHeadsGone rest tracked₁)
             (fun i => (lookups₁ i).drained) none := by
       intro l₁ h₁ q₁ tagged₁ tracked₁ lookups₁ refusal st
-      obtain ⟨rfl, atRow, l₂, h₂, q₂, _, taken, refill'⟩ := st.pull_send_error rows [] owed pull
-      have scan' := (pull_ip_refusal_effect mem u' now owed atRow).symm.trans pull
+      obtain ⟨rfl, l₂, h₂, q₂, _, taken, refill'⟩ := st.pull_send_error rows [] owed pull
+      have scan' := (pull_ip_refusal_effect mem u' now owed).symm.trans pull
       obtain ⟨_, scanned, back⟩ := Library.bind_ok_inv scan'
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj back
       obtain ⟨rest, list, q', final⟩ := ih st.body.ordered ⟨_, fun _ => rfl, st.body.count, scanned⟩ refill'
@@ -241,9 +241,9 @@ theorem ColdWildcardManyResolvingState.drain_failed_lookup {mem : memory.Memory 
   | done free => rw [free] at owed; cases owed
   | step _ once rest =>
     obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
-    obtain ⟨rfl, atRow, l₂, h₂, q₂, _, taken, refill⟩ :=
+    obtain ⟨rfl, l₂, h₂, q₂, _, taken, refill⟩ :=
       st.pull_send_error (udpRowsOkOfLawful storage.rows) [] owed pull
-    have scan := (pull_ip_refusal_effect mem u now owed atRow).symm.trans pull
+    have scan := (pull_ip_refusal_effect mem u now owed).symm.trans pull
     obtain ⟨_, scanned, back⟩ := Library.bind_ok_inv scan
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj back
     obtain ⟨failed, list, q', final⟩ := refill.drained storage rest st.body.ordered

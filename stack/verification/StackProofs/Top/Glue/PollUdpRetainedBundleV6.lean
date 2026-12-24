@@ -32,7 +32,8 @@ theorem RetainedUdpBundleState.failed_v6 {mem : memory.Memory UM U P Rows Addr}
     ∃ next after tagged' es,
       (UdpLayer mem).failed_v6 s now token = ok next ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es) (h ++ [.failed token.val]) after tagged' ∧
-      after.live = q.live := by
+      after.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es after ∧ ∀ e ∈ es, e.Plain := by
   let mark (packet : Udp.Host.PendingSend) :=
     { packet with resolution := packet.resolution.recordFailure token.val }
   let taggedM := tagged.map fun entry => (entry.1, mark entry.2)
@@ -149,26 +150,22 @@ theorem RetainedUdpBundleState.failed_v6 {mem : memory.Memory UM U P Rows Addr}
     have sound : afterMark.res.ReportSlotSound := fun empty => by
       have hne := bodyMark.errs; rw [slot] at hne; rw [hne] at empty; cases empty
     exact ⟨markedState, afterMark, taggedM, [.configured (.pull (.base (.notice (.failed token.val))))],
-      run.trans scanned, ⟨runMark, keptMark, bodyMark.config.send_error, bodyMark, sound⟩, rfl⟩
+      run.trans scanned, ⟨runMark, keptMark, bodyMark, sound⟩, rfl, RetainedUdpEvent.went_one ⟨rfl, committed⟩ trivial⟩
   | none =>
     obtain ⟨next, scan⟩ := bodyMark.queue_failed_v6_returns rows slot
-    obtain ⟨es2, q', tagged', hLv', hDelta, hRun', hKept', mode', hSlot'⟩ :=
+    obtain ⟨es2, q', tagged', hLv', _, hRun', hKept', body', hSlot', wentScan⟩ :=
       bodyMark.queue_failed_v6_step rows runMark keptMark slot scan
-    have body' : RetainedUdpNormalBody mem (cfgWithLive c₀ q'.live) next q'.res
-        (ups (projectUdpHistory (h ++ [.failed token.val]))) n tagged' := by
-      cases mode' with
-      | normal _ b => exact b
-      | unfit _ err _ noIpErr _ _ _ =>
-        rcases hDelta with ⟨hSame, _, _⟩ | ⟨_, hErrSome⟩
-        · rw [hSame, slot] at err; cases err
-        · rw [hErrSome] at noIpErr; cases noIpErr
     have sound : q'.res.ReportSlotSound := by
       cases hErr' : next.send_error with
       | none => exact hSlot' hErr'
       | some _ => intro empty; have hne := body'.errs; rw [hErr'] at hne; rw [hne] at empty; cases empty
-    refine ⟨next, q', tagged', .configured (.pull (.base (.notice (.failed token.val)))) :: es2, run.trans scan, ?_, hLv'⟩
+    refine ⟨next, q', tagged', .configured (.pull (.base (.notice (.failed token.val)))) :: es2, run.trans scan, ?_, hLv',
+      RetainedUdpEvent.went_append (RetainedUdpEvent.went_one (facts₀ := facts₀) (c₀ := c₀)
+        (Holds := RetainedUdpEvent.Plain) (q := q) (q' := afterMark)
+        (e := .configured (.pull (.base (.notice (.failed token.val))))) ⟨rfl, committed⟩ trivial)
+        (wentScan.imp_right fun refills e inside => by obtain rfl := refills e inside; trivial)⟩
     simpa only [List.append_assoc, List.singleton_append] using
-      RetainedUdpBundleState.mk hRun' hKept' body'.config.send_error body' sound
+      RetainedUdpBundleState.mk hRun' hKept' body' sound
 
 /-- Resolution failure callback on `RetainedUdpBundleRel` (matching `UdpBundlePack.failedV6`). -/
 theorem retainedUdpBundleRel_failed_v6 {mem : memory.Memory UM U P Rows Addr}
@@ -231,7 +228,10 @@ private theorem RetainedUdpBundleState.waiting {mem : memory.Memory UM U P Rows 
     ∃ next after tagged',
       (UdpLayer mem).waiting_for_v6 s token = ok next ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ [.configured (.pull (.base (.notice (.waiting token.val))))])
-        (h ++ [.waiting token.val]) after tagged' := by
+        (h ++ [.waiting token.val]) after tagged' ∧
+      after.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) [.configured (.pull (.base (.notice (.waiting token.val))))] after ∧
+      ∀ e ∈ [RetainedUdpEvent.configured (.pull (.base (.notice (.waiting token.val))))], e.Plain := by
   have within : s.chosen.val < n.val := by
     by_contra outside
     rw [rows.past s.rows n s.chosen st.body.count (Nat.le_of_not_gt outside)] at selected
@@ -394,7 +394,7 @@ private theorem RetainedUdpBundleState.waiting {mem : memory.Memory UM U P Rows 
          rcases hRowOf i new slot with ⟨rfl, rfl⟩ | ⟨_, hR0⟩
          · exact (nonempty empty).elim
          · exact st.body.emptyReady i new inside hR0 empty }
-  exact ⟨next, after, tagged', run, ⟨run', kept', hBody'.config.send_error, hBody', st.slotSound.waiting committed⟩⟩
+  exact ⟨next, after, tagged', run, ⟨run', kept', hBody', st.slotSound.waiting committed⟩, rfl, RetainedUdpEvent.went_one ⟨rfl, committed⟩ trivial⟩
 
 /-- Native `waiting_for_v6` + `deferred` after an IPv6 `prepare` on `RetainedUdpBundleState`. -/
 theorem RetainedUdpBundleState.waiting_after_prepare {mem : memory.Memory UM U P Rows Addr}
@@ -412,14 +412,17 @@ theorem RetainedUdpBundleState.waiting_after_prepare {mem : memory.Memory UM U P
       (UdpLayer mem).waiting_for_v6 next token = ok marked ∧
       (UdpLayer mem).deferred marked now = ok deferred ∧
       RetainedUdpBundleState mem c₀ facts₀ n deferred (l ++ [.configured (.pull (.base (.notice (.waiting token.val))))])
-        (h ++ [.waiting token.val, .deferred (callTime now)]) after tagged' := by
+        (h ++ [.waiting token.val, .deferred (callTime now)]) after tagged' ∧
+      after.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) [.configured (.pull (.base (.notice (.waiting token.val))))] after ∧
+      ∀ e ∈ [RetainedUdpEvent.configured (.pull (.base (.notice (.waiting token.val))))], e.Plain := by
   obtain ⟨_, _, prepared⟩ := before.prepare hM rows now
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (prepared.prepare.symm.trans run))
   obtain ⟨_, _, read, nonempty, head, family⟩ := st.prepared_ipv6_head (prepared.ready header rfl).2 ipv6
-  obtain ⟨marked, after, tagged', waitRun, waiting⟩ := st.waiting rows read nonempty head family token
+  obtain ⟨marked, after, tagged', waitRun, waiting, went⟩ := st.waiting rows read nonempty head family token
   obtain ⟨deferred, deferRun, finished, _⟩ := waiting.deferred rows now
   exact ⟨marked, deferred, after, tagged', waitRun, deferRun,
-    by simpa only [List.append_assoc, List.singleton_append] using finished⟩
+    by simpa only [List.append_assoc, List.singleton_append] using finished, went⟩
 
 /-- Resolution waiting + deferral callback on `RetainedUdpBundleRel`
 (matching `UdpBundlePack.waitingV6`). -/
@@ -440,7 +443,7 @@ theorem retainedUdpBundleRel_waiting_v6 {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨_, _, _, stBefore⟩ := before
   obtain ⟨_, _, _, stReady⟩ := related
   obtain ⟨_, family⟩ := ipv6
-  obtain ⟨marked, deferred, after, tagged', waitRun, deferRun, kept⟩ :=
+  obtain ⟨marked, deferred, after, tagged', waitRun, deferRun, kept, _⟩ :=
     stReady.waiting_after_prepare stBefore (UdpLayerRfc.Lawful.of_chain hM)
       (udpRowsOkOfLawful hRows) prepare family token
   exact ⟨marked, deferred, waitRun, deferRun, _, after, tagged', kept⟩

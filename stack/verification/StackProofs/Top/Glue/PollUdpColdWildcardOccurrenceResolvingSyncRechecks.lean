@@ -1,4 +1,11 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceResolvingSyncRecheck
+import StackProofs.Top.Glue.PollUdpColdWildcardOccurrenceAlignment
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncLog
+
+/-! # The source checks of one slow sync in the occurrence ledger
+
+Every queued entry keeps its identifier and its place in the queue. Its phase
+becomes the one the check wrote, with one event in the log. Every other entry
+stays as it is. -/
 
 open Aeneas Aeneas.Std fictionet_core fictionet_layer_udp UdpLayerSim UdpLayerTop
 
@@ -6,156 +13,111 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {UM U P Rows Addr : Type}
-local notation "UdpState" => Udp UM U P Rows Addr
+/-- The ledger entry after a source check with the sources of `live`. -/
+def ColdWildcardLedgerEntry.rechecked (live : UdpLiveCfg) (entry : ColdWildcardLedgerEntry) :
+    ColdWildcardLedgerEntry :=
+  match entry.tracked with
+  | some t => ⟨t.occ, .queued t.pos (t.rechecked live.s4 live.s6).phase⟩
+  | none => entry
 
-/-- Reached immutable acceptance ID paired with its original indexed survivor. -/
-structure ColdWildcardOccurrenceRecheckReceipt where
-  picked : ColdWildcardTracked × Nat
-  id : Nat
+theorem ColdWildcardLedgerEntry.tracked_shape {entry : ColdWildcardLedgerEntry} {t : ColdWildcardTracked}
+    (tracked : entry.tracked = some t) : entry = ⟨t.occ, .queued t.pos t.phase⟩ := by
+  obtain ⟨occ, disposition⟩ := entry
+  cases disposition <;> simp [ColdWildcardLedgerEntry.tracked] at tracked
+  subst tracked
+  rfl
 
-private def recheckedEntry (live : UdpLiveCfg) (drops : List ColdWildcardManyDrop)
-    (t : ColdWildcardTracked) : ColdWildcardLedgerEntry :=
-  ⟨t.occ, .queued (t.pos - coldWildcardGone drops t.occ.slot) (t.rechecked live.s4 live.s6).phase⟩
+private theorem recheck_move (live : UdpLiveCfg) (t : ColdWildcardTracked)
+    (queued : t.phase.queuedCheck.isSome = true) :
+    ColdWildcardOccurrenceMove t.occ (.queued t.pos t.phase)
+      (some (coldWildcardRecheckEvent live t)) (.queued t.pos (t.rechecked live.s4 live.s6).phase) := by
+  by_cases held : coldWildcardFallbackOk t.occ.family live.s4 live.s6 = true
+  · simpa [coldWildcardRecheckEvent, ColdWildcardTracked.rechecked, held] using
+      (ColdWildcardOccurrenceMove.promoteHeld t.pos t.phase live held)
+  · have noSource : coldWildcardFallbackOk t.occ.family live.s4 live.s6 = false :=
+      Bool.eq_false_of_not_eq_true held
+    cases old : t.phase with
+    | unchecked =>
+        simpa [coldWildcardRecheckEvent, ColdWildcardTracked.rechecked, noSource, old] using
+          (ColdWildcardOccurrenceMove.stayUnchecked t.pos live noSource)
+    | syncedHeld | prepared _ =>
+        have oldHeld : t.phase.queuedCheck = some .Held := by simp [old, ColdWildcardPhase.queuedCheck]
+        simpa [coldWildcardRecheckEvent, ColdWildcardTracked.rechecked, noSource, old] using
+          (ColdWildcardOccurrenceMove.loseFallback t.pos t.phase live noSource oldHeld)
+    | pendingUnsentRefusal _ => simp [old, ColdWildcardPhase.queuedCheck] at queued
 
-private def recheckEvent (live : UdpLiveCfg) (drops : List ColdWildcardManyDrop)
-    (t : ColdWildcardTracked) : ColdWildcardEvent :=
-  coldWildcardRecheckEvent live t (t.pos - coldWildcardGone drops t.occ.slot)
-
-private def trackerIndex (original : List ColdWildcardLedgerEntry) (id : Nat) : Nat :=
-  ((original.take id).filterMap ColdWildcardLedgerEntry.tracked).length
-
-private theorem recheck_fold {mem : memory.Memory UM U P Rows Addr}
-    {now : U64} {limits : Usize × Usize} {u uPre uSized uDrained final : UdpState} {live : UdpLiveCfg}
-    {owed : List (Ab × Option ColdWildcardOccurrence)} {pre post : List ColdWildcardManyDrop}
-    {tracked : List ColdWildcardTracked} {lookups : ColdWildcardLookups}
-    (receipt : ColdWildcardResolvingReports mem now limits u uPre uSized uDrained final live owed pre post tracked lookups)
-    {original : List ColdWildcardLedgerEntry} {report : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (aligned : ColdWildcardLedgerAlignment original tracked report)
-    (wasQueued : ∀ (j : Nat) (t : ColdWildcardTracked), tracked[j]? = some t → t.phase.queuedCheck.isSome = true)
-    (pending : List (ColdWildcardTracked × Nat))
-    (native : ∀ q ∈ pending, tracked[q.2]? = some q.1 ∧
-      q.2 ∉ (coldWildcardSyncRemoved tracked pre post).map (·.index))
-    (distinct : (pending.map Prod.snd).Nodup)
-    {past : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
-    (prior : ColdWildcardOccurrenceRun past ledger) (settled : ColdWildcardLedgerSizeSettled ledger)
-    (preserved : ∀ q ∈ pending, ∀ id, trackerIndex original id = q.2 →
-      original[id]? = some ⟨q.1.occ, .queued q.1.pos q.1.phase⟩ →
-      ledger[id]? = some ⟨q.1.occ, .queued q.1.pos q.1.phase⟩) :
-    ∃ (receipts : List ColdWildcardOccurrenceRecheckReceipt)
-        (moves : List ColdWildcardOccurrenceAction) (next : List ColdWildcardLedgerEntry),
-      receipts.map (·.picked) = pending ∧
-      moves.filterMap ColdWildcardOccurrenceAction.erase = pending.map (fun e => recheckEvent live (pre ++ post) e.1) ∧
+private theorem apply_rechecks (live : UdpLiveCfg)
+    {history : List ColdWildcardOccurrenceAction} {earlier : List ColdWildcardLedgerEntry}
+    (remaining : List ColdWildcardLedgerEntry)
+    (queued : ∀ t ∈ remaining.filterMap ColdWildcardLedgerEntry.tracked, t.phase.queuedCheck.isSome = true)
+    (past : ColdWildcardOccurrenceRun history (earlier ++ remaining)) :
+    ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase =
+        coldWildcardSyncEvents live (remaining.filterMap ColdWildcardLedgerEntry.tracked) ∧
       moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
-      ColdWildcardOccurrenceRun (past ++ moves) next ∧ ColdWildcardLedgerSizeSettled next ∧
-      (∀ r ∈ receipts, trackerIndex original r.id = r.picked.2 ∧
-        original[r.id]? = some ⟨r.picked.1.occ, .queued r.picked.1.pos r.picked.1.phase⟩ ∧
-        next[r.id]? = some (recheckedEntry live (pre ++ post) r.picked.1) ∧
-        ColdWildcardNativeRecheck mem live u final r.picked.1
-          (r.picked.1.pos - coldWildcardGone (pre ++ post) r.picked.1.occ.slot)) ∧
-      (∀ id, id ∉ receipts.map (·.id) → next[id]? = ledger[id]?) := by
-  induction pending generalizing ledger past with
-  | nil =>
-      refine ⟨[], [], ledger, rfl, rfl, rfl, ?_, settled, by simp, by simp⟩
-      simpa using prior
-  | cons first rest ih =>
-      obtain ⟨old, survives⟩ := native first List.mem_cons_self
-      obtain ⟨id, oldRead, rank⟩ := aligned.id_at_tracker_index old
-      have read := preserved first List.mem_cons_self id rank oldRead
-      obtain ⟨visible, event, neverTerminal, extended, noSize, updated, untouched⟩ :=
-        receipt.occurrence_recheck_item old survives (wasQueued first.2 first.1 old) prior settled read
-      have differs : ∀ q ∈ rest, first.2 ≠ q.2 := by
-        intro q member equal
-        exact (List.nodup_cons.mp distinct).1 (List.mem_map.mpr ⟨q, member, equal.symm⟩)
-      obtain ⟨later, shifts, next, ordered, projected, noTerminal, replayed, clean, stays, absence⟩ :=
-        ih (fun q member => native q (List.mem_cons_of_mem _ member))
-          (List.nodup_cons.mp distinct).2 extended noSize (by
-            intro q member other rankOther before
-            have neq : id ≠ other := fun eq => differs q member (rank.symm.trans (eq ▸ rankOther))
-            exact (untouched other neq).trans (preserved q (List.mem_cons_of_mem _ member) other rankOther before))
-      let r : ColdWildcardOccurrenceRecheckReceipt := ⟨first, id⟩
-      let action := ColdWildcardOccurrenceAction.move id (some (recheckEvent live (pre ++ post) first.1)) false
-      refine ⟨r :: later, action :: shifts, next, by simp [r, ordered], ?_, ?_, ?_, clean, ?_, ?_⟩
-      · simp [action, projected, ColdWildcardOccurrenceAction.erase]
-      · rw [List.filterMap_cons, noTerminal]
-        rfl
-      · simpa only [action, recheckEvent, List.append_assoc, List.singleton_append] using replayed
-      · intro seen member
-        rcases List.mem_cons.mp member with equal | laterMember
-        · subst seen
-          have notLater : id ∉ later.map (·.id) := by
-            intro conflicting
-            obtain ⟨other, member, sameId⟩ := List.mem_map.mp conflicting
-            have member' : other.picked ∈ rest := by rw [← ordered]; exact List.mem_map_of_mem member
-            exact differs other.picked member' (rank.symm.trans (sameId ▸ (stays other member).1))
-          exact ⟨rank, oldRead, (absence id notLater).trans updated, visible⟩
-        · exact stays seen laterMember
-      · intro other notChanged
-        have different : id ≠ other := fun same => notChanged (List.mem_cons.mpr (.inl same.symm))
-        exact (absence other (fun found => notChanged (List.mem_cons_of_mem _ found))).trans
-          (untouched other different)
+      ColdWildcardOccurrenceRun (history ++ moves) (earlier ++ remaining.map (·.rechecked live)) := by
+  induction remaining generalizing earlier history with
+  | nil => exact ⟨[], rfl, rfl, by simpa using past⟩
+  | cons entry rest ih =>
+    cases tracked : entry.tracked with
+    | none =>
+      have same_ : entry.rechecked live = entry := by simp [ColdWildcardLedgerEntry.rechecked, tracked]
+      rw [List.filterMap_cons_none tracked] at queued ⊢
+      obtain ⟨moves, events, open_, run⟩ := ih (earlier := earlier ++ [entry]) queued (by simpa using past)
+      exact ⟨moves, events, open_, by simpa [same_] using run⟩
+    | some t =>
+      rw [List.filterMap_cons_some tracked] at queued ⊢
+      obtain rfl := ColdWildcardLedgerEntry.tracked_shape tracked
+      have found : (earlier ++ ⟨t.occ, .queued t.pos t.phase⟩ :: rest)[earlier.length]? =
+          some (⟨t.occ, .queued t.pos t.phase⟩ : ColdWildcardLedgerEntry) := by
+        rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+      have step := ColdWildcardOccurrenceRun.step past
+        (.move found (recheck_move live t (queued t List.mem_cons_self)))
+      rw [List.set_append_right _ _ (Nat.le_refl _), Nat.sub_self] at step
+      have step : ColdWildcardOccurrenceRun
+          (history ++ [.move earlier.length (some (coldWildcardRecheckEvent live t)) false])
+          ((earlier ++ [⟨t.occ, .queued t.pos (t.rechecked live.s4 live.s6).phase⟩]) ++ rest) := by
+        rw [List.append_assoc]; exact step
+      obtain ⟨moves, events, open_, run⟩ := ih (fun u member => queued u (List.mem_cons_of_mem _ member)) step
+      refine ⟨.move earlier.length (some (coldWildcardRecheckEvent live t)) false :: moves, ?_, ?_, ?_⟩
+      · change coldWildcardRecheckEvent live t :: moves.filterMap ColdWildcardOccurrenceAction.erase = _
+        rw [events]; rfl
+      · exact open_
+      · rw [List.append_assoc, List.append_assoc] at run
+        exact run
 
-private theorem sync_recheck_events {tracked : List ColdWildcardTracked} {live : UdpLiveCfg}
-    {drops : List ColdWildcardManyDrop} {removed : List Nat}
-    (split : ∀ j t, tracked[j]? = some t → (j ∈ removed ↔ t.pos < coldWildcardGone drops t.occ.slot)) :
-    coldWildcardRecheckEvents live (coldWildcardGone drops) tracked =
-      (tracked.zipIdx.filter fun e => decide (e.2 ∉ removed)).map (fun e => recheckEvent live drops e.1) := by
-  unfold coldWildcardRecheckEvents
-  conv_lhs => rw [← List.zipIdx_map_fst 0 tracked]
-  rw [List.filterMap_map, ← List.filterMap_eq_map, List.filterMap_filter]
-  refine List.filterMap_congr fun e member => ?_
-  have index := List.mem_zipIdx_iff_getElem?.mp member
-  have eq := split e.2 e.1 index
-  by_cases gone : e.1.pos < coldWildcardGone drops e.1.occ.slot <;> simp [eq, gone, recheckEvent]
+/-- The ledger with its queued entries checked again names the same owed report, and
+its queue is the tracker the sync leaves. -/
+theorem ColdWildcardLedgerAlignment.synced (live : UdpLiveCfg)
+    {ledger : List ColdWildcardLedgerEntry} {tracked : List ColdWildcardTracked}
+    {owed : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (aligned : ColdWildcardLedgerAlignment ledger tracked owed) :
+    ColdWildcardLedgerAlignment (ledger.map (·.rechecked live)) (coldWildcardSynced live tracked) owed := by
+  constructor
+  · rw [← aligned.queue, coldWildcardSynced, List.filterMap_map, List.map_filterMap]
+    refine List.filterMap_congr fun entry _ => ?_
+    obtain ⟨occ, disposition⟩ := entry
+    cases disposition <;> rfl
+  · rw [← aligned.report, List.filterMap_map]
+    refine List.filterMap_congr fun entry _ => ?_
+    obtain ⟨occ, disposition⟩ := entry
+    cases disposition <;> rfl
 
-/-- The native retained subsequence is rechecked in input tracker order. This
-runs after the exact removal fold, using its original-index keep projection. -/
-theorem ColdWildcardResolvingReports.occurrence_rechecks
-    {mem : memory.Memory UM U P Rows Addr} {now : U64} {limits : Usize × Usize}
-    {u uPre uSized uDrained final : UdpState} {live : UdpLiveCfg}
-    {owed : List (Ab × Option ColdWildcardOccurrence)} {pre post : List ColdWildcardManyDrop}
-    {tracked : List ColdWildcardTracked} {lookups : ColdWildcardLookups}
-    (receipt : ColdWildcardResolvingReports mem now limits u uPre uSized uDrained final live owed pre post tracked lookups)
-    {original : List ColdWildcardLedgerEntry} {report : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    (aligned : ColdWildcardLedgerAlignment original tracked report)
-    (wasQueued : ∀ (j : Nat) (t : ColdWildcardTracked), tracked[j]? = some t → t.phase.queuedCheck.isSome = true)
-    {past : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
-    (prior : ColdWildcardOccurrenceRun past ledger) (settled : ColdWildcardLedgerSizeSettled ledger)
-    (preserved : ∀ id, (∀ r ∈ coldWildcardSyncRemoved tracked pre post, trackerIndex original id ≠ r.index) →
-      ledger[id]? = original[id]?) :
-    let removed := (coldWildcardSyncRemoved tracked pre post).map (·.index)
-    let retained := tracked.zipIdx.filter fun e => decide (e.2 ∉ removed)
-    ∃ (receipts : List ColdWildcardOccurrenceRecheckReceipt)
-        (moves : List ColdWildcardOccurrenceAction) (next : List ColdWildcardLedgerEntry),
-      receipts.map (·.picked) = retained ∧
-      moves.filterMap ColdWildcardOccurrenceAction.erase =
-        coldWildcardRecheckEvents live (coldWildcardGone (pre ++ post)) tracked ∧
+/-- One check for every queued entry, in the order of the tracker. Identifiers do not
+change, and no occurrence ends. -/
+theorem ColdWildcardOccurrenceRun.synced (live : UdpLiveCfg)
+    {history : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    {tracked : List ColdWildcardTracked}
+    {owed : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (past : ColdWildcardOccurrenceRun history ledger)
+    (aligned : ColdWildcardLedgerAlignment ledger tracked owed)
+    (queued : ∀ t ∈ tracked, t.phase.queuedCheck.isSome = true) :
+    ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase = coldWildcardSyncEvents live tracked ∧
       moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
-      ColdWildcardOccurrenceRun (past ++ moves) next ∧ ColdWildcardLedgerSizeSettled next ∧
-      (∀ r ∈ receipts, trackerIndex original r.id = r.picked.2 ∧
-        original[r.id]? = some ⟨r.picked.1.occ, .queued r.picked.1.pos r.picked.1.phase⟩ ∧
-        next[r.id]? = some (recheckedEntry live (pre ++ post) r.picked.1) ∧
-        ColdWildcardNativeRecheck mem live u final r.picked.1
-          (r.picked.1.pos - coldWildcardGone (pre ++ post) r.picked.1.occ.slot)) ∧
-      (∀ id, id ∉ receipts.map (·.id) → next[id]? = ledger[id]?) := by
-  intro removed retained
-  have picked : ∀ q ∈ retained, tracked[q.2]? = some q.1 ∧ q.2 ∉ removed := by
-    intro q member
-    have accepted := List.mem_filter.mp member
-    exact ⟨List.mem_zipIdx_iff_getElem?.mp accepted.1, of_decide_eq_true accepted.2⟩
-  have distinct : (retained.map Prod.snd).Nodup :=
-    ((List.filter_sublist : retained.Sublist tracked.zipIdx).map Prod.snd).nodup
-      (by rw [List.zipIdx_map_snd]; exact List.nodup_range' _)
-  obtain ⟨reads, moves, next, inOrder, exactLog, noTerminal, replayed, clean, states, frame⟩ :=
-    recheck_fold receipt aligned wasQueued retained picked distinct prior settled (by
-      intro q member id rank read
-      rw [preserved id]
-      · exact read
-      · intro r listed eq
-        exact (picked q member).2 (List.mem_map.mpr ⟨r, listed, eq.symm.trans rank⟩))
-  rw [sync_recheck_events receipt.split]
-  exact ⟨reads, moves, next, inOrder, exactLog, noTerminal, replayed, clean, states, frame⟩
+      ColdWildcardOccurrenceRun (history ++ moves) (ledger.map (·.rechecked live)) := by
+  rw [← aligned.queue] at queued ⊢
+  simpa using apply_rechecks live (earlier := []) ledger queued (by simpa using past)
 
-#print axioms ColdWildcardResolvingReports.occurrence_rechecks
+#print axioms ColdWildcardLedgerAlignment.synced
+#print axioms ColdWildcardOccurrenceRun.synced
 
 end StackGlue.Poll

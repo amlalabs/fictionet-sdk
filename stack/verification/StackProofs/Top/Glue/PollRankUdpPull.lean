@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.TransportReportDrain
 import StackProofs.Top.Glue.SocketUdpDrains
 import StackProofs.Top.Glue.SocketUdpFirst
+import UdpLayer.Top.PullTurn
 import FictionetStack.Groups.sockets_udp_UdpSockets_rows
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
@@ -24,111 +25,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O Meta Payload UdpRows Addresses : Type}
-
-section PullAll
-
-variable (mem : memory.Memory UM Meta Payload UdpRows Addresses)
-
-private theorem quiet_defer_turn
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {c : Cfg} {n i : Usize} {q : Udp.Host.Run} {ups : List Up'} {now : U64}
-    {u chosen next : Udp UM Meta Payload UdpRows Addresses}
-    (sel : SelectSenderOut mem c u q ups n now chosen (some i))
-    (kept : SelectKept mem u next n now)
-    (defer : Udp.deferred_chosen mem { chosen with chosen := i } now = ok next) :
-    next.turn = u.turn := by
-  obtain ⟨_, sock, read, _⟩ := sel.found
-  unfold Udp.deferred_chosen at defer
-  simp only [sel.sim.count, Std.bind_ok] at defer
-  split at defer
-  · rename_i active
-    have beforeMax : now ≠ core.num.U64.MAX := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at active
-      exact ne_of_lt active.2
-    obtain ⟨o, back, access⟩ := rows.law.agree chosen.rows i
-    have value := access.row
-    rw [read, Result.ok.injEq] at value
-    subst o
-    have mark := (rows.law.write chosen.rows i sock back access.row_mut
-      { sock with deferred := true }).rows i
-    rw [ite_eq_left rfl] at mark
-    simp only [access.row_mut, Std.bind_ok, Std.uncurry_apply_pair] at defer
-    obtain ⟨_, _, put⟩ := Library.bind_ok_inv defer
-    have marked : next.deferred_at = now ∧
-        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row next.rows i =
-          ok (some { sock with deferred := true }) := by
-      split at put <;> obtain rfl := Library.ok_inj put <;> exact ⟨rfl, mark⟩
-    obtain ⟨whenSet, written⟩ := marked
-    rcases kept with ⟨keptRows, stamp⟩ | ⟨_, _, cleared, _⟩
-    · have current := whenSet.symm.trans stamp
-      rcases sel.kept with ⟨sameRows, sameTime⟩ | ⟨_, old, _⟩
-      · rw [keptRows, ← sameRows, read, Result.ok.injEq, Option.some.injEq] at written
-        have deferred : sock.deferred = true := congrArg Socket.deferred written
-        have none := sel.fresh i rfl sock read deferred
-        exact (beforeMax (current.trans (sameTime.symm.trans none))).elim
-      · exact (old current).elim
-    · exact (beforeMax (whenSet.symm.trans cleared)).elim
-  · obtain rfl := Library.ok_inj defer
-    exact sel.turn
-
-private theorem quiet_unsendable_turn
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {c : Cfg} {n i : Usize} {q : Udp.Host.Run} {ups : List Up'} {now : U64}
-    {u chosen next : Udp UM Meta Payload UdpRows Addresses}
-    (sel : SelectSenderOut mem c u q ups n now chosen (some i))
-    (kept : SelectKept mem u next n now) {p : layer.Pulled Ab}
-    (run : UnsendableRun mem chosen i now p next) (silent : p = .Nothing) :
-    next.turn = u.turn := by
-  cases run with
-  | deferred _ defer => exact quiet_defer_turn mem rows sel kept defer
-  | checked _ drop _ =>
-    cases drop with
-    | kept => exact sel.turn
-    | dropped =>
-      simp only [answerOf, Bool.false_eq_true, ↓reduceIte] at silent
-      split at silent <;> cases silent
-
-private theorem quiet_pull_turn
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {c : Cfg} {n : Usize} {q : Udp.Host.Run} {ups : List Up'} {now : U64}
-    {u next : Udp UM Meta Payload UdpRows Addresses} (sim : Sim mem c u q ups n)
-    (kept : SelectKept mem u next n now)
-    (read : udpPull mem u now = ok (.Nothing, next)) :
-    next.turn = u.turn := by
-  cases he : u.send_error with
-  | some why =>
-    have ip : u.send_error_at ≠ UNFIT := by
-      rcases sim.config.send_error with none | other
-      · rw [he] at none; cases none
-      · exact other
-    have run := pull_ip_refusal_effect mem u now he ip
-    obtain ⟨_, _, report⟩ := Library.bind_ok_inv (run.symm.trans read)
-    cases (congrArg Prod.fst (Library.ok_inj report))
-  | none =>
-    obtain ⟨chosen, index, sel⟩ := select_sender_spec mem rows sim now
-    unfold udpPull at read
-    dsimp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at read
-    unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at read
-    simp only [he, sel.sel, Std.bind_ok, Std.uncurry_apply_pair] at read
-    have finish (h : ok ((layer.Pulled.Nothing : layer.Pulled Ab), chosen) =
-        ok (.Nothing, next)) : next.turn = u.turn := by
-      obtain rfl := congrArg Prod.snd (Library.ok_inj h)
-      exact sel.turn
-    cases index with
-    | none => exact finish read
-    | some i =>
-      obtain ⟨head, _, rest⟩ := Library.bind_ok_inv read
-      cases head with
-      | none => exact finish rest
-      | some m =>
-        obtain ⟨_, _, tail⟩ := Library.bind_ok_inv rest
-        obtain ⟨ready, _, answer⟩ := Library.bind_ok_inv tail
-        cases ready with
-        | true => exact finish answer
-        | false =>
-          exact quiet_unsendable_turn mem rows sel kept (unsendable_to_run mem answer) rfl
-
-end PullAll
 
 section UdpSocketsPull
 
@@ -173,7 +69,7 @@ private theorem pull_loops_work_le
     cases p with
     | Taken => exact (step.not_taken rfl).elim
     | Nothing =>
-      have sameTurn := quiet_pull_turn mem hRows related (step.nothing rfl) result
+      have sameTurn := UdpLayerTop.quiet_pull_turn mem hRows related (step.nothing rfl) result
       exact ⟨false, mid, fun _ => .last once (.inr (by rw [reads]; exact sameTurn)), by rw [reads]; exact hstep.1,
         by rw [reads]; exact hstep.2.1⟩
     | Up report =>

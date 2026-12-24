@@ -53,6 +53,7 @@ theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len : Usize
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨added, afterAdd⟩, addedRun, run⟩ := Library.bind_ok_inv run
       obtain ⟨⟨after, broadcastNext, countNext, _⟩, prepared, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨linkNext, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨next, increment, run⟩ := Library.bind_ok_inv run
       have same : after = afterAdd := by

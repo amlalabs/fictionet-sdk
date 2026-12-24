@@ -9,7 +9,6 @@ import UdpWork.Loops.UdpNextSenderLoop
 import UdpWork.Loops.UdpNextSenderDeferredLoop
 import UdpWork.Loops.UdpPortSharedLoop
 import UdpWork.Loops.MemoryQueuesFitLoop
-import UdpWork.Loops.UdpDropUnfitLoop
 import UdpWork.Loops.UdpNewLoop
 import UdpWork.Loops.Held4Loop
 import UdpWork.Loops.Held6Loop

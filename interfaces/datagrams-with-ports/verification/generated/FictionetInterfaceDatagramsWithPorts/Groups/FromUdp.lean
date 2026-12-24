@@ -7,6 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.Reply
 public import FictionetInterfaceDatagrams.Groups.SendResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.Held
+public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BindOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.BootstrapOutcome
@@ -47,6 +48,11 @@ inductive FromUdp (H : Type _) (B : Type _) (M : Type _) where
 | IpResult :
   Option H →
   fictionet_interface_datagrams.SendResult →
+  FromUdp H B M
+| Unsent :
+  H →
+  SendRefusal →
+  fictionet_core.addresses.Address →
   FromUdp H B M
 | ReceiveTooSmall : H → Std.Usize → FromUdp H B M
 | Bootstrap : H → BootstrapOutcome → FromUdp H B M

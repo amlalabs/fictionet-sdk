@@ -296,10 +296,10 @@ theorem coldWildcardAdmission_append_ready_from_send_slice
     (st : ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged occ pos phase wcLog)
     (hPhase : phase = .unchecked ∨ phase = .syncedHeld)
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us stack handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
-    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us'))
     (runs : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ es) q')
     (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ es) (h ++ hs))
@@ -314,7 +314,7 @@ theorem coldWildcardAdmission_append_ready_from_send_slice
     ready.resolution append).with_ups handles
   have hEq := readback.eq
   subst hEq
-  refine ⟨runs, kept, by rw [w.udpFrame]; exact st.notUnfit, by rw [w.udpFrame]; exact body, ?_⟩
+  refine ⟨runs, kept, by rw [w.udpFrame]; exact body, ?_⟩
   intro hErr p hp
   rcases List.mem_append.mp hp with old | new
   · exact st.slotSound hErr p old
@@ -338,10 +338,10 @@ theorem coldWildcardAdmissionRel_append_ready_from_send_slice
     (st : ColdWildcardTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged occ pos phase wcLog)
     (hPhase : phase = .unchecked ∨ phase = .syncedHeld)
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us stack handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
-    {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us'))
     (runs : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ es) q')
     (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ es) (h ++ hs))

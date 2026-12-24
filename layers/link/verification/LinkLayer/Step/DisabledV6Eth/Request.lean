@@ -39,7 +39,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   | Address4 rq =>
     obtain ⟨s2_sh, q2_sh, post_a4⟩ := address4_spec inv1.shadow rq
     let s2 : ArrayLink := withMtu s.device_mtu s2_sh
-    obtain ⟨ha4_real, hd2, hnd2, hdue2, ho2, hos2, hol2⟩ :=
+    obtain ⟨ha4_real, hd2, hnd2, hdue2⟩ :=
       address4_withMtu s.device_mtu (shadowLink s1) rq s2_sh post_a4.run
     have hs1_eq : withMtu s.device_mtu (shadowLink s1) = s1 := withMtu_self inv1.s_link_mtu
     rw [hs1_eq] at ha4_real
@@ -51,22 +51,14 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       unshadow_address4 inv1 post_a4.step
     let q2 := unshadowState s.device_mtu.val q2_sh
     have hsh_q2 : shadowState q2 = q2_sh := shadowState_unshadowState hdis2 hmiss2 hmtu2
-    have hnow2 : s2.now = s1.now := by
-      have h1 := post_a4.inv.clock_eq
-      have hst_a4 := post_a4.step
-      have h2 : q2_sh.arp = q1.arp := by
-        cases rq with
-        | Install a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst_a4; rw [hst_a4]; split <;> rfl
-        | Withdraw a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst_a4; rw [hst_a4]; rfl
-      have h3 : s2_sh.now.val = s1.now.val := by rw [← h1, h2, hclk1]
-      exact UScalar.eq_of_val_eq h3
+    have hnow2 : s2.now = s1.now := (LinkEffect.address4_keeps_parts Mem post_a4.run).now
     have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + c.station.timeout := by
-      have hst_a4 := post_a4.step
-      have h2 : q2.arp = q1.arp := by
-        cases rq with
-        | Install a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst_a4; dsimp only [q2, unshadowState]; rw [hst_a4]; split <;> rfl
-        | Withdraw a => simp [_root_.Link.Calls.Step, readAddress4Request] at hst_a4; dsimp only [q2, unshadowState]; rw [hst_a4]; rfl
-      rw [h2]; exact inv1.fresh
+      obtain ⟨-, table, clock⟩ := address4_step_keeps post_a4.step
+      change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
+      rw [table, clock]
+      exact inv1.fresh
+    have hno_nd2 := address4_no_nd inv1.shadow.addrs4_len inv1.shadow.owed_start_lt inv1.shadow.owed_len_le
+      post_a4.run inv1.nd_empty.owed_no_nd
     have hcap2 : ResolutionCapacity (shadowLink s2) := by
       rw [hsh_s2]
       have hnb_eq : s2_sh.neighbours = (shadowLink s1).neighbours ∧
@@ -85,7 +77,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     have inv2 : DisabledV6EthInv c s2 q2 :=
       mk_disabled_inv inv1 rfl hs2_nd
         hdue2 (by rw [hnow2]; exact hlt_max)
-        (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
+        hno_nd2
         rfl rfl rfl hown2 hdups2 hcache2 hrouters2 hona2 hons2 hen2 hrs2
         (by rw [hsh_s2, hsh_q2]; exact post_a4.inv) hcap2 hfresh2
     have hcall : linkApi.call s now (.Address4 rq) = ok (.Done, s2) := by
@@ -795,7 +787,7 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
             exact (post_u.inv.arp_coolingDown_iff _).mpr hlive
           · left
             change q1_sh.addrs4 = []
-            simp [post_u.inv.addrs4_eq, hzero]
+            exact addrs4_nil post_u.inv (by simp [hzero])
         have href : _root_.Link.Calls.SendRefusable c q1 (readAddress rq.next_hop) rq.bytes.val .localNetwork := by
           rw [hhop]
           exact Or.inr (Or.inl ⟨rfl, by simp [readAddress, a.property], hne_bc, hne_mc, hno_tbl, hpermitted⟩)

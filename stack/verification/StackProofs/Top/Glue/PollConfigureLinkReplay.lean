@@ -145,8 +145,8 @@ theorem stack_configure_keeps_link {R MB : Usize} {before out : Stack R MB}
     (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) (start : P before.link) : P out.link := by
   obtain ⟨stages⟩ := Stack_configure_native_stages run
   obtain ⟨_, _, calls⟩ := stages.linkCalls
-  obtain ⟨_, clear, cleared⟩ := stages.clearV4
-  have clears : LinkAddress4Run before.link stages.linkCleared := cleared ▸ configure_loop0_calls clear
+  obtain ⟨_, clear, cleared⟩ := stages.withdraw4
+  have clears : LinkAddress4Run before.link stages.linkKept4 := cleared ▸ configure_loop0_calls clear
   have settled : P stages.linkV4 := (configure_loop1_calls stages.address4).keeps address4 (clears.keeps address4 start)
   rw [stages.returned_layers.1]
   exact calls.installs.keeps request (calls.withdrawals.keeps request (stages.from_broadcasts settled fun _ ran => broadcasts settled ran))
@@ -183,8 +183,8 @@ theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {be
         Rel next (events ++ more) ∧ linkRequests6 more = withdrawals6 time [address])
     (calls : stages.LinkCalls gone added) {events : List LinkConfigEv} (rel : Rel before.link events) :
     ∃ more, Rel stages.linkWithdrawn (events ++ more) ∧ linkRequests6 more = withdrawals6 time gone := by
-  obtain ⟨_, clear, cleared⟩ := stages.clearV4
-  have clears : LinkAddress4Run before.link stages.linkCleared := cleared ▸ configure_loop0_calls clear
+  obtain ⟨_, clear, cleared⟩ := stages.withdraw4
+  have clears : LinkAddress4Run before.link stages.linkKept4 := cleared ▸ configure_loop0_calls clear
   obtain ⟨one, rel, r1⟩ := clears.replay address4 rel
   obtain ⟨two, rel, r2⟩ := (configure_loop1_calls stages.address4).replay address4 rel
   obtain ⟨three, rel, r3⟩ := stages.from_broadcasts

@@ -72,7 +72,6 @@ structure PublicResolvingPollTrace where
   first : ColdWildcardResolvingHistory
   entry : ColdWildcardResolvingHistory
   last : ColdWildcardResolvingHistory
-  firstReports : List TransportReport
   entryReports : List TransportReport
   added : ColdWildcardEgressEvents
   lookupAdded : List ColdWildcardLookupEvent
@@ -102,7 +101,7 @@ local notation "Trace" => PublicResolvingPollTrace R MB D TM UM TE UE B G C O U 
 
 /-- The reports handed up by the poll, in order. Egress calls pull UDP only. -/
 def PublicResolvingPollTrace.reports (t : Trace) : List TransportReport :=
-  t.firstReports ++ t.entryReports ++ (t.calls.flatMap (·.reports)).map .udp
+  t.entryReports ++ (t.calls.flatMap (·.reports)).map .udp
 
 /-- The weak condition of this poll's egress: the Link, IP and socket histories
 went on from the ones at its input. -/
@@ -139,11 +138,11 @@ structure PublicResolvingPollEntered (driver : device.Device D) (tcp : sockets.T
   routes : (if t.timed.changed then iface.InterfaceOf.routes_due t.timed else ok t.timed) = ok t.cfg
   sync : FirstSocketSync tcp udp t.cfg (clockedSockets start.sockets t.timed.stack.last_now) t.synced
   syncCall : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n t.cfg history
-    (clockedSockets start.sockets t.timed.stack.last_now) t.first t.synced t.firstReports
+    (clockedSockets start.sockets t.timed.stack.last_now) t.first t.synced
   next : FirstSyncToEgress driver tcp udp t.cfg t.eff start.dev t.synced t.input
   path : ColdWildcardResolvingToEgress driver tcp udp c₀ facts₀ n t.cfg t.eff start.dev t.first t.synced t.input
     t.entry t.entryReports
-  follows : ColdWildcardResolvingFollows history t.entry t.added t.lookupAdded (t.firstReports ++ t.entryReports)
+  follows : ColdWildcardResolvingFollows history t.entry t.added t.lookupAdded t.entryReports
   nothingOwed : t.input.state.sockets.udp.udp.send_error = none
   noRefusal : t.entry.base.refusal = none
   noneFailed : ∀ i hop, t.entry.lookups i ≠ .failed hop

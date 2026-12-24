@@ -79,8 +79,7 @@ private theorem emit_tracked_head {mem : memory.Memory UM U P Rows Addr}
       have := behind w0 h0 (prior.2.1.symm.trans chosen)
       omega
     | _ => rw [hP] at old; exact old
-  refine ⟨rfl, emitted, behind, q, tagged, st.run, st.kept, ?_, ?_, st.slotSound⟩
-  · rw [emitted.frame]; exact Or.inl noError
+  refine ⟨rfl, emitted, behind, q, tagged, st.run, st.kept, ?_, st.slotSound⟩
   · rw [emitted.frame]
     refine taken.with_selection ?_ phases
     generalize (before ++ after).map (·.behindHead t.occ.slot) = ts

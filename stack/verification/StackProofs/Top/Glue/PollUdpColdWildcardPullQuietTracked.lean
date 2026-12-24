@@ -91,9 +91,8 @@ theorem ColdWildcardTableState.with_deferrals {mem : memory.Memory UM U P Rows A
     ColdWildcardTableState mem c₀ facts₀ n u' l h q tagged occ pos phase wcLog := by
   have body := st.body.with_deferrals (deferredAt := u'.deferred_at) (turn := u'.turn)
     (chosen := u'.chosen) laws hPhase count rows
-  have notUnfit := st.notUnfit
   rw [frame]
-  exact ⟨st.run, st.kept, notUnfit, body, st.slotSound⟩
+  exact ⟨st.run, st.kept, body, st.slotSound⟩
 
 /-- The chosen head is the wildcard itself. -/
 theorem ColdWildcardTableState.pull_tracked_head {mem : memory.Memory UM U P Rows Addr}
@@ -182,12 +181,12 @@ theorem ColdWildcardTableState.pull_tracked_head {mem : memory.Memory UM U P Row
       bodyRef.socket_check_source_row hM laws st.body.slotLt rowRef acc2.row_mut
     have write2 := laws.law.write uRef.rows occ.slot popped back2 acc2.row_mut sock'
     let u' : UdpState := { uRef with rows := back2 (some sock') }
-    refine ⟨.Up (.Sent (.Refused .DoesNotFit)), u',
-      unsendable_of_run mem (.checked (held := false) (notLocal := false)
+    refine ⟨.Up (.Unsent occ.slot .DoesNotFit occ.remote), u',
+      tx.entry.remoteEq ▸ unsendable_of_run mem (.checked (held := false) (notLocal := false)
         (by simpa using Verdict.specified copied named held awaits fits)
         (.dropped refuse) (.some acc2.row_mut recheck)),
       .wildcardRefused rfl rfl rfl (fun len lenEq => ?_) (fun j _ hne => ?_)
-        ⟨st.run, st.kept, Or.inl noError, bodyEnd, st.slotSound⟩⟩
+        ⟨st.run, st.kept, bodyEnd, st.slotSound⟩⟩
     · rw [← tx.entry.remoteEq, show len = m.len from UScalar.eq_of_val_eq (lenEq.trans tx.entry.lenEq.symm)]
       exact fits
     · have keep : (uRowsPt mem).row u'.rows j = (uRowsPt mem).row u.rows j :=

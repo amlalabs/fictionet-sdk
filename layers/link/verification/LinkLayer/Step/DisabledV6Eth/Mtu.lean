@@ -591,16 +591,16 @@ theorem resolve4_withMtu (mtu : U32) (s : ArrayLink) (now : U64) (addr : U32) :
 theorem address4_withMtu (mtu : U32) (s : ArrayLink) (rq : fictionet_interface_packets.Address4Request) :
     ∀ s', Link.address4 Mem s rq = ok s' →
       Link.address4 Mem (withMtu mtu s) rq = ok (withMtu mtu s') ∧
-      s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧
-      s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
+      s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due := by
   intro s' h
-  obtain ⟨t', run, table, count, due⟩ := LinkEffect.address4_reads (s := s) (t := withMtu mtu s) rfl rfl h
+  obtain ⟨t', run, like⟩ := LinkEffect.address4_reads (s := s) (t := withMtu mtu s) rfl rfl rfl rfl rfl h
   have shape := LinkEffect.address4_frame Mem h
   have kept := LinkEffect.address4_keeps_parts Mem h
   have same : t' = withMtu mtu s' := by
-    rw [LinkEffect.address4_frame Mem run, table, count, due rfl rfl]
+    rw [LinkEffect.address4_frame Mem run, like.addresses, like.count, like.owed, like.owedStart, like.owedLen,
+      like.due rfl rfl]
     conv_rhs => rw [shape]
     rfl
-  exact ⟨by rw [run, same], kept.device_mtu, kept.nd, kept.due, kept.owed, kept.owed_start, kept.owed_len⟩
+  exact ⟨by rw [run, same], kept.device_mtu, kept.nd, kept.due⟩
 
 end LinkLayerDisabledV6Eth

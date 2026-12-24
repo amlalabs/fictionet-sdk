@@ -118,7 +118,7 @@ theorem coldWildcardMany_socket_unblocked_of_run
   obtain ⟨native, counted⟩ := sockets_unblock_native udp clear
   obtain ⟨read, sameTx, kept, error, body⟩ := st.body.unblocked storage.rows native
   refine ⟨read, counted.trans count, error, kept, fun i hop packet => ⟨fun w => ?_, fun w => ?_⟩, st.run, st.kept,
-    by rw [error.1, error.2]; exact st.notUnfit, body, fun free => st.slotSound (error.1.symm.trans free)⟩
+    body, fun free => st.slotSound (error.1.symm.trans free)⟩
   all_goals
     obtain ⟨⟨sock, here, nonempty, waits⟩, first, waiting, ordinary⟩ := w
     refine ⟨?_, first, waiting, ordinary⟩
@@ -141,7 +141,7 @@ theorem coldWildcardMany_socket_unblocked_at
     (initial : history.At udp c₀ facts₀ n before) : history.At udp c₀ facts₀ n after := by
   obtain ⟨count, ⟨q, tagged, table⟩ | ⟨q, tagged, owing⟩⟩ := initial
   · obtain ⟨_, count', _, _, _, next⟩ := coldWildcardMany_socket_unblocked_of_run tcp udp storage count table.toOwing run
-    exact ⟨count', .inl ⟨q, tagged, next.run, next.kept, next.notUnfit, next.body, table.slotSound⟩⟩
+    exact ⟨count', .inl ⟨q, tagged, next.run, next.kept, next.body, table.slotSound⟩⟩
   · obtain ⟨_, count', _, _, _, next⟩ := coldWildcardMany_socket_unblocked_of_run tcp udp storage count owing run
     exact ⟨count', .inr ⟨q, tagged, next⟩⟩
 

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.ArpKeptCore
 import LinkLayer.Effect.ArpKept
@@ -251,19 +252,8 @@ theorem timers_step_kept {s s' : ArrayLink} {now : U64}
     · rw [ok.injEq] at hres
       subst res
       exact .refl _
-  unfold discovery.Link.timers at h
-  obtain ⟨r0, hr0, h⟩ := bind_ok_elim h
-  have ht0 := hloop0 s 0#usize r0 hr0
-  obtain ⟨r1, hr1, h⟩ := bind_ok_elim h
-  have ht1 := hloop1 _ 0#usize r1 hr1
-  obtain ⟨r2, hr2, h⟩ := bind_ok_elim h
-  have ht2 := hloop2 _ 0#usize r2 hr2
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq] at h; rw [← h]
-  exact ((ht0.trans ht1).trans ht2).before
+  obtain ⟨r0, r1, r2, _, hr0, hr1, hr2, -, rfl⟩ := timers_steps Mem h
+  exact (((hloop0 s 0#usize r0 hr0).trans (hloop1 _ 0#usize r1 hr1)).trans (hloop2 _ 0#usize r2 hr2)).before
 
 theorem resolve6_now_step_kept {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : StepKept s s' := by

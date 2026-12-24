@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollUdpRetainedSourceModel
 import UdpLayer.Top.Form.RetainedLaws
 import StackProofs.Top.Glue.PollUdpRetainedReachability
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedUdpSync
+import StackProofs.Top.Glue.PollUdpRetainedSyncReceipt
 
 /-! Source-refresh transition over `RetainedCheckSourcesReceipt`:
 1. Preserves every original tagged request, committed source, payload, and
@@ -107,7 +107,6 @@ theorem retained_refresh_of_configured_check_sources
     {raw4 : U32} {raw6 : U128} {targetAddrs : UdpEffect.AddressLists}
     (rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
     (hPend : HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 targetAddrs)
-    (notUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
     (run : Udp.check_sources mem s = ok s') :
     let cOld := cfgWithLive c₀ q.live
     let lvNew : UdpLiveCfg :=
@@ -116,7 +115,7 @@ theorem retained_refresh_of_configured_check_sources
     RetainedRefreshPreservation mem c₀ facts₀ cOld lvNew s s'
       (l.map RetainedUdpEvent.configured) h q n tagged := by
   intro cOld lvNew
-  have hRec := udp_check_sources_retained_readback hM hRows rel hPend notUnfit run
+  have hRec := udp_check_sources_retained_readback hM hRows rel hPend run
   obtain ⟨hRunRet, hKeptRet⟩ := udpConfiguredForm_lift_retained rel.run rel.kept
   exact retained_refresh_of_checkSourcesReceipt hRec hRunRet hKeptRet
 
@@ -129,8 +128,7 @@ theorem RetainedRefreshPreservation.toConfiguredRel_of_noDriftOrLost
     {q : RunWithConfig} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
     (pres : RetainedRefreshPreservation mem c₀ facts₀ cOld lvNew s s'
       (l.map RetainedUdpEvent.configured) h q n tagged)
-    (hNo : NoDriftOrLostOnReceipt pres.receipt)
-    (hNotUnfit : s'.send_error = none ∨ s'.send_error_at ≠ UNFIT) :
+    (hNo : NoDriftOrLostOnReceipt pres.receipt) :
     UdpConfiguredRel mem c₀ facts₀ n s' (l ++ [.configure lvNew]) h { q with live := some lvNew } tagged ∧
     UdpSizeNormalBody mem (cfgWithLive c₀ (some lvNew)) s' q.res (ups (projectUdpHistory h)) n tagged := by
   have hAllProj : ∀ ev ∈ l.map RetainedUdpEvent.configured ++ [.refresh lvNew], RetainedEventProjects ev := by
@@ -145,7 +143,7 @@ theorem RetainedRefreshPreservation.toConfiguredRel_of_noDriftOrLost
   rw [hMapEq] at hRunCfg hKeptCfg
   have hCompat := (pres.receipt.queueSourcesCompatible_iff_no_drift_or_lost).mpr hNo
   have hBody := pres.receipt.toNormalBody_of_compatible hCompat
-  exact ⟨⟨hRunCfg, hKeptCfg, .synced (.normal hNotUnfit hBody)⟩, hBody⟩
+  exact ⟨⟨hRunCfg, hKeptCfg, .synced hBody⟩, hBody⟩
 
 /-- Unchanged sources and addresses (`s4`, `s6`, `addrs`) project any
 `RetainedRefreshPreservation` directly back to `UdpConfiguredRel` and
@@ -157,12 +155,12 @@ theorem RetainedRefreshPreservation.toConfiguredRel_of_same_sources
     {q : RunWithConfig} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
     (pres : RetainedRefreshPreservation mem c₀ facts₀ cOld lvNew s s'
       (l.map RetainedUdpEvent.configured) h q n tagged)
-    (hS4 : lvNew.s4 = cOld.s4) (hS6 : lvNew.s6 = cOld.s6) (hAddrs : lvNew.addrs = cOld.addrs)
-    (hNotUnfit : s'.send_error = none ∨ s'.send_error_at ≠ UNFIT) :
+    (hOld : QueueSourcesCompatible cOld q.res.udp)
+    (hS4 : lvNew.s4 = cOld.s4) (hS6 : lvNew.s6 = cOld.s6) (hAddrs : lvNew.addrs = cOld.addrs) :
     UdpConfiguredRel mem c₀ facts₀ n s' (l ++ [.configure lvNew]) h { q with live := some lvNew } tagged ∧
     UdpSizeNormalBody mem (cfgWithLive c₀ (some lvNew)) s' q.res (ups (projectUdpHistory h)) n tagged := by
-  have hNo := (noDriftOrLost_of_same_sources pres.receipt hS4 hS6 hAddrs).1
-  exact pres.toConfiguredRel_of_noDriftOrLost hNo hNotUnfit
+  have hNo := (noDriftOrLost_of_same_sources pres.receipt hOld hS4 hS6 hAddrs).1
+  exact pres.toConfiguredRel_of_noDriftOrLost hNo
 
 /-- Exact readback of `(udpLayer mem).unblocked` on any
 `RetainedCheckSourcesReceipt`: clears only `deferred` / `deferred_at`, leaving
@@ -178,7 +176,7 @@ theorem RetainedCheckSourcesReceipt.after_unblocked
     sOut.send_error = s'.send_error ∧
     sOut.deferred_at = core.num.U64.MAX ∧
     SimConfig mem cNew sOut.source4 sOut.source6 sOut.size4_max sOut.size6_max
-      sOut.addresses sOut.send_error sOut.send_error_at ∧
+      sOut.addresses ∧
     (uRowsRef mem).count sOut.rows = ok n ∧
     (∀ j, j.val < n.val → ((uRowsRef mem).row sOut.rows j = ok none ↔ (uRowsRef mem).row s'.rows j = ok none)) ∧
     (∀ j sockOut, j.val < n.val → (uRowsRef mem).row sOut.rows j = ok (some sockOut) →
@@ -228,65 +226,39 @@ variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- Data witnesses produced by a whole-call `InterfaceOf.sync_sockets_slow`
-retained-source refresh. -/
+/-- What one native `sync_sockets_slow` stored and checked on the way: the address list, UDP after
+its check of the sources, TCP with the link's MTU, and the settings UDP holds at the end. -/
 structure RetainedSyncSlowData (TM UM B G C O U P Rows Addr : Type) where
   addrs' : Addr
-  uPre : fictionet_layer_udp.Udp UM U P Rows Addr
-  uSized : fictionet_layer_udp.Udp UM U P Rows Addr
-  uDrained : fictionet_layer_udp.Udp UM U P Rows Addr
   uChecked : fictionet_layer_udp.Udp UM U P Rows Addr
   tMtu : fictionet_layer_tcp.Tcp TM B G C O
-  drainEvents : List UdpConfiguredEvent
-  qDrained : RunWithConfig
-  taggedDrained : List (Usize × Udp.Host.PendingSend)
-  preReports : List Ab
-  postReports : List Ab
   lvFinal : UdpLiveCfg
 
-/-- All reports drained during `RetainedSyncSlowData`. -/
-def RetainedSyncSlowData.reports {TM UM B G C O U P Rows Addr : Type}
-    (d : RetainedSyncSlowData TM UM B G C O U P Rows Addr) : List Ab :=
-  d.preReports ++ d.postReports
-
-/-- The `retainedUdpForm` suffix appended by `RetainedSyncSlowData`. -/
-def RetainedSyncSlowData.addedRetainedEvents {TM UM B G C O U P Rows Addr : Type}
-    (d : RetainedSyncSlowData TM UM B G C O U P Rows Addr) : List RetainedUdpEvent :=
-  d.drainEvents.map RetainedUdpEvent.configured ++ [.refresh d.lvFinal]
-
-/-- Whole-call `InterfaceOf.sync_sockets_slow` retained-source refresh witness,
-unconditional on `QueueSourcesCompatible` (no empty-queue or same-default premise),
-carrying both the `RetainedRefreshPreservation` at `uDrained → uChecked` and the
-post-`unblocked` readback to the actual returned `ss'.udp.udp`. -/
+/-- One native `sync_sockets_slow` from `ss` to `ss'`, for any new sources: the sizes are configured, then
+every queued send is checked again at the stack's sources (`pres`). Nothing leaves the queue, nothing is
+handed up, and a refusal owed before is owed after. -/
 structure RetainedSyncSlowRefresh
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (s : iface.InterfaceOf R MB) (ss ss' : Socks)
     (l : List UdpConfiguredEvent) (h : List UdpPullHistoryItem)
-    (q0 : RunWithConfig)
+    (q0 : RunWithConfig) (tagged0 : List (Usize × Udp.Host.PendingSend))
     (d : RetainedSyncSlowData TM UM B G C O U P Rows Addr) : Prop where
-  steps : SyncSocketsSlowSteps tcp udp s ss ss' d.addrs' d.uPre d.uSized d.uDrained d.uChecked d.tMtu
-  lvFinalEq : d.lvFinal =
-    { s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
-      s6 := s.stack.sources.2,
-      addrs := addressListsOf s.stack.addresses,
-      z4 := s.stack.sizes.1,
-      z6 := s.stack.sizes.2 }
-  relDrained : UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n d.uDrained
-    (l ++ d.drainEvents) (h ++ pullHistoryOfReports d.reports) d.qDrained d.taggedDrained
-  pendDrained : HasPendingSources udp.fictionet_layer_udpmemoryMemoryInst c₀ d.uDrained d.qDrained
-    (ups (projectUdpHistory (h ++ pullHistoryOfReports d.reports))) n d.taggedDrained
-    s.stack.sources.1 s.stack.sources.2 (addressListsOf s.stack.addresses)
+  steps : SyncSocketsSlowSteps tcp udp s ss ss' d.addrs' d.uChecked d.tMtu
+  lvFinalEq : d.lvFinal = udpSyncedLive s.stack (addressListsOf s.stack.addresses)
+  before : UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h q0 tagged0
+  after : RetainedUdpBundleState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
+    (l.map RetainedUdpEvent.configured ++
+      [.configured (.configure (udpSizedLive c₀ q0.live s.stack)), .refresh d.lvFinal]) h
+    { q0 with live := some d.lvFinal } tagged0
   pres : RetainedRefreshPreservation udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀
-    (cfgWithLive c₀ d.qDrained.live) d.lvFinal d.uDrained d.uChecked
-    ((l ++ d.drainEvents).map RetainedUdpEvent.configured)
-    (h ++ pullHistoryOfReports d.reports) d.qDrained n d.taggedDrained
+    (cfgWithLive c₀ (udpSizedRun c₀ q0 s.stack).live) d.lvFinal (syncedUdp s ss.udp.udp d.addrs') d.uChecked
+    ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live s.stack)]).map RetainedUdpEvent.configured)
+    h (udpSizedRun c₀ q0 s.stack) n tagged0
   unblockedStep : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked d.uChecked = ok ss'.udp.udp
-  checkedQuiet : d.uChecked.send_error = none
-  outQuiet : ss'.udp.udp.send_error = none
-  slotSound : d.qDrained.res.ReportSlotSound
-  survivors : ∀ p ∈ d.qDrained.res.udp.sending, p ∈ q0.res.udp.sending
+  checkedOwed : d.uChecked.send_error = ss.udp.udp.send_error
+  outOwed : ss'.udp.udp.send_error = ss.udp.udp.send_error
 
 /-- Unconditional whole-call `InterfaceOf.sync_sockets_slow` source-refresh
 theorem from `UdpConfiguredStable` + `StackUdpSourcesValid`: zero
@@ -300,97 +272,67 @@ theorem retained_refresh_of_sync_sockets_slow
     {q0 : RunWithConfig} {tagged0 : List (Usize × Udp.Host.PendingSend)}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (addresses : UdpAddressesLawful udp)
-    (layerFacts : LayerFactsOf c₀ facts₀)
     (sources : StackUdpSourcesValid s.stack)
     (stable : UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h q0 tagged0)
     (returned : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    ∃ d, RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 d := by
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor returned
-  have hReads := addresses _ _ _ steps.setAddresses
-  have hOk := sources.targetCfgOk stable.body.sim.config.cfg_ok.min_receive_buffer
-  obtain ⟨es, qDrained, taggedDrained, preRep, postRep, _, _,
-      relDrained, hPendDrained, hRec, _, hChkNone, hSlotDrained, hSub, _, _⟩ :=
-    sync_sockets_slow_retained_check_sources_readback storage.metas storage.rows layerFacts.send_facts
-      stable.toConfiguredRel (.normal stable.notUnfit stable.body) stable.slotSound hReads hOk steps
-  let lvFinal : UdpLiveCfg :=
-    { s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
-      s6 := s.stack.sources.2,
-      addrs := addressListsOf s.stack.addresses,
-      z4 := s.stack.sizes.1,
-      z6 := s.stack.sizes.2 }
-  obtain ⟨hRunRet, hKeptRet⟩ := udpConfiguredForm_lift_retained relDrained.run relDrained.kept
-  have hPres : RetainedRefreshPreservation udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀
-      (cfgWithLive c₀ qDrained.live) lvFinal uDrained uChecked
-      ((l ++ es).map RetainedUdpEvent.configured)
-      (h ++ pullHistoryOfReports (preRep ++ postRep)) qDrained n taggedDrained :=
-    retained_refresh_of_checkSourcesReceipt hRec hRunRet hKeptRet
-  have hPair := steps.unblocked s.stack.turn initControl.holder
-  change (do
-    let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
-    let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
-    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
-      s.stack.turn, initControl.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at hPair
-  obtain ⟨t, _, hPair⟩ := Library.bind_ok_inv hPair
-  obtain ⟨u, hUdpUnb, hPair⟩ := Library.bind_ok_inv hPair
-  have hSameUdp : u = ss'.udp.udp :=
-    congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj hPair)
-  rw [hSameUdp] at hUdpUnb
-  have hOutQuiet : ss'.udp.udp.send_error = none := by
-    have hAfter := hRec.after_unblocked (udpRowsOkOfLawful storage.rows) hUdpUnb
-    exact hAfter.1.trans hChkNone
-  exact ⟨⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, es, qDrained, taggedDrained,
-      preRep, postRep, lvFinal⟩,
-    ⟨steps, rfl, relDrained, hPendDrained, hPres, hUdpUnb, hChkNone, hOutQuiet, hSlotDrained, hSub⟩⟩
+    ∃ d, RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 tagged0 d := by
+  obtain ⟨addrs', uChecked, tMtu, receipt⟩ := retainedUdpSyncReceipt_of_run addresses returned
+  have hOk := sources.targetCfgOk stable.body.config.cfg_ok.min_receive_buffer
+  have st := RetainedUdpBundleState.of_configuredStable stable
+  obtain ⟨after, owed, _⟩ := st.sync_steps storage receipt.steps receipt.readsAddresses hOk
+  obtain ⟨hRec, hChkOwed⟩ :=
+    sync_sockets_slow_retained_check_sources_readback storage st receipt.readsAddresses hOk receipt.steps
+  obtain ⟨runSized, keptSized⟩ :=
+    udpConfiguredForm_configure_step (udpSizedLive c₀ q0.live s.stack) stable.run stable.kept
+  obtain ⟨hRunRet, hKeptRet⟩ := udpConfiguredForm_lift_retained runSized keptSized
+  have hPres := retained_refresh_of_checkSourcesReceipt (q := udpSizedRun c₀ q0 s.stack) hRec hRunRet hKeptRet
+  exact ⟨⟨addrs', uChecked, tMtu, _⟩,
+    ⟨receipt.steps, rfl, stable, after, hPres, receipt.udpUnblocked, hChkOwed, owed⟩⟩
 
 /-- Mixed-lifecycle projection from `RetainedSyncSlowRefresh` back to
 `UdpConfiguredStableRel` whenever the refreshed receipt excludes drift and
-ordinary source loss (`NoDriftOrLostOnReceipt`, equivalently
-`QueueSourcesCompatible`). -/
+ordinary source loss for the queued sends that fit (`FittingNoDriftOrLostOnReceipt`,
+equivalently `FittingQueueSourcesCompatible`). -/
 theorem RetainedSyncSlowRefresh.toConfiguredStable_of_noDriftOrLost
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks}
     {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem} {q0 : RunWithConfig}
-    {d : RetainedSyncSlowData TM UM B G C O U P Rows Addr}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (ref : RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 d)
-    (hNo : NoDriftOrLostOnReceipt ref.pres.receipt) :
+    {tagged0 : List (Usize × Udp.Host.PendingSend)} {d : RetainedSyncSlowData TM UM B G C O U P Rows Addr}
+    (ref : RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 tagged0 d)
+    (hNo : FittingNoDriftOrLostOnReceipt ref.pres.receipt) :
     UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
-      (l ++ d.drainEvents ++ [.configure d.lvFinal])
-      (h ++ pullHistoryOfReports d.reports) ∧
-    ss'.udp.udp.send_error = none := by
-  obtain ⟨relChecked, bodyChecked⟩ :=
-    ref.pres.toConfiguredRel_of_noDriftOrLost hNo (Or.inl ref.checkedQuiet)
-  obtain ⟨released, hUnbRel, relOut, modeOut, errOut⟩ :=
-    relChecked.unblocked_normal_step storage.rows (.normal (Or.inl ref.checkedQuiet) bodyChecked)
-      (Or.inl ref.checkedQuiet)
-  have hEq : released = ss'.udp.udp := Library.ok_inj (hUnbRel.symm.trans ref.unblockedStep)
-  subst released
-  have hQuiet : ss'.udp.udp.send_error = none := errOut.trans ref.checkedQuiet
-  exact ⟨UdpConfiguredStableRel.of_sync_exit relOut modeOut hQuiet ref.slotSound, hQuiet⟩
+      (l ++ [.configure (udpSizedLive c₀ q0.live s.stack)] ++ [.configure d.lvFinal]) h ∧
+    ss'.udp.udp.send_error = ss.udp.udp.send_error := by
+  exact ⟨⟨_, _, .of_synced ref.after
+    ((ref.pres.receipt.fittingQueueSourcesCompatible_iff_no_drift_or_lost).mpr hNo).suit⟩, ref.outOwed⟩
 
 /-- Unchanged-source mixed-lifecycle projection: whenever target `s4`, `s6`, and
-`addrs` match the pre-check live configuration, `RetainedSyncSlowRefresh`
-projects directly into `UdpConfiguredStableRel`. -/
+`addrs` match the pre-check live configuration, and every queued send that fits the new
+sizes fitted the old ones, `RetainedSyncSlowRefresh` projects directly into
+`UdpConfiguredStableRel`. -/
 theorem RetainedSyncSlowRefresh.toConfiguredStable_of_same_sources
     {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks}
     {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem} {q0 : RunWithConfig}
-    {d : RetainedSyncSlowData TM UM B G C O U P Rows Addr}
-    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (ref : RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 d)
-    (hS4 : d.lvFinal.s4 = (cfgWithLive c₀ d.qDrained.live).s4)
-    (hS6 : d.lvFinal.s6 = (cfgWithLive c₀ d.qDrained.live).s6)
-    (hAddrs : d.lvFinal.addrs = (cfgWithLive c₀ d.qDrained.live).addrs) :
+    {tagged0 : List (Usize × Udp.Host.PendingSend)} {d : RetainedSyncSlowData TM UM B G C O U P Rows Addr}
+    (ref : RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 tagged0 d)
+    (hS4 : d.lvFinal.s4 = (cfgWithLive c₀ q0.live).s4)
+    (hS6 : d.lvFinal.s6 = (cfgWithLive c₀ q0.live).s6)
+    (hAddrs : d.lvFinal.addrs = (cfgWithLive c₀ q0.live).addrs)
+    (hFits : ∀ p ∈ q0.res.udp.sending,
+      Udp.Host.SendFits (sendFactsOf (cfgWithLive c₀ (some d.lvFinal)) [] [] p.req) p.req →
+      Udp.Host.SendFits (sendFactsOf (cfgWithLive c₀ q0.live) [] [] p.req) p.req) :
     UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
-      (l ++ d.drainEvents ++ [.configure d.lvFinal])
-      (h ++ pullHistoryOfReports d.reports) ∧
-    ss'.udp.udp.send_error = none := by
-  have hNo := (noDriftOrLost_of_same_sources ref.pres.receipt hS4 hS6 hAddrs).1
-  exact ref.toConfiguredStable_of_noDriftOrLost storage hNo
+      (l ++ [.configure (udpSizedLive c₀ q0.live s.stack)] ++ [.configure d.lvFinal]) h ∧
+    ss'.udp.udp.send_error = ss.udp.udp.send_error := by
+  have hosts : hostAddressesOf (cfgWithLive c₀ (some d.lvFinal)) = hostAddressesOf (cfgWithLive c₀ q0.live) :=
+    hostAddressesOf_congr hS4 hS6 hAddrs
+  exact ⟨⟨_, _, .of_synced ref.after
+    (ref.before.fitting_compatible hS4 hS6 (fun _ held => hosts ▸ held) hFits).suit⟩, ref.outOwed⟩
 
 /-- Direct `StagedUdpSyncBatchStepWhenSocket` constructor from the retained
 source-refresh transition, usable directly by mixed-lifecycle callers once the
@@ -403,22 +345,21 @@ theorem stagedUdpSyncBatchStepSocket_of_retained_refresh
     {readyPred : Stack R MB → Socks → Prop}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (addresses : UdpAddressesLawful udp)
-    (layerFacts : LayerFactsOf c₀ facts₀)
     (hValid : ∀ {st ss}, readyPred st ss → StackUdpSourcesValid st)
     (hNoDriftOrLost : ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks}
       {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem} {q0 : RunWithConfig}
-      {d : RetainedSyncSlowData TM UM B G C O U P Rows Addr},
+      {tagged0 : List (Usize × Udp.Host.PendingSend)} {d : RetainedSyncSlowData TM UM B G C O U P Rows Addr},
       LowerStackReady s.stack → PrefixUdp.socketReady udp ss → readyPred s.stack ss →
-      ∀ (ref : RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 d),
-        NoDriftOrLostOnReceipt ref.pres.receipt) :
+      ∀ (ref : RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 tagged0 d),
+        FittingNoDriftOrLostOnReceipt ref.pres.receipt) :
     StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp readyPred
       (UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n) := by
   intro s ss ss' history hLow hSock hReady ⟨l, q0, tagged0, stable⟩ returned
-  obtain ⟨d, ref⟩ := retained_refresh_of_sync_sockets_slow storage addresses layerFacts
+  obtain ⟨d, ref⟩ := retained_refresh_of_sync_sockets_slow storage addresses
     (hValid hReady) stable returned
-  obtain ⟨stable', _⟩ := ref.toConfiguredStable_of_noDriftOrLost storage
+  obtain ⟨stable', _⟩ := ref.toConfiguredStable_of_noDriftOrLost
     (hNoDriftOrLost hLow hSock hReady ref)
-  exact ⟨d.reports, l ++ d.drainEvents ++ [.configure d.lvFinal], stable'⟩
+  exact ⟨_, stable'⟩
 
 end WholeSyncAndMixedLifecycleProjection
 

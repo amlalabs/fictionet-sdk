@@ -28,7 +28,7 @@ theorem Link.set_ipv4_broadcasts.work
     (hCount : ∀ s' count, fictionet_layer_link.Link.neighbours_len memoryMemoryInst s' =
       ok count → count.val ≤ N) :
     Bounded (Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts)
-      (1 + (1 + (B + (N * (6 + spaced.cost + B) + ((2 + N) +
+      (1 + (1 + (B + (N * (7 + spaced.cost + B) + ((2 + N) +
         (1 + (Link.neighbours_len.cost + N * (2 + spaced_from.cost + Link.ready_at.cost)))))))) := by
   unfold Link.set_ipv4_broadcasts
   apply Bounded.bind_tick
@@ -60,7 +60,7 @@ theorem Link.set_ipv4_broadcasts.work
       cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms cur.resolution_serial cur.nd
       cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
       cur.upward_notices cur.now cur.due cur.arp_due cur.deferred cur.last_deferral
-      cur.prior_deferral 0#usize) (N * (6 + spaced.cost + B)) := by
+      cur.prior_deferral 0#usize) (N * (7 + spaced.cost + B)) := by
     refine (Link.set_ipv4_broadcasts_loop1_rounds_le memoryMemoryInst cur.medium
       cur.receive_limit cur.device_mtu cur.address cur.addresses cur.addresses_len
       cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len cur.neighbours

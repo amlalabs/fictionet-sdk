@@ -10,9 +10,8 @@ Distinguishes:
    `InterfaceOf.new` + `Tcp.new` + `Tcp.set_device_mtu` + `Udp.new` +
    `SocketSet.new`) for both `1514`-byte Ethernet (`LinkConfigRel`) and
    `1500`-byte Bare IP (`BareIpConfigRel`), covering arbitrary interleaved
-   `PublicMixedLifecycleSequence` + final `InterfaceOf.poll` with step-local
-   `MixedPollSyncAdmission`, zero constructor premises, and zero protocol
-   premises.
+   `PublicMixedLifecycleSequence` + final `InterfaceOf.poll`, with zero constructor
+   premises and zero protocol premises.
 2. **Full-range (`68..1500` at standard arenas) 18-combination matrix** across
    all 3 media (`LinkConfigRel`, `DisabledV6EthConfigRel`, `BareIpConfigRel`),
    both storage backends (`&mut [T]` and `Vec<T>`), and all 3 driver contracts
@@ -51,8 +50,6 @@ theorem closed_mixed_lifecycle_of_standard_owned_start
     (ownedStart : StandardOwnedSocketStart id tcpKey udpKey s.cx.device_ip_mtu ss)
     (prefixSeq : PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -65,7 +62,7 @@ theorem closed_mixed_lifecycle_of_standard_owned_start
           mid out timestamp) := by
   obtain ⟨_, _, _, _, startTcp, installed, onDevice, startUdp, sockNew, _⟩ := ownedStart
   exact closed_full_range_mixed_lifecycle_vec_native_tx .Off ifaceNew startTcp installed onDevice
-    startUdp sockNew prefixSeq finalSyncAdm returned
+    startUdp sockNew prefixSeq returned
 
 /-- Actual `1500`-byte Ethernet (`1514`-byte frame) owned constructor + closed
 mixed TCP + UDP lifecycle headline: constructs `s` (`InterfaceOf.new`) and `ss`
@@ -86,8 +83,6 @@ theorem standard_owned_constructed_mixed_lifecycle_closed_eth_v6
       ∀ {mid out : AppVecState R0 MB0 D} {timestamp : time.Instant} {answer : iface.PollResult},
         PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           s.cx.device_ip_mtu ⟨s, dev, ss⟩ mid →
-        MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          mid timestamp →
         iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -111,8 +106,8 @@ theorem standard_owned_constructed_mixed_lifecycle_closed_eth_v6
       capabilities linkCfg valid
   have hMed : s.stack.link.medium = .Ethernet := iface_new_medium_eq capabilities linkCfg made
   have h1280 : 1280 ≤ s.cx.device_ip_mtu.val := by rw [mtu]; decide
-  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun prefixSeq finalSyncAdm returned => ?_⟩
-  exact (closed_mixed_lifecycle_of_standard_owned_start made ownedStart prefixSeq finalSyncAdm
+  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun prefixSeq returned => ?_⟩
+  exact (closed_mixed_lifecycle_of_standard_owned_start made ownedStart prefixSeq
     returned).of_eth_v6 hMed h1280
 
 /-- Actual `1500`-byte Bare IP owned constructor + closed mixed TCP + UDP
@@ -133,8 +128,6 @@ theorem standard_owned_constructed_mixed_lifecycle_closed_bare_ip
       ∀ {mid out : AppVecState R0 MB0 D} {timestamp : time.Instant} {answer : iface.PollResult},
         PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           s.cx.device_ip_mtu ⟨s, dev, ss⟩ mid →
-        MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          mid timestamp →
         iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -149,8 +142,8 @@ theorem standard_owned_constructed_mixed_lifecycle_closed_bare_ip
     standard_owned_interface_and_sockets driver dev none sources ports now id tcpKey udpKey
       capabilities rfl rfl
   have hMed : s.stack.link.medium = .Ip := iface_new_medium_eq capabilities rfl made
-  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun prefixSeq finalSyncAdm returned => ?_⟩
-  exact (closed_mixed_lifecycle_of_standard_owned_start made ownedStart prefixSeq finalSyncAdm
+  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun prefixSeq returned => ?_⟩
+  exact (closed_mixed_lifecycle_of_standard_owned_start made ownedStart prefixSeq
     returned).of_bare_ip hMed
 
 /-! ### Concrete 18-combination (`3 media × 2 storage × 3 drivers`) closed mixed TCP + UDP lifecycle matrix -/
@@ -182,8 +175,6 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
@@ -259,22 +250,22 @@ theorem concrete_closed_mixed_lifecycle_borrowed_matrix
             PollStepTrace driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               mid out timestamp))) := by
   have hNat := closed_full_range_mixed_lifecycle_borrowed_native_tx boot ifaceNew startTcp installed
-    onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    onDevice startUdp sockNew prefixSeq returned
   refine ⟨fun hEth h1280 => ⟨hNat.of_eth_v6 hEth h1280,
       fun lb => (closed_full_range_mixed_lifecycle_borrowed_loopback boot lb ifaceNew startTcp
-        installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280,
+        installed onDevice startUdp sockNew prefixSeq returned).of_eth_v6 hEth h1280,
       fun {_} flb => (closed_full_range_mixed_lifecycle_borrowed_fixed_loopback boot flb ifaceNew
-        startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280⟩,
+        startTcp installed onDevice startUdp sockNew prefixSeq returned).of_eth_v6 hEth h1280⟩,
     fun hEth hLt => ⟨hNat.of_eth_disabled_v6 hEth hLt,
       fun lb => (closed_full_range_mixed_lifecycle_borrowed_loopback boot lb ifaceNew startTcp
-        installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt,
+        installed onDevice startUdp sockNew prefixSeq returned).of_eth_disabled_v6 hEth hLt,
       fun {_} flb => (closed_full_range_mixed_lifecycle_borrowed_fixed_loopback boot flb ifaceNew
-        startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt⟩,
+        startTcp installed onDevice startUdp sockNew prefixSeq returned).of_eth_disabled_v6 hEth hLt⟩,
     fun hIp => ⟨hNat.of_bare_ip hIp,
       fun lb => (closed_full_range_mixed_lifecycle_borrowed_loopback boot lb ifaceNew startTcp
-        installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_bare_ip hIp,
+        installed onDevice startUdp sockNew prefixSeq returned).of_bare_ip hIp,
       fun {_} flb => (closed_full_range_mixed_lifecycle_borrowed_fixed_loopback boot flb ifaceNew
-        startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_bare_ip hIp⟩⟩
+        startTcp installed onDevice startUdp sockNew prefixSeq returned).of_bare_ip hIp⟩⟩
 
 /-- Full-range (`68..1500` at standard arenas) owned `Vec<T>` closed mixed
 TCP + UDP lifecycle matrix across all 3 media (`LinkConfigRel` `1280..1500`,
@@ -303,8 +294,6 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
@@ -380,22 +369,22 @@ theorem concrete_closed_mixed_lifecycle_vec_matrix
             PollStepTrace driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               mid out timestamp))) := by
   have hNat := closed_full_range_mixed_lifecycle_vec_native_tx boot ifaceNew startTcp installed
-    onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    onDevice startUdp sockNew prefixSeq returned
   refine ⟨fun hEth h1280 => ⟨hNat.of_eth_v6 hEth h1280,
       fun lb => (closed_full_range_mixed_lifecycle_vec_loopback boot lb ifaceNew startTcp
-        installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280,
+        installed onDevice startUdp sockNew prefixSeq returned).of_eth_v6 hEth h1280,
       fun {_} flb => (closed_full_range_mixed_lifecycle_vec_fixed_loopback boot flb ifaceNew
-        startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280⟩,
+        startTcp installed onDevice startUdp sockNew prefixSeq returned).of_eth_v6 hEth h1280⟩,
     fun hEth hLt => ⟨hNat.of_eth_disabled_v6 hEth hLt,
       fun lb => (closed_full_range_mixed_lifecycle_vec_loopback boot lb ifaceNew startTcp
-        installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt,
+        installed onDevice startUdp sockNew prefixSeq returned).of_eth_disabled_v6 hEth hLt,
       fun {_} flb => (closed_full_range_mixed_lifecycle_vec_fixed_loopback boot flb ifaceNew
-        startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt⟩,
+        startTcp installed onDevice startUdp sockNew prefixSeq returned).of_eth_disabled_v6 hEth hLt⟩,
     fun hIp => ⟨hNat.of_bare_ip hIp,
       fun lb => (closed_full_range_mixed_lifecycle_vec_loopback boot lb ifaceNew startTcp
-        installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_bare_ip hIp,
+        installed onDevice startUdp sockNew prefixSeq returned).of_bare_ip hIp,
       fun {_} flb => (closed_full_range_mixed_lifecycle_vec_fixed_loopback boot flb ifaceNew
-        startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned).of_bare_ip hIp⟩⟩
+        startTcp installed onDevice startUdp sockNew prefixSeq returned).of_bare_ip hIp⟩⟩
 
 end ClosedMixedOwnedConstructorAndMatrix
 

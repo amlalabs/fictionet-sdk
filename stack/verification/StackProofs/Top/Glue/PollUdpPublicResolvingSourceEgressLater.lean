@@ -85,7 +85,7 @@ theorem PublicSourceState.waits_entry {mem : memory.Memory UM U P Rows Addr} (st
   have body := st.body.entry_waits (hop := hop) (s' := marked) (row := sock) (List.mem_map_of_mem queued)
     (by simpa using head) (by rw [e.settled_occ]; exact v6) live (by rw [slot, ← chosen]; exact written)
   rw [slot] at body
-  refine st.moved body (by rw [written.fields]) (by rw [written.fields]) (fun i hop' failed => ?_)
+  refine st.moved body (by rw [written.fields]) (fun i hop' failed => ?_)
     (st.checks.written written (show UdpRowChecksTrue _ sock from st.checks _ _ read))
   by_cases here : i = e.slot
   · subst here
@@ -131,7 +131,6 @@ theorem PublicSourceState.waits_ordinary {mem : memory.Memory UM U P Rows Addr} 
   rw [selected.split] at whole
   have body := whole.ordinary_waits inside front selected.first live written
   refine ⟨run', publicUdpReading_append_layer (step := [.waiting hop.val]) st.kept ⟨_, run'⟩ rfl rfl .nil .nil,
-    by rw [written.fields]; exact .inl noError,
     body.with_ups (handlePort_layer_quiet h (step := [.waiting hop.val]) rfl),
     fun _ => (st.slotSound noError).waiting step.2, fun _ => st.lookupSound noError,
     st.checks.written written (show UdpRowChecksTrue _ sock from st.checks _ _ read)⟩

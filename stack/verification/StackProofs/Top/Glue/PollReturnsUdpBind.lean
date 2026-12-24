@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsUdpReceive
 import StackProofs.Top.Glue.PollReturnsUdpSocket
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 import UdpLayer.Step.BindAt
 import UdpLayer.Effect.PortShared
 import UdpLayer.Effect.RevokeEnded
@@ -122,8 +123,7 @@ private theorem bind_row_returns (storage : UdpStorageLaws mem) {host : Udp UM U
 /-- `bind_at` returns on any row, for any request. -/
 theorem udp_bind_at_returns (storage : UdpStorageLaws mem) {host : Udp UM U P Rows Addr} {count : Usize}
     (counts : layer.Rows.count rowsIn host.rows = ok count) (queues : SendsRead mem host.rows) {c : Cfg}
-    (config : SimConfig mem c host.source4 host.source6 host.size4_max host.size6_max host.addresses host.send_error
-      host.send_error_at) (at_ : Usize) (req : fictionet_interface_datagrams_with_ports.BindRequest) :
+    (config : SimConfig mem c host.source4 host.source6 host.size4_max host.size6_max host.addresses) (at_ : Usize) (req : fictionet_interface_datagrams_with_ports.BindRequest) :
     ∃ answer, Udp.bind_at mem host at_ req = ok answer := by
   obtain ⟨invalid, run, _⟩ :=
     bind_invalid_spec mem config.cfg_ok (s := host) config.source4 config.source6 config.addresses req
@@ -274,18 +274,9 @@ theorem PublicAsk.endBootstrap_returns (handle : sockets.UdpHandle) (minted : ha
   suffices returns : ∃ r, sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns
     exact ⟨answer, next, run⟩
-  unfold sockets.SocketSet.end_ipv4_bootstrap
-  rcases udp_row_of_returns before.sockets.udp handle with refused | ⟨slot, found⟩
-  · simp [refused, core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
-  obtain ⟨after, run⟩ := udp_end_bootstrap_returns p.storage.udpLayer before.sockets.udp.udp slot
-  obtain ⟨entries, _, _, borrow, _⟩ := p.storage.udpEntries before.sockets.udp.entries
-  simp only [found, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch, run, borrow, uncurry_apply_pair,
-    core.slice.Slice.get_mut]
-  cases entries[slot]? with
-  | none => exact ⟨_, rfl⟩
-  | some entry =>
-    cases source : entry.pending.source <;> simp [source]
+  exact socketSet_end_ipv4_bootstrap_returns p.tcp p.storage.udpEntries before.sockets handle
+    ((udp_row_of_returns before.sockets.udp handle).elim (⟨_, ·⟩) fun ⟨_, found⟩ => ⟨_, found⟩)
+    fun slot => udp_end_bootstrap_returns p.storage.udpLayer before.sockets.udp.udp slot
 
 #print axioms PublicReached.bindUdp_returns
 #print axioms PublicReached.permitBootstrap_returns

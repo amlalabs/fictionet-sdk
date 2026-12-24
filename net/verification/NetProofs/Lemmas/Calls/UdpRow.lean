@@ -59,7 +59,7 @@ theorem sync_sockets_use {p : PublicProfile} {s : p.Iface} {ss after : p.Sockets
       p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.udp.entries = ok final ∧
       ∀ i : Usize, final[i]?.map udpUse = entries[i]?.map udpUse := by
   obtain ⟨final, left, length, each⟩ :=
-    (public_sync_udp_aged p.storage.udpLayer p.storage.udpEntries run).entries entries read
+    (public_sync_udp_aged p.storage.udpLayer run).entries entries read
   refine ⟨final, left, fun i => ?_⟩
   rw [slice_getElem?_eq_val, slice_getElem?_eq_val]
   cases here : entries.val[i.val]? with

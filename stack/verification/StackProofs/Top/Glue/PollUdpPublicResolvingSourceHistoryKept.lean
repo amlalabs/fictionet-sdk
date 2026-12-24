@@ -37,7 +37,7 @@ theorem PublicSourceHistory.OnRows.same_rows {udp : sockets.UdpMemory UM UE U P 
   obtain ⟨logged, q, tagged, st⟩ := initial
   have error : us'.udp.send_error = set.udp.udp.send_error ∧ us'.udp.send_error_at = set.udp.udp.send_error_at := by
     rw [same_.sameFields]; exact ⟨rfl, rfl⟩
-  exact ⟨logged, q, tagged, st.run, st.kept, by rw [error.1, error.2]; exact st.notUnfit, st.body.same_rows same_,
+  exact ⟨logged, q, tagged, st.run, st.kept, st.body.same_rows same_,
     fun free => st.slotSound (error.1.symm.trans free), fun free => st.lookupSound (error.1.symm.trans free),
     fun i sock read => st.checks i sock ((same_.rowEq i).symm.trans read)⟩
 
@@ -51,7 +51,7 @@ theorem publicSource_send_refused_of_run {udp : sockets.UdpMemory UM UE U P Rows
     {why : sockets.udp.UdpSendError} (initial : history.OnRows udp c₀ facts₀ n set)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Err why, us')) :
-    UdpSendRefused udp set.udp us' st handle data to_ why ∧ us'.count = set.udp.count ∧
+    UdpSendSliceCall udp set.udp st handle data to_ (.Err why) us' ∧ us'.count = set.udp.count ∧
       history.OnRows udp c₀ facts₀ n { set with udp := us' } := by
   obtain ⟨refused, same_, fields⟩ := udp_send_slice_refused_of_run storage entriesLaw ran
   exact ⟨refused, by rw [fields], initial.same_rows same_⟩

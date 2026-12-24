@@ -41,11 +41,6 @@ private theorem match_ends {e : PublicSourceEntry} {pay : List U8} {m : Meta} (i
   | bootstrap t =>
     have is_ : BootstrapUdpEntry t.occ t.check pay m := is_
     exact ⟨by rw [is_.localEq, is_.remoteEq]; rfl, is_.remoteEq, _, _, _, _, _, is_.entryEq⟩
-  | late occ pos =>
-    cases occ with
-    | wildcard occ => exact wildcard is_
-    | named occ => exact named is_
-    | bootstrap _ => exact is_.elim
 
 theorem PublicSourceState.bootstrap_table {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     (storage : UdpStorageLaws mem) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u : Udp UM U P Rows Addr}

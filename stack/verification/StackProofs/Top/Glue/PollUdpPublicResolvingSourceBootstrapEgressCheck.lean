@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressFrame
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapRefusal
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapRowCheck
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullQuietHeads
-import Batteries.Tactic.OpenPrivate
+import UdpLayer.Top.UnsendableDropped
 
-/-! # The source check, and a first datagram that may not go -/
+/-! # A first datagram that may not go -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -12,8 +12,6 @@ open StackEffect.StorageSliceVec UdpEffect
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-open private checkOf_plain sameBut_bootstrap from StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapRefusal
 
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
@@ -32,50 +30,6 @@ theorem BootstrapUdpEntry.length {q : Queue U P} {occ : BootstrapUdpOccurrence} 
   simp only [UdpQueue.run] at inside
   omega
 
-private theorem settled_of_sameBut {s4 : U32} {s6 : U128} {a : AddressLists} {m m' : Meta}
-    (family : same_family m.local m.remote = ok true) (h : SameBut s4 s6 a m m') : UdpMetaSettled m m' := by
-  obtain ⟨same_, none_⟩ := sameBut_bootstrap family h
-  refine ⟨by rw [h.rest]; exact ⟨rfl, rfl⟩, same_, none_, fun old => ?_⟩
-  rcases h.entry with e | ⟨o, sc, r⟩
-  · rw [e]; exact old
-  · exact ⟨_, _, _, _, _, r.rewritten⟩
-
-/-- `check_source` on a row rewrites only checks the host's addresses decide. -/
-theorem udpRowSettled_of_check (storage : UdpStorageLaws mem) {s4 : U32} {s6 : U128} {ad : Addr} {a : AddressLists}
-    (reads : ReadsAs mem.AddressListInst ad a) {row new : Socket U P}
-    (views : ∃ es met pay, UdpTxView mem row.tx es met pay)
-    (families : ∀ es met pay, UdpTxView mem row.tx es met pay → ∀ m ∈ es, same_family m.local m.remote = ok true)
-    (run : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst row
-      s4 s6 ad = ok new) :
-    UdpRowSettled mem row new ∧ new.wait_v6 = row.wait_v6 ∧
-      ((new.checked4 = .Unchecked ∨ new.checked4 = .Held) ∧ (new.checked6 = .Unchecked ∨ new.checked6 = .Held)) := by
-  obtain ⟨es, met, pay, view⟩ := views
-  obtain ⟨q, es', met', out⟩ := check_sources_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst (Lawful.of_chain storage.metas) view s4 s6 ad a reads
-  have made : new = { row with checked4 := new.checked4, checked6 := new.checked6, tx := q } ∧
-      (new.checked4 = .Unchecked ∨ new.checked4 = .Held) ∧ (new.checked6 = .Unchecked ∨ new.checked6 = .Held) := by
-    unfold Socket.check_source at run
-    simp only [check_eq reads, Std.bind_ok, out.call] at run
-    cases address : row.address with
-    | none =>
-      simp only [address, Std.bind_ok, uncurry_apply_pair] at run
-      obtain rfl := Library.ok_inj run
-      exact ⟨by rw [← address], checkOf_plain _ _ _ _, checkOf_plain _ _ _ _⟩
-    | some x =>
-      cases x <;> simp only [address, Std.bind_ok, uncurry_apply_pair] at run <;>
-        obtain rfl := Library.ok_inj run
-      · exact ⟨by rw [← address], checkOf_plain _ _ _ _, .inl rfl⟩
-      · exact ⟨by rw [← address], .inl rfl, checkOf_plain _ _ _ _⟩
-  refine ⟨⟨by rw [made.1]; exact ⟨rfl, rfl, rfl, rfl⟩, fun _ => made.2, fun es₁ met₁ pay₁ v => ?_⟩,
-    by rw [made.1], made.2⟩
-  obtain ⟨rfl, rfl⟩ := udpTxView_unique view v
-  refine ⟨es', met', by rw [made.1]; exact out.view, ?_⟩
-  obtain ⟨len, each⟩ := List.forall₂_iff_get.mp out.same_but
-  exact List.forall₂_iff_get.mpr ⟨len, fun k lt lt' =>
-    settled_of_sameBut (families _ met pay₁ view _ (List.getElem_mem lt)) (each k lt lt')⟩
-
 /-- What `unsendable` on row `i` did, whoever queued its first datagram: it stays, or it
 left with its report. -/
 theorem bootstrapUdp_unsendable (storage : UdpStorageLaws mem) {n i : Usize} {u u' : UdpState}
@@ -86,18 +40,20 @@ theorem bootstrapUdp_unsendable (storage : UdpStorageLaws mem) {n i : Usize} {u 
     (view : UdpTxView mem row.tx (m :: rest) met pay) (run : Udp.unsendable mem u i now = ok (p, u')) :
     UdpPullFrame u u' ∧ UdpTxPlain mem u' ∧
       ((p = .Nothing ∧ BootstrapUdpTable mem n u' entries) ∨
-        ∃ why, p = .Up (.Sent (.Refused why)) ∧ BootstrapUdpTable mem n u' (bootstrapUdpPopped i entries)) := by
+        ∃ why, p = .Up (.Unsent i why m.remote) ∧ BootstrapUdpTable mem n u' (bootstrapUdpPopped i entries)) := by
   have laws := storage.rows
   have rowsOk := udpRowsOkOfLawful laws
-  cases unsendable_to_run mem run with
-  | deferred _ put =>
-    have chosen : udpDeferred mem { u with chosen := i } now = ok u' := put
+  have first : Udp.first_copy mem u i = ok (some m) := (first_copy_ok mem _ _ _).mpr ((first_effect mem _ _ _).mpr
+    (.socket read (front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst view)))
+  obtain ⟨rfl, _, _, _, put⟩ | ⟨held, notLocal, mid, rows, rfl, verdict, drop, recheck, rfl⟩ :=
+    udp_unsendable_head first run
+  · have chosen : udpDeferred mem { u with chosen := i } now = ok u' := put
     obtain ⟨frame, count, rows, _⟩ := udp_deferred_kept (s := { u with chosen := i }) rowsOk table.count inside read chosen
     have frame' : UdpPullFrame u u' := by unfold UdpPullFrame at frame ⊢; conv_lhs => rw [frame]
     obtain ⟨table', plain', _⟩ := bootstrapUdp_selected laws table plain frame' count rows
     exact ⟨frame', plain', .inl ⟨rfl, table'⟩⟩
-  | @checked held notLocal mid rows verdict drop recheck =>
-    cases drop with
+  · cases drop with
     | kept =>
       obtain ⟨o, back, read', mutable⟩ := laws.1 u.rows i
       obtain rfl := Library.ok_inj (read.symm.trans read')

@@ -3,8 +3,9 @@ module
 public import FictionetLayerLink.Groups.Link_address4
 import all FictionetLayerLink.Groups.Link_address4
 public import FictionetLayerLinkCounted.Link_next_arp_loop
-public import FictionetLayerLinkCounted.Link_ours_loop
-public import FictionetLayerLinkCounted.Link_withdraw4_loop
+public import FictionetLayerLinkCounted.Link_place4_loop
+public import FictionetLayerLinkCounted.Link_withdraw4
+public import FictionetLayerLinkCounted.close_up_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,13 +35,18 @@ def Link.address4
   _root_.Counted.tick.{0}
   match request with
   | fictionet_interface_packets.Address4Request.Install address =>
-    let b ← Link.ours memoryMemoryInst self address
-    if b
-    then _root_.Counted.C.pure self
+    let held ← Link.place4 memoryMemoryInst self address
+    let (places, as_mut_back) ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
+        self.addresses)
+    if held < self.addresses_len
+    then
+      let places1 ← close_up places held self.addresses_len
+      let i ← _root_.Counted.lift (self.addresses_len - 1#usize)
+      let places2 ← _root_.Counted.lift (Slice.update places1 i address)
+      let t := as_mut_back places2
+      _root_.Counted.C.pure { self with addresses := t }
     else
-      let (places, as_mut_back) ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
-          self.addresses)
       let i := Slice.len places
       if self.addresses_len < i
       then
@@ -67,7 +73,8 @@ theorem Link.address4.up
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Address4Request)  :
     Up (fictionet_layer_link.Link.address4 memoryMemoryInst self request) (Link.address4 memoryMemoryInst self request) := by
-  have := @fictionet_layer_link.Counted.Link.ours.up
+  have := @fictionet_layer_link.Counted.Link.place4.up
+  have := @fictionet_layer_link.Counted.close_up.up
   have := @fictionet_layer_link.Counted.Link.next_arp.up
   have := @fictionet_layer_link.Counted.Link.withdraw4.up
   unfold fictionet_layer_link.Link.address4 Link.address4
@@ -84,7 +91,8 @@ theorem Link.address4.down
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Address4Request)  :
     Down (fictionet_layer_link.Link.address4 memoryMemoryInst self request) (Link.address4 memoryMemoryInst self request) := by
-  have := @fictionet_layer_link.Counted.Link.ours.down
+  have := @fictionet_layer_link.Counted.Link.place4.down
+  have := @fictionet_layer_link.Counted.close_up.down
   have := @fictionet_layer_link.Counted.Link.next_arp.down
   have := @fictionet_layer_link.Counted.Link.withdraw4.down
   unfold fictionet_layer_link.Link.address4 Link.address4

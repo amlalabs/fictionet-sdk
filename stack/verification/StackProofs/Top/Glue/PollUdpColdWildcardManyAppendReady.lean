@@ -145,9 +145,9 @@ theorem ColdWildcardManyBody.send_slice_ready_queued
     {loc : addresses.Address} {sc : SourceCheck} {packet : Udp.Host.PendingSend}
     (body : ColdWildcardManyBody (udpMemOf udp) cfg us.udp q up n tagged tracked refusal)
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
-    (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
+    (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
     (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
@@ -190,9 +190,9 @@ theorem coldWildcardManyTable_append_ready_from_send_slice
     {loc : addresses.Address} {sc : SourceCheck} {packet : Udp.Host.PendingSend}
     (st : ColdWildcardManyTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged tracked refusal wcLog)
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
-    (accepted : OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet h hs)
     {RS MS : Std.Usize} {stack : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us stack handle data to_ slot row entry loc sc)
+    (accepted : OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet h hs)
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us stack handle data to_ = ok (.Ok (), us')) :
     ∃ tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
@@ -207,7 +207,7 @@ theorem coldWildcardManyTable_append_ready_from_send_slice
   have runs := Rfc.Runs.snoc st.run
     (nativeReadyTake_step st.body.agrees accepted.ready.resolution accepted.fresh accepted.allowed)
   refine ⟨tx', es, met, met', pay, pay', at', w, append, runs, accepted.history.kept st.kept runs,
-    by rw [w.udpFrame]; exact st.notUnfit, body.with_ups accepted.history.handles, ?_⟩
+    body.with_ups accepted.history.handles, ?_⟩
   intro hErr p hp
   rcases List.mem_append.mp hp with old | new
   · exact st.slotSound hErr p old
@@ -234,11 +234,11 @@ theorem coldWildcardMany_append_ready_from_send_slice
     {loc : addresses.Address} {sc : SourceCheck} {packet : Udp.Host.PendingSend}
     (rel : ColdWildcardManyRel (udpMemOf udp) c₀ facts₀ n us.udp l h tracked refusal wcLog)
     (inv : UdpSocketTableInv udp us) (hNz : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
     (accepted : ∀ q tagged,
       ColdWildcardManyTableState (udpMemOf udp) c₀ facts₀ n us.udp l h q tagged tracked refusal wcLog →
       OrdinaryReadyAccepted facts₀ c₀ q row to_ entry loc sc data packet h hs)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ∃ q tagged tx' es met met' pay pay' at',
       UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧

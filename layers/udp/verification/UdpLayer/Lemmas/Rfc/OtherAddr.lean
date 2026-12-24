@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Rfc.Sendable
 import UdpLayer.Lemmas.Rfc.Verdict
 import UdpLayer.Top.AddressList
 import UdpLayer.Effect.FindAcquiring
+import UdpLayer.Effect.Refuse
 
 /-! # The host's other addresses
 
@@ -258,9 +259,8 @@ theorem refuse_spec
     (hrm : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows at' = ok (some s, back)) (q' : Queue M P)
     (hpop : Queue.pop mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx = ok q') :
     Udp.refuse mem self at' =
-      ok { self with rows := back (some { s with tx := q', wait_v6 := .None }) } := by
-  unfold Udp.refuse
-  simp [hrm, hpop]
+      ok { self with rows := back (some { s with tx := q', wait_v6 := .None }) } :=
+  (UdpLayerSim.refuse_effect mem self at' _).mpr (.popped hrm hpop)
 
 /-- `s1` is socket `s0` with some of the first datagrams of its send queue
 dropped, each one that `unsendable` holds of. -/

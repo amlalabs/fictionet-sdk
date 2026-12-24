@@ -25,7 +25,7 @@ namespace fictionet_layer_link
     Visibility: public -/
 def nd.place_rank (n : nd.Neighbour6) : Result Std.U8 := do
   if n.failed
-  then ok 5#u8
+  then ok 0#u8
   else
     let idle ←
       match n.want_ns with

@@ -127,4 +127,13 @@ theorem draw_nonce_spec {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N
   obtain ⟨r, nonces', hd, hrun⟩ := draw_nonce_from_spec self.nonces h
   exact ⟨r, nonces', by unfold nd.Nd.draw_nonce; rw [hd, Std.bind_ok]; rfl, hrun⟩
 
+/-- `Nd::draw_nonce` leaves the link's own addresses as they are, whatever the state of the stream. -/
+theorem draw_nonce_own {M A N O N6 R6 D6 W OU : Type} {mi : memory.Memory M A N O N6 R6 D6 W OU}
+    {n n' : nd.Nd M A N O N6 R6 D6 W OU} {drawn : U64} (run : nd.Nd.draw_nonce mi n = ok (drawn, n')) :
+    n'.own = n.own ∧ n'.own_len = n.own_len := by
+  unfold nd.Nd.draw_nonce at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  exact ⟨rfl, rfl⟩
+
 end LinkEffect.Nd

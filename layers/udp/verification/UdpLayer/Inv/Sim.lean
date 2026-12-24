@@ -633,11 +633,9 @@ theorem boot_congr
     exact ⟨by rw [e.port]; exact a, by rw [e.address]; exact b, by rw [e.remote]; exact c'⟩
 
 /-- The layer's interface addresses `s4`, `s6`, sizes `z4`, `z6`, host
-addresses `ad`, and pending IP SEND error `se` at `seAt` hold the
-configuration `c`: the same addresses and sizes, an error not at `UNFIT` (or
-none), and `c` valid. -/
-structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) (se : Option Nr)
-    (seAt : Usize) : Prop where
+addresses `ad` hold the configuration `c`: the same addresses and sizes, and
+`c` valid. -/
+structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) : Prop where
   /-- The IPv4 interface address. -/
   source4 : s4 = c.s4
   /-- The IPv6 interface address. -/
@@ -648,8 +646,6 @@ structure SimConfig (c : Cfg) (s4 : U32) (s6 : U128) (z4 z6 : Usize) (ad : AD) (
   size6_max : z6 = c.z6
   /-- The host's other addresses. -/
   addresses : UdpEffect.ReadsAs mem.AddressListInst ad c.addrs
-  /-- No pending IP SEND error, or one not at `UNFIT`. -/
-  send_error : se = none ∨ seAt ≠ UNFIT
   /-- The configuration is valid. -/
   cfg_ok : CfgOk c
 
@@ -667,8 +663,7 @@ permission are the bound sockets that hold it, each bound to no address and
 no remote. -/
 structure Sim
     (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error
-    s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n
   slots : Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows = c.slotCount

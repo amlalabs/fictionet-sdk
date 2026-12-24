@@ -75,7 +75,7 @@ theorem coldWildcardAdmission_arrive_of_run {mem : memory.Memory UM U P Rows Add
     by rw [table.errs, before.errs, rxOnly.sendError.1],
     native.not_held, native.hands, rxOnly, sameTx,
     ⟨runs, kept_append_retained_arrival st.kept ⟨_, runs⟩ result.below result.above result.up result.down,
-      body.config.send_error, body, st.slotSound.ordinary resStep result.noDelivery⟩⟩
+      body, st.slotSound.ordinary resStep result.noDelivery⟩⟩
 
 end ColdWildcardArrival
 

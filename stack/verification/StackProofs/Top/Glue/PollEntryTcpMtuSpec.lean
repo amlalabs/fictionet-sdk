@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntrySocketSyncSpec
 import StackProofs.Top.Glue.PollCachedGuardsCore
+import StackProofs.Top.Glue.TcpSetDeviceMtu
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostOpenPassive
@@ -50,12 +51,6 @@ def ValidDeviceMtu (mtu : U32) : Prop :=
 section FrameAndPreservation
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-
-/-- `Tcp.set_device_mtu` always succeeds and updates only `device_mtu`. -/
-theorem tcp_set_device_mtu_eq {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32} :
-    Tcp.set_device_mtu mem s newMtu = ok s' ↔ s' = { s with device_mtu := newMtu } := by
-  unfold Tcp.set_device_mtu
-  exact ⟨fun h => (Library.ok_inj h).symm, fun h => by rw [h]⟩
 
 /-- Updating `device_mtu` to its existing value leaves the `Tcp` state equal. -/
 theorem tcp_with_device_mtu_self {s : Tcp M Bf Rn Rw Ow} {mtu : U32}
@@ -563,7 +558,6 @@ def DynamicTcpMtuInv (mem : memory.Memory M Bf Rn Rw Ow)
 
 end DynamicMtuInv
 
-#print axioms tcp_set_device_mtu_eq
 #print axioms tcp_with_device_mtu_self
 #print axioms tcp_set_device_mtu_frame
 #print axioms tcp_set_device_mtu_slotSome_iff

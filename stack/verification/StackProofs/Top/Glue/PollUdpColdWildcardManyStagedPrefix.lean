@@ -29,34 +29,24 @@ private theorem observed_cold_sends_keep_count {before after : UdpSocks} {calls 
     have frame := congrArg sockets.udp.UdpSockets.count reached.socketsFrame
     exact ih.trans frame
 
-/-- The chronological events and the indexed trackers after both native sync drains. -/
+/-- The chronological events and the indexed trackers after the native sync. -/
 def ColdWildcardManySynced.history
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {wcLog : List ColdWildcardEvent} {pre post : List ColdWildcardManyDrop}
-    {esPre esPost : List RetainedUdpEvent} {oldAddrs : UdpEffect.AddressLists}
-    (_run : ColdWildcardManySynced tcp udp s ss ss' c₀ facts₀ n l h tracked refusal wcLog
-      pre post esPre esPost oldAddrs) :
+    {wcLog : List ColdWildcardEvent} {oldAddrs : UdpEffect.AddressLists}
+    (_run : ColdWildcardManySynced tcp udp s ss ss' c₀ facts₀ n l h tracked refusal wcLog oldAddrs) :
     ColdWildcardEgressHistory :=
-  let addOrdinary := esPre ++ [.configured (.configure
-        { s4 := ss.udp.udp.source4, s6 := ss.udp.udp.source6, addrs := oldAddrs
-          z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 })] ++
-      esPost ++ [.refresh (udpSyncLive s.stack)]
-  let addPulls := pullHistoryOfReports (coldWildcardOrdinaryReports
-      (coldWildcardOwed ss.udp.udp refusal ++ coldWildcardDropReports (pre ++ post)))
-  let addWildcards := coldWildcardSyncEvents (udpSyncLive s.stack) ss.udp.udp refusal (pre ++ post) tracked
-  ⟨⟨l ++ addOrdinary, h ++ addPulls, wcLog ++ addWildcards⟩,
-    coldWildcardSynced (udpSyncLive s.stack) (pre ++ post) tracked, none⟩
+  ⟨⟨l ++ udpSyncEvents s.stack ss.udp.udp oldAddrs, h,
+      wcLog ++ coldWildcardSyncEvents (udpSyncLive s.stack) tracked⟩,
+    coldWildcardSynced (udpSyncLive s.stack) tracked, refusal⟩
 
 private theorem ColdWildcardManySynced.reached_history
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {wcLog : List ColdWildcardEvent} {pre post : List ColdWildcardManyDrop}
-    {esPre esPost : List RetainedUdpEvent} {oldAddrs : UdpEffect.AddressLists}
-    (run : ColdWildcardManySynced tcp udp s ss ss' c₀ facts₀ n l h tracked refusal wcLog
-      pre post esPre esPost oldAddrs)
+    {wcLog : List ColdWildcardEvent} {oldAddrs : UdpEffect.AddressLists}
+    (run : ColdWildcardManySynced tcp udp s ss ss' c₀ facts₀ n l h tracked refusal wcLog oldAddrs)
     (count : ss.udp.count = n) : run.history.At udp c₀ facts₀ n ss' := by
   have frame := congrArg (fun s : Socks => s.udp.count) run.ret.fields
   exact ⟨frame.trans count, Or.inl run.rel⟩
@@ -93,7 +83,7 @@ theorem public_cold_udp_sends_to_staged_egress_device_frames
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       { start.sockets with udp := queued } = ok (answer, finish.toTuple)) :
-    ∃ observed frames eff timed cfg synced pre post esPre esPost oldAddrs,
+    ∃ observed frames eff timed cfg synced oldAddrs,
     ∃ (input : Input) (mid : State),
     ∃ changed swept target' le lhe ie ihe,
     ∃ (history : ColdWildcardEgressHistory) (added : ColdWildcardEgressEvents),
@@ -106,7 +96,7 @@ theorem public_cold_udp_sends_to_staged_egress_device_frames
       (∃ syncRel : ColdWildcardManySynced tcp udp cfg
           (clockedSockets {start.sockets with udp := queued} timed.stack.last_now) synced
           c₀ facts₀ n l h (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none
-          (observed.map fun item => .enqueueUnchecked item.1 item.2) pre post esPre esPost oldAddrs,
+          (observed.map fun item => .enqueueUnchecked item.1 item.2) oldAddrs,
         history.events = syncRel.history.events.append added) ∧
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
       linkDeviceFrames lhe = frames.map (fun frame => .received frame.val) ∧
@@ -118,9 +108,9 @@ theorem public_cold_udp_sends_to_staged_egress_device_frames
       sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, finish.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧
       mid.ifaceState = finish.ifaceState ∧ mid.dev = finish.dev := by
-  obtain ⟨observed, eff, timed, cfg, synced, _, pre, post, esPre, esPost, oldAddrs, input, mid, changed, swept,
+  obtain ⟨observed, eff, timed, cfg, synced, _, oldAddrs, input, mid, changed, swept,
     sendObs, sendLength, advance, routes, _, sync, syncRel, beforeEgress, next, egress, finish⟩ :=
-    public_cold_udp_sends_first_poll storage entries addresses native udpLive facts cold marked lower.ip valid poll
+    public_cold_udp_sends_first_poll storage entries addresses native udpLive cold marked lower.ip valid poll
   obtain ⟨target', cfgLink, cfgIp, staged, valid', cfgMedium⟩ :=
     coldWildcardStagedLower.first_poll (sockets := {start.sockets with udp := queued})
       laws lower valid maxTime timeRead advance routes
@@ -135,7 +125,7 @@ theorem public_cold_udp_sends_to_staged_egress_device_frames
       (Or.inl staged) valid' initial next
   obtain ⟨history, added, hist, eq⟩ := after
   have now : input.now = eff := by cases next <;> rfl
-  refine ⟨observed, frames, eff, timed, cfg, synced, pre, post, esPre, esPost, oldAddrs, input, mid,
+  refine ⟨observed, frames, eff, timed, cfg, synced, oldAddrs, input, mid,
     changed, swept, target', cfgLink ++ le, lhe, cfgIp ++ ie, ihe, history, added, sendObs, sendLength,
     advance, routes, sync, next, ⟨syncRel, eq⟩, ?_, flag, frameReads, ?_, validEgress, hist, egress, finish⟩
   · simpa only [now] using trace
@@ -171,7 +161,7 @@ theorem public_cold_udp_sends_to_staged_egress
     (timeRead : fictionet_core.clock.micros_to_ms start.ifaceState.now.micros = ok start.ifaceState.stack.last_now)
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       { start.sockets with udp := queued } = ok (answer, finish.toTuple)) :
-    ∃ observed frames eff timed cfg synced pre post esPre esPost oldAddrs,
+    ∃ observed frames eff timed cfg synced oldAddrs,
     ∃ (input : Input) (mid : State),
     ∃ changed swept target' le lhe ie ihe,
     ∃ (history : ColdWildcardEgressHistory) (added : ColdWildcardEgressEvents),
@@ -184,7 +174,7 @@ theorem public_cold_udp_sends_to_staged_egress
       (∃ syncRel : ColdWildcardManySynced tcp udp cfg
           (clockedSockets {start.sockets with udp := queued} timed.stack.last_now) synced
           c₀ facts₀ n l h (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none
-          (observed.map fun item => .enqueueUnchecked item.1 item.2) pre post esPre esPost oldAddrs,
+          (observed.map fun item => .enqueueUnchecked item.1 item.2) oldAddrs,
         history.events = syncRel.history.events.append added) ∧
       RxDeviceTrace driver input.now start.dev frames input.state.dev ∧ input.received = !frames.isEmpty ∧
       ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor input.state.ifaceState.stack
@@ -195,13 +185,13 @@ theorem public_cold_udp_sends_to_staged_egress
       sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, finish.sockets) ∧
       iface.poll_result_of (changed || swept) = ok answer ∧
       mid.ifaceState = finish.ifaceState ∧ mid.dev = finish.dev := by
-  obtain ⟨observed, frames, eff, timed, cfg, synced, pre, post, esPre, esPost, oldAddrs, input, mid,
+  obtain ⟨observed, frames, eff, timed, cfg, synced, oldAddrs, input, mid,
     changed, swept, target', le, lhe, ie, ihe, history, added, sendObs, sendLength, advance, routes,
     sync, next, histories, trace, flag, _, reached, validEgress, live, egress, finish⟩ :=
     public_cold_udp_sends_to_staged_egress_device_frames
       storage entries addresses pack laws hands ipMtu native udpLive count facts cold marked lower
       valid maxTime timeRead poll
-  exact ⟨observed, frames, eff, timed, cfg, synced, pre, post, esPre, esPost, oldAddrs, input, mid,
+  exact ⟨observed, frames, eff, timed, cfg, synced, oldAddrs, input, mid,
     changed, swept, target', le, lhe, ie, ihe, history, added, sendObs, sendLength, advance, routes,
     sync, next, histories, trace, flag, reached, validEgress, live, egress, finish⟩
 

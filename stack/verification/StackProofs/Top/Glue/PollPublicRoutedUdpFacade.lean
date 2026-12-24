@@ -43,9 +43,7 @@ theorem UdpRowsExtEq.preserves_retainedBundleRel {mem : memory.Memory UM U P Row
   have body := st.body
   have bound : ∀ j row, BoundAt mem after.rows n j row ↔ BoundAt mem before.rows n j row :=
     fun _ _ => BoundAt.rows_iff unchanged.rowEq
-  refine ⟨q, tagged, ⟨st.run, st.kept, ?_, ?_, st.slotSound⟩⟩
-  · rw [unchanged.sameFields]
-    exact st.notUnfit
+  refine ⟨q, tagged, ⟨st.run, st.kept, ?_, st.slotSound⟩⟩
   · rw [unchanged.sameFields]
     refine { body with
       count := unchanged.countEq.trans body.count
@@ -125,9 +123,7 @@ theorem UdpRowsExtEq.preserves_coldWildcardAdmission {mem : memory.Memory UM U P
   have body := st.body
   have bound : ∀ j row, BoundAt mem after.rows n j row ↔ BoundAt mem before.rows n j row :=
     fun _ _ => BoundAt.rows_iff ext.rowEq
-  refine ⟨q, tagged, ⟨st.run, st.kept, ?_, ?_, st.slotSound⟩⟩
-  · rw [ext.sameFields]
-    exact st.notUnfit
+  refine ⟨q, tagged, ⟨st.run, st.kept, ?_, st.slotSound⟩⟩
   · rw [ext.sameFields]
     refine { body with
       count := ext.countEq.trans body.count

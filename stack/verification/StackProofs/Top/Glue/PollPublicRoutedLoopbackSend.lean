@@ -57,7 +57,7 @@ def RoutedOwnedSend (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U32)
   StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
   ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧ ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
   (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 routedPeerOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+        ownedUdpSend s₄ st a data ⟨⟨.V4 routedPeerOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory staged stamp ⟨[], none⟩ queued =
     ok (.SocketStateChanged, routedPolled configured, ⟨[frame], none⟩, final) ∧
   iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
@@ -138,8 +138,8 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
     bare_ip_loopback_sync_sockets_slow configured
       (clockedSockets queued configured.stack.last_now) aRow bRow m met pay ready.sources ready.sizes rows
-      idle.udpError idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
-      outbound loc routedPeerOctets remote length
+      idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
+      outbound loc routedPeerOctets remote
   let held := { m with entry := .Outbound portA .Held 0#u8 none .Want }
   obtain ⟨read, _, heldOctets⟩ :=
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite syncedView

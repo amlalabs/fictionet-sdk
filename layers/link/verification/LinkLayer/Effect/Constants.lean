@@ -47,6 +47,9 @@ theorem ipv6_eq : IPV6 = 34525#u16 := by unfold IPV6; rfl
 
 theorem broadcast_eq : BROADCAST = Array.repeat 6#usize 255#u8 := by unfold BROADCAST; rfl
 
+/-- 169.254.255.255. -/
+theorem link_local_broadcast_eq : LINK_LOCAL_BROADCAST = 2852061183#u32 := by unfold LINK_LOCAL_BROADCAST; rfl
+
 theorem keep_ms_eq : KEEP_MS = 60000#u64 := by unfold KEEP_MS; rfl
 
 theorem ipv6_header_eq : ndwire.IPV6_HEADER = 40#usize := by unfold ndwire.IPV6_HEADER; rfl

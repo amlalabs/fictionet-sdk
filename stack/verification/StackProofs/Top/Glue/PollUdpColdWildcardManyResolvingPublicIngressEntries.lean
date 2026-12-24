@@ -121,8 +121,8 @@ theorem _root_.StackGlue.UdpSetAfter.noted
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : UdpSet} {out : Udp UM U P Rows Addr} {reports : List Ab}
     (run : UdpSetAfter udp before after out reports) :
-    UdpEntriesNoted udp before after (udpReportNotes reports) := by
-  have noted := udpNoted_noted entries (udpReportNotes reports) run
+    UdpEntriesNoted udp before after (udpReportNotes (udpSizes out) reports) := by
+  have noted := udpNoted_noted entries (udpReportNotes (udpSizes out) reports) run.run
   exact ⟨by rw [run.fields], noted.entries⟩
 
 end UdpEntriesNoted
@@ -221,6 +221,14 @@ theorem socket_unblocked_entries
     cases Library.ok_inj udpRun; rfl
   · cases Library.ok_inj udpRun; rfl
 
+/-- The note for a refusal IP gave does not read the sizes. -/
+theorem UdpSendErrorDrainReports.notes {mem : memory.Memory UM U P Rows Addr} {now : U64}
+    {u out : Udp UM U P Rows Addr} {reports : List Ab} (recorded : UdpSendErrorDrainReports mem now u out reports)
+    (sizes other : Usize × Usize) : udpReportNotes sizes reports = udpReportNotes other reports := by
+  induction recorded with
+  | done _ => rfl
+  | ipRefusal _ _ _ ih => simp only [udpReportNotes, List.flatMap_cons] at ih ⊢; rw [ih]
+
 /-- The native `failed_v6` of the socket layer: TCP's, UDP's, then the pulls. The entries take one note
 for each refusal of a socket's datagram those pulls hand up. `arrived_changed` is set when UDP owed a
 refusal. -/
@@ -235,9 +243,10 @@ theorem socket_failed_v6_entries
       after.arrived_changed = (before.arrived_changed || marked.send_error.isSome) ∧
       ∀ reports, UdpSendErrorDrainReports udp.fictionet_layer_udpmemoryMemoryInst now marked
           after.udp.udp reports →
-        UdpEntriesNoted udp before.udp after.udp (udpReportNotes reports) := by
+        ∀ sizes, UdpEntriesNoted udp before.udp after.udp (udpReportNotes sizes reports) := by
   obtain ⟨_, marked, pulled, _, step, pulls, noted, eq⟩ := socket_failed_v6_eq run
-  refine ⟨marked, step, pulls.toDrain, by rw [eq], fun reports recorded => ?_⟩
+  refine ⟨marked, step, pulls.toDrain, by rw [eq], fun reports recorded sizes => ?_⟩
+  rw [recorded.notes sizes]
   obtain ⟨rfl, _⟩ := recorded.toPulls.unique pulls
   exact noted.noted entries
 

@@ -91,7 +91,7 @@ theorem NativeInterfaceConfigureRun.owed_reached {Id : Type} [BEq Id] [LawfulBEq
       else survivors = pending := by
   cases accepted with
   | false =>
-    have unchanged := stack_configure_native_refused step.native
+    have unchanged := (stack_configure_native_refused step.native).1
     exact ⟨pending, by rw [unchanged]; exact owed, rfl⟩
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages step.native

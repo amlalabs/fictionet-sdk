@@ -144,8 +144,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 3. IPv4 addresses
   addrs4_len : s.addresses_len.val ≤ 4
   addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
-  addrs4_eq : q.addrs4 =
-    (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a))
+  /-- The same addresses. The native ones have an order of their own: the first is the sender of ARP requests. -/
+  addrs4_perm : q.addrs4.Perm
+    ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))
   -- 4. ARP cache & spacing
   nb_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
@@ -347,6 +348,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
     (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
+  /-- Only a router's advertisement keeps the first solicitation from being sent. -/
+  rs_asked : s.nd.enabled = .Yes → s.nd.solicitations = 0#u8 →
+    s.nd.solicit_at = core.num.U64.MAX → q.nd.ras ≠ []
   -- 13. Due lower bound
   due_bound : dueBound s
   -- 14. Neighbor Discovery's random and DAD nonce streams are well-formed ChaCha20 streams

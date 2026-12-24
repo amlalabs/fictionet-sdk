@@ -286,8 +286,8 @@ theorem emptyRoutes_staged_outer_sync_sockets_slow
       ready.udpSources admission ran
   refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
-  · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
-  · exact Or.inr ⟨t₀, ht₀, chainInv_upper_reports_step hChain tcpStep udpStep⟩
+  · exact Or.inl ⟨H, chainInv_upper_step hChain tcpStep udpStep⟩
+  · exact Or.inr ⟨t₀, ht₀, H, chainInv_upper_step hChain tcpStep udpStep⟩
 
 theorem emptyRoutes_staged_outer_prepare_bootstrap
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
@@ -556,10 +556,10 @@ theorem emptyRoutes_staged_outer_pull_phase
       obtain ⟨final, finalReach, finalRows, stFinal⟩ :=
         emptyRoutes_staged_outer_sync_sockets_slow laws tcpRows phaseReach maintainedRows
           ⟨readyMiddle, readyStackAfter, clock.symm ▸ ready.lastNowLeMax, sources⟩ contextMtu stMaint synced
-      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
+      obtain ⟨_, _, _, error, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyFinal clock rfl, rfl, rfl, rfl,
         clock, turn, medium, readyStackAfter.linkDue, syncReports.trans reports, syncTcp.trans tcpNotice,
-        syncUdp.trans udpNotice, fun quiet => ⟨empty, ?_⟩, stFinal⟩
+        syncUdp.trans udpNotice, fun quiet => ⟨error.trans (udpQuiet quiet).1, ?_⟩, stFinal⟩
       exact sync_preserves_waiting_false udpRows readyMiddle synced (udpQuiet quiet).2
 
 

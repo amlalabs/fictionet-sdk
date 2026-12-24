@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 
@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 
 Constructs `ColdWildcardAdmissionRel` directly from an actual native public
 `sockets.udp_calls.UdpSockets.send_slice` call (`= ok (.Ok (), us')`) on an
-unbound-address row (`row.address = none`, `to.local = none`,
+unbound-address row (`row.address = none`, `to.local` the unspecified address,
 `checked4/checked6 = .Unchecked`) starting from `RetainedUdpBundleRel`
 (including cold `BuilderColdStart` via `retainedUdpBundleRel_of_new`):
 - tracks the newly queued family-zero entry at its exact tail FIFO position
@@ -155,7 +155,7 @@ private theorem ends_of_wildcard_extract
 
 /-- Exact constructor for `ColdWildcardAdmissionRel` from an actual native
 public `UdpSockets.send_slice` call (`= ok (.Ok (), us')`) on an unbound-address
-row (`row.address = none`, `to.local = none`) whose family source check is
+row (`row.address = none`) that names the unspecified address and whose family source check is
 `.Unchecked`, starting from a live `RetainedUdpBundleRel` (including cold
 `BuilderColdStart` via `retainedUdpBundleRel_of_new`). Preserves every other
 row `j ≠ slot`, bootstrap rows/entries, and all returned native fields, clears
@@ -175,7 +175,7 @@ theorem coldWildcardAdmission_of_send_slice
     (hSlotLt : slot.val < n.val)
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (hAddrNone : row.address = none)
-    (hLocNone : to_.local = none)
+    (hLocNone : UdpNamesEvery row to_)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -208,234 +208,185 @@ theorem coldWildcardAdmission_of_send_slice
   have b0 := st0.body
   have hRow0 := b0.fifo slot row hSlotLt hRow
   obtain ⟨es0, met0, pay0, hTx0⟩ := hRow0.tx
-  -- Unfold `UdpSockets.send_slice` to exact `ends_of`, `Queue.push`, and writebacks.
-  unfold sockets.udp_calls.UdpSockets.send_slice at hSend
-  rw [hRowOf, Std.bind_ok] at hSend
-  dsimp only at hSend
-  obtain ⟨esE, eBack, hRefE, hMutE, hEBack⟩ := entriesLaw us.entries
-  rw [hMutE, Std.bind_ok] at hSend
-  simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair] at hSend
-  cases hGetE : esE[slot]? with
-  | none => rw [hGetE] at hSend; cases (Prod.mk.inj (Library.ok_inj hSend)).1
-  | some eSlot =>
-    rw [hGetE] at hSend; dsimp only at hSend
-    obtain ⟨oRow, rowBack, hReadR, hRowMut⟩ := storage.rows.1 us.udp.rows slot
-    obtain rfl := Library.ok_inj (hReadR.symm.trans hRow)
-    obtain ⟨limits, limitsAt, hSend⟩ := Library.bind_ok_inv hSend
-    simp only [hRowMut, Std.bind_ok, uncurry_apply_pair] at hSend
-    obtain ⟨r1, hEnds, hSend⟩ := Library.bind_ok_inv hSend
-    cases r1 with
-    | Err _ =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-      obtain ⟨rErr, hFr, hSend⟩ := Library.bind_ok_inv hSend
-      unfold core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual at hFr
-      obtain ⟨_, _, hFr⟩ := Library.bind_ok_inv hFr
-      obtain rfl := Library.ok_inj hFr
-      cases (Prod.mk.inj (Library.ok_inj hSend)).1
-    | Ok ends =>
-      have hEnds := udpSendEnds_taken (udpSendEnds_of (table := us) limitsAt hEnds)
-      rcases ends with ⟨loc, rem, sc⟩
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-      obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
-      split at hSend
-      rotate_left
-      obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
-      split at hSend
-      · cases (Prod.mk.inj (Library.ok_inj hSend)).1
-      all_goals
-        obtain ⟨⟨bPush, qTx'⟩, hPushCall, hSend⟩ := Library.bind_ok_inv hSend
-        simp only [uncurry_apply_pair] at hSend
-        cases bPush with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-          cases (Prod.mk.inj (Library.ok_inj hSend)).1
-        | true =>
-          simp only [↓reduceIte] at hSend
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          obtain ⟨hPortNz, hDstNz, hRemEq, hFamCase⟩ :=
-            ends_of_wildcard_extract hEnds hAddrNone hLocNone
-          have hFamInfo : ∃ (fam : ColdWildcardFamily),
-              coldWildcardFamilyMatches fam rem ∧ loc = coldWildcardZeroAddr fam ∧ sc = .Unchecked := by
-            rcases hFamCase with ⟨o, hR, hNz, hL, hSc⟩ | ⟨o, hR, hNz, hL, hSc⟩
-            · exact ⟨.v4, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.1 o (hRemEq ▸ hR))⟩
-            · exact ⟨.v6, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.2 o (hRemEq ▸ hR))⟩
-          obtain ⟨fam, hFamMatch, rfl, rfl⟩ := hFamInfo
-          have hDataLe : data.length ≤ pay0.length := push_true_data_le_pay hTx0.view hPushCall
-          obtain ⟨b2, q2, hPushOut⟩ := UdpQueue.push_tx_view
-            (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-            (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-            (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-            (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-            (UdpLayerRfc.Lawful.of_chain storage.metas)
-            (UdpLayerRfc.Lawful.of_chain storage.payload)
-            hTx0.view (coldWildcardZeroAddr fam) rem to_.remote.port
-            (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode) data
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hPushOut.call.symm.trans hPushCall))
-          obtain ⟨at', met', pay', hQueued⟩ := hPushOut.queued rfl
-          let mNew : Meta := UdpBuild.queueMeta (coldWildcardZeroAddr fam) rem to_.remote.port
-            at' (Slice.len data) (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode)
-          let occ : ColdWildcardOccurrence :=
-            { slot := slot, family := fam, srcPort := row.port, dstPort := to_.remote.port,
-              remote := rem, hop := eSlot.hop_limit, df := eSlot.df_mode, payload := data.val,
-              remoteOk := hFamMatch, srcPortNz := hPortNz, dstPortNz := hDstNz }
-          let row' : Socket U P := { row with tx := q2 }
-          let rows' := rowBack (some row')
-          have hRowsW := storage.rows.2.1 us.udp.rows slot row rowBack hRowMut row'
-          have hRowAt : (udpRowsOf udp).row rows' slot = ok (some row') := by
-            simpa using hRowsW.2 slot
-          have hRowOther : ∀ j, j ≠ slot → (udpRowsOf udp).row rows' j = (udpRowsOf udp).row us.udp.rows j :=
-            fun j hj => by simpa [hj] using hRowsW.2 j
-          have hSlotCount : Udp.Host.udpSlotCount (uRowsEnq (udpMemOf udp)) rows' =
-              Udp.Host.udpSlotCount (uRowsEnq (udpMemOf udp)) us.udp.rows :=
-            udpSlotCount_replace (uRowsEnq (udpMemOf udp)) b0.count (hRowsW.1.trans b0.count) (fun j _ => by
-              by_cases hj : j = slot
-              · subst hj; exact ⟨fun _ => ⟨row, hRow⟩, fun _ => ⟨row', hRowAt⟩⟩
-              · simp only [hRowOther j hj])
-          have hRowLookup : ∀ i sk, (uRowsEnq (udpMemOf udp)).row rows' i = ok (some sk) →
-              (i = slot ∧ sk = row') ∨ (i ≠ slot ∧ (uRowsEnq (udpMemOf udp)).row us.udp.rows i = ok (some sk)) := by
-            intro i sk hRi
-            by_cases hi : i = slot
-            · subst hi; exact Or.inl ⟨rfl, (Option.some.inj (Library.ok_inj (hRi.symm.trans hRowAt)))⟩
-            · rw [hRowOther i hi] at hRi; exact Or.inr ⟨hi, hRi⟩
-          have hRowNone : ∀ i, (uRowsEnq (udpMemOf udp)).row rows' i = ok none →
-              i ≠ slot ∧ (uRowsEnq (udpMemOf udp)).row us.udp.rows i = ok none := by
-            intro i hRi
-            by_cases hi : i = slot
-            · subst hi; rw [hRowAt] at hRi; cases Library.ok_inj hRi
-            · rw [hRowOther i hi] at hRi; exact ⟨hi, hRi⟩
-          have hPortsSame : ∀ p, p ∈ q0.res.udp.host.ports ↔
-              ∃ i s', BoundAt (udpMemOf udp) rows' n i s' ∧ p = portOfSock s' := by
-            intro p; rw [b0.ports p]; constructor
-            · rintro ⟨i, s', hb, rfl⟩
-              by_cases hi : i = slot
-              · subst i
-                have hSocket := Option.some.inj (Library.ok_inj (hb.row.symm.trans hRow))
-                subst s'
-                exact ⟨slot, row', ⟨hb.lt, hRowAt, hb.bound⟩, rfl⟩
-              · exact ⟨i, s', ⟨hb.lt, by rw [hRowOther i hi]; exact hb.row, hb.bound⟩, rfl⟩
-            · rintro ⟨i, s', hb, rfl⟩
-              rcases hRowLookup i s' hb.row with ⟨hI, hS⟩ | ⟨_, hOrig⟩
-              · subst i; subst s'; exact ⟨slot, row, ⟨hb.lt, hRow, hb.bound⟩, rfl⟩
-              · exact ⟨i, s', ⟨hb.lt, hOrig, hb.bound⟩, rfl⟩
-          have hBoot' : BootOk (udpMemOf udp) (cfgWithLive c₀ q0.live) rows' q0.res.udp.host.bootstrap n := by
-            refine ⟨b0.boot.mode, fun p => ?_, fun i sk hi hRi hAcq => ?_⟩
-            · rw [b0.boot.ports p]; constructor
-              · rintro ⟨i, s', hb, rfl⟩
-                by_cases hi : i = slot
-                · subst i
-                  have hSocket := Option.some.inj (Library.ok_inj (hb.row.symm.trans hRow))
-                  subst s'
-                  exact ⟨slot, row', ⟨hb.lt, hRowAt, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
-                · exact ⟨i, s', ⟨hb.lt, by rw [hRowOther i hi]; exact hb.row, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
-              · rintro ⟨i, s', hb, rfl⟩
-                rcases hRowLookup i s' hb.row with ⟨hI, hS⟩ | ⟨_, hOrig⟩
-                · subst i; subst s'; exact ⟨slot, row, ⟨hb.lt, hRow, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
-                · exact ⟨i, s', ⟨hb.lt, hOrig, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
-            · rcases hRowLookup i sk hRi with ⟨hI, hS⟩ | ⟨_, hOrig⟩
-              · subst i; subst sk
-                have native := b0.boot.acquiring slot row hi hRow hAcq
-                exact ⟨native.port_ne, native.address, native.remote⟩
-              · exact b0.boot.acquiring i sk hi hOrig hAcq
-          have hSends' : List.Forall₂ (RetainedSendOf (cfgWithLive c₀ q0.live)
-              q0.res.udp.host.ports q0.res.udp.host.bootstrap pay'.val) (es0 ++ []) (pendingAtRow slot tagged0) := by
-            rw [List.append_nil, List.forall₂_iff_get]
-            refine ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 => ?_⟩
-            have hk := (List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2
-            have hKeep := hQueued.keeps es0[k] (List.getElem_mem hk1)
-            have sameData : octs (octetsOf pay'.val es0[k]) = ((pendingAtRow slot tagged0).get ⟨k, hk2⟩).request.data := by
-              rw [hKeep]
-              exact hk.data
-            exact { hk with data := sameData }
-          have hEntryMatch : ColdWildcardEntryMatch occ .Unchecked pay'.val mNew :=
-            ⟨rfl, rfl, rfl, rfl, hQueued.reads, by simp [mNew, occ]⟩
-          have hTxWc : ColdWildcardTxQueue (udpMemOf udp) (cfgWithLive c₀ q0.live)
-              q0.res.udp.host.ports q0.res.udp.host.bootstrap occ es0.length .Unchecked
-              row'.tx (pendingAtRow slot tagged0) es0 mNew [] met' pay' :=
-            ⟨by simpa [List.append_nil] using hQueued.view, by rw [hQueued.pay_len]; exact hTx0.cap,
-              rfl, hSends', hEntryMatch⟩
-          have hHeadAt : ∀ sk, (uRowsEnq (udpMemOf udp)).row rows' slot = ok (some sk) →
-              if es0.length = 0 then sk.wait_v6 = .None
-              else ∃ packet, (pendingAtRow slot tagged0).head? = some packet ∧
-                HeadResolution sk.wait_v6 packet.resolution := by
-            intro sk hRsk
-            obtain rfl := Option.some.inj (Library.ok_inj (hRsk.symm.trans hRowAt))
-            by_cases hLen0 : es0.length = 0
-            · rw [ite_eq_left hLen0]
-              have hTxLen0 : row.tx.len = 0#usize := UScalar.eq_of_val_eq (by rw [hTx0.view.len, hLen0]; rfl)
-              exact b0.emptyReady slot row hSlotLt hRow hTxLen0
-            · rw [ite_eq_right hLen0]
-              have hTxNe0 : row.tx.len ≠ 0#usize := fun hz => hLen0 (by have := hTx0.view.len; rw [hz] at this; exact this.symm)
-              exact b0.heads slot row hSlotLt hRow hTxNe0
-          have hEmptyReady' : ∀ i sk, i.val < n.val → (uRowsEnq (udpMemOf udp)).row rows' i = ok (some sk) →
-              sk.tx.len = 0#usize → sk.wait_v6 = .None := by
-            intro i sk hi hRi hLen0
-            rcases hRowLookup i sk hRi with ⟨rfl, rfl⟩ | ⟨_, hOrig⟩
-            · have hL : row'.tx.len.val = (es0 ++ [mNew]).length := hQueued.view.len
-              rw [hLen0] at hL; simp at hL
-            · exact b0.emptyReady i sk hi hOrig hLen0
-          have hBody' : ColdWildcardBody (udpMemOf udp) (cfgWithLive c₀ q0.live)
-              { us.udp with rows := rows' } q0.res (ups (projectUdpHistory h)) n tagged0
-              occ es0.length .unchecked :=
-            { slotLt := hSlotLt, config := b0.config, bootstrapMode := b0.bootstrapMode,
-              ephemeral := b0.ephemeral, count := hRowsW.1.trans b0.count,
-              slots := hSlotCount.trans b0.slots, ports := hPortsSame, nodup := b0.nodup,
-              apart := fun i j si sj hi hj hRi hRj hPi hPj hNe => by
-                rcases hRowLookup i si hRi with ⟨hI, hSi⟩ | ⟨_, hOi⟩ <;>
-                rcases hRowLookup j sj hRj with ⟨hJ, hSj⟩ | ⟨_, hOj⟩
-                · exact (hNe (hI.trans hJ.symm)).elim
-                · subst i; subst si; exact b0.apart slot j row sj hi hj hRow hOj hPi hPj hNe
-                · subst j; subst sj; exact b0.apart i slot si row hi hj hOi hRow hPi hPj hNe
-                · exact b0.apart i j si sj hi hj hOi hOj hPi hPj hNe,
-              heldPorts := b0.heldPorts, errs := b0.errs, sentBound := b0.sentBound,
-              perm := b0.perm, far := b0.far, boot := hBoot', agrees := b0.agrees,
-              queueMap := b0.queueMap,
-              headsOther := fun i sk hi hNe hRi hTxNe => by
-                rw [hRowOther i hNe] at hRi; exact b0.heads i sk hi hRi hTxNe,
-              headAtSlot := hHeadAt,
-              emptyRow := fun i hi hRi => by
-                obtain ⟨hNe, hOrig⟩ := hRowNone i hRi
-                exact ⟨hNe, b0.emptyRow i hi hOrig⟩,
-              fifoOther := fun i sk hi hNe hRi => by
-                rw [hRowOther i hNe] at hRi; exact b0.fifo i sk hi hRi,
-              fifoAtSlot := ⟨row', hRowAt, ⟨hRow0.handle, RxQueue.socket hRow0.rx rfl rfl rfl rfl, ⟨es0, mNew, [], met', pay', hTxWc⟩⟩⟩,
-              tailsReady := fun i packet hMem => by
-                by_cases hc : i = slot ∧ es0.length = 0 ∧ ColdWildcardPhase.unchecked.queuedCheck.isSome
-                · rw [ite_eq_left hc] at hMem
-                  obtain ⟨rfl, hE0, _⟩ := hc
-                  have hP0 : pendingAtRow i tagged0 = [] := by
-                    have hLen := List.Forall₂.length_eq hTx0.sends
-                    rw [hE0] at hLen
-                    exact List.eq_nil_of_length_eq_zero hLen.symm
-                  rw [hP0] at hMem; cases hMem
-                · rw [ite_eq_right hc] at hMem
-                  exact b0.tailsReady i packet hMem,
-              tagPresent := fun e he => by
-                obtain ⟨hi, sk, hSk⟩ := b0.tagPresent e he
-                by_cases hEq : e.1 = slot
-                · subst hEq; exact ⟨hi, row', hRowAt⟩
-                · exact ⟨hi, sk, by rw [hRowOther e.1 hEq]; exact hSk⟩,
-              emptyReady := hEmptyReady' }
-          have hPendClr : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref
-              (eBack (esE.set_opt slot (some { eSlot with pending := { eSlot.pending with len := core.num.Usize.MAX } }))) =
-              ok es' →
-              ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX := by
-            intro es' hRef' e' hAt'
-            have hEs'Eq := Library.ok_inj (hRef'.symm.trans (hEBack _ (by
-              simp [Slice.length, Slice.set_opt_val_eq, list_set_opt_some])))
-            rw [hEs'Eq, Slice.set_opt_val_eq, list_set_opt_some] at hAt'
-            have hLtE : slot.val < esE.val.length := by
-              rw [slice_getElem?_eq_val] at hGetE
-              exact List.getElem?_eq_some_iff.mp hGetE |>.1
-            rw [List.getElem?_set_self hLtE, Option.some.injEq] at hAt'
-            rw [← hAt']
-          refine ⟨occ, es0.length, rfl, rfl, rfl, hRemEq, rfl,
-            ⟨q0, tagged0, ⟨st0.run, st0.kept, st0.notUnfit, hBody', st0.slotSound⟩⟩,
-            hRowOther, hPendClr,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-          intro hS4 hS6 now req sendOut hOpts
-          exact builder_pre_poll_udp_call_send_always_does_not_fit now req sendOut hOpts hS4 hS6
-
+  cases udpSockets_send_slice_call storage.rows entriesLaw hSend with
+  | @queued _ slot eSlot row qTx' loc sc selected found _ hPushCall rows entries frame =>
+    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRowOf))
+    obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans hRow))
+    obtain ⟨rows', entries', rfl⟩ : ∃ rows' entries',
+        us' = { us with udp := { us.udp with rows := rows' }, entries := entries' } := ⟨_, _, frame⟩
+    obtain ⟨hPortNz, hDstNz, _, hFamCase⟩ := ends_of_wildcard_extract
+      ((udpEndsFrom_every hAddrNone hLocNone).symm.trans (udpSendEnds_taken found)) hAddrNone rfl
+    have hFamInfo : ∃ (fam : ColdWildcardFamily),
+        coldWildcardFamilyMatches fam to_.remote.address ∧ loc = coldWildcardZeroAddr fam ∧ sc = .Unchecked := by
+      rcases hFamCase with ⟨o, hR, hNz, hL, hSc⟩ | ⟨o, hR, hNz, hL, hSc⟩
+      · exact ⟨.v4, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.1 o (hR))⟩
+      · exact ⟨.v6, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.2 o (hR))⟩
+    obtain ⟨fam, hFamMatch, rfl, rfl⟩ := hFamInfo
+    have hDataLe : data.length ≤ pay0.length := push_true_data_le_pay hTx0.view hPushCall
+    obtain ⟨b2, q2, hPushOut⟩ := UdpQueue.push_tx_view
+      (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
+      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+      (UdpLayerRfc.Lawful.of_chain storage.metas)
+      (UdpLayerRfc.Lawful.of_chain storage.payload)
+      hTx0.view (coldWildcardZeroAddr fam) to_.remote.address to_.remote.port
+      (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode) data
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hPushOut.call.symm.trans hPushCall))
+    obtain ⟨at', met', pay', hQueued⟩ := hPushOut.queued rfl
+    let mNew : Meta := UdpBuild.queueMeta (coldWildcardZeroAddr fam) to_.remote.address to_.remote.port
+      at' (Slice.len data) (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode)
+    let occ : ColdWildcardOccurrence :=
+      { slot := slot, family := fam, srcPort := row.port, dstPort := to_.remote.port,
+        remote := to_.remote.address, hop := eSlot.hop_limit, df := eSlot.df_mode, payload := data.val,
+        remoteOk := hFamMatch, srcPortNz := hPortNz, dstPortNz := hDstNz }
+    let row' : Socket U P := { row with tx := q2 }
+    have hRowAt : (udpRowsOf udp).row rows' slot = ok (some row') := rows.wrote
+    have hRowOther : ∀ j, j ≠ slot → (udpRowsOf udp).row rows' j = (udpRowsOf udp).row us.udp.rows j := rows.other
+    have hSlotCount : Udp.Host.udpSlotCount (uRowsEnq (udpMemOf udp)) rows' =
+        Udp.Host.udpSlotCount (uRowsEnq (udpMemOf udp)) us.udp.rows :=
+      udpSlotCount_replace (uRowsEnq (udpMemOf udp)) b0.count (rows.count.trans b0.count) (fun j _ => by
+        by_cases hj : j = slot
+        · subst hj; exact ⟨fun _ => ⟨row, hRow⟩, fun _ => ⟨row', hRowAt⟩⟩
+        · simp only [hRowOther j hj])
+    have hRowLookup : ∀ i sk, (uRowsEnq (udpMemOf udp)).row rows' i = ok (some sk) →
+        (i = slot ∧ sk = row') ∨ (i ≠ slot ∧ (uRowsEnq (udpMemOf udp)).row us.udp.rows i = ok (some sk)) := by
+      intro i sk hRi
+      by_cases hi : i = slot
+      · subst hi; exact Or.inl ⟨rfl, (Option.some.inj (Library.ok_inj (hRi.symm.trans hRowAt)))⟩
+      · rw [hRowOther i hi] at hRi; exact Or.inr ⟨hi, hRi⟩
+    have hRowNone : ∀ i, (uRowsEnq (udpMemOf udp)).row rows' i = ok none →
+        i ≠ slot ∧ (uRowsEnq (udpMemOf udp)).row us.udp.rows i = ok none := by
+      intro i hRi
+      by_cases hi : i = slot
+      · subst hi; rw [hRowAt] at hRi; cases Library.ok_inj hRi
+      · rw [hRowOther i hi] at hRi; exact ⟨hi, hRi⟩
+    have hPortsSame : ∀ p, p ∈ q0.res.udp.host.ports ↔
+        ∃ i s', BoundAt (udpMemOf udp) rows' n i s' ∧ p = portOfSock s' := by
+      intro p; rw [b0.ports p]; constructor
+      · rintro ⟨i, s', hb, rfl⟩
+        by_cases hi : i = slot
+        · subst i
+          have hSocket := Option.some.inj (Library.ok_inj (hb.row.symm.trans hRow))
+          subst s'
+          exact ⟨slot, row', ⟨hb.lt, hRowAt, hb.bound⟩, rfl⟩
+        · exact ⟨i, s', ⟨hb.lt, by rw [hRowOther i hi]; exact hb.row, hb.bound⟩, rfl⟩
+      · rintro ⟨i, s', hb, rfl⟩
+        rcases hRowLookup i s' hb.row with ⟨hI, hS⟩ | ⟨_, hOrig⟩
+        · subst i; subst s'; exact ⟨slot, row, ⟨hb.lt, hRow, hb.bound⟩, rfl⟩
+        · exact ⟨i, s', ⟨hb.lt, hOrig, hb.bound⟩, rfl⟩
+    have hBoot' : BootOk (udpMemOf udp) (cfgWithLive c₀ q0.live) rows' q0.res.udp.host.bootstrap n := by
+      refine ⟨b0.boot.mode, fun p => ?_, fun i sk hi hRi hAcq => ?_⟩
+      · rw [b0.boot.ports p]; constructor
+        · rintro ⟨i, s', hb, rfl⟩
+          by_cases hi : i = slot
+          · subst i
+            have hSocket := Option.some.inj (Library.ok_inj (hb.row.symm.trans hRow))
+            subst s'
+            exact ⟨slot, row', ⟨hb.lt, hRowAt, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
+          · exact ⟨i, s', ⟨hb.lt, by rw [hRowOther i hi]; exact hb.row, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
+        · rintro ⟨i, s', hb, rfl⟩
+          rcases hRowLookup i s' hb.row with ⟨hI, hS⟩ | ⟨_, hOrig⟩
+          · subst i; subst s'; exact ⟨slot, row, ⟨hb.lt, hRow, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
+          · exact ⟨i, s', ⟨hb.lt, hOrig, hb.bound, hb.acquiring, hb.boot⟩, rfl⟩
+      · rcases hRowLookup i sk hRi with ⟨hI, hS⟩ | ⟨_, hOrig⟩
+        · subst i; subst sk
+          have native := b0.boot.acquiring slot row hi hRow hAcq
+          exact ⟨native.port_ne, native.address, native.remote⟩
+        · exact b0.boot.acquiring i sk hi hOrig hAcq
+    have hSends' : List.Forall₂ (RetainedSendOf (cfgWithLive c₀ q0.live)
+        q0.res.udp.host.ports q0.res.udp.host.bootstrap pay'.val) (es0 ++ []) (pendingAtRow slot tagged0) := by
+      rw [List.append_nil, List.forall₂_iff_get]
+      refine ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 => ?_⟩
+      have hk := (List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2
+      have hKeep := hQueued.keeps es0[k] (List.getElem_mem hk1)
+      have sameData : octs (octetsOf pay'.val es0[k]) = ((pendingAtRow slot tagged0).get ⟨k, hk2⟩).request.data := by
+        rw [hKeep]
+        exact hk.data
+      exact { hk with data := sameData }
+    have hEntryMatch : ColdWildcardEntryMatch occ .Unchecked pay'.val mNew :=
+      ⟨rfl, rfl, rfl, rfl, hQueued.reads, by simp [mNew, occ]⟩
+    have hTxWc : ColdWildcardTxQueue (udpMemOf udp) (cfgWithLive c₀ q0.live)
+        q0.res.udp.host.ports q0.res.udp.host.bootstrap occ es0.length .Unchecked
+        row'.tx (pendingAtRow slot tagged0) es0 mNew [] met' pay' :=
+      ⟨by simpa [List.append_nil] using hQueued.view, by rw [hQueued.pay_len]; exact hTx0.cap,
+        rfl, hSends', hEntryMatch⟩
+    have hHeadAt : ∀ sk, (uRowsEnq (udpMemOf udp)).row rows' slot = ok (some sk) →
+        if es0.length = 0 then sk.wait_v6 = .None
+        else ∃ packet, (pendingAtRow slot tagged0).head? = some packet ∧
+          HeadResolution sk.wait_v6 packet.resolution := by
+      intro sk hRsk
+      obtain rfl := Option.some.inj (Library.ok_inj (hRsk.symm.trans hRowAt))
+      by_cases hLen0 : es0.length = 0
+      · rw [ite_eq_left hLen0]
+        have hTxLen0 : row.tx.len = 0#usize := UScalar.eq_of_val_eq (by rw [hTx0.view.len, hLen0]; rfl)
+        exact b0.emptyReady slot row hSlotLt hRow hTxLen0
+      · rw [ite_eq_right hLen0]
+        have hTxNe0 : row.tx.len ≠ 0#usize := fun hz => hLen0 (by have := hTx0.view.len; rw [hz] at this; exact this.symm)
+        exact b0.heads slot row hSlotLt hRow hTxNe0
+    have hEmptyReady' : ∀ i sk, i.val < n.val → (uRowsEnq (udpMemOf udp)).row rows' i = ok (some sk) →
+        sk.tx.len = 0#usize → sk.wait_v6 = .None := by
+      intro i sk hi hRi hLen0
+      rcases hRowLookup i sk hRi with ⟨rfl, rfl⟩ | ⟨_, hOrig⟩
+      · have hL : row'.tx.len.val = (es0 ++ [mNew]).length := hQueued.view.len
+        rw [hLen0] at hL; simp at hL
+      · exact b0.emptyReady i sk hi hOrig hLen0
+    have hBody' : ColdWildcardBody (udpMemOf udp) (cfgWithLive c₀ q0.live)
+        { us.udp with rows := rows' } q0.res (ups (projectUdpHistory h)) n tagged0
+        occ es0.length .unchecked :=
+      { slotLt := hSlotLt, config := b0.config, bootstrapMode := b0.bootstrapMode,
+        ephemeral := b0.ephemeral, count := rows.count.trans b0.count,
+        slots := hSlotCount.trans b0.slots, ports := hPortsSame, nodup := b0.nodup,
+        apart := fun i j si sj hi hj hRi hRj hPi hPj hNe => by
+          rcases hRowLookup i si hRi with ⟨hI, hSi⟩ | ⟨_, hOi⟩ <;>
+          rcases hRowLookup j sj hRj with ⟨hJ, hSj⟩ | ⟨_, hOj⟩
+          · exact (hNe (hI.trans hJ.symm)).elim
+          · subst i; subst si; exact b0.apart slot j row sj hi hj hRow hOj hPi hPj hNe
+          · subst j; subst sj; exact b0.apart i slot si row hi hj hOi hRow hPi hPj hNe
+          · exact b0.apart i j si sj hi hj hOi hOj hPi hPj hNe,
+        heldPorts := b0.heldPorts, errs := b0.errs, sentBound := b0.sentBound,
+        perm := b0.perm, far := b0.far, boot := hBoot', agrees := b0.agrees,
+        queueMap := b0.queueMap,
+        headsOther := fun i sk hi hNe hRi hTxNe => by
+          rw [hRowOther i hNe] at hRi; exact b0.heads i sk hi hRi hTxNe,
+        headAtSlot := hHeadAt,
+        emptyRow := fun i hi hRi => by
+          obtain ⟨hNe, hOrig⟩ := hRowNone i hRi
+          exact ⟨hNe, b0.emptyRow i hi hOrig⟩,
+        fifoOther := fun i sk hi hNe hRi => by
+          rw [hRowOther i hNe] at hRi; exact b0.fifo i sk hi hRi,
+        fifoAtSlot := ⟨row', hRowAt, ⟨hRow0.handle, RxQueue.socket hRow0.rx rfl rfl rfl rfl, ⟨es0, mNew, [], met', pay', hTxWc⟩⟩⟩,
+        tailsReady := fun i packet hMem => by
+          by_cases hc : i = slot ∧ es0.length = 0 ∧ ColdWildcardPhase.unchecked.queuedCheck.isSome
+          · rw [ite_eq_left hc] at hMem
+            obtain ⟨rfl, hE0, _⟩ := hc
+            have hP0 : pendingAtRow i tagged0 = [] := by
+              have hLen := List.Forall₂.length_eq hTx0.sends
+              rw [hE0] at hLen
+              exact List.eq_nil_of_length_eq_zero hLen.symm
+            rw [hP0] at hMem; cases hMem
+          · rw [ite_eq_right hc] at hMem
+            exact b0.tailsReady i packet hMem,
+        tagPresent := fun e he => by
+          obtain ⟨hi, sk, hSk⟩ := b0.tagPresent e he
+          by_cases hEq : e.1 = slot
+          · subst hEq; exact ⟨hi, row', hRowAt⟩
+          · exact ⟨hi, sk, by rw [hRowOther e.1 hEq]; exact hSk⟩,
+        emptyReady := hEmptyReady' }
+    have hPendClr : ∀ es', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref entries' = ok es' →
+        ∀ e', es'.val[slot.val]? = some e' → e'.pending.len = core.num.Usize.MAX := by
+      intro es' hRef' e' hAt'
+      obtain ⟨new, read, now⟩ := entries.now
+      obtain rfl := Library.ok_inj (read.symm.trans hRef')
+      obtain rfl := Option.some.inj (now.symm.trans hAt')
+      rfl
+    refine ⟨occ, es0.length, rfl, rfl, rfl, rfl, rfl,
+      ⟨q0, tagged0, ⟨st0.run, st0.kept, hBody', st0.slotSound⟩⟩,
+      hRowOther, hPendClr,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    intro hS4 hS6 now req sendOut hOpts
+    exact builder_pre_poll_udp_call_send_always_does_not_fit now req sendOut hOpts hS4 hS6
 
 end ColdWildcardEnqueue
 

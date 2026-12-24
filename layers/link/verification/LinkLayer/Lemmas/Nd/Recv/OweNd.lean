@@ -50,17 +50,19 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     have hb := hstep.body
     cases cl with
     | peer =>
-      obtain ⟨_, _, _, _, _, rfl⟩ := hb
-      refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
-        owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
+      · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
+          owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
+      · exact ⟨hmf, hnod, hcomp, hnoexp⟩
     | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect (m := m)
             (by simpa [_root_.Link.Calls.NdState.Overdue, _root_.Link.Calls.NdState.test,
               _root_.Link.Calls.NdState.dadRetryAt] using hov)),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
+      · exact ⟨hmf, hnod, hcomp, hnoexp⟩
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect (m := m)

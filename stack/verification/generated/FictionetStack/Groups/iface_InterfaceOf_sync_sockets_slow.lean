@@ -8,11 +8,10 @@ public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.Stack_impl_last_now
 public import FictionetStack.Groups.Stack_impl_config_gen
 public import FictionetStack.Groups.sockets_upper_SocketSet_unblocked_cold
 public import FictionetStack.Groups.sockets_upper_SocketSet_has_ipv4_bootstrap
-public import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
+public import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes
 public import FictionetStack.Groups.Stack_impl_sizes
 public import FictionetStack.Groups.Stack_impl_addresses
 public import FictionetStack.Groups.Stack_impl_sources
@@ -59,7 +58,6 @@ def iface.InterfaceOf.sync_sockets_slow
   := do
   let (v4, v6) ← Stack.impl.sources self.stack
   let (s4, s6) ← Stack.impl.sizes self.stack
-  let now ← Stack.impl.last_now self.stack
   let a ← Stack.impl.addresses self.stack
   let t ← socketsUdpMemoryInst.set_addresses socket_set.udp.udp.addresses a
   let udp ←
@@ -73,7 +71,7 @@ def iface.InterfaceOf.sync_sockets_slow
                 with
                 source4 := v4, source6 := v6, addresses := t
             }
-      } s4 s6 now
+      } s4 s6
   let u ←
     fictionet_layer_udp.Udp.check_sources
       socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp.udp

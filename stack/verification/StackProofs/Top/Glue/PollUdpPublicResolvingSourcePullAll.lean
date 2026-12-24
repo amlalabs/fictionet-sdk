@@ -58,9 +58,16 @@ theorem publicSource_pull_all_on_rows (storage : UdpStorageLaws (udpMemOf udp))
         exact ⟨left, after, did, did.at_⟩) initial run with
     ⟨fast, rfl⟩ | ⟨slow, rows, reads, lefts, final, frame, count', pulls, at_⟩
   · exact ⟨history, .fast fast, initial, [], [], (List.append_nil _).symm, (List.append_nil _).symm⟩
-  · obtain rfl : rows = n := Library.ok_inj (count'.symm.trans count)
-    have totals := pulls.total (Total := PublicSourcePullTotals (udpMemOf udp)) (fun did => did.total)
-      fun first next => first.join next
+  · obtain rfl : n = rows := Library.ok_inj (count.symm.trans count')
+    have totals := (pulls.total
+      (Total := fun history u answers lefts final out => history.OnState (udpMemOf udp) c₀ facts₀ n u →
+        PublicSourcePullTotals (udpMemOf udp) history u answers lefts final out ∧
+          final.OnState (udpMemOf udp) c₀ facts₀ n out)
+      (fun did _ => ⟨did.total, did.at_⟩)
+      (fun first next at_ =>
+        let ⟨one, middle⟩ := first at_
+        let ⟨two, last⟩ := next middle
+        ⟨one.join (udpRowsOkOfLawful storage.rows) at_ two, last⟩) initial).1
     have free := last_free (fun {history u left after u'} did => by
       cases did.step with
       | idle _ _ _ _ _ empty => exact empty
@@ -71,31 +78,6 @@ theorem publicSource_pull_all_on_rows (storage : UdpStorageLaws (udpMemOf udp))
     obtain ⟨ordinary, log, ran, logged, _⟩ := totals.grown
     exact ⟨final, .loop slow frame pulls totals free paid, at_, ordinary, log, ran, logged⟩
 
-/-- Every entry queued before went exactly one way. -/
-theorem PublicSourcePullTotals.fate {mem : memory.Memory UM U P Rows Addr} {history final : PublicSourceHistory}
-    {u out : Udp UM U P Rows Addr} {answers : List (layer.Pulled Ab)} {lefts : List PublicSourcePullLeft}
-    (totals : PublicSourcePullTotals mem history u answers lefts final out)
-    (initial : history.OnState mem c₀ facts₀ n u) {e : PublicSourceEntry} (queued : e ∈ history.entries) :
-    PublicSourcePullFate history final lefts e := by
-  obtain ⟨_, _, _, st⟩ := initial
-  by_cases gone : e.pos < publicSourceLeftCount lefts e.slot
-  · have turn := List.getElem?_eq_getElem (show e.pos < (publicSourceLeftAt lefts e.slot).length from gone)
-    exact .left _ turn ((totals.order _ _ _ turn).trans (publicSourceOccAt_of_mem st.body.ordered queued))
-  · have le := Nat.le_of_not_lt gone
-    have member : (e.at_ (e.pos - publicSourceLeftCount lefts e.slot)).place ∈ final.entries.map (·.place) := by
-      rw [totals.entries]
-      refine List.mem_map_of_mem (mem_publicSourceAfterDrops.mpr ?_)
-      rw [PublicSourceEntry.at_pos, PublicSourceEntry.at_slot, PublicSourceEntry.at_at, Nat.sub_add_cancel le,
-        e.at_self]
-      exact queued
-    obtain ⟨e', here, same_⟩ := List.mem_map.mp member
-    have occ : e'.occ = e.occ := (congrArg Prod.fst same_).trans (e.at_occ _)
-    have pos : e'.pos = e.pos - publicSourceLeftCount lefts e.slot := (congrArg Prod.snd same_).trans (e.at_pos _)
-    refine .kept e' here occ (by omega) fun first => ?_
-    rw [totals.lookups]
-    exact ite_eq_left (by omega)
-
 #print axioms publicSource_pull_all_on_rows
-#print axioms PublicSourcePullTotals.fate
 
 end StackGlue.Poll

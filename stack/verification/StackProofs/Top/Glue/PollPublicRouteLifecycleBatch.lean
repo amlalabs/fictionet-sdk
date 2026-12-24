@@ -109,7 +109,7 @@ def RouteLifecycleBatchLaws.toTcpReachSyncLaws
     cases acquiringEnabled link.medium active <;> rfl
   ipConfigure _ _ := ⟨[], trivial⟩
   linkLaws := laws.linkLaws
-  udpSyncBatch _ _ _ _ _ := ⟨[], [], trivial⟩
+  udpSyncBatch _ _ _ _ _ := ⟨[], trivial⟩
   fixedTcp := laws.fixedTcp
   tcpSync := laws.tcpSync
 
@@ -262,14 +262,14 @@ theorem routeLifecycle_staged_outer_sync_sockets_slow
   have hUdpBefore : joined.upper.second = ss.udp.udp := by rw [related.2]; rfl
   have hUdpAfter : u = next.udp.udp := congrArg (fun j : Layers => j.upper.second) rows.2
   have udpStep : ∀ {h₄}, (∃ l, Rel₄ joined.upper.second l h₄) →
-      ∃ reports, ∃ l', Rel₄ u l' (h₄ ++ pullHistoryOfReports reports) := by
+      ∃ l', Rel₄ u l' h₄ := by
     intro h₄ hRel₄
     rw [hUdpBefore] at hRel₄; rw [hUdpAfter]
     exact laws.udpSyncBatch ready.lowerReady ready.socketsReady ⟨ready.udpSources, hSock⟩ hRel₄ ran
   refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
-  · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
-  · exact Or.inr ⟨t₀, ht₀, chainInv_upper_reports_step hChain tcpStep udpStep⟩
+  · exact Or.inl ⟨H, chainInv_upper_step hChain tcpStep udpStep⟩
+  · exact Or.inr ⟨t₀, ht₀, H, chainInv_upper_step hChain tcpStep udpStep⟩
 
 theorem routeLifecycle_staged_outer_prepare_bootstrap
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}

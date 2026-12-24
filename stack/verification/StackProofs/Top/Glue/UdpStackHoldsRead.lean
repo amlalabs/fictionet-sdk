@@ -1,14 +1,15 @@
 import StackProofs.Top.Glue.UdpStackHolds
+import LinkLayer.Top.Nd.AssignedSource
 import StackProofs.Top.Glue.PollReturnsIp
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollAnyIpTakes
 import UdpLayer.Top.Holds
 
-/-! # The send check returns on every state whose IP reads
+/-! # The send check returns on every state whose IP and Link read
 
 `holds_source_returns`: `Stack.holds_source` returns while IP's two address counts fit
-their places, which `IpTablesRead` says. `unheld_eq`: the native `unheld` is then the
-negation of `udpStackHolds`. -/
+their places, which `IpTablesRead` says. `unheld_returns`: so does the native `unheld`,
+when Link's own addresses fit theirs too. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerRfc
@@ -37,10 +38,11 @@ theorem holds_source_returns {st : Stack R MB} (reads : IpTablesRead st.ip) (loc
     simp only [lift, Std.bind_ok, view.holds6_run, hr]
     exact ⟨_, rfl⟩
 
-/-- The native `unheld` is the negation of `udpStackHolds` on every state whose IP reads. -/
-theorem unheld_eq {st : Stack R MB} (reads : IpTablesRead st.ip) (loc : addresses.Address) :
-    sockets.udp_calls.unheld st loc = ok (!udpStackHolds st loc) := by
-  obtain ⟨_, hb⟩ := holds_source_returns reads loc
-  exact unheld_eq_of_holds_source hb
+/-- The send check returns while IP's tables read and Link's own addresses fit their places. -/
+theorem unheld_returns {st : Stack R MB} (reads : IpTablesRead st.ip) (own : st.link.nd.own_len.val ≤ 4)
+    (loc : addresses.Address) : ∃ u, sockets.udp_calls.unheld st loc = ok u := by
+  obtain ⟨_, held⟩ := holds_source_returns reads loc
+  obtain ⟨_, assigned, _⟩ := LinkLayerNdBridge.nd_assigned_source_spec st.link.nd own
+  exact unheld_returns_of_reads held assigned
 
 end StackGlue.Poll

@@ -35,19 +35,21 @@ inductive PublicSourcePulled (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (c : Cfg) 
   | wildcard {t : ColdWildcardTracked} (queued : .wildcard t ∈ history.entries) (head : t.pos = 0)
       (unfit : ∀ len : Usize, len.val = t.occ.payload.length →
         fits_family t.occ.remote len u.size4_max u.size6_max = ok false) :
-      PublicSourcePulled c₀ facts₀ c history u (.Up (.Sent (.Refused .DoesNotFit)))
+      PublicSourcePulled c₀ facts₀ c history u (.Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote))
         (history.next [] (.source (.refuseWildcard t.occ t.pos .DoesNotFit) ::
             publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot))
           (publicSourceDropped c history.entries t.occ.slot) history.refusal
           (history.lookups.set t.occ.slot .none))
   | ordinary {i : Usize} {q : RunWithConfig} {earlier later : List (Usize × Udp.Host.PendingSend)}
       {packet : Udp.Host.PendingSend} {why : Udp.Host.SendRefusal} {p : layer.Pulled Ab}
+      {destination : addresses.Address}
       (ordinary : publicSourceAt history.entries i 0 = false)
       (run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) history.ordinary q)
       (pending : q.res.pending = (earlier ++ (i, packet) :: later).map Prod.snd)
       (first : pendingAtRow i earlier = []) (idle : history.lookups i = .none)
-      (answer : (p = .Up (.Sent (.Refused .DoesNotFit)) ∧ why = .doesNotFit) ∨
-        (p = .Up (.Sent (.Refused .SourceNotLocal)) ∧ why = .sourceNotLocal)) :
+      (to_ : toAddress destination = packet.request.destination)
+      (answer : (p = .Up (.Unsent i .DoesNotFit destination) ∧ why = .doesNotFit) ∨
+        (p = .Up (.Unsent i .SourceNotLocal destination) ∧ why = .sourceNotLocal)) :
       PublicSourcePulled c₀ facts₀ c history u p
         (history.next [coldWildcardOrdinaryRefusal c₀ q packet why]
           (publicLayerLog (pulled p) ++ publicSourceRechecks c 1 (publicSourceBehind history.entries i))
@@ -62,20 +64,12 @@ inductive PublicSourcePulled (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (c : Cfg) 
       (queued : .bootstrap t ∈ history.entries) (head : t.pos = 0)
       (size : ∀ len : Usize, len.val = t.occ.payload.length →
         fits_family (.V4 t.occ.remote) len u.size4_max u.size6_max = ok fits) :
-      PublicSourcePulled c₀ facts₀ c history u (.Up (.Sent (.Refused (if fits then .SourceNotLocal else .DoesNotFit))))
+      PublicSourcePulled c₀ facts₀ c history u 
+        (.Up (.Unsent t.occ.slot (if fits then .SourceNotLocal else .DoesNotFit) (.V4 t.occ.remote)))
         (history.next [] (.source (.bootstrap (.refuse t.occ (if fits then .SourceNotLocal else .DoesNotFit))) ::
             publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot))
           (publicSourceDropped c history.entries t.occ.slot) history.refusal
           (history.lookups.set t.occ.slot .none))
-  /-- A late datagram left without a look at its source: it does not fit. -/
-  | late {occ : PublicSourceOccurrence} (queued : .late occ 0 ∈ history.entries)
-      (unfit : ∀ len : Usize, len.val = occ.payload.length →
-        fits_family occ.remote len u.size4_max u.size6_max = ok false) :
-      PublicSourcePulled c₀ facts₀ c history u (.Up (.Sent (.Refused .DoesNotFit)))
-        (history.next [] (.source (occ.refuseEvent .DoesNotFit) ::
-            publicSourceRechecks c 1 (publicSourceBehind history.entries occ.slot))
-          (publicSourceDropped c history.entries occ.slot) history.refusal
-          (history.lookups.set occ.slot .none))
 
 end Pulled
 

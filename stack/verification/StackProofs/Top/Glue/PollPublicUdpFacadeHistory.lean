@@ -246,7 +246,8 @@ theorem public_udp_many_send_slice_ready_history
     (body : ColdWildcardManyBody (udpMemOf udp) (cfgWithLive cfg q.live) us.udp q.res
       (publicUdpPortHistory history) n tagged tracked refusal)
     (handles : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    (read : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (read : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
     (requested : packet.request.source = to_.local.map toAddress)
@@ -260,7 +261,6 @@ theorem public_udp_many_send_slice_ready_history
       packet.request)
     (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events history)
     (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (native : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     UdpSocketTableInv udp us' ∧
     ColdWildcardManyBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp (readyEnqueued q packet).res

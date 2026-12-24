@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollHeadline
 import StackProofs.Top.Glue.PollEgressUdpLive
 import TcpLayer.Top.Calls.SetDeviceMtu
+import StackProofs.Top.Glue.SocketUdpSizes
 import UdpLayer.Effect.Source4Of
 import UdpLayer.Lemmas.Sim.Prepare
 
@@ -219,18 +220,6 @@ theorem udp_set_sources_same_keeps_rel
   exact ⟨kept, q, tagged, { resRel with sim := { resRel.sim with
     config := { resRel.sim.config with source4 := hv4, source6 := hv6, addresses := haddrs } } }, slotSound⟩
 
-private theorem sim_zero_send_empty_tx
-    {udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {c : UdpLayerSim.Cfg}
-    {u : fictionet_layer_udp.Udp UM U P Rows Addr} {q : Udp.Host.Run} {ups : List UdpLayerSim.Up'} {n : Usize}
-    (sim : UdpLayerSim.Sim udpMem c u q ups n) (zeroSend : q.sending = []) :
-    ∀ i sock, i.val < n.val →
-      udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) → sock.tx.len = 0#usize := by
-  intro i sock hlt hrow; obtain ⟨g, hpresent, _, hperm⟩ := sim.rows
-  have hgi : g i.val = [] :=
-    List.flatMap_eq_nil_iff.mp (List.perm_nil.mp (zeroSend ▸ hperm)) i.val (List.mem_range.mpr hlt)
-  obtain ⟨_, _, _, htx⟩ := (hpresent i sock hlt hrow).tx
-  rw [hgi] at htx; cases htx.sends; exact UScalar.eq_of_val_eq htx.view.len
-
 private theorem source4_of_cfg_ok
     {udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {c : UdpLayerSim.Cfg} {ad : Addr}
     (reads : UdpEffect.ReadsAs udpMem.AddressListInst ad c.addrs) (okCfg : UdpLayerSim.CfgOk c) :
@@ -325,76 +314,8 @@ theorem udp_check_sources_keeps_rel
       { u with rows := out } := by have h4 := resRel.sim.config.source4; cases u; dsimp only at h4; rw [← h4]
   rw [huEq]; exact ⟨kept, q, tagged, hres', slotSound⟩
 
-/-- When every socket row has an empty send queue, `Udp.drop_unfit` is an exact no-op. -/
-theorem udp_drop_unfit_zero_send_eq
-    {udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {u u' : fictionet_layer_udp.Udp UM U P Rows Addr} {n : Usize}
-    (hcount : udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
-    (hempty : ∀ i sock, i.val < n.val →
-      udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some sock) → sock.tx.len = 0#usize)
-    (run : fictionet_layer_udp.Udp.drop_unfit udpMem u = ok u') : u' = u := by
-  unfold fictionet_layer_udp.Udp.drop_unfit at run; obtain ⟨cnt, hcnt, run⟩ := Library.bind_ok_inv run
-  have hcntEq : cnt = n := Library.ok_inj (hcnt.symm.trans hcount); subst cnt
-  obtain ⟨res, hloop, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run
-  have hstay : ∀ at_ res,
-      fictionet_layer_udp.Udp.drop_unfit_loop udpMem u.rows u.turn u.chosen u.source4 u.source6 u.addresses
-        u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key u.ephemeral_binds
-        u.deferred_at u.bootstrap u.too_big u.config n at_ = ok res →
-      res = (u.rows, u.turn, u.chosen, u.source4, u.source6, u.addresses, u.size4_max, u.size6_max,
-        u.send_error, u.send_error_at, u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big,
-        u.config) := by
-    apply fictionet_layer_udp.Udp.drop_unfit_loop.fixpoint_induct udpMem u.rows u.turn u.chosen
-      u.source4 u.source6 u.addresses u.size4_max u.size6_max u.send_error u.send_error_at
-      u.ephemeral_key u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config n
-      (motive := fun loop => ∀ at_ res, loop at_ = ok res →
-        res = (u.rows, u.turn, u.chosen, u.source4, u.source6, u.addresses, u.size4_max, u.size6_max,
-          u.send_error, u.send_error_at, u.ephemeral_key, u.ephemeral_binds, u.deferred_at, u.bootstrap, u.too_big,
-          u.config))
-    · exact Loop.answers_admissible1 _
-    · intro loop ih at_ res hstep; dsimp only at hstep; split at hstep
-      · rename_i hlt; obtain ⟨o2, hrow, hstep⟩ := Library.bind_ok_inv hstep
-        cases o2 with
-        | none => obtain ⟨at1, _, hstep⟩ := Library.bind_ok_inv hstep; exact ih at1 res hstep
-        | some sock =>
-          obtain ⟨b, _, hstep⟩ := Library.bind_ok_inv hstep; split at hstep
-          · obtain ⟨at1, _, hstep⟩ := Library.bind_ok_inv hstep; exact ih at1 res hstep
-          · obtain ⟨o3, hfront, hstep⟩ := Library.bind_ok_inv hstep
-            have hfrontNone : o3 = none := by
-              unfold fictionet_layer_udp.Queue.front at hfront
-              simp only [hempty at_ sock hlt hrow, ↓reduceIte, ok.injEq] at hfront; exact hfront.symm
-            subst o3; obtain ⟨at1, _, hstep⟩ := Library.bind_ok_inv hstep; exact ih at1 res hstep
-      · exact (Library.ok_inj hstep).symm
-  have hresEq := hstay 0#usize res hloop; subst res; cases u; rfl
-
-/-- Under zero queued sends (`q.sending = []`) and no pending send error,
-`Udp.set_sizes` with the current `c.z4, c.z6` is a literal no-op preserving
-`UdpReportPullRel` with zero RFC events. -/
-theorem udp_set_sizes_zero_send_keeps_rel
-    {udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
-    {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    {u u' : fictionet_layer_udp.Udp UM U P Rows Addr}
-    {log : List UdpLayerTop.UdpPullEvent} {h : List UdpLayerTop.UdpPullHistoryItem} {z4 z6 : Usize}
-    (rel : UdpLayerTop.UdpReportPullRel udpMem c facts n u log h)
-    (zeroSend : ∀ q tagged, UdpLayerTop.StableCallRel udpMem c facts n u
-      (UdpLayerTop.udpPullLog log) (UdpLayerTop.projectUdpHistory h) q tagged → q.udp.sending = [])
-    (noErr : u.send_error = none) (hz4 : z4 = c.z4) (hz6 : z6 = c.z6)
-    (run : fictionet_layer_udp.Udp.set_sizes udpMem u z4 z6 = ok u') :
-    u' = u ∧ UdpLayerTop.UdpReportPullRel udpMem c facts n u' log h := by
-  obtain ⟨kept, q, tagged, resRel, slotSound⟩ := rel
-  have hSameSizes : ({ u with size4_max := z4, size6_max := z6, send_error := none } :
-      fictionet_layer_udp.Udp UM U P Rows Addr) = u := by
-    have h4 := resRel.sim.config.size4_max; have h6 := resRel.sim.config.size6_max
-    cases u; dsimp only at h4 h6 noErr; rw [hz4, hz6, ← h4, ← h6, ← noErr]
-  unfold fictionet_layer_udp.Udp.set_sizes at run
-  simp only [noErr, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
-  rw [hSameSizes] at run
-  have huEq := udp_drop_unfit_zero_send_eq resRel.sim.count
-    (sim_zero_send_empty_tx resRel.sim (zeroSend q tagged ⟨resRel, slotSound⟩)) run
-  exact ⟨huEq, huEq ▸ ⟨kept, q, tagged, resRel, slotSound⟩⟩
-
 /-- Exact dynamic `Sim` transition `c → c'` for zero-send UDP reconfiguration
-(`setSources` → `setSizes` → `checkSources`) when `u.send_error = none` and
-`q.sending = []`. Isolates the exact remaining frozen-config blocker:
+(`setSources` → `setSizes` → `checkSources`) when `q.sending = []`. Isolates the exact remaining frozen-config blocker:
 `Udp.Host.formWithResolution Msg facts` fixes a single static `facts`. -/
 theorem udp_zero_send_reconfig_sim
     {udpMem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
@@ -402,7 +323,7 @@ theorem udp_zero_send_reconfig_sim
     (hRows : Machines.Storage.RowsLawful udpMem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c c' : UdpLayerSim.Cfg} {u u1 u2 : fictionet_layer_udp.Udp UM U P Rows Addr}
     {q : Udp.Host.Run} {ups : List UdpLayerSim.Up'} {n : Usize}
-    (sim : UdpLayerSim.Sim udpMem c u q ups n) (zeroSend : q.sending = []) (noErr : u.send_error = none)
+    (sim : UdpLayerSim.Sim udpMem c u q ups n) (zeroSend : q.sending = [])
     {v4 : U32} {v6 : U128} {addrs : Addr} {z4 z6 : Usize}
     (hcap : c'.cap = c.cap) (heph : c'.ephemeralKey = c.ephemeralKey)
     (hslots : c'.slotCount = c.slotCount) (hboot : c'.boot = c.boot)
@@ -412,22 +333,17 @@ theorem udp_zero_send_reconfig_sim
     (hsizes : fictionet_layer_udp.Udp.set_sizes udpMem { u with source4 := v4, source6 := v6, addresses := addrs } z4 z6 = ok u1)
     (hcheck : fictionet_layer_udp.Udp.check_sources udpMem u1 = ok u2) :
     UdpLayerSim.Sim udpMem c' u2 q ups n := by
-  have hAllEmpty := sim_zero_send_empty_tx sim zeroSend
-  unfold fictionet_layer_udp.Udp.set_sizes at hsizes
-  simp only [noErr, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at hsizes
-  let uMid : fictionet_layer_udp.Udp UM U P Rows Addr :=
-    { u with source4 := v4, source6 := v6, addresses := addrs, size4_max := z4, size6_max := z6, send_error := none }
-  have hu1Eq : u1 = uMid := udp_drop_unfit_zero_send_eq (u := uMid) sim.count hAllEmpty hsizes
-  subst u1
+  rw [udp_set_sizes_run] at hsizes
+  cases Library.ok_inj hsizes
   let uPre : fictionet_layer_udp.Udp UM U P Rows Addr :=
-    { u with source4 := c'.s4, source6 := v6, addresses := addrs, size4_max := z4, size6_max := z6, send_error := none }
+    { u with source4 := c'.s4, source6 := v6, addresses := addrs, size4_max := z4, size6_max := z6 }
   have hSimPre : UdpLayerSim.Sim udpMem c' uPre q ups n := by
     refine
-      { config := ⟨rfl, hs6'.symm, hz4'.symm, hz6'.symm, hreads', Or.inl rfl, hcfg'⟩
+      { config := ⟨rfl, hs6'.symm, hz4'.symm, hz6'.symm, hreads', hcfg'⟩
         ephemeral := by rw [heph]; exact sim.ephemeral
         count := sim.count, slots := by rw [hslots]; exact sim.slots
         ports := sim.ports, nodup := sim.nodup, apart := sim.apart
-        heldPorts := sim.heldPorts, errs := by rw [sim.errs, noErr], sentBound := sim.sentBound
+        heldPorts := sim.heldPorts, errs := sim.errs, sentBound := sim.sentBound
         rows := ?_, far := sim.far
         boot := ⟨by rw [hboot]; exact sim.boot.mode,
           fun p => by
@@ -700,8 +616,6 @@ end NarrowSeamsAndChainLift
 #print axioms tcp_set_device_mtu_reaches_joined
 #print axioms udp_set_sources_same_keeps_rel
 #print axioms udp_check_sources_keeps_rel
-#print axioms udp_drop_unfit_zero_send_eq
-#print axioms udp_set_sizes_zero_send_keeps_rel
 #print axioms udp_zero_send_reconfig_sim
 #print axioms pair_socket_sync_step
 #print axioms chain_outer_socket_sync_step

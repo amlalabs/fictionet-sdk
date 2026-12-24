@@ -1,9 +1,10 @@
+import StackProofs.Top.Glue.PollUdpRetainedSourceRefresh
 import StackProofs.Top.Glue.PollUdpRetainedMixedProvenance
 import StackProofs.Top.Glue.PollEntryUdpSizeNative
 
 /-! Post-`unblocked` lift of `RetainedRefreshPreservation` onto `ss'.udp.udp`,
-`TableAcceptedTags` preservation across `Udp.refuse` / `Udp.drop_unfit` /
-`Udp.set_sizes` / `UdpSendErrorDrain`, and repeated `Udp.check_sources`
+`TableAcceptedTags` preservation across `Udp.refuse`, `Udp.set_sizes` and a pull that
+hands up an owed refusal, and repeated `Udp.check_sources`
 recheck directly on an existing `RetainedCheckSourcesReceipt` via
 `UdpQueue.check_sources_loop_spec` (supporting repeated drift, withdrawal to
 `SourceCheck.Withdrawn`, and an address returning to `SourceCheck.Held`). -/
@@ -25,8 +26,8 @@ private abbrev uRowsMix (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- Combined view and accepted-origin tag discipline across every populated row
-`j < n`, preserved verbatim across `Udp.refuse`, `Udp.drop_unfit`,
-`Udp.set_sizes`, `Udp.queue_failed_v6`, and `UdpSendErrorDrain`. -/
+`j < n`, preserved verbatim across `Udp.refuse`, `Udp.set_sizes`,
+`Udp.queue_failed_v6`, and a pull that hands up an owed refusal. -/
 def TableAcceptedViews (mem : memory.Memory UM U P Rows Addr) (n : Usize) (u : UdpState) : Prop :=
   (uRowsMix mem).count u.rows = ok n ∧
   ∀ j sock, j.val < n.val → (uRowsMix mem).row u.rows j = ok (some sock) →
@@ -94,31 +95,14 @@ theorem TableAcceptedViews.after_refuse {mem : memory.Memory UM U P Rows Addr}
     · rw [ite_eq_right hEq] at hRow'
       exact h.2 j sock' hj hRow'
 
-theorem TableAcceptedViews.after_drop_unfit {mem : memory.Memory UM U P Rows Addr}
-    (hRows : RowsOk (uRowsMix mem)) {n : Usize} {u u' : UdpState}
-    (h : TableAcceptedViews mem n u)
-    (hDrop : Udp.drop_unfit mem u = ok u') :
-    TableAcceptedViews mem n u' := by
-  cases drop_unfit_exact mem h.1 hDrop with
-  | none _ hEq => rw [hEq]; exact h
-  | dropped _ _ _ uRef _ _ _ _ _ hRef _ _ hEq =>
-    have hAfter := h.after_refuse hRows hRef
-    rw [hEq]; exact hAfter
-
+/-- New sizes write no row. -/
 theorem TableAcceptedViews.after_set_sizes {mem : memory.Memory UM U P Rows Addr}
-    (hRows : RowsOk (uRowsMix mem)) {n z4 z6 : Usize} {u u' : UdpState}
+    {n z4 z6 : Usize} {u u' : UdpState}
     (h : TableAcceptedViews mem n u)
     (hSet : Udp.set_sizes mem u z4 z6 = ok u') :
     TableAcceptedViews mem n u' := by
-  have hEx := set_sizes_exact mem h.1 hSet
-  cases hse : u.send_error with
-  | none =>
-    cases hEx.1 hse with
-    | none _ hEq => rw [hEq]; exact h
-    | dropped _ _ _ uRef _ _ _ _ _ hRef _ _ hEq =>
-      have hAfter := (show TableAcceptedViews mem n { u with size4_max := z4, size6_max := z6 } from h).after_refuse hRows hRef
-      rw [hEq]; exact hAfter
-  | some _ => rw [hEx.2 (by simp [hse])]; exact h
+  cases Library.ok_inj (hSet.symm.trans (udp_set_sizes_run mem u z4 z6))
+  exact h
 
 theorem TableAcceptedViews.after_queue_failed_v6 {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsOk (uRowsMix mem)) {n : Usize} {u u' : UdpState}
@@ -175,26 +159,28 @@ theorem TableAcceptedViews.after_queue_failed_v6 {mem : memory.Memory UM U P Row
         · cases Library.ok_inj hstep; exact h
     exact hLoop 0#usize res hloop
 
+/-- The pull that hands up an owed refusal keeps every queue's tags: only an IPv6 datagram
+whose resolution failed leaves its queue. -/
+theorem TableAcceptedViews.after_owed_pull {mem : memory.Memory UM U P Rows Addr}
+    (hRows : RowsOk (uRowsMix mem)) {n : Usize} {now : U64} {u u' : UdpState} {why : Nr}
+    {p : layer.Pulled Ab}
+    (h : TableAcceptedViews mem n u) (owed : u.send_error = some why)
+    (hPull : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      mem u now = ok (p, u')) :
+    TableAcceptedViews mem n u' := by
+  have run := (pull_ip_refusal_effect mem u now owed).symm.trans hPull
+  obtain ⟨uPost, hQf, hok⟩ := Library.bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj hok
+  exact TableAcceptedViews.after_queue_failed_v6 hRows (u := { u with send_error := none }) h hQf
+
+/-- So do the pulls until no SEND error is owed. -/
 theorem TableAcceptedViews.after_send_error_drain {mem : memory.Memory UM U P Rows Addr}
     (hRows : RowsOk (uRowsMix mem)) {n : Usize} {now : U64} {u u' : UdpState}
-    (h : TableAcceptedViews mem n u)
-    (hDrain : UdpSendErrorDrain mem now u u') :
+    (h : TableAcceptedViews mem n u) (hDrain : UdpSendErrorDrain mem now u u') :
     TableAcceptedViews mem n u' := by
   induction hDrain with
   | done _ => exact h
-  | @step u0 u1 u2 why p hErr hPull _ ih =>
-    apply ih
-    change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-      mem u0 now = ok (p, u1) at hPull
-    by_cases hUnf : u0.send_error_at = UNFIT
-    · obtain ⟨_, uMid, hDrop, _, hQf, _⟩ := pull_unfit_exact mem hErr hUnf h.1 hPull
-      exact (TableAcceptedViews.after_drop_unfit hRows (u := { u0 with send_error := none }) h hDrop).after_queue_failed_v6 hRows hQf
-    · unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hPull
-      rw [hErr] at hPull; dsimp only at hPull
-      rw [ite_eq_right hUnf] at hPull
-      obtain ⟨uPost, hQf, hok⟩ := Library.bind_ok_inv hPull
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj hok
-      exact TableAcceptedViews.after_queue_failed_v6 hRows (u := { u0 with send_error := none }) h hQf
+  | step owed pull _ ih => exact ih (h.after_owed_pull hRows owed pull)
 
 /-- Lift `RetainedRefreshPreservation` directly through `(udpLayer mem).unblocked`
 onto `uOut` itself so `retained_refresh_select_and_complete` applies directly
@@ -353,7 +339,7 @@ theorem RetainedRefreshPreservation.after_unblocked
 
 private theorem socket_check_source_recheck_retained_row {mem : memory.Memory UM U P Rows Addr}
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    {cOld c₁ c₂ : Cfg} (hOkOld : CfgOk cOld) (hOk₂ : CfgOk c₂)
+    {cOld c₁ c₂ : Cfg} (hOk₂ : CfgOk c₂)
     (hCap12 : c₂.cap = c₁.cap) (hBoot : c₂.boot = cOld.boot)
     {q : Udp.Host.Run} {ups : List Up'} {j : Usize}
     {sock₀ sock₁ : Socket U P} {pending : List Udp.Host.PendingSend}
@@ -395,7 +381,7 @@ private theorem socket_check_source_recheck_retained_row {mem : memory.Memory UM
     have hEnt₁ := hEntries₁ k hk0 hk1 hkp
     have hFam₀ : same_family es₀[k].local es₀[k].remote = ok true := by
       rcases hEnt₁.status with ⟨_, _, hB, _⟩ | ⟨_, _, hR, _⟩ | ⟨_, _, _, hF, _, _, _, _⟩ |
-        ⟨_, _, _, hF, _, _, _, _, _, _, _⟩ | ⟨_, _, _, hF, _, _, _, _⟩
+        ⟨_, _, _, hF, _, _, _, _, _, _⟩ | ⟨_, _, _, hF, _, _, _, _⟩
       · rw [← hEnt₁.localEq, ← hEnt₁.remoteEq]; exact same_family_of_bootSend hB.boot_send
       · rw [← hEnt₁.localEq, ← hEnt₁.remoteEq]; exact same_family_of_bootSend hR.boot.boot_send
       · rw [← hEnt₁.localEq, ← hEnt₁.remoteEq]; exact hF
@@ -420,25 +406,11 @@ private theorem socket_check_source_recheck_retained_row {mem : memory.Memory UM
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
       mem.AddressListInst sock₁.tx c₂.s4 c₂.s6 ad = ok { sock₁.tx with «meta» := t' } := by
     unfold Queue.check_sources; simp only [hV₁.hmeta, bind_ok, hlo.call]
-  have hOkOld' : CfgOk cOld' :=
-    ⟨hOkOld.min_receive_buffer, hOkOld.s4_not_group, hOkOld.s6_not_group,
-     hOkOld.addrs4, hOkOld.addrs6_not_group⟩
   have hPosEntry : ∀ k (hk0 : k < es₀.length) (hk2 : k < es₂.length) (hkp : k < pending.length),
       RetainedSendEntry cOld' c₂ pay.val es₀[k] es₂[k] pending[k] := fun k hk0 hk2 hkp => by
-    have hSend0 := (hEntries₁ k hk0 (by omega) hkp).histSend
-    have hSend' : SendOf cOld' pay.val es₀[k] pending[k].taken :=
-      ⟨by
-          obtain ⟨o, ho⟩ := hSend0.outbound
-          refine ⟨o, ⟨ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, ?_⟩⟩
-          rcases ho.source with hcs | hbs | hrv
-          · exact Or.inl ⟨hcs.specified, hcs.not_revoked, hcs.resolved, hcs.held⟩
-          · exact Or.inr (Or.inl ⟨hbs.unspecified, hbs.acquiring, hbs.v4, hbs.zero, hbs.boot_send, hbs.asked⟩)
-          · exact Or.inr (Or.inr ⟨hrv.revoked, ⟨hrv.boot.unspecified, hrv.boot.acquiring,
-              hrv.boot.v4, hrv.boot.zero, hrv.boot.boot_send, hrv.boot.asked⟩⟩),
-       hSend0.destination, hSend0.dst_port, hSend0.data, hSend0.no_options,
-       hSend0.reported, hSend0.source, hSend0.fits, hSend0.ended⟩
     exact retainedSendEntry_of_strictRechecked hOk₂ hBoot
-      ((List.forall₂_iff_get.mp hStrict₀₂).2 k hk0 hk2) hSend'
+      ((List.forall₂_iff_get.mp hStrict₀₂).2 k hk0 hk2)
+      ((hEntries₁ k hk0 (by omega) hkp).histSend.with_settings (c' := cOld') (c := cOld) rfl)
   obtain ⟨esR, metR, payR, hrq⟩ := hrc₁.rxQueue
   have buildR : ∀ (sOut : Socket U P),
       sOut.port = sock₁.port → sOut.address = sock₁.address → sOut.remote = sock₁.remote →
@@ -502,7 +474,7 @@ theorem RetainedCheckSourcesReceipt.recheck_again
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (rec : RetainedCheckSourcesReceipt mem cOld c₁ u₀ u₁ q ups n tagged)
     (hPreTags : TableAcceptedTags mem n u₀)
-    (hOkOld : CfgOk cOld) (hOk₂ : CfgOk c₂)
+    (hOk₂ : CfgOk c₂)
     (hCap : c₂.cap = cOld.cap) (hEph : c₂.ephemeralKey = cOld.ephemeralKey)
     (hSlots : c₂.slotCount = cOld.slotCount) (hBoot : c₂.boot = cOld.boot)
     (hRowsEq : uBase.rows = u₁.rows) (hTurn : uBase.turn = u₁.turn)
@@ -591,7 +563,7 @@ theorem RetainedCheckSourcesReceipt.recheck_again
           have hRead1 : (uRowsMix mem).row u₁.rows i = ok (some sock₁) := (hTail i hlt (le_refl _)).symm.trans hread
           obtain ⟨sock₀, hRead0, hrc₁⟩ := rec.rowSome i sock₁ hlt hRead1
           obtain ⟨sockSim, hckSim, hrc₂⟩ :=
-            socket_check_source_recheck_retained_row hM hOkOld hOk₂ hCap12 hBoot hrc₁
+            socket_check_source_recheck_retained_row hM hOk₂ hCap12 hBoot hrc₁
               (fun es met pay hV m hm => hPreTags i sock₀ es met pay hlt hRead0 hV m hm)
               uBase.addresses hReads
           obtain rfl := Library.ok_inj (hck.symm.trans hckSim)
@@ -655,7 +627,7 @@ theorem RetainedCheckSourcesReceipt.recheck_again
         refine
           { cNewCap := hCap, cNewEph := hEph, cNewSlots := hSlots, cNewBoot := hBoot,
             cNewZ4 := rfl, cNewZ6 := rfl
-            config := ⟨rfl, hS6, hZ4, hZ6, hReads, by rw [hErr, hErrAt]; exact rec.config.send_error, hOk₂⟩
+            config := ⟨rfl, hS6, hZ4, hZ6, hReads, hOk₂⟩
             turnEq := hTurn.trans rec.turnEq, chosenEq := hChosen.trans rec.chosenEq
             deferredAtEq := hDef.trans rec.deferredAtEq
             sendErrorEq := hErr.trans rec.sendErrorEq, sendErrorAtEq := hErrAt.trans rec.sendErrorAtEq

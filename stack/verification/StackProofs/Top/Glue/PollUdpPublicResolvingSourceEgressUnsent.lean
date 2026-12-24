@@ -67,7 +67,7 @@ theorem PublicSourceState.unsent_entry {mem : memory.Memory UM U P Rows Addr} (s
   change PublicSourceState mem c₀ facts₀ n u' l h q tagged
     (publicSourceLeft (entries.map (·.settled)) e.occ.slot) (lookups.set e.occ.slot .none) _
   rw [frame]
-  exact ⟨st.run, st.kept, .inr (owed.config.send_error.resolve_left (by simp)), owed,
+  exact ⟨st.run, st.kept, owed,
     (fun free => nomatch free), (fun free => nomatch free), fun i sock read => checks i sock read⟩
 
 theorem PublicSourceState.unsent_ordinary {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -111,7 +111,7 @@ theorem PublicSourceState.unsent_ordinary {mem : memory.Memory UM U P Rows Addr}
   have left := whole.ordinary_left inside front selected.first written rfl view view'
   have frame := unsent.frame
   have owed := left.with_owed (publicSourceLeft_settled entries u.chosen) u'.turn core.num.Usize.MAX u.chosen
-    (some why) (.inr (ne_unfit inside)) (errors := [ipSendRefusalOf why]) (sent := q.res.udp.host.sent + 1)
+    (some why) (errors := [ipSendRefusalOf why]) (sent := q.res.udp.host.sent + 1)
     (by simp) rfl
   have checks := st.checks.written written (show UdpRowChecksTrue _ sock from st.checks _ _ read)
   refine ⟨run', publicUdpReading_append_layer st.kept ⟨_, run'⟩
@@ -120,8 +120,7 @@ theorem PublicSourceState.unsent_ordinary {mem : memory.Memory UM U P Rows Addr}
         (downs (publicUdpLayerItems h ++ [.down (.request unit.requested)])) (.never why))]
       rw [udpReading_below_eq])
     rfl .nil (.cons ((udpReading_down_iff (.request unit.requested) (.send sent)).2 selected.request) .nil),
-    ?_, ?_, ?_, ?_, ?_⟩
-  · rw [frame]; exact .inr (ne_unfit inside)
+    ?_, ?_, ?_, ?_⟩
   · have body := owed.with_ups (handlePort_layer_quiet h
       (step := [.down (.request unit.requested), .unsent why]) rfl)
     rw [frame]

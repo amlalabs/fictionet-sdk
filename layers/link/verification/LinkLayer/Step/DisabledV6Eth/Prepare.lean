@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Progress.FirstSolicit
 import LinkLayer.Step.DisabledV6Eth.Arrive
 import LinkLayer.Effect.Constants
 
@@ -93,7 +94,9 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     refine ⟨none, s1, es_t, hprep, hrel1, hat1, ?_, ?_⟩
     · intro _ hc; cases hc
     intro _
-    refine ⟨disabled_onTime hrun1 inv1 _ _, fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
+    refine ⟨disabled_onTime hrun1 inv1 _ _, fun _ => ⟨fun _ _ _ ⟨_, runs', owed⟩ => (by
+      have on := ((LinkLayerProgress.runs_agree runs' hrun1).solicitationOwed owed).1
+      rw [inv1.q_ipv6_disabled] at on; cases on), fun w hw hw_max _ => ?_⟩⟩
     have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
     unfold LinkEffect.plainWake at hw_eq
     have hup0 : s1.owed_up_len = 0#usize := by
@@ -553,7 +556,9 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         disabled_onTime hrun3_u inv3 _ _⟩
     · intro hnone
       subst hnone
-      refine ⟨disabled_onTime hrun2 inv2 _ _, fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
+      refine ⟨disabled_onTime hrun2 inv2 _ _, fun _ => ⟨fun _ _ _ ⟨_, runs', owed⟩ => (by
+      have on := ((LinkLayerProgress.runs_agree runs' hrun2).solicitationOwed owed).1
+      rw [inv2.q_ipv6_disabled] at on; cases on), fun w hw hw_max _ => ?_⟩⟩
       -- `wake s2 = U64.MAX` -> `owed_len = 0`, `owed_up_len = 0`, `arp_due = U64.MAX`, so `q2_fl` is `Done`!
       have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
       unfold LinkEffect.plainWake at hw_eq

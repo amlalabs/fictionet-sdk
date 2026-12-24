@@ -173,6 +173,43 @@ theorem deprecatedAddress_eq (six : Configured6) (small : six.len.val ≤ 8) (v 
       rw [hp3]
     · simp only [cidr6Of, ha, hd, decide_true, Bool.true_and]
 
+section Answers
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+/-- `Host::source_for6` answers whenever its list of configured addresses fits its places and its
+address table can be read. -/
+theorem source_for6_returns (small : host.six.len.val ≤ 8)
+    (read : ∃ s, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s) (dst : U128) :
+    ∃ res, Host.source_for6 mem host dst = ok res := by
+  obtain ⟨s, read⟩ := read
+  have start : ∀ j, j < 8 → (Array.repeat 8#usize 0#u128).val[j]? =
+      some (deprecatedAt host.six (0#usize : Usize).val j) := by
+    intro j hj
+    unfold deprecatedAt
+    simp only [show ¬ (j < (0#usize : Usize).val) from by simp, false_and, ↓reduceIte]
+    interval_cases j <;> rfl
+  obtain ⟨arr, loop, _⟩ := source_for6_loop_spec host.six small _ _ 0#usize (Nat.zero_le _) rfl start
+  obtain ⟨res, run, _⟩ := select_source6_avoiding_rfc s host.v6_len (Array.to_slice arr) dst
+  unfold Host.source_for6
+  simp only [loop, bind_ok, read, lift]
+  exact ⟨res, run⟩
+
+/-- A source `Host::source_for6` answers is not `::`. -/
+theorem source_for6_nonzero {dst a : U128} (run : Host.source_for6 mem host dst = ok (some a)) : a ≠ 0#u128 := by
+  unfold Host.source_for6 at run
+  obtain ⟨arr, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨s, _, run⟩ := Library.bind_ok_inv run
+  simp only [lift, bind_ok] at run
+  obtain ⟨res, run', chosen⟩ := select_source6_avoiding_rfc s host.v6_len (Array.to_slice arr) dst
+  obtain rfl := Library.ok_inj (run.symm.trans run')
+  obtain ⟨_, _, valid, is_, _⟩ := chosen
+  rintro rfl
+  exact valid.1 is_
+
+end Answers
+
 /-- **IP chooses its IPv6 sources as `rfc/ip` says**: in every state IP's invariant holds of,
 `Host::source_for6` answers the source `rfc/ip`'s host chooses for `dst` (`Whole.Six.Source6`):
 RFC 6724 5 over the addresses it holds, Rule 3 avoiding the deprecated ones. -/

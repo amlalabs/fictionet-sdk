@@ -1,4 +1,6 @@
+import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
+import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -255,72 +257,19 @@ private theorem install_host4 {R MB : Usize} (h : StackHost R MB)
     addr4_valid R MB
   exact thenOk rfl (thenOk valid rfl)
 
-/-- Asked for the loopback address, the link holds it first, and no other. -/
-def TakesLoopback (s : LinkLayerState.ArrayLink) : Prop :=
-  ∃ places,
-    fictionet_layer_link.Link.address4 linkMem s (.Install bareIpLoopbackCidr.address) =
-      ok { s with addresses := places, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
-    places.val[0]? = some bareIpLoopbackCidr.address
-
-/-- A link with no address and no neighbour takes the loopback address. -/
-theorem takes_loopback_empty (s : LinkLayerState.ArrayLink)
-    (empty : s.addresses_len = 0#usize)
-    (neighbours : s.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR) : TakesLoopback s := by
-  have inside : (0#usize : Usize).val < s.addresses.to_slice.length := by
-    rw [Slice.length, Array.val_to_slice, s.addresses.property]
-    decide
-  obtain ⟨next, write, same⟩ := Library.ok_of_spec
-    (Slice.update_spec s.addresses.to_slice 0#usize bareIpLoopbackCidr.address inside)
-  have values : next.val = s.addresses.val.set 0 bareIpLoopbackCidr.address := by
-    rw [same, Slice.set_val_eq, Array.val_to_slice]
-    rfl
-  have size : next.length = 4 := by
-    simp only [Slice.length, values, List.length_set, s.addresses.property]
-    rfl
-  let back := LinkLayerState.arrayMutBack s.addresses
-  let places := back next
-  let installed := { s with addresses := places, addresses_len := 1#usize }
-  have view : places.val = next.val := LinkLayerState.arrayMutBack_val _ _ size
-  have writable : linkMem.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut s.addresses =
-      ok (s.addresses.to_slice, back) := rfl
-  have sliceLen : s.addresses.to_slice.len = 4#usize := by
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, s.addresses.property]
-  have ours : fictionet_layer_link.Link.ours linkMem s bareIpLoopbackCidr.address = ok false := by
-    rw [LinkLayerArp.ours_spec s _ (by rw [empty]; decide), empty]
-    simp
-  obtain ⟨due, dueCall, _, addressed⟩ := LinkLayerArp.next_arp_spec installed
-  have exactDue : due = core.num.U64.MAX := by
-    apply UScalar.eq_of_val_eq
-    rw [LinkLayerState.u64_max_val]
-    rcases (addressed (by change (1#usize : Usize).val > 0; decide)).reached with exactMax | ⟨n, present, unresolved, _⟩
-    · exact exactMax
-    · change n ∈ s.neighbours.val at present
-      rw [neighbours, List.mem_replicate] at present
-      rw [present.2] at unresolved
-      unfold fictionet_layer_link.NO_NEIGHBOUR at unresolved
-      cases unresolved
-  have head : places.val[0]? = some bareIpLoopbackCidr.address := by
-    rw [view, values, List.getElem?_set]
-    simp
-  refine ⟨places, ?_, head⟩
-  unfold fictionet_layer_link.Link.address4
-  apply thenOk ours
-  change (do let (slice, put) ← linkMem.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut s.addresses
-             if s.addresses_len < slice.len then _ else _) = _
-  apply thenOk writable
-  change (if s.addresses_len < s.addresses.to_slice.len then _ else _) = _
-  simp only [empty, sliceLen, show (0#usize : Usize) < 4#usize by decide, ↓reduceIte]
-  apply thenOk write
-  apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-  exact thenOk dueCall (by rw [exactDue])
+/-- The link holds no IPv4 address, or the loopback one alone with no ARP request due. -/
+def LoopbackAddressFits (link : LinkLayerState.ArrayLink) : Prop :=
+  link.addresses_len = 0#usize ∨
+    link.addresses_len = 1#usize ∧ link.addresses.val[0]? = some bareIpLoopbackCidr.address ∧
+      link.arp_due = core.num.U64.MAX
 
 /-- Installing the single loopback IPv4 host address writes the first
 address on both the IP host and the link. A /32 contributes no broadcast. -/
 theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
     (link : LinkLayerState.ArrayLink) (broadcasts : Array U32 4#usize)
     (hostEmpty : h.v4_len = 0#usize) (capacity : 0#usize < h.address_limits.1)
-    (linkTakes : TakesLoopback link) :
+    (places : LoopbackAddressFits link)
+    (neighbours : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR) :
     ∃ hostPlaces linkPlaces,
       Stack.configure_loop1 bareIpLoopbackAddressing.v4 bareIpLoopbackAddressing.n4 h link
         broadcasts 0#usize 0#usize =
@@ -330,12 +279,22 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       hostPlaces.val[0]? = some bareIpLoopbackCidr ∧
       linkPlaces.val[0]? = some bareIpLoopbackCidr.address := by
   obtain ⟨hostPlaces, hostRun, hostRead⟩ := install_host4 h hostEmpty capacity
-  obtain ⟨linkPlaces, linkRun, linkRead⟩ := linkTakes
+  obtain ⟨linkPlaces, linkRun, linkRead⟩ := LinkAddress4.install_alone link bareIpLoopbackCidr.address (by
+    intro n member
+    rw [neighbours, List.mem_replicate] at member
+    rw [member.2]
+    unfold fictionet_layer_link.NO_NEIGHBOUR
+    exact fun unresolved => nomatch unresolved) places
   refine ⟨hostPlaces, linkPlaces, ?_, hostRead, linkRead⟩
   have get : Array.index_usize cidrs 0#usize = ok bareIpLoopbackCidr := by
     obtain ⟨cidr, run, read⟩ := Library.ok_of_spec (Array.index_usize_spec cidrs 0#usize (by decide))
     have exactCidr : cidr = bareIpLoopbackCidr := read.trans rfl
     rwa [exactCidr] at run
+  have scan : contains_addr4 cidrs 0#usize bareIpLoopbackCidr.address = ok false := by
+    obtain ⟨named, run, reads⟩ := contains_addr4_answers cidrs 0#usize bareIpLoopbackCidr.address
+    cases named with
+    | false => exact run
+    | true => exact absurd (reads.mp rfl) (by simp [asked4])
   rw [StackEffect.configure_loop1_eq]
   change (if (0#usize : Usize) < 1#usize then _ else _) = _
   simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
@@ -348,7 +307,9 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       (do
         let (oneHost, oneBroadcasts, oneCount) ← ok (installedHost, broadcasts, 0#usize)
         ok (oneHost, oneBroadcasts, oneCount, bareIpLoopbackCidr))
-    let link' ← fictionet_layer_link.Link.address4 linkMem link (.Install addr.address)
+    let named ← contains_addr4 cidrs 0#usize addr.address
+    let link' ← (if named = true then ok link
+      else fictionet_layer_link.Link.address4 linkMem link (.Install addr.address))
     let idx ← (0#usize : Usize) + 1#usize
     Stack.configure_loop1 cidrs 1#usize host' link' broadcasts' count idx) = _
   apply thenOk (thenOk (a := (installedHost, broadcasts, 0#usize)) rfl rfl :
@@ -356,7 +317,8 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
       let (oneHost, oneBroadcasts, oneCount) ← ok (installedHost, broadcasts, 0#usize)
       ok (oneHost, oneBroadcasts, oneCount, bareIpLoopbackCidr)) =
         ok (installedHost, broadcasts, 0#usize, bareIpLoopbackCidr))
-  apply thenOk linkRun
+  apply thenOk scan
+  apply thenOk ((ite_eq_right Bool.false_ne_true).trans linkRun)
   apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
   rw [StackEffect.configure_loop1_eq]
   simp [installedHost]
@@ -452,7 +414,6 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
 
 #print axioms bare_ip_loopback_copy_address
 #print axioms bare_ip_loopback_install_address
-#print axioms takes_loopback_empty
 #print axioms bareIpLoopbackCidr
 #print axioms bareIpLoopbackAddressing
 #print axioms bare_ip_loopback_address_valid

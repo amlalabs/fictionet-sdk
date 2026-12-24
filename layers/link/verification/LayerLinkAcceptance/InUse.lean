@@ -87,10 +87,12 @@ structure Reads (calls : Calls) (medium : Medium) (mtu : U32) (c₀ : _root_.Lin
     | .Ethernet => calls.hardware_addr s = ok (some s.address) ∧
         _root_.Link.Calls.linkMacOf s.address = (linkAddress c₀ l).mac
     | .Ip => calls.hardware_addr s = ok none
-  /-- The IPv4 addresses, which the stack reads as rows to take them back. -/
+  /-- The IPv4 addresses, which the stack reads as rows to take them back: the rows are the addresses the
+  rules hold, no other and none left out, each in one row. The order is free: no RFC names one. -/
   addresses4 : ∀ {limit s l h}, Rel limit s l h → ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀)
       (LinkConfigStep c₀) l cs ∧
-    cs.state.addrs4 = (s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a)
+    let rows := (s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a)
+    rows.Nodup ∧ ∀ a, a ∈ rows ↔ a ∈ cs.state.addrs4
   ipv6_disabled : ∀ {limit s l h}, Rel limit s l h → calls.ipv6_disabled s = ok (decide (mtu.val < 1280))
   supports_family : ∀ {limit s l h} (address : fictionet_core.addresses.Address), Rel limit s l h →
     calls.supports_family s address = ok (match address with

@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSource
 
-/-! # What a standing reservation says -/
+/-! # What a standing place says, and what keeps it said -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
@@ -16,26 +16,61 @@ def udpNonzero : addresses.Address → Prop
 /-- 0.0.0.0, which only the address acquisition permission lets a socket send from. -/
 def UdpUnspecified4 (a : addresses.Address) : Prop := ∃ o, a = .V4 o ∧ core.num.U32.from_be_bytes o = 0#u32
 
-/-- What `send_room` checked of the reservation `pending` on `row`. Whether its source is
-still one of the host's is not part of it. -/
+/-- What stays true of the place `pending` on `row`. The row is bound. The call named a
+remote, of the family of the address it named or, when it named none, of the row's own
+address. A place marked `pending.bootstrap` is on a row that holds the permission, and
+the call named 0.0.0.0. Which source the datagram gets, and whether the host holds it, is
+not part of it: `send_written` finds that anew. -/
 structure UdpRoomMade {U P : Type} (row : Socket U P) (pending : sockets.udp.Pending) : Prop where
   srcPort : row.port ≠ 0#u16
-  dstPort : pending.port ≠ 0#u16
-  family : udpSameFamily pending.local pending.remote
-  remote : udpNonzero pending.remote
-  check : pending.source = .Unchecked ∨ pending.source = .Held ∨
-    pending.source = .Unspecified ∧ UdpUnspecified4 pending.local
+  dstPort : pending.to.remote.port ≠ 0#u16
+  family : ∀ a, (pending.to.local = some a ∨ pending.to.local = none ∧ row.address = some a) →
+    udpSameFamily a pending.to.remote.address
+  remote : udpNonzero pending.to.remote.address
+  mark : pending.bootstrap = true → row.bootstrap = .Acquiring ∧ ∃ a, pending.to.local = some a ∧ UdpUnspecified4 a
 
-/-- Every reservation that stands is on a row and says `UdpRoomMade`. One from 0.0.0.0
-stands only in a memory that allows the permission. -/
+/-- Every place that stands is on a row and says `UdpRoomMade`. -/
 def UdpRoomsMade {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (table : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop :=
   ∀ es (slot : Usize) entry, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok es →
     es.val[slot.val]? = some entry → entry.pending.len ≠ core.num.Usize.MAX →
     ∃ row, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row table.udp.rows slot =
-      ok (some row) ∧ UdpRoomMade row entry.pending ∧
-        (entry.pending.source = .Unspecified →
-          udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok .Acquiring)
+      ok (some row) ∧ UdpRoomMade row entry.pending
+
+/-- What a place reads of its row stays: the port, the address and, for a marked place,
+the permission. -/
+structure UdpRoomRowKept {U P : Type} (row next : Socket U P) (pending : sockets.udp.Pending) : Prop where
+  port : next.port = row.port
+  address : next.address = row.address
+  permit : pending.bootstrap = true → row.bootstrap = .Acquiring → next.bootstrap = .Acquiring
+
+theorem UdpRoomRowKept.refl {U P : Type} (row : Socket U P) (pending : sockets.udp.Pending) :
+    UdpRoomRowKept row row pending := ⟨rfl, rfl, fun _ held => held⟩
+
+theorem UdpRoomMade.kept {U P : Type} {row next : Socket U P} {pending : sockets.udp.Pending}
+    (made : UdpRoomMade row pending) (kept : UdpRoomRowKept row next pending) : UdpRoomMade next pending :=
+  { made with
+    srcPort := by rw [kept.port]; exact made.srcPort
+    family := by rw [kept.address]; exact made.family
+    mark := fun marked => ⟨kept.permit marked (made.mark marked).1, (made.mark marked).2⟩ }
+
+/-- The frame of `UdpRoomsMade`: each place that stands after the call stood before it, and
+its row keeps what the place reads. -/
+theorem UdpRoomsMade.carried {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} (rooms : UdpRoomsMade udp before)
+    (kept : ∀ new (slot : Usize) entry, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok new →
+      new.val[slot.val]? = some entry → entry.pending.len ≠ core.num.Usize.MAX →
+      ∃ old was, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok old ∧
+        old.val[slot.val]? = some was ∧ entry.pending = was.pending ∧
+        ∀ row, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row before.udp.rows slot =
+            ok (some row) → row.port ≠ 0#u16 →
+          ∃ next, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row after.udp.rows
+            slot = ok (some next) ∧ UdpRoomRowKept row next was.pending) : UdpRoomsMade udp after := by
+  intro new slot entry read here stands
+  obtain ⟨old, was, readOld, there, same_, rows⟩ := kept new slot entry read here stands
+  obtain ⟨row, at_, made⟩ := rooms old slot was readOld there (by rw [← same_]; exact stands)
+  obtain ⟨next, now, row_⟩ := rows row at_ made.srcPort
+  exact ⟨next, now, by rw [same_]; exact made.kept row_⟩
 
 /-- A row's own checks are unchecked or held, as every recheck writes them. -/
 def UdpRowPlain {U P : Type} (row : Socket U P) : Prop :=

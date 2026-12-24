@@ -69,7 +69,7 @@ theorem PublicSourceState.emit_entry {mem : memory.Memory UM U P Rows Addr} (sto
   obtain ⟨tx', written, view'⟩ := emitted.written read view
   have frame := emitted.frame
   rw [slot] at top
-  have left := st.moved (st.body.entry_left inside top written rfl view view') rfl rfl (fun _ _ => set_none_failed)
+  have left := st.moved (st.body.entry_left inside top written rfl view view') rfl (fun _ _ => set_none_failed)
     (st.checks.written written (show UdpRowChecksTrue _ sock from st.checks _ _ read))
   have done := left.with_selection laws (u' := u') (by unfold UdpPullFrame; rw [frame]) left.body.count
     fun i _ => .refl mem _ i
@@ -127,10 +127,9 @@ theorem PublicSourceState.emit_ordinary {mem : memory.Memory UM U P Rows Addr} (
   have left := whole.ordinary_left inside front selected.first written rfl view view'
   have frame := emitted.frame
   have owed := left.with_owed (publicSourceLeft_settled entries u.chosen) u'.turn core.num.Usize.MAX u.send_error_at none
-    (.inl rfl) (errors := []) (sent := q.res.udp.host.sent + 1) (Nat.zero_le _) rfl
+    (errors := []) (sent := q.res.udp.host.sent + 1) (Nat.zero_le _) rfl
   refine ⟨run', publicUdpReading_append_layer (step := [.down (.unit unit.requested wire.val)]) st.kept ⟨_, run'⟩ rfl rfl .nil
-    (.cons ((udpReading_down_iff (.unit unit.requested wire.val) (.send sent)).2 down) .nil), ?_, ?_, ?_, ?_, ?_⟩
-  · rw [frame]; exact .inl noError
+    (.cons ((udpReading_down_iff (.unit unit.requested wire.val) (.send sent)).2 down) .nil), ?_, ?_, ?_, ?_⟩
   · have body := owed.with_ups (handlePort_layer_quiet h (step := [.down (.unit unit.requested wire.val)]) rfl)
     rw [frame, noError]
     exact body
