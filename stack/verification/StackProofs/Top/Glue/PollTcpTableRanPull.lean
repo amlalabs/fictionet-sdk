@@ -91,7 +91,7 @@ theorem tcp_pull_reports_calls {ts ts' : TcpSocks} {pulled : Bool}
 def tcpEntryAfterCalls (slot : Usize) (entry : sockets.TcpEntry)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) : sockets.TcpEntry :=
   calls.foldl (fun e call => match call with
-    | (.inr (.inr ()), .inr (.inr (.Up (.Report told)))) =>
+    | (_, .inr (.inr (.Up (.Report told)))) =>
       if told.name.row = slot then StackEffect.entryReported e told.name told.report else e
     | _ => e) entry
 
@@ -105,7 +105,7 @@ theorem tcpEntryAfterCalls_append (slot : Usize) (entry : sockets.TcpEntry)
 
 theorem tcpEntryAfterCalls_of_no_reports (slot : Usize) (entry : sockets.TcpEntry)
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (none_ : ∀ c ∈ calls, ∀ told, c ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report told))))) :
+    (none_ : ∀ c ∈ calls, ∀ told, c.2 ≠ .inr (.inr (.Up (.Report told)))) :
     tcpEntryAfterCalls slot entry calls = entry := by
   induction calls generalizing entry with
   | nil => rfl
@@ -138,7 +138,7 @@ theorem tcpEntryAfterCalls_keeps (slot : Usize) (entry : sockets.TcpEntry)
   | nil => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | cons head rest ih =>
     let mid := match head with
-      | (.inr (.inr ()), .inr (.inr (.Up (.Report told)))) =>
+      | (_, .inr (.inr (.Up (.Report told)))) =>
         if told.name.row = slot then StackEffect.entryReported entry told.name told.report else entry
       | _ => entry
     have step : mid.state = entry.state ∧ mid.tag = entry.tag ∧ mid.generation = entry.generation ∧

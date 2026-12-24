@@ -62,7 +62,7 @@ theorem tcp_finish_open_entries
   · rw [wrote _ (left.entry slot e here), entryOpened_after_calls]
   · rw [tcpEntryAfterCalls_append, tcpEntryAfterCalls_of_no_reports j _ fun c mem _ is => by
       obtain ⟨_, _, set⟩ := sets c mem
-      cases set.symm.trans is]
+      cases (congrArg Prod.snd set).symm.trans is]
     exact (others j other).trans (left.entry j e here)
 
 /-- `abort_before_open` leaves the entries and table metadata unchanged, and makes an ABORT of the row. -/
