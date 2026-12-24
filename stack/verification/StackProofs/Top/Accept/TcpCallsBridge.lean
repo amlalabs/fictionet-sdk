@@ -51,6 +51,11 @@ theorem userCalls_tcpHostEvents_cons_inr (q : Usize ⊕ Unit) (a : TcpSettleAnsw
     (rest : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (tcpHostEvents ((.inr q, a) :: rest)) = userCalls (tcpHostEvents rest) := rfl
 
+/-- Without a call of TCP's user on record, none crossed. -/
+theorem no_call_of_userCalls {events : List LayerEvSettle} (none_ : userCalls events = [])
+    (call : TcpHostCall × Slice U8) : .above (.call (.inl call)) ∉ events := by
+  fun_induction userCalls events <;> grind
+
 /-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
 theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
     (a : List LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by

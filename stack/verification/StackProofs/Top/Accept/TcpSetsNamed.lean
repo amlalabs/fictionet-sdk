@@ -27,10 +27,6 @@ def SetsNamed (r : Records) : Prop :=
   ∀ nm setting data, .above (.call (.inl (.Set nm setting, data))) ∈ r.tcpEvents →
     tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog))
 
-private theorem no_call_of_userCalls {events : List LayerEvSettle} (none_ : userCalls events = [])
-    (call : TcpHostCall × Slice U8) : .above (.call (.inl call)) ∉ events := by
-  fun_induction userCalls events <;> grind
-
 /-- **Every call keeps it.** Only a call on the TCP table has calls of TCP's user on record. -/
 theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {step : Step} {items : List UdpItem}
     {g told : Program} (sets : SetsNamed r) (reached : PublicReached p before m)
