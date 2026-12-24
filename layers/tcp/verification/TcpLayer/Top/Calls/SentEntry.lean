@@ -206,5 +206,4 @@ theorem no_send_entry (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     | .refusal _ => obtain rfl := TcpSettleAbove.base.inj reads; simp [tcpReading] at is
   · cases bad
 
-
 end TcpTop
