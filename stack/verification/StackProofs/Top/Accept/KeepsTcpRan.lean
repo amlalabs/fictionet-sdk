@@ -32,23 +32,11 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 
 /-! ## What the call showed -/
 
-/-- Extract the host-call step from `PublicCall.Saw` for any call on the TCP table. -/
-theorem saw_tcp_step (saw : call.Saw m next seen) (has : call.TcpCallsOf calls) :
-    ∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧
-      next = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
-  rcases saw.cases has.no_poll with ⟨_, _, noTcp, _, _⟩ | hTcp | ⟨_, hUdp, _, _⟩ | hSet | hMade
-  · exact (noTcp calls has).elim
-  · exact hTcp
-  · exact (has.not_udp m _ hUdp).elim
-  · exact (hSet.no_tcp calls has).elim
-  · exact (has.not_made hMade).elim
-
 /-- The records of a call on the TCP table are those of its host calls. -/
 theorem saw_tcp_records (saw : call.Saw m next seen) (has : call.TcpCallsOf calls)
     (read : UdpItemsOf (PublicObservation.udps seen) items) : ∃ steps, next = m.tcpRan steps calls ∧
       recordsSeen seen items = { tcpLog := steps, tcpEvents := tcpHostEvents calls } := by
-  obtain ⟨_, steps, has', -, rfl, rfl⟩ := saw_tcp_step saw has
-  obtain rfl := has'.unique has
+  obtain ⟨steps, -, rfl, rfl⟩ := saw.of_tcp has
   obtain rfl := no_items read (udps_tcpRanSeen steps _)
   exact ⟨steps, rfl, recordsSeen_tcpRanSeen steps _⟩
 
