@@ -5,7 +5,7 @@ import TcpLayer.Top.Calls.SentNames
 
 /-! # `SentTold` over one public call
 
-`SentTold.call`: what stands of the octets TCP's log holds goes on over every public call, from what the call told the
+`SentTold.of_call`: what stands of the octets TCP's log holds goes on over every public call, from what the call told the
 program (`Tells`) and from the step its native code made (`PublicCall.Saw`). A call on TCP's sockets made host calls,
 each with its answer behind it; any other call, a poll too, has no call of the user on TCP's record.
 
@@ -29,8 +29,9 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 theorem ProgramOf.accept_known (program : ProgramOf o s before g r) (call : PublicCall p before after) :
     AcceptKnown g (shownBy call) := by
   intro listener kept h is row
-  cases call <;> cases is
-  case accept minted _ _ ran =>
+  cases call with
+  | accept _ minted _ _ _ ran =>
+    cases is
     obtain ⟨st, status⟩ : ∃ st, sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st) := by
       cases accept_run ran with
       | unarmed none_ => rw [row] at none_; cases none_
@@ -38,6 +39,7 @@ theorem ProgramOf.accept_known (program : ProgramOf o s before g r) (call : Publ
     obtain ⟨_, at_, -⟩ := tcpSockets_status_ok_spec status
     obtain ⟨_, _, -, -, held, -⟩ := program.tcp_row (minted h row) at_
     exact held
+  | _ => cases is
 
 /-- A call that is not on TCP's sockets has no call of the user on TCP's record. -/
 theorem Tells.no_userCalls (tells : Tells o s r' more g told step) (other : onTcp step.call = false) :
@@ -69,7 +71,7 @@ theorem callsAnswered (calls : List (TcpSettleCall × TcpSettleAnswer))
     · exact .other nofun nofun (.other nofun nofun (ih answered))
 
 /-- **`SentTold` goes on over every public call.** -/
-theorem SentTold.call (sent : SentTold r.tcpLog r.tcpEvents) (stands : StandsWith o s n before m g r)
+theorem SentTold.of_call (sent : SentTold r.tcpLog r.tcpEvents) (stands : StandsWith o s n before m g r)
     (answered : ∀ q, UserCall.unanswered q ∉ userCalls r.tcpEvents) (saw : call.Saw m next seen)
     (valid : call.Valid p m next seen) (reached : PublicReached p after next) (shown : StepOf call step)
     (tells : Tells o s r' (recordsSeen seen items) g told step) :
@@ -86,6 +88,6 @@ theorem SentTold.call (sent : SentTold r.tcpLog r.tcpEvents) (stands : StandsWit
   · exact .inl (TcpTop.TcpRel.sent_of_no_send rel rel'
       (fun _ _ _ _ here => userCalls_ne_nil here (tells.no_userCalls (by rw [shown.said]; exact other))) sent)
 
-#print axioms SentTold.call
+#print axioms SentTold.of_call
 
 end StackAccept
