@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 /-- The call returns at every clock, and does what `Learned` says. -/
-theorem LinkCalled.learned {s : ArrayLink} (called : LinkCalled s) (t : U64) (address : U32)
+theorem LinkCalled.learned {places : Usize} {s : ArrayLink} (called : LinkCalled places s) (t : U64) (address : U32)
     (mac : Std.Array U8 6#usize) :
     ∃ merged s', Link.learn Mem s address mac t .Yes .No = ok (merged, s') ∧ LinkLearn.Learned s t address mac s' :=
   LinkLearn.learned_of_table called.ready.2.1 t address mac

@@ -21,26 +21,37 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+/-- The link has room for `places` directed broadcasts and holds no more than that, and at most four. -/
+def Places (places : Usize) (s : ArrayLink) : Prop :=
+  s.broadcasts_capacity = places ∧ s.broadcasts_len.val ≤ min places.val 4
+
+private theorem Places.held {places : Usize} {s s' : ArrayLink} (same : heldParts s' = heldParts s)
+    (old : Places places s) : Places places s' :=
+  ⟨(congrArg (·.1.2) same).trans old.1, (congrArg (·.2.2.val) same).trans_le old.2⟩
+
 /-- Every link calls lead to is ready, and so is its ARP table; an empty row's last request is a
-second old, and the clock is below the largest `u64`. -/
-theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
-    LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max := by
+second old, the clock is below the largest `u64`, and the directed broadcasts have the room they were given. -/
+theorem LinkCalled.ready {places : Usize} {s : ArrayLink} (called : LinkCalled places s) :
+    LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max ∧ Places places s := by
   have K := linkReadyKeeper.both (neighbourReadyKeeper.both (emptySpacedKeeper.both
-    (clockKeeper (R := fun clock => clock.val < U64.max) fun on => on.below_max)))
+    ((clockKeeper (R := fun clock => clock.val < U64.max) fun on => on.below_max).both
+      (heldKeeper (R := Places places) .held))))
   have hintOnly {s s' : ArrayLink} {request answer}
-      (before : LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max)
+      (before : LinkReady s ∧ (LinkCoherent s ∧ Distinct s) ∧ EmptySpaced s ∧ s.now.val < U64.max ∧ Places places s)
       (ran : linkLayer.header s request = ok (answer, s')) :
-      LinkReady s' ∧ (LinkCoherent s' ∧ Distinct s') ∧ EmptySpaced s' ∧ s'.now.val < U64.max := by
-    obtain ⟨ready, table, spaced, clock⟩ := before
+      LinkReady s' ∧ (LinkCoherent s' ∧ Distinct s') ∧ EmptySpaced s' ∧ s'.now.val < U64.max ∧
+        Places places s' := by
+    obtain ⟨ready, table, spaced, clock, held⟩ := before
     obtain ⟨frame, coherent⟩ := header_preserves_coherent table.1 ran
     exact ⟨ready.unread (by rw [frame]; rfl), ⟨coherent, table.2.same (by rw [frame])⟩,
-      EmptySpacedAt.of_rows spaced (by rw [frame]) (by rw [frame]), by rw [frame]; exact clock⟩
+      EmptySpacedAt.of_rows spaced (by rw [frame]) (by rw [frame]), by rw [frame]; exact clock, .held (by rw [frame]; rfl) held⟩
   induction called with
-  | @new config arenas medium address sources deviceMtu s ran =>
-    have clock : s.now = 0#u64 := by
+  | @new config arenas medium address sources deviceMtu s ran room =>
+    have made : s.now = 0#u64 ∧ Places places s := by
       match link_new_to_run Mem config arenas medium address sources deviceMtu (some s) ran with
-      | .created (fields := f) .. => exact f.nowEq
-    exact ⟨.of_new ran, new_table ran, EmptySpacedAt.new ran, by rw [clock]; scalar_tac⟩
+      | .created (fields := f) .. =>
+        exact ⟨f.nowEq, f.broadcastsCapacityEq.trans room, by rw [f.broadcastsLenEq]; exact Nat.zero_le _⟩
+    exact ⟨.of_new ran, new_table ran, EmptySpacedAt.new ran, by rw [made.1]; scalar_tac, made.2⟩
   | advance _ ran ih => exact K.step ih (advance_step_kept ran)
   | arrive _ ran ih => exact arrive_preserves K ih ran
   | @refused s now why s' _ ran ih =>
@@ -60,13 +71,15 @@ theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
   | wrap_resolved _ ran ih => exact wrap_resolved_preserves K ih ran
   | learn _ ran ih =>
     exact ⟨learn_ready ih.1 ran, learn_table ih.2.1 ran, EmptySpacedAt.learn ih.2.2.1 ran,
-      clock_of_clockParts (learn_clockParts ran) ▸ ih.2.2.2⟩
+      clock_of_clockParts (learn_clockParts ran) ▸ ih.2.2.2.1, .held (held_of_clockParts (learn_clockParts ran)) ih.2.2.2.2⟩
   | call _ ran ih => exact call_preserves K ih ran
   | address4 _ ran ih => exact K.step ih (address4_step_kept ran)
   | request _ ran ih => exact K.step ih (request_step_kept ran)
   | set_ipv4_broadcasts _ ran ih =>
     exact ⟨ih.1.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table ih.2.1 ih.2.2.1 ran,
-      ih.2.2.1.set_ipv4_broadcasts ran, (set_ipv4_broadcasts_settings ran).1 ▸ ih.2.2.2⟩
+      ih.2.2.1.set_ipv4_broadcasts ran, (set_ipv4_broadcasts_settings ran).1 ▸ ih.2.2.2.1,
+      (congrArg (·.2) (set_ipv4_broadcasts_settings ran).2).trans ih.2.2.2.2.1, by
+        rw [(set_ipv4_broadcasts_list ran).1, ih.2.2.2.2.1]; exact Nat.min_le_right _ _⟩
   | set_hardware_addr _ ran ih =>
     rw [LinkHardware.set_hardware_addr_spec, ok.injEq] at ran
     split at ran
@@ -81,5 +94,9 @@ theorem LinkCalled.ready {s : ArrayLink} (called : LinkCalled s) :
       keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
+
+/-- A link keeps the room for directed broadcasts it was made with, and holds no more of them than that. -/
+theorem LinkCalled.places {places : Usize} {s : ArrayLink} (called : LinkCalled places s) : Places places s :=
+  called.ready.2.2.2.2
 
 end LinkLayerTop

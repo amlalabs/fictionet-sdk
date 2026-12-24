@@ -29,7 +29,7 @@ local macro "pop2" h:ident : tactic =>
 variable {R MB : Usize}
 
 /-- Calls lead to the stack's link. -/
-abbrev StackLinkCalled (s : Stack R MB) : Prop := LinkCalled s.link
+abbrev StackLinkCalled (s : Stack R MB) : Prop := LinkCalled 4#usize s.link
 
 private theorem sync {a b : Stack R MB} (ran : Stack.sync_link_due a = ok b) (ready : StackLinkCalled a) :
     StackLinkCalled b := by
@@ -72,7 +72,7 @@ private theorem prepare_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepare_ip 
     obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
     cases (Library.ok_pair_inj ran).2
     refine sync due ?_
-    change LinkCalled l1
+    change LinkCalled 4#usize l1
     cases s with
     | Now _ =>
       pop decided; pop decided
@@ -115,7 +115,7 @@ private theorem prepare_lower_ip {a b : Stack R MB} {step} (ran : tx.Stack.prepa
             · exact (Library.ok_pair_inj woke).1.symm
           pop waits
           cases Library.ok_inj waits
-          change LinkCalled s4.link
+          change LinkCalled 4#usize s4.link
           rw [same]
           exact second
       cases next <;> (cases (Library.ok_pair_inj ran).2; exact third)
@@ -141,7 +141,7 @@ theorem prepare_lower_linkCalled {a b : Stack R MB} {step} (ran : tx.Stack.prepa
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at ran
     obtain ⟨l, advance, ran⟩ := Library.bind_ok_inv ran
-    have first : LinkCalled l := LinkCalled.advance ready advance
+    have first : LinkCalled 4#usize l := LinkCalled.advance ready advance
     pop ran
     split at ran
     · exact prepare_lower_ip ran first
@@ -191,10 +191,10 @@ theorem prepare_tcp_eth_linkCalled {a b : Stack R MB} {host host' step}
   cases StackEffect.Tx.PrepareTcpEth.of_run ran with
   | idle _ | later _ _ _ _ | never _ _ _ => exact ready
   | @emit _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : LinkCalled 4#usize l := LinkCalled.send_to ready sent
     exact first
   | @unresolved _ _ _ _ l _ _ _ sent waits =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : LinkCalled 4#usize l := LinkCalled.send_to ready sent
     cases waits with
     | waits want asked _ due _ =>
       have second := LinkCalled.want first want
@@ -202,7 +202,7 @@ theorem prepare_tcp_eth_linkCalled {a b : Stack R MB} {host host' step}
       have kept := sync due
       exact kept second
   | @refused _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : LinkCalled 4#usize l := LinkCalled.send_to ready sent
     exact first
 
 theorem emit_tcp_ip_linkCalled {a b : Stack R MB} {host host' plan out out'}
@@ -259,10 +259,10 @@ theorem prepare_udp_eth_linkCalled {a b : Stack R MB} {layer layer' step}
   cases StackEffect.Tx.PrepareUdpEth.of_run ran with
   | idle _ | later _ _ _ _ | never _ _ _ => exact ready
   | @emit _ _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : LinkCalled 4#usize l := LinkCalled.send_to ready sent
     exact first
   | @unresolved _ _ _ _ _ l _ _ _ sent waits =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : LinkCalled 4#usize l := LinkCalled.send_to ready sent
     cases waits with
     | waits want asked _ due _ =>
       have second := LinkCalled.want first want
@@ -270,7 +270,7 @@ theorem prepare_udp_eth_linkCalled {a b : Stack R MB} {layer layer' step}
       have kept := sync due
       exact kept second
   | @refused _ _ _ _ _ l _ _ _ _ sent _ _ =>
-    have first : LinkCalled l := LinkCalled.send_to ready sent
+    have first : LinkCalled 4#usize l := LinkCalled.send_to ready sent
     exact first
 
 theorem emit_udp_ip_linkCalled {a b : Stack R MB} {layer layer' plan out out'}
@@ -291,7 +291,7 @@ theorem emit_udp_eth_linkCalled {a b : Stack R MB} {layer layer' plan out out'}
   split at ran
   · pop2 ran; pop2 ran; pop2 ran; pop2 ran; pop2 ran
     obtain ⟨⟨l, _⟩, wrapped, ran⟩ := Library.bind_ok_inv ran
-    have first : LinkCalled l := LinkCalled.wrap_resolved ready wrapped
+    have first : LinkCalled 4#usize l := LinkCalled.wrap_resolved ready wrapped
     simp only [Std.uncurry_apply_pair] at ran
     pop2 ran
     obtain ⟨s1, due, ran⟩ := Library.bind_ok_inv ran

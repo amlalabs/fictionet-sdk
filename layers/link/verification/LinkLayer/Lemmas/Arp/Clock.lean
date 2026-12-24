@@ -5,8 +5,8 @@ import LinkLayer.Top.Broadcasts
 /-! # The calls that write the ARP table leave the link's clock, settings and directed broadcasts
 
 Together with `StepKept`, whose steps move the clock as `ClockOn` says and keep the settings, this makes
-any fact of the clock that `ClockOn` keeps, and any fact of the settings, one that every call keeps
-(`clockKeeper`, `settingsKeeper`). -/
+any fact of the clock that `ClockOn` keeps, and any fact of the settings and the directed broadcasts, one that
+every step keeps (`clockKeeper`, `heldKeeper`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState
@@ -30,8 +30,7 @@ private theorem clockParts_kept {changed : List LinkRecord.Part} (keep : LinkRec
 
 theorem clock_of_clockParts (same : clockParts b = clockParts a) : b.now = a.now := congrArg (·.1) same
 
-theorem settings_of_clockParts (same : clockParts b = clockParts a) : settingParts b = settingParts a :=
-  congrArg (·.2.1) same
+theorem held_of_clockParts (same : clockParts b = clockParts a) : heldParts b = heldParts a := congrArg (·.2) same
 
 theorem broadcasts_of_clockParts (same : clockParts b = clockParts a) : broadcastParts b = broadcastParts a :=
   congrArg (·.2.2) same
@@ -117,15 +116,16 @@ theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn b
   arp _ old run := clock_of_clockParts (arp_clockParts run) ▸ old
   notice _ _ old := old
 
-/-- Every step keeps a fact of the settings. -/
-theorem settingsKeeper {R : U32 × Usize → Prop} : Keeper fun s => R (settingParts s) where
-  unch old _ step := step.settings ▸ old
-  dfs old run := settings_of_clockParts (destination_for_send_clockParts run) ▸ old
-  resolve4 old _ run := settings_of_clockParts (resolve4_clockParts run) ▸ old
-  requestHeader old run := settings_of_clockParts (request_header_clockParts run) ▸ old
-  writeRequest old run := settings_of_clockParts (write_request_clockParts run) ▸ old
-  failDueArp old _ run := settings_of_clockParts (fail_due_arp_clockParts run) ▸ old
-  arp _ old run := settings_of_clockParts (arp_clockParts run) ▸ old
-  notice _ _ old := old
+/-- Every step keeps a fact of the settings and the directed broadcasts. -/
+theorem heldKeeper {R : ArrayLink → Prop}
+    (reads : ∀ {a b : ArrayLink}, heldParts b = heldParts a → R a → R b) : Keeper R where
+  unch old _ step := reads step.held old
+  dfs old run := reads (held_of_clockParts (destination_for_send_clockParts run)) old
+  resolve4 old _ run := reads (held_of_clockParts (resolve4_clockParts run)) old
+  requestHeader old run := reads (held_of_clockParts (request_header_clockParts run)) old
+  writeRequest old run := reads (held_of_clockParts (write_request_clockParts run)) old
+  failDueArp old _ run := reads (held_of_clockParts (fail_due_arp_clockParts run)) old
+  arp _ old run := reads (held_of_clockParts (arp_clockParts run)) old
+  notice {a _} _ _ old := reads (a := a) rfl old
 
 end LinkLayerArp

@@ -29,7 +29,8 @@ private theorem LookupOwed.prepared {address : U32} (held : LookupOwed waiting a
     fun _ => after.waits due (addresses ▸ addressed) free wakes soon⟩
 
 /-- Link had nothing to do, answered `Later` for an IPv4 hop, looked the hop up and prepared its next frame. -/
-theorem asked_waits (called : LinkCalled link) (never : link.deferred = .Never) (idle : Idle link)
+theorem asked_waits {places : Usize} (called : LinkCalled places link) (never : link.deferred = .Never)
+    (idle : Idle link)
     (low : link.now.val < U64.max / 2) (same : now.val ≤ link.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     (later : linkLayer.header link request = ok (.Later, headed)) {first : fictionet_core.layer.Retry}

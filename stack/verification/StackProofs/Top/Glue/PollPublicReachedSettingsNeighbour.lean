@@ -71,7 +71,7 @@ theorem InterfaceStep.keeps_linkCalled {before after : iface.InterfaceOf R MB} (
 theorem interface_history_linkCalled {D : Type} {driver : device.Device D} {address sources ports}
     {dev dev' : D} {now : time.Instant} {start reached : iface.InterfaceOf R MB}
     (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some start, dev'))
-    (history : Relation.ReflTransGen InterfaceStep start reached) : LinkCalled reached.stack.link := by
+    (history : Relation.ReflTransGen InterfaceStep start reached) : LinkCalled 4#usize reached.stack.link := by
   induction history with
   | refl => exact iface_new_linkCalled constructed
   | tail _ step ih => exact step.keeps_linkCalled ih

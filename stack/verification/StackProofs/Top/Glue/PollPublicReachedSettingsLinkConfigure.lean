@@ -21,14 +21,14 @@ variable {R MB : Usize}
 /-- `Stack.configure`, accepted or refused. -/
 private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after))
-    (ready : LinkCalled before.link) : LinkCalled after.link := by
+    (ready : LinkCalled 4#usize before.link) : LinkCalled 4#usize after.link := by
   cases applied with
   | false => rw [(stack_configure_native_refused ran).1]; exact ready
   | true => exact stack_configure_linkCalled ran ready
 
 theorem iface_configure_linkCalled {before after : iface.InterfaceOf R MB} {addressing applied}
     (ran : iface.InterfaceOf.configure before addressing = ok (applied, after))
-    (ready : LinkCalled before.stack.link) : LinkCalled after.stack.link := by
+    (ready : LinkCalled 4#usize before.stack.link) : LinkCalled 4#usize after.stack.link := by
   unfold iface.InterfaceOf.configure at ran
   obtain ⟨⟨done, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
   have kept := stack_configure_keeps configured ready
@@ -37,7 +37,7 @@ theorem iface_configure_linkCalled {before after : iface.InterfaceOf R MB} {addr
 /-- The route changes a poll applies first. -/
 theorem routes_due_linkCalled {before after : iface.InterfaceOf R MB}
     (ran : (if before.changed then iface.InterfaceOf.routes_due before else ok before) = ok after)
-    (ready : LinkCalled before.stack.link) : LinkCalled after.stack.link := by
+    (ready : LinkCalled 4#usize before.stack.link) : LinkCalled 4#usize after.stack.link := by
   split at ran
   · unfold iface.InterfaceOf.routes_due at ran
     obtain ⟨⟨_, _⟩, configured, ran⟩ := Library.bind_ok_inv ran
@@ -70,7 +70,7 @@ theorem advance_time_link {before after : iface.InterfaceOf R MB} {timestamp now
 theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sources ports}
     {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some made, dev')) :
-    LinkCalled made.stack.link := by
+    LinkCalled 4#usize made.stack.link := by
   unfold iface.InterfaceOf.new at ran
   pop ran
   obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
@@ -85,7 +85,7 @@ theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sour
     cases (Library.ok_pair_inj ran).1
     rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
     subst loopback
-    change LinkCalled stack.link
+    change LinkCalled 4#usize stack.link
     unfold Stack.new at stacked
     pop stacked; pop stacked
     split at stacked
@@ -103,10 +103,10 @@ theorem iface_new_linkCalled {D : Type} {driver : device.Device D} {address sour
           obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
           cases Library.ok_inj stacked
           refine stack_configure_keeps configured ?_
-          change LinkCalled link1
+          change LinkCalled 4#usize link1
           unfold link_layer at linked
           pop linked
-          exact (LinkCalled.new linked).advance advanced
+          exact (LinkCalled.new linked (by rw [default_config_eq, addresses_eq])).advance advanced
 
 #print axioms iface_configure_linkCalled
 #print axioms advance_time_link

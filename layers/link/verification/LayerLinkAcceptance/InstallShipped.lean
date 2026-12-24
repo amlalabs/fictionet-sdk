@@ -19,7 +19,7 @@ private theorem without_eq (address : U128) (held : List nd.Own) :
 /-- **`InstallRule` holds of the code that ships.** -/
 theorem installRule_shipped : InstallRule shipped := by
   intro s t request reached
-  obtain ⟨s', ran, left⟩ := reached.called.requested t request
+  obtain ⟨s', ran, left⟩ := reached.called.choose_spec.requested t request
   refine ⟨s', ran, ?_⟩
   cases request with
   | Withdraw address => exact left.rows.trans (without_eq _ _)

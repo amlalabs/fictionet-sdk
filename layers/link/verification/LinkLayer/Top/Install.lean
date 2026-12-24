@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 /-- The call returns at every clock, and leaves the rows `Requested` says. -/
-theorem LinkCalled.requested {s : ArrayLink} (called : LinkCalled s) (t : U64)
+theorem LinkCalled.requested {places : Usize} {s : ArrayLink} (called : LinkCalled places s) (t : U64)
     (request : fictionet_interface_packets.AddressRequest) :
     ∃ s', discovery.Link.request Mem s t request = ok s' ∧ Requested s request s' :=
   LinkStationSend.ok_of_spec (request_rows called.ready.1 t request)

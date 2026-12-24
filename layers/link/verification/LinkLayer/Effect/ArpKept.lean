@@ -79,8 +79,7 @@ theorem StepKept.unchanged {a b : ArrayLink} (step : StepKept a b) : ArpCacheUnc
 
 theorem StepKept.clock {a b : ArrayLink} (step : StepKept a b) : ClockOn a.now b.now := step.table.2.1
 
-theorem StepKept.settings {a b : ArrayLink} (step : StepKept a b) : settingParts b = settingParts a :=
-  congrArg (·.1) step.table.2.2.1
+theorem StepKept.held {a b : ArrayLink} (step : StepKept a b) : heldParts b = heldParts a := step.table.2.2.1
 
 theorem StepKept.broadcasts {a b : ArrayLink} (step : StepKept a b) : broadcastParts b = broadcastParts a :=
   congrArg (·.2) step.table.2.2.1

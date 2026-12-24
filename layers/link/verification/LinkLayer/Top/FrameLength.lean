@@ -28,8 +28,8 @@ private theorem request_length {now : U64} {s s_ : ArrayLink}
       exact ⟨by simp [LinkEffect.min_frame_eq], rfl⟩
 
 /-- **A frame of the link's own has at most 102 octets**, whatever the link has to send. -/
-theorem prepare_length {s s_ : ArrayLink} {now : U64}
-    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} (called : LinkCalled s)
+theorem prepare_length {places : Usize} {s s_ : ArrayLink} {now : U64}
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} (called : LinkCalled places s)
     (ran : linkLayer.prepare s now = ok (some hd, s_)) : hd.len.val ≤ 102 ∧ hd.least.val = 0 := by
   have own := (called.prepare ran).ready.1.own_len
   cases (prepare_effect Mem s now (some hd) s_).mp ran with

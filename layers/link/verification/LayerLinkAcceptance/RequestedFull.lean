@@ -58,7 +58,7 @@ theorem one_more (rule : RequestRule forgets) {s : LinkOfArrays} {count : Nat} (
   rw [ite_eq_left room] at owed1
   rw [forgets, ite_eq_left room] at ran1
   have reached1 : Reached s1 := .request waiting.reached ran1
-  obtain ⟨_, ran1', left1⟩ := waiting.reached.called.requested 0#u64 (.Install unique true none none)
+  obtain ⟨_, ran1', left1⟩ := waiting.reached.called.choose_spec.requested 0#u64 (.Install unique true none none)
   obtain rfl := Library.ok_inj (ran1.symm.trans ran1')
   have told : reports.length = 1 := by
     rcases allowed with ⟨_, _, _, _, _, done⟩ | ⟨no, _⟩
@@ -73,7 +73,7 @@ theorem one_more (rule : RequestRule forgets) {s : LinkOfArrays} {count : Nat} (
   obtain ⟨reports2, allowed2, owed2⟩ := carried2 trivial
   rw [ite_eq_left room1] at owed2
   rw [forgets, ite_eq_left room1] at ran2
-  obtain ⟨_, ran2', left2⟩ := reached1.called.requested 0#u64 (.Withdraw unique)
+  obtain ⟨_, ran2', left2⟩ := reached1.called.choose_spec.requested 0#u64 (.Withdraw unique)
   obtain rfl := Library.ok_inj (ran2.symm.trans ran2')
   have quiet : reports2 = [] := by rcases allowed2 with ⟨_, _, _, none_⟩ | ⟨_, _, none_⟩ <;> exact none_
   refine ⟨s2, .request reached1 ran2, by rw [left2.device_mtu, left1.device_mtu]; exact waiting.mtu, ?_,
@@ -103,7 +103,7 @@ theorem forgets_refuted : ¬ RequestRule forgets := by
     | succ _ ih => exact one_more rule ih.choose_spec
   obtain ⟨s', waiting⟩ := all 17
   have room := full_refuted rule waiting.reached fun empty => by have := waiting.owed; rw [empty] at this; cases this
-  have bound := waiting.reached.called.ready.1.upward_notices
+  have bound := waiting.reached.called.choose_spec.ready.1.upward_notices
   have fewer : (reportsOwed s').length ≤ s'.owed_up_len.val :=
     (List.length_filterMap_le _ _).trans (by rw [List.length_range])
   rw [waiting.owed] at fewer

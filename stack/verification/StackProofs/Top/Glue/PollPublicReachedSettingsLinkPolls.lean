@@ -31,7 +31,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- Calls lead to the interface's link. -/
-abbrev IfaceLinkCalled (s : iface.InterfaceOf R MB) : Prop := LinkCalled s.stack.link
+abbrev IfaceLinkCalled (s : iface.InterfaceOf R MB) : Prop := LinkCalled 4#usize s.stack.link
 
 section Upper
 
@@ -55,7 +55,7 @@ theorem deliver_frame_linkCalled {a b : Stack R MB} {u u' : V} {octets}
     StackLinkCalled b := by
   unfold Stack.deliver_frame at ran
   obtain ⟨⟨arrival, l⟩, arrived, ran⟩ := Library.bind_ok_inv ran
-  have first : LinkCalled l := LinkCalled.arrive ready arrived
+  have first : LinkCalled 4#usize l := LinkCalled.arrive ready arrived
   obtain ⟨⟨s1, _⟩, step, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
@@ -119,7 +119,7 @@ theorem deliver_frame_eth_linkCalled {a b : Stack R MB} {u u' : V} {octets}
       · iterate 20 pop ran
         split at ran
         · obtain ⟨l, advanced, ran⟩ := Library.bind_ok_inv ran
-          have first : LinkCalled l := LinkCalled.advance ready advanced
+          have first : LinkCalled 4#usize l := LinkCalled.advance ready advanced
           pop ran
           obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨⟨_, _⟩, told, ran⟩ := Library.bind_ok_inv ran
@@ -137,7 +137,7 @@ theorem deliver_frame_eth_linkCalled {a b : Stack R MB} {u u' : V} {octets}
 theorem pull_linkCalled {a b : Stack R MB} {u u' : V} {linked}
     (ran : Stack.pull upper a u = ok (linked, b, u')) (ready : StackLinkCalled a) : StackLinkCalled b := by
   have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (R := R) (MB := MB) upper now l i w r →
-      LinkCalled l → LinkCalled r.1 := by
+      LinkCalled 4#usize l → LinkCalled 4#usize r.1 := by
     intro l i w r now run
     induction run with
     | stop pull => exact fun h => LinkCalled.pull h pull
@@ -494,10 +494,10 @@ theorem poll_linkCalled {start out : State} {timestamp : time.Instant} {answer :
   | bootstrap _ firstPull _ acquire rx clear lastPull _ =>
     have first := pull_phase_linkCalled firstPull configured
     refine pull_phase_linkCalled lastPull ?_
-    change LinkCalled _
+    change LinkCalled 4#usize _
     rw [acquiring_link clear]
     refine receive_frames_linkCalled rx ?_
-    change LinkCalled _
+    change LinkCalled 4#usize _
     rw [acquiring_link acquire]
     exact first
 
@@ -532,7 +532,7 @@ theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Ins
   | empty _ => exact first
   | @frame _ _ _ entered delivered cleared _ _ _ _ _ _ _ _ _ _ enter deliver leave _ pull _ _ =>
     refine pull_phase_linkCalled pull ?_
-    change LinkCalled cleared.link
+    change LinkCalled 4#usize cleared.link
     have into : StackLinkCalled entered := by
       split at enter
       · unfold StackLinkCalled; rw [acquiring_link enter]; exact first
