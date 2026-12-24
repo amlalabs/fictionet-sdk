@@ -25,6 +25,13 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
   {m : PublicModel p} {handle : sockets.TcpHandle} {slot : Usize} {next : p.TcpTable}
   {opens : Usize → Prop} {timed : Bool} {pre post : List (TcpSettleCall × TcpSettleAnswer)}
 
+/-- `row_of` answers with the row of the handle. -/
+theorem tcp_row_of_slot {table : p.TcpTable}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp table handle = ok (.Ok slot)) :
+    slot = UScalar.cast .Usize handle.row := by
+  obtain ⟨_, _, _, is, -⟩ := tcpSockets_row_of_ok_iff.1 row
+  exact is
+
 /-- The entry `row_of` selects, against the ledger. -/
 theorem ProgramOf.tcp_row (program : ProgramOf o s before g r) (minted : handle.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :

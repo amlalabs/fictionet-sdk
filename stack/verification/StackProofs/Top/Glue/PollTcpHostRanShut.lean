@@ -7,11 +7,12 @@ import TcpLayer.Top.Join.RowsNumberedInPlace
 /-! # What a run of host calls says of one connection
 
 * `TcpHostRan.shut`: a connection that is over, or that its user ended, stays so.
-* `TcpHostRan.shut_after_abort`: after an ABORT, taken or refused, it is so.
+* `TcpHostRan.shut_after_end`: after an ABORT or a RELEASE, taken or refused, it is so.
 * `TcpHostRan.not_reported`: no report before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
-open TcpLayerTopJoin (RowsKept HoldersKept TcpSettleCall TcpSettleAnswer LayerEvSettle SameHolder project opensCall)
+open TcpLayerTopJoin (RowsKept HoldersKept TcpSettleCall TcpSettleAnswer LayerEvSettle SameHolder project
+  givesUpCall opensCall)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
 
@@ -67,10 +68,11 @@ theorem TcpHostRan.shut (ran : TcpHostRan mem laws deviceMtu opens timed now hos
     exact ih after (named_append named) (shut.of_holders
       (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.consume_keeps_waiter consumed))).holders)
 
-/-- A run that begins with an ABORT, taken or refused, on a name of the log. -/
-theorem TcpHostRan.shut_after_abort (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
-    {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
-    (first : calls = (.inl (.Abort nm, data), answer) :: rest)
+/-- A run that begins with an ABORT or a RELEASE, taken or refused, on a name of the log. -/
+theorem TcpHostRan.shut_after_end (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+    {call : TcpHostCall} {data : Slice U8} {answer : TcpSettleAnswer}
+    {rest : List (TcpSettleCall × TcpSettleAnswer)} (first : calls = (.inl (call, data), answer) :: rest)
+    (ends : givesUpCall call = some nm)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
     (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameShut mem last nm := by
   induction ran generalizing log events with
@@ -78,10 +80,14 @@ theorem TcpHostRan.shut_after_abort (ran : TcpHostRan mem laws deviceMtu opens t
   | call admitted _ ran more _ =>
     cases first
     obtain ⟨_, _, after⟩ := related_call live admitted ran
-    exact more.shut after (named_append named) (.of_abort live ran)
+    refine more.shut after (named_append named) ?_
+    cases call with
+    | Abort => cases ends; exact .of_abort live ran
+    | Release => cases ends; exact .of_release live after ran
+    | _ => cases ends
   | rows same _ ih => exact ih first (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live) named
   | room held _ ih => exact ih first (live.of_rowsHeld held) named
-  | sent | received => cases first
+  | sent | received => cases first; cases ends
 
 /-- The name an OPEN of the run gave is above the names of the log before the run. -/
 theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
@@ -159,7 +165,7 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens timed
       exact fun question report member => ih rfl after question report ((List.mem_cons.mp member).resolve_left nofun)
 
 #print axioms TcpHostRan.shut
-#print axioms TcpHostRan.shut_after_abort
+#print axioms TcpHostRan.shut_after_end
 #print axioms TcpHostRan.not_reported
 
 end StackGlue.Poll

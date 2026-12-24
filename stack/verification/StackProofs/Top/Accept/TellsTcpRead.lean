@@ -86,7 +86,7 @@ private theorem tellsTcp_shown_octets (stands : StandsWith codeOffsets s n befor
       agree_with_shown stands.reached stands.records base stands.program has owns runs front, ?_, rfl⟩
     split
     next nil => exact .inl (asked some_ nil)
-    next shown => exact receivable_of_readable stands.reached stands.records base runs front shown
+    next shown => exact receivable_of_readable (tcpRel_of_reached stands.reached stands.records base) runs front shown
 
 /-- The caller was shown no octet: none is there yet. -/
 private theorem tellsTcp_shown_nothing (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)

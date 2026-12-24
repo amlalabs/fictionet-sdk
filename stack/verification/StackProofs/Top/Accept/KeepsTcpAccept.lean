@@ -144,10 +144,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := next } nx)
-    (shownKept : ShownReceivable codeOffsets s
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items))) :
+    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := next } nx) :
     ProgramOf codeOffsets s { before with sockets := next }
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -167,7 +164,8 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
       have := cl hClosed; rw [hNothingHand] at this; cases Library.ok_inj this
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) hListen
+      (opens := (· = UScalar.cast .Usize h.row)) (timed := true) p.storage.tcpLayer.rows
+      (fun _ => tcp_row_of_slot) hListen
   have hAccNamed : tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls0 := by
     simp [tcpAcceptCalls, hRow, hStatus, hClosed, tcpAcceptWay, hNothingHand, named0]
   obtain ⟨calls, steps, hCallsOf, _, _, rfl⟩ := saw_tcp_step saw hAccNamed
@@ -196,6 +194,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
   obtain ⟨callTold, nmTold, hOnce, _, rfl, runsTold⟩ := hRel
   obtain ⟨_, hNmEq⟩ := hOnce.eq_of_mem hMem
   subst hNmEq
+  obtain ⟨_, _, _, _, held, -⟩ := stands.program.tcp_row (minted h hRow) hRowOf
   have hKeepCount : ∀ c ∈ calls, KeepCountCall c.1 := by
     rw [hCallsEq]; intro c hc
     rcases List.mem_append.mp hc with h1 | hP
@@ -245,7 +244,11 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
       · exact stands.over_after base reached (by rw [rflNext]; exact ran0)
           (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
           (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
-    shownKept
+    (stands.shown_after_others base reached (by rw [rflNext]; exact ran0)
+      (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) ran0.1.within (fun _ _ _ _ mem => hKeepCount _ mem)
+      (fun _ _ ne has => stands.program.tcpTable.others_apart held ne has)
+      (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.opened, put, ne])
+      (by simp [hAfter.2.2.2.2.1, g0, Program.opened, put]))
   exact stands.program.frame_tcp_records (by rw [rflNext])
     (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
     ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
@@ -348,10 +351,7 @@ private theorem keeps_accept_listenFresh_listening
     (hNextRow : NextRow (userCalls (recordsSeen seen items).tcpEvents) g told s
       (r.and (recordsSeen seen items)) listener kept)
     (clock : TcpClock g step tcpNow)
-    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx)
-    (shownKept : ShownReceivable codeOffsets s
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items))) :
+    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx) :
     ProgramOf codeOffsets s { before with sockets := { ss1 with tcp := ts1 } }
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -359,7 +359,8 @@ private theorem keeps_accept_listenFresh_listening
       (opens := fun _ => True) (timed := true) set
   obtain ⟨cLis, hLisNamed, ranLis⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) listen
+      (opens := (· = UScalar.cast .Usize fresh.row)) (timed := true) p.storage.tcpLayer.rows
+      (fun _ => tcp_row_of_slot) listen
   have hFreshNamed : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok (cSet ++ cLis) := by
     simp [tcpListenFreshCalls, add, hSetNamed, set, hLisNamed, listen]
   have hAccNamed := hCallsEqAcc _ hFreshNamed
@@ -394,7 +395,7 @@ private theorem keeps_accept_listenFresh_listening
     | some _ => have := hSock1.nm; rw [ho] at this; cases this
   have hCSetNil : cSet = [] := by have := hCallsS entry1 selected1.at_; rwa [hUnopened] at this
   subst hCSetNil
-  simp only [List.nil_append] at hMore hNextRow shownKept reached ⊢
+  simp only [List.nil_append] at hMore hNextRow reached ⊢
   obtain ⟨cAll, hAllNamed, ranAll, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (timed := true) p.storage.tcpLayer.rows ran
   obtain rfl : cLis = cAll := Library.ok_inj (hAccNamed.symm.trans hAllNamed)
@@ -544,7 +545,7 @@ private theorem keeps_accept_listenFresh_listening
     obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
     have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
     have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
-    rw [hG0Eq] at shownKept ⊢
+    rw [hG0Eq]
     let g0 : Program := g1.opened fresh nm (some listener.«local»)
     have hAfter := Program.after_tcp_step codeOffsets s g0 step
       (r.and (recordsSeen (tcpRanSeen (p := p) steps cLis) []))
@@ -578,7 +579,12 @@ private theorem keeps_accept_listenFresh_listening
             (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
             (by simpa [g0, g1, Program.opened, Program.withoutTcp, put, eq] using over)
             (by simpa [g0, g1, Program.opened, Program.withoutTcp, put, eq] using has))
-      shownKept
+      (stands.shown_after_others base reached ranAll (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
+        ranLis.1.within (fun _ _ _ _ mem => hKeepLis _ mem)
+        (fun _ _ ne has => hG1Table.others_apart (List.mem_cons_self ..) ne
+          (by simpa [g1, Program.withoutTcp, put, ne] using has))
+        (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, g1, Program.opened, Program.withoutTcp, put, ne])
+        (by simp [hAfter.2.2.2.2.1, g0, g1, Program.opened, Program.withoutTcp, put]))
     exact stands.program.frame_tcp_records hUdp1
       (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
       ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
@@ -610,10 +616,7 @@ theorem keepsProgram_accept_unarmed_listening (listener kept : sockets.listener.
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx)
-    (shownKept : ShownReceivable codeOffsets s
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items))) :
+    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx) :
     ProgramOf codeOffsets s { before with sockets := { ss1 with tcp := ts1 } }
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -631,7 +634,7 @@ theorem keepsProgram_accept_unarmed_listening (listener kept : sockets.listener.
   rw [hRow] at hNext
   exact keeps_accept_listenFresh_listening ran add set listen hKeptRow
     (fun calls hC => by simp [tcpAcceptCalls, hRow, hC])
-    stands saw shown read hNext clock base reached shownKept
+    stands saw shown read hNext clock base reached
 
 /-- `ProgramOf` preservation for `accept` handover (`Ok (some h)`) when `listen_fresh` succeeds. -/
 theorem keepsProgram_accept_handover_listening (listener kept : sockets.listener.Listening)
@@ -650,10 +653,7 @@ theorem keepsProgram_accept_handover_listening (listener kept : sockets.listener
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx)
-    (shownKept : ShownReceivable codeOffsets s
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items))) :
+    (base : BaseAsAsked s m) (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx) :
     ProgramOf codeOffsets s { before with sockets := { ss1 with tcp := ts1 } }
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -685,7 +685,7 @@ theorem keepsProgram_accept_handover_listening (listener kept : sockets.listener
   have said := shown.said
   have told_ := tells.1; rw [said] at told_
   exact keeps_accept_listenFresh_listening ran add set listen hKeptRow hCallsEqAcc
-    stands saw shown read told_.2.2.2.1 clock base reached shownKept
+    stands saw shown read told_.2.2.2.1 clock base reached
 
 #print axioms keepsProgram_accept_unarmed_full
 #print axioms keepsProgram_accept_pending

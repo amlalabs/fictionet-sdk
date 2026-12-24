@@ -1,6 +1,7 @@
 import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Calls.ReceiveAnswers
 import TcpLayer.Top.Calls.ReceiveGivesGrows
+import TcpLayer.Top.Calls.UnnamedRow
 
 /-! # What waits on a connection stays where no RECEIVE takes it
 
@@ -69,15 +70,6 @@ private theorem none_received (before : Kept (tcpForm config key cookieKey devic
     exact no_receive_event (config := config) (deviceMtu := deviceMtu) (key := key) (cookieKey := cookieKey)
       (by rw [above]; exact asks_no_receive none_) here is
 
-private theorem readable_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (owned : TcpEffect.ownsName row nm.generation) (runs : stream.Tcp.readable mem s nm = ok (first, second)) :
-    first.val ++ second.val = TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer := by
-  obtain ⟨_, _, found, -, holds⟩ :=
-    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ read => (row_wf_of_rel rel read).2.1
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (found.symm.trans runs)
-  exact (holds row read).1 owned
-
 theorem waits_stay (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more))
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
@@ -94,8 +86,12 @@ theorem waits_stay (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩
   have size := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer (row_wf_of_rel rel read).2.1
   have size' := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row'.recv_buffer (row_wf_of_rel rel' read').2.1
-  rw [readable_unread rel read owned runs] at waits
-  rw [readable_unread rel' read' owned' runs']
+  obtain ⟨_, again, -, unread⟩ := readable_unread rel ⟨numbered, row, read, owned⟩ runs
+  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans again))
+  obtain ⟨_, again', -, unread'⟩ := readable_unread rel' ⟨numbered, row', read', owned'⟩ runs'
+  obtain rfl := Option.some.inj (Library.ok_inj (read'.symm.trans again'))
+  rw [← unread] at waits
+  rw [← unread']
   have spent (closed : row'.incarnation.state = .Closed) (empty : row'.recv_buffer.len = 0#usize) :
       TcpLayerTopDataRing.ringBytes (bufLaw laws) row'.recv_buffer = [] ∧ ConnectionLog config key cookieKey deviceMtu
         (l ++ es) nm fun _ log => ended (proj (entries log)) = true :=

@@ -1,11 +1,16 @@
 import TcpLayer.Effect.User.AbortRefusal
+import TcpLayer.Top.Answers.Host
+import TcpLayer.Top.Calls.HostAnswers
 import TcpLayer.Top.Calls.NameOver
 
-/-! # After an ABORT of a name, taken or refused, no row holds it with an open send side
+/-! # After an ABORT or a RELEASE of a name, taken or refused, no row holds it with an open send side
 
 An ABORT is taken where the row holds the connection and is not CLOSED, and closes it (RFC 9293 3.10.5: "all other
 states: ... enter CLOSED state"). It is refused where no row has the name, where the program released it, and in
-CLOSED. A released row had its FIN queued or sent. -/
+CLOSED. A released row had its FIN queued or sent.
+
+A RELEASE is taken where the row holds the connection and is not CLOSED, and queues its FIN (3.10.4). It is refused
+where an ABORT is. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -86,6 +91,45 @@ theorem NameShut.of_abort (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨old, prior, held⟩ := (rowsKept_step_clock clock).back i row slot
   exact held.shut (names.released i old prior (held.orphaned.symm.trans gone))
 
+/-- RELEASE, the same way. -/
+theorem NameShut.of_release (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {l' : List TcpSettleEv}
+    {h' : List LayerEvSettle} (rel' : TcpRel mem laws config key cookieKey deviceMtu after l' h') {now : U64}
+    {mtu : U32} {data : Slice U8} {a : TcpSettleAnswer}
+    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (.Release nm, data)) = ok (a, after)) :
+    NameShut mem after nm := by
+  obtain ⟨-, _, base, names, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  obtain ⟨-, _, _, names', -⟩ := rel'
+  obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨⟨answer, _⟩, host, inner⟩ := Library.bind_ok_inv inner
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
+  have answers := (host_call_release_answer host).1
+  intro row slot same
+  cases callRows_host_call laws (rows.rows.count_ok.imp fun _ => And.left) host with
+  | opened answered =>
+    subst answered
+    rcases answers with is | is <;> cases is
+  | released asked _ _ _ _ left holder _ =>
+    cases asked
+    exact names'.released _ row slot (SlotSome.unique left slot ▸ holder.1)
+  | kept held _ over =>
+    obtain ⟨old, prior, as_⟩ := held.back _ row slot
+    cases owner : old.orphaned with
+    | true => exact as_.shut (names.released _ old prior owner)
+    | false =>
+      refine .inl (as_.closed ?_)
+      by_contra open_
+      rw [TcpEffect.Tcp.host_call_eq] at host
+      obtain ⟨⟨_, _⟩, clock, host⟩ := Library.bind_ok_inv host
+      simp only [uncurry_apply_pair] at host
+      obtain ⟨_, _, read, lent⟩ := laws.rows.1 before.rows nm.row
+      obtain rfl := Library.ok_inj (read.symm.trans prior.choose_spec.2.2)
+      rw [← (step_clock_rows clock).1] at lent
+      have taken := (TcpLayerAnswers.release_answer lent host).2 ⟨open_, as_.generation.symm.trans same, owner⟩
+      exact nomatch (over nm rfl taken).1
+
 end TcpTop
 
 #print axioms TcpTop.NameShut.of_abort
+#print axioms TcpTop.NameShut.of_release
