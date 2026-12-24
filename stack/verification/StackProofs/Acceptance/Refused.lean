@@ -78,9 +78,16 @@ def NoUdpPlace : Prop :=
 
 /-! ## TCP -/
 
+/-- An OPEN began the connection `nm`, it has not ended, and nothing aborted it. An ABORT is its end at once: "Delete the
+TCB, enter CLOSED state, and return" (RFC 9293 3.10.5). -/
+def StillOpen (nm : TcpName) (P : Inc fictionet_interface_datagrams.IcmpMessage →
+    List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop) : Prop :=
+  ConnectionNow o s r nm fun c log => connectionLive c.agreed (entries log) c.start.isReopened = true ∧
+    (entries log).any Entry.abortCall = false ∧ P c log
+
 /-- The socket has a connection that is not over. -/
 def HasConnection (h : sockets.TcpHandle) : Prop :=
-  ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = false
+  ∃ nm, g.nm h = some nm ∧ StillOpen o s r nm fun _ _ => True
 
 /-- The reset of the connection that the socket had and aborted has not gone, and the host holds as many other resets as it
 has places for. -/
@@ -97,7 +104,7 @@ inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) :
 
 /-- A connection of the host, not over, has these ends. -/
 def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
-  ∃ nm, ConnectionNow o s r nm fun c log => ended (proj (entries log)) = false ∧
+  ∃ nm, StillOpen o s r nm fun c _ =>
     c.pair.localSocket.port.toNat = port.val ∧ c.pair.remoteSocket.port.toNat = remote.port.val ∧
     (match c.pair.remoteSocket.address with
       | .v4 a => isV6 remote.address = false ∧ a.toNat = valueOf remote.address
@@ -107,8 +114,8 @@ inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (fr
     sockets.tcp.ConnectError → Prop where
   | handle (unknown : h ∉ g.tcps) : ConnectRefused h remote from_ .InvalidHandle
   /-- It has a connection past LISTEN: "error: connection already exists" (RFC 9293 3.10.1). -/
-  | busy (nm : TcpName) (has : g.nm h = some nm) (live : ConnectionNow o s r nm fun _ log =>
-      ended (proj (entries log)) = false ∧ pastListen log = true) : ConnectRefused h remote from_ .InvalidState
+  | busy (nm : TcpName) (has : g.nm h = some nm) (live : StillOpen o s r nm fun _ log =>
+      pastListen log = true) : ConnectRefused h remote from_ .InvalidState
   /-- The port asked for, or every one it could draw, is in use to that remote. -/
   | ends (taken : ∀ port : U16, (if from_.port = 0#u16 then Ephemeral port else port = from_.port) →
       EndsTaken o s r remote port) : ConnectRefused h remote from_ .InvalidState
