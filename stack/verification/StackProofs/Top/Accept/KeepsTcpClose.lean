@@ -42,8 +42,7 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
     have within := (made.1.within c mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
     obtain ⟨_, _, _, -, rfl⟩ := sets c mem
     exact ⟨fun _ _ _ is => by cases is; rfl, nofun, within⟩
-  refine stands.keeps_written reached named made
-    (stands.reached.tcpLive.heldBut_of made fun c mem => (onRow c mem).within) onRow shown tells clock rfl { Program.SameUdp.refl g with }
+  refine stands.keeps_written reached named made stands.reached.tcpLive made onRow shown tells clock rfl { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, (stands.program.tcp handle old written.was).with_options written.epoch taken⟩
       gone := fun not_ => (not_ held).elim
@@ -123,8 +122,7 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
       (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
   subst toldIs
   have unnamed : (g.withoutTcp handle).nm handle = none := by simp [Program.withoutTcp, put]
-  refine stands.keeps_written reached named made
-    (stands.reached.tcpLive.heldBut_of made fun c mem => (onRow c mem).within) onRow shown tells clock udp { Program.SameUdp.refl g with }
+  refine stands.keeps_written reached named made stands.reached.tcpLive made onRow shown tells clock udp { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl (stands.program.tcpOnce.filter _)
     { kept := fun held => by simp [Program.withoutTcp] at held
       gone := fun _ => ⟨freed, unnamed, fun leaves => ?_⟩
