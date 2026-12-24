@@ -46,7 +46,6 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
   holds := c.holds
   starts := c.starts
   settings := SettingsHeld.step c.stood.with_.reached c.stood.settings c.ran.shown tells
-  medium := MediumHeld.step c.stood.with_.reached c.ordered.valid c.there c.stood.medium
   addresses := c.stood.addresses.step call
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
