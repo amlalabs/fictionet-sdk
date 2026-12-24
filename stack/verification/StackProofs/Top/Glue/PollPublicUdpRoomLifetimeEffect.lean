@@ -80,12 +80,12 @@ theorem UdpCallEffect.room {before after : UdpSocks} {capacity : Usize} {ends gi
       obtain ⟨rfl, rfl⟩ := udpHandle_unique chosen selected
       rw [isPending] at own
       exact ⟨fun h => absurd own h, fun _ => wrote.ended selected none_⟩
-    · refine ⟨fun _ _ => ⟨row, .refl _, wrote.live live here⟩, fun h => ?_⟩
+    · refine ⟨fun _ _ => ⟨row, (UdpRowPolled.refl _).toUdpRowAged, wrote.live live here⟩, fun h => ?_⟩
       obtain rfl := mine _ _ h
       exact absurd (chosen.unique selected).1.symm here
   | @gave h at_ entry room selected wrote _ nothing got =>
     obtain ⟨entry', chosen, _⟩ := live.stands.entry
-    refine ⟨fun _ no => ⟨row, .refl _, wrote.live live ?_⟩, fun h => absurd h (nothing _ _)⟩
+    refine ⟨fun _ no => ⟨row, (UdpRowPolled.refl _).toUdpRowAged, wrote.live live ?_⟩, fun h => absurd h (nothing _ _)⟩
     rintro rfl
     obtain ⟨rfl, _⟩ := udpHandle_unique chosen selected
     exact no got
@@ -158,9 +158,9 @@ theorem UdpSplitRowWritten.empty {before after : Rows} {slot : Usize} {row next 
 
 /-- One row written, aged and with its permission. -/
 theorem UdpSplitRowWritten.aged {before after : Rows} {slot : Usize} {row next : Socket U P}
-    (wrote : UdpSplitRowWritten udp before after slot row next) (aged : UdpRowAged (memOf udp) row next)
+    (wrote : UdpSplitRowWritten udp before after slot row next) (aged : UdpRowPolled (memOf udp) row next)
     (permit : row.bootstrap = .Acquiring → next.bootstrap = .Acquiring) : UdpRowsAged (memOf udp) before after :=
-  ⟨wrote.count, wrote.each UdpRowAged.refl aged, wrote.empty, fun i old read held =>
+  ⟨wrote.count, wrote.each UdpRowPolled.refl aged, wrote.empty, fun i old read held =>
     let ⟨new, now, kept⟩ := wrote.each (rel := fun old new => old.bootstrap = .Acquiring → new.bootstrap = .Acquiring)
       (fun _ h => h) permit i old read
     ⟨new, now, kept held⟩⟩
@@ -260,8 +260,8 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
     exact .steady (udpSockets_set_options_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
   | takeIcmpError handle answer ran =>
     exact .steady (udpSockets_take_error_steady entriesLaw table (minted _ rfl) ran) fun _ _ h => h.elim
-  | recv handle answer ran => exact .steady (udpSockets_recv_aged storage ran).steady fun _ _ h => h.elim
-  | recvSlice handle out written answer ran => exact .steady (udpSockets_recv_slice_aged storage ran).steady fun _ _ h => h.elim
+  | recv handle answer ran => exact .steady (udpSockets_recv_steady storage ran) fun _ _ h => h.elim
+  | recvSlice handle out written answer ran => exact .steady (udpSockets_recv_slice_steady storage ran) fun _ _ h => h.elim
 
 /-- A new permission revokes queued datagrams, and takes no reservation, not even one
 from 0.0.0.0. -/
@@ -274,9 +274,9 @@ theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : So
     exact .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.aged (by rw [frame]; exact ⟨rfl, rfl⟩)
   | @fresh _ slot n row revoked tx _ _ _ count revoke rows _ frame =>
     refine .of_rows (by rw [frame]) (by rw [frame]) (by rw [frame])
-      (UdpRowsAged.trans ?_ (rows.aged ⟨rfl, rfl, rfl, .refl _⟩ fun _ => rfl)) (by rw [frame]; exact ⟨rfl, rfl⟩)
+      (UdpRowsAged.trans ?_ (rows.aged ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩ fun _ => rfl)) (by rw [frame]; exact ⟨rfl, rfl⟩)
     have each : ∀ i row, (rowsOf udp).row before.udp.udp.rows i = ok (some row) →
-        ∃ next, (rowsOf udp).row revoked i = ok (some next) ∧ UdpRowAged (memOf udp) row next ∧
+        ∃ next, (rowsOf udp).row revoked i = ok (some next) ∧ UdpRowPolled (memOf udp) row next ∧
           next.bootstrap = row.bootstrap := by
       intro i row h
       by_cases inside : i.val < n.val
@@ -284,7 +284,7 @@ theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : So
         | empty was => cases Library.ok_inj (was.symm.trans h)
         | socket was ran now =>
           obtain rfl := Option.some.inj (Library.ok_inj (was.symm.trans h))
-          exact ⟨_, now, ⟨rfl, rfl, rfl, udpRevoke_aged storage ran⟩, rfl⟩
+          exact ⟨_, now, ⟨⟨rfl, rfl, rfl, udpRevoke_aged storage ran⟩, .refl _⟩, rfl⟩
       · exact ⟨row, (revoke.outside i (.inr (by omega))).trans h, .refl _, rfl⟩
     refine ⟨revoke.count, fun i row h => (each i row h).imp fun _ h => ⟨h.1, h.2.1⟩, fun i h => ?_,
       fun i row h held => (each i row h).imp fun _ h => ⟨h.1, h.2.2.trans held⟩⟩

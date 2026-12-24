@@ -1,14 +1,19 @@
 import TcpLayer.Effect.Tcp.HostAbort
 import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostClose
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.HostOpenPassive
+import TcpLayer.Effect.Tcp.HostReceive
+import TcpLayer.Effect.Tcp.HostSend
 import TcpLayer.Effect.Tcp.HostSet
+import TcpLayer.Effect.Tcp.HostStatus
 import TcpLayer.Lemmas.Walk
+import TcpLayer.Top.Join.ResolutionHost.CallRows
 
 /-! # Which answers a call of the host may have
 
-An OPEN is answered with a name of the row asked for or refused; a `Set`, an ABORT and a RELEASE are taken or
-refused. -/
+An OPEN is answered with a name of the row asked for or refused, and no other call with a name; a `Set`, an ABORT and a
+RELEASE are taken or refused. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -153,6 +158,34 @@ theorem host_call_release_answer {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact .inl rfl
 
+/-- Follows every path of `run` to its answer, which is not the one it is said to be. -/
+local macro "each_answer" run:ident : tactic => `(tactic|
+  (repeat' first
+    | (have step := Library.bind_ok_inv $run; clear $run; obtain ⟨_, _, $run⟩ := step); split_pairs
+    | simp only [Std.uncurry_apply_pair] at $run:ident
+    | split at $run:ident
+   all_goals exact absurd $run (by simp)))
+
+/-- Only an OPEN is answered with a name. -/
+theorem host_call_named_opens {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    {call : fictionet_interface_streams.tcp.TcpHostCall} {nm : fictionet_interface_streams.tcp.TcpName}
+    (run : Tcp.host_call mem s now call = ok (.Named nm, s')) : TcpLayerTopJoin.opensCall call = true := by
+  rw [TcpEffect.Tcp.host_call_eq] at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  cases call with
+  | OpenActive | OpenPassive => rfl
+  | Status =>
+    obtain ⟨_, status, run⟩ := Library.bind_ok_inv run
+    cases (Library.ok_pair_inj run).1
+    rw [TcpEffect.Tcp.host_status_eq] at status
+    each_answer status
+  | _ =>
+    simp only [Std.uncurry_apply_pair, TcpEffect.Tcp.host_send_eq, TcpEffect.Tcp.host_receive_eq,
+      TcpEffect.Tcp.host_close_eq, TcpEffect.Tcp.host_release_eq, TcpEffect.Tcp.host_abort_eq,
+      TcpEffect.Tcp.host_set_eq] at run
+    each_answer run
+
+#print axioms host_call_named_opens
 #print axioms host_call_open_passive_answer
 #print axioms host_call_open_active_answer
 #print axioms host_call_set_answer

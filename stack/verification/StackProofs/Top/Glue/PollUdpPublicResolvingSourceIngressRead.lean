@@ -52,7 +52,7 @@ def PublicSourceRecvSlice (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : 
       history.OnRows udp c₀ facts₀ n { set with udp := us' }
 
 /-- A read that found nothing leaves every row as it was. -/
-private theorem UdpNoHead.same_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
+theorem UdpNoHead.same_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst) {us us' : UdpSocks}
     {handle : sockets.UdpHandle} {why : sockets.udp.UdpRecvError} (none_ : UdpNoHead udp us handle why us') :
     UdpRowsExtEq udp.fictionet_layer_udpmemoryMemoryInst us.udp us'.udp := by

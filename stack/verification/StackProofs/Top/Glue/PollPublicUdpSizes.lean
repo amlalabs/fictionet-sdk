@@ -86,8 +86,8 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
       storage entriesLaw
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
-  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_aged storage ran).sizes
-  | udpRecvSlice _ _ _ _ _ _ ran => exact (udpSockets_recv_slice_aged storage ran).sizes
+  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_steady storage ran).sizes
+  | udpRecvSlice _ _ _ _ _ _ ran => exact (udpSockets_recv_slice_steady storage ran).sizes
   | _ => exact ⟨rfl, rfl⟩
 
 #print axioms PublicNetStart.udp_sizes

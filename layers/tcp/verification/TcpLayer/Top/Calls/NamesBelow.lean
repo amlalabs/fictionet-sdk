@@ -1,12 +1,14 @@
 import TcpLayer.Lemmas.Close.Pull
+import TcpLayer.Top.Calls.HostAnswers
 import TcpLayer.Top.Calls.Relation
 import TcpLayer.Top.Join.ResolutionHost
 
 /-! # An OPEN gives a name above those of the log, and a report is on a name of the log
 
 RFC 9293 3.9.1.1: the "local connection name" an OPEN returns is the user's way to name the connection; here its number
-is above that of every connection the log has (`opened_above`). A report the host hands up is on the name of the row
-that owes it (`pulled_named`), so none handed up before an OPEN is on the name the OPEN gives. -/
+is above that of every connection the log has (`opened_above`), and no other call is answered with a name
+(`named_opens`). A report the host hands up is on the name of the row that owes it (`pulled_named`), so none handed up
+before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -22,6 +24,26 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {deviceMtu mtu : U32} {before after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
   {now : U64}
 
+/-- Only an OPEN is answered with a name. -/
+theorem named_opens {nm : TcpName} {call : fictionet_interface_streams.tcp.TcpHostCall} {data : Slice U8}
+    {out : List U8}
+    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (call, data)) = ok (.inl (.Named nm, out), after)) :
+    opensCall call = true := by
+  obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
+  cases (Library.ok_pair_inj run).1
+  change inPlaceCall mem before now (call, data) = _ at made
+  cases call with
+  | OpenActive | OpenPassive => rfl
+  | SendWritten | ReceiveRead =>
+    obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
+    obtain ⟨⟨_, _⟩, ran, same⟩ := Library.bind_ok_inv made
+    cases (Library.ok_pair_inj same).1
+    exact (host_call_named_opens ran :)
+  | _ =>
+    obtain ⟨⟨_, _⟩, ran, same⟩ := Library.bind_ok_inv made
+    cases (Library.ok_pair_inj same).1
+    exact (host_call_named_opens ran :)
+
 theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {nm : TcpName}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {data : Slice U8} {out : List U8} (opens : opensCall call = true)
     (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (call, data)) = ok (.inl (.Named nm, out), after)) :
@@ -32,15 +54,10 @@ theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu befor
   obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
   obtain ⟨is, rfl⟩ := Library.ok_pair_inj run
   cases is
-  cases callRows_in_place laws (rows.rows.count_ok.imp fun _ => And.left) made with
-  | kept _ unnamed _ => exact (unnamed opens nm rfl).elim
-  | opened answered later _ _ _ _ =>
-    cases answered
-    refine ⟨fun zero => ?_, fun was named => lt_of_le_of_lt (rows.rows.gen_mono was.row was.generation named).2 later⟩
-    dsimp only at zero
-    rw [zero] at later
-    exact absurd later (by simp)
-  | released _ answered => cases answered
+  have later := (callRows_in_place laws (rows.rows.count_ok.imp fun _ => And.left) made).next opens
+  refine ⟨fun zero => ?_, fun was named => lt_of_le_of_lt (rows.rows.gen_mono was.row was.generation named).2 later.ge⟩
+  rw [zero] at later
+  exact nomatch later
 
 /-- The name of a report is in the log, but for the number 0, which is that of no connection. -/
 theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {q : TcpSettleCall}
@@ -79,5 +96,6 @@ theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu befor
 
 end TcpTop
 
+#print axioms TcpTop.named_opens
 #print axioms TcpTop.opened_above
 #print axioms TcpTop.pulled_named

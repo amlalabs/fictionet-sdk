@@ -31,6 +31,7 @@ structure HoldsSettings (s : Settings) (m : PublicModel p) : Prop where
   udpStart : s.udpStart = m.base.udpCfg
   udpFacts : s.udpFacts = m.base.udpFacts
   udpRows : m.base.udpCfg.slotCount = m.base.udpRows.val
+  udpPlaces : s.udpPlaces = m.base.udpRows.val
 
 /-- `HoldsSettings` at every state of the trace, from the model `m`: each call has a model step to a
 reached state, and it goes on so for every such step. -/
@@ -43,7 +44,7 @@ def SettingsKept (s : Settings) : {before after : p.State} → PublicTrace p bef
 /-- A model with the same base holds the same. -/
 theorem HoldsSettings.same {s : Settings} {m next : PublicModel p} (holds : HoldsSettings s m)
     (base : next.base = m.base) : HoldsSettings s next := by
-  obtain ⟨mtu, medium, link, ip, tcp, tcpKey, cookieKey, udpStart, udpFacts, udpRows⟩ := holds
+  obtain ⟨mtu, medium, link, ip, tcp, tcpKey, cookieKey, udpStart, udpFacts, udpRows, udpPlaces⟩ := holds
   constructor <;> rw [base] <;> assumption
 
 theorem HoldsSettings.follows {s : Settings} {m next : PublicModel p} {seen : List (PublicObservation p)}
@@ -69,7 +70,7 @@ theorem HoldsSettings.of_start {initial : p.State} {start : PublicNetStart p ini
   have full := run.asked.udpRows.trans places
   obtain ⟨_, _, here⟩ := startSettings_made start made
   obtain rfl := run.one here
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, full⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, full, places⟩
 
 /-- **The settings of the start are the model's at every state of every trace.** `made_as_run` gives such
 settings for every start, and `MadeAsRun.one` says there is one. -/

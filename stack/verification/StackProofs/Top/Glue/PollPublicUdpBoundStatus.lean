@@ -31,7 +31,7 @@ theorem udp_bind_status {before after : p.State} {last : PublicModel p} {handle 
       (endpoint.port ≠ 0#u16 → status.endpoint.port = endpoint.port) ∧ status.endpoint.address = endpoint.address := by
   obtain ⟨slot, _, port, lookup, _, _, run⟩ := (udpSockets_checked_bind_of_run ran).bound_at
   obtain ⟨bound, now, onPort, boundAddress⟩ := UdpLayerTop.bind_at_leaves _ p.storage.udpLayer.rows run
-  obtain ⟨nonzero, named⟩ := UdpLayerTop.bind_at_port _ run
+  obtain ⟨nonzero, named, -⟩ := UdpLayerTop.bind_at_port _ run
   have there : ∀ {s : Usize}, sockets.udp.UdpSockets.row_of p.udp after.sockets.udp handle = ok (.Ok s) → s = slot :=
     fun selected => UScalar.eq_of_val_eq ((row_place selected).trans (row_place lookup).symm)
   obtain ⟨answer, told, observed⟩ :=

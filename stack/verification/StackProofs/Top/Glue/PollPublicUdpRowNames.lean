@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressReadNative
 import UdpLayer.Top.BoundPort
 
 /-! # What each call on UDP does to the address and the port its rows are bound to
@@ -125,6 +126,21 @@ theorem UdpEndCall.names {TM TE B G C O : Type} {set next : sockets.SocketSet TM
   | invalidHandle => rfl
   | noRow _ _ _ frame => rw [frame]
   | ended _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
+
+/-- A RECEIVE writes the receive queue of its row. -/
+theorem UdpHeadFound.names {slot : Usize} {row : Socket U P} {back : Option (Socket U P) → Rows} {d : Meta}
+    {rest : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (head : UdpHeadFound udp before handle slot row back d rest met pay)
+    (law : RowsLawful (udpRowsOf udp)) (rx : Queue U P) :
+    udpNameAt (udpMemOf udp) (udpRowPut before back { row with rx := rx }).udp.rows =
+      udpNameAt (udpMemOf udp) before.udp.rows :=
+  let write := UdpRowWritten.of_native law head.read head.access { row with rx := rx }
+  udpNameAt_written write.read write.written write.other rfl rfl
+
+theorem UdpNoHead.names {why : sockets.udp.UdpRecvError} (none_ : UdpNoHead udp before handle why after)
+    (storage : UdpStorageLaws (udpMemOf udp)) :
+    udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows :=
+  udpNameAt_same (none_.same_rows storage).rowEq
 
 /-- A bind that is refused binds nothing. -/
 theorem udpSockets_bind_refused_names (law : RowsLawful (udpRowsOf udp)) {endpoint : sockets.ListenEndpoint}

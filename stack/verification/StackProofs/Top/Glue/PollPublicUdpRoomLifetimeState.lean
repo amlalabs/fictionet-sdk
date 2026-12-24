@@ -59,12 +59,26 @@ structure UdpRowAged (mem : memory.Memory UM U P Rows Addr) (before after : Sock
   remote : after.remote = before.remote
   tx : UdpTxAged mem before.tx after.tx
 
-/-- Every row aged, there are as many, and none lost its permission. -/
+/-- What a receive queue may become while no call takes from it: what waits there stays, in its order and with its
+octets, and arrivals go behind it. -/
+def UdpRxGrown (mem : memory.Memory UM U P Rows Addr) (before after : Queue U P) : Prop :=
+  ∀ es met pay, UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      before es met pay →
+    ∃ more met' pay', UdpQueue.View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst after (es ++ more) met' pay' ∧
+      ∀ m ∈ es, UdpQueue.octetsOf pay'.val m = UdpQueue.octetsOf pay.val m
+
+/-- What a poll or a sync may make of a row: it aged, and its receive queue only grew. -/
+structure UdpRowPolled (mem : memory.Memory UM U P Rows Addr) (before after : Socket U P) : Prop
+    extends UdpRowAged mem before after where
+  rx : UdpRxGrown mem before.rx after.rx
+
+/-- Every row aged with its receive queue grown, there are as many, and none lost its permission. -/
 structure UdpRowsAged (mem : memory.Memory UM U P Rows Addr) (before after : Rows) : Prop where
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after =
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.count before
   some_ : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok (some row) →
-    ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧ UdpRowAged mem row next
+    ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧ UdpRowPolled mem row next
   none_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok none →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok none
   permit : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok (some row) →

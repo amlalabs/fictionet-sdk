@@ -51,6 +51,17 @@ theorem userCalls_tcpHostEvents_cons_inr (q : Usize ⊕ Unit) (a : TcpSettleAnsw
     (rest : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (tcpHostEvents ((.inr q, a) :: rest)) = userCalls (tcpHostEvents rest) := rfl
 
+/-- Without a call of TCP's user on record, none crossed. -/
+theorem no_call_of_userCalls {events : List LayerEvSettle} (none_ : userCalls events = [])
+    (call : TcpHostCall × Slice U8) : .above (.call (.inl call)) ∉ events := by
+  fun_induction userCalls events <;> grind
+
+/-- A user call on record is a call among the events, with an answer among them or with none. -/
+theorem mem_userCalls {events : List LayerEvSettle} {c : UserCall} (here : c ∈ userCalls events) :
+    ∃ call data, .above (.call (.inl (call, data))) ∈ events ∧ (c = .unanswered call ∨
+      ∃ answer out, .up (.answer (.inl (answer, out))) ∈ events ∧ c = userCallOf call data answer out) := by
+  fun_induction userCalls events <;> grind
+
 /-- A call on record is a call of the user. -/
 theorem userCalls_ne_nil {events : List LayerEvSettle} {call data}
     (here : .above (.call (.inl (call, data))) ∈ events) : userCalls events ≠ [] := by
@@ -61,12 +72,6 @@ theorem userCalls_ne_nil {events : List LayerEvSettle} {call data}
     · exact (noCall _ _ is.symm).elim
     · exact ih later
   | case4 => cases here
-
-/-- A user call on record is a call among the events, with an answer among them or with none. -/
-theorem mem_userCalls {events : List LayerEvSettle} {c : UserCall} (here : c ∈ userCalls events) :
-    ∃ call data, .above (.call (.inl (call, data))) ∈ events ∧ (c = .unanswered call ∨
-      ∃ answer out, .up (.answer (.inl (answer, out))) ∈ events ∧ c = userCallOf call data answer out) := by
-  fun_induction userCalls events <;> grind
 
 /-- An OPEN on record has its name among the answers. -/
 theorem named_of_opened {events : List LayerEvSettle} {call : TcpHostCall} {nm : TcpName}
