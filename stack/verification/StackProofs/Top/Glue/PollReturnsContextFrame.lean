@@ -16,7 +16,8 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 private theorem any_ip : IpKeeper (R := R) (MB := MB) fun _ => True := by
-  constructor <;> intros <;> exact fun _ => trivial
+  repeat' constructor
+  all_goals intros; exact fun _ => trivial
 
 /-- The clock and the route changes a poll begins with. -/
 private theorem begun_keeps_context {before timed after : iface.InterfaceOf R MB} {timestamp effective : time.Instant}
@@ -34,7 +35,7 @@ theorem poll_egress_keeps_context {before after : State} {timestamp : time.Insta
   obtain ⟨_, _, _, _, _, _, _, _, _, advance, routes, entered, _, _, loop, _, _, final⟩ :=
     (standalone_egress_run_iff driver tcp udp).1 run
   rw [final]
-  refine (egress_loop_keeps_ip_property any_ip loop).2.1.trans (Eq.trans ?_ (begun_keeps_context advance routes))
+  refine (egress_loop_keeps_ip_property any_ip.toIpSendKeeper loop).2.1.trans (Eq.trans ?_ (begun_keeps_context advance routes))
   cases entered with
   | matched _ pull => exact (pull_phase_keeps_ip_property any_ip tcp udp pull).2.1
   | regular _ _ _ pull => exact (pull_phase_keeps_ip_property any_ip tcp udp pull).2.1

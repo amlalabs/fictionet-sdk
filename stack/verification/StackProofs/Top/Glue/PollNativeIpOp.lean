@@ -41,6 +41,7 @@ inductive IpOp where
   | takeFailed6 (answer : Option U64)
   | lowerProgress
   | unblocked
+  | expire
   | pathTooBig (lesson : TooBig)
   | pathMtuClock
   | acquiring (enabled : Bool)
@@ -97,6 +98,9 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp R MB → StackEffe
       IpNativeCall .lowerProgress now ip after
   | unblocked {now ip after} (run : (ipTakes R MB).LayerInst.unblocked ip = ok after) :
       IpNativeCall .unblocked now ip after
+  /-- The stack's own call, when the device has no room for a frame. -/
+  | expire {now ip after} (run : Ip.expire (StackEffect.Tx.ipMem R MB) ip now = ok after) :
+      IpNativeCall .expire now ip after
   | pathTooBig {now ip after lesson}
       (run : Ip.path_too_big (StackEffect.Tx.ipMem R MB) ip now lesson = ok after) :
       IpNativeCall (.pathTooBig lesson) now ip after

@@ -199,9 +199,9 @@ theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepM
     (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
     PhaseSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
   cases made with
-  | full drained made =>
+  | full drained made ended =>
     obtain ⟨_, again⟩ := (lower_drain_recorded drained).from l
-    exact .full again (made.recorded l)
+    exact .full again (made.recorded l) ended
   | ready drained made then_ =>
     obtain ⟨after, again⟩ := (lower_drain_recorded drained).from l
     exact .ready again (made.recorded l) (then_.recorded after)

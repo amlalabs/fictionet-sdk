@@ -88,6 +88,12 @@ def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {we
       (fun next => (∀ sent, lowerStepSent p.driver now before.ifaceState.stack before.dev = ok sent →
         ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ sent) ∧ next.transportUnits = m.transportUnits)
 
+/-- The reassemblies past their deadline end where the device was full. -/
+def PublicExpireLaw : Prop := ∀ {before : p.State} {ip : StackEffect.StackIp p.R p.MB},
+  fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem p.R p.MB) before.ifaceState.stack.ip
+    before.ifaceState.stack.last_now = ok ip →
+    PublicQuietStep p PublicNoneSent before (before.withStack { before.ifaceState.stack with ip })
+
 /-- A drain that goes on leaves the route cache and Link at the clock of the stack. It
 starts with clocks that are not past it. -/
 def PublicDrainReadyLaw : Prop := ∀ {before : p.State} {now : time.Instant} {stack : Stack p.R p.MB} {dev : p.D}
@@ -187,6 +193,7 @@ structure PublicPollStepLaws : Prop where
   frame : PublicFrameLaw p
   pullPhase : PublicPullPhaseLaw p
   lowerStep : PublicLowerStepLaw p
+  expire : PublicExpireLaw p
   drainReady : PublicDrainReadyLaw p
   tcpStep : PublicTcpStepLaw p
   udpStep : PublicUdpStepLaw p

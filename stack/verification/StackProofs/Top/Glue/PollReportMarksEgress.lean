@@ -196,7 +196,7 @@ private theorem until_blocked_kept {isIp udpEmpty tcpIdle : Bool} {s out : State
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     Kept s.sockets out.sockets before changed := by
   cases run with
-  | full lower => exact ⟨.refl _, lower_drain_bit lower⟩
+  | full lower _ => exact ⟨.refl _, lower_drain_bit lower⟩
   | ready lower turns =>
     have last := rounds_kept turns
     exact ⟨last.marks, last.bit ∘ lower_drain_bit lower⟩
@@ -290,7 +290,7 @@ private theorem phase_no_pull {isIp udpEmpty tcpIdle resume : Bool} {s out : Sta
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s false out false resume) :
     resume = false ∧ EgressLoopNoPull driver now tcp udp isIp s.sockets out := by
   cases run with
-  | full _ => exact ⟨rfl, .blocked rfl⟩
+  | full _ _ => exact ⟨rfl, .blocked rfl⟩
   | ready lower turns =>
     rename_i sent
     cases sent with

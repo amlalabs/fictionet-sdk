@@ -59,6 +59,7 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
     exact ⟨congrArg (·.six.len) same, congrArg Host.address_limits same, congrArg (·.config.mtu) same,
       (congrArg programSet same :)⟩)
   path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran)
+  expire ran := fun held => held.trans (ip_expire_keeps_six_fit ran)
 
 private theorem timed_changed {before timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}
     (ran : iface.InterfaceOf.advance_time before timestamp = ok (eff, timed)) : timed.changed = before.changed := by
@@ -82,7 +83,7 @@ private theorem poll_keeps_six {D TM UM TE UE B G C O U P Rows Addr : Type} {dri
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   rw [← same]
-  refine (egress_loop_keeps_ip_property keep egress).1 ?_
+  refine (egress_loop_keeps_ip_property keep.toIpSendKeeper egress).1 ?_
   obtain ⟨_, timed, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
   have still : timed.changed = false := by rw [timed_changed advance]; exact applied
   rw [still] at routes

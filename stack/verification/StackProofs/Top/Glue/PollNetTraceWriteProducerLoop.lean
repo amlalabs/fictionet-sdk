@@ -173,10 +173,12 @@ theorem until_blocked_walked {start out : p.State} {before changed resume : Bool
     simp only [Prod.mk.injEq] at same
     exact ⟨same.1, congrArg (·.stack) same.2.1, same.2.2.1, same.2.2.2⟩
   cases run with
-  | full lower =>
+  | full lower ended =>
     cases made with
     | full _ made =>
-      exact ⟨(lower_drain_walked lower made).imp fun a _ again => .full (start := start.recorded a) again,
+      exact ⟨(lower_drain_walked lower made).then (second := fun a b => b = a)
+          ⟨[], [], .one (.still _ (.inr (.inr (.inr (.inr rfl)))) rfl), List.append_nil⟩
+          fun a _ _ again same => by subst same; exact .full (start := start.recorded a) again ended,
         by rw [lower_drain_keeps_medium lower]; exact medium⟩
     | ready drained => cases (same lower drained).1
   | ready lower turns =>

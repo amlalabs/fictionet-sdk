@@ -54,7 +54,7 @@ theorem ColdWildcardResolvingResumeLaws.of_turn_laws
       (ColdWildcardGuardedRoundFrom driver now tcp udp isIp udpEmpty c₀ facts₀ n live turnReady origin links)
       (ColdWildcardResolvingGuardedPull udp c₀ facts₀ n
         fun s => EgressLinkDeviceReached driver now live origin s links) := by
-  refine .of_link_device (fun run => laws.drain run) laws.sweep ?_ ?_
+  refine .of_link_device (fun run => laws.drain run) laws.expire laws.sweep ?_ ?_
   · intro idle start before result history run _ strong at_
     obtain ⟨earlier, earlierFrames, leg⟩ := strong.leg
     obtain ⟨final, reports, added, frames, round⟩ :=

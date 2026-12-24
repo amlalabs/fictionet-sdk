@@ -447,7 +447,9 @@ private theorem until_blocked_linkCalled {isIp udpEmpty tcpIdle : Bool} {start o
     | stop ran => exact egress_round_linkCalled ran
     | next ran _ ih => exact fun h => ih (egress_round_linkCalled ran h)
   cases run with
-  | full lower => exact lower_drain_linkCalled lower ready
+  | full lower _ =>
+    have ready := lower_drain_linkCalled lower ready
+    exact ready
   | ready lower turns => exact rounds turns (lower_drain_linkCalled lower ready)
 
 private theorem egress_loop_linkCalled {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}

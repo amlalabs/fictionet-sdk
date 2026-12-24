@@ -256,6 +256,12 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
       (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.1.kept
+  expireAt := fun now rel hclk => by
+    obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedRel_expire_of_routes4_empty now rel.1.1 hclk
+      (routes4_len_eq_zero_of_liveRoutes4_nil rel.1.2.1)
+    have same := ip_expire_keeps_six_fit ran
+    exact ⟨s', es, ran, ⟨after, rel.1.2.of_sameRouteLens (ip_expire_keeps_route_lens ran)⟩,
+      rel.2.1.of_sameSixFit same, by rw [same.2.1]; exact rel.2.2⟩
   arriveAt := fun now b rel hclk => by
     obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.1.2

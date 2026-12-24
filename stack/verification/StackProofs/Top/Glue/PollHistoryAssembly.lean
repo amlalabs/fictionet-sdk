@@ -287,6 +287,24 @@ theorem until_run_history
   | next ran _ ih =>
     exact ih (egress_round_history spec cur ran phaseReady) (spec.readyAfterRound phaseReady ran)
 
+/-- The end of the overdue reassemblies follows a reached live point. -/
+theorem EgressHistorySpec.expired
+    {phase : Option (State → Prop)}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp udpEmpty tcpIdle : Bool}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv : Point → Prop} {point : Point} {ready : State} {ip : StackEffect.StackIp R MB}
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
+    (same : point.concrete = ready)
+    (reach : PollReach tcp udp api initial point.joined) (live : inv point)
+    (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) ready.ifaceState.stack.ip
+      ready.ifaceState.stack.last_now = ok ip) :
+    ∃ final : Point, final.concrete = ready.withIp ip ∧ PollReach tcp udp api initial final.joined ∧ inv final := by
+  subst same
+  obtain ⟨control, joined, step, kept⟩ := spec.lowerExpire point ip live ended
+  exact ⟨⟨point.concrete.withIp ip, control, joined⟩, rfl, reach.append step, kept⟩
+
 /-- Fold one blocking phase (`UntilBlockedRun`: initial `LowerDrain` followed on
 `continues = true` by `UntilRun (egressRound ...)`) into `PollReach` and ordered
 `TxDeviceTrace`. -/
@@ -310,15 +328,17 @@ theorem until_blocked_history
       TxDeviceTrace driver now dev0 ops out.dev ∧
       inv final := by
   cases run with
-  | @full stack dev _ _ lower =>
+  | @full stack ip dev _ _ lower ended =>
     have hDrain := lower_drain_reaches_and_tx inv spec.lowerStep lower startPt rfl rfl hReach hTx hInv
-    generalize
+    generalize same :
       ({ startPt.concrete with
          ifaceState := { startPt.concrete.ifaceState with stack },
-         dev := dev } : State) = outState at hDrain ⊢
+         dev := dev } : State) = outState at hDrain
     cases hDrain with
-    | @blocked final ops hR hT hI =>
-      exact ⟨final, ops, rfl, hR, hT, hI⟩
+    | @blocked point ops hR hT hI =>
+      obtain ⟨final, atEnd, reached, live⟩ := spec.expired same.symm hR hI ended
+      have devEq : dev = point.concrete.dev := congrArg EgressState.dev same
+      exact ⟨final, ops, atEnd, reached, devEq.symm ▸ hT, live⟩
   | @ready _ stack dev _ _ _ _ lower turns =>
     have hDrain := lower_drain_reaches_and_tx inv spec.lowerStep lower startPt rfl rfl hReach hTx hInv
     generalize hOut :

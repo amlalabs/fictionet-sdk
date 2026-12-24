@@ -133,14 +133,15 @@ theorem prepare_lower_none_at_call {s next : Stack R MB}
       cases Library.ok_inj run
       exact now
 
-theorem lower_step_nothing_at_call {D : Type} {driver : device.Device D} {s next : Stack R MB} {now : time.Instant}
+/-- A step sends nothing only where the preparation offers nothing. -/
+theorem lower_step_nothing_prepared {D : Type} {driver : device.Device D} {s next : Stack R MB} {now : time.Instant}
     {dev dev' : D} (run : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Nothing, next, dev')) :
-    LinkAtCall next := by
+    tx.Stack.prepare_lower s = ok (none, next) := by
   unfold iface.egress.InterfaceOf.lower_step at run
   obtain ⟨⟨offer, after⟩, prepare, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases offer with
-  | none => cases Library.ok_inj run; exact prepare_lower_none_at_call prepare
+  | none => cases Library.ok_inj run; exact prepare
   | some step =>
     unfold iface.egress.InterfaceOf.lower_send at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -186,7 +187,7 @@ theorem public_drain_ready_law (p : PublicProfile) {before : p.State} {now : tim
     exact Nat.le_min.mpr ⟨midReady.ipClock, Nat.le_sub_one_of_lt (midReady.ipClock.trans_lt top)⟩
   refine ⟨(lower_step_nothing_last6_fresh bound last).2, ?_⟩
   rcases at_.lower.lower with staged | aligned
-  · have caught := lower_step_nothing_at_call last
+  · have caught := prepare_lower_none_at_call (lower_step_nothing_prepared last)
     have late := m.base.linkClock.clock_le staged.link
     exact ⟨m.base.linkClock.to_rel staged.link (UScalar.eq_of_val_eq (Nat.le_antisymm late (staged.targetTime.trans caught))),
       staged.ip, staged.clock⟩

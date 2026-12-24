@@ -216,6 +216,9 @@ theorem egress_calls_concrete
         iface.egress.InterfaceOf.lower_step driver s.ifaceState.stack now s.dev =
           ok (went, stack, dev) ∧
         live { s with ifaceState := { s.ifaceState with stack }, dev })
+    (expireOk : ∀ s, live s → ∃ ip,
+      fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ifaceState.stack.ip
+        s.ifaceState.stack.last_now = ok ip ∧ live (s.withIp ip))
     (setTcpNow : ∀ s, live s →
       live { s with sockets := { s.sockets with
         tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } })
@@ -237,6 +240,7 @@ theorem egress_calls_concrete
   egress_calls_of_split
     { lowerDrain := egressCalls_lower_of_step_progress driver now retransPos lowerStepOk
       lowerStep := lowerStepOk
+      expire := expireOk
       setTcpNow := setTcpNow
       udpWaiting := fun s hs => udp_waiting_total_of_sim udp hUdpRows s.sockets.udp (liveUdp s hs)
       tcpTurn := tcpTurnOk
@@ -279,6 +283,9 @@ theorem egress_loop_concrete
         iface.egress.InterfaceOf.lower_step driver s.ifaceState.stack now s.dev =
           ok (went, stack, dev) ∧
         live { s with ifaceState := { s.ifaceState with stack }, dev })
+    (expireOk : ∀ s, live s → ∃ ip,
+      fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ifaceState.stack.ip
+        s.ifaceState.stack.last_now = ok ip ∧ live (s.withIp ip))
     (setTcpNow : ∀ s, live s →
       live { s with sockets := { s.sockets with
         tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } })
@@ -299,7 +306,7 @@ theorem egress_loop_concrete
     ∃ out changed, EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed ∧ live out :=
   let calls := egress_calls_concrete driver now tcp udp isIp udpEmpty tcpIdle
     hUdpEntries hUdpMeta hUdpRows hSendFacts retransPos liveUdp
-    lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
+    lowerStepOk expireOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   egress_loop_of_ranked_progress before choice initial calls
     (poll_egress_rank_concrete driver now tcp udp isIp udpEmpty tcpIdle tick hTick
       hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock retransPos liveTcp liveUdp)
@@ -338,6 +345,9 @@ theorem public_poll_concrete
         iface.egress.InterfaceOf.lower_step driver s.ifaceState.stack input.now s.dev =
           ok (went, stack, dev) ∧
         live { s with ifaceState := { s.ifaceState with stack }, dev })
+    (expireOk : ∀ s, live s → ∃ ip,
+      fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) s.ifaceState.stack.ip
+        s.ifaceState.stack.last_now = ok ip ∧ live (s.withIp ip))
     (setTcpNow : ∀ s, live s →
       live { s with sockets := { s.sockets with
         tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } })
@@ -364,7 +374,7 @@ theorem public_poll_concrete
       start.ifaceState timestamp start.dev start.sockets = ok (answer, out.toTuple) ∧ live out :=
   let calls := egress_calls_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
     hUdpEntries hUdpMeta hUdpRows hSendFacts retransPos liveUdp
-    lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
+    lowerStepOk expireOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   public_poll_of_ranked_progress prepared choice initial calls
     (poll_egress_rank_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle tick hTick
       hUdpEntries hUdpMeta hUdpRows hSendFacts calls liveClock retransPos liveTcp liveUdp)

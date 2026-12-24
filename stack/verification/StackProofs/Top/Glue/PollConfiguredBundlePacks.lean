@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollLayerLiveHistoryParametric
 import StackProofs.Lemmas.StackStorageSliceVec
 import IpLayer.Lemmas.SpecFields.Coherent
@@ -70,6 +71,7 @@ structure IpBundlePack (R MB : Usize) (ip : StackDriven.IpState R MB)
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack
     (pairBack TcpProtoSpec.HostCalls.tcpBack) Rel₂
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none
+  expires₂ : IpExpireStep Rel₂
   deferredFor : ∀ {u u' l h now} (retry : layer.Retry),
     (ipTakes R MB).LayerInst.deferred u now = ok u' → Rel₂ u' l h →
     ∃ v, (ipTakes R MB).LayerInst.deferred_for u now retry = ok v ∧ Rel₂ v l h

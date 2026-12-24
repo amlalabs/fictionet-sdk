@@ -24,7 +24,7 @@ variable {R MB : Usize}
 /-- The calls that ask nothing of IP and send nothing. -/
 def IpOp.plain : IpOp → Prop
   | .refused _ | .release _ | .header .. | .want _ | .prepare _ | .unsent _ | .deferredFor _ | .takeFailed6 _
-  | .lowerProgress | .unblocked | .pathTooBig _ | .pathMtuClock | .acquiring _ | .configure .. => True
+  | .lowerProgress | .unblocked | .expire | .pathTooBig _ | .pathMtuClock | .acquiring _ | .configure .. => True
   | _ => False
 
 /-- What the book asks at a call. No setter but `configure` is a call of a poll. -/

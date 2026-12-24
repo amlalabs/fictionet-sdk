@@ -43,6 +43,8 @@ inductive IpStepKind (T : Type) where
   | frame (octets : Slice U8)
   | pull
   | lower
+  /-- The end of the reassemblies past their deadline, when the device has no room for a frame. -/
+  | expire
   | tcp
   /-- A step of UDP, with the native state it started from and the one it returned. -/
   | udp (turn : T)

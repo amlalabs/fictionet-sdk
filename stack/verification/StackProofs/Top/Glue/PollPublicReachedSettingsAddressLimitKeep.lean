@@ -39,6 +39,7 @@ theorem addressLimitsKeeper (limits : Usize × Usize) : IpKeeper (AddressLimits 
   release ran := (ip_release_keeps_six_fit ran).keeps_limits
   take_failed_v6 ran := fun held => (congrArg Host.address_limits (ip_take_failed_v6_keeps_now ran)).trans held
   path_mtu_clock ran := fun held => (host_path_mtu_clock_keeps_six_fit ran).2.1.trans held
+  expire ran := (ip_expire_keeps_six_fit ran).keeps_limits
 
 #print axioms addressLimitsKeeper
 

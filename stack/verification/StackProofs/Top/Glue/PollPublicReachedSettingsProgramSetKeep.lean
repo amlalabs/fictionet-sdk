@@ -34,6 +34,7 @@ theorem programSetKeeper (set) : IpKeeper (ProgramSetIs (R := R) (MB := MB) set)
   wrap ran := (ip_wrap_keeps_six_fit ran).keeps_program_set
   prepare ran := (ip_prepare_keeps_six_fit ran).keeps_program_set
   path_too_big ran := (ip_path_too_big_keeps_six_fit ran).keeps_program_set
+  expire ran := (ip_expire_keeps_six_fit ran).keeps_program_set
   refused ran := (ip_refused_keeps_six_fit ran).keeps_program_set
   release ran := (ip_release_keeps_six_fit ran).keeps_program_set
   take_failed_v6 ran := fun held => (congrArg programSet (ip_take_failed_v6_keeps_now ran) :).trans held

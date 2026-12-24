@@ -38,6 +38,7 @@ mod pair;
 mod poll_answer;
 mod polling_and_wakers;
 mod put_off_segments;
+mod reassembly_deadline_device_full;
 mod silent_neighbour;
 mod smoltcp_api;
 mod stack_stress;

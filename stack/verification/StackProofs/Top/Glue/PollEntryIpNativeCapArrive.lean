@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeCapExpire
 import StackProofs.Top.Glue.PollEntryIpNativeSixKept
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV4
 import StackProofs.Top.Glue.PollEntryIpNativeCapArriveV6
@@ -229,6 +230,7 @@ theorem ipNativeEmptyRoutesCapRel_admittedClockSpec_full_range
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true
       (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => rel.kept
+  expireAt := fun now rel hClk => ipNativeEmptyRoutesCapRel_expire now rel hClk
   arriveAt := fun now b rel hClk hEv =>
     ipNativeEmptyRoutesCapRel_arrive_full_range deviceMtu hMtuEq now b rel hClk hEv
   call := fun {s l h} now q adm rel => by

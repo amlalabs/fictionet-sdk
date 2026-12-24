@@ -85,6 +85,9 @@ theorem ipNativeCleanRel_admittedClockSpec_of_header
       (IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none where
   kept := fun rel => rel.kept
+  expireAt := fun now rel hclk => by
+    obtain ⟨c, e4, e6, r4, r6, st, atC⟩ := rel
+    exact ipNativeCleanRel_expire now atC (flows.prepareClean atC) hclk (flows.arriveReady now atC hclk).plain4
   arriveAt := fun {s _ _} now b rel hclk => by
     have fit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
       cases b with

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollIpExpireStep
 import LinkLayer.Top.Form.DisabledV6.Pull
 import StackProofs.Top.Glue.PollConfigureBareIpLink
 import StackProofs.Top.Glue.PollEntryRoutesReplay
@@ -319,6 +320,7 @@ theorem bareIpConfig_parametricJoinedBundle
         (fun s h => ∃ l, Unlimited (BareIpConfigRel c₀) s l h) (fun s h => ∃ l, Rel₂ s l h))
       (PairInv StackHeadlineJoin.ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h))
       (fun _ => True))
+    (expires₂ : IpExpireStep Rel₂)
     (start₂ : Rel₂ initial.lower.upper [] [])
     (start₃ : Rel₃ initial.upper.first [] [])
     (start₄ : Rel₄ initial.upper.second [] []) :
@@ -344,6 +346,7 @@ theorem bareIpConfig_parametricJoinedBundle
   retries := retries
   resi := resi
   res := res
+  expires₂ := expires₂
   start₁ := start₁
   start₂ := start₂
   start₃ := start₃

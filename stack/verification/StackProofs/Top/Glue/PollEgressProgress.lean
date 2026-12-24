@@ -44,6 +44,10 @@ structure EgressCalls
     ∃ stack dev continues changed,
       LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed ∧
       live { start with ifaceState := { start.ifaceState with stack }, dev }
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ start, live start →
+    ∃ ip, fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip ∧
+      live (start.withIp ip)
   round : ∀ start before, live start →
     ∃ next, egressRound isIp udpEmpty tcpIdle driver now tcp udp start before = ok next ∧
       match next with
@@ -125,7 +129,9 @@ private theorem live_blocking_phase
       UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume ∧ live out := by
   obtain ⟨stack, dev, continues, changed, drained, preserved⟩ := calls.lower start before initial
   cases continues with
-  | false => exact ⟨_, changed, false, .full drained, preserved⟩
+  | false =>
+    obtain ⟨_, ended, preserved⟩ := calls.expire _ preserved
+    exact ⟨_, changed, false, .full drained ended, preserved⟩
   | true =>
     have ranked := UntilRun.of_progress (below := Nat.lt) Nat.lt_wfRel.wf
       (step := egressRound isIp udpEmpty tcpIdle driver now tcp udp) (fun s _ => live s) roundRank

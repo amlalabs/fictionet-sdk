@@ -708,6 +708,11 @@ theorem ipNativeAdmittedOperations_full_range_empty_routes
       liveRoutes4 s = [] ∧ liveRoutes6 s = [] ∧ SixFitBounds s)
     (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
+  expire := fun {s l h} now rel hClk => by
+    obtain ⟨h4, _, _⟩ := hEmpty rel
+    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+    exact ipNativeEvolvedRel_expire_of_routes4_empty now ⟨c, e4, e6, r4, r6, st, atSt⟩ hClk
+      ((liveRoutes4_eq_nil_iff_len_zero atSt.inv).1 h4)
   arrive := fun {s l h} now b rel _ => by
     obtain ⟨h4, h6, hFitAll⟩ := hEmpty rel
     obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel

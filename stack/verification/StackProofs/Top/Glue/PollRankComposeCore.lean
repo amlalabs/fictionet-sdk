@@ -434,6 +434,10 @@ structure SplitEgressCallsSpec
       iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev =
         ok (went, stack, dev) ∧
       live { start with ifaceState := { start.ifaceState with stack }, dev }
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ start, live start →
+    ∃ ip, fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip
+        start.ifaceState.stack.last_now = ok ip ∧ live (start.withIp ip)
   setTcpNow : ∀ start, live start →
     live { start with sockets := { start.sockets with
       tcp := { start.sockets.tcp with now := start.ifaceState.stack.last_now } } }
@@ -537,6 +541,7 @@ theorem egress_calls_of_split
     (spec : SplitEgressCallsSpec driver now tcp udp isIp live) :
     EgressCalls driver now tcp udp isIp udpEmpty tcpIdle live where
   lower := spec.lowerDrain
+  expire := spec.expire
   pull := pull_total_of_split spec
   round := by
     intro start before hLive

@@ -73,7 +73,13 @@ theorem ipNativeEvolvedRel_admittedClockSpec_full_range_of_header
       (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none := by
   refine ipNativeEvolvedRel_admittedClockSpec c₀ e4₀ g4 g6 six₀ ctor
-    { arrive := ?_, header := header, prepare := ?_ }
+    { expire := ?_, arrive := ?_, header := header, prepare := ?_ }
+  · intro s l h now related clock
+    obtain ⟨c, e4, e6, r4, r6, state, relatedAt⟩ := related
+    obtain ⟨next, events, ran, after⟩ := ipNativeEvolvedCleanRel_expire now
+      (by rw [relatedAt.inv.cfgEq, relatedAt.inv.routes4Take]; exact (routes.arriveReady now relatedAt clock).plain4)
+      ⟨c, e4, e6, r4, r6, state, relatedAt, routes.prepareClean relatedAt⟩ clock
+    exact ⟨next, events, ran, after.toNative⟩
   · intro s l h now b related clock
     have fit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
       cases b with

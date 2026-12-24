@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpExpire
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV4
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Fragment
@@ -69,6 +70,7 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => rel.1.kept
+  expireAt := fun now rel clock => ipNativeUnifiedRel_expireAt_quiet now rel clock
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive_quiet mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec_quiet now q rel adm
   pull := fun now rel => ipNativeUnifiedRel_pull_quiet now rel
@@ -114,6 +116,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) where
   kept := fun rel => rel.kept
+  expireAt := fun now rel clock => ipNativeUnifiedRel_expireAt now rel clock
   arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeUnifiedRel_pull_spec now rel

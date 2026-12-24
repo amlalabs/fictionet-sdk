@@ -63,7 +63,7 @@ theorem ColdWildcardResolvingCalls.report_from {a b : EgressLoopAt} {s out : Sta
   obtain ⟨seen, member, handed⟩ := List.mem_flatMap.mp handed
   refine ⟨seen, member, handed, ?_⟩
   cases (run.each seen member).1 with
-  | drain => cases handed
+  | drain | full => cases handed
   | next run round => exact .inl ⟨_, _, rfl, run, round⟩
   | stop run round => exact .inl ⟨_, _, rfl, run, round⟩
   | pull run pull => exact .inr ⟨rfl, run, pull⟩
@@ -87,7 +87,7 @@ theorem ColdWildcardResolvingCalls.token_from {a b : EgressLoopAt} {s out : Stat
       · refine .inr ⟨[], seen, rest, rfl, ?_, ?_, old, here, others⟩
         · cases call <;> exact fun h => by cases h
         · cases call with
-          | drain => exact (old here).elim
+          | drain | full => exact (old here).elim
           | next | stop | pull => exact fun _ h => by cases h
     · exact .inr ⟨seen :: earlier, s, later, rfl, split⟩
 
@@ -111,7 +111,7 @@ theorem ColdWildcardResolvingCalls.token_to {a b : EgressLoopAt} {s out : State}
     · refine .inr ⟨[], seen, rest, rfl, ?_, ?_, (fun _ h => by cases h), waits, here⟩
       · cases call <;> exact fun h => by cases h
       · cases call with
-        | drain => exact (here waits).elim
+        | drain | full => exact (here waits).elim
         | next | stop | pull => exact fun _ h => by cases h
 
 #print axioms ColdWildcardResolvingHistory.At.native_token

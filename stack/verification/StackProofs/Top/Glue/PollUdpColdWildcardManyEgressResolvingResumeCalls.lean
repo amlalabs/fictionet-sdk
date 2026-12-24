@@ -30,10 +30,6 @@ inductive EgressLoopAt where
   /-- The loop returned. -/
   | ended
 
-/-- A lower drain goes on to the rounds or ends the loop. -/
-def EgressLoopAt.afterDrain (continues changed : Bool) : EgressLoopAt :=
-  if continues then .turns changed else .ended
-
 /-- A stopping round asks to resume or ends the loop. -/
 def EgressLoopAt.afterStop (resume : Bool) : EgressLoopAt :=
   if resume then .pull else .ended
@@ -79,14 +75,24 @@ inductive ColdWildcardResolvingCall
       ColdWildcardResolvingHistory → List Ab → Prop)
     (Pull : State → ColdWildcardResolvingHistory → Sockets → ColdWildcardResolvingHistory → List Ab → Prop) :
     Seen → Prop where
-  /-- The lower drain writes the stack and the device. The sockets and the
-  history are the ones before it. -/
+  /-- A lower drain after which the scheduler goes on. It writes the stack and the device.
+  The sockets and the history are the ones before it. -/
   | drain {start : State} {history : ColdWildcardResolvingHistory} {stack : Stack R MB} {dev : D}
-      {before continues changed : Bool}
-      (run : LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed) :
+      {before changed : Bool}
+      (run : LowerDrain driver now start.ifaceState.stack start.dev before stack dev true changed) :
       ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
-        { place := .drain before, start, history, next := .afterDrain continues changed
+        { place := .drain before, start, history, next := .turns changed
           out := { start with ifaceState := { start.ifaceState with stack }, dev }
+          final := history, added := .empty, lookupAdded := [], reports := [] }
+  /-- A lower drain that found the device full, and the end of the overdue reassemblies after
+  it. The loop is over. -/
+  | full {start : State} {history : ColdWildcardResolvingHistory} {stack : Stack R MB}
+      {ip : StackEffect.StackIp R MB} {dev : D} {before changed : Bool}
+      (run : LowerDrain driver now start.ifaceState.stack start.dev before stack dev false changed)
+      (ended : fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) stack.ip stack.last_now = ok ip) :
+      ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
+        { place := .drain before, start, history, next := .ended
+          out := { start with ifaceState := { start.ifaceState with stack := { stack with ip } }, dev }
           final := history, added := .empty, lookupAdded := [], reports := [] }
   /-- A round after which the scheduler goes on. -/
   | next {start mid : State} {history final : ColdWildcardResolvingHistory} {before changed : Bool}
@@ -158,6 +164,10 @@ structure ColdWildcardResolvingResumeLaws
     ready start →
     ready { start with ifaceState := { start.ifaceState with stack }, dev } ∧
       (continues = true → turnReady { start with ifaceState := { start.ifaceState with stack }, dev })
+  /-- The reassemblies past their deadline end when the device refuses a frame of the drain. -/
+  expire : ∀ {start : State} {ip : StackEffect.StackIp R MB},
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) start.ifaceState.stack.ip start.ifaceState.stack.last_now = ok ip →
+    ready start → ready (start.withIp ip)
   round : ∀ idle {start : State} {before : Bool} {result : EgressAdvance State} {history : ColdWildcardResolvingHistory},
     egressRound isIp udpEmpty idle driver now tcp udp start before = ok result →
     ready start → turnReady start → history.At udp c₀ facts₀ n start.sockets →

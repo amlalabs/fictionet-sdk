@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeExpire
 import StackProofs.Top.Glue.PollEntryIpConfiguredArrival
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import StackProofs.Top.Glue.PollEntryIpNativeHeader
@@ -311,6 +312,12 @@ theorem ipNativeAdmittedOperations_of_ge_576
     (h576 : 576 ≤ c₀.mtu.val)
     (obs : IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
+  expire := fun {s l h} now rel hClk => by
+    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+    obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedCleanRel_expire now
+      (by rw [atSt.inv.cfgEq, atSt.inv.routes4Take]; exact (obs.arriveReady now atSt hClk).plain4)
+      ⟨c, e4, e6, r4, r6, st, atSt, obs.prepareClean atSt⟩ hClk
+    exact ⟨s', es, ran, after.toNative⟩
   arrive := fun {s l h} now b rel hClk => by
     obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
     have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
@@ -336,6 +343,11 @@ theorem ipNativeAdmittedOperations_of_ge_576_empty_routes
     (hEmpty : ∀ {s l h}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       liveRoutes4 s = [] ∧ liveRoutes6 s = [] ∧ SixFitBounds s) :
     IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
+  expire := fun {s l h} now rel hClk => by
+    obtain ⟨h4, _, _⟩ := hEmpty rel
+    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+    exact ipNativeEvolvedRel_expire_of_routes4_empty now ⟨c, e4, e6, r4, r6, st, atSt⟩ hClk
+      ((liveRoutes4_eq_nil_iff_len_zero atSt.inv).1 h4)
   arrive := fun {s l h} now b rel _ => by
     obtain ⟨h4, h6, hFitAll⟩ := hEmpty rel
     have hMtu : 576 ≤ s.host.config.mtu.val := by rw [rel.mtu_eq_base]; exact h576

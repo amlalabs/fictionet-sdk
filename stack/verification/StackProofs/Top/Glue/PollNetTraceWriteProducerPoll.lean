@@ -158,7 +158,7 @@ theorem PublicCall.walked {before after : p.State} (call : PublicCall p before a
   | pollMaintenance =>
     obtain ⟨_, _, _, _, _, _, _, routes, pull, rfl⟩ := made
     exact still rfl rfl fun dev now =>
-      (routes.no_device dev now).append (StillSteps.one (.inr (.inr (.inr rfl))) pull.quiet dev now)
+      (routes.no_device dev now).append (StillSteps.one (.inr (.inr (.inr (.inl rfl)))) pull.quiet dev now)
   | setIpAddrs =>
     rcases made with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
     · exact still rfl rfl StillSteps.nil

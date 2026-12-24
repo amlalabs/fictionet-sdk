@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTransportChoice
 import LayerJoin.ChainIdle
 import StackProofs.Top.Glue.PollEgressUdpLive
 import StackProofs.Top.Glue.PollLowerIdle
@@ -146,6 +147,9 @@ theorem egressHistorySpec_of_lifted_socket_replay {Q A Q' A' : Type}
     (rows : RowsLawful UdpRows)
     (embed : ∀ {before after}, PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
       before after → PollReach tcp udp api before after)
+    (replays : ReplaysExpire tcp udp api)
+    (clock : ∀ point : Point, Live point →
+      point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now)
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
       Live point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -167,6 +171,8 @@ theorem egressHistorySpec_of_lifted_socket_replay {Q A Q' A' : Type}
   lowerStep point answer stack dev live step := by
     obtain ⟨control, joined, output, call, kept⟩ := lower point answer stack dev live step
     exact ⟨control, joined, output, call, kept, egress_lower_step_keeps_socket_ready live.2 step⟩
+  lowerExpire point ip live ended :=
+    ⟨_, _, lower_expire_history replays live.1 (clock point live) ended, live.1.withIp ip, live.2⟩
   setTcpNow := fun _ => egress_set_tcp_socket_now
   udpPullAll point _ live _ pull := by
     obtain ⟨control, joined, reached, kept⟩ :=
@@ -185,6 +191,8 @@ from the native egress socket state. -/
 theorem egressHistorySpec_of_socket_replay {Q A : Type} {tcpApi : Api TcpState Q A}
     {initial : Layers} {isIp udpEmpty tcpIdle : Bool}
     (rows : RowsLawful UdpRows)
+    (clock : ∀ point : Point, Live point →
+      point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now)
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
       Live point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -196,14 +204,15 @@ theorem egressHistorySpec_of_socket_replay {Q A : Type} {tcpApi : Api TcpState Q
           udp.fictionet_layer_udpmemoryMemoryInst point answer output next ∧
         RelatedByRows TcpRows next.concrete.ifaceState next.concrete.sockets next.control next.joined)
     (turn : ∀ {dev0 : D} {ready after : State} {due waits changed marked : Bool} {went : iface.Went},
-      EgressCursor driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial (Live) dev0 ready →
+      EgressCursor driver now tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi)) initial (Live) dev0 ready →
       EgressEligibility tcp udp ready udpEmpty tcpIdle due waits →
       (due || waits) = true →
       iface.egress.InterfaceOf.turn isIp driver tcp udp ready.ifaceState now ready.dev ready.sockets
         (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked) →
-      TurnHistoryOutcome driver now tcp udp (pollSocketReplayApi tcp udp tcpApi) initial (Live) dev0 went after) :
-    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollSocketReplayApi tcp udp tcpApi) initial (Live) :=
-  egressHistorySpec_of_lifted_socket_replay rows (fun run => run) lower turn
+      TurnHistoryOutcome driver now tcp udp (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi)) initial (Live) dev0 went after) :
+    EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle (pollTransportChoiceApi (pollSocketReplayApi tcp udp tcpApi)) initial (Live) :=
+  egressHistorySpec_of_lifted_socket_replay rows with_transport_choice
+    (transport_choice_replays_expire _) clock lower turn
 
 /-- The UDP queue facts and row relation needed by addressed egress. -/
 abbrev UdpLiveEgressPoint
@@ -226,6 +235,17 @@ theorem udpNetworkLiveEgressPoint_true :
   funext point
   exact and_true _
 
+/-- At a live point the end of the overdue reassemblies runs at a clock not before IP's own, and
+keeps the network history. -/
+def NetworkExpires
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (networkLive : Stack R MB → Network R MB → Prop) : Prop :=
+  ∀ {point : Point} {ip : StackEffect.StackIp R MB}, UdpNetworkLiveEgressPoint tcp udp networkLive point →
+    fictionet_layer_ip.Ip.expire (StackEffect.Tx.ipMem R MB) point.concrete.ifaceState.stack.ip
+      point.concrete.ifaceState.stack.last_now = ok ip →
+    point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now ∧
+      networkLive { point.concrete.ifaceState.stack with ip } { point.joined.lower with upper := ip }
+
 /-- The socket clock write and the addressed UDP drains preserve a network
 history at the same native and joined states. Lower steps and selected
 transport turns supply the history for their actual network writebacks. -/
@@ -235,6 +255,8 @@ theorem egressHistorySpec_of_udp_network_ready {Q A Q' A' : Type}
     (rows : RowsLawful UdpRows)
     (embed : ∀ {before after}, PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
       before after → PollReach tcp udp api before after)
+    (replays : ReplaysExpire tcp udp api)
+    (expires : NetworkExpires (D := D) tcp udp networkLive)
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
       UdpNetworkLiveEgressPoint tcp udp networkLive point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -258,6 +280,9 @@ theorem egressHistorySpec_of_udp_network_ready {Q A Q' A' : Type}
   lowerStep point answer stack dev live step := by
     obtain ⟨control, joined, output, call, kept, network⟩ := lower point answer stack dev live step
     exact ⟨control, joined, output, call, ⟨kept, live.1.2⟩, network⟩
+  lowerExpire point ip live ended := by
+    obtain ⟨clock, network⟩ := expires live ended
+    exact ⟨_, _, lower_expire_history replays live.1.1 clock ended, ⟨live.1.1.withIp ip, live.1.2⟩, network⟩
   setTcpNow _ live := ⟨⟨live.1.1, live.1.2⟩, live.2⟩
   udpPullAll point _ live _ pull := by
     obtain ⟨reached, related⟩ := egress_udp_pull_all_reaches_addressed (tcpApi := tcpApi) live.1.1 pull
@@ -283,6 +308,9 @@ theorem egressHistorySpec_of_udp_ready {Q A Q' A' : Type}
     (rows : RowsLawful UdpRows)
     (embed : ∀ {before after}, PollReach tcp udp (pollSocketReplayApi tcp udp tcpApi)
       before after → PollReach tcp udp api before after)
+    (replays : ReplaysExpire tcp udp api)
+    (clock : ∀ point : Point, UdpLiveEgressPoint tcp udp point →
+      point.concrete.ifaceState.stack.ip.host.now.val ≤ Machines.callTime point.concrete.ifaceState.stack.last_now)
     (lower : ∀ (point : Point) (answer : iface.Went) (stack : Stack R MB) (dev : D),
       UdpLiveEgressPoint tcp udp point →
       iface.egress.InterfaceOf.lower_step driver point.concrete.ifaceState.stack now
@@ -303,7 +331,7 @@ theorem egressHistorySpec_of_udp_ready {Q A Q' A' : Type}
     EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial (UdpLiveEgressPoint tcp udp) := by
   have history := egressHistorySpec_of_udp_network_ready (driver := driver) (now := now)
     (initial := initial) (isIp := isIp) (udpEmpty := udpEmpty) (tcpIdle := tcpIdle)
-    (networkLive := fun _ _ => True) rows embed ?_
+    (networkLive := fun _ _ => True) rows embed replays (fun live _ => ⟨clock _ live.1, trivial⟩) ?_
   · rw [udpNetworkLiveEgressPoint_true] at history
     exact history turn
   · intro point answer stack dev live step

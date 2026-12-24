@@ -37,6 +37,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.unconditional
   exact {
     clock := fun _ _ => trivial
     lowerStep := fun _ _ => trivial
+    expire := fun _ _ => trivial
     turn := fun run _ at_ => ColdWildcardResolvingGuardedTransportLaws.turn
       ⟨fun _ _ => trivial, fun _ _ _ => trivial, fun _ _ _ => trivial, fun _ _ => trivial⟩ storage sendFacts run
       trivial at_

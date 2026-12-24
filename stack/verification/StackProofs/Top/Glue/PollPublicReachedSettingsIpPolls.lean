@@ -92,7 +92,7 @@ theorem poll_keeps_ip_property (keep : IpKeeper P) (configure : ConfigureKeepsIp
   obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
   rw [← same]
-  refine (egress_loop_keeps_ip_property keep egress).1 ?_
+  refine (egress_loop_keeps_ip_property keep.toIpSendKeeper egress).1 ?_
   obtain ⟨_, _, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
   have configured := cfg_ready configure advance routes ready
   cases rest with
@@ -116,7 +116,7 @@ theorem poll_egress_keeps_ip_property (keep : IpKeeper P) (configure : Configure
     (standalone_egress_run_iff driver tcp udp).1 run
   rw [final]
   dsimp only
-  refine (egress_loop_keeps_ip_property keep loop).1 ?_
+  refine (egress_loop_keeps_ip_property keep.toIpSendKeeper loop).1 ?_
   have configured := cfg_ready configure advance routes ready
   cases entered with
   | matched _ pull => exact (pull_phase_keeps_ip_property keep tcp udp pull).1 configured

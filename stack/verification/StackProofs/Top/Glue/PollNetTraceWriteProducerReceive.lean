@@ -117,7 +117,7 @@ local notation "Entries" => List (PublicDeviceEntry p.D)
 def StillSteps (steps : Steps) : Prop := ∀ dev : p.D, ∀ now, StepsProduced p now steps dev [] [] dev
 
 theorem StillSteps.one {kind : IpStepKind p.UdpTurn} {calls : List (IpCallAt p.R p.MB)}
-    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull)
+    (kind_ : kind = .own ∨ kind = .routes ∨ (∃ on, kind = .acquiring on) ∨ kind = .pull ∨ kind = .expire)
     (none_ : ipCallsWriting calls = []) : StillSteps (p := p) [⟨kind, calls⟩] := fun dev _ =>
   .one (.still dev kind_ none_)
 
@@ -131,7 +131,7 @@ theorem RoutesSteps.no_device {timed cfg : p.Iface} {steps : Steps} (made : Rout
 theorem PullSteps.no_device {s : Stack p.R p.MB} {set : p.Sockets} {steps : Steps} (made : PullSteps p s set steps) :
     StillSteps steps := by
   obtain ⟨_, made, rfl⟩ := made
-  exact .one (.inr (.inr (.inr rfl))) made.quiet
+  exact .one (.inr (.inr (.inr (.inl rfl)))) made.quiet
 
 theorem acquiringStep_still (on : Bool) (before after : Stack p.R p.MB) :
     StillSteps [acquiringStep p on before after] := .one (.inr (.inr (.inl ⟨_, rfl⟩))) rfl

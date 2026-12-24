@@ -87,7 +87,7 @@ private theorem minWake_gt_of_all (slots : List reasm.Slot) (t : Nat)
       · intro s hs; exact hmem s (List.mem_cons_of_mem _ hs)
   exact haux slots U64.max ht hall
 
-private theorem minWake_exists_le (slots : List reasm.Slot) (t : Nat)
+theorem minWake_exists_le (slots : List reasm.Slot) (t : Nat)
     (ht : t < U64.max) (hle : minWake slots U64.max ≤ t) :
     ∃ sl ∈ slots, sl.phase.isActive = true ∧ slotWake sl.deadline ≤ t := by
   by_contra hnone

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeExpire
 import StackProofs.Top.Glue.PollNativeRouteCacheCleanRel
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollEntryIpNativePreparedUnsent
@@ -204,6 +205,28 @@ theorem ipNativeCleanRel_arrive_full_range
     simp only [List.mem_singleton] at hm
     subst hm
     exact ⟨(fun ⟨_, _, bad⟩ => nomatch bad), (fun ⟨_, _, bad⟩ => nomatch bad)⟩
+
+theorem ipNativeCleanRel_expire
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64)
+    (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (clean4 : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    (clock : s.host.now.val ≤ callTime now)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
+    ∃ s' es, Ip.expire (ipMem R MB) s now = ok s' ∧
+      IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h := by
+  obtain ⟨s', es, ran, after⟩ := ipNativeEvolvedCleanRel_expire now
+    (by rw [atC.atSt.inv.cfgEq, atC.atSt.inv.routes4Take]; exact plain4)
+    ⟨c, e4, e6, r4, r6, st, atC.atSt, clean4⟩ clock
+  have post : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ []) := by
+    rw [List.append_nil]; exact after.toNative
+  have lifted := ipNativeCleanRel_lift_of_no_unit_delta ⟨c, e4, e6, r4, r6, st, atC⟩ post
+    (fun _ member => by cases member)
+  rw [List.append_nil] at lifted
+  exact ⟨s', es, ran, lifted⟩
 
 theorem ipNativeCleanRel_prepare_spec
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
