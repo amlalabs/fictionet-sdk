@@ -36,7 +36,8 @@ private theorem Relisted.room {calls : List UserCall} {row : sockets.TcpHandle} 
     (relisted : Relisted calls g told r row listener) (some_ : told.room h ≠ []) :
     g.room h ≠ [] ∧ (h ∈ g.tcps → h ∈ told.tcps) := by
   obtain ⟨_, _, -, -, rfl, -⟩ := relisted
-  grind [Program.opened, put]
+  simp only [Program.opened, put] at some_ ⊢
+  grind
 
 private theorem NextRow.room {calls : List UserCall} {listener kept : sockets.listener.Listening}
     (next : NextRow calls g told s r listener kept) (some_ : told.room h ≠ []) :
