@@ -139,7 +139,7 @@ theorem prepare_sockets_bootstrap_marks {s : iface.InterfaceOf R MB} {before aft
   | false => obtain rfl := Library.ok_inj synced; exact .refl _
   | true => exact sync_sockets_slow_marks synced
 
-private theorem unblocked_marks {before after : Socks} (run : (socketUpper tcp udp).unblocked before = ok after) :
+theorem unblocked_marks {before after : Socks} (run : (socketUpper tcp udp).unblocked before = ok after) :
     SocketMarksKept before after := by
   change sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp before = ok after at run
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked sockets.upper.SocketSet.unblocked_cold
