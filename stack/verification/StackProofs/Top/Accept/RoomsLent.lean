@@ -37,13 +37,13 @@ private theorem room_put {k : sockets.TcpHandle} {written : List U8} (is : told.
     (h = k → told.room h = written) ∧ (h ≠ k → told.room h = g.room h) := by
   rw [is]
   unfold put
-  exact ⟨fun same => if_pos same, fun other => if_neg other⟩
+  exact ⟨fun same => ite_eq_left same, fun other => ite_eq_right other⟩
 
 private theorem Relisted.room {calls : List UserCall} {row : sockets.TcpHandle} {listener : sockets.listener.Listening}
     (relisted : Relisted calls g told r row listener) (some_ : told.room h ≠ []) :
     g.room h ≠ [] ∧ (h ∈ g.tcps → h ∈ told.tcps) := by
-  obtain ⟨_, _, -, -, rfl, -⟩ := relisted
-  have := @room_put g (g.opened row _ _) h row []
+  obtain ⟨_, nm, -, -, rfl, -⟩ := relisted
+  have := @room_put g (g.opened row nm (some listener.local)) h row []
   grind [Program.opened]
 
 private theorem NextRow.room {calls : List UserCall} {listener kept : sockets.listener.Listening}
@@ -72,12 +72,10 @@ private theorem Tells.room {step : Step} (tells : Tells o s r more g told step) 
     · exact .inl (tcp.2.2.2.1.room some_)
     · exact .inl (tcp.2.1 ▸ ⟨some_, id⟩)
   all_goals
+    rename_i answer
     have := @room_put g told h
-    unfold TellsTcp at tcp
-    split at tcp
-  all_goals first
-    | grind [Program.opened, Program.withoutTcp, Program.ending]
-    | (unfold TellsUdp at udp; split at udp <;> grind [Program.withoutUdp])
+    cases answer <;> dsimp only [TellsTcp, TellsUdp] at tcp udp <;>
+      grind [Program.opened, Program.withoutTcp, Program.ending, Program.withoutUdp]
 
 /-- A room that is over has no octets in a ledger that is true of the state. -/
 private theorem ProgramOf.not_over (program : ProgramOf o s after g r) {loan : TcpRoomLoan}
