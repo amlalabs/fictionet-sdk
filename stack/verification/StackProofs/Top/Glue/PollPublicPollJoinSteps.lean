@@ -162,7 +162,7 @@ theorem PublicQuietStep.atEnd {p : PublicProfile} {kept : PublicModel p → Publ
     {T : U64}
     (step : PublicQuietStep p kept a b T) : PublicQuietStep p kept a b b.ifaceState.stack.last_now := fun m at_ =>
   let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := step m at_
-  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, ⟨rfl, by rw [timed.time]; exact timed.stamped⟩,
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed.atEnd,
     there, still⟩
 
 /-- Two quiet steps, one after the other. -/

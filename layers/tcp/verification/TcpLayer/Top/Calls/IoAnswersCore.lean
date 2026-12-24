@@ -81,6 +81,15 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
+/-- Every send buffer has the configured byte length. -/
+theorem rowSendSized (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (slot : Usize) :
+    RowSendSized mem s slot config.send_bytes := fun row read _ ran => by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, _, rows, -⟩ := base.witness
+  obtain rfl := Library.ok_inj (((bufLaw laws).as_ref row.send_buffer.storage).symm.trans ran)
+  exact (rows.rows.slot_wf slot row
+    (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)).send_storage
+
 theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))

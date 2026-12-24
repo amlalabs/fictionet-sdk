@@ -8,9 +8,6 @@ import TcpLayer.Top.Calls.UnnamedRow
 
 What the two calls told their caller is true of the records, for every answer but one.
 
-One premise is an OPEN FACT, not proved of a run: `sized`, that every send buffer is as long as the settings ask
-(`send_slice` answering `Err .InvalidState`). TCP's relation gives only that it is no shorter.
-
 NOT PROVED here:
 * `send_written`, whatever it answers.
 * `send_room` answering `Err .InvalidState` in `SynSent` or `SynReceived`, which `notOpening` leaves out. The clause
@@ -67,7 +64,6 @@ private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n be
 private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {at_ : Usize} {why : TcpError}
     {next : p.TcpTable}
-    (sized : ∀ slot, TcpTop.RowSendSized TcpMem before.sockets.tcp.host slot s.tcp.send_bytes)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
     (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host at_ data =
       ok (.Err why, next.host)) (step : Step) :
@@ -75,7 +71,8 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
   refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, ?_⟩
   rcases stands.found minted row with ⟨none_, -⟩ | ⟨nm, has, rfl, owns⟩
   · exact .state fun _ is => nomatch none_.symm.trans is
-  · rcases TcpTop.write_send_at_err_refused (tcpRel_of_reached stands.reached stands.records base) owns (sized nm.row)
+  · have rel := tcpRel_of_reached stands.reached stands.records base
+    rcases TcpTop.write_send_at_err_refused rel owns (TcpTop.rowSendSized rel nm.row)
       (TcpTop.write_send_at_any_mtu wrote s.mtu) with takesNone | used
     · refine .state fun _ is => ?_
       obtain rfl := Option.some.inj (has.symm.trans is)
@@ -84,9 +81,7 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
 
 theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
     (answer : core.result.Result Usize sockets.tcp.SendError) (next : p.TcpTable)
-    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next))
-    (sized : answer = .Err .InvalidState →
-      ∀ slot, TcpTop.RowSendSized TcpMem before.sockets.tcp.host slot s.tcp.send_bytes) :
+    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
     TellsCall codeOffsets s
       (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran) := by
   obtain ⟨calls, made, case_⟩ := tcp_send_slice_cases p.storage.tcpLayer ran
@@ -98,7 +93,7 @@ theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag
     exact tellsTcp_sendSlice_taken stands base minted row wrote named reached records (base.same rfl) step
   | refused row wrote =>
     rw [Records.and_silent _ silent rfl]
-    exact tellsTcp_sendSlice_refused stands base minted (sized rfl) row wrote step
+    exact tellsTcp_sendSlice_refused stands base minted row wrote step
 
 /-- `send_name` reads the connection the program knows for the handle. -/
 private theorem send_name_says (program : ProgramOf codeOffsets s before g r) {handle : sockets.TcpHandle}

@@ -64,7 +64,8 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
     {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {state : p.State} {control : Control}
-    (link : ∃ es, LinkNormalFrom m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
+    (link : ∃ es, LinkNormalFrom m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link
+      (m.linkLog ++ es) m.linkEvents ∧ Stamped m.linkRules m.linkLog T (m.linkLog ++ es))
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted
       (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -73,7 +74,7 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {T : U64}
     PublicJoinedSince m T clock (publicView state control) [] := by
   obtain ⟨es, link⟩ := link
   exact ⟨[], [], ⟨[], ⟨[], [], ⟨es, by rw [List.append_nil]; exact link⟩,
-    ⟨⟨[], by rw [List.append_nil, List.append_nil]; exact ip⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
+    ⟨.start ip, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, pair, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
 
 /-- Both transports where a step starts. -/
@@ -166,8 +167,8 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         (public_udp_lawful_since p)).unblocked (at_.transports synced initControl)
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
-      obtain ⟨es, linkNext, linkNorm⟩ := over.linkWent_normal at_.lower.medium from_ rel
-      refine PublicJoinedSince.at_rest ⟨es, linkNext, EventTailFrom.refl.append linkNorm⟩ ⟨ipNext, rfl⟩ ?_ ?_
+      obtain ⟨es, linkNext, linkNorm, linkStamped⟩ := over.linkWent at_.lower.medium from_ rel
+      refine PublicJoinedSince.at_rest ⟨es, ⟨linkNext, EventTailFrom.refl.append linkNorm⟩, linkStamped⟩ ⟨ipNext, rfl⟩ ?_ ?_
       · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1
