@@ -5,10 +5,11 @@ import StackProofs.Top.Glue.PollNetTraceStartReached
 
 /-! # The last join: the whole-stack statement from the law of one call
 
-`programMeetsRfc` is `ProgramMeetsRfc`, the final theorem, put together from: the settings of a made
-network (`made_as_run`), a reached model of it (`public_net_constructed_reached`), what stands at the
-start (`stands_start`), the law of one call (`callReplays`) and the replay along a program trace
-(`Allowed.of_calls`).
+`runMeetsRfc` is the whole-stack statement for the steps the code made (`RunMeetsRfc`), put together
+from: the settings of a made network (`made_as_run`), a reached model of it
+(`public_net_constructed_reached`), what stands at the start (`stands_start`), the law of one call
+(`callReplays`) and the replay along a program trace (`Allowed.of_calls`). `programMeetsRfc` is
+`ProgramMeetsRfc`, the final theorem: it follows, since a step of the run is a step the text shows.
 
 It is NOT PROVED: `callReplays` and `stands_start` rest on the open lemmas of the FinalOpen files, each
 of which is a `sorry`. The list of them is what the final theorem still lacks. -/
@@ -40,8 +41,9 @@ theorem stands_start {initial : p.State} (start : PublicNetStart p initial) {s :
       starts := starts_at_station start made reached
       tcp := .start }⟩
 
-/-- **The whole stack.** NOT PROVED: it rests on the open lemmas of the FinalOpen files. -/
-theorem programMeetsRfc : ProgramMeetsRfc := by
+/-- **The whole stack, for the steps the code made.** NOT PROVED: it rests on the open lemmas of the
+FinalOpen files. -/
+theorem runMeetsRfc : RunMeetsRfc := by
   refine ⟨codeOffsets, ?_⟩
   intro p initial start last final calls
   obtain ⟨s, run⟩ := made_as_run start
@@ -49,6 +51,10 @@ theorem programMeetsRfc : ProgramMeetsRfc := by
   obtain ⟨steps, listed, allowed⟩ :=
     Allowed.of_calls (callReplays s m.linkLog.length) calls (stands_start start run made reached)
   exact ⟨s, steps, run.asked, listed, allowed⟩
+
+/-- **The whole stack.** The text's statement follows: a step of the run is a step the text shows. NOT
+PROVED, as `runMeetsRfc`. -/
+theorem programMeetsRfc : ProgramMeetsRfc := programMeetsRfc_of_run runMeetsRfc
 
 #print axioms programMeetsRfc
 

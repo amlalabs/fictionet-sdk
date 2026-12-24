@@ -7,7 +7,7 @@ import StackProofs.Top.Accept.RunStepsShown
 
 /-! # The last join: the law of one call
 
-`callReplays` is `CallReplays` for the code's offsets, the steps the stack shows (`StepOf`) and what
+`callReplays` is `CallReplays` for the code's offsets, the steps of the run (`RunStepOf`) and what
 stands between two calls (`Stands`): from a state that stands, a call has its step, what came on record in
 it, what the program was told and TCP's time, with every clause `Replay.next` asks, and the state
 stands again.
@@ -51,7 +51,7 @@ theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :
-    CallReplays (p := p) codeOffsets s (fun _ _ _ => StepOf) (Stands codeOffsets s n) := by
+    CallReplays (p := p) codeOffsets s (fun _ _ _ => RunStepOf) (Stands codeOffsets s n) := by
   intro iface iface' sockets sockets' D driver device left call g r stands
   obtain ⟨dev, m, stood⟩ := stands
   have stood' := stood.on driver device
@@ -62,7 +62,7 @@ theorem callReplays (s : Settings) (n : Nat) :
     ⟨stood', saw, ordered, low, there, ran, read⟩
   obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
   have hold := c.recordsHold
-  exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran.shown, hold, c.callShows hold, tells,
+  exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran, hold, c.callShows hold, tells,
     fun sending =>
       { late := FinalOpen.late c tells sending
         left := FinalOpen.left c tells sending
