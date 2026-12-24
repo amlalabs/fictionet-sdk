@@ -25,7 +25,7 @@ private theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : ha
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, once, -, toldIs, runs⟩ := told_
-  exact stands.keeps_listening reached named made shown tells clock rfl (.refl g) stands.program.tcpTable (.refl _ _)
+  exact stands.keeps_listening reached (by exact named) made shown tells clock rfl (.refl g) stands.program.tcpTable (.refl _ _)
     stands.reached.tcpLive minted ran named toldIs once runs
 
 private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -50,7 +50,7 @@ private theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : h
   have told_ := tells.1
   rw [shown.said] at told_
   obtain ⟨-, _, _, _, _, once, -, -, toldIs, runs⟩ := told_
-  exact stands.keeps_opened reached named made stands.reached.tcpLive made made.1.within shown tells clock rfl (.refl g)
+  exact stands.keeps_opened (listens := none) reached (by exact named) made stands.reached.tcpLive made made.1.within shown tells clock rfl (.refl g)
     stands.program.tcpTable (.refl _ _) split rfl onRow
     (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) given
     (written _ (here old was) rfl) toldIs once runs
@@ -68,7 +68,7 @@ private theorem keepsProgram_listen_refused (handle : sockets.TcpHandle) (minted
   obtain ⟨_, _, entries, left, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries ran named
   have told_ := tells.1
   rw [shown.said] at told_
-  exact stands.keeps_unopened reached named made shown tells clock told_.2.2 rfl entries left fun c mem =>
+  exact stands.keeps_unopened reached (by exact named) made shown tells clock told_.2.2 rfl entries left fun c mem =>
     (unopened c mem).imp fun _ => And.right
 
 private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -87,7 +87,7 @@ private theorem keepsProgram_connect_refused (handle : sockets.TcpHandle) (minte
   obtain ⟨_, _, entries, left, unopened⟩ := public_tcp_connect_err_calls p.storage.tcpEntries ran named
   have told_ := tells.1
   rw [shown.said] at told_
-  exact stands.keeps_unopened reached named made shown tells clock told_.2.1 rfl entries left fun c mem =>
+  exact stands.keeps_unopened reached (by exact named) made shown tells clock told_.2.1 rfl entries left fun c mem =>
     (unopened c mem).imp fun _ => And.right
 
 /-- `listen`, whatever it answers. -/
