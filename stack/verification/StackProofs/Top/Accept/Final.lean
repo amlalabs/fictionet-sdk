@@ -11,6 +11,10 @@ from: the settings of a made network (`made_as_run`), a reached model of it
 (`callReplays`) and the replay along a program trace (`Allowed.of_calls`). `programMeetsRfc` is
 `ProgramMeetsRfc`, the final theorem: it follows, since a step of the run is a step the text shows.
 
+Why over the steps the code made: the text's `StepOf` holds the frames a step wrote and the lengths it
+refused only by what the device says it kept, so on a device that keeps nothing a proof could choose
+them. `RunStepOf` fixes them to the device calls of the run, and no reader has to wonder.
+
 It is NOT PROVED: `callReplays` and `stands_start` rest on the open lemmas of the FinalOpen files, each
 of which is a `sorry`. The list of them is what the final theorem still lacks. -/
 
