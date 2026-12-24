@@ -4,9 +4,9 @@ import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
 
-/-! # The step law for `set_options`, `abort`, `remove_tcp` and `release_tcp` answering `Ok ()`
+/-! # The step law for `set_options`, `remove_tcp` and `release_tcp` answering `Ok ()`
 
-`ProgramOf` after `setTcpOptions`, `abortTcp`, `removeTcp` and `releaseTcp`, each answering `Ok ()`.
+`ProgramOf` after `setTcpOptions`, `removeTcp` and `releaseTcp`, each answering `Ok ()`.
 A socket without a connection leaves no row behind: the settlement in `free_if_settled` lets it go
 (`ProgramOf.settled`).
 
@@ -55,9 +55,8 @@ private theorem keeps_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : ha
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (over : ∀ k nm, g.over k ≠ none → g.nm k = some nm →
-      ConnectionNow o s (r.and (recordsSeen seen items)) nm fun _ log =>
-        ended (proj (entries log)) = true ∨ userEnded log = true)
+    (over : ∀ {how} k nm, g.over k = some how → g.nm k = some nm →
+      ConnectionNow o s (r.and (recordsSeen seen items)) nm fun _ log => OverAs how log)
     (shownKept : ShownReceivable o s
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :
@@ -339,189 +338,6 @@ theorem keepsProgram_setTcpOptions_ok_unopened (handle : sockets.TcpHandle) (min
   refine keeps_setTcpOptions_ok handle minted asked next ran stands saw shown read tells clock ?_ ?_
   · rw [Records.and_nothing]; exact stands.program.over
   · rw [Records.and_nothing]; exact stands.program.shown.same hAfter.2.2.2.2.1 hAfter.2.1
-
-/-- `ProgramOf` preservation for `abortTcp` answering `Ok ()`. -/
-theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
-    (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next)) :
-    KeepsProgram codeOffsets s
-      (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
-  obtain ⟨calls0, named0, ran0⟩ :=
-    public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => False) (timed := true) p.storage.tcpLayer.rows ran
-  obtain ⟨calls, steps, hCallsOf, _, _, rfl⟩ := saw_tcp_step saw named0
-  obtain rfl : calls = calls0 := Library.ok_inj (hCallsOf.symm.trans named0)
-  obtain rfl := no_items read (udps_tcpRanSeen steps calls)
-  have hMore : recordsSeen (tcpRanSeen (p := p) steps calls) [] =
-      { tcpLog := steps, tcpEvents := tcpHostEvents calls } := recordsSeen_tcpRanSeen steps calls
-  have said := shown.said
-  obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
-  have told_ := tells.1
-  rw [said] at told_
-  obtain ⟨_, _, rfl⟩ := told_
-  obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
-  obtain ⟨_, _, hNow, hEp, slot, es', who, ans, hRow, hRef', hLen', hAt', hOther', hCallsEq, -⟩ :=
-    public_tcp_abort_ok_entries p.storage.tcpEntries ran named0 hRead
-  obtain ⟨selSlot, entry, selected⟩ :=
-    match tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with
-    | .inl refused => by rw [hRow] at refused; cases Library.ok_inj refused
-    | .inr found => found
-  obtain rfl : selSlot = slot := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRow))
-  obtain rfl : selected.entries = es := Library.ok_inj (selected.read.symm.trans hRead)
-  have hKeepCount : ∀ c ∈ calls, KeepCountCall c.1 := by
-    rw [hCallsEq]; intro c hc; cases List.mem_singleton.mp hc; trivial
-  have hNoRep : ∀ c ∈ calls, ∀ t, c ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report t)))) := by
-    rw [hCallsEq]; intro c hc _ hEq; cases List.mem_singleton.mp hc; cases hEq
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
-  have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
-  have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
-  let g0 : Program := g.ending handle (some .aborted)
-  have hAfter := Program.after_tcp_step codeOffsets s g0 step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
-    (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow hNoPoll onDevice.1 (by rw [hMore])
-  have hFields : (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
-      (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).limit = g.limit ∧
-      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
-      (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).anyIp = g.anyIp ∧
-      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
-      (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).settledAt = none := by
-    simp [Program.after, said, shownBy, g0, Program.ending]
-  have hSameRows : SameTcpRows before.sockets (before.withTcp next).sockets := by
-    constructor
-    · rintro row e' ⟨es1, hR1, hAt1⟩
-      obtain rfl := Library.ok_inj (hRef'.symm.trans hR1)
-      have hVal : (UScalar.cast .Usize row : Usize).val = row.val := by
-        have hb := row.hBounds
-        simp [UScalar.cast, UScalar.val, Nat.mod_eq_of_lt (by omega : row.val < 2 ^ System.Platform.numBits)]
-      by_cases hEq : UScalar.cast .Usize row = slot
-      · have hAt1' : es'[slot]? = some e' := by rw [← hEq]; simpa [hVal] using hAt1
-        cases Option.some.inj ((hAt' entry selected.at_).symm.trans hAt1')
-        exact ⟨entry, ⟨es, hRead, by rw [← hVal, hEq]; exact selected.at_⟩, rfl, rfl, rfl⟩
-      · have hOth := hOther' (UScalar.cast .Usize row) hEq
-        have hAt1' : es'[UScalar.cast .Usize row]? = some e' := by simpa [hVal] using hAt1
-        rw [hOth] at hAt1'
-        exact ⟨e', ⟨es, hRead, by simpa [hVal] using hAt1'⟩, rfl, rfl, rfl⟩
-    · rintro row e ⟨es1, hR1, hAt1⟩
-      obtain rfl := Library.ok_inj (hRead.symm.trans hR1)
-      have hVal : (UScalar.cast .Usize row : Usize).val = row.val := by
-        have hb := row.hBounds
-        simp [UScalar.cast, UScalar.val, Nat.mod_eq_of_lt (by omega : row.val < 2 ^ System.Platform.numBits)]
-      by_cases hEq : UScalar.cast .Usize row = slot
-      · have hAt1' : es[slot]? = some e := by rw [← hEq]; simpa [hVal] using hAt1
-        cases Option.some.inj (selected.at_.symm.trans hAt1')
-        exact ⟨{ entry with room := 0#usize }, ⟨es', hRef', by rw [← hVal, hEq]; exact hAt' entry selected.at_⟩, rfl, rfl, rfl⟩
-      · have hOth := hOther' (UScalar.cast .Usize row) hEq
-        exact ⟨e, ⟨es', hRef', by rw [← hVal, hOth]; simpa [hVal] using hAt1⟩, rfl, rfl, rfl⟩
-  have hTable : TcpTableOf codeOffsets s (before.withTcp next).sockets
-      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
-        (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow)
-      (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])) :=
-    { tcps := fun h => by
-        rw [hAfter.1]
-        change h ∈ g.tcps ↔ _
-        rw [stands.program.tcps h]
-        constructor
-        · rintro ⟨e, m1, a1, t1⟩; obtain ⟨e', a', t', -, -⟩ := hSameRows.forth _ e a1; exact ⟨e', m1, a', t'.trans t1⟩
-        · rintro ⟨e', m1, a', t1⟩; obtain ⟨e, a1, t', -, -⟩ := hSameRows.back _ e' a'; exact ⟨e, m1, a1, t'.symm.trans t1⟩
-      tcpOnce := by rw [hAfter.1]; exact stands.program.tcpOnce
-      unheld := by rw [hAfter.1, hAfter.2.1]; exact stands.program.unheld
-      tcpPlaces := hPlaces'
-      tcp := by
-        rintro h e' ⟨m1, ⟨es1, hR1, hAt1⟩, hTag1⟩
-        obtain rfl := Library.ok_inj (hRef'.symm.trans hR1)
-        have hVal : (UScalar.cast .Usize h.row : Usize).val = h.row.val := by
-          have hb := h.row.hBounds
-          simp [UScalar.cast, UScalar.val, Nat.mod_eq_of_lt (by omega : h.row.val < 2 ^ System.Platform.numBits)]
-        by_cases hEq : UScalar.cast .Usize h.row = slot
-        · have hAt1' : es'[slot]? = some e' := by rw [← hEq]; simpa [hVal] using hAt1
-          cases Option.some.inj ((hAt' entry selected.at_).symm.trans hAt1')
-          have hIs : h = handle := by
-            have ht : h.tag = handle.tag := hTag1.symm.trans selected.tag
-            have hr : h.row = handle.row := UScalar.eq_of_val_eq (by rw [← hVal, hEq]; exact selected.row)
-            cases h; cases handle; simp_all
-          subst hIs
-          have was := stands.program.tcp handle entry (tcpNamed_of_selected minted selected)
-          have hRep := tcpSocketOf_after_reports (before := before.sockets) (after := (before.withTcp next).sockets)
-            (g := g0) (g' := g0.after codeOffsets s step _ _ g.tcpNow) (r := r) (more := recordsSeen (tcpRanSeen (p := p) steps calls) [])
-            (h := handle) (e := entry) (calls := calls)
-            ⟨was.named, was.nm, was.listens, was.icmp, was.abandoned, was.options,
-              by simpa [g0, Program.ending, put] using (show ([] : List U8).length = 0 from rfl)⟩
-            hEp (by rw [hMore]) hAfter.2.1 hAfter.2.2.1 hAfter.2.2.2.2.2.1 hAfter.2.2.2.1
-            (hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 handle)
-            (hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 handle)
-          have hNoChange := tcpEntryAfterCalls_of_no_reports (UScalar.cast .Usize handle.row) entry hNoRep
-          rw [hNoChange] at hRep
-          exact
-            { named := hRep.named
-              nm := hRep.nm
-              listens := hRep.listens
-              icmp := hRep.icmp
-              abandoned := hRep.abandoned
-              options := hRep.options
-              room := by rw [hAfter.2.2.2.1]; simp [g0, Program.ending, put] }
-        · have hOth := hOther' (UScalar.cast .Usize h.row) hEq
-          have hAtOld : es.val[h.row.val]? = some e' := by
-            have : es'[UScalar.cast .Usize h.row]? = some e' := by simpa [hVal] using hAt1
-            rw [hOth] at this; simpa [hVal] using this
-          have hNe : h ≠ handle := by rintro rfl; exact hEq (handle_slot_eq selected.row)
-          have was := stands.program.tcp h e' ⟨m1, ⟨es, hRead, hAtOld⟩, hTag1⟩
-          have hRep := tcpSocketOf_after_reports (before := before.sockets) (after := (before.withTcp next).sockets)
-            (g := g0) (g' := g0.after codeOffsets s step _ _ g.tcpNow) (r := r) (more := recordsSeen (tcpRanSeen (p := p) steps calls) [])
-            (h := h) (e := e') (calls := calls)
-            ⟨was.named, was.nm, was.listens, was.icmp, was.abandoned, was.options,
-              by simpa [g0, Program.ending, put, hNe] using was.room⟩
-            hEp (by rw [hMore]) hAfter.2.1 hAfter.2.2.1 hAfter.2.2.2.2.2.1 hAfter.2.2.2.1
-            (hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h)
-            (hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 h)
-          have hNoChange := tcpEntryAfterCalls_of_no_reports (UScalar.cast .Usize h.row) e' hNoRep
-          rwa [hNoChange] at hRep
-      leaving := fun row e' at' => by
-        obtain ⟨e, a1, -, st', -⟩ := hSameRows.back row e' at'
-        rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.1, st']
-        exact stands.program.leaving row e a1
-      tcpRows := fun row e' at' => by
-        obtain ⟨e, a1, -, -, gen'⟩ := hSameRows.back row e' at'
-        rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, gen']
-        exact stands.program.tcpRows row e a1
-      over := fun k nm over has => by
-        rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at over
-        rw [hAfter.2.1] at has
-        have has : g.nm k = some nm := has
-        by_cases eq : k = handle
-        · subst eq
-          obtain ⟨_, first, asked⟩ := tcpAbortCalls_first named0 hRow
-          rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
-          exact stands.over_abort_at reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-            has asked first
-        · exact stands.over_after reached ran0
-            (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
-            (by simpa [g0, Program.ending, put, eq] using over) has
-      shown := fun k => by
-        rw [hAfter.2.1, hAfter.2.2.2.2.1]
-        exact stands.shown_after reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-          (fun _ _ c mem => (ran0.1.within c mem).mono fun _ => False.elim)
-          fun _ _ _ _ _ _ mem => (hKeepCount _ mem).elim
-      runs := fun k nm has => by
-        rw [hAfter.2.1] at has
-        rw [hAfter.2.2.2.2.2.1, show (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])).tcpEvents =
-          r.tcpEvents ++ tcpHostEvents calls by simp [Records.and, hMore], userCalls_append_tcpHostEvents]
-        refine (stands.program.runs k nm has).and_calls (noSetOn_hostCalls ?_)
-        rw [hCallsEq]
-        intro c hc n setting data is
-        cases List.mem_singleton.mp hc; cases is }
-  exact stands.program.frame_tcp_records rfl
-    (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-    ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
-      hAfter.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
-    hTable (hFields.1.trans stands.program.limit) (hFields.2.1.trans stands.program.anyIp)
-    ⟨now, nowRan, at_⟩ ⟨_, shown.addressing, rfl⟩
-    ((stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState g0).after
-      codeOffsets s step _ _ g.tcpNow hNothing)
-    (stands.program.tcpNow.trans (congrArg UScalar.val hNow).symm)
-    (by intro polled last; rw [hFields.2.2] at last; cases last)
 
 /-- No call of `remove` before its settlement changes who holds a row. -/
 private theorem quiet_abort_pulls {who : TcpName} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
@@ -840,7 +656,6 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
 
 #print axioms keepsProgram_setTcpOptions_ok
 #print axioms keepsProgram_setTcpOptions_ok_unopened
-#print axioms keepsProgram_abortTcp_ok
 #print axioms keepsProgram_removeTcp_ok
 #print axioms keepsProgram_releaseTcp_ok
 

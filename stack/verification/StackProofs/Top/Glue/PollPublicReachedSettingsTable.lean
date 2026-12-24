@@ -7,7 +7,8 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 Every write of one TCP entry but `set_options` leaves its settings, and the tag
 of an entry in use, or makes it a new socket's. `TcpSettingsFrame` asks a fact to be kept by such a write.
 `TcpEntryFrame` asks less: `add_tcp` alone makes an entry a new socket's, and an OPEN alone writes the
-generation an entry in use keeps. The reports a poll pulls and its sweep of the leaving sockets do neither. -/
+generation an entry in use keeps. The reports a poll pulls and its sweep of the leaving sockets do neither:
+`TcpPollFrame` asks a fact to be kept by these writes alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -52,6 +53,23 @@ structure TcpEntryFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks �
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
     b.entries = back (entries.set_opt slot next) → TcpEntryLeft entries slot next → I b
 
+/-- `I` reads the entries, and the writes of a poll keep it: a poll writes in an entry the reports it pulled for the
+entry's connection, and makes an entry free that its socket left. -/
+structure TcpPollFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
+  same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  /-- Nothing given back where nothing was lent. -/
+  unwritten : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize},
+    I a → tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
+    b.entries = back (entries.set_opt slot none) → I b
+  reported : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
+    {old : sockets.TcpEntry} {icmp : Option fictionet_interface_datagrams.IcmpMessage} {abandoned : U64}, I a →
+    tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
+    entries[slot]? = some old → b.entries = back (entries.set_opt slot (some { old with icmp, abandoned })) → I b
+  freed : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
+    {old : sockets.TcpEntry}, I a → sockets.tcp.TcpSockets.leaving tcp a slot = ok true →
+    tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
+    entries[slot]? = some old → b.entries = back (entries.set_opt slot (some { old with state := .Free })) → I b
+
 /-- An OPEN that was answered with a name keeps `I`: it writes the name's generation in the entry at
 `slot`, and what goes with it. -/
 def TcpOpenWritten (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) (slot : Usize) : Prop :=
@@ -94,26 +112,37 @@ theorem kept_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {entries : S
       first | exact fun h => ⟨h, rfl, rfl⟩ | exact nofun) : I b :=
   frame.written start lent given fun _ eq => ⟨old, here, by cases eq; exact ⟨same, named⟩⟩
 
-private theorem keep_report (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {socketName report}
+/-- A poll's writes are such writes. -/
+theorem polled (frame : TcpEntryFrame tcp I) : TcpPollFrame tcp I where
+  same := frame.same
+  unwritten := frame.none_written
+  reported start lent here given := frame.kept_written start lent here given rfl
+  freed start _ lent here given := frame.kept_written start lent here given rfl
+
+end TcpEntryFrame
+
+namespace TcpPollFrame
+
+private theorem keep_report (frame : TcpPollFrame tcp I) {a b : TcpSocks} {socketName report}
     (run : sockets.tcp.TcpSockets.keep_report tcp a socketName report = ok b) (start : I a) : I b := by
   unfold sockets.tcp.TcpSockets.keep_report at run
   obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
   cases here : entries[socketName.row]? with
-  | none => rw [here] at run; cases Library.ok_inj run; exact frame.none_written start lent rfl
+  | none => rw [here] at run; cases Library.ok_inj run; exact frame.unwritten start lent rfl
   | some e =>
     rw [here] at run
     obtain ⟨current, _, run⟩ := Library.bind_ok_inv run
     cases current with
-    | false => cases Library.ok_inj run; exact frame.kept_written start lent here rfl rfl
+    | false => cases Library.ok_inj run; exact frame.reported start lent here rfl
     | true =>
       cases report with
       | Icmp _ _ _ | Abandoned _ =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact frame.kept_written start lent here rfl rfl
-      | _ => cases Library.ok_inj run; exact frame.kept_written start lent here rfl rfl
+        cases Library.ok_inj run; exact frame.reported start lent here rfl
+      | _ => cases Library.ok_inj run; exact frame.reported start lent here rfl
 
-private theorem pull_one (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
+private theorem pull_one (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
     (run : sockets.tcp.TcpSockets.pull_one tcp a now = ok (more, b)) (start : I a) : I b := by
   unfold sockets.tcp.TcpSockets.pull_one at run
   obtain ⟨⟨pulled, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -127,7 +156,7 @@ private theorem pull_one (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U
       cases (Library.ok_pair_inj run).2
       exact frame.keep_report keep (frame.same start rfl)
 
-theorem pull_reports (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
+theorem pull_reports (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b)) (start : I a) : I b := by
   have rest : ∀ (a b : TcpSocks), sockets.tcp.TcpSockets.keep_reports_loop tcp a now = ok b → I a → I b := by
     apply sockets.tcp.TcpSockets.keep_reports_loop.fixpoint_induct tcp now
@@ -149,28 +178,34 @@ theorem pull_reports (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U64} 
     cases (Library.ok_pair_inj run).2
     exact rest mid _ loop step
 
-private theorem swept (frame : TcpEntryFrame tcp I) {rows at_ : Usize} {a b : TcpSocks}
+private theorem swept (frame : TcpPollFrame tcp I) {rows at_ : Usize} {a b : TcpSocks}
     (walk : StackEffect.Swept tcp rows at_ a b) : I a → I b := by
   induction walk with
   | over _ => exact id
   | stays _ _ _ _ ih => exact ih
   | owes _ _ _ _ _ ih => exact fun start => ih (frame.same start rfl)
-  | @frees slot _ _ es _ _ _ _ _ _ _ lent _ ih =>
+  | @frees slot _ _ es _ _ _ _ _ leaving _ lent _ ih =>
     refine fun start => ih ?_
     cases here : es[slot]? with
-    | none => exact frame.none_written start lent rfl
-    | some e => exact frame.kept_written start lent here rfl rfl
+    | none => exact frame.unwritten start lent rfl
+    | some e => exact frame.freed start leaving lent here rfl
 
-theorem sweep_leaving (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U64} {told : Bool}
+theorem sweep_leaving (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} {told : Bool}
     (run : sockets.tcp.TcpSockets.sweep_leaving tcp a now = ok (told, b)) (start : I a) : I b := by
   obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp run
   exact frame.swept walk (frame.pull_reports pull start)
 
 /-- Such a fact goes through every part of a poll. -/
-theorem entries (frame : TcpEntryFrame tcp I) : TcpEntriesFrame tcp I :=
+theorem entries (frame : TcpPollFrame tcp I) : TcpEntriesFrame tcp I :=
   ⟨frame.same, frame.pull_reports, frame.sweep_leaving⟩
 
-end TcpEntryFrame
+end TcpPollFrame
+
+theorem TcpEntryFrame.pull_reports (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
+    (run : sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b)) (start : I a) : I b :=
+  frame.polled.pull_reports run start
+
+theorem TcpEntryFrame.entries (frame : TcpEntryFrame tcp I) : TcpEntriesFrame tcp I := frame.polled.entries
 
 #print axioms TcpEntryFrame.entries
 

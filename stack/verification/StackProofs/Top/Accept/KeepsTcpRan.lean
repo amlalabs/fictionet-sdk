@@ -107,7 +107,7 @@ theorem saw_tcp_step {before after : p.State} {call : PublicCall p before after}
 /-- Host calls whose row-count invariance is proved in `TcpTop`. -/
 def KeepCountCall : TcpSettleCall → Prop
   | .inl (.OpenPassive .., _) | .inl (.OpenActive .., _) | .inl (.Set .., _)
-  | .inl (.Abort .., _) | .inl (.Release .., _) | .inr (.inl _) | .inr (.inr ()) => True
+  | .inl (.Abort .., _) | .inl (.Close .., _) | .inl (.Release .., _) | .inr (.inl _) | .inr (.inr ()) => True
   | _ => False
 
 /-- A `TcpHostRan` sequence of `KeepCountCall`s preserves `Rows.count`. -/
@@ -155,6 +155,12 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type}
           obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
           exact TcpTop.host_call_abort_keeps_count laws hCall
+        | Close nm =>
+          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
+          simp only at hRun
+          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
+          exact TcpTop.host_call_close_keeps_count laws hCall
         | Release nm =>
           unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
           simp only at hRun
@@ -293,8 +299,7 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
     (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot)
     (runs : RunsWith (userCalls r'.tcpEvents) nm (g'.options h))
-    (over : ∀ k n, g'.over k ≠ none → g'.nm k = some n → ConnectionNow o s r' n fun _ log =>
-      ended (proj (entries log)) = true ∨ userEnded log = true)
+    (over : ∀ {how} k n, g'.over k = some how → g'.nm k = some n → ConnectionNow o s r' n fun _ log => OverAs how log)
     (shown : ShownReceivable o s g' r') :
     TcpTableOf o s set' g' r' := by
   obtain ⟨selSlot, entry, selected⟩ :=
