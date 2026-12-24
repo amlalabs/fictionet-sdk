@@ -474,7 +474,7 @@ structure BareAddress4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
 theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv ahead c s q)
     (rq : fictionet_interface_packets.Address4Request) :
-    ∃ s' q', BareAddress4SpecPost c s q rq s' q' := by
+    ∃ s' q', BareAddress4SpecPost (ahead := ahead) c s q rq s' q' := by
   obtain ⟨s', done⟩ := LinkEffect.address4_held s rq inv.addrs4_len
   obtain ⟨step, nodup⟩ := address4_step inv.maxAddrs4_eq inv.addrs4_eq inv.addrs4_nodup done
   have kept := LinkEffect.address4_keeps_parts Mem done.run
