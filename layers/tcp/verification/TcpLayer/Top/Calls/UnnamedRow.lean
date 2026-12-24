@@ -26,7 +26,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {slot : Usize} {row : conn.Conn Bf Rn} {mtu : U32}
 
 /-- A row with no generation is CLOSED, has no octet unread, and has no end to tell but "no connection". -/
-private theorem unnamed_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+theorem unnamed_row (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row))
     (unnamed : row.generation = 0#u64) :
     row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize ∧
@@ -90,11 +90,24 @@ theorem write_send_at_unnamed (rel : TcpRel mem laws config key cookieKey device
         unfold TcpEffect.sendRefusal
         rw [closed]
         cases row.incarnation.send.fin <;> exact ⟨_, rfl⟩
-      obtain ⟨told, reading⟩ : ∃ told, tcp_error_of e = ok told := by
+      obtain ⟨told, reads⟩ : ∃ told, tcp_error_of e = ok told := by
         rw [TcpEffect.tcp_error_of_eq]
         cases e <;> exact ⟨_, rfl⟩
       exact nomatch (Library.ok_pair_inj (ran.symm.trans
-        (TcpEffect.write_send_at_refused mem s _ data place held refusal reading))).1
+        (TcpEffect.write_send_at_refused mem s _ data place held refusal reads))).1
+
+/-- The two runs of `Tcp::readable` on a row the name owns are the octets it holds unread. -/
+theorem owned_runs (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (owned : TcpEffect.ownsName row nm.generation) {first second : Slice U8}
+    (runs : stream.Tcp.readable mem s nm = ok (first, second)) :
+    TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer = first.val ++ second.val ∧
+      (first.val ++ second.val).length = row.recv_buffer.len.val := by
+  obtain ⟨_, _, again, -, holds⟩ :=
+    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r => (row_wf_of_rel rel r).2.1
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (runs.symm.trans again)
+  have octets := (holds row read).1 owned
+  exact ⟨octets.symm, octets ▸ TcpLayerTopDataRecv.ringBytes_length _ _ (row_wf_of_rel rel read).2.1⟩
 
 /-- The two runs of `Tcp::readable` are what the row the name owns holds unread. -/
 theorem readable_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (owns : RowOwnsName mem s nm)
@@ -102,10 +115,7 @@ theorem readable_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s 
     ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
       row.generation = nm.generation ∧
       TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer = first.val ++ second.val := by
-  obtain ⟨-, row, read, named, held⟩ := owns
-  obtain ⟨_, _, again, -, holds⟩ :=
-    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r => (row_wf_of_rel rel r).2.1
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans runs)
-  exact ⟨row, read, named, ((holds row read).1 ⟨named, held⟩).symm⟩
+  obtain ⟨-, row, read, owned⟩ := owns
+  exact ⟨row, read, owned.1, (owned_runs rel read owned runs).1⟩
 
 end TcpTop
