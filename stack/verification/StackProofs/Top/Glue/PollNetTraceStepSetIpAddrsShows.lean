@@ -46,26 +46,33 @@ private theorem quiet_normal (es : List _root_.Link.Calls.Ev) :
     ∀ e ∈ es.map LinkConfigEv.normal, LinkEvQuiet e := by
   intro e he
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
-  exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+  exact ⟨nofun, nofun, nofun⟩
 
 private theorem quiet_singleton_address4 (rq : StackBoundary.Address4Request) :
     ∀ e ∈ ([.directAddress4 rq] : List LinkConfigEv), LinkEvQuiet e := by
   intro e he
   obtain rfl := List.mem_singleton.mp he
-  exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+  exact ⟨nofun, nofun, nofun⟩
 
 private theorem quiet_singleton_broadcasts (bs : List _root_.Link.Bytes) :
     ∀ e ∈ ([.directSetIpv4Broadcasts bs] : List LinkConfigEv), LinkEvQuiet e := by
   intro e he
   obtain rfl := List.mem_singleton.mp he
-  exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+  exact ⟨nofun, nofun, nofun⟩
 
-private theorem quiet_singleton_request6 (t : Nat) (rq : StackBoundary.AddressRequest)
-    (own' : List _root_.Link.Nd.Host.OwnAddress) (reports : List StackBoundary.AddressReport) :
-    ∀ e ∈ ([.directRequest6 t rq own' reports] : List LinkConfigEv), LinkEvQuiet e := by
+private theorem quiet_withdraw6 (t : Nat) (a : List UInt8) (own' : List _root_.Link.Nd.Host.OwnAddress)
+    (reports : List StackBoundary.AddressReport) :
+    ∀ e ∈ ([.directRequest6 t (.withdraw a) own' reports] : List LinkConfigEv), LinkEvQuiet e := by
   intro e he
   obtain rfl := List.mem_singleton.mp he
-  exact ⟨(fun _ h => nomatch h), (fun _ _ _ h => nomatch h)⟩
+  exact ⟨nofun, nofun, nofun⟩
+
+private theorem quiet_install6 (t : Nat) (a : List UInt8) (own' : List _root_.Link.Nd.Host.OwnAddress)
+    (reports : List StackBoundary.AddressReport) :
+    ∀ e ∈ ([.directRequest6 t (.install a false none none) own' reports] : List LinkConfigEv), LinkEvQuiet e := by
+  intro e he
+  obtain rfl := List.mem_singleton.mp he
+  exact ⟨nofun, nofun, nofun⟩
 
 private theorem link_configure_bare_quiet {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
@@ -91,13 +98,13 @@ private theorem link_configure_bare_quiet {R MB : Usize} {c₀ : _root_.Link.Cal
     (fun addr ⟨r, clk, hlen, hq⟩ => by
       obtain ⟨next, own', reports, native, after, _⟩ := r.request6_step before.last_now (.Withdraw addr)
       refine ⟨next, _, native, ⟨after, (request6_keeps native).1.2.1.trans clk,
-        hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_singleton_request6 _ _ _ _)⟩, by rw [clk]; rfl⟩)
+        hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_withdraw6 _ _ _ _)⟩, by rw [clk]; rfl⟩)
     ⟨rel, rfl, le_rfl, by simp⟩
   obtain ⟨two, ⟨rel2, _, _, q2⟩, _⟩ := calls.installs.replay (time := before.link.now) (Rel := P)
     (fun addr ⟨r, clk, hlen, hq⟩ => by
       obtain ⟨next, own', reports, native, after, _⟩ := r.request6_step before.last_now (.Install addr false none none)
       refine ⟨next, _, native, ⟨after, (request6_keeps native).1.2.1.trans clk,
-        hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_singleton_request6 _ _ _ _)⟩, by rw [clk]; rfl⟩)
+        hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_install6 _ _ _ _)⟩, by rw [clk]; rfl⟩)
     ⟨rel1, clock1, len1, q1⟩
   refine ⟨one ++ two, ?_, ?_⟩
   · rw [stages.returned_layers.1]
@@ -130,7 +137,7 @@ private theorem link_configure_ethernet_quiet {R MB : Usize} {c₀ : _root_.Link
     (fun addr ⟨r, sp, clk, hlen, hq⟩ => by
       obtain ⟨next, own', reports, native, hnow, after⟩ := r.request6_withdraw_step (reqNow := before.last_now) addr
       refine ⟨next, _, native, ⟨after, sp.request native, hnow.trans clk,
-        hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_singleton_request6 _ _ _ _)⟩, rfl⟩)
+        hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_withdraw6 _ _ _ _)⟩, rfl⟩)
     ⟨rel, spaced, rfl, le_rfl, by simp⟩
   let Q (s : StackDriven.LinkState) (l : List LinkConfigEv) : Prop :=
     ∃ t, t.val ≤ before.last_now.val ∧ LinkClockRel c₀ s t l lh ∧ s.now = before.link.now ∧
@@ -138,16 +145,15 @@ private theorem link_configure_ethernet_quiet {R MB : Usize} {c₀ : _root_.Link
   obtain ⟨two, ⟨t2, ht2, rel2, _, _, q2⟩, _⟩ := calls.installs.replay (time := before.last_now) (Rel := Q)
     (fun addr ⟨t, ht, r, clk, hlen, hq⟩ => by
       obtain ⟨next, own', reports, es_tick, native, hnow, _, after⟩ := r.request6_step ht (.Install addr false none none)
-      have qextra : ∀ rq, ∀ e ∈ es_tick.map LinkConfigEv.normal ++
-          [.directRequest6 before.last_now.val rq own' reports],
-          LinkEvQuiet e := by
-        intro rq e he
+      have qextra : ∀ e ∈ es_tick.map LinkConfigEv.normal ++ [.directRequest6 before.last_now.val
+          (LinkLayerState.readAddressRequest (.Install addr false none none)) own' reports], LinkEvQuiet e := by
+        intro e he
         rcases List.mem_append.mp he with h | h
         · exact quiet_normal es_tick e h
-        · exact quiet_singleton_request6 _ rq own' reports e h
+        · exact quiet_install6 _ _ own' reports e h
       refine ⟨next, es_tick.map LinkConfigEv.normal ++ [.directRequest6 before.last_now.val _ own' reports],
         native, ⟨before.last_now, le_rfl, by simpa [List.append_assoc] using after, hnow.trans clk,
-          hlen.trans (by simp), drop_prefix_quiet hq hlen (qextra _)⟩,
+          hlen.trans (by simp), drop_prefix_quiet hq hlen qextra⟩,
         by rw [linkRequests6_append, linkRequests6_normal, List.nil_append]; rfl⟩)
     ⟨target, early, rel1, clock1, len1, q1⟩
   refine ⟨t2, one ++ two, ?_, ?_, ?_⟩
@@ -183,14 +189,14 @@ private theorem link_configure_disabledV6_quiet {R MB : Usize} {c₀ : _root_.Li
       ⟨_, _, r.request6_run before.last_now (.Withdraw addr),
         ⟨r.request6_step before.last_now (.Withdraw addr),
           sp.request (r.request6_run before.last_now (.Withdraw addr)), clk,
-          hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_singleton_request6 _ _ _ _)⟩, rfl⟩)
+          hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_withdraw6 _ _ _ _)⟩, rfl⟩)
     ⟨rel, spaced, rfl, le_rfl, by simp⟩
   obtain ⟨two, ⟨rel2, _, _, _, q2⟩, _⟩ := calls.installs.replay (time := target) (Rel := P)
     (fun addr ⟨r, sp, clk, hlen, hq⟩ =>
       ⟨_, _, r.request6_run before.last_now (.Install addr false none none),
         ⟨r.request6_step before.last_now (.Install addr false none none),
           sp.request (r.request6_run before.last_now (.Install addr false none none)), clk,
-          hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_singleton_request6 _ _ _ _)⟩, rfl⟩)
+          hlen.trans (by simp), drop_prefix_quiet hq hlen (quiet_install6 _ _ _ _)⟩, rfl⟩)
     ⟨rel1, sp1, clock1, len1, q1⟩
   refine ⟨target, one ++ two, ?_, ?_, ?_⟩
   · rw [(stack_configure_factor ran).2.2.2.2]; exact early
@@ -233,7 +239,7 @@ private theorem link_configure_staged_quiet {p : PublicProfile} {base : PublicBa
         (stack_configure_unbounded ran).2.trans stage.2⟩, quiet⟩
 
 /-- An accepted `Stack.configure` produces the exact singleton IP commit event and Link events
-that contain no station or neighbour event. -/
+that contain no station or neighbour event and ask for no anycast address. -/
 theorem PublicLowerReached.configured_exact {p : PublicProfile} {before next : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p before m) {requested : iface.Addressing} {deferred accepted : Bool}
     (ran : NativeInterfaceConfigureRun before next requested deferred accepted) :

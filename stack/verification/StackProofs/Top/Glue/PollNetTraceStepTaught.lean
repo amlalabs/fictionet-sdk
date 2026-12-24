@@ -23,7 +23,7 @@ def PublicCall.TeachesLate (call : PublicCall p before after) (model : PublicMod
 
 theorem TaughtLate.of_quiet {cfg : _root_.Link.Calls.Config} {log : List LinkConfigEv}
     (quiet : ∀ e ∈ log, LinkEvQuiet e) : TaughtLate cfg log :=
-  .of_none fun _ _ _ there => quiet _ there
+  .of_none fun _ _ _ there => (quiet _ there).2.1 _ _ _ rfl
 
 theorem LearnShown.taughtLate {R MB : Usize} {s s' : Stack R MB} {medium : fictionet_layer_link.Medium} {address : U32}
     {mac : Std.Array U8 6#usize} {events : List LinkConfigEv} (shown : LearnShown medium s s' address mac events)
