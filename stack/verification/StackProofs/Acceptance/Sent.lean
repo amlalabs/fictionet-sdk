@@ -56,11 +56,11 @@ def msOf (now : Int) : Nat := min (now.toNat / 1000) (U64.max - 1)
 /-- The retransmission timeout, in whole milliseconds, that a host has after a measurement. It rounds up: SRTT and RTTVAR
 get three more binary digits with each measurement, so no host keeps them for ever without rounding, and one that rounded
 down would send early. "There is no requirement for the clock granularity G used for computing RTT measurements and the
-different state variables" (RFC 6298 4). A microsecond is allowed for what the two gather; none while SRTT and the timeout
-are whole, since then neither was ever rounded. -/
+different state variables" (RFC 6298 4). A microsecond is allowed for what the two gather; none while SRTT and
+4 * RTTVAR are whole, since then neither was ever rounded. -/
 def measuredRto (p : RtoProfile) (srtt rttvar : Rat) : Rat :=
   let exact := srtt + max p.granularity (4 * rttvar)
-  p.bound (if srtt.den = 1 ∧ exact.den = 1 then exact else (exact + 1 / 1000).ceil)
+  p.bound (if srtt.den = 1 ∧ (4 * rttvar).den = 1 then exact else (exact + 1 / 1000).ceil)
 
 /-- The retransmission timeout of a host that has it in whole milliseconds, after the log. It is the host's own that is
 doubled: "The host MUST set RTO <- RTO * 2" (RFC 6298 5.5). -/
