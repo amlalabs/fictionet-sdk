@@ -2571,7 +2571,9 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 if has_deferred_rows && (row.incarnation.cold_mask & COLD_DEFERRED) != 0 {
-                    if time_advanced {
+                    // A user timeout reached at this clock ends the connection
+                    // at the next poll, put off or not (`tick_if_not_deferred`).
+                    if time_advanced || row.incarnation.user_timeout_at <= self.clock {
                         return 0;
                     }
                     let w = if row.incarnation.timers.wake < FAR {
