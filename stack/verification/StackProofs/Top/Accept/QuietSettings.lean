@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-open StackGlue.Poll
+open StackGlue.Poll LinkLayerForm IpLayerTop
 
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)}

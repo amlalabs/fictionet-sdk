@@ -31,8 +31,7 @@ theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamed
   obtain ⟨first, rest, rfl⟩ := List.append_of_mem taken
   have calls := ran.1
   rw [List.append_assoc, List.cons_append] at calls
-  obtain ⟨_, _, before, _, abort, _⟩ := calls.at_call
-    ⟨fun _ _ _ _ same => nomatch same, fun _ _ _ same => nomatch same⟩
+  obtain ⟨_, _, before, _, abort, _⟩ := calls.at_call (by constructor <;> nofun)
   obtain ⟨_, there⟩ := before.related rel
   obtain ⟨⟨_, _⟩, inner, abort⟩ := Library.bind_ok_inv abort
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj abort
@@ -56,8 +55,7 @@ theorem TcpTableLive.settled_unopened (live : TcpTableLive p m one) (named : Tcp
     (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
     (here : es[slot]? = some e) (inUse : e.state = .Named) (unopened : e.opened = none) : settled = true := by
   obtain ⟨_, _, rel⟩ := live
-  obtain ⟨_, _, before, _, settle, _⟩ := ran.1.at_call
-    ⟨fun _ _ _ _ same => nomatch same, fun _ _ _ same => nomatch same⟩
+  obtain ⟨_, _, before, _, settle, _⟩ := ran.1.at_call (by constructor <;> nofun)
   obtain ⟨_, there⟩ := before.related rel
   obtain ⟨⟨_, _⟩, inner, settle⟩ := Library.bind_ok_inv settle
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj settle

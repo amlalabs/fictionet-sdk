@@ -48,6 +48,7 @@ and no clause compares it with an answer.
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop
+open fictionet_interface_streams.tcp (TcpName)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv (SlotSome)
 open TcpLayerTopJoin (RowsHeldBut)

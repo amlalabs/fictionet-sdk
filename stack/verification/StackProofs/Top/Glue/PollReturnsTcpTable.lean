@@ -275,7 +275,7 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
       ⟨(open_resolution_rows_ringWf reached.tcp place).1, reached.tcp.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept (frame.send_slice ran start)
   | tcpSendRoom _ _ _ _ _ ran length =>
-    exact live.numbered_kept numbered (reached.tcp_send_room_ran ran length) (tcp_send_room_answer_kept ran _).kept
+    exact live.numbered_kept numbered (reached.tcp_send_room_calls ran length).ran (tcp_send_room_answer_kept ran _).kept
       (frame.send_room ran _ start)
   | tcpSendWritten _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_send_written_calls entries p.storage.tcpBuffers
