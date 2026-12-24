@@ -220,3 +220,45 @@ fn an_answer_to_a_repeated_syn_goes_before_the_end() {
     assert_eq!(w.send_one(1), None);
     ended(&mut w);
 }
+
+/// Past R2 no SYN,ACK goes again, so the user timeout does not wait for one
+/// that the peer's repeated SYN asked for.
+#[test]
+fn a_resend_past_r2_does_not_hold_the_user_timeout() {
+    let (mut w, _, syn, _) = half_open_with_syn(182_000);
+    let start = w.now;
+    for at in (500..=181_000).step_by(500) {
+        w.now = start + at;
+        while w.send_one(1).is_some() {}
+    }
+    let _ = w.arrive(1, &syn);
+    assert_eq!(w.send_one(1), None);
+    w.now = start + 181_999;
+    assert_eq!(w.send_one(1), None);
+    assert_eq!(w.hosts[1].row_state(0), Some(TcpState::SynReceived));
+    w.now = start + 182_000;
+    assert_eq!(w.send_one(1), None);
+    ended(&mut w);
+}
+
+/// The repeated SYN comes just before R2 and its answer is not asked for until
+/// R2 has passed: it can't go any more, and the user timeout does not wait.
+#[test]
+fn a_resend_that_r2_overtakes_does_not_hold_the_user_timeout() {
+    let (mut w, _, syn, _) = half_open_with_syn(182_000);
+    let start = w.now;
+    for at in (500..=179_500).step_by(500) {
+        w.now = start + at;
+        while w.send_one(1).is_some() {}
+    }
+    w.now = start + 179_999;
+    let _ = w.arrive(1, &syn);
+    w.now = start + 180_000;
+    assert_eq!(w.send_one(1), None);
+    w.now = start + 181_999;
+    assert_eq!(w.send_one(1), None);
+    assert_eq!(w.hosts[1].row_state(0), Some(TcpState::SynReceived));
+    w.now = start + 182_000;
+    assert_eq!(w.send_one(1), None);
+    ended(&mut w);
+}

@@ -226,7 +226,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// end the connection before its SYN,ACK has been resent: Linux resends
     /// a request's SYN,ACK whatever `TCP_USER_TIMEOUT` says. While the resend
     /// has neither gone nor been put off by the layer below, the connection
-    /// keeps until the next expiry.
+    /// keeps as long as it may still go ([`resend_until`](Self::resend_until)).
     const fn half_open_user_timeout_deadline(&self) -> u64 {
         if self.incarnation.retrans.retransmissions == 0 {
             return FAR;
@@ -240,7 +240,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             return over;
         }
-        max64(over, self.incarnation.timers.retransmit)
+        max64(over, self.resend_until())
+    }
+
+    /// When the wait for a half-open connection's resend is over at the
+    /// latest: at the next expiry of the retransmission timer, or at the R2
+    /// time once that alone keeps the SYN,ACK back
+    /// ([`check_retrans_r1_r2`](Self::check_retrans_r1_r2)).
+    const fn resend_until(&self) -> u64 {
+        let expiry = self.incarnation.timers.retransmit;
+        if self.incarnation.retrans.retransmissions <= crate::conn::R1_RETRANSMISSIONS {
+            return expiry;
+        }
+        min64(
+            expiry,
+            self.incarnation
+                .retrans
+                .retry_since
+                .saturating_add(self.incarnation.retrans.r2_syn_ms),
+        )
     }
 
     /// Marks the row's segment as put off by the layer below, or takes the
