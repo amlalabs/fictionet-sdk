@@ -29,7 +29,7 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
     {handle : sockets.TcpHandle} {lent : core.result.Result (List U8) sockets.tcp.SendError}
     (said : step.call = .tcpRoom handle lent) (device : step.read = []) {held : List U8}
     (rows : SameTcpRows before.sockets (before.withTcp next).sockets)
-    (held_ : TcpLayerTopJoin.RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False)
+    (rowsHeld : TcpLayerTopJoin.RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False)
       before.sockets.tcp.host next.host)
     (places : TcpPlaces s next)
     (clock : next.now = before.sockets.tcp.now)
@@ -43,7 +43,7 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
   rw [Records.and_nothing]
   have same := Program.after_sockets o s { g with room := put g.room handle held } step r {} g.tcpNow noPoll
     device rfl rfl
-  refine stands.program.frame_tcp rfl rows held_ places
+  refine stands.program.frame_tcp rfl rows rowsHeld places
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
       same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     (fun h e named => ?_)
@@ -104,7 +104,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have rows := sameTcpRows_of_written (before := before) wrote rfl rfl rfl
   obtain ⟨⟨count, places, isCount⟩, entries, small⟩ := stands.program.tcpPlaces.written wrote
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ⟨rows.back, rows.forth⟩
-    (stands.reached.tcpLive.heldBut (stands.reached.tcp_send_room_ran (timed := false) ran length))
+    ((TcpLayerTopJoin.RowsKept.of_rowsHeld rowsHeld).trans (.of_rows rfl)).holders.heldBut
     ⟨⟨count, ?_, isCount⟩, entries, small⟩ now ?_
   · unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at places ⊢
     simp only [lift, Std.bind_ok] at places ⊢
