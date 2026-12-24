@@ -95,10 +95,8 @@ theorem step_no_packet_owed {q q' : State} {e : Ev} (step : Step c q e q') (none
       | (obtain ⟨_, _, -, -, -, -, rfl⟩ := step; simpa using here)
   | evict t claim =>
     obtain ⟨-, -, -, -, _, -, step⟩ := step
-    cases claim with
-    | peer => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := step <;> exact here
-    | send => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ := step <;> simpa using here
-    | router => obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := step <;> simpa using here
+    cases claim <;> simp only [EvictClaim.Removes] at step <;> casesm* _ ∨ _, _ ∧ _, ∃ _, _ <;> subst_vars <;>
+      simpa using here
   | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here
   | routerExpires => obtain ⟨-, _, -, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here
   | age => obtain ⟨-, -, _, -, rfl⟩ := step; exact (push_mem ..).1 here
