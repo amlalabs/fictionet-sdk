@@ -248,20 +248,6 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
             rw [hred_eq, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl, rfl, rfl⟩ := h; exact hmatch) hEq.symm
 
-/-- The prepare invariant supplies the route-cache condition for a positive first-hop result. -/
-theorem firstHopWithStatic_of_configuredHop4_some
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : RoutedPaths c (redirOf s.host) paths)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
-    {now : U64} {src dst nh : U32} {tos : U8}
-    (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
-    FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 nh.val) :=
-  firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4 hPaths hClean.noStaleRoute4 hHop
-
 /-- An absent native IPv4 hop excludes an RFC first hop when active
 longest-prefix matches agree on broadcast legality for the same lookup. -/
 theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
@@ -373,22 +359,6 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
           rw [hgeq] at legal
           exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hdf c.gateway4 hbc legal
 
-/-- The prepare invariant supplies the cache and active-route agreement needed by the negative first-hop result. -/
-theorem no_firstHopWithStatic_of_configuredHop4_none
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : RoutedPaths c (redirOf s.host) paths)
-    (hRedir : RedirUnicast e4 (redirOf s.host))
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
-    {now : U64} {src dst : U32}
-    (hNone : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst 0#u8 none) :
-    ¬ ∃ hop, FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, 0⟩ hop :=
-  no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie hPaths hRedir
-    hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie hNone
-
 /-- A legal IPv4 expiry response is impossible when each local source has
 no native hop and the active longest-prefix route choices agree. -/
 theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
@@ -438,23 +408,6 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
   exact no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie hinv.paths hRedirUsable noStale noTie
     (hall_none e_src he_mem) ⟨f0.nextHop, hf0_fh⟩
 
-/-- The stronger prepare invariant excludes an expiry response when no local source has a hop. -/
-theorem no_expire4ReplyOk_of_all_none
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    {eff : U64} {srcU : U32} {z : Host.Zero}
-    (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
-    (hall_none : ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) eff e.address srcU 0#u8 none) :
-    ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs :=
-  no_expire4ReplyOk_of_all_none_of_noBcastTie hHost hR4Eq hR6Eq hinv
-    hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie hsrc_bv hall_none
-
 /-- Exact IPv4 expiry response for a queued native frame with an aligned route cache. -/
 theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -487,10 +440,9 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
     (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
     Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z [f] := by
-  let c576 : Config := { c with mtu := 1280#usize }
-  have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.at1280
-  obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c576 e4 e6 g4 g6 hok576 from_ hloc_f
-  obtain ⟨hnb_d, hlt14_d, hne0_d, _⟩ := local4_facts c576 e4 e6 g4 g6 hok576 dstU hloc_d
+  have single {a : U32} (held : IsLocal4 e4 a) : SingleHost4 e4 a :=
+    have ⟨narrow, low, notZero, notLoop⟩ := local4_facts _ e4 e6 g4 g6 (hinv.cfgOk.at1280 (any := false)) a held
+    ⟨narrow, low, notZero, notLoop⟩
   have hvs_src : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
       srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val := by
     have hv := Addressed4.valid_source haddr_z
@@ -499,62 +451,10 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     have hv2 := congrArg UScalar.val e
     have hmax32 : core.num.U32.MAX.val = 4294967295 := by simp [core.num.U32.MAX, U32.rMax]
     rw [hmax32] at hv2; exact hv (Or.inl (Or.inr (by omega)))
-  have hnsupp : ¬ Icmp4ErrorSuppressed false
-      (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-        broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
-    intro hs
-    rcases hs with hforb | ⟨hrot, _⟩
-    · rcases hforb with ⟨hp1z, hlenz, herrz⟩ | hbc_d | hmc_d | hlim_d | h0_d | hlb | hfo_ne |
-        h0_s | h127_s | hbc_s | hlim_s | hmc_s | hce_s
-      · rw [IpLayerV4.icmp4NotError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1z hlenz] at herrz; cases herrz
-      · rw [hdst_hdr, hdst_inv_u, broadcastTo4_hostOf_iff] at hbc_d; exact hnb_d hbc_d
-      · unfold v4IsMulticast at hmc_d; rw [hdst_bv] at hmc_d; change dstU.val / 2 ^ 28 = 14 at hmc_d; omega
-      · unfold v4IsLimitedBroadcast at hlim_d; rw [hdst_bv] at hlim_d; exact hnb_d (Or.inl (by simpa using hlim_d))
-      · unfold v4IsThisNetwork at h0_d; rw [hdst_bv] at h0_d; change dstU.val / 2 ^ 24 = 0 at h0_d; omega
-      · simp only [hlg_f, Bool.false_eq_true, ↓reduceIte] at hlb; cases hlb
-      · exact hfo_ne hfo0
-      · unfold v4IsThisNetwork at h0_s; rw [hsrc_bv] at h0_s; exact hs24_nz h0_s
-      · unfold v4IsLoopback at h127_s; rw [hsrc_bv] at h127_s; exact hvs_src.2.1 h127_s
-      · rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff] at hbc_s; exact hvs_src.2.2.2 hbc_s
-      · unfold v4IsLimitedBroadcast at hlim_s; rw [hsrc_bv] at hlim_s
-        exact hvs_src.2.2.1 (UScalar.eq_of_val_eq (by simpa [core.num.U32.MAX, U32.rMax] using hlim_s))
-      · unfold v4IsMulticast at hmc_s; rw [hsrc_bv] at hmc_s; change srcU.val / 2 ^ 28 = 14 at hmc_s; omega
-      · unfold v4IsClassE at hce_s; rw [hsrc_bv] at hce_s; exact hs28_n15 hce_s.1
-    · cases hrot
-  have hndir_dst : ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast (BitVec.ofNat 32 (v4Dst z.invoking)) := by
-    rw [hdst_bv]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 dstU.val) = true
-    rw [broadcast4_hostOf_iff]; intro h1; exact hnb_d (Or.inr (Or.inr h1))
-  have hown_f : (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress out.header.src := by
-    rw [hsrc_o]; show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 from_.val) = true
-    rw [local4_hostOf_iff]; exact hloc_f
-  have hown_src_f : MaySendOwnSourceFields (hostAddresses (hostOf c e4 e6 g4 g6)) out.header.src := {
-    own := hown_f
-    not_this_network := by unfold v4IsThisNetwork; rw [hsrc_o]; exact hne0_f
-    not_limited_broadcast := by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_f (Or.inl (by simpa using e))
-    not_directed_broadcast := by
-      rw [hsrc_o]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 from_.val) = true
-      rw [broadcast4_hostOf_iff]; intro h1; exact hnb_f (Or.inr (Or.inr h1))
-    not_multicast := by unfold v4IsMulticast; rw [hsrc_o]; change ¬ from_.val / 2 ^ 28 = 14; omega }
-  have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out :=
-    Ipv4HostMaySendFields.spec {
-      ttl_ne := by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega
-      source_ok := Or.inl hown_src_f.spec
-      dest_not_this_network := by unfold v4IsThisNetwork; rw [hdst_o]; exact hs24_nz
-      loopback_off_network := fun _ => ⟨by unfold v4IsLoopback; rw [hsrc_o]; exact hne127_f,
-        by unfold v4IsLoopback; rw [hdst_o]; exact hvs_src.2.1⟩
-      link_broadcast_ok := fun h => by cases h }
-  have herr_resp : Icmp4ErrorResponse (errorContext4 (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6).upper4)
-      ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
-        broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩
-      .reassemblyTimeout out (.timeExceeded 1 (wire quote.val)) := Icmp4ErrorResponseFields.spec {
-    trusted := Or.inl htrust, router_short_total := fun h _ => by cases h
-    not_suppressed := hnsupp, dst_not_directed_broadcast := hndir_dst
-    src_own := hown_f, may_send := hmay_send, whole := hwh
-    encodes := hcar.1, protocol_icmp := hpr_o
-    dst_eq := by dsimp only; rw [hdst_o, hsrc_bv]
-    payload_encodes := hx_o, error_for := ⟨hfo0, hmf1, wire quote.val, rfl⟩
-    quote := by rw [hquote_w_8]; exact ⟨List.take_prefix _ _, by simp⟩ }
+  have herr_resp := timeExceeded4_response (broadcast4_hostOf_iff c e4 e6 g4 g6) (broadcastTo4_hostOf_iff c e4 e6 g4 g6)
+    ((local4_hostOf_iff c e4 e6 g4 g6 from_).mpr hloc_f) (single hloc_f) (single hloc_d) hvs_src htrust hfo0 hmf1 hlg_f
+    hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15 hno_icmp_err hquote_w_8 hcar.1.choose_spec hwh
+    (by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega) hpr_o hsrc_o hdst_o hx_o
   obtain ⟨sent, hcut, hcar_rep⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
     st.q.paths hcar hquote_w_8 hflen_le_mtu
   have hkey_f : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 srcU.val, 0⟩ := by
@@ -569,56 +469,15 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
   simp only [List.mem_singleton] at hg; subst hg
   exact ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, by rw [hHost, hR4Eq, hR6Eq]; exact hfh_f⟩
 
-/-- The prepare invariant supplies the route-cache condition for the queued IPv4 expiry response. -/
-theorem expire4ReplyOk_of_queued_te
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    {eff : U64} {from_ dstU srcU nh : U32} {z : Host.Zero} {quote : Slice U8}
-    {f : StackBoundary.Frame} {out : Ipv4Datagram}
-    (hloc_f : IsLocal4 e4 from_) (hloc_d : IsLocal4 e4 dstU)
-    (haddr_z : Addressed4 (hostOf { c with mtu := 1280#usize } e4 e6 g4 g6) z.invoking .unicast)
-    (htrust : V4HeaderTrusted z.invoking)
-    (hfo0 : v4FragmentOffset z.invoking = 0) (hmf1 : v4MF z.invoking = true)
-    (hlg_f : z.linkGroup = false)
-    (hdst_hdr : destination4 z.header = destination4 z.invoking)
-    (hsrc_inv_u : source4 z.invoking = natBytes 4 srcU.val)
-    (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
-    (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
-    (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
-    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
-    (hno_icmp_err : ¬ zeroNoErrorAbout4 z)
-    (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
-    (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
-    (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)
-    (hcar : IpLayerTop.CarriesCut c.mtu.val quote out f) (hwh : Ipv4Whole out)
-    (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
-    (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
-    (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
-    Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z [f] :=
-  expire4ReplyOk_of_queued_te_of_noStaleRoute4 hHost hMtu hR4Eq hR6Eq hinv hClean.noStaleRoute4
-    hloc_f hloc_d haddr_z htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz hs28_n15
-    hno_icmp_err hquote_w_8 hConf hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o
-
 end NativePrepareRoutes4
 
 #print axioms IpNativeStaticRoutes4Clean.of_empty
 #print axioms IpNativeStaticRoutes4Clean.of_same_redir_routes
 #print axioms IpNativeStaticRoutes4Clean.noStaleRoute4
 #print axioms firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
-#print axioms firstHopWithStatic_of_configuredHop4_some
 #print axioms IpNativeStaticRoutes4Clean.toRoutes4NoBcastTie
 #print axioms no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
-#print axioms no_firstHopWithStatic_of_configuredHop4_none
 #print axioms key4_of_carries4
 #print axioms no_expire4ReplyOk_of_all_none_of_noBcastTie
-#print axioms no_expire4ReplyOk_of_all_none
 #print axioms expire4ReplyOk_of_queued_te_of_noStaleRoute4
-#print axioms expire4ReplyOk_of_queued_te
-
 end StackGlue.Poll

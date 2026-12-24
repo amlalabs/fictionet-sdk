@@ -457,59 +457,21 @@ theorem v4_timed_out_evolved
         · have hlt_ring : q.owed.length < q.ring := by
             have h2 := hq.inv.owed.frames_len; have h3 := hq.inv.owed.len_le; have h4 := hq.inv.ringFrozen
             dsimp only at h2 h3 h4; simp only [List.length_append, List.length_singleton] at h2; omega
-          obtain ⟨hnb_d, hlt14_d, hne0_d, hne127_d⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk dstU hloc_d
-          obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk from_ hloc_f
+          have single {a : U32} (held : IsLocal4 e4 a) : SingleHost4 e4 a :=
+            have ⟨narrow, low, notZero, notLoop⟩ := local4_facts c e4 e6 g4 g6 hinv.cfgOk a held
+            ⟨narrow, low, notZero, notLoop⟩
           have hvs := Addressed4.valid_source haddr_z; rw [hsrc_inv_u, validSource4_hostOf_iff] at hvs
-          have hdst_b_f : broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header) = false :=
-            Bool.eq_false_iff.mpr (by rw [ne_eq, hdst_hdr, hdst_inv_u, broadcastTo4_hostOf_iff]; exact hnb_d)
-          have hnsupp : ¬ Icmp4ErrorSuppressed false (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-              ⟨z.invoking, if z.linkGroup then .broadcast else .unicast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
-            unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast
-            simp only [Bool.false_eq_true, false_and, or_false, hlg_f, hdst_b_f, hfo0, hsrc_bv, hdst_bv]
-            rintro (⟨hp1, hlen_gt, herr_t⟩ | hbc | hmc | hlim | h0d | hlb | hfnz | h0s | h127s | hdir_s | hlims | hmcs | hces)
-            · rw [IpLayerV4.icmp4NotError_of_not_zeroNoErrorAbout4 hno_icmp_err hp1 hlen_gt] at herr_t; cases herr_t
-            · cases hbc
-            · unfold v4IsMulticast at hmc; simp only [UScalar.bv_toNat] at hmc; omega
-            · unfold v4IsLimitedBroadcast at hlim; exact hnb_d (Or.inl (by simpa using hlim))
-            · unfold v4IsThisNetwork at h0d; simp only [UScalar.bv_toNat] at h0d; omega
-            · cases hlb
-            · exact hfnz rfl
-            · unfold v4IsThisNetwork at h0s; simp only [UScalar.bv_toNat] at h0s; omega
-            · unfold v4IsLoopback at h127s; exact hvs (Or.inr (Or.inl (by simpa using h127s)))
-            · simp only [UScalar.bv_toNat, broadcast4_hostOf_iff] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
-            · unfold v4IsLimitedBroadcast at hlims; exact hvs (Or.inl (Or.inr (by simp only [UScalar.bv_toNat] at hlims; omega)))
-            · unfold v4IsMulticast at hmcs; exact hvs (Or.inl (Or.inl (by simp only [UScalar.bv_toNat] at hmcs; omega)))
-            · unfold v4IsClassE at hces; simp only [UScalar.bv_toNat] at hces
-              exact hs28_n15 (UScalar.eq_of_val_eq (by rw [hs28v, hces.1]; rfl))
-          have hown_src : (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress out.header.src := by
-            show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true
-            rw [hq.src, local4_hostOf_iff]; exact hloc_f
-          have hndir_dst : ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast (BitVec.ofNat 32 (v4Dst z.invoking)) := by
-            rw [hdst_bv]; show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 dstU.val) = true
-            rw [broadcast4_hostOf_iff]; intro h1; exact hnb_d (Or.inr (Or.inr h1))
-          have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out :=
-            Ipv4HostMaySendFields.spec
-              { ttl_ne := by rw [hq.ttl]; have := hinv.cfgOk.hop_limit_pos; omega
-                source_ok := Or.inl ⟨hown_src,
-                  by unfold v4IsThisNetwork; rw [hq.src]; omega,
-                  by unfold v4IsLimitedBroadcast; rw [hq.src]; intro e; exact hnb_f (Or.inl (by simpa using e)),
-                  by show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 out.header.src.toNat) = true
-                     rw [hq.src, broadcast4_hostOf_iff]; intro h1; exact hnb_f (Or.inr (Or.inr h1)),
-                  by unfold v4IsMulticast; rw [hq.src]; omega⟩
-                dest_not_this_network := by unfold v4IsThisNetwork; rw [hq.dst]; omega
-                loopback_off_network := fun _ =>
-                  ⟨by unfold v4IsLoopback; rw [hq.src]; omega,
-                   by unfold v4IsLoopback; rw [hq.dst]; intro h1; exact hvs (Or.inr (Or.inl h1))⟩
-                link_broadcast_ok := fun h => by cases h }
-          have hdst_out : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) :=
-            BitVec.eq_of_toNat_eq (by rw [hq.dst, hsrc_bv]; rfl)
-          have hquote : Icmp4Quote z.invoking (wire quote.val) := by
-            refine ⟨by rw [hquote_prefix]; exact List.take_prefix _ _, ?_⟩
-            rw [wire_length, show quote.val.length = quote.length from rfl, hquote_l, htot_val, hqlen_val, hinv_len, hhl_inv]
-            omega
-          have herr_for : Icmp4ErrorFor (errorContext4 (hostOf c e4 e6 g4 g6) (hostOf c e4 e6 g4 g6).upper4)
-              z.invoking .reassemblyTimeout (.timeExceeded 1 (wire quote.val)) :=
-            ⟨hfo0, hmf1, wire quote.val, rfl⟩
+          have hvs_src : srcU.val / 2 ^ 28 ≠ 14 ∧ srcU.val / 2 ^ 24 ≠ 127 ∧
+              srcU ≠ core.num.U32.MAX ∧ ¬ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = srcU.val :=
+            ⟨by omega, by omega, fun e => hvs (.inl (.inr (by rw [e]; rfl))), fun h => hvs (.inr (.inr h))⟩
+          have hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8) := by
+            rw [hquote_prefix, List.take_eq_take_iff]; omega
+          have herr_resp := timeExceeded4_response (broadcast4_hostOf_iff c e4 e6 g4 g6) (broadcastTo4_hostOf_iff c e4 e6 g4 g6)
+            ((local4_hostOf_iff c e4 e6 g4 g6 from_).mpr hloc_f) (single hloc_f) (single hloc_d) hvs_src htrust hfo0 hmf1
+            hlg_f hdst_hdr hdst_inv_u hsrc_bv hdst_bv hs_nz24
+            (fun e => hs28_n15 (UScalar.eq_of_val_eq (by rw [hs28v, e]; rfl))) hno_icmp_err hquote_w_8
+            hq.carries.1 hq.whole (by rw [hq.ttl]; have := hinv.cfgOk.hop_limit_pos; omega) hq.protocol
+            (BitVec.eq_of_toNat_eq hq.src) (BitVec.eq_of_toNat_eq hq.dst) hq.encodes
           have hcar_reply : Whole.Carries4Reply
               (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram out))) out [f] :=
             Or.inl ⟨f, rfl, hq.carries, by
@@ -524,14 +486,7 @@ theorem v4_timed_out_evolved
             rw [hk_f, hq.nextHop_eq]
             exact firstHopWithStatic_of_firstHop4Static hinv hns hq.hop
           exact ⟨h', [f], hrun_t, hsendp.same_non_icmp, hq.inv, Or.inr ⟨z, hz, hr_nab, hlt_ring, hloc_hdr,
-            ⟨by simp, hno_icmp_err, out, out, .timeExceeded 1 (wire quote.val),
-              Icmp4ErrorResponseFields.spec {
-                trusted := Or.inl htrust, router_short_total := fun h _ => by cases h
-                not_suppressed := hnsupp, dst_not_directed_broadcast := hndir_dst
-                src_own := hown_src, may_send := hmay_send, whole := hq.whole
-                encodes := ⟨f.bytes, hq.carries.1⟩, protocol_icmp := hq.protocol
-                dst_eq := hdst_out, payload_encodes := hq.encodes, error_for := herr_for
-                quote := hquote },
+            ⟨by simp, hno_icmp_err, out, out, .timeExceeded 1 (wire quote.val), herr_resp,
               .inl rfl, hcar_reply, fun f' hf' => by
                 simp only [List.mem_singleton] at hf'; subst hf'
                 exact ⟨by rw [← hmtu0, hq.frame_len]; exact hq.len_le_mtu, hq.frame_tos, hfh_f⟩⟩⟩⟩

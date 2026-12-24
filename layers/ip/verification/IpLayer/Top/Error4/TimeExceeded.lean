@@ -38,8 +38,7 @@ theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
     (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv) (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
     (hs24_nz : srcU.val / 2 ^ 24 ≠ 0) (hs28_n15 : srcU.val / 2 ^ 28 ≠ 15)
-    (hno_icmp_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-      icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
+    (noError : ¬ zeroNoErrorAbout4 z)
     (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
     (encoded : Ipv4Encodes out bytes) (hwh : Ipv4Whole out) (limit : out.header.ttl.toNat ≠ 0)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv) (hdst_o : out.header.dst = srcU.bv)
@@ -57,7 +56,7 @@ theorem timeExceeded4_response {cfg : HostConfig} {e4 : List Cidr4}
     rcases hs with hforb | ⟨hrot, _⟩
     · rcases hforb with ⟨hp1z, hlenz, herrz⟩ | hbc_d | hmc_d | hlim_d | h0_d | hlb | hfo_ne |
         h0_s | h127_s | hbc_s | hlim_s | hmc_s | hce_s
-      · rw [hno_icmp_err hp1z hlenz] at herrz; cases herrz
+      · rw [icmp4NotError_of_not_zeroNoErrorAbout4 noError hp1z hlenz] at herrz; cases herrz
       · rw [hdst_hdr, hdst_inv_u, broadcastTo] at hbc_d; exact hnb_d hbc_d
       · unfold v4IsMulticast at hmc_d; rw [hdst_bv] at hmc_d; change dstU.val / 2 ^ 28 = 14 at hmc_d; omega
       · unfold v4IsLimitedBroadcast at hlim_d; rw [hdst_bv] at hlim_d; exact hnb_d (Or.inl (by simpa using hlim_d))

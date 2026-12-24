@@ -166,7 +166,7 @@ theorem RoutedInv.reply4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
       (view.arrivesFor4 source destination)) (broadcast4_hostOf_iff c e4 e6 g4 g6) (broadcastTo4_hostOf_iff c e4 e6 g4 g6)
     ((IpAdmissionView.taking_local4 view e6 g4 g6 _ _ _).mpr own) (single own) (single ours) sourceFacts kept.trusted
     kept.first kept.more alone kept.kept kept.destination_octets (word kept.source_val) (word kept.destination_val) named
-    notClassE (icmp4NotError_of_not_zeroNoErrorAbout4 noError) kept.quoted sent.carries.1.choose_spec sent.unfragmented
+    notClassE noError kept.quoted sent.carries.1.choose_spec sent.unfragmented
     (by rw [sent.ttl_eq]; have := inv.cfgOk.hop_limit_pos; omega) sent.protocol_icmp sent.src_eq sent.dst_eq
     sent.payload_encodes
   obtain ⟨part, cut, fits⟩ := carries4Reply_of_carriesCut (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
