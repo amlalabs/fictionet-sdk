@@ -33,17 +33,18 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- A trace that runs with the steps `steps` shows them. -/
-theorem RunFrom.stepsOf {p : PublicProfile} {o : Offsets} {s : Settings} {shows : Shows p} {before after : p.State}
-    (calls : PublicTrace p before after) :
+/-- A program trace that runs with the steps `steps` shows them. -/
+theorem RunFrom.stepsOf {p : PublicProfile} {o : Offsets} {s : Settings} {shows : ∀ p, Shows p}
+    {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) :
     ∀ {m : PublicModel p} {g : Program} {r : Records} {steps : List Step},
-      RunFrom o s shows calls m g r steps → StepsOf shows calls steps := by
+      RunFrom o s shows calls m g r steps → ProgramSteps shows calls steps := by
   induction calls with
-  | nil state =>
+  | nil iface sockets =>
     intro m g r steps runs
     obtain rfl : steps = [] := runs
-    exact .nil state
-  | cons call rest ih =>
+    exact .nil iface sockets
+  | cons _ call rest ih =>
     intro m g r steps runs
     obtain ⟨⟨next, seen, saw, valid, reached⟩, all⟩ := runs
     obtain ⟨step, tail, items, told, tcpNow, rfl, shown, _, _, _, _, _, _, more⟩ := all next seen saw valid reached
@@ -53,13 +54,14 @@ theorem RunFrom.stepsOf {p : PublicProfile} {o : Offsets} {s : Settings} {shows 
 def ClosedMeetsRfc : Prop :=
   ∀ (p : PublicProfile) {initial : p.State} (start : PublicNetStart p initial),
     ∃ s, MadeAsRun codeOffsets start s ∧
-      ∀ {final : p.State} (calls : PublicTrace p initial final),
-        ∃ steps, RunAllowed codeOffsets s (fun _ _ => RunStepOf) start calls steps
+      ∀ {last : p.Iface} {final : p.Sockets}
+        (calls : ProgramTrace p initial.ifaceState initial.sockets last final),
+        ∃ steps, RunAllowed codeOffsets s (fun _ _ _ => RunStepOf) start calls steps
 
 /-- The statement for the steps of the run follows, and with it the text's. -/
 theorem runMeetsRfc_of_closed (closed : ClosedMeetsRfc) : RunMeetsRfc := by
   refine ⟨codeOffsets, ?_⟩
-  intro p initial final start calls
+  intro p initial last final start calls
   obtain ⟨s, made, all⟩ := closed p start
   obtain ⟨steps, runs⟩ := all calls
   obtain ⟨⟨m, model, reached⟩, each⟩ := id runs

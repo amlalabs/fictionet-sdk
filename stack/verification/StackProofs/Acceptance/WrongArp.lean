@@ -50,7 +50,7 @@ theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : 
   let start := onNet old dev (some station) made
   obtain ⟨taken, set, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) trivial
   obtain ⟨said, next, ran⟩ := peer_poll_returns start (.cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)) ⟨0#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
     (.cons (.setIpAddrs hereCidrs taken set ranSet) (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all

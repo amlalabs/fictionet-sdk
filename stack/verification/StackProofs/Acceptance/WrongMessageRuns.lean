@@ -129,7 +129,7 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
   obtain ⟨said₁, next₁, ran₁⟩ := returns (.cons (.setIpAddrs hereCidrs taken set ranSet) (.nil _)) ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ :=
     returns (.cons (.setIpAddrs hereCidrs taken set ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
     (.cons (.setIpAddrs hereCidrs taken set ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)
       (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))))

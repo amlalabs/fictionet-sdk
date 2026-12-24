@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -60,47 +61,52 @@ def DraftAsPlaced (set : p.Sockets) (told : Program) : ProgramCall → Prop
     ((told.draft h).isSome ↔ ∃ e, UdpNamed set h e ∧ e.pending.len ≠ core.num.Usize.MAX)
   | _ => True
 
-/-- The trace runs from the model `m`, the ledger `g` and the records `r` with the steps `steps`: at
-each call there is the step its native code made, and for every such step the clauses of `Replay.next`
-hold with what that step added to the records, and the rest runs from the model after it. -/
-def RunFrom (o : Offsets) (s : Settings) (shows : Shows p) :
-    {before after : p.State} → PublicTrace p before after → PublicModel p → Program → Records → List Step → Prop
-  | _, _, .nil _, _, _, _, steps => steps = []
-  | _, _, @PublicTrace.cons _ _ middle _ call rest, m, g, r, steps =>
-    call.StepsSaw m ∧
-    ∀ next seen, call.Saw m next seen → call.Valid p m next seen → PublicReached p middle next →
-      ∃ step tail items told tcpNow, steps = step :: tail ∧ shows _ _ call step ∧
+/-- The program trace runs from the model `m`, the ledger `g` and the records `r` with the steps
+`steps`: at each call there is the step its native code made, and for every such step the clauses
+of `Replay.next` hold with what that step added to the records, and the rest runs from the model
+after it. -/
+def RunFrom (o : Offsets) (s : Settings) (shows : ∀ p, Shows p) :
+    {iface last : p.Iface} → {sockets final : p.Sockets} →
+      ProgramTrace p iface sockets last final → PublicModel p → Program → Records → List Step → Prop
+  | _, _, _, _, .nil _ _, _, _, _, steps => steps = []
+  | _, _, _, _, @ProgramTrace.cons _ _ iface' _ _ sockets' _ _ driver _ left call rest, m, g, r, steps =>
+    call.StepsSaw (modelOn m driver) ∧
+    ∀ next seen, call.Saw (modelOn m driver) next seen → call.Valid (p.on driver) (modelOn m driver) next seen →
+      PublicReached (p.on driver) ⟨iface', left, sockets'⟩ next →
+      ∃ step tail items told tcpNow, steps = step :: tail ∧ shows (p.on driver) _ _ call step ∧
         UdpItemsOf (PublicObservation.udps seen) items ∧
         RecordsHold o s (r.and (recordsSeen seen items)) ∧
         CallShows o s g r (recordsSeen seen items) step tcpNow ∧
         Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
-        DraftAsPlaced middle.sockets told step.call ∧
+        DraftAsPlaced sockets' told step.call ∧
         (sends step.call = true →
           PollDoes o s (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow) r
             (recordsSeen seen items) step) ∧
-        RunFrom o s shows rest next
+        RunFrom o s shows rest (modelBack next)
           (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
           (r.and (recordsSeen seen items)) tail
 
-/-- The steps of the trace are allowed with the records of the run: the made network has a model,
-and from every model of it the trace runs, from the ledger and the records of `Replay.nil`. -/
-def RunAllowed (o : Offsets) (s : Settings) (shows : Shows p) {initial final : p.State}
-    (start : PublicNetStart p initial) (calls : PublicTrace p initial final) (steps : List Step) : Prop :=
+/-- The steps of the program trace are allowed with the records of the run: the made network has a
+model, and from every model of it the trace runs, from the ledger and the records of `Replay.nil`. -/
+def RunAllowed (o : Offsets) (s : Settings) (shows : ∀ p, Shows p) {initial : p.State}
+    (start : PublicNetStart p initial) {last : p.Iface} {final : p.Sockets}
+    (calls : ProgramTrace p initial.ifaceState initial.sockets last final) (steps : List Step) : Prop :=
   (∃ m, p.InitialModel start m ∧ PublicReached p initial m) ∧
   ∀ m, p.InitialModel start m → PublicReached p initial m →
     RunFrom o s shows calls m { limit := s.receiveLimit, now := s.started } {} steps
 
-/-- A replay goes on through a trace that runs. -/
-theorem RunFrom.replay {o : Offsets} {s : Settings} {shows : Shows p} {before after : p.State}
-    (calls : PublicTrace p before after) :
+/-- A replay goes on through a program trace that runs. -/
+theorem RunFrom.replay {o : Offsets} {s : Settings} {shows : ∀ p, Shows p}
+    {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) :
     ∀ {m : PublicModel p} {g : Program} {r : Records} {done steps : List Step},
       Replay o s done g r → RunFrom o s shows calls m g r steps → ∃ g' r', Replay o s (done ++ steps) g' r' := by
   induction calls with
-  | nil state =>
+  | nil _ _ =>
     intro m g r done steps replay runs
     obtain rfl : steps = [] := runs
     exact ⟨g, r, by simpa using replay⟩
-  | cons call rest ih =>
+  | cons _ call rest ih =>
     intro m g r done steps replay runs
     obtain ⟨⟨next, seen, saw, valid, reached⟩, all⟩ := runs
     obtain ⟨step, tail, items, told, tcpNow, rfl, _, _, hold, shown, tells, _, does, more⟩ :=
@@ -109,8 +115,9 @@ theorem RunFrom.replay {o : Offsets} {s : Settings} {shows : Shows p} {before af
     exact ⟨g', r', by simpa [List.append_assoc] using last⟩
 
 /-- The text's `Allowed` follows. -/
-theorem RunAllowed.allowed {o : Offsets} {s : Settings} {shows : Shows p} {initial final : p.State}
-    {start : PublicNetStart p initial} {calls : PublicTrace p initial final} {steps : List Step}
+theorem RunAllowed.allowed {o : Offsets} {s : Settings} {shows : ∀ p, Shows p} {initial : p.State}
+    {start : PublicNetStart p initial} {last : p.Iface} {final : p.Sockets}
+    {calls : ProgramTrace p initial.ifaceState initial.sockets last final} {steps : List Step}
     (runs : RunAllowed o s shows start calls steps) : Allowed o s steps := by
   obtain ⟨⟨m, made, reached⟩, all⟩ := runs
   obtain ⟨g, r, replay⟩ := RunFrom.replay calls .nil (all m made reached)

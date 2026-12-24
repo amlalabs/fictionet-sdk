@@ -201,7 +201,7 @@ theorem wrongHop_refuted (sources : fictionet_layer_link.Sources) (ports : entro
     (.udpSendSlice run.handleA run.mintedA (Slice.from [97#u8, 98#u8, 99#u8] (by scalar_tac)) beyond) trivial
   let calls₇ := join calls₆ (.cons (.udpSendSlice run.handleA run.mintedA _ _ sent set₇ ran₇) (.nil _))
   obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₇ ⟨0#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₇ (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
   have last {a b c : (PeerNet ethernet silent).State} {x : PublicTrace _ a b} {call : PublicCall _ b c} {steps : List Step}
       (all : StepsOf (changed wrongHop _) (join x (.cons call (.nil _))) steps) :

@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.TcpClock
 import StackProofs.Top.Accept.TcpClockKept
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollInitialSockets
 
@@ -26,42 +27,46 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile}
 
-/-- `TcpClock` holds at every call of the trace from the ledger `g`, with the native TCP table's clock
-after the call as the time: for every step the call shows, and then from every ledger `Program.after`
-can give for that step and that clock. -/
+/-- `TcpClock` holds at every call of the program trace from the ledger `g`, with the native TCP
+table's clock after the call as the time: for every step the call shows, and then from every ledger
+`Program.after` can give for that step and that clock. -/
 def TcpClockFrom (o : Offsets) (s : Settings) :
-    {before after : p.State} → PublicTrace p before after → Program → Prop
-  | _, _, .nil _, _ => True
-  | _, _, @PublicTrace.cons _ _ middle _ call rest, g =>
-    ∀ step, StepOf call step → TcpClock g step middle.sockets.tcp.now.val ∧
+    {iface last : p.Iface} → {sockets final : p.Sockets} →
+      ProgramTrace p iface sockets last final → Program → Prop
+  | _, _, _, _, .nil _ _, _ => True
+  | _, _, _, _, @ProgramTrace.cons _ _ _ _ _ sockets' _ _ _ _ _ call rest, g =>
+    ∀ step, StepOf call step → TcpClock g step sockets'.tcp.now.val ∧
       ∀ (told : Program) (r more : Records),
-        TcpClockFrom o s rest (told.after o s step r more middle.sockets.tcp.now.val)
+        TcpClockFrom o s rest (told.after o s step r more sockets'.tcp.now.val)
 
 /-- From a reached state whose TCP table's clock is the ledger's TCP time. -/
-theorem tcpClock_from (o : Offsets) (s : Settings) {before after : p.State} (calls : PublicTrace p before after) :
-    ∀ {m : PublicModel p} {g : Program}, PublicReached p before m → g.tcpNow = before.sockets.tcp.now.val →
-      TcpClockFrom o s calls g := by
-  induction calls with
-  | nil state => intro m g _ _; trivial
-  | cons call rest ih =>
-    intro m g reached knew step shown
-    obtain ⟨next, seen, -, there⟩ := public_call_steps call reached
-    refine ⟨?_, fun told r more => ih there rfl⟩
-    cases isPoll : polls (shownBy call) with
-    | true => exact tcpClock_after_poll reached call shown isPoll g
-    | false =>
-      unfold TcpClock
-      rw [shown.said, ite_eq_right (by rw [isPoll]; exact Bool.false_ne_true), knew, tcpClock_kept call isPoll]
+theorem tcpClock_from (o : Offsets) (s : Settings) {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p} {g : Program}
+    (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
+    (knew : g.tcpNow = sockets.tcp.now.val) : TcpClockFrom o s calls g :=
+  ProgramTrace.along (Inv := fun _ sockets _ (g : Program) => g.tcpNow = sockets.tcp.now.val)
+    (Goal := fun calls _ g => TcpClockFrom o s calls g)
+    (fun _ _ _ => trivial)
+    (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table knew ih step shown => by
+      obtain ⟨next, seen, -, there⟩ := public_call_steps call reached
+      refine ⟨?_, fun told r more => ih there (reached.tcpTableKept table call) rfl⟩
+      cases isPoll : polls (shownBy call) with
+      | true => exact tcpClock_after_poll reached call shown isPoll _
+      | false =>
+        unfold TcpClock
+        rw [shown.said, ite_eq_right (by rw [isPoll]; exact Bool.false_ne_true), knew, tcpClock_kept call isPoll])
+    calls reached table knew
 
-/-- **Row 42 for the running stack.** A network the public constructor made, any trace of public
-calls from it: `TcpClock` at every call with the native TCP table's clock, from the ledger of
-`Replay.nil`. It holds at every settings, so at those of `made_as_asked`: the ledger's TCP time starts
-at 0 whatever they are. -/
-theorem tcpClock_run (o : Offsets) (s : Settings) {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) :
+/-- **Row 42 for the running stack.** A network the public constructor made, any program trace of
+public calls from it: `TcpClock` at every call with the native TCP table's clock, from the ledger of
+`Replay.nil`. It holds at every settings, so at those of `made_as_asked`: the ledger's TCP time
+starts at 0 whatever they are. -/
+theorem tcpClock_run (o : Offsets) (s : Settings) {initial : p.State} (start : PublicNetStart p initial)
+    {last : p.Iface} {final : p.Sockets}
+    (calls : ProgramTrace p initial.ifaceState initial.sockets last final) :
     TcpClockFrom o s calls { limit := s.receiveLimit, now := s.started } := by
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
-  refine tcpClock_from o s calls reached ?_
+  refine tcpClock_from o s calls reached (start.tcpTableKept reached) ?_
   rw [(socket_set_new_fields start.socketsNew).tcpNow]
   rfl
 
