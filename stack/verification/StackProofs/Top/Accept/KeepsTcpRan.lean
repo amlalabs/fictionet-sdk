@@ -75,7 +75,7 @@ theorem TcpPlaces.ran {one two : p.TcpTable} {mtu : U32} (places : TcpPlaces s o
   obtain ⟨⟨n, rows, count⟩, -, small⟩ := places
   refine ⟨⟨n, ?_, count⟩, length, small⟩
   unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at rows ⊢
-  simp only [lift, Std.bind_ok] at rows ⊢
+  simp only [Std.bind_ok] at rows ⊢
   exact (tcpHostRan_keeps_count ran.1).trans rows
 
 theorem TcpRowWritten.places {set set' : p.Sockets} {old new : sockets.TcpEntry}
