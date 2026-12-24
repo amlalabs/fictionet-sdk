@@ -8,7 +8,7 @@ import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicSlowSyncEntries
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
-import TcpLayer.Top.Calls.UnblockedCount
+import TcpLayer.Top.Join.HoldersSteps
 
 /-! # The step law for the calls that set the interface, and for `drawPort`
 
@@ -67,7 +67,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
 /-- A call that sets the interface and leaves the entries of the sockets. -/
 private theorem keeps_setting (sets : setsInterface (shownBy call) = true)
     (entries : SameEntries before.sockets after.sockets) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have quiet := quiet_of_saw sets saw
   have noFrame : step.read = [] := by
     obtain ⟨_, _, _, onDevice⟩ := shown.device
@@ -144,7 +144,7 @@ private theorem sameEntries_unblocked {set told : p.Sockets}
     { tcp := rfl
       rows := by
         simp only [StackEffect.tcpSockets_rows_eq]
-        exact TcpTop.unblocked_keeps_count p.storage.tcpLayer.rows clears
+        exact (TcpLayerTopJoin.HoldersKept.of_unblocked p.storage.tcpLayer clears).count
       epoch := rfl
       now := rfl
       udp := StackEffect.udp_unblock_entries unblocks }
@@ -158,7 +158,7 @@ theorem keepsProgram_learnNeighbour4 (address : U32) (link : Std.Array U8 6#usiz
 theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
     (ran : iface.context.Context.draw_port before.ifaceState.cx = ok (answer, next)) :
     KeepsProgram o s (PublicCall.drawPort (p := p) (before := before) answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, -⟩ := saw.of_free rfl
   have said := shown.said
   have onIface : onInterface step.call = true := by rw [said]; rfl
@@ -184,7 +184,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
       { tcp := by rw [done.fields]
         rows := by
           simp only [StackEffect.tcpSockets_rows_eq]
-          exact TcpTop.unblocked_keeps_count p.storage.tcpLayer.rows done.tcpHost
+          exact (TcpLayerTopJoin.HoldersKept.of_unblocked p.storage.tcpLayer done.tcpHost).count
         epoch := by rw [done.fields]
         now := by rw [done.fields]
         udp := sync_sockets_slow_entries p.storage.udpLayer p.storage.setAddresses m.base.udpLayer.send_facts
@@ -193,7 +193,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
 theorem keepsProgram_syncSockets (next : p.Sockets)
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
     KeepsProgram o s (PublicCall.syncSockets (p := p) (before := before) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have said := shown.said
   obtain ⟨_, _, _, onDevice⟩ := shown.device
   refine keeps_interface stands valid reached shown (quiet_of_sync stands.unowed saw) read tells clock

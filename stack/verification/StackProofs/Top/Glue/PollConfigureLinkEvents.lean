@@ -22,10 +22,10 @@ namespace StackGlue.Poll
 
 /-- `event` is what the call adds, on a Link with room for `places` broadcast addresses, at `time`. -/
 def ConfigureLinkCall.Logs (places time : Nat) : ConfigureLinkCall → LinkConfigEv → Prop
-  | .address4 request, event => event = .directAddress4 (readAddress4Request request)
+  | .address4 asked, event => event = .directAddress4 (readAddress4Request asked)
   | .broadcasts addresses, event =>
     event = .directSetIpv4Broadcasts ((addresses.val.take (min places 4)).map bytes4)
-  | .request request, event => ∃ own reports, event = .directRequest6 time (readAddressRequest request) own reports
+  | .request asked, event => ∃ own reports, event = .directRequest6 time (readAddressRequest asked) own reports
 
 /-- `events` are what the calls `calls` of a configuration add to Link's log, at `time`. -/
 def ConfigurationLogged {R MB : Usize} (time : Nat) (before : Stack R MB) (calls : List ConfigureLinkCall)

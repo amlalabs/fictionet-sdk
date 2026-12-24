@@ -72,7 +72,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
       rw [hEo] at hCallsAt
       have hNm : g.nm handle = some ⟨slot, gen⟩ := by rw [hSock.nm, hEo, hSlotEq]; rfl
       intro c hc
-      rcases tcpGiveChangedCalls_userCalls hCallsAt.1 c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
+      rcases tcpGiveChangedCalls_userCalls hCallsAt.1 c hc with ⟨sv, rfl | rfl⟩
       · exact .inl ⟨⟨slot, gen⟩, sv, rfl, hNm⟩
       · exact .inr ⟨.Set ⟨slot, gen⟩ sv, .ConnectionDoesNotExist, rfl⟩
   · intro nm hNm

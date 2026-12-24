@@ -149,7 +149,7 @@ private theorem open_refused (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {cal
   pop run
   split at run
   · obtain ⟨⟨more, mid⟩, pull, run⟩ := Library.bind_ok_inv run
-    have first := frame.pull_reports pull start
+    have first := frame.polled.pull_reports pull start
     cases more with
     | true =>
       obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run

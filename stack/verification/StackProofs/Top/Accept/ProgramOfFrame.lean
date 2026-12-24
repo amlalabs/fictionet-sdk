@@ -78,13 +78,31 @@ def Step.noPoll (step : Step) : Prop :=
   | .poll .. | .pollEgress .. | .pollOne .. => False
   | _ => True
 
-/-- `Program.after` leaves what the program knows of its sockets as it was, for a call that is no poll, took no
-frame from the device, and in which TCP reported nothing and UDP handed up no error of a socket. -/
-theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+/-- The ledger with what TCP reported in `events` written in: the last ICMP message of each connection, and the octets
+abandoned on it. -/
+noncomputable def Program.reported (g : Program) (events : List TcpLayerTopJoin.LayerEvSettle) : Program :=
+  { g with
+    icmp := fun h => ((g.nm h).bind fun nm => ((reportsOn nm events).filterMap icmpOf).getLast?).orElse fun _ => g.icmp h
+    abandoned := fun h => g.abandoned h + ((g.nm h).elim 0 fun nm => ((reportsOn nm events).map abandonedOf).sum) }
+
+theorem Program.reported_nothing (g : Program) : g.reported [] = g := by
+  have icmp : (g.reported []).icmp = g.icmp := by
+    funext h
+    simp only [Program.reported, reportsOn, List.filterMap_nil, List.getLast?_nil]
+    cases g.nm h <;> rfl
+  have abandoned : (g.reported []).abandoned = g.abandoned := by
+    funext h
+    simp only [Program.reported, reportsOn, List.filterMap_nil, List.map_nil, List.sum_nil]
+    cases g.nm h <;> rfl
+  change { g with icmp := (g.reported []).icmp, abandoned := (g.reported []).abandoned } = g
+  rw [icmp, abandoned]
+
+/-- `Program.after` writes TCP's reports into what the program knows of its sockets and nothing else, for a call that is
+no poll, took no frame from the device, and in which UDP handed up no error of a socket. -/
+theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
-    (tcp : more.tcpEvents = [])
     (udp : ∀ slot, errorsOn slot (passedIn more.udpLog) = []) :
-    Program.SameSockets g (g.after o s step r more tcpNow) := by
+    Program.SameSockets (g.reported more.tcpEvents) (g.after o s step r more tcpNow) := by
   unfold Step.noPoll at noPoll
   have noReset : ∀ d, ¬ ResetCame s g step d := by
     rintro d ⟨_, _, _, _, _, _, _, _, _, came, _⟩
@@ -93,36 +111,30 @@ theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step :
   have noOctets : ∀ d, ¬ OctetsCame s g step d := by
     rintro d ⟨_, some, _⟩
     exact some read
-  refine ⟨rfl, rfl, rfl, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, ?_, ?_, ?_, ?_, rfl⟩
+  refine { Program.SameSockets.refl (g.reported more.tcpEvents) with
+    room := ?_, shown := ?_, leaving := ?_, over := ?_, udpError := ?_ }
   · simp only [Program.after]
-    cases call : step.call <;> simp_all
+    cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    simp only [Program.after]
-    split
-    · rename_i came
-      obtain ⟨d, _, _, came⟩ := came
-      exact (noOctets d came).elim
-    · rfl
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => noOctets d came
   · simp only [Program.after]
-    cases call : step.call <;> simp_all
+    cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    simp only [Program.after]
-    split
-    · rename_i came
-      obtain ⟨d, _, _, came⟩ := came
-      exact (noReset d came).elim
-    · rfl
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => noReset d came
   · funext h
-    simp only [Program.after, tcp, reportsOn, List.filterMap_nil, List.getLast?_nil]
-    cases g.nm h <;> simp
-  · funext h
-    simp only [Program.after, tcp, reportsOn, List.filterMap_nil, List.map_nil, List.sum_nil]
-    cases g.nm h <;> simp
-  · funext h
-    simp only [Program.after, udp]
-    cases g.port h <;> simp
+    simp only [Program.after, udp, Program.reported]
+    cases g.port h <;> rfl
 
-/-- The same where UDP handed nothing up. -/
+/-- The same where TCP reported nothing. -/
+theorem Program.after_unnoted (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
+    (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
+    (tcp : more.tcpEvents = [])
+    (udp : ∀ slot, errorsOn slot (passedIn more.udpLog) = []) :
+    Program.SameSockets g (g.after o s step r more tcpNow) := by
+  have same := Program.after_reported o s g step r more tcpNow noPoll read udp
+  rwa [tcp, Program.reported_nothing] at same
+
+/-- The same where UDP handed nothing up either. -/
 theorem Program.after_sockets (o : Offsets) (s : Settings) (g : Program) (step : Step) (r more : Records)
     (tcpNow : Nat) (noPoll : step.noPoll) (read : step.read = [])
     (tcp : more.tcpEvents = []) (udp : more.udpLog = []) :

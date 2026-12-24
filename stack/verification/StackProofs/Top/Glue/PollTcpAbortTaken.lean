@@ -37,15 +37,15 @@ theorem TcpTableLive.abort_taken (live : TcpTableLive p m one) (named : TcpNamed
   obtain ⟨said, rfl⟩ := Library.ok_pair_inj abort
   cases Sum.inl.inj said
   obtain ⟨row, slot, open_, owned⟩ := TcpLayerTopJoin.abort_taken p.storage.tcpLayer (related_counted there) inner
-  obtain ⟨old, held, same⟩ := before.numbers rel (fun c mem => quiet c (List.mem_append_left _ mem)) _ row slot id
+  obtain ⟨old, held, same⟩ := before.heldBut rel (fun c mem => quiet c (List.mem_append_left _ mem)) _ row slot id
   have number := (named es read _ e old here inUse held).generation
   cases opened : e.opened with
   | none =>
     rw [opened] at number
-    exact (open_ (there.unopened _ row slot (same.1.trans number)).closed).elim
+    exact (open_ (there.unopened _ row slot (same.generation.trans number)).closed).elim
   | some _ =>
     rw [opened] at number
-    exact congrArg some (number.symm.trans (same.1.symm.trans owned.1))
+    exact congrArg some (number.symm.trans (same.generation.symm.trans owned.1))
 
 theorem TcpTableLive.settled_unopened (live : TcpTableLive p m one) (named : TcpNamedNumbered p.tcp one)
     (seated : TcpSeated p.tcp one) {slot : Usize} {settled : Bool}
@@ -62,9 +62,9 @@ theorem TcpTableLive.settled_unopened (live : TcpTableLive p m one) (named : Tcp
   cases Sum.inl.inj (Sum.inr.inj said)
   obtain ⟨first, start⟩ := seated es read slot e here
   obtain ⟨row, held⟩ := before.seats rel slot first start
-  obtain ⟨old, prior, same⟩ := before.numbers rel quiet slot row held id
+  obtain ⟨old, prior, same⟩ := before.heldBut rel quiet slot row held id
   have number := (named es read slot e old here inUse prior).generation
   rw [unopened] at number
-  exact TcpLayerTopJoin.settle_unopened p.storage.tcpLayer inner held (there.unopened slot row held (same.1.trans number))
+  exact TcpLayerTopJoin.settle_unopened p.storage.tcpLayer inner held (there.unopened slot row held (same.generation.trans number))
 
 end StackGlue.Poll

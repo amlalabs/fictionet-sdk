@@ -32,7 +32,7 @@ theorem RowsKept.of_clear_deferred (laws : TcpStorageLaws mem) {count : Usize}
     (held : RowsKept mem origin before)
     (countRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok count)
     (run : Tcp.clear_deferred mem before = ok after) : RowsKept mem origin after := by
-  obtain ⟨_, cleared, _, slots⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows before
+  obtain ⟨_, cleared, sameCount, slots⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows before
     (fun _ => ⟨count, countRead⟩)
   obtain rfl := Library.ok_inj (cleared.symm.trans run)
   have walked : ∀ b (row : conn.Conn Bf Rn),
@@ -41,7 +41,7 @@ theorem RowsKept.of_clear_deferred (laws : TcpStorageLaws mem) {count : Usize}
     obtain ⟨_, _, shaped⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
     rw [shaped]
     exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, .inr rfl⟩
-  refine held.trans ⟨fun i row present => ?_, fun i old present => ?_⟩
+  refine held.trans ⟨fun i row present => ?_, fun i old present => ?_, sameCount⟩
   · obtain ⟨prior, slot, rfl⟩ := (slots i row).mp present
     exact ⟨prior, slot, walked _ prior⟩
   · exact ⟨_, (slots i _).mpr ⟨old, present, rfl⟩, walked _ old⟩
