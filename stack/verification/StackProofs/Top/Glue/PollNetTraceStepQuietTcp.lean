@@ -193,7 +193,8 @@ theorem PublicCall.tcpSendRoom_shows_quiet (reached : PublicReached p before mod
     have same : tcpAtMtu (back (.Err refusal)).host model.base.mtu =
         { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Err refusal)).host.rows } := by
       rw [host]
-    exact .tcpRan rfl reached (calls := []) (.rows agree (same ▸ .nil _)) (.inl (congrArg (·.device_mtu) host))
+    exact .tcpRan rfl reached (opens := fun _ => False) (calls := []) (.rows agree (same ▸ .nil _))
+      (.inl (congrArg (·.device_mtu) host))
   | Ok lent =>
     have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
       .of_run p.storage.tcpEntries ran
@@ -201,7 +202,8 @@ theorem PublicCall.tcpSendRoom_shows_quiet (reached : PublicReached p before mod
     have same : tcpAtMtu (back (.Ok written)).host model.base.mtu =
         { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Ok written)).host.rows } := by
       rw [filled.host]
-    exact .tcpRan rfl reached (calls := []) (.room (TcpTop.rowsHeld_with_mtu held model.base.mtu) (same ▸ .nil _))
+    exact .tcpRan rfl reached (opens := fun _ => False) (calls := [])
+      (.room (TcpTop.rowsHeld_with_mtu held model.base.mtu) (same ▸ .nil _))
       (.inl (congrArg (·.device_mtu) filled.host))
 
 theorem PublicCall.tcpSendWritten_shows_quiet (reached : PublicReached p before model)
@@ -227,8 +229,9 @@ theorem PublicCall.tcpSendWritten_shows_quiet (reached : PublicReached p before 
       p.storage.tcpBuffers
       (host := tcpAtMtu before.sockets.tcp.host model.base.mtu) (.refl _ _) (fun conn at_ => rings _ conn at_)
       (place ▸ read) called'
-    refine .tcpRan rfl reached (calls := [(.inl (.SendWritten connection count false, octets), .inl (said, []))])
-      (.call (now := before.sockets.tcp.now) (next := { tcpAtMtu next.host model.base.mtu with rows }) trivial ?_
+    refine .tcpRan rfl reached (opens := fun _ => False)
+      (calls := [(.inl (.SendWritten connection count false, octets), .inl (said, []))])
+      (.call (now := before.sockets.tcp.now) (next := { tcpAtMtu next.host model.base.mtu with rows }) trivial nofun ?_
         (.rows agree (.nil _))) (.inl mtu)
     dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
     rw [replay]
@@ -250,7 +253,8 @@ theorem PublicCall.tcpConsume_shows_quiet (reached : PublicReached p before mode
     (ran : sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨_, _, done, mtu⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu) ran
+  obtain ⟨_, _, done, mtu⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    (opens := fun _ => True) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.tcpStatus_shows_quiet (reached : PublicReached p before model)
