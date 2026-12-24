@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.RunRecords
 
 /-! # What a call tells leaves one ledger
 
-`RunFrom` (RunRecords.lean) takes the ledger after a call, `told`, under an exists. `Tells` of the whole-stack
+`Replay.next` takes the ledger after a call, `told`, under an exists. `Tells` of the whole-stack
 statement with
 `DraftAsPlaced` leaves one: two ledgers that both fit, from the same ledger before, the same step and
 the same records, are equal. `DraftAsPlaced` is needed for a refused `udpSend` and `udpRoom` only, where
