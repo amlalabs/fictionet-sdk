@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
+import StackProofs.Top.Glue.PollNetTraceUdpCalls
 
 /-! # What a call saw, from its native run
 
@@ -27,6 +28,11 @@ exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `step
 with after the calls, since no fact of the TCP layer names the step of a host call from the run.
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
 `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`. NOT for `tcpSendWritten`.
+
+THE CALLS ON THE UDP TABLE (`udp`): the call added to the model the record `PublicCall.UdpCallsOf`
+names (PollNetTraceUdpCalls.lean), read off the native reads of the call and one for the call and the
+model before. Stated so far for: `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`, `permitBootstrap`,
+`udpSendRoom`, `udpRecv`, `udpRecvSlice`. NOT for `bindUdp`, `udpSendSlice`, `udpSendWritten`.
 
 NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
 
@@ -65,6 +71,9 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
+  /-- A call on the UDP table added the record its native reads name, and no other. -/
+  | udp {before after : p.State} (call : PublicCall p before after) (model : PublicModel p) (record : UdpRecord)
+      (named : call.UdpCallsOf model record) : PublicCall.Saw call model (record.next model) record.seen
 
 /-- The law of one call at one reached state, with the step its native code made. -/
 def PublicCall.StepsSaw {before after : p.State} (call : PublicCall p before after) (start : PublicModel p) :

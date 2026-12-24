@@ -26,7 +26,10 @@ nothing to any of the nine histories, and a settlement the code never ran is not
 `tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp` and `listen`: the host calls
 on TCP and their answers are the ones the code made, one list (`PublicCall.TcpCallsOf.unique`,
 Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
-step is one outright (`PublicCall.Saw.of_no_call`).
+step is one outright (`PublicCall.Saw.of_no_call`). For `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`,
+`permitBootstrap`, `udpSendRoom`, `udpRecv` and `udpRecvSlice`: what the call adds to UDP's model and at
+UDP's upper side is one record, read off the native reads of the call (`PublicCall.UdpCallsOf.unique`,
+Glue/PollNetTraceUdpCalls.lean), so the step is one.
 
 WHAT IS NOT FIXED YET.
 * `tcpLog` after a host call on TCP: the steps the call adds to TCP's own log are STILL FREE in `Saw`.
@@ -36,7 +39,8 @@ WHAT IS NOT FIXED YET.
   `removeTcp`, `releaseTcp` and `listen`): the code names no connection there, and the history holds
   ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
 * `Saw` has no case for any other call (the polls, the settings that reach a layer, one call on the
-  TCP table (`tcpSendWritten`), the UDP calls that call their layer), so for a trace with one of them
+  TCP table (`tcpSendWritten`), three calls on the UDP table (`bindUdp`, `udpSendSlice`,
+  `udpSendWritten`)), so for a trace with one of them
   `RunFrom` cannot hold at all: the statement is not provable for such a trace until `Saw` states
   that call. For those calls the events that crossed the layers' sides have to be named from the body
   of each call, and the other three RFC logs (`linkLog`, `ipLog`, `udpRun`) come from each layer's own
