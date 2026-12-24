@@ -24,7 +24,7 @@ namespace LinkLayerForm
 theorem DisabledV6EthConfigRel.tick_to {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
     {later : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h)
     (le : s.now.val ≤ later.val) (cap : later.val < U64.max) :
-    ∃ ticks : List _root_.Link.Calls.Ev, OnlyTime later.val ticks ∧
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
       DisabledV6EthConfigRel c₀ { s with now := later } (l ++ ticks.map LinkConfigEv.normal) h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨ticks, q, _, value, _, _, runs, silent, _, _, _, inv, just⟩ := disabled_tick body.inv later
@@ -120,7 +120,7 @@ theorem request6_step (rel : DisabledV6EthClockRel c₀ s t l h) (now : U64)
 /-- Time passes with no call. -/
 theorem later {later : U64} (rel : DisabledV6EthClockRel c₀ s t l h)
     (le : t.val ≤ later.val) (cap : later.val < U64.max) :
-    ∃ ticks : List _root_.Link.Calls.Ev, OnlyTime later.val ticks ∧
+    ∃ ticks : List _root_.Link.Calls.Ev, (OnlyTime later.val ticks ∧ .tick later.val ∈ ticks) ∧
       DisabledV6EthClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
   obtain ⟨ticks, just, after⟩ := rel.at_target.tick_to le cap
   exact ⟨ticks, just, rel.clock_le.trans le, after⟩

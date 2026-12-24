@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.StartTick
 import StackProofs.Top.Glue.PollConfiguredBundlePacks
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Top.Join.Retries
@@ -58,7 +59,8 @@ theorem linkConfigBundlePack_of_new
     ∃ (pack : LinkBundlePack link0 deviceMtu LinkConfigEv),
       pack.r₁ = linkConfigRfc c₀ ∧
       pack.Rel₁ = Unlimited (LinkConfigRel c₀) ∧
-      ∀ initMs : U64, ∃ es, LinkSilentAdvance (linkConfigRfc c₀) (Unlimited (LinkConfigRel c₀)) link0 initMs es := by
+      ∀ initMs : U64, ∃ es, LinkSilentAdvance (linkConfigRfc c₀) (Unlimited (LinkConfigRel c₀)) link0 initMs es ∧
+        OnlyTicks es := by
   intro c₀
   obtain ⟨_, hstart, hmeets⟩ :=
     linkConfigRel_start_of_new config arenas medium address sources deviceMtu link0 hEth h1280 hNew
@@ -79,7 +81,7 @@ theorem linkConfigBundlePack_of_new
   intro initMs
   have hle : link0.now.val ≤ (LinkEffect.advancedNow link0.now initMs).val := by
     rw [hnow0]; exact Nat.zero_le _
-  obtain ⟨es_tick, -, hrel⟩ := LinkConfigRel.tick_to hstart.1 hle
+  obtain ⟨es_tick, ⟨just, -⟩, hrel⟩ := LinkConfigRel.tick_to hstart.1 hle
   have hrel' : LinkConfigRel c₀ (LinkEffect.advancedLink link0 initMs)
       (es_tick.map LinkConfigEv.normal) [] := by
     simpa [LinkEffect.advancedLink] using hrel
@@ -88,7 +90,7 @@ theorem linkConfigBundlePack_of_new
   have hlat : (linkConfigRfc c₀).latest (es_tick.map LinkConfigEv.normal) =
       (LinkEffect.advancedLink link0 initMs).now.val := by
     rw [← linkConfigRuns_clock_eq_latest body.runs, body.inv.clock_eq]
-  exact ⟨es_tick.map LinkConfigEv.normal, ⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩
+  exact ⟨es_tick.map LinkConfigEv.normal, ⟨⟨⟨cs, body⟩, hstart.2⟩, hb, ha, hu, hd, hlat⟩, onlyTicks_of_start just body.runs⟩
 
 /-- Static IPv6-disabled Ethernet Link pack (`DisabledV6EthRel c₀`) and its
 arbitrary-clock silent `Link.advance` receipt directly from `Link.new`. -/

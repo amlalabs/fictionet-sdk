@@ -1,5 +1,6 @@
 import LayerLinkAcceptance.InUse.Kind
 import LayerLinkAcceptance.InUse.Resolving
+import LinkLayer.Top.Form.BareIp.Clock
 import LinkLayer.Top.Form.BareIp.Learn
 import LinkLayer.Top.Form.BareIp.Meets
 
@@ -18,19 +19,11 @@ private theorem bare_advance {c₀ : _root_.Link.Calls.Config} {s : ArrayLink} {
     (behind : s.now.val ≤ (Machines.callNow now).val) :
     ∃ ticks, OnlyTime (Machines.callNow now).val ticks ∧
       BareIpConfigRel c₀ (LinkEffect.told s now) (l ++ ticks.map .normal) h := by
-  obtain ⟨cs, body⟩ := rel
-  obtain ⟨ran, clock, step, inv⟩ := bare_tick body.inv now
-  have at_ : (if Machines.callNow now > s.now then Machines.callNow now else s.now) = Machines.callNow now :=
-    UScalar.eq_of_val_eq (by rw [clock, Machines.callNow_val]; rw [Machines.callNow_val] at behind; omega)
-  rw [at_] at step inv
-  have after := body.extend_normal (s' := LinkEffect.told s now) (LinkLayerProgress.runs_single_step step) inv
-    body.used_le (xs := [])
-    (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  rw [List.append_nil] at after
-  exact ⟨[.tick (Machines.callNow now).val], fun e member => .inl (List.mem_singleton.mp member), _, after⟩
+  have at_ : LinkEffect.advancedNow s.now now = Machines.callNow now :=
+    UScalar.eq_of_val_eq (by rw [LinkEffect.advancedNow_val, ← Machines.callNow_val]; omega)
+  obtain ⟨ticks, ⟨just, -⟩, after⟩ := rel.tick_to now
+  rw [LinkEffect.advancedLink, at_] at after
+  exact ⟨ticks, at_ ▸ just, after⟩
 
 theorem bare_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.station.deviceMtu = mtu.val) :
     Kind .Ip mtu c₀ (BareIpConfigRel c₀) (fun s t l h => s.now.val ≤ t.val ∧ BareIpConfigRel c₀ s l h) where

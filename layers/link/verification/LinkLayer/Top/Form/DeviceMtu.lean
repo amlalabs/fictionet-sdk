@@ -1,0 +1,24 @@
+import LinkLayer.Top.Form.BareIp.Rel
+import LinkLayer.Top.Form.DisabledV6.Rel
+import LinkLayer.Top.Form.Ethernet.Rel
+
+/-! # The MTU a link holds for its device
+
+It is the one its configuration names, at every state of the link's form, for each kind of link. -/
+
+set_option autoImplicit false
+
+namespace LinkLayerForm
+
+variable {c₀ : _root_.Link.Calls.Config} {s : LinkLayerState.ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
+
+theorem LinkConfigRel.device_mtu (rel : LinkConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
+  let ⟨_, body⟩ := rel; body.inv.device_mtu_eq.symm
+
+theorem DisabledV6EthConfigRel.device_mtu (rel : DisabledV6EthConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
+  let ⟨_, body⟩ := rel; body.inv.device_mtu_eq.symm
+
+theorem BareIpConfigRel.device_mtu (rel : BareIpConfigRel c₀ s l h) : s.device_mtu.val = c₀.deviceMtu :=
+  rel.outgoing_mtus.2.1
+
+end LinkLayerForm

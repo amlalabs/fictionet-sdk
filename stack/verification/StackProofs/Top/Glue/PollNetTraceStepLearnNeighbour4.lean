@@ -102,7 +102,7 @@ theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel
           (fun l : StackHeadlineJoin.ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) same
         simp only [unboundedReceive, Prod.mk.injEq] at rows
         rw [frame, rows.1, rows.2.1, rows.2.2]
-      exact shown.imp fun _ => Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr))
+      exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
   · have none_ : ∀ {β : Type} (f : PublicObservation p → Option β), (∀ e, f (.linkStep e) = none) →
         (events.map (PublicObservation.linkStep (p := p))).filterMap f = [] := fun f no => only_steps f no events
     constructor

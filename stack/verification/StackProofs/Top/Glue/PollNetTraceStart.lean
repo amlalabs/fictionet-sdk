@@ -19,6 +19,7 @@ structure LinkStart {p : PublicProfile} (m : PublicModel p) (startMs : U64) : Pr
   up : m.linkLog.flatMap m.base.link.r₁.up = []
   down : m.linkLog.flatMap m.base.link.r₁.down = []
   latest : m.base.link.r₁.latest m.linkLog = startMs.val
+  ticks : LinkLayerForm.OnlyTicks m.linkLog
 
 /-- The model of a fresh network: the settings it was made with, and nothing on record. -/
 structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (start : PublicNetStart p state)

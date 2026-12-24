@@ -299,7 +299,7 @@ theorem LinkConfigRelBody.normal_extend {c₀ : _root_.Link.Calls.Config}
     ∃ (es_all : List _root_.Link.Calls.Ev) (qf : _root_.Link.Calls.State),
       LinkConfigRelBody c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs)
         { cs with state := qf } ∧
-      ∀ e ∈ es_all, e ∈ es ∨ ∃ entry after, e = .station (.flush s'.now.val entry after) := by
+      (∀ e ∈ es, e ∈ es_all) ∧ ∀ e ∈ es_all, e ∈ es ∨ ∃ entry after, e = .station (.flush s'.now.val entry after) := by
   have hquiet' : Quiet (effectiveConfig c₀ cs) s' q' :=
     Quiet.of_clean hes body.inv body.quiet hnow hnodef hclean
   obtain ⟨esf, qf, flPost⟩ := flush_expired_clean hinv' hquiet'
@@ -337,6 +337,6 @@ theorem LinkConfigRelBody.normal_extend {c₀ : _root_.Link.Calls.Config}
       quiet := flPost.quiet
       ns_late := hlateF
       quiet_next := hqnextF },
-    fun e he => (List.mem_append.mp he).imp_right fun h2 => hinv'.clock_eq ▸ flPost.flushes e h2⟩
+    fun e he => List.mem_append_left _ he, fun e he => (List.mem_append.mp he).imp_right fun h2 => hinv'.clock_eq ▸ flPost.flushes e h2⟩
 
 end LinkLayerForm
