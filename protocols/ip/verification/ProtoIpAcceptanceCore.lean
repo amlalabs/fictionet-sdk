@@ -62,7 +62,7 @@ def v6Zero : Slice U8 := sl (96#u8 :: List.replicate 39 0#u8) (by simp)
     rcases h with ⟨-, short, -⟩ | ⟨bad, -⟩
     · simp [v6Zero] at short
     · cases bad)
-  (pin := 12291312281222395441)
+  (pin := 1456608849121122390)
 
 /-- Sixteen zero octets: an address. -/
 def zero16 : Std.Array U8 16#usize := Std.Array.make 16#usize (List.replicate 16 0#u8) (by simp)
@@ -293,7 +293,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     have h := claim plain forty v6Out
     rw [WP.spec_ok] at h
     exact h.2 ⟨by simp [forty, Slice.length], by simp [forty, Slice.length], by decide⟩)
-  (pin := 15800100768898979163)
+  (pin := 5850821908755627315)
 
 #rfc_acceptance Ipv6Write.ipv6_fixed_read
   (witness := ⟨plain, v6Zero, trivial⟩)
@@ -306,7 +306,7 @@ def forty : Slice U8 := sl (List.replicate 40 0#u8) (by simp)
     · revert bad
       simp [v6Zero, Ipv6HasError, v6Version, byteAt]
       decide)
-  (pin := 6577410449907333795)
+  (pin := 9730540005779857984)
 
 #rfc_acceptance Ipv6Write.ipv6_ecn_read
   (witness := ⟨v6Zero, by simp [v6Zero, Slice.length], trivial⟩)
@@ -560,7 +560,7 @@ def zeroPacket6 : ipv6.Packet :=
     rw [WP.spec_ok] at h
     obtain ⟨e, he⟩ := h.1 ⟨.truncated, Or.inl (by simp), rfl⟩
     cases he)
-  (pin := 8125161544941108282)
+  (pin := 17828036035010251232)
 
 #rfc_acceptance Ipv4Deliver.ipv4_deliver_decode
   (witness := ⟨sl [], trivial⟩)
@@ -631,7 +631,7 @@ def fragmentPacket6 (p : Slice U8) : ipv6.Packet :=
       (if IpAcceptanceFacts.frag6bS.length = 56 then (1#u128) else 0#u128) at hs
     rw [e1, e2] at hs
     exact absurd hs (by decide))
-  (pin := 3731809224830960913)
+  (pin := 1131941594914660662)
 
 /-- Forty-four octets: an IPv6 header (Payload Length 4, Next Header 58, Hop
 Limit 64, both addresses zero) and the first four octets of an ICMPv6
