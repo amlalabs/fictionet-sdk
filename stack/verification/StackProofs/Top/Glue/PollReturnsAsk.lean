@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.PublicCall
+import StackProofs.Top.Glue.PollEgressState
 
 /-! # That a public call returns
 

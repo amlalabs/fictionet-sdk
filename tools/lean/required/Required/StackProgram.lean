@@ -1,53 +1,179 @@
 import RfcAcceptanceCore
-import StackProofs.Acceptance.ProgramTrace
+import StackProofs.Acceptance.WholeStack
 
-/-! `StackAccept.MeetsRfc` speaks of every finite sequence of public calls (`StackGlue.Poll.ProgramTrace`), so what a
-sequence is, is part of the statement. Here is its pin, made as `#rfc_acceptance` makes one (`RfcPins.lean`): every
-definition it rests on outside the translation of the Rust, with its module and the hash of its meaning. The hash of a
-type covers its constructors and its fields. A change to one of them fails this file, and the new pin goes in with the
-commit that changes the text. -/
+/-! The pin of `StackAccept.MeetsRfc`, the statement about the whole stack: for each file that has a part of its text, the hash of
+the definitions it rests on there, outside the translation of the Rust. The text of a layer and of an RFC is in it too. A change to
+one of them fails this file, and the new pin goes in with the commit that changes the text. -/
 
 open Lean
 
-/-- A definition or a type: the hash of its type covers a constructor and a field. -/
-def written (env : Environment) (entry : RfcPins.Entry) : Bool :=
-  let c := entry.constant.toName
-  !(env.isConstructor c || env.isProjectionFn c || c.isInternal)
-
 /--
-info: theorem StackGlue.Poll.ProgramTrace
-statement 2203681539
-other TcpLayer.Top.StorageLaws TcpLayerTopInv.TcpStorageLaws 12425308418632378003
-other UdpLayer.Top.AddressList UdpEffect.AddressLists 4020698726019107891
-other UdpLayer.Top.AddressList UdpEffect.ReadsAs 13505668261032261747
-framework StorageLaws Machines.Storage.RowsLawful 16459838221774935357
-framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
-other StackProofs.Acceptance.PublicProfile StackEffect.StorageSliceVec.UdpAddresses 3286168287396952282
-other StackProofs.Acceptance.PublicProfile StackEffect.StorageSliceVec.UdpStorageLaws 10364186767810518579
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState 304455459940912347
-other StackProofs.Acceptance.ProgramTrace StackGlue.Poll.ProgramTrace 8593059542428131806
-other StackProofs.Acceptance.PublicCall StackGlue.Poll.PublicCall 6009787380038004856
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicProfile 11977648963465249910
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicStorageLaws 11860153847215931427
-other StackProofs.Acceptance.PublicCall StackGlue.Poll.loanReturned 11568369492276212110
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState.toTuple 16765613135709405000
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState.withIface 8465178942911257527
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState.withSockets 11831607656055674286
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState.withStack 12462089679482126069
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState.withTcp 7574974425932539141
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.EgressState.withUdp 10029382162334143535
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicProfile.Iface 12771292105238470671
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicProfile.Sockets 9357884027354044083
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicProfile.State 13221136304153230949
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicProfile.TcpTable 16902774974838917194
-other StackProofs.Acceptance.PublicProfile StackGlue.Poll.PublicProfile.UdpTable 477520730807194383
-other StackProofs.Acceptance.ProgramTrace StackGlue.Poll.PublicProfile.on 10268439730408177138
-other StackProofs.Acceptance.PublicCall StackGlue.Poll.loanReturned.match_1 12888899022172018779
+info: AddressesRoutes 17492511649517119631
+Ip.Spec.HostPaths 6960337782133733611
+Ip.Spec.HostRules 7118386260911251160
+Ip.Spec.IcmpErrorKinds 10484369190087321067
+Ip.Spec.Identification4 6516943797482735026
+Ip.Spec.Multicast 18380745608623266065
+Ip.Spec.Multicast.Part1 7802647556210251311
+Ip.Spec.ProtoSpec 17737165360711461362
+Ip.Spec.Routing 15897703745782564164
+Ip.Spec.SendPolicy 3410596832060143434
+Ip.Spec.Transport 7432046349816754886
+Ip.Spec.WireSpec 15751307004001190875
+IpLayer.Lemmas.Host.BroadcastHop4 6860106829629678961
+IpLayer.Lemmas.Host.IsDirect4 15087535547512868102
+IpLayer.Lemmas.Host.IsDirect4Loop 5378299026654661947
+IpLayer.Lemmas.Host.StaticRouteSelection 12058662105708833348
+IpLayer.Lemmas.Host.TakenSource4 2214759181726192003
+IpLayer.Lemmas.Wire 17994482037886438931
+IpLayer.Top.Form.AdmissionView 17972039560512743178
+IpLayer.Top.Form.Commit 8188568041500908058
+IpLayer.Top.Form.EndOwes4 4555678889222617798
+IpLayer.Top.Form.EvolvedStep 11501186635527801868
+IpLayer.Top.Form.FirstHop 18088648659162366622
+IpLayer.Top.Form.Groups 13705456134702030350
+IpLayer.Top.Form.Redirect4 1277732177338477211
+IpLayer.Top.Form.Reported 12972287365310931467
+IpLayer.Top.Form.Rfc 14960914042268188718
+IpLayer.Top.Form.SelectRoute 14910414315826387052
+IpLayer.Top.Form.Settings 11579598957150284222
+IpLayer.Top.Form.State 3485970907956175359
+IpLayer.Top.Form.Taken 5116457999017971794
+IpLayer.Top.HostReading 6760268256921385620
+IpLayer.Top.HostSettings 3746287074019718807
+IpLayer.Top.Rfc.RunsLatestKept 14019667626301069723
+LayerIpAcceptance.Runs.Arrive6 10025826145220966919
+LayerJoin.ChainIngress 17118076693332868215
+LayerJoin.Pair.Merge 10485118207302941525
+LayerJoin.Reach 14954413479171612998
+LayerJoin.Recorded 10615068268079113575
+LayerRfc.Form 13183904435510456514
+LayerRfc.Items 14697163681285694078
+LayerRfc.Resolution 8670672954583467114
+Link.Spec.Core 13955663919962830554
+Link.Spec.HostRules 3092163401541755373
+Link.Spec.Interface 1525966146685707481
+Link.Spec.NdHost 14523722015391122015
+Link.Spec.Wire 4095406337941487457
+RfcFormIpHost 8822270369163559386
+RfcFormIpHost.State 15464806105163204643
+RfcFormIpReading 2210437849906072304
+RfcFormLinkCalls.Events 7243509784188591693
+RfcFormLinkCalls.State 2828051164404686204
+RfcFormLinkCalls.Step 18314701620544442591
+RfcFormLinkReading 7224634415127823769
+RfcFormLinkStation 15655842636988024927
+RfcFormTcp 4655953228850307457
+RfcFormTcpCalls 1472264692090280059
+RfcFormTcpCalls.Resolution 16491896310178061646
+RfcFormTcpHost 16742138849774918001
+RfcFormTcpReading 1124123408856146147
+RfcFormTcpSettle.Events 10026360509635400826
+RfcFormTcpSettle.Form 7113130424027159193
+RfcFormUdp 1657028078716938396
+RfcFormUdp.ResolutionFailure 18378110857088931876
+RfcFormUdp.ResolutionForm 9281362986494282405
+RfcFormUdp.ResolutionReading 18334658584099487046
+RfcFormUdpReading 6042317988196169414
+RfcRefines 4014133685650641846
+SerialArithmetic 8923958445104064056
+StackBoundary 8732613572796014737
+StackProofs.Acceptance.ControlArrivals 12318262753900023365
+StackProofs.Acceptance.ControlOwed 15476051312211409283
+StackProofs.Acceptance.Datagrams 11220719584347382349
+StackProofs.Acceptance.Late 14069013571191350498
+StackProofs.Acceptance.LeftOnly 13028534710664566964
+StackProofs.Acceptance.LinkRules 5074524832614681744
+StackProofs.Acceptance.Messages 14278287529534716
+StackProofs.Acceptance.NextHop 2986623775221255170
+StackProofs.Acceptance.Program 17305211506801443009
+StackProofs.Acceptance.ProgramCall 14530430719495137918
+StackProofs.Acceptance.ProgramTrace 10531846457450495624
+StackProofs.Acceptance.PublicCall 5891429558455781957
+StackProofs.Acceptance.PublicNetStart 1744938079304218580
+StackProofs.Acceptance.PublicProfile 1228187411273769825
+StackProofs.Acceptance.Reads 3469694250797682626
+StackProofs.Acceptance.Refused 15662948494533167574
+StackProofs.Acceptance.Rules 16410274650420877386
+StackProofs.Acceptance.Sent 8067435723629167444
+StackProofs.Acceptance.Tells 1648813321034517493
+StackProofs.Acceptance.WholeStack 9583544550937670545
+StackProofs.Acceptance.Wire 18249570537258575610
+StorageLaws 3095842273577075836
+TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
+TcpLayer.Top.CookieTags 10362953974727193032
+TcpLayer.Top.StorageLaws 17267563014620136784
+TcpProtoSpec.Cookie 10984785489288842206
+TcpProtoSpec.Core.Config 16291740532244088612
+TcpProtoSpec.Core.Log 1481350682289626318
+TcpProtoSpec.Core.Options 2172711887229213498
+TcpProtoSpec.Core.RecvAction 12351718661035908127
+TcpProtoSpec.Core.RecvOk 14288004820243554296
+TcpProtoSpec.Core.RecvReply 8073184147205452638
+TcpProtoSpec.Core.RecvState 2240225863976072144
+TcpProtoSpec.Core.Segment 12872760223232398512
+TcpProtoSpec.Core.SendRules 485740375188498941
+TcpProtoSpec.Core.SendState 13020286626570495342
+TcpProtoSpec.Core.Should 4823053451715064308
+TcpProtoSpec.Core.Trace 11120297003995175276
+TcpProtoSpec.Core.TsEcnState 9927610411845384558
+TcpProtoSpec.Endpoint.AbortAndOpen 3630927665825666474
+TcpProtoSpec.Endpoint.ApplicationCalls 4216813486472003128
+TcpProtoSpec.Endpoint.ApplicationReports 16956195353572794965
+TcpProtoSpec.Endpoint.Configuration 3353739921983143185
+TcpProtoSpec.Endpoint.Congestion 9812500828048721453
+TcpProtoSpec.Endpoint.CongestionRecords 11949978245569887414
+TcpProtoSpec.Endpoint.ContinuousRuns 15015696708691865081
+TcpProtoSpec.Endpoint.Ecn 16484682547249343430
+TcpProtoSpec.Endpoint.Finished 13078543494593395044
+TcpProtoSpec.Endpoint.HostOpen 9412162626004366756
+TcpProtoSpec.Endpoint.IpInterface 2787703599144686150
+TcpProtoSpec.Endpoint.KeepAlive 7524805913368287193
+TcpProtoSpec.Endpoint.Log 13368026103306279437
+TcpProtoSpec.Endpoint.LossDetection 10797945967127702154
+TcpProtoSpec.Endpoint.Mandatory 12973818112590005412
+TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
+TcpProtoSpec.Endpoint.ReceiveAfterEnd 15916491574480830669
+TcpProtoSpec.Endpoint.ReceiveData 17932723618976226441
+TcpProtoSpec.Endpoint.RecommendedTimers 7383171763963717769
+TcpProtoSpec.Endpoint.RecoveryBounds 7247830657919903403
+TcpProtoSpec.Endpoint.RetransmitTiming 9833822637092635046
+TcpProtoSpec.Endpoint.RetryClocks 17807808269420757772
+TcpProtoSpec.Endpoint.RetryThresholds 17876340471387508419
+TcpProtoSpec.Endpoint.Rto 93752481954170736
+TcpProtoSpec.Endpoint.RttSampling 5855633602361866429
+TcpProtoSpec.Endpoint.SendSequence 5867281862594828136
+TcpProtoSpec.Endpoint.Settings 14178907698691849568
+TcpProtoSpec.Endpoint.TimeoutClose 17440183787584607134
+TcpProtoSpec.Endpoint.TransmissionStalls 16592235175564259921
+TcpProtoSpec.Lookup 17939249237979060242
+TcpProtoSpec.WireRoundTrip 3240357756734781396
+TcpWireSpec 2508015591804581297
+Udp.Spec.EphemeralSpec 480486145691871910
+Udp.Spec.HostSpec 10128850090065479799
+Udp.Spec.ProtoSpec 16425365195320850368
+Udp.Spec.TunnelExt 17512423768250747231
+UdpLayer.Effect.Group4 5308621608192190507
+UdpLayer.Effect.Group6 14427375064328577323
+UdpLayer.Inv.EveryUnicast 16902393256338719425
+UdpLayer.Lemmas.Sim.HeldRefusal 15233709005708908076
+UdpLayer.Top.AddressList 16667402201526275333
+UdpLayer.Top.Form.CommittedSource 10811679220294665182
+UdpLayer.Top.Form.Configured 3559555329616819718
+UdpLayer.Top.Form.LiveSettings 3417975001704103722
+UdpLayer.Top.Form.Retained 1488823423832051684
+UdpLayer.Top.HostAddress 12678284127571105842
+UdpLayer.Top.Items 13553759618197034760
+UdpLayer.Top.Join.ReportPullForm 4740297552346162079
+UdpLayer.Top.Join.ReportPullReadback 10850938260999440732
+UdpLayer.Top.Settings 935359755743349329
+WirePrelude 18155608018880453873
 -/
 #guard_msgs in
 run_cmd
-  let trace := `StackGlue.Poll.ProgramTrace
+  let statement := `StackAccept.MeetsRfc
   let context ← RfcAcceptance.context
-  let pin ← Elab.Command.liftCoreM <| RfcAcceptance.pinSection context trace (.const trace [])
-  let env ← getEnv
-  logInfo { pin with entries := pin.entries.filter (written env) }.text
+  let pin ← Elab.Command.liftCoreM <| RfcAcceptance.pinSection context statement (.const statement [])
+  let files := pin.entries.toList.map (·.module)
+  logInfo <| "\n".intercalate <| files.eraseDups.mergeSort.map fun file =>
+    s!"{file} {hash ((pin.entries.filter (·.module == file)).map (·.line)).toList}"

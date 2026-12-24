@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Effect.SetReassemblyTimeout
+import StackProofs.Top.Glue.PollEgressState
 
 /-! # The receive limit after `set_reassembly_timeout`
 

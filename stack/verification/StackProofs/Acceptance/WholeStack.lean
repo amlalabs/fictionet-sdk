@@ -3,6 +3,7 @@ import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
 import StackProofs.Acceptance.Reads
 import StackProofs.Acceptance.ProgramTrace
+import StackProofs.Acceptance.PublicNetStart
 
 /-! # The whole stack, from the calls a program makes
 
