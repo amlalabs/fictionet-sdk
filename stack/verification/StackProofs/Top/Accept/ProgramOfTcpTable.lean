@@ -159,9 +159,6 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
     intro row e at'
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
-  udpWaits := by
-    intro row e slot at'
-    exact before.udpWaits row e slot (by simpa only [UdpEntryAt, udp] using at')
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted

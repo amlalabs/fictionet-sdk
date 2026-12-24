@@ -257,9 +257,6 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     intro row e at_
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, entries.udp] using at_)
-  udpWaits := by
-    intro row e slot at_
-    exact before.udpWaits row e slot (by simpa only [UdpEntryAt, entries.udp] using at_)
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted

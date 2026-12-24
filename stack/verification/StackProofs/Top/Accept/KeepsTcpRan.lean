@@ -72,10 +72,6 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
     intro row e at'
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
-  udpWaits := by
-    intro row e slot at'
-    have hW := before.udpWaits row e slot (by simpa only [UdpEntryAt, udp] using at')
-    simpa [waiting, udpLog, ended] using hW
   bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted

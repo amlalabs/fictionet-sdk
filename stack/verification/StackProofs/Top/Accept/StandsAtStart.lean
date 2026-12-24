@@ -82,9 +82,6 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       udpRows := fun row e at_ => by
         rw [start_udp_entries_empty start at_]
         simp [sockets.UdpEntry.EMPTY]
-      udpWaits := fun row e _ at_ _ leaving => by
-        rw [start_udp_entries_empty start at_] at leaving
-        simp [sockets.TcpEntry.EMPTY, sockets.UdpEntry.EMPTY] at leaving
       bound := fun _ mem => nomatch mem
       unbound := fun _ _ => rfl
       permitted := fun _ mem => nomatch mem

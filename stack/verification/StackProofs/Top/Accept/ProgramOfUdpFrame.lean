@@ -112,10 +112,6 @@ theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State
     obtain ⟨e, at_, -, -, generation⟩ := rows.back row e' at'
     rw [same.udpRows, generation]
     exact before.udpRows row e at_
-  udpWaits := by
-    intro row e' slot at' place leaving
-    obtain ⟨e, at_, -, state_, -⟩ := rows.back row e' at'
-    exact before.udpWaits row e slot at_ place (by rw [← state_]; exact leaving)
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
