@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.WholeStack
 import StatementPin
 
-/-! The pin of `StackAccept.MeetsRfc`, the statement about the whole stack: for each file that has a part of its text, the hash of
+/-! The pin of `StackAccept.ProgramMeetsRfc`, the statement about the whole stack: for each file that has a part of its text, the hash of
 the definitions it rests on there, outside the translation of the Rust. The text of a layer and of an RFC is in it too. A change to
 one of them fails this file, and the new pin goes in with the commit that changes the text. -/
 
@@ -79,15 +79,16 @@ StackBoundary 8732613572796014737
 StackProofs.Acceptance.ControlArrivals 12318262753900023365
 StackProofs.Acceptance.ControlOwed 15476051312211409283
 StackProofs.Acceptance.Datagrams 11220719584347382349
+StackProofs.Acceptance.Device 13515868485099846790
 StackProofs.Acceptance.Late 14069013571191350498
 StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 5074524832614681744
 StackProofs.Acceptance.Messages 14278287529534716
 StackProofs.Acceptance.NextHop 2986623775221255170
 StackProofs.Acceptance.Program 17305211506801443009
-StackProofs.Acceptance.ProgramCall 14530430719495137918
+StackProofs.Acceptance.ProgramCall 310352183121150872
 StackProofs.Acceptance.ProgramTrace 10531846457450495624
-StackProofs.Acceptance.PublicCall 5891429558455781957
+StackProofs.Acceptance.PublicCall 4163531170088842754
 StackProofs.Acceptance.PublicNetStart 1744938079304218580
 StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3469694250797682626
@@ -95,7 +96,7 @@ StackProofs.Acceptance.Refused 15662948494533167574
 StackProofs.Acceptance.Rules 16410274650420877386
 StackProofs.Acceptance.Sent 8067435723629167444
 StackProofs.Acceptance.Tells 1648813321034517493
-StackProofs.Acceptance.WholeStack 9583544550937670545
+StackProofs.Acceptance.WholeStack 14157297960512861189
 StackProofs.Acceptance.Wire 18249570537258575610
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -168,4 +169,4 @@ UdpLayer.Top.Settings 935359755743349329
 WirePrelude 18155608018880453873
 -/
 #guard_msgs in
-#statement_pin StackAccept.MeetsRfc
+#statement_pin StackAccept.ProgramMeetsRfc
