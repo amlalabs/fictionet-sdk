@@ -140,7 +140,8 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
 
 theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (why : sockets.tcp.SendError) (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable)
-    (written : Slice U8) (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Err why, back))
+    (written : Slice U8)
+    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Err why, back))
     (length : ∀ first, (.Err why : core.result.Result (Slice U8) sockets.tcp.SendError) = .Ok first →
       written.length = first.length) :
     KeepsProgram o s
@@ -159,7 +160,8 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
     obtain ⟨-, _, rfl, lent⟩ := stands.lent handle some_
     exact lent.room_not_refused call
   obtain ⟨entries, epoch, now⟩ := room_refused call
-  obtain ⟨⟨_, calls⟩, tables⟩ := stands.reached.tcp_send_room_ran ran length
+  obtain ⟨⟨_, calls⟩, tables⟩ := stands.reached.tcp_send_room_ran
+    (opens := fun _ => False) (timed := false) ran length
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1
     ⟨fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries ▸ found, here⟩, rfl, rfl, rfl⟩,
       fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries.symm ▸ found, here⟩, rfl, rfl, rfl⟩⟩
