@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
-local notation "RowsOps" => TcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+local notation "RowsOps" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable (tcp) in
@@ -51,7 +51,7 @@ noncomputable def tcpSendWrittenCalls (laws : TcpLayerTopInv.TcpStorageLaws TcpM
 theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpMem} {mtu : U32} {opens : Usize → Prop}
     {timed : Bool} (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (buffers : BufferAsRefInjective TcpMem.coreconvertAsRefSelf_BufferSliceU8Inst) {ts ts' : TcpSocks}
+    (buffers : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst) {ts ts' : TcpSocks}
     (rings : ∀ at_ row, layer.Rows.row RowsOps ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.send_buffer)
     {h : sockets.TcpHandle} {count : Usize} {answer : core.result.Result Unit sockets.tcp.SendError}
     (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
