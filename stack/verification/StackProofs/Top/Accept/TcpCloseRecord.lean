@@ -62,7 +62,7 @@ theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r
     · rw [tcpHost_code, codeOffsets_cookie] at reads
       exact nomatch (TcpTop.open_row_going rel read rfl closed _ reads _ _ now).symm.trans over
     · exact is.1
-  refine ⟨_, said, rfl, .inr ⟨rfl, has, ⟨fun is => nomatch closing is, fun is => nomatch closing is⟩,
+  refine ⟨_, said, rfl, .inr ⟨rfl, has, ⟨fun is => (nomatch closing is), fun is => nomatch closing is⟩,
     fun reached log events => ?_⟩⟩
   have rel' := rel_after stands.records stands.holds reached log events
   have now := connectionNow_of_log (TcpTop.NameShut.log rel' (named_after log onRecord) fun _ slot _ => by
