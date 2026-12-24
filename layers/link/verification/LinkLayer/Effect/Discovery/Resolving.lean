@@ -83,4 +83,28 @@ theorem resolving6_at (s : ArrayLink) (address : U128) (index : Usize) (row : nd
   have nonzero : row.resolution.val ≠ 0 := fun equal => issued (UScalar.eq_of_val_eq (by simpa using equal))
   simp [Link.resolving6, place, array_as_ref_eq, get, selected, live, incomplete, nonzero]
 
+/-- `resolving_v6` reads only the Neighbor Discovery state `nd`, leaving the link unchanged. -/
+theorem resolving_v6_of_nd_eq {a b : ArrayLink} (sameNd : b.nd = a.nd)
+    (request : fictionet_interface_packets.Frame U32) {answer : Option U64}
+    (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem a request =
+      ok (answer, a)) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem b request =
+      ok (answer, b) := by
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 at ran ⊢
+  cases hop : request.next_hop with
+  | V4 _ =>
+    rw [hop] at ran
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj ran
+    rfl
+  | V6 address =>
+    rw [hop] at ran
+    simp only [lift, Std.bind_ok] at ran ⊢
+    obtain ⟨token, found, eq⟩ := Library.bind_ok_inv ran
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj eq
+    have same6 : Link.resolving6 Mem b (core.num.U128.from_be_bytes address) = ok token := by
+      unfold Link.resolving6 at found ⊢
+      rw [sameNd]
+      exact found
+    rw [same6, Std.bind_ok]
+
 end LinkEffect
