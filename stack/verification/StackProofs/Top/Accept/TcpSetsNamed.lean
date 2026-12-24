@@ -29,7 +29,7 @@ def SetsNamed (r : Records) : Prop :=
 
 private theorem no_call_of_userCalls {events : List LayerEvSettle} (none_ : userCalls events = [])
     (call : TcpHostCall × Slice U8) : .above (.call (.inl call)) ∉ events := by
-  fun_induction userCalls events <;> simp_all
+  fun_induction userCalls events <;> grind
 
 /-- **Every call keeps it.** Only a call on the TCP table has calls of TCP's user on record. -/
 theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {step : Step} {items : List UdpItem}
@@ -54,10 +54,10 @@ theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {ste
     exact reached.set_named kept reached' named asked
   | poll _ polls =>
     refine (no_call_of_userCalls ?_ _ new).elim
-    cases call <;> first | exact nomatch polls | exact told_
+    cases call <;> first | exact told_ | cases polls
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
     refine (no_call_of_userCalls ?_ _ new).elim
-    cases call <;> first | exact (named : False).elim | exact told_
+    cases call <;> first | exact told_ | exact (named : False).elim
 
 #print axioms SetsNamed.step
 

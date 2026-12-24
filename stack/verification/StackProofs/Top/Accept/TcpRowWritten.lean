@@ -102,15 +102,12 @@ theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoc
     cases has : e.opened with
     | none =>
       rw [has] at nm
-      first
-        | simp [Program.reported, nm, tcpEntryAfterCalls_unopened has, is.icmp]
-        | simp [Program.reported, nm, tcpEntryAfterCalls_unopened has, is.abandoned]
+      simp [Program.reported, nm, tcpEntryAfterCalls_unopened has, is.icmp, is.abandoned]
     | some generation =>
       rw [has] at nm
-      first
-        | simp [Program.reported, nm, (tcpEntryAfterCalls_reports has calls).1, is.icmp]
-        | simp only [Program.reported, nm, (tcpEntryAfterCalls_reports has calls).2, is.abandoned, Option.map_some, Option.elim_some]
-          omega
+      obtain ⟨icmp, abandoned⟩ := tcpEntryAfterCalls_reports (slot := UScalar.cast .Usize h.row) has calls
+      have cut (a b : Nat) : min (min a U64.max + b) U64.max = min (a + b) U64.max := by omega
+      simp [Program.reported, nm, icmp, abandoned, is.icmp, is.abandoned, cut]
 
 /-- Reports on other connections change nothing of a socket. -/
 theorem TcpSocketOf.unreported (is : TcpSocketOf set g h e) {events : List TcpLayerTopJoin.LayerEvSettle}
@@ -141,7 +138,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
     (shown : ∀ k, k ≠ h → ShownWaits o s r' (g'.nm k) (g'.shown k)) :
     TcpTableOf o s set' (g'.reported (tcpHostEvents calls)) r' := by
   have held : h ∈ g.tcps := (table.tcps h).mpr ⟨_, written.was⟩
-  have keeps := fun row e => tcpEntryAfterCalls_keeps (UScalar.cast .Usize row) e calls
+  have keeps := fun (row : U32) e => tcpEntryAfterCalls_keeps (UScalar.cast .Usize row) e calls
   -- A handle that names an entry on the row of `h` is `h`.
   have on_row {k e} (named : TcpNamed set' k e) (row : k.row = h.row) : k = h ∧ h ∈ g'.tcps ∧ e = new := by
     obtain ⟨minted, at_, tag⟩ := named
@@ -245,7 +242,7 @@ theorem tcp_options_written {asked : sockets.tcp.TcpOptions} {next : p.TcpTable}
     read read' length (fun j e ne at_ => by
       rw [others j ne, tcpEntryAfterCalls_of_no_reports j e fun c mem _ is => by
         obtain ⟨_, _, _, -, is'⟩ := sets c mem
-        cases is.symm.trans is']
+        cases is.symm.trans (congrArg Prod.snd is')]
       exact at_) epoch
   cases Option.some.inj (was.symm.trans was')
   exact ⟨old, settings, written _ (here old was) rfl,
@@ -254,7 +251,7 @@ theorem tcp_options_written {asked : sockets.tcp.TcpOptions} {next : p.TcpTable}
       keepAlive := by rw [keepAlive]; cases asked.keep_alive <;> rfl }, sets⟩
 
 theorem TcpSocketOf.with_options {asked : sockets.tcp.TcpOptions} {settings : sockets.tcp.Settings}
-    {answered : sockets.TcpHandle → Option Answered} (is : TcpSocketOf set g h e)
+    {answered : sockets.TcpHandle → Option Nat} (is : TcpSocketOf set g h e)
     (epoch : set'.tcp.epoch = set.tcp.epoch) (of_ : SettingsOf asked settings) :
     TcpSocketOf set' { g with options := put g.options h asked, answered } h { e with settings } :=
   { is with options := by simpa [put] using of_, room := by rw [epoch]; exact is.room }
