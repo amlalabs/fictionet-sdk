@@ -79,13 +79,19 @@ theorem tcpSockets_open_refused_ran {call : TcpHostCall} {error : TcpError} {ans
     cases Library.ok_inj run
     exact .inl ⟨nofun, rfl, rfl⟩
 
+variable (tcp) in
+/-- An open that asks the layer `call`: its answer is taken as it is, or, when the layer refused it, `open_refused`
+goes on. -/
+def OpenAsked (s : sockets.tcp.TcpSockets TM TE B G C O) (call : TcpHostCall)
+    (answer : core.result.Result TcpName TcpError) (b : sockets.tcp.TcpSockets TM TE B G C O) : Prop :=
+  ∃ said host, fictionet_layer_tcp.Tcp.host_call TcpMem s.host s.now call = ok (said, host) ∧
+    ((∃ e, said = .Refused e ∧
+        sockets.tcp_calls.TcpSockets.open_refused tcp { s with host } call e = ok (answer, b)) ∨
+      (∀ e, said ≠ .Refused e) ∧ answer = openAnswer said ∧ b = { s with host })
+
 theorem tcpSockets_open_passive_ran {port : U16} {bound : TcpBound} {answer}
     (run : sockets.tcp_calls.TcpSockets.open_passive tcp s i port bound = ok (answer, b)) :
-    ∃ said host, fictionet_layer_tcp.Tcp.host_call TcpMem s.host s.now (.OpenPassive i port bound) = ok (said, host) ∧
-      ((∃ e, said = .Refused e ∧
-          sockets.tcp_calls.TcpSockets.open_refused tcp { s with host } (.OpenPassive i port bound) e =
-            ok (answer, b)) ∨
-        (∀ e, said ≠ .Refused e) ∧ answer = openAnswer said ∧ b = { s with host }) := by
+    OpenAsked tcp s (.OpenPassive i port bound) answer b := by
   unfold sockets.tcp_calls.TcpSockets.open_passive at run
   obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
   refine ⟨said, host, called, ?_⟩

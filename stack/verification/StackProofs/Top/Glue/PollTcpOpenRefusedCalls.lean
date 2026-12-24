@@ -1,0 +1,100 @@
+import StackProofs.Top.Glue.PollTcpOpenErrCases
+import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
+import TcpLayer.Top.Join.OpensWithin
+
+/-! # The host calls of a refused `listen` or `connect`
+
+They are pulled reports, refused OPENs and ABORTs of the handle's own row (`TcpUnopened`). So such a call numbers
+no row, and sets no option. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines.Storage
+open fictionet_interface_streams.tcp (TcpHostCall)
+open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer opensCall)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+theorem TcpUnopened.numbers {asks : TcpHostCall → Prop} {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer}
+    (unopened : TcpUnopened asks slot c) {opens : Usize → Prop} : NumbersWithin opens c.1 c.2 := by
+  cases unopened with
+  | pull | refused => trivial
+  | abort => exact OpensWithin.numbers (by exact nofun) _
+
+theorem TcpUnopened.not_set {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer}
+    (unopened : TcpUnopened (opensCall · = true) slot c) (nm setting data) : c.1 ≠ .inl (.Set nm setting, data) := by
+  rintro is
+  cases unopened with
+  | pull | abort => cases is
+  | refused opens => cases is; cases opens
+
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+  {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {handle : sockets.TcpHandle}
+  {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
+  (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+    tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+include tcpEntries
+
+theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
+    (run : sockets.tcp_calls.TcpSockets.listen tcp ts handle endpoint = ok (.Err error, ts'))
+    (named : tcpListenCalls tcp ts handle endpoint = ok calls) :
+    ∀ c ∈ calls, ∃ slot, sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot) ∧
+      TcpUnopened (opensCall · = true) slot c := by
+  obtain ⟨es, _, read, _⟩ := tcpEntries ts.entries
+  cases listen_err_cases run with
+  | stale row =>
+    simp only [tcpListenCalls, row, Std.bind_ok] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | port row zero =>
+    simp only [tcpListenCalls, row, Std.bind_ok, zero, ↓reduceIte] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | refused row port bound_ first second =>
+    simp only [tcpListenCalls, row, Std.bind_ok, port, ↓reduceIte, bound_, first, second,
+      core.result.Result.Insts.CoreOpsTry.branch] at named
+    obtain ⟨_, firstNamed, named⟩ := Library.bind_ok_inv named
+    obtain ⟨_, secondNamed, named⟩ := Library.bind_ok_inv named
+    cases Library.ok_inj named
+    obtain ⟨_, left, unopened⟩ := tcp_ask_open_entries tcpEntries TcpTop.host_call_open_passive_answer
+      (StackEffect.tcpSockets_open_passive_ran first) firstNamed read
+    obtain ⟨_, -, again⟩ := tcp_listen_after_time_wait_entries tcpEntries second secondNamed left.read
+    exact fun c mem => ⟨_, row, (List.forall_mem_append.mpr ⟨unopened, again⟩ c mem).mono
+      fun _ is => by rw [is]; rfl⟩
+
+theorem public_tcp_connect_err_calls {cx cx' : iface.context.Context} {remote : sockets.Endpoint}
+    {endpoint : sockets.ListenEndpoint} {error}
+    (run : sockets.tcp_calls.TcpSockets.connect tcp ts handle cx remote endpoint = ok (.Err error, ts', cx'))
+    (named : tcpConnectCalls tcp ts handle cx remote endpoint = ok calls) :
+    ∀ c ∈ calls, ∃ slot, sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot) ∧
+      TcpUnopened (opensCall · = true) slot c := by
+  obtain ⟨es, _, read, _⟩ := tcpEntries ts.entries
+  cases StackEffect.tcpSockets_connect_ran run with
+  | stale row =>
+    simp only [tcpConnectCalls, row, Std.bind_ok] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | busy row state_ past =>
+    simp only [tcpConnectCalls, row, Std.bind_ok, state_, past, Bool.false_eq_true, ↓reduceIte] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | ends row state_ from_ none_ =>
+    simp only [tcpConnectCalls, row, Std.bind_ok, state_, from_, ↓reduceIte, none_,
+      core.result.Result.Insts.CoreOpsTry.branch] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | @asked _ _ _ _ _ _ _ _ opened _ _ _ row state_ from_ chosen port_ aborted wide open_ ended =>
+    cases opened with
+    | Ok _ => cases ended.1
+    | Err _ =>
+      simp only [tcpConnectCalls, row, Std.bind_ok, state_, from_, ↓reduceIte, chosen,
+        core.result.Result.Insts.CoreOpsTry.branch, port_, aborted, iface.context.Context.impl.device_ip_mtu, wide,
+        open_] at named
+      obtain ⟨_, firstNamed, named⟩ := Library.bind_ok_inv named
+      obtain ⟨_, secondNamed, named⟩ := Library.bind_ok_inv named
+      cases Library.ok_inj named
+      obtain ⟨_, -, unopened⟩ := tcp_connect_open_entries tcpEntries aborted firstNamed open_ secondNamed read
+      exact fun c mem => ⟨_, row, (unopened c mem).mono fun _ ⟨_, _, is⟩ => by rw [is]; rfl⟩
+
+end StackGlue.Poll

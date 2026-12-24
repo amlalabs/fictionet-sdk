@@ -98,7 +98,7 @@ omit laws in
 /-- One entry written that is not in use after it. The step numbers no row but that entry's. -/
 private theorem TcpNamedRowsKept.write {at_ : Usize} {but : Usize → Prop} {es : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {f : sockets.TcpEntry → sockets.TcpEntry}
-    (numbers : RowsNumberedBut Mem but one.host two.host) (only : ∀ i, but i → i = at_)
+    (numbers : RowsNumberedBut Mem but one.host two.host) (one_ : ∀ i, but i → i = at_)
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back))
     (wrote : two.entries = back (es.set_opt at_ (es[at_]?.map f))) (left : ∀ old, (f old).state ≠ .Named) :
     TcpNamedRowsKept tcp one two := by
@@ -123,7 +123,7 @@ private theorem TcpNamedRowsKept.write {at_ : Usize} {but : Usize → Prop} {es 
         exact (left old inUse).elim
       · rw [slice_set_opt_some_getElem?_ne esRef at_ i _ (Ne.symm eq)] at here'
         exact ⟨here', eq⟩
-  exact ⟨⟨e', found.1, inUse⟩, fun row slot => numbers i row slot fun asked => found.2 (only i asked)⟩
+  exact ⟨⟨e', found.1, inUse⟩, fun row slot => numbers i row slot fun asked => found.2 (one_ i asked)⟩
 
 /-- An entry made free after its row was let go. -/
 private theorem TcpNamedRowsKept.settled {at_ : Usize} {host} {es : Slice sockets.TcpEntry}

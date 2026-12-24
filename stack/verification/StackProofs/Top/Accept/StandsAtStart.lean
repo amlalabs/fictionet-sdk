@@ -109,6 +109,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   settings := .start run.asked initial reached
   holds := .of_start run initial
   unowed := start.udpUnowed
+  sets := nofun
 
 #print axioms programOf_start
 #print axioms standsWith_start

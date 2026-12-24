@@ -33,8 +33,8 @@ private theorem tcp_call_shown {before after : p.State} {call : PublicCall p bef
 /-- `keeps`: whatever the call told, the ledger it told is true of the state. -/
 theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p before after} (same : after = before)
     (none_ : call.TcpCallsOf [])
-    (keeps : ∀ {g told : Program} {r r' : Records} {step : Step} {calls : List UserCall}, ProgramOf o s before g r →
-      TellsTcp o s r' step calls g told (shownBy call) → ProgramOf o s before told r) : KeepsProgram o s call := by
+    (keeps : ∀ {g told : Program} {r r' : Records} {step : Step}, ProgramOf o s before g r →
+      TellsTcp o s r' step [] g told (shownBy call) → ProgramOf o s before told r) : KeepsProgram o s call := by
   subst same
   intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call none_

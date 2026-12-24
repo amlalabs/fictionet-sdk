@@ -4,7 +4,7 @@ import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Top.Glue.PollReturnsTcpTableAccept
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
 import StackProofs.Top.Glue.PollTcpHostRanNumbers
-import StackProofs.Top.Glue.PollTcpOpenRefusedNumbers
+import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
 import StackProofs.Top.Glue.PollTcpRowsNumberedPolls
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollTcpTableRanClose
@@ -29,17 +29,23 @@ section
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {ts : sockets.tcp.TcpSockets TM TE B G C O}
 
-/-- The entry of a handle the table knows is in use. -/
-theorem TcpEntriesCounted.in_use (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
-    (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot)) :
-    TcpEntryInUse tcp ts slot := by
-  intro es read e here isFree
+/-- The entry of a handle the table knows is named. -/
+theorem TcpEntriesCounted.named (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
+    (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot))
+    {es : Slice sockets.TcpEntry} (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es)
+    {e : sockets.TcpEntry} (here : es[slot]? = some e) : e.state = .Named := by
+  by_contra isNot
   obtain ⟨es', read', _, unnamed⟩ := counted.read
   obtain rfl := Library.ok_inj (read'.symm.trans read)
   obtain ⟨es', e', read', _, here', same⟩ := tcpSockets_row_of_ok_iff.1 row
   obtain rfl := Library.ok_inj (read'.symm.trans read)
   obtain rfl := Option.some.inj (here'.symm.trans here)
-  exact tag (same.symm.trans (unnamed slot _ here (by rw [isFree]; exact nofun)))
+  exact tag (same.symm.trans (unnamed slot _ here isNot))
+
+theorem TcpEntriesCounted.in_use (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
+    (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot)) :
+    TcpEntryInUse tcp ts slot := fun _ read _ here isFree => by
+  cases (counted.named tag row read here).symm.trans isFree
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -141,14 +147,17 @@ theorem TcpTableLive.numbered_listen (live : TcpTableLive p m one) (counted : Tc
     numbered.seated.step (live.seats ran.ran) (.of_meta entries kept)⟩
   cases answer with
   | Err _ =>
-    exact numbered.named.step (live.numbers_of ran (public_tcp_listen_err_numbers entries run named))
-      ((tcpOpenedKept_frame entries one (fun _ => False)).listen nofun run (.refl one)) fun _ _ _ _ _ no => no.elim
+    exact numbered.named.step (live.numbers_of ran fun c mem =>
+      let ⟨_, _, unopened⟩ := public_tcp_listen_err_calls entries run named c mem
+      unopened.numbers)
+      ((tcpOpenedKept_frame entries one (fun _ => False)).listen (fun _ _ ok => by cases ok) run (.refl one))
+      fun _ _ _ _ _ no => no.elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, _, nm, _, _, _, _, row, rfl, -, -, read', -, wrote, -, rfl, -, later, -⟩ :=
       public_tcp_listen_ok_entries entries run named read
     exact live.named_opened numbered.named row rfl ran (fun c mem => by
-      obtain ⟨_, _, rfl⟩ := later c mem; exact OpensWithin.numbers nofun _)
+      obtain ⟨_, _, rfl⟩ := later c mem; exact OpensWithin.numbers (by exact nofun) _)
       ((tcpOpenedKept_frame entries one _).listen (fun _ row _ => tcpOpenedKept_opens entries one row) run (.refl one))
       read read' wrote fun _ => rfl
 
@@ -165,14 +174,17 @@ theorem TcpTableLive.numbered_connect (live : TcpTableLive p m one) (counted : T
     numbered.seated.step (live.seats ran.ran) (.of_meta entries kept)⟩
   cases answer with
   | Err _ =>
-    exact numbered.named.step (live.numbers_of ran (public_tcp_connect_err_numbers entries p.storage.tcpLayer run named))
-      ((tcpOpenedKept_frame entries one (fun _ => False)).connect nofun run (.refl one)) fun _ _ _ _ _ no => no.elim
+    exact numbered.named.step (live.numbers_of ran fun c mem =>
+      let ⟨_, _, unopened⟩ := public_tcp_connect_err_calls entries run named c mem
+      unopened.numbers)
+      ((tcpOpenedKept_frame entries one (fun _ => False)).connect (fun _ _ ok => by cases ok) run (.refl one))
+      fun _ _ _ _ _ no => no.elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, -, _, nm, _, _, _, _, _, _, row, rfl, -, -, -, read', -, wrote, -, rfl, -, later, -⟩ :=
-      public_tcp_connect_ok_entries entries p.storage.tcpLayer run named read
+      public_tcp_connect_ok_entries entries run named read
     exact live.named_opened numbered.named row rfl ran (fun c mem => by
-      obtain ⟨_, _, rfl⟩ := later c mem; exact OpensWithin.numbers nofun _)
+      obtain ⟨_, _, rfl⟩ := later c mem; exact OpensWithin.numbers (by exact nofun) _)
       ((tcpOpenedKept_frame entries one _).connect (fun _ row _ => tcpOpenedKept_opens entries one row) run (.refl one))
       read read' wrote fun _ => rfl
 
@@ -207,8 +219,8 @@ theorem TcpTableLive.remove_rows (live : TcpTableLive p m one) (free : TcpFreeUn
   have free := free.keep (two := { one with host, called := aborted.getD false || one.called }) entries numbers.kept
     (TcpEntriesMetaEq.refl p.tcp one) fun _ no => no.elim
   exact ⟨(free.leave entries left).free_if_settled entries p.storage.tcpLayer freed,
-    (TcpNamedRowsKept.leave entries (one := one) rfl (fun i row slot _ => numbers i row slot id) left).trans
-      (.free_if_settled entries p.storage.tcpLayer freed)⟩
+    (TcpNamedRowsKept.leave entries (one := one) (by rfl) (by exact fun i row slot _ => numbers i row slot id)
+      left).trans (.free_if_settled entries p.storage.tcpLayer freed)⟩
 
 theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeUnnamed p.tcp one) {slot : Usize}
     (inUse : TcpEntryInUse p.tcp one slot) (run : sockets.tcp.TcpSockets.release p.tcp one slot = ok two) :
@@ -226,10 +238,12 @@ theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeU
       exact name_at_row name_
     have free := free.keep entries (two := { one with host, called := true }) numbers.kept
       (TcpEntriesMetaEq.refl p.tcp one) fun _ here => here ▸ inUse
-    exact ⟨free.leave entries left, .leave entries (one := one) rfl numbers left⟩
+    exact ⟨free.leave entries left, .leave entries (one := one) (by rfl) (by exact numbers) left⟩
   · have numbers := live.numbers_of (but := fun _ => False) (ran (called := one.called)) fun _ mem => by
       cases List.mem_singleton.mp mem
-      cases answer <;> first | exact absurd rfl refused | exact nofun | trivial
+      rcases TcpTop.host_call_release_answer call with rfl | rfl
+      · exact absurd rfl refused
+      · trivial
     have gone := (live.ran ran.ran).remove_rows
       (free.keep entries (two := { one with host }) numbers.kept (TcpEntriesMetaEq.refl p.tcp one) fun _ no => no.elim)
       removed
@@ -237,8 +251,9 @@ theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeU
 
 variable {ss after : p.Sockets}
 
-theorem TcpTableLive.numbered_add_tcp (live : TcpTableLive p m ss.tcp) (numbered : TcpRowsNumbered p.tcp ss.tcp) {answer}
-    (run : sockets.SocketSet.add_tcp p.tcp p.udp ss = ok (answer, after)) : TcpRowsNumbered p.tcp after.tcp := by
+theorem TcpTableLive.numbered_add_tcp (live : TcpTableLive p m ss.tcp) (numbered : TcpRowsNumbered p.tcp ss.tcp)
+    {answer} (run : sockets.SocketSet.add_tcp p.tcp p.udp ss = ok (answer, after)) :
+    TcpRowsNumbered p.tcp after.tcp := by
   have entries := p.storage.tcpEntries
   have seated := numbered.seated.step (live.seats (public_tcp_add_calls (opens := fun _ => True) run).ran)
     ((tcpPlacesKept_frame entries ss.tcp).add_tcp run (.of_entries rfl))
