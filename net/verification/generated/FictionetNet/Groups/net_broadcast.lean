@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetStack.Groups.sockets_udp_UdpTo
+public import FictionetStack.Groups.sockets_Endpoint
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -809,7 +809,9 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · exact hnb.idle_positive_and_eligible j rj hsj hne
       idle_deadlines_exact := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact hnb.idle_deadlines_exact at_ row hslot
+        · obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact at_ row hslot
+          exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+            (ready := fun kept eligible => (kept eligible).imp_left fun old => how (.inl old))⟩
         · exact hnb.idle_deadlines_exact j rj hsj
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

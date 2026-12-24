@@ -59,7 +59,7 @@ structure PublicSourceBody (mem : memory.Memory UM U P Rows Addr)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend))
     (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
   count : (uRowsPs mem).count s.rows = ok n
@@ -116,6 +116,9 @@ def UdpRowChecksTrue (c : Cfg) (sock : Socket U P) : Prop :=
 def UdpTableChecksTrue (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s : UdpState) : Prop :=
   ∀ i sock, (uRowsPs mem).row s.rows i = ok (some sock) → UdpRowChecksTrue c sock
 
+/-- The UDP state `u` and its history. The host here is the one UDP has read, at the last
+poll or `sync_sockets`: an address the stack was given or lost since is not in it yet, and
+no `.Held` in this state says more than that. -/
 structure PublicSourceState (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (u : UdpState)
     (l : List RetainedUdpEvent) (h : List PublicUdpHistoryItem)
@@ -124,7 +127,6 @@ structure PublicSourceState (mem : memory.Memory UM U P Rows Addr)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : PublicUdpKept facts₀ c₀ l h
-  notUnfit : u.send_error = none ∨ u.send_error_at ≠ UNFIT
   body : PublicSourceBody mem (cfgWithLive c₀ q.live) u q.res (publicUdpPortHistory h) n tagged entries lookups
     refusal
   slotSound : u.send_error = none → q.res.ReportSlotSound

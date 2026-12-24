@@ -33,33 +33,16 @@ theorem publicSource_owed_pull_did (storage : UdpStorageLaws (udpMemOf udp)) {hi
     (run : udpPull (udpMemOf udp) set.udp.udp now = ok (p, u')) :
     ∃ left after, PublicSourcePullDid (udpMemOf udp) c₀ facts₀ n now history set.udp.udp p left after u' := by
   obtain ⟨first, entries', lookups', pulled⟩ := publicSource_pull_owed_on_rows storage initial owed run
-  have row : set.udp.udp.send_error_at ≠ UNFIT := by
-    obtain ⟨_, _, _, st⟩ := initial
-    exact st.notUnfit.resolve_left (by rw [owed]; simp)
+  obtain ⟨a, reads⟩ : ∃ a, UdpEffect.ReadsAs (udpMemOf udp).AddressListInst set.udp.udp.addresses a := by
+    obtain ⟨_, _, _, st⟩ := initial; exact ⟨_, st.body.config.addresses⟩
+  have table : (udpMemOf udp).fictionet_corelayerRowsSelf_RowsSocketInst.count set.udp.udp.rows = ok n := by
+    obtain ⟨_, _, _, st⟩ := initial; exact st.body.count
   have scan := pulled.scan
   have left := scan.left
   refine ⟨_, _, .owed owed pulled.answer pulled.owner scan, ?_, pulled.at_⟩
   have count := publicSourceLeftCount_drops first
-  -- What left had a failed lookup: no limit was looked at.
-  have causes : ∀ d ∈ first, ∃ token, d.cause = .lookup token ∧
-      match d.occ with
-      | none => token = none
-      | some _ => ∃ hop, token = some hop ∧ history.lookups d.slot = .failed hop := by
-    intro d hd
-    cases scan with
-    | occupied | nothing => cases hd
-    | took e _ drop limits =>
-      obtain rfl := List.mem_singleton.mp hd
-      obtain ⟨_, _, _, _, _, _, _, _, _, holds, _⟩ := drop.head
-      cases eq : d.cause with
-      | size live limit => exact (limits live limit eq).1.elim
-      | lookup token => rw [eq] at holds; exact ⟨token, rfl, holds.2.2⟩
-  have reports := scan.reports rfl
-  have report : ∀ d ∈ first, d.pullLeft.report = d.report := fun d hd => by
-    obtain ⟨token, eq, _⟩ := causes d hd
-    unfold PublicSourcePullLeft.report PublicSourceDrop.pullLeft PublicSourceDrop.report
-    rw [eq]
-  refine ⟨⟨_, _, rfl, rfl, ?_, ?_⟩, ?_, fun i k d at_ => ?_, ?_, ?_, fun d hd token eq => ?_, ?_, ?_⟩
+  refine ⟨⟨_, _, rfl, rfl, ?_, ?_⟩, ?_, fun i k d at_ => ?_, fun i k d at_ => ?_, ⟨a, reads, ?_⟩, ?_,
+    fun d hd token eq => ?_, ?_, ?_⟩
   · -- Only an entry of the public history has events, one when it leaves.
     rw [PublicUdpLog.sources_append, List.filter_append]
     have handed : (publicSourceHandedLog (history.refusal.map Prod.fst) why
@@ -69,9 +52,7 @@ theorem publicSource_owed_pull_did (storage : UdpStorageLaws (udpMemOf udp)) {hi
     cases scan with
     | occupied | nothing => rfl
     | took d =>
-      obtain ⟨token, eq, _⟩ := causes d List.mem_cons_self
-      obtain ⟨_, _, _, occ, cause⟩ := d
-      obtain rfl : cause = _ := eq
+      obtain ⟨_, _, occ, token⟩ := d
       rcases occ with _ | ⟨_ | _⟩ <;> rcases token with _ | _ <;> rfl
   · rw [PublicUdpLog.sources_append, List.filterMap_append]
     have handed : (publicSourceHandedLog (history.refusal.map Prod.fst) why
@@ -87,27 +68,25 @@ theorem publicSource_owed_pull_did (storage : UdpStorageLaws (udpMemOf udp)) {hi
     cases scan with
     | occupied | nothing => rfl
     | took d =>
-      obtain ⟨token, eq, _⟩ := causes d List.mem_cons_self
-      obtain ⟨_, _, _, occ, cause⟩ := d
-      obtain rfl : cause = _ := eq
+      obtain ⟨_, _, occ, token⟩ := d
       rcases occ with _ | ⟨_ | _⟩ <;> rcases token with _ | _ <;> rfl
-  · rw [reports, pulled.answer, List.map_map]
-    rw [show udpSlotReports set.udp.udp = [.IpResult (some set.udp.udp.send_error_at) (.Refused why)] by
-      unfold udpSlotReports udpSlotReport; rw [owed]; dsimp only; rw [ite_eq_right row]]
-    change _ :: first.map _ = _ :: first.map _
-    exact congrArg _ (List.map_congr_left fun d hd => (report d hd).symm)
+  · rw [scan.reports rfl, pulled.answer, List.map_map]
+    unfold udpSlotReports; rw [owed]; rfl
   · unfold publicSourceLeftAt at at_
     rw [List.filter_map, List.getElem?_map] at at_
     obtain ⟨e, get, rfl⟩ := Option.map_eq_some_iff.mp at_
-    exact (scan.occs (i := i) (k := k) (d := e) get).2
-  · rw [count, ← left.1]; rfl
+    exact scan.occs (i := i) (k := k) (d := e) get
+  · unfold publicSourceLeftAt at at_
+    rw [List.filter_map, List.getElem?_map] at at_
+    obtain ⟨e, get, rfl⟩ := Option.map_eq_some_iff.mp at_
+    exact ⟨e.entry, scan.queuedAt table (i := i) (k := k) (d := e) get, rfl⟩
+  · rw [count, ← left.1]; exact .refl _
   · rw [count]; exact left.2
   · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hd
-    obtain ⟨token', cause, holds⟩ := causes e he
-    unfold PublicSourceDrop.pullLeft at eq
-    rw [cause] at eq
-    cases eq
-    exact holds
+    obtain rfl := PublicSourcePullReason.lookup.inj eq
+    cases scan with
+    | occupied | nothing => cases he
+    | took e' _ drop => obtain rfl := List.mem_singleton.mp he; exact drop.token
   · rw [count]; exact scan.queues
   · have frame := scan.frame
     generalize u'.rows = rows at frame ⊢

@@ -112,6 +112,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Data.General.Go.Bare
+import TcpLayer.Lemmas.Data.General.OpenBranch.Forgotten
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: FIN-WAIT-2 to TIME-WAIT: ProcRowOk -/
 
@@ -431,7 +432,9 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             (hRows.slot_wf at_ c hslot).connected hft; exact o_lh)
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
             (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
-      hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun hntw => absurd htw_st hntw)
+      hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩)
+      (TcpLayerTopDataGeneralGo.go_forgets_keep_alive hseg hrst hsyn hack hchecks hgo hrun)
+      (fun hntw => absurd htw_st hntw)
   have howed' : Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft hgo htk

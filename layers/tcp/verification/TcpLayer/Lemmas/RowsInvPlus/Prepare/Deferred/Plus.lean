@@ -349,7 +349,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         at_ marked inc2 := by
       simpa only [hmarked_id] using
         TcpLayerTopFrameHostDue.changedNotBefore_now (n' := marked.now) (ow := marked.owes)
-          hStep hnb_mid (Nat.le_refl _) (fun _ => by rw [hproto']; rfl)
+          hStep hnb_mid (Nat.le_refl _) id (fun _ => by rw [hproto']; rfl)
     have hnb_after : NotBeforeInv deviceMtu mem laws s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostDue.notBefore_after hStep hRows_mid hnb_mid hCNB
     have hCDue : TcpLayerTopFrameHostDue.ChangedDue deviceMtu mem laws s'' cs' (mid ++ [event])

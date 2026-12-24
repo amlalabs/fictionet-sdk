@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicWakeReads
 
 /-! # The receive limit after the wake reads

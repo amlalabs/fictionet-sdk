@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalSync
+import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalPull
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -53,9 +53,8 @@ theorem PublicUdpOrdinalExclusive.retired_write {ledger : List PublicUdpOrdinalE
   · exact state out prior report
   · exact retired
 
-theorem PublicUdpOrdinalExclusive.source_slow_sync (ledger : List PublicUdpOrdinalEntry)
-    (live : UdpLiveCfg) (gone : Usize → Nat) :
-    PublicUdpOrdinalExclusive (ledger.map (PublicUdpOrdinalEntry.afterSourceSlowSync live gone)) := by
+theorem PublicUdpOrdinalExclusive.after_pulls (ledger : List PublicUdpOrdinalEntry) (gone : Usize → Nat) :
+    PublicUdpOrdinalExclusive (ledger.map (PublicUdpOrdinalEntry.afterPulls gone)) := by
   intro entry member owed
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
   exact (owed rfl).elim
@@ -69,7 +68,7 @@ theorem PublicUdpOrdinalExclusive.owed_not_queued {ledger : List PublicUdpOrdina
   simp [PublicUdpOrdinalEntry.sourceEntry, uniqueState]
 
 /-- The acceptance whose report was already owed cannot also be the live
-acceptance of a source datagram newly reported by the same slow sync. -/
+acceptance of a queued source datagram. -/
 theorem PublicUdpOrdinalExclusive.owed_ne_queued {ledger : List PublicUdpOrdinalEntry}
     (state : PublicUdpOrdinalExclusive ledger) {owedId queuedId : Nat}
     {owedEntry queuedEntry : PublicUdpOrdinalEntry} {e : PublicSourceEntry}
@@ -84,40 +83,35 @@ theorem PublicUdpOrdinalExclusive.owed_ne_queued {ledger : List PublicUdpOrdinal
   cases queued
 
 
-variable {R MB : Usize} {TM UM TE UE B G C O U P Rows Addr : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
+variable {n : Usize} {history final : PublicSourceHistory} {u out : Udp UM U P Rows Addr}
+variable {answers : List (layer.Pulled Ab)} {lefts : List PublicSourcePullLeft}
 
-/-- The already owed first report and any actual tracked source report of
-the subsequent slow-sync removals belong to distinct acceptances. -/
-theorem PublicSourceSynced.owed_report_ne_source_drop
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : Sockets} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent}
-    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost)
-    (initial : history.OnRows udp c₀ facts₀ n ss)
+/-- The report owed when the pulls begin and a tracked datagram that left in them belong to
+different acceptances. -/
+theorem PublicSourcePullTotals.owed_report_ne_source_left
+    (totals : PublicSourcePullTotals mem history u answers lefts final out) (initial : history.OnState mem c₀ facts₀ n u)
     {ledger : List PublicUdpOrdinalEntry} {tagged : List (Usize × Udp.Host.PendingSend)}
     (aligned : PublicUdpOrdinalAlignment ledger history tagged) (exclusive : PublicUdpOrdinalExclusive ledger)
     {occ : PublicSourceOccurrence} {why : fictionet_interface_datagrams.SendRefusal}
     (owed : history.refusal = some (occ, why))
-    {slot : Usize} {k : Nat} {drop : PublicSourceDrop} {dropOcc : PublicSourceOccurrence}
-    (atDrop : (publicSourceDropsAt (pre ++ post) slot)[k]? = some drop) (source : drop.occ = some dropOcc) :
-    ∃ (owedId dropId : Nat) (owedEntry dropEntry : PublicUdpOrdinalEntry) (e : PublicSourceEntry)
-      (addrs' : Addr) (uPre uSized uDrained uChecked : Udp UM U P Rows Addr) (tMtu : fictionet_layer_tcp.Tcp TM B G C O),
+    {slot : Usize} {k : Nat} {d : PublicSourcePullLeft} {leftOcc : PublicSourceOccurrence}
+    (at_ : (publicSourceLeftAt lefts slot)[k]? = some d) (source : d.occ = some leftOcc) :
+    ∃ (owedId leftId : Nat) (owedEntry leftEntry : PublicUdpOrdinalEntry) (e : PublicSourceEntry),
       ledger[owedId]? = some owedEntry ∧ owedEntry.reportOwed = some (occ, why) ∧
-      ledger[dropId]? = some dropEntry ∧ dropEntry.sourceEntry = some e ∧
-      e.occ = dropOcc ∧ e.slot = slot ∧ e.pos = k ∧ owedId ≠ dropId ∧
-      RetainedUdpSyncReportReceipt tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu
-        (.IpResult (some occ.slot) (.Refused why) :: pre.map (·.report)) (post.map (·.report)) := by
-  obtain ⟨owedId, owedEntry, addrs', uPre, uSized, uDrained, uChecked, tMtu, atOwed, owns, _, receipt⟩ :=
-    synced.first_source_ordinal_report initial aligned owed
-  obtain ⟨dropId, dropEntry, e, original, live, occEq, rowEq, rank, _, _⟩ :=
-    synced.drop_source_ordinal initial aligned atDrop source
-  exact ⟨owedId, dropId, owedEntry, dropEntry, e, addrs', uPre, uSized, uDrained, uChecked, tMtu, atOwed, owns,
-    original, live, occEq, rowEq, rank, exclusive.owed_ne_queued atOwed owns original live, receipt⟩
+      ledger[leftId]? = some leftEntry ∧ leftEntry.sourceEntry = some e ∧
+      e.occ = leftOcc ∧ e.slot = slot ∧ e.pos = k ∧ owedId ≠ leftId ∧
+      udpPullReports answers ++ udpSlotReports out =
+        .IpResult (some occ.slot) (.Refused why) :: lefts.map (·.report) := by
+  obtain ⟨owedId, owedEntry, atOwed, owns, _, reports⟩ := totals.first_source_ordinal_report initial aligned owed
+  obtain ⟨leftId, leftEntry, e, atLeft, live, occEq, slotEq, rank, _⟩ :=
+    totals.left_source_ordinal initial aligned at_ source
+  exact ⟨owedId, leftId, owedEntry, leftEntry, e, atOwed, owns, atLeft, live, occEq, slotEq, rank,
+    exclusive.owed_ne_queued atOwed owns atLeft live, reports⟩
 
 #print axioms PublicUdpOrdinalExclusive.birth
 #print axioms PublicUdpOrdinalExclusive.retired_write
 #print axioms PublicUdpOrdinalExclusive.owed_ne_queued
-#print axioms PublicSourceSynced.owed_report_ne_source_drop
+#print axioms PublicSourcePullTotals.owed_report_ne_source_left
 
 end StackGlue.Poll

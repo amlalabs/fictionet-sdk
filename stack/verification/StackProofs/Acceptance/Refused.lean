@@ -95,12 +95,23 @@ def NoRoomForReset (h : sockets.TcpHandle) : Prop :=
   ∃ nm st, g.nm h = some nm ∧ owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧
     (∃ reset, (tcpNameId nm, reset) ∈ st.aborts) ∧ s.tcp.resets.val ≤ st.replies.length
 
+def UserCall.gotName : UserCall → Bool
+  | .opened .. => true
+  | _ => false
+
+/-- The host has no name left for a new connection: as many OPENs got one as a `TcpName` can count, and none comes back
+(`NoRoom` of `LayerTcpAcceptance`). "If there is no room to create a new connection, return "error: insufficient resources""
+(RFC 9293 3.10.1). -/
+def NamesUsed (r : Records) : Prop :=
+  U64.max ≤ (userCalls r.tcpEvents).countP UserCall.gotName
+
 inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) : sockets.tcp.ListenError → Prop where
   | handle (unknown : h ∉ g.tcps) : ListenRefused h at_ .InvalidHandle
   | port (zero : at_.port = 0#u16) : ListenRefused h at_ .Unaddressable
   | busy (has : HasConnection o s r g h) : ListenRefused h at_ .InvalidState
   /-- "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). -/
   | reset (full : NoRoomForReset s r g h) : ListenRefused h at_ .InvalidState
+  | names (used : NamesUsed r) : ListenRefused h at_ .InvalidState
 
 /-- A connection of the host, not over, has these ends. -/
 def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
@@ -121,6 +132,7 @@ inductive ConnectRefused (h : sockets.TcpHandle) (remote : sockets.Endpoint) (fr
       EndsTaken o s r remote port) : ConnectRefused h remote from_ .InvalidState
   /-- A reset has not gone yet: "insufficient resources" (RFC 9293 3.10.1). -/
   | reset (owes : OwesReset r) : ConnectRefused h remote from_ .InvalidState
+  | names (used : NamesUsed r) : ConnectRefused h remote from_ .InvalidState
   | remote (bad : NoRemote remote.address ∨ DirectedBroadcast addressing remote.address ∨ remote.port = 0#u16) :
       ConnectRefused h remote from_ .Unaddressable
   | source (bad : ∃ a, from_.address = some a ∧ (Unspecified a ∨ isV6 a ≠ isV6 remote.address)) :
@@ -210,7 +222,10 @@ inductive DatagramRefused (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp
   | source (a : addresses.Address) (named : to_.«local» = some a ∨ g.bound h = some a)
       (bad : isV6 a ≠ isV6 to_.remote.address ∨ Unspecified a ∨ ¬ HoldsNow addressing a ∨ Tentative s r addressing a) :
       DatagramRefused h len to_ .Unaddressable
-  | noSource (none_ : heldBy addressing (isV6 to_.remote.address) = []) : DatagramRefused h len to_ .Unaddressable
+  /-- The interface has no address of the family, or for IPv6 the host does not have those it was given: "A tentative
+  address is not considered "assigned to an interface"" (RFC 4862 5.4). -/
+  | noSource (none_ : ∀ c ∈ heldBy addressing (isV6 to_.remote.address), isV6 to_.remote.address = true ∧
+      NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) : DatagramRefused h len to_ .Unaddressable
   /-- IPv6 does not run on the link: "IPv6 requires that every link in the Internet have an MTU of
   1280 octets or greater" (RFC 8200 5). -/
   | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused h len to_ .Unaddressable
@@ -232,6 +247,11 @@ inductive WrittenRefused (h : sockets.UdpHandle) : sockets.udp.UdpSendError → 
   | handle (unknown : h ∉ g.udps) : WrittenRefused h .InvalidHandle
   /-- No datagram was placed, or the queue moved since. -/
   | none_ (no : g.draft h = none ∨ g.drafted h < r.ended.length) : WrittenRefused h .InvalidCount
+  /-- The host, the path or the socket's options changed since the datagram was placed, and it is refused now for a reason a send at this
+  moment may have, but want of room: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of the
+  host" (RFC 1122 4.1.3.6). -/
+  | judged (data : List U8) (to_ : sockets.udp.UdpTo) (placed : g.draft h = some (data, to_)) {e : sockets.udp.UdpSendError}
+      (why : DatagramRefused s r g addressing h data.length to_ e) (room : e ≠ .WouldBlock) : WrittenRefused h e
 
 inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
   | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle

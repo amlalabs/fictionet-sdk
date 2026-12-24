@@ -75,7 +75,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
   have table1_spa : ∀ entry ∈ table1, ∃ previous ∈ q1.arp.table, entry.1.spa = previous.1.spa := lockMerge_spa
   -- Helper: `StateInv` for `(s2, q1_tbl1)` (the merge-only state)
   have noPendingTable1 (row : Neighbour) (member : row ∈ s.neighbours.val)
-      (unresolved : row.kept = .Unresolved) (counted : 0 < row.sent.val) :
+      (unresolved : isPending row.kept) (counted : 0 < row.sent.val) :
       ∀ entry ∈ table1, entry.1.spa ≠ bytes4 row.address := by
     intro entry found same
     obtain ⟨previous, wasPresent, spa⟩ := table1_spa entry found
@@ -258,7 +258,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                 rw [hs2_nb_val] at member
                 rcases List.mem_or_eq_of_mem_set member with old | rfl
                 · exact inv1.nb_arp_unresolved_wanted row old unresolved
-                · change n.kept = .Unresolved at unresolved
+                · change isPending n.kept at unresolved
                   rw [hnr] at unresolved
                   cases unresolved
           case nbArpAttempts =>
@@ -266,7 +266,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                 rw [hs2_nb_val] at member
                 rcases List.mem_or_eq_of_mem_set member with old | rfl
                 · exact inv1.nb_arp_attempts row old unresolved
-                · change n.kept = .Unresolved at unresolved
+                · change isPending n.kept at unresolved
                   rw [hnr] at unresolved
                   cases unresolved
           case nbArpWaiting =>
@@ -277,7 +277,7 @@ theorem merge_keeps_inv {c : _root_.Link.Calls.Config} {s s1 : ArrayLink} {q1 : 
                   refine ⟨fun expiry prior => by rw [hs2_now]; exact expired expiry prior, ?_⟩
                   intro counted entry found same
                   exact False.elim (noPendingTable1 row old unresolved counted entry found same)
-                · change n.kept = .Unresolved at unresolved
+                · change isPending n.kept at unresolved
                   rw [hnr] at unresolved
                   cases unresolved
           case nbArpCooldown =>

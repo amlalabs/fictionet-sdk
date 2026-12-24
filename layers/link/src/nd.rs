@@ -925,7 +925,8 @@ pub const fn first_hop_router_in(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Claim {
     /// A peer's message (a solicitation's or advertisement's source, a
-    /// Redirect's target): an empty or STALE place.
+    /// Redirect's target): an empty place, a failed resolution's or a STALE
+    /// one.
     Peer,
     /// A packet of this host's to a neighbour: the same places (an
     /// INCOMPLETE one is another send's resolution under way).
@@ -936,15 +937,17 @@ pub enum Claim {
 }
 
 /// How many ranks [`place_rank`] gives.
-const PLACE_RANKS: u8 = 6;
+const PLACE_RANKS: u8 = 5;
 
-/// The rank of a taken place, lower given up first: STALE with nothing to
-/// send 1, INCOMPLETE 2, REACHABLE 3, DELAY, PROBE or STALE with a
-/// solicitation owed 4, a failed resolution's 5.
+/// The rank of a taken place, lower given up first.
+///
+/// A failed resolution's 0 (Linux's `neigh_forced_gc` frees one at once),
+/// STALE with nothing to send 1, INCOMPLETE 2, REACHABLE 3, DELAY, PROBE or
+/// STALE with a solicitation owed 4.
 #[must_use]
 pub const fn place_rank(n: Neighbour6) -> u8 {
     if n.failed {
-        return 5;
+        return 0;
     }
     let idle = matches!(n.want_ns, Solicit::Nothing);
     match n.entry.reach {
@@ -971,7 +974,7 @@ pub const fn place_rank(n: Neighbour6) -> u8 {
 const fn claim_most(claim: Claim) -> u8 {
     match claim {
         Claim::Peer | Claim::Send => 1,
-        Claim::Router => 5,
+        Claim::Router => 4,
     }
 }
 

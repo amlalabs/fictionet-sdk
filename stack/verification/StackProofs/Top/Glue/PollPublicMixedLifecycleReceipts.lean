@@ -3,9 +3,7 @@ import StackProofs.Top.Glue.PollPublicMixedLifecycleOutcome
 /-! # `PollFrameInvariant` poll-phase, pull-phase, and egress lifting receipts
 
 Generalizes `egressHistorySpec`, `pull_phase`, and the single-poll step
-theorem from `UdpCountInvariant` to any `PollFrameInvariant udp socketPred`,
-with `mixed_staged_outer_pull_phase` taking `linkLaws` directly so the
-`noSyncTriggered` branch requires zero `udpSyncBatch` assumption. -/
+theorem from `UdpCountInvariant` to any `PollFrameInvariant udp socketPred`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -337,12 +335,12 @@ theorem mixed_staged_outer_pull_phase
         hSyncStep maintained rfl hNeeds midReach midRows
           ⟨midReady, readyStackAfter, midClock.symm ▸ ready.lastNowLeMax, midSources⟩
           hMidPred midSt hsync
-      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ :=
+      obtain ⟨_, _, _, error, syncUdp, syncTcp, syncReports, _⟩ :=
         sync_socket_fields udpRows midReady hsync
       exact ⟨final, finalReach, finalRows, readyFinal midClock rfl, hFinalPred,
         rfl, rfl, rfl, midClock, midTurn, midMedium, readyStackAfter.linkDue, syncReports.trans midReports,
         syncTcp.trans midTcp, syncUdp.trans midUdp,
-        fun quiet => ⟨empty, sync_preserves_waiting_false udpRows midReady hsync (midQuiet quiet).2⟩,
+        fun quiet => ⟨error.trans (midQuiet quiet).1, sync_preserves_waiting_false udpRows midReady hsync (midQuiet quiet).2⟩,
         finalSt⟩
 
 /-- Unified single-poll step theorem over `PollFrameInvariant udp socketPred`,
@@ -478,8 +476,6 @@ theorem admitted_mixed_poll_step_from_prefix
 end MixedPollReceipts
 
 #print axioms AdmittedClosedMixedOutcome.toEmptySixFitOutcome
-#print axioms PollNoSlowSyncReceipt.toTrimmed
-#print axioms MixedPollSyncAdmission.toTrimmed
 #print axioms egressHistorySpec_with_poll_frame_inv
 #print axioms mixed_staged_outer_pull_phase
 #print axioms admitted_mixed_poll_step_from_prefix

@@ -62,9 +62,9 @@ theorem stack_learn_neighbour4_disabledV6ClockRel (rel : DisabledV6EthClockRel c
 
 /-- Bare IP: whatever the call wrote, the same history, and the two Links are twins: `BareTwins` has
 that each later call answers alike from both. -/
-theorem stack_learn_neighbour4_bareIp (rel : BareIpConfigRel c₀ before.link l h)
+theorem stack_learn_neighbour4_bareIp {ahead : Prop} (rel : BareIpLogRel ahead c₀ before.link l h)
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
-    after.link.now = before.link.now ∧ BareTwins before.link after.link ∧ BareIpConfigRel c₀ after.link l h := by
+    after.link.now = before.link.now ∧ BareTwins before.link after.link ∧ BareIpLogRel ahead c₀ after.link l h := by
   obtain ⟨merged, link, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   have medium : before.link.medium = .Ip := by obtain ⟨_, body⟩ := rel; exact body.inv.medium
   obtain ⟨same, idle, idleAfter, after⟩ := rel.learn_step learned

@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollUdpRetryClock
-import StackProofs.Top.Glue.PollRankComposeCore
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Effect.Sockets.TcpSweepLeaving
@@ -171,7 +170,10 @@ private theorem egress_round_entries {isIp udpEmpty tcpIdle : Bool} {s : State} 
       have kept := turn_entries turn
       exact ⟨kept.entries, kept.receive, kept.send⟩
     cases went with
-    | Sent | Nothing | Full => cases Library.ok_inj round; exact h1
+    | Sent | Full => cases Library.ok_inj round; exact h1
+    | Nothing =>
+      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
+      cases Library.ok_inj round; exact h1
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, _, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round
@@ -203,11 +205,10 @@ private theorem until_blocked_entries {isIp udpEmpty tcpIdle : Bool} {start out 
   | full _ => exact ⟨rfl, rfl, rfl⟩
   | ready _ turns => have kept := rounds turns; exact ⟨kept.entries, kept.receive, kept.send⟩
 
-private theorem pull_after_retry_entries {s : State} {ready : Socks} (run : pullAfterRetry udp s = ok ready) :
+private theorem pulled_entries {s : State} {ready : Socks} (run : udpPulled udp s = ok ready) :
     TcpEntriesSame ready.tcp s.sockets.tcp := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
-  · exact ⟨rfl, rfl, rfl⟩
-  · exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran run
+  exact ⟨rfl, rfl, rfl⟩
 
 /-- The whole egress loop leaves the TCP entries and the told buffer sizes. -/
 theorem egress_loop_tcp_entries {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
@@ -219,10 +220,10 @@ theorem egress_loop_tcp_entries {isIp udpEmpty : Bool} {start out : State} {befo
     induction run with
     | @stop st _ ready _ pulled phase =>
       exact (until_blocked_entries (egress_phase_to_run (start := { st with sockets := ready }) phase)).trans
-        (pull_after_retry_entries pulled)
+        (pulled_entries pulled)
     | @again st _ _ ready _ pulled phase _ ih =>
       exact ih.trans ((until_blocked_entries
-        (egress_phase_to_run (start := { st with sockets := ready }) phase)).trans (pull_after_retry_entries pulled))
+        (egress_phase_to_run (start := { st with sockets := ready }) phase)).trans (pulled_entries pulled))
   cases resume with
   | false => cases tail; exact until_blocked_entries blocking
   | true => exact (again tail).trans (until_blocked_entries blocking)

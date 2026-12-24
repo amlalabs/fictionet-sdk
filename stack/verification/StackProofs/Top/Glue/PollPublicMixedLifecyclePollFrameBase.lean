@@ -10,8 +10,7 @@ Lifts `UdpSocketsPollFrame` across every phase of `InterfaceOf.poll`:
 - `UdpSockets.pull_all`, `udp_step`, `tcp_step`, `turn`, and `close_sweeps`.
 
 Packages the result in `PollSocketPredPreserved`, supporting arbitrary
-`UdpCountInvariant` predicates, `UdpSocketTableInv udp ss.udp`,
-`UdpAllRowsTxEmpty udp ss.udp.udp`, and their conjunctions. -/
+`UdpCountInvariant` predicates and `UdpSocketTableInv udp ss.udp`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -35,17 +34,6 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
 
-/-- A drain of the refusals UDP owes. -/
-private theorem udp_set_drained_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {before after : UdpSocks} {tick : U64}
-    (hRead : ∃ n, (udpRowsOf udp).count before.udp.rows = ok n)
-    (run : UdpSetDrained udp tick before after) : UdpSocketsPollFrame udp before after :=
-  let ⟨_, pulls, noted⟩ := run
-  .noted entries noted (udp_error_drain_txMonotone udpRows hRead pulls.toDrain)
-
 theorem udp_pull_all_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -60,57 +48,35 @@ theorem udp_pull_all_pollFrame {udp : sockets.UdpMemory UM UE U P Rows Addr}
 theorem sync_sockets_slow_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {ss after : Socks}
     (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
-  unfold iface.InterfaceOf.sync_sockets_slow at run
-  obtain ⟨⟨v4, v6⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  pop run; pop run
-  obtain ⟨addresses, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨uSized, hSizes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨uChk, hChk, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, hMtu, run⟩ := Library.bind_ok_inv run
-  pop run; pop run; pop run
+  obtain ⟨addresses, uChk, max4, max6, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
   pop run
   obtain ⟨uUnb, hUnb, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  cases Library.ok_inj hMtu
-  let us0 : UdpSocks := { ss.udp with udp := { ss.udp.udp with source4 := v4, source6 := v6, addresses } }
-  have hSizesFr : UdpSocketsPollFrame udp us0 uSized := by
-    obtain ⟨mid, sized, _, _, hD0, hRes, _, _, hD1⟩ := set_sizes_drained hSizes
-    have h0 := udp_set_drained_pollFrame udpRows entries (before := us0) hRead hD0
-    have hM := udp_set_sizes_txMonotone udpRows hRes
+  have hChk : UdpRowsTxEmptyMonotone (udpMemOf udp) ss.udp.udp uChk :=
+    (UdpRowsTxEmptyMonotone.of_rows_eq (u := ss.udp.udp) (u' := syncedUdp s ss.udp.udp addresses) rfl).trans
+      (udp_check_sources_txMonotone udpRows sync.checks)
+  have hChkFr : UdpSocketsPollFrame udp ss.udp
+      { ss.udp with udp := uChk, payload4_max := max4, payload6_max := max6 } := .of_rows rfl rfl rfl hChk
+  refine hChkFr.trans ?_
+  unfold sockets.udp.UdpSockets.unblock at hUnb
+  split at hUnb
+  · unfold sockets.udp.UdpSockets.unblock_cold at hUnb
+    obtain ⟨uFin, hClr, hUnb⟩ := Library.bind_ok_inv hUnb
+    cases Library.ok_inj hUnb
     obtain ⟨n, hn⟩ := hRead
-    have h2 := udp_set_drained_pollFrame udpRows entries ⟨n, hM.1.trans (h0.2.2.2.1.trans hn)⟩ hD1
-    refine h0.trans (.trans ?_ h2)
-    exact .of_rows rfl rfl rfl hM
-  have hChkMono := udp_check_sources_txMonotone udpRows hChk
-  have hUnbFr : UdpSocketsPollFrame udp { uSized with udp := uChk } uUnb := by
-    unfold sockets.udp.UdpSockets.unblock at hUnb
-    split at hUnb
-    · unfold sockets.udp.UdpSockets.unblock_cold at hUnb
-      obtain ⟨uFin, hClr, hUnb⟩ := Library.bind_ok_inv hUnb
-      cases Library.ok_inj hUnb
-      obtain ⟨n, hn⟩ := hRead
-      have hReadChk : ∃ m, (udpRowsOf udp).count uChk.rows = ok m :=
-        ⟨n, hChkMono.1.trans (hSizesFr.2.2.2.1.trans hn)⟩
-      exact .of_rows rfl rfl rfl (udp_unblocked_txMonotone udpRows hReadChk hClr)
-    · cases Library.ok_inj hUnb; exact .refl _
-  have hChkFr : UdpSocketsPollFrame udp uSized { uSized with udp := uChk } :=
-    .of_rows rfl rfl rfl (hChkMono)
-  exact hSizesFr.trans (hChkFr.trans hUnbFr)
+    exact .of_rows rfl rfl rfl (udp_unblocked_txMonotone udpRows ⟨n, hChk.1.trans hn⟩ hClr)
+  · cases Library.ok_inj hUnb; exact .refl _
 
 theorem prepare_sockets_bootstrap_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : iface.InterfaceOf R MB} {ss next : Socks} {active : Bool}
     (hRead : ∃ n, (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next)) :
@@ -123,7 +89,7 @@ theorem prepare_sockets_bootstrap_pollFrame
   have hMid : UdpSocketsPollFrame udp ss.udp mid.udp := by
     cases needs with
     | false => cases Library.ok_inj synced; exact .refl _
-    | true => exact sync_sockets_slow_pollFrame udpRows entries hRead synced
+    | true => exact sync_sockets_slow_pollFrame udpRows hRead synced
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at ran
   pop ran; pop ran
   cases (Library.ok_pair_inj ran).2

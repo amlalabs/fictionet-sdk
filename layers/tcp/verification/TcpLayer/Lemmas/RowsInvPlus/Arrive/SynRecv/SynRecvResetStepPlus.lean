@@ -294,7 +294,7 @@ theorem synRecv_connRst_step_plus
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
     (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst hne)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
-    (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn (by rw [hsr]; nofun))
+    (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn how (by rw [hsr]; nofun))
   have hDue' := TcpLayerTopFrameHostDue.due_after H hRows hDue
     (TcpLayerTopFrameHostDue.changedDue_now_owes H hDue how
       (by rw [hproto2', htx_eq]; exact howed2)

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpRetainedSourceHead
+import UdpLayer.Top.UnsendableDropped
 
 /-! # What a native source check and a native pull do to one UDP row
 
@@ -6,9 +7,8 @@ Read back from the native run, for any row and any queue contents:
 - `Socket::check_source` keeps the queue's octets and places, and rechecks every
   entry (`QueueRechecked`);
 - `Udp::check_sources` does that to every row;
-- `Udp::pull` with no SEND error waiting selects a row, and either leaves every
-  queue as it was or runs `Udp::unsendable` on the selected head, which checks
-  that row again after dropping the head when its source is not held. -/
+- `Udp::unsendable` on a row's head checks that row again after dropping the head
+  when its source is not held. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -26,16 +26,6 @@ abbrev socketCheckSource (mem : memory.Memory UM U P Rows Addr) :=
   Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
     mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst
-
-/-- The sender selection `prepare` and `pull` share. -/
-abbrev udpSelectSender (mem : memory.Memory UM U P Rows Addr) (s : UdpState) (now : U64) :
-    Result (UdpState × Option Usize) :=
-  if s.deferred_at = core.num.U64.MAX then do
-    let at1 ← Udp.next_sender mem s
-    ok (s, at1)
-  else do
-    let (at1, u2) ← Udp.next_sender_maybe_deferred mem s now
-    ok (u2, at1)
 
 /-- `Socket::check_source` keeps the queue's octets and rechecks each entry in
 its place. -/
@@ -257,7 +247,27 @@ structure HeadRechecked (mem : memory.Memory UM U P Rows Addr) (a : UdpEffect.Ad
     mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock'.tx es' met' pay
   entries : List.Forall₂ (QueueRechecked s.source4 s.source6 a) (if held then es else es.tail) es'
 
-/-- What `Udp::unsendable` on the head of row `at_` does to row `slot`. -/
+/-- The datagram `Udp::first_copy` answers is the head of the row's queue. -/
+private theorem first_copy_head {mem : memory.Memory UM U P Rows Addr} {s : UdpState} {slot : Usize}
+    {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {o : Option Meta}
+    (hRow : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows slot = ok (some sock))
+    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay) (nonempty : es ≠ [])
+    (first : Udp.first_copy mem s slot = ok o) : es.head? = o := by
+  obtain ⟨head, rest, rfl⟩ := List.exists_cons_of_ne_nil nonempty
+  exact Library.ok_inj (((first_effect mem _ _ _).mpr (.socket hRow
+    (front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst view))).symm.trans
+    ((first_copy_ok mem _ _ _).mp first))
+
+/-- The datagram a verdict is of. -/
+private theorem verdict_first {mem : memory.Memory UM U P Rows Addr} {s : UdpState} {at_ : Usize} {m : Meta}
+    {held waits notLocal : Bool} (verdict : Verdict mem s at_ m held waits notLocal) :
+    Udp.first_copy mem s at_ = ok (some m) := by
+  cases verdict <;> assumption
+
+/-- What `Udp::unsendable` on the head of row `at_` does to row `slot`. A drop
+answers `slot`, the head's destination and why. -/
 inductive UnsendableRow (mem : memory.Memory UM U P Rows Addr) (a : UdpEffect.AddressLists)
     (s s' : UdpState) (at_ slot : Usize) (sock : Socket U P) (es : List Meta) (pay : Slice U8) :
     fictionet_core.layer.Pulled Ab → Prop
@@ -267,15 +277,17 @@ inductive UnsendableRow (mem : memory.Memory UM U P Rows Addr) (a : UdpEffect.Ad
         ok (some { sock with deferred := d })) :
       UnsendableRow mem a s s' at_ slot sock es pay ans
   /-- The head waits for an interface address. -/
-  | waits (isHead : at_ = slot) {held notLocal : Bool} (verdict : Verdict mem s at_ held true notLocal)
+  | waits (isHead : at_ = slot) {m : Meta} (head : es.head? = some m) {held notLocal : Bool}
+      (verdict : Verdict mem s at_ m held true notLocal)
       {d : Bool} (rowAt : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows slot =
         ok (some { sock with deferred := d })) :
       UnsendableRow mem a s s' at_ slot sock es pay .Nothing
   /-- The head was kept or dropped, and the row checked again. -/
-  | checked (isHead : at_ = slot) {held notLocal : Bool} (verdict : Verdict mem s at_ held false notLocal)
+  | checked (isHead : at_ = slot) {m : Meta} (head : es.head? = some m) {held notLocal : Bool}
+      (verdict : Verdict mem s at_ m held false notLocal)
       {sock' : Socket U P} {es' : List Meta} {met' : Slice Meta}
       (row : HeadRechecked mem a s s' slot es pay held sock' es' met') :
-      UnsendableRow mem a s s' at_ slot sock es pay (answerOf held notLocal)
+      UnsendableRow mem a s s' at_ slot sock es pay (answerOf at_ m held notLocal)
 
 /-- `Udp::unsendable` read back on any nonempty row. -/
 theorem unsendable_row {mem : memory.Memory UM U P Rows Addr}
@@ -289,14 +301,21 @@ theorem unsendable_row {mem : memory.Memory UM U P Rows Addr}
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay) (nonempty : es ≠ [])
     (run : UnsendableRun mem s at_ now ans s') :
     UnsendableRow mem a s s' at_ slot sock es pay ans := by
-  cases run with
-  | deferred verdict deferChosen =>
-    obtain ⟨d, hAfter⟩ := deferred_chosen_rows law deferChosen slot sock hRow
+  have called := unsendable_of_run mem run
+  obtain ⟨m, first⟩ | ⟨none_, rfl, rfl⟩ := udp_unsendable_head_or_nothing called
+  rotate_left
+  · by_cases hSame : at_ = slot
+    · subst hSame
+      exact absurd (List.head?_eq_none_iff.1 (first_copy_head hRow view nonempty none_)) nonempty
+    · exact .other hSame (d := sock.deferred) hRow
+  obtain ⟨rfl, _, _, verdict, deferChosen⟩ | ⟨held, notLocal, s2, t, rfl, verdict, drop, recheck, rfl⟩ :=
+    udp_unsendable_head first called
+  · obtain ⟨d, hAfter⟩ := deferred_chosen_rows law deferChosen slot sock hRow
     by_cases hSame : at_ = slot
-    · exact .waits hSame verdict hAfter
+    · subst hSame
+      exact .waits rfl (first_copy_head hRow view nonempty (verdict_first verdict)) verdict hAfter
     · exact .other hSame hAfter
-  | @checked held notLocal s2 t verdict drop recheck =>
-    obtain ⟨sock0, hFields, hRow0, hOther, hView0⟩ : ∃ sock0 : Socket U P,
+  · obtain ⟨sock0, hFields, hRow0, hOther, hView0⟩ : ∃ sock0 : Socket U P,
         (s2.source4 = s.source4 ∧ s2.source6 = s.source6 ∧ s2.addresses = s.addresses) ∧
         mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows slot = ok (some sock0) ∧
         (at_ ≠ slot → sock0 = sock) ∧
@@ -340,7 +359,7 @@ theorem unsendable_row {mem : memory.Memory UM U P Rows Addr}
         obtain rfl := Option.some.inj hSk
         rw [hFields.1, hFields.2.1, hFields.2.2] at check
         obtain ⟨es', met', hView', hEntries⟩ := socketCheckSource_entries hM (hView0 rfl) reads check
-        exact .checked rfl verdict
+        exact .checked rfl (first_copy_head hRow view nonempty (verdict_first verdict)) verdict
           ⟨by dsimp only; rw [(law.2.1 _ _ _ _ hMut _).2 at_, ite_eq_left rfl], hView', hEntries⟩
     · obtain rfl := hOther hSame
       refine .other hSame (d := sock0.deferred) ?_
@@ -350,57 +369,11 @@ theorem unsendable_row {mem : memory.Memory UM U P Rows Addr}
         dsimp only
         rw [(law.2.1 _ _ _ _ row _).2 slot, ite_eq_right (Ne.symm hSame)]; exact hRow0
 
-/-- `Udp::pull` with no SEND error waiting: it selects a sender, then leaves the
-selected head alone, sendable as it stands, or runs `Udp::unsendable` on it. -/
-theorem udpPull_idle_cases {mem : memory.Memory UM U P Rows Addr}
-    {s s' : UdpState} {now : U64} {ans : fictionet_core.layer.Pulled Ab}
-    (idle : s.send_error = none) (run : udpPull mem s now = ok (ans, s')) :
-    ∃ s1 o, udpSelectSender mem s now = ok (s1, o) ∧
-      ((ans = .Nothing ∧ s' = s1 ∧ ∀ at_ m, o = some at_ → Udp.first mem s1 at_ = ok (some m) →
-          unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok true) ∨
-       ∃ at_ m, o = some at_ ∧ Udp.first mem s1 at_ = ok (some m) ∧
-          (unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok false) ∧
-          UnsendableRun mem s1 at_ now ans s') := by
-  simp only [udpPull,
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-    idle] at run
-  obtain ⟨⟨s1, o⟩, hSelect, run⟩ := Library.bind_ok_inv run
-  refine ⟨s1, o, hSelect, ?_⟩
-  cases o with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    exact Or.inl ⟨rfl, rfl, fun _ _ h => by cases h⟩
-  | some at_ =>
-    obtain ⟨first, hFirst, run⟩ := Library.bind_ok_inv run
-    cases first with
-    | none =>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      refine Or.inl ⟨rfl, rfl, fun at' m h hm => ?_⟩
-      obtain rfl := Option.some.inj h
-      rw [hFirst] at hm; cases Library.ok_inj hm
-    | some m =>
-      obtain ⟨b, hUnspec, run⟩ := Library.bind_ok_inv run
-      obtain ⟨b1, hSendable, run⟩ := Library.bind_ok_inv run
-      have hOwn : unspecified_source mem m s1.bootstrap = ok false → Udp.sendable mem s1 m = ok b1 := by
-        intro hFalse
-        obtain rfl := Library.ok_inj (hUnspec.symm.trans hFalse)
-        simpa using hSendable
-      cases b1 with
-      | true =>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-        refine Or.inl ⟨rfl, rfl, fun at' m' h hm hFalse => ?_⟩
-        obtain rfl := Option.some.inj h
-        obtain rfl := Option.some.inj (Library.ok_inj (hFirst.symm.trans hm))
-        exact hOwn hFalse
-      | false =>
-        exact Or.inr ⟨at_, m, rfl, hFirst, hOwn, (unsendable_effect mem _ _ _ _ _).mp run⟩
-
 end ExplicitRow
 
 #print axioms socketCheckSource_entries
 #print axioms udpCheckSources_row
 #print axioms udpSelectSender_rows
 #print axioms unsendable_row
-#print axioms udpPull_idle_cases
 
 end StackGlue.Poll

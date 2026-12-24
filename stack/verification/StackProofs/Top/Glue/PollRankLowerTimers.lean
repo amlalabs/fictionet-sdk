@@ -430,21 +430,9 @@ theorem timers_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
   have h1 := hloop1 _ 0#usize r1 hr1
   obtain ⟨r2, hr2, h⟩ := Library.bind_ok_inv h
   have h2 := hloop2 _ 0#usize r2 hr2
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨solAt, hsolAt, h⟩ := Library.bind_ok_inv h
   obtain ⟨due, -, h⟩ := Library.bind_ok_inv h
   cases Library.ok_inj h
-  have h3 : LinkWorkLe eff (linkOfStateFields r2)
-      { linkOfStateFields r2 with
-        nd := { (linkOfStateFields r2).nd with solicit_at := solAt }, due := due } := by
-    split at hsolAt
-    · cases Library.ok_inj hsolAt
-      refine ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, ?_, Nat.le_refl _, rfl, rfl⟩
-      unfold rsBurst; simp
-    · cases Library.ok_inj hsolAt
-      exact LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  exact (h0.trans h1).trans (h2.trans h3)
+  exact (h0.trans h1).trans (h2.trans (LinkWorkLe.of_same_parts rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl))
 
 theorem expire_anycast_owed_work_le (eff : U64) {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.expire_anycast_owed Mem s now = ok s') : LinkWorkLe eff s s' := by

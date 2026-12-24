@@ -20,21 +20,6 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- The receipt of one slow sync, with the history it left. -/
-def PublicSourceSyncedTo (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s : iface.InterfaceOf R MB) (history : PublicSourceHistory)
-    (before : Socks) (final : PublicSourceHistory) (after : Socks) : Prop :=
-  ∃ pre post esPre esPost,
-    PublicSourceSynced tcp udp s before after c₀ facts₀ n history pre post esPre esPost ∧
-    final = history.next
-      (.refresh (udpSyncTold s.stack before.udp.udp.size4_max before.udp.udp.size6_max) :: esPre ++
-        [.configured (.configure (udpSyncTold s.stack s.stack.sizes.1 s.stack.sizes.2))] ++
-        esPost ++ [.refresh (udpSyncLive s.stack)])
-      (publicSourceSyncLog (udpSyncLive s.stack) before.udp.udp history.refusal pre post history.entries)
-      ((publicSourceAfterDrops (publicSourceGone (pre ++ post)) history.entries).map
-        (·.rechecked (udpSyncLive s.stack).s4 (udpSyncLive s.stack).s6 (udpSyncLive s.stack).addrs))
-      none (history.lookups.left (publicSourceGone (pre ++ post)))
-
 /-- The receipts of the three calls. -/
 def publicSourceReceipts (R MB : Usize) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) :
@@ -56,10 +41,9 @@ theorem publicSource_local_laws
     (addresses : UdpAddressesLawful udp) (layerFacts : LayerFactsOf c₀ facts₀) :
     PublicSourceLocalLaws tcp udp c₀ facts₀ n (publicSourceReceipts R MB tcp udp c₀ facts₀ n) :=
   publicSource_local_laws_of_pull_all storage layerFacts.send_facts
-    (fun sources initial run => by
-      obtain ⟨pre, post, esPre, esPost, synced⟩ :=
-        publicSource_sync_sockets_slow_on_rows storage addresses layerFacts.send_facts sources initial run
-      exact ⟨_, ⟨pre, post, esPre, esPost, synced, rfl⟩, synced.at_, _, _, rfl, rfl⟩)
+    (fun sources initial run =>
+      let synced := publicSource_sync_sockets_slow_on_rows storage addresses sources initial run
+      ⟨_, ⟨synced, rfl⟩, synced.at_, _, _, rfl, rfl⟩)
     (publicSource_socket_failed_v6 tcp udp storage entries)
 
 /-- One native public `poll_ingress_single` from any reached history, on owned

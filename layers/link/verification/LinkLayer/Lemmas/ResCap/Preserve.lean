@@ -4,6 +4,7 @@ import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Learn
+import LinkLayer.Effect.WriteRequest
 import LinkLayer.Effect.ForgetNeighbourHint
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -290,7 +291,7 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
       generalize hp : LinkEffect.pendingAt at_ count before = pend at credit keptNeighbours
       cases credit with
       | pending =>
-        have hbk : before.kept = .Unresolved := by
+        have hbk : LinkEffect.isPending before.kept := by
           unfold LinkEffect.pendingAt at hp
           by_cases e : at_ = count
           · rw [ite_eq_left e] at hp; cases hp
@@ -301,7 +302,11 @@ theorem resolve4_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {a
             neighbours := (arrayMutBack s.neighbours
               (put (LinkEffect.lookupRow at_ count true addr n))) } :=
           cap.replace_arp hread_b (hback _) (by simp [LinkEffect.forgottenHintLink])
-            (by simp [LinkEffect.forgottenHintLink, isPendingArp, hbk, LinkEffect.lookupRow])
+            (by
+              have waited : isPendingArp before = true := hbk
+              rw [ite_eq_left waited]
+              dsimp only [LinkEffect.forgottenHintLink]
+              split <;> omega)
         exact hcap1.frame keptNeighbours (congrArg nd.Nd.cache keptNd) (by rw [keptOwed])
       | credit granted =>
         apply ResolutionCapacity.admitted hwidth granted keptOwed
@@ -509,23 +514,22 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
     | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      unfold Link.write_request at h
-      obtain ⟨pl, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      split_ifs at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact cap2
-      · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
-        obtain ⟨⟨n1, back⟩, him, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, hread, hback⟩ := slice_index_mut_ok_bounds s2.neighbours pl n1 back him
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-        rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]
-        exact cap2.replace_arp hread (hback _) rfl (le_refl _)
+      obtain ⟨at_, count, wants, len, same, other⟩ := LinkEffect.write_request_effect Mem h
+      rw [neighbours_len_eq] at len
+      cases Result.ok_injective len
+      by_cases none_ : at_ = 8#usize
+      · rw [same none_]; exact cap2
+      · obtain ⟨⟨_, _, asMut, n1, put, _, index, rows⟩, keeps⟩ := other none_
+        rw [mem_nb_mut, array_as_mut_eq] at asMut
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)
+        obtain ⟨inside, read, back⟩ := slice_index_mut_ok_bounds s2.neighbours at_ n1 put index
+        obtain ⟨found, wanted⟩ := wanted_spec s2 s2.now
+        cases Result.ok_injective (wants.symm.trans wanted.run)
+        obtain ⟨_, n, at_n, pending, _⟩ := wanted.found (by rwa [nb_len_8] at inside)
+        obtain rfl := Option.some.inj (read.symm.trans at_n)
+        refine cap2.replace_arp read (by rw [rows]; exact back _) (congrArg nd.Nd.cache keeps.nd) ?_
+        rw [keeps.owed_up_len]
+        simp [isPendingArp, pending]
   · rw [ite_eq_right hrdy] at h
     obtain ⟨⟨ow, s2⟩, hpop, h⟩ := result_bind_eq_ok h
     have hp := pop_owed_fields hpop

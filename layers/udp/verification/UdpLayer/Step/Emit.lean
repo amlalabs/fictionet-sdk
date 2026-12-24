@@ -84,7 +84,7 @@ theorem emit_sim_from_rows
   obtain ⟨tpop, remaining, head, htpop, afterRows⟩ :=
     sim_tx_pop_from_rows mem hRows hs rowView hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       s1.send_error s1.send_error_at (q.host.sent + 1) q.errors hs.errs
-      (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.send_error wait
+      (Nat.le_trans hs.sentBound (Nat.le_succ _)) wait
   have hsendOf := htpop.send
   have hsplit := htpop.split
   have hsim2 := htpop.sim

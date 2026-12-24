@@ -124,6 +124,11 @@ const DESTINATIONS: [u32; 8] = [
 
 /// IP's `v4::broadcast_hop4`.
 fn broadcast_hop4<M: Memory>(h: &Host<M>, address: u32) -> bool {
+    address == 0xa9fe_ffff || broadcast4(h, address)
+}
+
+/// IP's `v4::broadcast4`.
+fn broadcast4<M: Memory>(h: &Host<M>, address: u32) -> bool {
     address == u32::MAX
         || h.v4.as_ref()[..h.v4_len]
             .iter()
@@ -146,7 +151,7 @@ fn any_ip_ours4<M: Memory>(h: &Host<M>, address: u32) -> bool {
 
 /// IP's `Host::sends_from4`.
 fn sends_from4<M: Memory>(h: &Host<M>, address: u32) -> bool {
-    h.holds4(address) || (any_ip_ours4(h, address) && !broadcast_hop4(h, address))
+    h.holds4(address) || (any_ip_ours4(h, address) && !broadcast4(h, address))
 }
 
 /// The Redirect the host held: source, destination, TOS, gateway.

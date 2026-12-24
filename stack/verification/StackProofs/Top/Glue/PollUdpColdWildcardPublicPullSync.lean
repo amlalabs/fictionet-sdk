@@ -18,44 +18,31 @@ variable {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {occ : ColdWildcardOcc
 variable {wcLog : List ColdWildcardEvent} {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
 variable {marked : Bool}
 
-/-- On a later native configuration change, the exact wildcard state either
-stays queued with a newly read source phase or contributes its precise size
-refusal. A previously removed wildcard stays removed. -/
+/-- On a later native configuration change a queued wildcard stays queued with its
+source checked again, and one already refused stays refused. The pull history is the
+old one. -/
 theorem ColdWildcardPulledState.follow_sync
     {before after : Socks} {current : iface.InterfaceOf R MB}
     (storage : UdpStorageLaws Memory) (addresses : UdpAddressesLawful udp)
-    (sendFacts : facts.sendFacts = sendFactsOf cfg)
     (sources : StackUdpSourcesValid current.stack)
     (state : ColdWildcardPulledState Memory cfg facts n occ wcLog before.udp.udp l h marked)
     (native : iface.InterfaceOf.sync_sockets_slow tcp udp current before = ok after) :
-    ∃ es hs ws marked' reports,
-      ColdWildcardPulledState Memory cfg facts n occ (wcLog ++ ws)
-        after.udp.udp (l ++ es) (h ++ pullHistoryOfReports hs) marked' ∧
-      ((marked = marked' ∧ reports = hs) ∨
-        (marked = false ∧ marked' = true ∧ ∃ pre post,
-          reports = pre ++ .Sent (.Refused .DoesNotFit) :: post ∧ hs = pre ++ post)) := by
+    ∃ es ws, ColdWildcardPulledState Memory cfg facts n occ (wcLog ++ ws)
+      after.udp.udp (l ++ es) h marked := by
   cases state with
-  | queued state phaseReady _ =>
-    obtain ⟨pre, post, _, _, _, _, _, _, _, outcome, idle⟩ :=
-      coldWildcardAdmission_sync_sockets_slow storage addresses sendFacts sources phaseReady
-        ⟨_, _, state⟩ native
-    obtain ⟨es, hs, event, marked', next, classification⟩ := outcome.pulled_state idle
-    refine ⟨es, hs, [event], marked', pre ++ post, next, ?_⟩
-    rcases classification with ⟨kept, hsEq⟩ | ⟨dropped, _, before, after, split, kept⟩
-    · exact Or.inl ⟨kept.symm, hsEq.symm⟩
-    · exact Or.inr ⟨rfl, dropped, before, after, split, kept⟩
+  | queued state phaseReady idle =>
+    obtain ⟨_, _, _, _, outcome, owed⟩ :=
+      coldWildcardAdmission_sync_sockets_slow storage addresses sources phaseReady ⟨_, _, state⟩ native
+    obtain ⟨es, event, next⟩ := outcome.pulled_state (owed.trans idle)
+    exact ⟨es, [event], next⟩
   | refused state =>
-    obtain ⟨es, pre, post, retained, _⟩ :=
-      retainedUdpBundleRel_sync_sockets_slow storage addresses sendFacts sources ⟨_, _, state⟩ native
-    obtain ⟨_, _, next⟩ := retained
-    exact ⟨es, pre ++ post, [], true, pre ++ post,
-      by simpa only [List.append_nil] using
-        ColdWildcardPulledState.refused (occ := occ) (wcLog := wcLog) next,
-      Or.inl ⟨rfl, rfl⟩⟩
+    obtain ⟨es, ⟨_, _, next⟩, _⟩ :=
+      retainedUdpBundleRel_sync_sockets_slow storage addresses sources ⟨_, _, state⟩ native
+    exact ⟨es, [], by simpa only [List.append_nil] using
+      ColdWildcardPulledState.refused (occ := occ) (wcLog := wcLog) next⟩
 
 /-- Follow the transport pull and the optional configuration sync on their
-actual returning socket sets. The two native report sequences remain in
-their execution order. -/
+actual returning socket sets. The wildcard is refused in the pull or not at all. -/
 theorem ColdWildcardPulledState.follow_pull_and_sync
     {before pulled after : Socks} {now : U64} {current : iface.InterfaceOf R MB} {changed : Bool}
     (storage : UdpStorageLaws Memory) (addresses : UdpAddressesLawful udp)
@@ -65,33 +52,23 @@ theorem ColdWildcardPulledState.follow_pull_and_sync
     (state : ColdWildcardPulledState Memory cfg facts n occ wcLog before.udp.udp l h marked)
     (pull : sockets.upper.SocketSet.pull_transports tcp udp before now = ok pulled)
     (sync : PullPhaseSocketSync tcp udp current pulled changed after) :
-    ∃ es hs ws midMarked marked' observations, ∃ reports : List Ab,
-      ColdWildcardPullObservations Memory now before.udp.udp marked pulled.udp.udp midMarked observations ∧
+    ∃ es hs ws marked' observations,
+      ColdWildcardPullObservations Memory occ now before.udp.udp marked pulled.udp.udp marked'
+        observations ∧
       ColdWildcardPulledState Memory cfg facts n occ (wcLog ++ ws)
-        after.udp.udp (l ++ es) (h ++ hs) marked' ∧
-      ((midMarked = marked' ∧ reports = []) ∨
-        ∃ _ : iface.InterfaceOf.sync_sockets_slow tcp udp current pulled = ok after,
-          (midMarked = marked' ∨
-            midMarked = false ∧ marked' = true ∧ .Sent (.Refused .DoesNotFit) ∈ reports)) := by
-  obtain ⟨es, hs, midMarked, observations, pulledState, seen⟩ :=
+        after.udp.udp (l ++ es) (h ++ hs) marked' := by
+  obtain ⟨es, hs, marked', observations, pulledState, seen⟩ :=
     state.follow_transports tcp udp storage sendFacts pull
   cases sync with
   | unchanged =>
-    exact ⟨es, hs, [], midMarked, midMarked, observations, [], seen,
-      by simpa only [List.append_nil] using pulledState, .inl ⟨rfl, rfl⟩⟩
+    exact ⟨es, hs, [], marked', observations, seen, by simpa only [List.append_nil] using pulledState⟩
   | current _ =>
-    exact ⟨es, hs, [], midMarked, midMarked, observations, [], seen,
-      by simpa only [List.append_nil] using pulledState, .inl ⟨rfl, rfl⟩⟩
+    exact ⟨es, hs, [], marked', observations, seen, by simpa only [List.append_nil] using pulledState⟩
   | changed _ native =>
-    obtain ⟨more, extra, ws, marked', reports, finalState, observed⟩ :=
-      pulledState.follow_sync tcp udp storage addresses sendFacts (sources native) native
-    have witnessed : midMarked = marked' ∨
-        midMarked = false ∧ marked' = true ∧ .Sent (.Refused .DoesNotFit) ∈ reports := by
-      rcases observed with ⟨kept, _⟩ | ⟨removed, marked', pre, post, split, _⟩
-      · exact Or.inl kept
-      · exact Or.inr ⟨removed, marked', by rw [split]; simp⟩
-    exact ⟨es ++ more, hs ++ pullHistoryOfReports extra, ws, midMarked, marked', observations, reports,
-      seen, by simpa only [List.append_assoc] using finalState, .inr ⟨native, witnessed⟩⟩
+    obtain ⟨more, ws, finalState⟩ :=
+      pulledState.follow_sync tcp udp storage addresses (sources native) native
+    exact ⟨es ++ more, hs, ws, marked', observations, seen,
+      by simpa only [List.append_assoc] using finalState⟩
 
 #print axioms ColdWildcardPulledState.follow_sync
 #print axioms ColdWildcardPulledState.follow_pull_and_sync

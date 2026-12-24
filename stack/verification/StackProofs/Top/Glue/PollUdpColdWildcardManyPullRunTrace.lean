@@ -55,7 +55,7 @@ def ColdWildcardPullSource.leaves : ColdWildcardPullSource → Option ColdWildca
 def ColdWildcardPullSource.Answers (p : layer.Pulled Ab) : ColdWildcardPullSource → Prop
   | .silent => p = .Nothing
   | .ordinary => ∃ report, p = .Up report
-  | .queued _ => p = .Up (.Sent (.Refused .DoesNotFit))
+  | .queued occ => p = .Up (.Unsent occ.slot .DoesNotFit occ.remote)
   | .unsent occ why => p = .Up (.IpResult (some occ.slot) (.Refused why))
 
 /-- The native UDP state with everything the many-wildcard table says about it. -/
@@ -98,8 +98,7 @@ inductive ColdWildcardManyPullMove (mem : memory.Memory UM U P Rows Addr) (c₀ 
       (earlier later : List (Usize × Udp.Host.PendingSend)) (packet : Udp.Host.PendingSend)
       (why : Udp.Host.SendRefusal) (q' : RunWithConfig)
       (free : a.u.send_error = none) (noRefusal : a.refusal = none)
-      (answer : (p = .Up (.Sent (.Refused .DoesNotFit)) ∧ why = .doesNotFit) ∨
-        (p = .Up (.Sent (.Refused .SourceNotLocal)) ∧ why = .sourceNotLocal))
+      (answer : UdpRefusalAnswer p i packet why)
       (select : UdpSelectRun mem n a.u now s1 (some i))
       (split : a.tagged = earlier ++ (i, packet) :: later) (first : pendingAtRow i earlier = [])
       (behind : ∀ t ∈ a.tracked, t.occ.slot = i → 0 < t.pos)
@@ -115,7 +114,7 @@ inductive ColdWildcardManyPullMove (mem : memory.Memory UM U P Rows Addr) (c₀ 
   /-- The tracked wildcard `t`, first on its row, does not fit. -/
   | wildcardRefused (u' s1 : UdpState) (t : ColdWildcardTracked) (before after : List ColdWildcardTracked)
       (free : a.u.send_error = none) (noRefusal : a.refusal = none)
-      (answer : p = .Up (.Sent (.Refused .DoesNotFit)))
+      (answer : p = .Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote))
       (select : UdpSelectRun mem n a.u now s1 (some t.occ.slot))
       (split : a.tracked = before ++ t :: after) (head : t.pos = 0)
       (others : ∀ w ∈ before, w.occ.slot ≠ t.occ.slot)
@@ -151,7 +150,7 @@ inductive ColdWildcardManyPullMove (mem : memory.Memory UM U P Rows Addr) (c₀ 
       (answer : p = .Up (.IpResult (some a.u.send_error_at) (.Refused why)))
       (taken : ColdWildcardOwedTaken c₀ facts₀ n a.u a.l a.h a.q a.wcLog why p a.refusal l₁ h₁ q₁ wcLog₁)
       (inside : d.slot.val < n.val) (first : NoFailedLookupBelow mem a.u.rows d.slot.val)
-      (gone : ColdWildcardDropAt mem a.u.size4_max a.u.size6_max a.u.rows a.tracked d u'.rows
+      (gone : ColdWildcardDropAt mem a.u.rows a.tracked d u'.rows
         (a.tracked.map fun t => if t.occ.slot = d.slot then { t with pos := t.pos - 1 } else t))
       (ordinary : d.occ = none)
       (behind : ∀ t ∈ a.tracked, t.occ.slot = d.slot → 0 < t.pos)

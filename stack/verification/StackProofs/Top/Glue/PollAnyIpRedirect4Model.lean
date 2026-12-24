@@ -96,7 +96,7 @@ theorem redirectHost_acceptable {cfg : HostConfig} {view : IpAdmissionView} {tak
     (quiet : direct4 cfg (natBytes 4 source.val) (natBytes 4 destination.val) = false →
       (LinkBroadcastLegal cfg ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos⟩ (natBytes 4 gateway.val) ↔
         bcastHop4 view.addresses4 gateway = false))
-    (quoted : taken.quoted = if bcastHop4 view.addresses4 source then {} else view.takenFrom4 source destination)
+    (quoted : taken.quoted = if bcast4 view.addresses4 source then {} else view.takenFrom4 source destination)
     (named : taken.gateway = view.takenFrom4 gateway gateway)
     (asked : ∀ d, taken.asked.v4 = some d → view.holds4 d = false ∧ view.sends4 d = true) :
     RedirectAcceptable4 (redirectHost cfg taken) paths (natBytes 4 sender.val)
@@ -207,7 +207,10 @@ theorem redirectHost_acceptable {cfg : HostConfig} {view : IpAdmissionView} {tak
         rw [gone] at sent; cases sent
       · rw [named] at is
         obtain ⟨_, takes, _⟩ := fromIs is
-        rw [takes, narrow] at gone; simp at gone
+        have notBroadcast : bcast4 view.addresses4 gateway = false := by
+          unfold bcastHop4 at narrow
+          exact (Bool.or_eq_false_iff.mp narrow).2
+        rw [takes, notBroadcast] at gone; simp at gone
       · obtain ⟨rfl, _, sent⟩ := quotedIs is
         unfold IpAdmissionView.sends4 at sent
         rw [gone] at sent; cases sent

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalOrdinaryDrop
+import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalOrdinaryRank
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -53,7 +53,7 @@ private theorem ordinary_row_unique {entry : PublicUdpOrdinalEntry} {i j : Usize
 variable {UM U P Rows Addr : Type}
 
 /-- The original ledger cannot assign its one ordinary acceptance to two
-distinct positions of the actual pre-sync row table. -/
+distinct positions of the row table. -/
 theorem publicOrdinary_native_rank_unique {mem : memory.Memory UM U P Rows Addr} {rows : Rows}
     {entries : List PublicSourceEntry} {ledger : List PublicUdpOrdinalEntry}
     {a b : Usize} {asock bsock : Socket U P} {aes bes : List Meta}
@@ -89,50 +89,6 @@ theorem publicOrdinary_native_rank_unique {mem : memory.Memory UM U P Rows Addr}
       (by simpa using ordinaryB)
     exact (Nat.ne_of_lt less equalCount.symm).elim
 
-variable {R MB : Usize} {TM TE UE B G C O : Type}
-local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- Two chronological ordinary removals in this exact native sync cannot
-use the same acceptance ordinal at distinct native FIFO positions. -/
-theorem PublicSourceSynced.ordinary_drop_ordinal_unique
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : Sockets} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {history : PublicSourceHistory} {pre post : List PublicSourceDrop} {esPre esPost : List RetainedUdpEvent}
-    (synced : PublicSourceSynced tcp udp s ss ss' c₀ facts₀ n history pre post esPre esPost)
-    {ledger : List PublicUdpOrdinalEntry}
-    {a b : Usize} {asock bsock : Socket U P} {aes bes : List Meta}
-    {amet bmet : Slice Meta} {apay bpay : Slice U8} {i j id : Nat} {da db : PublicSourceDrop}
-    {ea eb : PublicUdpOrdinalEntry} {pa pb : Udp.Host.PendingSend}
-    (arow : (udpRowsOf udp).row ss.udp.udp.rows a = ok (some asock))
-    (brow : (udpRowsOf udp).row ss.udp.udp.rows b = ok (some bsock))
-    (aview : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst asock.tx aes amet apay)
-    (bview : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst bsock.tx bes bmet bpay)
-    (dropA : (publicSourceDropsAt (pre ++ post) a)[i]? = some da)
-    (dropB : (publicSourceDropsAt (pre ++ post) b)[j]? = some db)
-    (plainA : da.occ = none) (plainB : db.occ = none)
-    (atA : aes[i]? = some da.entry) (atB : bes[j]? = some db.entry)
-    (idA : ledger[id]? = some ea) (idB : ledger[id]? = some eb)
-    (packetA : ea.ordinaryAt a = some pa) (packetB : eb.ordinaryAt b = some pb)
-    (countA : ((ledger.take id).filterMap (PublicUdpOrdinalEntry.ordinaryAt a)).length =
-      (publicOrdinaryFrom history.entries a 0 (aes.take i)).length)
-    (countB : ((ledger.take id).filterMap (PublicUdpOrdinalEntry.ordinaryAt b)).length =
-      (publicOrdinaryFrom history.entries b 0 (bes.take j)).length) :
-    a = b ∧ i = j ∧ da = db := by
-  obtain ⟨_, _, sourceA⟩ := synced.drop_original_position dropA
-  obtain ⟨_, _, sourceB⟩ := synced.drop_original_position dropB
-  have ordinaryA : publicSourceAt history.entries a i = false := by
-    rw [← publicSourceOccAt_isSome, ← sourceA, plainA]
-    rfl
-  have ordinaryB : publicSourceAt history.entries b j = false := by
-    rw [← publicSourceOccAt_isSome, ← sourceB, plainB]
-    rfl
-  obtain ⟨rfl, rfl⟩ := publicOrdinary_native_rank_unique (mem := udpMemOf udp)
-    arow brow aview bview atA atB ordinaryA ordinaryB idA idB packetA packetB countA countB
-  exact ⟨rfl, rfl, Option.some.inj (dropA.symm.trans dropB)⟩
-
 #print axioms publicOrdinary_native_rank_unique
-#print axioms PublicSourceSynced.ordinary_drop_ordinal_unique
 
 end StackGlue.Poll

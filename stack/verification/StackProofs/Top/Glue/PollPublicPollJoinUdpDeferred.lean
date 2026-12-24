@@ -48,10 +48,9 @@ private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List
     (fun item => ⟨item.settled_occ, item.settled_pos⟩) rfl at_.noRefusal.symm sends
   refine ⟨after, [], _, accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none,
     by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next], rfl, by cases token <;> rfl,
-    fun {l crossed} crossing => ?_,
-    ?_, ?_⟩
+    fun {old l crossed} _ crossing => ?_, ?_, ?_⟩
   · have asked := crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
-      (by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩)
+      (by rcases e with _ | _ | _ <;> exact ⟨rfl, rfl, rfl⟩)
     cases token with
     | none =>
       have whole := asked.later (occ := e.occ) (source := e.sendSource u) (clock := callTime now)
@@ -96,7 +95,8 @@ theorem UdpCarried.deferred {u : UdpState} (storage : UdpStorageLaws mem)
       (by simp [after, PublicSourceHistory.next, publicLayerLog]; rfl)
     refine ⟨after, [], publicLayerLog [.deferred (callTime now)],
       accepted.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled), [], none, rfl, rfl,
-      publicLayerLog_sends _, fun {l crossed} crossing => crossing.model (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil, ?_⟩
+      publicLayerLog_sends _,
+        fun {old l crossed} _ crossing => crossing.model (PublicUdpHistoryItem.layerEvent (.deferred (callTime now))) nofun, .nil, ?_⟩
     refine ⟨by rw [List.append_nil]; exact carried.ledger.settled,
       ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_, aligned⟩
     · change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ _))
@@ -152,7 +152,8 @@ theorem UdpCarried.waiting {u : UdpState} (storage : UdpStorageLaws mem)
         obtain rfl := Option.some.inj readB
         exact .mapSource a fun e => e.settled_occ
     refine ⟨after, _, publicLayerLog items, next', [], none, rfl, rfl,
-      publicLayerLog_sends _, fun {l crossed} crossing => crossing.items [.waiting hop.val, .deferred (callTime now)] (by simp), .nil, ?_⟩
+      publicLayerLog_sends _,
+        fun {old l crossed} _ crossing => crossing.items [.waiting hop.val, .deferred (callTime now)] (by simp), .nil, ?_⟩
     refine ⟨by rw [List.append_nil]; exact ledger,
       ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_,
       udpRunWaiting q (earlier ++ (u.chosen, udpPacketWaiting packet hop) :: later), _, ?_, aligned⟩

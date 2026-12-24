@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_impl_sources
 public import FictionetStack.Groups.Stack_holds_source
@@ -33,14 +35,16 @@ def sockets.udp_calls.unheld
   let b ← sockets.udp_calls.unspecified «local»
   if b
   then
-    let b1 ←
-      match «local» with
-      | fictionet_core.addresses.Address.V4 _ => ok true
-      | fictionet_core.addresses.Address.V6 _ => ok false
-    if b1
-    then let (i, _) ← Stack.impl.sources stack
-         ok (i = 0#u32)
-    else ok false
+    match «local» with
+    | fictionet_core.addresses.Address.V4 _ =>
+      let (i, _) ← Stack.impl.sources stack
+      ok (i = 0#u32)
+    | fictionet_core.addresses.Address.V6 _ =>
+      let i ←
+        fictionet_layer_link.nd.Nd.assigned_source
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          stack.link.nd
+      ok (i = 0#u128)
   else let b1 ← Stack.holds_source stack «local»
        ok (¬ b1)
 

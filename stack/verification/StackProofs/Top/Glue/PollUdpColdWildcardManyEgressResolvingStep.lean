@@ -126,7 +126,7 @@ theorem coldWildcardResolving_udp_step_no_send_of_run
     by_cases free : p.send_error = none
     · obtain ⟨q', tagged', next⟩ := coldWildcardMany_prepare_none_of_run rows
         (wcLog := history.base.events.wildcards)
-        ⟨q, tagged, stP.run, stP.kept, stP.notUnfit, stP.body, stP.slotSound free⟩ prepareP
+        ⟨q, tagged, stP.run, stP.kept, stP.body, stP.slotSound free⟩ prepareP
       exact ⟨count, settledLog [], q', tagged', by
         simpa only [ColdWildcardResolvingHistory.next, ColdWildcardEgressHistory.next,
           ColdWildcardEgressEvents.append_empty] using

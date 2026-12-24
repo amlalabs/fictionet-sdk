@@ -73,13 +73,13 @@ theorem IpNativeEvolvedInv.sender_reads (inv : IpNativeEvolvedInv c e4 e6 r4 r6 
 theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U32) :
     ∃ takes holds, v4.Host.any_ip_ours4 (ipMem R MB) s.host src = ok takes ∧
       Host.holds4 (ipMem R MB) s.host src = ok holds ∧
-      v4.broadcast_hop4 (ipMem R MB) s.host src = ok (bcastHop4 e4 src) ∧
+      v4.broadcast4 (ipMem R MB) s.host src = ok (bcast4 e4 src) ∧
       holds = e4.any (fun cidr => decide (cidr.address = src)) ∧
-      takenSender4 c e4 r4 s.host.now src = (takes && !holds && !bcastHop4 e4 src) := by
+      takenSender4 c e4 r4 s.host.now src = (takes && !holds && !bcast4 e4 src) := by
   obtain ⟨reads, config, held, rows⟩ := inv.sender_reads
   obtain ⟨addresses, readAddresses, fits, same⟩ := reads.addresses4
   obtain ⟨wide, wideRun, wideIs⟩ :=
-    ok_of_spec (broadcast_hop4_spec (ipMem R MB) s.host addresses readAddresses fits src)
+    ok_of_spec (broadcast4_spec (ipMem R MB) s.host addresses readAddresses fits src)
   refine ⟨_, _, reads.takes4_run src, reads.holds4_run src, ?_, ?_, ?_⟩
   · rw [wideRun, wideIs, ← same, held]
   · rw [IpAdmissionView.holds4, held]
@@ -149,8 +149,8 @@ theorem IpNativeEvolvedInv.header_taken4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6
   obtain ⟨takes, holds, takesRun, holdsRun, wideRun, holdsIs, same⟩ :=
     inv.takenSender4_run (core.num.U32.from_be_bytes sa)
   rw [is] at same
-  have parts : takes = true ∧ holds = false ∧ bcastHop4 e4 (core.num.U32.from_be_bytes sa) = false := by
-    generalize bcastHop4 e4 (core.num.U32.from_be_bytes sa) = wide at same ⊢
+  have parts : takes = true ∧ holds = false ∧ bcast4 e4 (core.num.U32.from_be_bytes sa) = false := by
+    generalize bcast4 e4 (core.num.U32.from_be_bytes sa) = wide at same ⊢
     revert same
     cases takes <;> cases holds <;> cases wide <;> decide
   obtain ⟨rfl, rfl, narrow⟩ := parts
@@ -211,7 +211,7 @@ theorem IpNativeEvolvedInv.header_unsent4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
   cases takes with
   | false => exact .unowned destination source ttl shift assigned holdsRun takesRun
   | true =>
-    have wide : bcastHop4 e4 (core.num.U32.from_be_bytes sa) = true := by simpa [no] using same
+    have wide : bcast4 e4 (core.num.U32.from_be_bytes sa) = true := by simpa [no] using same
     rw [wide] at wideRun
     refine .anyIp destination source ttl shift assigned holdsRun takesRun
       ((IpEffect.header_any_ip4_effect (ipMem R MB) _ _ _ _ _).mpr ?_)

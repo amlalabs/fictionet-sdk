@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 import all FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLinkCounted.Link_up_capacity
+public import FictionetLayerLinkCounted.pending
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,11 +26,7 @@ def Link.has_resolution_credit_loop0
   then
     _root_.Counted.tick.{0}
     let n ← _root_.Counted.lift (Slice.index_usize neighbours «at»)
-    let b ←
-      match n.kept with
-      | Kept.Empty => _root_.Counted.C.pure false
-      | Kept.Unresolved => _root_.Counted.C.pure true
-      | Kept.Resolved => _root_.Counted.C.pure false
+    let b ← pending n.kept
     let ipv4_pending1 ← if b
                           then ipv4_pending + 1#usize
                           else _root_.Counted.C.pure ipv4_pending
@@ -86,7 +83,7 @@ def Link.has_resolution_credit
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
       self.nd.cache)
   let ipv6_pending ← Link.has_resolution_credit_loop1 cache 0#usize 0#usize
-  let pending ← _root_.Counted.lift (ipv4_pending + ipv6_pending)
+  let pending1 ← _root_.Counted.lift (ipv4_pending + ipv6_pending)
   let reserve ←
     if (¬ ipv6) && (ipv6_pending = 0#usize)
     then _root_.Counted.C.pure 1#usize
@@ -94,10 +91,10 @@ def Link.has_resolution_credit
   let i := Slice.len neighbours
   let i1 := Slice.len cache
   let credits ← _root_.Counted.lift (i + i1)
-  let i2 ← _root_.Counted.lift (pending + reserve)
+  let i2 ← _root_.Counted.lift (pending1 + reserve)
   if i2 < credits
   then
-    let i3 ← _root_.Counted.lift (self.owed_up_len + pending)
+    let i3 ← _root_.Counted.lift (self.owed_up_len + pending1)
     let i4 ← _root_.Counted.lift (i3 + reserve)
     let i5 ← Link.up_capacity memoryMemoryInst self
     _root_.Counted.C.pure (decide (i4 < i5))
@@ -107,6 +104,7 @@ theorem Link.has_resolution_credit_loop0.up
   (neighbours : Slice Neighbour) (ipv4_pending : Std.Usize)
   («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.has_resolution_credit_loop0 neighbours ipv4_pending «at») (Link.has_resolution_credit_loop0 neighbours ipv4_pending «at») := by
+  have := @fictionet_layer_link.Counted.pending.up
   apply (up_iff_okThen _ _).mpr
   revert ipv4_pending «at»
   apply fictionet_layer_link.Link.has_resolution_credit_loop0.fixpoint_induct (motive := fun countedF => ∀ ipv4_pending «at»,
@@ -125,6 +123,7 @@ theorem Link.has_resolution_credit_loop0.down
   (neighbours : Slice Neighbour) (ipv4_pending : Std.Usize)
   («at» : Std.Usize)  :
     Down (fictionet_layer_link.Link.has_resolution_credit_loop0 neighbours ipv4_pending «at») (Link.has_resolution_credit_loop0 neighbours ipv4_pending «at») := by
+  have := @fictionet_layer_link.Counted.pending.down
   apply (down_iff_okThen _ _).mpr
   revert ipv4_pending «at»
   apply Link.has_resolution_credit_loop0.fixpoint_induct (motive := fun countedG => ∀ ipv4_pending «at»,

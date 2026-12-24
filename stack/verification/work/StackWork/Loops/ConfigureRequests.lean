@@ -15,42 +15,63 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
+/-- Withdrawing the held IPv4 addresses `addrs` leaves out, from `at_`. -/
 theorem Stack.configure_loop0_work
-    (link : ArrayLink) (kept : Usize) (withdrawWork : Nat)
-    (withdrawCost : ∀ (link : ArrayLink) (address : U32), Bounded
+    (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize) (link : ArrayLink) (at_ : Usize)
+    (valid : ArrayLink → Prop) (requestWork : Nat)
+    (withdrawCost : ∀ (link : ArrayLink) (address : U32), valid link → Bounded
       (fictionet_layer_link.Counted.Link.address4 Mem link
-        (fictionet_interface_packets.Address4Request.Withdraw address)) withdrawWork)
-    (decreases : ∀ (link : ArrayLink) (address : U32) (next : ArrayLink) (c : Nat),
-      kept.val < link.addresses_len.val →
-      Array.index_usize link.addresses kept = ok address →
+        (fictionet_interface_packets.Address4Request.Withdraw address)) requestWork)
+    (decreases : ∀ (link : ArrayLink) (at_ : Usize) (address : U32)
+      (next : ArrayLink) (c : Nat), valid link →
+      at_.val < link.addresses_len.val →
+      Array.index_usize link.addresses at_ = ok address →
       (fictionet_layer_link.Counted.Link.address4 Mem link
         (fictionet_interface_packets.Address4Request.Withdraw address)).run = ok (next, c) →
-      next.addresses_len.val < link.addresses_len.val) :
-    Bounded (Stack.configure_loop0 link kept)
-      (link.addresses_len.val * (1 + withdrawWork)) := by
-  generalize hk : link.addresses_len.val = k
-  induction k using Nat.strong_induction_on generalizing link with
+      valid next ∧ next.addresses_len.val < link.addresses_len.val) (holds : valid link) :
+    Bounded (Stack.configure_loop0 addrs limit link at_)
+      ((link.addresses_len.val - at_.val) * (3 + limit.val + requestWork)) := by
+  generalize hk : link.addresses_len.val - at_.val = k
+  induction k using Nat.strong_induction_on generalizing link at_ with
   | _ k ih =>
     subst hk
     rw [Stack.configure_loop0]
     bound_ite
-    · rename_i hpos
-      have hp : kept.val < link.addresses_len.val := hpos
-      have remain : link.addresses_len.val = (link.addresses_len.val - 1) + 1 := by omega
-      have costEq : link.addresses_len.val * (1 + withdrawWork) =
-          1 + (withdrawWork + (link.addresses_len.val - 1) * (1 + withdrawWork)) := by
+    · rename_i hlt
+      have hp : at_.val < link.addresses_len.val := by scalar_tac
+      have remain : link.addresses_len.val - at_.val =
+          (link.addresses_len.val - at_.val - 1) + 1 := by omega
+      have costEq : (link.addresses_len.val - at_.val) * (3 + limit.val + requestWork) =
+          1 + ((2 + limit.val) + (requestWork +
+            (link.addresses_len.val - at_.val - 1) * (3 + limit.val + requestWork))) := by
         calc
-          _ = ((link.addresses_len.val - 1) + 1) * (1 + withdrawWork) := congrArg (fun n => n * (1 + withdrawWork)) remain
+          _ = ((link.addresses_len.val - at_.val - 1) + 1) * (3 + limit.val + requestWork) :=
+            congrArg (fun n => n * (3 + limit.val + requestWork)) remain
           _ = _ := by rw [Nat.add_mul, Nat.one_mul]; omega
       rw [costEq]
       apply Bounded.bind_tick
       apply Bounded.bind_lift
       intro address held
-      apply Bounded.bind_dep (withdrawCost link address)
-      intro next c run
-      have dec := decreases link address next c hp held run
-      apply (ih next.addresses_len.val dec next rfl).mono
-      exact Nat.mul_le_mul_right _ (by omega)
+      apply Bounded.bind (contains_addr4_work addrs limit address)
+      intro present
+      bound_ite
+      · apply Bounded.bind_lift
+        intro nxt hnxt
+        obtain ⟨expected, addRun, nextVal⟩ := Loop.loopIndex_next at_ link.addresses_len hp
+        rw [addRun] at hnxt
+        have e := Result.ok_injective hnxt
+        subst nxt
+        have dec : link.addresses_len.val - expected.val < link.addresses_len.val - at_.val := by omega
+        apply (ih _ dec link expected holds rfl).mono
+        have le := Nat.mul_le_mul_right (3 + limit.val + requestWork)
+          (show link.addresses_len.val - expected.val ≤ link.addresses_len.val - at_.val - 1 by omega)
+        omega
+      · apply Bounded.bind_dep (withdrawCost link address holds)
+        intro next c run
+        obtain ⟨heldNext, dec0⟩ := decreases link at_ address next c holds hp held run
+        have dec : next.addresses_len.val - at_.val < link.addresses_len.val - at_.val := by omega
+        apply (ih _ dec next at_ heldNext rfl).mono
+        exact Nat.mul_le_mul_right _ (by omega)
     · bound_done
 
 /-- Withdrawing the held IPv6 addresses `addrs` leaves out, from `at_`. -/

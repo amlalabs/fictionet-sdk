@@ -11,22 +11,29 @@ namespace StackEffect
 variable {R MB : Usize}
 
 theorem configure_loop0_eq
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize) :
-    Stack.configure_loop0 link kept = (do
-  if link.addresses_len > kept
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize) :
+    Stack.configure_loop0 addrs4 len4 link «at» = (do
+  if «at» < link.addresses_len
   then
-    let held ← Array.index_usize link.addresses kept
+    let held ← Array.index_usize link.addresses «at»
+    let b ← contains_addr4 addrs4 len4 held
+    if b
+    then
+      let at1 ← «at» + 1#usize
+      Stack.configure_loop0 addrs4 len4 link at1
+    else
     let link1 ←
       fictionet_layer_link.Link.address4
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         link (fictionet_interface_packets.Address4Request.Withdraw held)
-    Stack.configure_loop0 link1 kept
+    Stack.configure_loop0 addrs4 len4 link1 «at»
   else
     ok (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -37,7 +44,7 @@ theorem configure_loop0_eq
       link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
   ) := by
-  exact Stack.configure_loop0.eq_def link kept
+  exact Stack.configure_loop0.eq_def addrs4 len4 link «at»
 
 theorem configure_loop1_eq
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
@@ -90,11 +97,15 @@ theorem configure_loop1_eq
           else ok (host1, broadcasts, broadcast_count)
         ok (h, a, i1, cidr)
       else ok (host1, broadcasts, broadcast_count, cidr)
+    let b ← contains_addr4 addrs4 i cidr1.address
     let link1 ←
-      fictionet_layer_link.Link.address4
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link (fictionet_interface_packets.Address4Request.Install
-        cidr1.address)
+      if b
+      then ok link
+      else
+        fictionet_layer_link.Link.address4
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link (fictionet_interface_packets.Address4Request.Install
+          cidr1.address)
     let i1 ← i + 1#usize
     Stack.configure_loop1 addrs4 len4 host2 link1 broadcasts1 broadcast_count1
       i1

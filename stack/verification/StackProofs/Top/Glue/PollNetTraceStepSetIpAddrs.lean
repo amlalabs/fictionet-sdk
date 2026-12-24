@@ -21,7 +21,7 @@ theorem PublicCall.setIpAddrs_steps {p : PublicProfile} {before : p.State} {mode
   rcases set_ip_addrs_made ran with
     ⟨refused, rfl, rfl⟩ | ⟨addrs, v4, n4, v6, n6, routing, mid, listed, split, fits, routed, configured, rfl⟩
   · exact .setting (.quiet _ rfl (.inl ⟨refused, rfl⟩)) reached (Or.inl ⟨refused, rfl, rfl, rfl⟩)
-  · obtain ⟨link, ip, calls, adds, there⟩ := reached.configured (native_interface_configure_of_run configured)
+  · obtain ⟨link, ip, calls, adds, there⟩ := reached.configuredNamed (native_interface_configure_of_run configured)
     obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
     have follows := model.configured_follows (if answer then { v4, n4, v6, n6, routing } else model.applied)
       (if answer then linkCallClock before.ifaceState.stack else model.linkTarget) link ip (owed := ⟨mid.stack.ip⟩)

@@ -90,7 +90,7 @@ def Link.arp
                     counted_do
                     let (_, self3) ←
                       Link.learn memoryMemoryInst self1 sender sender_link now
-                        Insert.Yes announced
+                        Insert.Peer announced
                     _root_.Counted.C.pure self3
                 let i4 ←
                   fictionet_pz.Counted.byteorder.U16.get decoded.header.operation

@@ -4,7 +4,7 @@ import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Lemmas.Memory
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Build.Header
-import UdpLayer.Effect.Unsendable
+import UdpLayer.Effect.Pull
 import UdpLayer.Effect.First
 import UdpLayer.Record.Build.IpSend
 
@@ -84,15 +84,8 @@ theorem prepare_sim
                    sim_rest),
           clears_deferral := (fun h => by rw [hse] at h; cases h),
           idle := (fun _ s'' hpull => by
-            have hU : s.send_error_at ≠ UNFIT := by
-              rcases hs.config.send_error with h | h
-              · rw [hse] at h; cases h
-              · exact h
-            simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
-              Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-              hse, hU] at hpull
-            obtain ⟨_, _, report⟩ := Library.bind_ok_inv hpull
-            cases (congrArg Prod.fst (Library.ok_inj report))),
+            have free := pull_nothing_free mem hpull
+            cases hse.symm.trans free),
           ready := (fun _ h => by cases h),
           kept := Or.inl ⟨rfl, rfl⟩,
           send_error := rfl,
@@ -207,14 +200,9 @@ theorem prepare_sim
                   cases fit <;>
                     exact ⟨_, _, (unsendable_effect mem _ _ _ _ _).mpr
                       (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst') hus hfit') (.dropped href) (.some hrm2 hck))⟩
-                have hpull' := hpull
-                rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
-                dsimp only at hpull'
-                unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hpull'
-                rw [hse0'] at hpull' hsel' hfirst' hb' hun
-                simp only [bind_ok] at hpull'
-                rw [hsel'] at hpull'
-                simp [hfirst', hus, hb', hun] at hpull'
+                have dropped := pull_of_pulls mem (s := { s0 with chosen := core.num.Usize.MAX }) (.judged hse0' (nextTurn_of_select mem hsel') hfirst' (.acquiring hus hb')
+                  (unsendable_to_run mem hun))
+                cases Library.ok_inj (dropped.symm.trans hpull)
             · -- Sendable: from 0.0.0.0, marked as part of the host's address initialization.
               obtain ⟨hUb, hbn, hfam⟩ := hbv.1 rfl
               have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
@@ -327,18 +315,13 @@ theorem prepare_sim
               rw [hr2', Result.ok.injEq] at hr2; subst hr2
               have hun : Udp.unsendable mem
                   ({ s0 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' now =
-                  ok (.Up (.Sent (.Refused .DoesNotFit)),
+                  ok (.Up (.Unsent at' .DoesNotFit m.remote),
                     ({ s0 with chosen := core.num.Usize.MAX, rows := back2 (some sock'') } : Udp X M P R AD)) := by
                 exact (unsendable_effect mem _ _ _ _ _).mpr
                   (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw hf0) (.dropped href) (.some hrm2 hck))
-              have hpull' := hpull
-              rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
-              dsimp only at hpull'
-              unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hpull'
-              rw [hse0'] at hpull' hsel' hfirst' hb' hun
-              simp only [bind_ok] at hpull'
-              rw [hsel'] at hpull'
-              simp [hfirst', hus, hb', hun] at hpull'
+              have dropped := pull_of_pulls mem (s := { s0 with chosen := core.num.Usize.MAX }) (.judged hse0' (nextTurn_of_select mem hsel') hfirst' (.sourced hus hb')
+                (unsendable_to_run mem hun))
+              cases Library.ok_inj (dropped.symm.trans hpull)
           · -- Sendable: prepare header for `emit` / `unsent`.
             have hs4 := hsim0.config.source4
             have hs6 := hsim0.config.source6

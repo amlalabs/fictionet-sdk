@@ -172,10 +172,10 @@ theorem breaks {s s' : ArrayLink} {list : Slice U32} (named : list.val = [x]) (h
   have one : s'.broadcasts_len.val = 1 := by
     rw [size, named, room]; rfl
   have first : s'.ipv4_broadcasts.val[0]? = some x := by rw [taken 0 (by omega), named]; rfl
-  have broadcast : Link.broadcast4 Mem s' x = ok true := by
+  have broadcast : Link.broadcast_hop4 Mem s' x = ok true := by
     obtain ⟨b, call, iff⟩ := LinkStationSend.ok_of_spec
-      (LinkStationSend.broadcast4_spec (mi := Mem) s' s'.ipv4_broadcasts.to_slice rfl x)
-    rw [call, iff.mpr (.inr ⟨by decide, ?_⟩)]
+      (LinkStationSend.broadcast_hop4_spec (mi := Mem) s' s'.ipv4_broadcasts.to_slice rfl x)
+    rw [call, iff.mpr (.inr (.inl ⟨by decide, ?_⟩))]
     rw [one, Array.val_to_slice]
     exact List.mem_iff_getElem?.mpr ⟨0, by rw [List.getElem?_take_of_lt (by decide)]; exact first⟩
   have eight : s'.neighbours.val.length = 8 := s'.neighbours.property
@@ -268,7 +268,7 @@ theorem own (takes : TakesCalls link) : link.nd.own_len.val ≤ 4 ∧
 theorem address4 (takes : TakesCalls link) (request : fictionet_interface_packets.Address4Request) :
     ∃ next, Link.address4 Mem link request = ok next ∧ TakesCalls next := by
   obtain ⟨ready, few, small⟩ := takes
-  obtain ⟨next, done⟩ := LinkEffect.address4_held link request few
+  obtain ⟨next, done⟩ := LinkEffect.address4_held link request few ready.owed_start ready.owed_len
   refine ⟨next, done.run, (address4_step_kept done.run).ready ready, done.len, ?_⟩
   rw [LinkEffect.address4_frame _ done.run]
   exact small

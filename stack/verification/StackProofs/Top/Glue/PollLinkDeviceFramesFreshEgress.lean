@@ -86,13 +86,20 @@ variable (laws : EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp live rea
 
 include laws
 
+private theorem fresh_pull
+    {start : State} {set : Sockets} {history : List PollLinkEv}
+    (run : udpPulled udp start = ok set) (initial : live start history) :
+    live {start with sockets := set} history := by
+  obtain ⟨_, _, _, clock, pulled, rfl⟩ := udpPulled_ran run
+  exact laws.pull clock pulled initial
+
 private theorem fresh_retry_pull
     {start : State} {set : Sockets} {history : List PollLinkEv}
     (run : pullAfterRetry udp start = ok set) (initial : live start history) :
     live {start with sockets := set} history := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  obtain ⟨_, rfl⟩ | ⟨_, run⟩ := pullAfterRetry_pulled run
   · exact initial
-  · exact laws.pull clock pulled initial
+  · exact fresh_pull laws run initial
 
 private theorem fresh_egress_round
     {start : State} {prior : Bool} {result : EgressAdvance State} {history : List PollLinkEv}
@@ -128,7 +135,12 @@ private theorem fresh_egress_round
       cases Library.ok_inj run
       obtain ⟨added, frames, next, device⟩ := reached
       exact ⟨added, frames, ⟨next.1, next.2 rfl⟩, device⟩
-    | Nothing | Full =>
+    | Full =>
+      cases Library.ok_inj run
+      obtain ⟨added, frames, next, device⟩ := reached
+      exact ⟨added, frames, next.1, device⟩
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       obtain ⟨added, frames, next, device⟩ := reached
       exact ⟨added, frames, next.1, device⟩
@@ -199,10 +211,10 @@ private theorem fresh_resume
   induction run generalizing history with
   | @stop start finish set changed pulled phase =>
     exact fresh_until_blocked laws (start := {start with sockets := set}) (egress_phase_to_run phase)
-      (fresh_retry_pull laws pulled initial)
+      (fresh_pull laws pulled initial)
   | @again start middle finish set changed pulled phase rest ih =>
     have first := fresh_until_blocked laws (start := {start with sockets := set})
-      (egress_phase_to_run phase) (fresh_retry_pull laws pulled initial)
+      (egress_phase_to_run phase) (fresh_pull laws pulled initial)
     exact first.then fun _ middleLive => ih middleLive
 
 /-- Fold the exact native loop with readiness at each actual transport turn. -/

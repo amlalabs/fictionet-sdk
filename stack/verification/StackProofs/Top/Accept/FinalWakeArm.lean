@@ -1,0 +1,71 @@
+import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.WakesForTcpRun
+import StackProofs.Top.Accept.WakesForIpBothRun
+
+/-! # `PollSays` from the fields of `WakesFor`, one by one
+
+`WakeArm step F` is `F` of the time a question for the next poll counts from and of its answer, as
+`PollSays` reads them off the step, and nothing for any other call. `WakeTcp` and `WakeIpBoth` are two
+of them. `PollSays.of_arms` puts the six fields together.
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll StackAcceptJoin
+
+/-- `F` of what a question for the next poll counts from and of its answer. -/
+def WakeArm (step : Step) (F : Int → Option Int → Prop) : Prop :=
+  match step.call with
+  | .wakeAt asked due => F (countsFrom step.now asked.micros.val) (due.map (·.micros.val))
+  | .wakeIn asked wait => F (countsFrom step.now asked.micros.val)
+      (wait.map fun d => countsFrom step.now asked.micros.val + d.micros.val)
+  | _ => True
+
+theorem WakeArm.of_tcp {o : Offsets} {s : Settings} {r : Records} {step : Step} (wake : WakeTcp o s r step) :
+    WakeArm step fun from_ due => ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t := by
+  unfold WakeTcp at wake
+  unfold WakeArm
+  cases said : step.call <;> simp only [said] at wake ⊢ <;> exact wake
+
+theorem WakeArm.of_ip {s : Settings} {r : Records} {step : Step} (wake : WakeIpBoth s r step) :
+    WakeArm step fun from_ due =>
+      ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t := by
+  unfold WakeIpBoth at wake
+  unfold WakeArm
+  cases said : step.call <;> simp only [said] at wake ⊢ <;> exact wake
+
+/-- The six fields, and the clause for every other call, give `PollSays`. -/
+theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Program} {step : Step}
+    (others : (∀ asked due, step.call ≠ .wakeAt asked due) → (∀ asked wait, step.call ≠ .wakeIn asked wait) →
+      PollSays o s r more g step)
+    (link : WakeArm step fun from_ due =>
+      ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t → Before from_ due t)
+    (ip : WakeArm step fun from_ due =>
+      ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t)
+    (tcp : WakeArm step fun from_ due => ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t)
+    (late : WakeArm step fun from_ due =>
+      ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) →
+        Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1))
+    (now : WakeArm step fun from_ due => due = some from_ ∨ NothingLeft o s r g False step.addressing from_)
+    (later : WakeArm step fun from_ due =>
+      ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
+        ∀ at_, due = some at_ → msOf from_ < msOf at_) :
+    PollSays o s r more g step := by
+  unfold WakeArm at link ip tcp late now later
+  cases said : step.call with
+  | wakeAt asked due =>
+    unfold PollSays
+    simp only [said] at link ip tcp late now later ⊢
+    exact ⟨link, ip, tcp, late, now, later⟩
+  | wakeIn asked wait =>
+    unfold PollSays
+    simp only [said] at link ip tcp late now later ⊢
+    exact ⟨link, ip, tcp, late, now, later⟩
+  | _ => exact others (by simp [said]) (by simp [said])
+
+end StackAccept

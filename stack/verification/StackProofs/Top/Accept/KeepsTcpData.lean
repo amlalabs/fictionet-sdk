@@ -36,7 +36,7 @@ private theorem gave_of_receives {nm : TcpName} {octets : List U8}
   obtain ⟨parts, is, rfl⟩ := receives
   rcases one with rfl | ⟨who, count, data, ⟨answer, out⟩, rfl⟩
   · cases parts with
-    | nil => exact ⟨gave_nothing nofun, nofun⟩
+    | nil => exact ⟨gave_nothing (calls := []) (by rintro _ _ _ _ ⟨⟩), List.forall_mem_nil _⟩
     | cons => cases is
   · change [userCallOf (.ReceiveRead who count) data answer out] = _ at is
     cases parts with
@@ -45,7 +45,7 @@ private theorem gave_of_receives {nm : TcpName} {octets : List U8}
       obtain ⟨first, none_⟩ := List.cons.inj is
       obtain rfl := List.map_eq_nil_iff.mp none_.symm
       cases answer <;> cases first
-      refine ⟨by simpa using TcpTop.Gave.octets (nm := nm) count _ data out, fun c mem _ _ _ is => ?_⟩
+      refine ⟨by simpa [tcpHostEvents] using TcpTop.Gave.octets (nm := nm) count _ data out, fun c mem _ _ _ is => ?_⟩
       cases List.mem_singleton.mp mem
       cases is
       rfl
@@ -88,7 +88,7 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
   have quiet : ∀ c ∈ calls, (∀ report, c.2 ≠ .inr (.inr (.Up (.Report report)))) ∧
       ∀ nm setting data, c.1 ≠ .inl (.Set nm setting, data) := by
     rcases one with rfl | ⟨_, _, _, rfl, noSet⟩
-    · exact nofun
+    · exact List.forall_mem_nil _
     · intro c mem
       cases List.mem_singleton.mp mem
       exact ⟨nofun, fun nm setting _ is => by cases is; exact noSet nm setting rfl⟩
@@ -104,7 +104,10 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
     ⟨fun nm setting data is => ((quiet c mem).2 nm setting data is).elim, receives c mem,
       (ran.1.within c mem).mono fun _ => False.elim⟩
   refine stands.keeps_written reached made ran stands.reached.tcpLive ran onRow shown tells clock rfl
-    { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
+    { Program.SameUdp.refl g with } stands.program.tcpTable (.refl _ _) written
+    { Program.SameOthers.refl handle g with
+      room := fun k ne => (apart k ne).1
+      shown := fun k ne => (apart k ne).2 } rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
         { stands.program.tcp handle old written.was with room := by rw [written.epoch]; exact held old written.was }⟩
       gone := fun not_ => (not_ ((stands.program.tcps handle).mpr ⟨_, written.was⟩)).elim
@@ -112,7 +115,6 @@ private theorem keeps_data {rooms shown' gave' : sockets.TcpHandle → List U8} 
       over := stands.over_after reached ran rfl rfl
       shown := ?_
       runs := fun nm has => ?_ }
-  · constructor <;> intro k ne <;> simp_all
   · change ShownWaits codeOffsets s _ (g.nm handle) (shown' handle)
     rw [here]
     exact stands.shown_after reached ran rfl rfl (fun nm _ => within nm) gave
@@ -137,7 +139,7 @@ private theorem keeps_receive (entries : next.entries = before.sockets.tcp.entri
     (one.imp_right fun ⟨_, _, _, _, is⟩ => ⟨_, _, _, is, fun _ _ => nofun⟩)
   have held e named := (stands.program.tcp handle e named).room
   rcases took with ⟨rfl, is⟩ | ⟨nm, octets, has, receives, is⟩
-  · exact keeps g.shown [] nofun (fun _ _ => gave_nothing nofun) is (fun _ _ => ⟨rfl, rfl⟩) held rfl
+  · exact keeps g.shown [] (List.forall_mem_nil _) (fun _ _ => gave_nothing (calls := []) (by rintro _ _ _ _ ⟨⟩)) is (fun _ _ => ⟨rfl, rfl⟩) held rfl
   obtain ⟨_, -, records⟩ := saw_tcp_records saw made read
   rw [records] at receives
   obtain ⟨gave, asked⟩ := gave_of_receives one receives
@@ -157,11 +159,9 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
   · have run := ran
     rw [sockets.tcp_data.TcpSockets.send_slice, refused, Std.bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    refine keepsProgram_no_call
-      (call := PublicCall.tcpSendSlice (p := p) (before := before) handle minted data _ _ ran) rfl ?_ ?_
+    apply keepsProgram_no_call rfl
     · simp only [PublicCall.TcpCallsOf, tcpSendSliceCalls, refused, Std.bind_ok]
-    · intro _ _ _ _ _ program tells
-      exact tells.2.1 ▸ program.no_room fun held => (program.tcp_not_refused held refused).elim
+    · exact fun program tells => tells.2.1 ▸ program.no_room fun held => (program.tcp_not_refused held refused).elim
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_send_slice_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) p.storage.tcpBuffers
@@ -175,7 +175,7 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
     | _ => exact .inl rfl
   have asked : ∀ c ∈ calls, ∀ who count data, c.1 ≠ .inl (.ReceiveRead who count, data) := by
     rcases one with rfl | ⟨_, _, _, rfl⟩
-    · exact nofun
+    · exact List.forall_mem_nil _
     · intro c mem
       cases List.mem_singleton.mp mem
       exact nofun
@@ -213,11 +213,9 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
   · have run := ran
     rw [sockets.tcp_data.TcpSockets.recv_slice, refused, Std.bind_ok] at run
     obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj run
-    refine keepsProgram_no_call
-      (call := PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out _ _ _ ran) rfl ?_ ?_
+    apply keepsProgram_no_call rfl
     · simp only [PublicCall.TcpCallsOf, tcpRecvSliceCalls, refused, Std.bind_ok]
-    · intro _ _ _ _ _ program tells
-      exact tells.2.1 ▸ program
+    · exact fun program tells => tells.2.1 ▸ program
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_recv_slice_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp place).2) ran
@@ -245,11 +243,9 @@ theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.ta
   · have run := ran
     rw [sockets.tcp_data.TcpSockets.consume, refused, Std.bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    refine keepsProgram_no_call
-      (call := PublicCall.tcpConsume (p := p) (before := before) handle minted count _ _ ran) rfl ?_ ?_
+    apply keepsProgram_no_call rfl
     · simp only [PublicCall.TcpCallsOf, tcpConsumeCalls, refused, Std.bind_ok]
-    · intro _ _ _ _ _ program tells
-      exact tells.2.1 ▸ program
+    · exact fun program tells => tells.2.1 ▸ program
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := false) ran

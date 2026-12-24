@@ -144,8 +144,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 3. IPv4 addresses
   addrs4_len : s.addresses_len.val ≤ 4
   addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
-  addrs4_eq : q.addrs4 =
-    (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a))
+  /-- The same addresses. The native ones have an order of their own: the first is the sender of ARP requests. -/
+  addrs4_perm : q.addrs4.Perm
+    ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))
   -- 4. ARP cache & spacing
   nb_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
@@ -166,14 +167,14 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_empty_spaced : ∀ n ∈ s.neighbours.val, n.kept = .Empty → ∀ a : U64, n.asked = .At a →
     a.val + 1000 ≤ s.now.val
   arp_due_bound : s.addresses_len.val > 0 →
-    ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+    ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
       s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
-  nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+  nb_want_unicast : ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
     n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
-  nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
-  nb_arp_attempts : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+  nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
+  nb_arp_attempts : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
-  nb_arp_waiting : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+  nb_arp_waiting : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
     (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
       entry.2 + s.keep_ms.val ≤ s.now.val)
@@ -347,6 +348,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
     (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
+  /-- Only a router's advertisement keeps the first solicitation from being sent. -/
+  rs_asked : s.nd.enabled = .Yes → s.nd.solicitations = 0#u8 →
+    s.nd.solicit_at = core.num.U64.MAX → q.nd.ras ≠ []
   -- 13. Due lower bound
   due_bound : dueBound s
   -- 14. Neighbor Discovery's random and DAD nonce streams are well-formed ChaCha20 streams

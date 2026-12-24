@@ -54,7 +54,7 @@ theorem PublicResolvingWholePoll.device
 
 /-- A wildcard that waited for a token when the poll began waits for it at the end
 and after every egress call, or one thing ended the wait: Link gave the lookup up
-before egress, a `DoesNotFit` was reported before egress, or one named egress call,
+before egress, its row reported a `DoesNotFit` before egress, or one named egress call,
 with every call before it keeping the wait. -/
 theorem PublicResolvingWholePoll.waits_to
     (whole : PublicResolvingWholePoll driver tcp udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts₀ n Round Pull start
@@ -62,7 +62,7 @@ theorem PublicResolvingWholePoll.waits_to
     {occ : ColdWildcardOccurrence} {hop : U64} (waits : history.WaitsFor occ hop) :
     (t.entry.WaitsFor occ hop ∧ t.last.WaitsFor occ hop ∧ ∀ seen ∈ t.calls, seen.final.WaitsFor occ hop) ∨
       .failed occ hop ∈ t.lookupAdded ∨
-      .udp (.Sent (.Refused .DoesNotFit)) ∈ t.firstReports ++ t.entryReports ∨
+      (∃ destination, .udp (.Unsent occ.slot .DoesNotFit destination) ∈ t.entryReports) ∨
       (t.entry.WaitsFor occ hop ∧ ∃ earlier seen later, t.calls = earlier ++ seen :: later ∧
         seen.place ≠ .ended ∧ (∀ changed, seen.place ≠ .drain changed) ∧
         (∀ r ∈ earlier, r.final.WaitsFor occ hop) ∧ seen.history.WaitsFor occ hop ∧ ¬ seen.final.WaitsFor occ hop) := by

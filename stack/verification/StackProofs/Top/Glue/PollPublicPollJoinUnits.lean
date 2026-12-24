@@ -107,7 +107,7 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
     {k id : Nat} {wire : List U8} (sent : PublicSentSince m next k id wire) :
     turn = .Second ∧ ∃ entry request, next.accepted[id]? = some entry ∧ unit = some (request, wire) ∧
       (UdpOutcome.sent wire).Shown entry.accepted (.written request wire) ∧
-      ∃ crossed position, PublicUdpCrossing next.udp.log crossed ∧
+      ∃ crossed position, PublicUdpCrossing [] next.udp.log crossed ∧
         PublicUdpHistoryItem.FinishAt crossed k (.written request wire) position := by
   obtain ⟨here, past⟩ := sent
   obtain ⟨items, pair, crossing, read, linked, merged⟩ := at_.crossed.upper
@@ -117,7 +117,7 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
   have same : m.ended.length = (items.filterMap PublicUdpHistoryItem.finish).length := List.Forall₂.length_eq read
   obtain ⟨item, found, mapped, rank⟩ := placed
   cases shown with
-  | @sent request _ _ destination source permitted acquiring endpoints octets =>
+  | @sent request _ _ asked endpoints octets =>
     obtain rfl := udp_finish_is_unit mapped
     have late : items.length ≤ position := by
       by_contra early
@@ -144,7 +144,7 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
     | First => cases unitIn
     | Second =>
       exact ⟨rfl, entry, request, accepted, Option.mem_toList.mp unitIn,
-        .sent destination source permitted acquiring endpoints octets, _, position, upper.crossing,
+        .sent asked endpoints octets, _, position, upper.crossing,
         _, found, mapped, rank⟩
 
 /-- What a step of TCP leaves: its units, and no datagram that ended as sent. -/
@@ -186,7 +186,7 @@ theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
     obtain rfl : id' = id := (Prod.mk.inj (Option.some.inj here)).1
     refine ⟨_, calls, entry.accepted, request, rfl, place, ended, single, by rw [← single, ← gave]; exact made.units,
       by rw [List.getElem?_map, accepted]; rfl, shown, finish, fun check => permitted ?_⟩
-    cases shown with | sent _ _ permitted => exact permitted.mpr check
+    cases shown with | sent asked => exact asked.permitted.mpr check
   · rw [← gave] at here
     obtain ⟨id, ended, _⟩ := native.permitted rfl _ (Option.mem_toList.mp here)
     exact ⟨m.ended.length, id, by rw [ended, List.getElem?_append_right le_rfl, Nat.sub_self]; rfl, le_rfl⟩

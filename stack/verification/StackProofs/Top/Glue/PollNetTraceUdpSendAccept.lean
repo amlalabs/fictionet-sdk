@@ -169,6 +169,22 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
     · rw [linked.1, came_append, (send_items_lifted events.model _ _ _ _ _ _).1, List.append_nil]
     · rw [linked.2, downs_append, (send_items_lifted events.model _ _ _ _ _ _).2, List.append_nil]
 
+/-- A checked tail push gives a step on the UDP table. -/
+theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
+    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
+      next.udp.send_error_at = before.sockets.udp.udp.send_error_at) (s : PublicUdpSend) (pos : Nat)
+    (accepted : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
+        model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
+        model.udp.entries model.udp.lookups model.udp.refusal →
+      ∃ run added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
+        model.base.udpFacts model.base.udpRows next.udp model.udp s pos tagged run added queue)
+    (ip : call.IpSteps [] := by exact rfl) :
+    call.Steps model :=
+  let ⟨_, _, _, _, _, valid, there⟩ := reached.udpAccepted device table rooms slot s pos accepted ip
+  ⟨_, _, valid, there⟩
+
 /-- At a reached state every row's own checks are plain, as `NativeUdpRoomCall.rooms_made`
 asks. -/
 theorem PublicReached.udpRowsPlain {p : PublicProfile} {state : p.State} {model : PublicModel p}
@@ -186,5 +202,6 @@ theorem PublicReached.udpRowsPlain {p : PublicProfile} {state : p.State} {model 
 
 #print axioms PublicReached.udpRowsPlain
 #print axioms PublicReached.udpAccepted
+#print axioms PublicCall.Steps.udpAccepted
 
 end StackGlue.Poll

@@ -88,8 +88,7 @@ theorem ColdWildcardManyBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
     ColdWildcardManyBody mem { c with z4 := z4, z6 := z6 } { s with size4_max := z4, size6_max := z6 }
       q ups n tagged tracked refusal :=
   { b with
-    config := ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, b.config.send_error,
-      { b.config.cfg_ok with }⟩
+    config := ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, { b.config.cfg_ok with }⟩
     boot := ⟨b.boot.mode, fun p => by
         rw [b.boot.ports p]
         constructor <;> rintro ⟨i, sock, hb, hp⟩ <;>
@@ -112,7 +111,7 @@ theorem ColdWildcardManyBody.with_sources {mem : memory.Memory UM U P Rows Addr}
     ColdWildcardManyBody mem c { s with source4 := v4, source6 := v6, addresses := ad }
       q ups n tagged tracked refusal :=
   { b with
-    config := ⟨h4, h6, b.config.size4_max, b.config.size6_max, ha, b.config.send_error, b.config.cfg_ok⟩
+    config := ⟨h4, h6, b.config.size4_max, b.config.size6_max, ha, b.config.cfg_ok⟩
     report := b.report }
 
 /-- The pull took the report out of the `send_error` slot. -/
@@ -126,7 +125,7 @@ theorem ColdWildcardManyBody.with_report_taken {mem : memory.Memory UM U P Rows 
       { q with udp := { q.udp with host := { q.udp.host with sent := sent' }, errors := [] } }
       ups n tagged tracked none :=
   { b with
-    config := { b.config with send_error := Or.inl rfl }
+    config := b.config
     report := rfl
     sentBound := Nat.zero_le _
     queuedPhase := fun t ht => by
@@ -165,7 +164,7 @@ theorem ColdWildcardManyBody.pop_row {mem : memory.Memory UM U P Rows Addr}
       (coldWildcardAfterDrops (coldWildcardOneGone i) tracked) i tx' (pendingAtRow i tagged') es met pay)
     (se' : Option Nr) (sea' : Usize) (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (errsEq : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (bound : errs'.length ≤ sent') (atRow : se' = none ∨ sea' ≠ UNFIT)
+    (bound : errs'.length ≤ sent')
     (phases : se' = s.send_error ∨
       ∀ t ∈ tracked, t.phase = .unchecked ∨ t.phase = .syncedHeld) :
     ColdWildcardManyBody mem c { s with rows := rows', send_error := se', send_error_at := sea' }
@@ -200,7 +199,7 @@ theorem ColdWildcardManyBody.pop_row {mem : memory.Memory UM U P Rows Addr}
   have hCount' : (uRowsSizeFr mem).count rows' = ok n := hCount.trans b.count
   refine
     { b with
-      config := { b.config with send_error := atRow }
+      config := b.config
       count := hCount'
       slots := (udpSlotCount_replace (uRowsSizeFr mem) b.count hCount' fun j _ => by
         rw [hRows]; split

@@ -19,7 +19,7 @@ mod upper;
 
 use fictionet_core::Address;
 use fictionet_layer_tcp::Tcp;
-use fictionet_layer_udp::{Addresses as UdpAddresses, SourceCheck, Udp};
+use fictionet_layer_udp::{Addresses as UdpAddresses, Udp};
 
 pub use layout::{LayoutError, SocketConfig, SocketLayout, socket_layout};
 pub use listener::{AcceptError, Listening};
@@ -467,7 +467,7 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// Ends IPv4 acquisition on the UDP socket `h`. Its queued datagrams
     /// from 0.0.0.0 are refused before they are sent, even when acquisition
     /// is permitted again, and a place `send_room` gave for one from
-    /// 0.0.0.0 is given up.
+    /// 0.0.0.0 under the permission is given up.
     ///
     /// # Errors
     ///
@@ -476,9 +476,10 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         let at = self.udp.row_of(h)?;
         self.udp.udp.end_bootstrap(at);
         if let Some(e) = self.udp.entries.as_mut().get_mut(at)
-            && matches!(e.pending.source, SourceCheck::Unspecified)
+            && e.pending.bootstrap
         {
             e.pending.len = usize::MAX;
+            e.pending.bootstrap = false;
         }
         Ok(())
     }

@@ -55,7 +55,10 @@ theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.
     ⟨a ++ [], .turn (after := ⟨iface1, dev1, sockets1⟩) asks active turned made ⟨fun yes => (no yes).elim, fun _ => rfl⟩,
       by rw [List.append_nil, same]; exact ran⟩
   cases went with
-  | Sent | Nothing | Full => cases Library.ok_inj run; exact alone (by exact nofun) rfl
+  | Sent | Full => cases Library.ok_inj run; exact alone (by exact nofun) rfl
+  | Nothing =>
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run; exact alone (by exact nofun) rfl
   | Retry =>
     obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run

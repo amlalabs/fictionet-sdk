@@ -44,7 +44,7 @@ structure Resolve4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
       (∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)) →
       0 < s'.owed_up_len.val ∨
       (s'.arp_due.val < U64.max ∧ s'.addresses_len.val > 0 ∧
-        ((∃ n ∈ s'.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+        ((∃ n ∈ s'.neighbours.val, isPending n.kept ∧ n.want = .Yes) ∨
           ((∀ m ∈ s'.neighbours.val,
             ¬ (m.kept = .Empty ∧ m.until = 0#u64) ∧ ¬ ArpSlotReusable m s.now) ∧
             fictionet_layer_link.Link.free_place Mem s' s'.now = ok 8#usize ∧
@@ -116,7 +116,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           obtain ⟨creditGranted, credit⟩ : ∃ granted,
               fictionet_layer_link.Link.has_resolution_credit Mem s false = ok granted :=
             ⟨_, has_resolution_credit_spec s false inv.owed_up_len_le⟩
-          by_cases blocked : n.kept ≠ .Unresolved ∧
+          by_cases blocked : ¬ isPending n.kept ∧
               fictionet_layer_link.Link.has_resolution_credit Mem s false = ok false
           · obtain ⟨notPending, noCredit⟩ := blocked
             have work := denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le
@@ -161,8 +161,10 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             rw [List.getElem?_eq_getElem (by rw [hnb8]; exact hidx_lt)] at hn_get
             exact hn1v.trans (Option.some.inj hn_get)
           subst hn1_eq
-          let nextCount := if n1.kept = .Unresolved then n1.sent else 0#u8
-          let n_new : Neighbour := { n1 with kept := .Unresolved, want := .Yes, sent := nextCount, origin := .Ours }
+          let n_new : Neighbour := { roundRow (isPending n1.kept) n1 with want := .Yes, origin := .Ours }
+          have newAddress : n_new.address = n1.address := roundRow_address _ _
+          have newAsked : n_new.asked = n1.asked := roundRow_asked _ _
+          have newPending : isPending n_new.kept := roundRow_pending n1
           let s1 : ArrayLink := { mid1 with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
           have hs1_nb : s1.neighbours.val = s.neighbours.val.set idx.val n_new := by
             have hbn : (back_nb n_new).val = s.neighbours.val.set idx.val n_new := by
@@ -198,7 +200,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         intro k hk m hm
                         by_cases hki : k = idx.val
                         · subst hki; rw [List.getElem?_set_self (by rw [hnb8]; exact hk)] at hm; cases hm
-                          exact ⟨n1, hn_get, fun _ => hne, rfl⟩
+                          exact ⟨n1, hn_get, fun _ => hne, newAddress⟩
                         · rw [List.getElem?_set_ne (Ne.symm hki)] at hm; exact ⟨m, hm, id, rfl⟩
                       obtain ⟨m1', hm1', hk1, ha1⟩ := hg i hi m1 hm1
                       obtain ⟨m2', hm2', hk2, ha2⟩ := hg j hj m2 hm2
@@ -211,7 +213,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_now] at hmu; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = idx.val
-                      · subst hji; rw [List.getElem_set_self] at hmr; cases hmr
+                      · subst hji; rw [List.getElem_set_self] at hmr; exact absurd newPending (by rw [hmr]; decide)
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
                         rw [hs'_keep]
                         exact inv.nb_resolved_in_table _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmr hmu
@@ -225,7 +227,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         by_cases hji : j = idx.val
                         · subst hji
                           have hmj : s.neighbours.val[idx.val] = n1 := by rw [List.getElem?_eq_getElem hj] at hn_get; exact Option.some.inj hn_get
-                          refine ⟨n_new, ?_, by simp [n_new], by dsimp [n_new]; rw [← hmj]; exact hma, a, by dsimp [n_new]; rw [← hmj]; exact hmask, hpa⟩
+                          refine ⟨n_new, ?_, fun empty => absurd newPending (by rw [empty]; decide), by rw [newAddress, ← hmj]; exact hma, a,
+                            by rw [newAsked, ← hmj]; exact hmask, hpa⟩
                           rw [hs'_nb]
                           have hmem' : (s.neighbours.val.set idx.val n_new)[idx.val]'(by rw [List.length_set]; exact hj) ∈ _ := List.getElem_mem _
                           rwa [List.getElem_set_self] at hmem'
@@ -240,7 +243,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_now]; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = idx.val
-                      · subst hji; rw [List.getElem_set_self] at hma
+                      · subst hji; rw [List.getElem_set_self, newAsked] at hma
                         exact inv.nb_asked_le n1 (List.mem_of_getElem? hn_get) a hma
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hma
                         exact inv.nb_asked_le _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) a hma
@@ -250,7 +253,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_now]; rw [hs'_nb] at hm
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = idx.val
-                      · subst hji; rw [List.getElem_set_self] at he; cases he
+                      · subst hji; rw [List.getElem_set_self] at he; exact absurd newPending (by rw [he]; decide)
                       · rw [List.getElem_set_ne (Ne.symm hji)] at he hma
                         exact inv.nb_empty_spaced _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) he a hma
                 case arpDueBound =>
@@ -269,7 +272,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                       by_cases hji : j = idx.val
                       · subst hji; rw [List.getElem_set_self]
-                        exact ⟨by rw [haddr]; exact hne_max, by rw [haddr]; exact hne_14⟩
+                        exact ⟨by rw [newAddress, haddr]; exact hne_max, by rw [newAddress, haddr]; exact hne_14⟩
                       · rw [List.getElem_set_ne (Ne.symm hji)] at hmk hmw ⊢
                         exact inv.nb_want_unicast _ (List.getElem_mem (by rw [List.length_set] at hj; exact hj)) hmk hmw
                 case nbArpUnresolvedWanted =>
@@ -283,12 +286,12 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_nb] at member
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_attempts row old unresolved
-                      · by_cases original : n1.kept = .Unresolved
+                      · by_cases original : isPending n1.kept
                         · have prior := inv.nb_arp_attempts n1 (List.mem_of_getElem? hn_get) original
-                          refine ⟨by simpa [n_new, nextCount, original] using prior.1, fun positive => ⟨rfl, ?_⟩⟩
-                          have positive' : 0 < n1.sent.val := by simpa [n_new, nextCount, original] using positive
-                          simpa [ArpFailureAttemptHistory, n_new, nextCount, original] using (prior.2 positive').2
-                        · have zero : n_new.sent.val = 0 := by simp [n_new, nextCount, original]
+                          refine ⟨by simpa [n_new, roundRow, original] using prior.1, fun positive => ⟨rfl, ?_⟩⟩
+                          have positive' : 0 < n1.sent.val := by simpa [n_new, roundRow, original] using positive
+                          simpa [ArpFailureAttemptHistory, n_new, roundRow, original] using (prior.2 positive').2
+                        · have zero : n_new.sent.val = 0 := by simp [n_new, roundRow, original]
                           omega
                 case nbArpWaiting =>
                   exact fun row member unresolved => by
@@ -298,13 +301,14 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [clock, keep]
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_waiting row old unresolved
-                      · refine ⟨by simpa [n_new, haddr] using cooldownOver, ?_⟩
+                      · refine ⟨by rw [newAddress, haddr]; exact cooldownOver, ?_⟩
                         intro counted
-                        have original : n1.kept = .Unresolved := by
+                        have original : isPending n1.kept := by
                           by_contra wasNot
-                          have zero : n_new.sent.val = 0 := by simp [n_new, nextCount, wasNot]
+                          have zero : n_new.sent.val = 0 := by simp [n_new, roundRow, wasNot]
                           omega
-                        have positive : 0 < n1.sent.val := by simpa [n_new, nextCount, original] using counted
+                        have positive : 0 < n1.sent.val := by simpa [n_new, roundRow, original] using counted
+                        rw [newAddress]
                         exact (inv.nb_arp_waiting n1 (List.mem_of_getElem? hn_get) original).2 positive
                 case nbArpCooldown =>
                   intro address expiry live
@@ -312,7 +316,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                   rw [clock] at live
                   rw [hs'_nb]
                   refine inv.arp_cooldown_set idx.val n_new (fun row read empty => ?_)
-                    (fun empty => by cases empty) address expiry live
+                    (fun empty => absurd newPending (by rw [empty]; decide)) address expiry live
                   rw [hn_get] at read
                   obtain rfl := Option.some.inj read
                   exact False.elim (hne empty)
@@ -344,22 +348,21 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
               neighbour_hint := s'.neighbour_hint
               arp_due := s'.arp_due } := by
             rw [hs'_f]
-          refine ⟨s', { run := ?_, frame := hs'_eq, inv := hinv', scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩ }⟩
+          refine ⟨s', { run := ?_, frame := hs'_eq, inv := hinv', scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, newPending, rfl⟩⟩ }⟩
           · have beforeRead' : Slice.index_usize s.neighbours.to_slice idx = ok n1 := by
               rw [beforeRead, beforeEq]
             have row : lookupRow idx 8#usize (pendingAt idx 8#usize n1) addr n1 = n_new := by
               unfold lookupRow startRow pendingAt
               rw [ite_eq_right hidx_ne, ite_eq_right hidx_ne]
-              cases hk : n1.kept <;> simp [hk, n_new, nextCount]
             have creditP : Resolve4Credit Mem s (pendingAt idx 8#usize n1) := by
               cases hk : n1.kept with
-              | Unresolved =>
+              | Wanted | Unresolved =>
                 have pend : pendingAt idx 8#usize n1 = true := by
-                  unfold pendingAt; rw [ite_eq_right hidx_ne, hk]
+                  simp [pendingAt, hidx_ne, hk]
                 rw [pend]; exact .pending
               | Empty | Resolved =>
                 have pend : pendingAt idx 8#usize n1 = false := by
-                  unfold pendingAt; rw [ite_eq_right hidx_ne, hk]
+                  simp [pendingAt, hidx_ne, hk]
                 have granted : fictionet_layer_link.Link.has_resolution_credit Mem s false = ok true := by
                   cases creditGranted with
                   | true => exact credit
@@ -408,7 +411,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                         scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, ?_, ?_⟩ }⟩
           · rw [hs'_f]
             exact hpos
-          · by_cases pending : ∃ row ∈ s.neighbours.val, row.kept = .Unresolved ∧ row.want = .Yes
+          · by_cases pending : ∃ row ∈ s.neighbours.val, isPending row.kept ∧ row.want = .Yes
             · left
               rwa [unchangedRows]
             · right
@@ -440,7 +443,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                 · exact asleep
                 · exact False.elim (pending ⟨row, member, kept, want⟩)
               obtain ⟨row, member, freeAt⟩ := freeFrom
-              have notWaiting : row.kept ≠ .Unresolved := by
+              have notWaiting : ¬ isPending row.kept := by
                 intro waits
                 exact pending ⟨row, member, waits, inv.nb_arp_unresolved_wanted row member waits⟩
               obtain ⟨-, notReusable, peerKeeps, oursKeep⟩ := capacity row member
@@ -463,10 +466,10 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                     omega
                 · rw [ite_eq_right empty]
                   have resolved : row.kept = .Resolved := by
-                    cases kept : row.kept
-                    · exact absurd kept empty
-                    · exact absurd kept notWaiting
-                    · rfl
+                    cases kept : row.kept with
+                    | Empty => exact absurd kept empty
+                    | Wanted | Unresolved => exact absurd (by rw [kept]; rfl) notWaiting
+                    | Resolved => rfl
                   have notSpaced : spacedNow row.asked s.now = false := by
                     cases made : row.origin
                     · simpa [givesWay, resolved, sameOrigin, made] using oursKeep rfl
@@ -488,7 +491,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have := place_post.le
             omega
           obtain ⟨old, hold_get, hold_free⟩ := place_post.found hfp_lt
-          have notWaiting : old.kept ≠ .Unresolved := by
+          have notWaiting : ¬ isPending old.kept := by
             rcases hold_free with (⟨empty, -⟩ | ⟨notWaiting, -⟩) | gives | ⟨-, gives⟩
             · rw [empty]; intro same; cases same
             · exact notWaiting
@@ -560,7 +563,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           obtain ⟨⟨oldRow, back_nb⟩, hmut, _, hback_nb⟩ := LinkStationSend.ok_of_spec
             (Slice.index_mut_usize_spec s.neighbours.to_slice fp
               (by simp [Slice.length, Array.val_to_slice, hnb8]; exact hfp_lt))
-          let n_new : Neighbour := { fresh with kept := .Unresolved, want := .Yes, origin := .Ours }
+          let n_new : Neighbour :=
+            { fresh with kept := .Wanted, «until» := 0#u64, sent := 0#u8, want := .Yes, origin := .Ours }
           let s1 : ArrayLink := { mid1 with neighbours := arrayMutBack s.neighbours (back_nb n_new) }
           have hs1_nb : s1.neighbours.val = s.neighbours.val.set fp.val n_new := by
             have hbn : (back_nb n_new).val = s.neighbours.val.set fp.val n_new := by
@@ -689,7 +693,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rw [hs'_nb] at member
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_attempts row old unresolved
-                      · have zero : n_new.sent.val = 0 := by simp [n_new, fresh, LinkEffect.no_neighbour_eq]
+                      · have zero : n_new.sent.val = 0 := by simp [n_new]
                         omega
                 case nbArpWaiting =>
                   exact fun row member unresolved => by
@@ -700,7 +704,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
                       rcases List.mem_or_eq_of_mem_set member with old | rfl
                       · exact inv.nb_arp_waiting row old unresolved
                       · refine ⟨cooldownOver, ?_⟩
-                        have zero : n_new.sent.val = 0 := by simp [n_new, fresh, LinkEffect.no_neighbour_eq]
+                        have zero : n_new.sent.val = 0 := by simp [n_new]
                         omega
                 case nbArpCooldown =>
                   intro address expiry live
@@ -742,7 +746,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             rw [hs'_f]
           refine ⟨s', { run := ?_, frame := hs'_eq, inv := hinv', scheduled := fun _ _ _ _ => Or.inr ⟨hdue_lt, by rw [hs'_f]; exact hpos, Or.inl ⟨n_new, ?_, rfl, rfl⟩⟩ }⟩
           · have row : lookupRow idx 8#usize (pendingAt idx 8#usize before) addr oldRow = n_new := by
-              unfold lookupRow startRow; rw [ite_eq_left hidx_eq]
+              rw [notPendingAt]; unfold lookupRow startRow; rw [ite_eq_left hidx_eq]; rfl
             exact ofRun s' (.taken groupRead failedRead h0 (neighbours_len_eq s) hidx (.fresh hidx_eq hfp hfp8)
               (.write (mem_nb_ref s.neighbours) beforeRead (by rw [notPendingAt]; exact .credit credit)
                 hused1 hforget (by rw [mem_nb_mut, array_as_mut_eq]) hmut (by rw [row]; exact hrdy) (by rw [row]; exact hask)))

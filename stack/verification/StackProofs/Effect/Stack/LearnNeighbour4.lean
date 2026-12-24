@@ -3,7 +3,8 @@ import StackProofs.Effect.Stack.LinkTook
 
 /-! # `Stack::learn_neighbour4`
 
-Link learns the pair at the stack's clock, as from an ARP packet that is no announcement. Then IP and the
+Link learns the pair at the stack's clock, as from an ARP packet that is no announcement, but in a full table
+also in the place of a lookup whose request is not written yet (`Insert::Yes`). Then IP and the
 transports are told that they may send (`Stack::link_took`), as after an ARP packet Link took. -/
 
 open Aeneas Aeneas.Std Result

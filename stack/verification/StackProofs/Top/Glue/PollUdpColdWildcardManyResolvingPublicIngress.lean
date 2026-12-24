@@ -54,7 +54,7 @@ theorem coldWildcardResolving_public_receive_then_notices
       ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n reached.stack
         (history.next ⟨events, pulls, []⟩ history.base.tracked history.base.refusal history.lookups []) tagged
         middle final history' tagged' after reports ∧
-      UdpEntriesNoted udp before.udp after.udp (udpHistoryNotes pulls ++ udpReportNotes reports) ∧
+      (∀ sizes, UdpEntriesNoted udp before.udp after.udp (udpHistoryNotes pulls ++ udpReportNotes sizes reports)) ∧
       history'.AtQueued udp c₀ facts₀ n after tagged' ∧
       ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor final target
         (ll ++ le ++ le') (lh ++ lhe ++ lhe') (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe' = [] := by
@@ -66,13 +66,13 @@ theorem coldWildcardResolving_public_receive_then_notices
       coldWildcardResolving_drain_link_up_steps tcp udp storage entries done.at_ notices
     obtain ⟨le', lhe', ie', ihe', last, noWire⟩ := lower'.drain_link_up_device_frames hands ipMtu notices
     refine ⟨frames, events, pulls, history', tagged', reports, le, lhe, le', lhe', ie ++ ie', ihe ++ ihe', trace, flag,
-      done, .drained steps settled, done.entries.trans (steps.entries entries), steps.at_, ?_, noWire⟩
+      done, .drained steps settled, fun sizes => done.entries.trans (steps.entries entries sizes), steps.at_, ?_, noWire⟩
     simpa only [List.append_assoc] using last
   · rename_i idle
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj notices
     refine ⟨frames, events, pulls, _, tagged, [], le, lhe, [], [], ie, ihe, trace, flag, done,
       .quiet (Bool.eq_false_iff.mpr idle) done.at_, ?_, done.at_, ?_, rfl⟩
-    · simpa [udpReportNotes] using done.entries
+    · exact fun _ => by simpa [udpReportNotes] using done.entries
     · simpa only [List.append_nil] using lower'
 
 #print axioms coldWildcardResolving_public_receive_then_notices

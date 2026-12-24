@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_UdpHandle
-public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_calls_copy_into
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_peek

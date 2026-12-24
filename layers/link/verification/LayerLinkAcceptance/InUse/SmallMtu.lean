@@ -23,7 +23,7 @@ theorem small_mtu_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c�
   medium_eq rel := (disabledV6EthConfigRel_readback rel).1
   agrees := by
     rintro s l h ⟨cs, body⟩
-    refine ⟨cs, body.runs, body.inv.shadow.addrs4_eq, fun _ => ?_,
+    refine ⟨cs, body.runs, ⟨body.inv.shadow.addrs4_nodup, body.inv.shadow.addrs4_perm⟩, fun _ => ?_,
       fun ran => resolving_none body.inv.nd_empty.cache_empty body.inv.nd_empty.q_cache_none ran⟩
     rw [← linkConfigRuns_address body.runs]
     exact body.inv.shadow.station_mac.symm

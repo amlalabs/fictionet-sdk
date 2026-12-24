@@ -57,18 +57,25 @@ inductive ColdWildcardGuardedRoundReadiness
         start.clocked out links added frames) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
         start before history links (.next out true) middle [] added frames
-  /-- The turn found nothing to send, or the device had no room. The loop resumes when IP has a
-  message to send now, unless the device had no room. -/
-  | ended {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
+  /-- The turn found nothing to send. The loop resumes when IP has a message to send now, or when UDP was
+  asked for a datagram and still wants a poll now. -/
+  | ended {out : State} {due waits marked resume : Bool} {middle : ColdWildcardResolvingHistory}
       {added : List PollLinkEv} {frames : List (DeviceTransmitFrame D)}
-      (which : went = .Nothing ∨ went = .Full)
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n (fun _ => True)
-        start before history went out marked middle)
+        start before history .Nothing out marked middle)
+      (asked : EgressRoundAsked tcp udp udpEmpty tcpIdle start due waits)
+      (goes : StackEffect.goesOn udp out.ifaceState.stack out.sockets.udp.udp waits = ok resume)
       (turned : EgressLinkDeviceLeg driver now live start.clocked out links added frames) :
       ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
-        start before history links (.stop out
-          (match (generalizing := false) went with | .Full => marked | _ => marked || StackEffect.owesNow out.ifaceState.stack)
-          (match (generalizing := false) went with | .Full => false | _ => StackEffect.owesNow out.ifaceState.stack)) middle [] added frames
+        start before history links (.stop out (marked || resume) resume) middle [] added frames
+  /-- The device had no room, and the loop ends. -/
+  | full {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
+      {added : List PollLinkEv} {frames : List (DeviceTransmitFrame D)}
+      (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n (fun _ => True)
+        start before history .Full out marked middle)
+      (turned : EgressLinkDeviceLeg driver now live start.clocked out links added frames) :
+      ColdWildcardGuardedRoundReadiness driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n live turnReady
+        start before history links (.stop out marked false) middle [] added frames
   /-- The turn answered `Retry` and the lower step had no frame. -/
   | lowerEnded {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {stack : Stack R MB} {dev : D}
@@ -188,7 +195,7 @@ theorem ColdWildcardGuardedRoundReadiness.reached {start : State} {before : Bool
   | idle _ clocked at_ =>
     exact ⟨⟨⟨(List.append_nil links).symm ▸ clocked, stops⟩, ⟨.nil _, rfl⟩⟩, at_, history.extends_self⟩
   | sent turn turned => exact ⟨⟨⟨turned.atOut.1, fun _ _ _ => turned.atOut.2⟩, turned.device⟩, turn.path.reached.2⟩
-  | ended _ turn turned => exact ⟨⟨⟨turned.atOut, stops⟩, turned.device⟩, turn.path.reached.2⟩
+  | ended turn _ _ turned | full turn turned => exact ⟨⟨⟨turned.atOut, stops⟩, turned.device⟩, turn.path.reached.2⟩
   | lowerEnded turn turned _ _ _ lowered =>
     have whole := turned.append lowered
     exact ⟨⟨⟨whole.atOut, stops⟩, whole.device⟩, turn.path.reached.2⟩
@@ -222,21 +229,15 @@ theorem ColdWildcardGuardedRoundReadiness.native {start : State} {before : Bool}
     | retry step => exact .retry step trivial
     | blocked step => exact .blocked step trivial
     | sent step _ ih => exact .sent step trivial ih
-  have free : ∀ {any : State → Prop} {state : State} {middle final : ColdWildcardResolvingHistory} {set : Sockets}
-      {reports : List Ab}, ColdWildcardResolvingGuardedPull udp c₀ facts₀ n any state middle set final reports →
-      ColdWildcardResolvingGuardedPull udp c₀ facts₀ n (fun _ => True) state middle set final reports := by
-    intro _ _ _ _ _ _ pull
-    cases pull with
-    | skipped udpNext _ at_ => exact .skipped udpNext trivial at_
-    | pulled tcpNext clock run frame done _ at_ => exact .pulled tcpNext clock run frame done trivial at_
   cases round with
   | idle asked _ at_ => exact .idle asked trivial at_
   | sent turn => exact .sent turn
-  | ended which turn => exact .ended which turn
+  | ended turn asked goes => exact .ended turn asked goes
+  | full turn => exact .full turn
   | lowerEnded turn _ notSent room lower => exact .lowerEnded turn notSent room lower trivial
-  | lowerFull turn _ lower _ pull => exact .lowerFull turn lower trivial (free pull)
-  | drainFull turn _ lower _ drain _ pull => exact .drainFull turn lower trivial (steps drain) trivial (free pull)
-  | drained turn _ lower _ drain _ pull => exact .drained turn lower trivial (steps drain) (free pull)
+  | lowerFull turn _ lower _ pull => exact .lowerFull turn lower trivial (pull.with_ready trivial fun _ _ => trivial)
+  | drainFull turn _ lower _ drain _ pull => exact .drainFull turn lower trivial (steps drain) trivial (pull.with_ready trivial fun _ _ => trivial)
+  | drained turn _ lower _ drain _ pull => exact .drained turn lower trivial (steps drain) (pull.with_ready trivial fun _ _ => trivial)
 
 #print axioms EgressLinkDeviceReached.leg
 #print axioms EgressLinkDeviceLeg.append

@@ -6,7 +6,8 @@ import UdpLayer.Top.BusyRow
 
 `wake_sim`: `Layer.wake` always returns in a `Sim` state: `U64.MAX` exactly
 when no sends are queued, and `U64.MAX - 1` when every non-empty send queue
-is deferred.`wake_ready`: `0` when a send waits that is not deferred. -/
+is deferred. `wake_ready`: `0` when a send waits that is not deferred;
+`wake_later`: not `0` when none does. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -145,5 +146,30 @@ theorem wake_ready (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketIns
     | none => exact absurd (found i sock busy.lt busy.row) busy.nonempty
     | some _ => simp [none_, run]
   · simp [none_, wake_deferred_ready mem count reads busy.lt busy.row busy.nonempty (free.resolve_left none_)]
+
+/-- Every send that waits is deferred: the wake is not at once. -/
+theorem wake_later (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n : Usize}
+    (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
+    (waits : ∀ i sock, BusyRow mem s.rows n i sock → s.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true) :
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s ≠ ok 0#u64 := by
+  have reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i => by
+    obtain ⟨o, _, at_⟩ := hRows.law.agree s.rows i; exact ⟨o, at_.row⟩
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+  intro now
+  by_cases none_ : s.deferred_at = core.num.U64.MAX
+  · obtain ⟨r, run, found⟩ := next_sender_spec mem s n count reads
+    cases r with
+    | none => simp only [none_, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, run, bind_ok] at now; cases Library.ok_inj now
+    | some i =>
+      obtain ⟨sock, row, queued⟩ := found.queued
+      exact (waits i sock ⟨found.below, row, queued⟩).1 none_
+  · obtain ⟨w, run, _, marked⟩ := wake_deferred_spec mem count reads
+    rw [ite_eq_left (bne_iff_ne.mpr none_), run] at now
+    obtain rfl := Library.ok_inj now
+    have last := marked (fun i sock inside row => by
+      by_cases empty : sock.tx.len = 0#usize
+      · exact .inl empty
+      · exact .inr (waits i sock ⟨inside, row, empty⟩).2) (by decide)
+    simp [U64.max_eq] at last
 
 end UdpLayerSim

@@ -1,6 +1,6 @@
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Top.Glue.PollFixedDeviceContext
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun

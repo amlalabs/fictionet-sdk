@@ -32,43 +32,6 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "UdpState" => Udp UM U P Rows Addr
 
-private theorem drain_unique {mem : memory.Memory UM U P Rows Addr} {now : U64}
-    {u out₁ out₂ : UdpState}
-    (first : UdpSendErrorDrain mem now u out₁) (second : UdpSendErrorDrain mem now u out₂) :
-    out₁ = out₂ := by
-  induction first with
-  | done empty =>
-    cases second with
-    | done _ => rfl
-    | step pending _ _ => rw [empty] at pending; cases pending
-  | step pending once _ ih =>
-    cases second with
-    | done empty => rw [empty] at pending; cases pending
-    | step _ again rest =>
-      cases (Library.ok_pair_inj (once.symm.trans again)).2
-      exact ih rest
-
-private theorem reports_unique {mem : memory.Memory UM U P Rows Addr} {now : U64} {n : Usize}
-    {u out : UdpState} {reports₁ reports₂ : List Ab}
-    (first : UdpSendErrorDrainReports mem now u out reports₁)
-    (second : SetSizesDrainTrace mem now n u out reports₂) : reports₁ = reports₂ :=
-  (second.pulls.unique first.toPulls).1
-
-/-- The seven native sync steps determine every intermediate state. -/
-private theorem sync_steps_unique {s : iface.InterfaceOf R MB} {ss ss' : Socks}
-    {a₁ a₂ : Addr} {p₁ p₂ z₁ z₂ d₁ d₂ c₁ c₂ : UdpState}
-    {t₁ t₂ : fictionet_layer_tcp.Tcp TM B G C O}
-    (first : SyncSocketsSlowSteps tcp udp s ss ss' a₁ p₁ z₁ d₁ c₁ t₁)
-    (second : SyncSocketsSlowSteps tcp udp s ss ss' a₂ p₂ z₂ d₂ c₂ t₂) :
-    a₁ = a₂ ∧ p₁ = p₂ ∧ z₁ = z₂ ∧ d₁ = d₂ ∧ c₁ = c₂ ∧ t₁ = t₂ := by
-  obtain rfl := Library.ok_inj (first.setAddresses.symm.trans second.setAddresses)
-  obtain rfl := drain_unique first.preDrain second.preDrain
-  obtain rfl := Library.ok_inj (first.setSizes.symm.trans second.setSizes)
-  obtain rfl := drain_unique first.postDrain second.postDrain
-  obtain rfl := Library.ok_inj (first.checkSources.symm.trans second.checkSources)
-  obtain rfl := Library.ok_inj (first.setDeviceMtu.symm.trans second.setDeviceMtu)
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 /-- Public `send_slice` through `SocketSet.udp_mut`, with the returned UDP
 sockets written back into the same socket set. -/
 def publicUdpSend (tcp : sockets.TcpMemory TM TE B G C O)
@@ -101,8 +64,7 @@ abbrev udpLiveOfStack (st : Stack R MB) : UdpLiveCfg :=
     z4 := st.sizes.1, z6 := st.sizes.2 }
 
 /-- The socket set reached by the first poll's slow sync, for one wildcard
-datagram queued by the public send just before that poll. Both receipts
-describe the same intermediate native states and the same ordered reports. -/
+datagram queued by the public send just before that poll. -/
 structure ColdWildcardFirstPollReached
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
@@ -110,9 +72,7 @@ structure ColdWildcardFirstPollReached
     (s s1 s2 : iface.InterfaceOf R MB) (timestamp eff : time.Instant) (after synced : Socks)
     (slot : Usize) (srcPort : U16) (data : Slice U8) (to_ : sockets.udp.UdpTo)
     (occ : ColdWildcardOccurrence) (pos : Nat)
-    (addrs' : Addr) (uPre uSized uDrained uChecked : UdpState)
-    (tMtu : fictionet_layer_tcp.Tcp TM B G C O)
-    (preReports postReports : List Ab) (k : Nat) (ipReports : List Ab) : Prop where
+    (addrs' : Addr) (uChecked : UdpState) (tMtu : fictionet_layer_tcp.Tcp TM B G C O) : Prop where
   slotEq : occ.slot = slot
   srcPortEq : occ.srcPort = srcPort
   dstPortEq : occ.dstPort = to_.remote.port
@@ -129,14 +89,11 @@ structure ColdWildcardFirstPollReached
   sources : StackUdpSourcesValid s2.stack
   sync : iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets after s1.stack.last_now) = ok synced
   syncedMtu : synced.tcp.host.device_mtu = s.cx.device_ip_mtu
-  drained : UdpSyncDrainReceipt tcp udp s2 (clockedSockets after s1.stack.last_now) synced n addrs' uPre uSized
-    uDrained uChecked tMtu preReports postReports k ipReports
-  reported : RetainedUdpSyncReportReceipt tcp udp s2 (clockedSockets after s1.stack.last_now) synced addrs' uPre uSized
-    uDrained uChecked tMtu preReports postReports
+  receipt : RetainedUdpSyncReceipt tcp udp s2 (clockedSockets after s1.stack.last_now) synced addrs' uChecked tMtu
   outcome : ColdWildcardSyncOutcome udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
     synced.udp.udp l h occ pos .unchecked [.enqueueUnchecked occ pos]
-    (udpLiveOfStack s2.stack) preReports postReports
-  sendErrorNone : synced.udp.udp.send_error = none
+    (udpLiveOfStack s2.stack)
+  sendErrorKept : synced.udp.udp.send_error = after.udp.udp.send_error
 
 /-- The native row after promotion: the tracked entry is `.Held` at its exact
 queue position, still stores the zero address, and resolves to the nonzero
@@ -173,7 +130,6 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    (layerFacts : LayerFactsOf c₀ facts₀)
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {before after : Socks} {us' : UdpSocks} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket U P} {data : Slice U8} {to_ : sockets.udp.UdpTo}
@@ -182,7 +138,7 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
     (rowOf : sockets.udp.UdpSockets.row_of udp before.udp handle = ok (.Ok slot))
     (rowRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -199,11 +155,9 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
       StackUdpSourcesValid s2.stack)
     (poll : iface.InterfaceOf.poll driver tcp udp s timestamp dev after =
       ok (answer, out.toTuple)) :
-    ∃ occ pos eff s1 s2 synced addrs' uPre uSized uDrained uChecked tMtu preReports postReports
-      k ipReports,
+    ∃ occ pos eff s1 s2 synced addrs' uChecked tMtu,
       ColdWildcardFirstPollReached tcp udp c₀ facts₀ n l h s s1 s2 timestamp eff after synced
-        slot row.port data to_ occ pos addrs' uPre uSized uDrained uChecked tMtu
-        preReports postReports k ipReports := by
+        slot row.port data to_ occ pos addrs' uChecked tMtu := by
   have slotLt : slot.val < n.val := by
     obtain ⟨_, _, st⟩ := rel
     by_contra outside
@@ -213,26 +167,17 @@ theorem coldWildcardAdmission_of_first_public_poll_of_sources
     coldWildcardAdmission_of_send_slice storage entries rel rowOf slotLt rowRead unbound noLocal
       unchecked send
   subst afterEq
-  have count : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
-      us'.udp.rows = ok n := by
-    obtain ⟨_, _, st⟩ := queued
-    exact st.body.count
-  obtain ⟨eff, s1, s2, synced, addrs', uPre, uSized, uDrained, uChecked, tMtu, preReports,
-    postReports, k, ipReports, advance, routes, deviceMtu, marked2, generation, needsSync, sync,
-    syncedMtu, drained⟩ :=
-    builder_first_poll_forces_sync_slow (ss := { before with udp := us' }) storage.rows cold marked
-      count poll
+  obtain ⟨eff, s1, s2, synced, _, _, _, advance, routes, deviceMtu, marked2, generation, needsSync,
+    sync, syncedMtu, _⟩ :=
+    builder_first_poll_forces_sync_slow (ss := { before with udp := us' }) cold marked poll
   have valid := sources advance routes
-  obtain ⟨pre, post, _, _, _, _, _, _, reported, outcome, sendErrorNone⟩ :=
-    coldWildcardAdmission_sync_sockets_slow storage addresses layerFacts.send_facts valid
-      (Or.inl rfl) (ss := clockedSockets { before with udp := us' } s1.stack.last_now) queued sync
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := sync_steps_unique reported.steps drained.steps
-  obtain rfl := reports_unique reported.preDrain drained.preTrace
-  obtain rfl := reports_unique reported.postDrain drained.postTrace
-  exact ⟨occ, pos, eff, s1, s2, synced, _, _, _, _, _, _, _, _, k, ipReports,
+  obtain ⟨addrs', uChecked, tMtu, receipt, outcome, sendErrorKept⟩ :=
+    coldWildcardAdmission_sync_sockets_slow storage addresses valid (Or.inl rfl)
+      (ss := clockedSockets { before with udp := us' } s1.stack.last_now) queued sync
+  exact ⟨occ, pos, eff, s1, s2, synced, addrs', uChecked, tMtu,
     { slotEq, srcPortEq, dstPortEq, remoteEq, payloadEq, queued, advance, routes, deviceMtu
-      marked := marked2, generation, needsSync, sources := valid, sync, syncedMtu, drained
-      reported, outcome, sendErrorNone }⟩
+      marked := marked2, generation, needsSync, sources := valid, sync, syncedMtu, receipt
+      outcome, sendErrorKept }⟩
 
 /-- From any retained UDP table, one successful public wildcard send and the
 first public poll on the resulting socket set reach the exact slow-sync
@@ -245,7 +190,6 @@ theorem coldWildcardAdmission_of_first_public_poll
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     (addresses : UdpAddressesLawful udp)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    (layerFacts : LayerFactsOf c₀ facts₀)
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {before after : Socks} {us' : UdpSocks} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket U P} {data : Slice U8} {to_ : sockets.udp.UdpTo}
@@ -254,7 +198,7 @@ theorem coldWildcardAdmission_of_first_public_poll
     (rowOf : sockets.udp.UdpSockets.row_of udp before.udp handle = ok (.Ok slot))
     (rowRead : udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -273,20 +217,16 @@ theorem coldWildcardAdmission_of_first_public_poll
     (valid : StackUdpSourcesValid s.stack)
     (poll : iface.InterfaceOf.poll driver tcp udp s timestamp dev after =
       ok (answer, out.toTuple)) :
-    ∃ occ pos eff s1 s2 synced addrs' uPre uSized uDrained uChecked tMtu preReports postReports
-      k ipReports ipEvents,
+    ∃ occ pos eff s1 s2 synced addrs' uChecked tMtu ipEvents,
       ColdWildcardFirstPollReached tcp udp c₀ facts₀ n l h s s1 s2 timestamp eff after synced
-        slot row.port data to_ occ pos addrs' uPre uSized uDrained uChecked tMtu
-        preReports postReports k ipReports ∧
+        slot row.port data to_ occ pos addrs' uChecked tMtu ∧
       IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor s2.stack.ip (ipLog ++ ipEvents) ipHistory := by
-  obtain ⟨occ, pos, eff, s1, s2, synced, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-    preReports, postReports, k, ipReports, reached⟩ :=
-    coldWildcardAdmission_of_first_public_poll_of_sources storage entries addresses layerFacts rel
+  obtain ⟨occ, pos, eff, s1, s2, synced, addrs', uChecked, tMtu, reached⟩ :=
+    coldWildcardAdmission_of_first_public_poll_of_sources storage entries addresses rel
       rowOf rowRead unbound noLocal unchecked send afterEq cold marked
       (fun advance routes => (ip.first_poll_sources valid advance routes).1) poll
   obtain ⟨_, ipEvents, ipReached⟩ := ip.first_poll_sources valid reached.advance reached.routes
-  exact ⟨occ, pos, eff, s1, s2, synced, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-    preReports, postReports, k, ipReports, ipEvents, reached, ipReached⟩
+  exact ⟨occ, pos, eff, s1, s2, synced, addrs', uChecked, tMtu, ipEvents, reached, ipReached⟩
 
 end ColdWildcardPublicPrefix
 
@@ -298,7 +238,6 @@ variable {R MB : Usize} {D : Type} {driver : device.Device D}
 socket set's public UDP accessor. -/
 theorem vec_coldWildcardAdmission_of_first_public_poll
     (boot : Bootstrap) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    (layerFacts : LayerFactsOf c₀ facts₀)
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {before after : AppVecSockets} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)} {data : Slice U8} {to_ : sockets.udp.UdpTo}
@@ -306,7 +245,7 @@ theorem vec_coldWildcardAdmission_of_first_public_poll
     (rowOf : sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory boot) before.udp handle = ok (.Ok slot))
     (rowRead : (vecUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -324,22 +263,19 @@ theorem vec_coldWildcardAdmission_of_first_public_poll
     (valid : StackUdpSourcesValid s.stack)
     (poll : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot) s timestamp
       dev after = ok (answer, out.toTuple)) :
-    ∃ occ pos eff s1 s2 synced addrs' uPre uSized uDrained uChecked tMtu preReports postReports
-      k ipReports ipEvents,
+    ∃ occ pos eff s1 s2 synced addrs' uChecked tMtu ipEvents,
       ColdWildcardFirstPollReached vecTcpSocketsMemory (vecUdpSocketsMemory boot) c₀ facts₀ n l h
-        s s1 s2 timestamp eff after synced slot row.port data to_ occ pos addrs' uPre uSized
-        uDrained uChecked tMtu preReports postReports k ipReports ∧
+        s s1 s2 timestamp eff after synced slot row.port data to_ occ pos addrs' uChecked tMtu ∧
       IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor s2.stack.ip (ipLog ++ ipEvents) ipHistory := by
   obtain ⟨_, sent, afterEq⟩ := publicUdpSend_factor send
   exact coldWildcardAdmission_of_first_public_poll (vecUdpStorageLaws boot) (vecUdpEntriesLawful boot)
-    (vecUdpSocketsMemory_addressesLawful boot) layerFacts rel rowOf rowRead unbound noLocal unchecked sent
+    (vecUdpSocketsMemory_addressesLawful boot) rel rowOf rowRead unbound noLocal unchecked sent
     afterEq cold marked ip valid poll
 
 /-- The first transition on borrowed slice storage, with the send made through
 the socket set's public UDP accessor. -/
 theorem slice_coldWildcardAdmission_of_first_public_poll
     (boot : Bootstrap) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    (layerFacts : LayerFactsOf c₀ facts₀)
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {before after : AppBorrowSockets} {handle : sockets.UdpHandle} {slot : Usize}
     {row : Socket (Slice Meta) (Slice U8)} {data : Slice U8} {to_ : sockets.udp.UdpTo}
@@ -347,7 +283,7 @@ theorem slice_coldWildcardAdmission_of_first_public_poll
     (rowOf : sockets.udp.UdpSockets.row_of (borrowUdpSocketsMemory boot) before.udp handle = ok (.Ok slot))
     (rowRead : (borrowUdpMemory boot).fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.udp.udp.rows slot = ok (some row))
-    (unbound : row.address = none) (noLocal : to_.local = none)
+    (unbound : row.address = none) (noLocal : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -365,15 +301,13 @@ theorem slice_coldWildcardAdmission_of_first_public_poll
     (valid : StackUdpSourcesValid s.stack)
     (poll : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) s timestamp
       dev after = ok (answer, out.toTuple)) :
-    ∃ occ pos eff s1 s2 synced addrs' uPre uSized uDrained uChecked tMtu preReports postReports
-      k ipReports ipEvents,
+    ∃ occ pos eff s1 s2 synced addrs' uChecked tMtu ipEvents,
       ColdWildcardFirstPollReached borrowTcpSocketsMemory (borrowUdpSocketsMemory boot) c₀ facts₀ n l h
-        s s1 s2 timestamp eff after synced slot row.port data to_ occ pos addrs' uPre uSized
-        uDrained uChecked tMtu preReports postReports k ipReports ∧
+        s s1 s2 timestamp eff after synced slot row.port data to_ occ pos addrs' uChecked tMtu ∧
       IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor s2.stack.ip (ipLog ++ ipEvents) ipHistory := by
   obtain ⟨_, sent, afterEq⟩ := publicUdpSend_factor send
   exact coldWildcardAdmission_of_first_public_poll (borrowUdpStorageLaws boot) (borrowUdpEntriesLawful boot)
-    (borrowUdpSocketsMemory_addressesLawful boot) layerFacts rel rowOf rowRead unbound noLocal unchecked sent
+    (borrowUdpSocketsMemory_addressesLawful boot) rel rowOf rowRead unbound noLocal unchecked sent
     afterEq cold marked ip valid poll
 
 end Storage

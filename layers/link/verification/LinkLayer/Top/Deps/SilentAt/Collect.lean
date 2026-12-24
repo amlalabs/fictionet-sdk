@@ -128,12 +128,14 @@ theorem silentAt_step_preserves_not_overdue_evict {c : _root_.Link.Calls.Config}
   have hb := hstep.body
   cases cl with
   | peer =>
-    obtain ⟨_, _, _, _, _, rfl⟩ := hb
-    exact hset_pres (q.nd.setEntry t a none false).owedUp
+    rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
+    · exact hset_pres (q.nd.setEntry t a none false).owedUp
+    · exact ⟨hmf, hnod, hnd_own, hmatch⟩
   | send =>
-    rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩
+    rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
     · exact hset_pres (q.nd.setEntry t a none false).owedUp
     · exact hset_pres ((q.nd.setEntry t a none false).owedUp ++ [.unreachable a.toList])
+    · exact ⟨hmf, hnod, hnd_own, hmatch⟩
   | router =>
     rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
     · exact hset_pres (q.nd.setEntry t a none false).owedUp

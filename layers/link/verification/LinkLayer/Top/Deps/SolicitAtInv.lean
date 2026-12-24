@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
@@ -337,28 +338,11 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     · rw [ok.injEq] at hres
       subst res
       rfl
-  unfold discovery.Link.timers at h
-  obtain ⟨res0, hl0, h⟩ := bind_ok_elim h
-  have hn0 := Prod.mk.inj (hloop0 s 0#usize res0 hl0)
-  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, now0, _, _⟩
-  obtain ⟨res1, hl1, h⟩ := bind_ok_elim h
-  have hn1 := Prod.mk.inj (hloop1 _ 0#usize res1 hl1)
-  rcases res1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, _, now1, _, _, _⟩
-  obtain ⟨n1, hl2, h⟩ := bind_ok_elim h
-  have hn2 := Prod.mk.inj (hloop2 _ 0#usize n1 hl2)
-  rcases n1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, n2, _, _, _, _, _, _, _, now2, _, _, _, _, _⟩
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨i33, hi33, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [← ok.injEq.mp h]
-  refine ⟨hn2.1.trans (hn1.1.trans hn0.1), fun hsol => ?_⟩
-  have hrs_n1 : rsFields n2 = rsFields s.nd := hn2.2.trans (hn1.2.trans hn0.2)
-  split at hi33
-  · rw [ok.injEq] at hi33; subst hi33
-    intro hc; exact absurd rfl hc
-  · rw [ok.injEq] at hi33; subst hi33
-    exact solicitAtInv_of_rsFields (by simpa [rsFields] using hrs_n1) hsol
+  obtain ⟨r0, r1, r2, _, hl0, hl1, hl2, -, rfl⟩ := LinkEffect.timers_steps Mem h
+  have hn0 := Prod.mk.inj (hloop0 s 0#usize r0 hl0)
+  have hn1 := Prod.mk.inj (hloop1 _ 0#usize r1 hl1)
+  have hn2 := Prod.mk.inj (hloop2 _ 0#usize r2 hl2)
+  exact ⟨hn2.1.trans (hn1.1.trans hn0.1), solicitAtInv_of_rsFields (hn2.2.trans (hn1.2.trans hn0.2))⟩
 
 private theorem resolve6_now_now_rs {s s' : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6_now Mem s now addr = ok s') :

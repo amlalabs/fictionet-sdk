@@ -45,7 +45,7 @@ structure PublicUdpAt (m : PublicModel p) (u : fictionet_layer_udp.Udp p.UM p.U 
   logged : next.log = m.udp.log ++ log
   /-- The program sent nothing. -/
   quiet : log.sends = []
-  crossing : PublicUdpCrossing log h
+  crossing : PublicUdpCrossing m.udp.log.sends log h
   ledger : UdpLedger accepted (m.ended ++ ends) owing
   owing : UdpOrdinaryOwing u accepted next.refusal owing
   read : UdpEndsRead accepted ends h

@@ -1,6 +1,7 @@
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Driven.Call
 import IpLayer.Effect.Host.Add4
+import LinkLayer.Top.Address4
 import LinkLayer.Top.Form.Setters.Keeps
 
 /-! # What the loops of `Stack.configure` keep of the link -/
@@ -70,40 +71,46 @@ def unpackLoop3
       now := i46, due := i47, arp_due := i48, deferred := w5,
       last_deferral := w6, prior_deferral := w7 }
 
-theorem configure_loop0_keeps {link : StackDriven.LinkState} {kept : Usize} {t : _}
-    (run : Stack.configure_loop0 link kept = ok t) :
+/-- Withdrawing the IPv4 addresses left out keeps the medium, the clock, the deferrals, the IPv6 rows and the
+reports to IP. The ARP replies that say a withdrawn address is here go. -/
+theorem configure_loop0_keeps {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) :
     LinkConfigStable link (unpackLoop0 t) ∧
-    (unpackLoop0 t).addresses_len.val ≤ kept.val ∧
     (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
-    (unpackLoop0 t).owed = link.owed ∧ (unpackLoop0 t).owed_up = link.owed_up ∧
+    (unpackLoop0 t).owed_up = link.owed_up ∧
     (unpackLoop0 t).due = link.due := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct kept
-    (motive := fun f => ∀ link t, f link = ok t →
-      LinkConfigStable link (unpackLoop0 t) ∧ (unpackLoop0 t).addresses_len.val ≤ kept.val ∧
+  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ link at_ t, f link at_ = ok t →
+      LinkConfigStable link (unpackLoop0 t) ∧
       (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
-      (unpackLoop0 t).owed = link.owed ∧ (unpackLoop0 t).owed_up = link.owed_up ∧
+      (unpackLoop0 t).owed_up = link.owed_up ∧
       (unpackLoop0 t).due = link.due)
-    (Loop.answers_admissible1 fun link t =>
-      LinkConfigStable link (unpackLoop0 t) ∧ (unpackLoop0 t).addresses_len.val ≤ kept.val ∧
+    (Loop.answers_admissible2 fun link _ t =>
+      LinkConfigStable link (unpackLoop0 t) ∧
       (unpackLoop0 t).nd.own = link.nd.own ∧ (unpackLoop0 t).nd.own_len = link.nd.own_len ∧
-      (unpackLoop0 t).owed = link.owed ∧ (unpackLoop0 t).owed_up = link.owed_up ∧
+      (unpackLoop0 t).owed_up = link.owed_up ∧
       (unpackLoop0 t).due = link.due)
-    ?_ link t
-  intro rec ih link t h
+    ?_ link at_ t
+  intro rec ih link at_ t h
   dsimp only at h
-  by_cases hpos : link.addresses_len > kept
+  by_cases hpos : at_ < link.addresses_len
   · simp only [hpos, ↓reduceIte] at h
-    obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-    obtain ⟨hs1, ho1, hol1, how1, hou1, hd1⟩ := link_address4_stable ha4
-    obtain ⟨hs2, hlen, ho2, hol2, how2, hou2, hd2⟩ := ih link1 t h
-    exact ⟨hs1.trans hs2, hlen, ho2.trans ho1, hol2.trans hol1,
-      how2.trans how1, hou2.trans hou1, hd2.trans hd1⟩
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨asked, _, h⟩ := Library.bind_ok_inv h
+    cases asked with
+    | true =>
+      obtain ⟨next, _, h⟩ := Library.bind_ok_inv h
+      exact ih link next t h
+    | false =>
+      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
+      obtain ⟨hs1, ho1, hol1, hou1, hd1⟩ := link_address4_stable ha4
+      obtain ⟨hs2, ho2, hol2, hou2, hd2⟩ := ih link1 at_ t h
+      exact ⟨hs1.trans hs2, ho2.trans ho1, hol2.trans hol1, hou2.trans hou1, hd2.trans hd1⟩
   · simp only [hpos, ↓reduceIte, ok.injEq] at h
     subst h
-    have hz : link.addresses_len.val ≤ kept.val := Nat.le_of_not_lt hpos
-    exact ⟨.refl link, hz, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨.refl link, rfl, rfl, rfl, rfl⟩
 
 private theorem add4_keeps_stable {R MB : Usize} {host host' : StackHost R MB}
     {cidr : Cidr4} {added : Bool}
@@ -187,9 +194,15 @@ theorem configure_loop1_keeps {R MB : Usize}
             exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
           · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
         exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
     obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨hl1, ho1, hol1, how1, hou1, hd1⟩ := link_address4_stable ha4
+    obtain ⟨⟨hl1, ho1, hol1, hou1, hd1⟩, how1⟩ : (LinkConfigStable link link1 ∧ link1.nd.own = link.nd.own ∧
+        link1.nd.own_len = link.nd.own_len ∧ link1.owed_up = link.owed_up ∧ link1.due = link.due) ∧
+        link1.owed = link.owed := by
+      split at ha4
+      · cases Library.ok_inj ha4; exact ⟨⟨.refl link, rfl, rfl, rfl, rfl⟩, rfl⟩
+      · exact ⟨link_address4_stable ha4, by rw [LinkAddress4.install_frame StackEffect.Tx.linkMem ha4]⟩
     obtain ⟨hn1, hac1, hi1, hsx1, hr41, hr61, hc1⟩ := add4_keeps_stable hadd
     obtain ⟨hl2, ho2, hol2, how2, hou2, hd2, hn2, hac2, hi2, hsx2, hr42, hr62, hc2⟩ :=
       ih host2 link1 bcasts1 cnt1 i1 r h

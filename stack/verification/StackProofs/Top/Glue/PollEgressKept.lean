@@ -127,12 +127,17 @@ private theorem turn {s out : State} {due waits before after : Bool} {went : ifa
     | Nothing => exact tcpLeg mid rest
     | _ => cases Library.ok_inj rest; exact mid
 
+private theorem pulled {s : State} {set : Socks} (at_ : Here s) (run : udpPulled udp s = ok set) :
+    Here { s with sockets := set } := by
+  obtain ⟨_, _, _, clock, pull, rfl⟩ := udpPulled_ran run
+  obtain rfl := Library.ok_inj clock
+  exact kept.pull at_ pull
+
 private theorem retry_pull {s : State} {set : Socks} (at_ : Here s) (run : pullAfterRetry udp s = ok set) :
     Here { s with sockets := set } := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  rcases pullAfterRetry_pulled run with ⟨_, rfl⟩ | ⟨_, run⟩
   · exact at_
-  · obtain rfl := Library.ok_inj clock
-    exact kept.pull at_ pulled
+  · exact kept.pulled at_ run
 
 private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (at_ : Turn s)
     (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp s prior = ok went) :
@@ -156,7 +161,10 @@ private theorem round {s : State} {prior : Bool} {went : EgressAdvance State} (a
     simp only [uncurry_apply_pair] at run
     cases went with
     | Sent => cases Library.ok_inj run; exact after
-    | Nothing | Full => cases Library.ok_inj run; exact kept.here after
+    | Full => cases Library.ok_inj run; exact kept.here after
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact kept.here after
     | Retry =>
       obtain ⟨⟨lower, stack, dev'⟩, step, run⟩ := Library.bind_ok_inv run
       have low := kept.lower (kept.here after) step
@@ -199,9 +207,9 @@ theorem loop {s out : State} {before changed : Bool} (at_ : Here s)
   have again {a b : State} (run : ResumeRun driver now tcp udp isIp udpEmpty idle a b) : Here a → Here b := by
     induction run with
     | @stop s _ set _ pulled phase =>
-      exact fun at_ => kept.phase (kept.retry_pull at_ pulled) (egress_phase_to_run (start := { s with sockets := set }) phase)
+      exact fun at_ => kept.phase (kept.pulled at_ pulled) (egress_phase_to_run (start := { s with sockets := set }) phase)
     | @again s _ _ set _ pulled phase _ ih =>
-      exact fun at_ => ih (kept.phase (kept.retry_pull at_ pulled)
+      exact fun at_ => ih (kept.phase (kept.pulled at_ pulled)
         (egress_phase_to_run (start := { s with sockets := set }) phase))
   cases resume with
   | false => cases tail; exact first

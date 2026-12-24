@@ -19,7 +19,7 @@ use fictionet_net::{Error, Limits, Net, TcpListener, TcpStream, UdpMetadata};
 type V6Net = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(9000) }, { message_arena(9000) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::udp::UdpError;
+use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint,
@@ -537,24 +537,38 @@ fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
         "TCP deferred during DAD must wake at t=1000 ms when sync6() succeeds"
     );
 
-    // 2. UDP queued right before DAD completes at t=1000 ms: drain_link finishes
-    //    DAD and sync6() -> sync_sockets_slow() must update sockets.udp.source6
-    //    BEFORE UDP TX runs in the same poll(1000 ms) so the datagram is not
-    //    refused with source6 == 0, and immediately emits an NS for B.
+    // 2. UDP: the datagram names the unspecified address and is queued while
+    //    the host has an assigned one, which it gives up and is given back
+    //    before a poll, so the datagram waits for the test
+    //    that starts at t=1000 ms. The poll that ends the test at t=2000 ms
+    //    gives UDP the address (sync6() -> sync_sockets_slow()) before UDP's
+    //    turn, and emits an NS for B at once. The one before it names no
+    //    source: it goes from the address given up or not at all.
     let mut w_udp = World::new(Medium::Ethernet);
     let uh = w_udp.a.bind_udp(5000).unwrap();
     w_udp.a.poll(Instant::from_millis(0), &mut w_udp.da);
-    w_udp.log.borrow_mut().clear();
-    w_udp
-        .a
-        .udp_mut(&uh)
-        .send_to(b"hi", IpEndpoint::from((v6(B), 5001)))
-        .unwrap();
     w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
+    let to = IpEndpoint::from((v6(B), 5001));
+    w_udp.a.udp_mut(&uh).send_to(b"no", to).unwrap();
+    let to = UdpMetadata::new(to, Some(v6(0)));
+    w_udp.a.udp_mut(&uh).send_to(b"hi", to).unwrap();
+    let own = w_udp.a.ip_addrs();
+    w_udp.a.set_ip_addrs(&[]).unwrap();
+    w_udp.a.set_ip_addrs(&own).unwrap();
+    w_udp.log.borrow_mut().clear();
+    let ns_for_b = |w: &World| w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B));
+    w_udp.a.poll(Instant::from_millis(1000), &mut w_udp.da);
+    w_udp.a.poll(Instant::from_millis(1999), &mut w_udp.da);
+    assert!(!ns_for_b(&w_udp), "UDP has no address before DAD completes");
+    w_udp.a.poll(Instant::from_millis(2000), &mut w_udp.da);
     assert!(
-        w_udp.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
-        "UDP queued at t=1000 ms must see updated source6 from sync6() in the same poll"
+        ns_for_b(&w_udp),
+        "UDP deferred during DAD must see source6 from sync6() in the same poll"
     );
+    let lost = UdpError::Refused(SendRefusal::Arguments);
+    let told = w_udp.a.udp_mut(&uh).take_error();
+    assert_eq!(told, Ok(Some(lost)), "the datagram that named no source");
+    assert_eq!(w_udp.a.udp(&uh).status().unwrap().send_queue, 2, "b\"hi\"");
 }
 
 #[test]
@@ -819,7 +833,6 @@ fn router_advertisement_mtu_above_interface_is_ignored() {
 /// `EMSGSIZE` with the MTU): it is not lost without a word.
 #[test]
 fn a_queued_datagram_the_link_no_longer_carries_is_a_refusal_its_socket_reads() {
-    use fictionet_interface_datagrams::SendRefusal;
     let mut w = World::new(Medium::Ethernet);
     w.run(2000, 100);
     let ua = w.a.bind_udp(5000).unwrap();
@@ -906,31 +919,36 @@ fn device_mtu_above_the_stack_ceiling_still_constructs_an_interface() {
     }
 }
 
+/// While the host's only IPv6 address is under its duplicate test, a send
+/// that names no source has none (RFC 4862 section 5.4: a tentative address
+/// is not assigned to an interface): it is refused at the call and queues
+/// nothing, as Linux refuses it (EADDRNOTAVAIL: `ipv6_dev_get_saddr` in
+/// net/ipv6/addrconf.c skips a tentative address, and `udpv6_sendmsg`
+/// returns its error). Once the test ends the send goes.
 #[test]
-fn udp_queued_while_the_address_is_tentative_goes_once_it_is_assigned() {
-    // A datagram queued during the duplicate address test (RFC 4862 5.4:
-    // a tentative address is not used as a source) waits for the test to
-    // end and then goes: send accepted it, so it is not lost.
+fn a_udp_send_while_the_address_is_tentative_is_refused_and_goes_once_it_is_assigned() {
     let mut w = World::new(Medium::Ethernet);
     let uh = w.a.bind_udp(5000).unwrap();
+    let bh = w.b.bind_udp(5001).unwrap();
+    let to = IpEndpoint::from((v6(B), 5001));
     w.a.poll(Instant::from_millis(0), &mut w.da);
-    w.a.udp_mut(&uh)
-        .send_to(b"early", IpEndpoint::from((v6(B), 5001)))
-        .unwrap();
+    assert_eq!(
+        w.a.udp_mut(&uh).send_to(b"early", to),
+        Err(Error::Unaddressable)
+    );
+    assert_eq!(w.a.udp(&uh).status().unwrap().send_queue, 0);
     w.a.poll(Instant::from_millis(0), &mut w.da);
     let wake = w.a.poll_at(Instant::from_millis(0));
     assert!(
         wake.is_none_or(|t| t > Instant::from_millis(0)),
-        "a datagram waiting for its source must not busy-poll (got {wake:?})"
+        "the refused send must not busy-poll (got {wake:?})"
     );
-    let bh = w.b.bind_udp(5001).unwrap();
     w.run(3000, 10);
+    assert!(w.b.udp_mut(&bh).recv_from_with(|d, _| d.to_vec()).is_err());
+    w.a.udp_mut(&uh).send_to(b"late", to).unwrap();
+    w.run(3100, 10);
     let got = w.b.udp_mut(&bh).recv_from_with(|d, _| d.to_vec());
-    assert_eq!(
-        got.ok(),
-        Some(b"early".to_vec()),
-        "a datagram queued while the source was tentative must be sent once DAD ends"
-    );
+    assert_eq!(got.ok(), Some(b"late".to_vec()));
 }
 
 /// An Ethernet frame from B to A carrying a UDP datagram from port 9 to

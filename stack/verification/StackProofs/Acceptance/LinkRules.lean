@@ -86,11 +86,13 @@ def fromStation (hw : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.
 def withoutReplies (address : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
   { q with arp := { q.arp with owed := q.arp.owed.filter fun owed => decide (owed.reply.packet.spa ≠ address) } }
 
-/-- `address` is at `mac`, as of now. -/
+/-- `address` is at `mac`, as of now. The pair ends the count of the requests for `address`, as one that a packet gives does
+(`Link.Station.State.unansweredAfter`): the next lookup counts its own. -/
 def withNeighbour (address mac : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
   { q with arp := { q.arp with
       table := q.arp.table.filter (fun entry => decide (entry.1.spa ≠ address)) ++
-        [(⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩, q.arp.clock)] } }
+        [(⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩, q.arp.clock)]
+      unanswered := q.arp.unanswered.filter fun request => decide (request.1 ≠ address) } }
 
 /-- The event is the program's call that gives or takes an address: it has a form of its own here. -/
 def _root_.Link.Calls.Ev.asks : _root_.Link.Calls.Ev → Bool

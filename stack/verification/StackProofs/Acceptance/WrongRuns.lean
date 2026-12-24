@@ -36,14 +36,14 @@ theorem steps_nil {p : PublicProfile} {shows : Shows p} {state : p.State} {steps
     (shown : StepsOf shows (.nil state) steps) : steps = [] := by cases shown; rfl
 
 /-- A trace on one type of device is a `ProgramTrace` whose every call uses `p.driver`. -/
-def ofOne {p : PublicProfile} : {before after : p.State} → PublicTrace p before after →
+def onOneDevice {p : PublicProfile} : {before after : p.State} → PublicTrace p before after →
     ProgramTrace p before.ifaceState before.sockets after.ifaceState after.sockets
   | _, _, .nil state => .nil state.ifaceState state.sockets
-  | _, _, .cons call rest => .cons p.driver call (ofOne rest)
+  | _, _, .cons call rest => .cons p.driver call (onOneDevice rest)
 
-theorem ofOne_steps {p : PublicProfile} {shows : ∀ p, Shows p} {before after : p.State}
+theorem onOneDevice_steps {p : PublicProfile} {shows : ∀ p, Shows p} {before after : p.State}
     (calls : PublicTrace p before after) :
-    ∀ {steps : List Step}, ProgramSteps shows (ofOne calls) steps → StepsOf (shows p) calls steps := by
+    ∀ {steps : List Step}, ProgramSteps shows (onOneDevice calls) steps → StepsOf (shows p) calls steps := by
   induction calls with
   | nil state => intro steps shown; cases shown; exact .nil state
   | @cons before middle after call rest ih =>
@@ -60,8 +60,8 @@ theorem MeetsRfc.onOne {shows : ∀ p, Shows p} (meets : MeetsRfc shows) :
       ∃ s steps, MadeAsAsked o start s ∧ StepsOf (shows p) calls steps ∧ Allowed o s steps := by
   obtain ⟨o, meets⟩ := meets
   refine ⟨o, fun p _ _ start calls => ?_⟩
-  obtain ⟨s, steps, asked, shown, allowed⟩ := meets p start (ofOne calls)
-  exact ⟨s, steps, asked, ofOne_steps calls shown, allowed⟩
+  obtain ⟨s, steps, asked, shown, allowed⟩ := meets p start (onOneDevice calls)
+  exact ⟨s, steps, asked, onOneDevice_steps calls shown, allowed⟩
 
 theorem steps_cons {p : PublicProfile} {shows : Shows p} {before middle after : p.State}
     {call : PublicCall p before middle} {rest : PublicTrace p middle after} {steps : List Step}

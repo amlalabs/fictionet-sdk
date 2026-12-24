@@ -1,5 +1,6 @@
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.PrepareOwed
+import LinkLayer.Top.Form.FirstSolicit
 
 /-! # `prepare` on Ethernet under MTU 1280
 
@@ -414,7 +415,8 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
           disabledV6EthConfig_onTime body3.runs body3.inv _ _, linkConfigKept_logs_no_setting body2.kept body3.kept (fun e he => by simp at he; rcases he with ⟨a, -, rfl⟩ | ⟨a, -, rfl⟩ <;> exact ⟨_, rfl⟩) (by simp)⟩
     · intro hnone; subst hnone
       refine ⟨disabledV6EthConfig_onTime body2.runs body2.inv _ _,
-        fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
+        fun _ => ⟨fun _ _ _ => linkConfig_not_due_without_ipv6 body2.runs body2.inv,
+          fun w hw hw_max _ => ?_⟩⟩
       have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
       unfold LinkEffect.plainWake at hw_eq
       have hup0 : s2.owed_up_len = 0#usize := by

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
+import StackProofs.Top.Glue.UdpSourced
 
-/-! # The source native `ends_of` gives a public send
+/-! # The source native code gives a public send
 
 With a row whose own checks are true of the host, an accepted send has the source
 check `.Unchecked`, or `.Held` and the host held the source, or it is the send
@@ -148,7 +149,8 @@ structure UdpSendEnds (c : Cfg) (row : Socket U P) (to_ : sockets.udp.UdpTo) (lo
     (∃ o, loc = .V6 o ∧ coldWildcardFamilyMatches .v6 to_.remote.address)
   check : UdpSendCheckTrue c row to_ loc sc
 
-theorem udpSendEnds_of_run
+/-- `udpSendEnds_of_run`, once the source is known. -/
+private theorem ends_of_true
     {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
     {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
     {c : Cfg} {row : Socket U P} (checks : UdpRowChecksTrue c row) {to_ : sockets.udp.UdpTo} {size : Usize}
@@ -241,6 +243,23 @@ theorem udpSendEnds_of_run
         rcases source_of_true checks source with ⟨boot, acquiring, zero⟩ | true_
         · exact .inl ⟨boot, acquiring, named, zero⟩
         · exact .inr true_
+
+/-- For a public send: its source is the one it names, the one it is bound to, or the one the
+host chose for it at the call. -/
+theorem udpSendEnds_of_run
+    {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
+    {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
+    {R MB : Std.Usize} {st : Stack R MB}
+    {c : Cfg} {row : Socket U P} (checks : UdpRowChecksTrue c row) {to_ : sockets.udp.UdpTo} {size : Usize}
+    {limits : Usize × Usize} {loc rem : addresses.Address} {sc : SourceCheck}
+    (ends : udpEndsFrom refM mutM refP mutP st row to_ size limits = ok (.Ok (loc, rem, sc))) :
+    UdpSendEnds c row to_ loc rem sc := by
+  obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv ends
+  obtain ⟨srcPort, dstPort, remote, family, nonzero, check⟩ := ends_of_true checks ends
+  rw [sourced.remote] at dstPort remote family nonzero
+  refine ⟨srcPort, dstPort, remote, family, nonzero, check.imp_left ?_⟩
+  rintro ⟨boot, acquiring, named, rfl⟩
+  exact ⟨boot, acquiring, sourced.zero_asked named rfl, rfl⟩
 
 end Ends
 

@@ -58,17 +58,17 @@ theorem sync_sockets_slow_held_or_lost
     {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
     {q0 : RunWithConfig} {tagged0 : List (Usize × Udp.Host.PendingSend)}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
-    (addresses : UdpAddressesLawful udp) (layerFacts : LayerFactsOf c₀ facts₀)
+    (addresses : UdpAddressesLawful udp)
     (sources : StackUdpSourcesValid s.stack)
     (stable : UdpConfiguredStable udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h q0 tagged0)
     (returned : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
-    ∃ d, RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 d ∧
+    ∃ d, RetainedSyncSlowRefresh tcp udp c₀ facts₀ n s ss ss' l h q0 tagged0 d ∧
       d.lvFinal.addrs = addressListsOf s.stack.addresses ∧
       UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst d.uChecked.addresses
         (addressListsOf s.stack.addresses) ∧
-      QueuedHeldOrLost udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ d.qDrained.live)
-        (cfgWithLive c₀ (some d.lvFinal)) d.uChecked n d.taggedDrained := by
-  obtain ⟨d, refresh⟩ := retained_refresh_of_sync_sockets_slow storage addresses layerFacts sources stable returned
+      QueuedHeldOrLost udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ (udpSizedRun c₀ q0 s.stack).live)
+        (cfgWithLive c₀ (some d.lvFinal)) d.uChecked n tagged0 := by
+  obtain ⟨d, refresh⟩ := retained_refresh_of_sync_sockets_slow storage addresses sources stable returned
   have copy : d.lvFinal.addrs = addressListsOf s.stack.addresses := by rw [refresh.lvFinalEq]
   have reads := refresh.pres.receipt.config.addresses
   simp only [cfgWithLive, copy] at reads

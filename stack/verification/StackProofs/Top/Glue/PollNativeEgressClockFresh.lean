@@ -279,6 +279,7 @@ theorem egress_round_header_sites_and_fresh
       cases Library.ok_inj round
       exact ⟨reads, hReads, hNow1, hReady1⟩
     | Nothing =>
+      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
       cases Library.ok_inj round
       exact ⟨reads, hReads, hNow1, hReady1.lowerReady, hReady1.clockBound, fun _ => hReady1⟩
     | Full =>

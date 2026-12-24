@@ -131,7 +131,10 @@ theorem egress_loop_timed {isIp udpEmpty : Bool}
     · obtain ⟨⟨went, _, _, _, _⟩, hturn, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
       obtain ⟨hr1, hcx1, hch1⟩ := hTurn hturn
       cases went with
-      | Sent | Nothing | Full => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
+      | Sent | Full => cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
+      | Nothing =>
+        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
+        cases Library.ok_inj hr; exact ⟨hr1, hcx1, hch1⟩
       | Retry =>
         obtain ⟨⟨lw, _, _⟩, hlow, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
         have hr2 := hr1.trans (lower_step_timed hlow)

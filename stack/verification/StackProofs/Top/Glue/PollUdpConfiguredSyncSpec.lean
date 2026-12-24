@@ -2,11 +2,17 @@ import StackProofs.Top.Glue.PollEntryUdpSizeReplay
 import UdpLayer.Lemmas.Sim.HostAddress
 import UdpLayer.Top.Form.Configured
 import UdpLayer.Top.Form.PullProjection
+import UdpLayer.Top.Form.RetainedProjects
 
 /-! Over the evolving UDP configuration form (`UdpLayerTop.udpConfiguredForm`): minimal
-native-vs-RFC counterexamples, orthogonal `sourceMode × sizeMode` relation
-(`UdpConfiguredRel`), and bidirectional `UdpReportPullRel` / `UdpSizeStateRel`
-embeddings. -/
+native-vs-RFC counterexamples, the relation whose addresses are checked or still
+to be checked (`UdpConfiguredRel`), and bidirectional `UdpReportPullRel` / `UdpSizeStateRel`
+embeddings.
+
+`FittingQueueSourcesCompatible` is what a sync asks of the queued sends.
+Not covered: the link takes 1500 octets and the host has 10.0.0.1; a socket queues 1,400
+octets; the link takes 1279 and the host has 10.0.0.9 instead; the link takes 1500 again. The
+datagram stays queued, fits again, and its source is no longer one the settings give. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -48,23 +54,6 @@ theorem primary_source_change_blocks_unspecified_queued_send
   simp only [Udp.Host.sendSource, hNone, hChosen, Option.some.injEq] at hSrc
   exact hNe (hSrc.trans (hRep a rfl).symm)
 
-/-- Minimal counterexample to a consecutive `Udp.set_sizes` while
-`send_error_at = UNFIT` (`layers/udp/src/lib.rs:1940-1945`). -/
-theorem consecutive_set_sizes_unfit_conflict
-    {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-    {u u' : Udp UM U P Rows Addr} {why : Nr} {z4 z6 : Usize}
-    (hErr : u.send_error = some why) (hUnfit : u.send_error_at = UNFIT)
-    (hRun : Udp.set_sizes mem u z4 z6 = ok u')
-    (fNew : Udp.Host.SendFacts) (req : Udp.Host.SendRequest)
-    (hFitsNew : Udp.Host.SendFits fNew req) :
-    u'.send_error = some why ∧ u'.send_error_at = UNFIT ∧
-    ¬ Udp.Host.SendAllowed fNew req (.refused .doesNotFit) := by
-  unfold Udp.set_sizes at hRun
-  simp only [hErr, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at hRun
-  have hEq := (Library.ok_inj hRun).symm
-  subst u'
-  exact ⟨rfl, hUnfit, fun hAll => hAll hFitsNew⟩
-
 end EvolvingConfigAndCounterexamples
 
 section OrthogonalRelationAndEmbeddings
@@ -98,6 +87,37 @@ theorem queueSourcesCompatible_of_same_sources {c c' : Cfg} {q : Udp.Host.Run}
   intro p hp; obtain ⟨a, hrep, hcase⟩ := hCompat p hp
   exact ⟨a, hrep, hcase.imp id (fun ⟨hm, hs⟩ => ⟨hHost ▸ hm, (hSrc p.req).trans hs⟩)⟩
 
+/-- `QueueSourcesCompatible`, asked only of the queued sends that fit under `c'`: one that does not fit
+is refused for its size when its turn comes, whatever its source.
+
+Not covered: the link takes 1500 octets and the host has 10.0.0.1; a socket queues 1,400
+octets; the link takes 1279 and the host has 10.0.0.9 instead; the link takes 1500 again. The
+datagram stays queued, fits again, and its source is no longer one the settings give. -/
+def FittingQueueSourcesCompatible (c' : Cfg) (q : Udp.Host.Run) : Prop :=
+  ∀ p ∈ q.sending, Udp.Host.SendFits (sendFactsOf c' [] [] p.req) p.req →
+    ∃ a, p.source = some a ∧
+      ((p.req.source = some a ∧ a.isV4 = true ∧ a.zero = true) ∨
+       (a ∈ hostAddressesOf c' ∧ Udp.Host.sendSource (sendFactsOf c' [] [] p.req) p.req = some a))
+
+theorem QueueSourcesCompatible.fitting {c' : Cfg} {q : Udp.Host.Run}
+    (compatible : QueueSourcesCompatible c' q) : FittingQueueSourcesCompatible c' q :=
+  fun p queued _ => compatible p queued
+
+/-- It gives what the configured run asks of the sources. -/
+theorem FittingQueueSourcesCompatible.suit {c' : Cfg} {q : Udp.Host.Run}
+    (compatible : FittingQueueSourcesCompatible c' q) : FittingSourcesSuit c' q.sending := by
+  intro p queued fits src reported
+  obtain ⟨a, told, suits⟩ := compatible p queued fits
+  obtain rfl := Option.some.inj (told.symm.trans reported)
+  exact suits
+
+/-- The same defaults and no address less: a source that suited the settings suits the new ones. -/
+theorem SourceSuits.of_settings {c c' : Cfg} {req : Udp.Host.SendRequest} {src : Udp.Host.Address}
+    (hs4 : c'.s4 = c.s4) (hs6 : c'.s6 = c.s6) (hosts : ∀ a, a ∈ hostAddressesOf c → a ∈ hostAddressesOf c')
+    (suits : SourceSuits c req src) : SourceSuits c' req src :=
+  suits.imp_right fun ⟨held, picked⟩ => ⟨hosts _ held, by
+    rw [← picked]; simp only [Udp.Host.sendSource, sendFactsOf, hs4, hs6]⟩
+
 /-- Staged raw source update written by `.setSources` before `Udp.check_sources`. -/
 structure PendingSourceCheck (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (s : UdpState) (q : RunWithConfig) where
@@ -114,13 +134,15 @@ structure PendingSourceCheck (mem : memory.Memory UM U P Rows Addr)
   readsTarget : UdpEffect.ReadsAs mem.AddressListInst rawAddrs targetAddrs
   targetOk : CfgOk { cfgWithLive c₀ q.live with
     s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs }
-/-- Orthogonal source-sync mode (`.synced` / `.pendingCheck`) paired with `UdpSizeMode`. -/
+
+/-- UDP at its live configuration: with its queue checked against it, or with new addresses told and the
+queue still at the old ones. -/
 inductive UdpConfiguredMode (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (s : UdpState) (q : RunWithConfig)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
-  | synced (sizeMode : UdpSizeMode mem (cfgWithLive c₀ q.live) s q.res ups n tagged)
+  | synced (body : UdpSizeNormalBody mem (cfgWithLive c₀ q.live) s q.res ups n tagged)
   | pendingCheck (p : PendingSourceCheck mem c₀ s q)
-      (sizeMode : UdpSizeMode mem (cfgWithLive c₀ q.live)
+      (body : UdpSizeNormalBody mem (cfgWithLive c₀ q.live)
         { s with source4 := p.old4, source6 := p.old6, addresses := p.oldAddrs } q.res ups n tagged)
 
 /-- Full evolving-configuration UDP state relation. -/
@@ -143,10 +165,10 @@ theorem UdpConfiguredRel.count_eq {mem : memory.Memory UM U P Rows Addr} {c₀ :
     (rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged) :
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n := by
   cases rel.mode with
-  | synced sm => cases sm with | normal _ b => exact b.sim.count | unfit _ _ _ _ _ _ b => exact b.sim.count
-  | pendingCheck _ sm => cases sm with | normal _ b => exact b.sim.count | unfit _ _ _ _ _ _ b => exact b.sim.count
+  | synced body => exact body.sim.count
+  | pendingCheck _ body => exact body.sim.count
 
-/-- Lossless upgrade from `UdpReportPullRel` to `.synced` + `.normal` `UdpConfiguredRel`. -/
+/-- Lossless upgrade from `UdpReportPullRel` to a checked `UdpConfiguredRel`. -/
 theorem UdpConfiguredRel.of_udpReportPullRel
     {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s : UdpState} {l : List UdpPullEvent} {h : List UdpPullHistoryItem}
@@ -155,9 +177,9 @@ theorem UdpConfiguredRel.of_udpReportPullRel
       { res := q, live := none } tagged ∧ q.ReportSlotSound := by
   obtain ⟨kept, q, tagged, rcr, slotSound⟩ := rel
   obtain ⟨liftedRun, liftedKept⟩ := udpConfiguredForm_lift_pull (c₀ := c₀) rcr.run kept
-  exact ⟨q, tagged, ⟨liftedRun, liftedKept, .synced (.normal rcr.sim.config.send_error
+  exact ⟨q, tagged, ⟨liftedRun, liftedKept, .synced
     ⟨rcr.sim, rcr.agrees, rcr.queueMap, rcr.heads, rcr.fifo,
-     rcr.tailsReady, rcr.tagPresent, rcr.emptyReady⟩)⟩, slotSound⟩
+     rcr.tailsReady, rcr.tagPresent, rcr.emptyReady⟩⟩, slotSound⟩
 
 /-- Lossless recovery of exact `UdpReportPullRel` on unchanged configuration. -/
 theorem UdpConfiguredRel.to_udpReportPullRel_of_initial
@@ -165,13 +187,8 @@ theorem UdpConfiguredRel.to_udpReportPullRel_of_initial
     {s : UdpState} {l₀ : List UdpPullEvent} {h : List UdpPullHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (rel : UdpConfiguredRel mem c₀ facts₀ n s (l₀.map UdpConfiguredEvent.pull) h q tagged)
-    (hSynced : UdpSizeMode mem c₀ s q.res (ups (projectUdpHistory h)) n tagged)
-    (hNotUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
+    (body : UdpSizeNormalBody mem c₀ s q.res (ups (projectUdpHistory h)) n tagged)
     (hSlot : q.res.ReportSlotSound) : UdpReportPullRel mem c₀ facts₀ n s l₀ h := by
-  have body : UdpSizeNormalBody mem c₀ s q.res (ups (projectUdpHistory h)) n tagged := by
-    cases hSynced with
-    | normal _ b => exact b
-    | unfit _ err atU _ _ _ _ => cases hNotUnfit with | inl h0 => rw [err] at h0; cases h0 | inr hne => exact (hne atU).elim
   have lowerRun : ∀ (l : List UdpPullEvent) (st : RunWithConfig),
       Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) (l.map UdpConfiguredEvent.pull) st →
       st.live = none ∧ Rfc.Runs (fun r : Udp.Host.RunWithResolution =>
@@ -259,9 +276,9 @@ theorem UdpConfiguredRel.of_udpSizeStateRel
     induction ls with | nil => rfl | cons _ _ ih => simp only [List.map_cons, List.flatMap_cons, hfg, ih]
   have run' := hRun l q rel.run
   refine ⟨run', ⟨⟨_, run'⟩, ?_, ?_, ?_, ?_⟩, .synced (by
-    change UdpSizeMode mem (cfgWithLive c₀ (q.toConfig c₀).live) s q.res _ n tagged
+    change UdpSizeNormalBody mem (cfgWithLive c₀ (q.toConfig c₀).live) s q.res _ n tagged
     rw [show (q.toConfig c₀).live = q.appliedSizes.map (fun p => (UdpLiveCfg.ofCfg c₀).withSizes p.1 p.2) from rfl, hCfgEq]
-    exact rel.mode)⟩
+    exact rel.body)⟩
   · rw [hMapFlat (udpSizeForm facts₀).below _ (fun | .pull _ => rfl | .setSizes _ _ => rfl)]; exact rel.kept.below
   · rw [hMapFlat (udpSizeForm facts₀).above _ (fun | .pull _ => rfl | .setSizes _ _ => rfl)]; exact rel.kept.above
   · change List.Forall₂ udpPullReading.up (ups h) ((l.map (UdpSizeEvent.toConfigured c₀)).flatMap _)
@@ -275,27 +292,21 @@ theorem UdpConfiguredRel.set_sources_same
     {s : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {v4 : U32} {v6 : U128} {addrs : Addr}
     (rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
-    (hSynced : UdpSizeMode mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged)
+    (hSynced : UdpSizeNormalBody mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged)
     (hv4 : v4 = (cfgWithLive c₀ q.live).s4) (hv6 : v6 = (cfgWithLive c₀ q.live).s6)
     (haddrs : UdpEffect.ReadsAs mem.AddressListInst addrs (cfgWithLive c₀ q.live).addrs) :
     UdpConfiguredRel mem c₀ facts₀ n { s with source4 := v4, source6 := v6, addresses := addrs } l h q tagged := by
-  refine ⟨rel.run, rel.kept, .synced ?_⟩
-  cases hSynced with
-  | normal hNotUnfit b =>
-    exact .normal hNotUnfit { b with sim := { b.sim with config :=
-      { b.sim.config with source4 := hv4, source6 := hv6, addresses := haddrs } } }
-  | unfit st hErr hAt hNoIp hAg hQm b =>
-    exact .unfit st hErr hAt hNoIp hAg hQm { b with sim := { b.sim with config :=
-      { b.sim.config with source4 := hv4, source6 := hv6, addresses := haddrs } } }
+  exact ⟨rel.run, rel.kept, .synced { hSynced with sim := { hSynced.sim with config :=
+    { hSynced.sim.config with source4 := hv4, source6 := hv6, addresses := haddrs } } }⟩
 
-/-- Staging a valid live source update from `.synced` into `.pendingCheck`, preserving `UdpSizeMode`. -/
+/-- Staging a valid live source update from `.synced` into `.pendingCheck`, preserving `UdpSizeNormalBody`. -/
 theorem UdpConfiguredRel.set_sources_pending
     {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {v4 : U32} {v6 : U128} {addrs : Addr}
     {targetAddrs : UdpEffect.AddressLists}
     (rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
-    (hSynced : UdpSizeMode mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged)
+    (hSynced : UdpSizeNormalBody mem (cfgWithLive c₀ q.live) s q.res (ups (projectUdpHistory h)) n tagged)
     (hReads : UdpEffect.ReadsAs mem.AddressListInst addrs targetAddrs)
     (hOk : CfgOk { cfgWithLive c₀ q.live with s4 := UdpEffect.source4Of v4 targetAddrs, s6 := v6, addrs := targetAddrs }) :
     UdpConfiguredRel mem c₀ facts₀ n { s with source4 := v4, source6 := v6, addresses := addrs } l h q tagged := by
@@ -310,7 +321,6 @@ end OrthogonalRelationAndEmbeddings
 #print axioms static_facts_blocks_source_change
 #print axioms unsendable_removed_source_doesNotFit_conflict
 #print axioms primary_source_change_blocks_unspecified_queued_send
-#print axioms consecutive_set_sizes_unfit_conflict
 #print axioms queueSourcesCompatible_nil
 #print axioms queueSourcesCompatible_of_subset
 #print axioms queueSourcesCompatible_of_same_sources

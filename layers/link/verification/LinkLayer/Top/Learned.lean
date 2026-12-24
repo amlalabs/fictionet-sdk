@@ -18,7 +18,8 @@ RFC 1122 section 2.3.2.1 lets no request for one address go within a second of t
 for less than a second ago is not forgotten. `rfc/link/DEVIATIONS.md` has the rest: "ARP merge lock time
 with gratuitous-ARP override" (a pair updated less than a second ago keeps its hardware address) and
 "Bounded ARP table: peer places give way first" (a new pair takes a free place, else the least recently
-updated one a peer made; one this host resolved never gives way to it). A multicast or broadcast address
+updated one a peer made; one this host resolved never gives way to it). A lookup whose request is not written
+yet does not hold its place against a taught pair. A multicast or broadcast address
 has no pair: RFC 1112 section 6.4 and RFC 1122 section 3.2.1.3 fix its hardware address.
 
 `Learned` names the rows of the table and what a send reads of them (`Link::lookup`), and no other
@@ -61,6 +62,12 @@ one that a peer made. -/
 def GivesWay (n : Neighbour) (t : U64) : Prop :=
   Free n t ∨ Live n t ∧ Spaced n t ∧ n.origin = .Peer
 
+/-- The row `n` is a lookup that has no answer yet: its next request is still to be written, or it went out. -/
+def Waiting (n : Neighbour) : Prop := n.kept = .Wanted ∨ n.kept = .Unresolved
+
+/-- The row `n` is a lookup whose request is not written yet, spaced at `t`. -/
+def Unasked (n : Neighbour) (t : U64) : Prop := n.kept = .Wanted ∧ Spaced n t
+
 /-- The row for `address` at `mac`, taken at `t`. -/
 def taught (s : ArrayLink) (address : U32) (mac : Std.Array U8 6#usize) (t : U64) (asked : When)
     (origin : Origin) : Neighbour :=
@@ -84,15 +91,16 @@ inductive Table (s : ArrayLink) (t : U64) (address : U32) (mac : Std.Array U8 6#
   | renewed {i : Nat} {n : Neighbour} (one : ¬ Group s address) (at_ : (rows s)[i]? = some n)
       (named : n.address = address) (used : n.kept ≠ .Empty) (stale : ¬ Live n t) :
       Table s t address mac ((rows s).set i (taught s address mac t n.asked n.origin))
-  /-- A new address: a free place, else the live one that gives way and runs out first. -/
+  /-- A new address: a free place, else that of a lookup whose request is not written, else the live one that
+  gives way and runs out first. -/
   | added {i : Nat} {n : Neighbour} (one : ¬ Group s address)
       (new : ∀ m ∈ rows s, m.kept ≠ .Empty → m.address ≠ address) (at_ : (rows s)[i]? = some n)
-      (gives : GivesWay n t)
-      (first : Free n t ∨ (∀ m ∈ rows s, ¬ Free m t) ∧ ∀ m ∈ rows s, GivesWay m t → n.until.val ≤ m.until.val) :
+      (first : Free n t ∨ (∀ m ∈ rows s, ¬ Free m t) ∧
+        (Unasked n t ∨ GivesWay n t ∧ ∀ m ∈ rows s, ¬ Unasked m t ∧ (GivesWay m t → n.until.val ≤ m.until.val))) :
       Table s t address mac ((rows s).set i (taught s address mac t .Never .Peer))
-  /-- A new address, and no place gives way: it is not taken. -/
+  /-- A new address, no place gives way and no lookup's request waits: it is not taken. -/
   | full (one : ¬ Group s address) (new : ∀ m ∈ rows s, m.kept ≠ .Empty → m.address ≠ address)
-      (none : ∀ m ∈ rows s, ¬ GivesWay m t) : Table s t address mac (rows s)
+      (none : ∀ m ∈ rows s, ¬ GivesWay m t ∧ ¬ Unasked m t) : Table s t address mac (rows s)
 
 /-- `s'` is `s` after `address` was taught at `mac` at `t`: the table is as `Table` says, a send reads
 that table for every address (`Link::lookup`), and nothing else moved. -/

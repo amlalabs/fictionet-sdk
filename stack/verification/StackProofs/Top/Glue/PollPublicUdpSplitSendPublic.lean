@@ -33,7 +33,8 @@ inductive NativeUdpSplitSend (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } }) :
       NativeUdpSplitSend udp before after
   | written (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp handle =
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp st handle =
         ok (answer, after.sockets.udp))
       (rest : after = { before with sockets := { before.sockets with udp := after.sockets.udp } }) :
       NativeUdpSplitSend udp before after
@@ -44,7 +45,8 @@ def NativeUdpSplitSend.Observation {udp : sockets.UdpMemory UM UE U P Rows Addr}
   match call with
   | .room (st := st) handle len to_ answer _ octets _ _ _ _ =>
     UdpSendRoomCall udp before.sockets.udp st handle len to_ octets answer after.sockets.udp
-  | .written handle answer _ _ => UdpSendWrittenCall udp before.sockets.udp handle answer after.sockets.udp
+  | .written (st := st) handle answer _ _ =>
+    UdpSendWrittenCall udp before.sockets.udp st handle answer after.sockets.udp
 
 /-- What either call keeps, whatever it answers. The interface holds the clock, Link
 and IP. The layer keeps everything but its rows: the sources, the sizes, the turn, the
@@ -152,19 +154,20 @@ theorem UdpSendRoomCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (ent
     have same_ : after.entries = before.entries := by rw [kept.frame]
     exact .of_same_rows (by rw [same_]; exact kept.frame) kept.rows
       (by rw [same_]; exact udpEntries_same entriesLaw _)
-  | room _ _ _ _ _ _ rows entries frame =>
+  | room _ _ _ _ _ _ rows entries frame _ =>
     exact ⟨frame, rows.count, rows.sends.1, rows.sends.2, entries.reserves⟩
 
 theorem UdpSendWrittenCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (call : UdpSendWrittenCall udp before handle answer after) : UdpSplitTableKept udp before after := by
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (call : UdpSendWrittenCall udp before st handle answer after) : UdpSplitTableKept udp before after := by
   cases call with
   | invalidHandle => exact .of_same_rows rfl ⟨rfl, fun _ => rfl⟩ (udpEntries_same entriesLaw _)
   | noRoom _ _ entries frame | noRow _ _ _ entries frame =>
     have same_ : after.udp = before.udp := by rw [frame]
     exact .of_same_rows (by rw [same_]; exact frame) (by rw [same_]; exact ⟨rfl, fun _ => rfl⟩) entries.reserves
-  | moved _ _ _ _ _ rows entries frame => exact .of_same_rows frame rows entries.reserves
+  | moved _ _ _ _ _ rows entries frame | refused _ _ _ _ _ rows entries frame => exact .of_same_rows frame rows entries.reserves
   | queued _ _ _ _ _ rows entries frame =>
     exact ⟨frame, rows.count, rows.sends.1, rows.sends.2, entries.reserves⟩
 

@@ -175,7 +175,7 @@ theorem linkConfig_header_v4_later {c : _root_.Link.Calls.Config} (deps : TopDep
         have : ¬ (s'.now.val < s3d.arp_due.val) := fun h => hlt_a h
         rw [arpDue3d] at this; omega
       have hcond3 : s3d.addresses_len.val > 0 ∧
-          ((∃ n ∈ s3d.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+          ((∃ n ∈ s3d.neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes) ∨
             (s3d.now.val ≥ U64.max - 1 ∧ Link.free_place Mem s3d s3d.now = ok 8#usize)) := by
         obtain ⟨hpos, hunres | ⟨capacity, hfp8, hlt_m1⟩⟩ := hpost
         · exact ⟨by rw [addresses3d]; exact hpos, Or.inl (by rw [neighbours3d]; exact hunres)⟩

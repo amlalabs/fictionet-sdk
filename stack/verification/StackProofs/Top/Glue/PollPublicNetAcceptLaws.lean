@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicNetListenerAdd
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTrace
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 
 /-! # Laws of the generated `accept`
 

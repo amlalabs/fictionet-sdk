@@ -53,12 +53,12 @@ inductive EgressResumeAnswered (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) : State → State → Bool → Prop
   | stop {start finish : State} {ready : Socks} {changed noFull : Bool}
-      (pulled : pullAfterRetry udp start = ok ready)
+      (pulled : udpPulled udp start = ok ready)
       (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready } true
         finish changed false noFull) :
       EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start finish noFull
   | again {start mid finish : State} {ready : Socks} {changed noFull later : Bool}
-      (pulled : pullAfterRetry udp start = ok ready)
+      (pulled : udpPulled udp start = ok ready)
       (phase : EgressPhaseAnswered driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready } true
         mid changed true noFull)
       (rest : EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle mid finish later) :

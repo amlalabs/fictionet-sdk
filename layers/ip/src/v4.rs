@@ -20,6 +20,9 @@ use crate::{Above, Acquiring, Cidr4, Host, Ip, Memory, Refused, UDP, mask4};
 pub const HEADER: usize = ipv4::HEADER_MIN;
 /// ICMP's protocol number.
 const ICMP: u8 = 1;
+/// 169.254.255.255, "the broadcast address for the Link-Local prefix" (RFC
+/// 3927 section 2.6.2).
+const LINK_LOCAL_BROADCAST: u32 = 0xa9fe_ffff;
 
 /// The header of a datagram `p` that came for this host, when it is one it
 /// takes: one the IPv4 codec reads on delivery (RFC 1122 sections 3.2.1.1
@@ -460,13 +463,18 @@ fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
     bad
 }
 
-/// Whether `address` is a broadcast address of `host`: the limited
-/// broadcast, or the directed broadcast of one of its prefixes. The link
-/// sends a datagram whose next hop is one to its broadcast address, and RFC
-/// 1122 section 3.3.6 says: "When a host sends a datagram to a link-layer
-/// broadcast address, the IP destination address MUST be a legal IP
-/// broadcast or IP multicast address."
+/// Whether the link sends a datagram whose next hop is `address` to its
+/// broadcast address: a broadcast address of `host` ([`broadcast4`]), or the
+/// one of the link-local prefix. RFC 1122 section 3.3.6: "When a host sends a
+/// datagram to a link-layer broadcast address, the IP destination address
+/// MUST be a legal IP broadcast or IP multicast address."
 pub fn broadcast_hop4<M: Memory>(host: &Host<M>, address: u32) -> bool {
+    address == LINK_LOCAL_BROADCAST || broadcast4(host, address)
+}
+
+/// Whether `address` is a broadcast address of `host`: the limited
+/// broadcast, or the directed broadcast of one of its prefixes.
+pub fn broadcast4<M: Memory>(host: &Host<M>, address: u32) -> bool {
     if address == u32::MAX {
         return true;
     }

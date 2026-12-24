@@ -164,7 +164,7 @@ used by the local transport hooks at the constructor's device MTU. -/
 theorem _root_.LinkLayerForm.BareIpConfigRel.configured_link_mtus {linkCfg : _root_.Link.Calls.Config}
     {link : StackDriven.LinkState} {log : List LinkConfigEv} {history : List PollLinkEv}
     (mtu : linkCfg.deviceMtu = deviceMtu.val)
-    (rel : BareIpConfigRel linkCfg link log history) :
+    {ahead : Prop} (rel : BareIpLogRel ahead linkCfg link log history) :
     link.medium = .Ip ∧ link.device_mtu = deviceMtu ∧ link.nd.link_mtu = deviceMtu := by
   obtain ⟨medium, device, _, v6, _⟩ := rel.outgoing_mtus
   have nativeMtu : link.device_mtu = deviceMtu := UScalar.eq_of_val_eq (device.trans mtu)

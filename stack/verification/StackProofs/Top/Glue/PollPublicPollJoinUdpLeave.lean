@@ -253,7 +253,7 @@ theorem publicSourceLeft_map_settled (entries : List PublicSourceEntry) (i : Usi
   split
   · rfl
   · cases e with
-    | named _ | bootstrap _ | late _ _ => rfl
+    | named _ | bootstrap _ => rfl
     | wildcard t => obtain ⟨_, _, _ | _ | _⟩ := t <;> rfl
 
 theorem list_set_same {A : Type} {l : List A} {i : Nat} {x : A} (read : l[i]? = some x) : l.set i x = l := by

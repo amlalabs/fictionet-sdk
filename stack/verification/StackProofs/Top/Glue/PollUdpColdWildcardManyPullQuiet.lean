@@ -120,8 +120,7 @@ theorem coldWildcardMany_pull_untracked
     (run : (UdpTakes mem).pull u now = ok (p, u')) :
     (p = .Nothing ∧ RetainedUdpBundleRel mem c₀ facts₀ n u' l h) ∨
     ∃ q packet why,
-      ((p = .Up (.Sent (.Refused .DoesNotFit)) ∧ why = .doesNotFit) ∨
-        (p = .Up (.Sent (.Refused .SourceNotLocal)) ∧ why = .sourceNotLocal)) ∧
+      (∃ i, UdpRefusalAnswer p i packet why) ∧
       RetainedUdpBundleRel mem c₀ facts₀ n u' (l ++ [coldWildcardOrdinaryRefusal c₀ q packet why])
         (h ++ pulled p) := by
   obtain ⟨_, q, tagged, _, outcome⟩ := coldWildcardMany_pull_no_send_error_of_run storage hSendFacts
@@ -130,8 +129,8 @@ theorem coldWildcardMany_pull_untracked
   | noSender answer _ state => exact .inl ⟨answer, coldWildcardMany_nil_iff.mp ⟨q, tagged, state⟩⟩
   | readyHead _ _ answer _ _ _ state => exact .inl ⟨answer, coldWildcardMany_nil_iff.mp ⟨q, tagged, state⟩⟩
   | waiting t _ _ _ queued => cases queued
-  | ordinaryRefused _ _ earlier later packet why q' answer _ _ _ _ _ _ _ state =>
-    exact .inr ⟨q, packet, why, answer, coldWildcardMany_nil_iff.mp ⟨q', _, state⟩⟩
+  | ordinaryRefused i _ earlier later packet why q' answer _ _ _ _ _ _ _ state =>
+    exact .inr ⟨q, packet, why, ⟨i, answer⟩, coldWildcardMany_nil_iff.mp ⟨q', _, state⟩⟩
   | wildcardRefused _ _ before _ _ _ split => cases before <;> cases split
 
 end ColdWildcardManyPullQuiet

@@ -220,6 +220,21 @@ theorem next_sender_spec (s : Udp X M P R AD) (n : Usize)
       exact hm k (by simp) hk i hkv.symm sock hsi
     · exact hm
 
+/-- The one row is chosen when it has a queued datagram. -/
+theorem next_sender_single {s : Udp X M P R AD} {sock : Socket M P}
+    (single : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok 1#usize)
+    (row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows 0#usize = ok (some sock))
+    (queued : sock.tx.len ≠ 0#usize) : Udp.next_sender mem s = ok (some 0#usize) := by
+  have start : (if s.turn < 1#usize then ok s.turn else ok 0#usize) = ok 0#usize := by
+    split
+    · congr 1
+      scalar_tac
+    · rfl
+  unfold Udp.next_sender
+  simp only [single, bind_ok, start]
+  rw [Udp.next_sender_loop, ite_eq_left (show (0#usize) < 1#usize by decide)]
+  simp only [row, bind_ok, ite_eq_left (show sock.tx.len > 0#usize by scalar_tac)]
+
 /-- `next_sender` reads the rows and the turn alone. -/
 theorem next_sender_congr {s u : Udp X M P R AD} (rows : u.rows = s.rows) (turn : u.turn = s.turn) :
     Udp.next_sender mem u = Udp.next_sender mem s := by

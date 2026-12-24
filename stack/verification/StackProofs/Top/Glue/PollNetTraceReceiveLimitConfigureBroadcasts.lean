@@ -37,7 +37,7 @@ theorem broadcastsLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.
     · obtain ⟨next, step, after⟩ := Library.ok_of_spec (Usize.add_spec (x := slot) (y := 1#usize) (by scalar_tac))
       have rest : ∀ (y0 : Medium) (y1 : Usize) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : U64) (y15 : nd.Nd M A N O N6 R6 D6 Ow OU) (y16 : Ow) (y17 : Usize) (y18 : Usize) (y19 : OU) (y20 : Usize) (y21 : Usize) (y22 : Usize) (y23 : U64) (y24 : U64) (y25 : U64) (y26 : When) (y27 : When) (y28 : When), Link.set_ipv4_broadcasts_loop1 mem y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 next = (broadcastsLoopN mem y0 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 next >>= fun r => ok (limitRow y1 r)) :=
         fun y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 => ih next y0 y1 y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 (by scalar_tac)
-      limit_free [Link.broadcast4, Link.forget_neighbour_hint, hlt, step, rest, limitRow]
+      limit_free [Link.broadcast_hop4, Link.broadcast4, Link.forget_neighbour_hint, hlt, step, rest, limitRow]
     · limit_free [hlt]
 
 /-- `Link.set_ipv4_broadcasts_loop1` does not read the receive limit and returns the one it got. -/

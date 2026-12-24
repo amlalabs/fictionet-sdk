@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollConfigureLinkCalls
 import LinkLayer.Lemmas.Nd.Core.WithDest
+import LinkLayer.Top.Address6
 
 /-! # The IPv6 address rows a `Stack.configure` keeps
 
@@ -156,122 +157,6 @@ theorem request_withdraw_heldOwn {link next : StackDriven.LinkState} {now : U64}
   rw [same] at rows count
   exact ⟨rows, by rw [count]; split <;> omega⟩
 
-/-- Installing an address not held keeps every row held, in place. -/
-theorem request_install_missing_heldOwn {link next : StackDriven.LinkState} {now : U64} {address : U128}
-    (small : link.nd.own_len.val ≤ 4)
-    (missing : nd.Nd.own_place linkMem link.nd address = ok link.nd.own_len)
-    (call : discovery.Link.request linkMem link now (.Install address false none none) = ok next) :
-    heldOwn link <+: heldOwn next ∧ next.nd.own_len.val ≤ 4 := by
-  unfold discovery.Link.request at call
-  simp only [core.option.Option.is_some, Option.isSome, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at call
-  unfold discovery.Link.install at call
-  obtain ⟨_, _, call⟩ := Library.bind_ok_inv call
-  obtain ⟨_, _, call⟩ := Library.bind_ok_inv call
-  split at call
-  · cases Library.ok_inj call; exact ⟨List.prefix_rfl, small⟩
-  obtain ⟨_, _, call⟩ := Library.bind_ok_inv call
-  obtain ⟨keepNa, _, call⟩ := Library.bind_ok_inv call
-  obtain ⟨s1, drop, call⟩ := Library.bind_ok_inv call
-  have nd1 : s1.nd = link.nd := by
-    cases keepNa with
-    | true => simp only [↓reduceIte, ok.injEq] at drop; rw [drop]
-    | false => simp only [Bool.false_eq_true, ↓reduceIte] at drop; exact drop_owed_na_nd drop
-  obtain ⟨s2, withdraw, call⟩ := Library.bind_ok_inv call
-  have same : s2 = s1 := by
-    unfold discovery.Link.withdraw_own at withdraw
-    rw [nd1, missing, Std.bind_ok] at withdraw
-    simp only [↓reduceIte] at withdraw
-    exact (Library.ok_inj withdraw).symm
-  subst s2
-  obtain ⟨cap, capacity, call⟩ := Library.bind_ok_inv call
-  have four : cap.val = 4 := by
-    unfold nd.Nd.own_capacity at capacity
-    simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok, ok.injEq] at capacity
-    subst capacity
-    simp [Slice.len, Array.val_to_slice]
-  by_cases full : s1.nd.own_len = cap
-  · simp only [full, ↓reduceIte, ok.injEq] at call
-    subst call
-    exact ⟨by rw [heldOwn, heldOwn, nd1], by rw [nd1]; exact small⟩
-  simp only [full, ↓reduceIte] at call
-  have room : link.nd.own_len.val < 4 := by
-    have : s1.nd.own_len.val ≠ cap.val := fun same => full (UScalar.eq_of_val_eq same)
-    rw [nd1] at this
-    omega
-  obtain ⟨⟨_, _⟩, _, call⟩ := Library.bind_ok_inv call
-  obtain ⟨⟨_, _⟩, _, call⟩ := Library.bind_ok_inv call
-  obtain ⟨s3, start, call⟩ := Library.bind_ok_inv call
-  have own1 : s1.nd.own = link.nd.own := by rw [nd1]
-  have len1 : s1.nd.own_len = link.nd.own_len := by rw [nd1]
-  have rows3 : s3.nd.own = link.nd.own ∧ s3.nd.own_len = link.nd.own_len := by
-    split at start
-    · obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
-      obtain ⟨⟨_, _⟩, draw, start⟩ := Library.bind_ok_inv start
-      unfold nd.Nd.draw at draw
-      obtain ⟨⟨_, _⟩, _, draw⟩ := Library.bind_ok_inv draw
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj draw
-      obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
-      obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
-      obtain ⟨_, _, start⟩ := Library.bind_ok_inv start
-      have keeps := LinkEffect.schedule_keeps_parts linkMem start
-      exact ⟨Eq.trans (keeps .ndOwn (by decide)) own1,
-        Eq.trans (keeps .ndOwnLen (by decide)) len1⟩
-    · cases Library.ok_inj start
-      exact ⟨own1, len1⟩
-  obtain ⟨⟨own, s4⟩, make, call⟩ := Library.bind_ok_inv call
-  have rows4 : s4.nd.own = link.nd.own ∧ s4.nd.own_len = link.nd.own_len := by
-    unfold discovery.Link.new_own at make
-    obtain ⟨⟨_, _⟩, _, make⟩ := Library.bind_ok_inv make
-    obtain ⟨_, _, make⟩ := Library.bind_ok_inv make
-    split at make
-    · obtain ⟨_, _, make⟩ := Library.bind_ok_inv make
-      obtain ⟨⟨_, _⟩, nonce, make⟩ := Library.bind_ok_inv make
-      unfold nd.Nd.draw_nonce at nonce
-      obtain ⟨⟨_, _⟩, _, nonce⟩ := Library.bind_ok_inv nonce
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj nonce
-      obtain ⟨_, schedule, make⟩ := Library.bind_ok_inv make
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj make
-      have keeps := LinkEffect.schedule_keeps_parts linkMem schedule
-      exact ⟨Eq.trans (keeps .ndOwn (by decide)) rows3.1, Eq.trans (keeps .ndOwnLen (by decide)) rows3.2⟩
-    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj make
-      exact rows3
-  obtain ⟨⟨state, assigned⟩, _, call⟩ := Library.bind_ok_inv call
-  obtain ⟨⟨places, back⟩, mutable, call⟩ := Library.bind_ok_inv call
-  obtain ⟨⟨_, rowBack⟩, row, call⟩ := Library.bind_ok_inv call
-  obtain ⟨count, counted, call⟩ := Library.bind_ok_inv call
-  obtain ⟨_, _, call⟩ := Library.bind_ok_inv call
-  have rows5 : next.nd.own = back (rowBack { own with state := state }) ∧ next.nd.own_len = count := by
-    cases assigned with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at call; subst call; exact ⟨rfl, rfl⟩
-    | true =>
-      simp only [↓reduceIte] at call
-      obtain ⟨⟨_, _⟩, owe, call⟩ := Library.bind_ok_inv call
-      cases Library.ok_inj call
-      unfold Link.owe_up at owe
-      have keeps := LinkEffect.queue_up_keeps_parts linkMem owe
-      exact ⟨keeps .ndOwn (by decide), keeps .ndOwnLen (by decide)⟩
-  simp only [LinkLayerState.array_as_mut_eq, ok.injEq, Prod.mk.injEq] at mutable
-  obtain ⟨rfl, rfl⟩ := mutable
-  have size : s4.nd.own.val.length = 4 := s4.nd.own.property
-  obtain ⟨place, placed, -, written⟩ := LinkStationSend.ok_of_spec
-    (Slice.index_mut_usize_spec s4.nd.own.to_slice s4.nd.own_len
-      (by simp [Array.val_to_slice, size, rows4.2]; omega))
-  have rowBackEq : rowBack = place.2 := congrArg Prod.snd (Library.ok_inj (row.symm.trans placed))
-  have value : (place.2 { own with state := state }).val =
-      s4.nd.own.val.set s4.nd.own_len.val { own with state := state } := by
-    rw [written]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
-  have rows : next.nd.own.val = link.nd.own.val.set link.nd.own_len.val { own with state := state } := by
-    rw [rows5.1, rowBackEq, LinkLayerState.arrayMutBack_val _ _ (by rw [value]; simp), value, rows4.1, rows4.2]
-  have longer : count.val = link.nd.own_len.val + 1 := by
-    rw [Library.add_val counted, rows4.2]
-    rfl
-  refine ⟨?_, by rw [rows5.2]; omega⟩
-  have front : heldOwn link = (heldOwn next).take link.nd.own_len.val := by
-    rw [heldOwn, heldOwn, rows5.2, rows, List.take_take, Nat.min_eq_left (by omega),
-      List.take_set_of_le (by omega)]
-  rw [front]
-  exact List.take_prefix _ _
-
 private theorem ConfigureWithdrawals.heldOwn_from {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link out : StackDriven.LinkState} {gone : List U128}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out)
@@ -367,16 +252,18 @@ theorem ConfigureWithdrawals.heldOwn_eq {addrs6 : Array Cidr6 8#usize} {now : U6
 theorem ConfigureInstalls.heldOwn_prefix {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
     {link out : StackDriven.LinkState} {added : List U128}
     (calls : ConfigureInstalls addrs6 now len6 link j added out)
-    (small : link.nd.own_len.val ≤ 4) :
+    (small : link.nd.own_len.val ≤ 4) (distinct : ((heldOwn link).map nd.Own.address).Nodup) :
     heldOwn link <+: heldOwn out ∧
       ∀ address ∈ added, address ∈ asked6 addrs6 len6 ∧ address ∉ (heldOwn link).map nd.Own.address := by
   induction calls with
   | done _ => exact ⟨List.prefix_rfl, by simp⟩
-  | held _ _ _ _ _ _ ih => exact ih small
+  | held _ _ _ _ _ _ ih => exact ih small distinct
   | @installed link after out j next cidr added more read missing call step rest ih =>
-    obtain ⟨front, small'⟩ := request_install_missing_heldOwn small missing call
-    obtain ⟨front', new⟩ := ih small'
-    refine ⟨front.trans front', ?_⟩
+    have absent : ∀ row ∈ heldOwn link, row.address ≠ cidr.address :=
+      (LinkAddress6.own_place_missing_iff small).mp missing
+    have made := LinkAddress6.install_missing_held small distinct absent call
+    obtain ⟨front', new⟩ := ih made.own_len made.distinct
+    refine ⟨made.before.trans front', ?_⟩
     intro address mem
     rcases List.mem_cons.mp mem with rfl | mem
     · refine ⟨?_, ?_⟩
@@ -386,19 +273,9 @@ theorem ConfigureInstalls.heldOwn_prefix {addrs6 : Array Cidr6 8#usize} {now : U
         exact List.mem_map_of_mem (List.mem_of_getElem? here)
       · intro held
         obtain ⟨row, mem, same⟩ := List.mem_map.mp held
-        obtain ⟨_, post⟩ := LinkLayerNdCore.own_place_spec link.nd cidr.address small
-        cases Library.ok_inj (missing.symm.trans post.run)
-        obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem mem
-        have less : i < link.nd.own_len.val := by
-          rw [heldOwn, List.length_take] at inside
-          omega
-        refine post.before i less ?_
-        rw [← List.getElem?_take_of_lt less]
-        change ((heldOwn link)[i]?).map nd.Own.address = _
-        rw [List.getElem?_eq_getElem inside, Option.map_some]
-        exact congrArg some same
+        exact absent row mem same
     · obtain ⟨wanted, absent⟩ := new address mem
-      exact ⟨wanted, fun held => absent ((front.map _).subset held)⟩
+      exact ⟨wanted, fun held => absent ((made.before.map _).subset held)⟩
 
 variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
@@ -417,6 +294,7 @@ theorem NativeStackConfigureStages.LinkCalls.returned_rows (calls : stages.LinkC
   obtain ⟨kept, goneEq, small'⟩ := calls.withdrawals.heldOwn_eq (by rw [len]; exact small)
     (by rw [rows]; exact distinct)
   obtain ⟨front, new⟩ := calls.installs.heldOwn_prefix small'
+    (by rw [kept, rows]; exact distinct.sublist (List.filter_sublist.map _))
   rw [rows] at kept goneEq
   rw [stages.returned_layers.1]
   refine ⟨kept ▸ front, goneEq, fun address mem => ⟨(new address mem).1, fun held => (new address mem).2 ?_⟩⟩
@@ -427,7 +305,6 @@ theorem NativeStackConfigureStages.LinkCalls.returned_rows (calls : stages.LinkC
 
 #print axioms contains_addr6_asked
 #print axioms request_withdraw_heldOwn
-#print axioms request_install_missing_heldOwn
 #print axioms ConfigureWithdrawals.heldOwn_eq
 #print axioms ConfigureInstalls.heldOwn_prefix
 #print axioms NativeStackConfigureStages.LinkCalls.returned_rows

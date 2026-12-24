@@ -19,10 +19,10 @@ refused, the model goes on by the events of Link and IP, and no device call is m
 theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   intro before next pending ran m reached
   obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run ran
-  obtain ⟨link, ip, -, adds, after⟩ := reached.configured run
+  obtain ⟨link, ip, -, adds, after⟩ := reached.configuredNamed run
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
   obtain ⟨linkRead, ipRead, _, _, _, _, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
-  have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) := {
+  have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) m.udp.log.sends := {
     changed := fun _ => pending
     addressing := by
       show next.cx.addressing = before.ifaceState.cx.addressing

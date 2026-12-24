@@ -70,6 +70,15 @@ private theorem port_overlaps_loop_sameNonTx {mem : memory.Memory UM U P Rows Ad
         simp only [hat1, bind_ok, sameRest]
       · simp only [hp, Bool.false_eq_true, ↓reduceIte, hat1, bind_ok]; exact ih at1 (by omega) (by omega)
 
+/-- Whether a request overlaps a bound port does not read the send queues. -/
+theorem port_overlaps_sameNonTx {mem : memory.Memory UM U P Rows Addr}
+    (rows : RowsOk (uRowsBd mem)) {n : Usize} {s : UdpState} {r0 : Rows} (hSame : SameNonTxRows mem n s.rows r0)
+    (req : fictionet_interface_datagrams_with_ports.BindRequest) :
+    Udp.port_overlaps mem s req = Udp.port_overlaps mem { s with rows := r0 } req := by
+  unfold Udp.port_overlaps
+  rw [hSame.count1, hSame.count2, bind_ok, bind_ok]
+  exact port_overlaps_loop_sameNonTx rows hSame req n.val 0#usize (by simp) (by scalar_tac)
+
 theorem select_ephemeral_sameNonTx {mem : memory.Memory UM U P Rows Addr}
     (rows : RowsOk (uRowsBd mem)) {n : Usize} {s : UdpState} {r0 : Rows}
     (hSame : SameNonTxRows mem n s.rows r0)
@@ -89,10 +98,7 @@ theorem select_ephemeral_sameNonTx {mem : memory.Memory UM U P Rows Addr}
       intro remCnt port hk
       have hgt : remCnt > 0#u32 := by scalar_tac
       rw [Udp.select_ephemeral_loop, Udp.select_ephemeral_loop]; simp only [hgt, ↓reduceIte]
-      have hOv : Udp.port_overlaps mem s { address := addr, port := port, remote := rem } =
-          Udp.port_overlaps mem { s with rows := r0 } { address := addr, port := port, remote := rem } := by
-        unfold Udp.port_overlaps; rw [hSame.count1, hSame.count2, bind_ok, bind_ok]
-        exact port_overlaps_loop_sameNonTx rows hSame _ n.val 0#usize (by simp) (by scalar_tac)
+      have hOv := port_overlaps_sameNonTx rows hSame { address := addr, port := port, remote := rem }
       obtain ⟨r1, hr1, hr1v⟩ := ok_of_spec (U32.sub_spec (x := remCnt) (y := 1#u32) (by scalar_tac))
       simp only [hOv, hr1, bind_ok]
       congr 1; funext bOv; cases bOv with
@@ -124,6 +130,67 @@ theorem free_iff_sameNonTx {mem : memory.Memory UM U P Rows Addr}
    fun ⟨_, h2, hp2⟩ => let ⟨s1, h1, heq⟩ := hSame.row_some_of_right rows hj h2
     ⟨s1, h1, by rw [heq.port]; exact hp2⟩⟩
 
+/-- The bind the queue-free table shows, as one event of the retained history. The answer may name
+any row. -/
+theorem RetainedUdpBundleState.bind_history {mem : memory.Memory UM U P Rows Addr}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s s0 next0 : UdpState}
+    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {q : RunWithConfig}
+    {tagged : List (Usize × Udp.Host.PendingSend)}
+    (st : RetainedUdpBundleState mem c₀ facts₀ n s l h q tagged) (lf : LayerFactsOf c₀ facts₀)
+    {req : fictionet_interface_datagrams_with_ports.BindRequest} {out : Slice U8}
+    {answer : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize Msg)}
+    {g : Nat → List Udp.Host.Taken}
+    (after : BindStep mem (cfgWithLive c₀ q.live) s0 { q.res.udp with sending := [] }
+      (ups (projectUdpHistory h)) n g req out answer next0) :
+    ∃ (ev : Udp.Host.Ev Msg) (udp' : Udp.Host.Run),
+      let q' : RunWithConfig := { res := { q.res with udp := udp' }, live := q.live }
+      let h' := h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]
+      udp'.sending = q.res.udp.sending ∧
+      Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
+        (l ++ [.configured (.pull (.base (.ordinary ev)))]) q' ∧
+      Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ [.configured (.pull (.base (.ordinary ev)))]) h' ∧
+      Sim mem (cfgWithLive c₀ q.live) next0 { udp' with sending := [] } (ups (projectUdpHistory h')) n ∧
+      q'.res.ReportSlotSound ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) [.configured (.pull (.base (.ordinary ev)))] q' ∧
+      ∀ e ∈ [RetainedUdpEvent.configured (.pull (.base (.ordinary ev)))], e.Plain := by
+  let c := cfgWithLive c₀ q.live
+  let fLive := effectiveConfigFacts facts₀ c₀ q.live
+  have lfLive := layerFactsOf_effective lf q.live
+  obtain ⟨reply, host, result, _⟩ := after
+  let selection := ephemeralDrawOf c.ephemeralKey q.res.udp.ephemeralBinds q.res.udp.host.ports (bindOf req)
+  let command : Udp.Host.Event Msg :=
+    .bind (hostAddressesOf c) ephemeralFacts selection (bindOf req) (some c.slotCount)
+  let event : Udp.Host.Ev Msg := .step command (.bind reply)
+  let afterRes : Udp.Host.RunWithResolution :=
+    { q.res with udp := { q.res.udp with
+        host
+        ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.res.udp.ephemeralBinds command (.bind reply) } }
+  let q' : RunWithConfig := { res := afterRes, live := q.live }
+  let xs : List UdpPullHistoryItem :=
+    [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]
+  have factual : event.Factual fLive q.res.udp :=
+    ⟨lfLive.host_addresses.symm, lfLive.ephemeral.symm, by rw [lfLive.ephemeral_draw], lfLive.max_ports.symm⟩
+  have noEnd : ∀ p, command = .permitBootstrap p →
+      (Udp.Host.Result.bind reply : Udp.Host.Result Msg) = .bootstrap .permitted → False :=
+    fun _ impossible _ => by dsimp only [command] at impossible; cases impossible
+  have udpStep : Udp.Host.RunStep q.res.udp event afterRes.udp := Udp.Host.runStep_step_iff.mpr
+    ⟨(fun _ hc => by dsimp only [command] at hc; cases hc),
+     (fun _ _ _ hc => by dsimp only [command] at hc; cases hc),
+     result.step, (Udp.Host.sending_after_eq_self noEnd _).symm, rfl, rfl⟩
+  have hResStep : Udp.Host.ResolutionEvent.step fLive q.res (.ordinary event) afterRes :=
+    ⟨st.body.agrees, st.body.agrees, factual, udpStep, (Udp.Host.pending_after_eq_self noEnd _).symm⟩
+  have hRun' := Rfc.Runs.snoc st.run
+    (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.base (.ordinary event)))) q' from ⟨rfl, hResStep⟩)
+  have hKept' := kept_append_retained_base_events (events := [.ordinary event]) (step := xs) st.kept ⟨q', hRun'⟩
+    rfl
+    (by change [_] = [udpPullReading.above (ups h) (.call (.inl (.Bind req, out)))]; rw [udpPullReading_above_call_inl]; rfl)
+    (.cons ((udpReading_up_iff (.answer (answer, out)) (.result (.bind reply))).2 result.answer) .nil) .nil
+  have sim0' : Sim mem c next0 { afterRes.udp with sending := [] } (ups (projectUdpHistory (h ++ xs))) n := by
+    rw [projectUdpHistory_append, ups_append]; exact result.sim
+  have slot' : afterRes.ReportSlotSound :=
+    st.slotSound.ordinary hResStep (fun _ hc => by dsimp only [event] at hc; cases hc)
+  exact ⟨event, afterRes.udp, rfl, hRun', hKept', sim0', slot', RetainedUdpEvent.went_one ⟨rfl, hResStep⟩ trivial⟩
+
 /-- Apply `Socket.check_source` on a newly bound socket carrying a `RetainedTxQueue`
 at the same live configuration `c`. -/
 theorem check_source_retained_sock {mem : memory.Memory UM U P Rows Addr}
@@ -131,7 +198,7 @@ theorem check_source_retained_sock {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {s : UdpState} {ports boots : List Udp.Host.ReceivePort}
     {sock : Socket U P} {pending : List Udp.Host.PendingSend}
     {es : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (hCfg : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at)
+    (hCfg : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses)
     (hTx : RetainedTxQueue mem c ports boots sock.tx pending es met pay) :
     ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -146,8 +213,6 @@ theorem check_source_retained_sock {mem : memory.Memory UM U P Rows Addr}
           mem.AddressListInst sock2 s.source4 s.source6 s.addresses = ok sock2' →
         sock'.checked4 = sock2'.checked4 ∧ sock'.checked6 = sock2'.checked6) ∧
       ∃ es' met' pay', RetainedTxQueue mem c ports boots sock'.tx pending es' met' pay' := by
-  obtain ⟨tx', es', met', hCheck, hLenTx', hView', hSends'⟩ :=
-    hTx.check_sources hM hCfg.cfg_ok rfl s.addresses hCfg.addresses
   rw [hCfg.source4, hCfg.source6]
   have checksAgree : ∀ a b a' b' : Socket U P, a.address = b.address →
       Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -176,24 +241,15 @@ theorem check_source_retained_sock {mem : memory.Memory UM U P Rows Addr}
          obtain rfl := Library.ok_inj hFirst
          obtain rfl := Library.ok_inj hSecond
          exact ⟨rfl, rfl⟩)
-  unfold Socket.check_source
-  cases had : sock.address with
-  | none =>
-    simp only [UdpEffect.check_eq hCfg.addresses, bind_ok, uncurry_apply_pair, hCheck]
-    refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hLenTx', ?_,
-      es', met', pay, ⟨hView', hTx.cap, hSends'⟩⟩
-    intro peer peer' addrEq ran
-    exact checksAgree sock peer _ peer' (had.trans addrEq.symm)
-      (by simp [Socket.check_source, had, UdpEffect.check_eq hCfg.addresses, hCheck, bind_ok])
-        (by simpa only [Socket.check_source, UdpEffect.check_eq hCfg.addresses, bind_ok, uncurry_apply_pair] using ran)
-  | some addr =>
-    cases addr <;>
-      simp only [UdpEffect.check_eq hCfg.addresses, bind_ok, uncurry_apply_pair, hCheck] <;>
-      refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hLenTx', ?_, es', met', pay, ⟨hView', hTx.cap, hSends'⟩⟩ <;>
-      intro peer peer' addrEq ran <;>
-      exact checksAgree sock peer _ peer' (had.trans addrEq.symm)
-        (by simp [Socket.check_source, had, UdpEffect.check_eq hCfg.addresses, hCheck, bind_ok])
-        (by simpa only [Socket.check_source, UdpEffect.check_eq hCfg.addresses, bind_ok, uncurry_apply_pair] using ran)
+  obtain ⟨sock', _, _, out⟩ := check_source_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst hM sock hTx.view c.s4 c.s6 s.addresses c.addrs
+    hCfg.addresses
+  have check := socketCheckSource_checked hM hCfg.addresses out.call
+  obtain ⟨es', met', tx'⟩ := hTx.checked hCfg.cfg_ok rfl rfl check
+  exact ⟨sock', out.call, check.same.port, check.same.address, check.same.remote, by rw [check.fields],
+    by rw [check.fields], check.same.bootstrap, by rw [check.fields], by rw [check.fields],
+    fun peer peer' same_ ran => checksAgree sock peer sock' peer' same_.symm out.call ran, es', met', pay, tx'⟩
 
 /-- Lift `bind_sim`'s shadow result on `s0'` into `RetainedUdpNormalBody` when
 binding into free row `F` (rechecking row `F`'s `tx` queue via `Socket.check_source`). -/
@@ -227,7 +283,6 @@ theorem bind_free_row_body {mem : memory.Memory UM U P Rows Addr}
     { config := ⟨hCfg.1.trans sim0'.config.source4, hCfg.2.1.trans sim0'.config.source6,
         hCfg.2.2.1.trans sim0'.config.size4_max, hCfg.2.2.2.1.trans sim0'.config.size6_max,
         hCfg.2.2.2.2.1.symm ▸ sim0'.config.addresses,
-        by rw [hCfg.2.2.2.2.2.1, hCfg.2.2.2.2.2.2.1]; exact sim0'.config.send_error,
         sim0'.config.cfg_ok⟩
       bootstrapMode := by rw [hCfg.2.2.2.2.2.2.2.1]; exact sim0'.bootstrapMode
       ephemeral := ⟨hCfg.2.2.2.2.2.2.2.2.trans sim0'.ephemeral.1, by rw [hEb]; exact sim0'.ephemeral.2⟩

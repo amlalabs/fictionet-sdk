@@ -339,7 +339,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
           · exact hwake_of_arp s'' (Or.inr (by have : 0 < s'.owed_up_len.val := hup_pos; omega))
           · have hge_a : s'.arp_due.val ≤ s'.now.val := by have : ¬ (s'.now.val < s'.arp_due.val) := fun h => hge_arp h; omega
             have hcond3 : (shadowLink s').addresses_len.val > 0 ∧
-                ((∃ n ∈ (shadowLink s').neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+                ((∃ n ∈ (shadowLink s').neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes) ∨
                   ((shadowLink s').now.val ≥ U64.max - 1 ∧
                     Link.free_place Mem (shadowLink s') (shadowLink s').now = ok 8#usize)) := by
               obtain ⟨hpos, hunres | ⟨capacity, -, hlt_m1⟩⟩ := hpost
@@ -430,7 +430,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
         have hpermitted : q1.addrs4 = [] ∨ q1.ArpCoolingDown (a.val.map _root_.Link.ofWire) := by
           rcases heligible with hlive | hzero
           · right; rw [← hbytes_a]; exact (post_u.inv.arp_coolingDown_iff _).mpr hlive
-          · left; change q1_sh.addrs4 = []; simp [post_u.inv.addrs4_eq, hzero]
+          · left; change q1_sh.addrs4 = []; exact addrs4_nil post_u.inv (by simp [hzero])
         have href : _root_.Link.Calls.SendRefusable c q1 (readAddress rq.next_hop) rq.bytes.val .localNetwork := by
           rw [hhop]; exact Or.inr (Or.inl ⟨rfl, by simp [readAddress, a.property], hne_bc, hne_mc, hno_tbl, hpermitted⟩)
         let ev := _root_.Link.Calls.Ev.sendRefused (readAddress rq.next_hop) rq.bytes.val .localNetwork

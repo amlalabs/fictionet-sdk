@@ -1,11 +1,11 @@
 import StackProofs.Top.Accept.ProgramOfRecords
 import StackProofs.Top.Accept.ReceiveWaits
-import StackProofs.Top.Accept.UdpUnfitItems
 
-/-! # The ledger over records that grew by reports of datagrams that no longer fit
+/-! # The ledger over records that grew where nothing passed
 
-`ProgramOf.and_unfit`. The clause that takes work is `next`: the datagram shown to the program and not taken is still
-one that a RECEIVE may give (`ReceivableDatagram.later`), by UDP's `receive_stays`.
+`ProgramOf.and_silent`: UDP's run may go on, as at a sync, while nothing passes the sides of either transport. The
+clause that takes work is `next`: the datagram shown to the program and not taken is still one that a RECEIVE may give
+(`ReceivableDatagram.later`), by UDP's `receive_stays`.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -18,83 +18,51 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- Such an item asks for a report or for nothing. -/
-private theorem unfit_asks {more : List UdpEv} (unfit : ∀ e ∈ more, UdpUnfitItem e) :
-    ∀ done, ∀ call ∈ tookAbove udpReading done more, call = .inr () := by
-  induction more with
-  | nil => intro _ _ here; cases here
-  | cons e rest ih =>
-    intro done call here
-    have later := ih fun e here => unfit e (.tail _ here)
-    rcases List.mem_append.mp here with first | here
-    · cases unfit e (.head _) with
-      | pull => exact List.mem_singleton.mp first
-      | told | pulled => cases first
-    · exact later _ _ here
-
-/-- It leaves the port that each handle names. -/
-private theorem unfit_port {more : List UdpEv} (unfit : ∀ e ∈ more, UdpUnfitItem e) (handle : Usize) (out : Slice U8) :
-    ∀ log : List UdpEv, udpReading.above (ups (log ++ more)) (.call (.inl (.inl (.Receive handle, out)))) =
-      udpReading.above (ups log) (.call (.inl (.inl (.Receive handle, out)))) := by
-  induction more with
-  | nil => intro log; rw [List.append_nil]
-  | cons e rest ih =>
-    intro log
-    rw [List.append_cons, ih fun e here => unfit e (.tail _ here), ups_append]
-    cases unfit e (.head _) with
-    | pull => exact congrArg (udpReading.above · _) (List.append_nil _)
-    | told | pulled =>
-      refine congrArg (fun port => Sum.inl (Udp.Host.Call.receive port (some out.length))) ?_
-      simp only [Udp.Host.udpHandlePort, List.filterMap_append, List.foldl_append]
-      rfl
-
-/-- **A datagram that a RECEIVE may give stays one** after such items. -/
+/-- **A datagram that a RECEIVE may give stays one** while nothing passes UDP's sides. -/
 theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize} {octets : List U8}
-    {from_ : sockets.udp.UdpTo} (may : ReceivableDatagram s r slot octets from_) (unfit : UnfitItems more.udpLog)
+    {from_ : sockets.udp.UdpTo} (may : ReceivableDatagram s r slot octets from_) (silent : more.udpLog = [])
     (past : Kept (udpRules s) udpReading r.udpRun (ordinaryIn r.udpLog))
     (grown : Kept (udpRules s) udpReading (r.and more).udpRun (ordinaryIn (r.and more).udpLog)) :
     ReceivableDatagram s (r.and more) slot octets from_ := by
   obtain ⟨steps, items, held, calls, two, src, port, dst, length, kept⟩ := may
   obtain ⟨_, out, out', rfl, -⟩ := receive_items calls two
-  have both : ordinaryIn (r.and more).udpLog = ordinaryIn r.udpLog ++ ordinaryIn more.udpLog := List.filterMap_append
-  have grown : Kept (udpRules s) udpReading (r.udpRun ++ more.udpRun)
-      (ordinaryIn r.udpLog ++ ordinaryIn more.udpLog) := by rw [← both]; exact grown
-  obtain ⟨silent, asked, given, _⟩ := past.step kept
-  obtain ⟨_, reports, _, _⟩ := past.step grown
+  have same : (r.and more).udpLog = r.udpLog := by simp [Records.and, silent]
+  rw [same] at grown
+  obtain ⟨sent, asked, given, _⟩ := past.step kept
+  obtain ⟨_, reports, _, _⟩ := past.step (run' := more.udpRun) (log' := []) (by simpa [Records.and] using grown)
   have gives := receive_given past kept
   rw [gives] at given
   obtain ⟨event, is, again⟩ : ∃ event, event = _ ∧ (udpRules s).Allowed (r.udpRun ++ more.udpRun ++ [event]) :=
-    ⟨_, rfl, receive_stays kept.allowed asked gives silent grown.allowed fun call here =>
-      unfit_asks unfit.ordinary _ call (Eq.mp (congrArg (call ∈ ·) reports) here)⟩
+    ⟨_, rfl, receive_stays kept.allowed asked gives sent grown.allowed fun call here =>
+      nomatch (Eq.mp (congrArg (call ∈ ·) reports) here : call ∈ [])⟩
   refine ⟨[event], _, held, calls, two, src, port, dst, length, ?_⟩
   subst is
-  rw [both]
+  rw [same]
   change Kept (udpRules s) udpReading (r.udpRun ++ more.udpRun ++ [_]) _
   exact
     { allowed := again
-      below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (_ ++ _)]; rfl
-      above := by
-        rw [List.flatMap_append, grown.above, tookAbove_append [] (_ ++ _)]
-        exact congrArg (_ ++ [·]) (unfit_port unfit.ordinary slot out _).symm
+      below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (ordinaryIn _)]; rfl
+      above := by rw [List.flatMap_append, grown.above, tookAbove_append [] (ordinaryIn _)]; rfl
       up := by rw [ups_append]; unfold Rfc.madeUp; rw [List.flatMap_append]; exact List.rel_append grown.up given
       down := by
         rw [downs_append]; unfold Rfc.madeDown; rw [List.flatMap_append]; exact List.rel_append grown.down .nil }
 
-/-- **The ledger over records that grew so**, with nothing of TCP. -/
-theorem ProgramOf.and_unfit {p : PublicProfile} {o : Offsets} {s : Settings} {state : p.State} {g : Program}
+/-- **The ledger over records that grew so.** -/
+theorem ProgramOf.and_silent {p : PublicProfile} {o : Offsets} {s : Settings} {state : p.State} {g : Program}
     {r more : Records} (before : ProgramOf o s state g r) (tcpLog : more.tcpLog = []) (tcpEvents : more.tcpEvents = [])
-    (unfit : UnfitItems more.udpLog) (past : Kept (udpRules s) udpReading r.udpRun (ordinaryIn r.udpLog))
+    (silent : more.udpLog = []) (past : Kept (udpRules s) udpReading r.udpRun (ordinaryIn r.udpLog))
     (grown : Kept (udpRules s) udpReading (r.and more).udpRun (ordinaryIn (r.and more).udpLog)) :
     ProgramOf o s state g (r.and more) :=
+  have same : (r.and more).udpLog = r.udpLog := by simp [Records.and, silent]
   before.with_udp_records (by simp [Records.and, tcpLog]) (by simp [Records.and, tcpEvents])
-    (fun h mem slot at_ => (congrArg (boundAt slot) (unfit.udpCalls_append _)).trans (before.bound h mem slot at_))
-    (fun h mem slot at_ => (before.permitted h mem slot at_).trans (unfit.permittedAt_append slot _ _).symm)
+    (fun h mem slot at_ => by rw [same]; exact before.bound h mem slot at_)
+    (fun h mem slot at_ => by rw [same]; exact before.permitted h mem slot at_)
     (fun h octets from_ shown =>
       have ⟨slot, port, bound, may⟩ := before.next h octets from_ shown
-      ⟨slot, port, bound, may.later unfit past grown⟩)
+      ⟨slot, port, bound, may.later silent past grown⟩)
     (fun h => (before.drafted h).trans (by simp [Records.and]))
 
 #print axioms ReceivableDatagram.later
-#print axioms ProgramOf.and_unfit
+#print axioms ProgramOf.and_silent
 
 end StackAccept

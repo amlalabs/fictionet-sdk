@@ -187,9 +187,9 @@ private theorem offered_of_layerEvent {item : UdpPullHistoryItem} {b : UdpLayerS
   | offered => cases is; rfl
   | _ => cases is
 
-theorem PublicUdpCrossing.layer {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log h) (items : List UdpPullHistoryItem) (taken : ∀ b, .offered b ∉ items) :
-    PublicUdpCrossing (log ++ publicLayerLog items) (h ++ items.map PublicUdpHistoryItem.layerEvent) := by
+theorem PublicUdpCrossing.layer {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log h) (items : List UdpPullHistoryItem) (taken : ∀ b, .offered b ∉ items) :
+    PublicUdpCrossing old (log ++ publicLayerLog items) (h ++ items.map PublicUdpHistoryItem.layerEvent) := by
   induction items generalizing log h with
   | nil => simpa [publicLayerLog] using before
   | cons item rest ih =>

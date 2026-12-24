@@ -351,7 +351,7 @@ in `rfc/texts/rfc4861.txt`, then the rfc/ rules that state it, `missing`, or
   "The Source Link-Layer Address option SHOULD be set to the host's link-layer address, if the IP source address is not the unspecified address." => missing
 
 #rfc_requirement "RFC 4861" "§6.3.7 s12"
-  "Before a host sends an initial solicitation, it SHOULD delay the transmission for a random amount of time between 0 and MAX_RTR_SOLICITATION_DELAY." => stated Link.Nd.Host.RsTimes
+  "Before a host sends an initial solicitation, it SHOULD delay the transmission for a random amount of time between 0 and MAX_RTR_SOLICITATION_DELAY." => stated Link.Nd.Host.RsTimes Link.Nd.Host.RsOwed
 
 #rfc_requirement "RFC 4861" "§6.3.7 s22"
   "Once the host sends a Router Solicitation, and receives a valid Router Advertisement with a non-zero Router Lifetime, the host MUST desist from sending additional solicitations on that interface, until the next time one of the above events occurs." => stated Link.Nd.Host.RsTimes

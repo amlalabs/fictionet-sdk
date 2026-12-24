@@ -364,7 +364,7 @@ theorem synSent_drop_step_records
         obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
         cases impossible)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
-    (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hnow_ge
+    (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hnow_ge (fun _ => rfl)
       (fun htw => by rw [hst] at htw; cases htw))
   have howed_eq : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto := by
     show owedReplies inc.agreed inc'.proto = _

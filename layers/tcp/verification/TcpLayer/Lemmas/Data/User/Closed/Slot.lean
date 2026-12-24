@@ -113,7 +113,10 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
         exact ⟨eligible, at_, before.trans later, due⟩
       idle_deadlines_exact := by
         obtain ⟨d1, d2, d3, d4, d5⟩ := h.idle_deadlines_exact
-        exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later⟩
+        exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later
+          (ready := fun _ eligible => by
+            have eligible : TcpEffect.KeepAliveEligible row.state := eligible
+            rw [closed] at eligible; rcases eligible with h | h | h <;> cases h)⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ active => absurd active inactive

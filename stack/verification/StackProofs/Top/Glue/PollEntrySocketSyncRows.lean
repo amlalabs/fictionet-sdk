@@ -37,7 +37,7 @@ theorem sync_sockets_slow_reaches_by_rows_of_lift
       exact .inl rfl) :
     ∃ final, PollReach tcp udp (chainSocketSyncApi tcp udp api allowTcp) initial final ∧
       RelatedByRows TcpRows s ss' control final := by
-  obtain ⟨addrs, pre, sized, drained, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨addrs, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
   have mtu := steps.setDeviceMtu
   unfold fictionet_layer_tcp.Tcp.set_device_mtu at mtu
   have mtuEq := Library.ok_inj mtu
@@ -64,10 +64,9 @@ theorem sync_sockets_slow_reaches_by_rows_of_lift
     rows := joined.upper.first.rows } } }
   let afterView : Socks := { ss' with tcp := { ss'.tcp with host := { ss'.tcp.host with rows := written } } }
   have exactView : Related s beforeView control joined := related.2
-  have observed : SyncSocketsSlowSteps tcp udp s beforeView afterView addrs pre sized drained checked
+  have observed : SyncSocketsSlowSteps tcp udp s beforeView afterView addrs checked
       { mtuHost with rows := joined.upper.first.rows } := by
-    refine ⟨steps.setAddresses, steps.preDrain, steps.preDrainEmpty, steps.setSizes, steps.postDrain,
-      steps.postDrainEmpty, steps.checkSources, ?_, ?_⟩
+    refine ⟨steps.setAddresses, steps.checkSources, ?_, ?_⟩
     · unfold fictionet_layer_tcp.Tcp.set_device_mtu
       rw [← mtuEq]
     · intro turn holder

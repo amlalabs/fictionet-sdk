@@ -29,17 +29,17 @@ theorem coldWildcardOccurrence_application_send_unchecked
     (eventEq : history.base.events.wildcards = past.filterMap ColdWildcardOccurrenceAction.erase)
     (rowOf : sockets.udp.UdpSockets.row_of udp before.udp handle = ok (.Ok slot))
     (rowAt : (udpRowsOf udp).row before.udp.udp.rows slot = ok (some row))
-    (everyAddress : row.address = none) (noSource : to_.local = none)
+    (everyAddress : row.address = none) (noSource : UdpNamesEvery row to_)
     (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (native : sockets.udp_calls.UdpSockets.send_slice udp before.udp st handle data to_ = ok (.Ok (), after)) :
-    ∃ entry occ tx es met at' met', ∃ pay pay' : Slice U8,
+    ∃ entry occ tx es met at' waited met', ∃ pay pay' : Slice U8,
       ColdWildcardSendReadback udp before.udp after handle data to_ slot row entry occ tx ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       ColdWildcardQueueAppend (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx at' met' pay' ∧
+        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx at' waited met' pay' ∧
       (let next := ledger ++ [(⟨occ, .queued es.length .unchecked⟩ : ColdWildcardLedgerEntry)]
        let trace := past ++ [.accept ledger.length occ es.length]
        let out := history.next ⟨[], [], [.enqueueUnchecked occ es.length]⟩
@@ -48,9 +48,9 @@ theorem coldWildcardOccurrence_application_send_unchecked
        ColdWildcardLedgerAlignment next out.base.tracked out.base.refusal ∧
        out.base.events.wildcards = trace.filterMap ColdWildcardOccurrenceAction.erase ∧
        out.At udp cfg facts n { before with udp := after }) := by
-  obtain ⟨entry, occ, tx, es, met, at', met', pay, pay', sent, view, pushed, _, _, reached⟩ :=
+  obtain ⟨entry, occ, tx, es, met, at', waited, met', pay, pay', sent, view, pushed, _, _, reached⟩ :=
     coldWildcardResolving_send_wildcard_of_run storage entries initial rowOf rowAt everyAddress noSource unchecked native
-  refine ⟨entry, occ, tx, es, met, at', met', pay, pay', sent, view, pushed,
+  refine ⟨entry, occ, tx, es, met, at', waited, met', pay, pay', sent, view, pushed,
     .step replayed (.accept ledger occ es.length), ?_, ?_, reached⟩
   · constructor
     · rw [List.filterMap_append, aligned.queue]
@@ -115,7 +115,7 @@ theorem ColdWildcardApplicationCall.follow_occurrences
       ColdWildcardResolvingHistory.next, ColdWildcardEgressHistory.next, ColdWildcardEgressEvents.append])
   cases call with
   | sendWildcard handle data to_ slot row rowOf rowAt everyAddress noSource unchecked native =>
-      obtain ⟨entry, occ, tx, es, met, at', met', pay, pay', _, _, _, replay, next, eq, at_⟩ :=
+      obtain ⟨entry, occ, tx, es, met, at', waited, met', pay, pay', _, _, _, replay, next, eq, at_⟩ :=
         coldWildcardOccurrence_application_send_unchecked storage entries initial replayed aligned eventEq
           rowOf rowAt everyAddress noSource unchecked native
       exact ⟨_, some (occ, es.length), at_, rfl, List.append_nil _, rfl, replay, next, eq⟩

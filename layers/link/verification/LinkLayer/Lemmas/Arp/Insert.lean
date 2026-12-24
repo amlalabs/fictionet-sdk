@@ -43,7 +43,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   let q2_tbl : _root_.Link.Calls.State := { q with arp := { q.arp with table := table2 } }
   change ∃ out, _ ∧ _ ∧ StateInv c out q2_tbl
   obtain ⟨s3, hlearn2, hs3_f, hs3_used, hs3_hint, hs3_cases⟩ :=
-    learn_yes_spec s2 sender sender_link .No ordinary notHeld hinv_s2.nb_nodup hinv_s2.nb_used_bound
+    learn_insert_spec s2 sender sender_link .Yes .No nofun ordinary notHeld hinv_s2.nb_nodup hinv_s2.nb_used_bound
       hinv_s2.nb_hint_valid
   have htbl2_pro : ∀ ea ∈ table2, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧ ea.2 ≤ s.now.val := by
     intro ea hea
@@ -64,7 +64,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
     cases List.mem_singleton.mp hy
     exact unpaired ea hea heq
   have table2Waiting (row : Neighbour) (member : row ∈ s2.neighbours.val)
-      (unresolved : row.kept = .Unresolved) (different : row.address ≠ sender)
+      (unresolved : isPending row.kept) (different : row.address ≠ sender)
       (counted : 0 < row.sent.val) (entry : _root_.Link.Arp.Entry × Nat)
       (found : entry ∈ table2) (same : entry.1.spa = bytes4 row.address) :
       entry.2 + s2.keep_ms.val ≤ s2.now.val := by
@@ -109,7 +109,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           case nbArpWaiting =>
             exact fun row member unresolved => by
                 rw [hs3_nb] at member
-                have room : row.kept ≠ .Empty := by rw [unresolved]; decide
+                have room : row.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
                 have old := (hinv_s2.nb_arp_waiting row member unresolved).1
                 have clock : s3.now = s2.now := by rw [hs3_f]
                 have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
@@ -268,7 +268,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   have oldInside : j < s2.neighbours.val.length := by rwa [List.length_set] at inside
                   let prior := s2.neighbours.val[j]
                   have member := List.getElem_mem oldInside
-                  have notEmpty : prior.kept ≠ .Empty := by rw [unresolved]; decide
+                  have notEmpty : prior.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
                   have different : prior.address ≠ sender := by
                     by_cases same : old.kept ≠ .Empty ∧ old.address = sender
                     · rw [← same.2]

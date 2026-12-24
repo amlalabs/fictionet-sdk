@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetLayerUdp.Groups.SourceCheck
-public import FictionetStack.Groups.sockets_udp_Pending
+public import FictionetStack.Groups.sockets_Endpoint
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,14 +25,16 @@ namespace fictionet_stack
 @[global_simps, irreducible]
 def sockets.udp.Pending.NONE : sockets.udp.Pending :=
   let a := Array.repeat 4#usize 0#u8
-  let a1 := Array.repeat 4#usize 0#u8
   {
-    «local» := (fictionet_core.addresses.Address.V4 a),
-    remote := (fictionet_core.addresses.Address.V4 a1),
-    port := 0#u16,
-    source := fictionet_layer_udp.SourceCheck.Unchecked,
+    «to» :=
+      {
+        remote :=
+          { address := (fictionet_core.addresses.Address.V4 a), port := 0#u16 },
+        «local» := none
+      },
     place := 0#usize,
-    len := core.num.Usize.MAX
+    len := core.num.Usize.MAX,
+    bootstrap := false
   }
 
 end fictionet_stack

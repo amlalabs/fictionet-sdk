@@ -1,3 +1,4 @@
+import LinkLayer.Top.Address4
 import Library
 import CallTime
 import CoreProofs.Lemmas.Loop.Admissible
@@ -41,40 +42,13 @@ private theorem same_now_eq {a b : ArrayLink} (h : LinkRecord.Part.now.Same a b)
 
 /-! ## Section 2: Link clock preservation across configure, arrive, refused, and pull -/
 
-private theorem link_withdraw4_keeps_now
-    {M A N O N6 R6 D6 Ow OU : Type}
-    {mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 Ow OU}
-    {s s' : fictionet_layer_link.Link M A N O N6 R6 D6 Ow OU} {addr : U32}
-    (h : fictionet_layer_link.Link.withdraw4 mem s addr = ok s') : s'.now = s.now := by
-  unfold fictionet_layer_link.Link.withdraw4 at h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  split at h
-  · cases Library.ok_inj h; rfl
-  · obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-    simp only [Std.uncurry_apply_pair] at h
-    iterate 4 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-    cases Library.ok_inj h; rfl
-
 theorem link_address4_keeps_now
     {M A N O N6 R6 D6 Ow OU : Type}
     {mem : fictionet_layer_link.memory.Memory M A N O N6 R6 D6 Ow OU}
     {s s' : fictionet_layer_link.Link M A N O N6 R6 D6 Ow OU}
     {req : fictionet_interface_packets.Address4Request}
     (h : fictionet_layer_link.Link.address4 mem s req = ok s') : s'.now = s.now := by
-  unfold fictionet_layer_link.Link.address4 at h
-  cases req with
-  | Install _ =>
-    obtain ⟨b, -, h⟩ := Library.bind_ok_inv h
-    cases b with
-    | true => cases Library.ok_inj h; rfl
-    | false =>
-      obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
-      simp only [Std.uncurry_apply_pair] at h
-      split at h
-      · iterate 3 obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-        cases Library.ok_inj h; rfl
-      · cases Library.ok_inj h; rfl
-  | Withdraw _ => exact link_withdraw4_keeps_now h
+  rw [LinkAddress4.address4_frame mem h]
 
 private theorem drop_owed_na_loop_keeps_now {s : ArrayLink} {addr : U128} {size k : Usize} {res}
     (h : fictionet_layer_link.discovery.Link.drop_owed_na_loop Mem s addr size k = ok res) :

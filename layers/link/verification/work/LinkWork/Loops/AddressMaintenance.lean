@@ -1,4 +1,4 @@
-import FictionetLayerLinkCounted.Link_withdraw4_loop
+import FictionetLayerLinkCounted.close_up_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import FictionetLayerLinkCounted.discovery_Link_remove_router_loop
@@ -12,18 +12,18 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-theorem Link.withdraw4_loop_rounds_le (limit at_ : Usize) (places : Slice U32) :
-    Bounded (Link.withdraw4_loop limit at_ places) (limit.val - at_.val) := by
+theorem close_up_loop_rounds_le (limit at_ : Usize) (places : Slice U32) :
+    Bounded (close_up_loop places at_ limit) (limit.val - at_.val) := by
   generalize hk : limit.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing places at_ with
   | _ k ih =>
     subst hk
-    rw [Link.withdraw4_loop]
+    rw [close_up_loop]
     apply Bounded.bind_lift
     intro nxt run
     have hv := Counted.uscalar_add_ok run
     bound_ite
-    · have IH : ∀ places, Bounded (Link.withdraw4_loop limit nxt places)
+    · have IH : ∀ places, Bounded (close_up_loop places nxt limit)
           (limit.val - nxt.val) := fun places => ih _ (by scalar_tac) nxt places rfl
       clear ih
       bound_done

@@ -141,9 +141,9 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | tcpReadable _ _ _ ran => exact PublicCall.tcpReadable_steps reached ran
   | tcpPeek _ _ _ _ ran => exact PublicCall.tcpPeek_steps reached ran
   | tcpPeekSlice _ _ _ _ _ ran => exact PublicCall.tcpPeekSlice_steps reached ran
-  | addUdp _ _ ran => exact PublicCall.addUdp_steps reached ran
+  | addUdp _ _ ran => exact PublicCall.addUdp_stepsSaw reached ran
   | removeUdp _ _ _ _ ran => exact PublicCall.removeUdp_steps reached ran
-  | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_steps reached ran
+  | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_stepsSaw reached ran
   | bindUdp _ _ _ _ _ ran => exact PublicCall.bindUdp_steps reached ran
   | setUdpOptions _ _ _ _ _ ran => exact PublicCall.setUdpOptions_steps reached ran
   | takeUdpError _ _ _ _ ran => exact PublicCall.takeUdpError_steps reached ran

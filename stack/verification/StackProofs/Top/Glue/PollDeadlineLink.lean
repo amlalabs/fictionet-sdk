@@ -66,10 +66,10 @@ theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Call
   obtain ⟨gone, added, calls⟩ := stages.linkCalls
   have single : stages.len6 = 1#usize :=
     UScalar.eq_of_val_eq (by rw [StackEffect.address_count_val stages.length6]; rfl)
-  obtain ⟨_, clear, cleared⟩ := stages.clearV4
-  obtain ⟨_, rel, clock1⟩ := configure_loop0_preserves_linkConfigRel clear rel
-  change LinkConfigRel c₀ (unpackConfigureClearV4 _) _ h at rel
-  rw [← cleared] at rel
+  obtain ⟨_, withdraw, kept⟩ := stages.withdraw4
+  obtain ⟨_, rel, clock1⟩ := configure_loop0_preserves_linkConfigRel withdraw rel
+  change LinkConfigRel c₀ (unpackConfigureKept4 _) _ h at rel
+  rw [← kept] at rel
   obtain ⟨_, rel, clock2⟩ := configure_loop1_preserves_linkConfigRel stages.address4 rel
   obtain ⟨⟨_, rel⟩, clock3⟩ : (∃ more, LinkConfigRel c₀ stages.withBroadcasts more h) ∧
       stages.withBroadcasts.now = stages.linkV4.now :=
@@ -89,7 +89,7 @@ theorem NativeStackConfigureStages.tests {R MB : Usize} {c₀ : _root_.Link.Call
   rw [single, same] at installs
   rw [stages.returned_layers.1]
   refine installs.tests rel ?_ rows first some_ away one
-  rw [clock, clock3, clock2, cleared]
+  rw [clock, clock3, clock2, kept]
   exact clock1.symm
 
 section Reached
@@ -120,7 +120,7 @@ theorem PublicReached.linkConfigRel_zero (reached : PublicReached p state m)
   have rel := m.base.linkClock.to_rel stage there
   rw [m.base.linkRel, ← reached.lower.medium, ethernet] at rel
   rw [reached.lower.deviceMtu] at six
-  simp only [configuredLinkRelForMedium, six, ↓reduceIte] at rel
+  simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at rel
   exact ⟨rel.1, low⟩
 
 /-- An address under test at time 0 is a deadline of Link's log. -/

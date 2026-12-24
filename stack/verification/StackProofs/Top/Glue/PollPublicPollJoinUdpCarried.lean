@@ -250,14 +250,15 @@ structure UdpCarried (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg)
   state : ∃ q tagged, PublicSourceState mem c₀ facts₀ n u next.ordinary next.log.model q tagged next.entries
       next.lookups next.refusal ∧ PublicUdpOrdinalAlignment accepted next tagged
 
-/-- From the history `next` UDP went on to the host `u`, and `items` passed. -/
+/-- From the history `next` UDP went on to the host `u`, and `items` passed, from any log that ends there. -/
 def UdpGoesOn (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
     (n : Usize) (next : PublicSourceHistory) (ended : List (Nat × UdpOutcome)) (u : UdpState)
     (items : List PublicUdpHistoryItem) : Prop :=
   ∃ (after : PublicSourceHistory) (ordinary : List RetainedUdpEvent) (log : PublicUdpLog)
     (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
     after.ordinary = next.ordinary ++ ordinary ∧ after.log = next.log ++ log ∧ log.sends = [] ∧
-    (∀ {l crossed}, PublicUdpCrossing l crossed → PublicUdpCrossing (l ++ log) (crossed ++ items)) ∧
+    (∀ {old l crossed}, old ++ l.sends = next.log.sends → PublicUdpCrossing old l crossed →
+      PublicUdpCrossing old (l ++ log) (crossed ++ items)) ∧
     UdpEndsRead accepted ends items ∧ UdpCarried mem c₀ facts₀ n u after accepted (ended ++ ends) owing
 
 end Carried
@@ -280,7 +281,7 @@ theorem PublicUdpOn.carried {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publi
     (on : PublicUdpOn m u h) : ∃ (next : PublicSourceHistory) (log : PublicUdpLog)
       (accepted : List PublicUdpOrdinalEntry) (ends : List (Nat × UdpOutcome)) (owing : Option Nat),
       (∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary) ∧ (next.log = m.udp.log ++ log ∧ log.sends = []) ∧
-      PublicUdpCrossing log h ∧ UdpSentRead next ends h ∧
+      PublicUdpCrossing m.udp.log.sends log h ∧ UdpSentRead next ends h ∧
       UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u next
         accepted (m.ended ++ ends) owing :=
   let ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
@@ -292,7 +293,8 @@ theorem UdpCarried.on {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUdpHi
     {ends : List (Nat × UdpOutcome)} {owing : Option Nat}
     (carried : UdpCarried p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows u
       next accepted (m.ended ++ ends) owing) (run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary)
-    (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing log h) (written : UdpSentRead next ends h) :
+    (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
+    (written : UdpSentRead next ends h) :
     PublicUdpOn m u h :=
   let ⟨q, tagged, state, aligned⟩ := carried.state
   let ⟨_, sends, reads⟩ := written
@@ -304,7 +306,8 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
     {next : PublicSourceHistory} {log : PublicUdpLog} {ends : List (Nat × UdpOutcome)}
     (step : UdpGoesOn p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts m.base.udpRows next
       (m.ended ++ ends) u' items) (run : ∃ ordinary, next.ordinary = m.udp.ordinary ++ ordinary)
-    (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing log h) (written : UdpSentRead next ends h) :
+    (logged : next.log = m.udp.log ++ log ∧ log.sends = []) (crossing : PublicUdpCrossing m.udp.log.sends log h)
+    (written : UdpSentRead next ends h) :
     PublicUdpOn m u' (h ++ items) := by
   obtain ⟨after, ordinary', log', accepted, ends', owing, run', logged', quiet, crosses, written', carried⟩ := step
   obtain ⟨ordinary, run⟩ := run
@@ -312,7 +315,8 @@ theorem UdpGoesOn.on {u' : Udp p.UM p.U p.P p.Rows p.Addr} {h items : List Publi
   refine UdpCarried.on (ends := ends ++ ends') (List.append_assoc .. ▸ carried)
     ⟨ordinary ++ ordinary', by rw [run', run, List.append_assoc]⟩ ⟨by rw [logged', logged.1, List.append_assoc], by
       rw [PublicUdpLog.sends_append, logged.2, quiet]; rfl⟩
-    (crosses crossing) ⟨accepted, UdpCarried.sends carried, (reads.kept (more := log'.sends) (by
+    (crosses (by rw [logged.1, PublicUdpLog.sends_append]) crossing)
+    ⟨accepted, UdpCarried.sends carried, (reads.kept (more := log'.sends) (by
       rw [UdpCarried.sends carried, sends, logged', PublicUdpLog.sends_append])).append written'⟩
 
 end StackGlue.Poll

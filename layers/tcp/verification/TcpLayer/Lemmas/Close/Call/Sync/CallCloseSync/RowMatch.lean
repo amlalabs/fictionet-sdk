@@ -681,9 +681,17 @@ theorem close_sync_rowMatch
     exact fun _ => by
       rw [hinc1_proto, keepAlivesUnanswered_snoc_closeRequested, rxs_snoc_closeRequested,
         lastKeepAliveTime_snoc_closeRequested, probesAnswered_snoc_closeRequested, hr1_eq']
-      obtain ⟨count, clocks, answered, lkaL⟩ := hm.alive_sync hft_r
+      obtain ⟨count, clocks, answered, lkaL, rests⟩ := hm.alive_sync hft_r
       have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
-      exact ⟨count, clocks, fun _ => answered live, fun _ => lkaL live⟩
+      refine ⟨count, clocks, fun _ => answered live, fun _ => lkaL live, fun eligible => ?_⟩
+      change TcpEffect.KeepAliveEligible (TcpLayerTopCloseSpec.finQueuedState r.state) at eligible
+      have before : TcpEffect.KeepAliveEligible r.state := by
+        rcases hsync_st with h | h | h
+        · rw [h] at eligible; rcases eligible with e | e | e <;> cases e
+        · rw [h] at eligible; rcases eligible with e | e | e <;> cases e
+        · exact .inr (.inl h)
+      exact rests.append hinc1_ent
+        (by rw [hinc1_ent, proj_snoc_close_user, lastKeepAliveTime_snoc_closeRequested]; rfl) before
   case ack_allowance_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ack_allowance_sync
     exact fun _ _ => by

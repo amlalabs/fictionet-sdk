@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.BROADCAST
+public import FictionetLayerLink.Groups.LINK_LOCAL_BROADCAST
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_cached_link
@@ -43,38 +44,41 @@ def Link.destination_slot
   match hop with
   | fictionet_core.addresses.Address.V4 a =>
     let address ← lift (core.num.U32.from_be_bytes a)
-    let o ← Link.cached_link memoryMemoryInst self address self.now
-    match o with
-    | none =>
-      if address = core.num.U32.MAX
-      then ok (some BROADCAST, core.num.Usize.MAX)
-      else
-        let i ← Array.index_usize a 0#usize
-        let i1 ← i >>> 4#i32
-        if i1 = 14#u8
-        then
-          let i2 ← Array.index_usize a 1#usize
-          let i3 ← lift (i2 &&& 127#u8)
-          let i4 ← Array.index_usize a 2#usize
-          let i5 ← Array.index_usize a 3#usize
-          ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i3, i4, i5 ]),
-            core.num.Usize.MAX)
+    if address = LINK_LOCAL_BROADCAST
+    then ok (some BROADCAST, core.num.Usize.MAX)
+    else
+      let o ← Link.cached_link memoryMemoryInst self address self.now
+      match o with
+      | none =>
+        if address = core.num.U32.MAX
+        then ok (some BROADCAST, core.num.Usize.MAX)
         else
-          let o1 ← Link.lookup_slot memoryMemoryInst self address self.now
-          match o1 with
-          | none =>
-            let i2 ← Array.index_usize a 3#usize
-            let i3 ← lift (i2 &&& 3#u8)
-            if i3 = 3#u8
-            then
-              let b ← Link.broadcast4 memoryMemoryInst self address
-              if b
-              then ok (some BROADCAST, core.num.Usize.MAX)
+          let i ← Array.index_usize a 0#usize
+          let i1 ← i >>> 4#i32
+          if i1 = 14#u8
+          then
+            let i2 ← Array.index_usize a 1#usize
+            let i3 ← lift (i2 &&& 127#u8)
+            let i4 ← Array.index_usize a 2#usize
+            let i5 ← Array.index_usize a 3#usize
+            ok (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i3, i4, i5 ]),
+              core.num.Usize.MAX)
+          else
+            let o1 ← Link.lookup_slot memoryMemoryInst self address self.now
+            match o1 with
+            | none =>
+              let i2 ← Array.index_usize a 3#usize
+              let i3 ← lift (i2 &&& 3#u8)
+              if i3 = 3#u8
+              then
+                let b ← Link.broadcast4 memoryMemoryInst self address
+                if b
+                then ok (some BROADCAST, core.num.Usize.MAX)
+                else ok (none, core.num.Usize.MAX)
               else ok (none, core.num.Usize.MAX)
-            else ok (none, core.num.Usize.MAX)
-          | some p => let («at», link) := p
-                      ok (some link, «at»)
-    | some _ => ok (o, core.num.Usize.MAX)
+            | some p => let («at», link) := p
+                        ok (some link, «at»)
+      | some _ => ok (o, core.num.Usize.MAX)
   | fictionet_core.addresses.Address.V6 a =>
     let b ← Link.ipv6_disabled memoryMemoryInst self
     if b

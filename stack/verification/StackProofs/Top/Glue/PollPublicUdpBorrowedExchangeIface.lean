@@ -1,5 +1,4 @@
 import LinkLayer.Top.HasIpv4Broadcasts
-import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.FreshIp
 
@@ -217,7 +216,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s0.stack.ip.host s0.stack.link broadcasts has4
-      (by rw [cap4]; decide) (takes_loopback_empty _ hLinkAdv.2.2.2.2.2.2.2.1 hLinkAdv.2.2.2.2.2.2.2.2.2.1)
+      (by rw [cap4]; decide) (.inl hLinkAdv.2.2.2.2.2.2.2.1) hLinkAdv.2.2.2.2.2.2.2.2.2.1
   let h : StackHost R0 MB0 := { s0.stack.ip.host with v4 := hostPlaces, v4_len := 1#usize }
   let link1 : LinkLayerState.ArrayLink := { s0.stack.link with
     addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX }
@@ -271,7 +270,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
   have sync : Stack.sync_link_due outStack = ok nextStack := by
     rw [StackEffect.sync_link_due_eq, hDueEq.1, hDueEq.2]
     simp [nextStack]
-  have hc0 : Stack.configure_loop0 s0.stack.link 0#usize = ok
+  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 s0.stack.link 0#usize = ok
       (s0.stack.link.medium, s0.stack.link.receive_limit, s0.stack.link.device_mtu, s0.stack.link.address,
        s0.stack.link.addresses, s0.stack.link.addresses_len, s0.stack.link.ipv4_broadcasts,
        s0.stack.link.broadcasts_capacity, s0.stack.link.broadcasts_len, s0.stack.link.neighbours,
@@ -281,6 +280,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
        s0.stack.link.owed_up_start, s0.stack.link.owed_up_len, s0.stack.link.upward_notices,
        s0.stack.link.now, s0.stack.link.due, s0.stack.link.arp_due, s0.stack.link.deferred,
        s0.stack.link.last_deferral, s0.stack.link.prior_deferral) := by
+    intro v4 n4
     rw [StackEffect.configure_loop0_eq]; simp [hLinkAdv.2.2.2.2.2.2.2.1]
   have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6 s0.stack.last_now 0#usize link1 0#usize = ok
       (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
@@ -310,7 +310,7 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     refine thenOk addresses4 (thenOk (empty_prefix_arr _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s0.stack.ip s0.stack.last_now hRedirect4) ?_
-    refine thenOk (StackEffect.kept_addrs4_none hLinkAdv.2.2.2.2.2.2.2.1 _ _) (thenOk hc0 ?_)
+    refine thenOk (hc0 _ _) ?_
     rw [hostReset]
     have installedOne := installed; rw [n4] at installedOne
     refine thenOk installedOne ?_

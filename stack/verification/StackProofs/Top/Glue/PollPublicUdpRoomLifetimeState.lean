@@ -4,13 +4,13 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancy
 /-! # A UDP reservation between `send_room` and `send_written`
 
 `send_room` gives a run of the send queue's octets and the entry keeps where the run
-is, how long it is, where the datagram goes and the source check found then. Other
+is, how long it is and where the call said the datagram goes. Other
 public calls may come before `send_written`. This file says what they may do to the
 row (`UdpRowAged`, `UdpTableAged`), when the room still stands (`UdpRoomLive`) and what
 the table says once it does not (`UdpRoomOver`).
 
-The source check in a room is the one made at `send_room`. Nothing here says that the
-host still has that address. -/
+Whether the datagram may go is judged by `send_written`, at that moment. Nothing here
+says that it may. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open Machines.Storage StackEffect.StorageSliceVec
@@ -59,7 +59,7 @@ structure UdpRowAged (mem : memory.Memory UM U P Rows Addr) (before after : Sock
   remote : after.remote = before.remote
   tx : UdpTxAged mem before.tx after.tx
 
-/-- Every row aged, and there are as many. -/
+/-- Every row aged, there are as many, and none lost its permission. -/
 structure UdpRowsAged (mem : memory.Memory UM U P Rows Addr) (before after : Rows) : Prop where
   count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after =
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.count before
@@ -67,6 +67,9 @@ structure UdpRowsAged (mem : memory.Memory UM U P Rows Addr) (before after : Row
     ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧ UdpRowAged mem row next
   none_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok none →
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok none
+  permit : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok (some row) →
+    row.bootstrap = .Acquiring →
+    ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧ next.bootstrap = .Acquiring
 
 end Layer
 

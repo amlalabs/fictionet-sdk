@@ -343,18 +343,17 @@ theorem udp_pull_all_keeps_too_big
     after.udp.too_big = before.udp.too_big :=
   (udp_pull_all_to_run udp h).2
 
-/-- The retry-resume pre-pull preserves both `tcp.host.too_big` and
+/-- UDP's pull before a resume preserves both `tcp.host.too_big` and
 `udp.udp.too_big` unconditionally. -/
-theorem pullAfterRetry_keeps_too_big
+theorem udpPulled_keeps_too_big
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
     {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (h : pullAfterRetry udp start = ok ready) :
+    (h : udpPulled udp start = ok ready) :
     ready.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
     ready.udp.udp.too_big = start.sockets.udp.udp.too_big := by
-  rcases pullAfterRetry_cases h with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
-  · exact ⟨rfl, rfl⟩
-  · exact ⟨rfl, udp_pull_all_keeps_too_big udp pulled⟩
+  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran h
+  exact ⟨rfl, udp_pull_all_keeps_too_big udp pulled⟩
 
 #print axioms tcp_step_keeps_too_big
 #print axioms udp_prepare_keeps_too_big
@@ -371,6 +370,6 @@ theorem pullAfterRetry_keeps_too_big
 #print axioms send_udp_eth_keeps_too_big
 #print axioms udp_step_keeps_too_big
 #print axioms udp_pull_all_keeps_too_big
-#print axioms pullAfterRetry_keeps_too_big
+#print axioms udpPulled_keeps_too_big
 
 end StackGlue.Poll

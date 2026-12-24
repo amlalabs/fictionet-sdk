@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Pending
 import CoreProofs.Lemmas.Loop.For
 import Library
 import LinkLayer.Effect.Spaced
@@ -31,12 +32,12 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 address is being resolved, a request is wanted, requests are left, and it is
 spaced from the last. -/
 def asksNow (n : Neighbour) (now : U64) : Bool :=
-  (((match n.kept with | .Empty => false | .Unresolved => true | .Resolved => false) &&
+  ((isPending n.kept &&
       (match n.want with | .No => false | .Yes => true)) && decide (n.sent < ARP_ATTEMPTS)) &&
     spacedNow n.asked now
 
 theorem asksNow_eq_true (n : Neighbour) (now : U64) :
-    asksNow n now = true ↔ n.kept = .Unresolved ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
+    asksNow n now = true ↔ isPending n.kept ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
       spacedNow n.asked now = true := by
   have attempts : ARP_ATTEMPTS.val = 3 := by simp [LinkEffect.arp_attempts_eq]
   unfold asksNow
@@ -89,7 +90,7 @@ private theorem wanted_loop_body (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
         let at1 ← at_ + 1#usize
         Link.wanted_loop mem s.neighbours now count at1) := by
   have lt : at_ < count := below
-  rw [Link.wanted_loop.eq_1, ite_eq_left lt, asRef, Std.bind_ok, read, Std.bind_ok, spaced_eq]
+  rw [Link.wanted_loop.eq_1, ite_eq_left lt, asRef, Std.bind_ok, read, Std.bind_ok, spaced_eq, pending_eq]
   unfold asksNow
   cases n.kept <;> cases n.want <;> simp
 

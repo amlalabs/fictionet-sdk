@@ -34,13 +34,16 @@ theorem RetainedUdpBundleState.reportPull {mem : memory.Memory UM U P Rows Addr}
       (UdpTakes mem).pull s now = ok (report, s') ∧
       RetainedUdpBundleState mem c₀ facts₀ n s' (l ++ es)
         (h ++ [.above (.call (.inr ())), .up (.answer (.inr report))]) q' tagged' ∧
-      q'.live = q.live := by
-  obtain ⟨p, s', es, q', tagged', hPull, hNotTaken, hNothingNil, st', hLv⟩ :=
+      q'.live = q.live ∧
+      (Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst) ∧
+      ∃ base, es.map RetainedUdpEvent.toConfigured =
+        (udpAddressedPullEvents report base).map UdpConfiguredEvent.pull := by
+  obtain ⟨p, s', es, q', tagged', hPull, hNotTaken, hNothingNil, st', hLv, went⟩ :=
     st.pull hM rows hSendFacts now
   cases p with
   | Taken => exact (hNotTaken rfl).elim
   | Nothing =>
-    obtain rfl := hNothingNil rfl
+    obtain ⟨rfl, _⟩ := hNothingNil rfl
     have hRun0 : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q' := by
       simpa using st'.run
     have hRun' := Rfc.Runs.snoc hRun0
@@ -54,7 +57,8 @@ theorem RetainedUdpBundleState.reportPull {mem : memory.Memory UM U P Rows Addr}
       rw [projectUdpHistory_append, projectUdpHistory_append, projectUdpHistory_pull_call]
       rfl
     exact ⟨.Nothing, s', [.configured (.pull (.reportPull (some false)))], q', tagged', hPull,
-      ⟨hRun', hKept', st'.notUnfit, st'.body.with_ups (fun hd => by rw [hUpsEq]), st'.slotSound⟩, hLv⟩
+      ⟨hRun', hKept', st'.body.with_ups (fun hd => by rw [hUpsEq]), st'.slotSound⟩, hLv,
+      RetainedUdpEvent.went_append ⟨went.1, by simp⟩ (RetainedUdpEvent.went_one rfl trivial), [], rfl⟩
   | Up report =>
     have hInsertRun : ∀ (xs : List RetainedUdpEvent) (q2 : RunWithConfig),
         Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ xs) q2 →
@@ -114,8 +118,13 @@ theorem RetainedUdpBundleState.reportPull {mem : memory.Memory UM U P Rows Addr}
         ups (projectUdpHistory (h ++ pulled (.Up report : layer.Pulled Ab))) := by
       rw [projectUdpHistory_append, projectUdpHistory_append, projectUdpHistory_pull_call]
       rfl
+    obtain ⟨base, reads⟩ := PulledEvent.base went.2
     exact ⟨.Up report, s', .configured (.pull (.reportPull none)) :: es, q', tagged', hPull,
-      ⟨hRun', hKept', st'.notUnfit, st'.body.with_ups (fun hd => by rw [hUpsEq]), st'.slotSound⟩, hLv⟩
+      ⟨hRun', hKept', st'.body.with_ups (fun hd => by rw [hUpsEq]), st'.slotSound⟩, hLv,
+      RetainedUdpEvent.went_append (RetainedUdpEvent.went_one (facts₀ := facts₀) (c₀ := c₀)
+        (Holds := RetainedUdpEvent.SizeFirst) (q := q) (q' := q) (e := .configured (.pull (.reportPull none))) rfl trivial)
+        (went.imp_right fun told e inside => (told e inside).1),
+      base, by rw [List.map_cons, reads]; rfl⟩
 
 end RetainedPull
 

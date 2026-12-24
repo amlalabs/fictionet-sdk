@@ -95,7 +95,7 @@ theorem coldWildcardResolving_unblocked_of_run
   obtain ⟨readP, _, _, error, body⟩ := stP.body.unblocked storage.rows nativeP
   have sameAt : p.deferred_at = before.udp.udp.deferred_at := by rw [cleared.frame]
   have stP' : ColdWildcardManyOwingState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n p' _ _ q tagged _ _ :=
-    ⟨stP.run, stP.kept, by rw [error.1, error.2]; exact stP.notUnfit, body,
+    ⟨stP.run, stP.kept, body,
       fun empty => stP.slotSound (error.1.symm.trans empty)⟩
   have cleared' : UdpLookupsCleared udp.fictionet_layer_udpmemoryMemoryInst history.lookups after.udp.udp p' := by
     refine ⟨?_, readP.count.trans (cleared.count.trans read.count.symm), fun i => ?_, fun i sock some_ here => ?_⟩

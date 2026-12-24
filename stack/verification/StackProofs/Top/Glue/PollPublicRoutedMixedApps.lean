@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicMixedLifecycle
 
 Specializes `public_full_range_routed_mixed_v4_wrap_then_poll_{native_tx,exact_tx}`
 (consuming `ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap` via
-`IpNativeV4WrapRouteResidue` alongside step-local `MixedPollSyncAdmission`) to:
+`IpNativeV4WrapRouteResidue`) to:
 1. the full `18`-combination concrete matrix across all 3 link media
    (`LinkConfigRel` `1280..1500`, `DisabledV6EthConfigRel` `68..1279`,
    `BareIpConfigRel` `68..1500`), both standard storage families (`&mut [T]`
@@ -63,8 +63,6 @@ theorem full_range_routed_mixed_borrowed_native_tx
       IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -79,7 +77,7 @@ theorem full_range_routed_mixed_borrowed_native_tx
     borrowTcpEntriesLawful borrowBufferAsRefInjective (borrowUdpStorageLaws boot)
     (borrowUdpEntriesLawful boot)
     (borrowUdpSocketsMemory_addressesLawful boot) ifaceNew startTcp installed onDevice startUdp sockNew residue
-    prefixSeq finalSyncAdm returned
+    prefixSeq returned
 
 theorem full_range_routed_mixed_borrowed_exact_tx
     (boot : fictionet_layer_udp.Bootstrap)
@@ -107,8 +105,6 @@ theorem full_range_routed_mixed_borrowed_exact_tx
       IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -123,7 +119,7 @@ theorem full_range_routed_mixed_borrowed_exact_tx
     borrowTcpEntriesLawful borrowBufferAsRefInjective (borrowUdpStorageLaws boot)
     (borrowUdpEntriesLawful boot)
     (borrowUdpSocketsMemory_addressesLawful boot) exactTx ifaceNew startTcp installed onDevice startUdp sockNew
-    residue prefixSeq finalSyncAdm returned
+    residue prefixSeq returned
 
 /-- Full-range (`68..1500` at standard arenas) borrowed `&mut [T]` routed mixed
 TCP + UDP lifecycle matrix across all 3 media (`LinkConfigRel` `1280..1500`,
@@ -155,8 +151,6 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
       IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
@@ -232,28 +226,28 @@ theorem concrete_full_range_routed_mixed_borrowed_matrix
             PublicRouteStepObservationExactTx driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               mid (.poll timestamp answer) out))) := by
   have hNat := full_range_routed_mixed_borrowed_native_tx boot ifaceNew startTcp installed
-    onDevice startUdp sockNew residue prefixSeq finalSyncAdm returned
+    onDevice startUdp sockNew residue prefixSeq returned
   refine ⟨fun hEth h1280 => ⟨hNat.of_eth_v6 hEth h1280,
       fun lb => (full_range_routed_mixed_borrowed_exact_tx boot
         (exactTxGrant_of_loopback lb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280,
+        startUdp sockNew residue prefixSeq returned).of_eth_v6 hEth h1280,
       fun {_} flb => (full_range_routed_mixed_borrowed_exact_tx boot
         (exactTxGrant_of_fixedLoopback flb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280⟩,
+        startUdp sockNew residue prefixSeq returned).of_eth_v6 hEth h1280⟩,
     fun hEth hLt => ⟨hNat.of_eth_disabled_v6 hEth hLt,
       fun lb => (full_range_routed_mixed_borrowed_exact_tx boot
         (exactTxGrant_of_loopback lb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt,
+        startUdp sockNew residue prefixSeq returned).of_eth_disabled_v6 hEth hLt,
       fun {_} flb => (full_range_routed_mixed_borrowed_exact_tx boot
         (exactTxGrant_of_fixedLoopback flb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt⟩,
+        startUdp sockNew residue prefixSeq returned).of_eth_disabled_v6 hEth hLt⟩,
     fun hIp => ⟨hNat.of_bare_ip hIp,
       fun lb => (full_range_routed_mixed_borrowed_exact_tx boot
         (exactTxGrant_of_loopback lb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_bare_ip hIp,
+        startUdp sockNew residue prefixSeq returned).of_bare_ip hIp,
       fun {_} flb => (full_range_routed_mixed_borrowed_exact_tx boot
         (exactTxGrant_of_fixedLoopback flb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_bare_ip hIp⟩⟩
+        startUdp sockNew residue prefixSeq returned).of_bare_ip hIp⟩⟩
 
 /-! ### Owned `Vec<T>` storage specializations and `1500`-byte owned constructors -/
 
@@ -282,8 +276,6 @@ theorem full_range_routed_mixed_vec_native_tx
       IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
@@ -298,7 +290,7 @@ theorem full_range_routed_mixed_vec_native_tx
     vecTcpEntriesLawful vecBufferAsRefInjective (vecUdpStorageLaws boot)
     (vecUdpEntriesLawful boot)
     (vecUdpSocketsMemory_addressesLawful boot) ifaceNew startTcp installed onDevice startUdp sockNew residue
-    prefixSeq finalSyncAdm returned
+    prefixSeq returned
 
 theorem full_range_routed_mixed_vec_exact_tx
     (boot : fictionet_layer_udp.Bootstrap)
@@ -326,8 +318,6 @@ theorem full_range_routed_mixed_vec_exact_tx
       IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
@@ -342,7 +332,7 @@ theorem full_range_routed_mixed_vec_exact_tx
     vecTcpEntriesLawful vecBufferAsRefInjective (vecUdpStorageLaws boot)
     (vecUdpEntriesLawful boot)
     (vecUdpSocketsMemory_addressesLawful boot) exactTx ifaceNew startTcp installed onDevice startUdp sockNew
-    residue prefixSeq finalSyncAdm returned
+    residue prefixSeq returned
 
 /-- Full-range (`68..1500` at standard arenas) owned `Vec<T>` routed mixed
 TCP + UDP lifecycle matrix across all 3 media and all 3 driver contracts. -/
@@ -371,8 +361,6 @@ theorem concrete_full_range_routed_mixed_vec_matrix
       IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     (s.stack.link.medium = .Ethernet → 1280 ≤ s.cx.device_ip_mtu.val →
@@ -448,28 +436,28 @@ theorem concrete_full_range_routed_mixed_vec_matrix
             PublicRouteStepObservationExactTx driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               mid (.poll timestamp answer) out))) := by
   have hNat := full_range_routed_mixed_vec_native_tx boot ifaceNew startTcp installed
-    onDevice startUdp sockNew residue prefixSeq finalSyncAdm returned
+    onDevice startUdp sockNew residue prefixSeq returned
   refine ⟨fun hEth h1280 => ⟨hNat.of_eth_v6 hEth h1280,
       fun lb => (full_range_routed_mixed_vec_exact_tx boot
         (exactTxGrant_of_loopback lb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280,
+        startUdp sockNew residue prefixSeq returned).of_eth_v6 hEth h1280,
       fun {_} flb => (full_range_routed_mixed_vec_exact_tx boot
         (exactTxGrant_of_fixedLoopback flb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_v6 hEth h1280⟩,
+        startUdp sockNew residue prefixSeq returned).of_eth_v6 hEth h1280⟩,
     fun hEth hLt => ⟨hNat.of_eth_disabled_v6 hEth hLt,
       fun lb => (full_range_routed_mixed_vec_exact_tx boot
         (exactTxGrant_of_loopback lb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt,
+        startUdp sockNew residue prefixSeq returned).of_eth_disabled_v6 hEth hLt,
       fun {_} flb => (full_range_routed_mixed_vec_exact_tx boot
         (exactTxGrant_of_fixedLoopback flb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_eth_disabled_v6 hEth hLt⟩,
+        startUdp sockNew residue prefixSeq returned).of_eth_disabled_v6 hEth hLt⟩,
     fun hIp => ⟨hNat.of_bare_ip hIp,
       fun lb => (full_range_routed_mixed_vec_exact_tx boot
         (exactTxGrant_of_loopback lb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_bare_ip hIp,
+        startUdp sockNew residue prefixSeq returned).of_bare_ip hIp,
       fun {_} flb => (full_range_routed_mixed_vec_exact_tx boot
         (exactTxGrant_of_fixedLoopback flb) ifaceNew startTcp installed onDevice
-        startUdp sockNew residue prefixSeq finalSyncAdm returned).of_bare_ip hIp⟩⟩
+        startUdp sockNew residue prefixSeq returned).of_bare_ip hIp⟩⟩
 
 /-- Actual `1500`-byte Ethernet (`1514`-byte frame) standard owned constructor
 wired to the routed mixed TCP + UDP lifecycle headline. -/
@@ -490,8 +478,6 @@ theorem standard_owned_constructed_routed_mixed_eth_v6
           IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor) →
         PublicRoutedMixedSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           s.cx.device_ip_mtu ⟨s, dev, ss⟩ mid →
-        MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          mid timestamp →
         iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -515,10 +501,10 @@ theorem standard_owned_constructed_routed_mixed_eth_v6
       capabilities linkCfg valid
   have hMed : s.stack.link.medium = .Ethernet := iface_new_medium_eq capabilities linkCfg made
   have h1280 : 1280 ≤ s.cx.device_ip_mtu.val := by rw [mtu]; decide
-  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun residue prefixSeq finalSyncAdm returned => ?_⟩
+  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun residue prefixSeq returned => ?_⟩
   obtain ⟨_, _, _, _, startTcp, installed, onDevice, startUdp, sockNew, _⟩ := ownedStart
   exact (full_range_routed_mixed_vec_native_tx .Off made startTcp installed onDevice startUdp
-    sockNew residue prefixSeq finalSyncAdm returned).of_eth_v6 hMed h1280
+    sockNew residue prefixSeq returned).of_eth_v6 hMed h1280
 
 /-- Actual `1500`-byte Bare IP standard owned constructor wired to the routed
 mixed TCP + UDP lifecycle headline. -/
@@ -538,8 +524,6 @@ theorem standard_owned_constructed_routed_mixed_bare_ip
           IpNativeV4WrapRouteResidue R0 MB0 cfg [] [] [] initialSix ctor) →
         PublicRoutedMixedSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           s.cx.device_ip_mtu ⟨s, dev, ss⟩ mid →
-        MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          mid timestamp →
         iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
           mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple) →
         AdmittedRouteLifecycleOutcome vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
@@ -554,10 +538,10 @@ theorem standard_owned_constructed_routed_mixed_bare_ip
     standard_owned_interface_and_sockets driver dev none sources ports now id tcpKey udpKey
       capabilities rfl rfl
   have hMed : s.stack.link.medium = .Ip := iface_new_medium_eq capabilities rfl made
-  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun residue prefixSeq finalSyncAdm returned => ?_⟩
+  refine ⟨s, ss, made, hMed, mtu, ownedStart, fun residue prefixSeq returned => ?_⟩
   obtain ⟨_, _, _, _, startTcp, installed, onDevice, startUdp, sockNew, _⟩ := ownedStart
   exact (full_range_routed_mixed_vec_native_tx .Off made startTcp installed onDevice startUdp
-    sockNew residue prefixSeq finalSyncAdm returned).of_bare_ip hMed
+    sockNew residue prefixSeq returned).of_bare_ip hMed
 
 end RoutedMixedConcreteApps
 

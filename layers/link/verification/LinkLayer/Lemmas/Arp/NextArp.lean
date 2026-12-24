@@ -48,11 +48,11 @@ structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : A
       s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral 8#usize due at' = ok res
   le : res.val ≤ due.val
   before : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
-      n.kept = .Unresolved → n.want = .Yes →
+      isPending n.kept → n.want = .Yes →
       res.val ≤ activeAt (arpRetryAt n))
   found : (res.val = due.val ∨
       ∃ j, at'.val ≤ j ∧ j < 8 ∧ ∃ n, s.neighbours.val[j]? = some n ∧
-        n.kept = .Unresolved ∧ n.want = .Yes ∧
+        isPending n.kept ∧ n.want = .Yes ∧
         res.val = activeAt (arpRetryAt n))
 
 theorem next_arp_loop_spec (s : ArrayLink) :
@@ -73,8 +73,8 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       (Slice.index_usize_spec s.neighbours.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     have hget : s.neighbours.val[at'.val]? = some n := by
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
-    cases hk' : n.kept <;> cases hw' : n.want
-    case Unresolved.Yes =>
+    cases hk' : isPending n.kept <;> cases hw' : n.want
+    case true.Yes =>
       have hs_eta : (Link.mk s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
           s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint
           s.keep_ms s.unreachable_ms s.resolution_serial s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
@@ -123,7 +123,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       · rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
         simp only [array_as_ref_eq, Std.bind_ok]
         rw [hn, Std.bind_ok]
-        simp only [hk', hw', Std.bind_ok, Bool.and_self, ↓reduceIte]
+        simp only [pending_eq, hk', hw', Std.bind_ok, Bool.and_self, ↓reduceIte]
         rw [hs_eta, hrdy, Std.bind_ok, hrdy1, Std.bind_ok, hdue1_eq, Std.bind_ok, hat1, Std.bind_ok]
         exact post.run
       · by_cases hj : j = at'.val
@@ -149,7 +149,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       · rw [fictionet_layer_link.Link.next_arp_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt)]
         simp only [array_as_ref_eq, Std.bind_ok]
         rw [hn, Std.bind_ok]
-        simp only [hk', hw', Std.bind_ok, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+        simp only [pending_eq, hk', hw', Std.bind_ok, Bool.false_and, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
         rw [hat1, Std.bind_ok]
         exact post.run
       · by_cases hj : j = at'.val
@@ -163,10 +163,10 @@ theorem next_arp_loop_spec (s : ArrayLink) :
 later than any wanted unresolved place's next request, and either
 `u64::MAX` or one such place's time. -/
 structure NextArpAddressed (s : ArrayLink) (res : U64) : Prop where
-  below : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+  below : ∀ n ∈ s.neighbours.val, isPending n.kept → n.want = .Yes →
     res.val ≤ activeAt (arpRetryAt n)
   reached : res.val = U64.max ∨
-    ∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes ∧
+    ∃ n ∈ s.neighbours.val, isPending n.kept ∧ n.want = .Yes ∧
       res.val = activeAt (arpRetryAt n)
 
 theorem next_arp_spec (s : ArrayLink) :

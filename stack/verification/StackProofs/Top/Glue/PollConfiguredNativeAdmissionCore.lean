@@ -13,8 +13,7 @@ invariant through every native step of `pollBeforeEgress`:
 1. `IpConfigureCommitStep`: whole committed `Stack.configure = ok (true, out)`
    on IP (instantiated directly by `IpRecoveredPollRel.configure`).
 2. `StagedUdpSyncBatchStep`: whole native `InterfaceOf.sync_sockets_slow` on
-   UDP keeping intermediate sync modes internal and appending only the upper
-   report-pull history `pullHistoryOfReports` (instantiated directly from
+   UDP, whose history it leaves as it was (from
    `sync_sockets_slow_udp_configured_return`).
 3. `LinkStagedClockLaws`: staged Link relation across `Stack.configure` with
    fused recovery on `linkTakes.arrive`, slow-path `linkTakes.pull` (leaving the
@@ -103,9 +102,7 @@ theorem ipConfigureCommitStep_of_recoveredPollRel
   obtain ⟨added, _, kept⟩ := live.configure run
   exact ⟨added, kept⟩
 
-/-- Whole-batch staged UDP sync law for an actual native `InterfaceOf.sync_sockets_slow`
-call: keeps intermediate sync modes internal and emits only the upper report-pull
-history `pullHistoryOfReports reports`, eliminating any unrestricted `UdpSyncStep`. -/
+/-- One native `InterfaceOf.sync_sockets_slow` keeps the relation at the history it had. -/
 def StagedUdpSyncBatchStep
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
@@ -115,8 +112,7 @@ def StagedUdpSyncBatchStep
     PrefixUdp.socketReady udp ss →
     (∃ log, Rel₄ ss.udp.udp log h₄) →
     iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-    ∃ reports : List Ab, ∃ log',
-      Rel₄ ss'.udp.udp log' (h₄ ++ pullHistoryOfReports reports)
+    ∃ log', Rel₄ ss'.udp.udp log' h₄
 
 /-- Reuse the native synchronization law with readiness established at the same
 interface state as the returned call. -/
@@ -131,8 +127,34 @@ def StagedUdpSyncBatchStepWhen
     sourceReady s.stack →
     (∃ log, Rel₄ ss.udp.udp log h₄) →
     iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
-    ∃ reports : List Ab, ∃ log',
-      Rel₄ ss'.udp.udp log' (h₄ ++ pullHistoryOfReports reports)
+    ∃ log', Rel₄ ss'.udp.udp log' h₄
+
+/-- Socket-aware staged UDP sync law allowing the readiness predicate to depend
+on both the interface stack and the live socket set. -/
+def StagedUdpSyncBatchStepWhenSocket
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (readyPred : Stack R MB → Socks → Prop)
+    (Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
+      List UdpPullHistoryItem → Prop) : Prop :=
+  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {h₄ : List UdpPullHistoryItem},
+    LowerStackReady s.stack →
+    PrefixUdp.socketReady udp ss →
+    readyPred s.stack ss →
+    (∃ log, Rel₄ ss.udp.udp log h₄) →
+    iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss' →
+    ∃ log', Rel₄ ss'.udp.udp log' h₄
+
+/-- Any stack-only `StagedUdpSyncBatchStepWhen` lifts trivially to
+`StagedUdpSyncBatchStepWhenSocket`. -/
+theorem StagedUdpSyncBatchStepWhen.toSocket
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {sourceReady : Stack R MB → Prop}
+    {Rel₄ : fictionet_layer_udp.Udp UM U P Rows Addr → List E₄ →
+      List UdpPullHistoryItem → Prop}
+    (h : StagedUdpSyncBatchStepWhen (R := R) (MB := MB) tcp udp sourceReady Rel₄) :
+    StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
+      (fun st _ => sourceReady st) Rel₄ :=
+  fun low sock src live ran => h low sock src live ran
 
 /-- Staged Link configuration and fused clock-recovery laws across native
 `Stack.configure`, `linkTakes.arrive`, `linkTakes.pull`, `linkLayer.prepare`,

@@ -27,7 +27,8 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
   | ends _ _ _ kept | unheld _ _ _ _ _ kept | full _ _ _ _ kept =>
     exact (UdpTableAged.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
       ⟨kept.rows.count, fun i row h => ⟨row, (kept.rows.rows i).trans h, .refl _⟩,
-        fun i h => (kept.rows.rows i).trans h⟩ (by rw [kept.frame]; exact ⟨rfl, rfl⟩)).steady.occupied table rowsLaw
+        fun i h => (kept.rows.rows i).trans h, fun i row h held => ⟨row, (kept.rows.rows i).trans h, held⟩⟩
+        (by rw [kept.frame]; exact ⟨rfl, rfl⟩)).steady.occupied table rowsLaw
   | room selected _ _ _ _ _ rows entries frame =>
     exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) rows.count
       (selected.named table minted) rfl rfl rfl
@@ -47,7 +48,7 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
   rw [← same_] at call
   exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here)
     (call.occupied p.storage.udpLayer.rows reached.udp.carrier.table minted)
-    (call.rooms_made p.storage.udpEntries reached.udpRowsPlain reached.udp.rooms)
+    (call.rooms_made p.storage.udpEntries (fun i row read => (reached.udpRowsPlain i row read).1) reached.udp.rooms)
     (by rw [(call.filled length).fields]; exact ⟨rfl, rfl⟩)
     fun q tagged st => ⟨q, by simpa using st.filled p.storage.udpLayer (call.filled length)⟩
 

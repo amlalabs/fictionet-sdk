@@ -491,7 +491,7 @@ theorem fld_closeWait_of_est {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
       rowRepairHistory, textStart] at h ⊢
     try unfold ProbeAtSync at h ⊢
     rw [hst] at h
-    simpa [HasFourTuple] using h
+    simpa [HasFourTuple, KeepAliveRests, TcpEffect.KeepAliveEligible] using h
 
 /-- `ts_sync` carries to a row in CLOSE-WAIT that keeps every part it reads
 but RCV.NXT and the state, from an ESTABLISHED row, RCV.NXT only grown. -/

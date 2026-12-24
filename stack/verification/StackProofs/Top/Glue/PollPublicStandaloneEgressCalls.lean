@@ -59,8 +59,8 @@ inductive StandaloneEgressWait (occ : ColdWildcardOccurrence) (hop : U64) (reach
       (last : final.WaitsFor occ hop)
   /-- Link gave the lookup up before the loop. -/
   | failed (lost : .failed occ hop ∈ lookupAdded)
-  /-- A wildcard that no longer fit was reported before the loop. -/
-  | unfit (reported : .udp (.Sent (.Refused .DoesNotFit)) ∈ reports)
+  /-- Its row reported a datagram that does not fit before the loop. -/
+  | unfit {destination : addresses.Address} (reported : .udp (.Unsent occ.slot .DoesNotFit destination) ∈ reports)
   /-- One call of the loop ended it, and every earlier one kept it. -/
   | ended {earlier later : List Seen} {seen : Seen} (entry : reached.WaitsFor occ hop)
       (here : calls = earlier ++ seen :: later) (before : ∀ r ∈ earlier, r.final.WaitsFor occ hop)
@@ -107,7 +107,7 @@ theorem public_resolving_poll_egress_calls
       EgressQueueChoice tcp entry false tcpIdle ∧
       ColdWildcardResolvingCalls driver eff tcp udp isIp false tcpIdle c₀ facts₀ n (fun _ => True) (fun _ => True)
         (fun idle => ColdWildcardResolvingGuardedRound driver eff tcp udp isIp false idle c₀ facts₀ n fun _ => True)
-        (ColdWildcardResolvingGuardedPull udp c₀ facts₀ n fun _ => True)
+        (ColdWildcardResolvingGuardedReports udp c₀ facts₀ n fun _ => True)
         (.drain false) entry reached calls .ended mid final ∧
       EgressPollSwept tcp mid.sockets swept out.sockets ∧
       final.At udp c₀ facts₀ n out.sockets ∧
@@ -139,7 +139,7 @@ theorem public_resolving_poll_egress_calls
     fun occ hop waits => ?_⟩
   · rw [events, follows.events, ColdWildcardEgressEvents.append_assoc]
   · rw [log, follows.log, List.append_assoc]
-  · rcases follows.waits waits with stays | lost | unfit
+  · rcases follows.waits waits with stays | lost | ⟨_, unfit⟩
     · rcases list.token_to stays with ⟨last, each⟩ | ⟨_, _, _, here, _, _, earlier, waited, over⟩
       · exact .kept stays each last
       · exact .ended stays here earlier waited over

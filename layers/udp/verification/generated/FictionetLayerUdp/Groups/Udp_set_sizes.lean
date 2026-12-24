@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
-public import FictionetLayerUdp.Groups.Udp_drop_unfit_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,9 +34,6 @@ def Udp.set_sizes
   (size4_max : Std.Usize) (size6_max : Std.Usize) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
-  let b := core.option.Option.is_none self.send_error
-  if b
-  then Udp.drop_unfit memoryMemoryInst { self with size4_max, size6_max }
-  else ok { self with size4_max, size6_max }
+  ok { self with size4_max, size6_max }
 
 end fictionet_layer_udp

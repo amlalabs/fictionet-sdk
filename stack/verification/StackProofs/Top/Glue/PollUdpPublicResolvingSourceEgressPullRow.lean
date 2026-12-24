@@ -24,7 +24,7 @@ theorem publicSource_pull_idle_on_rows (storage : UdpStorageLaws (udpMemOf udp))
     (initial : history.OnRows udp c₀ facts₀ n set) (free : set.udp.udp.send_error = none)
     (run : udpPull (udpMemOf udp) set.udp.udp now = ok (p, u')) :
     ∃ c after, SimConfig (udpMemOf udp) c set.udp.udp.source4 set.udp.udp.source6 set.udp.udp.size4_max
-        set.udp.udp.size6_max set.udp.udp.addresses set.udp.udp.send_error set.udp.udp.send_error_at ∧
+        set.udp.udp.size6_max set.udp.udp.addresses ∧
       PublicSourcePulled c₀ facts₀ c history set.udp.udp p after ∧
       after.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := u' } } := by
   have laws := udpRowsOkOfLawful storage.rows
@@ -52,13 +52,14 @@ theorem publicSource_pull_idle_on_rows (storage : UdpStorageLaws (udpMemOf udp))
   cases front : publicSourceAt history.entries i 0 with
   | false =>
     have idle := st.body.ordinary_idle front
-    obtain ⟨rfl, next⟩ | ⟨earlier, packet, later, why, q', split, first, answer, next⟩ :=
+    obtain ⟨rfl, next⟩ | ⟨earlier, packet, later, why, _, q', split, first, to_, answer, next⟩ :=
       st.pull_ordinary storage sendFacts free front select run
     · exact ⟨c, _, st.body.config, .stays, stays next⟩
     · have left := dropped i
       rw [ColdWildcardLookups.set_idle idle] at left
       obtain ⟨model, looks⟩ := publicSourceRechecks_quiet c 1 (publicSourceBehind history.entries i)
-      refine ⟨c, _, st.body.config, .ordinary front st.run (by rw [← st.body.queueMap, split]) first idle answer, ?_⟩
+      refine ⟨c, _, st.body.config, .ordinary front st.run (by rw [← st.body.queueMap, split]) first idle to_ answer,
+        ?_⟩
       rw [clear]
       refine PublicSourceHistory.extended (items := pulled p) ?_ ?_ (left.more []) next
       · rw [PublicUdpLog.model_append, model, List.append_nil]; exact (publicLayerLog_model _).1
@@ -73,16 +74,6 @@ theorem publicSource_pull_idle_on_rows (storage : UdpStorageLaws (udpMemOf udp))
         refine ⟨c, _, st.body.config, .bootstrap queued head size, ?_⟩
         rw [clear]
         exact PublicSourceHistory.extended_quiet model looks ((dropped t.occ.slot).more []) next
-    | late occ pos =>
-      obtain rfl : pos = 0 := head
-      obtain ⟨rfl, next⟩ | ⟨rfl, unfit, next⟩ := st.pull_late storage free queued select run
-      · exact ⟨c, _, st.body.config, .stays, stays next⟩
-      · obtain ⟨model, looks⟩ := publicSourceRechecks_quiet c 1 (publicSourceBehind history.entries occ.slot)
-        refine ⟨c, _, st.body.config, .late queued unfit, ?_⟩
-        rw [clear]
-        refine PublicSourceHistory.extended_quiet ?_ ?_ ((dropped occ.slot).more []) next
-        · cases occ <;> exact model
-        · cases occ <;> exact looks
     | named t =>
       obtain ⟨c', after, config, pull, next⟩ := publicSource_pull_named_on_rows storage whole free queued head select run
       exact ⟨c', after, config, .named queued head pull, next⟩

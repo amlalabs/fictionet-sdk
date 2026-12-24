@@ -30,8 +30,7 @@ private theorem coldWildcardMany_native_unblock
   rcases rel with rel | ⟨q, tagged, st⟩
   · exact Or.inl (coldWildcardMany_unblocked_of_run storage.rows rel native).2.2.2.2
   · obtain ⟨_, _, _, error, body⟩ := st.body.unblocked storage.rows native
-    exact Or.inr ⟨q, tagged, st.run, st.kept, by rw [error.1, error.2]; exact st.notUnfit,
-      body, fun empty => st.slotSound (error.1.symm.trans empty)⟩
+    exact Or.inr ⟨q, tagged, st.run, st.kept, body, fun empty => st.slotSound (error.1.symm.trans empty)⟩
 
 /-- Follow the actual lower-link notice loop, including the resolution
 reports that are drained by a native socket callback before unblocking. -/

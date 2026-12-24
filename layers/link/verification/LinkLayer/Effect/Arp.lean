@@ -13,7 +13,7 @@ changes nothing. Otherwise the sender is
 merged (`Link::learn` with `Insert::No`, an announcement when the sender and
 target protocol addresses are equal, `arpAnnounced`); when this host is the
 target, the sender is added unless it was merged (`Link::learn` with
-`Insert::Yes`), and
+`Insert::Peer`), and
 a request is answered with a reply owed (`Link::owe`).
 
 `arp_effect` states a run as `ArpRun`, one constructor per outcome. It is
@@ -74,12 +74,12 @@ structure ArpHeader (s : Link M A N O N6 R6 D6 Ow OU) (p : Slice U8)
   link : six p d.sender_hardware.start = ok senderLink
 
 /-- The add step for a packet to this host: nothing when the sender was
-merged, else `learn` with `Insert::Yes`. -/
+merged, else `learn` with `Insert::Peer`. -/
 inductive ArpAdd (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (sender : U32)
     (senderLink : Std.Array U8 6#usize) (announced : Announced) : Bool → Link M A N O N6 R6 D6 Ow OU → Prop
   | merged : ArpAdd s1 now sender senderLink announced true s1
   | added {held : Bool} {s2 : Link M A N O N6 R6 D6 Ow OU}
-      (learn : Link.learn mem s1 sender senderLink now .Yes announced = ok (held, s2)) :
+      (learn : Link.learn mem s1 sender senderLink now .Peer announced = ok (held, s2)) :
       ArpAdd s1 now sender senderLink announced false s2
 
 /-- The opcode step: a request owes the reply; another opcode owes nothing. -/
@@ -224,7 +224,7 @@ private theorem not_refused {hardware protocol : U16} {d : fictionet_proto_link.
 private theorem add_of {s1 s2 : Link M A N O N6 R6 D6 Ow OU} {now : U64} {sender : U32}
     {senderLink : Std.Array U8 6#usize} {announced : Announced} {merged : Bool}
     (h : (if merged then ok s1 else do
-      let (_, s3) ← Link.learn mem s1 sender senderLink now .Yes announced
+      let (_, s3) ← Link.learn mem s1 sender senderLink now .Peer announced
       ok s3) = ok s2) :
     ArpAdd mem s1 now sender senderLink announced merged s2 := by
   cases merged with
@@ -241,7 +241,7 @@ private theorem of_add {s1 s2 : Link M A N O N6 R6 D6 Ow OU} {now : U64} {sender
     {senderLink : Std.Array U8 6#usize} {announced : Announced} {merged : Bool}
     (h : ArpAdd mem s1 now sender senderLink announced merged s2) :
     (if merged then ok s1 else do
-      let (_, s3) ← Link.learn mem s1 sender senderLink now .Yes announced
+      let (_, s3) ← Link.learn mem s1 sender senderLink now .Peer announced
       ok s3) = ok s2 := by
   cases h with
   | merged => rfl

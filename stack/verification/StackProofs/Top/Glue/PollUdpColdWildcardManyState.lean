@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardState
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 
 /-! # Any number of queued cold UDP wildcards: the state
 
@@ -90,6 +91,12 @@ theorem mem_of_coldWildcardOrdinaryFrom {tracked : List ColdWildcardTracked} {i 
   obtain ⟨_, _, hEq⟩ := List.mem_zipIdx (List.mem_filter.mp he).1
   rw [hEq]; exact List.getElem_mem _
 
+theorem coldWildcardOrdinaryFrom_waited (tracked : List ColdWildcardTracked) (i : Usize) (k : Nat)
+    {pay pay' : List U8} {es waited : List Meta} (older : waited.map (waitingOf pay') = es.map (waitingOf pay)) :
+    (coldWildcardOrdinaryFrom tracked i k waited).map (waitingOf pay') =
+      (coldWildcardOrdinaryFrom tracked i k es).map (waitingOf pay) :=
+  older_picked older k fun j => !coldWildcardAt tracked i j
+
 /-- One tracked wildcard leaves exactly the entries before and after it. -/
 theorem coldWildcardOrdinaryFrom_single {occ : ColdWildcardOccurrence} {phase : ColdWildcardPhase}
     (before : List Meta) (m : Meta) (after : List Meta) :
@@ -165,7 +172,7 @@ structure ColdWildcardManyBody (mem : memory.Memory UM U P Rows Addr)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend))
     (tracked : List ColdWildcardTracked)
     (refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
   count : (uRowsMany mem).count s.rows = ok n
@@ -217,7 +224,6 @@ structure ColdWildcardManyTableState (mem : memory.Memory UM U P Rows Addr)
     (wcLog : List ColdWildcardEvent) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h
-  notUnfit : u.send_error = none ∨ u.send_error_at ≠ UNFIT
   body : ColdWildcardManyBody mem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h))
     n tagged tracked refusal
   slotSound : q.res.ReportSlotSound
@@ -286,9 +292,9 @@ theorem coldWildcardMany_nil_iff {mem : memory.Memory UM U P Rows Addr}
     ColdWildcardManyRel mem c₀ facts₀ n u l h [] none wcLog ↔
       RetainedUdpBundleRel mem c₀ facts₀ n u l h :=
   ⟨fun ⟨q, tagged, st⟩ =>
-    ⟨q, tagged, st.run, st.kept, st.notUnfit, coldWildcardManyBody_nil_iff.mp st.body, st.slotSound⟩,
+    ⟨q, tagged, st.run, st.kept, coldWildcardManyBody_nil_iff.mp st.body, st.slotSound⟩,
    fun ⟨q, tagged, st⟩ =>
-    ⟨q, tagged, st.run, st.kept, st.notUnfit, coldWildcardManyBody_nil_iff.mpr st.body, st.slotSound⟩⟩
+    ⟨q, tagged, st.run, st.kept, coldWildcardManyBody_nil_iff.mpr st.body, st.slotSound⟩⟩
 
 /-! ## One occurrence -/
 
@@ -431,7 +437,7 @@ theorem coldWildcardMany_of_single {mem : memory.Memory UM U P Rows Addr}
     ColdWildcardManyRel mem c₀ facts₀ n u l h (coldWildcardTrackedOf occ pos phase)
       (coldWildcardRefusalOf occ phase) wcLog :=
   let ⟨q, tagged, st⟩ := rel
-  ⟨q, tagged, st.run, st.kept, st.notUnfit, st.body.toMany, st.slotSound⟩
+  ⟨q, tagged, st.run, st.kept, st.body.toMany, st.slotSound⟩
 
 theorem ColdWildcardManyBody.restrict_single {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
@@ -502,7 +508,7 @@ theorem coldWildcardMany_restrict_single {mem : memory.Memory UM U P Rows Addr}
     (rel : ColdWildcardManyRel mem c₀ facts₀ n u l h [⟨occ, pos, phase⟩] none wcLog) :
     ColdWildcardAdmissionRel mem c₀ facts₀ n u l h occ pos phase wcLog :=
   let ⟨q, tagged, st⟩ := rel
-  ⟨q, tagged, st.run, st.kept, st.notUnfit, st.body.restrict_single, st.slotSound⟩
+  ⟨q, tagged, st.run, st.kept, st.body.restrict_single, st.slotSound⟩
 
 end ColdWildcardManyState
 

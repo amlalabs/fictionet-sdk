@@ -19,7 +19,7 @@ theorem PublicBase.settings_stamped {p : PublicProfile} (base : PublicBase p) {s
   rw [base.linkRfc] at settings ⊢
   rw [base.linkRel] at before after
   refine ⟨es, rfl, settings_at settings, ?_⟩
-  unfold configuredLinkRelForMedium at before after
+  unfold configuredLinkLogRelForMedium at before after
   generalize base.medium = medium at before after
   cases medium with
   | Ip => exact after.1.onTime _ _

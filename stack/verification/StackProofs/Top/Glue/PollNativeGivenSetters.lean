@@ -187,6 +187,20 @@ theorem set_routes_given {s next : iface.InterfaceOf R MB} {routes : Slice ficti
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     exact ⟨rfl, fun no => Bool.noConfusion no, fun _ => made⟩
 
+/-- `set_routes` answers no only when the list is one `GivenRoutes::of` does not take. -/
+theorem set_routes_refused {s next : iface.InterfaceOf R MB} {routes : Slice fictionet_layer_ip.given.GivenRoute}
+    (ran : iface.InterfaceOf.set_routes s routes = ok (false, next)) :
+    fictionet_layer_ip.given.GivenRoutes.of routes = ok none := by
+  unfold iface.InterfaceOf.set_routes iface.InterfaceOf.set_addressing at ran
+  obtain ⟨given, made, ran⟩ := Library.bind_ok_inv ran
+  cases given with
+  | none => exact made
+  | some list =>
+    obtain ⟨⟨v4, n4, v6, n6⟩, -, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨routing, -, ran⟩ := Library.bind_ok_inv ran
+    rw [Std.bind_ok] at ran
+    cases (Library.ok_pair_inj ran).1
+
 #print axioms set_ip_addrs_made
 #print axioms set_ip_addrs_run
 #print axioms set_routes_frame

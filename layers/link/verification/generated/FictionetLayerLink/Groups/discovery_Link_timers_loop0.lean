@@ -11,7 +11,6 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_Nd_drop_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
@@ -378,13 +377,7 @@ def discovery.Link.timers
         last_deferral := w6,
         prior_deferral := w7
       } now 0#usize
-  let i66 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-  let b ← elapsed now n1.enabled_at i66
-  let i67 ←
-    if ((n1.solicit_at <= now) && (n1.solicitations = 0#u8)) && b
-    then ok core.num.U64.MAX
-    else ok n1.solicit_at
-  let i68 ←
+  let i66 ←
     discovery.Link.next_due memoryMemoryInst
       {
         medium := m2,
@@ -402,7 +395,7 @@ def discovery.Link.timers
         keep_ms := i55,
         unreachable_ms := i56,
         resolution_serial := i57,
-        nd := { n1 with solicit_at := i67 },
+        nd := n1,
         owed := t17,
         owed_start := i58,
         owed_len := i59,
@@ -434,7 +427,7 @@ def discovery.Link.timers
       keep_ms := i55,
       unreachable_ms := i56,
       resolution_serial := i57,
-      nd := { n1 with solicit_at := i67 },
+      nd := n1,
       owed := t17,
       owed_start := i58,
       owed_len := i59,
@@ -443,7 +436,7 @@ def discovery.Link.timers
       owed_up_len := i61,
       upward_notices := i62,
       now := i63,
-      due := i68,
+      due := i66,
       arp_due := i65,
       deferred := w8,
       last_deferral := w9,

@@ -3,6 +3,7 @@ module
 public import FictionetLayerUdp.Groups.Queue_reserve
 import all FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdpCounted.Queue_place
+public import FictionetLayerUdpCounted.Queue_wrap_runs_loop
 public import FictionetLayerUdpCounted.wrap_slot
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -34,18 +35,25 @@ def Queue.reserve
   match o with
   | none => _root_.Counted.C.pure (none, self)
   | some «at» =>
-    let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self.meta)
+    let self1 ←
+      if «at» < self.tail
+      then
+        Queue.wrap_runs coreconvertAsRefMSliceMetaInst
+          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+          coreconvertAsMutPSliceU8Inst self
+      else _root_.Counted.C.pure self
+    let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self1.meta)
     let entries := Slice.len s
-    let i ← _root_.Counted.lift (self.start + self.len)
+    let i ← _root_.Counted.lift (self1.start + self1.len)
     let slot ← wrap_slot i entries
-    let (s1, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut self.meta)
+    let (s1, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut self1.meta)
     let s2 ←
       _root_.Counted.lift (Slice.update s1 slot
         ({ «local», remote, port, offset := «at», len, entry } : Meta))
-    let i1 ← _root_.Counted.lift (self.len + 1#usize)
+    let i1 ← _root_.Counted.lift (self1.len + 1#usize)
     let i2 ← _root_.Counted.lift («at» + len)
     let t := as_mut_back s2
-    _root_.Counted.C.pure (o, { self with «meta» := t, len := i1, tail := i2 })
+    _root_.Counted.C.pure (o, { self1 with «meta» := t, len := i1, tail := i2 })
 
 theorem Queue.reserve.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -58,6 +66,7 @@ theorem Queue.reserve.up
   (len : Std.Usize)  :
     Up (fictionet_layer_udp.Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry len) (Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry len) := by
   have := @fictionet_layer_udp.Counted.Queue.place.up
+  have := @fictionet_layer_udp.Counted.Queue.wrap_runs.up
   have := @fictionet_layer_udp.Counted.wrap_slot.up
   unfold fictionet_layer_udp.Queue.reserve Queue.reserve
   count_walk
@@ -73,6 +82,7 @@ theorem Queue.reserve.down
   (len : Std.Usize)  :
     Down (fictionet_layer_udp.Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry len) (Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry len) := by
   have := @fictionet_layer_udp.Counted.Queue.place.down
+  have := @fictionet_layer_udp.Counted.Queue.wrap_runs.down
   have := @fictionet_layer_udp.Counted.wrap_slot.down
   unfold fictionet_layer_udp.Queue.reserve Queue.reserve
   count_walk
@@ -90,5 +100,3 @@ theorem Queue.reserve.erase
   Erases.of (Queue.reserve.up coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry len) (Queue.reserve.down coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry len)
 
 end fictionet_layer_udp.Counted
-
-counted_cost fictionet_layer_udp.Counted.Queue.reserve

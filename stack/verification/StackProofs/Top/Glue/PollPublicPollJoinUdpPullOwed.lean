@@ -30,20 +30,20 @@ theorem publicSourceRecordLog_reads
   rcases refusal with _ | ⟨_ | _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- It passed the report, whoever owned it. -/
-theorem PublicUdpCrossing.recorded {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log h)
+theorem PublicUdpCrossing.recorded {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log h)
     (refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal))
     (why : fictionet_interface_datagrams.SendRefusal) (row : Usize)
     (owner : ∀ r, refusal = some r → row = r.1.slot) :
-    PublicUdpCrossing (log ++ publicSourceRecordLog refusal why (.IpResult (some row) (.Refused why)))
+    PublicUdpCrossing old (log ++ publicSourceRecordLog refusal why (.IpResult (some row) (.Refused why)))
       (h ++ [.up (.record (.IpResult (some row) (.Refused why)))]) := by
   rcases refusal with _ | ⟨occ, reason⟩
   · exact before.layer [.up (.record (.IpResult (some row) (.Refused why)))] (by simp)
   · obtain rfl : row = occ.slot := owner _ rfl
     cases occ with
-    | wildcard o => exact before.passedUp (event := .wildcard (.drainUnsentRefusal o why _)) rfl
-    | named o => exact before.passedUp (event := .named (.report o why)) rfl
-    | bootstrap o => exact before.passedUp (event := .bootstrap (.report o why)) rfl
+    | wildcard o => exact before.passedUp (event := .wildcard (.drainUnsentRefusal o why _)) rfl rfl
+    | named o => exact before.passedUp (event := .named (.report o why)) rfl rfl
+    | bootstrap o => exact before.passedUp (event := .bootstrap (.report o why)) rfl rfl
 
 variable {p : PublicProfile} {m : PublicModel p}
 
@@ -91,7 +91,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     PublicUdpOn m u' (h ++ pulled a) := by
   have laws := udpRowsOkOfLawful p.storage.udpLayer.rows
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
-  obtain ⟨rfl, owner, drops, entries', lookups', q', tagged', scan, causes, tags, state⟩ :=
+  obtain ⟨rfl, owner, drops, entries', lookups', q', tagged', scan, tags, state⟩ :=
     at_.state.pull_owed laws owed run
   obtain ⟨id, entry, accepted₁, atId, row, aligned₁, ledger₁⟩ := at_.reported owed owner
   let report : Ab := .IpResult (some u.send_error_at) (.Refused why)
@@ -107,7 +107,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     change PublicUdpLog.model (next.log ++ added) = _
     simp only [added, PublicUdpLog.model_append, publicSourceLeftLogs_model, List.append_nil, readModel]
   obtain ⟨accepted', owing', aligned, ledger, owes⟩ := ledger₁.scanned (u := { u with send_error := none })
-    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan causes tags
+    (after := after) ⟨rfl, fun _ no => nomatch no⟩ aligned₁ at_.state.body.ordered (fun _ => rfl) scan tags
     rfl rfl sends
   obtain ⟨ordinary, ran⟩ := at_.run
   refine ⟨after, log ++ added, accepted', ends ++ [(id, .reported why)], owing', q', tagged', {
@@ -118,7 +118,7 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
       simp only [added, PublicUdpLog.sends_append, at_.quiet, readSends, publicSourceLeftLogs_sends, List.append_nil]
     crossing := by
       have crossed := (at_.crossing.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).expiredDrops
-        scan causes
+        scan
       rw [List.append_assoc] at crossed
       exact crossed
     ledger

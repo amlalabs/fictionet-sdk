@@ -105,9 +105,9 @@ private theorem valid_plain {before after : p.State} {one two : List (PublicDevi
 
 /-- A poll that was quiet on the recording device was quiet on the device itself. -/
 private theorem quiet_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}
-    {seen : List (PublicObservation p.recording)}
-    (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen) :
-    PublicPollQuiet before after (seen.map PublicObservation.plain) where
+    {seen : List (PublicObservation p.recording)} {prior : List PublicUdpSend}
+    (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen prior) :
+    PublicPollQuiet before after (seen.map PublicObservation.plain) prior where
   changed := quiet.changed
   addressing := quiet.addressing
   noIpSetting := by rw [PublicObservation.plain_ipSteps]; exact quiet.noIpSetting
@@ -127,7 +127,7 @@ private theorem quiet_plain {before after : p.State} {one two : List (PublicDevi
 private theorem saw_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}
     {call : PublicCall p before after} (polls : call.isPoll = true) {m : PublicModel p}
     {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
-    (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen)
+    (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen m.udp.log.sends)
     (timed : PublicOnClock (p := p.recording) after.ifaceState.stack m.recording next after.ifaceState.stack.last_now) :
     call.Saw m next.plain (seen.map PublicObservation.plain) :=
   .poll call polls m _ _ (quiet_plain quiet) ⟨timed.time, timed.link, timed.ip, timed.tcp⟩

@@ -1,4 +1,5 @@
 import FictionetStackCounted.Stack_configure_loop0
+import StackWork.Loops.AddressScan
 import StackWork.Loops.AddressWork
 import LinkLayer.Inv.State.Memory
 
@@ -24,7 +25,7 @@ theorem Stack.configure_loop1_work {R MB : Usize}
         (fictionet_interface_packets.Address4Request.Install address)) requestWork) :
     Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
-        (1 + addWork + fictionet_layer_ip.Counted.mask4.cost + requestWork)) := by
+        (1 + addWork + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + requestWork)) := by
   generalize hk : limit.val - at_.val = k
   induction k using Nat.strong_induction_on generalizing host link broadcasts broadcastCount at_ with
   | _ k ih =>
@@ -36,9 +37,11 @@ theorem Stack.configure_loop1_work {R MB : Usize}
       have IH : ∀ host link broadcasts broadcastCount,
           Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount nxt)
             ((limit.val - nxt.val) *
-              (1 + addWork + fictionet_layer_ip.Counted.mask4.cost + requestWork)) :=
+              (1 + addWork + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + requestWork)) :=
         fun host link broadcasts broadcastCount =>
           ih _ (by scalar_tac) host link broadcasts broadcastCount nxt rfl
+      have scan : ∀ address, Bounded (contains_addr4 addrs at_ address) (2 + limit.val) :=
+        fun address => (contains_addr4_work addrs at_ address).mono (by scalar_tac)
       clear ih
       have remaining : limit.val - at_.val = (limit.val - nxt.val) + 1 := by scalar_tac
       rw [remaining, Nat.add_mul, Nat.one_mul]

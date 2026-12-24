@@ -228,8 +228,15 @@ private theorem destination_slot_v4_of_ok (s : Link M A N O N6 R6 D6 W OU) (v : 
         dst.val = [1#u8, 0#u8, 94#u8, a.val.getD 1 0#u8 &&& 127#u8, a.val.getD 2 0#u8, a.val.getD 3 0#u8]) ∨
       (∃ n ∈ v.val, n.address = core.num.U32.from_be_bytes a ∧ n.kept = .Resolved ∧
         s.now.val < n.until.val ∧ n.link = dst)) := by
+  by_cases linkLocal : core.num.U32.from_be_bytes a = LINK_LOCAL_BROADCAST
+  · rw [LinkEffect.destination_slot_link_local mi s a linkLocal, ok.injEq, Prod.mk.injEq] at eslot
+    obtain ⟨rfl, rfl⟩ := eslot
+    refine ⟨fun h => absurd rfl h, ?_⟩
+    rintro dst ⟨⟩
+    exact .inl ⟨Or.inr ⟨a, rfl, .inr (.inr linkLocal)⟩, rfl⟩
   unfold Link.destination_slot at eslot
   simp only [lift, Std.bind_ok] at eslot
+  rw [ite_eq_right linkLocal] at eslot
   obtain ⟨oc, eoc, hoc⟩ := ok_of_spec
     (cached_link_spec mi s v hint_ok (core.num.U32.from_be_bytes a) s.now)
   rw [eoc, Std.bind_ok] at eslot
@@ -299,7 +306,7 @@ private theorem destination_slot_v4_of_ok (s : Link M A N O N6 R6 D6 W OU) (v : 
                 obtain ⟨rfl, rfl⟩ := eslot
                 refine ⟨fun h => absurd rfl h, ?_⟩
                 rintro dst ⟨⟩
-                exact .inl ⟨Or.inr ⟨a, rfl, hbcast.mp rfl⟩, rfl⟩
+                exact .inl ⟨Or.inr ⟨a, rfl, (hbcast.mp rfl).imp_right .inl⟩, rfl⟩
               | false =>
                 rw [ite_eq_right Bool.false_ne_true, ok.injEq, Prod.mk.injEq] at eslot
                 obtain ⟨rfl, rfl⟩ := eslot
@@ -347,7 +354,8 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
           ∃ b : Std.Array U8 4#usize, p = b.val.map Link.ofWire ∧
             let address := core.num.U32.from_be_bytes b
             address = core.num.U32.MAX ∨
-              (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val) := by
+              (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val ∨
+                address = LINK_LOCAL_BROADCAST) := by
   have answer := LinkEffect.header_answer_of_ok mi s prepared rq (.Now hd) answered
   have resolved : ∃ x, Link.destination mi s (.V4 a) = ok (some x) ∧ hd = LinkEffect.resolvedHeader := by
     cases (LinkEffect.header_effect mi s rq _).mp answer with
@@ -489,7 +497,8 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
           ∃ b : Std.Array U8 4#usize, p = b.val.map Link.ofWire ∧
             let address := core.num.U32.from_be_bytes b
             address = core.num.U32.MAX ∨
-              (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val) := by
+              (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val ∨
+                address = LINK_LOCAL_BROADCAST) := by
   have resolved : ∃ x, Link.destination mi s (.V4 a) = ok (some x) ∧ hd = LinkEffect.resolvedHeader := by
     cases (LinkEffect.header_effect mi s rq _).mp answered with
     | bare _ _ ip => rw [eth] at ip; cases ip

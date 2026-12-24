@@ -34,6 +34,7 @@ namespace fictionet_layer_link
 @[discriminant isize]
 inductive Kept where
 | Empty : Kept
+| Wanted : Kept
 | Unresolved : Kept
 | Resolved : Kept
 

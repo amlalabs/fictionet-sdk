@@ -90,7 +90,7 @@ theorem ConfigureLinkCall.keeps_places {now : U64} {link next : StackDriven.Link
     ∀ {call : ConfigureLinkCall}, call.run now link = ok next → next.broadcasts_capacity = link.broadcasts_capacity
   | .address4 _, run => (link_address4_native_frame run).1 .broadcastsCapacity (by decide)
   | .broadcasts _, run => (link_set_ipv4_broadcasts_keeps_parts run).1 .broadcastsCapacity (by decide)
-  | .request _, run => (request6_keeps run).2.2.2.2.2.2
+  | .request _, run => request6_keeps_broadcasts_capacity run
 
 /-- A relation that follows each call by one event follows the whole course. -/
 theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat}
@@ -114,6 +114,19 @@ section One
 variable {c₀ : _root_.Link.Calls.Config} {lh : LinkCrossed} {now : U64} {places : Usize}
   {link : StackDriven.LinkState} {events : List LinkConfigEv}
 
+/-- `discovery.Link.request` at the clock of the relation: one event, and Link's own clock stays. -/
+private theorem ethernet_request_at {c₀ : _root_.Link.Calls.Config}
+    {s : ArrayLink} {now : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkClockRel c₀ s now l h) (rq : fictionet_interface_packets.AddressRequest) :
+    ∃ s' own' reports, discovery.Link.request LinkLayerState.Mem s now rq = ok s' ∧ s'.now = s.now ∧
+      LinkClockRel c₀ s' now (l ++ [.directRequest6 now.val (readAddressRequest rq) own' reports]) h := by
+  obtain ⟨cs, body⟩ := rel
+  obtain ⟨s_t', own', reports, hrun_t, cs', body'⟩ := LinkConfigRel.request6_step ⟨cs, body.at_target⟩ rq
+  obtain ⟨s', hrun, rfl⟩ := (link_request6_with_now s now now rq s_t'
+    body.at_target.inv.own_len_le body.at_target.inv.owed_start_lt body.at_target.inv.owed_len_le).mp hrun_t
+  have hnow : s'.now = s.now := (request6_keeps hrun).1.2.1
+  exact ⟨s', own', reports, hrun, hnow, cs', ⟨hnow.symm ▸ body.clock_le, body'⟩⟩
+
 private theorem ethernet_logs (call : ConfigureLinkCall)
     (rel : LinkClockRel c₀ link now events lh ∧ EmptySpaced link ∧ link.broadcasts_capacity = places) :
     ∃ next event, call.run now link = ok next ∧
@@ -130,7 +143,7 @@ private theorem ethernet_logs (call : ConfigureLinkCall)
     exact ⟨next, _, native, ⟨after, spaced.set_ipv4_broadcasts native,
       ConfigureLinkCall.keeps_places (now := now) (call := .broadcasts addresses) native⟩, rfl⟩
   | request request =>
-    obtain ⟨next, own, reports, native, _, after⟩ := rel.request6_at_step request
+    obtain ⟨next, own, reports, native, _, after⟩ := ethernet_request_at rel request
     exact ⟨next, _, native, ⟨after, spaced.request native,
       ConfigureLinkCall.keeps_places (now := now) (call := .request request) native⟩, own, reports, rfl⟩
 
@@ -154,9 +167,9 @@ private theorem disabledV6_logs (call : ConfigureLinkCall)
     exact ⟨link, _, rel.request6_run now request, ⟨rel.request6_step now request, spaced, rfl⟩, [], [], rfl⟩
 
 private theorem bareIp_logs {time : Nat} {clock : U64} (call : ConfigureLinkCall)
-    (rel : BareIpClockRel c₀ link time events lh ∧ link.now = clock ∧ link.broadcasts_capacity = places) :
+    (rel : BareIpClockRel (ahead := True) c₀ link time events lh ∧ link.now = clock ∧ link.broadcasts_capacity = places) :
     ∃ next event, call.run now link = ok next ∧
-      (BareIpClockRel c₀ next time (events ++ [event]) lh ∧ next.now = clock ∧ next.broadcasts_capacity = places) ∧
+      (BareIpClockRel (ahead := True) c₀ next time (events ++ [event]) lh ∧ next.now = clock ∧ next.broadcasts_capacity = places) ∧
       call.Logs places.val time event := by
   obtain ⟨rel, rfl, rfl⟩ := rel
   cases call with
@@ -184,8 +197,8 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
     ∃ events, base.linkClock.Stage out.link (linkCallClock before) (ll ++ events) lh ∧
       ConfigurationLogged (base.link.r₁.clock ll before.last_now) before (steps.map Prod.fst) events := by
   have castStage : base.linkClock.Stage =
-      (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium).Stage :=
-    LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium)
+      (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
+    LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True)
       base.linkRel.symm
   have limit := course.unbounded.2.2
   have clock (ethernet : base.medium = .Ethernet) := base.ethernet_clock ethernet stage early cap
@@ -193,10 +206,10 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
   cases medium : base.medium with
   | Ip =>
     rw [medium] at stage on
-    change (BareIpConfigRel base.linkCfg before.link ll lh ∧ before.link.now = target) ∧
+    change (BareIpLogRel True base.linkCfg before.link ll lh ∧ before.link.now = target) ∧
       before.link.receive_limit = core.num.Usize.MAX at stage
     obtain ⟨asked, ⟨after, still, _⟩, logs⟩ := course.logged
-      (Rel := fun s l => BareIpClockRel base.linkCfg s ((linkConfigRfc base.linkCfg).clock ll before.last_now) l lh ∧
+      (Rel := fun s l => BareIpClockRel (ahead := True) base.linkCfg s ((linkConfigRfc base.linkCfg).clock ll before.last_now) l lh ∧
         s.now = before.link.now ∧ s.broadcasts_capacity = before.link.broadcasts_capacity) bareIp_logs
       ⟨BareIpClockRel.later ⟨stage.1.1, rfl⟩ (Nat.le_max_right _ _), rfl, rfl⟩
     rw [base.linkRfc]

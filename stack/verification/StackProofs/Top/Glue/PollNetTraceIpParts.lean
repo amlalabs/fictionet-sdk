@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceIpReceive
 import StackProofs.Top.Glue.PollNetTraceIpLower
 import StackProofs.Top.Glue.PollNetTraceIpTransport
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollReceiveLoopRefine
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollPublicIngressSingleRun

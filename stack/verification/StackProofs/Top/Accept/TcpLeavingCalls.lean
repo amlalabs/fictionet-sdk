@@ -19,7 +19,7 @@ and set both marks. A new socket set has no such row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
-open StackGlue.Poll StackEffect.ClockKept
+open StackGlue.Poll StackEffect.Kept
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
 
 set_option autoImplicit false
@@ -68,9 +68,9 @@ theorem remove_marks (run : sockets.tcp.TcpSockets.remove tcp one slot = ok two)
     two.touched = true ∧ two.pending = true := by
   obtain ⟨_, _, _, _, left, freed⟩ := StackEffect.tcpSockets_remove_iff.mp run
   obtain ⟨_, _, _, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
-  have kept := (free_if_settled_leaves (.refl _)).of_run freed
-  exact ⟨Bool.eq_true_of_not_eq_false fun off => (nomatch kept.2.1 off),
-    Bool.eq_true_of_not_eq_false fun off => (nomatch kept.2.2 off)⟩
+  have marks := ((free_if_settled_leaves (.refl _)).of_run freed).marks
+  exact ⟨Bool.eq_true_of_not_eq_false fun off => (nomatch marks.2.1 off),
+    Bool.eq_true_of_not_eq_false fun off => (nomatch marks.2.2 off)⟩
 
 theorem release_marks (run : sockets.tcp.TcpSockets.release tcp one slot = ok two) :
     two.touched = true ∧ two.pending = true := by
@@ -100,7 +100,7 @@ theorem listen_touches {endpoint}
   obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, last⟩ | ⟨_, _, _, _, _, last⟩⟩ := StackEffect.tcpSockets_listen_taken run
   all_goals
     obtain ⟨_, _, _, _, _, gave⟩ := StackEffect.tcpSockets_finish_open_ran last
-    exact Bool.eq_true_of_not_eq_false fun off => nomatch ((give_changed_leaves (.refl _)).of_run gave).2.1 off
+    exact Bool.eq_true_of_not_eq_false fun off => nomatch ((give_changed_leaves (.refl _)).of_run gave).marks.2.1 off
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -148,7 +148,7 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.listen_fresh (kept : TcpLeavingKept
   | full add => exact kept.add_tcp tcpEntries add
   | @listening _ _ ts _ add set listen =>
     have added := kept.add_tcp tcpEntries add
-    have marks := ((set_options_leaves (.refl _)).of_run set).trans ((listen_leaves (.refl _)).of_run listen)
+    have marks := ((set_options_leaves (.refl _)).of_run set).marks.trans ((listen_leaves (.refl _)).of_run listen).marks
     have same := (tcp_set_options_kept tcpEntries set).kept.trans (tcp_listen_kept tcpEntries listen).kept
     exact added.step (fun _ => leaving_of_meta tcpEntries same.entries) marks.2.2 marks.2.1
       fun off => nomatch (listen_touches listen).symm.trans off
@@ -168,7 +168,7 @@ theorem _root_.StackGlue.Poll.TcpLeavingKept.accept (kept : TcpLeavingKept tcp b
   | stale | pending => exact kept
   | relisten row _ _ _ listen | relistenRefused row _ _ _ listen _ =>
     exact kept.call seated ready.entries (minted _ row) tcpEntries (tcp_listen_kept tcpEntries listen)
-      ((listen_leaves (.refl _)).of_run listen) fun _ other => tcpSockets_listen_other laws tcpEntries other listen
+      ((listen_leaves (.refl _)).of_run listen).marks fun _ other => tcpSockets_listen_other laws tcpEntries other listen
 
 end
 
@@ -188,7 +188,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
   cases isPoll : polls (shownBy call) with
   | true => exact moved (reached.tcp_polled call isPoll).choose_spec
   | false =>
-    have marks := StackAcceptJoin.tcpMarks_kept call isPoll
+    have marks := (StackAcceptJoin.tcpTable_kept call isPoll).marks
     have on {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
         (same : TcpCallKept p.tcp handle before.sockets.tcp after.sockets.tcp)
         (frame : ∀ slot, (∀ at_, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_) →

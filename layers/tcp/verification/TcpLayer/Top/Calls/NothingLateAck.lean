@@ -39,19 +39,7 @@ theorem late_ack_waits_below
   obtain ⟨-, _, inv, -⟩ := rel
   obtain ⟨-, _, inv', -⟩ := rel'
   obtain ⟨member, rfl⟩ := open_now reads named now_
-  obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
-  obtain ⟨at_, before⟩ := proj_at came (x := .received x) rfl
-  refine late_ack_waits inv.toRel none_ inv'.toRel reads named member live ⟨at_, ?_, fun k t later sent => ?_⟩ over
-  · exact (congrArg (needsAck c.agreed · x) before).trans owes
-  · obtain ⟨j, e, from_, there, event⟩ := of_proj_at (i := i) sent (Nat.le_of_lt later)
-    obtain ⟨more', rfl⟩ : ∃ more', e = .sent t more' := by
-      have shape := trace.1 e (List.mem_of_getElem? there)
-      cases e with
-      | sent t' more' => cases event; exact ⟨_, rfl⟩
-      | wire e' => cases event; exact shape.elim
-      | user _ call => cases call <;> cases event
-      | _ => cases event
-    have ne : i ≠ j := by rintro rfl; rw [came] at there; cases there
-    exact (congrArg (acksRx c.agreed · x t) before).trans (none_after j t more' (by omega) there)
+  exact late_ack_waits inv.toRel none_ inv'.toRel reads named member live
+    (unacked_of_entries ((reads.1 nm named).2.2.2.2.2.2.2.2 c member) came owes none_after) over
 
 end TcpTop

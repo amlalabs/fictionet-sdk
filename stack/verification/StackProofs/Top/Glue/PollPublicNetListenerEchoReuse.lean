@@ -405,10 +405,8 @@ structure NetListenerMixedEchoReleaseReuseTrace
   hReuse : sockets.TcpHandle
   tEcho : time.Instant
   ansEcho : iface.PollResult
-  syncEcho : MixedPollSyncAdmission driver tcp udp stEchoed tEcho
   tFinal : time.Instant
   ansFinal : iface.PollResult
-  syncFinal : MixedPollSyncAdmission driver tcp udp stPreFinal tFinal
   hOpen : NetListenerOpenStep driver tcp udp start stOpen listener0
   hPreAccept : PublicMixedLifecycleSequence driver tcp udp deviceMtu stOpen stPreAccept
   hAccNz : hAccepted.tag ≠ 0#u64
@@ -433,7 +431,7 @@ theorem NetListenerMixedEchoReleaseReuseTrace.toPrefixSequence {deviceMtu : U32}
   tr.hPreAccept.append <|
   (accept_toMixedLifecycle tr.same tr.hAccept).append <|
   tr.hEcho.toMixedLifecycleSequence.append <|
-  .cons (.poll tr.tEcho tr.ansEcho tr.syncEcho tr.hPollEcho) <|
+  .cons (.poll tr.tEcho tr.ansEcho tr.hPollEcho) <|
   tr.hRelease.toMixedLifecycleSequence.append <|
   tr.hSettle.append <|
   tr.hReuseStep.toMixedLifecycleSequence.append <|

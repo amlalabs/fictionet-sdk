@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceStart
 
 /-! # The records a run carries are those of its model
 
-`RunFrom` (RunRecords.lean) carries the records as what the calls added from the empty records, and the
+A replay carries the records as what the calls added from the empty records, and the
 map reads `RecordsOf n m r` off the model. They agree: at the start the empty records are those of the
 start model after its own Link events, and each step of the model adds to both alike.
 
