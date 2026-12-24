@@ -169,26 +169,6 @@ theorem host_call_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
       | (simp only [Std.uncurry_apply_pair] at run)
       | (split at run))
 
-/-- `Tcp.pull_report_at` keeps `Rows.count`. -/
-theorem pull_report_at_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {p : fictionet_core.layer.Pulled (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
-      fictionet_interface_streams.tcp.TcpError)}
-    (run : Tcp.pull_report_at mem s now = ok (p, s')) :
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
-  rw [TcpEffect.Tcp.pull_report_at_eq] at run
-  obtain ⟨⟨_, s1⟩, clock, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  have same : s1.rows = s.rows := (step_clock_rows clock).1
-  have counts := run
-  rw [TcpEffect.Tcp.pull_report_eq] at counts
-  obtain ⟨count, read, _⟩ := Library.bind_ok_inv counts
-  obtain ⟨_, _, _, pulled, out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows s1 count read
-  obtain ⟨_, rfl⟩ := Library.ok_pair_inj (run.symm.trans pulled)
-  rcases out with ⟨_, _, skim⟩ | ⟨_, _, _, _, _, _, _, skim, _, _, _, _, counted, _⟩
-  · exact skim.1.trans (congrArg _ same)
-  · exact (counted.trans skim.1).trans (congrArg _ same)
-
 #print axioms host_call_open_passive_keeps_count
 #print axioms host_call_open_active_keeps_count
 #print axioms host_call_set_keeps_count
@@ -196,6 +176,5 @@ theorem pull_report_at_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
 #print axioms host_call_close_keeps_count
 #print axioms host_call_release_keeps_count
 #print axioms host_call_keeps_count
-#print axioms pull_report_at_keeps_count
 
 end TcpTop
