@@ -15,6 +15,7 @@ import StackProofs.Acceptance.WrongReads
 import StackProofs.Acceptance.WrongRedial
 import StackProofs.Acceptance.WrongRefusal
 import StackProofs.Acceptance.WrongSocket
+import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnreachable
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
@@ -43,6 +44,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.queuedEvery_refuted
   StackAccept.closesEvery_refuted
   StackAccept.other_socket_refuted
+  StackAccept.gives_up_after_taught_refuted
+  StackAccept.taught_keeps_others
   StackAccept.jumbo_fragment_dropped_refuted
   StackAccept.refusesGroups_refuted
   StackAccept.alwaysNow_refuted
