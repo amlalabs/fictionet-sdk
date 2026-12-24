@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Data.Send.RefusedUnrecorded
 import TcpLayer.Top.Calls.LogSteps
+import TcpLayer.Top.Join.QuietStep
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Top.Join.StrictMeets
 
@@ -90,10 +91,9 @@ private theorem TcpRel.add_aside (rel : TcpRel mem laws config key cookieKey dev
     rw [same, clock]
     show _ = max (callTime 0#u64) _
     simp [callTime]
-  have names := base.2.1.of_quiet (lasting_settledBefore l) inv.toRel.kept after.toRel.kept
-    after.toRel.only_logged quiet (RowsKept.refl s).holders
-    (base.2.1.opened.of_quiet inv.toRel.kept after.toRel quiet timed)
-  have done := step_base kept base (base.of_rowsKept ⟨after, names⟩ (by cases aside <;> rfl) (.refl s))
+  have named := base.named.of_quiet (·.toRel) (lasting_settledBefore l) after quiet
+    (RowsKept.refl s).holders timed
+  have done := step_base kept base (base.of_rowsKept named (by cases aside <;> rfl) (.refl s))
   simp only [List.map_cons, List.map_nil, List.append_nil] at done
   exact done
 
