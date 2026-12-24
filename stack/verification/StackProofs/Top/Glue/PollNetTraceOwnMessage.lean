@@ -17,8 +17,8 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- UDP refuses a datagram only in its ordinary run. -/
-private theorem PublicUdpCrossing.refusal {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
-    (crossing : PublicUdpCrossing log crossed) {f} (here : .down (.refusal f) ∈ crossed) :
+private theorem PublicUdpCrossing.refusal {old : List PublicUdpSend} {log : PublicUdpLog}
+    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed) {f} (here : .down (.refusal f) ∈ crossed) :
     .down (.refusal f) ∈ log.model := by
   induction crossing with
   | nil => cases here
@@ -32,8 +32,8 @@ private theorem PublicUdpCrossing.refusal {log : PublicUdpLog} {crossed : List P
     exact (List.mem_append.mp here).elim (List.mem_append_left _ <| ih ·) fun new => by simp at new
 
 /-- The datagrams of the ordinary run crossed. -/
-private theorem PublicUdpCrossing.took {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
-    (crossing : PublicUdpCrossing log crossed) {b} (here : .below b ∈ log.model) : .below b ∈ crossed := by
+private theorem PublicUdpCrossing.took {old : List PublicUdpSend} {log : PublicUdpLog}
+    {crossed : List PublicUdpHistoryItem} (crossing : PublicUdpCrossing old log crossed) {b} (here : .below b ∈ log.model) : .below b ∈ crossed := by
   induction crossing with
   | nil => cases here
   | model item _ _ ih =>
