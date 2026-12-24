@@ -1,8 +1,8 @@
-import IpLayer.Top.Runs.Routed
 import StackProofs.Effect.HardwareAddress
 import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.StartsAtStation
+import StackProofs.Top.Glue.PollNativeUnifiedIpInForce
 import StackProofs.Top.Glue.PollNetTraceStationCallWrites
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollNetTraceSteps
@@ -94,25 +94,11 @@ theorem reached_ip {state : p.State} {m : PublicModel p} (reached : PublicReache
   · exact staged.ip
   · exact still.ip
 
-/-- The native timeout and `any_ip` are the ones every run of the rules over IP's log ends with. -/
+/-- The native settings are the ones every run of the rules over IP's log ends with. -/
 theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st : IpLayerTop.IpEvolvedState}
     (reached : PublicReached p state m) (ip : s.ip = m.base.ipCfg) (run : ControlRun s.ip (ipStart s) m.ipLog st) :
-    st.anyIp = state.ifaceState.stack.ip.host.config.any_ip ∧
-      st.timeout4 = state.ifaceState.stack.ip.host.config.reassembly_timeout_ms := by
-  have native : ∃ st', IpLayerTop.IpNativeRoutedRuns m.base.ipCfg [] [] [] publicInitialSix m.ipLog st' ∧
-      state.ifaceState.stack.ip.host.config.any_ip = st'.anyIp ∧
-      state.ifaceState.stack.ip.host.config.reassembly_timeout_ms = st'.timeout4 := by
-    obtain ⟨c, _, _, _, _, st', at_⟩ := reached_ip reached
-    refine ⟨st', at_.runsInit, ?_⟩
-    have kept : state.ifaceState.stack.ip.host.config = c := at_.inv.shadowRouted.cfgEq
-    rw [kept, at_.cfgBase]
-    exact ⟨rfl, rfl⟩
-  obtain ⟨st', runs, anyIp, timeout⟩ := native
-  have mine := controlRun_runs run
-  rw [ip] at mine
-  have here := IpLayerTop.ipNativeRoutedRuns_settings mine
-  have there := IpLayerTop.ipNativeRoutedRuns_settings runs
-  exact ⟨by rw [anyIp, here.1, there.1], by rw [timeout, here.2.2.2, there.2.2.2]⟩
+    IpInForce state.ifaceState.stack.ip st :=
+  (reached_ip reached).in_force (ip ▸ controlRun_runs run)
 
 /-- Records that hold have a run of Link's rules. -/
 theorem linkNow_of_holds {o : Offsets} {s : Settings} {r : Records} (holds : RecordsHold o s r) : LinkNow s r fun _ => True :=
@@ -160,7 +146,7 @@ theorem storedReadsTrue (o : Offsets) {s : Settings} {before after : p.State} {m
       obtain rfl := Library.ok_inj (again.symm.trans ran)
       refine ⟨st, run, ?_⟩
       rw [records.ipLog] at run
-      rw [(settings_read reached ip run).2]
+      rw [(settings_read reached ip run).timeout4]
       exact value
 
 /-- The same at every call of the trace from the model `m`: for every model the call may end at, the

@@ -29,19 +29,19 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
     obtain ⟨st, run, -⟩ := holds.control
     refine ⟨st, run, ?_⟩
     rw [records.ipLog] at run
-    obtain ⟨anyIp, timeout⟩ := settings_read reached ip run
+    have read := settings_read reached ip run
     rw [shown.said] at quiet ⊢
     cases call
     case setAnyIp on next ran =>
       change st.anyIp = on
       have kept := (ipNativeUnifiedRel_any_ip (reached_ip was) ran).2.ip
-      exact anyIp.trans (congrArg (·.host.config.any_ip) kept)
+      exact read.anyIp.trans (congrArg (·.host.config.any_ip) kept)
     case setReassemblyTimeout asked answer next ran =>
       cases answer
       · trivial
       · change st.timeout4.val = asked.micros.val / 1000
         rcases StackEffect.set_reassembly_timeout_cases ran with ⟨_, _, rfl⟩ | ⟨no, _⟩
-        · rw [timeout, ← StackEffect.millis_val]; rfl
+        · rw [read.timeout4, ← StackEffect.millis_val]; rfl
         · cases no
     all_goals trivial
   link := by
