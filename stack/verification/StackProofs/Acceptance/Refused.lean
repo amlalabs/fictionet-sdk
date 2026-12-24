@@ -82,10 +82,18 @@ def NoUdpPlace : Prop :=
 def HasConnection (h : sockets.TcpHandle) : Prop :=
   ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = false
 
+/-- The reset of the connection that the socket had and aborted has not gone, and the host holds as many other resets as it
+has places for. -/
+def NoRoomForReset (h : sockets.TcpHandle) : Prop :=
+  ∃ nm st, g.nm h = some nm ∧ owedState (TcpLayerTopJoin.project r.tcpLog) = some st ∧
+    (∃ reset, (tcpNameId nm, reset) ∈ st.aborts) ∧ s.tcp.resets.val ≤ st.replies.length
+
 inductive ListenRefused (h : sockets.TcpHandle) (at_ : sockets.ListenEndpoint) : sockets.tcp.ListenError → Prop where
   | handle (unknown : h ∉ g.tcps) : ListenRefused h at_ .InvalidHandle
   | port (zero : at_.port = 0#u16) : ListenRefused h at_ .Unaddressable
   | busy (has : HasConnection o s r g h) : ListenRefused h at_ .InvalidState
+  /-- "If there is no room to create a new connection, return "error: insufficient resources"" (RFC 9293 3.10.1). -/
+  | reset (full : NoRoomForReset s r g h) : ListenRefused h at_ .InvalidState
 
 /-- A connection of the host, not over, has these ends. -/
 def EndsTaken (remote : sockets.Endpoint) (port : U16) : Prop :=
