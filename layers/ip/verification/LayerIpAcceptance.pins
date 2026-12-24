@@ -561,6 +561,7 @@ spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.LinkBroadcastLegal 1249156637739899
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.LinkCast 1044808700571894331
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.LinkFailureReceived 6104266143065126625
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.MaxSizes4 15698978653411414030
+spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.NextHopUnresolved 7357577806218350142
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.OptionWalk 1636012000069497072
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.Overlap 17190498160372725421
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.PathEntry 1717152745433232571
@@ -1280,7 +1281,7 @@ framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.SourceHeld4 1563971092413483
 framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.SourceHeld6 18172453793202662527
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.SourceRouteAllowed4 11619145600953182669
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.State 9716604592349193835
-framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 7256737449019678919
+framework RfcFormIpHost FictionetSpec.Ip.Host.Whole.Step 6330699521637806073
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.TakenRedirect 12135840730033622691
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Up 2812947677178476175
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.cachedTooBig6 7039288344681681259
