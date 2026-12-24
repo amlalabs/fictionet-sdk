@@ -83,9 +83,7 @@ theorem listen_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {endpoint :
           cases (Library.ok_pair_inj run).1
         | Err e' =>
           obtain rfl := listen_after_time_wait_err second
-          simp only [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok] at run
+          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, Library.result_residual_same] at run
           obtain ⟨said, rfl⟩ := Library.ok_pair_inj run
           cases said
           exact .refused row port bound_ first second
@@ -98,12 +96,12 @@ inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h 
       ConnectErr tcp ts h cx remote endpoint .InvalidHandle ts cx
   /-- The socket is in a state `connect` does not open from. -/
   | busy {at_ : Usize} {state : sockets.tcp.State} (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (past : tcpConnectFrom state = false) :
+      (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (past : StackEffect.tcpConnectFrom state = false) :
       ConnectErr tcp ts h cx remote endpoint .InvalidState ts cx
   /-- There are no ends to open. -/
   | ends {at_ : Usize} {state : sockets.tcp.State} {e : sockets.tcp.ConnectError}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : tcpConnectFrom state = true)
+      (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : StackEffect.tcpConnectFrom state = true)
       (none_ : sockets.tcp_calls.active_ends cx remote endpoint = ok (.Err e)) :
       ConnectErr tcp ts h cx remote endpoint e ts cx
   /-- The host refused the OPEN between the ends chosen. -/
@@ -111,9 +109,9 @@ inductive ConnectErr (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) (h 
       {one last : TcpSocks} {context : iface.context.Context} {why : fictionet_interface_streams.tcp.TcpError}
       {e : sockets.tcp.ConnectError}
       (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
-      (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : tcpConnectFrom state = true)
+      (read : sockets.tcp.TcpSockets.state_at tcp ts at_ = ok state) (from_ : StackEffect.tcpConnectFrom state = true)
       (ends_ : sockets.tcp_calls.active_ends cx remote endpoint = ok (.Ok chosen))
-      (port_ : tcpConnectPort cx endpoint chosen.2 = ok (context, port))
+      (port_ : StackEffect.tcpConnectPort cx endpoint chosen.2 = ok (context, port))
       (opened : sockets.tcp_calls.TcpSockets.open_active tcp one at_
         { «local» := { address := chosen.1, port := port }, remote := remote } chosen.2 = ok (.Err why, last))
       (said : e = .InvalidState ↔ why = .ConnectionAlreadyExists ∨ why = .InsufficientResources) :
@@ -123,66 +121,18 @@ theorem connect_err_cases {ts ts' : TcpSocks} {h : sockets.TcpHandle} {cx cx' : 
     {remote : sockets.Endpoint} {endpoint : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
     (run : sockets.tcp_calls.TcpSockets.connect tcp ts h cx remote endpoint = ok (.Err e, ts', cx')) :
     ConnectErr tcp ts h cx remote endpoint e ts' cx' := by
-  unfold sockets.tcp_calls.TcpSockets.connect at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    dsimp only at run
-    obtain ⟨said, rfl, rfl⟩ := Library.ok_triple_inj run
-    cases said
-    exact .stale row
-  | Ok at_ =>
-    dsimp only at run
-    obtain ⟨state, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨b, flag, run⟩ := Library.bind_ok_inv run
-    have opens : b = tcpConnectFrom state := by cases state <;> exact (Library.ok_inj flag).symm
-    subst opens
-    split at run
-    next yes =>
-      obtain ⟨ends, picked, run⟩ := Library.bind_ok_inv run
-      cases ends with
-      | Err _ =>
-        simp only [core.result.Result.Insts.CoreOpsTry.branch,
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-          Std.bind_ok] at run
-        obtain ⟨said, rfl, rfl⟩ := Library.ok_triple_inj run
-        cases said
-        exact .ends row read yes picked
-      | Ok chosen =>
-        obtain ⟨source, drawn⟩ := chosen
-        simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
-        obtain ⟨⟨context, port⟩, draw, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        have port_ : tcpConnectPort cx endpoint drawn = ok (context, port) := by
-          unfold tcpConnectPort
-          split at draw
-          next yes =>
-            obtain ⟨⟨_, _⟩, drew, draw⟩ := Library.bind_ok_inv draw
-            simp only [Std.uncurry_apply_pair] at draw
-            rw [ite_eq_left yes, drew, Std.bind_ok]
-            exact draw
-          next no =>
-            rw [ite_eq_right no]
-            exact draw
-        obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨⟨opened, last⟩, open_, run⟩ := Library.bind_ok_inv run
-        simp only [Std.uncurry_apply_pair] at run
-        cases opened with
-        | Ok _ =>
-          obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-          cases (Library.ok_triple_inj run).1
-        | Err why =>
-          cases why <;>
-          · obtain ⟨said, rfl, rfl⟩ := Library.ok_triple_inj run
-            cases said
-            exact .refused (chosen := (source, drawn)) row read yes picked port_ open_ (by simp)
-    next no =>
-      obtain ⟨said, rfl, rfl⟩ := Library.ok_triple_inj run
-      cases said
-      exact .busy row read (Bool.eq_false_of_not_eq_true no)
+  generalize said : core.result.Result.Err e = answer at run
+  cases StackEffect.tcpSockets_connect_ran run with
+  | stale row => cases said; exact .stale row
+  | busy row read past => cases said; exact .busy row read past
+  | ends row read from_ none_ => cases said; exact .ends row read from_ none_
+  | @asked _ _ source drawn _ _ _ _ opened _ _ _ row read from_ chosen port_ _ _ open_ ended =>
+    cases opened with
+    | Ok _ => cases said.trans ended.1
+    | Err why =>
+      obtain ⟨is, rfl⟩ := ended
+      cases said.trans is
+      exact .refused (chosen := (source, drawn)) row read from_ chosen port_ open_ (by
+        cases why <;> simp [StackEffect.tcpConnectError])
 
 end StackGlue.Poll

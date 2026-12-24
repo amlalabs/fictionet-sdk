@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TellsTcpAdd
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
-import StackProofs.Top.Glue.PollTcpTableRanConnect
+import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollReturnsTcpTable
 
@@ -243,7 +243,7 @@ theorem tellsTcp_connect_ok (program : ProgramOf o s before g r)
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, _, slot, nm, source, drawn, port, _, pre, post, hRow, _, hEnds, hPortFixed, hPortDrawn,
     _, _, _, _, rfl, hPre, _, hGive⟩ :=
-    public_tcp_connect_ok_entries p.storage.tcpEntries p.storage.tcpLayer ran named read
+    public_tcp_connect_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨selectedSlot, entry, selected⟩ :=
     match tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with
     | .inl refused => by rw [hRow] at refused; cases Library.ok_inj refused
