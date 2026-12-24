@@ -123,8 +123,8 @@ theorem AdmittedClockJoinedBundle.innerResAtFresh (bundle : Bundle) (T : U64) :
     ⟨u', hrun, rel', by
       change ok _ = ok u' at hrun; cases Library.ok_inj hrun; exact hclk⟩
   resolving := bundle.resi.resolving
-  waiting := fun token h1 h2 hDef ⟨rel', hclk'⟩ ⟨rel0, _⟩ hPrep ⟨rel, _⟩ =>
-    let ⟨w, d, hWait, hDefW, relD⟩ := bundle.resi.waiting token h1 h2 hDef rel' rel0 hPrep rel
+  waiting := fun token h1 h2 _ hDef ⟨rel', hclk'⟩ ⟨rel0, _⟩ hPrep ⟨rel, _⟩ =>
+    let ⟨w, d, hWait, hDefW, relD⟩ := bundle.resi.waiting token h1 h2 trivial hDef rel' rel0 hPrep rel
     ⟨w, d, hWait, hDefW, relD, by
       change ok _ = ok w at hWait; cases Library.ok_inj hWait
       exact hclk'.of_same_host
@@ -203,8 +203,8 @@ theorem AdmittedClockJoinedBundle.outerResAtFresh (bundle : Bundle) (T : U64) :
         simp only [ok.injEq, Prod.mk.injEq] at hres
         obtain ⟨_, rfl⟩ := hres; simp [hu1]
     exact ⟨o, l', hres, chainInv_ipFresh_of_base inv' (hclk.of_same_host hostEq)⟩
-  waiting := fun token inv hres hDef hU' hU0 hPrep hU =>
-    bundle.res.waiting token (chainInv_ipFresh_to_base inv).1 hres hDef hU' hU0 hPrep hU
+  waiting := fun token inv hres _ hDef hU' hU0 hPrep hU =>
+    bundle.res.waiting token (chainInv_ipFresh_to_base inv).1 hres trivial hDef hU' hU0 hPrep hU
 
 /-- Instantiated inner Link-IP `Lawful` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_lawful` verbatim on the unmodified native `networkTakes R MB`. -/
