@@ -271,7 +271,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
-    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprep : 0 < s.owed_len.val → OwesReply mem s now)
     (hsent : row.send.iss.val < row.send.max.val)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -440,7 +440,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
-    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (hprep : 0 < s.owed_len.val → OwesReply mem s now)
     (hsent : row.send.iss.val < row.send.max.val)
     (hco : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
@@ -461,7 +461,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
 theorem connected_synRecv_of_routes_of_tcpTopInvPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
+    (prepare : 0 < s.owed_len.val → OwesReply mem s now)
     (unsent : SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val))
     (due : SynRecvRoute mem laws config key cookieKey deviceMtu s l h now
