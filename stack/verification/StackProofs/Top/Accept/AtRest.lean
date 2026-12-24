@@ -62,6 +62,10 @@ theorem now_or_past {last wake : U64} {asked : time.Instant} {due : Option time.
     unfold msOf readMicros instantMicros
     rw [max_instant_micros_val]
     split <;> omega
+  have nonneg : 0 ≤ readMicros last asked := by
+    unfold readMicros instantMicros
+    rw [max_instant_micros_val]
+    split <;> omega
   cases read with
   | never isMax =>
     refine .inr ⟨clock, ?_⟩
