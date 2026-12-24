@@ -92,10 +92,29 @@ theorem pollOne_step_read {before after : p.State} {m : PublicModel p} (reached 
     · rw [said] at is; simp [shownBy] at is
     · rcases is with is | is <;> rw [said] at is <;> simp [shownBy] at is
 
-/-- **`PollSays` at one call**, for every step but those of the three arms that read the records of
-the call (`poll` and `poll_egress` that answer `None`, `poll_ingress_single` that answers
-`PacketProcessed`) and of the two questions for the next poll. Whatever the settings, the records and
-the ledger are: the arms proved here read the step alone. -/
+/-- The public poll answer follows from the observed step and, for the quiet answers,
+the absence of socket events in the records of that same call. -/
+theorem pollSays_of_step_with_records {before after : p.State} {m : PublicModel p}
+    (reached : PublicReached p before m) (call : PublicCall p before after) {step : Step}
+    (shown : StepOf call step) (o : Offsets) (s : Settings) (r more : Records) (g : Program)
+    (quiet : ∀ asked, step.call = .poll asked .None ∨ step.call = .pollEgress asked .None ∨
+      step.call = .pollOne asked .PacketProcessed → NoSocketChanged more)
+    (notAt : ∀ asked due, step.call ≠ .wakeAt asked due)
+    (notIn : ∀ asked wait, step.call ≠ .wakeIn asked wait) :
+    PollSays o s r more g step := by
+  unfold PollSays
+  split <;> first
+    | trivial
+    | exact (pollOne_step_read reached call shown _).1 (by assumption)
+    | exact (pollOne_step_read reached call shown _).2 (.inl (by assumption))
+    | exact quiet _ (.inl (by assumption))
+    | exact quiet _ (.inr (.inl (by assumption)))
+    | exact ⟨(pollOne_step_read reached call shown _).2 (.inr (by assumption)),
+        quiet _ (.inr (.inr (by assumption)))⟩
+    | exact absurd (by assumption) (notAt _ _)
+    | exact absurd (by assumption) (notIn _ _)
+
+/-- A step outside the record-reading and wake questions needs only its observed device result. -/
 theorem pollSays_of_step {before after : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (call : PublicCall p before after) {step : Step} (shown : StepOf call step)
     (o : Offsets) (s : Settings) (r more : Records) (g : Program)
@@ -103,16 +122,12 @@ theorem pollSays_of_step {before after : p.State} {m : PublicModel p} (reached :
     (notProcessed : ∀ asked, step.call ≠ .pollOne asked .PacketProcessed)
     (notAt : ∀ asked due, step.call ≠ .wakeAt asked due) (notIn : ∀ asked wait, step.call ≠ .wakeIn asked wait) :
     PollSays o s r more g step := by
-  unfold PollSays
-  split <;> first
-    | trivial
-    | exact (pollOne_step_read reached call shown _).1 (by assumption)
-    | exact (pollOne_step_read reached call shown _).2 (.inl (by assumption))
-    | exact absurd (by assumption) (notNone _)
-    | exact absurd (by assumption) (notEgress _)
-    | exact absurd (by assumption) (notProcessed _)
-    | exact absurd (by assumption) (notAt _ _)
-    | exact absurd (by assumption) (notIn _ _)
+  refine pollSays_of_step_with_records reached call shown o s r more g ?_ notAt notIn
+  intro asked quiet
+  rcases quiet with none_ | egress | processed
+  · exact (notNone asked none_).elim
+  · exact (notEgress asked egress).elim
+  · exact (notProcessed asked processed).elim
 
 #print axioms ingress_single_receive_answer
 #print axioms poll_one_read
