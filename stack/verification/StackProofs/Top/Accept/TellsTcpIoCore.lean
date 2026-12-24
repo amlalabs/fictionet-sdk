@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -30,14 +31,8 @@ variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {n : Nat}
   {s : Settings} {g : Program} {r : Records}
 
 /-- Two prefixes of the same list agree (one is a prefix of the other). -/
-theorem agree_of_prefixes {a b c : List U8} (ha : a <+: c) (hb : b <+: c) : Agree a b := by
-  by_cases h : a.length ≤ b.length
-  · left
-    rw [List.prefix_iff_eq_take] at ha hb ⊢
-    rw [ha, hb, List.take_take, Nat.min_eq_left h]
-  · right
-    rw [List.prefix_iff_eq_take] at ha hb ⊢
-    rw [ha, hb, List.take_take, Nat.min_eq_left (Nat.le_of_not_ge h)]
+theorem agree_of_prefixes {a b c : List U8} (ha : a <+: c) (hb : b <+: c) : Agree a b :=
+  List.prefix_or_prefix_of_prefix ha hb
 
 /-- `TcpTop.TcpRel` at the settings `s` and records `r` from `PublicReached`, `RecordsOf` and
 `HoldsSettings`. -/
@@ -101,7 +96,7 @@ theorem readable_prefix_of_receivable {set : p.TcpTable}
   obtain ⟨count, countVal, steps, data, out, taken, kept⟩ := may
   rw [tcpRules_code] at kept
   have pref := TcpTop.readable_prefix_of_kept rel owns runs kept
-  rw [← countVal, taken] at pref
+  rw [countVal, taken] at pref
   exact pref
 
 /-- On an owned row whose `Tcp::readable` runs are both empty, `NoneWaits` holds. -/
