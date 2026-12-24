@@ -30,6 +30,10 @@ step is one outright (`PublicCall.Saw.of_no_call`). For `addUdp`, `removeUdp`, `
 `permitBootstrap`, `udpSendRoom`, `udpRecv` and `udpRecvSlice`: what the call adds to UDP's model and at
 UDP's upper side is one record, read off the native reads of the call (`PublicCall.UdpCallsOf.unique`,
 Glue/PollNetTraceUdpCalls.lean), so the step is one.
+For seven settings (`setAnyIp`, `joinGroup4`,
+`joinGroup6`, `leaveGroup4`, `leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`): the step is one
+(`PublicCall.SettingOf.unique`, Glue/PollNetTraceSettingCalls.lean), the model after and what was shown
+each a function of the call's arguments, its answer and the native states before and after.
 
 WHAT IS NOT FIXED YET.
 * `tcpLog` after a host call on TCP: the steps the call adds to TCP's own log are STILL FREE in `Saw`.
@@ -38,9 +42,9 @@ WHAT IS NOT FIXED YET.
 * A place with no row, or with a closed or orphaned one (`abortTcp`, `closeTcp`, and the ABORT inside
   `removeTcp`, `releaseTcp` and `listen`): the code names no connection there, and the history holds
   ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
-* `Saw` has no case for any other call (the polls, the settings that reach a layer, one call on the
-  TCP table (`tcpSendWritten`), three calls on the UDP table (`bindUdp`, `udpSendSlice`,
-  `udpSendWritten`)), so for a trace with one of them
+* `Saw` has no case for any other call (the polls, three settings (`learnNeighbour4`, `syncSockets`,
+  `setIpAddrs`), one call on the TCP table (`tcpSendWritten`), three calls on the UDP table (`bindUdp`,
+  `udpSendSlice`, `udpSendWritten`)), so for a trace with one of them
   `RunFrom` cannot hold at all: the statement is not provable for such a trace until `Saw` states
   that call. For those calls the events that crossed the layers' sides have to be named from the body
   of each call, and the other three RFC logs (`linkLog`, `ipLog`, `udpRun`) come from each layer's own

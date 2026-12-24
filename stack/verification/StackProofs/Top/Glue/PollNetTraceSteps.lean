@@ -96,16 +96,14 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | pollDelay _ _ _ ran => exact (PublicCall.pollDelay_steps reached ran).steps
   | setIpAddrs _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
   | setRoutes _ _ _ ran => exact (PublicCall.setRoutes_steps reached ran).steps
-  | setAnyIp _ _ ran => exact ⟨_, _, (PublicCall.setAnyIp_shows reached ran).choose_spec⟩
-  | joinGroup4 _ _ _ ran => exact ⟨_, _, (PublicCall.joinGroup4_shows reached ran).choose_spec⟩
-  | joinGroup6 _ _ _ ran => exact ⟨_, _, (PublicCall.joinGroup6_shows reached ran).choose_spec⟩
-  | leaveGroup4 _ _ _ ran => exact ⟨_, _, (PublicCall.leaveGroup4_shows reached ran).choose_spec⟩
-  | leaveGroup6 _ _ _ ran => exact ⟨_, _, (PublicCall.leaveGroup6_shows reached ran).choose_spec⟩
+  | setAnyIp _ _ ran => exact (PublicCall.setAnyIp_steps reached ran).steps
+  | joinGroup4 _ _ _ ran => exact (PublicCall.joinGroup4_steps reached ran).steps
+  | joinGroup6 _ _ _ ran => exact (PublicCall.joinGroup6_steps reached ran).steps
+  | leaveGroup4 _ _ _ ran => exact (PublicCall.leaveGroup4_steps reached ran).steps
+  | leaveGroup6 _ _ _ ran => exact (PublicCall.leaveGroup6_steps reached ran).steps
   | setReceiveLimit _ _ ran => exact (PublicCall.setReceiveLimit_steps reached ran).steps
-  | setReassemblyTimeout _ _ _ ran => exact ⟨_, _, (PublicCall.setReassemblyTimeout_shows reached ran).choose_spec⟩
-  | setHardwareAddr _ _ _ ran =>
-    rcases PublicCall.setHardwareAddr_shows reached ran with ⟨_, _, _, _, _, _, shown⟩ | ⟨_, _, _, shown⟩ <;>
-      exact ⟨_, _, shown⟩
+  | setReassemblyTimeout _ _ _ ran => exact (PublicCall.setReassemblyTimeout_steps reached ran).steps
+  | setHardwareAddr _ _ _ ran => exact (PublicCall.setHardwareAddr_steps reached ran).steps
   | learnNeighbour4 _ _ _ _ ran =>
     obtain ⟨_, _, _, shown, after, _⟩ := PublicCall.learnNeighbour4_shows reached ran
     exact ⟨_, _, shown, after⟩

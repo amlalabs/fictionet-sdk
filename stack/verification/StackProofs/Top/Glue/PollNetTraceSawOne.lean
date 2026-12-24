@@ -4,6 +4,9 @@ import StackProofs.Top.Glue.PollNetTraceSaw
 
 For the calls `PublicCall.Saw` states so far (PollNetTraceSaw.lean).
 
+A settings call (`PublicCall.SettingOf`) has one step outright: `Saw.one_but_log` and `Saw.one_of_log` hold
+for it with the two steps equal (`SettingOf.unique`).
+
 IN PLAIN WORDS. Two steps that both are the one the native code of a call made, from the same model,
 show the same and reach the same model, but for one thing: where the call made a host call on TCP,
 the steps added to TCP's own log (`tcpLog`) may differ (`Saw.one_but_log`). A call on the UDP table
@@ -42,20 +45,39 @@ theorem PublicCall.TcpCallsOf.not_udp {calls : List (TcpSettleCall × TcpSettleA
     (model : PublicModel p) (record : UdpRecord) : ¬ call.UdpCallsOf model record := by
   cases call <;> first | exact (named : False).elim | exact id
 
+/-- A call that calls no layer is no settings call. -/
+theorem PublicCall.layerFree_no_setting (free : call.layerFree = true) (next : PublicModel p)
+    (seen : List (PublicObservation p)) : ¬ call.SettingOf m next seen := by
+  cases call <;> first | exact id | exact nomatch free
+
+/-- A settings call made no host call on TCP. -/
+theorem PublicCall.SettingOf.no_tcp (named : call.SettingOf m a seen) (calls : List (TcpSettleCall × TcpSettleAnswer)) :
+    ¬ call.TcpCallsOf calls := by
+  cases call <;> first | exact named.elim | exact id
+
+/-- A settings call added no record on the UDP table. -/
+theorem PublicCall.SettingOf.no_udp (named : call.SettingOf m a seen) (model : PublicModel p) (record : UdpRecord) :
+    ¬ call.UdpCallsOf model record := by
+  cases call <;> first | exact (named : False).elim | exact id
+
 /-- What a step the native code made is: one that showed nothing and left the model, of a call that
-made no host call on TCP and added no record on the UDP table; or the host calls of a call on the TCP
-table; or the record of a call on the UDP table. -/
+made no host call on TCP, added no record on the UDP table and is no settings call; or the host calls
+of a call on the TCP table; or the record of a call on the UDP table; or the step of a settings call. -/
 theorem PublicCall.Saw.cases (saw : call.Saw m a seen) :
-    (a = m ∧ seen = [] ∧ (∀ calls, ¬ call.TcpCallsOf calls) ∧ ∀ record, ¬ call.UdpCallsOf m record) ∨
+    (a = m ∧ seen = [] ∧ (∀ calls, ¬ call.TcpCallsOf calls) ∧ (∀ record, ¬ call.UdpCallsOf m record) ∧
+      ∀ next shown, ¬ call.SettingOf m next shown) ∨
     (∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧
       seen = tcpRanSeen steps calls) ∨
-    ∃ record, call.UdpCallsOf m record ∧ a = record.next m ∧ seen = record.seen := by
+    (∃ record, call.UdpCallsOf m record ∧ a = record.next m ∧ seen = record.seen) ∨
+    call.SettingOf m a seen := by
   cases saw with
   | nothing _ free _ =>
-    exact .inl ⟨rfl, rfl, PublicCall.layerFree_no_tcp free, PublicCall.layerFree_no_udp free m⟩
-  | receiveLimit _ _ _ _ => exact .inl ⟨rfl, rfl, fun _ named => named, fun _ named => named⟩
+    exact .inl ⟨rfl, rfl, PublicCall.layerFree_no_tcp free, PublicCall.layerFree_no_udp free m,
+      PublicCall.layerFree_no_setting free⟩
+  | receiveLimit _ _ _ _ => exact .inl ⟨rfl, rfl, fun _ named => named, fun _ named => named, fun _ _ named => named⟩
   | tcp _ calls named steps quiet _ => exact .inr (.inl ⟨calls, steps, named, quiet, rfl, rfl⟩)
-  | udp _ _ record named => exact .inr (.inr ⟨record, named, rfl, rfl⟩)
+  | udp _ _ record named => exact .inr (.inr (.inl ⟨record, named, rfl, rfl⟩))
+  | setting _ _ _ _ named => exact .inr (.inr (.inr named))
 
 /-- What was seen, but the steps of TCP's own log. -/
 def butTcpSteps (seen : List (PublicObservation p)) : List (PublicObservation p) :=
@@ -78,65 +100,85 @@ theorem butTcpSteps_tcpRanSeen (steps steps' : List TcpLayerTopJoin.TcpSettleEv)
 for the steps of TCP's own log. -/
 theorem PublicCall.Saw.one_but_log (x : call.Saw m a seen) (y : call.Saw m b seen') :
     butTcpSteps seen = butTcpSteps seen' ∧ ({ a with tcpLog := [] } : PublicModel p) = { b with tcpLog := [] } := by
-  rcases x.cases with ⟨rfl, rfl, none_, noUdp⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ | ⟨record, named, rfl, rfl⟩ <;>
-    rcases y.cases with ⟨rfl, rfl, none', noUdp'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩ |
-      ⟨record', named', rfl, rfl⟩
+  rcases x.cases with ⟨rfl, rfl, none_, noUdp, unset⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ |
+      ⟨record, named, rfl, rfl⟩ | set <;>
+    rcases y.cases with ⟨rfl, rfl, none', noUdp', unset'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩ |
+      ⟨record', named', rfl, rfl⟩ | set'
   · exact ⟨rfl, rfl⟩
   · exact (none_ _ named').elim
   · exact (noUdp _ named').elim
+  · exact (unset _ _ set').elim
   · exact (none' _ named).elim
   · obtain rfl := named.unique named'
     exact ⟨butTcpSteps_tcpRanSeen _ _ _, rfl⟩
   · exact (named.not_udp _ _ named').elim
+  · exact (set'.no_tcp _ named).elim
   · exact (noUdp' _ named).elim
   · exact (named'.not_udp _ _ named).elim
   · obtain rfl := named.unique named'
+    exact ⟨rfl, rfl⟩
+  · exact (set'.no_udp _ _ named).elim
+  · exact (unset' _ _ set).elim
+  · exact (set.no_tcp _ named').elim
+  · exact (set.no_udp _ _ named').elim
+  · obtain ⟨rfl, rfl⟩ := set.unique set'
     exact ⟨rfl, rfl⟩
 
 /-- With the same log of TCP after them, they are the same step. -/
 theorem PublicCall.Saw.one_of_log (x : call.Saw m a seen) (y : call.Saw m b seen') (log : a.tcpLog = b.tcpLog) :
     seen = seen' ∧ a = b := by
-  rcases x.cases with ⟨rfl, rfl, none_, noUdp⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ | ⟨record, named, rfl, rfl⟩ <;>
-    rcases y.cases with ⟨rfl, rfl, none', noUdp'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩ |
-      ⟨record', named', rfl, rfl⟩
+  rcases x.cases with ⟨rfl, rfl, none_, noUdp, unset⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ |
+      ⟨record, named, rfl, rfl⟩ | set <;>
+    rcases y.cases with ⟨rfl, rfl, none', noUdp', unset'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩ |
+      ⟨record', named', rfl, rfl⟩ | set'
   · exact ⟨rfl, rfl⟩
   · exact (none_ _ named').elim
   · exact (noUdp _ named').elim
+  · exact (unset _ _ set').elim
   · exact (none' _ named).elim
   · obtain rfl := named.unique named'
     obtain rfl : steps = steps' := List.append_cancel_left log
     exact ⟨rfl, rfl⟩
   · exact (named.not_udp _ _ named').elim
+  · exact (set'.no_tcp _ named).elim
   · exact (noUdp' _ named).elim
   · exact (named'.not_udp _ _ named).elim
   · obtain rfl := named.unique named'
     exact ⟨rfl, rfl⟩
+  · exact (set'.no_udp _ _ named).elim
+  · exact (unset' _ _ set).elim
+  · exact (set.no_tcp _ named').elim
+  · exact (set.no_udp _ _ named').elim
+  · exact set.unique set'
 
 /-- A call that calls no layer saw nothing and left the model. -/
 theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
-  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩ | ⟨record, named, _⟩
+  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩ | ⟨record, named, _⟩ | set
   · exact ⟨rfl, rfl⟩
   · exact (PublicCall.layerFree_no_tcp free calls named).elim
   · exact (PublicCall.layerFree_no_udp free m record named).elim
+  · exact (PublicCall.layerFree_no_setting free _ _ set).elim
 
 /-- `setReceiveLimit` saw nothing and left the model. -/
 theorem PublicCall.Saw.of_receiveLimit {limit : Usize} {next : Stack p.R p.MB}
     {ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next}
     (saw : (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).Saw m a seen) :
     seen = [] ∧ a = m := by
-  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩
+  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩ | set
   · exact ⟨rfl, rfl⟩
   · exact named.elim
   · exact (named : False).elim
+  · exact set.elim
 
 /-- A call on the TCP table that made no host call saw nothing and left the model. -/
 theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
-  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩ | ⟨_, named, _⟩
+  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩ | ⟨_, named, _⟩ | set
   · exact ⟨rfl, rfl⟩
   · obtain rfl := named.unique none_
     obtain rfl := quiet rfl
     exact ⟨rfl, by simp [PublicModel.tcpRan, tcpHostEvents]⟩
   · exact (none_.not_udp _ _ named).elim
+  · exact (set.no_tcp _ none_).elim
 
 /-- The model with a settlement that cleared nothing added to TCP's log and events. -/
 abbrev withSettledNothing (m : PublicModel p) (slot : Usize) : PublicModel p :=
@@ -162,6 +204,7 @@ theorem PublicCall.Saw.nothing_made_up (free : call.layerFree = true) (item : Pu
     (rest : List (PublicObservation p)) : ¬ call.Saw m a (item :: rest) :=
   fun saw => nomatch (saw.of_free free).1
 
+#print axioms PublicCall.Saw.cases
 #print axioms PublicCall.Saw.one_but_log
 #print axioms PublicCall.Saw.one_of_log
 #print axioms PublicCall.Saw.of_no_call
