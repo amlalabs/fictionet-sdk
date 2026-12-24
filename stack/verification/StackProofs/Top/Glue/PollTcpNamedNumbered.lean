@@ -64,14 +64,14 @@ theorem TcpNamedNumbered.same (named : TcpNamedNumbered tcp one) (host : two.hos
   rw [host, entries]
   exact named
 
+theorem TcpOpenedKept.refl (ts : TcpSocks) : TcpOpenedKept tcp but ts ts :=
+  fun es read => ⟨es, read, fun _ e _ here inUse => ⟨e, here, inUse, rfl⟩⟩
+
 section
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include tcpEntries
-
-theorem TcpOpenedKept.refl (ts : TcpSocks) : TcpOpenedKept tcp but ts ts :=
-  fun es read => ⟨es, read, fun _ e _ here inUse => ⟨e, here, inUse, rfl⟩⟩
 
 private theorem TcpOpenedKept.write (kept : TcpOpenedKept tcp but one two) {es : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {at_ : Usize} {next : Option sockets.TcpEntry}
@@ -121,49 +121,51 @@ theorem tcpOpenedKept_opens (one : TcpSocks) {slot : Usize} (asked : but slot) :
 theorem tcpOpenedKept_set_options {handle : sockets.TcpHandle} {options answer}
     (run : sockets.tcp.TcpSockets.set_options tcp one handle options = ok (answer, two)) :
     TcpOpenedKept tcp but one two := by
-  have start : TcpOpenedKept tcp but one one := .refl tcpEntries one
+  have start : TcpOpenedKept tcp but one one := .refl one
   rcases tcpSockets_set_options_written run with same | ⟨_, _, _, _, lent, wrote, left⟩
   · exact (tcpOpenedKept_frame tcpEntries one but).same start same
   · refine start.write tcpEntries lent wrote fun new eq inUse => .inr ?_
     obtain ⟨old, _, here, rfl⟩ := left new eq
     exact ⟨old, here, inUse, rfl⟩
 
-/-- One entry written, on a table whose rows but that one's keep their generations. -/
-theorem TcpNamedNumbered.write (named : TcpNamedNumbered tcp one) {at_ : Usize}
-    (numbers : RowsNumberedBut Mem but one.host two.host) (only : ∀ i, but i → i = at_) {es : Slice sockets.TcpEntry}
-    {back : Slice sockets.TcpEntry → TE} {f : sockets.TcpEntry → sockets.TcpEntry}
+/-- One entry written, on a table whose rows keep their generations. -/
+theorem TcpNamedNumbered.write (named : TcpNamedNumbered tcp one)
+    (numbers : RowsNumberedBut Mem (fun _ => False) one.host two.host) {at_ : Usize} {es : Slice sockets.TcpEntry}
+    {back : Slice sockets.TcpEntry → TE} {next : Option sockets.TcpEntry}
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back))
-    (wrote : two.entries = back (es.set_opt at_ (es[at_]?.map f)))
-    (left : ∀ old, es[at_]? = some old → (f old).state = .Named →
-      (¬ but at_ ∧ old.state = .Named ∧ (f old).opened = old.opened) ∨
-        ∀ row, SlotSome Mem two.host at_ row → row.generation = (f old).opened.getD 0#u64) :
+    (wrote : two.entries = back (es.set_opt at_ next))
+    (left : ∀ new, next = some new → new.state = .Named →
+      (∃ old, es[at_]? = some old ∧ old.state = .Named ∧ new.opened = old.opened) ∨
+        ∀ row, SlotSome Mem two.host at_ row → row.generation = new.opened.getD 0#u64) :
     TcpNamedNumbered tcp two := by
   intro es' read' i e' row here' inUse slot
   obtain ⟨esRef, back0, read, lent0, view⟩ := tcpEntries one.entries
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (lent0.symm.trans lent))
-  have again := view (esRef.set_opt at_ (esRef[at_]?.map f)) (by simp [Slice.length])
+  have again := view (esRef.set_opt at_ next) (by simp [Slice.length])
   rw [← wrote] at again
   obtain rfl := Library.ok_inj (again.symm.trans read')
-  have rest (e : sockets.TcpEntry) (here : esRef[i]? = some e) (was : e.state = .Named) (same : e'.opened = e.opened)
-      (other : ¬ but i) : row.generation = e'.opened.getD 0#u64 := by
-    obtain ⟨old, held, number⟩ := numbers i row slot other
+  have rest (e : sockets.TcpEntry) (here : esRef[i]? = some e) (was : e.state = .Named)
+      (same : e'.opened = e.opened) : row.generation = e'.opened.getD 0#u64 := by
+    obtain ⟨old, held, number⟩ := numbers i row slot id
     rw [number, same]
     exact named esRef read i e old here was held
-  cases there : esRef[at_]? with
+  cases next with
   | none =>
-    rw [there, Option.map_none, slice_set_opt_none_getElem?] at here'
-    exact rest e' here' inUse rfl fun asked => by rw [only i asked, there] at here'; cases here'
-  | some old =>
-    rw [there, Option.map_some] at here'
+    rw [slice_set_opt_none_getElem?] at here'
+    exact rest e' here' inUse rfl
+  | some new =>
     by_cases eq : i = at_
     · subst eq
-      rw [slice_set_opt_some_getElem?_self esRef i _ (List.getElem?_eq_some_iff.mp there).1] at here'
+      have lt : i.val < esRef.val.length := by
+        have : i.val < (esRef.set_opt i (some new)).val.length := (List.getElem?_eq_some_iff.mp here').1
+        simpa using this
+      rw [slice_set_opt_some_getElem?_self esRef i new lt] at here'
       cases Option.some.inj here'
-      rcases left old there inUse with ⟨other, was, same⟩ | number
-      · exact rest old there was same other
+      rcases left e' rfl inUse with ⟨old, here, was, same⟩ | number
+      · exact rest old here was same
       · exact number row slot
-    · rw [slice_set_opt_some_getElem?_ne esRef at_ i _ (Ne.symm eq)] at here'
-      exact rest e' here' inUse rfl fun asked => eq (only i asked)
+    · rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)] at here'
+      exact rest e' here' inUse rfl
 
 end
 
