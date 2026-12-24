@@ -65,7 +65,8 @@ theorem StandsWith.shown_polled (stands : StandsWith codeOffsets s n before m g 
     (quiet : ∀ asked, .above (.call (.inl asked)) ∉ (recordsSeen seen items).tcpEvents) (h : sockets.TcpHandle) :
     ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm h) (g.shown h) := by
   refine stands.shown_kept (tcpRel_of_reached reached (stands.records.step valid read)
-    (stands.holds.follows valid.follows)) rfl rfl (fun nm has was there => ?_) fun _ _ _ _ _ asked => (quiet _ asked).elim
+    (stands.holds.follows valid.follows)) rfl rfl (fun nm has was there => ?_)
+    fun _ _ _ _ _ asked => (quiet _ asked).elim
   obtain ⟨old, row, prior, slot, held⟩ := stands.row_polled isPoll has
   obtain rfl := Option.some.inj (Library.ok_inj (prior.choose_spec.2.2.symm.trans there))
   exact ⟨row, slot.choose_spec.2.2, held⟩
