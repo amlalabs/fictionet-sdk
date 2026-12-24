@@ -9,8 +9,9 @@ ledger has for it, and every other row is bound to nothing. Every public call bu
 it by what the call told (`UdpNamesHeld.step_unbound`). A bind that is taken keeps it when the ledger has the port the
 layer answered (`UdpNamesHeld.step_bound`).
 
-NOT here: that it holds when the network is made; that the port in what a bind told (`TellsUdp`, `.udpBind`) is the one the layer answered. No case of
-`PublicCall.Saw` names a bind's record on this base.
+When the network is made it holds by `UdpNamesHeld.start` (UdpNamesStart.lean).
+
+NOT here: that the port in what a bind told (`TellsUdp`, `.udpBind`) is the one the layer answered.
 
 Nothing here is a clause of the whole-stack statement. -/
 
