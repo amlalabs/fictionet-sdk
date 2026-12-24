@@ -26,7 +26,7 @@ theorem sync_sockets_slow_entries {s : iface.InterfaceOf R MB}
   obtain ⟨_, _, _, _, preReports, postReports, set_, prePulls, sized, postPulls, noted⟩ := native.ret.noted
   obtain rfl := Library.ok_inj (receipt.steps.setAddresses.symm.trans set_)
   obtain ⟨rfl, rfl⟩ := prePulls.idle (by exact free)
-  obtain ⟨_, rfl⟩ := receipt.preDrain.toPulls.idle free
+  obtain ⟨_, rfl⟩ := receipt.preDrain.toPulls.idle (by exact free)
   obtain rfl := Library.ok_inj (receipt.steps.setSizes.symm.trans sized)
   obtain ⟨rfl, _⟩ := receipt.postDrain.toPulls.unique postPulls
   have quiet : udpReportNotes ([] ++ post.map (·.report)) = [] := by

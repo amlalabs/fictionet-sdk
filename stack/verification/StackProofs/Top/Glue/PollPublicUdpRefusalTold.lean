@@ -69,14 +69,13 @@ theorem poll_ingress_single_told {answer : iface.PollIngressSingleResult}
     generalize ready.ifaceState = s at entered
     generalize ready.sockets = ss at entered ⊢
     cases entered with
-    | matched _ pull | regular _ _ _ pull =>
-      have told := pull_phase_told pull
-      exact told
+    | matched _ pull | regular _ _ _ pull => exact pull_phase_told pull
     | acquiring _ _ _ pull again => exact prepare_bootstrap_told again (pull_phase_told pull)
   | frame _ _ _ _ _ _ pull finish _ =>
     unfold sockets.upper.SocketSet.finish_poll at finish
+    have told := pull_phase_told pull
     rw [udpFinishEgress_same finish]
-    exact pull_phase_told pull
+    exact told
 
 #print axioms poll_told
 #print axioms poll_egress_told
