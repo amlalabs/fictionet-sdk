@@ -66,7 +66,8 @@ private theorem keeps_same {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
 theorem keepsProgram_udpMaxSizes (source remote : fictionet_core.addresses.Address) (tos : U8)
     (answer : Usize × Usize) (ran : Stack.udp_max_sizes before.ifaceState.stack source remote tos = ok answer) :
     KeepsProgram o s (PublicCall.udpMaxSizes (p := p) (before := before) source remote tos answer ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -83,7 +84,8 @@ private theorem keeps_tcpShown {call : PublicCall p before before} (free : call.
     {h : sockets.TcpHandle} {most : Nat} {answer : core.result.Result (List U8) sockets.tcp.RecvError}
     (names : shownBy call = .tcpShown h most answer)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl
   have said : step.call = .tcpShown h most answer := shown.said.trans names
@@ -130,7 +132,8 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     {answer : core.result.Result (List U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
     (names : shownBy call = .udpShown h most answer)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ofRun read tells placed clock
+  have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl
   have said : step.call = .udpShown h most answer := shown.said.trans names
