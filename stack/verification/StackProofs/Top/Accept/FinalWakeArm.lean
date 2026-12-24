@@ -49,7 +49,7 @@ theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Pr
       ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t)
     (tcp : WakeArm step fun from_ due => ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t)
     (late : WakeArm step fun from_ due =>
-      ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) →
+      ∀ t, msOf from_ ≤ t →
         Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1))
     (now : WakeArm step fun from_ due => due = some from_ ∨ NothingLeft o s r g False step.addressing from_)
     (later : WakeArm step fun from_ due =>

@@ -10,6 +10,7 @@ import StackProofs.Top.Accept.SettingsRefused
 import StackProofs.Top.Accept.SettingsOnlyAsked
 import StackProofs.Top.Accept.RoutesRefused
 import StackProofs.Top.Accept.InForceCalls
+import StackProofs.Top.Accept.NoAddresses
 import StackProofs.Top.Accept.ReadsContext
 import StackProofs.Top.Accept.ReadsSource
 import StackProofs.Top.Accept.ReadsStored
@@ -20,7 +21,7 @@ import StackProofs.Top.Accept.WakesForLaterCall
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `asked`, `clock`, `tcpClock`; of
-`settings` every field but `commits`, `noAddresses`, `learns`, `link4`, `link6` and `broadcasts`; `inForce` for every call but the polls (from
+`settings` every field but `commits`, `learns`, `link4`, `link6` and `broadcasts`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `tcp` and `ip` of `WakesFor`; of `reads` the
 readings `FinalOpen.readJoined` names. Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -51,7 +52,7 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   timeout := (onlyAsked c.low c.ran.shown items).timeout
   noTimeout := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noTimeout
   addresses := c.stood.settings.addrs.shown c.stood.settings.addresses c.ran.shown
-  noAddresses := FinalOpen.noAddresses c
+  noAddresses := c.noAddresses
   noRoutes := routesRefused call c.ran.shown
   station := (onlyAsked c.low c.ran.shown items).station
   noStation := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noStation

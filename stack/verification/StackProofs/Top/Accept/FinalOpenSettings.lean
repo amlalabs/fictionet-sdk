@@ -3,8 +3,8 @@ import StackProofs.Top.Accept.FinalStands
 /-! # OPEN: the fields of `SettingsAsked` that no theorem gives for one call
 
 NOT PROVED. Each lemma is one field of `SettingsAsked` (the field `settings` of `CallShows`) for one call
-of a program, from what stands before it. The ten other fields are proved (`refusedRight`, `AddrsHeld.shown`, `onlyAsked`, `joined`,
-`routesRefused`) and are not here. Nothing else is in this file. -/
+of a program, from what stands before it. The eleven other fields are proved (`refusedRight`, `AddrsHeld.shown`, `onlyAsked`, `joined`,
+`routesRefused`, `CallRan.noAddresses`) and are not here. Nothing else is in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
@@ -21,11 +21,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 
 theorem commits (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ change, .evolved (.commit change) ∈ (recordsSeen seen items).ipLog → CommitAsked step.addressing change := sorry
-
-theorem noAddresses (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ asked, step.call = .addresses asked false →
-      4 < (askedOf asked true).length ∨ 4 < (askedOf asked false).length ∨
-        (s.mtu.val < 1280 ∧ askedOf asked true ≠ []) ∨ ∃ c ∈ asked, NotForHosts asked c := sorry
 
 theorem learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ a m, step.call = .learn4 a m →
