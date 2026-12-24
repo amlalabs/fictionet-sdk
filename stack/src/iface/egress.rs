@@ -476,7 +476,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) -> (bool, bool) {
         let mut changed = already_changed;
         if !self.lower_drain(timestamp, device, &mut changed) {
-            return (changed, false);
+            return self.full(socket_set, changed);
         }
         loop {
             let now = self.stack.last_now();
@@ -509,13 +509,30 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         let _ = socket_set.udp.pull_all(self.stack.last_now());
                     }
                     if !more {
-                        return (changed, false);
+                        return self.full(socket_set, changed);
                     }
                 }
                 Went::Nothing => return self.quiet(&socket_set.udp.udp, udp_may, changed),
-                Went::Full => return (changed, false),
+                Went::Full => return self.full(socket_set, changed),
             }
         }
+    }
+
+    /// What `egress_until_blocked` answers when the device took no frame. TCP
+    /// may have connections that this poll did not ask, and the text they hold
+    /// back waits from here.
+    #[cold]
+    #[inline(never)]
+    fn full<TM: TcpMemory, UM: UdpMemory>(
+        &self,
+        socket_set: &mut SocketSet<TM, UM>,
+        changed: bool,
+    ) -> (bool, bool) {
+        let now = self.stack.last_now();
+        if socket_set.tcp.egress_due(now) {
+            socket_set.tcp.host.held_text_waits(now);
+        }
+        (changed, false)
     }
 
     /// What `egress_until_blocked` answers when the transports have nothing

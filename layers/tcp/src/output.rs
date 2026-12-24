@@ -1840,6 +1840,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Text waits with nothing in flight, and the persist timer does not run
+    /// for it.
+    #[inline]
+    pub(crate) const fn text_untimed(&self) -> bool {
+        (self.incarnation.send.max == self.incarnation.send.una)
+            & (self.incarnation.timers.persist == FAR)
+            & (self.send_buffer.len > 0)
+    }
+
     /// A pull finds what has waited for the window since before it: behind a
     /// closed window since it closed ("when a zero window has existed for the
     /// retransmission timeout period", section 3.8.6.1), and text that no

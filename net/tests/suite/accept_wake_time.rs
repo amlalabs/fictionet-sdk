@@ -33,6 +33,8 @@ struct Link {
     rx: Queue,
     tx: Queue,
     frame: Vec<u8>,
+    /// The device has no room for a frame.
+    full: bool,
 }
 
 impl Device for Link {
@@ -43,7 +45,7 @@ impl Device for Link {
     fn release(&mut self) {}
     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
         self.frame = vec![0; len];
-        Some(&mut self.frame)
+        (!self.full).then_some(&mut self.frame[..])
     }
     fn send(&mut self) {
         self.tx
@@ -76,6 +78,7 @@ fn host(last: u8) -> Host {
         rx: Queue::default(),
         tx: Queue::default(),
         frame: Vec::new(),
+        full: false,
     };
     let mut net = Net::builder(super::net_config_of(
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
@@ -297,4 +300,108 @@ fn a_call_after_a_sleep_waits_from_the_next_poll() {
             );
         }
     }
+}
+
+/// What the device had no room for.
+#[derive(Clone, Copy, Debug)]
+enum Refused {
+    Nothing,
+    ArpReply,
+    /// A segment of this one of the two connections.
+    SegmentOf(usize),
+}
+
+/// Text is written behind a small window, by copy or in place, and the next poll ends because the device has no room for
+/// an ARP reply, or for a segment of another connection. The text has waited since that poll, so a
+/// poll 5 s later sends what fits (RFC 9293 section 3.8.6.2.1: "The override timeout should be in the
+/// range 0.1 - 1.0 seconds").
+#[test]
+fn text_waits_from_a_poll_in_which_the_device_was_full() {
+    const LAST: i64 = 4000;
+    let mut went = Vec::new();
+    for (refused, in_place) in [
+        Refused::Nothing,
+        Refused::ArpReply,
+        Refused::SegmentOf(0),
+        Refused::SegmentOf(1),
+    ]
+    .into_iter()
+    .flat_map(|refused| [(refused, false), (refused, true)])
+    {
+        let held = usize::from(matches!(refused, Refused::SegmentOf(0)));
+        let mut hosts = [host(1), host(2)];
+        let mut sent = None;
+        for ms in 0..LAST + 7000 {
+            let now = Instant::from_millis(ms);
+            for (who, h) in hosts.iter_mut().enumerate() {
+                if who == 0 && ms == LAST {
+                    let mut stream = h.net.tcp_mut(&h.streams[held]);
+                    let send = if in_place {
+                        stream.send_with(|room| {
+                            room[..400].fill(7);
+                            (400, 400)
+                        })
+                    } else {
+                        stream.send(&[7; 400])
+                    };
+                    assert_eq!(send, Ok(400));
+                    match refused {
+                        Refused::Nothing => {}
+                        Refused::ArpReply => {
+                            let mut arp = vec![0xff; 6];
+                            arp.extend([2, 0, 0, 0, 0, 2, 8, 6, 0, 1, 8, 0, 6, 4, 0, 1]);
+                            arp.extend([2, 0, 0, 0, 0, 2, 10, 0, 0, 2]);
+                            arp.extend([0, 0, 0, 0, 0, 0, 10, 0, 0, 1]);
+                            h.link.rx.borrow_mut().push_back(arp);
+                        }
+                        Refused::SegmentOf(at) => {
+                            let send = h.net.tcp_mut(&h.streams[at]).send(&[7; 100]);
+                            assert_eq!(send, Ok(100));
+                        }
+                    }
+                    h.link.full = !matches!(refused, Refused::Nothing);
+                }
+                let sleeps = who == 0 && LAST < ms && ms < LAST + 5000;
+                if !sleeps {
+                    h.net.poll(now, &mut h.link);
+                }
+                h.link.full = false;
+                if let Some(listener) = &mut h.listener {
+                    while let Ok(Some(s)) = h.net.accept(listener) {
+                        h.streams.push(s);
+                    }
+                }
+                if who == 0 && (ms == 0 || ms == 100) {
+                    let to = IpEndpoint::new(ip(2), 80);
+                    let port = 1024 + h.streams.len() as u16;
+                    h.streams.push(h.net.connect(to, port).unwrap());
+                }
+                if who == 0 && ms == 200 {
+                    let first = vec![7; 2048 - 300];
+                    let send = h.net.tcp_mut(&h.streams[held]).send(&first);
+                    assert_eq!(send, Ok(first.len()));
+                }
+            }
+            for who in 0..2 {
+                let frames: Vec<_> = hosts[who].link.tx.borrow_mut().drain(..).collect();
+                for frame in frames {
+                    // The source port of a segment, behind the Ethernet and the IPv4 header.
+                    let port = 1024 + held as u16;
+                    if who == 0
+                        && ms >= LAST
+                        && has_text_or_fin(&frame)
+                        && frame[34..36] == port.to_be_bytes()
+                    {
+                        sent.get_or_insert(ms);
+                    }
+                    hosts[1 - who].link.rx.borrow_mut().push_back(frame);
+                }
+            }
+        }
+        went.push((refused, in_place, sent));
+    }
+    assert!(
+        went.iter().all(|(.., sent)| *sent == Some(LAST + 5000)),
+        "{went:?}"
+    );
 }
