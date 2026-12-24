@@ -25,7 +25,7 @@ theorem finish_egress_poll_tcp {ss after : sockets.SocketSet TM UM TE B G C O UE
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after)) :
     (after.tcp.host = ss.tcp.host ∧ after.tcp.entries = ss.tcp.entries) ∨
       ∃ from_ : sockets.tcp.TcpSockets TM TE B G C O, from_.host = ss.tcp.host ∧ from_.entries = ss.tcp.entries ∧
-        sockets.tcp.TcpSockets.settle_pending tcp from_ = ok after.tcp := by
+        ∃ reported, sockets.tcp.TcpSockets.settle_pending tcp from_ = ok (reported, after.tcp) := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   cases touched : ss.tcp.touched with
   | false =>
@@ -43,9 +43,9 @@ theorem finish_egress_poll_tcp {ss after : sockets.SocketSet TM UM TE B G C O UE
       exact .inl ⟨rfl, rfl⟩
     | true =>
       simp only [pending, ↓reduceIte] at run
-      obtain ⟨_, settle, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨reported, _⟩, settle, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      refine .inr ⟨_, ?_, ?_, settle⟩ <;> rfl
+      refine .inr ⟨_, ?_, ?_, reported, settle⟩ <;> rfl
 
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
   (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
@@ -73,7 +73,7 @@ theorem TcpFreeUnnamed.settled (free : TcpFreeUnnamed tcp one) {at_ : Usize} {ho
   free.write tcpEntries (hosts ▸ (settle_numbers laws settle).1) lent wrote fun _ _ _ =>
     hosts ▸ (settle_numbers (opens := fun _ => False) laws settle).2 rfl
 
-theorem TcpFreeUnnamed.walk {rows i : Usize} {had freed : Bool} (walk : StackEffect.Swept tcp rows had i one freed two)
+theorem TcpFreeUnnamed.walk {rows i : Usize} (walk : StackEffect.Swept tcp rows i one two)
     (free : TcpFreeUnnamed tcp one) : TcpFreeUnnamed tcp two := by
   induction walk with
   | over => exact free
@@ -82,17 +82,18 @@ theorem TcpFreeUnnamed.walk {rows i : Usize} {had freed : Bool} (walk : StackEff
   | frees _ _ _ settle lent _ ih => exact ih (free.settled laws tcpEntries settle lent rfl rfl)
 
 /-- The run comes first: it says which table is settled. -/
-theorem TcpFreeUnnamed.settle_pending (run : sockets.tcp.TcpSockets.settle_pending tcp one = ok two)
+theorem TcpFreeUnnamed.settle_pending {reported : Bool}
+    (run : sockets.tcp.TcpSockets.settle_pending tcp one = ok (reported, two))
     (free : TcpFreeUnnamed tcp one) : TcpFreeUnnamed tcp two := by
-  obtain ⟨_, mid, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
-  obtain ⟨_, pulled, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
+  obtain ⟨mid, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
+  obtain ⟨pulled, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
   have free := (free.pull_reports laws tcpEntries pull).walk laws tcpEntries walk
   rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact free.same rfl rfl
 
 theorem TcpFreeUnnamed.finish_egress_poll {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {swept : Bool}
     (free : TcpFreeUnnamed tcp ss.tcp)
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, after)) : TcpFreeUnnamed tcp after.tcp := by
-  rcases finish_egress_poll_tcp run with ⟨host, entries⟩ | ⟨from_, host, entries, settle⟩
+  rcases finish_egress_poll_tcp run with ⟨host, entries⟩ | ⟨from_, host, entries, _, settle⟩
   · exact free.same host entries
   · exact TcpFreeUnnamed.settle_pending laws tcpEntries settle (free.same host entries)
 
