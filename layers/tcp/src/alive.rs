@@ -34,7 +34,7 @@
 //! which is no earlier than the last segment heard or sent.
 
 use crate::assemble::Run;
-use crate::conn::{Answered, CloseReport, Conn, Idle, KeepAlive, State};
+use crate::conn::{Answered, COLD_DEFERRED, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
 use crate::seq::{FAR, max64, min64, reached};
 use crate::user::CallError;
@@ -223,20 +223,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The user timeout of a listener's half-open connection. It does not
-    /// end the connection before its SYN,ACK has been resent, and gives the
-    /// resent SYN,ACK until the retransmission timer expires again to be
-    /// answered: Linux resends a request's SYN,ACK whatever
-    /// `TCP_USER_TIMEOUT` says.
+    /// end the connection before its SYN,ACK has been resent: Linux resends
+    /// a request's SYN,ACK whatever `TCP_USER_TIMEOUT` says. While the resend
+    /// has neither gone nor been put off by the layer below, the connection
+    /// keeps until the next expiry.
     const fn half_open_user_timeout_deadline(&self) -> u64 {
         if self.incarnation.retrans.retransmissions == 0 {
             return FAR;
         }
-        max64(
-            self.incarnation
-                .outstanding_since
-                .saturating_add(self.settings.user_timeout_ms),
-            self.incarnation.timers.retransmit,
-        )
+        let over = self
+            .incarnation
+            .outstanding_since
+            .saturating_add(self.settings.user_timeout_ms);
+        if (self.incarnation.send.next > self.incarnation.send.una)
+            | ((self.incarnation.cold_mask & COLD_DEFERRED) != 0)
+        {
+            return over;
+        }
+        max64(over, self.incarnation.timers.retransmit)
+    }
+
+    /// Marks the row's segment as put off by the layer below, or takes the
+    /// mark off. The user timeout of a half-open connection reads it.
+    pub(crate) const fn put_off(&mut self, waits: bool) {
+        if waits {
+            self.incarnation.cold_mask |= COLD_DEFERRED;
+        } else {
+            self.incarnation.cold_mask &= !COLD_DEFERRED;
+        }
+        if self.half_open_passive() & self.idle_on() {
+            self.arm_idle();
+        }
     }
 
     /// Starts keeping the idle state, when neither timer was on before.

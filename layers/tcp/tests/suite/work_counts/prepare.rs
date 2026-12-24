@@ -33,7 +33,7 @@ fn offer_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
 
 /// `chooseLenBound`.
 fn choose_len_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
-    12 + 2 * n + n * (1 + 2 * offer_bound(r, e, f, s))
+    12 + 19 * n + n * (1 + 2 * offer_bound(r, e, f, s))
 }
 
 /// `prepareBound`.

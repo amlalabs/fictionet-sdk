@@ -3307,7 +3307,7 @@ fn passive_syn_received_r2_reports_queued_send() {
 #[test]
 fn passive_syn_received_user_timeout_waits_for_syn_ack_resend() {
     let mut b = passive_b();
-    b.rows[0].set_user_timeout(697);
+    b.rows[0].set_user_timeout(1_500);
     let irs: u32 = 7000;
     let syn = from_a(irs, 0, F_SYN, Summary::absent());
     assert_eq!(b.take(&A_TO_B, &syn, Syns::Taken, 0), Arrived::Row(0));
@@ -3351,9 +3351,8 @@ fn passive_syn_received_user_timeout_waits_for_syn_ack_resend() {
 }
 
 /// With a short user timeout in passive SYN-RECEIVED and a silent peer, the
-/// connection stays in SYN-RECEIVED through the first SYN,ACK resend at 1 s
-/// and closes on the user timeout at the next expiry (3 s) with
-/// `Report::UserTimeout`.
+/// connection stays in SYN-RECEIVED until its SYN,ACK is resent at 1 s, and
+/// then closes on the user timeout with `Report::UserTimeout`.
 #[test]
 fn passive_syn_received_user_timeout_closes_after_syn_ack_resend() {
     let mut b = passive_b();
@@ -3375,7 +3374,7 @@ fn passive_syn_received_user_timeout_closes_after_syn_ack_resend() {
         resends, 1,
         "exactly one SYN,ACK resend before user timeout closes"
     );
-    assert_eq!(now, 3_000, "user timeout closes at the second expiry");
+    assert_eq!(now, 1_000, "user timeout closes once the SYN,ACK is resent");
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
     let mut saw_user_timeout = false;
     while let Some(r) = b.rows[0].take_report() {
