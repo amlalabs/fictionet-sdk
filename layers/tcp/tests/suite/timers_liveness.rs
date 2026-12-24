@@ -1743,11 +1743,11 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
     assert!(una < max);
 
     let peer_seq = w.a.rows[0].incarnation.recv.next as u32;
-    let peer = |window, payload: &[u8]| {
+    let peer = |place: u32, window, payload: &[u8]| {
         let outgoing = Outgoing {
             source_port: 80,
             destination_port: 10000,
-            sequence: peer_seq.wrapping_add(1),
+            sequence: peer_seq.wrapping_add(place),
             acknowledgment: una as u32,
             flags: 0x10,
             window,
@@ -1759,22 +1759,31 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
         bytes.extend_from_slice(payload);
         bytes
     };
-    let _ = w.a.take(&BA, &peer(0, &[1]), Syns::Taken, due);
+    let _ = w.a.take(&BA, &peer(1, 0, &[1]), Syns::Taken, due);
     assert_eq!(w.a.rows[0].incarnation.send.window, 0);
+    let (length, _) =
+        crate::common::pull(&mut w.a, &mut sent, due).expect("the first octet goes again");
+    let first = Seen::of(due, Dir::AtoB, &sent[..length]);
+    assert_eq!(first.len, 1);
+    assert_eq!(first.seq, original.seq);
+
+    // The rest waits for the window. An ACK that goes meanwhile, at SND.UNA into
+    // the closed window, keeps its place.
+    let _ = w.a.take(&BA, &peer(3, 0, &[1]), Syns::Taken, due);
     let (length, _) =
         crate::common::pull(&mut w.a, &mut sent, due).expect("out-of-order data owes an ACK");
     let ack = Seen::of(due, Dir::AtoB, &sent[..length]);
     assert_eq!(ack.len, 0);
-    assert_eq!(ack.seq, una as u32);
+    assert_eq!(ack.seq, original.seq);
 
-    let _ = w.a.take(&BA, &peer(4096, &[]), Syns::Taken, due);
+    let _ = w.a.take(&BA, &peer(3, 4096, &[]), Syns::Taken, due);
     assert_eq!(w.a.rows[0].incarnation.send.una, una);
     assert!(w.a.rows[0].incarnation.send.window > 0);
-    let (length, _) = crate::common::pull(&mut w.a, &mut sent, due)
-        .expect("window opening permits the owed resend");
+    let (length, _) =
+        crate::common::pull(&mut w.a, &mut sent, due).expect("the open window permits the rest");
     let resent = Seen::of(due, Dir::AtoB, &sent[..length]);
-    assert_eq!(resent.seq, original.seq);
-    assert_eq!(resent.len, original.len);
+    assert_eq!(resent.seq, original.seq.wrapping_add(1));
+    assert_eq!(resent.len, original.len - 1);
 }
 
 /// The 64-bit millisecond clock near its end: a lost segment sent less

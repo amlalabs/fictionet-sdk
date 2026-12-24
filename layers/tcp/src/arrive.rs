@@ -1578,6 +1578,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let position = lift_seq(self.incarnation.recv.next, seg.seq);
             self.take_window(position, una, ack, offered);
         }
+        if self.incarnation.send.window == 0 {
+            self.resend_into_closed();
+        }
         if (prev_window == 0) | (self.incarnation.send.window == 0) {
             self.zwp_acked();
         }
@@ -1585,6 +1588,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.arm_idle();
         }
         self.after_ack()
+    }
+
+    /// The retransmission timer expired, and the window closed before the
+    /// segment at SND.UNA went again: its first octet goes again, as after an
+    /// expiry in a closed window ("For any state if the retransmission timeout
+    /// expires on a segment in the retransmission queue, send the segment at
+    /// the front of the retransmission queue again", RFC 9293 section 3.10.8).
+    const fn resend_into_closed(&mut self) {
+        if (self.incarnation.retrans.retransmissions > 0)
+            & (self.incarnation.send.next == self.incarnation.send.una)
+            & (self.incarnation.send.una < self.incarnation.send.max)
+            & (self.unsent() > 0)
+        {
+            self.incarnation.resend = Resend::First;
+        }
     }
 
     /// The send window `seg` offers. RFC 7323 section 2.2: "The window field in
@@ -2006,7 +2024,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// section 3.10.7.3; R2 counts transmissions of the same segment,
     /// section 3.8.3 (c)), and R2 closes the row at the next timer expiry.
     /// Any other passes [`check_retrans_r1_r2`](Self::check_retrans_r1_r2).
-    pub(crate) const fn retransmission_allowed(&mut self, flags: u8, now: u64) -> bool {
+    pub(crate) const fn retransmission_allowed(&self, flags: u8, now: u64) -> bool {
         if self.first_syn_ack_owed() & has(flags, SYN) {
             return true;
         }
@@ -2015,10 +2033,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Suppresses a planned retransmission once R2 has been reached: its
     /// time has passed and more timeouts than R1 have occurred (RFC 9293
-    /// section 3.8.3 (c), "a threshold R2 greater than R1").
+    /// section 3.8.3 (c), "a threshold R2 greater than R1"). It stays owed:
+    /// it goes when R2 is not reached any more.
     #[cold]
     #[inline(never)]
-    pub(crate) const fn check_retrans_r1_r2(&mut self, now: u64) -> bool {
+    pub(crate) const fn check_retrans_r1_r2(&self, now: u64) -> bool {
         if self.incarnation.retrans.retransmissions <= crate::conn::R1_RETRANSMISSIONS {
             return true;
         }
@@ -2047,7 +2066,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.settings.r2_ms
         };
         if (r2 < FAR) & (elapsed >= r2) {
-            self.incarnation.resend = Resend::No;
             return false;
         }
         true
@@ -2667,18 +2685,16 @@ mod clock_tests {
     /// section 3.8.3 (c)).
     #[test]
     fn retry_clock_at_far_is_a_time() {
-        let mut row = past_r1(FAR, 1000);
+        let row = past_r1(FAR, 1000);
         assert!(!row.check_retrans_r1_r2(FAR));
-        assert!(matches!(row.incarnation.resend, Resend::No));
     }
 
     /// The zero-window probe clock at `FAR` means no clock: nothing is
     /// suppressed.
     #[test]
     fn probe_clock_at_far_is_no_clock() {
-        let mut row = past_r1(FAR, 0);
+        let row = past_r1(FAR, 0);
         assert!(row.check_retrans_r1_r2(FAR));
-        assert!(matches!(row.incarnation.resend, Resend::First));
     }
     #[test]
     fn saturated_round_waits_for_ack_coverage() {

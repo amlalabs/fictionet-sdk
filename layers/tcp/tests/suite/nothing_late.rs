@@ -4,7 +4,9 @@
 //! the calls a stack makes.
 
 use crate::common::two_hosts::{World, address};
-use crate::common::{B_TO_A, F_ACK, F_FIN, F_PSH, F_SYN, ack_of, bytes_of, flags_of, seq_of};
+use crate::common::{
+    B_TO_A, F_ACK, F_FIN, F_PSH, F_SYN, ack_of, bytes_of, flags_of, seq_of, text_len,
+};
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState};
@@ -124,6 +126,24 @@ impl Run {
     }
 }
 
+/// The timer expires as a segment that closes the window arrives: the first
+/// segment goes again (RFC 9293 3.10.8, "send the segment at the front of the
+/// retransmission queue again").
+#[test]
+fn the_first_segment_goes_again_after_an_expiry_seen_by_an_arrival() {
+    let mut r = Run::open(0, 4000, &[]);
+    r.w.now = 1000;
+    r.send(100);
+    assert_eq!(r.all().len(), 1);
+    r.w.now = 2500;
+    r.peer_sends(F_ACK, 0, &[]);
+    let sent = r.all();
+    r.quiet();
+    assert_eq!(sent.len(), 1, "the timer expired at 2000");
+    assert_eq!(seq_of(&sent[0]), r.ack);
+    assert_eq!(text_len(&sent[0]), 1);
+}
+
 /// The timer expires after a fast retransmit, with the window shut, and a SACK
 /// block arrives before the next segment goes: the first segment goes again and
 /// not the next hole (RFC 6298 5.4; RFC 6675 section 2, `HighRxt` is of the
@@ -153,6 +173,38 @@ fn the_first_segment_goes_again_after_an_expiry_that_follows_a_fast_retransmit()
     r.quiet();
     assert!(!sent.is_empty(), "the timer expired");
     assert_eq!(seq_of(&sent[0]), r.ack);
+}
+
+/// The layer below holds the resend of a probe back until R2 has passed, so it does not go (RFC 9293
+/// 3.8.3 (c)). Then the peer answers, in a segment older than its last window update: the connection
+/// stays open (3.8.6.1), and the resend goes at once.
+#[test]
+fn an_answer_after_r2_lets_the_probe_go_again() {
+    let mut r = Run::open(0, 4000, &[TcpSetting::R2Ms(31_500)]);
+    r.w.now = 1000;
+    r.send(100);
+    assert_eq!(r.all().len(), 1);
+    let next = r.seq;
+    r.seq = next.wrapping_add(100);
+    r.peer_sends(F_ACK, 0, &[1]);
+    r.seq = next;
+    let _ = r.all();
+    for _ in 0..4 {
+        r.w.now = Layer::wake(&r.w.hosts[0]);
+        assert_eq!(r.all().len(), 1);
+    }
+    r.w.now = Layer::wake(&r.w.hosts[0]);
+    let now = r.w.now;
+    assert!(Layer::prepare(&mut r.w.hosts[0], now).is_some());
+    Layer::deferred(&mut r.w.hosts[0], now);
+    r.w.now += 3000;
+    r.quiet();
+    r.peer_sends(F_ACK, 0, &[]);
+    let sent = r.all();
+    r.quiet();
+    assert_eq!(sent.len(), 1, "R2 is not reached any more");
+    assert_eq!(seq_of(&sent[0]), r.ack);
+    assert_eq!(text_len(&sent[0]), 1);
 }
 
 /// The user timeout of a connection nothing waits below for.

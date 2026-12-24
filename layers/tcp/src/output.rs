@@ -957,9 +957,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (s.window == 0)
             & (s.next == s.una)
             & (s.una < s.max)
-            & matches!(
+            & !matches!(
                 self.incarnation.congestion.recovery,
-                congestion::Recovery::None
+                congestion::Recovery::Fast
             )
             & (self.unsent() > 0)
             & (self.data_mss() > 0)
