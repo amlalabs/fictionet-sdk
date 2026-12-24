@@ -28,9 +28,10 @@ THE CALLS ON THE TCP TABLE (`tcp`): the call made the host calls `PublicCall.Tcp
 (PollNetTraceTcpCalls.lean), a list read off the path its native code took. TCP's history goes on by
 exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `steps`. With no host call
 `steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
-with after the calls, since no fact of the TCP layer names the step of a host call from the run. They are
-on the clock of the TCP table (`timed`), but for `tcpSendSlice` and `tcpRecvSlice` (`tcpByPlace`): TCP makes their
-SEND and RECEIVE by the row's place, at no time, and no fact of the TCP layer has these steps at the table's clock.
+with after the calls, since no fact of the TCP layer names the step of a host call from the run. The entry of
+an OPEN that a call answered with a name is among them, under that name (`opened`). They are on the clock of
+the TCP table (`timed`), but for `tcpSendSlice` and `tcpRecvSlice` (`tcpByPlace`): TCP makes their SEND and
+RECEIVE by the row's place, at no time, and no fact of the TCP layer has these steps at the table's clock.
 Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
 `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`, `tcpSendWritten`.
 
@@ -100,7 +101,8 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   /-- A call on the TCP table made the host calls its code made, and no other. -/
   | tcp {before after : p.State} (call : PublicCall p before after)
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
-      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p)
+      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = [])
+      (opened : NamesOpened calls steps) (model : PublicModel p)
       (timed : call.tcpByPlace = false →
         Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
@@ -155,8 +157,8 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
       next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  let ⟨steps, quiet, timed, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
-  ⟨_, _, .tcp call calls named steps quiet model (fun at_ => timed (by rw [at_]; rfl)), valid, after⟩
+  let ⟨steps, quiet, opened, timed, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
+  ⟨_, _, .tcp call calls named steps quiet opened model (fun at_ => timed (by rw [at_]; rfl)), valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}

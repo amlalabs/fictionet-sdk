@@ -54,7 +54,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ call ∈ calls, TellsReport (.up (.answer call.2))) → told) :
     PublicPollRan (told := told) p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
-  obtain ⟨steps, after, _, stamped⟩ := ran.stepped (at_.tcpLive synced)
+  obtain ⟨steps, after, _, _, stamped⟩ := ran.stepped (at_.tcpLive synced)
   obtain ⟨_, _, top, _⟩ := id after
   exact (at_.tcpStep top.clock_inv.device_mtu_eq tcpHostEvents_above after (stamped rfl _ (.refl _ _))
     (heard ∘ Or.imp_right tcpHostEvents_tells)).weaken

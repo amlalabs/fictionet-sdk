@@ -88,7 +88,7 @@ theorem tcp_onClock_other (o : Offsets) {s : Settings} (settings : tcpRules o s 
   cases saw with
   | poll _ polls => rw [other] at polls; cases polls
   | nothing | receiveLimit => exact .refl _ _
-  | tcp _ _ _ _ _ _ stamped => exact stamped timed
+  | tcp _ _ _ _ _ _ _ stamped => exact stamped timed
   | udp _ _ record _ => cases record <;> exact .refl _ _
   | made _ _ _ _ named => rw [named.others.1]; exact .refl _ _
   | setting _ _ _ _ named => rw [named.tcpLog]; exact .refl _ _
