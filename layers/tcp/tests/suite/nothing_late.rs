@@ -381,9 +381,9 @@ fn the_first_keep_alive_goes_after_its_interval() {
         r.w.now = 1100;
         r.ack = r.ack.wrapping_add(100);
         r.peer_sends(F_ACK, 4000, &[]);
-        r.w.now = 4099;
+        r.w.now = 4100;
         r.quiet();
-        r.w.now = 4100 + late;
+        r.w.now = 4101 + late;
         let sent = r.all();
         assert_eq!(sent.len(), 1);
         assert_eq!(seq_of(&sent[0]), r.ack.wrapping_sub(1));

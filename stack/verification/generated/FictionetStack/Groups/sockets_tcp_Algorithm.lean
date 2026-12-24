@@ -36,7 +36,7 @@ structure sockets.tcp.Settings where
   hop_limit : Option Std.U8
   tos : Std.U8
   algorithm : sockets.tcp.Algorithm
-  user_timeout_ms : Std.U64
+  user_timeout_us : Std.U64
   keep_alive_ms : Std.U64
 
 end fictionet_stack

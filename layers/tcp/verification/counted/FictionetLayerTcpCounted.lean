@@ -467,6 +467,7 @@ public import FictionetLayerTcpCounted.seq_FAR
 public import FictionetLayerTcpCounted.seq_HALF
 public import FictionetLayerTcpCounted.seq_arm
 public import FictionetLayerTcpCounted.seq_clock_at
+public import FictionetLayerTcpCounted.seq_full_limit
 public import FictionetLayerTcpCounted.seq_in_window
 public import FictionetLayerTcpCounted.seq_le32
 public import FictionetLayerTcpCounted.seq_lt32

@@ -44,6 +44,7 @@ public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.alive_Conn_settle_idle
+public import FictionetLayerTcp.Groups.seq_full_limit
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms

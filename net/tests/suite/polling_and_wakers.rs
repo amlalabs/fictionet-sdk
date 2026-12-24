@@ -411,7 +411,7 @@ fn keep_alive_counts_from_the_latest_poll() {
         let mut options = w.client.tcp(&w.stream).options().unwrap();
         options.keep_alive = Some(Duration::from_secs(10));
         w.client.tcp_mut(&w.stream).set_options(&options).unwrap();
-        assert_eq!(w.due(), Some(Duration::from_secs(10)), "{poll:?}");
+        assert_eq!(w.due(), Some(Duration::from_millis(10_001)), "{poll:?}");
     }
 }
 
@@ -424,7 +424,7 @@ fn closing_in_fin_wait_2_waits_its_minute_from_the_latest_poll() {
         assert_eq!(w.state(), tcp::State::FinWait2);
         w.poll_late(poll);
         assert!(w.client.close(w.stream.clone()).is_ok());
-        assert_eq!(w.due(), Some(Duration::from_secs(60)), "{poll:?}");
+        assert_eq!(w.due(), Some(Duration::from_millis(60_001)), "{poll:?}");
     }
 }
 

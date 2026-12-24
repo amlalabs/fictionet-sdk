@@ -84,6 +84,7 @@ pub(crate) use output::shift_for;
 pub(crate) use output::{Built, Plan, Planned};
 #[cfg(test)]
 pub(crate) use seq::CYCLE;
+pub use seq::full_limit;
 pub(crate) use seq::{FAR, reached, wire};
 pub(crate) use seq::{lift_seq, lt32, sub0};
 #[cfg(fictionet_model)]

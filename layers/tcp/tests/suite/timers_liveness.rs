@@ -731,8 +731,8 @@ fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
     assert!(a.incarnation.timers.wake < FAR);
     assert!(bounded(a));
     let entered = w.last_delivery(Dir::BtoA);
-    assert_eq!(a.incarnation.timers.time_wait, entered + 60_000);
-    let stop = w.run_observed(entered + 60_000 - 1, &mut never, assert_bounded_wait);
+    assert_eq!(a.incarnation.timers.time_wait, entered + 60_001);
+    let stop = w.run_observed(entered + 60_000, &mut never, assert_bounded_wait);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
     let stop = w.run_observed(entered + 3_600_000, &mut never, assert_bounded_wait);
@@ -743,7 +743,7 @@ fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
         .iter()
         .find(|x| x.0 > entered && x.1 == FAR)
         .map(|x| x.0);
-    assert_eq!(closed_at, Some(entered + 60_000));
+    assert_eq!(closed_at, Some(entered + 60_001));
     assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
     assert!(w.a.rows[0].take_report().is_none());
 }
@@ -804,7 +804,7 @@ fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
         .iter()
         .find(|x| x.0 > entered && x.1 == FAR)
         .map(|x| x.0);
-    assert_eq!(closed_at, Some(entered + 60_000));
+    assert_eq!(closed_at, Some(entered + 60_001));
     assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
 }
 
@@ -887,7 +887,7 @@ fn orphan_fin_wait_deadline_at_the_last_clock_tick() {
     w.run(w.now + 100, &mut never);
     let row = &mut w.a.rows[0];
     assert_eq!(row.incarnation.state, State::FinWait2);
-    let release = FAR - 60_000;
+    let release = FAR - 60_001;
     row.release_application(release);
     row.tick(FAR - 1);
     assert_eq!(row.incarnation.state, State::FinWait2);
@@ -909,7 +909,7 @@ fn fin_timeout_far_is_clamped_to_tcp_fin_timeout_max() {
     assert_eq!(a.incarnation.state, State::FinWait2);
     assert!(a.incarnation.timers.wake < FAR);
     assert!(bounded(a));
-    let deadline = w.last_delivery(Dir::BtoA) + 120_000;
+    let deadline = w.last_delivery(Dir::BtoA) + 120_001;
     assert_eq!(a.incarnation.timers.time_wait, deadline);
     let stop = w.run_observed(deadline - 1, &mut never, assert_bounded_wait);
     assert!(matches!(stop, Stop::End), "{stop:?}");
@@ -950,19 +950,19 @@ fn keep_alive_silent_peer_no_user_timeout_closes_with_reset_after_linux_probes()
         .map(|s| s.t)
         .collect();
     assert_eq!(ka.len(), 9, "{ka:?}");
-    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    assert_eq!(ka[0], heard + 10_001, "{ka:?}");
     for p in ka.windows(2) {
-        assert_eq!(p[1] - p[0], 75_000, "{ka:?}");
+        assert_eq!(p[1] - p[0], 75_001, "{ka:?}");
     }
     let rsts: Vec<&Seen> = w.sent(Dir::AtoB).filter(|s| s.t > t0 && s.rst()).collect();
     assert_eq!(rsts.len(), 1, "{rsts:?}");
-    assert_eq!(rsts[0].t, ka[8] + 75_000);
+    assert_eq!(rsts[0].t, ka[8] + 75_001);
     assert_eq!(rsts[0].seq, snd_nxt);
     assert_eq!(rsts[0].flags & 0x10, 0);
     assert_eq!(rsts[0].len, 0);
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
     let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
-    assert_eq!(closed_at, Some(ka[8] + 75_000), "{ka:?}");
+    assert_eq!(closed_at, Some(ka[8] + 75_001), "{ka:?}");
 }
 
 /// A keep-alive goes only once nothing was heard for the interval in force
@@ -993,9 +993,9 @@ fn keep_alive_after_raised_interval_waits_for_it() {
         .filter(|s| s.t > t0)
         .map(|s| s.t)
         .collect();
-    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
-    assert_eq!(ka[1], heard + 200_000, "{ka:?}");
-    assert_eq!(ka[2], heard + 275_000, "{ka:?}");
+    assert_eq!(ka[0], heard + 10_001, "{ka:?}");
+    assert_eq!(ka[1], heard + 200_001, "{ka:?}");
+    assert_eq!(ka[2], heard + 275_002, "{ka:?}");
 }
 
 /// Keep-alives on and answered: the connection stays open for hours.
@@ -1033,7 +1033,7 @@ fn keep_alive_silent_peer_with_user_timeout_closes() {
         .filter(|s| s.t > t0 && !s.rst())
         .map(|s| s.t)
         .collect();
-    assert_eq!(ka, vec![heard + 10_000, heard + 85_000]);
+    assert_eq!(ka, vec![heard + 10_001, heard + 85_002]);
     assert_eq!(w.sent(Dir::AtoB).filter(|s| s.t > t0 && s.rst()).count(), 0);
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
@@ -1041,7 +1041,7 @@ fn keep_alive_silent_peer_with_user_timeout_closes() {
         fictionet_layer_tcp::CloseReport::Aborted
     );
     let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
-    assert_eq!(closed_at, Some(ka[1] + rto), "{ka:?}, rto={rto}");
+    assert_eq!(closed_at, Some(ka[1] + rto + 1), "{ka:?}, rto={rto}");
 }
 
 /// Keep-alives on and a longer user timeout than `keep_alive_probes`: user
@@ -1071,9 +1071,9 @@ fn keep_alive_longer_user_timeout_suppresses_probe_limit_abort() {
         .collect();
     assert!(ka.len() > 3, "probes suppressed by user timeout: {ka:?}");
     assert_eq!(ka.len(), 6, "{ka:?}");
-    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    assert_eq!(ka[0], heard + 10_001, "{ka:?}");
     for p in ka.windows(2) {
-        assert_eq!(p[1] - p[0], 75_000, "{ka:?}");
+        assert_eq!(p[1] - p[0], 75_001, "{ka:?}");
     }
     assert_eq!(w.sent(Dir::AtoB).filter(|s| s.t > t0 && s.rst()).count(), 0);
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);

@@ -1188,8 +1188,9 @@ pub const R1_RETRANSMISSIONS: u8 = 3;
 /// section 3.8.3, SHLD-11 >= 100 s).
 pub const DEFAULT_R2_MS: u64 = 180_000;
 /// Minimum R2 retransmission threshold for SYN in milliseconds (RFC 9293
-/// section 3.8.3, MUST-23 >= 3 minutes).
-pub const MIN_R2_SYN_MS: u64 = 180_000;
+/// section 3.8.3, MUST-23 >= 3 minutes): three minutes as a
+/// [`full_limit`](crate::full_limit).
+pub const MIN_R2_SYN_MS: u64 = 180_001;
 /// Default RFC 5961 section 7 challenge-ACK rate limit per second.
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 /// Minimum time between replies to empty unacceptable segments or challenge
