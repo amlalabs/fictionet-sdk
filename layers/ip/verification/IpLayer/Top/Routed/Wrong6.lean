@@ -1,9 +1,9 @@
 import IpLayer.Lemmas.V6.Arrive.V6Ends
-import IpLayer.Lemmas.V6.Send.V6Parameter
 import IpLayer.Top.OverPadded
 import IpLayer.Top.OverPaddedReport
 import IpLayer.Top.Refused6
 import IpLayer.Top.Routed.Arrival6
+import IpLayer.Top.Routed.Parameter6
 import IpLayer.Top.Routed.Room6
 import IpLayer.Top.Routed.TakenHop6
 import IpLayer.Top.Unreported6
@@ -96,18 +96,13 @@ variable {host host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cast : fictionet_i
   {problem : v6.Problem} {err : Ipv6Error} {owe : Option StackBoundary.Frame}
 
 /-- The state after the report agrees with the rules. -/
-theorem _root_.IpLayerV6.Parameter6.left {wide : HostConfig} (at_ : RoutedAt mem c₀ h { s with host } st)
+theorem _root_.IpLayerV6.Parameter6.at_ {wide : HostConfig} (at_ : RoutedAt mem c₀ h { s with host } st)
     (clock : host.now = now)
     (made : Parameter6 mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 wide
       { s with host } st.q now cast p problem err host' owe) :
     RoutedAt mem c₀ h { s with host := host' } { st with q := { st.q.owe st.q.paths owe with
       errors6 := st.q.errors6 ++ (owe.map fun _ => now.val).toList } } := by
-  have inv := at_.inv.owing (o := hostOwed host') (by rw [clock]; exact made.last) made.owes made.core.icmp_count
-    made.size made.limit (by show host'.limit4.tokens.val ≤ 10; rw [made.core.limit4]; exact at_.inv.limit4)
-    (fun f inside => by
-      obtain ⟨_, fits, _, goes⟩ := made.sent f (by simpa using inside)
-      exact ⟨fits, goes.tos⟩)
-  rw [← kept_of_owed (IpLayerMoves.v6_parameter_owed ..) made.run] at inv
+  have inv := made.left at_.inv clock
   exact { at_ with inv, entries4 := by rw [hostSameCore_redirOf made.core]; exact at_.entries4 }
 
 /-- The message goes to a first hop of its own path. -/
@@ -136,12 +131,16 @@ private theorem _root_.IpLayerV6.Parameter6.answered {s1 : Ip M A4 A6 R4 R6 Sl R
     first := ⟨[], .nil rfl, List.forall_mem_nil _, .inr (made.core.now_eq.trans clock)⟩
     step := ⟨routedEv_step (router := none) to_ (by not_sets_host) id rfl (fun _ => .inr rfl) nofun
       (by rw [at_.host]; exact made.step), ?_, ?_⟩
-    left := made.left at_ clock
+    left := made.at_ at_ clock
     same := ⟨rfl, rfl, rfl, rfl⟩
     redirect := (hostSameCore_redirOf made.core).trans redirect }⟩
   · unfold Reasoned6
-    rw [routedEv_rule, at_.host]
-    exact ⟨by rw [at_.inv.loopback]; exact refused.not_dropped rfl, refused.stops⟩
+    rw [routedEv_rule, at_.host, at_.routes4, at_.routes6]
+    have told := And.intro (show ¬ Dropped6 _ st.q.loopback _ by rw [at_.inv.loopback]; exact refused.not_dropped rfl)
+      refused.stops
+    cases owe with
+    | none => exact ⟨told, fun _ => made.quiet rfl⟩
+    | some _ => exact told
   · intro ev address rule more owed f inside
     rw [routedEv_rule] at rule
     cases rule
@@ -224,7 +223,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
         fun position ⟨well, _, ⟨field, walk⟩, _⟩ => by
           rw [walkFrom_taking] at walk
           exact ((wrong_not_walked decode ipsec well).2 posed position field walk).elim)
-      ((quiet_error6 decode ipsec posed).imp_right fun ⟨err, _, stops, allowed⟩ => ⟨err, stops, allowed _⟩)
+      ((quiet_error6 decode ipsec posed).imp_right fun ⟨err, _, stops, allowed, other⟩ => ⟨err, stops, allowed _, other⟩)
     exact ⟨s1, rfl, .inl ⟨st0, st0, _, answered, .inl rfl⟩⟩
   | some problem =>
   obtain ⟨err, has, code, report, groups, named, -⟩ := said
@@ -244,7 +243,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     quiet.taken at1 _ _
   rw [← taken] at addressed stops ⊢
   rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ q (callNow now) (if group then .Multicast else .Unicast) p problem err
-      at2.inv at2.entries6 (congrArg _ time.symm) (by simpa [wire_length] using long) version addressed has code report
+      at2.inv (congrArg _ time.symm) (by simpa [wire_length] using long) version addressed has code report
       groups with ⟨host', owe, made⟩ | ⟨-, full⟩
   swap
   · have room := room trivial
@@ -261,7 +260,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
         (g6 := h.groups6) decode ipsec named).2.1 stops over)
       fun _ _ same => by cases report.symm.trans same; exact UScalar.hBounds _
     have at3 : RoutedAt mem c₀ h { s1 with host := host' } { st with q } := by
-      simpa [Whole.State.owe] using made.left at2 time
+      simpa [Whole.State.owe] using made.at_ at2 time
     obtain ⟨st0, answered⟩ := at3.silent6 (s := s) (.inr (made.core.now_eq.trans time))
       ((hostSameCore_redirOf made.core).trans (quiet.redirect.trans redirect)) group there
       (fun _ => recv6_silent (OverPadded6.unread over).1 fun _ fragment => absurd fragment

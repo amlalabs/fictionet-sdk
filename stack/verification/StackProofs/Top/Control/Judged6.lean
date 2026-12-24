@@ -89,6 +89,8 @@ theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st 
       · exact .noFirst h
       · exact .overlap h
       · exact .noError z first (refusal h)
+    · exact fun unknown => refusal (explained unknown)
+    · exact fun unknown => refusal (explained unknown)
     · trivial
   · obtain ⟨now, when_, hop⟩ := routed known more added f inside
     exact ⟨now, when_, by rw [cfg]; exact hop⟩

@@ -8,7 +8,7 @@ no reason holds, so silence about it is refused. With the ring of owed messages 
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerWire IpLayerHost
+open IpLayerWire IpLayerHost IpLayerTop
 open IpLayerBuild (initialWholeState)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 

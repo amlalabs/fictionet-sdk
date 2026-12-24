@@ -240,6 +240,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
       (judgedStep_silent (cfgAfter q2Eq) silent (arrivalEv6_step (cfgAfter q2Eq) (by simp [Whole.Ev.Reconfig])
         (.inl (by rw [q2Eq]; exact prelude.aged.symm)) (fun no => absurd rfl no) (takingAt q2Eq) (fun _ none => by cases none) quiet))
   · rw [callClock] at dropsRun selected reject inv' ended judges
+    rw [show (castOf (if mc then .Multicast else .Unicast) != .unicast) = mc from castRead] at reject judges
     have sameTime : ipEvolvedTime c₀ (.normal (.reject6 t (wire p.val) mc err owe)) = some (callNow now).val :=
       congrArg some (callNow_val now).symm
     have reads := arrivalEv6_reads (c₀ := c₀) (.reject6 t (wire p.val) mc err owe) (callNow now) named sg6
@@ -255,8 +256,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     · intro gw selection
       rw [atSt.routes6Eq]
       simpa only [t, callNow_val, callTime] using selected gw selection
-    · rw [show (castOf (if mc then .Multicast else .Unicast) != .unicast) = mc from castRead] at reject
-      exact reject
+    · exact reject
 
 /-- The same, of the state alone. -/
 theorem IpNativeUnifiedAt.arrive_v6_decode_error

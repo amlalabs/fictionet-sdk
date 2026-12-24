@@ -50,7 +50,6 @@ theorem v6_parameter_routed
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (problem : v6.Problem) (err : Ipv6Error)
     (hinv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
-    (entries : r6 ≠ [] → ∀ e ∈ q.paths.routes, e.key.ipv6 = false)
     (hnow_eq : now.val = s.host.now.val)
     (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
     {wide : HostConfig} (haddr : Addressed6 wide (wire p.val))
@@ -182,8 +181,8 @@ theorem v6_parameter_routed
     · subst none_
       exact .inl (silent (.inr (.inr (.inl rfl))) (.inr (.inr (.inr (.inr (no_own_unicast6 c e4 g4 g6))))))
     · obtain rfl : src_ = source := UScalar.eq_of_val_eq (by rw [hsrc_v, source_val])
-      have never := hinv.paths.first_hop6 entries (hinv.longest6 source now) e4 e6 r4 g4 g6 (destination6 (wire p.val)) 0
-      rw [noHop, source_val, ← source6_eq (wire p.val) long] at never
+      have never := hinv.paths.no_ordered_hop6 (hinv.longest6 source now) noHop e4 r4 g4 g6 (destination6 (wire p.val)) 0
+      rw [source_val, ← source6_eq (wire p.val) long] at never
       have quiet : QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (cast != .Unicast) :=
         .inr (.inr (.inr (.inl never)))
       by_cases rate : Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100))
@@ -230,12 +229,7 @@ theorem v6_parameter_routed
         rw [source6_eq out_w (by omega), destination6_eq out_w (by omega), hbuilt.source, hbuilt.destination,
           hbuilt.traffic_class]
       have noDefault : hop6Of c.gateway6 e6 source = none := by
-        cases chosen : selectRoute6 r6 source now with
-        | none => rwa [router6, chosen, Option.getD_none] at noHop
-        | some gw =>
-          have := selectRoute6_nonzero r6 source now chosen
-          rw [router6, chosen, Option.getD_some] at noHop
-          unfold hop6Of at noHop; split_ifs at noHop
+        rwa [router6, unselected6 noHop, Option.getD_none] at noHop
       have first := hinv.paths.firstHop6 e4 e6 g4 g6 (natBytes 16 from_.val) source 0
       rw [noDefault] at first
       show ¬ ∃ hop, FirstHop _ _ (Whole.key6 out_w) hop
@@ -281,7 +275,7 @@ theorem v6_parameter_spec
           IpInv mem c e4 e6 g4 g6 { s with host := h' } q') ∨
         (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
   rcases v6_parameter_routed mem c e4 e6 [] [] g4 g6 s q now cast p problem err (.of_ipInv hinv)
-      (fun no => absurd rfl no) hnow_eq h40 hv6 haddr herr hcode_le hrep_eq hgrp_iff with ⟨h', owe, made⟩ | ⟨run, full⟩
+      hnow_eq h40 hv6 haddr herr hcode_le hrep_eq hgrp_iff with ⟨h', owe, made⟩ | ⟨run, full⟩
   · refine ⟨h', made.run, made.core, .inl ⟨owe, _, takenStep_self.mp made.step, ?_⟩⟩
     exact ipInv_of_hostSameCore
       (q' := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList })

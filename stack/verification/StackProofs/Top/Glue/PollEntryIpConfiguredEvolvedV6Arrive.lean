@@ -372,17 +372,15 @@ private theorem v6_arrive_report_evolved
       · have : hx.now.val < now.val := hg; omega
       · exact le_refl _
     have hinv_eff := hinvx.with_now heff_ge (by rw [heff_val]; exact ht_lt)
-    obtain ⟨h', hpar_ok, hcore', _, _, _, hpar_res⟩ :=
-      v6_parameter_evolved { s with host := { hx with now := eff } } qx eff link p prob
-        e hinv_eff rfl h40p hv6 haddr herr_host hcle hrep_eq hgrp_iff
-    rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv', _⟩ | ⟨_, hlen_eq⟩
-    · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
+    rcases native_v6_parameter hinv_eff.toNative eff rfl link p prob e h40p hv6 haddr herr_host hcle hrep_eq hgrp_iff with
+      ⟨h', owe, sg6, q', made⟩ | ⟨_, hlen_eq⟩
+    · have hnow' : h'.now.val = t := by rw [made.core.now_eq]; exact heff_val
       have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
-        obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
-      refine ⟨h', _, sg6, q', v6_step_bind htick (v6_step_bind hpar_ok rfl),
-        (by intro hr; cases hr), (fun gw hgw => by rw [← heff_val]; exact hroute_p gw hgw),
-        hstep_p, rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow',
-        hinv', hq_fields.1, hq_fields.2⟩
+        obtain ⟨_, hq'⟩ := made.step; rw [hq']; exact ⟨rfl, rfl⟩
+      refine ⟨h', _, sg6, q', v6_step_bind htick (v6_step_bind made.run rfl),
+        (by intro hr; cases hr), (fun gw hgw => by rw [← heff_val]; exact made.route gw hgw),
+        takenStep_self.1 made.step, rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow',
+        { made.left with cfgOk := hinv_eff.cfgOk }, hq_fields.1, hq_fields.2⟩
     · exfalso; change hx.icmp.len.val = hx.icmp.count.val at hlen_eq; omega
   have harr_pre : ∀ (k : Result (fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))

@@ -46,7 +46,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     rw [at_.inv.ringFrozen, at_.inv.owed.frames_len]
     exact full.ge
   have redirect := hostSameCore_redirOf told.core
-  have left := told.left at_ clock
+  have left := told.at_ at_ clock
   by_cases over : OverPadded6 (hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val))) (wire made.val)
   · -- The rules drop it in silence, and the host owes no message about its unknown option.
     obtain rfl : owe = none := reject6_unowed told.step.1
@@ -67,10 +67,12 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     · rw [with_.state_eq]; exact told.step.1
     · exact congrArg (fun q : Whole.State => { q.owe q.paths owe with
         errors6 := q.errors6 ++ (owe.map fun _ => now.val).toList }) with_.released.symm
-  · unfold Reasoned6
-    dsimp only [IpNativeRoutedEv.rule, Told6]
-    rw [host_, with_.state_eq]
-    exact ⟨by rw [show sty.q.loopback = _ from at_.inv.loopback]; exact refused.not_dropped rfl, stops⟩
+  · have wrong := And.intro (show ¬ Dropped6 _ sty.q.loopback _ by rw [at_.inv.loopback]; exact refused.not_dropped rfl)
+      stops
+    unfold Reasoned6
+    cases owe <;> dsimp only [IpNativeRoutedEv.rule, Told6] <;> rw [host_, with_.state_eq]
+    · exact ⟨wrong, fun _ => by rw [at_.routes4, at_.routes6]; exact told.quiet rfl⟩
+    · exact wrong
   · cases List.append_cancel_left owed
     exact told.goes at_
 

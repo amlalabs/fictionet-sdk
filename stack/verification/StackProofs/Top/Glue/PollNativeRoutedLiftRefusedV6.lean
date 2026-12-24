@@ -142,12 +142,7 @@ theorem native_v6_refused_routed_taking
     · intro gw selected
       simpa only [clock, sV6, clearV4Host] using post.route_ok gw selected
     · intro empty pr pos accepted other
-      rcases post.silent empty pr pos accepted other with h | h | h | h | h
-      · exact .inl h
-      · exact .inr (.inl h)
-      · exact .inr (.inr (.inl h))
-      · exact .inr (.inr (.inr (.inl (noFirstHop6_of_route rfl (only6_route q.paths _ rfl).symm h))))
-      · exact .inr (.inr (.inr (.inr h)))
+      exact (post.silent empty pr pos accepted other).of_route fun k six => (only6_route q.paths k six).symm
   · have low : c.mtu.val < 1280 := by omega
     obtain ⟨empty, zero⟩ := inv.toEvolvedV6Only.e6_nil_and_v6_len_zero_of_lt_1280 low
     obtain rfl : taken6 = none := by
@@ -184,7 +179,7 @@ theorem native_v6_refused_routed_taking
     · rw [sameModel]
       exact inv
     · subst empty
-      exact .inr (.inr (.inr (.inr (noOwn6 c e4 g4 g6))))
+      exact .inr (.inr (.inr (.inr (no_own_unicast6 c e4 g4 g6))))
 
 /-- The same with nothing taken in. -/
 theorem native_v6_refused_routed_readbacks

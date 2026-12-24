@@ -151,7 +151,8 @@ structure SilentStep6Evolved
     Accepted6 wide full 58 position → EchoAt6 full position → NoEchoReply6 c e4 e6 g4 g6 full := by
     intro _ _ _ _ _ _ _ same; cases same
   refused : ∀ now k full group e owe, ev = .completeReasmReject6 now k full group e owe → Refused6 wide full e ∧
-    ∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s'.host) t sg6 f := by
+    (∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 (redirOf s'.host) t sg6 f) ∧
+    (owe = none → IpLayerAcceptance.Runs.Unrecognized6 e → QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q1 t full group) := by
     intro _ _ _ _ _ _ same; cases same
   silent : ∀ k full group, ev = .completeReasm6 k full group .none → SilentEnd6 wide q1.loopback full := by
     intro _ _ _ same; cases same

@@ -445,23 +445,27 @@ theorem v6_reassembled_taking
           rw [List.getElem?_set_ne (by decide), List.getElem?_set_ne (by decide), List.getElem?_set_ne (by decide),
             List.getElem?_append_left (by have := hzok.head40; omega)]
           exact hzok.headerV6
-        obtain ⟨h', hpar_ok, hcore', hr4', hr6', hl6u', hpar_res⟩ :=
-          v6_parameter_from { s with reasm := r2 } { q with reasm := qrRest } now sl.cast unit1 prob
-            e (hinv_drop r2 hr2) hnow_eq (by omega) hv6_u1 haddr1 herr_host hcle hrep_eq hgrp_iff
-        have hrun_par : v6.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r2 }) := by
+        have hrun_par {h' : StackHost R MB} (par : v6.parameter mem s.host now sl.cast unit1 prob = ok h') :
+            v6.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r2 }) := by
           rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
             hdec_ok, bind_ok, hop_ok, r_mut]
-          exact v6_step_bind hpar_ok (v6_step_bind hfree rfl)
-        rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv', hframe⟩ | ⟨rfl, hfull⟩
-        · obtain ⟨hrej_or, hq'_eq⟩ := hstep_p
+          exact v6_step_bind par (v6_step_bind hfree rfl)
+        rcases native_v6_parameter (hinv_drop r2 hr2).toNative now hnow_eq sl.cast unit1 prob e (by omega) hv6_u1 haddr1
+          herr_host hcle hrep_eq hgrp_iff with ⟨h', owe, sg6, q', made⟩ | ⟨hpar_ok, hfull⟩
+        · obtain ⟨hrej_or, hq'_eq⟩ := made.step
+          have hinv' : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h', reasm := r2 } q' :=
+            { made.left with cfgOk := hinv.cfgOk }
+          have hr4' := congrArg (·.routes4) made.wrote
+          have hr6' := congrArg (·.routes6) made.wrote
+          have hl6u' := congrArg (·.last6_until) made.wrote
           by_cases silent : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire unit1.val)
           · obtain rfl : owe = none := reject6_unowed hrej_or
               (unknownOption6 (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hdec_ok ipsec named).2.1
               (stops6_of_decode named herr_host hrep_eq) silent)
               fun _ _ same => by cases hrep_eq.symm.trans same; exact UScalar.hBounds _
             have idle : q' = { q with reasm := qrRest } := by rw [hq'_eq]; simp [Whole.State.owe]
-            refine hcomp6_at (h' := h') (hostSameCore_pmtu hcore') hr4' hr6' hl6u' (idle ▸ hinv') ?_
-              (.inl (.inr (.inr (.inr (.inl silent))))) hrun_par
+            refine hcomp6_at (h' := h') (hostSameCore_pmtu made.core) hr4' hr6' hl6u' (idle ▸ hinv') ?_
+              (.inl (.inr (.inr (.inr (.inl silent))))) (hrun_par made.run)
             rintro ⟨_, -, -, ends⟩
             rcases OverPadded6.not_read silent with ⟨_, _, _, other⟩ | other <;> cases ends.symm.trans other
           have hstep_cr : TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6)
@@ -471,23 +475,20 @@ theorem v6_reassembled_taking
               hfull_eq, hlg_cast, hrej_or, ?_⟩
             rw [hq'_eq]; have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [Whole.State.owe, qrRest, hhn]
           exact ⟨.Done, { s with host := h', reasm := r2 },
-            { reassembled_ok := hrun_par, core := hostSameCore_pmtu hcore'
+            { reassembled_ok := hrun_par made.run, core := hostSameCore_pmtu made.core
               routes4 := hr4', routes6 := hr6', last6_until := hl6u'
               outcome := Or.inr ⟨rfl, [], _, .completeReasmReject6 now.val k (wire unit1.val)
                   (IpLayerV4.castOf sl.cast != .unicast) e owe, sg6, q', AgedRun6.nil,
                 { not_reconfig := (by intro hr; cases hr)
-                  route_ok := fun gw hgw => by rw [hnow_eq]; exact hroute_p gw hgw
+                  route_ok := made.route
                   takes := takenStep_completeReasmReject6_held hinv.heldNone hstep_cr
                   below := rfl, above := rfl, up := rfl, down := rfl, time := Or.inr rfl
                   time_if_routed := fun _ => rfl, inv := hinv'
                   table := by rw [hq'_eq]; exact hinv6_rest, sent4_eq := by rw [hq'_eq]; rfl
                   refused := fun _ _ _ _ _ _ same => by
                     cases same
-                    refine ⟨refused6_of_decode hdec_ok ipsec named hrep_eq haddr1 silent,
-                      fun f some_ => ?_⟩
-                    have kept := hostSameCore_redirOf hcore'
-                    rw [show redirOf h' = redirOf s.host from kept, hnow_eq]
-                    exact hframe f some_ }⟩ }⟩
+                    exact ⟨refused6_of_decode hdec_ok ipsec named hrep_eq haddr1 silent, made.frames _,
+                      fun none_ _ => made.quiet none_⟩ }⟩ }⟩
         · have hq_ne : q.ring ≤ q.owed.length := by
             have h1 := hinv.ringFrozen; have h2 := hinv.owed.frames_len; dsimp only at h1 h2 hfull ⊢; omega
           have hstep_full : Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q (.dropReasm6 k) { q with reasm := qrRest } :=
@@ -500,7 +501,8 @@ theorem v6_reassembled_taking
                   needs_reply := Or.inr ⟨e, by rw [← hfull_eq]; exact herr_host⟩ }⟩ }⟩
               (by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn])
           exact ⟨.Done, { s with host := s.host, reasm := r2 },
-            { reassembled_ok := hrun_par, core := hcore', routes4 := hr4', routes6 := hr6', last6_until := hl6u'
+            { reassembled_ok := hrun_par hpar_ok, core := hostSameCore_refl s.host, routes4 := rfl, routes6 := rfl
+              last6_until := rfl
               outcome := Or.inr ⟨rfl, [], _, .dropReasm6 k, none, { q with reasm := qrRest },
                 AgedRun6.nil fun refused => refused.2 ⟨r, sl.total.val, z, body, code.val, _, hmem, hfin, hreasm, hcode_rfc,
                   by rw [← hfull_eq]; exact herr_host⟩,
@@ -520,7 +522,7 @@ theorem v6_reassembled_taking
           (hrun : v6.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r2 })) :
           ∃ a s', V6ReassembledEvolvedPost c e4 e6 r4 r6 g4 g6 s q now atIdx k a s'
             (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
-        rcases quiet_end6 q.loopback hdec_ok wrong hop_ok haddr1 with dropped | ⟨err, refused, allowed⟩
+        rcases quiet_end6 q.loopback hdec_ok wrong hop_ok haddr1 with dropped | ⟨err, refused, allowed, other⟩
         · exact hcomp6_none hno58 (.inl dropped) hrun
         have hstep_cr : TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none none)
             (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none) ipChoices q
@@ -538,7 +540,8 @@ theorem v6_reassembled_taking
                 below := rfl, above := rfl, up := rfl, down := rfl, time := Or.inr rfl
                 time_if_routed := fun h => absurd rfl h, inv := hinv_drop r2 hr2
                 table := hinv6_rest, sent4_eq := rfl
-                refused := fun _ _ _ _ _ _ same => by cases same; exact ⟨refused, nofun⟩ }⟩ }⟩
+                refused := fun _ _ _ _ _ _ same => by
+                  cases same; exact ⟨refused, nofun, fun _ unknown => absurd unknown other⟩ }⟩ }⟩
       cases dec with
       | Ok h1 =>
         obtain ⟨m1, hmean1, hmtail1, hend1_eq, hsrc1_eq, hdst1_eq, hlim1⟩ := hdec_spec

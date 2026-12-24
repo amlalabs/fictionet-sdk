@@ -4,6 +4,7 @@ import IpLayer.Lemmas.V6.Base.WalkChainOptionLimits
 import IpLayer.Lemmas.V6.Base.WalkErrors
 import Ipv6DecodeField
 import Ipv6DecodeStep
+import LayerIpAcceptance.Runs.Arrive6
 
 /-! # The Parameter Problem an IPv6 packet earns at this host
 
@@ -15,6 +16,7 @@ rules let a host be silent about it, unless the packet is cut short or of anothe
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
+open IpLayerAcceptance.Runs (Unrecognized6)
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -36,20 +38,23 @@ theorem cast_u32_of_le (u : Usize) (hle : ¬ (u > UScalar.cast .Usize core.num.U
   exact Nat.mod_eq_of_lt (by omega)
 
 /-- A Pointer has no number for an octet past `U32::MAX`, so the host may be silent about an error there. -/
-private theorem silent_of_far {e : Ipv6Error} {code : Nat} (at_ : Usize) (group : Bool)
+private theorem silent_of_far {e : Ipv6Error} {code : Nat} (at_ : Usize)
     (far : at_ > UScalar.cast .Usize core.num.U32.MAX) (report : e.report = .parameterProblem code at_.val) :
-    e.AllowedReport group .silent := by
+    (∀ group, e.AllowedReport group .silent) ∧ ¬ Unrecognized6 e := by
   have past : (UScalar.cast .Usize core.num.U32.MAX : Usize).val < at_.val := far
   rw [u32_max_usize] at past
   have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
-  exact .inl ⟨rfl, code, at_.val, report, by omega⟩
+  refine ⟨fun _ => .inl ⟨rfl, code, at_.val, report, by omega⟩, ?_⟩
+  rintro ⟨_, near, rfl⟩
+  obtain ⟨-, rfl⟩ := ErrorReport.parameterProblem.inj report
+  omega
 
 /-- The report of a refusal `problemOfRefusal` answers for. When it answers none, the rules let the host be silent
-about the error, or the packet is cut short or of another version. -/
+about the error, which is no Next Header a message can point to, or the packet is cut short or of another version. -/
 theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
     match IpEffect.problemOfRefusal refusal with
     | none => ∀ err, hostError6 (.Err refusal) = some err → err = .truncated ∨ err = .badVersion ∨
-        ∀ group, err.AllowedReport group .silent
+        (∀ group, err.AllowedReport group .silent) ∧ ¬ Unrecognized6 err
     | some prob =>
       ∃ err, hostError6 (.Err refusal) = some err ∧ prob.code.val ≤ 3 ∧
         err.report = .parameterProblem prob.code.val prob.pointer.val ∧
@@ -60,14 +65,14 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
   | ExtOverrun _ | OptionOverrun _ =>
     intro _ same
     obtain rfl := Option.some.inj same
-    exact .inr (.inr fun _ => .inr (.inl rfl))
+    exact .inr (.inr ⟨fun _ => .inr (.inl rfl), fun ⟨_, _, no⟩ => nomatch no⟩)
   | OptionLimit _ => exact fun _ same => nomatch same
   | OptionUnrecognized pos act =>
     by_cases hlt2 : act < 2#u8
     · simp only [IpEffect.problemOfRefusal, hlt2, ↓reduceIte]
       intro _ same
       obtain rfl := Option.some.inj same
-      refine .inr (.inr fun _ => .inr ?_)
+      refine .inr (.inr ⟨fun _ => .inr ?_, fun ⟨_, _, no⟩ => nomatch no⟩)
       obtain zero | one : act.val = 0 ∨ act.val = 1 := by scalar_tac
       · rw [zero]; rfl
       · rw [one]; rfl
@@ -75,7 +80,7 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
       · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hlt2, hgt, ↓reduceIte]
         intro _ same
         obtain rfl := Option.some.inj same
-        exact .inr (.inr fun group => silent_of_far pos group hgt (code := 2)
+        exact .inr (.inr <| silent_of_far pos hgt (code := 2)
           (by rw [Ipv6Error.report, ite_eq_left (by scalar_tac)]))
       · have hge2 : 2 ≤ act.val := by scalar_tac
         simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hlt2, hgt, ↓reduceIte]
@@ -88,7 +93,7 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       intro _ same
       obtain rfl := Option.some.inj same
-      exact .inr (.inr fun group => silent_of_far pos group hgt rfl)
+      exact .inr (.inr (silent_of_far pos hgt rfl))
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       exact ⟨_, rfl, by decide, by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | RoutingUnrecognized pos =>
@@ -96,7 +101,7 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       intro _ same
       obtain rfl := Option.some.inj same
-      exact .inr (.inr fun group => silent_of_far pos group hgt rfl)
+      exact .inr (.inr (silent_of_far pos hgt rfl))
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       exact ⟨_, rfl, by decide, by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | FragmentMisaligned =>
@@ -112,7 +117,7 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       intro _ same
       obtain rfl := Option.some.inj same
-      exact .inr (.inr fun group => silent_of_far pos group hgt rfl)
+      exact .inr (.inr (silent_of_far pos hgt rfl))
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       exact ⟨_, rfl, by decide, by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | FragmentTooLong pos =>
@@ -120,7 +125,7 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       intro _ same
       obtain rfl := Option.some.inj same
-      exact .inr (.inr fun group => silent_of_far pos group hgt rfl)
+      exact .inr (.inr (silent_of_far pos hgt rfl))
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       exact ⟨_, rfl, by decide, by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
   | FirstFragmentIncomplete =>
@@ -133,7 +138,7 @@ theorem refusal_report (refusal : fictionet_proto_ip.ipv6.Error) :
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       intro _ same
       obtain rfl := Option.some.inj same
-      exact .inr (.inr fun group => silent_of_far pos group hgt rfl)
+      exact .inr (.inr (silent_of_far pos hgt rfl))
     · simp only [IpEffect.problemOfRefusal, IpEffect.problemAt, hgt, ↓reduceIte]
       exact ⟨_, rfl, by decide, by simp [Ipv6Error.report, cast_u32_of_le pos hgt], by simp⟩
 
@@ -377,11 +382,12 @@ theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
         exact .inr (.inl (by omega))
 
 /-- When `v6.problem_of` answers none for a packet the decoder refuses, or reads as far as an AH or ESP, the rules
-let the host be silent about the error `hostError6` names, or the packet is cut short or of another version. -/
+let the host be silent about the error `hostError6` names, which is no Next Header a message can point to, or the
+packet is cut short or of another version. -/
 theorem named_error_silent {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
     {e : Ipv6Error} (ipsec : ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_)
     (silent : v6.problem_of decoded = ok none) (named : hostError6 decoded = some e) :
-    e = .truncated ∨ e = .badVersion ∨ ∀ group, e.AllowedReport group .silent := by
+    e = .truncated ∨ e = .badVersion ∨ ((∀ group, e.AllowedReport group .silent) ∧ ¬ Unrecognized6 e) := by
   rw [IpEffect.problem_of_eq, ok.injEq] at silent
   cases decoded with
   | Err refusal =>
@@ -399,9 +405,9 @@ theorem named_error_silent {decoded : core.result.Result fictionet_proto_ip.ipv6
 that was not sent to a group must be answered (RFC 8200 section 4.2). -/
 theorem unknown_option_not_silent :
     ¬ ∀ err, hostError6 (.Err (.OptionUnrecognized 42#usize 3#u8)) = some err → err = .truncated ∨ err = .badVersion ∨
-      ∀ group, err.AllowedReport group .silent := by
+      (∀ group, err.AllowedReport group .silent) ∧ ¬ Unrecognized6 err := by
   intro silent
-  rcases silent _ rfl with h | h | allowed
+  rcases silent _ rfl with h | h | ⟨allowed, -⟩
   · cases h
   · cases h
   · rcases allowed false with ⟨_, code, pointer, report, far⟩ | same

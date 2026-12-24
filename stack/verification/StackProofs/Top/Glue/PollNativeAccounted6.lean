@@ -7,7 +7,8 @@ import StackProofs.Top.Glue.PollControlRunSteps
 `Explained`, `RoutedOwn` and `Arrived` of the event of one step. A step that makes no message owed and
 is silent accounts for itself when the packet has a reason for silence.
 
-`Explained` asks nothing of any IPv6 arrival, so that part of every lemma about one is empty. `RoutedOwn` asks
+Of an IPv6 arrival `Explained` asks something only when the event names an error, so that part of every lemma here is
+empty. `RoutedOwn` asks
 only about messages owed: where the step makes none, that part says just this. What the lemmas say of the
 packet is in `Arrived`. -/
 

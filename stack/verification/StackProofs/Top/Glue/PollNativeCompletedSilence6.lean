@@ -33,11 +33,11 @@ theorem quiet_end6 {unit : Slice U8}
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire unit.val)) :
     Dropped6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) loopback (wire unit.val) ∨
       ∃ e, Refused6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire unit.val) e ∧
-        e.AllowedReport (v6IsMulticast (v6Dst (wire unit.val))) .silent := by
+        e.AllowedReport (v6IsMulticast (v6Dst (wire unit.val))) .silent ∧ ¬ Unrecognized6 e := by
   by_cases over : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire unit.val)
   · exact .inl (.inr (.inr (.inr (.inl over))))
-  exact (quiet_error6 decode ipsec silent).imp_right fun ⟨e, named, stops, allowed⟩ =>
-    ⟨e, refused6_of_stops decode ipsec named stops addressed over, allowed _⟩
+  exact (quiet_error6 decode ipsec silent).imp_right fun ⟨e, named, stops, allowed, other⟩ =>
+    ⟨e, refused6_of_stops decode ipsec named stops addressed over, allowed _, other⟩
 
 #print axioms quiet_end6
 

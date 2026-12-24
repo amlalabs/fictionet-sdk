@@ -29,7 +29,7 @@ theorem EndOwed6.of_no_address {c : Config} {e4 : List Cidr4} {r4 : List routes.
   refine ⟨fun _ => ⟨r, member, ?_⟩, nofun⟩
   cases first : r.zero with
   | none => exact .inl first
-  | some z => exact .inr (.inr ⟨z, first, .inr (.inr (.inr (.inr (noOwn6 c e4 g4 g6))))⟩)
+  | some z => exact .inr (.inr ⟨z, first, .inr (.inr (.inr (.inr (no_own_unicast6 c e4 g4 g6))))⟩)
 
 #print axioms EndOwed6.of_no_address
 

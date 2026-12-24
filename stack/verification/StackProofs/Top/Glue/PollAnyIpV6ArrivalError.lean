@@ -159,7 +159,7 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     cases answer with
     | none =>
       refine .inl ⟨arrives, recv6_silent none_accepted fun position ⟨well, _, ⟨field, walk⟩, _⟩ => ?_,
-        (quiet_error6 decode wrong posed).imp_right fun ⟨e, _, stops, allowed⟩ => ⟨e, stops, allowed _⟩⟩
+        (quiet_error6 decode wrong posed).imp_right fun ⟨e, _, stops, allowed, other⟩ => ⟨e, stops, allowed _, other⟩⟩
       rw [hostTaking6, walkFrom_taking] at walk
       cases decoded with
       | Err refusal =>

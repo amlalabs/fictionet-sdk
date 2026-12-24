@@ -20,6 +20,6 @@ theorem noEchoReply6_of_lt_1280 (configured : RoutedConfigOk c e4 e6 g4 g6) (sma
     (long : 40 ≤ p.length) (addressed : Addressed6 (hostOf c e4 e6 g4 g6) p) : NoEchoReply6 c e4 e6 g4 g6 p := by
   refine .inr (.inr ⟨addressed6_multicast_of_lt_1280 configured small long addressed, ?_⟩)
   rw [configured.e6_nil_of_lt_1280 small]
-  exact noOwn6 c e4 g4 g6
+  exact no_own_unicast6 c e4 g4 g6
 
 end StackGlue.Poll

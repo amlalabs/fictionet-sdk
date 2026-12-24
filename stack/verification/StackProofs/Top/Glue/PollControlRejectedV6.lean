@@ -3,6 +3,7 @@ import IpLayer.Top.Refused6
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalError
+import StackProofs.Top.Glue.PollControlEnds
 import StackProofs.Top.Glue.PollControlRefusedV6
 import StackProofs.Top.Glue.PollNativeAccounted6
 import StackProofs.Top.Glue.PollNativeOwedHop6Route
@@ -30,7 +31,8 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {c₀ : Config}
 
 /-- What holds of the answer to a wrong header holds of its event. It needs of its caller the route of
-the message, the error, and that the packet is not one to drop in silence. -/
+the message, the error, that the packet is not one to drop in silence, and the reason for no message about a Next Header
+the host does not recognize. -/
 theorem controlled_reject6 {past : List Nat} {st st' : IpEvolvedState} {t : U64} {p : List UInt8}
     {group : Bool} {e : Ipv6Error} {owe : Option StackBoundary.Frame} {address sg6 : Option U128}
     (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.reject6 t.val p group e owe) t address sg6) st')
@@ -38,9 +40,16 @@ theorem controlled_reject6 {past : List Nat} {st st' : IpEvolvedState} {t : U64}
       OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) { v6 := address }) st.routes4
         st.routes6 st.q.paths t.val (Whole.key6 f.bytes) f.nextHop)
     (stops : Stops6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) p e)
-    (kept : ¬ Dropped6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) st.q.loopback p) :
+    (kept : ¬ Dropped6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) st.q.loopback p)
+    (quiet : owe = none → Unrecognized6 e →
+      IpLayerTop.QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q t.val p group) :
     Accounted c₀ past st (arrivalEv6 (.reject6 t.val p group e owe) t address sg6) st' := by
-  refine ⟨by unfold Explained; rw [(arrivalEv6_reading ..).1]; trivial, fun _ more added f member => ?_, ?_⟩
+  refine ⟨?_, fun _ more added f member => ?_, ?_⟩
+  · unfold Explained
+    rw [(arrivalEv6_reading ..).1]
+    cases owe with
+    | none => exact fun unknown => quietError6_reasons (quiet rfl unknown)
+    | some _ => trivial
   · have goes := owed_only (reject6_owed step) routed added f member
     refine ⟨t.val, .inr (by rw [arrivalEv6_time]; rfl), ?_⟩
     rw [(arrivalEv6_reading ..).2, ite_eq_left goes.1]
@@ -90,21 +99,21 @@ theorem native_v6_wrong_header_controlled {c : Config} {e4 : List Cidr4} {e6 : L
             err owe) next ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧
         redirOf s'.host = redirOf s.host ∧
-        ∀ {st st' : IpEvolvedState} {t : U64} {group : Bool}, t.val = callTime now →
+        ∀ {st st' : IpEvolvedState} {t : U64}, t.val = callTime now →
           st.hostConfig c₀ = hostOf c e4 e6 g4 g6 → st.routes4 = r4 → st.routes6 = r6 →
           st.q = qs → IpNativeStaticRoutes6Clean r6 q.paths →
-          let ev := arrivalEv6 (.reject6 (callTime now) (wire p.val) group err owe)
+          let ev := arrivalEv6 (.reject6 (callTime now) (wire p.val) (IpLayerV4.castOf link != .unicast) err owe)
             t (takenFor6 s.host (wire p.val)).v6 sg6
           IpNativeRoutedStep c₀ st ev st' → JudgedStep c₀ st ev st') := by
   dsimp only
   rcases native_v6_arrive_wrong inv now p mc decoded decode wrong with
     ⟨run, quiet, why⟩ | ⟨problem, err, named, long, version, accepted, reported, code, pointer, group, run⟩
   · exact ⟨s, run, .inl ⟨rfl, quiet, why.imp_right .inl⟩⟩
-  obtain ⟨s', report, rest⟩ := native_v6_parameter_arrival_routed_taking (takenFor6_fits inv (wire p.val))
+  obtain ⟨s', report, rest⟩ := native_v6_parameter_arrival_routed_taking
     inv now admitted p (if mc then .Multicast else .Unicast) problem err long version
     accepted reported code pointer group
   refine ⟨s', run.trans report, .inr (rest.imp (fun ⟨same, full, left⟩ => ⟨same, accepted, ⟨err, stops6_of_decode named reported pointer⟩, full, left⟩) ?_)⟩
-  rintro ⟨drops, qs, owe, sg6, same, dropped, selected, reject, reached, ended, redirect, routed⟩
+  rintro ⟨drops, qs, owe, sg6, same, dropped, selected, reject, reached, ended, redirect, routed, unsent⟩
   have stops := stops6_of_decode (cfg := hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) named reported pointer
   by_cases silent : OverPadded6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)
   · obtain rfl : owe = none := reject6_unowed reject.1 (unknownOption6
@@ -122,18 +131,20 @@ theorem native_v6_wrong_header_controlled {c : Config} {e4 : List Cidr4} {e6 : L
     · rintro position ⟨-, -, ⟨field, ends⟩, -⟩
       rcases unread with ⟨_, _, _, other⟩ | other <;> cases ends.symm.trans other
   refine .inr ⟨drops, qs, owe, sg6, err, same, dropped, selected, reject, reached, ended, redirect, ?_⟩
-  intro st st' t group clock host routes4 routes6 here clean
+  intro st st' t clock host routes4 routes6 here clean
   rw [← clock]
   refine fun step => ⟨step, fun _ past => ?_⟩
   have refused : Refused6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) err :=
     refused6_of_stops decode wrong named stops accepted silent
-  refine controlled_reject6 step (fun f owed => ⟨(routed f owed).version, ?_⟩) ?_ ?_
+  refine controlled_reject6 step (fun f owed => ⟨(routed f owed).version, ?_⟩) ?_ ?_ fun none_ _ => ?_
   · rw [host, routes4, routes6, here, same, clock]
     exact (routed f owed).firstHop inv.paths clean _
   · rw [host]
     exact refused.stops
   · rw [host, here, same]
     exact refused.not_dropped inv.loopback
+  · rw [host, routes4, routes6, here, clock]
+    exact unsent none_
 
 #print axioms controlled_reject6
 #print axioms native_v6_wrong_header_controlled

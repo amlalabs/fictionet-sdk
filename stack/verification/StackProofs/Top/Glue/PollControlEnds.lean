@@ -19,7 +19,7 @@ variable {c₀ : Config}
 
 /-- The five reasons read off the native report are those of the text. -/
 theorem quietError6_reasons {st : IpEvolvedState} {now : Nat} {p : List UInt8} {group : Bool}
-    (quiet : QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group) :
+    (quiet : IpLayerTop.QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q now p group) :
     StackAccept.QuietError6 c₀ st now p group := by
   rcases quiet with forbidden | limit | ring | noHop | noAddress
   · exact .forbidden forbidden

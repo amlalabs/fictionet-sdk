@@ -28,7 +28,7 @@ theorem controlled_handBack6 {past : List Nat} {st st' : IpEvolvedState} {t : U6
     (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.handBack6 t.val p link why owe) t address sg6) st')
     (six : version p = 6)
     (quiet : owe = none →
-      QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q t.val p (link != .unicast))
+      IpLayerTop.QuietError6 (st.hostConfig c₀) st.routes4 st.routes6 st.q t.val p (link != .unicast))
     (routed : ∀ f, owe = some f → version f.bytes = 6 ∧
       OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) { v6 := address }) st.routes4
         st.routes6 st.q.paths t.val (Whole.key6 f.bytes) f.nextHop) :

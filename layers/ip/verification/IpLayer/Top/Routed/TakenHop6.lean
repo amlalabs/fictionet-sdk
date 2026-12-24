@@ -47,15 +47,11 @@ theorem RoutedPaths.no_first_hop6 {c : Config} {redirect : Option (U32 × U32 ×
     (src : List UInt8) (tos : Nat) :
     ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (selectRoute6 r6 dst now)) paths
       ⟨true, src, natBytes 16 dst.val, tos⟩ hop := by
-  cases chosen : selectRoute6 r6 dst now with
-  | none =>
-    have first := kept.firstHop6 e4 e6 g4 g6 src dst tos
-    rw [router6, chosen, Option.getD_none] at none_
-    rw [none_] at first
-    exact first
-  | some gw =>
-    rw [router6, chosen, Option.getD_some, hop6Of] at none_
-    split_ifs at none_ with _ zero
-    exact absurd zero (selectRoute6_nonzero r6 dst now chosen)
+  have unselected := unselected6 none_
+  rw [router6, unselected, Option.getD_none] at none_
+  have first := kept.firstHop6 e4 e6 g4 g6 src dst tos
+  rw [none_] at first
+  rw [unselected]
+  exact first
 
 end IpLayerTop

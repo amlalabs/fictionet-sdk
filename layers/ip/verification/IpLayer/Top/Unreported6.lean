@@ -28,7 +28,7 @@ theorem quiet_error6 {loopback : Bool} {p : Slice U8}
     (silent : v6.problem_of decoded = ok none) :
     Dropped6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) loopback (wire p.val) ∨
       ∃ e, hostError6 decoded = some e ∧ Stops6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) e ∧
-        ∀ group, e.AllowedReport group .silent := by
+        (∀ group, e.AllowedReport group .silent) ∧ ¬ Unrecognized6 e := by
   cases named : hostError6 decoded with
   | none => exact .inl (.inr (.inr (.inr (.inl (overPadded6_of_decode decode named)))))
   | some e =>

@@ -2,6 +2,7 @@ import IpLayer.Lemmas.V6.Send.Goes6
 import IpLayer.Top.Form.FirstHop
 import IpLayer.Top.Form.SelectedRoute6
 import IpLayer.Top.Routed.Inv
+import IpLayer.Top.Routed.Paths6
 
 /-! # The IPv6 first hop of a host with static routes
 
@@ -36,6 +37,41 @@ private theorem legal6 (cfg : HostConfig) (src dst hop : List UInt8) (tos : Nat)
     LinkBroadcastLegal cfg ⟨true, src, dst, tos⟩ hop := by
   simp [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop]
 
+/-- A static route picked gives a next hop, so with none no route was picked. -/
+theorem unselected6 {c : Config} {r6 : List routes.Route6} {e6 : List Cidr6} {dst : U128} {now : U64}
+    (none_ : hop6Of (router6 c r6 dst now) e6 dst = none) : selectRoute6 r6 dst now = none := by
+  cases chosen : selectRoute6 r6 dst now with
+  | none => rfl
+  | some gw =>
+    have := selectRoute6_nonzero r6 dst now chosen
+    rw [router6, chosen, Option.getD_some] at none_
+    unfold hop6Of at none_
+    split_ifs at none_
+
+/-- Without a next hop by `router6` the path has no first hop by the static routes, whatever entries the rules have. -/
+theorem RoutedPaths.no_ordered_hop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
+    (kept : RoutedPaths c redirect paths) {r6 : List routes.Route6} {e6 : List Cidr6} {dst : U128} {now : U64}
+    (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv now.val ((selectRoute6 r6 dst now).map UScalar.bv))
+    (none_ : hop6Of (router6 c r6 dst now) e6 dst = none)
+    (e4 : List Cidr4) (r4 : List routes.Route4) (g4 : List U32) (g6 : List U128) (src : List UInt8) (tos : Nat) :
+    ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
+      ⟨true, src, natBytes 16 dst.val, tos⟩ hop := by
+  have unselected := unselected6 none_
+  rw [router6, unselected, Option.getD_none] at none_
+  rw [unselected] at longest
+  have first := kept.firstHop6 e4 e6 g4 g6 src dst tos
+  rw [none_] at first
+  rintro ⟨hop, found⟩
+  cases found with
+  | onLink here => exact first ⟨_, .onLink here⟩
+  | cached e remote found usable legal => exact first ⟨_, .cached e remote found usable legal⟩
+  | static4 _ v4 => cases v4
+  | static6 _ _ _ _ matched =>
+    obtain ⟨r, member, matches_, -⟩ := matched
+    rw [show addr6 (natBytes 16 dst.val) = dst.bv from addr6_natBytes dst] at matches_
+    exact longest r member matches_
+  | byDefault _ remote noEntry _ listed usable legal => exact first ⟨_, .byDefault _ remote noEntry listed usable legal⟩
+
 /-- The next hop by `router6` is a first hop of the path, and without one the path has none. With IPv6 routes the
 rules have no IPv6 entry. -/
 theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
@@ -65,26 +101,7 @@ theorem RoutedPaths.first_hop6 {c : Config} {redirect : Option (U32 × U32 × U8
   unfold hop6Of
   split_ifs with here zero
   · exact .onLink (by simpa [direct] using reads.mpr here)
-  · have remote : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) = false :=
-      Bool.eq_false_iff.mpr fun on => here (reads.mp (by simpa [direct] using on))
-    rintro ⟨hop, found⟩
-    cases chosen : selectRoute6 r6 dst now with
-    | some gw =>
-      rw [router6, chosen, Option.getD_some] at zero
-      exact selectRoute6_nonzero r6 dst now chosen zero
-    | none =>
-      rw [router6, chosen, Option.getD_none] at zero
-      rw [chosen] at longest
-      cases found with
-      | onLink on => simp [remote] at on
-      | cached e _ found => exact (entry e found).2.1 zero
-      | static4 _ v4 => cases v4
-      | static6 _ _ _ _ matched =>
-        obtain ⟨r, member, matches_, -⟩ := matched
-        rw [show addr6 (natBytes 16 dst.val) = dst.bv from addr6_natBytes dst] at matches_
-        exact longest r member matches_
-      | byDefault g _ _ _ listed =>
-        simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, zero] at listed
+  · exact kept.no_ordered_hop6 longest (by rw [hop6Of, ite_eq_right here, ite_eq_left zero]) e4 r4 g4 g6 src tos
   · have remote : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) = false :=
       Bool.eq_false_iff.mpr fun on => here (reads.mp (by simpa [direct] using on))
     dsimp only
