@@ -233,9 +233,36 @@ theorem changedRows_unsent_of_emit {occ : Bool}
         False.elim (hno ⟨at_, row', hslot'', hne_cl', rfl, hrm_unsent⟩)
       reopen_saved_sync := fun _ => hCR.reopen_saved_sync hact_emit }
 
+/-- A refusal leaves the user timeout deadline: a refused segment that occupied sequence
+space was a transmission, so SND.NXT is past SND.UNA before and after it. -/
+theorem userTimeoutDeadline_unsent {B E : Type} {occ : Bool} (after : conn.Conn B E)
+    (nextMax : after.send.next.val ≤ after.send.max.val)
+    (past : TcpEffect.halfOpenPassive after = true → occ = true → after.send.una.val < after.send.next.val) :
+    userTimeoutDeadline (unsentWithWaitCleared occ after) = userTimeoutDeadline after := by
+  have passive : TcpEffect.halfOpenPassive (unsentWithWaitCleared occ after) =
+      TcpEffect.halfOpenPassive after := rfl
+  unfold userTimeoutDeadline
+  rw [passive]
+  by_cases half : TcpEffect.halfOpenPassive after = true
+  · have left : TcpEffect.resendLeft (unsentWithWaitCleared occ after) = TcpEffect.resendLeft after := by
+      cases occupied : occ with
+      | false => exact TcpEffect.resendLeft_congr rfl rfl rfl
+      | true =>
+        have before : after.incarnation.send.next > after.incarnation.send.una := past half occupied
+        have later : (unsentWithWaitCleared true after).incarnation.send.next >
+            (unsentWithWaitCleared true after).incarnation.send.una :=
+          (past half occupied).trans_le (unsentAfterSent_next_bounds (occ := true) after nextMax).1
+        unfold TcpEffect.resendLeft
+        rw [decide_eq_true before, decide_eq_true later, Bool.true_or, Bool.true_or]
+    rw [left]
+    rfl
+  · simp only [half, Bool.false_eq_true, ↓reduceIte]
+    rfl
+
 /-- Transfer `ChangedNotBefore` from `(s_emit, after, evs_emit)` to `(s'', row', [ev_unsent])`. -/
 theorem changedNotBefore_unsent_of_emit {occ : Bool}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
@@ -247,15 +274,20 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
     (hrm_emit : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2)
+    (hCR : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
+      (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
+      at_ after inc2)
     (hCNB : ChangedNotBefore deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
-      at_ after inc2) :
+      at_ after inc2)
+    (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     let row' : conn.Conn Bf Rn :=
       (unsentWithWaitCleared occ after)
     ChangedNotBefore deviceMtu mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
+  have wf := hCR.slot_wf.connected hft
   have hact_emit : ActiveRowInc deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
@@ -274,7 +306,14 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
       time_wait_only := hCNB.time_wait_only
       user_timeout_valid := hCNB.user_timeout_valid
       idle_positive_and_eligible := hCNB.idle_positive_and_eligible
-      idle_deadlines_exact := hCNB.idle_deadlines_exact
+      idle_deadlines_exact := by
+        obtain ⟨e1, e2, e3, e4, e5⟩ := hCNB.idle_deadlines_exact
+        refine ⟨e1, e2, e3, fun on => ⟨(e4 on).1, (e4 on).2.trans ?_⟩, e5⟩
+        refine (userTimeoutDeadline_unsent after wf.next_le_max fun half occupied => ?_).symm
+        have state : after.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff after).mp half).1
+        have unaIss := (hCR.syn_una_iss_sync hft).1 (.inr state)
+        refine Nat.lt_of_le_of_ne wf.una_le_next fun same => ?_
+        exact cursor occupied (by rw [state]; nofun) ((UScalar.eq_of_val_eq same).symm.trans unaIss)
       rtt_min_floor := hCNB.rtt_min_floor
       timers_wake_eq := unsentAfterSent_timersWake hCNB.timers_wake_eq }
 

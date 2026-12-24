@@ -3,6 +3,7 @@ import TcpLayer.Effect.Arrive.SynAckEcn
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.OldSyn.Defs
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 
 /-! # The row that enters the text stage
 
@@ -177,7 +178,8 @@ theorem entered_shape {c2 c3 c4 p c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAc
   · obtain ⟨owed', from', heard', clauses⟩ := idleOn on keep user some iss since
     refine ⟨keepOwed.trans owed', keepFrom.trans from', heard.trans heard', ?_⟩
     rw [settled]
-    exact { clauses with }
+    exact { clauses with
+      ut_exact := clauses.ut_exact.trans (TcpLayerTopInv.userTimeoutDeadline_mask p deferredAfter).symm }
   · rw [ecnAfter]
     show (!ecnEnds sg && p.ecn.ece_owed) = _
     rw [owed]

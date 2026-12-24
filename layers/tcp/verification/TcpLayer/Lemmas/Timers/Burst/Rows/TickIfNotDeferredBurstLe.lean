@@ -125,6 +125,9 @@ theorem plan_row_burst_and_mss {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (clk now : U64) (key : Std.Array U8 32#usize)
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
+    (unsent : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
+      row.incarnation.send.max = row.incarnation.send.iss →
+      row.incarnation.send.next.val ≤ row.incarnation.send.una.val)
     (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
     rowBurstLe clk row row' ∧ rowMssBudget row' = rowMssBudget row ∧
     PlanRowFlightFrame row row' := by
@@ -166,16 +169,22 @@ theorem plan_row_burst_and_mss {B E : Type}
       have hpa_eq : probeAnsBit row1 = probeAnsBit row := by
         unfold probeAnsBit
         rw [reopen, probe]
-      have htc_eq : tickingCount clk row1 = tickingCount clk row := by
+      have htc_le : tickingCount clk row1 ≤ tickingCount clk row := by
+        have live := liveCount_mono (row := row) (row' := row1)
+          (r := timerReached row.incarnation.timers.retransmit clk) (b := 1) state
+          (fun sent => absurd sent (Nat.not_lt.mpr (unsent hst hm))) (le_refl _) (le_refl _)
         unfold tickingCount
         rw [cold, state, far, timers]
+        split
+        · exact le_refl _
+        · exact Nat.add_le_add_left live _
       have hrst_eq : resetBit row1 = resetBit row := by
         unfold resetBit
         rw [reset]
       have hsyn2 : synUnsentBit row1 = 0 := by
         unfold synUnsentBit
         simp [seated]
-      exact ⟨Or.inr ⟨hpa_eq, Or.inr ⟨htc_eq, Or.inr ⟨hrst_eq,
+      refine ⟨Or.inr ⟨hpa_eq, (Nat.lt_or_eq_of_le htc_le).imp id fun htc_eq => ⟨htc_eq, Or.inr ⟨hrst_eq,
         Nat.le_of_lt (rowSendProgress_lt_of_syn_drop row _ (by rw [hsyn1, hsyn2]; exact Nat.zero_lt_one))⟩⟩⟩, mss, flight⟩
   obtain ⟨h1_le, h1_mss, h1_flight⟩ := h1
   obtain ⟨pl, _, h⟩ := bind_ok_inv h
@@ -311,9 +320,12 @@ theorem plan_row_burst_le {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (clk now : U64) (key : Std.Array U8 32#usize)
     (row row' : conn.Conn B E) (built built' : output.Built) (res : U8)
+    (unsent : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived →
+      row.incarnation.send.max = row.incarnation.send.iss →
+      row.incarnation.send.next.val ≤ row.incarnation.send.una.val)
     (h : plan_row iR iM eR eM row key built now = ok (res, row', built')) :
     rowBurstLe clk row row' :=
-  (plan_row_burst_and_mss iR iM eR eM clk now key row row' built built' res h).1
+  (plan_row_burst_and_mss iR iM eR eM clk now key row row' built built' res unsent h).1
 
 theorem arm_idle_spec {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -419,7 +431,7 @@ theorem tick_if_not_deferred_burst_le {B E : Type}
       have after : tickingCount now row' = 0 := by
         unfold tickingCount
         rw [ite_eq_right (not_not_intro clear), state, timers, conn.Timers.NONE_eq]
-        simp only [TcpLayerTopTimersBurstSent.timerReached_far]
+        simp only [TcpLayerTopTimersBurstSent.timerReached_far, liveCount_closed _ _ state]
       rcases Nat.lt_or_eq_of_le probe with lower | same
       · exact Or.inl lower
       · exact Or.inr ⟨same, Or.inl (by omega)⟩

@@ -296,7 +296,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       noTimeWait issUna (unaNext.trans nextMax) (span_of_room flight) idleOff
       (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
-      hho_rel hcnt_zero (fun _ _ => branch.retransmit_due)
+      hho_rel hcnt_zero (fun _ _ _ => branch.retransmit_due)
     intro atFar configured pending hnot_ho sumAtFar
     apply noIdleClose.2.1
     have farPositive : 0 < seq.FAR.val := by
@@ -841,7 +841,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
-      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
+      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_of bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
         intro e found

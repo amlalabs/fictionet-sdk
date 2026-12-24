@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.NoHangs.Deferred.MarkedIdle
 import TcpLayer.Lemmas.NoHangs.Measure
 import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 import TcpLayer.Lemmas.Timers.Chosen
@@ -112,34 +113,30 @@ theorem owed_bit_or_rows (m : U8) (h : (m.val &&& DEFERRED_OWED.val) ≠ 0) :
   exact h
 
 /-- The marked row: one silent move less than the row it marks, when that
-row owed or was not marked. -/
+row owed or was not marked (`deferRow_idle`: what the mark does to its idle timer). -/
 theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
-    (armFields : armed = c ∨
-      c.incarnation.send.una = c.incarnation.send.max ∧ c.incarnation.timers.retransmit = seq.FAR ∧
-      ∃ (retrans : conn.RetransLimits) (timers : conn.Timers),
-        timers.idle = c.incarnation.timers.idle ∧
-        armed = { c with incarnation.retrans := retrans, incarnation.timers := timers })
+    (armFields : ArmedOf c armed)
+    (idle : (c.incarnation.state = .SynReceived ∧ coldBit c = 0 ∧
+        c.incarnation.send.next.val ≤ c.incarnation.send.una.val) ∨
+      c.incarnation.timers.idle.val ≤ (deferRow armed).incarnation.timers.idle.val)
     (owing : c.owes = true ∨ coldBit c = 0) :
     rowSilent e true (deferRow armed) < rowSilent e true c := by
   have hsame : probeAnsBit (deferRow armed) = probeAnsBit c ∧
       resetBit (deferRow armed) = resetBit c ∧
       flightPart e true (deferRow armed) = flightPart e true c ∧
       (deferRow armed).owes = false ∧
-      (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED ∧
-      (deferRow armed).incarnation.timers.idle = c.incarnation.timers.idle := by
-    rcases armFields with rfl | ⟨_, _, retrans, timers, idle, rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨rfl, rfl, rfl, rfl, rfl, idle⟩
-  obtain ⟨hp, hr, hf, howes, hmask, hidle⟩ := hsame
+      (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
+    rcases armFields with rfl | ⟨_, _, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨hp, hr, hf, howes, hmask⟩ := hsame
   have hcold : coldAt true (deferRow armed) = true := by
     simp only [coldAt, Bool.true_and, decide_eq_true_eq]
     rw [hmask]
     exact cold_bit_or _
   have hmarked : rowSilent e true (deferRow armed) =
-      8 * tickingAt e true c + 8 * probeAnsBit c + 4 * resetBit c + flightPart e true c := by
+      8 * reachedAt (deferRow armed).incarnation.timers.idle e + 8 * probeAnsBit c + 4 * resetBit c + flightPart e true c := by
     unfold rowSilent
     rw [hcold, howes, hp, hr, hf]
-    simp [tickingAt, hidle]
+    simp [tickingAt]
   rw [hmarked]
   unfold rowSilent
   have h1 : 1 ≤ (if c.owes = true ∨ coldAt true c = false then 1 else 0) := by
@@ -153,7 +150,23 @@ theorem rowSilent_deferRow_lt {B E : Type} (e : Nat) (c armed : conn.Conn B E)
     cases coldAt true c
     · exact flightPart_marked_le e c
     · exact le_refl _
-  have h3 := tickingAt_marked_le e (coldAt true c) c
+  have h3 : 8 * reachedAt (deferRow armed).incarnation.timers.idle e ≤ 8 * tickingAt e (coldAt true c) c := by
+    apply Nat.mul_le_mul_left
+    rcases idle with ⟨syn, clear, _⟩ | later
+    · have open_ : coldAt true c = false := by
+        simp only [coldAt, Bool.true_and, decide_eq_false_iff_not, not_not]
+        exact clear
+      have h4 := reachedAt_le (deferRow armed).incarnation.timers.idle e
+      rw [open_]
+      have live := liveCount_pos (reachedAt c.incarnation.timers.retransmit e)
+        (1 - reachedAt c.incarnation.timers.idle e) (row := c) (by rw [syn]; exact conn.State.noConfusion)
+      unfold tickingAt
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      omega
+    · refine le_trans ?_ (tickingAt_marked_le e (coldAt true c) c)
+      unfold tickingAt reachedAt
+      simp only [↓reduceIte]
+      split_ifs <;> omega
   omega
 
 /-! ## `nhSilent` falls -/

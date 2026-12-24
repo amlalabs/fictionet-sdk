@@ -153,9 +153,9 @@ theorem tcp_deferred_rows (law : Machines.Storage.RowsLawful rowOps)
     | some conn =>
       dsimp only
       obtain ⟨updated, deferred, wrote⟩ := Library.bind_ok_inv wrote
-      simp only [lift, Std.bind_ok] at wrote
+      obtain ⟨waiting, marked, wrote⟩ := Library.bind_ok_inv wrote
       cases Library.ok_inj wrote
-      simp only [clock, deferred, lift, Std.bind_ok, uncurry_apply_pair]
+      simp only [clock, deferred, marked, lift, Std.bind_ok, uncurry_apply_pair]
       simp only [Std.bind_ok, uncurry_apply_pair, lift] at finish
       exact ⟨_, finish_chosen_rows (host := armed) (index := index) (back _) finish⟩
 

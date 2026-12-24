@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowTimers
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
 import TcpLayer.Effect.Conn.Constants
@@ -71,6 +72,9 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rwa [hcnt'] at hn'
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
+  have timersKept : ∀ {i : Usize} {row : conn.Conn Bf Rn}, SlotSome mem s i row →
+      TcpLayerRowTimers.RowTimers (walkRow b row) := fun slot =>
+    (TcpLayerRowTimers.RowTimers.of_inv hnb slot).walkRow b (.of_slot hrows slot)
   refine
     { kept := hRel.kept
       clock_inv := ?_
@@ -220,7 +224,9 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
                 listener := fun hl => ?_
                 connected := fun hf => ?_ }
             · obtain ⟨hw', inc, hl1, hm, hg⟩ := hw.listener hl
-              exact ⟨hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
+              have still := TcpLayerRowTimers.walkRow_timers b (row := row) (fun syn => by cases syn.symm.trans hl)
+              rw [heq] at still
+              exact ⟨(congrArg conn.Timers.wake still).trans hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
             · obtain ⟨inc, hl1, hm, hg⟩ := (hw.connected hf).matched
               exact { hw.connected hf with matched := ⟨inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩ }
         closed_inc_ended := fun nm hnm inc hinc hno =>
@@ -271,21 +277,15 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hne ⊢
           exact hnb.time_wait_only i row hrow hne
-        user_timeout_valid := fun i row' hs hne => by
+        user_timeout_valid := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hne ⊢
-          exact hnb.user_timeout_valid i row hrow hne
-        idle_positive_and_eligible := fun i row' hs hne => by
+          exact (timersKept hrow).user_timeout_valid
+        idle_positive_and_eligible := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq] at hne ⊢
-          exact hnb.idle_positive_and_eligible i row hrow hne
+          exact (timersKept hrow).idle_positive_and_eligible
         idle_deadlines_exact := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hnb.idle_deadlines_exact i row hrow
+          exact (timersKept hrow).idle_deadlines_exact
         rtt_min_floor := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
@@ -293,9 +293,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           exact hnb.rtt_min_floor i row hrow
         timers_wake_eq := fun i row' hs => by
           obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-          obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [heq]
-          exact hnb.timers_wake_eq i row hrow }
+          exact (timersKept hrow).timers_wake_eq }
   · -- DueInv
     exact
       { owed_conn_replies := fun i row' inc ha hne => by
@@ -453,6 +451,35 @@ structure BurstRowWf {Bf Rn : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- Exact idle deadlines are no later than the deadlines the burst bound reads. -/
+theorem idleDeadlineOk_of_exact {row : conn.Conn Bf Rn}
+    (off_iff : row.idle = conn.Idle.Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
+    (iss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
+    (idle : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
+      (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
+      (row.idle = conn.Idle.On →
+        row.keep_alive_at.val = keepAliveDeadline row ∧
+        row.user_timeout_at.val = userTimeoutDeadline row))
+    (owed : row.state ≠ .TimeWait → row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On) :
+    IdleDeadlineOk row := by
+  refine ⟨idle.1, ?_, ?_, owed⟩
+  · apply Nat.le_of_eq
+    apply Eq.trans _ (kaDeadline_eq_keepAliveDeadline row).symm
+    cases hi : row.idle with
+    | Off =>
+      calc
+        row.keep_alive_at.val = seq.FAR.val := congrArg UScalar.val (idle.2.1 hi).1
+        _ = keepAliveDeadline row := by simp [keepAliveDeadline, (off_iff.1 hi).1]
+    | On => exact (idle.2.2 hi).1
+  · apply Nat.le_of_eq
+    apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row iss).symm
+    cases hi : row.idle with
+    | Off =>
+      calc
+        row.user_timeout_at.val = seq.FAR.val := congrArg UScalar.val (idle.2.1 hi).2
+        _ = userTimeoutDeadline row := by simp [userTimeoutDeadline, (off_iff.1 hi).2]
+    | On => exact (idle.2.2 hi).2
+
 theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -470,30 +497,13 @@ theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have hft_all := hwf.connected
   have hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val := fun hft =>
     (hft_all hft).iss_le_una
-  have hid : IdleDeadlineOk row := by
-    refine ⟨hde.1, ?_, ?_, ?_⟩
-    · apply Nat.le_of_eq
-      apply Eq.trans _ (kaDeadline_eq_keepAliveDeadline row).symm
-      cases hi : row.idle with
-      | Off =>
-        calc
-          row.keep_alive_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).1
-          _ = keepAliveDeadline row := by simp [keepAliveDeadline, (hidle_iff.1 hi).1]
-      | On => exact (hde.2.2.2.1 hi).1
-    · apply Nat.le_of_eq
-      apply Eq.trans _ (utDeadline_eq_userTimeoutDeadline row hiss_una).symm
-      cases hi : row.idle with
-      | Off =>
-        calc
-          row.user_timeout_at.val = seq.FAR.val := congrArg UScalar.val (hde.2.2.1 hi).2.1
-          _ = userTimeoutDeadline row := by simp [userTimeoutDeadline, (hidle_iff.1 hi).2]
-      | On => exact (hde.2.2.2.1 hi).2
-    · intro _ ho
-      cases hi : row.idle with
-      | On => exact hi
-      | Off =>
-        have impossible := (hde.2.2.1 hi).2.2.symm.trans ho
-        cases impossible
+  have hid : IdleDeadlineOk row :=
+    idleDeadlineOk_of_exact hidle_iff hiss_una
+      ⟨hde.1, fun off => ⟨(hde.2.2.1 off).1, (hde.2.2.1 off).2.1⟩, hde.2.2.2.1⟩
+      fun _ ho => by
+        cases hi : row.idle with
+        | On => rfl
+        | Off => cases (hde.2.2.1 hi).2.2.symm.trans ho
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.closed hcl).2.1,
     fun hli => (hwf.listener hli).1,
@@ -529,10 +539,19 @@ theorem walkRow_preserves_wf {Bf Rn : Type}
   split
   · unfold TcpLayerTopTimersDeferred.clrRow
     split
-    · refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        hwf.idle_exact, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
+    · have iss : HasFourTuple r.state → r.send.iss.val ≤ r.send.una.val := fun four => (hwf.ft four).2.1
+      have idle := TcpLayerRowTimers.putOff_exact false iss hwf.idle_exact
+      have wake (other : r.state ≠ .SynReceived) :
+          (TcpEffect.putOff false r).incarnation.timers.wake = r.timers.wake :=
+        congrArg conn.Timers.wake (TcpLayerRowTimers.putOff_timers false other)
+      refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, fun off => (idle.2.1 off).1,
+        fun closed => (wake fun syn => by cases syn.symm.trans closed).trans (hwf.closed_wake closed),
+        fun listen => (wake fun syn => by cases syn.symm.trans listen).trans (hwf.listen_wake listen),
+        idle, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
-      refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩
+      refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
+        idleDeadlineOk_of_exact (row := { TcpEffect.putOff false r with owes := true }) hwf.idle_off_iff iss idle
+          a11.2.2.2, a12, a13⟩
       change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
       have hbit : ((r.cold_mask &&& ~~~conn.COLD_DEFERRED) &&& conn.COLD_TX).bv =
           (r.cold_mask &&& conn.COLD_TX).bv := by

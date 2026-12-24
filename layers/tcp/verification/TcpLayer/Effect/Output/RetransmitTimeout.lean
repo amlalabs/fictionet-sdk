@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Alive.PutOff
 import ReceiveBufferProofs
 import TcpLayer.Lemmas.Row.StateRead
 
@@ -291,11 +292,12 @@ inductive Cut (c : conn.Conn B E) (beyond : Bool) :
         { c.incarnation.cc with cubic := cb }
 
 /-- After resending, a listener's half-open connection with idle timers on
-rearms them (`arm_idle`) so its user timeout runs from this resend. -/
+rearms them (`put_off`) so its user timeout runs from this resend: a segment
+put off before was not that resend, so the mark is taken off. -/
 inductive HalfOpenRearm (row : conn.Conn B E) : conn.Conn B E → Prop
   | arm {armed : conn.Conn B E}
       (resumes : (TcpEffect.halfOpenPassive row && TcpLayerIdleOn.idleOn row) = true)
-      (arm : alive.Conn.arm_idle iR iM eR eM row = ok armed) :
+      (arm : alive.Conn.arm_idle iR iM eR eM (TcpEffect.marked false row) = ok armed) :
       HalfOpenRearm row armed
   | keep
       (stays : (TcpEffect.halfOpenPassive row && TcpLayerIdleOn.idleOn row) = false) :
@@ -592,7 +594,7 @@ private theorem rearm_read (y r : conn.Conn B E) :
     (do
       let b6 ← alive.Conn.half_open_passive iR iM eR eM y
       let b7 ← alive.Conn.idle_on iR iM eR eM y
-      if b6 && b7 then alive.Conn.arm_idle iR iM eR eM y else ok y) = ok r ↔
+      if b6 && b7 then alive.Conn.put_off iR iM eR eM y false else ok y) = ok r ↔
       HalfOpenRearm iR iM eR eM y r := by
   rw [TcpEffect.half_open_passive_eq, bind_ok, TcpLayerIdleOn.idle_on_eq, bind_ok]
   constructor
@@ -602,10 +604,13 @@ private theorem rearm_read (y r : conn.Conn B E) :
       obtain rfl := (Result.ok_injective h).symm
       exact .keep hb
     · simp only [hb, ↓reduceIte] at h
+      rw [TcpEffect.put_off_eq, TcpEffect.putOff_armed false hb, ← TcpEffect.arm_idle_eq iR iM eR eM] at h
       exact .arm hb h
   · intro run
     cases run with
-    | arm resumes arm => simp only [resumes, ↓reduceIte, arm]
+    | arm resumes arm =>
+      simp only [resumes, ↓reduceIte]
+      rw [TcpEffect.put_off_eq, TcpEffect.putOff_armed false resumes, ← TcpEffect.arm_idle_eq iR iM eR eM, arm]
     | keep stays => simp only [stays, Bool.false_eq_true, ↓reduceIte]
 
 private theorem next_read (c x : conn.Conn B E) :

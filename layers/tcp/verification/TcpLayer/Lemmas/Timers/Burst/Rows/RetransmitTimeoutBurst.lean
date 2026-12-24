@@ -60,6 +60,7 @@ theorem retransmit_timeout_burst {B E : Type}
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
+    (hnodef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
     probeAnsBit row' < probeAnsBit row ∨
     (probeAnsBit row' ≤ probeAnsBit row ∧
@@ -244,7 +245,9 @@ theorem retransmit_timeout_burst {B E : Type}
         le_of_eq (keep (fun y => timerReached y.incarnation.timers.ack now)),
         hretx_zero⟩)
     | arm resumes arm =>
-      rw [TcpEffect.arm_idle_eq] at arm
+      have unmarked := TcpEffect.marked_clear
+        (row := TcpLayerRetransmitTimeout.rearmed before x t un now rto) (hcm_def.trans (hb1.trans hnodef))
+      rw [unmarked, TcpEffect.arm_idle_eq] at arm
       obtain rfl := ok_inj arm
       set r_re := TcpLayerRetransmitTimeout.rearmed
         (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row))
@@ -269,6 +272,16 @@ theorem retransmit_timeout_burst {B E : Type}
             apply timerReached_of_not
             intro ⟨hlt_far, hle_now⟩
             rw [hidle_ut] at hlt_far hle_now
+            have hleft : TcpEffect.resendLeft r_re = false := by
+              refine TcpEffect.resendLeft_false ?_ ?_
+              · have hun : x.incarnation.send.una = before.incarnation.send.una := keep (fun y => y.incarnation.send.una)
+                have his : x.incarnation.send.iss = before.incarnation.send.iss := keep (fun y => y.incarnation.send.iss)
+                change (TcpLayerRetransmitTimeout.nextFrom before x).val ≤ x.incarnation.send.una.val
+                unfold TcpLayerRetransmitTimeout.nextFrom
+                split
+                · rename_i atIss; rw [his, hun, atIss]
+                · exact le_refl _
+              · exact hcm_def.trans (hb1.trans hnodef)
             have hge_retx : (core.num.U64.saturating_add now rto).val ≤ (TcpEffect.userTimeoutAt r_re).val := by
               unfold TcpEffect.userTimeoutAt
               simp only [TcpEffect.inactive, hst_re, Bool.false_eq_true, ↓reduceIte, hgt, hho_r]
@@ -276,6 +289,7 @@ theorem retransmit_timeout_burst {B E : Type}
               · exact TcpLayerTopTimersTickRow.u64_val_le_far _
               · exact TcpLayerTopTimersTickRow.u64_val_le_far _
               · unfold TcpEffect.halfOpenUserTimeoutAt
+                simp only [hleft, Bool.false_eq_true, ↓reduceIte]
                 split_ifs
                 · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                 · rw [TcpEffect.greater_val]; exact le_max_right _ _

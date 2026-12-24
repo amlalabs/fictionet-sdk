@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowTimers
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Host.Due
@@ -290,16 +291,16 @@ theorem recordsStep_same_host_same_rows
         (fun i r inc ha => Or.inr (hact_back i r inc ha))
         (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
 
-/-- `RowRecords` across a row that changes only `owes` and `incarnation.cold_mask`. -/
+/-- `RowRecords` across a row that changes only `owes` and what `put_off` writes. -/
 theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
     {eR : core.convert.AsRef Rn' (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn' (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf' Rn'} {inc : Inc Msg}
-    (o : Bool) (c : U8) (h : RowRecords deviceMtu lwE row inc)
+    (o : Bool) (c : TcpEffect.MarkParts) (h : RowRecords deviceMtu lwE row inc)
     (hlim : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (c.val &&& conn.COLD_LIMITED.val) ≠ 0)
-    (hiw : (c.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecords deviceMtu lwE { row with owes := o, incarnation.cold_mask := c } inc :=
+      (c.cold.val &&& conn.COLD_LIMITED.val) ≠ 0)
+    (hiw : (c.cold.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
+    RowRecords deviceMtu lwE { TcpEffect.withMark row c with owes := o } inc :=
   TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (iwRow := fun h =>
     h.of_same id rfl rfl rfl rfl rfl hiw rfl rfl rfl rfl
       (TcpLayerTopRowIwCount.IwLogKept.rfl _)) (es := []) (limitedEq := hlim) h rfl rfl rfl rfl
@@ -402,7 +403,9 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
               listener := fun hl => ?_
               connected := fun hf => ?_ }
           · obtain ⟨hw', inc, hl1, hm, hg⟩ := hw.listener hl
-            exact ⟨hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
+            have still := TcpLayerRowTimers.walkRow_timers b (row := row) (fun syn => by cases syn.symm.trans hl)
+            rw [heq] at still
+            exact ⟨(congrArg conn.Timers.wake still).trans hw', inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩
           · obtain ⟨inc, hl1, hm, hg⟩ := (hw.connected hf).matched
             exact { hw.connected hf with matched := ⟨inc, hl1, (rmi_with _ _ _ _ row o c inc).2 hm, hg⟩ }
       closed_inc_ended := fun nm hnm inc hinc hno =>
@@ -425,6 +428,9 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
       obtain ⟨o, c, heq⟩ := walkRow_eq b row
       exact ⟨row, hrow, walkRow_id b row i, by rw [heq]⟩))
+  have timersKept : ∀ {i : Usize} {row : conn.Conn Bf Rn}, SlotSome mem s i row →
+      TcpLayerRowTimers.RowTimers (walkRow b row) := fun slot =>
+    (TcpLayerRowTimers.RowTimers.of_inv hnb slot).walkRow b (.of_slot hrows.1 slot)
   have hnb' : NotBeforeInv deviceMtu mem laws (cleared s t') cs l :=
     { rto_floor := fun i row' inc ha hne => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
@@ -451,21 +457,15 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
         rw [heq] at hne ⊢
         exact hnb.time_wait_only i row hrow hne
-      user_timeout_valid := fun i row' hs hne => by
+      user_timeout_valid := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hne ⊢
-        exact hnb.user_timeout_valid i row hrow hne
-      idle_positive_and_eligible := fun i row' hs hne => by
+        exact (timersKept hrow).user_timeout_valid
+      idle_positive_and_eligible := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq] at hne ⊢
-        exact hnb.idle_positive_and_eligible i row hrow hne
+        exact (timersKept hrow).idle_positive_and_eligible
       idle_deadlines_exact := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hnb.idle_deadlines_exact i row hrow
+        exact (timersKept hrow).idle_deadlines_exact
       rtt_min_floor := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
@@ -473,9 +473,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         exact hnb.rtt_min_floor i row hrow
       timers_wake_eq := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
-        obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hnb.timers_wake_eq i row hrow }
+        exact (timersKept hrow).timers_wake_eq }
   have hdue' : DueInv deviceMtu mem laws (cleared s t') cs l :=
     { owed_conn_replies := fun i row' inc ha hne => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha

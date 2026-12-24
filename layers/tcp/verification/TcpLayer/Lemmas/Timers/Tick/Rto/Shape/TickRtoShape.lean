@@ -239,6 +239,9 @@ structure BackoffIdleFacts (row idleRow after : conn.Conn Bf Rn) (now : U64) : P
     after.keep_alive_at = seq.FAR ∧
     after.user_timeout_at = TcpEffect.userTimeoutAt after ∧
     after.timers.idle = after.user_timeout_at
+  /-- What was put off before the expiry is not its resend. -/
+  unmarked : TcpEffect.halfOpenPassive idleRow = true ∧ idleRow.idle = .On →
+    (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   unchanged : ¬ (TcpEffect.halfOpenPassive idleRow = true ∧ idleRow.idle = .On) →
     after.keep_alive_at = idleRow.keep_alive_at ∧
     after.user_timeout_at = idleRow.user_timeout_at ∧
@@ -603,10 +606,20 @@ theorem tick_rto_shape_with_estimate
       TcpLayerTopTimersTickReturnRows.r1Reports row := by
     unfold TcpLayerTopTimersTickReturnRows.r1Reports
     rw [idleReports, keptIdleFields.retrans, settings]
-  have deferred : (mask.val &&& conn.COLD_DEFERRED.val) =
-      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-    rw [← idleMask]
-    exact maskKept
+  have deferred : (mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
+    rw [← idleMask, maskKept]
+    split
+    · exact fun h => absurd rfl h
+    · exact id
+  have unmarkedMask : TcpEffect.halfOpenPassive rowI = true ∧ rowI.idle = .On →
+      (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+    rintro ⟨half, on⟩
+    have again : TcpEffect.rearms rowI = true := by
+      have on' : rowI.incarnation.idle = .On := on
+      simp only [TcpEffect.rearms, half, TcpLayerIdleOn.idleOn, on', Bool.true_and]
+    rw [maskKept, again]
+    rfl
   obtain ⟨aliveBefore, aliveBound⟩ :
       row.keep_alive_from.val ≤ rowI.keep_alive_from.val ∧ rowI.keep_alive_from.val ≤ now.val := by
     have priorBound := a21.trans hle
@@ -659,6 +672,7 @@ theorem tick_rto_shape_with_estimate
              keep_alive_owed := rfl
              halfOpen_same := rfl
              rearmed := fun _ => ⟨ka_far_of_sr _ hst_sr, rfl, idle_ut_of_sr _ hst_sr⟩
+             unmarked := unmarkedMask
              unchanged := fun hn => absurd ⟨hho_i, hid_i⟩ hn }
        · rw [hho_eq]
          have hnot : ¬ (TcpEffect.halfOpenPassive rowI = true ∧ rowI.idle = .On) := by
@@ -677,6 +691,7 @@ theorem tick_rto_shape_with_estimate
              keep_alive_owed := rfl
              halfOpen_same := rfl
              rearmed := fun h => absurd h hnot
+             unmarked := fun h => absurd h hnot
              unchanged := fun _ => ⟨rfl, rfl, rfl⟩ })
   have limitedZero : (row.send_cold.limited_credit ≠ 0#u8 →
       (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
@@ -739,7 +754,7 @@ theorem tick_rto_shape_with_estimate
           { clock_eq := idleClock
             generation_eq := idleGeneration
             reset_eq := idleReset
-            deferred_eq := deferred
+            deferred_of := deferred
             cold_sound := by rw [afterRto] at coldSound; exact coldSound
             advice := ?_
             no_advice := fun impossible => (impossible oldAdvice).elim
@@ -832,7 +847,7 @@ theorem tick_rto_shape_with_estimate
           { clock_eq := idleClock
             generation_eq := idleGeneration
             reset_eq := idleReset
-            deferred_eq := deferred
+            deferred_of := deferred
             cold_sound := by rw [afterRto] at coldSound; exact coldSound
             advice := fun impossible => (oldAdvice impossible).elim
             no_advice := fun _ => ⟨idleReports, congrArg (·.negative_advice_owed) keptIdleFields.retrans⟩

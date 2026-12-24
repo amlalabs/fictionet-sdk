@@ -115,8 +115,9 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   clock_eq : after.now = now
   generation_eq : after.generation = row.generation
   reset_eq : after.reset = row.reset
-  deferred_eq : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-    (row.cold_mask.val &&& conn.COLD_DEFERRED.val)
+  /-- The mark is kept, or taken off. -/
+  deferred_of : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
+    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
   cold_sound : ColdMaskSound after
   advice : RtoR1Due row now →
     after.reports = TcpLayerTopTimersTickReturnRows.r1Reports row ∧

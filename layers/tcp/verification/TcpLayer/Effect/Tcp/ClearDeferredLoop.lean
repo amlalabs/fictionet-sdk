@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.Tcp_clear_deferred_loop
 import CoreProofs.Lemmas.Loop.For
 import Library
+import TcpLayer.Effect.Alive.PutOff
 
 /-! Read one iteration of `Tcp.clear_deferred_loop` through its translation. -/
 
@@ -28,15 +29,13 @@ theorem Tcp.clear_deferred_loop_eq
             let i ← lift (row.incarnation.cold_mask &&& conn.COLD_DEFERRED)
             if i != 0#u8
             then
-              let i1 ← lift (~~~ conn.COLD_DEFERRED)
-              let i2 ← lift (row.incarnation.cold_mask &&& i1)
-              ok (row_mut_back (some
-                {
-                  row
-                    with
-                    incarnation := { row.incarnation with cold_mask := i2 },
-                    owes := true
-                }))
+              let row1 ←
+                alive.Conn.put_off
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row false
+              ok (row_mut_back (some { row1 with owes := true }))
             else ok (row_mut_back o)
         let at1 ← «at» + 1#usize
         Tcp.clear_deferred_loop memoryMemoryInst t1 count at1
@@ -50,9 +49,7 @@ variable {M B E R O : Type} (mem : memory.Memory M B E R O)
 /-- Move a deferred row into the ordinary output queue. -/
 def clearDeferredRow (row : conn.Conn B E) : conn.Conn B E :=
   if (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8 then
-    { row with
-        incarnation := { row.incarnation with cold_mask := row.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED }
-        owes := true }
+    { putOff false row with owes := true }
   else row
 
 inductive ClearDeferredStep (i : Usize) (rows : R) : R → Prop
@@ -82,8 +79,8 @@ theorem clear_deferred_loop_effect (count start : Usize) (initial out : R) :
       | none => simpa only [Option.map_none, bind_ok, inc] using run
       | some row =>
         by_cases marked : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8
-        · simpa only [Option.map_some, clearDeferredRow, marked, ↓reduceIte, lift, bind_ok, inc] using run
-        · simpa only [Option.map_some, clearDeferredRow, marked, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, inc] using run
+        · simpa only [Option.map_some, clearDeferredRow, marked, ↓reduceIte, lift, bind_ok, put_off_eq, inc] using run
+        · simpa only [Option.map_some, clearDeferredRow, marked, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, put_off_eq, inc] using run
     · rintro ⟨_, step, rest⟩
       cases step with
       | @read slot back read =>
@@ -92,8 +89,8 @@ theorem clear_deferred_loop_effect (count start : Usize) (initial out : R) :
         | none => simpa only [Option.map_none, bind_ok, inc] using rest
         | some row =>
           by_cases marked : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8
-          · simpa only [Option.map_some, clearDeferredRow, marked, ↓reduceIte, lift, bind_ok, inc] using rest
-          · simpa only [Option.map_some, clearDeferredRow, marked, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, inc] using rest
+          · simpa only [Option.map_some, clearDeferredRow, marked, ↓reduceIte, lift, bind_ok, put_off_eq, inc] using rest
+          · simpa only [Option.map_some, clearDeferredRow, marked, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, put_off_eq, inc] using rest
 
 end Scan
 end TcpEffect

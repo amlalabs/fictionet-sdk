@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 import all FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

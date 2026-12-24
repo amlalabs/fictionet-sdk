@@ -145,8 +145,8 @@ fn a_seated_probe_honors_user_timeout() {
     assert_eq!(host.rows[1].incarnation.timers.wake, 1002);
     let _ = drain(&mut host, 2);
 
-    // At t = 1002 (first RTO), <SYN,ACK> is resent, retransmissions becomes 1,
-    // and user_timeout_at is armed at max(2 + 500, 3002) = 3002.
+    // At t = 1002 (first RTO), <SYN,ACK> is resent, and the user timeout, over
+    // since 2 + 500, then closes the row with TcpReport::UserTimeout.
     let resent = drain(&mut host, 1002);
     assert!(
         resent
@@ -154,21 +154,14 @@ fn a_seated_probe_honors_user_timeout() {
             .any(|&(seq, flags)| seq == iss && (flags & (F_SYN | F_ACK) == F_SYN | F_ACK)),
         "expected SYN,ACK resend at RTO t=1002, got {resent:?}"
     );
-    assert_eq!(host.rows[1].incarnation.retrans.retransmissions, 1);
-    assert_eq!(host.rows[1].incarnation.timers.retransmit, 3002);
-    assert_eq!(host.rows[1].incarnation.user_timeout_at, 3002);
-    assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
-
-    // At t = 3002, the user timeout closes the row with TcpReport::UserTimeout.
-    let _ = drain(&mut host, 3002);
     assert_eq!(host.rows[1].incarnation.state, State::Closed);
     let mut saw_ut = false;
-    while let Pulled::Up(Notice::Report(rr)) = Takes::pull(&mut host, 3002) {
+    while let Pulled::Up(Notice::Report(rr)) = Takes::pull(&mut host, 1002) {
         if rr.report == TcpReport::UserTimeout {
             saw_ut = true;
         }
     }
-    assert!(saw_ut, "expected TcpReport::UserTimeout at t=3002");
+    assert!(saw_ut, "expected TcpReport::UserTimeout at t=1002");
 }
 
 #[test]

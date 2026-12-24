@@ -298,7 +298,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧ c'.changed = c.changed ∧
         c'.nagle = c.nagle ∧ c'.idle = c.idle ∧ c'.resend = conn.Resend.No ∧
         c'.keep_alive_owed = c.keep_alive_owed ∧ c'.ts_recent = c.ts_recent ∧
-        (c'.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
+        ((c'.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∨
+          (c'.cold_mask &&& conn.COLD_DEFERRED) = 0#u8) ∧
         ColdMaskSound c' ∧
         c'.has_rx_ack_window = c.has_rx_ack_window ∧ c'.last_rx_ack_window = c.last_rx_ack_window ∧
         c'.now = c.now ∧ c'.last_ack_sent = c.last_ack_sent ∧ c'.last_send = c.last_send ∧
@@ -640,13 +641,13 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           | On => exact hi
         refine ⟨fun _ => ?_, fun hn => absurd ⟨hho_c, hid_c⟩ hn⟩
         have hst_sr : c.incarnation.state = .SynReceived := ((TcpEffect.halfOpenPassive_iff c).mp hho_c).1
-        let r_re := TcpLayerRetransmitTimeout.rearmed
+        let r_re := TcpEffect.marked false (TcpLayerRetransmitTimeout.rearmed
           (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
           { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
               { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr c.incarnation.send.max cc with incarnation.cold_mask := m1 }
-          t un now rto
+          t un now rto)
         have hst_re : r_re.incarnation.state = .SynReceived := by
-          simp only [r_re, TcpLayerRetransmitTimeout.rearmed, TcpLayerRetransmitTimeout.cutRow,
+          simp only [r_re, TcpEffect.marked, TcpLayerRetransmitTimeout.rearmed, TcpLayerRetransmitTimeout.cutRow,
             TcpLayerRetransmitTimeout.probed, hadv, R1x, hst_sr]
         have hka : TcpEffect.keepAliveAt r_re = seq.FAR := by
           simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hst_re]
@@ -771,7 +772,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         y.retrans.negative_advice_owed = (if synR1Fire c then true else c.retrans.negative_advice_owed) ∧
         y.reports.r1 = (if synR1On c then true else c.reports.r1) ∧
         y.reports.pending = (if synR1On c then true else c.reports.pending)) →
-        ∀ z, (z = y ∨ z = TcpEffect.armed y) →
+        ∀ z, (z = y ∨ z = TcpEffect.armed (TcpEffect.marked false y)) →
         (TcpEffect.halfOpenPassive c = true ∧ c.idle = .On →
           z.keep_alive_at = seq.FAR ∧
           z.user_timeout_at.val = userTimeoutDeadline z ∧
@@ -783,7 +784,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         z.state = c.state ∧ z.owes = c.owes ∧ z.ack_owed = c.ack_owed ∧ z.changed = c.changed ∧
         z.nagle = c.nagle ∧ z.idle = c.idle ∧ z.resend = conn.Resend.No ∧
         z.keep_alive_owed = c.keep_alive_owed ∧ z.ts_recent = c.ts_recent ∧
-        (z.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∧
+        ((z.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) ∨
+          (z.cold_mask &&& conn.COLD_DEFERRED) = 0#u8) ∧
         ColdMaskSound z ∧
         z.has_rx_ack_window = c.has_rx_ack_window ∧ z.last_rx_ack_window = c.last_rx_ack_window ∧
         z.now = c.now ∧ z.last_ack_sent = c.last_ack_sent ∧ z.last_send = c.last_send ∧
@@ -834,14 +836,26 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       intro y hb z hz h1 h2
       rcases hb with ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, frest⟩
       rcases hz with rfl | rfl
-      · exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, h1, h2, frest⟩
-      · exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, h1, h2, frest⟩
+      · exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, Or.inl f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, h1, h2, frest⟩
+      · have clear : ((TcpEffect.armed (TcpEffect.marked false y)).cold_mask &&& conn.COLD_DEFERRED) = 0#u8 := by
+          apply UScalar.eq_of_val_eq
+          rw [UScalar.val_and]
+          exact TcpEffect.cold_clear y.incarnation.cold_mask
+        have sound : ColdMaskSound (TcpEffect.armed (TcpEffect.marked false y)) := by
+          refine ⟨fun h => ?_, fun h => ?_⟩
+          · change ((y.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
+            rw [TcpEffect.cold_clear_and _ _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_TX_eq]; decide)]
+            exact f11.1 h
+          · change ((y.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_RX.val) ≠ 0
+            rw [TcpEffect.cold_clear_and _ _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_RX_eq]; decide)]
+            exact f11.2 h
+        exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, Or.inr clear, sound, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, h1, h2, frest⟩
     let r_re := TcpLayerRetransmitTimeout.rearmed
       (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
       { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
           { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr c.incarnation.send.max cc with incarnation.cold_mask := m1 }
       t un now rto
-    have hz_disj : c' = r_re ∨ c' = TcpEffect.armed r_re := by
+    have hz_disj : c' = r_re ∨ c' = TcpEffect.armed (TcpEffect.marked false r_re) := by
       cases rearm with
       | keep _ => exact Or.inl rfl
       | arm _ arm => rw [TcpEffect.arm_idle_eq] at arm; exact Or.inr (Library.ok_inj arm).symm

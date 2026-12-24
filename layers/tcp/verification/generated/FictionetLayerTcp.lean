@@ -48,7 +48,7 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
-public import FictionetLayerTcp.Groups.alive_Conn_half_open_user_timeout_deadline
+public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -57,6 +57,7 @@ public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.alive_Conn_start_idle
 public import FictionetLayerTcp.Groups.alive_Conn_forget_keep_alive
 public import FictionetLayerTcp.Groups.alive_Conn_heard
+public import FictionetLayerTcp.Groups.alive_Conn_put_off
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive
 public import FictionetLayerTcp.Groups.alive_Conn_set_user_timeout
@@ -65,7 +66,6 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0

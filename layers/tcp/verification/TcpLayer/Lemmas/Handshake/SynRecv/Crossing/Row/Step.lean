@@ -123,6 +123,8 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
       ColdMaskSound c' ∧ k.ch.count.val ≤ row.settings.challenge_limit.val ∧ k.ch = c1.challenge := by
   have hch := crossing.row.challenge_le
   have hinv_at := crossing.inv_at
+  have deferred : c'.cold_mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val :=
+    (TcpLayerTopHandshakeSynRecvCrossingArm.crossing_final_frame crossing.row hfin).2.2.2.2.2.2.2.1
   obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
       c1 = TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) ak ow ch ece cm invAt :=
     ⟨_, _, _, _, _, _, crossing.row.eq⟩
@@ -147,7 +149,7 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ?_, fun hn => eoff (hiff.mpr hn),
     fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
-    rfl, elim.trans crossing.row.limited, hinv_at, rfl, heff_far,
+    rfl, elim.trans crossing.row.limited, deferred, hinv_at, rfl, heff_far,
     ⟨crossing.checks.1, crossing.checks.2, crossing.rst⟩⟩
   obtain ⟨h1, h2, h3⟩ := wkeep
   exact ⟨h1, h2, h3⟩

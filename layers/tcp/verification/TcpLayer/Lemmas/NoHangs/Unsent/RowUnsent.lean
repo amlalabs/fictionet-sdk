@@ -100,7 +100,6 @@ theorem row_unsent_lt
   have eAck : ackP r = ackP a := rfl
   have eKa : kaP r = kaP a := rfl
   have eSyn : synUnsentBit r = synUnsentBit a := rfl
-  have eTick : ∀ e cold, tickingAt e cold r = tickingAt e cold a := fun _ _ => rfl
   have eProbe : probeAnsBit r = probeAnsBit a := rfl
   have eReset : resetBit r = resetBit a := rfl
   have eOwes : r.owes = a.owes := rfl
@@ -121,19 +120,23 @@ theorem row_unsent_lt
       reachedAt c.incarnation.timers.retransmit now.val := sil.retransmit
   have tp : tickingAt now.val (coldAt marks c) r + probeAnsBit r ≤
       tickingAt now.val (coldAt marks c) c + probeAnsBit c := by
-    rw [eTick, eProbe]
+    rw [eProbe]
+    have sent : c.incarnation.send.una.val < c.incarnation.send.next.val →
+        r.incarnation.send.una.val < r.incarnation.send.next.val := fun h => by
+      rw [una_r]; exact h.trans_le (le_trans nextA rN.1)
     have fromTw : (if a.reopen.from_tw then 2 else 0) ≤ (if c.reopen.from_tw then 2 else 0) := by
       rcases sil.from_tw with h | ⟨h1, h2⟩
       · rw [h]
       · rw [h1, h2]; simp
     rcases sil.probe with same | ⟨yes, no⟩
-    · have t := tickingAt_le_of (cold := coldAt marks c) 0 sil.time_wait sil.tw_at_far sil.state
-        (by have := sil.idle same; simpa [reachedAt_eq_timerReached] using this) rtoTimer ackTimer
+    · have t := tickingAt_le_of (a := r) (cold := coldAt marks c) 0 sil.time_wait sil.tw_at_far sil.state sent
+        ((sil.idle same).imp id fun ⟨syn, clear, back, again⟩ => ⟨by simp [coldAt, clear], syn, clear, back, by
+          rw [una_r, ← una_a]; exact again.trans_le rN.1⟩) rtoTimer ackTimer
       have pb : probeAnsBit a ≤ probeAnsBit c := by
         unfold probeAnsBit; rw [same]; omega
       omega
-    · have t := tickingAt_le_of (cold := coldAt marks c) 1 sil.time_wait sil.tw_at_far sil.state
-        (by have := reachedAt_le a.incarnation.timers.idle now.val; omega) rtoTimer ackTimer
+    · have t := tickingAt_le_of (a := r) (cold := coldAt marks c) 1 sil.time_wait sil.tw_at_far sil.state sent
+        (.inl ((reachedAt_le _ _).trans (Nat.le_add_left _ _))) rtoTimer ackTimer
       have pb : probeAnsBit a + 1 ≤ probeAnsBit c := by
         unfold probeAnsBit; rw [yes, no]; simp only []; omega
       omega

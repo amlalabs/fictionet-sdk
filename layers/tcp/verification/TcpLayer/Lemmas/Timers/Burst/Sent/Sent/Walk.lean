@@ -373,7 +373,13 @@ theorem sent_walk {B E : Type}
       rw [tupleFar, hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
     exact sent_final_progress now c self6 c1 built next1 max1 end1 syn_fin rfl
       hnext_lt hmax_lt hiss_next hnext_max hidle hpf htail_eq f_pa f_cm
-      (f_tw.trans s5_tw) (f_reo.trans s5_reo) finalFar (by rw [f_st, s5_st]; exact hs3_st) f_ret f_id
+      (f_tw.trans s5_tw) (f_reo.trans s5_reo) finalFar (by rw [f_st, s5_st]; exact hs3_st) f_ret
+      (fun before => by
+        rw [f_snd, s5_una, s5_nxt, hnext1_v]
+        split
+        · exact before
+        · exact before.trans_le (Nat.le_max_right _ _))
+      f_id
       (fun hne => ⟨f_ao.trans (hs5_ack_t hne).1, f_ack.trans (hs5_ack_t hne).2⟩)
       (fun h0 => ⟨f_ao.trans (hs5_ack_f h0).1, f_ack.trans (hs5_ack_f h0).2.1⟩)
       (f_rst.trans s5_rst) (f_isn.trans s5_isn) (by rw [f_snd, s5_iss])

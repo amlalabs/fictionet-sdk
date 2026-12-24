@@ -132,6 +132,8 @@ theorem apply_setting_wf {B E : Type}
       (hka_intvl_eq : c0.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl) →
       (hopen_eq : c0.incarnation.opened = c.incarnation.opened := by rfl) →
       (hcnt_eq : c0.incarnation.retrans.retransmissions = c.incarnation.retrans.retransmissions := by rfl) →
+      (hmask_eq : (c0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+        (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by rfl) →
       (c0.timers.idle.val = min c0.keep_alive_at.val c0.user_timeout_at.val ∧
        (c0.keep_alive_ms = seq.FAR → c0.keep_alive_owed = conn.KeepAlive.No) ∧
        (c0.idle = conn.Idle.Off →
@@ -144,7 +146,7 @@ theorem apply_setting_wf {B E : Type}
         (c0.send.una.val < c0.send.max.val ∨ (c0.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ c0.probes_unanswered.val))) ∧
       (c0.timers.idle ≠ seq.FAR →
         IdleEligibleOrUserTimeoutActive c0 ∧ ∃ t_arm, t_arm ≤ c0.now.val ∧ t_arm < c0.timers.idle.val) := by
-    intro c0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 hka_intvl_eq hopen_eq hcnt_eq
+    intro c0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 hka_intvl_eq hopen_eq hcnt_eq hmask_eq
     have hka_d : keepAliveDeadline c0 = keepAliveDeadline c := by
       unfold keepAliveDeadline; rw [h1, h2, h3, h5, h7, h8, h11, h13, h17, hka_intvl_eq]
     have hho_d : TcpEffect.halfOpenPassive c0 = TcpEffect.halfOpenPassive c := by
@@ -154,8 +156,10 @@ theorem apply_setting_wf {B E : Type}
         hopen_eq, show c0.incarnation.send = c.incarnation.send from h2]
     have hrt_eq : c0.incarnation.timers.retransmit = c.incarnation.timers.retransmit :=
       congrArg conn.Timers.retransmit h15
+    have hleft_eq : TcpEffect.resendLeft c0 = TcpEffect.resendLeft c :=
+      TcpEffect.resendLeft_congr (congrArg conn.Sending.una h2) (congrArg conn.Sending.next h2) hmask_eq
     have hut_d : userTimeoutDeadline c0 = userTimeoutDeadline c := by
-      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq]
+      unfold userTimeoutDeadline; rw [h1, h2, h3, h5, h6, h8, h11, h12, h13, h14, hho_d, hcnt_eq, hrt_eq, hleft_eq]
     have hie : IdleEligibleOrUserTimeoutActive c0 ↔ IdleEligibleOrUserTimeoutActive c := by
       unfold IdleEligibleOrUserTimeoutActive; rw [h1, h2, h4, h5, h6, h7, h9, h10, h13, h14]
     refine ⟨⟨by rw [h15, h9, h10]; exact hidle_dl.1,
@@ -592,11 +596,12 @@ theorem apply_setting_wf {B E : Type}
     dsimp only at hset
     rewrite [conn.Conn.set_tos_eq] at hset
     simp only [lift, bind_ok] at hset
-    obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.tos := v &&& 252#u8 }
+    obtain ⟨m, hm, kept⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.tos := v &&& 252#u8 }
     have hsound := refresh_cold_mask_sound bR bM eR eM { c with settings.tos := v &&& 252#u8 } m hm
     rw [hm] at hset
     obtain rfl := ok_inj hset
-    have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    have hdl := hdl_of_eq_idle { c with settings.tos := v &&& 252#u8, incarnation.cold_mask := m }
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
     exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, hlis_wake, htimes,
@@ -609,11 +614,12 @@ theorem apply_setting_wf {B E : Type}
       rewrite [conn.Conn.apply_setting_eq] at hset
       dsimp only at hset
       rewrite [conn.Conn.set_hop_limit_eq] at hset
-      obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.hop_limit := none }
+      obtain ⟨m, hm, kept⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.hop_limit := none }
       have hsound := refresh_cold_mask_sound bR bM eR eM { c with settings.hop_limit := none } m hm
       simp only [hm, bind_ok] at hset
       obtain rfl := ok_inj hset
-      have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have hdl := hdl_of_eq_idle { c with settings.hop_limit := none, incarnation.cold_mask := m }
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
       exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, hlis_wake, htimes,
@@ -635,11 +641,12 @@ theorem apply_setting_wf {B E : Type}
           (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, by simp [hv], fun _ => ⟨rfl, rfl⟩,
         fun _ offered => offered, rfl⟩
       · simp only [hv, ↓reduceIte] at hset
-        obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.hop_limit := some v }
+        obtain ⟨m, hm, kept⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.hop_limit := some v }
         have hsound := refresh_cold_mask_sound bR bM eR eM { c with settings.hop_limit := some v } m hm
         simp only [hm, bind_ok] at hset
         obtain rfl := ok_inj hset
-        have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+        have hdl := hdl_of_eq_idle { c with settings.hop_limit := some v, incarnation.cold_mask := m }
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
         exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, hlis_wake, htimes,
@@ -684,11 +691,12 @@ theorem apply_setting_wf {B E : Type}
       apply_setting_ecn_readback bR bM eR eM c on
     by_cases hu : updateWire = true
     · rw [readback, ite_eq_left hu] at hset
-      obtain ⟨mask, run, _⟩ := refresh_cold_mask_spec bR bM eR eM wire
+      obtain ⟨mask, run, kept⟩ := refresh_cold_mask_spec bR bM eR eM wire
       rw [run] at hset
       obtain rfl := ok_inj hset
       have sound := refresh_cold_mask_sound bR bM eR eM _ mask run
-      have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have hdl := hdl_of_eq_idle { wire with incarnation.cold_mask := mask }
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
       exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, sound, hack_le, hchal_le,
@@ -739,14 +747,19 @@ theorem apply_setting_wf {B E : Type}
         (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
         fun _ offered => offered, rfl⟩
   | Cubic on =>
-    rw [apply_setting_cubic_readback bR bM eR eM c on] at hset
-    dsimp only at hset
+    let chosen : conn.Conn B E := { c with
+      settings.algorithm := if on then .Cubic else .Reno
+      incarnation.cc := if (match c.settings.algorithm with | .Reno => on | .Cubic => !on) then
+        { cubic := congestion.Cubic.INITIAL } else c.incarnation.cc }
+    replace hset : conn.Conn.refresh_cold_mask bR bM eR eM chosen = ok c' :=
+      (apply_setting_cubic_readback bR bM eR eM c on).symm.trans hset
     cases on <;> (
-      obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _
-      have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
+      obtain ⟨m, hm, kept⟩ := refresh_cold_mask_spec bR bM eR eM chosen
+      have hsound := refresh_cold_mask_sound bR bM eR eM chosen m hm
       rw [hm] at hset
       obtain rfl := ok_inj hset
-      have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      have hdl := hdl_of_eq_idle { chosen with incarnation.cold_mask := m }
+        rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hmask_eq := kept)
       exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id, (fun _ => rfl),
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hka_intvl, hka_probes, hidle_iff, hlis_wake, htimes,

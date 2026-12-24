@@ -36,6 +36,8 @@ import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Effect.Conn.TimeWaitDue
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.Tick
+import TcpLayer.Effect.Tcp.TickIfNotDeferred
+import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -87,6 +89,7 @@ theorem tick_quiet_timers {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (row row1 : conn.Conn B E)
     (hwf : QuietRowWf lwE clk row) (hclk : clk.val ≤ now.val)
+    (runs : TcpEffect.TickRuns row now)
     (htick : output.Conn.tick iR iM eR eM row now = ok row1) :
     RowTickedQuiet iR iM eR eM now row1 := by
   have hwf_now := quietRowWf_mono hwf hclk
@@ -220,6 +223,14 @@ theorem tick_quiet_timers {B E : Type}
             | .owed .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
             | .owedAck .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl⟩
             | .restart .. => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, rfl, rfl, rfl⟩
+      -- A marked row is ticked only at its user timeout, which closes it before this step.
+      have unmarked : (self1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+        obtain ⟨⟨notReached, _⟩, outcome⟩ := hcl_f rfl
+        have clear := runs.resolve_right notReached
+        rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
+        · exact clear
+        · subst same
+          rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact clear
       have idleBuffer : self1.send_buffer = row.send_buffer := by
         obtain ⟨_, outcome⟩ := hcl_f rfl
         rcases outcome with ⟨_, rfl⟩ | ⟨_, _, same, rearmed⟩
@@ -306,6 +317,8 @@ theorem tick_quiet_timers {B E : Type}
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.1, hidle_basic.2.2.2.2.2.2.2.2.2.2.2.1,
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2⟩
                 have idleBuffer : ready.send_buffer = row.send_buffer := idleBuffer
+                have unmarked : (ready.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 :=
+                  (TcpLayerTopTimersBurstRows.refresh_cold_mask_spec iR iM eR eM _ _ refreshed).2.trans unmarked
                 obtain ⟨_, _, _, _, _, una, _, valid, bounded, floor, _, _, _, _, _⟩ := hwf_now.burst.ft hft
                 obtain ⟨span, mss, cfg, cap⟩ := hwf_now.native_limits hft
                 have idleCong : ready.incarnation.congestion = row.incarnation.congestion := idleCong1
@@ -396,7 +409,7 @@ theorem tick_quiet_timers {B E : Type}
                   have tw := (congrArg conn.Timers.time_wait markedTimers).trans
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.1
                   rcases backoff with ⟨waiting, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
-                    ⟨hout_s, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, rewound, deadlineValue,
+                    ⟨hout_s, _, _, rtt, _, _, _, _, _, _, _, deadline, coldKept, _, _, _, rttFloor, _, _, rewound, deadlineValue,
                       _, _, _, _, shape, _⟩
                   · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ackOwed, ackAt, ka, ut, idle, wake, hko, -, arm, shape⟩
                     · rw [shape]
@@ -478,9 +491,10 @@ theorem tick_quiet_timers {B E : Type}
                       have hst_sr := ((TcpEffect.halfOpenPassive_iff _).mp hho_m).1
                       have idle_gt_now : ∀ (r : conn.Conn B E), TcpEffect.halfOpenPassive r = true →
                           r.incarnation.timers.retransmit = deadline →
+                          TcpEffect.resendLeft r = false →
                           r.incarnation.send.una.val < r.incarnation.send.max.val →
                           now.val < seq.FAR.val → now.val < (TcpEffect.idleAt r).val := by
-                        intro r hho_r hret_r hlt_r hnf
+                        intro r hho_r hret_r hleft hlt_r hnf
                         have hsr := ((TcpEffect.halfOpenPassive_iff r).mp hho_r).1
                         have hka_far : TcpEffect.keepAliveAt r = seq.FAR := by
                           simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hsr]
@@ -495,11 +509,18 @@ theorem tick_quiet_timers {B E : Type}
                           · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                           · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                           · unfold TcpEffect.halfOpenUserTimeoutAt
+                            simp only [hleft, Bool.false_eq_true, ↓reduceIte]
                             split_ifs
                             · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                             · rw [TcpEffect.greater_val, hret_r]; exact le_max_right _ _
                         have hlt_dl := later deadline rtt deadlineValue rttFloor hnf
                         omega
+                      have back : UScalar.val _ ≤ marked.incarnation.send.una.val :=
+                        (Nat.le_of_eq (congrArg UScalar.val rewound)).trans (by
+                          rw [markedSend, ← (hidle_basic.2.2.2.2.1 : ready.incarnation.send = row.incarnation.send)]
+                          split
+                          · rename_i atIss; exact le_of_eq (congrArg UScalar.val (of_decide_eq_true atIss).symm)
+                          · exact le_refl _)
                       have hlt_m : marked.incarnation.send.una.val < marked.incarnation.send.max.val := by
                         rw [markedSend]
                         exact Nat.lt_of_le_of_ne una (fun he => by
@@ -508,7 +529,8 @@ theorem tick_quiet_timers {B E : Type}
                       unfold TcpEffect.armed
                       exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer,
                         sender_rewound markedSend (by rw [← (hidle_basic.2.2.2.2.1 : ready.incarnation.send = row.incarnation.send)]; exact rewound), rttFloor, tw,
-                        fun hnf _ => idle_gt_now _ hho_m rfl hlt_m hnf,
+                        fun hnf _ => idle_gt_now _ hho_m rfl
+                          (TcpEffect.resendLeft_false back (coldKept.trans (by split; rfl; exact unmarked))) hlt_m hnf,
                         later deadline rtt deadlineValue rttFloor⟩)
                     · rw [hho_eq]
                       exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer,
@@ -613,7 +635,7 @@ theorem tick_quiet_timers {B E : Type}
                 have tw := (congrArg conn.Timers.time_wait markedTimers).trans
                   hidle_basic.2.2.2.2.2.2.2.2.2.2.1
                 rcases backoff with ⟨waiting, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
-                  ⟨hout_s, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, rewound, deadlineValue,
+                  ⟨hout_s, _, _, rtt, _, _, _, _, _, _, _, deadline, coldKept, _, _, _, rttFloor, _, _, rewound, deadlineValue,
                     _, _, _, _, shape, _⟩
                 · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ackOwed, ackAt, ka, ut, idle, wake, hko, -, arm, shape⟩
                   · rw [shape]
@@ -688,9 +710,10 @@ theorem tick_quiet_timers {B E : Type}
                     have hst_sr := ((TcpEffect.halfOpenPassive_iff _).mp hho_m).1
                     have idle_gt_now : ∀ (r : conn.Conn B E), TcpEffect.halfOpenPassive r = true →
                         r.incarnation.timers.retransmit = deadline →
+                        TcpEffect.resendLeft r = false →
                         r.incarnation.send.una.val < r.incarnation.send.max.val →
                         now.val < seq.FAR.val → now.val < (TcpEffect.idleAt r).val := by
-                      intro r hho_r hret_r hlt_r hnf
+                      intro r hho_r hret_r hleft hlt_r hnf
                       have hsr := ((TcpEffect.halfOpenPassive_iff r).mp hho_r).1
                       have hka_far : TcpEffect.keepAliveAt r = seq.FAR := by
                         simp only [TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hsr]
@@ -705,11 +728,18 @@ theorem tick_quiet_timers {B E : Type}
                         · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                         · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                         · unfold TcpEffect.halfOpenUserTimeoutAt
+                          simp only [hleft, Bool.false_eq_true, ↓reduceIte]
                           split_ifs
                           · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                           · rw [TcpEffect.greater_val, hret_r]; exact le_max_right _ _
                       have hlt_dl := later deadline rtt deadlineValue rttFloor hnf
                       omega
+                    have back : UScalar.val _ ≤ marked.incarnation.send.una.val :=
+                      (Nat.le_of_eq (congrArg UScalar.val rewound)).trans (by
+                        rw [markedSend, ← (hidle_basic.2.2.2.2.1 : self1.incarnation.send = row.incarnation.send)]
+                        split
+                        · rename_i atIss; exact le_of_eq (congrArg UScalar.val (of_decide_eq_true atIss).symm)
+                        · exact le_refl _)
                     have hlt_m : marked.incarnation.send.una.val < marked.incarnation.send.max.val := by
                       rw [markedSend]
                       exact Nat.lt_of_le_of_ne una (fun he => by
@@ -718,7 +748,8 @@ theorem tick_quiet_timers {B E : Type}
                     unfold TcpEffect.armed
                     exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer,
                       sender_rewound markedSend (by rw [← (hidle_basic.2.2.2.2.1 : self1.incarnation.send = row.incarnation.send)]; exact rewound), rttFloor, tw,
-                      fun hnf _ => idle_gt_now _ hho_m rfl hlt_m hnf,
+                      fun hnf _ => idle_gt_now _ hho_m rfl
+                        (TcpEffect.resendLeft_false back (coldKept.trans (by split; rfl; exact unmarked))) hlt_m hnf,
                       later deadline rtt deadlineValue rttFloor⟩)
                   · rw [hho_eq]
                     exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer,

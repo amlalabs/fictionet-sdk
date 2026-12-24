@@ -357,10 +357,146 @@ def timerReached (t clk : U64) : Nat :=
 theorem timerReached_le (t clk : U64) : timerReached t clk ≤ 1 := by
   unfold timerReached; split <;> decide
 
-/-- What a tick at `clk` can still do to a row: its timers reached, and one for
-a live row. A row marked deferred is ticked only at its user timeout
-(`TcpEffect.TickRuns`), which closes it (`tick_timed_out`): it counts once,
-and only with its idle timer reached. -/
+/-- What a live row counts for beside its timers: one, and in SYN-RECEIVED
+what the resend of its SYN,ACK can still do. The retransmission timeout
+(`retransmit`, 1 when reached) sends SND.NXT back to SND.UNA; from there the
+SYN,ACK sent again, or put off by the layer below, can make the user timeout
+due (`TcpEffect.resendLeft`), which counts `resend`. -/
+def liveCount {Bf Rn : Type} (retransmit resend : Nat) (row : conn.Conn Bf Rn) : Nat :=
+  match row.incarnation.state with
+  | .Closed => 0
+  | .SynReceived => 1 + retransmit +
+      if row.incarnation.send.una.val < row.incarnation.send.next.val then 0 else resend
+  | .Listen | .SynSent | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck | .TimeWait => 1
+
+section LiveCount
+
+variable {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+
+theorem liveCount_closed (r b : Nat) (closed : row.incarnation.state = .Closed) : liveCount r b row = 0 := by
+  unfold liveCount; rw [closed]
+
+theorem liveCount_syn (r b : Nat) (syn : row.incarnation.state = .SynReceived) :
+    liveCount r b row = 1 + r +
+      if row.incarnation.send.una.val < row.incarnation.send.next.val then 0 else b := by
+  unfold liveCount; rw [syn]
+
+theorem liveCount_else (r b : Nat) (closed : row.incarnation.state ≠ .Closed)
+    (syn : row.incarnation.state ≠ .SynReceived) : liveCount r b row = 1 := by
+  unfold liveCount
+  cases st : row.incarnation.state <;> first | rfl | exact absurd st closed | exact absurd st syn
+
+theorem liveCount_pos (r b : Nat) (closed : row.incarnation.state ≠ .Closed) : 1 ≤ liveCount r b row := by
+  by_cases syn : row.incarnation.state = .SynReceived
+  · rw [liveCount_syn r b syn]; omega
+  · rw [liveCount_else r b closed syn]
+
+theorem liveCount_le (r b : Nat) (row : conn.Conn Bf Rn) : liveCount r b row ≤ 1 + r + b := by
+  by_cases closed : row.incarnation.state = .Closed
+  · rw [liveCount_closed r b closed]; exact Nat.zero_le _
+  by_cases syn : row.incarnation.state = .SynReceived
+  · rw [liveCount_syn r b syn]; split <;> omega
+  · rw [liveCount_else r b closed syn]; omega
+
+/-- The count reads the state and whether anything was sent after SND.UNA. -/
+theorem liveCount_congr (r b : Nat) (state : row'.incarnation.state = row.incarnation.state)
+    (una : row'.incarnation.send.una = row.incarnation.send.una)
+    (next : row'.incarnation.send.next = row.incarnation.send.next) :
+    liveCount r b row' = liveCount r b row := by
+  unfold liveCount; rw [state, una, next]
+
+theorem liveCount_mono {r r' b b' : Nat} (state : row'.incarnation.state = row.incarnation.state)
+    (sent : row.incarnation.send.una.val < row.incarnation.send.next.val →
+      row'.incarnation.send.una.val < row'.incarnation.send.next.val)
+    (retransmit : r' ≤ r) (resend : b' ≤ b) : liveCount r' b' row' ≤ liveCount r b row := by
+  by_cases closed : row.incarnation.state = .Closed
+  · rw [liveCount_closed r' b' (state.trans closed)]; exact Nat.zero_le _
+  by_cases syn : row.incarnation.state = .SynReceived
+  · rw [liveCount_syn r b syn, liveCount_syn r' b' (state.trans syn)]
+    split_ifs <;> omega
+  · rw [liveCount_else r b closed syn, liveCount_else r' b' (state ▸ closed) (state ▸ syn)]
+
+/-- With the resend counted only while the idle timer is not reached, the idle
+timer and the count together do not rise when neither does what they read. -/
+theorem liveCount_idle_mono {r r' i i' : Nat} (state : row'.incarnation.state = row.incarnation.state)
+    (sent : row.incarnation.send.una.val < row.incarnation.send.next.val →
+      row'.incarnation.send.una.val < row'.incarnation.send.next.val)
+    (retransmit : r' ≤ r) (idle : i' ≤ i) :
+    i' + liveCount r' (1 - i') row' ≤ i + liveCount r (1 - i) row := by
+  by_cases closed : row.incarnation.state = .Closed
+  · rw [liveCount_closed _ _ (state.trans closed), liveCount_closed _ _ closed]; exact idle
+  by_cases syn : row.incarnation.state = .SynReceived
+  · rw [liveCount_syn _ _ syn, liveCount_syn _ _ (state.trans syn)]
+    split_ifs <;> omega
+  · rw [liveCount_else _ _ closed syn, liveCount_else _ _ (state ▸ closed) (state ▸ syn)]
+    omega
+
+/-- The retransmission timeout lowers the timers and the count by one at
+least, SND.NXT sent back or not. -/
+theorem liveCount_timeout {i i' : Nat} (state : row'.incarnation.state = row.incarnation.state)
+    (idle : i' ≤ i) (one : i ≤ 1) :
+    i' + liveCount 0 (1 - i') row' + 1 ≤ i + 1 + liveCount 1 (1 - i) row := by
+  by_cases closed : row.incarnation.state = .Closed
+  · rw [liveCount_closed _ _ (state.trans closed), liveCount_closed _ _ closed]; omega
+  by_cases syn : row.incarnation.state = .SynReceived
+  · rw [liveCount_syn _ _ syn, liveCount_syn _ _ (state.trans syn)]
+    split_ifs <;> omega
+  · rw [liveCount_else _ _ closed syn, liveCount_else _ _ (state ▸ closed) (state ▸ syn)]
+    omega
+
+/-- A half-open row not marked deferred whose SYN,ACK goes again after its
+retransmission timeout sent SND.NXT back. -/
+def ResentHalfOpen (row row' : conn.Conn Bf Rn) : Prop :=
+  row.incarnation.state = .SynReceived ∧ (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
+    row.incarnation.send.next.val ≤ row.incarnation.send.una.val ∧
+    row'.incarnation.send.una.val < row'.incarnation.send.next.val
+
+/-- A segment sent raises the idle timer and the count together by at most
+`k`, when it brings the idle timer forward by at most that, or when it is the
+resend the count holds a place for (`ResentHalfOpen`). -/
+theorem liveCount_sent {r r' i i' b b' k : Nat}
+    (state : row'.incarnation.state = row.incarnation.state ∨
+      (row.incarnation.state = .SynReceived ∧ row'.incarnation.state = .FinWait1) ∨
+      (row.incarnation.state = .Established ∧ row'.incarnation.state = .FinWait1) ∨
+      (row.incarnation.state = .CloseWait ∧ row'.incarnation.state = .LastAck))
+    (sent : row.incarnation.send.una.val < row.incarnation.send.next.val →
+      row'.incarnation.send.una.val < row'.incarnation.send.next.val)
+    (retransmit : r' ≤ r) (idle : i' ≤ i + k ∧ i' + b' ≤ i + b + k ∨ ResentHalfOpen row row')
+    (one : i' ≤ i + b) : i' + liveCount r' b' row' ≤ i + liveCount r b row + k := by
+  by_cases syn : row.incarnation.state = .SynReceived
+  · rw [liveCount_syn r b syn]
+    rcases state with same | ⟨_, fin⟩ | ⟨other, _⟩ | ⟨other, _⟩
+    · rw [liveCount_syn r' b' (same.trans syn)]
+      rcases idle with ⟨timer, both⟩ | ⟨_, _, back, again⟩
+      · split_ifs <;> omega
+      · rw [ite_eq_left again, ite_eq_right (Nat.not_lt.mpr back)]; omega
+    · rw [liveCount_else r' b' (by rw [fin]; exact conn.State.noConfusion)
+        (by rw [fin]; exact conn.State.noConfusion)]
+      rcases idle with ⟨timer, _⟩ | ⟨_, _, back, _⟩
+      · split_ifs <;> omega
+      · rw [ite_eq_right (Nat.not_lt.mpr back)]; omega
+    · cases other.symm.trans syn
+    · cases other.symm.trans syn
+  · obtain ⟨timer, _⟩ := idle.resolve_right fun h => syn h.1
+    by_cases closed : row.incarnation.state = .Closed
+    · have same : row'.incarnation.state = .Closed := by
+        rcases state with same | ⟨other, _⟩ | ⟨other, _⟩ | ⟨other, _⟩
+        · exact same.trans closed
+        all_goals cases other.symm.trans closed
+      rw [liveCount_closed _ _ same, liveCount_closed _ _ closed]; omega
+    · rw [liveCount_else _ _ closed syn, liveCount_else r' b' ?_ ?_]
+      · omega
+      all_goals
+        rcases state with same | ⟨_, fin⟩ | ⟨_, fin⟩ | ⟨_, fin⟩
+        · rw [same]; assumption
+        all_goals rw [fin]; exact conn.State.noConfusion
+
+end LiveCount
+
+/-- What a tick at `clk` can still do to a row: its timers reached, and what
+it counts for beside them (`liveCount`). A row marked deferred is ticked only
+at its user timeout (`TcpEffect.TickRuns`), which closes it
+(`tick_timed_out`): it counts once, and only with its idle timer reached. -/
 def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
   if (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 then
     timerReached row.incarnation.timers.idle clk
@@ -373,10 +509,45 @@ def tickingCount {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) : Nat :=
     timerReached row.incarnation.timers.idle clk +
     timerReached row.incarnation.timers.retransmit clk +
     timerReached row.incarnation.timers.ack clk +
-    (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1)
+    liveCount (timerReached row.incarnation.timers.retransmit clk) 1 row
+
+/-- Two rows not marked, of one state and one TIME-WAIT timer, count that
+timer the same. -/
+theorem tickingCount_parts {Bf Rn : Type} (clk : U64) {row row' : conn.Conn Bf Rn}
+    (clear : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (clear' : (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (state : row'.incarnation.state = row.incarnation.state)
+    (far : row'.incarnation.tw_at_far = row.incarnation.tw_at_far)
+    (time_wait : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait) :
+    ∃ rest,
+      tickingCount clk row = rest + timerReached row.incarnation.timers.idle clk +
+        timerReached row.incarnation.timers.retransmit clk + timerReached row.incarnation.timers.ack clk +
+        liveCount (timerReached row.incarnation.timers.retransmit clk) 1 row ∧
+      tickingCount clk row' = rest + timerReached row'.incarnation.timers.idle clk +
+        timerReached row'.incarnation.timers.retransmit clk + timerReached row'.incarnation.timers.ack clk +
+        liveCount (timerReached row'.incarnation.timers.retransmit clk) 1 row' := by
+  unfold tickingCount
+  rw [ite_eq_right (not_not_intro clear), ite_eq_right (not_not_intro clear'), state, far, time_wait]
+  exact ⟨_, rfl, rfl⟩
+
+/-- The count reads the mark, the state, four timers and whether anything was
+sent after SND.UNA. -/
+theorem tickingCount_congr {Bf Rn : Type} (clk : U64) {row row' : conn.Conn Bf Rn}
+    (mask : row'.incarnation.cold_mask = row.incarnation.cold_mask)
+    (state : row'.incarnation.state = row.incarnation.state)
+    (far : row'.incarnation.tw_at_far = row.incarnation.tw_at_far)
+    (time_wait : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
+    (idle : row'.incarnation.timers.idle = row.incarnation.timers.idle)
+    (retransmit : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+    (ack : row'.incarnation.timers.ack = row.incarnation.timers.ack)
+    (una : row'.incarnation.send.una = row.incarnation.send.una)
+    (next : row'.incarnation.send.next = row.incarnation.send.next) :
+    tickingCount clk row' = tickingCount clk row := by
+  unfold tickingCount
+  rw [mask, state, far, time_wait, idle, retransmit, ack, liveCount_congr _ _ state una next]
 
 theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
-    tickingCount clk row ≤ 6 := by
+    tickingCount clk row ≤ 7 := by
   unfold tickingCount
   split
   · exact (timerReached_le _ _).trans (by decide)
@@ -384,16 +555,20 @@ theorem tickingCount_le {Bf Rn : Type} (clk : U64) (row : conn.Conn Bf Rn) :
     have h2 := timerReached_le row.incarnation.timers.idle clk
     have h3 := timerReached_le row.incarnation.timers.retransmit clk
     have h4 := timerReached_le row.incarnation.timers.ack clk
-    have htw : (match row.incarnation.state with
-        | conn.State.TimeWait =>
-          if row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = true ∧ clk = seq.FAR then 1 else 0
-        | _ => 0) ≤ 1 := by
-      cases row.incarnation.state <;> simp only []
-      all_goals try exact Nat.zero_le 1
-      split <;> decide
-    have hlive : (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤ 1 := by
-      cases row.incarnation.state <;> decide
-    omega
+    by_cases tw : row.incarnation.state = .TimeWait
+    · have live := liveCount_else (row := row) (timerReached row.incarnation.timers.retransmit clk) 1
+        (by rw [tw]; exact conn.State.noConfusion) (by rw [tw]; exact conn.State.noConfusion)
+      rw [live, tw]
+      simp only []
+      split_ifs <;> omega
+    · have live := liveCount_le (timerReached row.incarnation.timers.retransmit clk) 1 row
+      have far : (match row.incarnation.state with
+          | conn.State.TimeWait =>
+            if row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = true ∧ clk = seq.FAR
+            then 1 else 0
+          | _ => 0) = 0 := by
+        cases st : row.incarnation.state <;> first | rfl | exact absurd st tw
+      omega
 
 def B_ROW : Nat := 2 * ((seq.LIMIT.val + 1) * (4 * (seq.LIMIT.val + 4)))
 
@@ -437,7 +612,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 def B1 : Nat := (Usize.max + 1) * B_ROW
 def B2 : Nat := 2 * (Usize.max + 1)
-def B3 : Nat := 6 * (Usize.max + 1) + 1
+def B3 : Nat := 7 * (Usize.max + 1) + 1
 def B4 : Nat := 3 * (Usize.max + 1)
 def B5 : Nat := 2
 
@@ -470,7 +645,7 @@ theorem mssBudget_update {s s' : Tcp M Bf Rn Rw Ow} {n i : Usize}
 
 theorem L3_lt (s : Tcp M Bf Rn Rw Ow) : L3 mem s < B3 := by
   unfold L3 B3
-  have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 6 (tickingCount_le s.clock)
+  have h := sumRows_le_mul mem s.rows (tickingCount s.clock) 7 (tickingCount_le s.clock)
   omega
 
 theorem L4_lt (s : Tcp M Bf Rn Rw Ow) : L4 mem s < B4 := by

@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.alive_Conn_zwp_acked
 import all FictionetLayerTcp.Groups.alive_Conn_zwp_acked
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

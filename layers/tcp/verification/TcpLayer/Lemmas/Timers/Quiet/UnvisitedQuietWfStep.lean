@@ -319,10 +319,21 @@ theorem idle_due_false_gt {B E : Type}
         TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
         TcpLayerReturnsToListen.noFin
       rw [hs1, hop_rt1.1, hsn1]
+    have hleft1 : TcpEffect.resendLeft c1 = TcpEffect.resendLeft row :=
+      TcpEffect.resendLeft_congr (congrArg conn.Sending.una hsn1) (congrArg conn.Sending.next hsn1) (by
+        cases b4 with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hc1
+          obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
+          rfl
+        | true =>
+          simp only [↓reduceIte] at hc1
+          match (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, c1)).mp hc1 with
+          | .owed .. | .owedAck .. | .restart .. => rfl)
     have hut_gt : now.val < utDeadline c1 := by
       have hut_ge_row : utDeadline row ≤ utDeadline c1 := by
         unfold utDeadline
-        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, htr1]
+        rw [hum1, hs1, hsn1, hpa1, hos1, hkm1, hpu1, hlh1, hrtt1, hho1, hop_rt1.2, htr1, hleft1]
         split
         · exact le_refl _
         · cases row.incarnation.state with
@@ -650,7 +661,12 @@ theorem walkRow_preserves_quiet_wf
     unfold TcpLayerTopTimersDeferred.clrRow at burst ⊢
     by_cases deferred : ((r.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
     · simp only [deferred, ↓reduceIte] at burst ⊢
-      exact ⟨burst, hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact,
+      have idle := burst.idle_exact
+      have iss : HasFourTuple r.state → r.send.iss.val ≤ r.send.una.val := fun four => (hwf.burst.ft four).2.1
+      exact ⟨burst, hwf.live_no_reset, hwf.tw_only, TcpLayerRowTimers.putOff_wake false hwf.wake_eq,
+        ⟨idle.1, fun off => ⟨(idle.2.1 off).1, (idle.2.1 off).2, (hwf.idle_exact.2.1 off).2.2⟩,
+          fun on => ⟨(idle.2.2 on).1.trans (kaDeadline_eq_keepAliveDeadline _).symm,
+            (idle.2.2 on).2.trans (utDeadline_eq_userTimeoutDeadline (TcpEffect.putOff false r) iss).symm⟩⟩,
         hwf.send_mss_le, hwf.tw_sent, hwf.native_limits⟩
     · simpa only [deferred, Bool.false_eq_true, ↓reduceIte] using hwf
 

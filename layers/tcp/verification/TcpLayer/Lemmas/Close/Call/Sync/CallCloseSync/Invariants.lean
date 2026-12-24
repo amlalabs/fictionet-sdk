@@ -21,6 +21,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
@@ -137,7 +138,8 @@ theorem queued_synReceived_on {B E : Type} {c r : conn.Conn B E}
           user_timeout_at := (TcpEffect.armed (TcpEffect.finQueued c)).user_timeout_at,
           send := { c.send with fin := conn.Fin.Queued } } } := by
     have h0 := TcpLayerTopTimersTickRow.userTimeoutAt_val_eq (TcpEffect.finQueued c) (fun _ => hiss)
-    exact h0
+    exact h0.trans (TcpLayerTopInv.userTimeoutDeadline_mask (TcpEffect.armed (TcpEffect.finQueued c))
+      (TcpLayerTopCloseSpec.closeIwMask_bits c _ (Or.inr (Or.inr rfl)))).symm
   have hid : (TcpEffect.idleAt (TcpEffect.finQueued c)).val =
       min (TcpEffect.keepAliveAt (TcpEffect.finQueued c)).val (TcpEffect.userTimeoutAt (TcpEffect.finQueued c)).val := by
     unfold TcpEffect.idleAt; rw [TcpEffect.lesser_val]

@@ -480,7 +480,7 @@ theorem synRecv_due_tick_plus_branch
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
             (Or.inl fields.reset_eq) hlive (Or.inl hstate)
-            (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
+            (fun _ bit => ⟨hlive, fields.deferred_of bit⟩)
             (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
             (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
               intro e found
@@ -561,6 +561,13 @@ theorem synRecv_due_tick_plus_branch
               have hu := keptParts .sendUna (by decide)
               have hm := keptParts .sendMax (by decide)
               rw [hu, hm]; exact houtstanding
+            have hleft : TcpEffect.resendLeft row1 = false := by
+              refine TcpEffect.resendLeft_false ?_ (backoffRun.idle.unmarked hrearm)
+              have next : row1.send.next = _ := backoffRun.effects.next_send
+              have una : row1.send.una = row.send.una := keptParts .sendUna (by decide)
+              change row1.send.next.val ≤ row1.send.una.val
+              rw [next, una]
+              simp only [hunaEq, ↓reduceIte, Nat.le_refl]
             have hge_ret : row1.timers.retransmit.val ≤ row1.timers.idle.val := by
               rw [hidle_r1, hut_r1_val]
               unfold TcpEffect.userTimeoutAt
@@ -570,6 +577,7 @@ theorem synRecv_due_tick_plus_branch
               · exact TcpLayerTopTimersTickRow.u64_val_le_far _
               · exact TcpLayerTopTimersTickRow.u64_val_le_far _
               · unfold TcpEffect.halfOpenUserTimeoutAt
+                simp only [hleft, Bool.false_eq_true, ↓reduceIte]
                 split_ifs
                 · exact TcpLayerTopTimersTickRow.u64_val_le_far _
                 · rw [TcpEffect.greater_val]; exact le_max_right _ _

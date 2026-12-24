@@ -75,8 +75,9 @@ theorem utDeadline_noncl {B E : Type} (row : conn.Conn B E)
       else if row.incarnation.send.una.val < row.incarnation.send.max.val then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
+          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+              row.incarnation.timers.retransmit.val
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)

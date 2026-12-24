@@ -17,7 +17,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_time_wait_again
 public import FictionetLayerTcpCounted.arrive_acceptable
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_segment_length
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_receive_window
 public import FictionetLayerTcpCounted.conn_Conn_unsent
 public import FictionetLayerTcpCounted.conn_INVALID_RATELIMIT_MS

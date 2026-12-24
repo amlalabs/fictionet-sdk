@@ -158,6 +158,8 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   cwnd_keep : k.ccwnd = row.congestion.cwnd
   /-- The crossing SYN,ACK keeps the `COLD_LIMITED` bit (the marked row's, `refresh_cold_mask`). -/
   limited : k.mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val
+  /-- It keeps the mark of a segment the layer below put off, which the user timeout reads. -/
+  deferred : k.mask.val &&& conn.COLD_DEFERRED.val = row.cold_mask.val &&& conn.COLD_DEFERRED.val
   /-- The invalid-ACK pacing clock update from the crossing SYN,ACK. -/
   inv_at_eq : k.invAt =
     if x.d.inWindow && !TcpEffect.invalidAckWithinPace { row with now := eff } then eff

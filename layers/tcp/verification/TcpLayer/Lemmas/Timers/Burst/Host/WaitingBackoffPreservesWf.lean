@@ -749,8 +749,9 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     · rw [utDeadline_eq_userTimeoutDeadline armed snd]
       have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
         have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+        have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
         unfold userTimeoutDeadline
-        simp only [armed, conn.Conn.timers, retxSame, hho]
+        simp only [armed, conn.Conn.timers, retxSame, hho, hleft]
       rw [hut_armed]
       exact le_of_eq utRead
     · intro _ ho
@@ -772,8 +773,9 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, by
       have hut_armed : userTimeoutDeadline armed = userTimeoutDeadline pending := by
         have hho : TcpEffect.halfOpenPassive armed = TcpEffect.halfOpenPassive pending := rfl
+        have hleft : TcpEffect.resendLeft armed = TcpEffect.resendLeft pending := rfl
         unfold userTimeoutDeadline
-        simp only [armed, conn.Conn.timers, retxSame, hho]
+        simp only [armed, conn.Conn.timers, retxSame, hho, hleft]
       rw [hut_armed]; exact utRead⟩⟩
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩

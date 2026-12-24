@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.NoRebuilt
@@ -488,7 +489,10 @@ theorem arrive_nonProcess_step_records
       time_wait_only := hNB.time_wait_only at_ row hslot
       user_timeout_valid := hNB.user_timeout_valid at_ row hslot
       idle_positive_and_eligible := hNB.idle_positive_and_eligible at_ row hslot
-      idle_deadlines_exact := hNB.idle_deadlines_exact at_ row hslot
+      idle_deadlines_exact := by
+        obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
+        exact ⟨e1, e2, e3,
+          fun on => ⟨(e4 on).1, (e4 on).2.trans (TcpLayerTopInv.userTimeoutDeadline_mask row hdef').symm⟩, e5⟩
       rtt_min_floor := hNB.rtt_min_floor at_ row hslot
       timers_wake_eq := hNB.timers_wake_eq at_ row hslot
       owed_conn_replies := fun how_ne => by

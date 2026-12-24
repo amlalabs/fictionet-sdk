@@ -6,7 +6,7 @@ public import FictionetCoreCounted.rtt_Tcp_begin_data
 public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.arrive_Conn_sample_from_ack
 public import FictionetLayerTcpCounted.assemble_Run
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import CoreProofs.Lemmas.CountedBound

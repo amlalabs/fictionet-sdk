@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_agree
 import all FictionetLayerTcp.Groups.arrive_Conn_agree
 public import FictionetLayerTcpCounted.arrive_Conn_receive_mss
 public import FictionetLayerTcpCounted.congestion_Congestion_opened
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcpCounted.conn_DEFAULT_MSS_V4
 public import CoreProofs.Lemmas.CountedBound

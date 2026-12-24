@@ -444,7 +444,7 @@ theorem synSent_due_tick_plus
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
             (Or.inl fields.reset_eq) hlive (Or.inl hstate)
-            (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
+            (fun _ bit => ⟨hlive, fields.deferred_of bit⟩)
             (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
             (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
               intro e found

@@ -462,7 +462,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
       fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
-      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
+      live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_of bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
         intro e found

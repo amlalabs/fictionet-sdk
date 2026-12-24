@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Frame.Host.Due
@@ -142,7 +143,9 @@ theorem changedTiming_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow
     twAtFar, _, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩ := timers
   exact ⟨changedNotBefore_accept_syn (fromTimeWait := true) state
       ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
-        twAtFar, rfl, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
+        twAtFar, rfl, keepAliveDeadline,
+        (TcpLayerTopInv.userTimeoutDeadline_mask_of_no_flight accepted _
+          (by change ¬ accepted.send.una.val < accepted.send.max.val; rw [flight]; exact Nat.lt_irrefl _)).trans userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
     changedDue_accept_syn owes reset proto noAck flight⟩
 
 theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}

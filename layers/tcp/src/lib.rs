@@ -2389,7 +2389,7 @@ impl<M: Memory> Tcp<M> {
                 if let Some(row) = self.rows.row_mut(at)
                     && (row.incarnation.cold_mask & COLD_DEFERRED) != 0
                 {
-                    row.incarnation.cold_mask &= !COLD_DEFERRED;
+                    row.put_off(false);
                     row.owes = true;
                 }
                 at += 1;
@@ -2412,7 +2412,7 @@ impl<M: Memory> Tcp<M> {
             Prepared::Row(row) => {
                 if let Some(c) = self.rows.row_mut(row) {
                     c.arm_deferred_first(&self.built.plan, now);
-                    c.incarnation.cold_mask |= COLD_DEFERRED;
+                    c.put_off(true);
                     c.owes = false;
                 }
                 self.deferred_mask |= DEFERRED_ROWS;

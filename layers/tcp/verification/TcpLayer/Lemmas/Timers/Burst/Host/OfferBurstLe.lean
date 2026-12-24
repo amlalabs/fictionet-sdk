@@ -56,6 +56,18 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
+/-- A row whose SYN has not gone has SND.NXT at SND.UNA. -/
+private theorem unsent_next_le {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)} {lwE : PoolProofs.Lawful eR eM} {clk : U64}
+    {row : conn.Conn Bf Rn} (wf : BurstRowWf lwE clk row)
+    (state : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
+    (unsent : row.incarnation.send.max = row.incarnation.send.iss) :
+    row.incarnation.send.next.val ≤ row.incarnation.send.una.val := by
+  obtain ⟨_, iss, _, _, next, _⟩ := wf.ft (by
+    change HasFourTuple row.incarnation.state
+    rcases state with st | st <;> rw [st] <;> trivial)
+  exact next.trans ((congrArg UScalar.val unsent).le.trans iss)
+
 /-- `offerTail` (the plan step of `Tcp.offer` and `Tcp.offer_after_tick`) on a
 well-formed row never raises `burst`. -/
 theorem offerTail_burst_le
@@ -142,7 +154,7 @@ theorem offerTail_burst_le
       obtain ⟨⟨res, row3, b5_built⟩, hplan, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       rw [hr1_eq] at hplan
       obtain ⟨firstRank, firstMss, firstFlight⟩ :=
-        plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row row3 s.built b5_built res hplan
+        plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row row3 s.built b5_built res (unsent_next_le hwf1) hplan
       have effective : eff2 = i_clk := by
         split at hieff <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hieff) <;> rfl
       have firstReady := plan_row_ready_or_retry _ _ _ _ lwE eff2 eff2 s.key
@@ -170,7 +182,8 @@ theorem offerTail_burst_le
           simp only [uncurry_apply_pair] at selected
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj selected)
           obtain ⟨secondRank, secondMss, secondFlight⟩ :=
-            plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row3 row4 b5_built retryBuilt finalCode retried
+            plan_row_burst_and_mss _ _ _ _ s.clock eff2 s.key row3 row4 b5_built retryBuilt finalCode
+              (unsent_next_le (firstReady.1 retry)) retried
           have secondReady := plan_row_ready_or_retry _ _ _ _ lwE eff2 eff2 s.key
             row3 row4 b5_built retryBuilt finalCode (Nat.le_refl _) (firstReady.1 retry) retried
           exact ⟨rowBurstLe_trans firstRank secondRank, secondMss.trans firstMss, firstFlight.trans secondFlight, secondReady.2⟩

@@ -106,9 +106,9 @@ theorem sends_listen {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : row.incarnation.state = .Listen) : sends row = false := by
   unfold sends; rw [h]
 
-/-- The live bit of `tickingAt`. -/
-def liveBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.incarnation.state with | conn.State.Closed => 0 | _ => 1
+/-- What `tickingAt` counts for a live row beside its timers. -/
+def liveBit {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) : Nat :=
+  liveCount (reachedAt row.incarnation.timers.retransmit e) (1 - reachedAt row.incarnation.timers.idle e) row
 
 /-- The TIME-WAIT-at-FAR bit of `tickingAt`. -/
 def twFarBit {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) : Nat :=
@@ -122,7 +122,7 @@ theorem tickingAt_false {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) :
     tickingAt e false row =
       reachedAt row.incarnation.timers.time_wait e + twFarBit e row +
       reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.retransmit e +
-      reachedAt row.incarnation.timers.ack e + liveBit row := rfl
+      reachedAt row.incarnation.timers.ack e + liveBit e row := rfl
 
 /-- Below `FAR` the TIME-WAIT-at-FAR bit is 0. -/
 theorem twFarBit_below {Bf Rn : Type} {e : Nat} (row : conn.Conn Bf Rn) (he : e < seq.FAR.val) :
@@ -133,12 +133,9 @@ theorem twFarBit_below {Bf Rn : Type} {e : Nat} (row : conn.Conn Bf Rn) (he : e 
   · rename_i h; omega
   · rfl
 
-theorem liveBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : liveBit row ≤ 1 := by
-  unfold liveBit; cases row.incarnation.state <;> decide
-
-theorem liveBit_of_ne {Bf Rn : Type} {row : conn.Conn Bf Rn}
-    (h : row.incarnation.state ≠ .Closed) : liveBit row = 1 := by
-  unfold liveBit; cases hs : row.incarnation.state <;> simp_all
+theorem liveBit_of_ne {Bf Rn : Type} (e : Nat) {row : conn.Conn Bf Rn}
+    (h : row.incarnation.state ≠ .Closed) : 1 ≤ liveBit e row :=
+  liveCount_pos _ _ h
 
 /-- A CLOSED row with its timers stopped weighs its probe and reset bits only. -/
 theorem rowWeight_closed {Bf Rn : Type} (e : Nat) {row : conn.Conn Bf Rn}
@@ -147,7 +144,7 @@ theorem rowWeight_closed {Bf Rn : Type} (e : Nat) {row : conn.Conn Bf Rn}
   have hf := flightPart_of_not_sends e false (sends_closed hst)
   unfold rowWeight
   rw [hf, tickingAt_false]
-  have hl : liveBit row = 0 := by unfold liveBit; rw [hst]
+  have hl : liveBit e row = 0 := liveCount_closed _ _ hst
   have htw : twFarBit e row = 0 := by unfold twFarBit; rw [hst]
   rw [htm, conn.Timers.NONE_eq, hl, htw]
   simp only [reachedAt_far]
@@ -160,7 +157,8 @@ theorem rowWeight_listen {Bf Rn : Type} (e : Nat) {row : conn.Conn Bf Rn}
   have hf := flightPart_of_not_sends e false (sends_listen hst)
   unfold rowWeight
   rw [hf, tickingAt_false]
-  have hl : liveBit row = 1 := by unfold liveBit; rw [hst]
+  have hl : liveBit e row = 1 :=
+    liveCount_else _ _ (by rw [hst]; exact conn.State.noConfusion) (by rw [hst]; exact conn.State.noConfusion)
   have htw : twFarBit e row = 0 := by unfold twFarBit; rw [hst]
   rw [htm, conn.Timers.NONE_eq, hl, htw]
   simp only [reachedAt_far]
@@ -171,7 +169,8 @@ theorem rowWeight_ge_live {Bf Rn : Type} (e : Nat) {row : conn.Conn Bf Rn}
     (h : row.incarnation.state ≠ .Closed) :
     8 + 8 * probeAnsBit row + 4 * resetBit row ≤ rowWeight e row := by
   unfold rowWeight
-  rw [tickingAt_false, liveBit_of_ne h]
+  rw [tickingAt_false]
+  have live := liveBit_of_ne e h
   omega
 
 /-- A row weighs at least its probe and reset bits. -/

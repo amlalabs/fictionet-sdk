@@ -24,6 +24,7 @@ theorem clearDeferredRow_setPath (pm : U64) (r : conn.Conn Bf Rn) :
     TcpEffect.clearDeferredRow (setPath pm r) = setPath pm (TcpEffect.clearDeferredRow r) := by
   by_cases h : (r.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8
   · simp only [TcpEffect.clearDeferredRow, setPath, setInc, setCold, h, ↓reduceIte]
+    rfl
   · simp only [TcpEffect.clearDeferredRow, setPath, setInc, setCold, h, Bool.false_eq_true, ↓reduceIte]
 
 theorem clear_deferred_loop_rel

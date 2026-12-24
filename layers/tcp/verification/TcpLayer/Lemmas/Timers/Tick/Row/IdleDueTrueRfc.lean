@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc.Spec
+import TcpLayer.Lemmas.Timers.Tick.Row.PutOffEnd
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,6 +57,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
       retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.incarnation.send.una.val) = 0)
     (hrto_due : TcpEffect.halfOpenPassive row = true →
       row.incarnation.retrans.retransmissions ≠ 0#u8 →
+      TcpEffect.resendLeft row = false →
       row.incarnation.timers.retransmit.val ≤ now.val ∧
       row.incarnation.timers.retransmit.val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
@@ -88,8 +90,9 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
         have hut_val : row.incarnation.user_timeout_at.val =
             if TcpEffect.halfOpenPassive row = true then
               if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-              else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-                row.incarnation.timers.retransmit.val
+              else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+                else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+                  row.incarnation.timers.retransmit.val
             else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val := by
           rw [hut_exact hidle_on, userTimeoutDeadline_of_hasFourTuple row hft hnot_tw]
           cases hpa' : row.incarnation.probe_answered with
@@ -100,11 +103,17 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
             simp only [hms, hmax, Bool.false_eq_true, false_and, and_false, ↓reduceIte]
         by_cases hho : TcpEffect.halfOpenPassive row = true
         · have hnz : row.incarnation.retrans.retransmissions ≠ 0#u8 := fun hz => hfirst ⟨hho, hz⟩
-          have hrto := hrto_due hho hnz
           simp only [hho, hnz, ↓reduceIte] at hut_val
-          rw [hut_val] at hnr
-          intro ⟨hle, hlt⟩
-          exact hnr ⟨max_le hle hrto.1, max_lt hlt hrto.2⟩
+          cases hleft : TcpEffect.resendLeft row with
+          | true =>
+            simp only [hleft, ↓reduceIte] at hut_val
+            rwa [hut_val] at hnr
+          | false =>
+            have hrto := hrto_due hho hnz hleft
+            simp only [hleft, Bool.false_eq_true, ↓reduceIte] at hut_val
+            rw [hut_val] at hnr
+            intro ⟨hle, hlt⟩
+            exact hnr ⟨max_le hle hrto.1, max_lt hlt hrto.2⟩
         · simp only [hho, ↓reduceIte] at hut_val
           rwa [hut_val] at hnr
       have hlt : now.val < row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val := by
@@ -132,7 +141,8 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     exact heo
 
 /-- When `idle_due` returns `closed = true`, both `CloseOk` and `TimerCloseCond`
-hold for `.idleUserTimeout` (if `una < max`) or `.idleKeepAlive` (if `una = max`). -/
+hold for `.idleUserTimeout` (if `una < max`) or `.idleKeepAlive` (if `una = max`).
+The row may still hold a resend the layer below put off: `PutOffEnd` has such logs. -/
 theorem idle_due_true_rfc {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -177,8 +187,9 @@ theorem idle_due_true_rfc {Bf Rn : Type}
       (if row.incarnation.send.una.val < row.incarnation.send.max.val then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
+          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+              row.incarnation.timers.retransmit.val
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
@@ -197,8 +208,9 @@ theorem idle_due_true_rfc {Bf Rn : Type}
   replace hut_dl : (if row.incarnation.send.una.val < row.incarnation.send.max.val then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
+          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+              row.incarnation.timers.retransmit.val
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
         max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
@@ -233,17 +245,20 @@ theorem idle_due_true_rfc {Bf Rn : Type}
         have hnz : row.incarnation.retrans.retransmissions ≠ 0#u8 := by
           intro hz; simp only [hz, ↓reduceIte] at hut_dl; omega
         have hut_val : row.incarnation.user_timeout_at.val =
-            max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-              row.incarnation.timers.retransmit.val := by
+            if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+              else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+                row.incarnation.timers.retransmit.val := by
           rw [hut_eq, hut_body]
           simp only [hmax, hho, hnz, ↓reduceIte]
+        have hmin_ge : min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val ≤
+            row.incarnation.user_timeout_at.val := by
+          rw [hut_val]
+          split
+          · exact le_refl _
+          · exact Nat.le_max_left _ _
         have hmin_lt : min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val < seq.FAR.val := by
-          have := Nat.le_max_left (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
           omega
         have hmin_le : min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val ≤ now.val := by
-          have := Nat.le_max_left (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
           omega
         exact ⟨Or.inr (hcnt_pos hho hmax hnz), by omega⟩
       · have hrel_f : relistens inc.agreed inc.proto = false := by

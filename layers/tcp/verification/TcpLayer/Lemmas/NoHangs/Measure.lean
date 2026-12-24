@@ -191,7 +191,9 @@ def coldAt {Bf Rn : Type} (marks : Bool) (row : conn.Conn Bf Rn) : Bool :=
   marks && decide ((row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
 
 /-- `tickingCount` at `e`, the row's mark read as `cold`: a marked row is
-ticked only at its user timeout, which closes it. -/
+ticked only at its user timeout, which closes it. What a resend can still do
+counts only while the idle timer is not reached: a tick is not asked to lower
+this count, only not to raise it. -/
 def tickingAt {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   if cold then reachedAt row.incarnation.timers.idle e
   else
@@ -204,7 +206,7 @@ def tickingAt {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : N
     reachedAt row.incarnation.timers.idle e +
     reachedAt row.incarnation.timers.retransmit e +
     reachedAt row.incarnation.timers.ack e +
-    (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1)
+    liveCount (reachedAt row.incarnation.timers.retransmit e) (1 - reachedAt row.incarnation.timers.idle e) row
 
 theorem tickingAt_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
     tickingAt e cold row ≤ 6 := by
@@ -215,17 +217,22 @@ theorem tickingAt_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf 
     have h2 := reachedAt_le row.incarnation.timers.idle e
     have h3 := reachedAt_le row.incarnation.timers.retransmit e
     have h4 := reachedAt_le row.incarnation.timers.ack e
-    have htw : (match row.incarnation.state with
-        | conn.State.TimeWait =>
-          if row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = true ∧
-            e = seq.FAR.val then 1 else 0
-        | _ => 0) ≤ 1 := by
-      cases row.incarnation.state <;> simp only []
-      all_goals try exact Nat.zero_le 1
-      split <;> omega
-    have hlive : (match row.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤ 1 := by
-      cases row.incarnation.state <;> decide
-    omega
+    by_cases tw : row.incarnation.state = .TimeWait
+    · have live := liveCount_else (row := row) (reachedAt row.incarnation.timers.retransmit e)
+        (1 - reachedAt row.incarnation.timers.idle e)
+        (by rw [tw]; exact conn.State.noConfusion) (by rw [tw]; exact conn.State.noConfusion)
+      rw [live, tw]
+      simp only []
+      split_ifs <;> omega
+    · have live := liveCount_le (reachedAt row.incarnation.timers.retransmit e)
+        (1 - reachedAt row.incarnation.timers.idle e) row
+      have far : (match row.incarnation.state with
+          | conn.State.TimeWait =>
+            if row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = true ∧
+              e = seq.FAR.val then 1 else 0
+          | _ => 0) = 0 := by
+        cases st : row.incarnation.state <;> first | rfl | exact absurd st tw
+      omega
 
 /-- Reading a row's mark as holding does not raise the timers it counts. -/
 theorem tickingAt_marked_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :

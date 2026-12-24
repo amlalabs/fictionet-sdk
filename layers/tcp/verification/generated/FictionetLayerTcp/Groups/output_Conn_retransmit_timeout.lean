@@ -18,8 +18,8 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.alive_Conn_half_open_passive
-public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
-public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.alive_Conn_put_off
+public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
@@ -483,7 +483,7 @@ def output.Conn.retransmit_timeout
           }
       if b6 && b7
       then
-        alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+        alive.Conn.put_off coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -503,7 +503,7 @@ def output.Conn.retransmit_timeout
                     send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
-          }
+          } false
       else
         ok
           {

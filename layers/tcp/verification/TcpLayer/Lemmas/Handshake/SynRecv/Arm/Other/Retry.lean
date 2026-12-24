@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryRow
 import TcpLayer.Lemmas.Advice.RowMatch
+import TcpLayer.Lemmas.Timers.RowTimersKept
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`): a SYN-RECEIVED row sends its SYN,ACK again
@@ -171,6 +172,15 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
         (fun p _ => TcpLayerTopAdviceEntry.advised_parts_symm _ p) tracked0
     · rw [passiveSynRetryRow_of_below reached] at tracked0
       exact tracked0
+  -- The idle timer is armed again from the fields of the rewound row.
+  have timers : TcpLayerRowTimers.RowTimers row' := by
+    have held := TcpLayerRowTimers.RowTimers.of_inv hNB hslot
+    have inputs := TcpLayerRowTimers.TimerInputs.of_slot hRows hslot
+    obtain ⟨idle, noKeepAlive, off, -, due⟩ := held.idle_deadlines_exact
+    exact .rearmed ⟨inputs.keep_alive_ms, inputs.user_timeout_ms, fun four =>
+        let ⟨iss, from_, since, heard, rto⟩ := inputs.clocks four
+        ⟨iss, from_.trans hle, since.trans hle, heard.trans hle, rto⟩⟩
+      noKeepAlive off idle (KaOwedDue.frame due rfl rfl rfl rfl rfl rfl rfl hle rfl) held.timers_wake_eq
   have step := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor
     (nx := row.send.iss) (x := x) (m := segIn.ip) (s' := s') (row' := row') (now := now)
     (b := .Upward (.Transport proto dg))
@@ -194,7 +204,8 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
           have := hRel.host_queue.reports_owed_sound hro at_ row hslot
           rw [hp] at this; cases this)
     F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl timers
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     env.challenge_le (by show eff.val ≤ s2.clock.val; rw [F.clock2]) hle rfl env.cold
     (fun _ => rfl) id (fun _ => Or.inl rfl)
     (by

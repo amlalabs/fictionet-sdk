@@ -113,7 +113,10 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
         exact ⟨eligible, at_, before.trans later, due⟩
       idle_deadlines_exact := by
         obtain ⟨d1, d2, d3, d4, d5⟩ := h.idle_deadlines_exact
-        exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later⟩
+        have none_ : ∀ r : conn.Conn Bf Rn, r.state = .Closed → userTimeoutDeadline r = seq.FAR.val :=
+          fun r over => by simp [userTimeoutDeadline, over]
+        have same := (none_ row closed).trans (none_ (closedRead row now buffer cold mask) is).symm
+        exact ⟨d1, d2, d3, fun on => ⟨(d4 on).1, (d4 on).2.trans same⟩, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl later⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ active => absurd active inactive

@@ -5,6 +5,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
+public import FictionetLayerTcp.Groups.alive_Conn_arm_idle
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
@@ -92,50 +93,87 @@ def arrive.Conn.retry_passive_syn
               if b2
               then ok (some arrive.Reply.None, self1)
               else
-                if self1.incarnation.retrans.retransmissions >=
+                let b3 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self1
+                        with
+                        incarnation :=
+                          {
+                            self1.incarnation
+                              with
+                              send :=
+                                {
+                                  self1.incarnation.send
+                                    with
+                                    next := self1.incarnation.send.iss
+                                }
+                          },
+                        owes := true
+                    }
+                let self2 ←
+                  if b3
+                  then
+                    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self1
+                          with
+                          incarnation :=
+                            {
+                              self1.incarnation
+                                with
+                                send :=
+                                  {
+                                    self1.incarnation.send
+                                      with
+                                      next := self1.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                  else
+                    ok
+                      {
+                        self1
+                          with
+                          incarnation :=
+                            {
+                              self1.incarnation
+                                with
+                                send :=
+                                  {
+                                    self1.incarnation.send
+                                      with
+                                      next := self1.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                if self2.incarnation.retrans.retransmissions >=
                   conn.R1_RETRANSMISSIONS
                 then
                   ok (some arrive.Reply.Advise,
                     {
-                      self1
+                      self2
                         with
                         incarnation :=
                           {
-                            self1.incarnation
+                            self2.incarnation
                               with
-                              send :=
-                                {
-                                  self1.incarnation.send
-                                    with
-                                    next := self1.incarnation.send.iss
-                                },
                               retrans :=
                                 {
-                                  self1.incarnation.retrans
+                                  self2.incarnation.retrans
                                     with
                                     negative_advice_owed := true
                                 }
-                          },
-                        owes := true
+                          }
                     })
-                else
-                  ok (some arrive.Reply.None,
-                    {
-                      self1
-                        with
-                        incarnation :=
-                          {
-                            self1.incarnation
-                              with
-                              send :=
-                                {
-                                  self1.incarnation.send
-                                    with
-                                    next := self1.incarnation.send.iss
-                                }
-                          },
-                        owes := true
-                    })
+                else ok (some arrive.Reply.None, self2)
           else
             ok (none,
               { self with incarnation := { self.incarnation with state := s } })

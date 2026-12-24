@@ -190,7 +190,7 @@ theorem retransmit_timeout_spec {B E : Type}
         (row.send.max ≠ row.send.una ∧
         ∃ (c' : congestion.Congestion) (cb' : congestion.Cubic) (rtt' : fictionet_core.rtt.Tcp) (mask : U8)
           (cwr_owed' : Bool) (red_until' pls' ple' next' : U64) (resend' : conn.Resend) (retrans' : U64),
-          (mask.val &&& conn.COLD_DEFERRED.val) = (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+          (mask.val &&& conn.COLD_DEFERRED.val) = (if TcpEffect.rearms row then 0 else row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
           (mask.val &&& conn.COLD_IW.val) = (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) ∧
           (RttProofs.tcp rtt').Bounded ∧
           rtt'.rto.val = min 60000 (2 * row.rtt.rto.val) ∧

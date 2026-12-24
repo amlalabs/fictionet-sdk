@@ -2,7 +2,9 @@
 module
 public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 import all FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+public import FictionetLayerTcpCounted.alive_Conn_arm_idle
 public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
+public import FictionetLayerTcpCounted.assemble_Run
 public import FictionetLayerTcpCounted.conn_INVALID_RATELIMIT_MS
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -75,50 +77,87 @@ def arrive.Conn.retry_passive_syn
               if b2
               then _root_.Counted.C.pure (some arrive.Reply.None, self1)
               else
-                if self1.incarnation.retrans.retransmissions >=
+                let b3 ←
+                  alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self1
+                        with
+                        incarnation :=
+                          {
+                            self1.incarnation
+                              with
+                              send :=
+                                {
+                                  self1.incarnation.send
+                                    with
+                                    next := self1.incarnation.send.iss
+                                }
+                          },
+                        owes := true
+                    }
+                let self2 ←
+                  if b3
+                  then
+                    alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self1
+                          with
+                          incarnation :=
+                            {
+                              self1.incarnation
+                                with
+                                send :=
+                                  {
+                                    self1.incarnation.send
+                                      with
+                                      next := self1.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                  else
+                    _root_.Counted.C.pure
+                      {
+                        self1
+                          with
+                          incarnation :=
+                            {
+                              self1.incarnation
+                                with
+                                send :=
+                                  {
+                                    self1.incarnation.send
+                                      with
+                                      next := self1.incarnation.send.iss
+                                  }
+                            },
+                          owes := true
+                      }
+                if self2.incarnation.retrans.retransmissions >=
                   conn.R1_RETRANSMISSIONS
                 then
                   _root_.Counted.C.pure (some arrive.Reply.Advise,
                     {
-                      self1
+                      self2
                         with
                         incarnation :=
                           {
-                            self1.incarnation
+                            self2.incarnation
                               with
-                              send :=
-                                {
-                                  self1.incarnation.send
-                                    with
-                                    next := self1.incarnation.send.iss
-                                },
                               retrans :=
                                 {
-                                  self1.incarnation.retrans
+                                  self2.incarnation.retrans
                                     with
                                     negative_advice_owed := true
                                 }
-                          },
-                        owes := true
+                          }
                     })
-                else
-                  _root_.Counted.C.pure (some arrive.Reply.None,
-                    {
-                      self1
-                        with
-                        incarnation :=
-                          {
-                            self1.incarnation
-                              with
-                              send :=
-                                {
-                                  self1.incarnation.send
-                                    with
-                                    next := self1.incarnation.send.iss
-                                }
-                          },
-                        owes := true
-                    })
+                else _root_.Counted.C.pure (some arrive.Reply.None, self2)
           else
             _root_.Counted.C.pure (none,
               { self with incarnation := { self.incarnation with state := s } })
@@ -138,6 +177,8 @@ theorem arrive.Conn.retry_passive_syn.up
     Up (fictionet_layer_tcp.arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) (arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.returns_to_listen.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
   unfold fictionet_layer_tcp.arrive.Conn.retry_passive_syn arrive.Conn.retry_passive_syn
   count_walk
 
@@ -151,6 +192,8 @@ theorem arrive.Conn.retry_passive_syn.down
     Down (fictionet_layer_tcp.arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) (arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent) := by
   have := @fictionet_layer_tcp.Counted.arrive.Conn.returns_to_listen.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.invalid_ack_paced.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down
   unfold fictionet_layer_tcp.arrive.Conn.retry_passive_syn arrive.Conn.retry_passive_syn
   count_walk
 

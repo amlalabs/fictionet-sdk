@@ -511,8 +511,17 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       · rw [hut_val]; unfold userTimeoutDeadline
         have hms := (hut_valid hfar).1
         have hgt_r : row.send.una.val < row.send.max.val := by rw [una, maxSent]; exact outstanding
+        have hleft : TcpEffect.resendLeft row = false := by
+          refine TcpEffect.resendLeft_false ?_ (backoffRun.idle.unmarked hrearm)
+          have next : row.send.next = _ := backoffRun.effects.next_send
+          have unaRow : row.send.una = r.send.una := kept .sendUna (by decide)
+          change row.send.next.val ≤ row.send.una.val
+          rw [next, unaRow]
+          split
+          · rename_i atIss; rw [atIss]
+          · exact le_refl _
         dsimp only
-        simp only [hst_sr, hms, hgt_r, hho_row, Bool.false_eq_true, or_false, ↓reduceIte]
+        simp only [hst_sr, hms, hgt_r, hho_row, hleft, Bool.false_eq_true, or_false, ↓reduceIte]
         split_ifs
         · exact TcpLayerTopTimersTickRow.u64_val_le_far _
         · exact TcpLayerTopTimersTickRow.u64_val_le_far _

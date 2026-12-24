@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_sent_cold
 import all FictionetLayerTcp.Groups.output_Conn_sent_cold
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.output_Conn_initial_segments_sent
 public import FictionetLayerTcpCounted.output_Conn_sent_zwp
 public import FictionetLayerTcpCounted.output_round_sent

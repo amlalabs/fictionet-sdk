@@ -1,5 +1,8 @@
+import TcpLayer.Effect.Tcp.ResolutionFailure
+import TcpLayer.Lemmas.NoHangs.Deferred.MarkedIdle
 import TcpLayer.Lemmas.NoHangs.Deferred.WorkLe
 import TcpLayer.Lemmas.NoHangs.Deferred.Ticking
+import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.NoHangs.Deferred.SilentParts
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
@@ -19,6 +22,9 @@ clock's ceiling (so not already deferred, `prepare_reset_fresh_at`), `deferred` 
   level of `retryBurst`, only its idle timer;
 * a row marked before owed again (`prepare_row_deferred_facts`) and owes no
   more: `coldOwes` falls by one.
+
+The segment may first have been marked as waiting for an IPv6 link address
+(`waiting_for_v6`): the work does not read that mark.
 
 The mark is set at the clock the move runs at: when the clock moves on,
 `retryBurst` falls; otherwise the deferral is not behind the clock (`L5`). -/
@@ -72,12 +78,14 @@ theorem owedLive_of_owed_bit {t : Tcp M Bf Rn Rw Ow} (h : (t.deferred_mask.val &
   unfold owedLive
   rw [ite_eq_right hn]
 
-theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
+theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
+    {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
-    (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
+    (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
+    (waits : marked = s₁ ∨ ∃ token, (tcpTakes mem).LayerInst.waiting_for_v6 s₁ token = ok marked)
+    (hmove : (tcpTakes mem).LayerInst.deferred marked now = ok s')
     (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
     retryBurst mem s' < retryBurst mem s₁ ∨
       (retryBurst mem s' ≤ retryBurst mem s₁ ∧ tailHead mem s' < tailHead mem s₁) := by
@@ -86,14 +94,16 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   obtain ⟨_, _, chosen, _⟩ := TcpLayerTopTimersProgress.choose_len_facts mem laws.rows s s₁ now
     (some len) count hcnt rel.clock_inv.clock_lt_far hcl
-  change Tcp.deferred_chosen mem s₁ now = ok s' at hmove
+  change Tcp.deferred_chosen mem marked now = ok s' at hmove
   have hE : s₁.clock.val ≤ (effNow s₁ now).val := by rw [effNow_val]; omega
   rcases chosen len rfl with hreset | ⟨ridx, _, hp, _⟩
   · -- The owed head reset, not already deferred: `owedLive` falls.
     obtain ⟨hpos, _, _⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s₁ now len
       count hcnt hcl hreset
     have fresh := prepare_reset_fresh_at rel hprep hreset (below hreset)
-    rw [TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset (below hreset), stepped_eq,
+    have same : marked = s₁ := waits.elim id fun ⟨token, run⟩ =>
+      Library.ok_inj (run.symm.trans (TcpEffect.waiting_v6_reset mem hreset token))
+    rw [same, TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset (below hreset), stepped_eq,
       ok.injEq] at hmove
     have hs'clk : s'.clock = effNow s₁ now := by rw [← hmove]
     have hs'at : s'.deferred_at = effNow s₁ now := by rw [← hmove]
@@ -128,25 +138,40 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
   · -- A row's segment.
     obtain ⟨_, c, ⟨n, hcnt1, hlt, hc⟩, hlive, _, _, howes⟩ :=
       TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts rel.toRel hprep hp
+    obtain ⟨rows, token, waited, rowsCount, rowsRead⟩ : ∃ rows token, marked = { s₁ with rows := rows } ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok n ∧
+        ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows j =
+          if j = ridx then ok (some { c with incarnation.wait_v6 := token })
+          else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₁.rows j := by
+      rcases waits with same | ⟨token, run⟩
+      · refine ⟨s₁.rows, c.incarnation.wait_v6, same, hcnt1, fun j => ?_⟩
+        by_cases here : j = ridx
+        · rw [ite_eq_left here, here]; exact hc
+        · rw [ite_eq_right here]
+      · obtain ⟨next, wrote, shape, count, read⟩ := TcpEffect.waiting_v6_row mem laws.rows s₁ token hp hc
+        exact ⟨next.rows, token, (Library.ok_inj (run.symm.trans wrote)).trans shape, count.trans hcnt1, read⟩
+    subst waited
     obtain ⟨armed, arm, armFields⟩ := TcpLayerTopTimersChosen.arm_deferred_first_fields
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c s₁.built.plan (effNow s₁ now)
+      { c with incarnation.wait_v6 := token } s₁.built.plan (effNow s₁ now)
     obtain ⟨t', turn', hdef_eq, hcnt', _, hread⟩ :=
-      TcpLayerTopTimersChosen.deferred_chosen_row mem laws.rows s₁ now ridx c armed n hp hcnt1 hlt hc arm
+      TcpLayerTopTimersChosen.deferred_chosen_row mem laws.rows { s₁ with rows := rows } now ridx _ armed n
+        hp rowsCount hlt ((rowsRead ridx).trans (ite_eq_left rfl)) arm
     rw [hdef_eq, stepped_eq, ok.injEq] at hmove
-    have hs'clk : s'.clock = effNow s₁ now := by rw [← hmove]
-    have hs'at : s'.deferred_at = effNow s₁ now := by rw [← hmove]
-    have hs'mask : s'.deferred_mask = s₁.deferred_mask ||| DEFERRED_ROWS := by rw [← hmove]
-    have hs'rows : s'.rows = t' := by rw [← hmove]
-    have hs'owed : s'.owed_len = s₁.owed_len := by rw [← hmove]
+    have hs'clk : s'.clock = effNow s₁ now := (congrArg (·.clock) hmove).symm
+    have hs'at : s'.deferred_at = effNow s₁ now := (congrArg (·.deferred_at) hmove).symm
+    have hs'mask : s'.deferred_mask = s₁.deferred_mask ||| DEFERRED_ROWS :=
+      (congrArg (·.deferred_mask) hmove).symm
+    have hs'rows : s'.rows = t' := (congrArg (·.rows) hmove).symm
+    have hs'owed : s'.owed_len = s₁.owed_len := (congrArg (·.owed_len) hmove).symm
     have hcnt's : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n := by
       rw [hs'rows]; exact hcnt'
     have hread_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows ridx =
         ok (some (deferRow armed)) := by rw [hs'rows, hread]; simp
     have hother : ∀ j, j ≠ ridx → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₁.rows j := fun j hj => by
-      rw [hs'rows, hread]; simp [hj]
+      rw [hs'rows, hread, ite_eq_right hj]; exact (rowsRead j).trans (ite_eq_right hj)
     by_cases hgt : s₁.clock.val < (effNow s₁ now).val
     · exact Or.inl (retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hs'clk]; exact hgt)))
     · have hce : s'.clock = s₁.clock := hs'clk.trans (UScalar.eq_of_val_eq (by omega))
@@ -156,30 +181,51 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
           rowMssBudget (deferRow armed) = rowMssBudget c ∧
           TcpLayerFlight.flightRetryWork (deferRow armed).flight = TcpLayerFlight.flightRetryWork c.flight ∧
           (deferRow armed).owes = false ∧
-          (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED ∧
-          (deferRow armed).incarnation.timers.idle = c.incarnation.timers.idle := by
+          (deferRow armed).incarnation.cold_mask = c.incarnation.cold_mask ||| conn.COLD_DEFERRED := by
         rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩ <;>
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm, hidle⟩ := hsame
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      obtain ⟨hp4, hr2, hs1, hmss, hwork, hdo, hdm⟩ := hsame
       have hmarked : coldBit (deferRow armed) ≠ 0 := by
         unfold coldBit; rw [hdm]; exact cold_bit_or _
-      have h0 : tickingCount s₁.clock (deferRow armed) = timerReached c.incarnation.timers.idle s₁.clock := by
-        rw [tickingCount_marked _ hmarked, hidle]
+      have h0 := tickingCount_marked s₁.clock hmarked
+      have shape : ArmedOf { c with incarnation.wait_v6 := token } armed := by
+        rcases armFields with same | ⟨una, far, _, _, eq, _, _⟩
+        · exact Or.inl same
+        · refine Or.inr ⟨una, far, _, _, ?_, eq⟩
+          rfl
+      have slot₁ : SlotSome mem s₁ ridx c := ⟨n, hcnt1, hlt, hc⟩
+      obtain ⟨_, _, hRows₁, hNb₁, _⟩ := nextRel.toRel.witness
+      have timers := TcpLayerRowTimers.RowTimers.of_inv hNb₁ slot₁
+      have hidle : (c.incarnation.state = .SynReceived ∧ coldBit c = 0 ∧
+            c.incarnation.send.next.val ≤ c.incarnation.send.una.val) ∨
+          c.incarnation.timers.idle.val ≤ (deferRow armed).incarnation.timers.idle.val :=
+        deferRow_idle (c := { c with incarnation.wait_v6 := token })
+          ⟨timers.1, timers.2, timers.3, timers.4⟩
+          (fun four => ((TcpLayerRowTimers.TimerInputs.of_slot hRows₁ slot₁).clocks four).1) shape
       have h5 : L5 s' ≤ L5 s₁ := by
         rw [L5_of_at_clock (hs'at.trans hs'clk.symm)]; exact Nat.zero_le _
       have howed : s'.owed_len.val ≤ s₁.owed_len.val := by rw [hs'owed]
       by_cases hcold : coldBit c = 0
       · -- Not marked before: its `tickingCount` falls to its idle timer.
         left
-        have h1 := tickingCount_pos s₁.clock hcold hlive
-        have hlt' : rowBurstLt s₁.clock c (deferRow armed) := Or.inr ⟨hp4, Or.inl (by omega)⟩
+        have falls : tickingCount s₁.clock (deferRow armed) < tickingCount s₁.clock c := by
+          rcases hidle with ⟨syn, _, back⟩ | later
+          · have h1 := tickingCount_syn_received s₁.clock hcold syn back
+            have h2 := timerReached_le (deferRow armed).incarnation.timers.idle s₁.clock
+            omega
+          · have h1 := tickingCount_pos s₁.clock hcold hlive
+            have h2 := TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock later
+            omega
+        have hlt' : rowBurstLt s₁.clock c (deferRow armed) := Or.inr ⟨hp4, Or.inl falls⟩
         exact retryBurst_lt_of_burst mem (burst_lt_of_row_update mem hce h5 howed hcnt1 hcnt's
           hlt hc hread_at hother hlt')
       · -- Marked before: it owes no more.
         right
         have hc0 := tickingCount_marked s₁.clock hcold
+        have h2 := TcpLayerTopTimersBurstSent.timerReached_mono_ge _ _ s₁.clock (hidle.resolve_left fun h => hcold h.2.1)
         have hle : rowBurstLe s₁.clock c (deferRow armed) :=
-          Or.inr ⟨hp4, Or.inr ⟨by omega, Or.inr ⟨hr2, le_of_eq hs1⟩⟩⟩
+          Or.inr ⟨hp4, (Nat.lt_or_eq_of_le ((h0.trans_le h2).trans_eq hc0.symm)).imp id
+            fun same => ⟨same, Or.inr ⟨hr2, le_of_eq hs1⟩⟩⟩
         refine ⟨?_, ?_⟩
         · have previous := burst_le_of_row_update mem hce h5 howed hcnt1 hcnt's hlt hc hread_at
             hother hle

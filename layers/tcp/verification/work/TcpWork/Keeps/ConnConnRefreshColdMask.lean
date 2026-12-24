@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+import FictionetLayerTcpCounted.conn_COLD_IW
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
 import FictionetLayerTcpCounted.alive_Conn_zwp_acked

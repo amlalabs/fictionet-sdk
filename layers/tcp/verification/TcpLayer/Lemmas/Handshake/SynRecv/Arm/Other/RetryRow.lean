@@ -19,10 +19,11 @@ namespace TcpLayerTopHandshakeSynRecvArmOtherRetry
 
 variable {Bf Rn : Type}
 
-/-- The answered row with SND.NXT back at the ISS. -/
+/-- The answered row with SND.NXT back at the ISS and its idle timer armed again. -/
 def rewoundRow (row : conn.Conn Bf Rn) (eff : U64) : conn.Conn Bf Rn :=
-  { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed row.cold_mask eff with
-    incarnation.send.next := row.send.iss }
+  TcpEffect.rearmed
+    { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed row.cold_mask eff with
+      incarnation.send.next := row.send.iss }
 
 /-- Below R1 the retry leaves the rewound row. -/
 theorem passiveSynRetryRow_of_below {row : conn.Conn Bf Rn} {eff : U64}

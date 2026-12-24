@@ -539,6 +539,8 @@ theorem receive_taken
             have hs_fn : row1.incarnation.send.fin = row.incarnation.send.fin := congrArg conn.Sending.fin hr_send
             rw [hs_st, hs_op, hs_fn]
           have hrt_eq : row1.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rw [hrow'_eq]
+          have hleft_eq : TcpEffect.resendLeft row1 = TcpEffect.resendLeft row :=
+            TcpEffect.resendLeft_congr (congrArg conn.Sending.una hr_send) (congrArg conn.Sending.next hr_send) hdef'
           have htm_eq : row1.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by rw [hrow'_eq]
           unfold userTimeoutDeadline at eu ⊢
           rw [show row1.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
@@ -549,7 +551,7 @@ theorem receive_taken
               show row1.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row1.last_heard = row.last_heard from by rw [hrow'_eq],
               show row1.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
-              hho_eq, hrt_eq, htm_eq]; exact eu)
+              hho_eq, hrt_eq, htm_eq, hleft_eq]; exact eu)
       (by rw [show row1.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hr_sbuf])
       (fun x => Or.inl (by rw [hr_sbuf] at x; exact x))

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.DeferredChosen
+import TcpLayer.Effect.Alive.PutOff
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Lemmas.Queue.TakeOwedRows
 import TcpLayer.Effect.Tcp.Earliest
@@ -287,7 +288,18 @@ theorem arm_deferred_first_fields {B E : Type}
 #print axioms arm_deferred_first_fields
 /-- Mark a timer-armed row as deferred and owing nothing. -/
 def deferRow (c : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
-  { c with owes := false, incarnation.cold_mask := c.incarnation.cold_mask ||| conn.COLD_DEFERRED }
+  { c with
+    owes := false
+    incarnation := { c.incarnation with
+      timers := { c.incarnation.timers with
+        idle := (TcpEffect.putOffParts true c).idle
+        wake := (TcpEffect.putOffParts true c).wake }
+      keep_alive_at := (TcpEffect.putOffParts true c).keepAlive
+      user_timeout_at := (TcpEffect.putOffParts true c).userTimeout
+      cold_mask := c.incarnation.cold_mask ||| conn.COLD_DEFERRED } }
+
+/-- `deferRow` is `put_off` with nothing owed. -/
+theorem deferRow_eq (c : conn.Conn Bf Rn) : deferRow c = { TcpEffect.putOff true c with owes := false } := rfl
 
 /-- Deferring a prepared segment preserves the clock that selected its ISS.
 The retry clock starts at the lower-layer callback instead. -/
@@ -472,16 +484,16 @@ theorem deferred_chosen_row
     ok_of_spec (UScalar.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
   have hnxv' : nx.val = at_.val + 1 := by simpa using hnxv
   have hc1' := hc1
-  simp only [deferRow] at hc1'
+  simp only [deferRow_eq] at hc1'
   simp only [TcpEffect.Tcp.deferred_chosen_eq]
   rw [step_clock_eq]
   by_cases hlt2 : nx.val < n.val
   · have hlt2' : nx < n := hlt2
     refine ⟨back0 (some (deferRow armed)), nx, ?_, hc1, hlt2, hread⟩
-    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
+    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, TcpEffect.put_off_eq, deferRow_eq]
   · have hlt2' : ¬ nx < n := hlt2
     refine ⟨back0 (some (deferRow armed)), 0#usize, ?_, hc1, by simp; omega, hread⟩
-    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
+    simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, TcpEffect.put_off_eq, deferRow_eq]
 
 /-- Deferring the actual prepared output keeps the planning flight facts in every slot. -/
 theorem deferred_chosen_preserves_planning_flight

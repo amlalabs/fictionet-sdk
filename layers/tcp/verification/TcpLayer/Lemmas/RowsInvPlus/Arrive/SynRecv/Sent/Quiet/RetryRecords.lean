@@ -41,9 +41,8 @@ variable {Bf Rn : Type}
 once R1 is reached. -/
 theorem passiveSynRetryRow_eq (row : conn.Conn Bf Rn) (eff : U64) :
     TcpEffect.passiveSynRetryRow { row with now := eff } =
-      { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
-          row.cold_mask eff with
-        incarnation.send.next := row.send.iss
+      { TcpEffect.rearmed { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
+          row.cold_mask eff with incarnation.send.next := row.send.iss } with
         incarnation.retrans.negative_advice_owed :=
           if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
           else row.incarnation.retrans.negative_advice_owed } := rfl
@@ -106,9 +105,8 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   rw [passiveSynRetryRow_eq]
   let c' : conn.Conn Bf Rn :=
-    { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
-        row.cold_mask eff with
-      incarnation.send.next := row.send.iss
+    { TcpEffect.rearmed { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
+        row.cold_mask eff with incarnation.send.next := row.send.iss } with
       incarnation.retrans.negative_advice_owed :=
         if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
         else row.incarnation.retrans.negative_advice_owed }

@@ -18,17 +18,27 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
+/-- In SYN-RECEIVED no keep-alive is due, so the step keeps the ACK owed, its
+timer and the keep-alive owed. -/
+def AckKept {B E : Type} (row row' : conn.Conn B E) : Prop :=
+  row.incarnation.state = .SynReceived →
+    row'.incarnation.timers.ack = row.incarnation.timers.ack ∧ ackBit row' = ackBit row ∧ kaBit row' = kaBit row
+
 /-- `keep_alive_due` that keeps the row open keeps its sending core. -/
 theorem keep_alive_due_core {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row kept : conn.Conn B E)
     (h : alive.Conn.keep_alive_due iR iM eR eM row now = ok (false, kept)) :
-    CoreSame row kept ∧ kept.reset = row.reset ∧ probeAnsBit kept = probeAnsBit row := by
+    CoreSame row kept ∧ kept.reset = row.reset ∧ probeAnsBit kept = probeAnsBit row ∧ AckKept row kept := by
   cases (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, kept)).mp h with
-  | owed => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  | owedAck => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  | restart => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  | owed eligible =>
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
+      fun syn => by rcases eligible with st | st | st <;> cases st.symm.trans syn⟩
+  | owedAck eligible =>
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
+      fun syn => by rcases eligible with st | st | st <;> cases st.symm.trans syn⟩
+  | restart => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- The rearm of `idle_due` that keeps the row open keeps its sending core. -/
 theorem idle_rearm_core {B E : Type}
@@ -36,17 +46,17 @@ theorem idle_rearm_core {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row row' : conn.Conn B E)
     (h : TcpEffect.IdleDueRearm iR iM eR eM row now (false, row')) :
-    CoreSame row row' ∧ row'.reset = row.reset := by
+    CoreSame row row' ∧ row'.reset = row.reset ∧ AckKept row row' := by
   cases h with
   | keepAlive _ keep arm =>
-    obtain ⟨c, r, _⟩ := keep_alive_due_core iR iM eR eM now row _ keep
+    obtain ⟨c, r, _, kept⟩ := keep_alive_due_core iR iM eR eM now row _ keep
     rw [TcpEffect.arm_idle_eq] at arm
     obtain rfl := ok_inj arm
-    exact ⟨c.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, r⟩
+    exact ⟨c.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, r, kept⟩
   | noKeepAlive _ arm =>
     rw [TcpEffect.arm_idle_eq] at arm
     obtain rfl := ok_inj arm
-    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
 
 /-- **`idle_due` that keeps the row open does not raise its weight.** -/
 theorem idle_due_false_weight {B E : Type}
@@ -59,21 +69,25 @@ theorem idle_due_false_weight {B E : Type}
     CoreSame row row' ∧ rowWeight now.val row' ≤ rowWeight now.val row := by
   obtain ⟨_, _, open_⟩ := idle_due_burst iR iM eR eM now row row' false hnow hidle h
   obtain ⟨hp, _, _, _, _, _, _, _, hack, hid0, same, _⟩ := open_ rfl
-  have core : CoreSame row row' ∧ row'.reset = row.reset := by
+  have core : CoreSame row row' ∧ row'.reset = row.reset ∧ AckKept row row' := by
     cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
-    | quiet => exact ⟨CoreSame.refl row, rfl⟩
+    | quiet => exact ⟨CoreSame.refl row, rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
     | rearm _ _ _ _ rearm => exact idle_rearm_core iR iM eR eM now row row' rearm
     | answered _ _ _ _ rearm =>
-      obtain ⟨c, r⟩ := idle_rearm_core iR iM eR eM now _ row' rearm
-      refine ⟨CoreSame.trans ?_ c, r⟩
+      obtain ⟨c, r, kept⟩ := idle_rearm_core iR iM eR eM now _ row' rearm
+      refine ⟨CoreSame.trans ?_ c, r, kept⟩
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨core.1, ?_⟩
   by_cases quiet : timerReached row.incarnation.timers.idle now = 0
   · rw [same quiet]
   · have one : timerReached row.incarnation.timers.idle now = 1 := by
       have := timerReached_le row.incarnation.timers.idle now; omega
-    have hr : resetBit row' = resetBit row := by unfold resetBit; rw [core.2]
-    apply weight_le_core core.1 (le_of_eq hp) (le_of_eq hr)
+    have hr : resetBit row' = resetBit row := by unfold resetBit; rw [core.2.1]
+    refine weight_le_core core.1 (le_of_eq hp) (le_of_eq hr) ?_ fun syn => ?_
+    case refine_2 =>
+      obtain ⟨timer, ack, ka⟩ := core.2.2 syn
+      rw [timer, ack, ka, reachedAt_val, reachedAt_val, one, hid0]
+      exact ⟨Nat.zero_le _, le_refl _⟩
     rw [reachedAt_val, reachedAt_val, reachedAt_val, reachedAt_val, one, hid0]
     have := ackBit_le row'
     have := kaBit_le row'

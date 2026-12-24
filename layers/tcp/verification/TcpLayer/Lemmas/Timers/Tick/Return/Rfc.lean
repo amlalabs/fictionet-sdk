@@ -131,6 +131,7 @@ theorem hut_false_of_idleNoClose (now : U64)
       retransmissionTimeouts inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) = 0)
     (hrto_due : TcpEffect.halfOpenPassive row = true →
       row.retrans.retransmissions ≠ 0#u8 →
+      TcpEffect.resendLeft row = false →
       row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val) :
     userTimeoutExpiredAt inc.agreed (entries inc.log) now.val = false := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial

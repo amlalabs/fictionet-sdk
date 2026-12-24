@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 import all FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcpCounted.alive_Conn_half_open_passive
-public import FictionetLayerTcpCounted.alive_Conn_half_open_user_timeout_deadline
+public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.seq_max64
 public import CoreProofs.Lemmas.CountedBound

@@ -731,7 +731,7 @@ theorem sent_tail_preserves {B E : Type}
         conn.Conn.send conn.Conn.outstanding_since conn.Conn.keep_alive_ms conn.Conn.probes_unanswered
         conn.Conn.last_heard conn.Conn.keep_alive_from conn.Conn.rtt
         TcpEffect.halfOpenPassive TcpEffect.inSynReceived TcpLayerReturnsToListen.returnsToListen
-        TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin
+        TcpLayerReturnsToListen.openedPassive TcpLayerReturnsToListen.noFin TcpEffect.resendLeft
       rw [hc1_outer, hc1_inc6, htr_c1]
     exact ⟨hka_eq1 ▸ hka_dl ▸ n1, hut_eq1 ▸ hut_dl ▸ n2, by rw [hti_eq1, hka_eq1, hut_eq1]; exact n3⟩
   · intro hcond

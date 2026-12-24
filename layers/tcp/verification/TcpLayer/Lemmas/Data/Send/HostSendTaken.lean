@@ -503,6 +503,8 @@ theorem send_written_live_step
             have hs_fn : row0'.incarnation.send.fin = row.incarnation.send.fin := by rw [hrow'_eq]
             rw [hs_st, hs_op, hs_fn]
           have hrt_eq : row0'.incarnation.retrans.retransmissions = row.incarnation.retrans.retransmissions := by rw [hrow'_eq]
+          have hleft_eq : TcpEffect.resendLeft row0' = TcpEffect.resendLeft row :=
+            TcpEffect.resendLeft_congr hr_una (by rw [hrow'_eq]) hdef'
           have htm_eq : row0'.incarnation.timers.retransmit = row.incarnation.timers.retransmit := by rw [hrow'_eq]
           unfold userTimeoutDeadline at eu ⊢
           rw [show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
@@ -514,7 +516,7 @@ theorem send_written_live_step
               show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq],
               show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
               show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq], hr_rto,
-              hho_eq, hrt_eq, htm_eq]; exact eu)
+              hho_eq, hrt_eq, htm_eq, hleft_eq]; exact eu)
       (by rw [show row0'.rtt_config = row.rtt_config from by rw [hrow'_eq]]; exact hnb.rtt_min_floor nm.row row hslot)
       (by rw [hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; omega)
       (fun hpos => by

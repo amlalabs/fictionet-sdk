@@ -60,7 +60,7 @@ Proves, per function:
 cleared and `owes` set when the mark was on, else the row as it was. -/
 def clrRow {Bf Rn : Type} (r : conn.Conn Bf Rn) : conn.Conn Bf Rn :=
   if (r.cold_mask &&& conn.COLD_DEFERRED) != 0#u8 then
-    { r with owes := true, incarnation.cold_mask := r.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED }
+    { TcpEffect.putOff false r with owes := true }
   else r
 
 /-- The row as the host's walk leaves it: cleared when rows were deferred. -/
@@ -126,20 +126,22 @@ theorem walkRow_cold_mask_sound {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn)
     · exact h
   · exact h
 
-/-- `clrRow` changes only `owes` and `cold_mask`. -/
+/-- `clrRow` changes only `owes` and what `put_off` writes. -/
 theorem clrRow_eq {Bf Rn : Type} (r : conn.Conn Bf Rn) :
-    ∃ o c, clrRow r = { r with owes := o, incarnation.cold_mask := c } := by
+    ∃ o c, clrRow r = { TcpEffect.withMark r c with owes := o } := by
   unfold clrRow
   split
   · exact ⟨_, _, rfl⟩
-  · exact ⟨r.owes, r.cold_mask, rfl⟩
+  · exact ⟨r.owes, ⟨r.incarnation.cold_mask, r.incarnation.keep_alive_at, r.incarnation.user_timeout_at,
+      r.incarnation.timers.idle, r.incarnation.timers.wake⟩, rfl⟩
 
 theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
-    ∃ o c, walkRow b r = { r with owes := o, incarnation.cold_mask := c } := by
+    ∃ o c, walkRow b r = { TcpEffect.withMark r c with owes := o } := by
   unfold walkRow
   split
   · exact clrRow_eq r
-  · exact ⟨r.owes, r.cold_mask, rfl⟩
+  · exact ⟨r.owes, ⟨r.incarnation.cold_mask, r.incarnation.keep_alive_at, r.incarnation.user_timeout_at,
+      r.incarnation.timers.idle, r.incarnation.timers.wake⟩, rfl⟩
 
 /-- The host's walk keeps the `COLD_LIMITED` bit: it clears only `COLD_DEFERRED`. -/
 theorem walkRow_limited {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
@@ -181,14 +183,14 @@ theorem walkRow_iw {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
     · rfl
   · rfl
 
-/-- `RowMatchesInc` reads neither `owes` nor `cold_mask`. -/
+/-- `RowMatchesInc` reads neither `owes` nor what `put_off` writes. -/
 theorem rmi_with {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat)
-    (row : conn.Conn Bf Rn) (o : Bool) (c : U8) (inc : Inc Msg) :
-    RowMatchesInc deviceMtu lwB lwE l nm { row with owes := o, incarnation.cold_mask := c } inc ↔
+    (row : conn.Conn Bf Rn) (o : Bool) (c : TcpEffect.MarkParts) (inc : Inc Msg) :
+    RowMatchesInc deviceMtu lwB lwE l nm { TcpEffect.withMark row c with owes := o } inc ↔
       RowMatchesInc deviceMtu lwB lwE l nm row inc :=
   ⟨fun h => { h with }, fun h => { h with }⟩
 
@@ -256,10 +258,10 @@ theorem clear_deferred_loop_step (t : Rw) (count at_ at1 : Usize)
     simp only [hlt, ↓reduceIte, hmut, bind_ok]
     by_cases hc : ((row.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
     · have hcv := (deferred_bit_iff row.cold_mask).1 hc
-      simp [hc, hcv, hat1, clrRow, lift]
+      simp [hc, hcv, hat1, clrRow, lift, TcpEffect.put_off_eq]
     · have hcv : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
         rw [deferred_bit_iff] at hc; exact Classical.byContradiction hc
-      simp [hc, hcv, hat1, clrRow, lift]
+      simp [hc, hcv, hat1, clrRow, lift, TcpEffect.put_off_eq]
 
 theorem clear_deferred_loop_spec
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
@@ -536,8 +538,9 @@ noncomputable def utDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
     else if row.incarnation.send.una.val < row.incarnation.send.max.val then
       if TcpEffect.halfOpenPassive row = true then
         if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-        else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-          row.incarnation.timers.retransmit.val
+        else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+            row.incarnation.timers.retransmit.val
       else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
     else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val then
       max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
@@ -582,7 +585,10 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
     have hho_eq : TcpEffect.halfOpenPassive
         ({ row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit } : conn.Conn B E) =
         TcpEffect.halfOpenPassive row := rfl
-    rw [hho_eq]
+    have hleft_eq : TcpEffect.resendLeft
+        ({ row with incarnation.rtt := rtt, incarnation.timers.retransmit := retransmit } : conn.Conn B E) =
+        TcpEffect.resendLeft row := rfl
+    rw [hho_eq, hleft_eq]
     cases row.incarnation.state <;> dsimp only <;>
       split_ifs <;> rcases hwait with hwait | hwait <;>
       (try (have hmv := congrArg UScalar.val hwait; omega)) <;> omega

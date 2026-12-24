@@ -379,10 +379,14 @@ theorem plain_unsent_core
         (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
+    have hCR_e' : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
+        (L ++ emitCallsEvs (slotRecordId at_ after) inc.pair t tx more emitAuxNil)
+        at_ after inc2 := by
+      simpa only [hrec_id_after] using hCR_e
     have h := changedNotBefore_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
       (s'' := s'') (refusal := reason)
       (_old := row) hslot_emit hs_emit_clk.symm
-      hft_after hgl_after hrm_emit' hCNB_e'
+      hft_after hgl_after hrm_emit' hCR_e' hCNB_e' cursorPast
     simpa only [hrec_id_after] using h
   have hC_due : ChangedDue deviceMtu mem laws s'' cs' (L ++ [ev]) at_ row' inc2 := by
     have hCR_e' : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'

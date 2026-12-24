@@ -76,7 +76,9 @@ theorem PlanStep.silent_le {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (p : Plan
     (e : Nat) (m : Bool) : rowSilent e m row' ≤ rowSilent e m row := by
   have hc : coldAt m row' = coldAt m row := by unfold coldAt; rw [p.cold_mask]
   have ht (c : Bool) : tickingAt e c row' = tickingAt e c row := by
-    unfold tickingAt; rw [p.time_wait, p.idle, p.retransmit, p.ack, p.state, p.tw_at_far]
+    unfold tickingAt
+    rw [p.time_wait, p.idle, p.retransmit, p.ack, p.state, p.tw_at_far,
+      liveCount_congr _ _ p.state (by rw [p.send]) (by rw [p.send])]
   have hp : probeAnsBit row' = probeAnsBit row := by
     unfold probeAnsBit; rw [p.from_tw, p.probe_answered]
   have hr : resetBit row' = resetBit row := by unfold resetBit; rw [p.reset]

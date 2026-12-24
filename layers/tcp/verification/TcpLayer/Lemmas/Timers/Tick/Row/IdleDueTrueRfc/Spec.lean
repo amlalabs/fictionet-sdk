@@ -98,8 +98,9 @@ theorem userTimeoutDeadline_of_hasFourTuple {B E : Type} (row : conn.Conn B E)
       then
         if TcpEffect.halfOpenPassive row = true then
           if row.incarnation.retrans.retransmissions = 0#u8 then seq.FAR.val
-          else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
-            row.incarnation.timers.retransmit.val
+          else if TcpEffect.resendLeft row then min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
+            else max (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
+              row.incarnation.timers.retransmit.val
         else min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val
       else if row.settings.keep_alive_ms ≠ seq.FAR ∧ 2 ≤ row.incarnation.probes_unanswered.val
       then max (min (row.incarnation.last_heard.val + row.settings.user_timeout_ms.val) seq.FAR.val)
@@ -266,7 +267,7 @@ theorem arm_idle_notBefore {B E : Type} (row row' : conn.Conn B E)
           have hle := Nat.le_max_left
             (min (row.incarnation.outstanding_since.val + row.settings.user_timeout_ms.val) seq.FAR.val)
             row.incarnation.timers.retransmit.val
-          omega
+          split at hlt' <;> rename_i hleft <;> simp only [hleft, Bool.false_eq_true, ↓reduceIte] <;> omega
       · simp only [hho, Bool.false_eq_true, ↓reduceIte] at hlt' ⊢
         omega
     · simp only [hmax, ↓reduceIte] at hlt'

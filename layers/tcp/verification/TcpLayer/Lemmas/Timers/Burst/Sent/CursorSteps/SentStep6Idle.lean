@@ -74,7 +74,13 @@ private theorem sent_idle_deadline_step {B E : Type}
       c_pre6.incarnation.timers.retransmit.val = min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) U64.max)
     (hreach : min (kaDeadline c_pre6) (utDeadline c_pre6) < seq.FAR.val ∧
       min (kaDeadline c_pre6) (utDeadline c_pre6) ≤ now.val) :
-    c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) := by
+    c.incarnation.timers.idle.val ≤ min (kaDeadline c_pre6) (utDeadline c_pre6) ∨
+      (c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
+        TcpEffect.resendLeft c_pre6 = true) := by
+  by_cases again : c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
+      TcpEffect.resendLeft c_pre6 = true
+  · exact .inr again
+  left
   have hnow_lt : now.val < seq.FAR.val ∨ now.val = seq.FAR.val := by
     have : now.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
     omega
@@ -188,12 +194,25 @@ private theorem sent_idle_deadline_step {B E : Type}
                       hret_cnt.resolve_left hz
                     by_cases hcm : c.incarnation.send.una.val < c.incarnation.send.max.val
                     · rw [ite_eq_left hcm, ite_eq_left hho, ite_eq_right (hrt_eq ▸ hz)] at huc
-                      rcases hret_tm with htm_eq | htm_arm
-                      · right; right; rw [hup, huc, hos.1 hcm, htm_eq]
-                      · rw [hup, htm_arm, seq.FAR_val_max]
-                        rcases hnow_lt with hlt | heq
-                        · rw [seq.FAR_val_max] at hlt; left; omega
-                        · rw [seq.FAR_val_max] at heq; right; left; omega
+                      rw [hos.1 hcm] at hup
+                      have syn := ((TcpEffect.halfOpenPassive_iff c).mp hho).1
+                      by_cases gone : TcpEffect.resendLeft c = true
+                      · rw [ite_eq_left gone] at huc
+                        right; right
+                        rw [hup, huc]
+                        split
+                        · exact le_refl _
+                        · exact le_max_left _ _
+                      · have stays : ¬ TcpEffect.resendLeft c_pre6 = true := fun left =>
+                          again ⟨syn, Bool.eq_false_iff.mpr gone, left⟩
+                        rw [ite_eq_right gone] at huc
+                        rw [ite_eq_right stays] at hup
+                        rcases hret_tm with htm_eq | htm_arm
+                        · right; right; rw [hup, huc, htm_eq]
+                        · rw [hup, htm_arm, seq.FAR_val_max]
+                          rcases hnow_lt with hlt | heq
+                          · rw [seq.FAR_val_max] at hlt; left; omega
+                          · rw [seq.FAR_val_max] at heq; right; left; omega
                     · rw [hos.2 (by omega) hgt] at hup
                       rw [hup]
                       rcases hut_ms hntw_c with hfar | hpos
@@ -201,8 +220,8 @@ private theorem sent_idle_deadline_step {B E : Type}
                       · have hrt_le : c_pre6.incarnation.timers.retransmit.val ≤ seq.FAR.val := by
                           rw [seq.FAR_val]; scalar_tac
                         rcases hnow_lt with hlt | heq
-                        · left; omega
-                        · right; left; omega
+                        · left; split <;> omega
+                        · right; left; split <;> omega
                 · rw [ite_eq_right hho] at hup
                   by_cases hcm : c.incarnation.send.una.val < c.incarnation.send.max.val
                   · rw [ite_eq_left hcm, ite_eq_right hho] at huc
@@ -284,7 +303,10 @@ theorem sent_final_progress {B E : Type}
       (c.incarnation.state = .Established ∧ self6.incarnation.state = .FinWait1) ∨
       (c.incarnation.state = .CloseWait ∧ self6.incarnation.state = .LastAck))
     (f_ret : timerReached self6.incarnation.timers.retransmit now ≤ timerReached c.incarnation.timers.retransmit now)
-    (f_id : timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now)
+    (hsent : c.incarnation.send.una.val < c.incarnation.send.next.val →
+      self6.incarnation.send.una.val < self6.incarnation.send.next.val)
+    (f_id : timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now ∨
+      ResentHalfOpen c self6)
     (hack_t : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
       self6.incarnation.ack_owed = false ∧ self6.incarnation.timers.ack = seq.FAR)
     (hack_f : (built.plan.flags &&& arrive.ACK) = 0#u8 →
@@ -315,7 +337,8 @@ theorem sent_final_progress {B E : Type}
     unfold tickingCount
     rw [hcm_eq]
     split
-    · exact f_id
+    · rename_i marked
+      exact f_id.resolve_right fun h => marked h.2.1
     · have htw_far_le : (match self6.incarnation.state with
           | .TimeWait => if self6.incarnation.timers.time_wait = seq.FAR ∧ self6.incarnation.tw_at_far = true ∧ now = seq.FAR then 1 else 0
           | _ => 0) ≤
@@ -332,14 +355,17 @@ theorem sent_final_progress {B E : Type}
         by_cases hfl : (built.plan.flags &&& arrive.ACK) = 0#u8
         · rw [(hack_f hfl).2]
         · rw [(hack_t hfl).2, timerReached_far]; exact Nat.zero_le _
-      have hlive_le : (match self6.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤
-          (match c.incarnation.state with | conn.State.Closed => 0 | _ => 1) := by
-        rcases hst_rel with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
-        · rw [h]
-        · rw [h1, h2]
-        · rw [h1, h2]
-        · rw [h1, h2]
-      exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (Nat.add_le_add (by rw [htw_eq]) htw_far_le) f_id) f_ret) hack_le) hlive_le
+      have hlive_le : timerReached self6.incarnation.timers.idle now +
+            liveCount (timerReached self6.incarnation.timers.retransmit now) 1 self6 ≤
+          timerReached c.incarnation.timers.idle now +
+            liveCount (timerReached c.incarnation.timers.retransmit now) 1 c + 0 := liveCount_sent (k := 0) (b := 1) (b' := 1) hst_rel hsent f_ret
+        (f_id.imp (fun h => ⟨h, Nat.add_le_add_right h 1⟩) id)
+        ((timerReached_le _ _).trans (Nat.le_add_left _ _))
+      have htw_time : timerReached self6.incarnation.timers.time_wait now =
+          timerReached c.incarnation.timers.time_wait now := by rw [htw_eq]
+      have sum : ∀ {w w' f f' i i' t t' a a' l l' : Nat}, w' = w → f' ≤ f → t' ≤ t → a' ≤ a →
+          i' + l' ≤ i + l + 0 → w' + f' + i' + t' + a' + l' ≤ w + f + i + t + a + l := by omega
+      exact sum htw_time htw_far_le f_ret hack_le hlive_le
   by_cases htc_lt : tickingCount now c1 < tickingCount now c
   · exact .ordinary (Or.inr ⟨hpa_final, Or.inl htc_lt⟩)
   have htc_eq : tickingCount now c1 = tickingCount now c := Nat.le_antisymm htc_le (Nat.not_lt.mp htc_lt)
@@ -511,20 +537,24 @@ theorem sent_step6_idle {B E : Type}
     self6.incarnation.timers.time_wait = self5.incarnation.timers.time_wait ∧ self6.incarnation.timers.ack = self5.incarnation.timers.ack ∧
     (self6.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     timerReached self6.incarnation.timers.retransmit now ≤ timerReached c.incarnation.timers.retransmit now ∧
-    timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now := by
+    (timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now ∨
+      ResentHalfOpen c self6) := by
   cases idle with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op; obtain rfl := ok_inj hs6_op
     exact ⟨cp_st, cp_ao, cp_res, cp_kao, cp_snd, cp_isn, hpa_eq, cp_rst, cp_reo, cp_rxt,
-      cp_tw, cp_ack, cp_cm.trans s5_cm, by rw [← s5_ret]; exact cp_ret, by rw [cp_id, s5_id]⟩
+      cp_tw, cp_ack, cp_cm.trans s5_cm, by rw [← s5_ret]; exact cp_ret, .inl (by rw [cp_id, s5_id])⟩
   | true =>
     have hon : c.incarnation.idle = .On := hidle_iff.1 rfl
     simp only [↓reduceIte] at hs6_op
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, _, _, a17, _, _⟩ :=
       arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op
-    have hid_le : timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now := by
+    have hid_le : timerReached self6.incarnation.timers.idle now ≤ timerReached c.incarnation.timers.idle now ∨
+        ResentHalfOpen c self6 := by
       by_cases hreach : self6.incarnation.timers.idle.val < seq.FAR.val ∧ self6.incarnation.timers.idle.val ≤ now.val
-      · have hle_c : c.incarnation.timers.idle.val ≤ self6.incarnation.timers.idle.val := by
+      · have hle_c : c.incarnation.timers.idle.val ≤ self6.incarnation.timers.idle.val ∨
+            (c.incarnation.state = .SynReceived ∧ TcpEffect.resendLeft c = false ∧
+              TcpEffect.resendLeft c_pre6 = true) := by
           rw [a17]
           obtain ⟨⟨hka_t, hka_f⟩, hos_t, hos_f⟩ := hs2_idle hon
           have hos_pair : (c.incarnation.send.una.val < c.incarnation.send.max.val → c_pre6.incarnation.outstanding_since = c.incarnation.outstanding_since) ∧
@@ -560,8 +590,15 @@ theorem sent_step6_idle {B E : Type}
             (by rw [cp_snd, s5_win]) (cp_rtt.trans s5_rtt) hpa_eq (cp_kms.trans s5_kms)
             hkintvl (cp_ums.trans s5_ums) (cp_lh.trans s5_lh) (by rw [cp_st, s5_st]; exact hs3_st)
             hos_pair hka_pair hho_eq hret_cnt hret_tm (by rwa [a17] at hreach)
-        exact timerReached_mono_ge c.incarnation.timers.idle self6.incarnation.timers.idle now hle_c
-      · rw [timerReached_of_not _ _ hreach]; exact Nat.zero_le _
+        refine hle_c.imp (timerReached_mono_ge c.incarnation.timers.idle self6.incarnation.timers.idle now)
+          fun ⟨syn, gone, left⟩ => ?_
+        obtain ⟨back, clear⟩ := TcpEffect.resendLeft_eq_false_iff.mp gone
+        refine ⟨syn, clear, back, ?_⟩
+        rw [a7]
+        by_contra again
+        rw [TcpEffect.resendLeft_false (Nat.not_lt.mp again) (cp_cm.trans (s5_cm.trans clear))] at left
+        cases left
+      · rw [timerReached_of_not _ _ hreach]; exact .inl (Nat.zero_le _)
     exact ⟨a1.trans cp_st, a11.trans cp_ao, a8.trans cp_res, a10.trans cp_kao, a7.trans cp_snd,
       a6.trans cp_isn, a4.trans hpa_eq, a5.trans cp_rst, a3.trans cp_reo, by rw [a9]; exact cp_rxt,
       a12.trans cp_tw, a14.trans cp_ack, by rw [a2]; exact cp_cm.trans s5_cm,

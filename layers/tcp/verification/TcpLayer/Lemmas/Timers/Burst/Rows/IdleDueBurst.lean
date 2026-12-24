@@ -50,6 +50,29 @@ open TcpLayerTopTimersBurstSent (sat_add_val timerReached_of_not timerReached_fa
 
 namespace TcpLayerTopTimersBurstRows
 
+/-- `idle_due` that keeps the row open sends nothing. -/
+theorem idle_due_send {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {now : U64} {row row' : conn.Conn B E}
+    (h : alive.Conn.idle_due iR iM eR eM row now = ok (false, row')) :
+    row'.incarnation.send = row.incarnation.send := by
+  have rearmed (r : conn.Conn B E) (run : TcpEffect.IdleDueRearm iR iM eR eM r now (false, row')) :
+      row'.incarnation.send = r.incarnation.send := by
+    cases run with
+    | keepAlive _ keep arm =>
+      rw [TcpEffect.arm_idle_eq] at arm
+      obtain rfl := ok_inj arm
+      cases (TcpEffect.keep_alive_due_effect iR iM eR eM r now _).mp keep <;> rfl
+    | noKeepAlive _ arm =>
+      rw [TcpEffect.arm_idle_eq] at arm
+      obtain rfl := ok_inj arm
+      rfl
+  cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
+  | quiet => rfl
+  | rearm _ _ _ _ run => exact rearmed _ run
+  | answered _ _ _ _ run => exact rearmed { row with incarnation.outstanding_since := now } run
+
 theorem idle_due_burst {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

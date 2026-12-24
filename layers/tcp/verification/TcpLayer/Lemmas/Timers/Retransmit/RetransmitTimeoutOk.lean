@@ -141,7 +141,7 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
       let y := rearmed c x t un now rto
       by_cases hr : (TcpEffect.halfOpenPassive y && TcpLayerIdleOn.idleOn y) = true
       · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
-          expire unsent rtoMs (.arm hr (TcpEffect.arm_idle_eq iR iM eR eM y)))
+          expire unsent rtoMs (.arm hr (TcpEffect.arm_idle_eq iR iM eR eM (TcpEffect.marked false y))))
       · exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
           expire unsent rtoMs (.keep (Bool.eq_false_iff.mpr hr)))
   | true =>

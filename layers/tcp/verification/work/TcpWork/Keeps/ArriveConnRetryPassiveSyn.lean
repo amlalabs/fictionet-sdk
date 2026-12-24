@@ -1,5 +1,6 @@
 import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.conn_R1_RETRANSMISSIONS
+import TcpWork.Keeps.AliveConnArmIdle
 import TcpWork.Keeps.ConnConnInvalidAckPaced
 
 /-! # What `arrive.Conn.retry_passive_syn` keeps of the row's tables -/

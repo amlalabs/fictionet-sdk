@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor
+import TcpLayer.Lemmas.Timers.RowTimersKept
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A non-processing arrival that keeps SND.NXT
@@ -185,8 +186,12 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen hends hbound
       (hsend.trans rfl) hrecv_f hsendBuf hrecvBuf hearly hsettings hrcold hscold hsacked hagreed
-      hnagle hcc hretrans hut_ms hka_ms hut_at hka_at hka_owed hidle hprobes hprobe_ans hreports
-      htos hhop hopened hcong hkarn htimers hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
+      hnagle hcc hretrans hut_ms hka_ms hka_owed hidle hprobes hprobe_ans hreports
+      htos hhop hopened hcong hkarn (by rw [htimers])
+      ((TcpLayerRowTimers.RowTimers.of_inv hNB hslot).kept hstate hsend hsettings hretrans hut_ms hka_ms
+        hut_at hka_at hka_owed hidle hprobes hprobe_ans hopened htimers hrtt hka_from hlast_ka hout_since
+        hlast_heard hnow_ge hdef')
+      hreset htw_at_far hreopen hrtt hrtt_cfg hack_delay
       htx_base htx_max hka_from hlast_ka hout_since hlast_heard hoffer_ts hecn_en hhas_rxw hlast_rxw
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'

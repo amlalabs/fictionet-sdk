@@ -11,7 +11,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_reset
 public import FictionetLayerTcpCounted.arrive_Conn_syn_acked
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_reset_for
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound

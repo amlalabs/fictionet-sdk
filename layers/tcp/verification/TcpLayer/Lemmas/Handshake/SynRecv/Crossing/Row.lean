@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Fields.FSndSync
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.UserTimeoutMask
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -199,7 +200,8 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨h1, t, show t ≤ eff.val by omega, h3⟩
     idle_deadlines_exact := by
       obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
-      exact ⟨e1, e2, e3, e4, KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl
+      exact ⟨e1, e2, e3, fun on => ⟨(e4 on).1, (e4 on).2.trans (userTimeoutDeadline_mask row F.deferred).symm⟩,
+        KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl
         (by show row.now.val ≤ eff.val; omega)⟩
     rtt_min_floor := hNB.rtt_min_floor at_ row hslot
     timers_wake_eq := hNB.timers_wake_eq at_ row hslot

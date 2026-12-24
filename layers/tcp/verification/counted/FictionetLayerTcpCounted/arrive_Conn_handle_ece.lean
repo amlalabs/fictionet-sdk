@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.arrive_Conn_handle_ece
 public import FictionetLayerTcpCounted.congestion_cubic_on_ece
 public import FictionetLayerTcpCounted.congestion_flight
 public import FictionetLayerTcpCounted.congestion_loss_threshold
-public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
+public import FictionetLayerTcpCounted.conn_COLD_IW
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
 public import FictionetLayerTcpCounted.conn_Sending_data_end
