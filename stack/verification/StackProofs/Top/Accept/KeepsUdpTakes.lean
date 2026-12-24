@@ -19,10 +19,10 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 /-- The rows after an entry is written in the table, where UDP itself is as it was. -/
 private theorem rows_same {next : p.UdpTable} {slot : Usize} {entry entry' : sockets.UdpEntry}
     (written : UdpEntryWritten p.udp before.sockets.udp.entries next.entries slot entry entry')
-    (layer : next.udp = before.sockets.udp.udp) (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
+    (layer : next.udp = before.sockets.udp.udp) (tag : entry'.tag = entry.tag)
     (generation : entry'.generation = entry.generation) :
     SameUdpRows before.sockets (before.withUdp next).sockets :=
-  sameUdpRows_of_written written tag state_ generation fun _ row read =>
+  sameUdpRows_of_written written tag generation fun _ row read =>
     ⟨row, (congrArg (fun u => (udpRowsOf p.udp).row u.rows _) layer).trans read, .refl _⟩
 
 theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
@@ -45,7 +45,7 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
     obtain rfl := told_.2.2.2.2
     exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl)
       (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
-      (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl rfl)
+      (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl)
         (.set g _ _ _ _)
         (fun named => { table.udp handle entry named with error := by simp [put] })
         (fun _ ne => ⟨rfl, by simp [put, ne], rfl⟩) table.drafted)
@@ -71,7 +71,7 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
     obtain rfl := told_.2.2.2.2
     exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl)
       (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
-      (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl rfl)
+      (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl)
         (.set g _ _ _ _)
         (fun named => { table.udp handle entry named with options := by simp [put] })
         (fun _ ne => ⟨by simp [put, ne], rfl, rfl⟩) table.drafted)

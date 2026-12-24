@@ -28,6 +28,8 @@ structure UdpTableOf (set : p.Sockets) (g : Program) (r : Records) : Prop where
   unbound : ∀ h, g.port h = none → g.bound h = none ∧ g.permitted h = false
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
+  vacant : ∀ slot : Usize, (∀ h ∈ g.udps, slot.val ≠ h.row.val) →
+    boundAt slot (udpCalls (ordinaryIn r.udpLog)) = none ∧ permittedAt slot (ordinaryIn r.udpLog) false = false
   next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs set.udp h d
   drafted : ∀ h, g.drafted h ≤ r.ended.length
 
@@ -52,6 +54,7 @@ theorem UdpTableOf.same {set : p.Sockets} {g g' : Program} {r : Records} (table 
   bound := by rw [same.udps, same.port, same.bound]; exact table.bound
   unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted
+  vacant := by rw [same.udps]; exact table.vacant
   next := by rw [same.next, same.udps]; exact table.next
   drafted := by rw [same.drafted]; exact table.drafted
 
@@ -87,6 +90,7 @@ theorem UdpTableOf.same_records {p : PublicProfile} {set : p.Sockets} {g : Progr
   { table with
     bound := fun h held slot place => (records slot).1.trans (table.bound h held slot place)
     permitted := fun h held slot place => (table.permitted h held slot place).trans (records slot).2.symm
+    vacant := fun slot free => by rw [(records slot).1, (records slot).2]; exact table.vacant slot free
     drafted := fun h => (table.drafted h).trans ended }
 
 end StackAccept

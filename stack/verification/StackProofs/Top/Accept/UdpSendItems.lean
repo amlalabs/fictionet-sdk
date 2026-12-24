@@ -53,14 +53,10 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.send_items (saw : call.Saw m next s
 /-- The UDP part of the ledger over records that grew by a SEND. -/
 theorem UdpTableOf.and_send {set : p.Sockets} {more : Records} (table : UdpTableOf set g r)
     (send : SendItems more.udpLog) : UdpTableOf set g (r.and more) :=
-  { table with
-    bound := fun h mem slot at_ => by
-      show boundAt slot (udpCalls (ordinaryIn (r.udpLog ++ more.udpLog))) = _
-      rw [ordinaryIn_append, send.noCall.udpCalls_append]; exact table.bound h mem slot at_
-    permitted := fun h mem slot at_ => by
-      show _ = permittedAt slot (ordinaryIn (r.udpLog ++ more.udpLog)) false
-      rw [ordinaryIn_append, send.noCall.permittedAt_append]; exact table.permitted h mem slot at_
-    drafted := fun h => (table.drafted h).trans (by simp [Records.and]) }
+  table.same_records (fun slot => by
+    rw [show (r.and more).udpLog = r.udpLog ++ more.udpLog from rfl, ordinaryIn_append, send.noCall.udpCalls_append,
+      send.noCall.permittedAt_append]
+    exact ⟨rfl, rfl⟩) (by simp [Records.and])
 
 /-- What a SEND tells the program changes no more of the ledger than its placed datagram. -/
 theorem TellsUdp.send_told {addressing : iface.Addressing} {sends : List Datagram} {calls : List UdpCall}

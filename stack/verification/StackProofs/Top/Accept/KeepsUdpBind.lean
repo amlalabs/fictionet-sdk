@@ -58,7 +58,7 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
   | Bound port =>
     obtain ⟨-, held, free, _, _, place, calls, -, address, -, rfl⟩ := told_
     cases (calls : [UdpCall.bound _ port slot] = _)
-    have table := stands.program.udpTable.same_entries 
+    have table := stands.program.udpTable.same_entries
       (set' := (before.withUdp { before.sockets.udp with udp := heard }).sockets) rfl queues
     have old := table.at_ handle
     refine stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) { Program.SameTcp.refl g with }

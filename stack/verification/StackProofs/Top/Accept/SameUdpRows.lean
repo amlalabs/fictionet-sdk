@@ -44,18 +44,18 @@ theorem UdpQueuesGrown.of_row {set set' : p.Sockets} {slot : Usize} {row next : 
     exact ⟨_, wrote, rx ▸ .refl _⟩
   · exact ⟨was, (other at_ is).trans here, .refl _⟩
 
-/-- Every UDP row of the two sets has the same tag, state and generation, and its receive queue only grew. -/
+/-- Every UDP row of the two sets has the same tag and generation, and its receive queue only grew. -/
 structure SameUdpRows (set set' : p.Sockets) : Prop where
   back : ∀ row e', UdpEntryAt set' row e' →
-    ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
+    ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.generation = e.generation
   forth : ∀ row e, UdpEntryAt set row e →
-    ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
+    ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.generation = e.generation
   queues : UdpQueuesGrown set set'
 
 theorem SameUdpRows.of_entries {set set' : p.Sockets} (entries : set'.udp.entries = set.udp.entries)
     (queues : UdpQueuesGrown set set') : SameUdpRows set set' where
-  back _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl, rfl⟩
-  forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl, rfl⟩
+  back _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
+  forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, entries] using at_, rfl, rfl⟩
   queues := queues
 
 theorem SameUdpRows.refl (set : p.Sockets) : SameUdpRows set set :=

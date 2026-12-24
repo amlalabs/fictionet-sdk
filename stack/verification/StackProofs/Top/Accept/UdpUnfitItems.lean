@@ -64,9 +64,8 @@ theorem ProgramOf.and_unfit {p : PublicProfile} {o : Offsets} {s : Settings} {st
     (unfit : UnfitItems more.udpLog) :
     ProgramOf o s state g (r.and more) :=
   before.with_udp_records (by simp [Records.and, tcpLog]) (by simp [Records.and, tcpEvents])
-    (fun h mem slot at_ => (congrArg (boundAt slot) (unfit.udpCalls_append _)).trans (before.bound h mem slot at_))
-    (fun h mem slot at_ => (before.permitted h mem slot at_).trans (unfit.permittedAt_append slot _ _).symm)
-    (fun h => (before.drafted h).trans (by simp [Records.and]))
+    (fun slot => ⟨congrArg (boundAt slot) (unfit.udpCalls_append _), unfit.permittedAt_append slot _ _⟩)
+    (by simp [Records.and])
 
 #print axioms ProgramOf.and_unfit
 

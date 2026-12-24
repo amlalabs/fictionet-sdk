@@ -120,6 +120,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
+  vacant := by rw [same.udps]; exact before.vacant
   next := by rw [same.next, same.udps, udp]; exact before.next
   drafted := by rw [same.drafted]; exact before.drafted
   limit := limit

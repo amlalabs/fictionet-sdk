@@ -58,43 +58,50 @@ theorem UdpNamed.entry_at {entry e : sockets.UdpEntry} (named : UdpNamed set han
   cases Library.ok_inj (read.symm.trans read')
   exact Option.some.inj (here'.symm.trans here)
 
-/-- The frame of a call on one handle that names a socket. The new entry has the handle's tag, or none. -/
-theorem UdpTableOf.at_one (table : UdpTableOf set g r) {entry : sockets.UdpEntry} (named : UdpNamed set handle entry)
+/-- Two sockets of the program have two rows. -/
+theorem UdpTableOf.apart (table : UdpTableOf set g r) (held : handle ∈ g.udps) :
+    ∀ h ∈ g.udps, h ≠ handle → h.row ≠ handle.row := by
+  intro h mem ne row
+  obtain ⟨entry, named⟩ := (table.udps handle).mp held
+  obtain ⟨e, -, at_, tag⟩ := (table.udps h).mp mem
+  obtain rfl := named.entry_at (row ▸ at_)
+  have tag := tag.symm.trans named.2.2
+  cases h; cases handle; simp_all
+
+/-- The frame of a call on one handle, whose row is no other socket's. The new entry has the handle's tag, or none. -/
+theorem UdpTableOf.at_one (table : UdpTableOf set g r) (apart : ∀ h ∈ g.udps, h ≠ handle → h.row ≠ handle.row)
     (elsewhere : ∀ row e, row ≠ handle.row → (UdpEntryAt set' row e ↔ UdpEntryAt set row e))
-    (here : ∀ e, UdpEntryAt set' handle.row e → e.generation = entry.generation ∧ (e.tag = handle.tag ∨ e.tag = 0#u64))
+    (here : ∀ e, UdpEntryAt set' handle.row e →
+      e.generation.val = g'.udpRows.count handle.row ∧ (e.tag = handle.tag ∨ e.tag = 0#u64))
     (queues : ∀ slot row, slot.val ≠ handle.row.val → (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
       ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧
         UdpRxGrown (udpMemOf p.udp) row.rx row'.rx)
-    (same : ∀ h, h ≠ handle → Program.SameUdpHandle g g' h) (udpRows : g'.udpRows = g.udpRows)
-    (once : g'.udps.Nodup)
+    (same : ∀ h, h ≠ handle → Program.SameUdpHandle g g' h)
+    (udpRows : ∀ row, row ≠ handle.row → g'.udpRows.count row = g.udpRows.count row) (once : g'.udps.Nodup)
     (records : ∀ slot : Usize, slot.val ≠ handle.row.val →
       boundAt slot (udpCalls (ordinaryIn r'.udpLog)) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
         permittedAt slot (ordinaryIn r'.udpLog) false = permittedAt slot (ordinaryIn r.udpLog) false)
-    (ended : r.ended.length ≤ r'.ended.length) (own : UdpHandleOf set' g' r' handle) : UdpTableOf set' g' r' := by
-  have handle_ext : ∀ {h : sockets.UdpHandle}, h.tag = handle.tag → h.row = handle.row → h = handle := by
-    intro h tag row; cases h; cases handle; simp_all
-  have away : ∀ {h e}, h ≠ handle → UdpNamed set h e → h.row ≠ handle.row := by
-    rintro h e ne ⟨-, at_, tag⟩ row
-    obtain rfl := named.entry_at (row ▸ at_)
-    exact ne (handle_ext (tag.symm.trans named.2.2) row)
+    (ended : r.ended.length ≤ r'.ended.length) (own : UdpHandleOf set' g' r' handle)
+    (vacant : handle ∉ g'.udps → ∀ slot : Usize, slot.val = handle.row.val →
+      boundAt slot (udpCalls (ordinaryIn r'.udpLog)) = none ∧ permittedAt slot (ordinaryIn r'.udpLog) false = false) :
+    UdpTableOf set' g' r' := by
   have names : ∀ {h}, h ≠ handle → ∀ e, UdpNamed set' h e ↔ UdpNamed set h e := by
     refine fun {h} ne e => ⟨fun ⟨minted, at_, tag⟩ => ?_, fun is => ?_⟩
     · have row : h.row ≠ handle.row := fun row => by
         rw [row] at at_
         rcases (here e at_).2 with is | is
-        · exact ne (handle_ext (tag.symm.trans is) row)
+        · have tag := tag.symm.trans is
+          cases h; cases handle; simp_all
         · exact minted (tag.symm.trans is)
       exact ⟨minted, (elsewhere _ e row).mp at_, tag⟩
-    · exact ⟨is.1, (elsewhere _ e (away ne is)).mpr is.2.1, is.2.2⟩
+    · exact ⟨is.1, (elsewhere _ e (apart h ((table.udps h).mpr ⟨e, is⟩) ne)).mpr is.2.1, is.2.2⟩
   have all : ∀ h, UdpHandleOf set' g' r' h := fun h => by
     by_cases is : h = handle
     · exact is ▸ own
     have one := same h is
     have was := table.at_ h
-    have apart : h ∈ g.udps → ∀ slot : Usize, slot.val = h.row.val → slot.val ≠ handle.row.val := by
-      intro held slot place row
-      obtain ⟨e, was⟩ := (table.udps h).mp held
-      exact away is was (UScalar.eq_of_val_eq (place.symm.trans row))
+    have apart : h ∈ g.udps → ∀ slot : Usize, slot.val = h.row.val → slot.val ≠ handle.row.val :=
+      fun held slot place row => apart h held is (UScalar.eq_of_val_eq (place.symm.trans row))
     exact {
       held := by rw [one.held, was.held]; exact exists_congr fun e => (names is e).symm
       socket := fun e now =>
@@ -124,15 +131,18 @@ theorem UdpTableOf.at_one (table : UdpTableOf set g r) {entry : sockets.UdpEntry
     udpOnce := once
     udp := fun h => (all h).socket
     udpRows := fun row e at_ => by
-      rw [udpRows]
       by_cases is : row = handle.row
-      · subst is
-        rw [(here e at_).1]
-        exact table.udpRows _ entry named.2.1
-      · exact table.udpRows row e ((elsewhere row e is).mp at_)
+      · subst is; exact (here e at_).1
+      · rw [udpRows row is]; exact table.udpRows row e ((elsewhere row e is).mp at_)
     bound := fun h => (all h).bound
     unbound := fun h => (all h).unbound
     permitted := fun h => (all h).permitted
+    vacant := fun slot free => by
+      by_cases is : slot.val = handle.row.val
+      · exact vacant (fun held => free handle held is) slot is
+      · rw [(records slot is).1, (records slot is).2]
+        exact table.vacant slot fun h held at_ =>
+          free h ((same h fun eq => is (eq ▸ at_)).held.mpr held) at_
     next := fun h => (all h).next
     drafted := fun h => (all h).drafted }
 
@@ -144,9 +154,12 @@ theorem UdpTableOf.at_handle (table : UdpTableOf set g r) (held : handle ∈ g.u
       boundAt slot (udpCalls (ordinaryIn r'.udpLog)) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
         permittedAt slot (ordinaryIn r'.udpLog) false = permittedAt slot (ordinaryIn r.udpLog) false)
     (ended : r.ended.length ≤ r'.ended.length) (own : UdpHandleOf set g' r' handle) : UdpTableOf set g' r' :=
-  let ⟨_, named⟩ := (table.udps handle).mp held
-  table.at_one named (fun _ _ _ => .rfl) (fun _ at_ => ⟨congrArg _ (named.entry_at at_), .inl (named.entry_at at_ ▸ named.2.2)⟩)
-    (fun _ row _ read => ⟨row, read, .refl _⟩) same udpRows once records ended own
+  let named := (table.udps handle).mp held
+  table.at_one (table.apart held) (fun _ _ _ => .rfl)
+    (fun e at_ => ⟨by rw [udpRows]; exact table.udpRows _ e at_,
+      let ⟨_, is⟩ := named; .inl (is.entry_at at_ ▸ is.2.2)⟩)
+    (fun _ row _ read => ⟨row, read, .refl _⟩) same (fun _ _ => by rw [udpRows]) once records ended own
+    fun out => (out (own.held.mpr named)).elim
 
 #print axioms UdpTableOf.at_one
 

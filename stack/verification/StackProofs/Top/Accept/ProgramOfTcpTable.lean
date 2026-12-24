@@ -205,6 +205,7 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
   bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
   unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted
+  vacant := by rw [same.udps, udpLog]; exact before.vacant
   next := by rw [same.next, same.udps, udp]; exact before.next
   drafted := by rw [same.drafted, ended]; exact before.drafted
   limit := limit

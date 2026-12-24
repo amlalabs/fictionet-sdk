@@ -41,20 +41,21 @@ theorem UdpTableOf.same_rows {p : PublicProfile} {set set' : p.Sockets} {g g' : 
     rw [same.udps, table.udps h]
     constructor
     · rintro ⟨e, minted, at_, tag⟩
-      obtain ⟨e', at', tag', -, -⟩ := rows.forth _ e at_
+      obtain ⟨e', at', tag', -⟩ := rows.forth _ e at_
       exact ⟨e', minted, at', tag'.trans tag⟩
     · rintro ⟨e', minted, at', tag⟩
-      obtain ⟨e, at_, tag', -, -⟩ := rows.back _ e' at'
+      obtain ⟨e, at_, tag', -⟩ := rows.back _ e' at'
       exact ⟨e, minted, at_, tag'.symm.trans tag⟩
   udpOnce := by rw [same.udps]; exact table.udpOnce
   udp := udp
   udpRows row e' at' := by
-    obtain ⟨e, at_, -, -, generation⟩ := rows.back row e' at'
+    obtain ⟨e, at_, -, generation⟩ := rows.back row e' at'
     rw [generation, same.udpRows]
     exact table.udpRows row e at_
   bound := by rw [same.udps, same.port, same.bound]; exact table.bound
   unbound := by rw [same.port, same.bound, same.permitted]; exact table.unbound
   permitted := by rw [same.udps, same.permitted]; exact table.permitted
+  vacant := by rw [same.udps]; exact table.vacant
   next := by rw [same.next, same.udps]; exact fun h d is => (table.next h d is).imp_right (·.same_rows rows)
   drafted := drafted
 

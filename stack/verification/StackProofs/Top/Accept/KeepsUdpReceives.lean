@@ -46,6 +46,7 @@ private theorem keeps_taken {slot : Usize} {row : Socket p.U p.P} {back : Option
   have old := table.at_ handle
   have write := (stands.reached.udp.carrier.rows.received p.storage.udpLayer head popped).write
   obtain ⟨-, entry, -, -, place, named⟩ := udp_selected_named minted head.rowOf
+  have held : handle ∈ g.udps := (table.udps handle).mpr ⟨entry, named⟩
   have records : ∀ slot,
       boundAt slot (udpCalls (ordinaryIn (r.udpLog ++ items))) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
         permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false :=
@@ -53,19 +54,20 @@ private theorem keeps_taken {slot : Usize} {row : Socket p.U p.P} {back : Option
       rw [is]
       exact ⟨boundAt_append_call .., permittedAt_append_call ..⟩
   refine stands.keeps_udp saw shown on tells clock rfl (fun _ => by rw [is]; rfl) { Program.SameTcp.refl g with }
-    (table.at_one named (fun _ _ _ => .rfl) ?_
+    (table.at_one (table.apart held) (fun _ _ _ => .rfl) ?_
       (fun j was ne found => ⟨was, (write.other j fun is => ne (is ▸ place)).trans found, .refl _⟩)
-      (fun h ne => ⟨.rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [put, ne]⟩) rfl
+      (fun h ne => ⟨.rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [put, ne]⟩) (fun _ _ => rfl)
       table.udpOnce (fun slot _ => records slot) (by simp [Records.and])
       { old with
         socket := fun e named => { old.socket e named with }
         bound := fun held slot place => (records slot).1.trans (old.bound held slot place)
         permitted := fun held slot place => (old.permitted held slot place).trans (records slot).2.symm
         next := by simp [put]
-        drafted := old.drafted.trans (by simp [Records.and]) })
+        drafted := old.drafted.trans (by simp [Records.and]) }
+      fun out => (out held).elim)
   rintro e here
   cases named.entry_at here
-  exact ⟨rfl, .inl named.2.2⟩
+  exact ⟨table.udpRows _ _ here, .inl named.2.2⟩
 
 theorem keepsProgram_udpRecv (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (now : p.UdpTable)

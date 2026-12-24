@@ -53,22 +53,22 @@ theorem udpEntryAt_was {slot : Usize} {row : U32} {entry entry' : sockets.UdpEnt
   let ⟨old, _, before, _, was, _⟩ := written
   ⟨old, before, place ▸ was⟩
 
-/-- One entry written with its tag, state and generation kept leaves every row with them. -/
+/-- One entry written with its tag and generation kept leaves every row with them. -/
 theorem sameUdpRows_of_written {slot : Usize} {entry entry' : sockets.UdpEntry}
     (written : UdpEntryWritten p.udp set.udp.entries set'.udp.entries slot entry entry')
-    (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
+    (tag : entry'.tag = entry.tag)
     (generation : entry'.generation = entry.generation)
     (queues : UdpQueuesGrown set set') : SameUdpRows set set' := by
   refine ⟨fun row e at_ => ?_, fun row e at_ => ?_, queues⟩ <;> by_cases place : slot.val = row.val
   · cases (udpEntryAt_written place written).mp at_
-    exact ⟨entry, udpEntryAt_was place written, tag, state_, generation⟩
-  · exact ⟨e, (udpEntryAt_other place written).mp at_, rfl, rfl, rfl⟩
+    exact ⟨entry, udpEntryAt_was place written, tag, generation⟩
+  · exact ⟨e, (udpEntryAt_other place written).mp at_, rfl, rfl⟩
   · obtain ⟨es, read, here⟩ := at_
     obtain ⟨es', read', here'⟩ := udpEntryAt_was place written
     cases Library.ok_inj (read.symm.trans read')
     cases Option.some.inj (here.symm.trans here')
-    exact ⟨entry', (udpEntryAt_written place written).mpr rfl, tag, state_, generation⟩
-  · exact ⟨e, (udpEntryAt_other place written).mpr at_, rfl, rfl, rfl⟩
+    exact ⟨entry', (udpEntryAt_written place written).mpr rfl, tag, generation⟩
+  · exact ⟨e, (udpEntryAt_other place written).mpr at_, rfl, rfl⟩
 
 /-- What the second ledger says of a socket is what the first says. -/
 structure Program.SameUdpSocket (g g' : Program) (h : sockets.UdpHandle) : Prop where

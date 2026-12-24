@@ -30,22 +30,24 @@ theorem Program.withoutUdp_other {h : sockets.UdpHandle} (ne : h ≠ handle) :
     Program.SameUdpHandle g (g.withoutUdp handle) h := by
   constructor <;> simp [Program.withoutUdp, put, ne]
 
-/-- What a close of the row of `handle` leaves on record of any other row. -/
+/-- What a close leaves on record: of any other row what there was, and its own is bound to nothing. -/
 private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {run : List RetainedUdpEvent}
     (read : UdpItemsOf (PublicObservation.udps (udpRanSeen (p := p) run (udpCloseCalls closed row))) items) :
-    (∀ slot, errorsOn slot (passedIn items) = []) ∧ ∀ slot, slot ≠ closed →
+    (∀ slot, errorsOn slot (passedIn items) = []) ∧ (∀ slot, slot ≠ closed →
       boundAt slot (udpCalls (ordinaryIn (r.udpLog ++ items))) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
-        permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false := by
+        permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false) ∧
+      (items = [] ∨ boundAt closed (udpCalls (ordinaryIn (r.udpLog ++ items))) = none ∧
+        permittedAt closed (ordinaryIn (r.udpLog ++ items)) false = false) := by
   have is := items_of_ran read
   cases row with
   | none =>
     obtain rfl : items = [] := is
-    exact ⟨fun _ => rfl, fun _ _ => by simp⟩
+    exact ⟨fun _ => rfl, fun _ _ => by simp, .inl rfl⟩
   | some _ =>
-    refine ⟨fun _ => by rw [is]; rfl, fun slot ne => ?_⟩
-    rw [is]
-    exact ⟨(boundAt_append_call ..).trans (ite_eq_right ne.symm),
-      (permittedAt_append_call ..).trans (ite_eq_right ne.symm)⟩
+    refine ⟨fun _ => by rw [is]; rfl, fun slot ne => ?_, .inr ?_⟩ <;> rw [is]
+    · exact ⟨(boundAt_append_call ..).trans (ite_eq_right ne.symm),
+        (permittedAt_append_call ..).trans (ite_eq_right ne.symm)⟩
+    · exact ⟨(boundAt_append_call ..).trans (ite_eq_left rfl), (permittedAt_append_call ..).trans (ite_eq_left rfl)⟩
 
 private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHandle}
     {call : PublicCall p before (before.withUdp now)} (minted : handle.tag ≠ 0#u64)
@@ -80,8 +82,8 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
     obtain ⟨es, _, readEs, at_, place, named⟩ := udp_selected_named minted selected
     cases Library.ok_inj (readEs.symm.trans closed.priorEntries)
     cases Option.some.inj (at_.symm.trans ((slice_getElem?_eq_val ..).symm.trans closed.selected))
-    obtain rfl := told_.2.2.1
-    obtain ⟨noError, records⟩ := close_records (r := r) read
+    obtain ⟨-, held, rfl, calls⟩ := told_
+    obtain ⟨noError, records, own⟩ := close_records (r := r) read
     have written : UdpEntryWritten p.udp before.sockets.udp.entries now.entries slot entry
         (udpEntryAfterClose entry row) :=
       ⟨_, _, closed.priorEntries, closed.entriesAfter, at_, by rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some]⟩
@@ -89,13 +91,14 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
       cases (udpEntryAt_written (set := before.sockets) place written).mp here
       exact minted tag.symm
     refine stands.keeps_udp saw shown on tells clock rfl noError
-      { Program.SameTcp.refl g with } (table.at_one named
+      { Program.SameTcp.refl g with } (table.at_one (table.apart held)
         (fun j e ne => udpEntryAt_other (fun is => ne (UScalar.eq_of_val_eq (is.symm.trans place))) written)
         (fun e here => by
-          cases (udpEntryAt_written (set := before.sockets) place written).mp here; exact ⟨rfl, .inr rfl⟩)
+          cases (udpEntryAt_written (set := before.sockets) place written).mp here
+          exact ⟨table.udpRows _ entry named.2.1, .inr rfl⟩)
         (fun j was ne found => ⟨was, by
           rw [show _ = _ from closed.rows j, ite_eq_right fun is : j = slot => ne (is ▸ place)]; exact found, .refl _⟩)
-        (fun h ne => Program.withoutUdp_other ne) rfl (table.udpOnce.filter _)
+        (fun h ne => Program.withoutUdp_other ne) (fun _ _ => rfl) (table.udpOnce.filter _)
         (fun j ne => records j fun is => ne (is ▸ place)) (by simp [Records.and])
         { held := by simp [Program.withoutUdp, gone]
           socket := fun e is => (gone e is).elim
@@ -103,7 +106,25 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
           unbound := by simp [Program.withoutUdp, put]
           permitted := by simp [Program.withoutUdp]
           next := by simp [Program.withoutUdp, put]
-          drafted := (table.drafted handle).trans (by simp [Records.and]) })
+          drafted := (table.drafted handle).trans (by simp [Records.and]) }
+        fun _ j its => ?_)
+    obtain rfl : j = slot := UScalar.eq_of_val_eq (its.trans place.symm)
+    refine own.elim (fun none_ => ?_) id
+    have free : g.port handle = none := by
+      cases port : g.port handle with
+      | none => rfl
+      | some at_ =>
+        rw [port] at calls
+        have calls : udpCalls (ordinaryIn items) = [.closed at_.1] := calls
+        rw [none_] at calls; cases calls
+    have bound := table.bound handle held j its
+    have permitted := table.permitted handle held j its
+    rw [free] at bound
+    rw [(table.unbound handle free).2] at permitted
+    change boundAt j (udpCalls (ordinaryIn (r.udpLog ++ items))) = none ∧
+      permittedAt j (ordinaryIn (r.udpLog ++ items)) false = false
+    rw [none_, List.append_nil]
+    exact ⟨bound, permitted.symm⟩
 
 theorem keepsProgram_closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)

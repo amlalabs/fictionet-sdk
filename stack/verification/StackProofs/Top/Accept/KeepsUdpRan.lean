@@ -59,10 +59,10 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.udp_seen (saw : call.Saw m next see
           | obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, events, _, _, rfl⟩ := made; exact .inr ⟨_, _, _, events, rfl⟩
     | _ => exact (made : False).elim
 
-/-- The calls of UDP's user that UDP's record has with their answers: `bind`, `close`, a RECEIVE, and the two of the
-permission. -/
+/-- The calls on the UDP table whose record is one of UDP's own: `add_udp`, whose record is empty, and those it has with
+their answers, `bind`, `close`, a RECEIVE, and the two of the permission. -/
 def onUdpRecord : ProgramCall → Bool
-  | .udpBind .. | .udpClose .. | .udpTaken .. | .udpPermission .. => true
+  | .udpAdd .. | .udpBind .. | .udpClose .. | .udpTaken .. | .udpPermission .. => true
   | _ => false
 
 /-- Such a call added the record its native reads name, or it is a bind the layer heard. -/

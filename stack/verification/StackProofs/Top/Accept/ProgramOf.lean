@@ -204,6 +204,9 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   unbound : ∀ h, g.port h = none → g.bound h = none ∧ g.permitted h = false
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
+  /-- A slot no socket of the program has is bound to nothing on record, and has no permission. -/
+  vacant : ∀ slot : Usize, (∀ h ∈ g.udps, slot.val ≠ h.row.val) →
+    boundAt slot (udpCalls (ordinaryIn r.udpLog)) = none ∧ permittedAt slot (ordinaryIn r.udpLog) false = false
   /-- The datagram shown and not taken is the first in the queue of a socket the program holds. -/
   next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d
   drafted : ∀ h, g.drafted h ≤ r.ended.length
