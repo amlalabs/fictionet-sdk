@@ -24,9 +24,9 @@ WHAT IS FIXED. For the calls that call no layer (the reads, the peeks, the wake 
 (`PublicCall.Saw.of_free`, `PublicCall.Saw.of_receiveLimit`, Glue/PollNetTraceSawOne.lean), it adds
 nothing to any of the nine histories, and a settlement the code never ran is not it
 (`addTcp_not_settled`). For `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`,
-`tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp` and `listen`: the host calls
-on TCP and their answers are the ones the code made, one list (`PublicCall.TcpCallsOf.unique`,
-Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
+`tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept` and
+`tcpSendWritten`: the host calls on TCP and their answers are the ones the code made, one list
+(`PublicCall.TcpCallsOf.unique`, Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
 step is one outright (`PublicCall.Saw.of_no_call`). For `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`,
 `permitBootstrap`, `udpSendRoom`, `udpRecv` and `udpRecvSlice`: what the call adds to UDP's model and at
 UDP's upper side is one record, read off the native reads of the call (`PublicCall.UdpCallsOf.unique`,
@@ -43,13 +43,15 @@ WHAT IS NOT FIXED YET.
 * A place with no row, or with a closed or orphaned one (`abortTcp`, `closeTcp`, and the ABORT inside
   `removeTcp`, `releaseTcp` and `listen`): the code names no connection there, and the history holds
   ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
-* `Saw` has no case for any other call (the polls, three settings (`learnNeighbour4`, `syncSockets`,
-  `setIpAddrs`), one call on the TCP table (`tcpSendWritten`), three calls on the UDP table (`bindUdp`,
-  `udpSendSlice`, `udpSendWritten`)), so for a trace with one of them
-  `RunFrom` cannot hold at all: the statement is not provable for such a trace until `Saw` states
-  that call. For those calls the events that crossed the layers' sides have to be named from the body
-  of each call, and the other three RFC logs (`linkLog`, `ipLog`, `udpRun`) come from each layer's own
-  theorem under an exists. The UDP items of a call are one for its log (`UdpItemsOf.unique`).
+* Three settings: `learnNeighbour4` and `setIpAddrs` (on Ethernet, which ARP entries Link drops as time
+  passes; for `setIpAddrs` also what Link's rules say an IPv6 request leaves) and `syncSockets` (the
+  reports UDP hands up, and the model after it but for the logs of Link, IP and TCP). That the events
+  `learnNeighbour4` and `setIpAddrs` log at Link and IP are on the stack's clock is NOT PROVED.
+* UDP's own events of a bind the layer heard and of a datagram that was queued (`bindUdp`,
+  `udpSendSlice`, `udpSendWritten`): they are under an exists (`PublicCall.UdpMadeOf`).
+* The four polls: `Saw` says the step is quiet for Link and IP and that TCP's events are on the stack's
+  clock, not which events they are.
+Every public call has a case in `Saw`. The UDP items of a call are one for its log (`UdpItemsOf.unique`).
 
 THE LEDGER. The text fixes it: `Replay.nil`, then `told` in `Tells`, then `Program.after`. One place
 of `Tells` is an "or": after a refused `udpSend` or `udpRoom` the ledger keeps the datagram placed

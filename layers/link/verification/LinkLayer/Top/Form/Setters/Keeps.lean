@@ -35,16 +35,16 @@ def LinkRequest6Keeps (a b : ArrayLink) : Prop :=
   LinkConfigStable a b ∧
   b.addresses = a.addresses ∧ b.addresses_len = a.addresses_len ∧
   b.ipv4_broadcasts = a.ipv4_broadcasts ∧ b.broadcasts_len = a.broadcasts_len ∧
-  b.arp_due = a.arp_due
+  b.arp_due = a.arp_due ∧ b.broadcasts_capacity = a.broadcasts_capacity
 
 theorem LinkRequest6Keeps.refl (a : ArrayLink) : LinkRequest6Keeps a a :=
-  ⟨.refl a, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨.refl a, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem LinkRequest6Keeps.trans {a b c : ArrayLink}
     (h1 : LinkRequest6Keeps a b) (h2 : LinkRequest6Keeps b c) : LinkRequest6Keeps a c :=
   ⟨h1.1.trans h2.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1,
     h2.2.2.2.1.trans h1.2.2.2.1, h2.2.2.2.2.1.trans h1.2.2.2.2.1,
-    h2.2.2.2.2.2.trans h1.2.2.2.2.2⟩
+    h2.2.2.2.2.2.1.trans h1.2.2.2.2.2.1, h2.2.2.2.2.2.2.trans h1.2.2.2.2.2.2⟩
 
 /-- The link that `drop_owed_na`'s loop returns, field by field. -/
 private def ofFields
@@ -120,7 +120,8 @@ private theorem drop_owed_na_keeps {s s' : ArrayLink} {addr : U128}
           hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
           hk .addresses (by decide), hk .addressesLen (by decide),
           hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
-          hk .arpDue (by decide)⟩
+          hk .arpDue (by decide),
+          hk .broadcastsCapacity (by decide)⟩
       exact hstep.trans (ih cur1 k t h)
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -153,7 +154,8 @@ private theorem schedule_keeps_req6 {s s' : ArrayLink} {t : U64}
   exact ⟨⟨hk .medium (by decide), hk .now (by decide), hk .deferred (by decide),
     hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
     hk .addresses (by decide), hk .addressesLen (by decide),
-    hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide), hk .arpDue (by decide)⟩
+    hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide), hk .arpDue (by decide),
+          hk .broadcastsCapacity (by decide)⟩
 
 private theorem new_own_keeps {s s' : ArrayLink} {now : U64} {addr : U128}
     {anycast : Bool} {own : nd.Own}
@@ -245,7 +247,8 @@ theorem request6_keeps {s s' : ArrayLink} {now : U64}
                 hk .lastDeferral (by decide), hk .priorDeferral (by decide)⟩,
                 hk .addresses (by decide), hk .addressesLen (by decide),
                 hk .ipv4Broadcasts (by decide), hk .broadcastsLen (by decide),
-                hk .arpDue (by decide)⟩
+                hk .arpDue (by decide),
+          hk .broadcastsCapacity (by decide)⟩
             exact h4.trans h5
 
 end LinkLayerForm
