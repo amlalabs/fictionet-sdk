@@ -87,12 +87,11 @@ theorem tcp_readable_cases {answer : core.result.Result (Slice U8) sockets.tcp.R
         obtain ⟨said, asked, run⟩ := Library.bind_ok_inv run
         cases said with
         | Err e =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok, Std.bind_tc_ok] at run
+          simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from, Std.bind_ok, Std.bind_tc_ok] at run
           exact .inl ⟨e, (Library.ok_inj run).symm, .over row held runs (nil_of_empty empty) asked⟩
         | Ok _ =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
+          simp only [Std.bind_ok] at run
           exact .inr (.inl ⟨(Library.ok_inj run).symm, .nothing row held runs (nil_of_empty empty) asked⟩)
       next some_ =>
         exact .inr (.inr ⟨first, second, (Library.ok_inj run).symm, .octets row held runs (octets_of_some some_)⟩)
@@ -127,12 +126,11 @@ theorem tcp_peek_cases {most : Usize} {answer : core.result.Result (Slice U8) so
         obtain ⟨said, asked, run⟩ := Library.bind_ok_inv run
         cases said with
         | Err e =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok, Std.bind_tc_ok] at run
+          simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from, Std.bind_ok, Std.bind_tc_ok] at run
           exact .inl ⟨e, (Library.ok_inj run).symm, .over row held runs (nil_of_empty empty) asked⟩
         | Ok _ =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
+          simp only [Std.bind_ok] at run
           exact .inr ⟨first, (Library.ok_inj run).symm,
             .inl ⟨nil_of_empty empty, .nothing row held runs (nil_of_empty empty) asked⟩⟩
       next some_ =>
@@ -146,7 +144,7 @@ theorem tcp_peek_cases {most : Usize} {answer : core.result.Result (Slice U8) so
               ({ «end» := most } : core.ops.range.RangeTo Usize) first (Nat.le_of_lt size))
           rw [Slice.index_SliceIndexRangeToUsizeSliceInst, cut, Std.bind_ok] at run
           exact ⟨part, (Library.ok_inj run).symm,
-            .inr ⟨first, second, is, .octets row held runs (octets_of_some some_)⟩⟩
+            .inr ⟨first, second, by simpa [List.slice] using is.1, .octets row held runs (octets_of_some some_)⟩⟩
         next all =>
           have size : ¬ most.val < (Slice.len first).val := all
           rw [Slice.len_val] at size
@@ -184,12 +182,11 @@ theorem tcp_peek_slice_cases {out filled : Slice U8} {answer : core.result.Resul
         obtain ⟨said, asked, run⟩ := Library.bind_ok_inv run
         cases said with
         | Err e =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch,
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok, Std.bind_tc_ok] at run
+          simp only [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+            core.convert.FromSame.from, Std.bind_ok, Std.bind_tc_ok] at run
           exact .inl ⟨e, (Library.ok_pair_inj run).1.symm, .over row held runs (nil_of_empty empty) asked⟩
         | Ok _ =>
-          simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
+          simp only [Std.bind_ok] at run
           exact .inr ⟨_, (Library.ok_pair_inj run).1.symm,
             .inl ⟨rfl, .nothing row held runs (nil_of_empty empty) asked⟩⟩
       next some_ =>
