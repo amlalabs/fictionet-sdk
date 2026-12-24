@@ -80,7 +80,7 @@ StackProofs.Acceptance.ControlArrivals 12318262753900023365
 StackProofs.Acceptance.ControlOwed 15476051312211409283
 StackProofs.Acceptance.Datagrams 11220719584347382349
 StackProofs.Acceptance.Device 13515868485099846790
-StackProofs.Acceptance.Late 14069013571191350498
+StackProofs.Acceptance.Late 9649373089777714205
 StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 5074524832614681744
 StackProofs.Acceptance.Messages 14278287529534716
@@ -138,7 +138,7 @@ TcpProtoSpec.Endpoint.RecommendedTimers 7383171763963717769
 TcpProtoSpec.Endpoint.RecoveryBounds 7247830657919903403
 TcpProtoSpec.Endpoint.RetransmitTiming 9833822637092635046
 TcpProtoSpec.Endpoint.RetryClocks 17807808269420757772
-TcpProtoSpec.Endpoint.RetryThresholds 17876340471387508419
+TcpProtoSpec.Endpoint.RetryThresholds 2435292229932995733
 TcpProtoSpec.Endpoint.Rto 93752481954170736
 TcpProtoSpec.Endpoint.RttSampling 5855633602361866429
 TcpProtoSpec.Endpoint.SendSequence 5867281862594828136
