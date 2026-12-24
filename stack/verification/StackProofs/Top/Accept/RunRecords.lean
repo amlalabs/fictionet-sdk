@@ -18,18 +18,29 @@ it. `RunAllowed` says the same of the start: the made network has a model, and f
 runs. Every model of the start gives the same records, since the records start empty and each call adds
 what `Saw` names.
 
-WHAT IS FIXED. For the calls `Saw` states (those that call no layer: the reads, the peeks, the wake
-reads, `addTcp`, `drawPort`, `setRoutes`, `setUdpOptions`, the `take…` calls): the
-step is one (`PublicCall.Saw.one`, Glue/PollNetTraceSawOne.lean), it adds nothing to any of the nine
-histories, and a settlement the code never ran is not it (`addTcp_not_settled`).
+WHAT IS FIXED. For the calls that call no layer (the reads, the peeks, the wake reads, `addTcp`,
+`drawPort`, `setRoutes`, `setUdpOptions`, the `take…` calls) and for `setReceiveLimit`: the step is one
+(`PublicCall.Saw.of_free`, `PublicCall.Saw.of_receiveLimit`, Glue/PollNetTraceSawOne.lean), it adds
+nothing to any of the nine histories, and a settlement the code never ran is not it
+(`addTcp_not_settled`). For `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`,
+`tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp` and `listen`: the host calls
+on TCP and their answers are the ones the code made, one list (`PublicCall.TcpCallsOf.unique`,
+Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
+step is one outright (`PublicCall.Saw.of_no_call`).
 
-WHAT IS NOT FIXED YET. `Saw` has no case for any other call (the polls, the settings that reach a
-layer, the TCP and UDP calls that call their layer), so for a trace with one of them `RunFrom` cannot
-hold at all: the statement is not provable for such a trace until `Saw` states that call. For those
-calls two things are open. The events that crossed the layers' sides have to be named from the body of
-each call. The four RFC logs (`linkLog`, `ipLog`, `tcpLog`, `udpRun`) come from each layer's own
-theorem under an exists; that a layer's log is one for what crossed is asked of the layers and not
-proved. The UDP items of a call are one for its log (`UdpItemsOf.unique`).
+WHAT IS NOT FIXED YET.
+* `tcpLog` after a host call on TCP: the steps the call adds to TCP's own log are STILL FREE in `Saw`.
+  Two steps of one call agree but for them (`PublicCall.Saw.one_but_log`), which says less than "the
+  step is one". It needs a fact of the TCP layer that names the log step of each host call from the run.
+* A place with no row, or with a closed or orphaned one (`abortTcp`, `closeTcp`, and the ABORT inside
+  `removeTcp`, `releaseTcp` and `listen`): the code names no connection there, and the history holds
+  ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
+* `Saw` has no case for any other call (the polls, the settings that reach a layer, three calls on the
+  TCP table (`accept`, `connect`, `tcpSendWritten`), the UDP calls that call their layer), so for a trace with one of them
+  `RunFrom` cannot hold at all: the statement is not provable for such a trace until `Saw` states
+  that call. For those calls the events that crossed the layers' sides have to be named from the body
+  of each call, and the other three RFC logs (`linkLog`, `ipLog`, `udpRun`) come from each layer's own
+  theorem under an exists. The UDP items of a call are one for its log (`UdpItemsOf.unique`).
 
 THE LEDGER. The text fixes it: `Replay.nil`, then `told` in `Tells`, then `Program.after`. One place
 of `Tells` is an "or": after a refused `udpSend` or `udpRoom` the ledger keeps the datagram placed

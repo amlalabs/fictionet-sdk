@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
 import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
@@ -20,7 +20,7 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
       (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length : PublicCall
-      p before (before.withTcp (back (loanReturned answer written)))).Steps model := by
+      p before (before.withTcp (back (loanReturned answer written)))).StepsSaw model := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
   cases answer with
@@ -30,7 +30,7 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     have same : tcpAtMtu (back (.Err refusal)).host model.base.mtu =
         { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Err refusal)).host.rows } := by
       rw [host]
-    exact .tcpRan rfl reached (calls := []) (.rows agree (same ▸ .nil _)) (.inl (congrArg (·.device_mtu) host))
+    exact .tcpRan rfl reached (calls := []) rfl ⟨.rows agree (same ▸ .nil _), .inl (congrArg (·.device_mtu) host)⟩
   | Ok lent =>
     have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
       .of_run p.storage.tcpEntries ran
@@ -38,8 +38,8 @@ theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     have same : tcpAtMtu (back (.Ok written)).host model.base.mtu =
         { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Ok written)).host.rows } := by
       rw [filled.host]
-    exact .tcpRan rfl reached (calls := []) (.room ⟨held.1, held.2, held.3⟩ (same ▸ .nil _)) (.inl (congrArg
-      (·.device_mtu) filled.host))
+    exact .tcpRan rfl reached (calls := []) rfl ⟨.room ⟨held.1, held.2, held.3⟩ (same ▸ .nil _), .inl (congrArg
+      (·.device_mtu) filled.host)⟩
 
 #print axioms PublicCall.tcpSendRoom_steps
 

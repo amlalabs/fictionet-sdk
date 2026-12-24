@@ -23,9 +23,10 @@ says the same of the histories: none holds the limit, so it saw nothing and the 
 THE CALLS ON THE TCP TABLE (`tcp`): the call made the host calls `PublicCall.TcpCallsOf` names
 (PollNetTraceTcpCalls.lean), a list read off the path its native code took. TCP's history goes on by
 exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `steps`. With no host call
-`steps` is empty. With a host call `steps` is NOT FIXED here: it is whatever TCP's relation holds
+`steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
 with after the calls, since no fact of the TCP layer names the step of a host call from the run.
-Stated so far for: `tcpConsume`.
+Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
+`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`. NOT for `accept`, `connect`, `tcpSendWritten`.
 
 NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
 

@@ -10,6 +10,9 @@ the steps added to TCP's own log (`tcpLog`) may differ (`Saw.one_but_log`). If t
 same, the two steps are the same (`Saw.one_of_log`). For a call that calls no layer, and for a call
 on the TCP table that made no host call, the step is one outright (`Saw.of_free`, `Saw.of_no_call`).
 
+`Saw.one_but_log` SAYS LESS than `Saw.one` did (that one said the two steps are equal, and was stated
+only while `Saw` had no call that calls a layer).
+
 NOT PROVED: that TCP's log is one after a host call. It needs a fact of the TCP layer that names the
 step of each host call from the run. -/
 
@@ -86,6 +89,15 @@ theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m 
   · exact ⟨rfl, rfl⟩
   · exact (PublicCall.layerFree_no_tcp free calls named).elim
 
+/-- `setReceiveLimit` saw nothing and left the model. -/
+theorem PublicCall.Saw.of_receiveLimit {limit : Usize} {next : Stack p.R p.MB}
+    {ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next}
+    (saw : (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).Saw m a seen) :
+    seen = [] ∧ a = m := by
+  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨_, _, named, _⟩
+  · exact ⟨rfl, rfl⟩
+  · exact named.elim
+
 /-- A call on the TCP table that made no host call saw nothing and left the model. -/
 theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
   rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩
@@ -121,6 +133,7 @@ theorem PublicCall.Saw.nothing_made_up (free : call.layerFree = true) (item : Pu
 #print axioms PublicCall.Saw.one_but_log
 #print axioms PublicCall.Saw.one_of_log
 #print axioms PublicCall.Saw.of_no_call
+#print axioms PublicCall.Saw.of_receiveLimit
 #print axioms addTcp_not_settled
 #print axioms PublicCall.Saw.nothing_made_up
 
