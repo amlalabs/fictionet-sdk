@@ -822,7 +822,8 @@ inductive Ev where
   | linkFailure (f : StackBoundary.LinkFailure)
   /-- The link could not resolve `nextHop` (RFC 4861 7.2.2): the ICMP
   messages owed to it can never leave and are dropped, and the IPv4 route
-  cache entries through it go (RFC 1122 3.3.1.4). -/
+  cache entries through it go, or the router counts as failed (RFC 1122
+  3.3.1.4, `NextHopUnresolved`). -/
   | linkUnreachable (nextHop : List UInt8)
   | raise (now : Nat) (k : PathKey) (pmtu : Nat)
   | forget (now : Nat) (k : PathKey)
