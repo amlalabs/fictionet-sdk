@@ -70,7 +70,7 @@ theorem allDoneTcp (c : CallRan codeOffsets s n call m next seen entries calls i
   obtain ⟨wake, -, inTime, past⟩ := c.atRest sending took
   have polled : polls step.call = true := by cases said : step.call <;> simp_all [sends, polls]
   have onClock := FinalOpen.tcp c
-  rw [if_pos polled] at onClock
+  rw [ite_eq_left polled] at onClock
   refine allDone_of_wake onClock (until_.tcp.trans (until_.tcpNow.trans c.later)) ?_ past
   rw [show r.tcpLog ++ (recordsSeen seen items).tcpLog = next.tcpLog from c.records.tcpLog, tcpRules_code,
     c.holds.tcp, c.holds.tcpKey, c.holds.cookieKey, c.holds.mtu]
