@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Pending
 import LinkLayer.Lemmas.U64
 import LinkLayer.Effect.Spaced
 import LinkLayer.Effect.Resolve4
@@ -463,7 +464,7 @@ theorem wrapping6_callNow (s : ArrayLink) (now : U64) (hop : U128) (out : Slice 
 
 /-- Native conditions for an exhausted row to be ready for the failure scan. -/
 abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
-  row.kept = .Unresolved ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true
+  LinkEffect.isPending row.kept ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true
 
 private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
@@ -520,7 +521,7 @@ private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (ad
         · have expired : ¬ now < row.until := fun active => live ⟨kept, same, active⟩
           simp [same, expired, increment, Std.bind_ok, recurse]
         · simp [same, increment, Std.bind_ok, recurse]
-      | Unresolved | Resolved =>
+      | Wanted | Unresolved | Resolved =>
         simp [increment, Std.bind_ok, recurse]
 
 /-- The native ARP lookup finds exactly the unexpired cooldown for this next hop. -/

@@ -126,7 +126,7 @@ theorem admitted_staged_outer_set_acquiring4
       exact ⟨g₂ ++ [laws.event (acquiringEnabled before.link.medium active)], hI'⟩)
 
 /-- Replay native socket sync across either admitted Link stage using the exact
-row writebacks and appended UDP reports. -/
+row writebacks. -/
 theorem admitted_staged_outer_sync_sockets_slow
     {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
@@ -169,8 +169,8 @@ theorem admitted_staged_outer_sync_sockets_slow
       prior related ready.lowerReady ready.socketsReady ready.udpSources admission ran
   refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
-  · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
-  · exact Or.inr ⟨t₀, ht₀, chainInv_upper_reports_step hChain tcpStep udpStep⟩
+  · exact Or.inl ⟨H, chainInv_upper_step hChain tcpStep udpStep⟩
+  · exact Or.inr ⟨t₀, ht₀, H, chainInv_upper_step hChain tcpStep udpStep⟩
 
 /-- Native `prepare_sockets_bootstrap` preserves the admitted staged history across both
 aligned and clock-lagged Link stages. -/

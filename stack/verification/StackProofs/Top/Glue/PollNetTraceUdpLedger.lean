@@ -67,6 +67,14 @@ theorem PublicSourceOccurrence.Sends.datagram {occ : PublicSourceOccurrence} {se
     have sends : occ.Sends send := sends
     exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
 
+/-- Its hop limit and DF mode are the accepted ones. -/
+theorem PublicSourceOccurrence.Sends.options {occ : PublicSourceOccurrence} {send : PublicUdpSend}
+    (sends : occ.Sends send) : occ.hop = send.hop ∧ occ.df = send.df := by
+  cases occ with
+  | wildcard occ => exact ⟨(show occ.Sends send from sends).hop, (show occ.Sends send from sends).df⟩
+  | named occ => exact ⟨(show occ.Sends send from sends).hop, (show occ.Sends send from sends).df⟩
+  | bootstrap occ => exact ⟨(show occ.Sends send from sends).hop, (show occ.Sends send from sends).df⟩
+
 /-- The request IP gets is for an address acquisition exactly for a datagram accepted under the
 permission to send from 0.0.0.0. -/
 theorem PublicSourceOccurrence.Sends.permitted {occ : PublicSourceOccurrence} {send : PublicUdpSend}

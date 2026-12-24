@@ -7,7 +7,6 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.tx_Stack_tcp_first
 public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
 public import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 public section
@@ -54,26 +53,19 @@ def iface.egress.InterfaceOf.resume_egress_loop
     Clause2_Clause0_Meta Clause2_Clause0_Payload Clause2_Clause0_Rows
     Clause2_Clause0_Addresses))
   := do
-  let b ← tx.Stack.tcp_first self.stack
-  let socket_set1 ←
-    if b
-    then
-      do
-      let i ← Stack.impl.last_now self.stack
-      let (_, us) ←
-        sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst socket_set.udp i
-      ok { socket_set with udp := us }
-    else ok socket_set
-  let ((_, resume), self1, device1, socket_set2) ←
+  let i ← Stack.impl.last_now self.stack
+  let (_, us) ←
+    sockets.udp.UdpSockets.pull_all socketsUdpMemoryInst socket_set.udp i
+  let ((_, resume), self1, device1, socket_set1) ←
     iface.egress.InterfaceOf.egress_until_blocked IS_IP UDP_EMPTY TCP_IDLE
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self timestamp
-      device socket_set1 true
+      device { socket_set with udp := us } true
   if resume
   then
     iface.egress.InterfaceOf.resume_egress_loop IS_IP UDP_EMPTY TCP_IDLE
       deviceDeviceInst socketsTcpMemoryInst socketsUdpMemoryInst self1
-      timestamp device1 socket_set2
-  else ok (self1, device1, socket_set2)
+      timestamp device1 socket_set1
+  else ok (self1, device1, socket_set1)
 partial_fixpoint
 
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::resume_egress]:

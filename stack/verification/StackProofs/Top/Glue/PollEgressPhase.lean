@@ -99,7 +99,7 @@ theorem ResumeRun.of_progress
     (inv : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop)
     (rank : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Rank)
     (progress : ∀ start, inv start →
-      ∃ ready out changed resume, pullAfterRetry udp start = ok ready ∧
+      ∃ ready out changed resume, udpPulled udp start = ok ready ∧
         UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle { start with sockets := ready }
           true out changed resume ∧ inv out ∧ (resume = true → below (rank out) (rank start)))
     {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr} (live : inv start) :

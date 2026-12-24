@@ -24,7 +24,7 @@ def SameButNeighbours (a b : ArrayLink) : Prop :=
 
 /-- No row is an open lookup, wanted or asked for. -/
 def RowsIdle (link : ArrayLink) : Prop :=
-  ∀ n ∈ link.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
+  ∀ n ∈ link.neighbours.val, ¬ isPending n.kept ∧ n.want = .No ∧ n.asked = .Never
 
 /-- With no open lookup, no ARP request is ever due. -/
 theorem next_arp_idle {s : ArrayLink} (idle : RowsIdle s) : Link.next_arp Mem s = ok core.num.U64.MAX := by
@@ -52,7 +52,7 @@ theorem broadcasts_rows_idle {s s' : ArrayLink} {addresses : Slice U32} (idle : 
     obtain ⟨struck, others⟩ :=
       LinkLayerTop.set_ipv4_broadcasts_row ran place _ _ here (List.getElem?_eq_getElem inside)
     by_cases broadcast : place < s.neighbours_used.val ∧
-        Link.broadcast4 Mem s' (s.neighbours.val[place]'(List.getElem?_eq_some_iff.mp here).1).address = ok true
+        Link.broadcast_hop4 Mem s' (s.neighbours.val[place]'(List.getElem?_eq_some_iff.mp here).1).address = ok true
     · rcases struck broadcast.1 broadcast.2 with ⟨gone, _⟩ | ⟨_, _, asked, _⟩
       · rw [gone]; simp [NO_NEIGHBOUR]
       · rw [before.2.2] at asked; cases asked

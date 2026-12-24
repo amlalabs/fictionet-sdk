@@ -66,6 +66,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
 import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
+import TcpLayer.Lemmas.Data.General.OpenBranch.Forgotten
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -668,6 +669,9 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
   exact TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc
     (l := l) (l' := l') (nm := slotRecordId at_ c) (nm' := nm')
     hmatch0.alive_sync hft (cwndOnly_proj hes) hact hack_x hxt o_lh o_kaf k.idle hprobes hheard
+    (TcpLayerTopDataGeneralGo.go_forgets_keep_alive hseg hrst hsyn hack
+      (TcpLayerTopCloseArriveClosingGoTailAny.close_checks_any (bufLaw laws) (runsLaw laws) env
+        hseg hsyn hverd).2 hgo hrun)
     hzwp
 
 #print axioms close_go_alive_sync

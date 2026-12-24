@@ -351,13 +351,7 @@ def discovery.Link.timers
         last_deferral := w6,
         prior_deferral := w7
       } now 0#usize
-  let i66 ← _root_.Counted.lift (nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64)
-  let b ← elapsed now n1.enabled_at i66
-  let i67 ←
-    if ((n1.solicit_at <= now) && (n1.solicitations = 0#u8)) && b
-    then _root_.Counted.C.pure core.num.U64.MAX
-    else _root_.Counted.C.pure n1.solicit_at
-  let i68 ←
+  let i66 ←
     discovery.Link.next_due memoryMemoryInst
       {
         medium := m2,
@@ -375,7 +369,7 @@ def discovery.Link.timers
         keep_ms := i55,
         unreachable_ms := i56,
         resolution_serial := i57,
-        nd := { n1 with solicit_at := i67 },
+        nd := n1,
         owed := t17,
         owed_start := i58,
         owed_len := i59,
@@ -407,7 +401,7 @@ def discovery.Link.timers
       keep_ms := i55,
       unreachable_ms := i56,
       resolution_serial := i57,
-      nd := { n1 with solicit_at := i67 },
+      nd := n1,
       owed := t17,
       owed_start := i58,
       owed_len := i59,
@@ -416,7 +410,7 @@ def discovery.Link.timers
       owed_up_len := i61,
       upward_notices := i62,
       now := i63,
-      due := i68,
+      due := i66,
       arp_due := i65,
       deferred := w8,
       last_deferral := w9,
@@ -644,7 +638,6 @@ theorem discovery.Link.timers.up
   have := @fictionet_layer_link.Counted.discovery.Link.timers_loop0.up
   have := @fictionet_layer_link.Counted.discovery.Link.timers_loop1.up
   have := @fictionet_layer_link.Counted.discovery.Link.timers_loop2.up
-  have := @fictionet_layer_link.Counted.elapsed.up
   have := @fictionet_layer_link.Counted.discovery.Link.next_due.up
   unfold fictionet_layer_link.discovery.Link.timers discovery.Link.timers
   count_walk
@@ -663,7 +656,6 @@ theorem discovery.Link.timers.down
   have := @fictionet_layer_link.Counted.discovery.Link.timers_loop0.down
   have := @fictionet_layer_link.Counted.discovery.Link.timers_loop1.down
   have := @fictionet_layer_link.Counted.discovery.Link.timers_loop2.down
-  have := @fictionet_layer_link.Counted.elapsed.down
   have := @fictionet_layer_link.Counted.discovery.Link.next_due.down
   unfold fictionet_layer_link.discovery.Link.timers discovery.Link.timers
   count_walk

@@ -10,7 +10,6 @@ public import FictionetNet.Groups.net_error_Error_Insts_CoreConvertFromUdpSendEr
 public import FictionetNet.Groups.P_Insts_CoreOpsFunctionFnOnceTupleUdpSendErrorError_call_once
 public import FictionetNet.Groups.net_view_Udp
 public import FictionetNet.Groups.net_view_SocketsOn
-public import FictionetNet.Groups.net_view_SocketsOn_Insts_CoreOpsDerefDerefMut_deref_mut
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,16 +46,15 @@ def net.view.UdpSocketsOnSShared0Stack.commit
     (net.view.SocketsOn S (fictionet_stack.Stack R MB))))
   := do
   let (us, deref_mut_back) ←
-    net.view.SocketsOn.Insts.CoreOpsDerefDerefMut.deref_mut
-      coreopsderefDerefMutSUdpSocketsInst self.table
+    coreopsderefDerefMutSUdpSocketsInst.deref_mut self.table.sockets
   let (r, us1) ←
     fictionet_stack.sockets.udp_calls.UdpSockets.send_written
-      fictionet_stacksocketsUdpMemoryInst us self.h
+      fictionet_stacksocketsUdpMemoryInst us self.table.stack self.h
   let r1 ←
     core.result.Result.map_err
       P.Insts.CoreOpsFunctionFnOnceTupleUdpSendErrorError r
       (net.error.Error.Insts.CoreConvertFromUdpSendError.from)
-  let so := deref_mut_back us1
-  ok (r1, { self with table := so })
+  let t := deref_mut_back us1
+  ok (r1, { self with table := { self.table with sockets := t } })
 
 end fictionet_net

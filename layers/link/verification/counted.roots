@@ -17,6 +17,7 @@ fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpS
 fictionet_layer_link.Link.address4
 fictionet_layer_link.Link.broadcast4_loop
 fictionet_layer_link.Link.call
+fictionet_layer_link.Link.drop_owed_arp_loop
 fictionet_layer_link.Link.fail_due_arp_loop
 fictionet_layer_link.Link.failed4_loop
 fictionet_layer_link.Link.first_empty_loop
@@ -39,8 +40,8 @@ fictionet_layer_link.Link.set_ipv4_broadcasts_loop1
 fictionet_layer_link.Link.trim_neighbours
 fictionet_layer_link.Link.trim_neighbours_loop
 fictionet_layer_link.Link.wanted_loop
-fictionet_layer_link.Link.withdraw4_loop
 fictionet_layer_link.Link.wrapping6_loop
+fictionet_layer_link.close_up_loop
 fictionet_layer_link.discovery.Link.drop_owed_na_loop
 fictionet_layer_link.discovery.Link.drop_owed_na_to_loop
 fictionet_layer_link.discovery.Link.expire_anycast_owed_loop

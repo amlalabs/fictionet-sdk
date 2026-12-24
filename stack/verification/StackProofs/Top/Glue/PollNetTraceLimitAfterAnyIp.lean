@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollPublicPollJoinSetAnyIp
 

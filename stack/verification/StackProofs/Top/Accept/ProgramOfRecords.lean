@@ -31,4 +31,11 @@ theorem ProgramOf.same_transports {o : Offsets} {s : Settings} {state : p.State}
     (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended) : ProgramOf o s state g r' :=
   before.with_udp_records tcpLog tcpEvents (fun _ => by rw [udpLog]; exact ⟨rfl, rfl⟩) (by rw [ended])
 
+/-- The ledger over records that grew where nothing passed the sides of either transport, as at a sync. -/
+theorem ProgramOf.and_silent {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r more : Records}
+    (before : ProgramOf o s state g r) (tcpLog : more.tcpLog = []) (tcpEvents : more.tcpEvents = [])
+    (udpLog : more.udpLog = []) : ProgramOf o s state g (r.and more) :=
+  before.with_udp_records (by simp [Records.and, tcpLog]) (by simp [Records.and, tcpEvents])
+    (fun _ => by simp [Records.and, udpLog]) (by simp [Records.and])
+
 end StackAccept

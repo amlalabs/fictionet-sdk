@@ -68,7 +68,8 @@ inductive UdpAddEntries (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : 
       (width : sockets.row_u32 slot = ok (some handle.row))
       (mint : UdpSlotMint udp mid after slot generation handle.tag) : UdpAddEntries udp before (.Ok handle) after
 
-theorem UdpAddEntries.of_freed {before mid after : UdpSocks} {answer : core.result.Result sockets.UdpHandle sockets.Full}
+theorem UdpAddEntries.of_freed {before mid after : UdpSocks}
+    {answer : core.result.Result sockets.UdpHandle sockets.Full}
     (first : UdpEntriesFreed udp before mid) (rest : UdpAddEntries udp mid answer after) :
     UdpAddEntries udp before answer after := by
   cases rest with

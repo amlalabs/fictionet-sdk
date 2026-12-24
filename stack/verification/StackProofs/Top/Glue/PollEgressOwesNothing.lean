@@ -188,7 +188,9 @@ private theorem round_ended {start out : State} {before changed : Bool}
   · obtain ⟨⟨went, _, _, _, _⟩, turn, step⟩ := Library.bind_ok_inv step
     cases went with
     | Sent => cases Library.ok_inj step
-    | Nothing => injection Library.ok_inj step with out _ owes; subst out; exact .inr owes
+    | Nothing =>
+      obtain ⟨_, on, step⟩ := Library.bind_ok_inv step
+      injection Library.ok_inj step with out _ off; subst out off; exact .inr (StackEffect.goesOn_false on).1
     | Full => cases Library.ok_inj step; exact .inl (turn_full turn)
     | Retry =>
       obtain ⟨⟨lower, _, _⟩, sent, step⟩ := Library.bind_ok_inv step

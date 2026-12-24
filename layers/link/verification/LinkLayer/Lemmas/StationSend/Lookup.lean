@@ -171,8 +171,7 @@ def addrAt (v : Slice Neighbour) (j : Nat) : Option U32 :=
 private theorem neighbour_matches_spec (n : Neighbour) (addr : U32) :
     neighbour_matches n addr = ok (match n.kept with
       | .Empty => false
-      | .Unresolved => decide (n.address = addr)
-      | .Resolved => decide (n.address = addr)) := by
+      | _ => decide (n.address = addr)) := by
   unfold neighbour_matches
   cases n.kept <;> simp [Std.bind_ok]
 
@@ -209,7 +208,7 @@ theorem place_of_loop0_spec (used : Usize) (v : Slice Neighbour) (addr : U32) (a
       obtain ⟨a1, ea1, ha1⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
       rw [ea1, Std.bind_ok]
       exact ih a1 (by scalar_tac) (fun j hj => nb j (by scalar_tac)) (by scalar_tac)
-    | Unresolved =>
+    | Wanted | Unresolved =>
       have hA : addrAt v a.val = some n.address := by simp [addrAt, hget, hk]
       by_cases heq : n.address = addr
       · simp only [heq, decide_true, ↓reduceIte, WP.spec_ok]
@@ -269,7 +268,7 @@ theorem place_of_loop1_spec (used : Usize) (v : Slice Neighbour) (addr : U32) (a
       obtain ⟨a1, ea1, ha1⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
       rw [ea1, Std.bind_ok]
       exact ih a1 (by scalar_tac) (fun j hj => nb j (by scalar_tac)) (by scalar_tac)
-    | Unresolved =>
+    | Wanted | Unresolved =>
       have hA : addrAt v a.val = some n.address := by simp [addrAt, hget, hk]
       by_cases heq : n.address = addr
       · simp only [heq, decide_true, ↓reduceIte, WP.spec_ok]
@@ -326,7 +325,7 @@ theorem place_of_loop0_of_ok (used : Usize) (v : Slice Neighbour) (addr : U32) (
       obtain ⟨a1, ea1, ha1⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
       rw [ea1, Std.bind_ok] at h
       exact ih a1 h (by scalar_tac)
-    | Unresolved | Resolved =>
+    | Wanted | Unresolved | Resolved =>
       simp only [hk] at h
       by_cases heq : n.address = addr
       · simp only [heq, decide_true, ↓reduceIte, ok.injEq] at h
@@ -366,7 +365,7 @@ theorem place_of_loop1_of_ok (used : Usize) (v : Slice Neighbour) (addr : U32) (
       obtain ⟨a1, ea1, ha1⟩ := ok_of_spec (UScalar.add_spec (x := a) (y := 1#usize) (by scalar_tac))
       rw [ea1, Std.bind_ok] at h
       exact ih a1 h (by scalar_tac)
-    | Unresolved | Resolved =>
+    | Wanted | Unresolved | Resolved =>
       simp only [hk] at h
       by_cases heq : n.address = addr
       · simp only [heq, decide_true, ↓reduceIte, ok.injEq] at h

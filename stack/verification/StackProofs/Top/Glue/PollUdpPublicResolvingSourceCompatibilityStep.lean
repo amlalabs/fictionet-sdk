@@ -129,13 +129,12 @@ theorem PublicSourceState.step_of_old_body
     (down : List.Forall₂ udpPullReading.down (downs step) ((retainedUdpForm facts₀ c₀).madeDown events))
     (body : ColdWildcardManyResolvingBody mem (cfgWithLive c₀ q'.live) u' q'.res
       (ups (projectUdpHistory (publicUdpLayerItems h ++ step))) n tagged' tracked' lookups' refusal')
-    (notUnfit : u'.send_error = none ∨ u'.send_error_at ≠ UNFIT)
     (slotSound : u'.send_error = none → q'.res.ReportSlotSound)
     (lookupSound : u'.send_error = none → ∀ i hop, lookups' i ≠ .failed hop)
     (checks : UdpWildcardTableNative mem u') (taken : allTaken step = true := by udp_all_taken) :
     PublicSourceState mem c₀ facts₀ n u' (l ++ events) (h ++ step.map PublicUdpHistoryItem.layerEvent) q' tagged'
       (tracked'.map .wildcard) lookups' (publicSourceRefusalOf refusal') :=
-  ⟨run, publicUdpReading_append_layer st.kept ⟨q', run⟩ below above up down taken, notUnfit,
+  ⟨run, publicUdpReading_append_layer st.kept ⟨q', run⟩ below above up down taken,
     (publicUdpPortHistory_append_layer h step).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨body, checks.2⟩, slotSound, lookupSound,
     (udpTableChecks_native_iff body.config body.bootstrapMode).mpr checks.1⟩
 

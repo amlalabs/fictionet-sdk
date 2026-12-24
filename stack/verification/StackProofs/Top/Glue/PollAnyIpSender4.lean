@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 def takenSender4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (clock : U64) (src : U32) : Bool :=
   (c.any_ip && unicastSource4 src &&
       (selectRoute4 r4 src clock).any fun router => e4.any fun cidr => decide (cidr.address = router)) &&
-    !(e4.any fun cidr => decide (cidr.address = src)) && !bcastHop4 e4 src
+    !(e4.any fun cidr => decide (cidr.address = src)) && !bcast4 e4 src
 
 /-- The source of a send to `dst` as an address taken in: none when the host holds it or does
 not send from it. -/
@@ -71,7 +71,7 @@ structure TakenSender4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) 
   unicast : unicastSource4 src = true
   routed : (selectRoute4 r4 src clock).any (fun router => e4.any fun cidr => decide (cidr.address = router)) = true
   notHeld : (e4.any fun cidr => decide (cidr.address = src)) = false
-  notBroadcast : bcastHop4 e4 src = false
+  notBroadcast : bcast4 e4 src = false
 
 theorem takenSender4_iff : takenSender4 c e4 r4 clock src = true ↔ TakenSender4 c e4 r4 clock src := by
   unfold takenSender4

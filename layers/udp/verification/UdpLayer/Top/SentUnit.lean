@@ -451,8 +451,16 @@ theorem udp_prepare_receiver_limit_none {X M P R AD : Type}
     hd.requested.receiver_limit = none ∧ hd.requested.protocol = 17#u8 :=
   UdpEffect.prepare_fixed mem s s' now hd prepared
 
+/-- Every header `Layer.prepare` gives down asks IP for the octets it names, up to the largest `u32`. -/
+theorem udp_prepare_payload {X M P R AD : Type} {mem : memory.Memory X M P R AD}
+    {s s' : Udp X M P R AD} {now : U64} {hd : fictionet_core.layer.Header Rd}
+    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      mem s now = ok (some hd, s')) : hd.requested.payload.val = min hd.len.val 4294967295 :=
+  UdpEffect.prepare_payload prepared
+
 #print axioms sent_units_as_asked
 #print axioms sent_units_tos_zero
 #print axioms udp_prepare_receiver_limit_none
+#print axioms udp_prepare_payload
 
 end UdpLayerTop

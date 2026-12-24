@@ -32,7 +32,7 @@ private theorem prepare_bootstrap_told {s : iface.InterfaceOf R MB} {active : Bo
   rw [udpBootstrapRead_same prepare]
   cases needs with
   | false => cases Library.ok_inj synced; exact told
-  | true => exact sync_sockets_slow_told synced
+  | true => exact (sync_sockets_slow_keeps_send_error synced).trans told
 
 theorem poll_told
     (run : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =

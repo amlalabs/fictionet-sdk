@@ -7,8 +7,8 @@ public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_Context_source_for
 public import FictionetStack.Groups.iface_context_Context_directed_broadcast_loop
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
-public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_udp_calls_unspecified
 public import FictionetStack.Groups.sockets_tcp_calls_bad_remote

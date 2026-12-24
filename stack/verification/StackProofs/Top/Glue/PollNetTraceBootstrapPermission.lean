@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressPull
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
 
 /-! # The permission of a datagram from 0.0.0.0 that is first on the chosen row
@@ -68,10 +68,11 @@ inductive PublicPermissionPulled (mem : memory.Memory UM U P Rows Addr) (u : Udp
   /-- It may go, and stays for `prepare`. -/
   | stays (may : t.MayGo mem u) (size : t.Fits u true) : PublicPermissionPulled mem u records t .Nothing records
   | notLocal (stopped : BootstrapUdpStopped mem u t) (size : t.Fits u true) :
-      PublicPermissionPulled mem u records t (.Up (.Sent (.Refused .SourceNotLocal)))
+      PublicPermissionPulled mem u records t (.Up (.Unsent t.occ.slot .SourceNotLocal (.V4 t.occ.remote)))
         (bootstrapUdpPopped t.occ.slot records)
-  | unfit (size : t.Fits u false) : PublicPermissionPulled mem u records t (.Up (.Sent (.Refused .DoesNotFit)))
-      (bootstrapUdpPopped t.occ.slot records)
+  | unfit (size : t.Fits u false) :
+      PublicPermissionPulled mem u records t (.Up (.Unsent t.occ.slot .DoesNotFit (.V4 t.occ.remote)))
+        (bootstrapUdpPopped t.occ.slot records)
 
 end Native
 

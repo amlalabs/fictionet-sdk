@@ -3,7 +3,8 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupFailed
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupIndex
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupRows
 import StackProofs.Top.Glue.PollUdpColdWildcardManyOrdinaryWaitResolutionNative
-import StackProofs.Top.Glue.PollUdpColdWildcardResolvingSyncReportReceiptFirst
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingDrain
+import StackProofs.Top.Glue.PollUdpSendErrorDrainPulls
 
 /-! # The socket layer's `failed_v6` on the public history
 
@@ -78,7 +79,7 @@ structure PublicSourceLookupRefused (udp : sockets.UdpMemory UM UE U P Rows Addr
       { before with udp := { before.udp with udp := marked } } later reports final after.udp.udp ∧
     /- The report owed before comes first, then one for each entry taken. -/
     reports = udpSlotReports before.udp.udp ++ (first ++ later).map (·.report) ∧
-    UdpEntriesNoted udp before.udp after.udp (udpReportNotes reports) ∧
+    (∀ sizes, UdpEntriesNoted udp before.udp after.udp (udpReportNotes sizes reports)) ∧
     after.arrived_changed = (before.arrived_changed || marked.send_error.isSome) ∧
     ∃ failed, failed = (first ++ later).map (·.slot) ∧
       /- A row lost its first entry exactly when it held one that waited for `token`, or whose lookup had
@@ -93,44 +94,37 @@ structure PublicSourceLookupRefused (udp : sockets.UdpMemory UM UE U P Rows Addr
 variable (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
-/-- What a scan for failed lookups does to the lookups, and what it took. -/
+/-- What a scan for failed lookups does to the lookups. -/
 private theorem scan_lookups {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     {n : Usize} {history : PublicSourceHistory} {u u' : UdpState} {set : Socks}
     (at_ : history.OnRows udp c₀ facts₀ n set) {lookups : ColdWildcardLookups}
     (same_ : ∀ i, lookups i = .none ↔ history.lookups i = .none)
     {first : List PublicSourceDrop} {entries' : List PublicSourceEntry} {lookups' : ColdWildcardLookups}
-    (scan : PublicSourceScan udp.fictionet_layer_udpmemoryMemoryInst n False u u' (fun _ => 0) history.entries lookups
-      first entries' lookups') :
-    (∀ i, lookups' i = lookups i ∨ lookups' i = .none ∧ ∃ hop, lookups i = .failed hop) ∧
-      ∀ d ∈ first, d.report = udpRefusalReport d.slot .AddressUnreachable6 := by
+    (scan : PublicSourceScan udp.fictionet_layer_udpmemoryMemoryInst n u u' history.entries lookups first
+      entries' lookups') :
+    ∀ i, lookups' i = lookups i ∨ lookups' i = .none ∧ ∃ hop, lookups i = .failed hop := by
   cases scan with
-  | occupied | nothing => exact ⟨fun _ => .inl rfl, fun _ no => nomatch no⟩
-  | took d _ drop limits =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, holds, _⟩ := drop.head
-    cases cause : d.cause with
-    | size => exact (limits _ _ cause).1.elim
-    | lookup token =>
-      refine ⟨fun i => ?_, fun e he => by
-        rw [List.mem_singleton.mp he]; unfold PublicSourceDrop.report; rw [cause]⟩
-      by_cases here : i = d.slot
-      · subst here
-        rw [show lookups.set d.slot .none d.slot = .none from Function.update_self ..]
-        rw [cause] at holds
-        obtain ⟨_, _, owner⟩ := holds
-        cases occ : d.occ with
-        | some _ =>
-          rw [occ] at owner
-          obtain ⟨hop, _, failed⟩ := owner
-          exact .inr ⟨rfl, hop, failed⟩
-        | none =>
-          refine .inl (((same_ d.slot).mpr ?_).symm)
-          by_contra some_
-          obtain ⟨_, _, _, st⟩ := at_
-          obtain ⟨e, he, slot, pos, _⟩ := st.body.lookupHead d.slot some_
-          have top := publicSourceAt_iff.mpr ⟨e, he, slot, pos⟩
-          rw [← publicSourceOccAt_isSome, ← drop.occ, occ] at top
-          cases top
-      · exact .inl (Function.update_of_ne here ..)
+  | occupied | nothing => exact fun _ => .inl rfl
+  | took d _ drop =>
+    intro i
+    by_cases here : i = d.slot
+    · subst here
+      rw [show lookups.set d.slot .none d.slot = .none from Function.update_self ..]
+      have token := drop.token
+      cases occ : d.occ with
+      | some _ =>
+        rw [occ] at token
+        obtain ⟨hop, _, failed⟩ := token
+        exact .inr ⟨rfl, hop, failed⟩
+      | none =>
+        refine .inl (((same_ d.slot).mpr ?_).symm)
+        by_contra some_
+        obtain ⟨_, _, _, st⟩ := at_
+        obtain ⟨e, he, slot, pos, _⟩ := st.body.lookupHead d.slot some_
+        have top := publicSourceAt_iff.mpr ⟨e, he, slot, pos⟩
+        rw [← publicSourceOccAt_isSome, ← drop.occ, occ] at top
+        cases top
+    · exact .inl (Function.update_of_ne here ..)
 
 /-- The pulls until nothing is owed, from any history. -/
 private theorem owed_pulls {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
@@ -141,33 +135,27 @@ private theorem owed_pulls {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ :
       final.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := last } } ∧ history.Grows final ∧
       reports = udpSlotReports u ++ drops.map (·.report) ∧
       UdpSendErrorDrainReports udp.fictionet_layer_udpmemoryMemoryInst now u last reports ∧
-      (∀ d ∈ drops, d.report = udpRefusalReport d.slot .AddressUnreachable6) ∧ last.send_error = none ∧
+      last.send_error = none ∧
       ∀ i, final.lookups i = history.lookups i ∨ final.lookups i = .none ∧ ∃ hop, history.lookups i = .failed hop := by
   induction native with
   | @done u free =>
     rintro history set rfl at_
-    refine ⟨[], [], history, .done free, at_, .refl _, ?_, .done free, (fun _ no => nomatch no), free,
-      fun _ => .inl rfl⟩
+    refine ⟨[], [], history, .done free, at_, .refl _, ?_, .done free, free, fun _ => .inl rfl⟩
     unfold udpSlotReports; rw [free]; rfl
   | @step u mid last why p owed run _ ih =>
     rintro history set rfl at_
     obtain ⟨first, entries', lookups', one⟩ := publicSource_pull_owed_on_rows storage at_ owed run
     obtain rfl := one.answer
-    have row : set.udp.udp.send_error_at ≠ UNFIT := by
-      obtain ⟨_, _, _, st⟩ := at_
-      exact st.notUnfit.resolve_left (by rw [owed]; simp)
-    obtain ⟨lost, named⟩ := scan_lookups at_ (fun _ => Iff.rfl) one.scan
-    obtain ⟨later, reports, final, rest, final_, grows, list, native, named', free, kept⟩ :=
+    have lost := scan_lookups at_ (fun _ => Iff.rfl) one.scan
+    obtain ⟨later, reports, final, rest, final_, grows, list, native, free, kept⟩ :=
       ih (history := history.handedUp set.udp.udp why first entries' lookups')
         (set := { set with udp := { set.udp with udp := mid } }) rfl one.at_
     refine ⟨first ++ later, _, final, .pull owed run one rest, final_,
-      PublicSourceHistory.Grows.trans ⟨_, _, rfl, rfl⟩ grows, ?_, .ipRefusal owed row run native,
-      fun d hd => (List.mem_append.mp hd).elim (named d) (named' d), free, fun i => ?_⟩
+      PublicSourceHistory.Grows.trans ⟨_, _, rfl, rfl⟩ grows, ?_, .ipRefusal owed run native, free,
+      fun i => ?_⟩
     · rw [list, one.scan.reports rfl, List.map_append]
       unfold udpSlotReports
-      rw [owed]
-      dsimp only
-      rw [udpSlotReport, ite_eq_right row]; rfl
+      rw [owed]; rfl
     · rcases kept i with same_ | ⟨none_, hop, was⟩ <;> rcases lost i with same' | ⟨none', hop', was'⟩
       · exact .inl (same_.trans same')
       · exact .inr ⟨same_.trans none', hop', was'⟩
@@ -187,39 +175,33 @@ theorem publicSource_socket_failed_v6
   obtain ⟨_, _, _, st⟩ := id initial
   obtain ⟨marked, native, drain, arrived, noted⟩ := socket_failed_v6_entries tcp udp entries run
   obtain ⟨failed, list, answers, gone⟩ :=
-    udp_failed_v6_reports_of_run rows st.body.count st.notUnfit native drain
+    udp_failed_v6_reports_of_run rows st.body.count native drain
   obtain ⟨marks, first, entries', lookups', told⟩ := publicSource_failed_v6_on_rows storage initial native
-  obtain ⟨lost, named⟩ := scan_lookups initial (lookups := fun i => (history.lookups i).fail token)
+  have lost := scan_lookups initial (lookups := fun i => (history.lookups i).fail token)
     (fun i => by cases history.lookups i <;> simp [ColdWildcardLookup.fail]; split <;> simp) told.scan
-  obtain ⟨later, reports, final, pulls, at_, grows, list', reads, named', free, kept⟩ :=
+  obtain ⟨later, reports, final, pulls, at_, grows, list', reads, free, kept⟩ :=
     owed_pulls storage drain (history := history.lookupLost token first entries' lookups')
       (set := { before with udp := { before.udp with udp := marked } }) rfl told.at_
   have entriesNoted := noted _ reads
   have slot : udpSlotReports marked = udpSlotReports before.udp.udp ++ first.map (·.report) := by
     cases told.scan with
-    | occupied _ same_ | nothing _ _ _ same_ => rw [same_, List.map_nil, List.append_nil]; rfl
-    | took d free drop limits frame =>
+    | occupied _ same_ | nothing _ _ same_ => rw [same_, List.map_nil, List.append_nil]; rfl
+    | took d free drop frame =>
       rw [PublicSourceScan.reports (u := { before.udp.udp with rows := marks }) free
-        (.took d free drop limits frame)]
+        (.took d free drop frame)]
       unfold udpSlotReports; rw [show before.udp.udp.send_error = none from free]; rfl
   have total : reports = udpSlotReports before.udp.udp ++ (first ++ later).map (·.report) := by
     rw [list', slot, List.map_append, List.append_assoc]
   have slots : failed = (first ++ later).map (·.slot) := by
-    have same_ := (answers.unique reads).trans total
+    have same_ := (answers.unique reads).1.trans total
     have front : before.udp.udp.send_error.toList.map (udpRefusalReport before.udp.udp.send_error_at) =
         udpSlotReports before.udp.udp := by
       unfold udpSlotReports
-      cases owed : before.udp.udp.send_error with
-      | none => rfl
-      | some why =>
-        have row := st.notUnfit.resolve_left (by rw [owed]; simp)
-        simp only [Option.toList, List.map_cons, List.map_nil, udpSlotReport, row, ↓reduceIte]
+      cases before.udp.udp.send_error <;> rfl
     rw [front] at same_
     have tail := List.append_cancel_left same_
-    rw [List.map_congr_left (g := fun d => udpRefusalReport d.slot .AddressUnreachable6) fun d hd =>
-      (List.mem_append.mp hd).elim (named d) (named' d),
-      show (fun d : PublicSourceDrop => udpRefusalReport d.slot .AddressUnreachable6) =
-        (fun i => udpRefusalReport i .AddressUnreachable6) ∘ (·.slot) from rfl, ← List.map_map] at tail
+    rw [show (·.report : PublicSourceDrop → Ab) =
+      (fun i => udpRefusalReport i .AddressUnreachable6) ∘ (·.slot) from rfl, ← List.map_map] at tail
     exact List.map_injective_iff.mpr (fun a b eq => by
       unfold udpRefusalReport at eq; injection eq with eq; injection eq) tail
   have reached : final.OnRows udp c₀ facts₀ n after := by

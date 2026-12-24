@@ -103,7 +103,7 @@ theorem public_tcp_consume_calls {ts ts' : TcpSocks} {h : sockets.TcpHandle} {co
           have same := tcp_mark_input_host mark
           exact ⟨[(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))],
             by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_false some_, ↓reduceIte, readable, eq_false fits, ↓reduceIte, mark, called],
-            (TcpTableRanCalls.of_host same ((StackEffect.ClockKept.mark_input_leaves (.refl _)).of_run mark).1).trans
+            (TcpTableRanCalls.of_host same (((StackEffect.Kept.mark_input_leaves rfl).of_run mark).clock)).trans
               (.of_receive (by rw [same]; exact readable) called)⟩
 
 #print axioms public_tcp_consume_calls

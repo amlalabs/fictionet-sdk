@@ -53,7 +53,8 @@ theorem keepsProgram_bindUdp (handle : sockets.UdpHandle) (minted : handle.tag �
   obtain rfl := items_of_ran read
   cases outcome with
   | Refused why =>
-    exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ => rfl) (by cases why <;> exact told_.2.2.1)
+    exact stands.keeps_udp_told_nothing saw shown rfl tells clock rfl (fun _ => rfl)
+      (by cases why <;> exact told_.2.2.1)
       rfl queues fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩
   | Bound port =>
     obtain ⟨-, held, free, _, _, place, calls, -, address, -, rfl⟩ := told_

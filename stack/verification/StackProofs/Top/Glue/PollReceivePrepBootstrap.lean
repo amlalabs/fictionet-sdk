@@ -1,6 +1,7 @@
 import Library
 import StorageLaws
 import StackProofs.Top.Glue.PollRelation
+import StackProofs.Top.Glue.SocketSync
 import FictionetStack.Groups.AUX_GEN_BIT
 import FictionetStack.Groups.Stack_impl_sources
 import FictionetStack.Groups.sockets_udp_UdpSockets_acquiring_loop
@@ -311,28 +312,12 @@ theorem sync_sockets_slow_related
     (self : iface.InterfaceOf R MB)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     {addrs' : Addresses}
-    {udp1 : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses}
-    {u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    {t1 : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
+    {u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {payload4 payload6 : Usize}
     {ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {acquiring : Bool} {gen' : U64}
     {control : Control}
     {joined : Joined R MB TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
-    (haddr : udp.set_addresses ss.udp.udp.addresses self.stack.addresses = ok addrs')
-    (hsizes : sockets.udp.UdpSockets.set_sizes udp
-      { ss.udp with udp := { ss.udp.udp with
-          source4 := self.stack.sources.1, source6 := self.stack.sources.2, addresses := addrs' } }
-      self.stack.sizes.1 self.stack.sizes.2 self.stack.last_now = ok udp1)
-    (hchk : fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst udp1.udp = ok u')
-    (hmtu : fictionet_layer_tcp.Tcp.set_device_mtu tcp.fictionet_layer_tcpmemoryMemoryInst
-      ss.tcp.host self.cx.device_ip_mtu = ok t1)
-    (haux : facade.has_aux_flag ss.config_gen = ok acquiring)
-    (hgen : facade.aux_gen_set self.stack.config_gen acquiring = ok gen')
-    (hunblk : sockets.upper.SocketSet.unblocked_cold tcp udp
-      { ss with
-        tcp := { ss.tcp with host := t1 },
-        udp := { udp1 with udp := u' },
-        config_gen := gen' } = ok ss')
+    (sync : SocketsSync tcp udp self ss ss' addrs' u' payload4 payload6 acquiring gen')
     (related : Related self ss control joined) :
     iface.InterfaceOf.sync_sockets_slow tcp udp self ss = ok ss' ∧
     ss'.config_gen = gen' ∧
@@ -342,6 +327,8 @@ theorem sync_sockets_slow_related
     Related self ss' control
       ⟨joined.lower, ⟨ss'.tcp.host, joined.upper.first_number, ss'.udp.udp,
         joined.upper.second_number, joined.upper.turn, joined.upper.holder⟩, joined.pending⟩ := by
+  have hunblk := sync.unblocked
+  have hgen := sync.keeps
   have hgenEq : ss'.config_gen = gen' := by
     unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at hunblk
     simp only [Std.bind_ok] at hunblk
@@ -352,27 +339,8 @@ theorem sync_sockets_slow_related
   obtain ⟨gen'', hset', hflag'⟩ := has_aux_flag_aux_gen_set self.stack.config_gen acquiring
   rw [hgen] at hset'
   obtain rfl := Library.ok_inj hset'
-  refine ⟨?_, hgenEq, hgenEq ▸ hflag',
+  refine ⟨sync_sockets_slow_iff.2 ⟨_, _, _, _, _, _, sync⟩, hgenEq, hgenEq ▸ hflag',
     fun hclean => hgenEq ▸ needs_config_sync_aux_gen_self acquiring hclean hgen, ?_⟩
-  · unfold iface.InterfaceOf.sync_sockets_slow sockets.upper.SocketSet.has_ipv4_bootstrap
-    simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq]
-    rcases hsrc : self.stack.sources with ⟨v4, v6⟩
-    rcases hsz : self.stack.sizes with ⟨s4, s6⟩
-    rw [hsrc, hsz] at hsizes
-    dsimp only at hsizes ⊢
-    simp only [Std.bind_ok, haddr, hmtu, haux, hgen]
-    change (do
-      let udp_1 ← sockets.udp.UdpSockets.set_sizes udp
-        { ss.udp with udp := { ss.udp.udp with source4 := v4, source6 := v6, addresses := addrs' } }
-        s4 s6 self.stack.last_now
-      let u ← fictionet_layer_udp.Udp.check_sources udp.fictionet_layer_udpmemoryMemoryInst udp_1.udp
-      sockets.upper.SocketSet.unblocked_cold tcp udp
-        { ss with
-          tcp := { ss.tcp with host := t1 },
-          udp := { udp_1 with udp := u },
-          config_gen := gen' }) = ok ss'
-    rw [hsizes, Std.bind_ok, hchk, Std.bind_ok]
-    exact hunblk
   · refine Related.frame related
       (fun j => ⟨j.lower, ⟨ss'.tcp.host, j.upper.first_number, ss'.udp.udp,
         j.upper.second_number, j.upper.turn, j.upper.holder⟩, j.pending⟩)

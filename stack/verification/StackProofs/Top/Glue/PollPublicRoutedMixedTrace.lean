@@ -7,7 +7,7 @@ Defines `PublicRoutedMixedStep` and `PublicRoutedMixedSequence`, unifying:
 - accepted and refused routed `InterfaceOf.configure` (arbitrary IPv4/IPv6
   static routes and IPv6 addresses, no `EmptyRouting` or `EmptySixFitAddressing`
   restriction),
-- native `InterfaceOf.poll` with step-local `MixedPollSyncAdmission`,
+- native `InterfaceOf.poll`, whatever is queued,
 - all 12 public TCP socket operations, and
 - all public UDP socket operations (with live UDP rows `count > 0`),
 
@@ -44,31 +44,30 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 /-- One public step in an interleaved routed mixed TCP + UDP + `configure` +
 `poll` lifecycle sequence, carrying the original unstripped interface state
 through every step and keeping every per-step admission condition explicit. -/
-inductive PublicRoutedMixedStep.WithPollAdmission
+inductive PublicRoutedMixedStep
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) (pollAdmission : State → time.Instant → Prop) :
+    (deviceMtu : U32) :
     State → State → Prop where
   | configure {before after : State} (addressing : iface.Addressing) (applied : Bool)
       (ran : iface.InterfaceOf.configure before.ifaceState addressing = ok (applied, after.ifaceState))
       (devEq : after.dev = before.dev) (sockEq : after.sockets = before.sockets) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | poll {before after : State} (timestamp : time.Instant) (answer : iface.PollResult)
-      (syncAdm : pollAdmission before timestamp)
       (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple)) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | add_tcp {before after : State}
       (res : core.result.Result sockets.TcpHandle sockets.Full)
       (ran : sockets.SocketSet.add_tcp tcp udp before.sockets = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | listen {before after : State} (h : sockets.TcpHandle) (ep : sockets.ListenEndpoint)
       (res : core.result.Result Unit sockets.tcp.ListenError) (ts' : TcpSocks)
       (ran : sockets.tcp_calls.TcpSockets.listen tcp before.sockets.tcp h ep = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | connect {before after : State} (h : sockets.TcpHandle) (remote : sockets.Endpoint)
       (ep : sockets.ListenEndpoint) (res : core.result.Result Unit sockets.tcp.ConnectError)
       (ts' : TcpSocks) (cx' : iface.context.Context)
@@ -78,13 +77,13 @@ inductive PublicRoutedMixedStep.WithPollAdmission
       (ifaceEq : after.ifaceState = { before.ifaceState with cx := cx' })
       (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | set_options {before after : State} (h : sockets.TcpHandle) (opts : sockets.tcp.TcpOptions)
       (res : core.result.Result Unit sockets.tcp.OptionsError) (ts' : TcpSocks)
       (ran : sockets.tcp.TcpSockets.set_options tcp before.sockets.tcp h opts = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | send_inplace {before after : State} (h : sockets.TcpHandle) (first payload : Slice U8)
       (back : core.result.Result (Slice U8) sockets.tcp.SendError → TcpSocks)
       (res : core.result.Result Unit sockets.tcp.SendError) (ts' : TcpSocks)
@@ -96,13 +95,13 @@ inductive PublicRoutedMixedStep.WithPollAdmission
       (hSent : res = .Ok ())
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | consume {before after : State} (h : sockets.TcpHandle) (n : Usize)
       (res : core.result.Result Unit sockets.tcp.RecvError) (ts' : TcpSocks)
       (ran : sockets.tcp_data.TcpSockets.consume tcp before.sockets.tcp h n = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | send_slice {before after : State} (h : sockets.TcpHandle) (data : Slice U8)
       (res : core.result.Result Usize sockets.tcp.SendError) (ts' : TcpSocks)
       (hRowPos : ∀ at_ row,
@@ -113,7 +112,7 @@ inductive PublicRoutedMixedStep.WithPollAdmission
       (ran : sockets.tcp_data.TcpSockets.send_slice tcp before.sockets.tcp h data = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | recv_slice {before after : State} (h : sockets.TcpHandle) (out out' : Slice U8)
       (res : core.result.Result Usize sockets.tcp.RecvError) (ts' : TcpSocks)
       (hRowPos : ∀ at_ row,
@@ -123,50 +122,50 @@ inductive PublicRoutedMixedStep.WithPollAdmission
       (ran : sockets.tcp_data.TcpSockets.recv_slice tcp before.sockets.tcp h out = ok (res, ts', out'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | close {before after : State} (h : sockets.TcpHandle)
       (res : core.result.Result Unit sockets.tcp.CloseError) (ts' : TcpSocks)
       (ran : sockets.tcp_calls.TcpSockets.close tcp before.sockets.tcp h = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | abort {before after : State} (h : sockets.TcpHandle)
       (res : core.result.Result Unit sockets.InvalidHandle) (ts' : TcpSocks)
       (ran : sockets.tcp_calls.TcpSockets.abort tcp before.sockets.tcp h = ok (res, ts'))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
       (sockEq : after.sockets = { before.sockets with tcp := ts' }) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | remove_tcp {before after : State} (h : sockets.TcpHandle)
       (res : core.result.Result Unit sockets.InvalidHandle)
       (ran : sockets.SocketSet.remove_tcp tcp udp before.sockets h = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | release_tcp {before after : State} (h : sockets.TcpHandle)
       (res : core.result.Result Unit sockets.InvalidHandle)
       (ran : sockets.SocketSet.release_tcp tcp udp before.sockets h = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | add_udp {before after : State} (res : core.result.Result sockets.UdpHandle sockets.Full)
       (ran : sockets.SocketSet.add_udp tcp udp before.sockets = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | udp_facade_stutter {before after : State}
       (tcpEq : after.sockets.tcp = before.sockets.tcp)
       (udpEq : after.sockets.udp.udp = before.sockets.udp.udp)
       (tablePres : UdpSocketTableInv udp before.sockets.udp → UdpSocketTableInv udp after.sockets.udp)
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | permit_ipv4_bootstrap {before after : State} (h : sockets.UdpHandle)
       (res : core.result.Result Unit sockets.udp.BootstrapError)
       (ran : sockets.SocketSet.permit_ipv4_bootstrap tcp udp before.sockets h = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | end_ipv4_bootstrap {before after : State} (h : sockets.UdpHandle)
       (res : core.result.Result Unit sockets.InvalidHandle)
       (hNz : h.tag ≠ 0#u64)
       (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before.sockets h = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
   | udp_layer_call {before after : State} (now : U64)
       (cmd : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8))
       (scratch scratch' : Slice U8)
@@ -178,56 +177,40 @@ inductive PublicRoutedMixedStep.WithPollAdmission
       (tooBigAfter : after.sockets.udp.udp.too_big = none)
       (tablePres : UdpSocketTableInv udp before.sockets.udp → UdpSocketTableInv udp after.sockets.udp)
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
-
-abbrev PublicRoutedMixedStep
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) : State → State → Prop :=
-  PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu
-    (MixedPollSyncAdmission driver tcp udp)
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after
 
 /-- Finite interleaved sequence of routed `configure`, native `poll`, public TCP
 socket operations, and public UDP socket operations. -/
-inductive PublicRoutedMixedSequence.WithPollAdmission
+inductive PublicRoutedMixedSequence
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) (pollAdmission : State → time.Instant → Prop) :
+    (deviceMtu : U32) :
     State → State → Prop where
-  | nil (s : State) : PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s s
+  | nil (s : State) : PublicRoutedMixedSequence driver tcp udp deviceMtu s s
   | cons {s₁ s₂ s₃ : State}
-      (step : PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₂)
-      (rest : PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₂ s₃) :
-      PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₃
-
-abbrev PublicRoutedMixedSequence
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) : State → State → Prop :=
-  PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu
-    (MixedPollSyncAdmission driver tcp udp)
+      (step : PublicRoutedMixedStep driver tcp udp deviceMtu s₁ s₂)
+      (rest : PublicRoutedMixedSequence driver tcp udp deviceMtu s₂ s₃) :
+      PublicRoutedMixedSequence driver tcp udp deviceMtu s₁ s₃
 
 theorem PublicRoutedMixedSequence.append {deviceMtu : U32} {s₁ s₂ s₃ : State}
-    {pollAdmission : State → time.Instant → Prop}
-    (p : PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₂)
-    (q : PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₂ s₃) :
-    PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₃ := by
+    (p : PublicRoutedMixedSequence driver tcp udp deviceMtu s₁ s₂)
+    (q : PublicRoutedMixedSequence driver tcp udp deviceMtu s₂ s₃) :
+    PublicRoutedMixedSequence driver tcp udp deviceMtu s₁ s₃ := by
   induction p with
   | nil _ => exact q
   | cons step _ ih => exact .cons step (ih q)
 
 theorem PublicRoutedMixedSequence.snoc {deviceMtu : U32} {s₁ s₂ s₃ : State}
-    {pollAdmission : State → time.Instant → Prop}
-    (p : PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₂)
-    (step : PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₂ s₃) :
-    PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₃ :=
+    (p : PublicRoutedMixedSequence driver tcp udp deviceMtu s₁ s₂)
+    (step : PublicRoutedMixedStep driver tcp udp deviceMtu s₂ s₃) :
+    PublicRoutedMixedSequence driver tcp udp deviceMtu s₁ s₃ :=
   PublicRoutedMixedSequence.append p (.cons step (.nil _))
 
 /-- Replay the original empty-route call domain with the native configure
 and poll calls, using the original states and poll results. -/
 theorem EmptyRoutePublicSequence.toRoutedMixed {deviceMtu : U32} {start out : State}
     (sequence : EmptyRoutePublicSequence driver tcp udp start out) :
-    PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu (fun _ _ => True) start out := by
+    PublicRoutedMixedSequence driver tcp udp deviceMtu start out := by
   induction sequence with
   | nil state => exact .nil state
   | cons step _ tail =>
@@ -235,7 +218,7 @@ theorem EmptyRoutePublicSequence.toRoutedMixed {deviceMtu : U32} {start out : St
     | configure addressing applied _ ran devEq socketsEq =>
       exact .cons (.configure addressing applied ran devEq socketsEq) tail
     | poll timestamp answer ran =>
-      exact .cons (.poll timestamp answer trivial ran) tail
+      exact .cons (.poll timestamp answer ran) tail
 
 /-- Accepted empty-route configurations and completed polls preserve the
 original context route restriction at a settled public boundary. -/
@@ -275,7 +258,7 @@ theorem PublicRoutedMixedStep.of_mixed_step {deviceMtu : U32} {before after : St
     PublicRoutedMixedStep driver tcp udp deviceMtu before after := by
   cases step with
   | configure addr app _ ran devEq sockEq => exact .configure addr app ran devEq sockEq
-  | poll ts ans adm ran => exact .poll ts ans adm ran
+  | poll ts ans ran => exact .poll ts ans ran
   | add_tcp res ran iEq dEq => exact .add_tcp res ran iEq dEq
   | listen h ep res ts' ran iEq dEq sEq => exact .listen h ep res ts' ran iEq dEq sEq
   | connect h rem ep res ts' cx' v6 ran iEq dEq sEq => exact .connect h rem ep res ts' cx' v6 ran iEq dEq sEq
@@ -304,47 +287,22 @@ theorem PublicRoutedMixedSequence.of_mixed_sequence {deviceMtu : U32} {start out
   | nil s => exact .nil s
   | cons step _ ih => exact .cons (PublicRoutedMixedStep.of_mixed_step step) ih
 
-/-- Embed any route-only `PublicRouteStep` into `PublicRoutedMixedStep` when
-the poll branch carries a `MixedPollSyncAdmission`. -/
+/-- A route-only step is a step of the mixed family. -/
 theorem PublicRoutedMixedStep.of_route_step {deviceMtu : U32} {before after : State}
-    {act : PublicRouteAction}
-    (step : PublicRouteStep driver tcp udp before act after)
-    (hAdm : ∀ ts ans, act = .poll ts ans → MixedPollSyncAdmission driver tcp udp before ts) :
+    {act : PublicRouteAction} (step : PublicRouteStep driver tcp udp before act after) :
     PublicRoutedMixedStep driver tcp udp deviceMtu before after := by
   cases step with
   | configure addr app ran devEq sockEq => exact .configure addr app ran devEq sockEq
-  | poll ts ans ran => exact .poll ts ans (hAdm ts ans rfl) ran
+  | poll ts ans ran => exact .poll ts ans ran
 
-/-- Embed any zero-named-UDP `PublicRouteSequence` into
-`PublicRoutedMixedSequence`, automatically discharging `MixedPollSyncAdmission`
-at every poll step via `zeroNamed` using `udpCountInvariant_zero_named`. -/
-theorem PublicRoutedMixedSequence.of_route_sequence_zero_named {deviceMtu : U32}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+/-- A route-only sequence is a sequence of the mixed family, with any UDP sockets. -/
+theorem PublicRoutedMixedSequence.of_route_sequence {deviceMtu : U32}
     {start out : State} {acts : List PublicRouteAction}
-    (hZero : start.sockets.udp.count = 0#usize)
-    (hReady : ∀ s : State, s.sockets.udp.count = 0#usize →
-      (∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n) →
-      ∀ ts ans (s' : State), iface.InterfaceOf.poll driver tcp udp s.ifaceState ts s.dev s.sockets =
-        ok (ans, s'.toTuple) →
-      s'.sockets.udp.count = 0#usize ∧ ∃ n', (udpRowsOf udp).count s'.sockets.udp.udp.rows = ok n')
-    (hRead0 : ∃ n, (udpRowsOf udp).count start.sockets.udp.udp.rows = ok n)
     (seq : PublicRouteSequence driver tcp udp start acts out) :
     PublicRoutedMixedSequence driver tcp udp deviceMtu start out := by
-  have _ := udpRows; have _ := entries
   induction seq with
   | nil s => exact .nil s
-  | @cons s₁ s₂ s₃ act rest step _ ih =>
-    cases step with
-    | configure addr app ran devEq sockEq =>
-      have hZero2 : s₂.sockets.udp.count = 0#usize := by rw [sockEq]; exact hZero
-      have hRead2 : ∃ n, (udpRowsOf udp).count s₂.sockets.udp.udp.rows = ok n := by
-        rw [sockEq]; exact hRead0
-      exact .cons (.configure addr app ran devEq sockEq) (ih hZero2 hRead2)
-    | poll ts ans ran =>
-      obtain ⟨hZero2, hRead2⟩ := hReady s₁ hZero hRead0 ts ans s₂ ran
-      exact .cons (.poll ts ans (.zeroNamed hZero) ran) (ih hZero2 hRead2)
+  | cons step _ ih => exact .cons (.of_route_step step) ih
 
 /-! ### UDP convenience constructors matching `PublicMixedLifecycleStep` -/
 
@@ -569,7 +527,7 @@ end RoutedMixedTraceAndObservations
 #print axioms PublicRoutedMixedStep.of_mixed_step
 #print axioms PublicRoutedMixedSequence.of_mixed_sequence
 #print axioms PublicRoutedMixedStep.of_route_step
-#print axioms PublicRoutedMixedSequence.of_route_sequence_zero_named
+#print axioms PublicRoutedMixedSequence.of_route_sequence
 #print axioms PublicRoutedMixedStep.of_udp_bind_admissible
 #print axioms PublicRoutedMixedStep.of_udp_close_empty_reset
 #print axioms PublicRoutedMixedStep.of_udp_remove_empty_reset

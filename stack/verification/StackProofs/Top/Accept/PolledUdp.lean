@@ -72,8 +72,7 @@ theorem ProgramOf.udp_polled (before : ProgramOf o s state g r) (aged : UdpTable
     e'.state = .Named ∧ g.udpOptions h = ⟨e'.hop_limit, e'.df_mode⟩ ∧
       (∀ slot port, g.port h = some (slot, port) → slot.val = h.row.val) ∧
       ((g.draft h).isSome ↔ e'.pending.len ≠ core.num.Usize.MAX) ∧
-      ∀ data to_, g.draft h = some (data, to_) → e'.pending.len.val = data.length ∧
-        e'.pending.remote = to_.remote.address ∧ e'.pending.port = to_.remote.port := by
+      ∀ data to_, g.draft h = some (data, to_) → e'.pending.len.val = data.length ∧ e'.pending.to = to_ := by
   obtain ⟨minted, at', tag⟩ := named
   obtain ⟨e, at_, rfl | ⟨_, _, rfl⟩⟩ := udp_back aged at' <;>
   · have old := before.udp h _ ⟨minted, at_, tag⟩

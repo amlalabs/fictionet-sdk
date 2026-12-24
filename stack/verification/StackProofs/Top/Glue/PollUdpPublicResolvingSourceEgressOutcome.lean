@@ -99,8 +99,7 @@ structure PublicSourceEntryPrepared (mem : memory.Memory UM U P Rows Addr) (c₀
   head : e.pos = 0
   chosen : ready.chosen = e.slot
   native : ∃ s1, UdpPreparedHead mem n u s1 ready now unit
-  asked : ∃ live, SimConfig mem (cfgWithLive c₀ live) u.source4 u.source6 u.size4_max u.size6_max u.addresses
-    u.send_error u.send_error_at ∧ e.Asked (cfgWithLive c₀ live) u unit
+  asked : ∃ live, SimConfig mem (cfgWithLive c₀ live) u.source4 u.source6 u.size4_max u.size6_max u.addresses ∧ e.Asked (cfgWithLive c₀ live) u unit
   noRefusal : history.refusal = none
 
 /-- The same when the first entry is the ordinary `packet` of the run `q`. -/

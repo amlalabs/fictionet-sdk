@@ -301,7 +301,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       rw [linkFrames]; exact congrArg (linkDeviceFrames m.linkEvents ++ ·) linked.symm
     · refine Eq.trans ?_ (congrArg (writtenUnitsDown m.tcpEvents ++ ·) tcpUnits)
       simp [writtenUnitsDown]
-    · change PublicUdpCrossing next.log _
+    · change PublicUdpCrossing [] next.log _
       rw [nextLog]; exact was.crossing.append crossing
     · exact at_.endsRead nextLog aligned was.read read_
     · change LinkedRecords (unlesson ipLessonCall ipLessonAnswer (m.ipEvents ++ ip)) _

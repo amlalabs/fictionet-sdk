@@ -86,7 +86,7 @@ structure LoopbackExchange (portA portB : U16) (data out : Slice U8) (iface0 : L
   bindB : sockets.udp_calls.UdpSockets.bind LoopbackNet.udp bound₁ handleB { address := none, port := portB } =
     ok (.Ok (), bound₂)
   send : sockets.udp_calls.UdpSockets.send_slice LoopbackNet.udp bound₂ iface1.stack handleA data
-    ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)
+    ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)
   /-- Before a poll neither socket has anything to read. -/
   earlyA : sockets.udp_calls.UdpSockets.recv_slice LoopbackNet.udp queued handleA out =
     ok (.Err .WouldBlock, queued, out)
@@ -126,7 +126,7 @@ def calls : PublicTrace LoopbackNet (initial iface0 ss) e.final :=
   .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
   .cons (.bindUdp e.handleA e.mintedA { address := none, port := portA } (.Ok ()) e.bound₁ e.bindA) <|
   .cons (.bindUdp e.handleB e.mintedB { address := none, port := portB } (.Ok ()) e.bound₂ e.bindB) <|
-  .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ (.Ok ()) e.queued
+  .cons (.udpSendSlice e.handleA e.mintedA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ (.Ok ()) e.queued
     e.send) <|
   .cons (.udpRecvSlice e.handleA e.mintedA out (.Err .WouldBlock) e.queued out e.earlyA) <|
   .cons (.udpRecvSlice e.handleB e.mintedB out (.Err .WouldBlock) e.queued out e.earlyB) <|

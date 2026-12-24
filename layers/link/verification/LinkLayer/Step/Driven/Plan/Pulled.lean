@@ -93,13 +93,9 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
     have ez : z' = z := by have := post.run; rw [run, ok.injEq] at this; exact this.symm
     subst ez
     have almost := plan.rest.calm d
-    obtain ⟨frame, invz, solk, rows⟩ := post.quiet almost.quiescent almost.want
-    have kept := solk almost.solicit
+    obtain ⟨frame, invz, rows⟩ := post.quiet almost.quiescent almost.want
     have znd : z'.nd = { y.nd with cache := z'.nd.cache, ns_unheld := z'.nd.ns_unheld } := by
-      have h1 := congrArg Link.nd frame
-      dsimp only at h1
-      rw [kept] at h1
-      exact h1
+      exact congrArg Link.nd frame
     have znow : z'.now = y.now := post.now_eq
     have zneigh : z'.neighbours = y.neighbours := post.neighbours_eq
     have zaddr : z'.addresses_len = y.addresses_len := post.addresses_len_eq
@@ -120,7 +116,7 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
         subst get
         exact absurd (by simp [LinkEffect.no_neighbour6_eq]) hnz
     have calm : TimersCalm z' :=
-      ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩
+      ⟨post.quiescent, failed, post.want_none, post.due_set⟩
     have rest : AtRest z' :=
       ⟨fun _ => calm, plan.rest.fresh.frame znow zowed zstart zlen
         (by rw [frame]) (by rw [frame])⟩

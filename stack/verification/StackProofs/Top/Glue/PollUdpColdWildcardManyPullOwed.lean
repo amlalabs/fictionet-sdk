@@ -35,7 +35,6 @@ theorem ColdWildcardManyBody.pull_send_error
     {why : Nr} {now : U64} {p : layer.Pulled Ab} (wcLog : List ColdWildcardEvent)
     (ran : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q)
     (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
-    (atRow : u.send_error_at ≠ UNFIT)
     (b : ColdWildcardManyBody mem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h)) n
       tagged tracked refusal)
     (owed : u.send_error = some why)
@@ -53,7 +52,7 @@ theorem ColdWildcardManyBody.pull_send_error
     | syncedHeld => exact .inr rfl
     | prepared _ => rw [hP] at old; rw [owed] at old; cases old.2.2.1
     | pendingUnsentRefusal _ => rw [hP] at old; exact old.elim
-  rw [pull_ip_refusal_effect mem u now owed atRow] at run
+  rw [pull_ip_refusal_effect mem u now owed] at run
   obtain ⟨_, failed, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   refine ⟨rfl, phases, ?_⟩
@@ -106,17 +105,15 @@ theorem coldWildcardMany_pull_send_error_of_run
     (owed : u.send_error = some why)
     (run : (UdpTakes mem).pull u now = ok (p, u')) :
     p = .Up (.IpResult (some u.send_error_at) (.Refused why)) ∧
-    u.send_error_at ≠ UNFIT ∧
     (∀ t ∈ tracked, t.phase = .unchecked ∨ t.phase = .syncedHeld) ∧
     ∃ q tagged l₁ h₁ q₁ wcLog₁,
       ColdWildcardManyTableState mem c₀ facts₀ n u l h q tagged tracked refusal wcLog ∧
       ColdWildcardOwedTaken c₀ facts₀ n u l h q wcLog why p refusal l₁ h₁ q₁ wcLog₁ ∧
       ColdWildcardOwedRefill mem c₀ facts₀ n u u' l₁ h₁ q₁ tagged tracked wcLog₁ := by
   obtain ⟨q, tagged, st⟩ := rel
-  have atRow : u.send_error_at ≠ UNFIT := st.notUnfit.resolve_left (by rw [owed]; simp)
   obtain ⟨answer, phases, l₁, h₁, q₁, wcLog₁, taken, refill⟩ :=
-    st.body.pull_send_error (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept atRow owed run
-  exact ⟨answer, atRow, phases, q, tagged, l₁, h₁, q₁, wcLog₁, st, taken, refill⟩
+    st.body.pull_send_error (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept owed run
+  exact ⟨answer, phases, q, tagged, l₁, h₁, q₁, wcLog₁, st, taken, refill⟩
 
 /-- Nothing queued is a wildcard: the ordinary relation after the pull. The
 report it hands up may still be one a wildcard left, and then the history stays. -/
@@ -134,7 +131,7 @@ theorem coldWildcardMany_pull_send_error_untracked
       RetainedUdpBundleRel mem c₀ facts₀ n u'
         (l ++ (if refusal.isSome then [] else [coldWildcardDeliverEvent (ipSendRefusalOf why)]) ++ es)
         (h ++ if refusal.isSome then [] else pulled p) := by
-  obtain ⟨answer, _, _, q, tagged, l₁, h₁, q₁, wcLog₁, _, taken, refill⟩ :=
+  obtain ⟨answer, _, q, tagged, l₁, h₁, q₁, wcLog₁, _, taken, refill⟩ :=
     coldWildcardMany_pull_send_error_of_run storage rel owed run
   refine ⟨answer, ?_⟩
   have ends : l₁ = l ++ (if refusal.isSome then [] else [coldWildcardDeliverEvent (ipSendRefusalOf why)]) ∧

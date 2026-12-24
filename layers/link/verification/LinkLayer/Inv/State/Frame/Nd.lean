@@ -23,7 +23,7 @@ namespace LinkStateFrame
 inductive NdFld where
   | routersNodup | routersEq | routersFields | routerTold | routerPlaces | routerNext | destsNodup | destsNonmcast | destNextLt | destsEq
   | varsEq | mtuBounds | retransBounds | reachableBounds | enabledEq | enabledInv | rsLen
-  | rsLast | rsSolicitAt | dueBoundFld | random | nonces
+  | rsLast | rsSolicitAt | rsAsked | dueBoundFld | random | nonces
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -47,6 +47,7 @@ def NdFld.reads : NdFld → List Part
   | .rsLen => [.ndSolicitations, .now]
   | .rsLast => [.ndSolicitations, .ndLastRs, .now]
   | .rsSolicitAt => [.ndSolicitAt, .ndEnabled, .ndEnabledAt, .ndRsDelay]
+  | .rsAsked => [.ndEnabled, .ndSolicitations, .ndSolicitAt]
   | .dueBoundFld => [.due, .ndSolicitAt, .ndOwnLen, .ndOwn, .ndCache, .ndRetransMs, .ndRouters]
   | .random => [.ndRandom]
   | .nonces => [.ndNonces]
@@ -72,6 +73,7 @@ def NdFld.specReads : NdFld → List SpecPart
   | .rsLen => [.ndRs, .ndRas]
   | .rsLast => [.ndRs]
   | .rsSolicitAt => [.ndRs, .ndRas]
+  | .rsAsked => [.ndRas]
   | .dueBoundFld => []
   | .random => []
   | .nonces => []
@@ -125,6 +127,8 @@ def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
         _root_.Link.Nd.Host.RsTimes s.nd.enabled_at.val q.nd.rs q.nd.ras ∧
         (∀ a ∈ q.nd.ras, a < s.nd.enabled_at.val + s.nd.rs_delay.val) ∧
         (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
+  | .rsAsked => s.nd.enabled = .Yes → s.nd.solicitations = 0#u8 →
+        s.nd.solicit_at = core.num.U64.MAX → q.nd.ras ≠ []
   | .dueBoundFld => dueBound s
   | .random => LinkEffect.Nd.StreamOk s.nd.random
   | .nonces => LinkEffect.Nd.StreamOk s.nd.nonces
@@ -154,6 +158,7 @@ theorem NdFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | rsLen => exact h.rs_len
   | rsLast => exact h.rs_last
   | rsSolicitAt => exact h.rs_solicit_at
+  | rsAsked => exact h.rs_asked
   | dueBoundFld => exact h.due_bound
   | random => exact h.random
   | nonces => exact h.nonces
@@ -288,6 +293,14 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     have g1 : q'.nd.ras = q.nd.ras := hq .ndRas (by decide)
     simp only [NdFld.holds] at h ⊢
     simp only [e0, e1, e2, e3, g0, g1]
+    exact h
+  | rsAsked =>
+    have e0 : s'.nd.enabled = s.nd.enabled := ha .ndEnabled (by decide)
+    have e1 : s'.nd.solicitations = s.nd.solicitations := ha .ndSolicitations (by decide)
+    have e2 : s'.nd.solicit_at = s.nd.solicit_at := ha .ndSolicitAt (by decide)
+    have g0 : q'.nd.ras = q.nd.ras := hq .ndRas (by decide)
+    simp only [NdFld.holds] at h ⊢
+    simp only [e0, e1, e2, g0]
     exact h
   | dueBoundFld =>
     have e0 : s'.due = s.due := ha .due (by decide)

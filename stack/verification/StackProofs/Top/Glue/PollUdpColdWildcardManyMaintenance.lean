@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyArriveBody
 import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFrame
-import UdpLayer.Lemmas.Sim.Deferred
+import StackProofs.Top.Glue.PollUdpUnblocked
 
 /-! # Native UDP `unblocked` and `learned` with any number of queued cold wildcards
 
@@ -25,53 +25,6 @@ local notation "UdpLayer" mem =>
 local notation "UdpLearns" mem => Udp.Insts.Fictionet_coreLayerLearnsTooBig mem
 private abbrev uRowsMt (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- What native `Layer.unblocked` returns on `s`. With no deferral recorded
-(`deferred_at = U64::MAX`) the state is returned as it is, marks included.
-Otherwise every socket's deferral mark is cleared and no other field changes. -/
-structure UdpUnblocked (mem : memory.Memory UM U P Rows Addr) (s next : UdpState) : Prop where
-  fields : next = { s with rows := next.rows, deferred_at := core.num.U64.MAX }
-  count : (uRowsMt mem).count next.rows = (uRowsMt mem).count s.rows
-  row : ∀ i, (uRowsMt mem).row next.rows i = do
-    let place ← (uRowsMt mem).row s.rows i
-    ok (place.map fun sock =>
-      { sock with deferred := if s.deferred_at = core.num.U64.MAX then sock.deferred else false })
-  quiet : s.deferred_at = core.num.U64.MAX → next = s
-
-/-- The native run of `Layer.unblocked`, read back from its result. -/
-theorem udp_unblocked_of_run {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsMt mem))
-    {n : Usize} {s next : UdpState} (count : (uRowsMt mem).count s.rows = ok n)
-    (run : (UdpLayer mem).unblocked s = ok next) :
-    UdpUnblocked mem s next ∧ UdpEverySocket mem (fun sock =>
-      { sock with deferred := if s.deferred_at = core.num.U64.MAX then sock.deferred else false })
-      s.rows next.rows := by
-  suffices read : UdpUnblocked mem s next from ⟨read, read.count, read.row⟩
-  change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next at run
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
-  by_cases quiet : s.deferred_at = core.num.U64.MAX
-  · simp only [quiet, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
-    obtain rfl := Library.ok_inj run
-    refine ⟨by rw [← quiet], rfl, fun i => ?_, fun _ => rfl⟩
-    obtain ⟨place, _, acc⟩ := rows.law.agree s.rows i
-    simp only [acc.row, Std.bind_ok, quiet, ↓reduceIte]
-    cases place <;> rfl
-  · obtain ⟨after, cleared⟩ := clear_deferred_loop_spec mem rows n n.val 0#usize s.rows
-      (by simp) (by simp) count
-    unfold Udp.clear_deferred at run
-    simp only [bne_iff_ne, ne_eq, quiet, not_false_eq_true, ↓reduceIte, count, cleared.loop,
-      Std.bind_ok] at run
-    obtain rfl := Library.ok_inj run
-    refine ⟨rfl, cleared.row_count.trans count.symm, fun i => ?_, fun h => (quiet h).elim⟩
-    simp only [quiet, ↓reduceIte]
-    obtain ⟨place, _, acc⟩ := rows.law.agree s.rows i
-    rw [acc.row, Std.bind_ok]
-    by_cases inside : i.val < n.val
-    · cases place with
-      | none => exact (cleared.after i (by simp) inside).1 acc.row
-      | some sock => exact (cleared.after i (by simp) inside).2 sock acc.row
-    · have past := fun r h => rows.past r n i h (Nat.le_of_not_gt inside)
-      obtain rfl := Library.ok_inj ((past s.rows count).symm.trans acc.row)
-      exact past after cleared.row_count
 
 /-- Clear only native deferrals. The exact tracked queue and occupied report
 slot survive whether or not the ordinary run's report slot is already sound. -/
@@ -122,7 +75,7 @@ theorem ColdWildcardManyTableState.unblocked {mem : memory.Memory UM U P Rows Ad
     (∀ t ∈ tracked, t.Kept mem s.rows next.rows) ∧
     ColdWildcardManyTableState mem c₀ facts₀ n next l h q tagged tracked refusal wcLog := by
   obtain ⟨read, sameTx, kept, _, body⟩ := st.body.unblocked law run
-  exact ⟨read, sameTx, kept, st.run, st.kept, body.config.send_error, body, st.slotSound⟩
+  exact ⟨read, sameTx, kept, st.run, st.kept, body, st.slotSound⟩
 
 /-- Native `Layer.unblocked` with any number of queued cold wildcards, none
 included, in any queued phase, with or without a pending local refusal. -/
@@ -206,7 +159,6 @@ theorem coldWildcardMany_learned_untracked {mem : memory.Memory UM U P Rows Addr
 
 end ColdWildcardManyMaintenance
 
-#print axioms udp_unblocked_of_run
 #print axioms ColdWildcardManyTableState.unblocked
 #print axioms coldWildcardMany_unblocked_of_run
 #print axioms ColdWildcardManyTableState.learned

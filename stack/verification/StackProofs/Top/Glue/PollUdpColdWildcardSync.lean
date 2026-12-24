@@ -1,23 +1,9 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardCheck
 
-/-! # Cold UDP wildcard `InterfaceOf.sync_sockets_slow` continuation and drop elimination
+/-! # Native `InterfaceOf.sync_sockets_slow` with a cold UDP wildcard queued
 
-Lifts whole-call `InterfaceOf.sync_sockets_slow` through a single tracked cold
-wildcard occurrence (`ColdWildcardAdmissionRel` in `.unchecked` or `.syncedHeld`),
-building `RetainedUdpSyncReportReceipt` directly from `sync_sockets_slow_factor`
-and both native send-error drain runs (`preDrain` and `postDrain`):
-- **Elimination (`droppedBeforePrepare`):** if `drop_unfit` pops the tracked
-  wildcard before `prepare`, lower `Udp.pull` emits the exact report
-  `.Sent (.Refused .DoesNotFit)` inside `preReports ++ postReports` (distinct
-  from public `send_slice`'s `TooLarge`), and `ss'.udp.udp` enters
-  `RetainedUdpBundleRel` directly;
-- **Survived outcomes (`promotedHeld`, `stayedUnchecked`, `lostFallbackToUnchecked`):**
-  every surviving ordinary row `j ≠ occ.slot` and ordinary entry on `occ.slot`
-  rechecks via `RetainedSendOf.recheck`, while the tracked wildcard rechecks
-  under the exact same-family check (nonzero & non-group fallback → `.Held`,
-  otherwise `.Unchecked`, including loss of a previously held fallback, never
-  classified as named `Withdrawn`) with unchanged family-zero `local`, `remote`,
-  `port`, `offset`, `len`, and payload bytes. -/
+The sync writes the settings and checks every queued source again. The wildcard
+stays at its row and index, also when it no longer fits: its pull refuses it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -131,56 +117,37 @@ theorem ColdWildcardTableState.unblocked_step
           exact ⟨hi, { orig with deferred := false }, (cl.after e.1 (by scalar_tac) hi).2 orig hOrig⟩,
         emptyReady := fun i sk hi hR h0 => by
           obtain ⟨orig, hOrig, rfl⟩ := hRowSome hi hR; exact st.body.emptyReady i orig hi hOrig h0 }
-    exact ⟨next, by simp [quiet, hClear], ⟨st.run, st.kept, st.notUnfit, body', st.slotSound⟩, rfl⟩
+    exact ⟨next, by simp [quiet, hClear], ⟨st.run, st.kept, body', st.slotSound⟩, rfl⟩
 
-/-- Exhaustive native outcome of `InterfaceOf.sync_sockets_slow` on a single
-tracked cold wildcard occurrence (`phase ∈ {.unchecked, .syncedHeld}`):
-- `droppedBeforePrepare`: `drop_unfit` popped the wildcard and lower `Udp.pull`
-  emitted `.Sent (.Refused .DoesNotFit)` at its exact position inside
-  `preReports ++ postReports`, handing `u'` cleanly into `RetainedUdpBundleRel`;
-- `promotedHeld`: survived with nonzero non-group same-family fallback → `.syncedHeld`;
-- `stayedUnchecked`: survived from `.unchecked` with zero/group fallback → `.unchecked`;
-- `lostFallbackToUnchecked`: survived from `.syncedHeld` after losing fallback → `.unchecked`
-  (never classified as named `Withdrawn`). -/
+/-- What `InterfaceOf.sync_sockets_slow` does with the tracked cold wildcard. Its
+row, its index and the pull history stay, and the host's new source of its family
+decides its check:
+- `promotedHeld`: the source can be used, and the wildcard is held;
+- `stayedUnchecked`: it cannot, and the wildcard was not checked before;
+- `lostFallbackToUnchecked`: it cannot, and the wildcard was held before. -/
 inductive ColdWildcardSyncOutcome (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (u' : UdpState)
     (l : List RetainedUdpEvent) (h : List UdpPullHistoryItem)
     (occ : ColdWildcardOccurrence) (pos : Nat) (phase : ColdWildcardPhase)
-    (wcLog : List ColdWildcardEvent) (live : UdpLiveCfg)
-    (preReports postReports : List Ab) : Prop where
-  | droppedBeforePrepare (es : List RetainedUdpEvent) (repBefore repAfter : List Ab)
-      (reportsSplit : preReports ++ postReports = repBefore ++ .Sent (.Refused .DoesNotFit) :: repAfter)
-      (enteredRetained : RetainedUdpBundleRel mem c₀ facts₀ n u' (l ++ es)
-        (h ++ pullHistoryOfReports (repBefore ++ repAfter)))
-      (wcEvent : ColdWildcardEvent)
-      (wcEventEq : wcEvent = .syncDropUnfit occ pos live)
-  | promotedHeld (es : List RetainedUdpEvent) (pos' : Nat)
-      (posLe : pos' ≤ pos)
+    (wcLog : List ColdWildcardEvent) (live : UdpLiveCfg) : Prop where
+  | promotedHeld (es : List RetainedUdpEvent)
       (fallbackOk : coldWildcardFallbackOk occ.family live.s4 live.s6 = true)
-      (stillWildcard : ColdWildcardAdmissionRel mem c₀ facts₀ n u' (l ++ es)
-        (h ++ pullHistoryOfReports (preReports ++ postReports))
-        occ pos' .syncedHeld (wcLog ++ [.syncPromoteHeld occ pos pos' live]))
-  | stayedUnchecked (es : List RetainedUdpEvent) (pos' : Nat)
+      (stillWildcard : ColdWildcardAdmissionRel mem c₀ facts₀ n u' (l ++ es) h
+        occ pos .syncedHeld (wcLog ++ [.syncPromoteHeld occ pos live]))
+  | stayedUnchecked (es : List RetainedUdpEvent)
       (wasUnchecked : phase = .unchecked)
-      (posLe : pos' ≤ pos)
       (fallbackOff : coldWildcardFallbackOk occ.family live.s4 live.s6 = false)
-      (stillWildcard : ColdWildcardAdmissionRel mem c₀ facts₀ n u' (l ++ es)
-        (h ++ pullHistoryOfReports (preReports ++ postReports))
-        occ pos' .unchecked (wcLog ++ [.syncStayUnchecked occ pos pos' live]))
-  | lostFallbackToUnchecked (es : List RetainedUdpEvent) (pos' : Nat)
+      (stillWildcard : ColdWildcardAdmissionRel mem c₀ facts₀ n u' (l ++ es) h
+        occ pos .unchecked (wcLog ++ [.syncStayUnchecked occ pos live]))
+  | lostFallbackToUnchecked (es : List RetainedUdpEvent)
       (wasHeld : phase = .syncedHeld)
-      (posLe : pos' ≤ pos)
       (fallbackOff : coldWildcardFallbackOk occ.family live.s4 live.s6 = false)
-      (stillWildcard : ColdWildcardAdmissionRel mem c₀ facts₀ n u' (l ++ es)
-        (h ++ pullHistoryOfReports (preReports ++ postReports))
-        occ pos' .unchecked (wcLog ++ [.syncLoseFallback occ pos pos' live]))
+      (stillWildcard : ColdWildcardAdmissionRel mem c₀ facts₀ n u' (l ++ es) h
+        occ pos .unchecked (wcLog ++ [.syncLoseFallback occ pos live]))
 
-/-- Whole-call `InterfaceOf.sync_sockets_slow` transition on
-`ColdWildcardAdmissionRel` (`.unchecked` or `.syncedHeld`): constructs
-`RetainedUdpSyncReportReceipt` directly from `sync_sockets_slow_factor` and
-both native drain runs (`preDrain` and `postDrain`), installs
-`ss'.tcp.host.device_mtu = s.cx.device_ip_mtu`, guarantees `ss'.udp.udp.send_error = none`,
-and yields the exact 4-way `ColdWildcardSyncOutcome`. -/
+/-- Native `sync_sockets_slow` with a cold wildcard queued: the native calls it
+made, what became of the wildcard, and the SEND error owed, which is the one owed
+before. -/
 theorem coldWildcardAdmission_sync_sockets_slow
     {R MB : Usize} {TM TE UE B G C O : Type}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -191,7 +158,6 @@ theorem coldWildcardAdmission_sync_sockets_slow
     {wcLog : List ColdWildcardEvent}
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (addresses : UdpAddressesLawful udp)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (sources : StackUdpSourcesValid s.stack)
     (hPhase : phase = .unchecked ∨ phase = .syncedHeld)
     (rel : ColdWildcardAdmissionRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
@@ -201,140 +167,45 @@ theorem coldWildcardAdmission_sync_sockets_slow
       { s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
         s6 := s.stack.sources.2, addrs := addressListsOf s.stack.addresses,
         z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 }
-    ∃ preReports postReports addrs' uPre uSized uDrained uChecked tMtu,
-      RetainedUdpSyncReportReceipt tcp udp s ss ss' addrs' uPre uSized uDrained uChecked
-        tMtu preReports postReports ∧
+    ∃ addrs' uChecked tMtu,
+      RetainedUdpSyncReceipt tcp udp s ss ss' addrs' uChecked tMtu ∧
       ColdWildcardSyncOutcome udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
-        l h occ pos phase wcLog live preReports postReports ∧
-      ss'.udp.udp.send_error = none := by
+        l h occ pos phase wcLog live ∧
+      ss'.udp.udp.send_error = ss.udp.udp.send_error := by
   intro live
-  obtain ⟨q0, tagged0, st0⟩ := rel
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
-  have hReads := addresses ss.udp.udp.addresses s.stack.addresses addrs' steps.setAddresses
-  have hOk := sources.targetCfgOk st0.body.config.cfg_ok.min_receive_buffer
-  have pair := steps.unblocked s.stack.turn initControl.holder
-  change (do
-    let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
-    let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
-    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
-      s.stack.turn, initControl.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
-  obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
-  obtain ⟨uUnblk, udpUnblocked, pair⟩ := Library.bind_ok_inv pair
-  have sameUdp : uUnblk = ss'.udp.udp :=
-    congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
-  have psSrc := st0.set_sources_pending hReads hOk
-  obtain ⟨preRep, preTrace, hPreOut⟩ :=
-    psSrc.drain_send_errors_ordered storage.rows hSendFacts hPhase (fun _ => st0.slotSound) steps.preDrain
-  cases hPreOut with
-  | droppedWildcard esPre qPre taggedPre repBPre repAPre hPreSplit relPre pendPre _ hSlPre =>
-    obtain ⟨relSized, hPendSizedFn⟩ :=
-      relPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful storage.rows)
-        (Or.inl steps.preDrainEmpty) steps.setSizes
-    have hPendSized := hPendSizedFn _ _ _ pendPre
-    obtain ⟨esPost, qDrained, taggedDrained, postRep, postTrace, relDrained, hPendDrainedFn, _, _, hIdlePost, hSlotDrainedFn⟩ :=
-      relSized.drain_send_errors_ordered storage.rows hSendFacts steps.postDrain
-    have hPendDrained := hPendDrainedFn _ _ _ hPendSized
-    have hSlotDrained : qDrained.res.ReportSlotSound := by
-      cases hErrS : uSized.send_error with
-      | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePost hErrS; rw [hQEq]; exact hSlPre
-      | some _ => exact hSlotDrainedFn (by rw [hErrS]; simp)
-    obtain ⟨hRunChk, hKeptChk, bodyChk, hNUChk, hErrChk⟩ :=
-      relDrained.check_sources_pending_step storage.metas storage.rows hPendDrained
-        (Or.inl steps.postDrainEmpty) steps.checkSources
-    have hChkNone : uChecked.send_error = none := hErrChk.trans steps.postDrainEmpty
-    let stChk : RetainedUdpBundleState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uChecked _ _ _ taggedDrained :=
-      ⟨hRunChk, hKeptChk, hNUChk, bodyChk, hSlotDrained⟩
-    obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows
-    have sameReleased : released = ss'.udp.udp := (Library.ok_inj (unblock.symm.trans udpUnblocked)).trans sameUdp
-    rw [sameReleased] at stRel errRel
-    refine ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-      ⟨run, steps, hReads, preTrace, postTrace, sameUdp ▸ udpUnblocked⟩,
-      .droppedBeforePrepare _ repBPre (repAPre ++ postRep) (by simp [hPreSplit, List.append_assoc])
-        ⟨_, taggedDrained, by
-          simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩
-        (.syncDropUnfit occ pos live) rfl,
-      errRel.trans hChkNone⟩
-  | survived esPre qPre taggedPre posPre hPosPreLe psPre _ hSlPre _ =>
-    obtain ⟨posSized, hPosSizedLe, psSized⟩ :=
-      psPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful storage.rows)
-        hPhase steps.preDrainEmpty steps.setSizes
-    obtain ⟨postRep, postTrace, hPostOut⟩ :=
-      psSized.drain_send_errors_ordered storage.rows hSendFacts hPhase (fun _ => hSlPre) steps.postDrain
-    cases hPostOut with
-    | droppedWildcard esPost qDrained taggedDrained repBPost repAPost hPostSplit relDrained pendDrained _ hSlDrained =>
-      obtain ⟨hRunChk, hKeptChk, bodyChk, hNUChk, hErrChk⟩ :=
-        relDrained.check_sources_pending_step storage.metas storage.rows pendDrained
-          (Or.inl steps.postDrainEmpty) steps.checkSources
-      have hChkNone : uChecked.send_error = none := hErrChk.trans steps.postDrainEmpty
-      let stChk : RetainedUdpBundleState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uChecked _ _ _ taggedDrained :=
-        ⟨hRunChk, hKeptChk, hNUChk, bodyChk, hSlDrained⟩
-      obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows
-      have sameReleased : released = ss'.udp.udp := (Library.ok_inj (unblock.symm.trans udpUnblocked)).trans sameUdp
-      rw [sameReleased] at stRel errRel
-      refine ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-        ⟨run, steps, hReads, preTrace, postTrace, sameUdp ▸ udpUnblocked⟩,
-        .droppedBeforePrepare _ (preRep ++ repBPost) repAPost (by simp [hPostSplit, List.append_assoc])
-          ⟨_, taggedDrained, by
-            simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩
-          (.syncDropUnfit occ pos live) rfl,
-        errRel.trans hChkNone⟩
-    | survived esPost qDrained taggedDrained posDrained hPosDrainedLe psDrained _ hSlDrained hLvDrained =>
-      have hPosTotal : posDrained ≤ pos := le_trans hPosDrainedLe (le_trans hPosSizedLe hPosPreLe)
-      obtain ⟨hRunChk, hKeptChk, bodyChk, hChkNone⟩ :=
-        psDrained.check_sources_step storage.metas storage.rows hPhase steps.postDrainEmpty steps.checkSources
-      have hLvEq :
-          ({ s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
-             s6 := s.stack.sources.2, addrs := addressListsOf s.stack.addresses,
-             z4 := (cfgWithLive c₀ qDrained.live).z4,
-             z6 := (cfgWithLive c₀ qDrained.live).z6 } : UdpLiveCfg) = live := by
-        rw [hLvDrained]
-        simp only [cfgWithLive, UdpLiveCfg.ofCfg, UdpLiveCfg.withSizes, live]
-      rw [hLvEq] at hRunChk hKeptChk bodyChk
-      cases hFb : coldWildcardFallbackOk occ.family live.s4 live.s6 with
-      | true =>
-        simp only [hFb, ↓reduceIte] at bodyChk
-        let stChk : ColdWildcardTableState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
-            uChecked _ _ _ taggedDrained occ posDrained .syncedHeld
-            (wcLog ++ [.syncPromoteHeld occ pos posDrained live]) :=
-          ⟨hRunChk, hKeptChk, Or.inl hChkNone, bodyChk, hSlDrained⟩
-        obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows (Or.inr rfl)
-        have sameReleased : released = ss'.udp.udp :=
-          (Library.ok_inj (unblock.symm.trans udpUnblocked)).trans sameUdp
-        rw [sameReleased] at stRel errRel
-        refine ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-          ⟨run, steps, hReads, preTrace, postTrace, sameUdp ▸ udpUnblocked⟩,
-          .promotedHeld _ posDrained hPosTotal hFb ⟨_, taggedDrained, by
-            simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩,
-          errRel.trans hChkNone⟩
-      | false =>
-        simp only [hFb, Bool.false_eq_true, ↓reduceIte] at bodyChk
-        rcases hPhase with rfl | rfl
-        · let stChk : ColdWildcardTableState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
-              uChecked _ _ _ taggedDrained occ posDrained .unchecked
-              (wcLog ++ [.syncStayUnchecked occ pos posDrained live]) :=
-            ⟨hRunChk, hKeptChk, Or.inl hChkNone, bodyChk, hSlDrained⟩
-          obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows (Or.inl rfl)
-          have sameReleased : released = ss'.udp.udp :=
-            (Library.ok_inj (unblock.symm.trans udpUnblocked)).trans sameUdp
-          rw [sameReleased] at stRel errRel
-          refine ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-            ⟨run, steps, hReads, preTrace, postTrace, sameUdp ▸ udpUnblocked⟩,
-            .stayedUnchecked _ posDrained rfl hPosTotal hFb ⟨_, taggedDrained, by
-              simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩,
-            errRel.trans hChkNone⟩
-        · let stChk : ColdWildcardTableState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
-              uChecked _ _ _ taggedDrained occ posDrained .unchecked
-              (wcLog ++ [.syncLoseFallback occ pos posDrained live]) :=
-            ⟨hRunChk, hKeptChk, Or.inl hChkNone, bodyChk, hSlDrained⟩
-          obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows (Or.inl rfl)
-          have sameReleased : released = ss'.udp.udp :=
-            (Library.ok_inj (unblock.symm.trans udpUnblocked)).trans sameUdp
-          rw [sameReleased] at stRel errRel
-          refine ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-            ⟨run, steps, hReads, preTrace, postTrace, sameUdp ▸ udpUnblocked⟩,
-            .lostFallbackToUnchecked _ posDrained rfl hPosTotal hFb ⟨_, taggedDrained, by
-              simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩,
-            errRel.trans hChkNone⟩
+  obtain ⟨q, tagged, st⟩ := rel
+  obtain ⟨addrs', uChecked, tMtu, receipt⟩ := retainedUdpSyncReceipt_of_run addresses run
+  have stored := st.stored (z4 := s.stack.sizes.1) (z6 := s.stack.sizes.2) hPhase
+    receipt.readsAddresses (sources.targetCfgOk st.body.config.cfg_ok.min_receive_buffer)
+  obtain ⟨ran, kept, body, owed⟩ :=
+    stored.check_sources_step storage.metas storage.rows hPhase receipt.steps.checkSources
+  rw [List.append_assoc] at ran kept
+  have unblocked {after : ColdWildcardPhase} {log : List ColdWildcardEvent} {l' : List RetainedUdpEvent}
+      {q' : RunWithConfig} (ready : after = .unchecked ∨ after = .syncedHeld)
+      (checked : ColdWildcardTableState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uChecked
+        l' h q' tagged occ pos after log) :
+      ColdWildcardAdmissionRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
+          l' h occ pos after log ∧ ss'.udp.udp.send_error = uChecked.send_error := by
+    obtain ⟨_, unblock, out, sameError⟩ := checked.unblocked_step storage.rows ready
+    obtain rfl := Library.ok_inj (unblock.symm.trans receipt.udpUnblocked)
+    exact ⟨⟨_, _, out⟩, sameError⟩
+  refine ⟨addrs', uChecked, tMtu, receipt, ?_⟩
+  cases usable : coldWildcardFallbackOk occ.family live.s4 live.s6 with
+  | true =>
+    rw [ite_eq_left (show coldWildcardFallbackOk occ.family _ _ = true from usable)] at body
+    obtain ⟨out, sameError⟩ := unblocked (log := wcLog ++ [.syncPromoteHeld occ pos live]) (Or.inr rfl)
+      ⟨ran, kept, body, st.slotSound⟩
+    exact ⟨.promotedHeld _ usable out, sameError.trans owed⟩
+  | false =>
+    rw [ite_eq_right (show ¬ coldWildcardFallbackOk occ.family _ _ = true from by
+      rw [show coldWildcardFallbackOk occ.family _ _ = false from usable]; exact Bool.false_ne_true)] at body
+    rcases hPhase with rfl | rfl
+    · obtain ⟨out, sameError⟩ := unblocked (log := wcLog ++ [.syncStayUnchecked occ pos live]) (Or.inl rfl)
+        ⟨ran, kept, body, st.slotSound⟩
+      exact ⟨.stayedUnchecked _ rfl usable out, sameError.trans owed⟩
+    · obtain ⟨out, sameError⟩ := unblocked (log := wcLog ++ [.syncLoseFallback occ pos live]) (Or.inl rfl)
+        ⟨ran, kept, body, st.slotSound⟩
+      exact ⟨.lostFallbackToUnchecked _ rfl usable out, sameError.trans owed⟩
 
 end ColdWildcardSync
 

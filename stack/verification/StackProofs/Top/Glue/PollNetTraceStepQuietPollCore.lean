@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 
 /-- Quiet-log invariant preserved across every native step of a public poll. -/
 structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
-    (seen : List (PublicObservation p)) : Prop where
+    (seen : List (PublicObservation p)) (prior : List PublicUdpSend) : Prop where
   changed : after.ifaceState.changed = true → before.ifaceState.changed = true
   addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing
   noIpSetting : ∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)
@@ -37,10 +37,10 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
       iface.InterfaceOf.routes_due timed.ifaceState = ok configured ∧
       timed.ifaceState.cx.addressing = before.ifaceState.cx.addressing ∧
       ch = commitOf timed.ifaceState.stack configured.stack
-  udpCrossed : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed
+  udpCrossed : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed
 
-theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
-    PublicPollQuiet state state [] where
+theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) {prior : List PublicUdpSend} :
+    PublicPollQuiet state state [] prior where
   changed := id
   addressing := rfl
   noIpSetting _ h := nomatch h
@@ -50,13 +50,13 @@ theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
   udpCrossed := ⟨[], .nil⟩
 
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
-    {seen : List (PublicObservation p)}
+    {seen : List (PublicObservation p)} {prior : List PublicUdpSend}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
-    (udp : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed) :
-    PublicPollQuiet before after seen where
+    (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed) :
+    PublicPollQuiet before after seen prior where
   changed h := hch ▸ h
   addressing := haddr
   noIpSetting e he := (hip e he).1
@@ -66,20 +66,21 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
   udpCrossed := udp
 
 theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
-    {seen : List (PublicObservation p)}
+    {seen : List (PublicObservation p)} {prior : List PublicUdpSend}
     (hch : after.ifaceState.changed = before.ifaceState.changed)
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : PublicObservation.ipSteps seen = [])
     (hlink : PublicObservation.linkSteps seen = [])
     (udp : PublicObservation.udps seen = [] := by rfl) :
-    PublicPollQuiet before after seen :=
+    PublicPollQuiet before after seen prior :=
   .of_normal hch haddr (by rw [hip]; exact fun _ h => nomatch h) (by rw [hlink]; exact fun _ h => nomatch h)
     ⟨[], by rw [udp]; exact .nil⟩
 
 theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
-    {seen₁ seen₂ : List (PublicObservation p)}
-    (h₁ : PublicPollQuiet a b seen₁) (h₂ : PublicPollQuiet b c seen₂) :
-    PublicPollQuiet a c (seen₁ ++ seen₂) where
+    {seen₁ seen₂ : List (PublicObservation p)} {prior : List PublicUdpSend}
+    (h₁ : PublicPollQuiet a b seen₁ prior)
+    (h₂ : PublicPollQuiet b c seen₂ (prior ++ (PublicObservation.udps seen₁).sends)) :
+    PublicPollQuiet a c (seen₁ ++ seen₂) prior where
   changed hc := h₁.changed (h₂.changed hc)
   addressing := h₂.addressing.trans h₁.addressing
   noIpSetting e he := by

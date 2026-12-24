@@ -112,26 +112,21 @@ def BestRoute (routes : List fictionet_layer_ip.given.GivenRoute) (clock : Int) 
     (r : fictionet_layer_ip.given.GivenRoute) : Prop :=
   r ∈ routes ∧ Leads clock dst r ∧ ∀ other ∈ routes, Leads clock dst other → other.cidr.prefix_len.val ≤ r.cidr.prefix_len.val
 
-/-- `a` is a broadcast address for this host, as IP's rules read a router (`linkBroadcastHop` in `rfc/ip`): 255.255.255.255,
-or that of a network it holds. `ToAll` has 169.254.255.255 too. -/
-def BroadcastHere (held : List (Nat × Nat)) (a : Nat) : Prop :=
-  a = 2 ^ 32 - 1 ∨ ∃ c ∈ held, c.2 < 31 ∧ Shares false c a ∧ a % 2 ^ (32 - c.2) = 2 ^ (32 - c.2) - 1
-
 /-- An ICMP Redirect about the way to `dst` came (RFC 792, type 5): the packet it quotes went there. -/
 def Redirected (g : Program) (dst : Nat) : Prop :=
   ∃ f ∈ g.got, let message := octet f.2 0 % 16 * 4
     octet f.2 9 = 1 ∧ octet f.2 message = 5 ∧ long f.2 (message + 24) = dst
 
-/-- The answer to `p` surely has a first hop. -/
+/-- The answer to `p` surely has a first hop. A router with a broadcast address (`ToAll`) is none (RFC 1122 3.3.6). -/
 def HasHop (g : Program) (held : List (Nat × Nat)) (clock : Int) (p : List U8) : Prop :=
   Straight held (long p 16) (long p 12) ∨
     (¬ Redirected g (long p 12) ∧ (∃ r, BestRoute g.routes clock (long p 12) r) ∧
-      ∀ r, BestRoute g.routes clock (long p 12) r → ¬ BroadcastHere held (valueOf r.via_router))
+      ∀ r, BestRoute g.routes clock (long p 12) r → ¬ ToAll held (valueOf r.via_router))
 
 /-- The answer to `p` may have a first hop. -/
 def MayHaveHop (g : Program) (held : List (Nat × Nat)) (clock : Int) (p : List U8) : Prop :=
   Straight held (long p 16) (long p 12) ∨ Redirected g (long p 12) ∨
-    ∃ r, BestRoute g.routes clock (long p 12) r ∧ ¬ BroadcastHere held (valueOf r.via_router)
+    ∃ r, BestRoute g.routes clock (long p 12) r ∧ ¬ ToAll held (valueOf r.via_router)
 
 open Classical in
 /-- The packets that this poll read and whose answer has a first hop are answered in it, in order, and no other ICMP message goes out. `g` is what

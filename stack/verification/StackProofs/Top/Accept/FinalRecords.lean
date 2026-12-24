@@ -1,0 +1,40 @@
+import StackProofs.Top.Accept.FinalOpenRecords
+import StackProofs.Top.Accept.CrossedTcp
+import StackProofs.Top.Accept.CrossedUdp
+import StackProofs.Top.Accept.CrossedUpper
+import StackProofs.Top.Accept.UdpLeft
+import StackProofs.Top.Accept.TcpRulesOfCode
+
+/-! # The last join: `RecordsHold` after one call
+
+The records after one call of a program meet the rules of the four layers, from what stands before the
+call. Proved fields: `Crossed.tcp`, `Crossed.udp`, `Crossed.upper`, `Crossed.datagrams`, and `udpLeft`. Every other field is an open lemma of FinalOpenRecords.lean, so
+this is NOT a proved clause. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll StackAcceptJoin
+
+variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+
+theorem CallRan.recordsHold (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    RecordsHold codeOffsets s (r.and (recordsSeen seen items)) where
+  crossed :=
+    { lower := FinalOpen.crossedLower c
+      tcp := crossed_tcp c.there c.records (tcpRules_code s) c.holds.tcp c.holds.mtu c.holds.tcpKey c.holds.cookieKey
+      udp := crossed_udp c.there c.records c.holds.udpFacts c.holds.udpStart
+      datagrams := c.datagramsRead
+      upper := crossed_upper c.there c.records }
+  control := FinalOpen.control c
+  linkLeft := FinalOpen.linkLeft c
+  ipLeft := FinalOpen.ipLeft c
+  tcpLeft := FinalOpen.tcpLeft c
+  udpLeft := udpLeft_reached c.there c.records
+
+end StackAccept

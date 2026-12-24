@@ -42,7 +42,8 @@ theorem RetainedUdpBundleState.emit {mem : memory.Memory UM U P Rows Addr}
       out'.length = hd.len.val ∧
       RetainedUdpBundleState mem c₀ facts₀ n s2 (l ++ es) (h ++ [.down (.unit hd.requested out'.val)]) q' tagged' ∧
       q'.res.pending.length < q.res.pending.length ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst := by
   let c := cfgWithLive c₀ q.live
   let fLive := effectiveConfigFacts facts₀ c₀ q.live
   have hSf : fLive.sendFacts = sendFactsOf c := effectiveConfigFacts_sendFacts q.live hSendFacts
@@ -60,7 +61,7 @@ theorem RetainedUdpBundleState.emit {mem : memory.Memory UM U P Rows Addr}
   have href := refuse_spec mem s1 at' sock back acc.row_mut qPop hpop
   obtain ⟨earlier, packet, later, m2, pay2, hSplit, hNoEarlier, hHR, hFront2, hSend2, hBnd2, bodyRef, _⟩ :=
     st.body.pop_at_row rows hatn hsock hne href none s1.send_error_at (q.res.udp.host.sent + 1) [] rfl
-      (Nat.zero_le _) (Or.inl rfl)
+      (Nat.zero_le _)
   rw [hfr] at hFront2; obtain rfl := Option.some.inj (Library.ok_inj hFront2)
   obtain ⟨hEndF, A, sp, hsd⟩ :=
     prepared_sendable_ipSend st.body hReady hch hsock hv hfam hadd hrq hcase hSend2 hBnd2
@@ -230,7 +231,7 @@ theorem RetainedUdpBundleState.emit {mem : memory.Memory UM U P Rows Addr}
       · exact List.mem_append_right _ (List.mem_cons_of_mem _ hR)
     exact st.slotSound hErrsNil p hIn
   refine ⟨s2, bcs.out2, [ev], q', tagged', hemit, hout2_len,
-    ⟨hRun', hKept', Or.inl hse, body2, hSound'⟩, ?_, rfl⟩
+    ⟨hRun', hKept', body2, hSound'⟩, ?_, rfl, RetainedUdpEvent.went_one hStep trivial⟩
   rw [← st.body.queueMap, hSplit]; simp [q', qRes', tagged']
 
 /-- `Layer.unsent` on a prepared `RetainedUdpBundleState`, recording the IP
@@ -248,7 +249,8 @@ theorem RetainedUdpBundleState.unsent {mem : memory.Memory UM U P Rows Addr}
       RetainedUdpBundleState mem c₀ facts₀ n s2 (l ++ es)
         (h ++ [.down (.request hd.requested), .unsent f]) q' tagged' ∧
       q'.res.pending.length < q.res.pending.length ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst := by
   let c := cfgWithLive c₀ q.live
   let fLive := effectiveConfigFacts facts₀ c₀ q.live
   have hSf : fLive.sendFacts = sendFactsOf c := effectiveConfigFacts_sendFacts q.live hSendFacts
@@ -266,7 +268,7 @@ theorem RetainedUdpBundleState.unsent {mem : memory.Memory UM U P Rows Addr}
   have href := refuse_spec mem s1 at' sock back acc.row_mut qPop hpop
   obtain ⟨earlier, packet, later, m2, pay2, hSplit, _, _, hFront2, hSend2, hBnd2, bodyRef, _⟩ :=
     st.body.pop_at_row rows hatn hsock hne href (some f) at' (q.res.udp.host.sent + 1)
-      [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
+      [ipSendRefusalOf f] rfl (by simp)
   rw [hfr] at hFront2; obtain rfl := Option.some.inj (Library.ok_inj hFront2)
   obtain ⟨hEndF, A, sp, hsd⟩ :=
     prepared_sendable_ipSend st.body hReady hch hsock hv hfam hadd hrq hcase hSend2 hBnd2
@@ -352,7 +354,8 @@ theorem RetainedUdpBundleState.unsent {mem : memory.Memory UM U P Rows Addr}
       rw [List.append_nil]
   have hSound' : qRes'.ReportSlotSound := fun hEmp => by cases hEmp
   refine ⟨s2, [ev1, ev2], q', tagged', hunsent,
-    ⟨hRun', hKept', Or.inr (ne_unfit hatn), body2, hSound'⟩, ?_, rfl⟩
+    ⟨hRun', hKept', body2, hSound'⟩, ?_, rfl,
+    RetainedUdpEvent.went_append (RetainedUdpEvent.went_one hStep1 trivial) (RetainedUdpEvent.went_one hStep2 trivial)⟩
   rw [← st.body.queueMap, hSplit]; simp [q', qRes', tagged']
 
 /-- `Layer.deferred` on `RetainedUdpBundleState`: marks the chosen socket
@@ -385,7 +388,7 @@ theorem RetainedUdpBundleState.deferred {mem : memory.Memory UM U P Rows Addr}
         RetainedUdpBundleState mem c₀ facts₀ n s'' l (h ++ [.deferred (callTime now)]) q tagged ∧
         DeferredMarks mem s now n s'' :=
     fun s' hDef hSe hSea b' hDm =>
-      ⟨s', hDef, ⟨st.run, hKept', by rw [hSe, hSea]; exact st.notUnfit, b'.with_ups hUpsSame, st.slotSound⟩, hDm⟩
+      ⟨s', hDef, ⟨st.run, hKept', b'.with_ups hUpsSame, st.slotSound⟩, hDm⟩
   by_cases hcond : ((s.chosen < n) && (now < core.num.U64.MAX)) = true
   · have hlt : s.chosen.val < n.val := (Bool.and_eq_true _ _ |>.mp hcond).1 |> decide_eq_true_eq.mp
     obtain ⟨next, hnext, _⟩ := usize_succ s.chosen n hlt

@@ -37,8 +37,13 @@ noncomputable def udpLeft (b : PublicBase p) (tick : U64) (s : p.State) : Nat :=
 /-- What the transports have to do yet. -/
 noncomputable def egressLeft (b : PublicBase p) (tick : U64) (s : p.State) : Nat := tcpLeft s + udpLeft b tick s
 
+/-- UDP was asked for a datagram in `s`, gave none, and `next` has what that left of it. -/
+def UdpGaveNone (s next : p.State) : Prop :=
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    p.udp.fictionet_layer_udpmemoryMemoryInst s.sockets.udp.udp s.ifaceState.stack.last_now = ok (none, next.sockets.udp.udp)
+
 /-- No more work after a step, and less when the egress goes on, or when a step with nothing to
-send did not keep the stack as it was. -/
+send did not end as `kept` says. -/
 def WorkAfter (went : iface.Went) (before after : Nat) (kept : Prop) : Prop :=
   after ≤ before ∧ ((went = .Sent ∨ went = .Retry) → after < before) ∧ (went = .Nothing → kept ∨ after < before)
 
@@ -87,11 +92,12 @@ theorem AtTurn.udp_step (steps : TransportSteps p) (sends : DeviceSends p.driver
     {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next,
       iface.egress.InterfaceOf.udp_step (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, EgressState.toTuple next) ∧ AtTurn b Holds tick next ∧
-      WorkAfter went (udpLeft b tick s) (udpLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack) ∧ next.sockets.tcp = s.sockets.tcp := by
+      WorkAfter went (udpLeft b tick s) (udpLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack ∧ UdpGaveNone s next) ∧
+      next.sockets.tcp = s.sockets.tcp := by
   obtain ⟨m, stands, ready⟩ := at_
   have medium : s.ifaceState.stack.link.medium = b.medium := by rw [← stands.base]; exact stands.reached.lower.medium
   obtain ⟨went, next, run, kept⟩ := steps.udp now (stands.base ▸ sends) stands.holds stands.reached stands.synced ready
-  have quiet : went = .Nothing → next.ifaceState.stack = s.ifaceState.stack := fun is =>
+  have quiet : went = .Nothing → next.ifaceState.stack = s.ifaceState.stack ∧ UdpGaveNone s next := fun is =>
     udp_step_nothing_keeps_stack (is ▸ run)
   obtain ⟨le, lt, tcp, clock⟩ := steps.udpWork stands.tick_small stands.reached.pollTables.udp run
   obtain ⟨after, _, follows, _, _, _, _, _, _, _, _, there, ⟨synced, ready'⟩, _⟩ :=
@@ -165,7 +171,8 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
     (may changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
       iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
-      WorkAfter went (egressLeft b tick s) (egressLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack) := by
+      WorkAfter went (egressLeft b tick s) (egressLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack) ∧
+      next.sockets.udp = s.sockets.udp := by
   obtain ⟨next, final, went, run, live, work, udp⟩ := at_.tcp_run steps sends now may false
   obtain ⟨table, done⟩ : ∃ table, sockets.tcp.TcpSockets.egress_done p.tcp next.sockets.tcp (final || wentActive went) =
       ok table := by
@@ -178,7 +185,7 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
       rw [StackEffect.tcp_quiet_wake_eq, count, Std.bind_ok, quiet]
       split <;> (rw [Std.bind_ok]; exact ⟨_, rfl⟩)
   have host := public_egress_done_host done
-  refine ⟨went, next.withTcp table, _, tcp_turn_of_run run done, live.facade host, ?_⟩
+  refine ⟨went, next.withTcp table, _, tcp_turn_of_run run done, live.facade host, ?_, udp⟩
   have same : egressLeft b tick (next.withTcp table) = tcpLeft next + udpLeft b tick s := by
     unfold egressLeft tcpLeft udpLeft
     rw [← udp]; exact congrArg (fun h => tcpEgressWork _ h + _) host
@@ -190,7 +197,8 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
 private theorem AtTurn.udp_run (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (due : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) (sent : Bool) : ∃ next final went,
       UdpTurnRun (isIpMediumBool b.medium) p.driver p.tcp p.udp now due s.ifaceState s.dev s.sockets sent next.ifaceState next.dev
-        next.sockets final went ∧ AtTurn b Holds tick next ∧ WorkAfter went (udpLeft b tick s) (udpLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack) ∧
+        next.sockets final went ∧ AtTurn b Holds tick next ∧ WorkAfter went (udpLeft b tick s) (udpLeft b tick next)
+        (next.ifaceState.stack = s.ifaceState.stack ∧ UdpGaveNone s next) ∧
       next.sockets.tcp = s.sockets.tcp := by
   induction left : udpLeft b tick s using Nat.strong_induction_on generalizing s sent with
   | _ n again =>
@@ -211,7 +219,8 @@ theorem AtTurn.udp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
     (due changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
       iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
-      WorkAfter went (egressLeft b tick s) (egressLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack) := by
+      WorkAfter went (egressLeft b tick s) (egressLeft b tick next)
+        (next.ifaceState.stack = s.ifaceState.stack ∧ UdpGaveNone s next) := by
   obtain ⟨next, final, went, run, live, work, tcp⟩ := at_.udp_run steps sends now due false
   refine ⟨went, next, _, udp_turn_of_run run, live, ?_⟩
   have same : tcpLeft next = tcpLeft s := by unfold tcpLeft; rw [tcp]
@@ -220,23 +229,26 @@ theorem AtTurn.udp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
   exact ⟨Nat.add_le_add_left work.1 _, fun on => Nat.add_lt_add_left (work.2.1 on) _,
     fun quiet => (work.2.2 quiet).imp_right (Nat.add_lt_add_left · _)⟩
 
-private theorem WorkAfter.trans {went : iface.Went} {a b c : Nat} {s t u : p.State}
-    (first : WorkAfter .Nothing a b (t.ifaceState.stack = s.ifaceState.stack))
-    (rest : WorkAfter went b c (u.ifaceState.stack = t.ifaceState.stack)) :
-    WorkAfter went a c (u.ifaceState.stack = s.ifaceState.stack) := by
+private theorem WorkAfter.weaken {went : iface.Went} {a b : Nat} {kept kept' : Prop} (work : WorkAfter went a b kept)
+    (gives : kept → kept') : WorkAfter went a b kept' := ⟨work.1, work.2.1, fun quiet => (work.2.2 quiet).imp_left gives⟩
+
+private theorem WorkAfter.trans {went : iface.Went} {a b c : Nat} {first_ rest_ kept : Prop}
+    (first : WorkAfter .Nothing a b first_) (rest : WorkAfter went b c rest_) (both : first_ → rest_ → kept) :
+    WorkAfter went a c kept := by
   refine ⟨rest.1.trans first.1, fun on => Nat.lt_of_lt_of_le (rest.2.1 on) first.1, fun quiet => ?_⟩
   rcases first.2.2 rfl with same | less
-  · exact (rest.2.2 quiet).imp (·.trans same) (Nat.lt_of_lt_of_le · first.1)
+  · exact (rest.2.2 quiet).imp (both same) (Nat.lt_of_lt_of_le · first.1)
   · exact .inr (Nat.lt_of_le_of_lt rest.1 less)
 
-/-- **A turn of both**, in the order the stack has it. -/
+/-- **A turn of both**, in the order the stack has it. One that ends with nothing to send and no less
+to do kept the stack, and UDP gave no datagram if it was asked. -/
 theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
     (due may changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
       iface.egress.InterfaceOf.turn (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may)
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
-      WorkAfter went (egressLeft b tick s) (egressLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack) := by
-  have still : WorkAfter .Nothing (egressLeft b tick s) (egressLeft b tick s) (s.ifaceState.stack = s.ifaceState.stack) :=
-    ⟨Nat.le_refl _, nofun, fun _ => .inl rfl⟩
+      WorkAfter went (egressLeft b tick s) (egressLeft b tick next) (next.ifaceState.stack = s.ifaceState.stack ∧ (may = true → UdpGaveNone s next)) := by
+  have still {kept : Prop} (is : kept) : WorkAfter .Nothing (egressLeft b tick s) (egressLeft b tick s) kept :=
+    ⟨Nat.le_refl _, nofun, fun _ => .inl is⟩
   unfold iface.egress.InterfaceOf.turn
   simp only [Std.uncurry_apply_pair]
   obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
@@ -244,27 +256,29 @@ theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Hol
   rw [order, Std.bind_ok]
   cases first with
   | true =>
-    obtain ⟨went, mid, ch, half, live, work⟩ : ∃ went mid ch, (if due then do
+    obtain ⟨went, mid, ch, half, live, work, same⟩ : ∃ went mid ch, (if due then do
           let (first, i, d, set, ch) ← iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.driver p.tcp p.udp
             s.ifaceState now s.dev s.sockets may changed
           ok (i, d, set, ch, first)
         else ok (s.ifaceState, s.dev, s.sockets, changed, .Nothing)) =
           ok (EgressState.ifaceState mid, mid.dev, mid.sockets, ch, went) ∧ AtTurn b Holds tick mid ∧
-        WorkAfter went (egressLeft b tick s) (egressLeft b tick mid) (mid.ifaceState.stack = s.ifaceState.stack) := by
+        WorkAfter went (egressLeft b tick s) (egressLeft b tick mid) (mid.ifaceState.stack = s.ifaceState.stack) ∧
+        mid.sockets.udp = s.sockets.udp := by
       cases due with
-      | false => exact ⟨.Nothing, s, changed, rfl, at_, still⟩
+      | false => exact ⟨.Nothing, s, changed, rfl, at_, still rfl, rfl⟩
       | true =>
-        obtain ⟨went, mid, ch, run, live, work⟩ := at_.tcp_turn steps sends now may changed
-        exact ⟨went, mid, ch, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live, work⟩
+        obtain ⟨went, mid, ch, run, live, work, same⟩ := at_.tcp_turn steps sends now may changed
+        exact ⟨went, mid, ch, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live, work, same⟩
     simp only [↓reduceIte, half, Std.bind_ok, Std.uncurry_apply_pair]
     cases went with
     | Nothing =>
       cases may with
-      | false => exact ⟨_, _, _, rfl, live, work⟩
+      | false => exact ⟨_, _, _, rfl, live, work.weaken fun kept => ⟨kept, nofun⟩⟩
       | true =>
         obtain ⟨went, next, ch', run, live', work'⟩ := live.udp_turn steps sends now false ch
-        exact ⟨went, next, ch', run, live', work.trans work'⟩
-    | Sent | Retry | Full => exact ⟨_, _, _, rfl, live, work⟩
+        exact ⟨went, next, ch', run, live', work.trans work' fun kept ⟨kept', none_⟩ =>
+          ⟨kept'.trans kept, fun _ => by unfold UdpGaveNone at none_ ⊢; rw [← same, ← kept]; exact none_⟩⟩
+    | Sent | Retry | Full => exact ⟨_, _, _, rfl, live, work.1, work.2.1, nofun⟩
   | false =>
     obtain ⟨went, mid, ch, half, live, work⟩ : ∃ went mid ch, (if may then do
           let (first, i, d, set, ch) ← iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.driver p.tcp p.udp
@@ -272,20 +286,23 @@ theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Hol
           ok (i, d, set, ch, first)
         else ok (s.ifaceState, s.dev, s.sockets, changed, .Nothing)) =
           ok (EgressState.ifaceState mid, mid.dev, mid.sockets, ch, went) ∧ AtTurn b Holds tick mid ∧
-        WorkAfter went (egressLeft b tick s) (egressLeft b tick mid) (mid.ifaceState.stack = s.ifaceState.stack) := by
+        WorkAfter went (egressLeft b tick s) (egressLeft b tick mid)
+          (mid.ifaceState.stack = s.ifaceState.stack ∧ (may = true → UdpGaveNone s mid)) := by
       cases may with
-      | false => exact ⟨.Nothing, s, changed, rfl, at_, still⟩
+      | false => exact ⟨.Nothing, s, changed, rfl, at_, still ⟨rfl, nofun⟩⟩
       | true =>
         obtain ⟨went, mid, ch, run, live, work⟩ := at_.udp_turn steps sends now due changed
-        exact ⟨went, mid, ch, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live, work⟩
+        exact ⟨went, mid, ch, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live,
+          work.weaken fun ⟨kept, none_⟩ => ⟨kept, fun _ => none_⟩⟩
     simp only [Bool.false_eq_true, ↓reduceIte, half, Std.bind_ok, Std.uncurry_apply_pair]
     cases went with
     | Nothing =>
       cases due with
       | false => exact ⟨_, _, _, rfl, live, work⟩
       | true =>
-        obtain ⟨went, next, ch', run, live', work'⟩ := live.tcp_turn steps sends now false ch
-        exact ⟨went, next, ch', run, live', work.trans work'⟩
+        obtain ⟨went, next, ch', run, live', work', same⟩ := live.tcp_turn steps sends now false ch
+        exact ⟨went, next, ch', run, live', work.trans work' fun ⟨kept, none_⟩ kept' =>
+          ⟨kept'.trans kept, fun asked => by unfold UdpGaveNone at none_ ⊢; rw [same]; exact none_ asked⟩⟩
     | Sent | Retry | Full => exact ⟨_, _, _, rfl, live, work⟩
 
 #print axioms AtTurn.turn

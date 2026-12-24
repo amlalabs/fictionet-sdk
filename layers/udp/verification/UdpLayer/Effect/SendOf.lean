@@ -54,4 +54,12 @@ theorem send_of_fixed {l r : fictionet_core.addresses.Address} {e : Entry} {len 
   cases e <;> simp only [count, bind_ok, Result.ok.injEq] at run <;> subst run <;>
     exact ⟨rfl, rfl⟩
 
+/-- Every request asks IP for the octets of `len`, up to the largest `u32`. -/
+theorem send_of_payload {l r : fictionet_core.addresses.Address} {e : Entry} {len : Usize}
+    {init : Bool} {req : fictionet_interface_datagrams.IpSend U32 Unit}
+    (run : send_of l r e len init = ok req) : req.payload.val = min len.val 4294967295 := by
+  obtain ⟨n, count, value⟩ := DatagramsEffect.length_val len
+  unfold send_of at run
+  cases e <;> simp only [count, bind_ok, Result.ok.injEq] at run <;> subst run <;> exact value
+
 end UdpEffect

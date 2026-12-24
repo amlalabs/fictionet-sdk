@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryUdpConfig
+import StackProofs.Top.Glue.SocketSync
 
-/-! Synchronizing the socket configuration clears pending UDP errors and
+/-! Synchronizing the socket configuration keeps the refusal UDP owes and
 invalidates the TCP deadline. It cannot make a quiet transmit queue busy. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -40,35 +41,21 @@ private theorem unblock_udp {before next : sockets.udp.UdpSockets UM UE U P D A}
 theorem sync_socket_fields (ready : PrefixUdp mem named ss.udp.udp)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) :
     PrefixUdp mem named after.udp.udp ∧ after.udp.count = ss.udp.count ∧
-      after.udp.udp.chosen = ss.udp.udp.chosen ∧ after.udp.udp.send_error = none ∧
+      after.udp.udp.chosen = ss.udp.udp.chosen ∧ after.udp.udp.send_error = ss.udp.udp.send_error ∧
       after.udp.udp.too_big = ss.udp.udp.too_big ∧ after.tcp.host.too_big = ss.tcp.host.too_big ∧
       after.tcp.host.reports_owed = ss.tcp.host.reports_owed ∧ after.tcp.due_at = 0#u64 := by
-  unfold iface.InterfaceOf.sync_sockets_slow at run
-  obtain ⟨⟨v4, v6⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨addresses, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, sizes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, check, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, mtu, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨addresses, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
   obtain ⟨_, tclear, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, uclear, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  cases Library.ok_inj mtu
-  have start : PrefixUdp mem named { ss.udp.udp with source4 := v4, source6 := v6, addresses } :=
-    ⟨ready.readable, ready.empty⟩
-  obtain ⟨resized, count, empty, lesson, pick⟩ := PrefixUdp.sizes rows start sizes
-  obtain ⟨checked, error, lesson', pick'⟩ := PrefixUdp.checked rows resized check
-  obtain ⟨final, count', pick'', error', lesson''⟩ := unblock_udp rows checked uclear
+  have start : PrefixUdp mem named (syncedUdp s ss.udp.udp addresses) := ⟨ready.readable, ready.empty⟩
+  obtain ⟨checked, error, lesson, pick⟩ := PrefixUdp.checked rows start sync.checks
+  obtain ⟨final, count, pick', error', lesson'⟩ := unblock_udp rows checked uclear
   obtain ⟨tcpLesson, owed⟩ := tcp_unblocked_reports _ tclear
-  exact ⟨final, count'.trans count, pick''.trans (pick'.trans pick), error'.trans (error.trans empty),
-    lesson''.trans (lesson'.trans lesson), tcpLesson, owed, rfl⟩
+  exact ⟨final, count, pick'.trans pick, error'.trans error, lesson'.trans lesson, tcpLesson, owed, rfl⟩
 
 theorem sync_preserves_waiting_false (ready : PrefixUdp mem ss.udp.count ss.udp.udp)
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after)
@@ -91,14 +78,15 @@ theorem PrefixLive.sync {layers : Layers → Prop} {control joined}
     (reached : layers (joinedView s after control)) :
     after.tcp.host.too_big = ss.tcp.host.too_big ∧ after.udp.udp.too_big = ss.udp.udp.too_big ∧
     (ss.tcp.host.reports_owed = false → after.tcp.host.reports_owed = false) ∧
+    after.udp.udp.send_error = ss.udp.udp.send_error ∧
     (sockets.udp.UdpSockets.waiting udp ss.udp = ok false →
-      after.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp after.udp = ok false) ∧
+      sockets.udp.UdpSockets.waiting udp after.udp = ok false) ∧
     PrefixLive tcp udp layers s after control (joinedView s after control) := by
   have ready : PrefixUdp mem ss.udp.count ss.udp.udp := ⟨live.udpCount, live.udpNoNamed⟩
-  obtain ⟨kept, count, _, empty, udpLesson, tcpLesson, owed, due⟩ :=
+  obtain ⟨kept, count, _, error, udpLesson, tcpLesson, owed, due⟩ :=
     sync_socket_fields rows ready run
-  refine ⟨tcpLesson, udpLesson, owed.trans, fun quiet =>
-    ⟨empty, sync_preserves_waiting_false rows ready run quiet⟩, rfl, reached, ?_, kept.readable, ?_⟩
+  refine ⟨tcpLesson, udpLesson, owed.trans, error,
+    sync_preserves_waiting_false rows ready run, rfl, reached, ?_, kept.readable, ?_⟩
   · exact fun _ _ _ => .inl (by simp [due])
   · unfold UdpNoNamedEmpty
     rw [count]

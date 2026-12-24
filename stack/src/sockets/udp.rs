@@ -3,9 +3,9 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult};
-use fictionet_interface_datagrams_with_ports::FromUdp;
-use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp};
+use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult, length};
+use fictionet_interface_datagrams_with_ports::{FromUdp, SendRefusal as UdpRefusal};
+use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, Udp};
 
 use super::{
     Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32,
@@ -129,27 +129,33 @@ pub enum UdpOptionsError {
     InvalidOption,
 }
 
-/// The datagram `send_room` placed and not yet said written: its
-/// addresses and entry, where it lies, and its length.
+/// The datagram `send_room` placed and not yet said written: where it
+/// goes as the call asked, where it lies, and its length. `send_written`
+/// judges it as `send_slice` would at that time.
 #[derive(Clone, Copy, Debug)]
 pub struct Pending {
-    pub(crate) local: Address,
-    pub(crate) remote: Address,
-    pub(crate) port: u16,
-    pub(crate) source: SourceCheck,
+    pub(crate) to: UdpTo,
     pub(crate) place: usize,
     pub(crate) len: usize,
+    /// Whether the place was given for a datagram from 0.0.0.0 under the
+    /// socket's bootstrap permission: it is given up when that permission
+    /// ends.
+    pub(crate) bootstrap: bool,
 }
 
 impl Pending {
     /// None placed.
     pub(crate) const NONE: Self = Self {
-        local: Address::V4([0; 4]),
-        remote: Address::V4([0; 4]),
-        port: 0,
-        source: SourceCheck::Unchecked,
+        to: UdpTo {
+            remote: Endpoint {
+                address: Address::V4([0; 4]),
+                port: 0,
+            },
+            local: None,
+        },
         place: 0,
         len: usize::MAX,
+        bootstrap: false,
     };
 }
 
@@ -173,6 +179,9 @@ pub enum UdpError {
     /// IP refused a datagram the socket queued: `TooLarge` when it is longer
     /// than its path takes, with the most octets that go, the UDP header's
     /// eight among them (Linux's `EMSGSIZE`), and the rest of IP's refusals.
+    /// A datagram UDP drops itself reads as IP would answer its SEND:
+    /// `Arguments` for a source the host does not hold, `TooLarge` for one
+    /// that does not fit.
     Refused(SendRefusal),
 }
 
@@ -441,6 +450,28 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         total
     }
 
+    /// The error a socket reads for a datagram to `destination` UDP dropped
+    /// unsent for `why`: what IP answers the same SEND, with the most octets
+    /// that go, zero when the link carries none of the destination's family.
+    const fn unsent_error(&self, why: UdpRefusal, destination: &Address) -> UdpError {
+        match why {
+            UdpRefusal::DoesNotFit => {
+                let (size, length_max) = match destination {
+                    Address::V4(_) => (self.udp.size4_max, fictionet_layer_udp::LENGTH4_MAX),
+                    Address::V6(_) => (self.udp.size6_max, fictionet_layer_udp::LENGTH6_MAX),
+                };
+                let most = if size < length_max { size } else { length_max };
+                UdpError::Refused(SendRefusal::TooLarge(length(most)))
+            }
+            UdpRefusal::SourceNotLocal
+            | UdpRefusal::NoSourceAddress
+            | UdpRefusal::FamilyMismatch
+            | UdpRefusal::PortNotSenders
+            | UdpRefusal::BufferFull
+            | UdpRefusal::OptionsUnsupported => UdpError::Refused(SendRefusal::Arguments),
+        }
+    }
+
     /// Takes UDP's next report, keeping a refusal of a datagram a socket
     /// queued as that socket's error; whether another pull is needed.
     #[inline]
@@ -452,6 +483,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
                 result: SendResult::Refused(why),
             }) => {
                 self.note_error(at, error_of(why));
+                true
+            }
+            Pulled::Up(FromUdp::Unsent {
+                handle,
+                why,
+                destination,
+            }) => {
+                let error = self.unsent_error(why, &destination);
+                self.note_error(handle, error);
                 true
             }
             Pulled::Taken | Pulled::Up(_) => true,
@@ -504,20 +544,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         handed
     }
 
-    /// IP's `MMS_S` changed with the interface's configuration or link MTU:
-    /// UDP drops the queued datagrams that no longer fit.
+    /// The largest datagrams IP takes now (`MMS_S`), changed with the
+    /// interface's configuration or link MTU. A queued datagram that no
+    /// longer fits is refused at its socket's turn (`pull_once`).
     #[cold]
     #[inline(never)]
-    pub(crate) fn set_sizes(&mut self, size4_max: usize, size6_max: usize, now: u64) {
-        while self.udp.send_error.is_some() {
-            let _ = self.pull_once(now);
-        }
+    pub(crate) const fn set_sizes(&mut self, size4_max: usize, size6_max: usize) {
         self.udp.set_sizes(size4_max, size6_max);
         self.payload4_max = payload_max(size4_max, fictionet_layer_udp::LENGTH4_MAX);
         self.payload6_max = payload_max(size6_max, fictionet_layer_udp::LENGTH6_MAX);
-        while self.udp.send_error.is_some() {
-            let _ = self.pull_once(now);
-        }
     }
 
     /// Clears deferred rows once the layers below may have resolved them.

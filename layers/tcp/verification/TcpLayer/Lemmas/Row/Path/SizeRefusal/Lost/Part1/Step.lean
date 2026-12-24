@@ -288,9 +288,9 @@ theorem lost_part1
     TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
       by_cases timeWaitRow : row.state = .TimeWait
       · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
-          (sizeNext_proto inc t limit.val none) rowShape
+          (sizeNext_proto inc t limit.val none) rowShape id
       · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
-          timeWaitRow rowShape)
+          timeWaitRow rowShape id)
   have hDue1 : DueInv deviceMtu mem laws s1 cs1 ((l ++ es) ++ es1) :=
     TcpLayerTopFrameHostDue.due_after step hRows hDue
       (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot

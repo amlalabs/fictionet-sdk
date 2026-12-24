@@ -38,7 +38,7 @@ nothing when the quote cannot be read, or its source is a broadcast address of t
 networks, from which the host sends nothing (RFC 1122 3.2.1.3). -/
 def IpEvolvedState.takenQuote4 (st : IpEvolvedState) (clock : U64) (p : List UInt8) : TakenAddress :=
   let quote := (payload4 p).drop 8
-  if quotedProtocol quote = none ∨ bcastHop4 st.addrs4 (wireSource4 quote) = true then {}
+  if quotedProtocol quote = none ∨ bcast4 st.addrs4 (wireSource4 quote) = true then {}
   else st.takenFrom4 clock (wireSource4 quote) (wireDestination4 quote)
 
 /-- The gateway that the Redirect `p` names. -/

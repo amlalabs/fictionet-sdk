@@ -432,6 +432,7 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
       init inc inc2)
     (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hnow : row.now.val ≤ n'.val)
+    (how : row.owes = true → ow = true)
     (htw : row.state = .TimeWait →
       TcpProtoSpec.twAnchor inc2.agreed inc2.proto = TcpProtoSpec.twAnchor inc.agreed inc.proto) :
     ChangedNotBefore deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
@@ -454,7 +455,8 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
     exact ⟨he, t0, le_trans ht0 hnow, hm0⟩
   idle_deadlines_exact := by
     obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact at_ row H.slot
-    exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hnow⟩
+    exact ⟨d1, d2, d3, d4, KaOwedDue.frame d5 rfl rfl rfl rfl rfl rfl rfl hnow
+      (ready := fun kept eligible => ready_mono how (kept eligible))⟩
   rtt_min_floor := hNB.rtt_min_floor at_ row H.slot
   timers_wake_eq := hNB.timers_wake_eq at_ row H.slot
 

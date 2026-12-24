@@ -6,7 +6,8 @@ import UdpLayer.Top.NewRowsUnbound
 
 /-! # The names of UDP's rows when the network is made, and on another device
 
-When the network is made the rows of UDP are bound to what the program knows: nothing. The names do not read the device. -/
+When the network is made the rows of UDP are bound to what the program knows: nothing. The names do not read the
+device. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

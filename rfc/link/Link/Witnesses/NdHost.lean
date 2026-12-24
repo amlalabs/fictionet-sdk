@@ -38,6 +38,18 @@ example : RsTimes 0 [500, 4500, 8500] [] := by
   subst ht
   decide
 
+/-- A host first asked for a frame five seconds after enabling solicits then. -/
+example : RsTimes 0 [5000, 9000, 13000] [] := by
+  refine ⟨by decide, ?_, by decide, by simp⟩
+  intro t ht
+  simp at ht
+  subst ht
+  decide
+
+/-- The first solicitation is owed from the end of the longest delay, and not before. -/
+example : RsOwed 0 [] [] 1000 ∧ ¬ RsOwed 0 [] [] 999 := by
+  simp [RsOwed, maxRtrSolicitationDelay]
+
 /-- No solicitation follows an answering advertisement. -/
 example : ¬ RsTimes 0 [500, 4500] [600] := by
   intro ⟨_, _, _, h⟩

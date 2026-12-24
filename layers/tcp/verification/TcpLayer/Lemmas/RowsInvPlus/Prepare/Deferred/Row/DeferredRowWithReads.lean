@@ -610,12 +610,15 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           have hidl : marked.idle = r0.idle := by rw [frame]; rfl
           have hka_at : marked.keep_alive_at = r0.keep_alive_at := by rw [frame]; rfl
           have hut_at : marked.user_timeout_at = r0.user_timeout_at := by rw [frame]; rfl
-          have hkow : KaOwedDue marked ↔ KaOwedDue r0 := by unfold KaOwedDue; rw [frame]; rfl
+          have hkow : KaOwedDue marked := by
+            rw [frame]
+            exact h5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+              (ready := fun _ _ => .inr (deferRow_cold_bit_local r0.cold_mask))
           refine ⟨by rw [hid, hka_at, hut_at]; exact h1,
             by rw [hkms, hkao]; exact h2,
             by rw [hidl, hka_at, hut_at, hkao]; exact h3,
             fun hon => ?_,
-            hkow.mpr h5⟩
+            hkow⟩
           obtain ⟨hka, hut⟩ := h4 (hidl ▸ hon)
           exact ⟨by rw [hka_at, hka_eq]; exact hka, by rw [hut_at, hut_eq]; exact hut⟩
       rtt_min_floor := fun j r' hs' => by

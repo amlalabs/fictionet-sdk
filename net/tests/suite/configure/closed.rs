@@ -1,11 +1,12 @@
 //! A UDP socket closed with datagrams queued, and a change of the addresses
 //! or routes before they go: they fare as an open socket's do. Each goes
-//! once, by the new routes, unless the socket was bound to an address the
-//! host gave up. Either way the closed socket's row is free after, and the
+//! once, by the new routes, unless the host gave up the address it goes from:
+//! the one the socket is bound to, or the one chosen at the send. Either way the closed socket's row is free after, and the
 //! port's next socket is told nothing.
 
-use fictionet_net::wire::IpEndpoint;
-use fictionet_net::{Error, UdpSocket};
+use fictionet_net::socket::udp::{SendRefusal, UdpError};
+use fictionet_net::wire::{IpAddress, IpEndpoint};
+use fictionet_net::{Error, UdpMetadata, UdpSocket};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::{Family, Host, R1, R2, UDP, V4, V6, both, cidr, default_route, far, near, route};
@@ -20,12 +21,25 @@ enum Held {
     Device,
 }
 
-/// Where the datagrams are from: the address the socket is bound to, or one
-/// the host chooses as each goes.
-#[derive(Clone, Copy, Debug)]
+/// Where the datagrams are from: the address the socket is bound to, the one
+/// the host chooses at the send when it names none, or, when it names the
+/// unspecified address, one the host chooses as each goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Source {
     Bound,
     Chosen,
+    Unspecified,
+}
+
+impl Source {
+    /// A datagram to `to` that names its source so.
+    fn to(self, family: Family, to: IpEndpoint) -> UdpMetadata {
+        let zero = match family {
+            V4 => IpAddress::v4(0, 0, 0, 0),
+            V6 => IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 0),
+        };
+        UdpMetadata::new(to, (self == Self::Unspecified).then_some(zero))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,11 +101,11 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     h.addresses(&[a, b]);
     h.routes(&[default_route(family, R1)]);
     h.run(3000);
-    let to = IpEndpoint::new(far(family), 5000);
+    let to = source.to(family, IpEndpoint::new(far(family), 5000));
     let open = |h: &mut Host<TM, UM>| -> Result<UdpSocket, Error> {
         match source {
             Source::Bound => h.net.bind_udp(IpEndpoint::new(near(family, A), PORT)),
-            Source::Chosen => h.net.bind_udp(PORT),
+            Source::Chosen | Source::Unspecified => h.net.bind_udp(PORT),
         }
     };
     let u = open(&mut h).unwrap();
@@ -144,8 +158,8 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     let expected = match (case, source) {
         (Case::Same | Case::AddressAdded | Case::OtherAddressRemoved, _) => all(A, R1),
         (Case::RouterChanged | Case::StaticRouteAdded, _) => all(A, R2),
-        (Case::SourceRemoved | Case::SourceReplaced, Source::Chosen) => all(another, R1),
-        (Case::SourceRemoved | Case::SourceReplaced, Source::Bound) => vec![],
+        (Case::SourceRemoved | Case::SourceReplaced, Source::Unspecified) => all(another, R1),
+        (Case::SourceRemoved | Case::SourceReplaced, Source::Bound | Source::Chosen) => vec![],
         (Case::RouterRemoved, _) => vec![],
     };
     assert_eq!(left(&h), expected, "{name}");
@@ -154,6 +168,11 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
         h.net.close(next).unwrap();
     }
     if let Some(u) = u {
+        if matches!(case, Case::SourceRemoved | Case::SourceReplaced) {
+            let lost = UdpError::Refused(SendRefusal::Arguments);
+            let told = (source != Source::Unspecified).then_some(lost);
+            assert_eq!(h.net.udp_mut(&u).take_error(), Ok(told), "{name}");
+        }
         h.net.close(u).unwrap();
     }
     rows_are_free(&mut h, &name);
@@ -163,7 +182,7 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
 fn a_closed_sockets_datagrams_follow_the_addresses_and_routes() {
     for family in [V4, V6] {
         for held in [Held::Neighbor, Held::Device] {
-            for source in [Source::Bound, Source::Chosen] {
+            for source in [Source::Bound, Source::Chosen, Source::Unspecified] {
                 for case in CASES {
                     for closed in [false, true] {
                         both!(closed_across(family, held, source, case, closed));
@@ -175,18 +194,21 @@ fn a_closed_sockets_datagrams_follow_the_addresses_and_routes() {
 }
 
 /// A socket sends before the host's first IPv6 address has passed its
-/// duplicate test, and closes: the datagram goes once the test ends. A
-/// change during the test, of the routes or of nothing, does not start it
-/// again; one that replaces the address sends from the new one.
+/// duplicate test: the send is refused at the call, as Linux refuses it,
+/// and the socket closed after leaves no row taken. A change during the
+/// test, of the routes or of nothing, does not start it again. Once it ends
+/// a send goes, from the address that replaced the first when one did.
 fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, replaced: bool) {
     h.addresses(&[cidr(V6, A)]);
     h.routes(&[default_route(V6, R1)]);
     h.run(2);
     let u = h.net.bind_udp(PORT).unwrap();
     let to = IpEndpoint::new(far(V6), 5000);
-    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
+    let early = h.net.udp_mut(&u).send_to(&[1], to);
+    assert_eq!(early, Err(Error::Unaddressable));
     h.run(2);
     h.net.close(u).unwrap();
+    rows_are_free(&mut h, "during the test");
     h.run(500);
     assert_eq!(left(&h), [], "no address to go from yet");
     if replaced {
@@ -200,8 +222,59 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, rep
     let tests = if replaced { vec![A, B] } else { vec![A] };
     let tested = tests.iter().map(|&l| near(V6, l)).collect::<Vec<_>>();
     assert_eq!(h.tested(), tested);
-    assert_eq!(left(&h), [(from, R2, vec![1])]);
+    assert_eq!(left(&h), [], "the refused datagram never goes");
+    let u = h.net.bind_udp(PORT).unwrap();
+    h.net.udp_mut(&u).send_to(&[2], to).unwrap();
+    h.net.close(u).unwrap();
+    h.run(3000);
+    assert_eq!(left(&h), [(from, R2, vec![2])]);
     rows_are_free(&mut h, "after the test");
+}
+
+/// A socket queues a datagram, the host gives up its only address before the
+/// datagram goes, and the socket closes. One that named the unspecified
+/// address waits, and goes from the address the host is given next, once
+/// that one has passed its duplicate test when it is IPv6. One that named no
+/// source was to go from the address given up, and never goes, from that
+/// address given again neither (RFC 1122 section 3.2.1.3).
+fn closed_awaiting_an_address<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+    family: Family,
+    next: u8,
+    source: Source,
+) {
+    let name = format!("{family:?} {next} {source:?}");
+    h.addresses(&[cidr(family, A)]);
+    h.routes(&[default_route(family, R1)]);
+    h.run(3000);
+    let u = h.net.bind_udp(PORT).unwrap();
+    let to = source.to(family, IpEndpoint::new(far(family), 5000));
+    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
+    h.addresses(&[]);
+    h.run(5);
+    h.net.close(u).unwrap();
+    h.run(500);
+    assert_eq!(left(&h), [], "{name}: no address to go from yet");
+    h.addresses(&[cidr(family, next)]);
+    h.routes(&[default_route(family, R1)]);
+    h.run(3000);
+    let expected = match source {
+        Source::Unspecified => vec![(next, R1, vec![1])],
+        Source::Bound | Source::Chosen => vec![],
+    };
+    assert_eq!(left(&h), expected, "{name}");
+    rows_are_free(&mut h, &name);
+}
+
+#[test]
+fn a_closed_sockets_datagram_waits_for_the_hosts_next_address() {
+    for family in [V4, V6] {
+        for next in [A, B] {
+            for source in [Source::Chosen, Source::Unspecified] {
+                both!(closed_awaiting_an_address(family, next, source));
+            }
+        }
+    }
 }
 
 /// A socket on a held address closes while a second address is tested, and
@@ -226,7 +299,7 @@ fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
 }
 
 #[test]
-fn a_socket_closed_during_the_duplicate_test_sends_after_it() {
+fn a_send_during_the_duplicate_test_is_refused_and_one_after_it_goes() {
     for replaced in [false, true] {
         both!(closed_during_the_test(replaced));
     }

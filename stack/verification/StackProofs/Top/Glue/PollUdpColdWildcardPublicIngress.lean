@@ -19,40 +19,28 @@ local notation "UdpTakes" mem =>
 local notation "UdpUnblock" mem =>
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem
 
-/-- The native sync receives one ordered stream of UDP reports. A tracked
-size refusal has its own occurrence and stays visible in that stream. -/
+/-- After a native sync the tracked wildcard is still queued, with one event for its
+new check, and the pull history is the old one. -/
 theorem ColdWildcardSyncOutcome.pulled_state
     {mem : memory.Memory UM U P Rows Addr}
     {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {u : UdpState}
     {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem} {occ : ColdWildcardOccurrence}
     {pos : Nat} {phase : ColdWildcardPhase} {wcLog : List ColdWildcardEvent}
-    {live : UdpLiveCfg} {pre post : List Ab}
-    (sync : ColdWildcardSyncOutcome mem cfg facts n u l h occ pos phase wcLog live pre post)
+    {live : UdpLiveCfg}
+    (sync : ColdWildcardSyncOutcome mem cfg facts n u l h occ pos phase wcLog live)
     (idle : u.send_error = none) :
-    ∃ events remaining wildcard marked,
-      ColdWildcardPulledState mem cfg facts n occ (wcLog ++ [wildcard]) u
-        (l ++ events) (h ++ pullHistoryOfReports remaining) marked ∧
-      ((marked = false ∧ remaining = pre ++ post) ∨
-        (marked = true ∧ wildcard = .syncDropUnfit occ pos live ∧
-          ∃ before after, pre ++ post = before ++ .Sent (.Refused .DoesNotFit) :: after ∧
-            remaining = before ++ after)) := by
+    ∃ events wildcard,
+      ColdWildcardPulledState mem cfg facts n occ (wcLog ++ [wildcard]) u (l ++ events) h false := by
   cases sync with
-  | droppedBeforePrepare events before after split state wildcard log =>
-    obtain ⟨_, _, retained⟩ := state
-    exact ⟨events, before ++ after, wildcard, true, .refused retained,
-      .inr ⟨rfl, log, before, after, split, rfl⟩⟩
-  | promotedHeld events pos' _ _ state =>
+  | promotedHeld events _ state =>
     obtain ⟨_, _, queued⟩ := state
-    exact ⟨events, pre ++ post, .syncPromoteHeld occ pos pos' live, false,
-      .queued queued (Or.inr rfl) idle, .inl ⟨rfl, rfl⟩⟩
-  | stayedUnchecked events pos' _ _ _ state =>
+    exact ⟨events, _, .queued queued (Or.inr rfl) idle⟩
+  | stayedUnchecked events _ _ state =>
     obtain ⟨_, _, queued⟩ := state
-    exact ⟨events, pre ++ post, .syncStayUnchecked occ pos pos' live, false,
-      .queued queued (Or.inl rfl) idle, .inl ⟨rfl, rfl⟩⟩
-  | lostFallbackToUnchecked events pos' _ _ _ state =>
+    exact ⟨events, _, .queued queued (Or.inl rfl) idle⟩
+  | lostFallbackToUnchecked events _ _ state =>
     obtain ⟨_, _, queued⟩ := state
-    exact ⟨events, pre ++ post, .syncLoseFallback occ pos pos' live, false,
-      .queued queued (Or.inl rfl) idle, .inl ⟨rfl, rfl⟩⟩
+    exact ⟨events, _, .queued queued (Or.inl rfl) idle⟩
 
 /-- Read a native arrival at the actual returned UDP state in either stage. -/
 theorem ColdWildcardPulledState.arrive
@@ -95,7 +83,7 @@ theorem ColdWildcardPulledState.unblocked
     cases Library.ok_inj (returned.symm.trans native)
     exact .queued out phaseReady (sendError.trans idle)
   | refused state =>
-    obtain ⟨_, returned, out, _⟩ := state.unblocked_step storage.rows
+    obtain ⟨_, returned, out, _⟩ := state.unblocked_step (udpRowsOkOfLawful storage.rows)
     cases Library.ok_inj (returned.symm.trans native)
     exact .refused out
 

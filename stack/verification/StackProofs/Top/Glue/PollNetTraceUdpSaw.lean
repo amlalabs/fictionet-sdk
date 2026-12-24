@@ -34,7 +34,7 @@ theorem PublicCall.StepsSaw.udpRan {next : p.UdpTable} {call : PublicCall p befo
     (passes : UdpFinishNothing items := by intro _ here; cases here)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  let ⟨valid, there⟩ := PublicReached.udpRan reached host table rooms slot moved passes
+  let ⟨valid, there⟩ := PublicReached.udpRanExact reached host table rooms slot moved passes
   ⟨_, _, .udp call model (.ran run items) named, valid call device ip, there⟩
 
 /-- A call on the UDP table that left the table as it was and whose record is empty. -/
@@ -44,6 +44,19 @@ theorem PublicCall.StepsSaw.udpStays {call : PublicCall p before (before.withUdp
   .udpRan device reached named (fun _ here => nomatch here) reached.udp.carrier.table reached.udp.rooms ⟨rfl, rfl⟩
     (fun q _ st => ⟨q, by simpa using st⟩) (ip := ip)
 
+/-- A successful push names the same datagram in the native receipt and the model step. -/
+theorem PublicCall.StepsSaw.udpPushed {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
+    (push : UdpPushReceipt before next)
+    (named : ∀ {s nextModel seen}, UdpPushReceipt.Sends before push s → UdpSendMade model s nextModel seen →
+      call.UdpMadeOf model nextModel seen)
+    (ip : call.IpSteps [] := by exact rfl) : call.StepsSaw model := by
+  obtain ⟨s, native, checked⟩ := reached.pushExact push
+  obtain ⟨pos, run, added, queue, events, holds, valid, there⟩ := checked.accepted device reached table rooms ip
+  exact .made (named native ⟨run, added, pos, queue, events, holds, rfl, rfl⟩) valid there
+
+#print axioms PublicCall.StepsSaw.udpPushed
 #print axioms PublicCall.StepsSaw.udpRan
 #print axioms PublicCall.StepsSaw.udpStays
 

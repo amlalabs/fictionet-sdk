@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsAsk
 import Entropy
+import StackProofs.Top.Glue.PollEgressState
 
 /-! # Drawing a local port returns while the stream has four bytes left
 

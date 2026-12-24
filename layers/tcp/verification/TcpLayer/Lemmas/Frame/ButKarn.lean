@@ -525,7 +525,9 @@ theorem RowMatchesIncButKarn.alive_sync (h : RowMatchesIncButKarn deviceMtu lwB 
         ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
           probesAnswered inc.agreed inc.proto = true)) ∧
       (row.state ≠ .TimeWait →
-        ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) :=
+        ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) ∧
+      KeepAliveRests row.state row.send.una row.send.max row.idle row.keep_alive_from
+        row.last_keep_alive inc.agreed (entries inc.log) :=
   h .alive_sync (by decide)
 
 theorem RowMatchesIncButKarn.ack_allowance_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :

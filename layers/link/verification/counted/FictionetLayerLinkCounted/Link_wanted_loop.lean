@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_wanted_loop
 import all FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLinkCounted.Link_neighbours_len
+public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -34,11 +35,7 @@ def Link.wanted_loop
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         t)
     let n ← _root_.Counted.lift (Slice.index_usize s «at»)
-    let b ←
-      match n.kept with
-      | Kept.Empty => _root_.Counted.C.pure false
-      | Kept.Unresolved => _root_.Counted.C.pure true
-      | Kept.Resolved => _root_.Counted.C.pure false
+    let b ← pending n.kept
     let b1 ← match n.want with
                | Want.No => _root_.Counted.C.pure false
                | Want.Yes => _root_.Counted.C.pure true
@@ -79,6 +76,7 @@ theorem Link.wanted_loop.up
   (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
   («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.wanted_loop memoryMemoryInst t now count «at») (Link.wanted_loop memoryMemoryInst t now count «at») := by
+  have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.spaced.up
   apply (up_iff_okThen _ _).mpr
   revert «at»
@@ -104,6 +102,7 @@ theorem Link.wanted_loop.down
   (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
   («at» : Std.Usize)  :
     Down (fictionet_layer_link.Link.wanted_loop memoryMemoryInst t now count «at») (Link.wanted_loop memoryMemoryInst t now count «at») := by
+  have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.spaced.down
   apply (down_iff_okThen _ _).mpr
   revert «at»

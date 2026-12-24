@@ -104,7 +104,7 @@ theorem keepsProgram_udpSendRoom (handle : sockets.UdpHandle) (minted : handle.t
       (sameUdpRows_of_written entries rfl rfl (.of_row rows.read rows.wrote rfl rows.other)) (.set g _ _ _ _)
       (fun named => { table.udp handle _ named with
         placed := by simp [put, udpEntryReserved, short]
-        draft := by rintro data to' is; simp [put] at is; obtain ⟨rfl, rfl⟩ := is; exact ⟨size.symm, rfl, rfl⟩ })
+        draft := by rintro data to' is; simp [put] at is; obtain ⟨rfl, rfl⟩ := is; exact ⟨size.symm, rfl⟩ })
       (fun _ ne => ⟨rfl, rfl, by simp [put, ne]⟩)
       fun h => by simp only [put]; split <;> [exact le_rfl; exact table.drafted h]
 
@@ -112,7 +112,8 @@ private theorem none_len : sockets.udp.Pending.NONE.len = core.num.Usize.MAX := 
 
 theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.udp.UdpSendError) (now : p.UdpTable)
-    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, now)) :
+    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle =
+      ok (answer, now)) :
     KeepsProgram o s (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer now ran) := by
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   refine stands.keeps_send saw shown rfl read tells clock rfl fun table => ?_
@@ -128,7 +129,7 @@ theorem keepsProgram_udpSendWritten (handle : sockets.UdpHandle) (minted : handl
     exact table.gave_up selected.selected entries none_len (sameUdpRows_of_written entries rfl rfl
       (.of_same fun _ => by rw [show now.udp = before.sockets.udp.udp by rw [frame]])) (.inr rfl)
       (by simp [put])
-  | moved selected _ _ _ _ rows entries =>
+  | moved selected _ _ _ _ rows entries | refused selected _ _ _ _ rows entries =>
     exact table.gave_up selected.selected entries none_len
       (sameUdpRows_of_written entries rfl rfl (.of_same rows.rows)) (.inr rfl) (by simp [put])
   | queued selected _ _ _ _ rows entries =>

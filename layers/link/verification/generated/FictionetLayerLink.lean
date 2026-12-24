@@ -160,6 +160,7 @@ public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 public import FictionetLayerLink.Groups.discovery_Link_resolve6
@@ -204,6 +205,7 @@ public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.ARP_LEN
 public import FictionetLayerLink.Groups.BROADCAST
+public import FictionetLayerLink.Groups.LINK_LOCAL_BROADCAST
 public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.LOCK_MS
@@ -278,13 +280,16 @@ public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
+public import FictionetLayerLink.Groups.Link_broadcast_hop4
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLink.Groups.Link_has_ipv4_broadcasts_loop
 public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.Link_withdraw4_loop
+public import FictionetLayerLink.Groups.close_up_loop
+public import FictionetLayerLink.Groups.Link_drop_owed_arp_loop
+public import FictionetLayerLink.Groups.Link_withdraw4
 public import FictionetLayerLink.Groups.Link_address4
 public import FictionetLayerLink.Groups.Link_call
 public import FictionetLayerLink.Groups.Link_impl_neighbours
@@ -298,6 +303,8 @@ public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_free_place
 public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_place_for
+public import FictionetLayerLink.Groups.Link_first_wanted_loop
+public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_cached_link

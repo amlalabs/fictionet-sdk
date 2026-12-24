@@ -660,7 +660,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
             reductionTailTags, congestionTail, CallsEv.sizeQuiet])⟩
     have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
     have beforeChecks :=
-      path_reduction_not_before_checks step pathNotBefore oldActive livePath rowShape
+      path_reduction_not_before_checks step pathNotBefore oldActive livePath rowShape keepsOwes
     have postBefore : NotBeforeInv deviceMtu mem laws final csNext
         (l ++ reductionTailCalls reported current) := by
       rw [logSplit]

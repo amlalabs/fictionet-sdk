@@ -140,7 +140,8 @@ private def before (e : Exchange iface0 ss) {last : Lo.State}
 /-- Its send. -/
 private def sending (e : Exchange iface0 ss) : PublicCall Lo
     ⟨e.iface1, ⟨[], none⟩, { e.added₂ with udp := e.bound₂ }⟩ (stateOf (queuedNet e) ⟨[], none⟩) :=
-  .udpSendSlice e.handleA e.mintedA octet ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, none⟩ (.Ok ()) e.queued e.send
+  .udpSendSlice e.handleA e.mintedA octet
+    ⟨⟨.V4 bareIpLoopbackOctets, 2000#u16⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ (.Ok ()) e.queued e.send
 
 private def polling (e : Exchange iface0 ss) :
     PublicCall Lo (stateOf (queuedNet e) ⟨[], none⟩) (stateOf (sentNet e) ⟨[e.pkt], none⟩) :=
@@ -160,7 +161,7 @@ private theorem a_row_waits (start : PublicNetStart Lo (OwnedLoopbackExchange.in
       (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
-  obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
+  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
   exact ⟨slot, _, wrote.written, pushed.nonempty⟩
 
 /-- And the socket says that it has octets to send. -/
@@ -176,7 +177,7 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
     nomatch Library.ok_inj (input.rowAt.symm.trans (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount past))
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
-  obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
+  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
   have named : sockets.udp.UdpSockets.row_of Lo.udp e.queued e.handleA = ok (.Ok slot) := by
     cases udpSockets_send_slice_gives_up storage Lo.storage.udpEntries e.send with
     | invalidHandle refused => cases Library.ok_inj (refused.symm.trans input.rowOf)

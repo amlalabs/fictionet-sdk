@@ -57,8 +57,7 @@ def UdpTableChecksNative (mem : memory.Memory UM U P Rows Addr) (u : UdpState) :
       (sock.bootstrap = .Acquiring → u.bootstrap.mode = .Acquiring)
 
 theorem udpTableChecks_native_iff {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {u : UdpState}
-    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses u.send_error
-      u.send_error_at) (mode : u.bootstrap.mode = c.boot) : UdpTableChecksTrue mem c u ↔ UdpTableChecksNative mem u := by
+    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses) (mode : u.bootstrap.mode = c.boot) : UdpTableChecksTrue mem c u ↔ UdpTableChecksNative mem u := by
   have one : ∀ a sc, UdpRowCheckTrue c a sc ↔ UdpRowCheckNative mem.AddressListInst (udpSourceHost u) a sc := by
     intro a sc
     unfold UdpRowCheckTrue UdpRowCheckNative UdpSourceHost.Answers udpSourceHost
@@ -95,12 +94,12 @@ theorem UdpTableChecksNative.kept {mem : memory.Memory UM U P Rows Addr} {u u' :
 end Checks
 
 /-- The check a queued entry carries, when it says something of the host now. A wildcard
-whose report is owed has left its queue. A datagram from 0.0.0.0 and a late one carry a
-check that says nothing of the host. -/
+whose report is owed has left its queue. A datagram from 0.0.0.0 carries a check
+that says nothing of the host. -/
 def PublicSourceEntry.check? : PublicSourceEntry → Option SourceCheck
   | .wildcard t => t.phase.queuedCheck
   | .named t => some t.check
-  | .bootstrap _ | .late .. => none
+  | .bootstrap _ => none
 
 /-- What the check a queued entry carries says of the native host fields. -/
 def UdpSourceNative {Addr : Type} (inst : memory.AddressList Addr) (host : UdpSourceHost Addr) :
@@ -114,8 +113,7 @@ def UdpSourceNative {Addr : Type} (inst : memory.AddressList Addr) (host : UdpSo
 /-- The phase of an entry gives the native reading of its check. -/
 theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {u : Udp UM U P Rows Addr}
-    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses u.send_error
-      u.send_error_at) {e : PublicSourceEntry} (phase : e.QueuedPhase c u.chosen u.send_error) :
+    (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses) {e : PublicSourceEntry} (phase : e.QueuedPhase c u.chosen u.send_error) :
     ∀ sc, e.check? = some sc → UdpSourceNative mem.AddressListInst (udpSourceHost u) e.occ sc := by
   intro sc carried
   have answers : ∀ a, UdpEffect.checkOf c.s4 c.s6 c.addrs a = .Held →
@@ -144,7 +142,7 @@ theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : me
       rw [UdpEffect.check_eq config.addresses, config.source4, config.source6,
         (checkOf_unchecked_iff_not_mem_hostAddressesOf config.cfg_ok occ.nonzero).mpr phase]
     | Unspecified | Revoked => exact phase.elim
-  | bootstrap _ | late _ _ => cases carried
+  | bootstrap _ => cases carried
 
 #print axioms udpTableChecks_native_iff
 #print axioms UdpTableChecksNative.kept

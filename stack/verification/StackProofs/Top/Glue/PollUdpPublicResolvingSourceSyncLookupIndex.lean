@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingSyncState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupDrop
 
 /-! # Entries and their indexes after entries left the front of some rows -/
@@ -170,36 +171,22 @@ theorem publicSourceLookups_left_add (lookups : ColdWildcardLookups) (gone later
 
 theorem publicSourceLookups_left_zero (lookups : ColdWildcardLookups) : lookups.left (fun _ => 0) = lookups := rfl
 
-/-! ## What one drain leaves -/
+/-! ## What one scan leaves -/
 
-section Drain
+section Scan
 
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
+
 theorem PublicSourceScan.left {mem : memory.Memory UM U P Rows Addr} {n : Usize} {u u' : UdpState}
-    {gone : Usize → Nat} {entries entries' : List PublicSourceEntry} {lookups lookups' : ColdWildcardLookups}
-    {drops : List PublicSourceDrop} {sized : Prop}
-    (scan : PublicSourceScan mem n sized u u' gone entries lookups drops entries' lookups') :
-    entries' = publicSourceAfterDrops (publicSourceGone drops) entries ∧
-      lookups' = lookups.left (publicSourceGone drops) := by
+    {entries entries' : List PublicSourceEntry} {lookups lookups' : ColdWildcardLookups}
+    {first : List PublicSourceDrop} (scan : PublicSourceScan mem n u u' entries lookups first entries' lookups') :
+    entries' = publicSourceAfterDrops (publicSourceGone first) entries ∧
+      lookups' = lookups.left (publicSourceGone first) := by
   cases scan with
   | occupied | nothing => exact ⟨(publicSourceAfterDrops_zero _).symm, rfl⟩
   | took d => rw [publicSourceGone_one, publicSourceLeft_eq, publicSourceLookups_left_one]; exact ⟨rfl, rfl⟩
 
-/-- The entries and lookups left, from the number of drops on each row alone. -/
-theorem PublicSourceDrain.left {mem : memory.Memory UM U P Rows Addr} {n : Usize} {u u' : UdpState}
-    {gone : Usize → Nat} {entries entries' : List PublicSourceEntry} {lookups lookups' : ColdWildcardLookups}
-    {drops : List PublicSourceDrop} {now : U64}
-    (drain : PublicSourceDrain mem now n u gone entries lookups drops u' entries' lookups') :
-    entries' = publicSourceAfterDrops (publicSourceGone drops) entries ∧
-      lookups' = lookups.left (publicSourceGone drops) := by
-  induction drain with
-  | done _ => exact ⟨(publicSourceAfterDrops_zero _).symm, rfl⟩
-  | pull _ _ scan _ ih =>
-    rw [ih.1, ih.2, scan.left.1, scan.left.2, publicSourceAfterDrops_add, publicSourceLookups_left_add]
-    exact ⟨congrArg (publicSourceAfterDrops · _) (funext fun i => (publicSourceGone_append _ _ i).symm),
-      congrArg (ColdWildcardLookups.left _) (funext fun i => (publicSourceGone_append _ _ i).symm)⟩
-
-end Drain
+end Scan
 
 end StackGlue.Poll

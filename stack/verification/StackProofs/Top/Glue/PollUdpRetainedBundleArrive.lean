@@ -35,7 +35,8 @@ theorem RetainedUdpBundleState.arrive {mem : memory.Memory UM U P Rows Addr}
       (UdpTakes mem).arrive s now b = ok (a, next) ∧
       a ≠ .Held ∧ Hands Udp.Host.udpBack b a ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es) (h ++ .below b :: answer a) q' tagged ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst := by
   let fLive := effectiveConfigFacts facts₀ c₀ q.live
   have lfLive := layerFactsOf_effective lf q.live
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
@@ -63,9 +64,9 @@ theorem RetainedUdpBundleState.arrive {mem : memory.Memory UM U P Rows Addr}
     rw [hEqU, projectUdpHistory_append, ups_append]
     cases a <;> exact result.sim
   have body' := st.body.of_nonTxSim rows sim0' hSame' hSQ rfl hCfg
-  have hNotUnfit' : next.send_error = none ∨ next.send_error_at ≠ UNFIT := body'.config.send_error
   exact ⟨a, next, q', [.configured (.pull (.base (.ordinary ev)))], hArr, native.not_held, native.hands,
-    ⟨hRun', hKept', hNotUnfit', body', st.slotSound.ordinary hResStep result.noDelivery⟩, rfl⟩
+    ⟨hRun', hKept', body', st.slotSound.ordinary hResStep result.noDelivery⟩, rfl,
+    RetainedUdpEvent.went_one ⟨rfl, hResStep⟩ trivial⟩
 
 /-- Exact `MeetsRfc.arrive` clause for `RetainedUdpBundleRel` over
 `retainedUdpForm facts₀ c₀`, `udpPullReading`, and `udpArrivalEvidence`. -/
@@ -98,7 +99,7 @@ theorem retainedUdpBundleRel_arrive {mem : memory.Memory UM U P Rows Addr}
   refine ⟨a, next, hArr, hands, Or.inl ⟨es, fun _ => ⟨q', tagged, st'⟩,
     retainedUdpForm_at _ _ _ _, st'.onTime lf.send_facts _ _,
     (fun hH => (notHeld hH).elim), fun x _ why _ => ?_⟩⟩
-  have refused := st'.upper_refusal why
+  have refused := (st'.upper_refusal why).1
   exact ⟨next, [.configured (.pull (.base (.ordinary .upperRefusal)))], rfl,
     ⟨q', tagged, by simpa only [List.append_assoc] using refused⟩,
     retainedUdpForm_at _ _ _ _, refused.onTime lf.send_facts _ _⟩

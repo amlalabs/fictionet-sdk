@@ -2,18 +2,21 @@ import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpLookCases
 import TcpLayer.Top.Calls.ClosedHandshake
 import TcpLayer.Top.Calls.Handshake
+import TcpLayer.Top.Calls.HandshakeStays
 
 /-! # The handshake of the connection `accept` looks at
 
 * `StandsWith.handshake_waits`: in LISTEN and SYN-RECEIVED, where `accept` hands nothing over, it is not done.
-* `StandsWith.handshake_of_handover`: where `accept` hands a stream over, its handshake is done, or its user ended it. A
-  socket that listens is never in SYN-SENT (`ListensPassive`), and a CLOSED one is handed over only with something to
-  read or to tell (`TcpTop.closed_row_handshake`).
+* `StandsWith.handshake_of_handover`: where `accept` hands a stream over, its handshake is done, or its user ended it,
+  and so it stays over host calls that leave its row to it (`TcpTop.handshake_stays`). A socket that listens is never in
+  SYN-SENT (`ListensPassive`), and a CLOSED one is handed over only with something to read or to tell
+  (`TcpTop.closed_row_handshake`).
 
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpError)
+open TcpLayerTopJoin (NumbersWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -21,7 +24,8 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {p : PublicProfile} {before : p.State} {s : Settings} {n : Nat} {m : PublicModel p} {g : Program} {r : Records}
+variable {p : PublicProfile} {before after : p.State} {s : Settings} {n : Nat} {m : PublicModel p} {g : Program}
+  {r r' : Records}
   {h : sockets.TcpHandle} {nm : TcpName} {st : sockets.tcp.TcpStatus}
 
 theorem StandsWith.handshake_waits (stands : StandsWith codeOffsets s n before m g r) (minted : h.tag ≠ 0#u64)
@@ -92,16 +96,26 @@ theorem StandsWith.handshake_of_handover (stands : StandsWith codeOffsets s n be
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st))
     (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
     (closed : st.state = .Closed →
-      sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false) :
-    ConnectionNow codeOffsets s r nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true := by
+      sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
+    {steps : List TcpLayerTopJoin.TcpSettleEv} {calls : List (TcpSettleCall × TcpSettleAnswer)} {opens : Usize → Prop}
+    {timed : Bool} (reached : PublicReached p after (m.tcpRan steps calls))
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (within : ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2) :
+    ConnectionNow codeOffsets s r' nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   obtain ⟨row, read, owned, is⟩ := stands.status_row minted has status
   rw [is] at state closed
+  have rel' := rel_after stands.records stands.holds reached log events
+  rw [log] at rel'
+  obtain ⟨row', read', held⟩ := (ran_at stands.holds ran).held rel within read
+  have numbered := (stands.program.row_owns stands.table has).1
+  refine connectionNow_of_log (log ▸ TcpTop.handshake_stays rel' read'
+    ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩ numbered ?_)
   by_cases over : row.incarnation.state = .Closed
   · obtain ⟨_, _, runs, waits⟩ := waits_of_something stands.program minted has (closed (by rw [over]; rfl))
-    exact connectionNow_of_log (TcpTop.closed_row_handshake rel read owned
-      (stands.program.row_owns stands.table has).1 over runs waits)
-  · refine connectionNow_of_log ((TcpTop.open_row_handshake rel read owned.1 over).mono fun _ _ said => said.2 ?_)
+    exact TcpTop.closed_row_handshake rel read owned numbered over runs waits
+  · refine (TcpTop.open_row_handshake rel read owned.1 over).mono fun _ _ said => said.2 ?_
     rintro (is | is | is)
     · exact state.1 (by rw [is]; rfl)
     · exact stands.listens h nm listens has (rel.openedActively_of_synSent read owned.1 is)

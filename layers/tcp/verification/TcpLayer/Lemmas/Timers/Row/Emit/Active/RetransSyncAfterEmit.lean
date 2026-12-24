@@ -203,7 +203,12 @@ theorem alive_sync_after_emit {Bf Rn : Type}
     (hlka_step :
       (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true → row'.last_keep_alive.val = tx.t) ∧
       (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
-        row'.last_keep_alive = row.last_keep_alive)) :
+        row'.last_keep_alive = row.last_keep_alive))
+    (starts : row.idle = .On →
+      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true → row'.keep_alive_from = row.now) ∧
+      (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
+        row'.keep_alive_from = row.keep_alive_from))
+    (una_le : row.send.una.val ≤ row.send.max.val) (max_le : row.send.max.val ≤ row'.send.max.val) :
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     HasFourTuple row'.state →
       row'.probes_unanswered.val ≤ keepAlivesUnanswered inc2.agreed inc2.proto ∧
@@ -216,12 +221,14 @@ theorem alive_sync_after_emit {Bf Rn : Type}
         ((row'.send.window = 0#u64 ∧ row'.probe_answered = conn.Answered.Yes) ↔
           probesAnswered inc2.agreed inc2.proto = true)) ∧
       (row'.state ≠ .TimeWait →
-        ∀ t0, lastKeepAliveTime inc2.agreed inc2.proto = some t0 → row'.last_keep_alive.val = t0) := by
+        ∀ t0, lastKeepAliveTime inc2.agreed inc2.proto = some t0 → row'.last_keep_alive.val = t0) ∧
+      KeepAliveRests row'.state row'.send.una row'.send.max row'.idle row'.keep_alive_from
+        row'.last_keep_alive inc2.agreed (entries inc2.log) := by
   intro inc2 _
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl
   rw [hproto2, hag2]
-  obtain ⟨hpu0, hidle0, hpa0, hlka0⟩ := hrm0.alive_sync hft
+  obtain ⟨hpu0, hidle0, hpa0, hlka0, rests0⟩ := hrm0.alive_sync hft
   have hidle_eq : row'.idle = row.idle := hcore.idle_eq
   have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
     constructor
@@ -237,7 +244,39 @@ theorem alive_sync_after_emit {Bf Rn : Type}
       · rw [h'] at e; cases e
       · rw [h'] at e; cases e
       · rw [h'] at e; cases e
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, fun eligible empty => ?_⟩
+  rotate_left 4
+  · have before : TcpEffect.KeepAliveEligible row.state := by
+      rcases hcore.state_step with same | ⟨_, next⟩ | ⟨_, next⟩ | ⟨_, next⟩
+      · change TcpEffect.KeepAliveEligible row'.incarnation.state at eligible
+        rw [same] at eligible
+        exact eligible
+      all_goals
+        change TcpEffect.KeepAliveEligible row'.incarnation.state at eligible
+        rw [next] at eligible
+        rcases eligible with h | h | h <;> cases h
+    have una : row'.send.una = row.send.una := hcore.send_una_eq
+    have emptyBefore : row.send.max = row.send.una := by
+      have := congrArg UScalar.val empty
+      rw [una] at this
+      exact UScalar.eq_of_val_eq (by omega)
+    obtain ⟨forgotten, moved⟩ := rests0 before emptyBefore
+    have log2 : entries inc2.log = entries inc.log ++ [.sent tx more] := appendOwn_entries _ _
+    refine ⟨fun quiet => ?_, fun on => ?_⟩
+    · have quiet' : lastKeepAliveTime inc.agreed (inc.proto ++ [.sent tx]) = none := hproto2 ▸ quiet
+      rw [lastKeepAliveTime_snoc_sent] at quiet'
+      cases form : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
+      | true => simp [form] at quiet'
+      | false =>
+        simp only [form, Bool.false_eq_true, ↓reduceIte] at quiet'
+        exact (hlka_step.2 form).trans (forgotten quiet')
+    · have on0 : row.idle = .On := hidle_eq.symm.trans on
+      rw [log2]
+      cases form : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
+      | true =>
+        exact ⟨.sent tx more, List.mem_append_right _ List.mem_cons_self, trivial,
+          le_of_eq ((congrArg UScalar.val ((starts on0).1 form)).trans ht_now.symm)⟩
+      | false => rw [(starts on0).2 form]; exact (moved on0).append _
   · rw [keepAlivesUnanswered_snoc_sent]
     cases hka : keepAliveForm (sndState inc.agreed inc.proto) tx.seg with
     | true =>

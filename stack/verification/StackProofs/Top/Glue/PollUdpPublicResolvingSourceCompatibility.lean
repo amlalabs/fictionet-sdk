@@ -177,8 +177,8 @@ theorem PublicSourceHistory.Embeds.rel_native_iff {history : PublicSourceHistory
       UdpWildcardTableNative (udpMemOf udp) set.udp.udp ∧ allTaken base.events.pulls = true := by
   rw [same_.owing_native_iff]
   exact and_congr_left fun _ => ⟨
-    fun ⟨q, tagged, st⟩ => ⟨q, tagged, st.run, st.kept, st.notUnfit, st.body, st.slotSound idle⟩,
-    fun ⟨q, tagged, st⟩ => ⟨q, tagged, st.run, st.kept, st.notUnfit, st.body, fun _ => st.slotSound⟩⟩
+    fun ⟨q, tagged, st⟩ => ⟨q, tagged, st.run, st.kept, st.body, st.slotSound idle⟩,
+    fun ⟨q, tagged, st⟩ => ⟨q, tagged, st.run, st.kept, st.body, fun _ => st.slotSound⟩⟩
 
 #print axioms PublicSourceHistory.representable_iff
 #print axioms PublicSourceHistory.Embeds.unique

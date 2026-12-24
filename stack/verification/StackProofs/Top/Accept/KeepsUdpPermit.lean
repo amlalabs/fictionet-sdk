@@ -22,17 +22,17 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 
-/-- A permission, given or refused, leaves TCP, the entries and the receive queues. -/
+/-- A permission, given or refused, leaves TCP and the receive queues. -/
 private theorem permit_kept {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.BootstrapError}
     {now : p.Sockets} (native : UdpPermitCall p.udp before.sockets handle answer now) :
-    now.tcp = before.sockets.tcp ∧ now.udp.entries = before.sockets.udp.entries ∧
-      UdpQueuesGrown before.sockets now := by
+    now.tcp = before.sockets.tcp ∧ UdpQueuesGrown before.sockets now := by
   cases native with
-  | invalidHandle | refused => exact ⟨rfl, rfl, .of_same fun _ => rfl⟩
-  | again _ _ _ rows _ frame => exact ⟨by rw [frame], by rw [frame], .of_same rows.rows⟩
+  | invalidHandle | refused => exact ⟨rfl, .of_same fun _ => rfl⟩
+  | again _ _ _ rows _ frame => exact ⟨by rw [frame], .of_same rows.rows⟩
   | fresh _ _ _ count revoke rows _ frame =>
-    refine ⟨by rw [frame], by rw [frame], fun slot row read => ?_⟩
-    obtain ⟨next, wrote, same, -⟩ := (udpRowsRechecked_of_fresh p.storage.udpLayer count revoke rows).1.row slot row read
+    refine ⟨by rw [frame], fun slot row read => ?_⟩
+    obtain ⟨next, wrote, same, -⟩ :=
+      (udpRowsRechecked_of_fresh p.storage.udpLayer count revoke rows).1.row slot row read
     exact ⟨next, wrote, by rw [same]; exact .refl _⟩
 
 theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
@@ -42,8 +42,9 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
   intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have told_ := tells.2.1
   rw [shown.said] at told_
-  obtain ⟨tcp, entries, queues⟩ :=
-    permit_kept (socketSet_permit_ipv4_bootstrap_call p.storage.udpLayer.rows ran)
+  have native := socketSet_permit_ipv4_bootstrap_call p.storage.udpLayer.rows ran
+  have entries := native.entries
+  obtain ⟨tcp, queues⟩ := permit_kept native
   obtain ⟨record, named, rfl⟩ := (saw.udp_record rfl rfl).resolve_right id
   cases answer with
   | Err why =>
@@ -74,7 +75,8 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
           unbound := fun free => by simp [show g.port handle = none from free] at bound
           permitted := fun _ j at_ => ?_
           drafted := old.drafted.trans (by simp [Records.and]) })
-    · exact ⟨boundAt_append_call .., (permittedAt_append_call ..).trans (ite_eq_right fun is : slot = j => ne (is ▸ place))⟩
+    · exact ⟨boundAt_append_call ..,
+        (permittedAt_append_call ..).trans (ite_eq_right fun is : slot = j => ne (is ▸ place))⟩
     · have is : slot = j := UScalar.eq_of_val_eq (place.trans at_.symm)
       refine (ite_eq_left rfl).trans (Eq.symm ?_)
       refine (permittedAt_append_call ..).trans ?_

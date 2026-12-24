@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Nd.DrawNonceFrom
+import LinkLayer.Effect.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest.Dest
 import LinkLayer.Effect.Constants
 
@@ -391,6 +392,26 @@ theorem new_own_spec (s : ArrayLink) (hmed : s.medium = .Ethernet)
     · unfold discovery.Link.new_own
       rw [hmed]; simp only [Std.bind_ok, uncurry_apply_pair, hb_exec, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hmed_eq]
     · simp
+
+/-- On either medium, a run of `discovery.Link.new_own` that returned gives a row of the address, and leaves the
+rows held and the device MTU as they are. -/
+theorem new_own_rows_kept {s s' : ArrayLink} {now : U64} {address : U128} {anycast : Bool} {row : nd.Own}
+    (run : discovery.Link.new_own Mem s now address anycast = ok (row, s')) :
+    row.address = address ∧ s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧ s'.device_mtu = s.device_mtu := by
+  unfold discovery.Link.new_own at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _⟩, nonce, run⟩ := Library.bind_ok_inv run
+    obtain ⟨own, own_len⟩ := LinkEffect.Nd.draw_nonce_own nonce
+    obtain ⟨_, schedule, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    have keeps := LinkEffect.schedule_keeps_parts Mem schedule
+    exact ⟨rfl, Eq.trans (keeps .ndOwn (by decide)) own, Eq.trans (keeps .ndOwnLen (by decide)) own_len,
+      keeps .deviceMtu (by decide)⟩
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem nodup_eraseDupsBy_loop {α : Type} [BEq α] [LawfulBEq α]
     (l acc : List α) (hacc : acc.Nodup) :

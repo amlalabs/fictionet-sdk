@@ -61,7 +61,12 @@ def Link.write_request
         self.addresses
     let i2 ← Slice.index_usize s2 0#usize
     let s3 :=
-      index_mut_back { n1 with sent := i1, asked := (When.At self.now) }
+      index_mut_back
+        {
+          n1
+            with
+            kept := Kept.Unresolved, sent := i1, asked := (When.At self.now)
+        }
     let t := as_mut_back s3
     let out1 ←
       Link.write_arp memoryMemoryInst { self with neighbours := t }

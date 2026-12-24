@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundleSync
 import StackProofs.Top.Glue.PollUdpColdWildcardBridge
+import UdpLayer.Top.SendQueue
 
 /-! # Cold UDP wildcard admission state, events, and separation invariants
 
@@ -48,7 +49,7 @@ inductive ColdWildcardFamily where
 deriving DecidableEq, Repr
 
 /-- Family-zero local placeholder stored in `Meta.local` by `UdpSockets.send_slice`
-on an unbound-address socket row (`row.address = none`, `to.local = none`). -/
+on an unbound-address socket row (`row.address = none`, `to.local` the unspecified address). -/
 def coldWildcardZeroAddr : ColdWildcardFamily → addresses.Address
   | .v4 => .V4 (Array.repeat 4#usize 0#u8)
   | .v6 => .V6 (Array.repeat 16#usize 0#u8)
@@ -172,10 +173,9 @@ def ColdWildcardPhase.queuedCheck : ColdWildcardPhase → Option SourceCheck
 tracked cold wildcard occurrence. -/
 inductive ColdWildcardEvent where
   | enqueueUnchecked (occ : ColdWildcardOccurrence) (pos : Nat)
-  | syncStayUnchecked (occ : ColdWildcardOccurrence) (posBefore posAfter : Nat) (live : UdpLiveCfg)
-  | syncPromoteHeld (occ : ColdWildcardOccurrence) (posBefore posAfter : Nat) (live : UdpLiveCfg)
-  | syncLoseFallback (occ : ColdWildcardOccurrence) (posBefore posAfter : Nat) (live : UdpLiveCfg)
-  | syncDropUnfit (occ : ColdWildcardOccurrence) (posBefore : Nat) (live : UdpLiveCfg)
+  | syncStayUnchecked (occ : ColdWildcardOccurrence) (pos : Nat) (live : UdpLiveCfg)
+  | syncPromoteHeld (occ : ColdWildcardOccurrence) (pos : Nat) (live : UdpLiveCfg)
+  | syncLoseFallback (occ : ColdWildcardOccurrence) (pos : Nat) (live : UdpLiveCfg)
   | prepareSelectSource (occ : ColdWildcardOccurrence) (resolvedAddr : addresses.Address)
   | emitReachedSource (occ : ColdWildcardOccurrence) (resolvedAddr : addresses.Address) (wire : List U8)
   | unsentRefusal (occ : ColdWildcardOccurrence) (why : fictionet_interface_datagrams.SendRefusal)
@@ -191,6 +191,14 @@ structure ColdWildcardEntryMatch (occ : ColdWildcardOccurrence) (sc : SourceChec
   entryEq : m.entry = .Outbound occ.srcPort sc 0#u8 occ.hop occ.df
   octetsEq : UdpQueue.octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
+
+/-- A wildcard's entry is read by the datagram it stands for. -/
+theorem ColdWildcardEntryMatch.same {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay pay' : List U8}
+    {m m' : Meta} (h : ColdWildcardEntryMatch occ sc pay m) (same_ : waitingOf pay' m' = waitingOf pay m) :
+    ColdWildcardEntryMatch occ sc pay' m' := by
+  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hOct⟩ := Waiting.mk.inj same_
+  exact ⟨hLocal.trans h.localEq, hRemote.trans h.remoteEq, hPort.trans h.portEq, hEntry.trans h.entryEq,
+    hOct.trans h.octetsEq, by rw [hLen]; exact h.lenEq⟩
 
 /-- Native `StrictRechecked` on a stored zero-address wildcard entry preserves
 all metadata and payload bytes, promotes `.Unchecked → .Held` when the reached
@@ -337,7 +345,7 @@ structure ColdWildcardBody (mem : memory.Memory UM U P Rows Addr)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend))
     (occ : ColdWildcardOccurrence) (pos : Nat) (phase : ColdWildcardPhase) : Prop where
   slotLt : occ.slot.val < n.val
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
   count : (uRowsWc mem).count s.rows = ok n
@@ -412,7 +420,6 @@ structure ColdWildcardTableState (mem : memory.Memory UM U P Rows Addr)
     (wcLog : List ColdWildcardEvent) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h
-  notUnfit : u.send_error = none ∨ u.send_error_at ≠ UNFIT
   body : ColdWildcardBody mem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h))
     n tagged occ pos phase
   slotSound : q.res.ReportSlotSound

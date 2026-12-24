@@ -3,7 +3,7 @@ import LinkLayer.Top.Form.BareIpFlag
 
 /-! # The Link settings of a reached state say "IP alone" exactly on the medium IP
 
-The Link relation of a reached state is the one its medium picks (`configuredLinkRelForMedium`), and
+The Link relation of a reached state is the one its medium picks (`configuredLinkLogRelForMedium`), and
 each of the three fixes the flag (Link's Top, `BareIpFlag`). -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
@@ -22,12 +22,14 @@ theorem PublicReached.bareIp {p : PublicProfile} {state : p.State} {m : PublicMo
   rw [m.base.linkRel] at rel
   generalize m.base.medium = medium at rel ⊢
   cases medium with
-  | Ip => exact BareIpConfigRel.bareIp_true rel.1
+  | Ip =>
+    obtain ⟨_, body⟩ := rel.1
+    exact body.inv.bareIp_true
   | Ethernet =>
     by_cases ipv6 : 1280 ≤ m.base.mtu.val
-    · rw [configuredLinkRelForMedium, ite_eq_left ipv6] at rel
+    · rw [configuredLinkLogRelForMedium, ite_eq_left ipv6] at rel
       exact LinkConfigRel.bareIp_false rel.1
-    · rw [configuredLinkRelForMedium, ite_eq_right ipv6] at rel
+    · rw [configuredLinkLogRelForMedium, ite_eq_right ipv6] at rel
       exact DisabledV6EthConfigRel.bareIp_false rel.1
 
 #print axioms PublicReached.bareIp

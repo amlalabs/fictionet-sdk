@@ -14,6 +14,7 @@ public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_place_for
 public import FictionetLayerLinkCounted.Link_place_of_loop0
 public import FictionetLayerLinkCounted.Link_ready_at
+public import FictionetLayerLinkCounted.pending
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -69,15 +70,11 @@ def Link.resolve4
                 _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
                   self.neighbours)
               let before ← _root_.Counted.lift (Slice.index_usize s at1)
-              let unresolved ←
+              let asks ←
                 if «at» = count
                 then _root_.Counted.C.pure false
-                else
-                  match before.kept with
-                  | Kept.Empty => _root_.Counted.C.pure false
-                  | Kept.Unresolved => _root_.Counted.C.pure true
-                  | Kept.Resolved => _root_.Counted.C.pure false
-              if unresolved
+                else pending before.kept
+              if asks
               then
                 let i ← _root_.Counted.lift (at1 + 1#usize)
                 let i1 ←
@@ -94,18 +91,20 @@ def Link.resolve4
                 let n1 ←
                   if «at» = count
                   then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
-                  else if unresolved
-                       then _root_.Counted.C.pure n
-                       else _root_.Counted.C.pure { n with sent := 0#u8 }
+                  else _root_.Counted.C.pure n
+                let n2 ←
+                  if asks
+                  then _root_.Counted.C.pure n1
+                  else
+                    _root_.Counted.C.pure
+                      {
+                        n1
+                          with
+                          kept := Kept.Wanted, «until» := 0#u64, sent := 0#u8
+                      }
                 let s2 :=
                   index_mut_back
-                    {
-                      n1
-                        with
-                        kept := Kept.Unresolved,
-                        want := Want.Yes,
-                        origin := Origin.Ours
-                    }
+                    { n2 with want := Want.Yes, origin := Origin.Ours }
                 let t := as_mut_back s2
                 let ready ←
                   Link.ready_at memoryMemoryInst { self1 with neighbours := t }
@@ -132,19 +131,22 @@ def Link.resolve4
                   let n1 ←
                     if «at» = count
                     then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                    else _root_.Counted.C.pure n
+                  let n2 ←
+                    if asks
+                    then _root_.Counted.C.pure n1
                     else
-                      if unresolved
-                      then _root_.Counted.C.pure n
-                      else _root_.Counted.C.pure { n with sent := 0#u8 }
+                      _root_.Counted.C.pure
+                        {
+                          n1
+                            with
+                            kept := Kept.Wanted,
+                            «until» := 0#u64,
+                            sent := 0#u8
+                        }
                   let s2 :=
                     index_mut_back
-                      {
-                        n1
-                          with
-                          kept := Kept.Unresolved,
-                          want := Want.Yes,
-                          origin := Origin.Ours
-                      }
+                      { n2 with want := Want.Yes, origin := Origin.Ours }
                   let t := as_mut_back s2
                   let ready ←
                     Link.ready_at memoryMemoryInst
@@ -157,15 +159,11 @@ def Link.resolve4
               _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
                 self.neighbours)
             let before ← _root_.Counted.lift (Slice.index_usize s «at»)
-            let unresolved ←
+            let asks ←
               if «at» = count
               then _root_.Counted.C.pure false
-              else
-                match before.kept with
-                | Kept.Empty => _root_.Counted.C.pure false
-                | Kept.Unresolved => _root_.Counted.C.pure true
-                | Kept.Resolved => _root_.Counted.C.pure false
-            if unresolved
+              else pending before.kept
+            if asks
             then
               let i ← _root_.Counted.lift («at» + 1#usize)
               let i1 ←
@@ -182,18 +180,20 @@ def Link.resolve4
               let n1 ←
                 if «at» = count
                 then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
-                else if unresolved
-                     then _root_.Counted.C.pure n
-                     else _root_.Counted.C.pure { n with sent := 0#u8 }
+                else _root_.Counted.C.pure n
+              let n2 ←
+                if asks
+                then _root_.Counted.C.pure n1
+                else
+                  _root_.Counted.C.pure
+                    {
+                      n1
+                        with
+                        kept := Kept.Wanted, «until» := 0#u64, sent := 0#u8
+                    }
               let s2 :=
                 index_mut_back
-                  {
-                    n1
-                      with
-                      kept := Kept.Unresolved,
-                      want := Want.Yes,
-                      origin := Origin.Ours
-                  }
+                  { n2 with want := Want.Yes, origin := Origin.Ours }
               let t := as_mut_back s2
               let ready ←
                 Link.ready_at memoryMemoryInst { self1 with neighbours := t }
@@ -218,18 +218,20 @@ def Link.resolve4
                 let n1 ←
                   if «at» = count
                   then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
-                  else if unresolved
-                       then _root_.Counted.C.pure n
-                       else _root_.Counted.C.pure { n with sent := 0#u8 }
+                  else _root_.Counted.C.pure n
+                let n2 ←
+                  if asks
+                  then _root_.Counted.C.pure n1
+                  else
+                    _root_.Counted.C.pure
+                      {
+                        n1
+                          with
+                          kept := Kept.Wanted, «until» := 0#u64, sent := 0#u8
+                      }
                 let s2 :=
                   index_mut_back
-                    {
-                      n1
-                        with
-                        kept := Kept.Unresolved,
-                        want := Want.Yes,
-                        origin := Origin.Ours
-                    }
+                    { n2 with want := Want.Yes, origin := Origin.Ours }
                 let t := as_mut_back s2
                 let ready ←
                   Link.ready_at memoryMemoryInst { self1 with neighbours := t }
@@ -255,15 +257,11 @@ def Link.resolve4
                   _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
                     self.neighbours)
                 let before ← _root_.Counted.lift (Slice.index_usize s at1)
-                let unresolved ←
+                let asks ←
                   if «at» = count
                   then _root_.Counted.C.pure false
-                  else
-                    match before.kept with
-                    | Kept.Empty => _root_.Counted.C.pure false
-                    | Kept.Unresolved => _root_.Counted.C.pure true
-                    | Kept.Resolved => _root_.Counted.C.pure false
-                if unresolved
+                  else pending before.kept
+                if asks
                 then
                   let i ← _root_.Counted.lift (at1 + 1#usize)
                   let i1 ←
@@ -280,19 +278,22 @@ def Link.resolve4
                   let n1 ←
                     if «at» = count
                     then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                    else _root_.Counted.C.pure n
+                  let n2 ←
+                    if asks
+                    then _root_.Counted.C.pure n1
                     else
-                      if unresolved
-                      then _root_.Counted.C.pure n
-                      else _root_.Counted.C.pure { n with sent := 0#u8 }
+                      _root_.Counted.C.pure
+                        {
+                          n1
+                            with
+                            kept := Kept.Wanted,
+                            «until» := 0#u64,
+                            sent := 0#u8
+                        }
                   let s2 :=
                     index_mut_back
-                      {
-                        n1
-                          with
-                          kept := Kept.Unresolved,
-                          want := Want.Yes,
-                          origin := Origin.Ours
-                      }
+                      { n2 with want := Want.Yes, origin := Origin.Ours }
                   let t := as_mut_back s2
                   let ready ←
                     Link.ready_at memoryMemoryInst
@@ -319,19 +320,22 @@ def Link.resolve4
                     let n1 ←
                       if «at» = count
                       then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                      else _root_.Counted.C.pure n
+                    let n2 ←
+                      if asks
+                      then _root_.Counted.C.pure n1
                       else
-                        if unresolved
-                        then _root_.Counted.C.pure n
-                        else _root_.Counted.C.pure { n with sent := 0#u8 }
+                        _root_.Counted.C.pure
+                          {
+                            n1
+                              with
+                              kept := Kept.Wanted,
+                              «until» := 0#u64,
+                              sent := 0#u8
+                          }
                     let s2 :=
                       index_mut_back
-                        {
-                          n1
-                            with
-                            kept := Kept.Unresolved,
-                            want := Want.Yes,
-                            origin := Origin.Ours
-                        }
+                        { n2 with want := Want.Yes, origin := Origin.Ours }
                     let t := as_mut_back s2
                     let ready ←
                       Link.ready_at memoryMemoryInst
@@ -344,15 +348,11 @@ def Link.resolve4
                 _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
                   self.neighbours)
               let before ← _root_.Counted.lift (Slice.index_usize s «at»)
-              let unresolved ←
+              let asks ←
                 if «at» = count
                 then _root_.Counted.C.pure false
-                else
-                  match before.kept with
-                  | Kept.Empty => _root_.Counted.C.pure false
-                  | Kept.Unresolved => _root_.Counted.C.pure true
-                  | Kept.Resolved => _root_.Counted.C.pure false
-              if unresolved
+                else pending before.kept
+              if asks
               then
                 let i ← _root_.Counted.lift («at» + 1#usize)
                 let i1 ←
@@ -369,18 +369,20 @@ def Link.resolve4
                 let n1 ←
                   if «at» = count
                   then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
-                  else if unresolved
-                       then _root_.Counted.C.pure n
-                       else _root_.Counted.C.pure { n with sent := 0#u8 }
+                  else _root_.Counted.C.pure n
+                let n2 ←
+                  if asks
+                  then _root_.Counted.C.pure n1
+                  else
+                    _root_.Counted.C.pure
+                      {
+                        n1
+                          with
+                          kept := Kept.Wanted, «until» := 0#u64, sent := 0#u8
+                      }
                 let s2 :=
                   index_mut_back
-                    {
-                      n1
-                        with
-                        kept := Kept.Unresolved,
-                        want := Want.Yes,
-                        origin := Origin.Ours
-                    }
+                    { n2 with want := Want.Yes, origin := Origin.Ours }
                 let t := as_mut_back s2
                 let ready ←
                   Link.ready_at memoryMemoryInst { self1 with neighbours := t }
@@ -407,19 +409,22 @@ def Link.resolve4
                   let n1 ←
                     if «at» = count
                     then _root_.Counted.C.pure { NO_NEIGHBOUR with address }
+                    else _root_.Counted.C.pure n
+                  let n2 ←
+                    if asks
+                    then _root_.Counted.C.pure n1
                     else
-                      if unresolved
-                      then _root_.Counted.C.pure n
-                      else _root_.Counted.C.pure { n with sent := 0#u8 }
+                      _root_.Counted.C.pure
+                        {
+                          n1
+                            with
+                            kept := Kept.Wanted,
+                            «until» := 0#u64,
+                            sent := 0#u8
+                        }
                   let s2 :=
                     index_mut_back
-                      {
-                        n1
-                          with
-                          kept := Kept.Unresolved,
-                          want := Want.Yes,
-                          origin := Origin.Ours
-                      }
+                      { n2 with want := Want.Yes, origin := Origin.Ours }
                   let t := as_mut_back s2
                   let ready ←
                     Link.ready_at memoryMemoryInst
@@ -447,6 +452,7 @@ theorem Link.resolve4.up
   have := @fictionet_layer_link.Counted.Link.freed_at.up
   have := @fictionet_layer_link.Counted.Link.next_arp.up
   have := @fictionet_layer_link.Counted.Link.ask_at.up
+  have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.up
   have := @fictionet_layer_link.Counted.Link.ready_at.up
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.up
@@ -473,6 +479,7 @@ theorem Link.resolve4.down
   have := @fictionet_layer_link.Counted.Link.freed_at.down
   have := @fictionet_layer_link.Counted.Link.next_arp.down
   have := @fictionet_layer_link.Counted.Link.ask_at.down
+  have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.down
   have := @fictionet_layer_link.Counted.Link.ready_at.down
   have := @fictionet_layer_link.Counted.Link.has_resolution_credit.down

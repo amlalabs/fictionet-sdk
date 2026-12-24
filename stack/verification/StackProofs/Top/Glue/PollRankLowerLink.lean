@@ -4,12 +4,9 @@ import LinkLayer.Effect.Discovery.Apply6
 import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.Header
-import LinkLayer.Effect.OldestOf
-import LinkLayer.Effect.PlaceFor
 import LinkLayer.Effect.PopOwed
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.RequestHeader
-import LinkLayer.Effect.Resolve4
 import LinkLayer.Effect.Spaced
 import LinkLayer.Effect.Wanted
 import LinkLayer.Effect.WrapResolved

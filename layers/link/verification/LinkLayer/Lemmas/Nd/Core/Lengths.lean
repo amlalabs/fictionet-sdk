@@ -626,10 +626,10 @@ theorem cacheFailed_set (l : List nd.Neighbour6) (i : Nat) (x : nd.Neighbour6)
 structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : ArrayLink)
     (q' : _root_.Link.Calls.State) : Prop where
   broadcasts : ArpBroadcastsAgree s' c.station
-  unresolved_wanted : ∀ row ∈ s'.neighbours.val, row.kept = .Unresolved → row.want = .Yes
-  attempts : ∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
+  unresolved_wanted : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
+  attempts : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q' row)
-  waiting : ∀ row ∈ s'.neighbours.val, row.kept = .Unresolved →
+  waiting : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
     (∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val) ∧
     (0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
       entry.2 + s'.keep_ms.val ≤ s'.now.val)

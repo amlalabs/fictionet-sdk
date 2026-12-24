@@ -349,7 +349,7 @@ theorem sync_sockets_slow_tcp_mtu_frame
         row1.incarnation.send_cold.path_mss = row0.incarnation.send_cold.path_mss ∧
         row1.reports = row0.reports ∧ row1.reset = row0.reset ∧
         row1.incarnation.state = row0.incarnation.state := by
-  obtain ⟨_, _, _, _, _, tMtu, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨_, _, tMtu, steps⟩ := sync_sockets_slow_factor run
   have hunbPair := steps.unblocked .First .First
   dsimp only [transportsTakes,
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
@@ -478,10 +478,10 @@ theorem sync_sockets_slow_tcp_mtu_reaches_and_live
       DynamicMtuOpenRelWithSettle tcp.fictionet_layer_tcpmemoryMemoryInst
         laws config key cookieKey lastLogMtu s.cx.device_ip_mtu tMtu
         (dynLog ++ [.setDeviceMtu s.cx.device_ip_mtu]) h := by
-  obtain ⟨hReach, -, -, -, -, hLive'⟩ :=
+  obtain ⟨hReach, -, -, -, -, -, hLive'⟩ :=
     sync_sockets_slow_prefix_step udpRows prior related live run
   have hMtu := (sync_sockets_slow_tcp_mtu_frame tcpRows run).1
-  obtain ⟨_, _, _, _, _, tMtu, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨_, _, tMtu, steps⟩ := sync_sockets_slow_factor run
   exact ⟨hReach, hLive', hMtu, tMtu, steps.setDeviceMtu,
     dynRel.set_device_mtu hValid steps.setDeviceMtu⟩
 

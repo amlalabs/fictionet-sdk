@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollReceivePrepPull
 import UdpLayer.Effect.ResolutionFailure
 import UdpLayer.Effect.Takes
 import UdpLayer.Effect.Arrive
+import UdpLayer.Top.PullIdle
+import UdpLayer.Top.UnsendableDropped
 
 /-! # Each call on the UDP layer during a poll ages its rows
 
@@ -66,28 +68,37 @@ theorem UdpRowPolled.trans {a b c : Socket U P} (first : UdpRowPolled mem a b) (
     first.tx.trans second.tx⟩, first.rx.trans second.rx⟩
 
 theorem UdpRowsAged.refl (rows : Rows) : UdpRowsAged mem rows rows :=
-  ⟨rfl, fun _ row h => ⟨row, h, .refl row⟩, fun _ h => h⟩
+  ⟨rfl, fun _ row h => ⟨row, h, .refl row⟩, fun _ h => h, fun _ row h held => ⟨row, h, held⟩⟩
 
 theorem UdpRowsAged.trans {a b c : Rows} (first : UdpRowsAged mem a b) (second : UdpRowsAged mem b c) :
     UdpRowsAged mem a c := by
-  refine ⟨second.count.trans first.count, fun i row h => ?_, fun i h => second.none_ i (first.none_ i h)⟩
+  refine ⟨second.count.trans first.count, fun i row h => ?_, fun i h => second.none_ i (first.none_ i h),
+    fun i row h held => let ⟨mid, h', held'⟩ := first.permit i row h held; second.permit i mid h' held'⟩
   obtain ⟨mid, read, aged⟩ := first.some_ i row h
   obtain ⟨next, read', aged'⟩ := second.some_ i mid read
   exact ⟨next, read', aged.trans aged'⟩
 
-/-- One row written back, aged. -/
+/-- One row written back, aged and with its permission. -/
 theorem UdpRowsAged.write (law : RowsLawful RowsInst) {rows : Rows} {slot : Usize} {old next : Socket U P}
     {back : Option (Socket U P) → Rows} (mutable : (RowsInst).row_mut rows slot = ok (some old, back))
-    (aged : UdpRowPolled mem old next) : UdpRowsAged mem rows (back (some next)) := by
+    (aged : UdpRowPolled mem old next)
+    (permit : old.bootstrap = .Acquiring → next.bootstrap = .Acquiring := by exact id) :
+    UdpRowsAged mem rows (back (some next)) := by
   obtain ⟨seen, _, read, mutable'⟩ := law.1 rows slot
   obtain rfl := (Library.ok_pair_inj (mutable'.symm.trans mutable)).1
   obtain ⟨count, each⟩ := law.2.1 _ _ _ _ mutable next
-  refine ⟨count, fun i row h => ?_, fun i h => ?_⟩
+  refine ⟨count, fun i row h => ?_, fun i h => ?_, fun i row h held => ?_⟩
   · by_cases same_ : i = slot
     · subst same_
       obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans h))
       exact ⟨next, (each i).trans (ite_eq_left rfl), aged⟩
     · exact ⟨row, (each i).trans ((ite_eq_right same_).trans h), .refl row⟩
+  rotate_left
+  · by_cases same_ : i = slot
+    · subst same_
+      obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans h))
+      exact ⟨next, (each i).trans (ite_eq_left rfl), permit held⟩
+    · exact ⟨row, (each i).trans ((ite_eq_right same_).trans h), held⟩
   · have other : i ≠ slot := by
       rintro rfl
       cases Library.ok_inj (read.symm.trans h)
@@ -204,25 +215,23 @@ theorem udpFailedV6_aged (storage : UdpStorageLaws mem) {u next : Udp} {now hop 
     exact ⟨n, count⟩
   obtain ⟨newRows, marked, count, effect⟩ := UdpLayerSim.failed_resolution_effect mem rows u now hop n hn
   have step : UdpRowsAged mem u.rows newRows := by
-    refine ⟨count.trans hn.symm, fun i row h => ?_, fun i h => ?_⟩
-    · by_cases inside : i.val < n.val
-      · refine ⟨markResolutionFailed hop row, ?_, ?_⟩
-        · rw [marked i inside, h, Std.bind_ok]; rfl
-        · unfold markResolutionFailed
-          split <;> (try split) <;> exact ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩
+    have mark : ∀ i row, (RowsInst).row u.rows i = ok (some row) →
+        (RowsInst).row newRows i = ok (some (markResolutionFailed hop row)) := by
+      intro i row h
+      by_cases inside : i.val < n.val
+      · rw [marked i inside, h, Std.bind_ok]; rfl
       · have := law.2.2.1 u.rows n i hn (by omega)
         rw [h] at this; cases Library.ok_inj this
+    refine ⟨count.trans hn.symm, fun i row h => ⟨_, mark i row h, ?_⟩, fun i h => ?_,
+      fun i row h held => ⟨_, mark i row h, ?_⟩⟩
+    · unfold markResolutionFailed
+      split <;> (try split) <;> exact ⟨⟨rfl, rfl, rfl, .refl _⟩, .refl _⟩
     · by_cases inside : i.val < n.val
       · rw [marked i inside, h, Std.bind_ok]; rfl
       · exact law.2.2.1 newRows n i count (by omega)
+    · unfold markResolutionFailed
+      split <;> (try split) <;> exact held
   exact step.trans (udpQueueFailed_aged storage (u := { u with rows := newRows }) count (effect.symm.trans run))
-
-theorem udpDropUnfit_aged (storage : UdpStorageLaws mem) {u next : Udp}
-    (run : fictionet_layer_udp.Udp.drop_unfit mem u = ok next) : UdpRowsAged mem u.rows next.rows := by
-  rcases udp_drop_unfit_case mem run with rfl | ⟨_, _, _, refused, rfl⟩
-  · exact .refl _
-  · have step := udpRefuse_aged storage refused
-    exact step
 
 theorem udpCheckSources_aged (storage : UdpStorageLaws mem) {u next : Udp}
     (run : fictionet_layer_udp.Udp.check_sources mem u = ok next) : UdpRowsAged mem u.rows next.rows := by
@@ -249,17 +258,10 @@ theorem udpCheckSources_aged (storage : UdpStorageLaws mem) {u next : Udp}
         | some old =>
           obtain ⟨_, checked, wrote⟩ := Library.bind_ok_inv wrote
           cases Library.ok_inj wrote
-          exact .write storage.rows row (udpCheckSource_aged storage checked)
+          exact .write storage.rows row (udpCheckSource_aged storage checked).1
+            (udpCheckSource_aged storage checked).2.trans
       · cases Library.ok_inj run; exact .refl _
   exact walk _ _ _ loop
-
-theorem udpSetSizes_aged (storage : UdpStorageLaws mem) {u next : Udp} {max4 max6 : Usize}
-    (run : fictionet_layer_udp.Udp.set_sizes mem u max4 max6 = ok next) : UdpRowsAged mem u.rows next.rows := by
-  unfold fictionet_layer_udp.Udp.set_sizes at run
-  dsimp only at run
-  split at run
-  · exact udpDropUnfit_aged storage (u := { u with size4_max := max4, size6_max := max6 }) run
-  · cases Library.ok_inj run; exact .refl _
 
 theorem udpDeferredChosen_aged (storage : UdpStorageLaws mem) {u next : Udp} {tick : U64}
     (run : fictionet_layer_udp.Udp.deferred_chosen mem u tick = ok next) : UdpRowsAged mem u.rows next.rows := by
@@ -292,53 +294,38 @@ theorem udpNextSenderMaybeDeferred_aged (storage : UdpStorageLaws mem) {u next :
 theorem udpPull_aged (storage : UdpStorageLaws mem) {u next : Udp} {tick : U64}
     {report : layer.Pulled UdpLayerSim.Ab} (run : (udpLayerTakes mem).pull u tick = ok (report, next)) :
     UdpRowsAged mem u.rows next.rows := by
-  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    mem u tick = ok (report, next) at run
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
   cases owed : u.send_error with
   | some why =>
-    rw [owed] at run
-    dsimp only at run
-    split at run
-    · obtain ⟨u1, drop, run⟩ := Library.bind_ok_inv run
-      obtain ⟨u2, failed, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2
-      exact (udpDropUnfit_aged storage (u := { u with send_error := none }) drop).trans
-        (udpQueueFailed_aged' storage failed)
-    · obtain ⟨u1, failed, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2
-      exact udpQueueFailed_aged' storage (u := { u with send_error := none }) failed
+    obtain ⟨_, refill, run⟩ := Library.bind_ok_inv ((UdpLayerSim.pull_ip_refusal_effect mem u tick owed).symm.trans run)
+    cases (Library.ok_pair_inj run).2
+    exact udpQueueFailed_aged' storage (u := { u with send_error := none }) refill
   | none =>
-    rw [owed] at run
-    obtain ⟨⟨sel, idx⟩, select, run⟩ := Library.bind_ok_inv run
-    have first : UdpRowsAged mem u.rows sel.rows := by
-      split at select
-      · pop select; cases (Library.ok_pair_inj select).1; exact .refl _
-      · obtain ⟨⟨_, mid⟩, found, select⟩ := Library.bind_ok_inv select
-        cases (Library.ok_pair_inj select).1
+    obtain ⟨sel, turn, chose, left⟩ := UdpLayerTop.udpPull_idle_cases (mem := mem) owed run
+    have picked : UdpRowsAged mem u.rows sel.rows := by
+      unfold UdpLayerTop.udpSelectSender at chose
+      split at chose
+      · obtain ⟨_, _, chose⟩ := Library.bind_ok_inv chose
+        cases (Library.ok_pair_inj chose).1
+        exact .refl _
+      · obtain ⟨⟨_, _⟩, found, chose⟩ := Library.bind_ok_inv chose
+        cases (Library.ok_pair_inj chose).1
         exact udpNextSenderMaybeDeferred_aged storage found
-    cases idx with
-    | none => cases (Library.ok_pair_inj run).2; exact first
-    | some slot =>
-      obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
-      cases head with
-      | none => cases (Library.ok_pair_inj run).2; exact first
-      | some _ =>
-        pop run; pop run; split at run
-        · cases (Library.ok_pair_inj run).2; exact first
-        · refine first.trans ?_
-          cases UdpLayerSim.unsendable_to_run mem run with
-          | deferred _ deferred => exact udpDeferredChosen_aged storage (u := { sel with chosen := slot }) deferred
-          | checked _ drop checked =>
-            have check : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 →
-                UdpRowsAged mem u0.rows r0 := by
-              intro u0 r0 hr
-              cases hr with
-              | none row => exact .missing storage.rows row
-              | some row ran => exact .write storage.rows row (udpCheckSource_aged storage ran)
-            cases drop with
-            | kept => exact check checked
-            | dropped refused => exact (udpRefuse_aged storage refused).trans (check checked)
+    obtain ⟨_, rfl, _⟩ | ⟨slot, m, _, first, _, verdict⟩ := left
+    · exact picked
+    refine picked.trans ?_
+    obtain ⟨_, _, _, _, wait⟩ | ⟨_, _, mid, rows, _, _, drop, again, rfl⟩ :=
+      UdpLayerTop.udp_unsendable_head ((UdpLayerSim.first_copy_ok mem _ _ _).mpr first) verdict
+    · exact udpDeferredChosen_aged storage (u := { sel with chosen := slot }) wait
+    · have check : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 → UdpRowsAged mem u0.rows r0 := by
+        intro u0 r0 hr
+        cases hr with
+        | none row => exact .missing storage.rows row
+        | some row ran =>
+          obtain ⟨aged, permit⟩ := udpCheckSource_aged storage ran
+          exact .write storage.rows row aged permit.trans
+      cases drop with
+      | kept => exact check again
+      | dropped refused => exact (udpRefuse_aged storage refused).trans (check again)
 
 theorem udpPullRun_aged (storage : UdpStorageLaws mem) {u next : Udp} {tick : U64}
     (steps : UdpPullRun mem tick u next) : UdpRowsAged mem u.rows next.rows := by

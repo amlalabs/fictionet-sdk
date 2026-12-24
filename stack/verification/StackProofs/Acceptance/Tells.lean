@@ -69,10 +69,10 @@ def Relisted (calls : List UserCall) (g g' : Program) (r : Records) (row : socke
   ∃ call nm, OpensOnce calls (g.nm row) call nm ∧ ListensAt listener.«local» call ∧
     g' = g.opened row nm (some listener.«local») ∧ RunsWith (userCalls r.tcpEvents) nm (g'.options row)
 
-/-- `accept` takes a new row for the listener, or has none. -/
+/-- `accept` takes a new row for the listener, or has none: no place or no name is left. -/
 def NextRow (calls : List UserCall) (g g' : Program) (s : Settings) (r : Records)
     (listener kept : sockets.listener.Listening) : Prop :=
-  (kept.row = none ∧ Refusals calls ∧ g' = g ∧ NoTcpPlace s g) ∨
+  (kept.row = none ∧ Refusals calls ∧ g' = g ∧ (NoTcpPlace s g ∨ NamesUsed r)) ∨
   ∃ row, kept.row = some row ∧ row ∉ g.tcps ∧ (∀ h ∈ g.tcps, h.row ≠ row.row) ∧
     Relisted calls { g with
       tcps := row :: g.tcps, tcpRows := row.row :: g.tcpRows
@@ -87,15 +87,16 @@ def Ends (o : Offsets) (s : Settings) (r : Records) (calls : List UserCall) (nm 
       ended (proj (entries log)) = true ∨ userEnded log = true)
 
 /-- Why `accept` was refused: as its LISTEN, or the options the listener gives a connection. -/
-inductive AcceptRefused (g : Program) (listener : sockets.listener.Listening) :
+inductive AcceptRefused (r : Records) (g : Program) (listener : sockets.listener.Listening) :
     sockets.listener.AcceptError → Prop where
   | handle (h : sockets.TcpHandle) (has : listener.row = some h) (unknown : h ∉ g.tcps) :
-      AcceptRefused g listener .InvalidHandle
-  | port (zero : listener.«local».port = 0#u16) : AcceptRefused g listener .Unaddressable
-  | option (zero : listener.options.hop_limit = some 0#u8) : AcceptRefused g listener .InvalidOption
+      AcceptRefused r g listener .InvalidHandle
+  | port (zero : listener.«local».port = 0#u16) : AcceptRefused r g listener .Unaddressable
+  | option (zero : listener.options.hop_limit = some 0#u8) : AcceptRefused r g listener .InvalidOption
   /-- The program made the socket's connection itself. -/
   | state (h : sockets.TcpHandle) (has : listener.row = some h) (no : g.listens h = none) :
-      AcceptRefused g listener .InvalidState
+      AcceptRefused r g listener .InvalidState
+  | names (used : NamesUsed r) : AcceptRefused r g listener .InvalidState
 
 /-- Why CLOSE closed nothing: the socket is unknown, or it has no connection, or one that is over
 ("If the user does not have access to this connection, return 'error: connection illegal for this
@@ -136,7 +137,7 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
               ConnectionNow o s r nm fun c log => handshakeDone c.agreed log = false)) ∨
             Relisted calls g g' r h listener)
   | .tcpAccept listener (.Err e) kept => (∀ c ∈ calls, AroundOpen (listener.row.bind g.nm) none c) ∧ g' = g ∧
-      kept = listener ∧ AcceptRefused g listener e
+      kept = listener ∧ AcceptRefused r g listener e
   | .tcpClose h .closed => h ∈ g.tcps ∧ g' = g.ending h (some .closing) ∧ g.over h ≠ some .aborted ∧ g.over h ≠ some .reset ∧ ∃ n, g.nm h = some n ∧ (calls = [.closed n] ∨
       (Refusals calls ∧ ConnectionNow o s r n fun _ log => ended (proj (entries log)) = false ∧ userEnded log = true))
   | .tcpClose h no => Refusals calls ∧ g' = g.ending h none ∧ CloseRefused o s r g h no
@@ -234,7 +235,7 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (sends
   | .udpWritten h (.Ok ()) => calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
       ∃ data to_ sent, g.draft h = some (data, to_) ∧ sends = [sent] ∧ QueuedAs s r sent g addressing h data to_
   | .udpWritten h (.Err e) => sends = [] ∧ calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      WrittenRefused r g h e
+      WrittenRefused s r g addressing h e
   | .udpShown h most (.Ok (octets, from_)) => sends = [] ∧ calls = [] ∧ octets.length ≤ most ∧
       (∀ d, g.next h = some d → d = (octets, from_)) ∧
       (∃ slot port, g.port h = some (slot, port) ∧ ReceivableDatagram s r slot octets from_) ∧

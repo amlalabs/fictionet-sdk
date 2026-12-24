@@ -39,6 +39,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Plan.PlanKeepAlive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -156,7 +157,11 @@ theorem slotInv_planned_nothing
       time_wait_only := h.time_wait_only
       user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := by
+        obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
+        exact ⟨i1, i2, i3, i4, fun owed none => ⟨(i5 owed none).1, (i5 owed none).2.1, fun state =>
+          (TcpLayerTopTimersPlan.keep_alive_owed_plan_not_nothing mem row _ nothing state owed none
+            rfl).elim⟩⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun inc ha owed =>

@@ -84,20 +84,27 @@ structure NativeStackConfigureStages.LinkCalls
   installs : ConfigureInstalls v6 before.last_now stages.len6 stages.linkWithdrawn 0#usize added
     stages.linkInstalled
 
-theorem configure_loop0_calls {link : StackDriven.LinkState} {kept : Usize} {t : _}
-    (run : Stack.configure_loop0 link kept = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
+theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
   revert run
-  refine Stack.configure_loop0.fixpoint_induct kept
-    (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t → LinkAddress4Run link (unpackLoop0 t))
-    (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t => LinkAddress4Run link (unpackLoop0 t))
-    ?_ link t
-  intro rec ih link t h
+  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ (link : StackDriven.LinkState) at_ t, f link at_ = ok t → LinkAddress4Run link (unpackLoop0 t))
+    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) _ t => LinkAddress4Run link (unpackLoop0 t))
+    ?_ link at_ t
+  intro rec ih link at_ t h
   dsimp only at h
-  by_cases more : link.addresses_len > kept
+  by_cases more : at_ < link.addresses_len
   · simp only [more, ↓reduceIte] at h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-    exact .call call (ih next t h)
+    obtain ⟨asked, _, h⟩ := Library.bind_ok_inv h
+    cases asked with
+    | true =>
+      obtain ⟨next, _, h⟩ := Library.bind_ok_inv h
+      exact ih link next t h
+    | false =>
+      obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
+      exact .call call (ih next at_ t h)
   · simp only [more, ↓reduceIte, ok.injEq] at h
     subst h
     exact .done link
@@ -122,9 +129,13 @@ theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨host1, bcasts1, cnt1, _⟩, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
     obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-    exact .call call (ih host1 next bcasts1 cnt1 i1 r h)
+    have rest := ih host1 next bcasts1 cnt1 i1 r h
+    split at call
+    · cases Library.ok_inj call; exact rest
+    · exact .call call rest
   · simp only [more, ↓reduceIte, ok.injEq] at h
     subst h
     exact .done link
@@ -234,14 +245,14 @@ theorem NativeStackConfigureStages.rows_before_withdrawals
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     stages.withBroadcasts.nd.own = before.link.nd.own ∧
       stages.withBroadcasts.nd.own_len = before.link.nd.own_len := by
-  obtain ⟨_, run, cleared⟩ := stages.clearV4
+  obtain ⟨_, run, cleared⟩ := stages.withdraw4
   have clear := configure_loop0_keeps run
   have install4 := configure_loop1_keeps stages.address4
   refine stages.from_broadcasts (P := fun link => link.nd.own = before.link.nd.own ∧
     link.nd.own_len = before.link.nd.own_len) ?rows fun _ set => by
       rw [(set_ipv4_broadcasts_keeps set).2.2.2.1]; exact ?rows
-  exact ⟨install4.2.1.trans (by rw [cleared]; exact clear.2.2.1),
-    install4.2.2.1.trans (by rw [cleared]; exact clear.2.2.2.1)⟩
+  exact ⟨install4.2.1.trans (by rw [cleared]; exact clear.2.1),
+    install4.2.2.1.trans (by rw [cleared]; exact clear.2.2.1)⟩
 
 /-- Past the last row, nothing is withdrawn. -/
 theorem ConfigureWithdrawals.none_left {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
@@ -265,9 +276,9 @@ theorem NativeStackConfigureStages.LinkCalls.none_held
 theorem NativeStackConfigureStages.linkStable
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     LinkConfigStable before.link out.link := by
-  obtain ⟨_, clear, cleared⟩ := stages.clearV4
+  obtain ⟨_, clear, cleared⟩ := stages.withdraw4
   obtain ⟨_, withdraw, withdrawn⟩ := stages.withdraw6
-  have first : LinkConfigStable before.link stages.linkCleared := cleared ▸ (configure_loop0_keeps clear).1
+  have first : LinkConfigStable before.link stages.linkKept4 := cleared ▸ (configure_loop0_keeps clear).1
   have fourth : LinkConfigStable stages.withBroadcasts stages.linkWithdrawn :=
     withdrawn ▸ (configure_loop2_keeps withdraw).1
   rw [stages.returned_layers.1]

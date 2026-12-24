@@ -26,6 +26,7 @@ def Link.trim_neighbours_loop
     let b ←
       match last.kept with
       | Kept.Empty => _root_.Counted.C.pure true
+      | Kept.Wanted => _root_.Counted.C.pure false
       | Kept.Unresolved => _root_.Counted.C.pure false
       | Kept.Resolved => _root_.Counted.C.pure false
     if b

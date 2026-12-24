@@ -2,7 +2,8 @@ import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
 import StackProofs.Acceptance.Reads
-import StackProofs.Top.Glue.PollNetTraceProgram
+import StackProofs.Acceptance.ProgramTrace
+import StackProofs.Acceptance.PublicNetStart
 
 /-! # The whole stack, from the calls a program makes
 
@@ -148,6 +149,8 @@ take every IPv6 address shown. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
+open TcpProtoSpec.HostForm (names)
+open TcpProtoSpec.HostCalls (toHostLog tcpNameId)
 
 set_option autoImplicit false
 
@@ -168,6 +171,10 @@ structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
   ipLeft : LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) r.ipLog r.ipEvents
   tcpLeft : LeftOnly (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle
     (fun log _ => ¬ (tcpRules o s).Finished log) r.tcpLog r.tcpEvents
+  /-- Every connection on record can be read with the option values that the host takes (`Took`): of one that cannot,
+  `ConnectionNow` is false for ever, and no duty would bind it. -/
+  read : ∀ nm, tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)) →
+    ConnectionNow o s r nm fun _ _ => True
   /-- UDP takes every packet. -/
   udpLeft : ∀ b, .offered b ∉ (ordinaryIn r.udpLog)
 
@@ -264,8 +271,9 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   link : ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t → Before from_ due t
   ip : ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t
   tcp : ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t
-  late : ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t →
-    Before from_ due (t + 1)
+  /-- What was late before `from_`, and at `from_` waits for something else or was given up, asks for no poll: none could
+  send it. -/
+  late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_

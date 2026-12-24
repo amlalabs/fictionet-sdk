@@ -8,7 +8,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_broadcast_hop4_loop
+public import FictionetLayerIp.Groups.v4_broadcast4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at
 public import FictionetLayerIp.Groups.Host_header4
 public section
@@ -56,7 +56,7 @@ def Host.header_any_ip4
     ok (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.Arguments)
   else
-    let b ← v4.broadcast_hop4 memoryMemoryInst self source
+    let b ← v4.broadcast4 memoryMemoryInst self source
     if b
     then
       ok (fictionet_core.layer.Sending.Never

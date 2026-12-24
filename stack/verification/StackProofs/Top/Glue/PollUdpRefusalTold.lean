@@ -180,21 +180,26 @@ private theorem turn_told {isIp due waits before marked : Bool} {s s' : iface.In
 
 /-! ### The pull after a retry, and the loop -/
 
+private theorem pulled_told {s : State} {ready : Socks} (pull : udpPulled udp s = ok ready) :
+    ready.udp.udp.send_error = none := by
+  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran pull
+  exact pull_all_told pulled
+
 private theorem pull_after_retry_told {s : State} {ready : Socks} (pull : pullAfterRetry udp s = ok ready)
     (start : s.sockets.udp.udp.send_error = none ∨ s.ifaceState.stack.turn = .First) :
     ready.udp.udp.send_error = none := by
-  rcases pullAfterRetry_cases pull with ⟨goes, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
+  obtain ⟨goes, rfl⟩ | ⟨_, pull⟩ := pullAfterRetry_pulled pull
   · refine start.resolve_right fun first => ?_
     rw [StackEffect.Tx.tcp_first_eq, first] at goes
     cases Library.ok_inj goes
-  · exact pull_all_told pulled
+  · exact pulled_told pull
 
 private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed : Bool} {result : EgressAdvance State}
     (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok result)
     (told : s.sockets.udp.udp.send_error = none) :
     match result with
     | .next out _ => out.sockets.udp.udp.send_error = none
-    | .stop out _ resume => out.sockets.udp.udp.send_error = none ∨ (resume = true ∧ out.ifaceState.stack.turn = .First) := by
+    | .stop out _ resume => out.sockets.udp.udp.send_error = none ∨ resume = true := by
   unfold egressRound egressRoundBody at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨due, _, run⟩ := Library.bind_ok_inv run
@@ -215,14 +220,17 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
     have last := turn_told turned told
     cases went with
     | Sent => cases Library.ok_inj run; exact last.told nofun
-    | Nothing | Full => cases Library.ok_inj run; exact .inl (last.told nofun)
+    | Full => cases Library.ok_inj run; exact .inl (last.told nofun)
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact .inl (last.told nofun)
     | Retry =>
       have last := last.imp id And.right
       obtain ⟨⟨low, _, _⟩, lower, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
       have kept := lower_step_keeps_turn lower
       cases low with
-      | Retry | Nothing => cases Library.ok_inj run; exact last.imp id fun first => ⟨rfl, kept.trans first⟩
+      | Retry | Nothing => cases Library.ok_inj run; exact .inr rfl
       | Full =>
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
@@ -240,11 +248,11 @@ private theorem round_told {isIp udpEmpty tcpIdle : Bool} {s : State} {changed :
 private theorem until_blocked_told {isIp udpEmpty tcpIdle : Bool} {s out : State} {before changed resume : Bool}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume)
     (told : s.sockets.udp.udp.send_error = none) :
-    out.sockets.udp.udp.send_error = none ∨ (resume = true ∧ out.ifaceState.stack.turn = .First) := by
+    out.sockets.udp.udp.send_error = none ∨ resume = true := by
   have rounds : ∀ {s out : State} {before changed resume : Bool},
       UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) s before out changed resume →
       s.sockets.udp.udp.send_error = none →
-      out.sockets.udp.udp.send_error = none ∨ (resume = true ∧ out.ifaceState.stack.turn = .First) := by
+      out.sockets.udp.udp.send_error = none ∨ resume = true := by
     intro s out before changed resume walk told
     induction walk with
     | stop done => exact round_told done told
@@ -260,18 +268,14 @@ theorem egress_loop_told {isIp udpEmpty : Bool} {s out : State} {before changed 
   obtain ⟨_, _, resume, _, phase, rest⟩ := run
   have one := until_blocked_told phase told
   cases resume with
-  | false => rw [rest]; exact one.resolve_right fun bad => nomatch bad.1
+  | false => rw [rest]; exact one.resolve_right fun bad => nomatch bad
   | true =>
-    replace one := one.imp id And.right
-    clear phase
+    clear phase one
     induction rest with
     | @stop start _ ready _ pulled phase =>
       exact (until_blocked_told (egress_phase_to_run (start := { start with sockets := ready }) phase)
-        (pull_after_retry_told pulled one)).resolve_right
-        fun bad => nomatch bad.1
-    | @again start _ _ ready _ pulled phase _ ih =>
-      exact ih ((until_blocked_told (egress_phase_to_run (start := { start with sockets := ready }) phase)
-        (pull_after_retry_told pulled one)).imp id And.right)
+        (pulled_told pulled)).resolve_right fun bad => nomatch bad
+    | again _ _ _ ih => exact ih
 
 #print axioms egress_loop_told
 

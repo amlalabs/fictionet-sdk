@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Arp.Words
 import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.Ethernet.Clock
@@ -9,8 +10,9 @@ import LinkLayer.Top.Form.Ethernet.Recover
 the broadcasts, the hardware address, the answers owed, and the questions asked. `BareIpReads` is the same
 for a link on bare IP, whose relation keeps nothing of a hardware address or of broadcasts.
 
-Two things do not read back exactly:
+Three things do not read back exactly:
 
+* The rules hold the link's IPv4 addresses, each once, in any order.
 * A row that waits for a hardware address is a question of the rules once its request went out, not
   before. The rules keep a question until a packet of that sender comes or its address becomes a
   broadcast, so one can also outlive its row.
@@ -32,7 +34,8 @@ def givenOwn (s : ArrayLink) : List nd.Own := s.nd.own.val.take s.nd.own_len.val
 
 /-- The state `cs` of the rules, read off an Ethernet link. -/
 structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
-  addrs4 : cs.state.addrs4 = (s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a)
+  addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
+  addrs4_once : (s.addresses.val.take s.addresses_len.val).Nodup
   /-- A directed broadcast address ends in at least two one bits. -/
   broadcasts : ∀ a : U32, a.val % 4 = 3 →
     (bytes4 a ∈ cs.broadcasts ↔ a ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val)
@@ -44,7 +47,7 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state ≠ .Duplicate
   duplicate6 : ∀ a : U128, ip6Of a ∈ cs.state.dups.map Prod.fst ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Duplicate
-  asked4 : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → 0 < n.sent.val →
+  asked4 : ∀ n ∈ s.neighbours.val, LinkLearn.Waiting n → 0 < n.sent.val →
     ∃ at_, (bytes4 n.address, at_) ∈ cs.state.arp.unanswered
   asked6 : ∀ a : U128, a ≠ 0#u128 →
     ((∃ e, cs.state.nd.cache (ip6Of a) = some e ∧ e.reach = .incomplete) ↔
@@ -52,7 +55,8 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
 
 /-- The state `cs` of the rules, read off a link on bare IP. -/
 structure BareIpReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
-  addrs4 : cs.state.addrs4 = (s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a)
+  addrs4 : cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map fun a => (0x0800, bytes4 a))
+  addrs4_once : (s.addresses.val.take s.addresses_len.val).Nodup
   replies : cs.state.arp.owed = []
   advertisements : cs.state.nd.owedNa = []
   nothing_owed : owedFrames s = []
@@ -77,7 +81,8 @@ private theorem forall₂_nil_iff {α β : Type} {R : α → β → Prop} {a : L
 private theorem reads_of_stateInv (inv : StateInv c s cs.state)
     (hw : c.station.st.hw = cs.address.hw) (mac : c.station.recog.station = cs.address.mac)
     (directed : c.station.ipv4Broadcasts = cs.broadcasts) : EthernetReads s cs where
-  addrs4 := inv.addrs4_eq
+  addrs4 := inv.addrs4_perm
+  addrs4_once := inv.addrs4_nodup
   broadcasts a low := by rw [← directed]; exact inv.station_broadcasts a ((low_bits a).mpr low)
   hw := by rw [← hw]; exact inv.station_hw
   mac := by rw [← mac]; exact inv.station_mac
@@ -111,7 +116,7 @@ private theorem reads_of_stateInv (inv : StateInv c s cs.state)
       obtain ⟨d, member⟩ := (inv.dups_mem _).mpr ⟨o, given, state, rfl⟩
       exact List.mem_map.mpr ⟨_, member, rfl⟩
   asked4 n member open_ sent := by
-    obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member open_).2 sent).2
+    obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member (LinkLearn.waiting_iff.mpr open_)).2 sent).2
     obtain ⟨entry, found, _⟩ := List.mem_map.mp (List.mem_of_getLast? history.last_attempt)
     obtain ⟨held, same⟩ := List.mem_filter.mp found
     have same := (of_decide_eq_true same).1
@@ -201,7 +206,8 @@ theorem BareIpConfigRel.reads (rel : BareIpConfigRel c₀ s l h) :
   obtain ⟨cs, body⟩ := rel
   have inv := body.inv
   exact ⟨cs, body.runs, {
-    addrs4 := inv.addrs4_eq
+    addrs4 := inv.addrs4_perm
+    addrs4_once := inv.addrs4_nodup
     replies := inv.arp_owed_nil
     advertisements := inv.nd_owedNa_nil
     nothing_owed := by simp [owedFrames, inv.owed_len_zero, ringElems]

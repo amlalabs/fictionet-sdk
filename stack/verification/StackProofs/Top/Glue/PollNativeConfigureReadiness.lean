@@ -22,7 +22,7 @@ theorem stack_configure_keeps_ready
     LowerStackReady st' ∧ st'.last_now = st.last_now := by
   cases applied with
   | false =>
-    rw [stack_configure_native_refused hCfg]
+    rw [(stack_configure_native_refused hCfg).1]
     exact ⟨hReady, rfl⟩
   | true =>
     obtain ⟨_, linkStable, ipStable, _, clock⟩ := stack_configure_factor hCfg

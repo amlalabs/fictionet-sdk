@@ -163,7 +163,10 @@ private theorem egress_round_keeps_iface_invariants {isIp udpEmpty tcpIdle : Boo
     simp only [Std.uncurry_apply_pair] at hRound
     obtain ⟨h1, hn1, hl1⟩ := turn_keeps_iface_invariants hTurn hInv
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj hRound; exact ⟨h1, hn1, hl1⟩
+    | Nothing =>
+      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
       cases Library.ok_inj hRound; exact ⟨h1, hn1, hl1⟩
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, hLow, hRound⟩ := Library.bind_ok_inv hRound

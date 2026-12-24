@@ -1,16 +1,16 @@
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSequence
 import StackProofs.Top.Glue.PollAdmittedClockConstructor
 import StackProofs.Top.Glue.PollConfiguredBareIpHooks
+import StackProofs.Top.Glue.PollUdpRetainedBundlePack
+import StackProofs.Top.Glue.PollUdpRetainedBundleSync
 
 /-! # Closed `576..65535` and `68..65535` snap-in public poll headlines
 
 Wires `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576`,
 `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`, and
-`stagedUdpSyncBatchStep_of_zero_named` into the unified public poll headlines:
+`stagedUdpSyncBatchStepWhenSocket_of_retained_pred` into the unified public poll headlines:
 1. **`576..65535` zero-protocol-premise headlines**: ZERO IP arrival premise,
-   ZERO `SixFitBounds` premise, ZERO UDP source premise
-   (discharged from `ss.udp.count = 0#usize` via
-   `survivor_monotone_preserves_queue_invariants`), ZERO empty-route premise, and
+   ZERO `SixFitBounds` premise, ZERO UDP source premise, ZERO empty-route premise, and
    ZERO clock premise — across single-call `InterfaceOf.poll`, multi-poll
    `PollSequence`, and interleaved `EmptySixFitPublicSequence`, for both
    native-TX and exact-TX drivers.
@@ -65,12 +65,12 @@ def AdmittedClosedEmptySixFitOutcome
     (linkPack : LinkBundlePack freshLink s.cx.device_ip_mtu LinkConfigEv)
     (ipCfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop)
     (udpCfgLive : UdpLayerSim.Cfg) (udpFacts : Udp.Host.Facts) (udpCount : Usize)
-    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp UdpConfiguredEvent),
+    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp RetainedUdpEvent),
     linkCfg.deviceMtu = s.cx.device_ip_mtu.val ∧
     linkPack.r₁ = linkConfigRfc linkCfg ∧
     linkPack.Rel₁ = linkRelOf linkCfg ∧
-    udpPack.r₄ = udpConfiguredForm udpFacts udpCfgLive ∧
-    udpPack.Rel₄ = UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
+    udpPack.r₄ = retainedUdpForm udpFacts udpCfgLive ∧
+    udpPack.Rel₄ = RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst
       udpCfgLive udpFacts udpCount ∧
     ∃ bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst s.cx.device_ip_mtu)
@@ -207,8 +207,8 @@ theorem closed_core_poll_sequence_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -235,7 +235,10 @@ theorem closed_core_poll_sequence_native_tx
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -265,7 +268,7 @@ theorem closed_core_poll_sequence_native_tx
       (fun ethernet related => (media related).2 ethernet) seed seq
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, obs.toGrantPollSequenceTraces⟩, hCtx, hZero, hIpRel.empty, hIpRel.sixFit,
     rows, reach, live, hHist⟩
@@ -308,8 +311,8 @@ theorem closed_core_poll_sequence_exact_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -336,7 +339,10 @@ theorem closed_core_poll_sequence_exact_tx
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -366,7 +372,7 @@ theorem closed_core_poll_sequence_exact_tx
       (fun ethernet related => (media related).2 ethernet) seed seq
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, tr⟩, hCtx, hZero, hIpRel.empty, hIpRel.sixFit, rows, reach, live, hHist⟩
 
@@ -408,8 +414,8 @@ theorem closed_core_interleaved_then_poll_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -436,7 +442,10 @@ theorem closed_core_interleaved_then_poll_native_tx
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -466,7 +475,7 @@ theorem closed_core_interleaved_then_poll_native_tx
       (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, obs.toGrantPollStepTrace⟩, hCtx, hZero, hIpRel.empty, hIpRel.sixFit,
     rows, reach, live, hHist⟩
@@ -510,8 +519,8 @@ theorem closed_core_interleaved_then_poll_exact_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -538,7 +547,10 @@ theorem closed_core_interleaved_then_poll_exact_tx
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -568,7 +580,7 @@ theorem closed_core_interleaved_then_poll_exact_tx
       (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, tr⟩, hCtx, hZero, hIpRel.empty, hIpRel.sixFit, rows, reach, live, hHist⟩
 

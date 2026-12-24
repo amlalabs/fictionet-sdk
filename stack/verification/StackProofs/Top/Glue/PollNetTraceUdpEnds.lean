@@ -8,10 +8,9 @@ report its `pull` handed up. `UdpEndsRead` puts the ends in the ledger next to t
 items, one to one and in their order. So the item of an end is known by its place, also
 when two datagrams are equal, and the reason and the octets are the ones in the item.
 
-A report goes from UDP to the socket set, inside a poll. The socket set discards it, and
-the program learns nothing. There is one exception: for an IPv6 lookup that failed, the
-socket set leaves an ICMP error on the socket, if it is still open, and `take_error`
-gives that to the program. -/
+A report goes from UDP to the socket set, inside a poll. The socket set keeps the reason as
+the last error of the row the report names, if that socket is still open, and `take_error`
+gives it to the program. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
@@ -20,47 +19,21 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- What UDP passed when it was done with a datagram. -/
-inductive UdpFinish where
-  /-- The SEND it made of IP, and the octets. -/
-  | written (request : fictionet_interface_datagrams.IpSend U32 Unit) (wire : List U8)
-  /-- IP's refusal, or a lookup that failed, handed up for the row `row`. -/
-  | result (row : Usize) (why : fictionet_interface_datagrams.SendRefusal)
-  /-- UDP's own refusal, handed up. It names no row. -/
-  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal)
-
-def udpReportFinish : Ab → Option UdpFinish
-  | .IpResult (some row) (.Refused why) => some (.result row why)
-  | .Sent (.Refused why) => some (.refused why)
-  | _ => none
-
-/-- A report comes as a record when a poll pulls, and as an answer when the slow sync
-does. -/
-def PublicUdpHistoryItem.finish : PublicUdpHistoryItem → Option UdpFinish
-  | .down (.unit request wire) => some (.written request wire)
-  | .up (.record report) | .up (.answer (.inl (.inr (.Up report)))) => udpReportFinish report
-  | _ => none
-
 /-- `outcome` is the end of the accepted datagram `send` that the item `finish` shows. -/
 inductive UdpOutcome.Shown (send : PublicUdpSend) : UdpOutcome → UdpFinish → Prop where
-  /-- The unit went to the accepted destination. It went from the accepted source, unless
-  that one was left to the interface. The request says that an address is being acquired exactly
-  when the datagram was accepted under the permission, and then it went from 0.0.0.0. Its octets are a UDP datagram between the two
-  addresses of that same unit, with the accepted ports and data. -/
+  /-- The unit is the SEND of the datagram. Its octets are a UDP datagram between the two addresses of that
+  same unit, with the accepted ports and data. -/
   | sent {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8} {addrs : Udp.IpAddrs}
-      (destination : request.destination = send.to_.remote.address)
-      (source : (toAddress send.source).zero = false → request.source = send.source)
-      (permitted : request.initializing = true ↔ send.check = .Unspecified)
-      (acquiring : request.initializing = true → request.source = bootstrapUdpZero ∧ send.source = bootstrapUdpZero)
-      (ends : SameIp request.source request.destination addrs)
+      (asked : send.Asked request) (ends : SameIp request.source request.destination addrs)
       (octets : Udp.Encodes { addrs := addrs }
         ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs wire)) :
       UdpOutcome.Shown send (.sent wire) (.written request wire)
   /-- The report was for the datagram's own row, with this reason. -/
   | reported (why : fictionet_interface_datagrams.SendRefusal) :
       UdpOutcome.Shown send (.reported why) (.result send.slot why)
+  /-- The report was for the datagram's own row and destination, with this reason. -/
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) :
-      UdpOutcome.Shown send (.refused why) (.refused why)
+      UdpOutcome.Shown send (.refused why) (.refused send.slot why send.to_.remote.address)
 
 /-- The ends are the finishing items of `crossed`, one to one and in order, each read for
 the datagram accepted under that number. -/
@@ -72,7 +45,7 @@ def UdpEndsRead (accepted : List PublicUdpOrdinalEntry) (ended : List (Nat × Ud
 theorem UdpOutcome.Shown.ends {send : PublicUdpSend} {outcome : UdpOutcome} {finish : UdpFinish}
     (shown : outcome.Shown send finish) : outcome.Ends send := by
   cases shown with
-  | sent _ _ _ _ _ octets => exact ⟨_, octets⟩
+  | sent _ _ octets => exact ⟨_, octets⟩
   | _ => trivial
 
 /-- What was written alone, as `UdpEndsWritten` has it. -/

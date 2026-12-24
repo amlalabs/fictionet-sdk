@@ -1,8 +1,10 @@
 import LinkLayer.Effect.New
+import LinkLayer.Effect.ReceiveLimit.Learn
 import LinkLayer.Effect.ReceiveLimitRead
 import LinkLayer.Effect.SetReceiveLimit
 
-/-! # Link's receive limit: a new link's, what a read answers, and what the setter does, for the stack -/
+/-! # Link's receive limit: a new link's, what a read answers, what the setter does, and that a taught pair does not
+depend on it, for the stack -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 
@@ -31,8 +33,17 @@ theorem new_receive_limit {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {config :
   match LinkEffect.link_new_to_run mem config arenas medium address sources deviceMtu (some s) made with
   | .created (fields := fields) .. => fields.receiveLimitEq
 
+/-- What teaching the link a pair answers and leaves does not depend on the receive limit, which stays as it is. -/
+theorem learn_any_receive_limit (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
+    (limit : Usize) (address : U32) (mac : Std.Array U8 6#usize) (now : U64) (insert : Insert)
+    (announced : Announced) :
+    Link.learn mem { s with receive_limit := limit } address mac now insert announced =
+      Link.learn mem s address mac now insert announced >>= fun r => ok (r.1, { r.2 with receive_limit := limit }) :=
+  LinkReceiveLimit.learn_withLimit mem limit s address mac now insert announced
+
 #print axioms receive_limit_eq
 #print axioms set_receive_limit_eq
 #print axioms new_receive_limit
+#print axioms learn_any_receive_limit
 
 end LinkLayerTop

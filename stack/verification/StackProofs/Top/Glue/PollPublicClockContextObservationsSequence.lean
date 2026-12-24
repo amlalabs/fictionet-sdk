@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpNamed
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollPublicBuilderStartup
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 
 /-! # The TCP table stays ready through every public call
 
@@ -71,26 +72,8 @@ theorem permit_ipv4_bootstrap_tcp {ss after : Socks} {h : sockets.UdpHandle} {an
 
 /-- `end_ipv4_bootstrap` leaves the TCP half of the socket set. -/
 theorem end_ipv4_bootstrap_tcp {ss after : Socks} {h : sockets.UdpHandle} {answer}
-    (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp ss h = ok (answer, after)) : after.tcp = ss.tcp := by
-  unfold sockets.SocketSet.end_ipv4_bootstrap at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨flow, _, ran⟩ := Library.bind_ok_inv ran
-  cases flow with
-  | Break _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    rw [← (Library.ok_pair_inj ran).2]
-  | Continue slot =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    obtain ⟨⟨entry, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases entry with
-    | none => rw [← (Library.ok_pair_inj ran).2]
-    | some e =>
-      obtain ⟨⟨_, revoked⟩, _, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair] at ran
-      cases revoked <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;> rw [← (Library.ok_pair_inj ran).2]
+    (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp ss h = ok (answer, after)) : after.tcp = ss.tcp :=
+  socketSet_end_ipv4_bootstrap_tcp ran
 
 variable (tcpRows : RowsLawful
     tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

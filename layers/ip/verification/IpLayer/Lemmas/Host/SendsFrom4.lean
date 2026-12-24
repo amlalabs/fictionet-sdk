@@ -73,7 +73,7 @@ theorem sends_from4_total (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     obtain ⟨taken, accepts, _⟩ :=
       IpLayerRoutes.any_ip_ours4_rfc mem host s4 table readAddresses readTable fits address
     obtain ⟨broadcast, broadcastRun, _⟩ :=
-      ok_of_spec (broadcast_hop4_spec mem host s4 readAddresses fits address)
+      ok_of_spec (broadcast4_spec mem host s4 readAddresses fits address)
     simp only [Bool.false_eq_true, ↓reduceIte, accepts, broadcastRun, bind_ok]
     cases taken <;> simp
 
@@ -87,7 +87,7 @@ theorem sends_from4_reads (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (same : SameRouting a b) (x : U32) :
     Host.sends_from4 mem a x = Host.sends_from4 mem b x := by
   unfold Host.sends_from4
-  simp only [holds4_reads mem same, any_ip_ours4_reads mem same, broadcast_hop4_reads mem same]
+  simp only [holds4_reads mem same, any_ip_ours4_reads mem same, broadcast4_reads mem same]
 
 end IpLayerHost
 
@@ -105,7 +105,7 @@ theorem native_sends_from4_source (mem : Mem) {host : HostState} {source : U32}
     (admitted : Host.sends_from4 mem host source = ok true) :
     Host.holds4 mem host source = ok true ∨
       (Host.holds4 mem host source = ok false ∧
-        v4.broadcast_hop4 mem host source = ok false ∧ host.config.any_ip = true ∧
+        v4.broadcast4 mem host source = ok false ∧ host.config.any_ip = true ∧
         routes.is_unicast4 source = ok true ∧
         ∃ table gateway,
           mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table ∧

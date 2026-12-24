@@ -1,5 +1,4 @@
 import LinkLayer.Top.HasIpv4Broadcasts
-import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollReceivePrep
@@ -165,9 +164,9 @@ private theorem native_configure_empty_prefix {C : Type} {n : Usize} (a : Array 
   rw [value.1]
   simp [initEmptySlice, List.slice]
 
-private theorem empty_link4_configure_head (link : StackDriven.LinkState)
+private theorem empty_link4_configure_head (addrs : Array Cidr4 8#usize) (len : Usize) (link : StackDriven.LinkState)
     (empty : link.addresses_len = 0#usize) :
-    ∃ packed, Stack.configure_loop0 link 0#usize = ok packed ∧ unpackLoop0 packed = link := by
+    ∃ packed, Stack.configure_loop0 addrs len link 0#usize = ok packed ∧ unpackLoop0 packed = link := by
   let packed :=
     (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity,
@@ -299,7 +298,7 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
   have v6Len : v6.length = len.val := by
     simp [Slice.length, prefix6, addrs.property, Nat.min_eq_left bound]
   have v6Valid := native_addrs_valid_ipv6_only (R := R) (MB := MB) v6 (by rw [prefix6]; exact valid)
-  obtain ⟨cleared, loop0, link0⟩ := empty_link4_configure_head before.link empty4
+  obtain ⟨cleared, loop0, link0⟩ := empty_link4_configure_head _ _ before.link empty4
   obtain ⟨retained, loop2, loop3⟩ := linkStages
   obtain ⟨learned, taken⟩ := take_redirect4_returns before.ip before.last_now bounds.v4Len
   let ip0 : StackDriven.IpState R MB :=
@@ -394,7 +393,7 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
         (then_ok slice6 (then_ok v6Valid ?_))))
     simp only [↓reduceIte]
     refine then_ok taken ?_
-    refine then_ok (StackEffect.kept_addrs4_none empty4 _ _) (then_ok loop0 ?_)
+    refine then_ok loop0 ?_
     change (do
       let (host, link, bcasts, cnt) ← Stack.configure_loop1 (Array.repeat 8#usize NO_CIDR4)
         0#usize { ip0.host with v4_len := 0#usize } (unpackLoop0 cleared)

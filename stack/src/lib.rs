@@ -22,13 +22,13 @@ mod upper;
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
 use fictionet_core::sat_mul_usize;
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::AddressRequest;
+use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
     Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, data_in, reassembly_bytes, reassembly_data,
+    SLOTS, Slot, data_in, mask4, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -169,7 +169,7 @@ pub const fn select_source4(addrs: &[Cidr4], len: usize, destination: u32) -> Op
             first = cidr.address;
         }
         if (!has_match) & (cidr.prefix <= 32) {
-            let mask = fictionet_layer_ip::mask4(cidr.prefix);
+            let mask = mask4(cidr.prefix);
             if (cidr.address & mask) == (destination & mask) {
                 has_match = true;
                 matched = cidr.address;
@@ -245,26 +245,22 @@ fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R,
     Ip::new(IpConfig::new(mtu), &limits, arenas)
 }
 
-/// How many of the IPv4 addresses `link` holds, from the first on, are those
-/// of `addrs4[..len]` in the same order. The link holds one given twice once.
-fn kept_addrs4(
-    link: &Link<LinkArrays>,
-    addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
-    len: usize,
-) -> usize {
-    let mut kept = 0;
+/// Returns whether `address` appears in `addrs4[..len]`.
+const fn contains_addr4(addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT], len: usize, address: u32) -> bool {
+    let limit = if len < IFACE_MAX_ADDR_COUNT {
+        len
+    } else {
+        IFACE_MAX_ADDR_COUNT
+    };
+    let mut found = false;
     let mut at = 0;
-    while (at < len) & (kept < link.addresses_len) {
-        let place = link.place4(addrs4[at].address);
-        if place > kept {
-            return kept;
-        }
-        if place == kept {
-            kept += 1;
+    while at < limit {
+        if addrs4[at].address == address {
+            found = true;
         }
         at += 1;
     }
-    kept
+    found
 }
 
 /// Returns whether `address` appears in `addrs6[..len]`.
@@ -611,14 +607,19 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let host = &mut self.ip.host;
         let redirect = host.take_redirect4(now);
         host.v4_len = 0;
-        // The addresses the link holds stay as far as they are the ones
-        // given, in order. The others go, and the rest of those given
-        // follow: an ARP request names the first as its sender.
         let link = &mut self.link;
-        let kept = kept_addrs4(link, addrs4, len4);
-        while link.addresses_len > kept {
-            let held = link.addresses[kept];
-            link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
+        // As for IPv6 below: the addresses left out go first, and one the link
+        // holds already stays, with the ARP replies queued for it. Installing
+        // it again only gives it its place in the list: the first address is
+        // the sender of the link's ARP requests.
+        let mut at = 0;
+        while at < link.addresses_len {
+            let held = link.addresses[at];
+            if contains_addr4(addrs4, len4, held) {
+                at += 1;
+            } else {
+                link.address4(Address4Request::Withdraw(held));
+            }
         }
 
         let mut broadcasts = [0; LinkConfig::DEFAULT.addresses];
@@ -628,13 +629,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             let cidr = addrs4[i];
             let added = host.add4(cidr);
             if added && cidr.prefix < 31 && broadcast_count < broadcasts.len() {
-                broadcasts[broadcast_count] =
-                    cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+                broadcasts[broadcast_count] = cidr.address | !mask4(cidr.prefix);
                 broadcast_count += 1;
             }
-            link.address4(fictionet_interface_packets::Address4Request::Install(
-                cidr.address,
-            ));
+            if !contains_addr4(addrs4, i, cidr.address) {
+                link.address4(Address4Request::Install(cidr.address));
+            }
             i += 1;
         }
         let broadcasts = &broadcasts[..broadcast_count];
@@ -1833,5 +1833,91 @@ mod tests {
             );
             assert_eq!(before, after, "{a4:?} {a6:?}");
         }
+    }
+
+    /// IPv4 addresses with their prefixes: the first seven a host may hold.
+    const POOL4: [(u32, u8); 12] = [
+        (0x0a00_0001, 24),
+        (0x0a00_0102, 24),
+        (0xc0a8_0105, 16),
+        (0xac10_0001, 12),
+        (0x0a00_0001, 32),
+        (0x0a00_0203, 31),
+        (0x6440_0001, 10),
+        (0x0a00_00ff, 24),
+        (0x7f00_0001, 8),
+        (0xe000_0005, 24),
+        (0, 0),
+        (0x0a00_0001, 40),
+    ];
+
+    /// IPv6 addresses with their prefixes: the first five a host may hold.
+    const POOL6: [(u128, u8); 9] = [
+        (0x2001_0db8_0000_0000_0000_0000_0000_0001, 64),
+        (0x2001_0db8_0000_0001_0000_0000_0000_0002, 64),
+        (0xfe80_0000_0000_0000_0000_0000_0000_0003, 64),
+        (0xfd00_0000_0000_0000_0000_0000_0000_0004, 48),
+        (0x2001_0db8_0000_0000_0000_0000_0000_0001, 128),
+        (0xff02 << 112 | 1, 64),
+        (0, 0),
+        (1, 128),
+        (0x2001_0db8_0000_0000_0000_0000_0000_0005, 129),
+    ];
+
+    /// `configure` refuses a list for one reason only: IP says a host may
+    /// not hold the addresses. Whatever the stack already holds, on either
+    /// medium and with up to eight addresses of each family, its answer is
+    /// `Ip::addrs_valid`'s.
+    #[test]
+    fn configure_refuses_only_what_ip_refuses() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut draw = |below: usize| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as usize % below
+        };
+        let (mut taken, mut refused) = (0, 0);
+        for medium in [LinkMedium::Ip, LinkMedium::Ethernet] {
+            let mut stack = <Stack>::new(
+                medium,
+                [2, 0, 0, 0, 0, 1],
+                1500,
+                fictionet_layer_link::Sources {
+                    nd: fictionet_core::NdSource::new([1; 32]),
+                    dad: fictionet_core::DadSource::new([2; 32]),
+                },
+                0,
+            )
+            .unwrap();
+            for _ in 0..20_000 {
+                let mut a4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+                let n4 = draw(IFACE_MAX_ADDR_COUNT + 1);
+                for cidr in &mut a4[..n4] {
+                    let among = if draw(4) == 0 { POOL4.len() } else { 7 };
+                    let (address, prefix) = POOL4[draw(among)];
+                    *cidr = Cidr4 { address, prefix };
+                }
+                let mut a6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+                let n6 = draw(IFACE_MAX_ADDR_COUNT + 1);
+                for cidr in &mut a6[..n6] {
+                    let among = if draw(4) == 0 { POOL6.len() } else { 5 };
+                    let (address, prefix) = POOL6[draw(among)];
+                    *cidr = Cidr6 { address, prefix };
+                }
+                let valid = Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(
+                    &a4[..n4],
+                    &a6[..n6],
+                );
+                let answer = apply(&mut stack, &a4[..n4], &a6[..n6]);
+                assert_eq!(answer, valid, "{:?} {:?}", &a4[..n4], &a6[..n6]);
+                if answer {
+                    taken += 1;
+                } else {
+                    refused += 1;
+                }
+            }
+        }
+        assert!(taken > 1_000 && refused > 1_000, "{taken} {refused}");
     }
 }

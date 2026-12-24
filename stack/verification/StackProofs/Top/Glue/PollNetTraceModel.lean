@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
@@ -31,7 +31,7 @@ structure PublicBase (p : PublicProfile) where
   linkMtu : linkCfg.deviceMtu = mtu.val
   link : LinkBundlePack freshLink mtu LinkConfigEv
   linkRfc : link.r₁ = linkConfigRfc linkCfg
-  linkRel : link.Rel₁ = configuredLinkRelForMedium linkCfg mtu medium
+  linkRel : link.Rel₁ = configuredLinkLogRelForMedium linkCfg mtu medium True
   ipCfg : fictionet_layer_ip.Config
   ipMtu : ipCfg.mtu.val = mtu.val
   ipStart : Whole.State → Prop
@@ -47,19 +47,19 @@ structure PublicBase (p : PublicProfile) where
 /-- What a native configure does to Link before its next call, for the Link relation of
 the medium. -/
 def PublicBase.linkClock {p : PublicProfile} (b : PublicBase p) : LinkStagedClockLaws p.R p.MB b.link.Rel₁ :=
-  b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium
+  b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True
 
 /-- How an accepted datagram ended. -/
 inductive UdpOutcome where
   /-- UDP wrote it, as these octets. -/
   | sent (wire : List U8)
   /-- IP or Link refused it, or the IPv6 lookup it waited for failed, for this reason. UDP
-  passed the reason to the socket set, which discards it. Only for the failed lookup
-  (`AddressUnreachable6`) does a socket still open show the program an error, through
-  `take_error`. -/
+  passed the reason to the socket set. A socket still open keeps it as its last error, and
+  `take_error` gives that to the program. -/
   | reported (why : fictionet_interface_datagrams.SendRefusal)
-  /-- UDP refused it: it does not fit, or the host does not hold its source. The socket set
-  discards the reason inside the poll, and the program does not learn of it. -/
+  /-- UDP refused it: it does not fit, or the host does not hold its source. UDP passed the
+  reason to the socket set. A socket still open keeps it as its last error, and `take_error`
+  gives that to the program. -/
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal)
 
 structure PublicModel (p : PublicProfile) where

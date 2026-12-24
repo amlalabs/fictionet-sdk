@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardArrivalShadow
+import StackProofs.Top.Glue.PollUdpUnblocked
 
 /-! # UDP table facts under a change made to every socket
 
@@ -19,14 +20,6 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsEv (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- `after` is `before` with `f` applied to every socket. -/
-structure UdpEverySocket (mem : memory.Memory UM U P Rows Addr) (f : Socket U P → Socket U P)
-    (before after : Rows) : Prop where
-  count : (uRowsEv mem).count after = (uRowsEv mem).count before
-  row : ∀ i, (uRowsEv mem).row after i = do
-    let place ← (uRowsEv mem).row before i
-    ok (place.map f)
 
 namespace UdpEverySocket
 

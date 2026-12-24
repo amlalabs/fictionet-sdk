@@ -20,7 +20,8 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {m next : PublicModel p} {seen : List (PublicObservation p)}
   {items : List UdpItem} {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
-  {table : p.UdpTable} {ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle at_ = ok (.Ok (), table)}
+  {table : p.UdpTable}
+  {ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle at_ = ok (.Ok (), table)}
 
 /-- What a bind saw is what UDP's table did for it. -/
 private theorem bind_saw {after : p.State} {call : PublicCall p before after} {answer}

@@ -50,7 +50,28 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
                                                                                inv := inv',
                                                                                clean := ?_ }⟩
   intro hclean
-  obtain ⟨hnm', hnod'⟩ := step_request_preserves_not_overdue hstep hclean.1 hclean.2.1 (own_hosts inv)
+  have hown_valid : ∀ o ∈ q.nd.own,
+      _root_.Link.Nd.isUnspecified o.address = false ∧
+      _root_.Link.Nd.isLoopback o.address = false ∧
+      _root_.Link.Nd.isMulticast o.address = false := by
+    intro o ho
+    have hwf := LinkLayerNdWire.sender_wellFormed inv
+    have hmem : (q.nd.sender c).assigned o.address ∨ (q.nd.sender c).dadInProgress o.address := by
+      unfold _root_.Link.Calls.NdState.sender _root_.Link.Calls.NdState.assigned
+      cases hst : o.status with
+      | assigned _ => left; exact List.any_eq_true.mpr ⟨o, ho, by simp [hst]⟩
+      | tentative d =>
+        right
+        dsimp only
+        unfold _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test
+        rw [Option.isSome_iff_exists]
+        cases hf : q.nd.own.findSome? _ with
+        | some d' => exact ⟨d', rfl⟩
+        | none =>
+          have hnone := List.findSome?_eq_none_iff.mp hf o ho
+          simp [hst] at hnone
+    exact hwf.addresses_ok o.address (hmem.elim Or.inl (fun h => Or.inr (Or.inr h)))
+  obtain ⟨hnm', hnod'⟩ := step_request_preserves_not_overdue hstep hclean.1 hclean.2.1 hown_valid
   have := cleanAt_of_not_overdue inv' hnm' (by rw [hs'_now]; exact hnod')
   rwa [hs'_now] at this
 

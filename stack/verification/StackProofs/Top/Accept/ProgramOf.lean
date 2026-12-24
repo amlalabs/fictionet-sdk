@@ -114,9 +114,8 @@ structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntr
   /-- A datagram is placed exactly when the entry holds one (`Pending::NONE` has the length
   `usize::MAX`). It is not kept over `end_ipv4_bootstrap`. -/
   placed : (g.draft h).isSome ↔ e.pending.len ≠ core.num.Usize.MAX
-  /-- The placed datagram has the length and the remote end the entry keeps. -/
-  draft : ∀ data to_, g.draft h = some (data, to_) → e.pending.len.val = data.length ∧
-    e.pending.remote = to_.remote.address ∧ e.pending.port = to_.remote.port
+  /-- The placed datagram has the length the entry keeps, and goes where the entry says. -/
+  draft : ∀ data to_, g.draft h = some (data, to_) → e.pending.len.val = data.length ∧ e.pending.to = to_
 
 /-- What the slot is bound to by the calls on record: the last bind since its last close. -/
 def boundAt (slot : Usize) (calls : List UdpCall) : Option (Option addresses.Address × U16) :=

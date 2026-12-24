@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusals
 import StackProofs.Top.Glue.PollActiveUdpSocketSendRoom
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
@@ -87,9 +87,8 @@ def NativeUdpFacadeRefusal.recorded {deviceMtu : U32} {before after : State}
   .udp_facade_stutter receipt.call receipt.tcpEq receipt.udpEq receipt.tablePres receipt.ifaceEq receipt.devEq
 
 theorem NativeUdpFacadeRefusal.toRoutedMixed {deviceMtu : U32} {before after : State}
-    {pollAdmission : State → time.Instant → Prop}
     (receipt : NativeUdpFacadeRefusal udp before after) :
-    PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=
+    PublicRoutedMixedStep driver tcp udp deviceMtu before after :=
   .udp_facade_stutter receipt.tcpEq receipt.udpEq receipt.tablePres receipt.ifaceEq receipt.devEq
 
 /-! ### Direct UDP refusal and truncation embeddings into `PublicRoutedMixedStep` -/
@@ -114,7 +113,7 @@ def nativeUdpFacadeRefusal_bind
     ifaceEq, devEq⟩
 
 theorem publicRoutedMixedStep_of_udp_bind_refused
-    {deviceMtu : U32} {pollAdmission : State → time.Instant → Prop}
+    {deviceMtu : U32}
     (udpRows : RowsLawful UdpRows)
     {before after : State} {h : sockets.UdpHandle} {loc : sockets.ListenEndpoint}
     {err : sockets.udp.BindError} {us' : UdpSocks}
@@ -123,7 +122,7 @@ theorem publicRoutedMixedStep_of_udp_bind_refused
     (unchanged : us'.udp = before.sockets.udp.udp)
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
-    PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=
+    PublicRoutedMixedStep driver tcp udp deviceMtu before after :=
   (nativeUdpFacadeRefusal_bind udpRows hNz hBind unchanged ifaceEq devEq sockEq).toRoutedMixed
 
 /-- Native `UdpSockets.send_slice` refusal embeds directly into
@@ -141,85 +140,16 @@ def nativeUdpFacadeRefusal_send_slice
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     NativeUdpFacadeRefusal udp before after := by
   have hUdpEq : us'.udp = before.sockets.udp.udp := by
-    unfold sockets.udp_calls.UdpSockets.send_slice at hSend
-    obtain ⟨r, _, hSend⟩ := Library.bind_ok_inv hSend
-    cases r with
-    | Err _ => exact congrArg sockets.udp.UdpSockets.udp (Prod.mk.inj (Library.ok_inj hSend)).2.symm
-    | Ok slot =>
-      dsimp only at hSend
-      obtain ⟨es0, eBack, _, hMut0, _⟩ := entriesLaw before.sockets.udp.entries
-      rw [hMut0, Std.bind_ok] at hSend
-      simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair] at hSend
-      cases hG : es0[slot]? with
-      | none =>
-        simp only [hG] at hSend
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend); rfl
-      | some _ =>
-        simp only [hG] at hSend
-        obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
-        obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
-        rw [hRowMut, Std.bind_ok] at hSend
-        cases oRow with
-        | none =>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-          simp [udpRows.2.2.2 before.sockets.udp.udp.rows slot rowBack hRowMut]
-        | some row =>
-          obtain ⟨r1, _, hSend⟩ := Library.bind_ok_inv hSend
-          cases r1 with
-          | Err _ =>
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-            obtain ⟨_, _, hSend⟩ := Library.bind_ok_inv hSend
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-            simp [udpSame _ slot row rowBack hRowMut]
-          | Ok _ =>
-            simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hSend
-            obtain ⟨c, _, hSend⟩ := Library.bind_ok_inv hSend
-            split at hSend
-            rotate_left
-            obtain ⟨u, _, hSend⟩ := Library.bind_ok_inv hSend
-            split at hSend
-            · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-              simp [udpSame _ slot row rowBack hRowMut]
-            all_goals
-              obtain ⟨⟨b, q⟩, hPush, hSend⟩ := Library.bind_ok_inv hSend
-              simp only [uncurry_apply_pair] at hSend
-              cases b with
-              | true => simp only [↓reduceIte] at hSend; cases (Prod.mk.inj (Library.ok_inj hSend)).1
-              | false =>
-                simp only [Bool.false_eq_true, ↓reduceIte] at hSend
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hSend)
-                have hQ : q = row.tx := by
-                  unfold Queue.push at hPush
-                  obtain ⟨⟨o, q1⟩, hRes, hPush⟩ := Library.bind_ok_inv hPush
-                  cases o with
-                  | none =>
-                    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hPush)
-                    unfold Queue.reserve at hRes
-                    obtain ⟨o2, _, hRes⟩ := Library.bind_ok_inv hRes
-                    cases o2 with
-                    | none => exact (Prod.mk.inj (Library.ok_inj hRes)).2.symm
-                    | some _ =>
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                      cases (Prod.mk.inj (Library.ok_inj hRes)).1
-                  | some _ =>
-                    obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-                    obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-                    obtain ⟨⟨_, _⟩, _, hPush⟩ := Library.bind_ok_inv hPush
-                    obtain ⟨_, _, hPush⟩ := Library.bind_ok_inv hPush
-                    cases (Prod.mk.inj (Library.ok_inj hPush)).1
-                rw [hQ]; simp [udpSame _ slot row rowBack hRowMut]
+    cases udpSockets_send_slice_call udpRows entriesLaw hSend with
+    | invalidHandle => rfl
+    | refused _ _ _ frame => rw [frame]
+    | @full _ slot _ row _ _ rowBack _ _ _ _ _ mutRow _ frame => rw [frame, udpSame _ slot row rowBack mutRow]
   exact ⟨.sendSliceRefused h data to_ err (by rw [sockEq]; exact hSend), (by rw [sockEq]), (by rw [sockEq]; exact hUdpEq),
     (fun inv => by rw [sockEq]; exact (udpSockets_send_slice_preserves_tableInv udpRows entriesLaw inv hNz hSend).1),
     ifaceEq, devEq⟩
 
 theorem publicRoutedMixedStep_of_udp_send_slice_refused
-    {deviceMtu : U32} {pollAdmission : State → time.Instant → Prop}
+    {deviceMtu : U32}
     (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -230,102 +160,51 @@ theorem publicRoutedMixedStep_of_udp_send_slice_refused
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp before.sockets.udp st h data to_ = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
-    PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=
+    PublicRoutedMixedStep driver tcp udp deviceMtu before after :=
   (nativeUdpFacadeRefusal_send_slice udpRows udpSame entriesLaw hNz hSend ifaceEq devEq sockEq).toRoutedMixed
 
 /-- Native `UdpSockets.send_written` refusal embeds directly into
-`PublicRoutedMixedStep` via `udp_facade_stutter` under `RowsWriteSameLaw`. -/
+`PublicRoutedMixedStep` via `udp_facade_stutter`. -/
 def nativeUdpFacadeRefusal_send_written
-    (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
+    (udpRows : RowsLawful UdpRows)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : State} {h : sockets.UdpHandle}
     {err : sockets.udp.UdpSendError} {us' : UdpSocks}
     (hNz : h.tag ≠ 0#u64)
-    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp h = ok (.Err err, us'))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp st h = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     NativeUdpFacadeRefusal udp before after := by
   have hUdpEq : us'.udp = before.sockets.udp.udp := by
-    unfold sockets.udp_calls.UdpSockets.send_written at hWr
-    obtain ⟨r, _, hWr⟩ := Library.bind_ok_inv hWr
-    cases r with
-    | Err _ => exact congrArg sockets.udp.UdpSockets.udp (Prod.mk.inj (Library.ok_inj hWr)).2.symm
-    | Ok slot =>
-      dsimp only at hWr
-      obtain ⟨es0, eBack, _, hMut0, _⟩ := entriesLaw before.sockets.udp.entries
-      rw [hMut0, Std.bind_ok] at hWr
-      simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair] at hWr
-      cases hG : es0[slot]? with
-      | none =>
-        simp only [hG, Std.bind_ok, uncurry_apply_pair, sockets.udp.Pending.NONE, ↓reduceIte] at hWr
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr); rfl
-      | some eSlot =>
-        simp only [hG, Std.bind_ok, uncurry_apply_pair] at hWr
-        by_cases hMax : eSlot.pending.len = core.num.Usize.MAX
-        · simp only [hMax, ↓reduceIte] at hWr
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr); rfl
-        · simp only [hMax, ↓reduceIte] at hWr
-          obtain ⟨_, _, hWr⟩ := Library.bind_ok_inv hWr
-          obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
-          rw [hRowMut, Std.bind_ok] at hWr
-          cases oRow with
-          | none =>
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-            simp [udpRows.2.2.2 before.sockets.udp.udp.rows slot rowBack hRowMut]
-          | some row =>
-            obtain ⟨_, _, hWr⟩ := Library.bind_ok_inv hWr
-            obtain ⟨b, _, hWr⟩ := Library.bind_ok_inv hWr
-            cases b with
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hWr
-              obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-              simp [udpSame _ slot row rowBack hRowMut]
-            | true =>
-              simp only [↓reduceIte] at hWr
-              obtain ⟨⟨o3, q⟩, hRes, hWr⟩ := Library.bind_ok_inv hWr
-              cases o3 with
-              | some _ => cases (Prod.mk.inj (Library.ok_inj hWr)).1
-              | none =>
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-                have hQ : q = row.tx := by
-                  unfold Queue.reserve at hRes
-                  obtain ⟨o2, _, hRes⟩ := Library.bind_ok_inv hRes
-                  cases o2 with
-                  | none => exact (Prod.mk.inj (Library.ok_inj hRes)).2.symm
-                  | some _ =>
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨⟨_, _⟩, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    obtain ⟨_, _, hRes⟩ := Library.bind_ok_inv hRes
-                    cases (Prod.mk.inj (Library.ok_inj hRes)).1
-                rw [hQ]; simp [udpSame _ slot row rowBack hRowMut]
+    cases udpSockets_send_written_frame udpRows entriesLaw hWr with
+    | stale => rfl
+    | wrote _ _ _ _ _ refused => exact refused (by simp)
   exact ⟨.sendWrittenRefused h err (by rw [sockEq]; exact hWr), (by rw [sockEq]), (by rw [sockEq]; exact hUdpEq),
     (fun inv => by rw [sockEq]; exact (udpSockets_send_written_preserves_tableInv udpRows entriesLaw inv hNz hWr).1),
     ifaceEq, devEq⟩
 
 theorem publicRoutedMixedStep_of_udp_send_written_refused
-    {deviceMtu : U32} {pollAdmission : State → time.Instant → Prop}
-    (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
+    {deviceMtu : U32}
+    (udpRows : RowsLawful UdpRows)
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before after : State} {h : sockets.UdpHandle}
     {err : sockets.udp.UdpSendError} {us' : UdpSocks}
     (hNz : h.tag ≠ 0#u64)
-    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp h = ok (.Err err, us'))
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (hWr : sockets.udp_calls.UdpSockets.send_written udp before.sockets.udp st h = ok (.Err err, us'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
-    PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=
-  (nativeUdpFacadeRefusal_send_written udpRows udpSame entriesLaw hNz hWr ifaceEq devEq sockEq).toRoutedMixed
+    PublicRoutedMixedStep driver tcp udp deviceMtu before after :=
+  (nativeUdpFacadeRefusal_send_written udpRows entriesLaw hNz hWr ifaceEq devEq sockEq).toRoutedMixed
 
 /-- Native `UdpSockets.recv_slice` returning `Err .Truncated` writes nothing: the
 datagram stays in its queue, the sockets and the caller's buffer come back as
 they were, and the call is a `udp_facade_stutter`. -/
 theorem publicRoutedMixedStep_of_udp_recv_slice_truncated
-    {deviceMtu : U32} {pollAdmission : State → time.Instant → Prop}
+    {deviceMtu : U32}
     (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
     {before after : State} {h : sockets.UdpHandle} {out out' : Slice U8} {us' : UdpSocks}
     (hRecv : sockets.udp_calls.UdpSockets.recv_slice udp before.sockets.udp h out =
@@ -333,7 +212,7 @@ theorem publicRoutedMixedStep_of_udp_recv_slice_truncated
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
     out' = out ∧ us' = before.sockets.udp ∧
-      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after := by
+      PublicRoutedMixedStep driver tcp udp deviceMtu before after := by
   have unchanged : out' = out ∧ us' = before.sockets.udp := by
     unfold sockets.udp_calls.UdpSockets.recv_slice at hRecv
     obtain ⟨found, _, hRecv⟩ := Library.bind_ok_inv hRecv
@@ -427,25 +306,25 @@ theorem public_routedMixed_tcp_send_written_outcome_preserves_live
 
 /-! ### Additive routed-and-deferred sequence including all socket refusals -/
 
-/-- Additive mixed sequence extending `PublicMixedDeferredSequence.WithPollAdmission`
+/-- Additive mixed sequence extending `PublicMixedDeferredSequence`
 with native TCP `send_room` refusals and standalone `send_written` outcomes
 (while all UDP refusals and `recv_slice` truncations already embed directly as
-`PublicRoutedMixedStep.WithPollAdmission` steps). -/
-inductive PublicSocketRefusalMixedSequence.WithPollAdmission
+`PublicRoutedMixedStep` steps). -/
+inductive PublicSocketRefusalMixedSequence
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (deviceMtu : U32) (pollAdmission : State → time.Instant → Prop) : State → State → Prop where
+    (deviceMtu : U32) : State → State → Prop where
   | nil (s : State) :
-      PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s s
+      PublicSocketRefusalMixedSequence driver tcp udp deviceMtu s s
   | mixed {before middle after : State}
-      (call : PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before middle)
-      (rest : PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission middle after) :
-      PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      (call : PublicRoutedMixedStep driver tcp udp deviceMtu before middle)
+      (rest : PublicSocketRefusalMixedSequence driver tcp udp deviceMtu middle after) :
+      PublicSocketRefusalMixedSequence driver tcp udp deviceMtu before after
   | setAddressing {before middle after : State} (addressing : iface.Addressing)
       (ran : iface.InterfaceOf.set_addressing before.ifaceState addressing = ok middle.ifaceState)
       (devEq : middle.dev = before.dev) (sockEq : middle.sockets = before.sockets)
-      (rest : PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission middle after) :
-      PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      (rest : PublicSocketRefusalMixedSequence driver tcp udp deviceMtu middle after) :
+      PublicSocketRefusalMixedSequence driver tcp udp deviceMtu before after
   | tcp_send_room_refused {before middle after : State}
       (h : sockets.TcpHandle) (err : sockets.tcp.SendError)
       (back : core.result.Result (Slice U8) sockets.tcp.SendError → TcpSocks)
@@ -453,24 +332,24 @@ inductive PublicSocketRefusalMixedSequence.WithPollAdmission
       (ran : sockets.tcp_data.TcpSockets.send_room tcp before.sockets.tcp h = ok (.Err err, back))
       (ifaceEq : middle.ifaceState = before.ifaceState) (devEq : middle.dev = before.dev)
       (sockEq : middle.sockets = { before.sockets with tcp := back w })
-      (rest : PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission middle after) :
-      PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      (rest : PublicSocketRefusalMixedSequence driver tcp udp deviceMtu middle after) :
+      PublicSocketRefusalMixedSequence driver tcp udp deviceMtu before after
   | tcp_send_written_outcome {before middle after : State}
       (h : sockets.TcpHandle) (n : Usize)
       (res : core.result.Result Unit sockets.tcp.SendError) (ts' : TcpSocks)
       (ran : sockets.tcp_data.TcpSockets.send_written tcp before.sockets.tcp h n = ok (res, ts'))
       (ifaceEq : middle.ifaceState = before.ifaceState) (devEq : middle.dev = before.dev)
       (sockEq : middle.sockets = { before.sockets with tcp := ts' })
-      (rest : PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission middle after) :
-      PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after
+      (rest : PublicSocketRefusalMixedSequence driver tcp udp deviceMtu middle after) :
+      PublicSocketRefusalMixedSequence driver tcp udp deviceMtu before after
 
-/-- Lossless embedding of any `PublicMixedDeferredSequence.WithPollAdmission`
+/-- Lossless embedding of any `PublicMixedDeferredSequence`
 (and hence any `PublicRoutedMixedSequence` or `PublicMixedLifecycleSequence`)
-into `PublicSocketRefusalMixedSequence.WithPollAdmission`. -/
+into `PublicSocketRefusalMixedSequence`. -/
 theorem PublicSocketRefusalMixedSequence.of_deferred {deviceMtu : U32}
-    {pollAdmission : State → time.Instant → Prop} {before after : State}
-    (seq : PublicMixedDeferredSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after) :
-    PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after := by
+    {before after : State}
+    (seq : PublicMixedDeferredSequence driver tcp udp deviceMtu before after) :
+    PublicSocketRefusalMixedSequence driver tcp udp deviceMtu before after := by
   induction seq with
   | nil s => exact .nil s
   | mixed call _ ih => exact .mixed call ih
@@ -478,9 +357,9 @@ theorem PublicSocketRefusalMixedSequence.of_deferred {deviceMtu : U32}
 
 /-- Full inductive preservation of `PollLiveStateByRows`, `UdpSocketTableInv`,
 `PublicMixedDeferredObservations`, `AppliedRoutesHistory`, and
-`InstalledRoutesFrom` across any `PublicSocketRefusalMixedSequence.WithPollAdmission`. -/
+`InstalledRoutesFrom` across any `PublicSocketRefusalMixedSequence`. -/
 theorem admitted_socket_refusal_mixed_sequence_with_poll
-    {lawSocketPred : Socks → Prop} {pollAdmission : State → time.Instant → Prop}
+    {lawSocketPred : Socks → Prop}
     {bundleInitial initial : Layers} {deviceMtu : U32}
     {bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn TcpMem deviceMtu)
@@ -505,7 +384,6 @@ theorem admitted_socket_refusal_mixed_sequence_with_poll
       PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
         (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
         initial before.ifaceState before.sockets control joined →
-      pollAdmission before timestamp →
       iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple) →
       ∃ controlOut final,
@@ -517,7 +395,7 @@ theorem admitted_socket_refusal_mixed_sequence_with_poll
       (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
       initial before.ifaceState before.sockets ctrl j)
     (installedBefore : InstalledRoutesFrom before.ifaceState applied)
-    (calls : PublicSocketRefusalMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after) :
+    (calls : PublicSocketRefusalMixedSequence driver tcp udp deviceMtu before after) :
     ∃ ctrlOut final appliedAfter,
       PublicMixedDeferredObservations driver tcp udp before after ∧
       AppliedRoutesHistory (driver := driver) (tcp := tcp) (udp := udp) before applied after appliedAfter ∧

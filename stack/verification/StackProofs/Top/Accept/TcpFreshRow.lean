@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollTcpTableRanSettings
 /-! # The row `accept` adds for its listener
 
 `fresh_row`: the ledger of the table after `add_tcp` and `set_options`. `fresh_row_calls`: the host calls of the whole
-are those of the LISTEN that follows.
+are those of the LISTEN that follows. `fresh_row_apart`: they leave the row of every other socket to its connection.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -73,7 +73,30 @@ theorem fresh_row_calls {endpoint : sockets.ListenEndpoint} {last : p.TcpTable}
   cases Library.ok_inj is
   exact listened
 
+/-- The host calls for the listener's fresh row, where it has one or found no place. -/
+theorem fresh_row_apart {endpoint : sockets.ListenEndpoint} {row : Option sockets.TcpHandle} {last : p.Sockets}
+    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (program : ProgramOf o s before g r)
+    (live : TcpTableLive p m before.sockets.tcp)
+    (arm : ListenFreshRun p.tcp p.udp before.sockets endpoint options (.Ok row) last)
+    (named : tcpListenFreshCalls p.tcp p.udp before.sockets endpoint options = ok calls) {h : sockets.TcpHandle}
+    (held : h ∈ g.tcps) : ∀ c ∈ calls, TcpLayerTopJoin.NumbersWithin (· ≠ UScalar.cast .Usize h.row) c.1 c.2 := by
+  cases arm with
+  | full add =>
+    simp only [tcpListenFreshCalls, add, Std.bind_ok] at named
+    cases Library.ok_inj named
+    exact List.forall_mem_nil _
+  | @listening fresh _ _ _ add set listen =>
+    obtain ⟨-, -, apart, -⟩ := fresh_row program live add set
+    obtain ⟨_, again, listened⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+      (opens := (· = UScalar.cast .Usize fresh.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot)
+      listen
+    cases Library.ok_inj ((fresh_row_calls program live add set listen named).symm.trans again)
+    refine fun c mem => (listened.1.within c mem).mono (more := (· ≠ UScalar.cast .Usize h.row)) fun _ is same =>
+      apart h held (UScalar.eq_of_val_eq ?_)
+    rw [← u32_cast_usize_val, ← u32_cast_usize_val fresh.row, ← same, is]
+
 #print axioms fresh_row
 #print axioms fresh_row_calls
+#print axioms fresh_row_apart
 
 end StackAccept

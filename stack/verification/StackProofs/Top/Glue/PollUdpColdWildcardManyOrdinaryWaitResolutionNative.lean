@@ -243,7 +243,7 @@ private theorem HeadsLeft.cons {mem : memory.Memory UM U P Rows Addr} {u mid out
 /-- The pulls from a state that owes a report for a row. -/
 private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsWn mem))
     {u out : UdpState} {n : Usize} {now : U64} (drain : UdpSendErrorDrain mem now u out) :
-    ∀ {why}, (uRowsWn mem).count u.rows = ok n → u.send_error = some why → u.send_error_at ≠ UNFIT →
+    ∀ {why}, (uRowsWn mem).count u.rows = ok n → u.send_error = some why →
     ∃ failed, UdpRowsWhere mem u.rows n (· = .Failed) failed ∧
       UdpSendErrorDrainReports mem now u out
         (udpRefusalReport u.send_error_at why :: failed.map fun i => udpRefusalReport i .AddressUnreachable6) ∧
@@ -251,10 +251,10 @@ private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : Row
   induction drain with
   | done free => intro why _ owed; rw [free] at owed; cases owed
   | @step u mid out _ _ _ once rest ih =>
-    intro why count owed atRow
+    intro why count owed
     obtain ⟨_, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     have ran := pull
-    rw [pull_ip_refusal_effect mem u now owed atRow] at ran
+    rw [pull_ip_refusal_effect mem u now owed] at ran
     obtain ⟨_, scan, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
     rcases queue_failed_once rows (s := { u with send_error := none }) count rfl scan with
@@ -262,26 +262,24 @@ private theorem drain_reports {mem : memory.Memory UM U P Rows Addr} (rows : Row
     · cases rest with
       | step owed' => cases owed'
       | done free =>
-        exact ⟨[], none_, .ipRefusal owed atRow pull (.done free), rfl, rfl,
+        exact ⟨[], none_, .ipRefusal owed pull (.done free), rfl, rfl,
           fun _ h => (by cases h), fun _ _ => rfl⟩
     · have owed' : _ = some fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 :=
         congrArg (·.send_error) fields
       have slot : _ = i := congrArg (·.send_error_at) fields
-      obtain ⟨failed, tail, reports, heads⟩ := ih (left.count.trans count) owed' (by
-        rw [slot]; exact ne_unfit inside)
+      obtain ⟨failed, tail, reports, heads⟩ := ih (left.count.trans count) owed'
       rw [slot] at reports
       have notLater : i ∉ failed := fun h => by
         obtain ⟨_, sk, read', _, waits⟩ := (tail.mem_iff i).mp h
         obtain rfl := Option.some.inj (Library.ok_inj (left.at_.symm.trans read'))
         cases waits
-      refine ⟨i :: failed, list _ tail, .ipRefusal owed atRow pull reports,
+      refine ⟨i :: failed, list _ tail, .ipRefusal owed pull reports,
         heads.cons ?_ read left notLater⟩
       rw [fields]
 
 theorem udp_failed_v6_reports_of_run {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsWn mem))
     {s marked out : UdpState} {n : Usize} {now token : U64}
     (count : (uRowsWn mem).count s.rows = ok n)
-    (atRow : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
     (run : (UdpLayer mem).failed_v6 s now token = ok marked)
     (drain : UdpSendErrorDrain mem now marked out) :
     ∃ failed, UdpRowsWhere mem s.rows n (udpLookupLost token) failed ∧
@@ -306,7 +304,6 @@ theorem udp_failed_v6_reports_of_run {mem : memory.Memory UM U P Rows Addr} (row
       simp [Udp.queue_failed_v6, owed, core.option.Option.is_some]
     obtain rfl := Library.ok_inj (stays.symm.trans scan)
     obtain ⟨failed, list, reports, heads⟩ := drain_reports rows drain counted owed
-      (atRow.resolve_left (by rw [owed]; simp))
     exact ⟨failed, list.before_marks marks, reports, gone heads⟩
   | none =>
     rcases queue_failed_once rows (s := { s with rows := after }) counted owed scan with
@@ -319,8 +316,7 @@ theorem udp_failed_v6_reports_of_run {mem : memory.Memory UM U P Rows Addr} (row
     · have owed' : _ = some fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 :=
         congrArg (·.send_error) fields
       have slot : _ = i := congrArg (·.send_error_at) fields
-      obtain ⟨failed, tail, reports, heads⟩ := drain_reports rows drain (left.count.trans counted) owed' (by
-        rw [slot]; exact ne_unfit inside)
+      obtain ⟨failed, tail, reports, heads⟩ := drain_reports rows drain (left.count.trans counted) owed'
       rw [slot] at reports
       have notLater : i ∉ failed := fun h => by
         obtain ⟨_, sk, read', _, waits⟩ := (tail.mem_iff i).mp h

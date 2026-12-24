@@ -49,7 +49,7 @@ def IpAdmissionView.takes4 (view : IpAdmissionView) (address : U32) : Bool :=
 /-- The host sends from the IPv4 address `source`: it holds it, or takes it in and
 it is no broadcast address of the host's networks (RFC 1122 3.2.1.3 (d), (e)). -/
 def IpAdmissionView.sends4 (view : IpAdmissionView) (source : U32) : Bool :=
-  view.holds4 source || (view.takes4 source && !bcastHop4 view.addresses4 source)
+  view.holds4 source || (view.takes4 source && !bcast4 view.addresses4 source)
 
 /-- The host sends from the IPv6 address `source`: it holds it, or `any_ip` is
 on and the static route selected for it at the stored clock names a held address. -/

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceIngressReadNative
 
 /-! # The first datagram in the receive queue of a UDP socket

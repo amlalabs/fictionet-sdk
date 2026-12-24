@@ -123,7 +123,7 @@ theorem bridge {Q X : Type} {api : Api Layers Q X} {initial : Layers}
       steps.syncSocketsSlow s ss next control joined prior related live performed
     obtain ⟨reached, t, u, kept, _⟩ := prepare_bootstrap prior live
       (fun next performed => by
-        obtain ⟨reach, ht, hu, _, _, kept'⟩ := sync next performed
+        obtain ⟨reach, ht, hu, _, _, _, kept'⟩ := sync next performed
         exact ⟨reach, ht, hu, kept'⟩) run
     exact ⟨reached, t, u, kept⟩
 

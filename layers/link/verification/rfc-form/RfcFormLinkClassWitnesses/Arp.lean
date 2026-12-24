@@ -356,7 +356,7 @@ theorem directed_broadcast_send_allowed :
     Step stationWithBroadcast Checks.afterTook
       (.send ⟨directedBroadcast, broadcastDatagram, 0⟩ broadcastWire) Checks.afterTook :=
   ⟨⟨rfl, broadcast, yMac, rfl,
-    Or.inr (Or.inl ⟨Or.inr ⟨192, 0, 2, 255, rfl, rfl, List.mem_cons_self⟩, rfl⟩),
+    Or.inr (Or.inl ⟨Or.inr (Or.inr ⟨192, 0, 2, 255, rfl, rfl, List.mem_cons_self⟩), rfl⟩),
     broadcast_encodes⟩, rfl⟩
 
 /-- The limited broadcast still maps to the Ethernet broadcast address with no configuration. -/
@@ -368,8 +368,9 @@ theorem limited_broadcast_send_allowed :
 /-- Even a configured address whose low bits are not both set is not a broadcast. -/
 theorem ordinary_unicast_not_broadcast :
     ¬ ({ Checks.y with ipv4Broadcasts := [xIp] } : Config).isIpv4Broadcast xIp := by
-  rintro (limited | ⟨a, b, d, last, address, bits, _⟩)
+  rintro (limited | linkLocal | ⟨a, b, d, last, address, bits, _⟩)
   · exact (by decide : xIp ≠ [255, 255, 255, 255]) limited
+  · exact (by decide : xIp ≠ [169, 254, 255, 255]) linkLocal
   · simp only [xIp, List.cons.injEq] at address
     have : last = 1 := address.2.2.2.1.symm
     rw [this] at bits
@@ -407,8 +408,9 @@ theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w :
   rw [hfresh, hf] at hres
   rcases hres with ⟨e, he, -⟩ | ⟨hb, -⟩ | ⟨a, b, c, d, hab, ha, -⟩
   · cases he
-  · rcases hb with limited | ⟨_, _, _, _, _, _, listed⟩
+  · rcases hb with limited | linkLocal | ⟨_, _, _, _, _, _, listed⟩
     · exact (by decide : xIp ≠ [255, 255, 255, 255]) limited
+    · exact (by decide : xIp ≠ [169, 254, 255, 255]) linkLocal
     · simp [Checks.y] at listed
   · simp only [xIp, List.cons.injEq] at hab
     obtain ⟨rfl, -⟩ := hab

@@ -153,31 +153,25 @@ wildcard is tracked at the old length. -/
 theorem ColdWildcardManyTxQueue.append {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
     {ports boots : List Udp.Host.ReceivePort} {tracked : List ColdWildcardTracked}
     {q q' : Queue U P} {pending : List Udp.Host.PendingSend} {es : List Meta} {met met' : Slice Meta}
-    {pay pay' : Slice U8} {occ : ColdWildcardOccurrence} {len at' : Usize}
+    {pay pay' : Slice U8} {waited : List Meta} {occ : ColdWildcardOccurrence} {len at' : Usize}
     (before : ColdWildcardManyTxQueue mem c ports boots tracked occ.slot q pending es met pay)
     (added : ColdWildcardQueueAppend mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst occ len es pay q' at' met' pay') :
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst occ len es pay q' at' waited met' pay') :
     ColdWildcardManyTxQueue mem c ports boots (tracked ++ [⟨occ, es.length, .unchecked⟩]) occ.slot q'
-      pending (es ++ [occ.queuedMeta len at']) met' pay' := by
+      pending (waited ++ [occ.queuedMeta len at']) met' pay' := by
   refine ⟨added.view, added.payLength ▸ before.cap, fun t ht hSlot => ?_, ?_⟩
   · rcases List.mem_append.mp ht with old | new
     · obtain ⟨m, check, hGet, hCheck, hEntry⟩ := before.wildcards t old hSlot
-      obtain ⟨hLt, hEq⟩ := List.getElem?_eq_some_iff.mp hGet
-      exact ⟨m, check, by rw [List.getElem?_append_left hLt]; exact hGet, hCheck,
-        { hEntry with octetsEq := (added.keeps m (hEq ▸ List.getElem_mem hLt)).trans hEntry.octetsEq }⟩
+      obtain ⟨m', at_, same_⟩ := older_get added.keeps hGet
+      exact ⟨m', check, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp at_).1]; exact at_, hCheck,
+        hEntry.same same_⟩
     · obtain rfl := List.mem_singleton.mp new
-      exact ⟨_, .Unchecked, by simp, rfl, added.entry⟩
-  · rw [coldWildcardOrdinaryFrom_append, coldWildcardOrdinaryFrom_tracked _ (by simp [coldWildcardAt]),
+      exact ⟨_, .Unchecked, by simp [← older_length added.keeps], rfl, added.entry⟩
+  · rw [coldWildcardOrdinaryFrom_append, coldWildcardOrdinaryFrom_tracked _ (by simp [coldWildcardAt, older_length added.keeps]),
       List.append_nil, coldWildcardOrdinaryFrom_congr (tracked := tracked)]
-    · have hKeep : ∀ e ∈ coldWildcardOrdinaryFrom tracked occ.slot 0 es,
-          octetsOf pay'.val e = octetsOf pay.val e :=
-        fun e he => added.keeps e (mem_of_coldWildcardOrdinaryFrom he)
-      rw [List.forall₂_iff_get]
-      obtain ⟨hLen, hGet⟩ := List.forall₂_iff_get.mp before.ordinary
-      refine ⟨hLen, fun k h₁ h₂ => ?_⟩
-      have sent := hGet k h₁ h₂
-      exact { sent with data := by rw [hKeep _ (List.get_mem _ _)]; exact sent.data }
+    · exact RetainedSendOf.waited before.ordinary (coldWildcardOrdinaryFrom_waited _ _ _ added.keeps)
     · intro j _ hi
+      rw [older_length added.keeps] at hi
       have : es.length ≠ j := by omega
       simp [coldWildcardAt, this]
 
@@ -187,7 +181,7 @@ theorem ColdWildcardManyBody.append {mem : memory.Memory UM U P Rows Addr} {c : 
     {tagged : List (Usize × Udp.Host.PendingSend)} {tracked : List ColdWildcardTracked}
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {row : Socket U P} {tx' : Queue U P} {rows' : Rows} {occ : ColdWildcardOccurrence}
-    {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {len at' : Usize}
+    {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {waited : List Meta} {len at' : Usize}
     (b : ColdWildcardManyBody mem c s q ups n tagged tracked refusal)
     (slotLt : occ.slot.val < n.val) (hRow : (uRowsManyApp mem).row s.rows occ.slot = ok (some row))
     (hCount : (uRowsManyApp mem).count rows' = (uRowsManyApp mem).count s.rows)
@@ -196,7 +190,7 @@ theorem ColdWildcardManyBody.append {mem : memory.Memory UM U P Rows Addr} {c : 
     (queue : ColdWildcardManyTxQueue mem c q.udp.host.ports q.udp.host.bootstrap tracked occ.slot row.tx
       (pendingAtRow occ.slot tagged) es met pay)
     (added : ColdWildcardQueueAppend mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst occ len es pay tx' at' met' pay') :
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst occ len es pay tx' at' waited met' pay') :
     ColdWildcardManyBody mem c { s with rows := rows' } q ups n tagged
       (tracked ++ [⟨occ, es.length, .unchecked⟩]) refusal := by
   have hBefore : ∀ t ∈ tracked, t.occ.slot = occ.slot → t.pos < es.length := fun t ht hSlot =>
@@ -256,18 +250,18 @@ theorem coldWildcardMany_of_send_slice
     (hRowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (hAddrNone : row.address = none)
-    (hLocNone : to_.local = none)
+    (hLocNone : UdpNamesEvery row to_)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (hSend : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
-    ∃ entry occ tx' es met pay at' met' pay',
+    ∃ entry occ tx' es met pay at' waited met' pay',
       ColdWildcardSendReadback udp us us' handle data to_ slot row entry occ tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       ColdWildcardQueueAppend (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx'
-        at' met' pay' ∧
+        at' waited met' pay' ∧
       (∀ t ∈ tracked, t.occ.slot = slot → t.pos < es.length) ∧
       ColdWildcardManyRel (udpMemOf udp) c₀ facts₀ n us'.udp l h
         (tracked ++ [⟨occ, es.length, .unchecked⟩]) refusal
@@ -281,15 +275,14 @@ theorem coldWildcardMany_of_send_slice
     cases Library.ok_inj (absent.symm.trans hRow)
   obtain rfl := sent.occSlot
   obtain ⟨es, met, pay, queue⟩ := (st.body.fifo _ row slotLt hRow).tx
-  obtain ⟨at', met', pay', added⟩ := coldWildcard_queue_push (Lawful.of_chain storage.metas)
+  obtain ⟨at', waited, met', pay', added⟩ := coldWildcard_queue_push (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) queue.view sent.payload sent.push
   have udpFrame : us'.udp = { us.udp with rows := us'.udp.rows } :=
     congrArg sockets.udp.UdpSockets.udp sent.socketsFrame
-  refine ⟨entry, occ, tx', es, met, pay, at', met', pay', sent, queue.view, added,
-    fun t ht hSlot => ?_, q, tagged, st.run, st.kept, ?_, ?_, st.slotSound⟩
+  refine ⟨entry, occ, tx', es, met, pay, at', waited, met', pay', sent, queue.view, added,
+    fun t ht hSlot => ?_, q, tagged, st.run, st.kept, ?_, st.slotSound⟩
   · obtain ⟨_, _, hGet, _⟩ := queue.wildcards t ht hSlot
     exact (List.getElem?_eq_some_iff.mp hGet).1
-  · rw [udpFrame]; exact st.notUnfit
   · rw [udpFrame]
     exact st.body.append slotLt hRow sent.rowCount sent.rowAt sent.rowOther queue added
 

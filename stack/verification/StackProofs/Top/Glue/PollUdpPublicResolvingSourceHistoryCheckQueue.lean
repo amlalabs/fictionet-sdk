@@ -40,21 +40,6 @@ theorem PublicSourceEntry.rechecked_phase {c c' : Cfg} (ok_ : CfgOk c') (boot : 
       · trivial
       · exact host
   | bootstrap t => exact boot.trans phase
-  | late occ pos =>
-    cases occ with
-    | wildcard occ => exact (⟨occ, pos, .syncedHeld⟩ : ColdWildcardTracked).rechecked_queuedPhase c' chosen' err'
-    | named occ =>
-      change ExplicitUdpTracked.QueuedPhase (ExplicitUdpTracked.rechecked c'.s4 c'.s6 c'.addrs ⟨occ, pos, .Held⟩) c'
-      unfold ExplicitUdpTracked.QueuedPhase
-      by_cases host : toAddress occ.source ∈ hostAddressesOf c'
-      · rw [(⟨occ, pos, .Held⟩ : ExplicitUdpTracked).rechecked_of_checked ok_ (.inl ⟨host, rfl⟩)]; exact host
-      · rw [(⟨occ, pos, .Held⟩ : ExplicitUdpTracked).rechecked_of_checked ok_ (.inr ⟨host, rfl⟩)]
-        have split_ : recheckOf occ.source .Held .Unchecked = .Unchecked ∨
-            recheckOf occ.source .Held .Unchecked = .Withdrawn := by
-          simp only [recheckOf]; split <;> simp
-        rcases split_ with eq | eq <;> simp only [eq]
-        exact host
-    | bootstrap _ => trivial
 
 theorem PublicSourceEntry.Match.recheck {c c' : Cfg} (ok_ : CfgOk c') {chosen : Usize}
     {err : Option fictionet_interface_datagrams.SendRefusal} {e : PublicSourceEntry} {pay : List U8} {m m' : Meta}
@@ -78,27 +63,16 @@ theorem PublicSourceEntry.Match.recheck {c c' : Cfg} (ok_ : CfgOk c') {chosen : 
       rcases entry.checkOf with is_ | is_ <;> rw [entry.entryEq, is_] at kept <;>
         rw [rest, kept, ← is_, ← entry.entryEq]
     rw [same_]; exact entry
-  | late occ pos =>
-    cases occ with
-    | wildcard occ =>
-      have entry : ColdWildcardEntryMatch occ .Held pay m := entry
-      exact ⟨_, (⟨occ, pos, .syncedHeld⟩ : ColdWildcardTracked).rechecked_check c'.s4 c'.s6, (entry.recheck (.inr rfl) checked).1⟩
-    | named occ =>
-      have entry : ExplicitUdpEntry occ .Held pay m := entry
-      obtain ⟨after, moved, entry⟩ := entry.recheck ok_ (.inr (.inl rfl)) checked
-      change ExplicitUdpEntry occ (ExplicitUdpTracked.rechecked c'.s4 c'.s6 c'.addrs ⟨occ, pos, .Held⟩).check pay m'
-      rw [(⟨occ, pos, .Held⟩ : ExplicitUdpTracked).rechecked_of_checked ok_ moved]; exact entry
-    | bootstrap _ => exact False.elim entry
 
 @[simp] theorem PublicSourceEntry.rechecked_slot (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
-    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).slot = e.slot := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).slot = e.slot := by rcases e with _ | _ | _ <;> rfl
 
 @[simp] theorem PublicSourceEntry.rechecked_pos (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
-    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).pos = e.pos := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).pos = e.pos := by rcases e with _ | _ | _ <;> rfl
 
 /-- The datagram is the same, whatever its check. -/
 @[simp] theorem PublicSourceEntry.rechecked_occ (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
-    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).occ = e.occ := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).occ = e.occ := by rcases e with _ | _ | _ <;> rfl
 
 theorem publicSourceAt_rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
     (entries : List PublicSourceEntry) (i : Usize) (k : Nat) :

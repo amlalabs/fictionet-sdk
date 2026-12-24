@@ -232,10 +232,13 @@ theorem step_moves {c : Config} {q q' : State} {e : Ev} (step : _root_.Link.Call
     have one : AddsNoFailure4 q.nd.owedUp (q.nd.owedUp ++ [.unreachable a.toList]) :=
       .append fun u mem => List.mem_singleton.mp mem ▸ AddsNoFailure4.six a
     cases claim <;> simp only [EvictClaim.Removes] at gone
-    · obtain ⟨_, -, -, -, -, rfl⟩ := gone; exact .timed after rfl (.same _)
-    · obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ := gone
+    · obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
+      · exact .timed after rfl (.same _)
+      · exact .timed after rfl (.same _)
+    · obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
       · exact .timed after rfl (.same _)
       · exact .timed after rfl one
+      · exact .timed after rfl (.same _)
     · obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := gone
       · exact .timed after rfl one
       · exact .timed after rfl (.same _)

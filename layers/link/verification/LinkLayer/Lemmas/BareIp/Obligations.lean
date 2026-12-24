@@ -223,12 +223,12 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     exact ⟨.Nothing, s, [], rfl, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv⟩,
       (fun _ hc => by cases hc), bare_onTime (es := []) (by simpa using hrun) inv _ _, (fun _ hc => by cases hc)⟩
   · rw [LinkEffect.pull_busy Mem hfast]
-    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick_own inv now
+    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
     change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-    change BareIpInv False c s1 q1 at inv1
+    change BareIpInv c s1 q1 at inv1
     have htm : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s1 := by
       split_ifs; exact bare_timers_noop inv1; rfl
     have arp : (if s1.now ≥ s1.arp_due then Link.fail_due_arp Mem s1 s1.now else ok s1) = ok s1 := by
@@ -278,7 +278,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       have hstep_up : _root_.Link.Calls.Step c q1 (.up (readOwedUp item) none) q2 :=
         ⟨[], (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp,
           by rw [inv1.owed_up_eq, hring_cons]; rfl, by simp [inv1.bareIp_true, q2]⟩
-      have inv2 : BareIpInv False c s2 q2 :=
+      have inv2 : BareIpInv c s2 q2 :=
         (LinkBareIpFrame.inv_frame inv1 [.owedUpStart, .owedUpLen] [.ndOwedUp]
           (by frame_same [hst1_mod])
           (by frame_same)
@@ -466,24 +466,24 @@ private theorem bare_header_answer {c : _root_.Link.Calls.Config} {s l h}
 /-! ## Section 5: `call` on bare IP -/
 
 /-- What `bare_address4_spec` gives about `s'`, `q'`. -/
-structure BareAddress4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) : Prop where
+structure BareAddress4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Address4Request) (s' : ArrayLink) (q' : _root_.Link.Calls.State) (ahead : Prop := False) : Prop where
   run : Link.address4 Mem s rq = ok s'
   step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request rq)) q'
-  inv : BareIpInv ahead c s' q'
+  inv : BareIpInv (ahead := ahead) c s' q'
 
 theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv ahead c s q)
+    {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q)
     (rq : fictionet_interface_packets.Address4Request) :
     ∃ s' q', BareAddress4SpecPost (ahead := ahead) c s q rq s' q' := by
-  obtain ⟨s', done⟩ := LinkEffect.address4_held s rq inv.addrs4_len
-  obtain ⟨step, nodup⟩ := address4_step inv.maxAddrs4_eq inv.addrs4_eq inv.addrs4_nodup done
+  have empty : s.owed_len.val = 0 := by rw [inv.owed_len_zero]; rfl
+  obtain ⟨s', done⟩ := LinkEffect.address4_held s rq inv.addrs4_len inv.owed_start_lt (by rw [empty]; omega)
+  obtain ⟨addrs4, step, same, nodup⟩ := address4_step inv.maxAddrs4_eq inv.addrs4_perm inv.addrs4_nodup done
   have kept := LinkEffect.address4_keeps_parts Mem done.run
   have due : s'.arp_due = core.num.U64.MAX := by
-    by_cases same : LinkEffect.heldAfter (LinkEffect.held4 s) rq = LinkEffect.held4 s
-    · rw [done.same same]
+    rcases done.due with ⟨-, due⟩ | set
+    · rw [due]
       exact inv.arp_due_max
-    · have set := done.due same
-      apply UScalar.eq_of_val_eq
+    · apply UScalar.eq_of_val_eq
       rw [u64_max_val]
       rcases Nat.eq_zero_or_pos s'.addresses_len.val with none | some
       · exact set.none none
@@ -491,16 +491,24 @@ theorem bare_address4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · exact never
         · exact absurd waits (inv.nb_idle n (by rw [← kept.neighbours]; exact member)).1
   refine ⟨s', _, { run := done.run, step := step, inv := ?_ }⟩
-  exact LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen, .arpDue] [.addrs4] kept
+  exact LinkBareIpFrame.inv_frame inv [.addresses, .addressesLen, .arpDue, .owed, .owedStart, .owedLen]
+    [.addrs4, .arpOwed] kept
     (by frame_same)
     (by
       bare_frame_rest
       case addrs4Len => exact done.len
       case addrs4Nodup => exact nodup
+      case addrs4Perm => exact same
+      case arpOwedNil =>
+        change repliesAfter q.arp.owed rq = []
+        rw [inv.arp_owed_nil]
+        cases rq <;> rfl
+      case owedStartLt => exact done.owedStart inv.owed_start_lt
+      case owedLenZero => exact UScalar.eq_of_val_eq (Nat.le_zero.mp (empty ▸ done.owedLen))
       case arpDueMax => exact due)
 
 theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv ahead c s q) (addr : U128) :
+    {q : _root_.Link.Calls.State} (inv : BareIpInv (ahead := ahead) c s q) (addr : U128) :
     discovery.Link.drop_owed_na Mem s addr = ok s :=
   (LinkEffect.drop_owed_na_effect Mem _ _ _).mpr ⟨_, bare_owed_ref _, .past (by rw [inv.owed_len_zero]; decide)⟩
 

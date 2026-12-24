@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersNoop
 import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
+import LinkLayer.Lemmas.Nd.Core.NextDue.Congr
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Ring
@@ -113,36 +114,6 @@ theorem settle_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     · exact .owed owed (prune_rest inv rest)
     · exact .empty owed
 
-/-- The last reported router does not affect the next deadline. -/
-theorem next_due_congr {s s' : ArrayLink} {d : U64}
-    (nd : s'.nd = { s.nd with router_told := s'.nd.router_told }) (own : s.nd.own_len.val ≤ 4)
-    (h : discovery.Link.next_due Mem s = ok d) : discovery.Link.next_due Mem s' = ok d := by
-  obtain ⟨d1, hd1, hdb1, hw1⟩ := next_due_spec s' (by rw [nd]; exact own)
-  obtain ⟨d2, hd2, hdb2, hw2⟩ := next_due_spec s own
-  rw [h, ok.injEq] at hd2
-  subst hd2
-  have b1 : dueBound { s with due := d1 } := by
-    unfold dueBound at hdb1 ⊢
-    dsimp only at hdb1 ⊢
-    rw [nd] at hdb1
-    exact hdb1
-  rw [nd] at hw1
-  have le1 : d1.val ≤ d.val := by
-    rcases hw2 with e | ⟨i, hi, o, ho, htent, e⟩ | ⟨nb, hnb, hnbz, e | ⟨hwn, e⟩⟩ | ⟨r, hr, hnz, e⟩
-    · rw [e]; exact b1.1
-    · rw [e]; exact b1.2.1 i hi o ho htent
-    · rw [e]; exact (b1.2.2.1 nb hnb hnbz).1
-    · rw [e]; exact (b1.2.2.1 nb hnb hnbz).2 hwn
-    · rw [e]; exact b1.2.2.2 r hr hnz
-  have le2 : d.val ≤ d1.val := by
-    rcases hw1 with e | ⟨i, hi, o, ho, htent, e⟩ | ⟨nb, hnb, hnbz, e | ⟨hwn, e⟩⟩ | ⟨r, hr, hnz, e⟩
-    · rw [e]; exact hdb2.1
-    · rw [e]; exact hdb2.2.1 i hi o ho htent
-    · rw [e]; exact (hdb2.2.2.1 nb hnb hnbz).1
-    · rw [e]; exact (hdb2.2.2.1 nb hnb hnbz).2 hwn
-    · rw [e]; exact hdb2.2.2.2 r hr hnz
-  rw [hd1, UScalar.eq_of_val_eq (show d1.val = d.val by omega)]
-
 /-- A live row with room reserved for its failure notice is quiet whatever
 the owed-up ring holds. -/
 theorem liveRowQuiet_of_capacity {s s' : ArrayLink} {n : nd.Neighbour6}
@@ -181,10 +152,6 @@ theorem _root_.LinkLayerNdBridge.TimersCalm.frame {s s' : ArrayLink} (calm : Tim
   want := by
     intro has nb hnb hnz
     rw [nd] at has hnb; exact calm.want has nb hnb hnz
-  solicit := by
-    intro h
-    rw [now, nd] at h
-    rw [nd]; exact calm.solicit h
   due := by
     rw [due]; exact next_due_congr nd own calm.due
 
@@ -225,18 +192,17 @@ structure TimersAlmost (s : ArrayLink) : Prop where
   quiescent : TimersQuiescentFull s
   want : nd.Nd.assigned_source Mem s.nd = ok 0#u128 →
     ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing
-  solicit : SolicitSettled s
   due : discovery.Link.next_due Mem s = ok s.due
 
 theorem _root_.LinkLayerNdBridge.TimersCalm.almost {s : ArrayLink} (calm : TimersCalm s) :
     TimersAlmost s :=
-  ⟨calm.quiescent, calm.want, calm.solicit, calm.due⟩
+  ⟨calm.quiescent, calm.want, calm.due⟩
 
 /-- `timers` almost calm, and failed holds not due, is calm. -/
 theorem TimersAlmost.calm {s : ArrayLink} (almost : TimersAlmost s)
     (failed : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
       s.now.val < nb.deadline.val) : TimersCalm s :=
-  ⟨almost.quiescent, failed, almost.want, almost.solicit, almost.due⟩
+  ⟨almost.quiescent, failed, almost.want, almost.due⟩
 
 /-- The link as a pass of the timers and the prune leave it: the timers
 almost calm whenever they are due, and no queued anycast advertisement late. -/
@@ -267,10 +233,6 @@ theorem TimersAlmost.frame {s s' : ArrayLink} (almost : TimersAlmost s) (now : s
   want := by
     intro has nb hnb hnz
     rw [nd] at has hnb; exact almost.want has nb hnb hnz
-  solicit := by
-    intro h
-    rw [now, nd] at h
-    rw [nd]; exact almost.solicit h
   due := by
     rw [due]; exact next_due_congr nd own almost.due
 

@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.KeepsUdpRan
-import StackProofs.Top.Accept.UdpUnfitItems
+import StackProofs.Top.Accept.QuietRecords
+import StackProofs.Top.Accept.UdpItemsCrossed
 
 /-! # The records of a SEND keep what the ledger says of the UDP table
 
@@ -27,8 +28,8 @@ structure SendItems (items : List UdpItem) : Prop where
 
 theorem _root_.StackGlue.Poll.UdpSendEvents.send_items {sent : PublicUdpSend} {log : PublicUdpLog}
     (events : UdpSendEvents sent log) (read : UdpItemsOf log items) : SendItems items := by
-  have crossed : PublicUdpCrossing log log.model := by simpa using events.crossed .nil
-  have passed : passedIn items = log.model := (read.crossing crossed.taken).unique crossed
+  have passed : passedIn items = log.model :=
+    read.crossed_eq (old := []) (by simpa using events.crossed (.nil (old := [])))
   constructor
   · rw [read.ordinary_eq]
     rcases events.model with none_ | made

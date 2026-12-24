@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollRankTcpCore
-import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.iface_egress_lent
@@ -10,11 +9,10 @@ import StackProofs.Effect.Tx.SendTcpEth
 import StackProofs.Effect.Tx.PaddedLen
 import StackProofs.Effect.Tx.PrepareTcpEth
 
-/-! # Same-clock TCP egress rank across native steps and turns
+/-! # Same-clock TCP egress rank across native steps
 
 Lifts `PollRankTcpCore`'s `tcpEgressWork` bounds through `prepare_tcp_{ip,eth}`,
-`send_tcp_{ip,eth}`, `InterfaceOf.tcp_step`, and `InterfaceOf.tcp_turn`, and
-proves that UDP turns and `pullAfterRetry` leave `sockets.tcp` unchanged. -/
+`send_tcp_{ip,eth}` and `InterfaceOf.tcp_step`, and proves that UDP turns leave `sockets.tcp` unchanged. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack
@@ -327,117 +325,6 @@ theorem tcp_step_nothing_keeps_stack
       cases sent <;> cases Library.ok_inj rest
     | later _ _ _ _ | never _ _ _ | refused _ _ _ _ _ | unresolved _ _ _ _ => cases Library.ok_inj rest
 
-/-- Lifting `tcp_step_egressWork` across any finite `TcpTurnRun`. -/
-theorem tcp_turn_run_egressWork
-    {IS_IP : Bool} {driver : device.Device D}
-    {tcpMem : sockets.TcpMemory TM TE B G C O}
-    {udpMem : sockets.UdpMemory UM UE U P Rows Addr}
-    {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {ts : time.Instant} {udpMay : Bool}
-    {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {sent finalSent : Bool} {went : iface.Went}
-    (live : TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
-      set.tcp.host)
-    (run : TcpTurnRun IS_IP driver tcpMem udpMem ts udpMay s dev set sent s' dev' set' finalSent went) :
-    TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
-      set'.tcp.host ∧
-    tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host ≤
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host ∧
-    ((went = .Sent ∨ went = .Retry) →
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set'.tcp.host <
-        tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host) ∧
-    set'.udp = set.udp ∧
-    s'.stack.last_now = s.stack.last_now := by
-  induction run with
-  | stop _ step =>
-    exact tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-  | sentIdle step _ _ _ =>
-    obtain ⟨hlive, hle, hlt, hudp, hnow⟩ := tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-    exact ⟨hlive, hle, (fun h => by rcases h with h | h <;> cases h), hudp, hnow⟩
-  | sentYieldWake step _ _ _ _ =>
-    obtain ⟨hlive, hle, hlt, hudp, hnow⟩ := tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-    exact ⟨hlive, hle, fun _ => hlt (Or.inl rfl), hudp, hnow⟩
-  | sentMoreWake step _ _ _ _ _ ih =>
-    obtain ⟨hlive1, hle1, hlt1, hudp1, hnow1⟩ := tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-    obtain ⟨hlive2, hle2, _, hudp2, hnow2⟩ := ih hlive1
-    have hltAll := Nat.lt_of_le_of_lt hle2 (hlt1 (Or.inl rfl))
-    exact ⟨hlive2, Nat.le_of_lt hltAll, fun _ => hltAll, hudp2.trans hudp1, hnow2.trans hnow1⟩
-  | sentYield step _ _ =>
-    obtain ⟨hlive, hle, hlt, hudp, hnow⟩ := tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-    exact ⟨hlive, hle, fun _ => hlt (Or.inl rfl), hudp, hnow⟩
-  | sentMore step _ _ _ ih =>
-    obtain ⟨hlive1, hle1, hlt1, hudp1, hnow1⟩ := tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-    obtain ⟨hlive2, hle2, _, hudp2, hnow2⟩ := ih hlive1
-    have hltAll := Nat.lt_of_le_of_lt hle2 (hlt1 (Or.inl rfl))
-    exact ⟨hlive2, Nat.le_of_lt hltAll, fun _ => hltAll, hudp2.trans hudp1, hnow2.trans hnow1⟩
-
-/-- Every returned `InterfaceOf.tcp_turn` preserves `TcpLive`, never raises
-`tcpEgressWork`, strictly lowers `tcpEgressWork` on `Sent` and `Retry`, leaves
-`sockets.udp` untouched, and preserves `stack.last_now`. -/
-theorem tcp_turn_egressWork
-    (IS_IP : Bool) (driver : device.Device D)
-    (tcpMem : sockets.TcpMemory TM TE B G C O)
-    (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
-    {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set setOut : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {udpMay changed changed' : Bool} {went : iface.Went}
-    (live : TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
-      set.tcp.host)
-    (returned : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set
-      udpMay changed = ok (went, s', dev', setOut, changed')) :
-    TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
-      setOut.tcp.host ∧
-    tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst setOut.tcp.host ≤
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host ∧
-    ((went = .Sent ∨ went = .Retry) →
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst setOut.tcp.host <
-        tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host) ∧
-    setOut.udp = set.udp ∧
-    s'.stack.last_now = s.stack.last_now := by
-  obtain ⟨setMid, finalSent, tcpDone, run, done, rfl, _⟩ := tcp_turn_to_run returned
-  obtain ⟨hlive, hle, hlt, hudp, hnow⟩ := tcp_turn_run_egressWork live run
-  have hHostEq : tcpDone.host = setMid.tcp.host := by
-    let c0 : Control := ⟨.First, .Nothing, .Nothing⟩
-    exact (egress_done_frame tcpMem s' setMid c0 (joinedView s' setMid c0)
-      (finalSent || wentActive went) tcpDone rfl done).1
-  simpa only [hHostEq] using ⟨hlive, hle, hlt, hudp, hnow⟩
-
-/-- A turn of TCP that ends with nothing to send left the stack as it was, or sent before that. -/
-theorem tcp_turn_nothing_keeps_stack
-    {IS_IP : Bool} {driver : device.Device D} {tcpMem : sockets.TcpMemory TM TE B G C O}
-    {udpMem : sockets.UdpMemory UM UE U P Rows Addr}
-    {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
-    {config : fictionet_layer_tcp.memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
-    {set setOut : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {udpMay changed changed' : Bool}
-    (live : TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu set.tcp.host)
-    (returned : iface.egress.InterfaceOf.tcp_turn IS_IP driver tcpMem udpMem s ts dev set udpMay changed =
-      ok (.Nothing, s', dev', setOut, changed')) :
-    s'.stack = s.stack ∨ tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst setOut.tcp.host <
-      tcpEgressWork tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host := by
-  obtain ⟨setMid, finalSent, tcpDone, run, done, rfl, _⟩ := tcp_turn_to_run returned
-  have host : tcpDone.host = setMid.tcp.host := by
-    let c0 : Control := ⟨.First, .Nothing, .Nothing⟩
-    exact (egress_done_frame tcpMem s' setMid c0 (joinedView s' setMid c0)
-      (finalSent || wentActive .Nothing) tcpDone rfl done).1
-  simp only [host]
-  have sent {mid : iface.InterfaceOf R MB} {midDev : D} {midSet}
-      (step : iface.egress.InterfaceOf.tcp_step IS_IP driver tcpMem udpMem s ts dev set = ok (.Sent, mid, midDev, midSet)) :=
-    tcp_step_egressWork IS_IP driver tcpMem udpMem live step
-  cases run with
-  | stop _ step => exact .inl (tcp_step_nothing_keeps_stack step)
-  | sentIdle step _ _ _ => exact .inr ((sent step).2.2.1 (.inl rfl))
-  | sentMoreWake step _ _ _ _ rest | sentMore step _ _ rest =>
-    obtain ⟨live, _, less, _, _⟩ := sent step
-    exact .inr (Nat.lt_of_le_of_lt (tcp_turn_run_egressWork (by exact live) rest).2.1 (less (.inl rfl)))
-
 /-- `InterfaceOf.udp_step` leaves `sockets.tcp` untouched. -/
 theorem udp_step_keeps_tcp
     (IS_IP : Bool) (driver : device.Device D)
@@ -480,24 +367,10 @@ theorem udp_turn_keeps_tcp
   obtain ⟨_, run, _⟩ := udp_turn_to_run returned
   exact udp_turn_run_keeps_tcp run
 
-/-- `pullAfterRetry` leaves `sockets.tcp` untouched. -/
-theorem pullAfterRetry_keeps_tcp
-    (udpMem : sockets.UdpMemory UM UE U P Rows Addr)
-    {start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
-    {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (pulled : pullAfterRetry udpMem start = ok ready) :
-    ready.tcp = start.sockets.tcp := by
-  rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
-  · exact rfl
-  · exact rfl
-
 end TcpRank
 
 #print axioms tcp_step_egressWork
-#print axioms tcp_turn_run_egressWork
-#print axioms tcp_turn_egressWork
 #print axioms udp_step_keeps_tcp
 #print axioms udp_turn_keeps_tcp
-#print axioms pullAfterRetry_keeps_tcp
 
 end StackGlue.Poll

@@ -5,8 +5,7 @@ import StackProofs.Top.Glue.PollPublicFullRangeApplicationsStorage
 
 Closes every upstream protocol premise on interleaved public mixed TCP + UDP +
 `configure` + `poll` lifecycle sequences (`PublicMixedLifecycleSequence`)
-followed by a final `InterfaceOf.poll` carrying the same step-local
-`MixedPollSyncAdmission` witness across the full `68..65535` native device MTU
+followed by a final `InterfaceOf.poll` across the full `68..65535` native device MTU
 range:
 - IP arrival (including low-MTU `68..575` via `ipNativeLowMtuPacketObligation`
   and `576..65535` via `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`),
@@ -56,8 +55,7 @@ local notation "initialSix" => publicInitialSix
 
 /-- Full-range (`68..65535`) closed mixed TCP + UDP lifecycle headline for any
 native-TX driver: zero IP arrival, `SixFitBounds`, empty-route, clock, global
-retained-source exclusion, or exact-TX premises. Both intermediate polls and
-the final poll take step-local `MixedPollSyncAdmission`. -/
+retained-source exclusion, or exact-TX premises, and none on what is queued at a poll. -/
 theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
@@ -86,7 +84,6 @@ theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
@@ -99,19 +96,8 @@ theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
-  rcases udpPack with ⟨r4, Rel4, start4, m4, keepsTooBig, failedV6, waitingV6⟩
-  dsimp only at udpForm udpRel
-  subst r4; subst Rel4
-  let udpPack' : UdpBundlePack UdpMem ss.udp.udp UdpConfiguredEvent :=
-    { r₄ := udpConfiguredForm _ udpCfgLive
-      Rel₄ := UdpConfiguredStableRel UdpMem udpCfgLive _ udpCount
-      start₄ := start4
-      m₄ := m4
-      keepsTooBig := keepsTooBig
-      failedV6 := failedV6
-      waitingV6 := waitingV6 }
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -129,16 +115,19 @@ theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
       (by
         intro _ _ _ _ _ _ _ _ rel handed endpoint
         exact IpNativeEmptyRoutesSixFitRel.v6_transport_from_below rel handed endpoint)
-      udpPack'
-  have lawsNoSync : EmptySixFitBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
+      udpPack
+  have laws : EmptySixFitBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
       (IpNativeEmptyRoutesSixFitRel ipCfg [] [] [] initialSix ipCtor)
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
-      udpPack'.Rel₄ (fun _ => False) :=
+      udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := fun _ _ ⟨_, hFalse⟩ _ _ => False.elim hFalse
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => UdpSocketTableInv udp sk.udp)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -150,8 +139,8 @@ theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
     admitted_mixed_lifecycle_then_poll_native_tx (bundle := bundle)
       tcpLaws.rows udpLaws tcpEntriesLaw (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
       (fun rel hRow => open_resolution_rows_ringWf rel hRow)
-      ifaceNew startTcp installed onDevice startUdp sockNew lawsNoSync
-      entries udpAddresses udpFacts
+      ifaceNew startTcp installed onDevice startUdp sockNew laws
+      entries
       IpNativeEmptyRoutesSixFitRel.stack_copied_udpSourcesValid
       (fun rel => by rw [(IpNativeEmptyRoutesSixFitRel.egressMtu rel).device, hCfgMtu, ifaceMtu])
       header_plus_ip_max_le_usize_max configured_ipHeaderBound
@@ -167,11 +156,11 @@ theorem closed_full_range_mixed_lifecycle_then_poll_native_tx
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
-      (fun ethernet related => (media related).2 ethernet) seed prefixSeq finalSyncAdm returned
+      (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack',
-    linkMtu, linkForm, linkRel, rfl, rfl, bundle, controlOut, final, devEq,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
+    linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, obs.toGrantPollStepTrace⟩, hCtx, hTable, hIpRel.empty, hIpRel.sixFit,
     rows, reach, live, hHist⟩
 
@@ -208,7 +197,6 @@ theorem closed_full_range_mixed_lifecycle_then_poll_exact_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
@@ -221,19 +209,8 @@ theorem closed_full_range_mixed_lifecycle_then_poll_exact_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
-  rcases udpPack with ⟨r4, Rel4, start4, m4, keepsTooBig, failedV6, waitingV6⟩
-  dsimp only at udpForm udpRel
-  subst r4; subst Rel4
-  let udpPack' : UdpBundlePack UdpMem ss.udp.udp UdpConfiguredEvent :=
-    { r₄ := udpConfiguredForm _ udpCfgLive
-      Rel₄ := UdpConfiguredStableRel UdpMem udpCfgLive _ udpCount
-      start₄ := start4
-      m₄ := m4
-      keepsTooBig := keepsTooBig
-      failedV6 := failedV6
-      waitingV6 := waitingV6 }
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -251,16 +228,19 @@ theorem closed_full_range_mixed_lifecycle_then_poll_exact_tx
       (by
         intro _ _ _ _ _ _ _ _ rel handed endpoint
         exact IpNativeEmptyRoutesSixFitRel.v6_transport_from_below rel handed endpoint)
-      udpPack'
-  have lawsNoSync : EmptySixFitBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
+      udpPack
+  have laws : EmptySixFitBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
       (IpNativeEmptyRoutesSixFitRel ipCfg [] [] [] initialSix ipCtor)
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
-      udpPack'.Rel₄ (fun _ => False) :=
+      udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := fun _ _ ⟨_, hFalse⟩ _ _ => False.elim hFalse
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => UdpSocketTableInv udp sk.udp)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -272,8 +252,8 @@ theorem closed_full_range_mixed_lifecycle_then_poll_exact_tx
     admitted_mixed_lifecycle_then_poll_exact_tx (bundle := bundle)
       tcpLaws.rows udpLaws tcpEntriesLaw (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
       (fun rel hRow => open_resolution_rows_ringWf rel hRow) exactTx
-      ifaceNew startTcp installed onDevice startUdp sockNew lawsNoSync
-      entries udpAddresses udpFacts
+      ifaceNew startTcp installed onDevice startUdp sockNew laws
+      entries
       IpNativeEmptyRoutesSixFitRel.stack_copied_udpSourcesValid
       (fun rel => by rw [(IpNativeEmptyRoutesSixFitRel.egressMtu rel).device, hCfgMtu, ifaceMtu])
       header_plus_ip_max_le_usize_max configured_ipHeaderBound
@@ -289,11 +269,11 @@ theorem closed_full_range_mixed_lifecycle_then_poll_exact_tx
         have cfgMtu := (IpNativeEmptyRoutesSixFitRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEmptyRoutesSixFitRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
-      (fun ethernet related => (media related).2 ethernet) seed prefixSeq finalSyncAdm returned
+      (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack',
-    linkMtu, linkForm, linkRel, rfl, rfl, bundle, controlOut, final, devEq,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
+    linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, tr⟩, hCtx, hTable, hIpRel.empty, hIpRel.sixFit,
     rows, reach, live, hHist⟩
 
@@ -329,7 +309,6 @@ theorem closed_full_range_mixed_zero_udp_recovers_empty_six_fit_native_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple))
     (hZero : out.sockets.udp.count = 0#usize) :
@@ -339,7 +318,7 @@ theorem closed_full_range_mixed_zero_udp_recovers_empty_six_fit_native_tx
         GrantPollStepTrace driver tcp udp mid out timestamp) :=
   (closed_full_range_mixed_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
     udpLaws entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
-    prefixSeq finalSyncAdm returned).toEmptySixFitOutcome (fun _ => hZero)
+    prefixSeq returned).toEmptySixFitOutcome (fun _ => hZero)
 
 /-- Any mixed lifecycle run ending with `out.sockets.udp.count = 0#usize`
 recovers `AdmittedClosedEmptySixFitOutcome` verbatim (exact-TX driver). -/
@@ -372,7 +351,6 @@ theorem closed_full_range_mixed_zero_udp_recovers_empty_six_fit_exact_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple))
     (hZero : out.sockets.udp.count = 0#usize) :
@@ -382,7 +360,7 @@ theorem closed_full_range_mixed_zero_udp_recovers_empty_six_fit_exact_tx
         PollStepTrace driver tcp udp mid out timestamp) :=
   (closed_full_range_mixed_lifecycle_then_poll_exact_tx tcpLaws tcpEntriesLaw tcpBufInj
     udpLaws entries udpAddresses exactTx ifaceNew startTcp installed onDevice startUdp sockNew
-    prefixSeq finalSyncAdm returned).toEmptySixFitOutcome (fun _ => hZero)
+    prefixSeq returned).toEmptySixFitOutcome (fun _ => hZero)
 
 end ClosedMixedLifecycleCore
 
@@ -417,8 +395,6 @@ theorem closed_full_range_mixed_lifecycle_borrowed_native_tx
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -432,7 +408,7 @@ theorem closed_full_range_mixed_lifecycle_borrowed_native_tx
   closed_full_range_mixed_lifecycle_then_poll_native_tx borrowTcpStorageLaws
     borrowTcpEntriesLawful borrowBufferAsRefInjective (borrowUdpStorageLaws boot)
     (borrowUdpEntriesLawful boot) (borrowUdpSocketsMemory_addressesLawful boot)
-    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq returned
 
 /-- Borrowed `&mut [T]` full-range (`68..65535`) closed mixed TCP + UDP
 lifecycle headline for `LoopbackStorageSpec`. -/
@@ -459,8 +435,6 @@ theorem closed_full_range_mixed_lifecycle_borrowed_loopback
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -475,7 +449,7 @@ theorem closed_full_range_mixed_lifecycle_borrowed_loopback
     borrowTcpEntriesLawful borrowBufferAsRefInjective (borrowUdpStorageLaws boot)
     (borrowUdpEntriesLawful boot) (borrowUdpSocketsMemory_addressesLawful boot)
     (exactTxGrant_of_loopback loopback)
-    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq returned
 
 /-- Borrowed `&mut [T]` full-range (`68..65535`) closed mixed TCP + UDP
 lifecycle headline for `FixedLoopbackStorageSpec`. -/
@@ -502,8 +476,6 @@ theorem closed_full_range_mixed_lifecycle_borrowed_fixed_loopback
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
@@ -518,7 +490,7 @@ theorem closed_full_range_mixed_lifecycle_borrowed_fixed_loopback
     borrowTcpEntriesLawful borrowBufferAsRefInjective (borrowUdpStorageLaws boot)
     (borrowUdpEntriesLawful boot) (borrowUdpSocketsMemory_addressesLawful boot)
     (exactTxGrant_of_fixedLoopback fixedLoopback)
-    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq returned
 
 /-- Owned `Vec<T>` full-range (`68..65535`) closed mixed TCP + UDP lifecycle
 headline for any native-TX driver, with zero storage-law or protocol premises. -/
@@ -544,8 +516,6 @@ theorem closed_full_range_mixed_lifecycle_vec_native_tx
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
@@ -559,7 +529,7 @@ theorem closed_full_range_mixed_lifecycle_vec_native_tx
   closed_full_range_mixed_lifecycle_then_poll_native_tx vecTcpStorageLaws
     vecTcpEntriesLawful vecBufferAsRefInjective (vecUdpStorageLaws boot)
     (vecUdpEntriesLawful boot) (vecUdpSocketsMemory_addressesLawful boot)
-    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq returned
 
 /-- Owned `Vec<T>` full-range (`68..65535`) closed mixed TCP + UDP lifecycle
 headline for `LoopbackStorageSpec`. -/
@@ -586,8 +556,6 @@ theorem closed_full_range_mixed_lifecycle_vec_loopback
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
@@ -602,7 +570,7 @@ theorem closed_full_range_mixed_lifecycle_vec_loopback
     vecTcpEntriesLawful vecBufferAsRefInjective (vecUdpStorageLaws boot)
     (vecUdpEntriesLawful boot) (vecUdpSocketsMemory_addressesLawful boot)
     (exactTxGrant_of_loopback loopback)
-    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq returned
 
 /-- Owned `Vec<T>` full-range (`68..65535`) closed mixed TCP + UDP lifecycle
 headline for `FixedLoopbackStorageSpec`. -/
@@ -629,8 +597,6 @@ theorem closed_full_range_mixed_lifecycle_vec_fixed_loopback
       (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
     (prefixSeq : PublicMixedLifecycleSequence driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      mid timestamp)
     (returned : iface.InterfaceOf.poll driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
       mid.ifaceState timestamp mid.dev mid.sockets = ok (answer, out.toTuple)) :
     AdmittedClosedMixedOutcome vecTcpSocketsMemory (vecUdpSocketsMemory boot)
@@ -645,7 +611,7 @@ theorem closed_full_range_mixed_lifecycle_vec_fixed_loopback
     vecTcpEntriesLawful vecBufferAsRefInjective (vecUdpStorageLaws boot)
     (vecUdpEntriesLawful boot) (vecUdpSocketsMemory_addressesLawful boot)
     (exactTxGrant_of_fixedLoopback fixedLoopback)
-    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq finalSyncAdm returned
+    ifaceNew startTcp installed onDevice startUdp sockNew prefixSeq returned
 
 end ClosedMixedLifecycleStandardStorage
 

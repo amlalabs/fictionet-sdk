@@ -1,11 +1,12 @@
+import AddressOctets
 import LinkLayer.Effect.CachedLink
 import LinkLayer.Effect.Constants
 import LinkLayer.Lemmas.StationSend.Broadcast
 
 /-! # `Link::destination_slot`: the link address of a next hop
 
-An IPv4 next hop is answered from the hint, then as broadcast or multicast, then
-from the ARP table, with the place of its row. An IPv6 next hop is answered as
+169.254.255.255 is answered as broadcast first of all. Any other IPv4 next hop is
+answered from the hint, then as broadcast or multicast, then from the ARP table, with the place of its row. An IPv6 next hop is answered as
 multicast or from the ND cache, never with a place. -/
 
 open Aeneas Aeneas.Std Result
@@ -17,15 +18,23 @@ namespace LinkEffect
 
 variable {M A N O N6 R6 D6 Ow OU : Type}
 
+/-- 169.254.255.255 is answered as broadcast, whatever the ARP table and the hint hold. -/
+theorem destination_slot_link_local (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
+    (a : Std.Array U8 4#usize) (all : core.num.U32.from_be_bytes a = LINK_LOCAL_BROADCAST) :
+    Link.destination_slot mem s (.V4 a) = ok (some BROADCAST, core.num.Usize.MAX) := by
+  unfold Link.destination_slot
+  simp only [lift, Std.bind_ok, all, ↓reduceIte]
+
 /-- An IPv4 next hop the hint holds at the link's time is answered from the
-hint, with no place. -/
+hint, with no place, unless it is 169.254.255.255. -/
 theorem destination_slot_v4_cached (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 4#usize) (link : Std.Array U8 6#usize)
+    (other : core.num.U32.from_be_bytes a ≠ LINK_LOCAL_BROADCAST)
     (cached : Link.cached_link mem s (core.num.U32.from_be_bytes a) s.now = ok (some link)) :
     Link.destination_slot mem s (.V4 a) = ok (some link, core.num.Usize.MAX) := by
   unfold Link.destination_slot
   simp only [lift, Std.bind_ok]
-  rw [cached, Std.bind_ok]
+  rw [ite_eq_right other, cached, Std.bind_ok]
 
 /-- An IPv6 next hop is answered with no place. -/
 theorem destination_slot_v6_slot (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -52,8 +61,9 @@ theorem destination_slot_broadcast (mem : memory.Memory M A N O N6 R6 D6 Ow OU) 
     (a : Std.Array U8 4#usize) (all : core.num.U32.from_be_bytes a = core.num.U32.MAX)
     (cold : Link.cached_link mem s core.num.U32.MAX s.now = ok none) :
     Link.destination_slot mem s (.V4 a) = ok (some BROADCAST, core.num.Usize.MAX) := by
+  have other : core.num.U32.MAX ≠ LINK_LOCAL_BROADCAST := by rw [link_local_broadcast_eq]; decide
   unfold Link.destination_slot
-  simp only [lift, Std.bind_ok, all, cold, ↓reduceIte]
+  simp only [lift, Std.bind_ok, all, other, cold, ↓reduceIte]
 
 /-- An IPv4 group is answered with its Ethernet group unless the hint holds it. -/
 theorem destination_slot_v4_group (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
@@ -74,8 +84,13 @@ theorem destination_slot_v4_group (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (
     exact group)
   have first : Array.index_usize a 0#usize = ok (a.val[0]'(by rw [length]; decide)) :=
     read 0#usize (by rw [length]; decide)
+  have other : core.num.U32.from_be_bytes a ≠ LINK_LOCAL_BROADCAST := fun linkLocal => by
+    have same : a = Std.Array.make 4#usize [169#u8, 254#u8, 255#u8, 255#u8] :=
+      AddressOctets.u32_from_be_bytes_inj _ _ (by rw [linkLocal, link_local_broadcast_eq]; decide)
+    subst same
+    exact absurd group (by decide)
   unfold Link.destination_slot
-  simp only [lift, Std.bind_ok, cold, limited, ↓reduceIte, first, shift, is, read 1#usize (by rw [length]; decide),
+  simp only [lift, Std.bind_ok, cold, limited, other, ↓reduceIte, first, shift, is, read 1#usize (by rw [length]; decide),
     read 2#usize (by rw [length]; decide), read 3#usize (by rw [length]; decide)]
   rfl
 
@@ -138,8 +153,14 @@ theorem destination_slot_v4_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Nei
           dst.val = [1#u8, 0#u8, 94#u8, a.val.getD 1 0#u8 &&& 127#u8, a.val.getD 2 0#u8, a.val.getD 3 0#u8]) ∨
         (∃ n ∈ v.val, n.address = core.num.U32.from_be_bytes a ∧ n.kept = .Resolved ∧
           s.now.val < n.until.val ∧ n.link = dst)) ⦄ := by
+  by_cases linkLocal : core.num.U32.from_be_bytes a = LINK_LOCAL_BROADCAST
+  · rw [LinkEffect.destination_slot_link_local mi s a linkLocal, WP.spec_ok]
+    refine ⟨fun h => absurd rfl h, ?_⟩
+    rintro dst ⟨⟩
+    exact .inl ⟨Or.inr ⟨a, rfl, .inr (.inr linkLocal)⟩, rfl⟩
   unfold Link.destination_slot
   simp only [lift, Std.bind_ok]
+  rw [ite_eq_right linkLocal]
   obtain ⟨oc, eoc, hoc⟩ := ok_of_spec
     (cached_link_spec mi s v hint_ok (core.num.U32.from_be_bytes a) s.now)
   rw [eoc, Std.bind_ok]
@@ -209,7 +230,7 @@ theorem destination_slot_v4_spec (s : Link M A N O N6 R6 D6 W OU) (v : Slice Nei
               simp only [WP.spec_ok]
               refine ⟨fun h => absurd rfl h, ?_⟩
               rintro dst ⟨⟩
-              exact .inl ⟨Or.inr ⟨a, rfl, hb'.mp rfl⟩, rfl⟩
+              exact .inl ⟨Or.inr ⟨a, rfl, (hb'.mp rfl).imp_right .inl⟩, rfl⟩
             | false =>
               rw [ite_eq_right Bool.false_ne_true]
               simp

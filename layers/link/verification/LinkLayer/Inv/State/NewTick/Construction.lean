@@ -248,7 +248,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               clock_eq := rfl
               addrs4_len := by simp
               addrs4_nodup := by simp
-              addrs4_eq := by simp [_root_.Link.Calls.State.initial, linkCfg]
+              addrs4_perm := by simp [_root_.Link.Calls.State.initial, linkCfg]
               nb_nodup := by
                 intro i j hi _ _ n1 _ hn1 _ hne
                 change (arrayMutBack arenas.neighbours nb1).val[i]? = some n1 at hn1
@@ -459,6 +459,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               rs_len := by simp [_root_.Link.Calls.State.initial, nd₀]
               rs_last := ⟨fun _ => rfl, fun h => absurd rfl h⟩
               rs_solicit_at := fun h => absurd rfl h
+              rs_asked := fun h => by cases h
               due_bound := by
                 refine ⟨le_refl _, fun i hi => by simp [nd₀] at hi, ?_, ?_⟩
                 · intro n hn hnz; change n ∈ (arrayMutBack arenas.neighbours6 c1).val at hn

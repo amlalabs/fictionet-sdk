@@ -36,7 +36,7 @@ theorem solicit_due_of_inv {s : ArrayLink} (inv : SolicitAtInv s) (r : rsReadyPr
     s.nd.solicit_at.val ≤ s.now.val := by
   obtain ⟨ne, -, ready⟩ := r
   rcases inv ne with ⟨z, e⟩ | ⟨pos, -, l, hl, e⟩
-  · rcases ready with ⟨-, d, -⟩ | ⟨nz, -⟩
+  · rcases ready with ⟨-, d⟩ | ⟨nz, -⟩
     · rw [e]; unfold activeAt; omega
     · exact absurd z nz
   · rcases ready with ⟨z, -⟩ | ⟨-, m⟩

@@ -1,7 +1,7 @@
 //! What a change of the addresses or routes leaves as it was, through the
 //! public `Net` on Ethernet, on memory the network owns and memory it
 //! borrows: the addresses still configured (`held`), the ICMP messages owed
-//! (`owed`), the datagrams of a closed socket (`closed`), and the path MTU
+//! (`owed`), the ARP replies queued (`arp`), the datagrams of a closed socket (`closed`), and the path MTU
 //! and Redirect learned (`learned`). And where the host sends from an
 //! address it only takes in under `any_ip` (`taken`), also on bare IP.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -19,6 +19,7 @@ use fictionet_net::{Config, Limits, Net, OwnedNet, net_storage};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
+mod arp;
 mod closed;
 mod held;
 mod learned;

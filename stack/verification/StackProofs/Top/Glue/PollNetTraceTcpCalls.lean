@@ -1,5 +1,6 @@
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollTcpTableRanConsume
+import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollTcpTableRanClose
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice

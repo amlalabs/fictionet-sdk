@@ -8,7 +8,7 @@ Wires `ipNativeEvolvedRel_admittedClockSpec_full_range`,
 `ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap`
 (`IpNativeV4WrapRouteResidue`), `ipConfigureCommitStep_native`,
 `configuredLinkBundlePack_of_iface_new`, `OpenResolutionRelWithSettle`, and
-`UdpConfiguredStableRel` into full-range (`68..65535`) routed mixed TCP + UDP
+`RetainedUdpBundleRel` into full-range (`68..65535`) routed mixed TCP + UDP
 headlines supporting arbitrary interleaved accepted/refused routed `configure`,
 `poll`, all 12 TCP socket operations, and all UDP socket operations (including
 live UDP rows `count > 0`). -/
@@ -64,7 +64,7 @@ private theorem ipNativeEvolvedRel_commitReadback_rm
 
 /-- Full `68..65535` routed mixed `PublicRoutedMixedSequence` headline (staged
 outcome, arbitrary native-TX driver) parameterized by
-`IpNativeHighMtuLiveRouteObligations` and step-local `MixedPollSyncAdmission`. -/
+`IpNativeHighMtuLiveRouteObligations`. -/
 theorem public_full_range_routed_mixed_sequence_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
@@ -105,19 +105,8 @@ theorem public_full_range_routed_mixed_sequence_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
-  rcases udpPack with ⟨r4, Rel4, start4, m4, keepsTooBig, failedV6, waitingV6⟩
-  dsimp only at udpForm udpRel
-  subst r4; subst Rel4
-  let udpPack' : UdpBundlePack UdpMem ss.udp.udp UdpConfiguredEvent :=
-    { r₄ := udpConfiguredForm _ udpCfgLive
-      Rel₄ := UdpConfiguredStableRel UdpMem udpCfgLive _ udpCount
-      start₄ := start4
-      m₄ := m4
-      keepsTooBig := keepsTooBig
-      failedV6 := failedV6
-      waitingV6 := waitingV6 }
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -135,17 +124,20 @@ theorem public_full_range_routed_mixed_sequence_native_tx
       (by
         intro _ _ _ _ _ _ _ _ rel handed endpoint
         exact IpNativeEvolvedRel.v6_transport_from_below rel handed endpoint)
-      udpPack'
-  have lawsNoSync : RouteLifecycleBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
+      udpPack
+  have laws : RouteLifecycleBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
       (IpNativeEvolvedRel ipCfg [] [] [] initialSix ipCtor)
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
-      udpPack'.Rel₄ (fun _ => False) :=
+      udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
       ipAcquire := ipNativeEvolvedRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigure := ipConfigureCommitStep_native
       ipCommitReadback := ipNativeEvolvedRel_commitReadback_rm
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := fun _ _ ⟨_, hFalse⟩ _ _ => False.elim hFalse
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => UdpSocketTableInv udp sk.udp)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -156,8 +148,7 @@ theorem public_full_range_routed_mixed_sequence_native_tx
     admitted_routed_mixed_sequence (bundle := bundle) tcpLaws.rows udpLaws tcpEntriesLaw
       (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
       (fun rel hRow => open_resolution_rows_ringWf rel hRow)
-      ifaceNew startTcp installed onDevice startUdp sockNew lawsNoSync entries udpAddresses
-      udpFacts IpNativeEvolvedRel.stack_copied_udpSourcesValid
+      ifaceNew startTcp installed onDevice startUdp sockNew laws entries IpNativeEvolvedRel.stack_copied_udpSourcesValid
       header_plus_ip_max_le_usize_max configured_ipHeaderBound
       (fun before after => (media after).1.trans (media before).1.symm)
       (fun live => (IpNativeEvolvedRel.egressMtu live).payload)
@@ -177,8 +168,8 @@ theorem public_full_range_routed_mixed_sequence_native_tx
   have hIpRel : IpNativeEvolvedRel ipCfg [] [] [] initialSix ipCtor final.lower.upper g₂ h₂ :=
     hIpEq.symm ▸ hIpRelOut
   obtain ⟨c, e4, e6, st, atSt⟩ := ipNativeEvolvedRel_at_live_routes_rm hIpRel hIpEq
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack',
-    linkMtu, linkForm, linkRel, rfl, rfl, bundle, controlOut, final, devEq, obs,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
+    linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq, obs,
     hInst, hChg, hTbl, rows, reach, g₂, h₂, c, e4, e6, st, atSt⟩
 
 /-- Full `68..65535` routed mixed `PublicRoutedMixedSequence` + closing `poll`
@@ -214,7 +205,6 @@ theorem public_full_range_routed_mixed_then_poll_native_tx
       IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
       IpNativeHighMtuLiveRouteObligations R MB cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
@@ -227,19 +217,8 @@ theorem public_full_range_routed_mixed_then_poll_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
-  rcases udpPack with ⟨r4, Rel4, start4, m4, keepsTooBig, failedV6, waitingV6⟩
-  dsimp only at udpForm udpRel
-  subst r4; subst Rel4
-  let udpPack' : UdpBundlePack UdpMem ss.udp.udp UdpConfiguredEvent :=
-    { r₄ := udpConfiguredForm _ udpCfgLive
-      Rel₄ := UdpConfiguredStableRel UdpMem udpCfgLive _ udpCount
-      start₄ := start4
-      m₄ := m4
-      keepsTooBig := keepsTooBig
-      failedV6 := failedV6
-      waitingV6 := waitingV6 }
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -257,17 +236,20 @@ theorem public_full_range_routed_mixed_then_poll_native_tx
       (by
         intro _ _ _ _ _ _ _ _ rel handed endpoint
         exact IpNativeEvolvedRel.v6_transport_from_below rel handed endpoint)
-      udpPack'
-  have lawsNoSync : RouteLifecycleBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
+      udpPack
+  have laws : RouteLifecycleBatchLaws R MB tcp udp s.cx.device_ip_mtu false linkPack.Rel₁
       (IpNativeEvolvedRel ipCfg [] [] [] initialSix ipCtor)
       (TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey s.cx.device_ip_mtu)
-      udpPack'.Rel₄ (fun _ => False) :=
+      udpPack.Rel₄ (fun sk => UdpSocketTableInv udp sk.udp) :=
     { event := fun active => IpEvolvedEv.normal (.setAcquiring4 active)
       ipAcquire := ipNativeEvolvedRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigure := ipConfigureCommitStep_native
       ipCommitReadback := ipNativeEvolvedRel_commitReadback_rm
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := fun _ _ ⟨_, hFalse⟩ _ _ => False.elim hFalse
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => UdpSocketTableInv udp sk.udp)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -279,8 +261,7 @@ theorem public_full_range_routed_mixed_then_poll_native_tx
     admitted_routed_mixed_then_poll_native_tx (bundle := bundle) tcpLaws.rows udpLaws tcpEntriesLaw
       (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
       (fun rel hRow => open_resolution_rows_ringWf rel hRow)
-      ifaceNew startTcp installed onDevice startUdp sockNew lawsNoSync entries udpAddresses
-      udpFacts IpNativeEvolvedRel.stack_copied_udpSourcesValid
+      ifaceNew startTcp installed onDevice startUdp sockNew laws entries IpNativeEvolvedRel.stack_copied_udpSourcesValid
       header_plus_ip_max_le_usize_max configured_ipHeaderBound
       (fun before after => (media after).1.trans (media before).1.symm)
       (fun live => (IpNativeEvolvedRel.egressMtu live).payload)
@@ -294,10 +275,10 @@ theorem public_full_range_routed_mixed_then_poll_native_tx
         have cfgMtu := (IpNativeEvolvedRel.egressMtu ipStart).device.symm.trans initMtu.device
         have same := (IpNativeEvolvedRel.egressMtu ipLive).device.trans cfgMtu
         rw [linkDevice, linkNd, same]; exact ⟨ifaceMtu, ifaceMtu⟩)
-      (fun ethernet related => (media related).2 ethernet) seed prefixSeq finalSyncAdm returned
+      (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hIpEq : final.lower.upper = out.ifaceState.stack.ip := by rw [rows.2]; rfl
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack',
-    linkMtu, linkForm, linkRel, rfl, rfl, bundle, controlOut, final, devEq,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
+    linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, lastObs⟩, hInst, hChg, hTbl, rows, reach, live,
     g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rL, ipNativeEvolvedRel_at_live_routes_rm rI hIpEq,
     rT, rU, j12, jPair⟩
@@ -381,7 +362,6 @@ theorem public_full_range_routed_mixed_then_poll_exact_tx
       IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
       IpNativeHighMtuLiveRouteObligations R MB cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
@@ -394,7 +374,7 @@ theorem public_full_range_routed_mixed_then_poll_exact_tx
     hInst, hChg, hTbl, rows, reach, live, g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H,
     rL, rI, rT, rU, j12, jPair⟩ :=
     public_full_range_routed_mixed_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj udpLaws entries
-      udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew routeObs prefixSeq finalSyncAdm returned
+      udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew routeObs prefixSeq returned
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, f, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, ctrl, fin, devEq,
     ⟨obs.toExactTx exactTx, lastObs.toExactTx exactTx⟩,
@@ -437,7 +417,6 @@ theorem public_full_range_routed_mixed_v4_wrap_then_poll_native_tx
       IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
       IpNativeV4WrapRouteResidue R MB cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
@@ -448,7 +427,7 @@ theorem public_full_range_routed_mixed_v4_wrap_then_poll_native_tx
   public_full_range_routed_mixed_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj udpLaws
     entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
     (fun cfg ctor startRel => (residue cfg ctor startRel).toHighMtuObligations)
-    prefixSeq finalSyncAdm returned
+    prefixSeq returned
 
 /-- Exact-TX specialization of `public_full_range_routed_mixed_v4_wrap_then_poll_native_tx`. -/
 theorem public_full_range_routed_mixed_v4_wrap_then_poll_exact_tx
@@ -483,7 +462,6 @@ theorem public_full_range_routed_mixed_v4_wrap_then_poll_exact_tx
       IpNativeEvolvedRel cfg [] [] [] initialSix ctor s.stack.ip [] [] →
       IpNativeV4WrapRouteResidue R MB cfg [] [] [] initialSix ctor)
     (prefixSeq : PublicRoutedMixedSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ mid)
-    (finalSyncAdm : MixedPollSyncAdmission driver tcp udp mid timestamp)
     (returned : iface.InterfaceOf.poll driver tcp udp mid.ifaceState timestamp mid.dev mid.sockets =
       ok (answer, out.toTuple)) :
     AdmittedRouteLifecycleOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
@@ -494,7 +472,7 @@ theorem public_full_range_routed_mixed_v4_wrap_then_poll_exact_tx
   public_full_range_routed_mixed_then_poll_exact_tx tcpLaws tcpEntriesLaw tcpBufInj udpLaws
     entries udpAddresses exactTx ifaceNew startTcp installed onDevice startUdp sockNew
     (fun cfg ctor startRel => (residue cfg ctor startRel).toHighMtuObligations)
-    prefixSeq finalSyncAdm returned
+    prefixSeq returned
 
 end RoutedMixedFullRange
 

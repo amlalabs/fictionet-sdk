@@ -140,7 +140,8 @@ theorem keepsProgram_removeUdp (handle : sockets.UdpHandle) (minted : handle.tag
   obtain ⟨close, rest⟩ := socketSet_remove_udp_closes ran
   obtain ⟨table, rfl⟩ : ∃ table, now = { before.sockets with udp := table } := ⟨_, rest⟩
   exact fun stands saw _ _ shown read tells _ clock =>
-    keeps_close (now := table) minted close stands saw shown.1 rfl ((saw.udp_record rfl rfl).resolve_right id) read tells clock
+    keeps_close (now := table) minted close stands saw shown.1 rfl
+      ((saw.udp_record rfl rfl).resolve_right id) read tells clock
 
 #print axioms keepsProgram_closeUdp
 #print axioms keepsProgram_removeUdp
