@@ -354,3 +354,20 @@
     preserving earlier option errors while silently discarding violations at or
     after the limit.
 - **Goes away** No.
+
+## No Parameter Problem about an octet the 32-bit Pointer cannot name
+
+- **Does** When the octet in error of an IPv6 jumbogram is 2^32 octets or more
+  from the start of the packet, the host discards the packet and sends no
+  ICMPv6 Parameter Problem. For an octet before that the message is sent as
+  usual.
+- **RFC 8200 section 4.4** "If Segments Left is non-zero, the node must discard
+  the packet and send an ICMP Parameter Problem, Code 0, message to the packet's
+  Source Address, pointing to the unrecognized Routing Type."
+- **RFC 4443 section 3.4** The Pointer "Identifies the octet offset within the
+  invoking packet where the error was detected." The figure gives it 32 bits.
+- **Kind** Departs, where the RFCs ask for a message that cannot be written.
+- **Why** A jumbogram has up to 2^32 + 39 octets (RFC 2675 section 2). The low
+  32 bits of a later offset would point at an octet of the IPv6 header that is
+  not in error.
+- **Goes away** No.

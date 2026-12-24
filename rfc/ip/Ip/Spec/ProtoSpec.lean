@@ -2313,11 +2313,15 @@ required action: 10 "regardless of whether or not the packet's Destination
 Address was a multicast address, send an ICMP Parameter Problem, Code 2", 11
 "only if the packet's Destination Address was not a multicast address" (RFC 8200
 4.2); action 01 sends nothing. Unrecognized Routing Type with Segments Left
-non-zero: "must discard the packet and send" (RFC 8200 4.4). Every other report
-is a SHOULD (RFC 8200 4, 4.5; RFC 4443 3.4) and may be omitted. All are subject to
-the rate limit and the restrictions of RFC 4443 2.4 (e), (f), which "TAKE
+non-zero: "must discard the packet and send" (RFC 8200 4.4). The Pointer has 32
+bits: "Identifies the octet offset within the invoking packet where the error was
+detected" (RFC 4443 3.4). No message can point to octet 2^32 or later of a
+jumbogram (RFC 2675 2 allows 2^32 + 39 octets), so silence is allowed there. Every
+other report is a SHOULD (RFC 8200 4, 4.5; RFC 4443 3.4) and may be omitted. All are
+subject to the rate limit and the restrictions of RFC 4443 2.4 (e), (f), which "TAKE
 PRECEDENCE" (`Icmp6ErrorForbidden`, `Icmp6RateLimited`). -/
 def Ipv6Error.AllowedReport (dstMulticast : Bool) (e : Ipv6Error) (r : ErrorReport) : Prop :=
+  (r = .silent ∧ ∃ code pointer, e.report = .parameterProblem code pointer ∧ 2 ^ 32 ≤ pointer) ∨
   match e with
   | .optionUnrecognized _ 2 => r = e.report
   | .optionUnrecognized _ 3 => if dstMulticast then r = .silent else r = e.report
