@@ -44,7 +44,7 @@ theorem tcpClock_from (o : Offsets) (s : Settings) {iface last : p.Iface} {socke
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p} {g : Program}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
     (knew : g.tcpNow = sockets.tcp.now.val) : TcpClockFrom o s calls g :=
-  ProgramTrace.along (Inv := fun _ sockets _ (g : Program) => g.tcpNow = sockets.tcp.now.val)
+  ProgramTrace.along (p := p) (Inv := fun _ sockets _ (g : Program) => g.tcpNow = sockets.tcp.now.val)
     (Goal := fun calls _ g => TcpClockFrom o s calls g)
     (fun _ _ _ => trivial)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table knew ih step shown => by

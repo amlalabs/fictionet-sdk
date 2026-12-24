@@ -149,7 +149,7 @@ theorem ProgramSteps.mono {p : PublicProfile} {one two : ∀ p, Shows p}
 theorem programMeetsRfc_of_run (run : RunMeetsRfc) : ProgramMeetsRfc := by
   obtain ⟨o, all⟩ := run
   refine ⟨o, ?_⟩
-  intro p initial last final start calls
+  intro p initial start last final calls
   obtain ⟨s, steps, made, listed, allowed⟩ := all p start calls
   exact ⟨s, steps, made, listed.mono (fun _ _ _ _ _ step => step.shown), allowed⟩
 
