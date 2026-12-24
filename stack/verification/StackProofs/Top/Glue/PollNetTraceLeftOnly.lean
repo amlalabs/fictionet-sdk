@@ -99,8 +99,14 @@ theorem kept_of_offered {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {b 
   allowed := kept.allowed
   below := by simpa [tookBelow_append, tookBelow] using kept.below
   above := by simpa [tookAbove_append, tookAbove] using kept.above
-  up := by simpa [ups, Ev.asUp] using kept.up
-  down := by simpa [downs, Ev.asDown] using kept.down
+  up := by
+    have up := kept.up
+    rw [ups_append, show ups [(.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N)] = [] from rfl, List.append_nil] at up
+    exact up
+  down := by
+    have down := kept.down
+    rw [downs_append, show downs [(.offered b : Ev Bl Ab Rq Ur Rd Rf Q A N)] = [] from rfl, List.append_nil] at down
+    exact down
 
 end Generic
 
