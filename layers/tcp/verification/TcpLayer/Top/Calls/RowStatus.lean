@@ -12,7 +12,7 @@ import TcpLayer.Top.Calls.RowReads
 * `open_row_room`: its send buffer has room exactly while the octets given to SEND and not acknowledged are fewer
   than the buffer holds.
 
-Each is for every reading of the log. A CLOSED row is in `RowStatusClosed`. -/
+Each is for every reading of the log, of a row that has nothing queued in LISTEN (`ListensEmpty`). A CLOSED row is in `RowStatusClosed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -66,17 +66,17 @@ theorem asked_of_active (active : activeOpen log = true) : (entries log).any act
   | _ => cases is
 
 /-- The state of an open row, in every reading of the log. -/
-theorem open_row_state (given : GivesRel mem laws config key cookieKey deviceMtu s l h)
+theorem open_row_state (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (project l)) ds (tcpCookieTags cookieKey))
     (now : current (ds (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log)) :
     ended (proj (entries log)) = false ∧ StateIs row.incarnation.state c.agreed log := by
-  obtain ⟨-, -, all⟩ := open_row_reads given read named open_
+  obtain ⟨-, -, all⟩ := open_row_reads rel empty read named open_
   obtain ⟨c', log', now', said⟩ := all ds reads
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now.symm.trans now'))
-  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
+  obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [named]
@@ -101,7 +101,7 @@ theorem open_row_state (given : GivesRel mem laws config key cookieKey deviceMtu
     simp_all
 
 /-- A row that is open and not released may send exactly while its user has not ended the connection. -/
-theorem open_row_may_send (given : GivesRel mem laws config key cookieKey deviceMtu s l h)
+theorem open_row_may_send (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : TcpEffect.ownsName row nm.generation) (open_ : row.incarnation.state ≠ .Closed)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -110,11 +110,11 @@ theorem open_row_may_send (given : GivesRel mem laws config key cookieKey device
     ∃ may, stream.Tcp.row_may_send mem s nm.row = ok may ∧
       (may = true ↔ (row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait) ∧
         ∀ t, .user t .close ∉ entries log ∧ .user t .abort ∉ entries log ∧ .user t .release ∉ entries log) := by
-  obtain ⟨released, -, all⟩ := open_row_reads given read owned.1 open_
+  obtain ⟨released, -, all⟩ := open_row_reads rel empty read owned.1 open_
   obtain ⟨c', log', now', said⟩ := all ds reads
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now.symm.trans now'))
   refine ⟨_, row_may_send_some read, ?_⟩
-  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
+  obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
@@ -143,7 +143,7 @@ theorem open_row_may_send (given : GivesRel mem laws config key cookieKey device
 
 /-- The free octets of an open row's send buffer, while it may send: none exactly when the octets given to SEND and
 not acknowledged fill the buffer. -/
-theorem open_row_room (given : GivesRel mem laws config key cookieKey deviceMtu s l h)
+theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (empty : TcpEffect.ListenEmpty row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation)
     (may : stream.Tcp.row_may_send mem s nm.row = ok true)
@@ -157,10 +157,10 @@ theorem open_row_room (given : GivesRel mem laws config key cookieKey deviceMtu 
   have open_ : row.incarnation.state ≠ .Closed := fun closed => by
     rw [closed] at may'
     cases may'
-  obtain ⟨-, -, all⟩ := open_row_reads given read named open_
+  obtain ⟨-, -, all⟩ := open_row_reads rel empty read named open_
   obtain ⟨c', log', now', said⟩ := all ds reads
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now.symm.trans now'))
-  obtain ⟨⟨-, _, base, -⟩, -⟩ := given
+  obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have ring := (rows.rows.slot_wf nm.row row slot).send_ring

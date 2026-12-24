@@ -29,7 +29,7 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token
     have same : ∀ row : conn.Conn Bf Rn, HeldAs row row ∧ row.incarnation.wait_v6 =
         if row.incarnation.wait_v6 = 0#u64 then 0#u64 else row.incarnation.wait_v6 := fun row =>
       ⟨.refl row, by split <;> simp only [*]⟩
-    exact ⟨fun _ row slot => ⟨row, slot, same row⟩, fun _ row slot => ⟨row, slot, same row⟩⟩
+    exact ⟨fun _ row slot => ⟨row, slot, same row⟩, fun _ row slot => ⟨row, slot, same row⟩, rfl⟩
   obtain ⟨next, native, _, counted, _, reads⟩ :=
     TcpEffect.failed_v6_effect mem laws.rows before now zero countRead
   obtain rfl := Library.ok_inj (native.symm.trans run)
@@ -40,7 +40,8 @@ theorem RowsRel.of_failed (laws : TcpStorageLaws mem) {count : Usize} {now token
     intro row
     unfold TcpEffect.failIfWaiting
     split <;> exact ⟨⟨rfl, rfl, id, id, fun _ => id, id⟩, rfl⟩
-  refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, same old⟩⟩
+  refine ⟨fun i row slot => ?_, fun i old slot => ⟨_, (slots i _).mpr ⟨old, slot, rfl⟩, same old⟩,
+    counted.trans countRead.symm⟩
   obtain ⟨old, prior, rfl⟩ := (slots i row).mp slot
   exact ⟨old, prior, same old⟩
 
@@ -84,7 +85,7 @@ theorem HoldersKept.of_waiting (laws : TcpStorageLaws mem) {marked : Tcp M Bf Rn
     obtain ⟨next, native, shape, sameCount, reads⟩ := TcpEffect.waiting_v6_row mem laws.rows before token selected observed
     obtain rfl := Library.ok_inj (native.symm.trans wait)
     have first : HoldersKept mem before next := by
-      refine ⟨fun j found slot => ?_, fun j found slot => ?_⟩ <;>
+      refine ⟨fun j found slot => ?_, fun j found slot => ?_, sameCount⟩ <;>
         obtain ⟨n, countedAt, below, read⟩ := slot <;> by_cases here : j = i
       · subst here
         rw [reads, ite_eq_left rfl] at read

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
-import StackProofs.Top.Glue.PollTcpFreeUnnamedPolls
+import StackProofs.Top.Glue.PollTcpFreeUnnamed
 import StackProofs.Top.Glue.PollTcpHeldFor
 import StackProofs.Top.Glue.PollTcpSeated
 
@@ -16,7 +16,7 @@ Both speak of the row there is; `TcpSeated` says that there is one. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (RowsNumbered RowsNumberedBut settle_numbered)
+open TcpLayerTopJoin (RowsHeldBut)
 
 set_option autoImplicit false
 
@@ -49,7 +49,7 @@ def TcpOpenedKept (tcp : sockets.TcpMemory TM TE B G C O) (but : Usize → Prop)
 variable {one two three : sockets.tcp.TcpSockets TM TE B G C O} {but : Usize → Prop}
 
 /-- The frame: outside the places `but` the step keeps the entries in use and the generations of the rows. -/
-theorem TcpNamedNumbered.step (named : TcpNamedNumbered tcp one) (numbers : RowsNumberedBut Mem but one.host two.host)
+theorem TcpNamedNumbered.step (named : TcpNamedNumbered tcp one) (held : RowsHeldBut Mem but one.host two.host)
     (entries : TcpOpenedKept tcp but one two)
     (there : ∀ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es' →
       ∀ (i : Usize) e' row, but i → es'[i]? = some e' → e'.state = .Named → SlotSome Mem two.host i row →
@@ -59,9 +59,9 @@ theorem TcpNamedNumbered.step (named : TcpNamedNumbered tcp one) (numbers : Rows
   · exact there es' read' i e' row other here' inUse slot
   · obtain ⟨es, read, back⟩ := entries es' read'
     obtain ⟨e, here, was, same⟩ := back i e' other here' inUse
-    obtain ⟨old, held, number⟩ := numbers i row slot other
+    obtain ⟨old, prior, same_⟩ := held i row slot other
     rw [same]
-    exact (named es read i e old here was held).kept number
+    exact (named es read i e old here was prior).kept same_
 
 theorem TcpNamedNumbered.same (named : TcpNamedNumbered tcp one) (host : two.host = one.host)
     (entries : two.entries = one.entries) : TcpNamedNumbered tcp two := by
@@ -135,7 +135,7 @@ theorem tcpOpenedKept_set_options {handle : sockets.TcpHandle} {options answer}
 
 /-- One entry written, on a table whose rows keep their generations. -/
 theorem TcpNamedNumbered.write (named : TcpNamedNumbered tcp one)
-    (numbers : RowsNumberedBut Mem (fun _ => False) one.host two.host) {at_ : Usize} {es : Slice sockets.TcpEntry}
+    (held : RowsHeldBut Mem (fun _ => False) one.host two.host) {at_ : Usize} {es : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {next : Option sockets.TcpEntry}
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back))
     (wrote : two.entries = back (es.set_opt at_ next))
@@ -151,9 +151,9 @@ theorem TcpNamedNumbered.write (named : TcpNamedNumbered tcp one)
   obtain rfl := Library.ok_inj (again.symm.trans read')
   have rest (e : sockets.TcpEntry) (here : esRef[i]? = some e) (was : e.state = .Named)
       (same : e'.opened = e.opened) : HeldFor e'.opened row := by
-    obtain ⟨old, held, number⟩ := numbers i row slot id
+    obtain ⟨old, prior, same_⟩ := held i row slot id
     rw [same]
-    exact (named esRef read i e old here was held).kept number
+    exact (named esRef read i e old here was prior).kept same_
   cases next with
   | none =>
     rw [slice_set_opt_none_getElem?] at here'

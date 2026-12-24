@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollTcpHostRanRelated
 import TcpLayer.Top.Calls.AbortShuts
 import TcpLayer.Top.Calls.NamesBelow
 import TcpLayer.Top.Join.RowsHeldRel
-import TcpLayer.Top.Join.RowsNumberedInPlace
+import TcpLayer.Top.Join.HoldersInPlace
 
 /-! # What a run of host calls says of one connection
 
