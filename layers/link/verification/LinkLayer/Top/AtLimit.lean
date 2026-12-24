@@ -99,7 +99,7 @@ theorem meets_at_limit
       have at' : s'.receive_limit = limit := (arrive_keeps ran).trans at_
       refine ⟨a, s', ran, hands, ?_⟩
       rcases taken with ⟨es, after, time, on, held, up⟩ | ⟨done, owes, control, es, after, time, on⟩
-      · refine .inl ⟨es, fun open_ => ⟨after open_, at'⟩, time, on, fun is => (held is).restrict keep at', ?_⟩
+      · refine .inl ⟨es, fun open_ => ⟨after open_, at'⟩, time, on, fun is => (held is).restrict (keep.log (rd := rd)) at', ?_⟩
         intro x is why back
         obtain ⟨s'', es', refused, after', time', on'⟩ := up x is why back
         exact ⟨s'', es', refused, ⟨after', (refused_keeps refused).trans at'⟩, time', on'⟩
