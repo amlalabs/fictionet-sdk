@@ -345,7 +345,6 @@ inductive Wants (now : Nat) (hop : List UInt8) : Prop where
       (from_ : HasSource s r (RfcFormIpReading.ipAddrOf x.2.source))
       (goes : GoesTo s r now
         (pathOf (RfcFormIpReading.ipAddrOf x.2.source) (RfcFormIpReading.ipAddrOf x.2.to_.remote.address) 0) hop)
-  | message (first : IpNow s r fun st => ∃ f rest, st.q.owed = f :: rest ∧ f.nextHop = hop)
 
 /-- Nothing that may go is left, at the time `clock`; with `noRoom`, the device refused a frame. -/
 structure NothingLeft (addressing : iface.Addressing) (clock : Int) : Prop where

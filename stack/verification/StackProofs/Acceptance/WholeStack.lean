@@ -279,6 +279,11 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   /-- A packet that waits because no request for its hop may go yet is asked for as soon as one may. -/
   spaced : ∀ hop, Wants o s r g (msOf from_) hop → NoRequestYet s r (msOf from_) hop → ¬ LinkWaits s r hop →
     ∀ t, msOf from_ < t → ¬ NoRequestYet s r t hop → Before from_ due (t + 1)
+  /-- The same for the first message of IP, in one run of its rules, as in `NothingLeft.messages`: they leave open whether a
+  Redirect moves a message that is owed (`RedirectRerouted4`). -/
+  spacedMessage : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
+    NoRequestYet s r (msOf from_) f.nextHop → ¬ LinkWaits s r f.nextHop →
+      ∀ t, msOf from_ < t → ¬ NoRequestYet s r t f.nextHop → Before from_ due (t + 1)
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
 
