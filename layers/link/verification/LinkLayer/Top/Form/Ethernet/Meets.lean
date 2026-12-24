@@ -1,7 +1,7 @@
 import LinkLayer.Top.Form.Ethernet.Calls
-import LinkLayer.Top.AtLimit
 import LinkLayer.Top.Form.Ethernet.Header
 import LinkLayer.Top.Form.Ethernet.Prepare
+import LinkLayer.Top.Form.LogsOwn
 import TcpProtoSpec.Decide
 import LinkLayer.Top.ReceiveLimit
 
@@ -16,7 +16,7 @@ open Machines Machines.Calls
 open LinkLayerState LinkLayerTop LinkLayerArp LinkLayerNdCore LinkLayerNdBridge LinkDriven LinkEffect
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
-open LinkReceiveLimit (AtLimit Unlimited meets_at_limit meets_unlimited)
+open LinkReceiveLimit (AtLimit Unlimited meets_unlimited)
 
 set_option autoImplicit false
 
@@ -224,54 +224,23 @@ theorem linkConfigRel_progress_spec (c₀ : _root_.Link.Calls.Config) :
     · omega
     · omega
 
-/-- `linkConfigRel_meets_rfc`, but for what it says of an arrival. -/
-theorem linkConfigRel_meets_rfc_but_arrive (c₀ : _root_.Link.Calls.Config) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
-      _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
-      (fun _ _ => True) (fun _ _ => True) (LinkConfigRel c₀)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
-      (arrivalEvidence := some fun _ => False) := by
+/-- What each call of an Ethernet link with IPv6 gives and logs. -/
+theorem linkConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
+    LogsOwn c₀ _root_.Link.Calls.linkReading (LinkConfigRel c₀) := by
   rw [← linkReading_eq_core]
   exact
     { kept := fun ⟨_, body⟩ => body.kept
-      arrive := fun _ _ _ none_ => none_.elim
-      call := fun now q hadm hrel => by
-        obtain ⟨x, s', es, run, rel, at_time, on_time, -⟩ := linkConfigRel_call_spec now q hadm hrel
-        exact ⟨x, s', es, run, rel, at_time, on_time⟩
-      pull := fun now hrel => by
-        obtain ⟨p, s', es, pulled, rel, at_time, on_time, refused, -⟩ := linkConfigRel_pull_spec now hrel
-        exact ⟨p, s', es, pulled, rel, at_time, on_time, fun x up why back => by
-          obtain ⟨s'', es', run, rel', at', on', -⟩ := refused x up why back
-          exact ⟨s'', es', run, rel', at', on'⟩⟩
-      header := fun rq hrel => by
-        obtain ⟨o, prepared, run, rel, again, answered, later, never⟩ := linkConfigRel_header_spec LinkLayerNdBridge.topDeps rq hrel
-        refine ⟨o, prepared, run, rel, again, fun hd given => ?_, later, fun f given now => ?_⟩
-        · obtain ⟨len, least, wrap, refusal⟩ := answered hd given
-          refine ⟨len, least, fun now out fits sized => ?_, fun f selected => ?_⟩
-          · obtain ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time, -⟩ := wrap now out fits sized
-            exact ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time⟩
-          · obtain ⟨g, refused, each⟩ := refusal f selected
-            refine ⟨g, refused, fun now => ?_⟩
-            obtain ⟨es, rel, at_time, on_time, -⟩ := each now
-            exact ⟨es, rel, at_time, on_time⟩
-        · obtain ⟨es, rel, at_time, on_time, -⟩ := never f given now
-          exact ⟨es, rel, at_time, on_time⟩
-      want := fun now rq hrel => by
-        obtain ⟨s', es, run, rel, at_time, on_time, -⟩ := linkConfigRel_want_spec now rq hrel
-        exact ⟨s', es, run, rel, at_time, on_time⟩
-      prepare := fun now hrel => by
-        obtain ⟨o, s', es, run, rel, at_time, answered, quiet, -⟩ := linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps now hrel
-        refine ⟨o, s', es, run, rel, at_time, fun hd given => ?_, quiet⟩
-        obtain ⟨len, sized, on_time, emit, unsent, deferred⟩ := answered hd given
-        refine ⟨len, sized, on_time, fun out outLen => ?_, fun f => ?_, ?_⟩
-        · obtain ⟨s'', out', es', emitted, length, rel, at_time, on_time, -⟩ := emit out outLen
-          exact ⟨s'', out', es', emitted, length, rel, at_time, on_time⟩
-        · obtain ⟨s'', es', dropped, rel, at_time, on_time, -⟩ := unsent f
-          exact ⟨s'', es', dropped, rel, at_time, on_time⟩
-        · obtain ⟨s'', es', marked, after, at_time, on_time, -⟩ := deferred
-          exact ⟨s'', es', marked, after, at_time, on_time⟩
-      unblocked := fun hrel => linkConfigRel_unblocked_spec hrel
-      wake := fun hrel => linkConfigRel_wake_spec hrel
+      arrive := fun now b rel fits => by
+        obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, -, left⟩⟩ := linkConfigRel_arrive_spec now b rel fits
+        · exact ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, at_, on, rest⟩⟩
+        · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left⟩⟩
+      call := fun now q rel => linkConfigRel_call_spec now q trivial rel
+      pull := linkConfigRel_pull_spec
+      header := linkConfigRel_header_spec LinkLayerNdBridge.topDeps
+      want := linkConfigRel_want_spec
+      prepare := linkConfigRel_prepare_spec LinkLayerNdBridge.topDeps
+      unblocked := linkConfigRel_unblocked_spec
+      wake := linkConfigRel_wake_spec
       progress := linkConfigRel_progress_spec c₀ }
 
 /-- Ethernet with IPv6 meets the rules, whatever its receive limit. -/
@@ -280,16 +249,20 @@ theorem linkConfigRel_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit (LinkConfigRel c₀))
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
-      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
-  have others := linkConfigRel_meets_rfc_but_arrive c₀
-  rw [← linkReading_eq_core] at others ⊢
-  refine meets_at_limit others (fun now b rel fits => ?_) limit
-  obtain ⟨a, s', ran, hands, ⟨es, after, at_time, on_time, held, refusal, -⟩ | ⟨done, owes, -, left, es, after, at_time, on_time, -⟩⟩ :=
-    linkConfigRel_arrive_spec now b rel fits
-  · refine ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, at_time, on_time, held, fun x up why back => ?_⟩⟩
-    obtain ⟨s'', es', refused, after', at', on', -⟩ := refusal x up why back
-    exact ⟨s'', es', refused, after', at', on'⟩
-  · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left, es, after, at_time, on_time⟩⟩
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) :=
+  (linkConfigRel_logsOwn c₀).meets limit
+
+/-- An Ethernet link with IPv6 meets the rules, and logs only events of the link's own form after `l₀`. -/
+theorem linkConfigRel_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
+    (deviceMtu : U32) (hmtu : c₀.deviceMtu = deviceMtu.val) (l₀ : List LinkConfigEv) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+      _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+      (fun _ _ => True) (fun _ _ => True)
+      (fun s l h => Unlimited (LinkConfigRel c₀) s l h ∧
+        (l₀ <+: l → ∀ e ∈ l.drop l₀.length, ∃ ev, e = LinkConfigEv.normal ev))
+      _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
+  (linkConfigRel_logsOwn c₀).meets_since deviceMtu (fun ⟨_, body⟩ =>
+    body.inv.station_device_mtu_eq.trans (body.inv.device_mtu_eq.symm.trans hmtu)) l₀
 
 /-- Bundle-typed `MeetsRfc` adapter matching `ParametricJoinedBundle.m₁`
 (`linkApi`, `linkMaxFrameFor deviceMtu`, `linkSizedDownFor deviceMtu`). -/

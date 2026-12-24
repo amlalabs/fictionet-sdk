@@ -52,7 +52,7 @@ theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s 
 theorem BareIpConfigRel.nothing_held_back (rel : BareIpConfigRel c₀ s l h) (now : U64) :
     ¬ Machines.Calls.HeldBack linkTakes s now := by
   rintro ⟨s₁, ran, owes⟩
-  obtain ⟨s₂, ran', after⟩ := (bareIpConfig_meets_rfc_but_arrive c₀).unblocked rel
+  obtain ⟨s₂, ran', after⟩ := (bareIpConfig_logsOwn c₀).unblocked rel
   cases Library.ok_inj (ran.symm.trans ran')
   exact after.nothing_to_prepare now owes
 

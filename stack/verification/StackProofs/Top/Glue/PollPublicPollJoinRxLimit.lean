@@ -119,20 +119,6 @@ theorem deliver_frame_limit {U : Type} {above : Upper U} {s s' : Stack R MB} {u 
 
 /-! ## Link's clock step, at the relation of each medium -/
 
-theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.clock_step {c₀ : _root_.Link.Calls.Config} {link : ArrayLink} {log : List LinkConfigEv}
-    {h : List PollLinkEv} (rel : DisabledV6EthConfigRel c₀ link log h) (now : U64) :
-    ∃ es, DisabledV6EthConfigRel c₀ (LinkEffect.advancedLink link now) (log ++ es) h := by
-  obtain ⟨cs, body⟩ := rel
-  obtain ⟨es, q, advanced, -, -, -, ran, silent, -, -, -, inv, -⟩ := LinkLayerDisabledV6Eth.disabled_tick body.inv now
-  rw [LinkEffect.advance_eq] at advanced
-  have none_ {β : Type} (f : _root_.Link.Calls.Ev → List β) (all : ∀ e ∈ es, f e = []) : es.flatMap f = [] :=
-    List.flatMap_eq_nil_iff.mpr all
-  have kept := body.extend_normal (xs := []) ran (none_ _ fun e he => (silent e he).1) (none_ _ fun e he => (silent e he).2.1)
-    (by rw [none_ _ fun e he => (silent e he).2.2.1]; exact .nil) (by rw [none_ _ fun e he => (silent e he).2.2.2.1]; exact .nil)
-    inv
-  rw [← Library.ok_inj advanced, List.append_nil] at kept
-  exact ⟨_, _, kept⟩
-
 /-- The empty frame: Link moves its clock and reads nothing. -/
 theorem link_arrive_empty {link : ArrayLink} (medium : link.medium = .Ethernet) (now : U64) :
     linkTakes.arrive link now { bytes := Slice.new U8 } =
@@ -175,7 +161,7 @@ theorem configured_clock_step {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
       (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
     exact ⟨_, next, rel.2⟩
   · rw [ite_eq_right size]
-    obtain ⟨es, next⟩ := rel.1.clock_step now
+    obtain ⟨es, next, -⟩ := rel.1.clock_step_normal now
     exact ⟨es, next, rel.2⟩
 
 variable {p : PublicProfile}

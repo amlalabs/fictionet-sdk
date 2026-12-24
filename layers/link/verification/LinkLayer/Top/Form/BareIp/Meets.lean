@@ -1,6 +1,5 @@
-import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Effect.Discovery.Resolving
-import LinkLayer.Top.AtLimit
+import LinkLayer.Top.Form.LogsOwn
 import LinkLayer.Top.Form.BareIp.Rel
 import TcpProtoSpec.Decide
 
@@ -12,7 +11,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
 open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgress LinkLayerBareIp LinkDriven
 
-open LinkReceiveLimit (AtLimit meets_at_limit)
+open LinkReceiveLimit (AtLimit Unlimited)
 
 set_option autoImplicit false
 
@@ -693,50 +692,19 @@ theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U6
     rw [ite_eq_left hpos] at hw; subst hw; have := u64_max_nat; simp at hw_max; omega
   exact ⟨{ cs with state := q1 }, body1.runs, (bare_done_iff inv1).mpr (by rw [inv1.owed_up_eq, hup0]; simp [ringElems])⟩
 
-/-- `bareIpConfig_meets_rfc`, but for what it says of an arrival. -/
-theorem bareIpConfig_meets_rfc_but_arrive (c₀ : _root_.Link.Calls.Config) :
-    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
-      _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
-      (fun _ _ => True) (fun _ _ => True) (BareIpConfigRel c₀)
-      _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
-      (arrivalEvidence := some fun _ => False) where
+/-- What each call of a bare IP link gives and logs. -/
+theorem bareIpConfig_logsOwn (c₀ : _root_.Link.Calls.Config) :
+    LogsOwn c₀ _root_.Link.Calls.linkReading (BareIpConfigRel c₀) where
   kept := fun ⟨_, body⟩ => body.kept
-  arrive := fun _ _ _ none_ => none_.elim
-  call := fun now q _ hrel => by
-    obtain ⟨x, s', es, run, rel, at_time, on_time, -⟩ := bareIpConfig_call now q hrel
-    exact ⟨x, s', es, run, rel, at_time, on_time⟩
-  pull := fun now hrel => by
-    obtain ⟨p, s', es, pulled, rel, at_time, on_time, refused, -⟩ := bareIpConfig_pull now hrel
-    exact ⟨p, s', es, pulled, rel, at_time, on_time, fun x up why back => by
-      obtain ⟨s'', es', run, rel', at', on', -⟩ := refused x up why back
-      exact ⟨s'', es', run, rel', at', on'⟩⟩
-  header := fun rq hrel => by
-    obtain ⟨o, prepared, run, rel, again, answered, later, never⟩ := bareIpConfig_header rq hrel
-    refine ⟨o, prepared, run, rel, again, fun hd given => ?_, later, fun f given now => ?_⟩
-    · obtain ⟨len, least, wrap, refusal⟩ := answered hd given
-      refine ⟨len, least, fun now out fits sized => ?_, fun f selected => ?_⟩
-      · obtain ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time, -⟩ := wrap now out fits sized
-        exact ⟨s', out', es, wrapped, same, kept, padded, rel, at_time, on_time⟩
-      · obtain ⟨g, refused, each⟩ := refusal f selected
-        refine ⟨g, refused, fun now => ?_⟩
-        obtain ⟨es, rel, at_time, on_time, -⟩ := each now
-        exact ⟨es, rel, at_time, on_time⟩
-    · obtain ⟨es, rel, at_time, on_time, -⟩ := never f given now
-      exact ⟨es, rel, at_time, on_time⟩
-  want := fun now rq hrel => by
-    obtain ⟨s', es, run, rel, at_time, on_time, -⟩ := bareIpConfig_want now rq hrel
-    exact ⟨s', es, run, rel, at_time, on_time⟩
-  prepare := fun now hrel => by
-    obtain ⟨o, s', es, run, rel, at_time, answered, quiet, -⟩ := bareIpConfig_prepare now hrel
-    refine ⟨o, s', es, run, rel, at_time, fun hd given => ?_, quiet⟩
-    obtain ⟨len, sized, on_time, emit, unsent, deferred⟩ := answered hd given
-    refine ⟨len, sized, on_time, fun out outLen => ?_, fun f => ?_, ?_⟩
-    · obtain ⟨s'', out', es', emitted, length, rel, at_time, on_time, -⟩ := emit out outLen
-      exact ⟨s'', out', es', emitted, length, rel, at_time, on_time⟩
-    · obtain ⟨s'', es', dropped, rel, at_time, on_time, -⟩ := unsent f
-      exact ⟨s'', es', dropped, rel, at_time, on_time⟩
-    · obtain ⟨s'', es', marked, after, at_time, on_time, -⟩ := deferred
-      exact ⟨s'', es', marked, after, at_time, on_time⟩
+  arrive := fun now b rel fits => by
+    obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, left⟩⟩ := bareIpConfig_arrive now b rel fits
+    · exact ⟨a, s', ran, hands, .inl ⟨es, after, at_, on, rest⟩⟩
+    · exact ⟨a, s', ran, hands, .inr ⟨done, .inl owes, left⟩⟩
+  call := bareIpConfig_call
+  pull := bareIpConfig_pull
+  header := bareIpConfig_header
+  want := bareIpConfig_want
+  prepare := bareIpConfig_prepare
   unblocked := fun {s l h} hrel => by
     obtain ⟨cs, body⟩ := hrel
     refine ⟨s, (LinkEffect.unblocked_eq Mem s).trans ?_, ⟨cs, body⟩⟩
@@ -799,14 +767,19 @@ theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
       (fun _ _ => True) (fun _ _ => True) (AtLimit limit (BareIpConfigRel c₀))
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
-      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) := by
-  refine meets_at_limit (bareIpConfig_meets_rfc_but_arrive c₀) (fun now b rel fits => ?_) limit
-  obtain ⟨a, s', ran, hands, ⟨es, after, at_time, on_time, held, refusal, -⟩ | ⟨done, owes, left, es, after, at_time, on_time, -⟩⟩ :=
-    bareIpConfig_arrive now b rel fits
-  · refine ⟨a, s', ran, hands, .inl ⟨es, after, at_time, on_time, held, fun x up why back => ?_⟩⟩
-    obtain ⟨s'', es', refused, after', at', on', -⟩ := refusal x up why back
-    exact ⟨s'', es', refused, after', at', on'⟩
-  · exact ⟨a, s', ran, hands, .inr ⟨done, .inl owes, left, es, after, at_time, on_time⟩⟩
+      (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) :=
+  (bareIpConfig_logsOwn c₀).meets limit
+
+/-- A bare IP link meets the rules, and logs only events of the link's own form after `l₀`. -/
+theorem bareIpConfig_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
+    (deviceMtu : U32) (hmtu : c₀.deviceMtu = deviceMtu.val) (l₀ : List LinkConfigEv) :
+    Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
+      _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+      (fun _ _ => True) (fun _ _ => True)
+      (fun s l h => Unlimited (BareIpConfigRel c₀) s l h ∧
+        (l₀ <+: l → ∀ e ∈ l.drop l₀.length, ∃ ev, e = LinkConfigEv.normal ev))
+      _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
+  (bareIpConfig_logsOwn c₀).meets_since deviceMtu (fun rel => rel.outgoing_mtus.2.2.1.symm.trans (rel.outgoing_mtus.2.1.trans hmtu)) l₀
 
 #print axioms bareIpConfig_arrive
 #print axioms bareIpConfig_pull
@@ -815,5 +788,6 @@ theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize)
 #print axioms bareIpConfig_want
 #print axioms bareIpConfig_prepare
 #print axioms bareIpConfig_meets_rfc
+#print axioms bareIpConfig_normal_meets_rfc_for_bundle
 
 end LinkLayerForm
