@@ -122,9 +122,8 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
       · exact ⟨_, rfl⟩
       · split
         · refine ⟨decide (wake = 0#u64), ?_⟩
-          simpa only [Std.bind_ok] using congrArg (fun result : Result U64 => do
-            let atWake ← result
-            ok (decide (atWake = 0#u64))) run
+          exact (congrArg (fun result : Result U64 =>
+            Std.bind result (fun atWake => ok (decide (atWake = 0#u64)))) run).trans (Std.bind_ok _ _)
         · exact ⟨_, rfl⟩
     simp only [goes, Std.bind_ok]
     refine ⟨_, rfl, live.between, work.1, ?_⟩
