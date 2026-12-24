@@ -289,7 +289,7 @@ theorem ColdWildcardResolvingHistory.At.wildcard_appended {udp : sockets.UdpMemo
     (history.base.events.pulls ++ []) q tagged _ history.lookups history.base.refusal
   rw [List.append_nil, List.append_nil]
   exact ColdWildcardManyOwingState.of_ready rows
-    ⟨stP.run, stP.kept, body.config.send_error, body, fun free => stP.slotSound (errorP.symm.trans free)⟩ cleared'
+    ⟨stP.run, stP.kept, body, fun free => stP.slotSound (errorP.symm.trans free)⟩ cleared'
     (fun i some_ => let ⟨o, ho, rest⟩ := st.body.lookupHead i some_; ⟨o, List.mem_append_left _ ho, rest⟩)
     fun free => st.lookupSound (error.symm.trans free)
 

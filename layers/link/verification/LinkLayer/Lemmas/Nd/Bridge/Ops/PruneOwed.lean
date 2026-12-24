@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Discovery.ResolveOwedNa
 import LinkLayer.Effect.Discovery.DropOwedNaTo
 import LinkLayer.Effect.Prepare
@@ -404,20 +405,14 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
         exact ih x hcp pl1 (by omega) (by omega) ⟨nb0, hxk0, hnb0a, hnb0l, hnb0r⟩ y hy
   have hs2_k := hl1_stale 8 s0 (cachePure_of_stateInv inv0) 0#usize (by decide) rfl
     ⟨nb, hs0_cache ▸ hnb, rfl, hn_live, hstale⟩ s2 hl1
-  unfold discovery.Link.timers at htim
-  rw [hl0, Std.bind_ok] at htim
-  simp only [uncurry_apply_pair, ← hs0_now, hl1, Std.bind_ok] at htim
   have limit : s2.upward_notices.val ≤ 32 := by
     rw [timers_loop1_quiescent_pure_post.notices_eq, hs0_eq]
     exact inv.upward_notices_le.trans (by decide)
   obtain ⟨n3, loop2⟩ := timers_loop2_pure 2 s2 s0.now 0#usize (by decide) rfl
     hcp2.owed_up_start_lt hcp2.owed_up_len_le limit hcp2.router_next_lt
-  simp only [loop2.run, Std.bind_ok, timerLinkFields, uncurry_apply_pair] at htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  rw [ok.injEq] at htim
+  obtain ⟨_, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec n3
+    (by rw [loop2.own_len_eq]; exact hcp2.own_len_le)
+  rw [LinkEffect.timers_of_steps Mem hl0 (hs0_now ▸ hl1) (hs0_now ▸ loop2.run) due_run, ok.injEq] at htim
   subst s1
   obtain ⟨nb1, hnb1, hnb1a, hnb1l, hnb1r⟩ := hs2_k
   exact ⟨nb1, by change n3.nd.cache.val[k]? = some nb1; rwa [loop2.cache_eq], hnb1a, hnb1l, hnb1r⟩

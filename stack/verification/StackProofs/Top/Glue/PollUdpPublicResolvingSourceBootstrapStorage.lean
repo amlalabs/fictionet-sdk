@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapRefusal
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPermit
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapSend
 
 /-! # The bootstrap permission on owned and on borrowed memory

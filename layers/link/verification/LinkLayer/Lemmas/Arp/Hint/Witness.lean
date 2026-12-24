@@ -141,8 +141,10 @@ private theorem fabricated_destination_slot :
     Link.destination_slot Mem fabricatedHintLink (.V4 limitedBroadcastV4) =
       ok (some fabricatedMac, core.num.Usize.MAX) := by
   apply destination_slot_v4_cached
-  rw [limitedBroadcast_from_be_bytes]
-  exact fabricated_cached_link
+  · rw [limitedBroadcast_from_be_bytes, link_local_broadcast_eq]
+    decide
+  · rw [limitedBroadcast_from_be_bytes]
+    exact fabricated_cached_link
 
 private theorem fabricated_destination :
     Link.destination Mem fabricatedHintLink (.V4 limitedBroadcastV4) = ok (some fabricatedMac) := by

@@ -180,6 +180,29 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
           addresses := ⟨held, read, value⟩, room, count := ringCount, size := ringSize, start := ringStart
           owes }
 
+/-- `Ip::configure6` leaves as many messages owed as the recheck of the IPv6 messages leaves, run on
+the host with the new addresses and router and the messages owed before. -/
+theorem Configure6Answers.owed_as_rechecked {mem : Mem} (laws : MemLaws mem) {before after : IpState}
+    {now : U64} {addrs : Slice Cidr6} {gateway : U128} {places : Nat} {frames : List StackBoundary.Frame}
+    (post : Configure6Answers mem before now addrs gateway places frames after)
+    {addresses : Slice Cidr6} {table : Slice routes.Route6}
+    (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref after.host.v6 = ok addresses)
+    (addressFits : after.host.v6_len.val ≤ addresses.length)
+    (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref after.host.routes6 = ok table)
+    (owed : Owes mem before.host.icmp frames)
+    (countBound : before.host.icmp.count.val + before.host.icmp.count.val ≤ Usize.max)
+    {rechecked : HostState}
+    (run : Host.revalidate_owed mem { after.host with icmp := before.host.icmp } now .V6 = ok rechecked) :
+    after.host.icmp.len = rechecked.icmp.len := by
+  obtain ⟨same, again, _, _, _, _, owes⟩ := native_revalidate6_answers mem laws
+    { after.host with icmp := before.host.icmp } addresses table addressRead addressFits tableRead now
+    frames owed countBound
+  obtain rfl := Library.ok_inj (run.symm.trans again)
+  have clock := congrArg (fun state : IpState => state.host.now) post.frame
+  refine UScalar.eq_of_val_eq ?_
+  rw [← owes.frames_len, ← post.owes.frames_len]
+  simp only [clock]
+
 /-- After `Ip::configure6` with addresses that a host `cfg`, whose own they are, may use (`Assignable`:
 RFC 4291 2.5.2, 2.5.3, 2.7) and prefixes of at most 128 bits, IP holds `heldSix` of the first eight
 given, in the places it has (its arena, and its limit of addresses), and its IPv6 router is the one

@@ -263,8 +263,19 @@ def Step (c : Config) (q : State) : Ev → State → Prop
             !(c.maxAddrs4.any (· ≤ q.addrs4.length)) then
           { q with addrs4 := q.addrs4 ++ [(etherTypeIPv4, a)] }
         else q
+      /-
+      RFC 826, Packet Reception, verbatim:
+
+         Swap hardware and protocol fields, putting the local
+             hardware and protocol addresses in the sender fields.
+
+      A withdrawn address is no local protocol address any more, so the
+      replies still queued for it do not go.
+      -/
       | .withdraw a =>
-        q' = { q with addrs4 := q.addrs4.filter (fun p => p != (etherTypeIPv4, a)) }
+        q' = { q with
+          addrs4 := q.addrs4.filter (fun p => p != (etherTypeIPv4, a))
+          arp := { q.arp with owed := q.arp.owed.filter (fun o => o.reply.packet.spa != a) } }
   | .request t rq own' reports, q' => q.arp.clock ≤ t ∧
       ∃ m, missedAt c q.nd t m ∧
       (((match rq with
@@ -397,7 +408,14 @@ def State.initial (c : Config) : State where
       owedUp := []
       ipv6Disabled := decide (c.deviceMtu < minLinkMtu) }
 
-/-- The host rules of `rfc/link` for a layer of calls. -/
+/-- The first Router Solicitation is owed at `t` (`RsOwed`, RFC 4861 6.3.7): IPv6 is
+on, and the layer below did not answer "later" at this very time. -/
+def State.SolicitationOwed (q : State) (t : Nat) : Prop :=
+  q.nd.ipv6Disabled = false ∧ (∃ e, q.nd.enabled = some e ∧ RsOwed e q.nd.rs q.nd.ras t) ∧
+  q.nd.deferrals t = none
+
+/-- The host rules of `rfc/link` for a layer of calls. What is `Due` is the first
+Router Solicitation (`State.SolicitationOwed`). -/
 def rfc (c : Config) : Rfc Ev Below Up Above Down :=
   Rfc.ofSteps (fun q => q = State.initial c) (Step c) (Done c)
     (fun
@@ -451,6 +469,8 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
     (Waits := fun d e => match d, e with
       | .deferred c, .ns t .. | .deferred c, .dadNs t .. | .deferred c, .na t .. => t = c
       | _, _ => False)
+    (Due := fun log t => ∃ q, Rfc.Runs (fun q => q = State.initial c) (Step c) log q ∧
+      q.SolicitationOwed t)
 
 /-- The empty log is recoverable at time `0`: `State.initial c` is already `Done`. -/
 theorem rfc_recoverable_empty (c : Config) : (rfc c).Recoverable [] 0 := by

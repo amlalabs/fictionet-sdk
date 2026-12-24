@@ -29,47 +29,14 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
       Udp.call mem s now (.Bind req) out = ok (answer, next, out) ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]) q' tagged ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
   let c := cfgWithLive c₀ q.live
-  let fLive := effectiveConfigFacts facts₀ c₀ q.live
-  have lfLive := layerFactsOf_effective lf q.live
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
   obtain ⟨g0, rowView0⟩ := sim0.rows
   obtain ⟨answer, next0, native⟩ :=
     bind_sim_from_rows mem hM rows st.body.config.cfg_ok sim0 now rowView0 req out
-  obtain ⟨reply, host, result, _⟩ := native.after
-  let selection := ephemeralDrawOf c.ephemeralKey q.res.udp.ephemeralBinds q.res.udp.host.ports (bindOf req)
-  let command : Udp.Host.Event Msg :=
-    .bind (hostAddressesOf c) ephemeralFacts selection (bindOf req) (some c.slotCount)
-  let event : Udp.Host.Ev Msg := .step command (.bind reply)
-  let afterRes : Udp.Host.RunWithResolution :=
-    { q.res with udp := { q.res.udp with
-        host
-        ephemeralBinds := Udp.Host.nextEphemeralBinds (Message := Msg) q.res.udp.ephemeralBinds command (.bind reply) } }
-  let q' : RunWithConfig := { res := afterRes, live := q.live }
-  let xs : List UdpPullHistoryItem :=
-    [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]
-  have factual : event.Factual fLive q.res.udp :=
-    ⟨lfLive.host_addresses.symm, lfLive.ephemeral.symm, by rw [lfLive.ephemeral_draw], lfLive.max_ports.symm⟩
-  have noEnd : ∀ p, command = .permitBootstrap p →
-      (Udp.Host.Result.bind reply : Udp.Host.Result Msg) = .bootstrap .permitted → False :=
-    fun _ impossible _ => by dsimp only [command] at impossible; cases impossible
-  have udpStep : Udp.Host.RunStep q.res.udp event afterRes.udp := Udp.Host.runStep_step_iff.mpr
-    ⟨(fun _ hc => by dsimp only [command] at hc; cases hc),
-     (fun _ _ _ hc => by dsimp only [command] at hc; cases hc),
-     result.step, (Udp.Host.sending_after_eq_self noEnd _).symm, rfl, rfl⟩
-  have hResStep : Udp.Host.ResolutionEvent.step fLive q.res (.ordinary event) afterRes :=
-    ⟨st.body.agrees, st.body.agrees, factual, udpStep, (Udp.Host.pending_after_eq_self noEnd _).symm⟩
-  have hRun' := Rfc.Runs.snoc st.run
-    (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.base (.ordinary event)))) q' from ⟨rfl, hResStep⟩)
-  have hKept' := kept_append_retained_base_events (events := [.ordinary event]) (step := xs) st.kept ⟨q', hRun'⟩
-    rfl
-    (by change [_] = [udpPullReading.above (ups h) (.call (.inl (.Bind req, out)))]; rw [udpPullReading_above_call_inl]; rfl)
-    (.cons ((udpReading_up_iff (.answer (answer, out)) (.result (.bind reply))).2 result.answer) .nil) .nil
-  have sim0' : Sim mem c next0 { afterRes.udp with sending := [] } (ups (projectUdpHistory (h ++ xs))) n := by
-    rw [projectUdpHistory_append, ups_append]; exact result.sim
-  have slot' : afterRes.ReportSlotSound :=
-    st.slotSound.ordinary hResStep (fun _ hc => by dsimp only [event] at hc; cases hc)
+  obtain ⟨event, udp', sendingSame, hRun', hKept', sim0', slot', went⟩ := st.bind_history lf native.after
   have hBind0 : ∃ fu, answer = some fu ∧ Udp.bind mem { s with rows := r0 } req = ok (fu, next0) := by
     have hc := native.returns; unfold Udp.call at hc
     obtain ⟨⟨fu, u1⟩, hbu, hok⟩ := Library.bind_ok_inv hc
@@ -83,16 +50,18 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
         Udp.call mem s now (.Bind req) out = ok (ans, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (ans, out)))]) q' tagged ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
     intro eb' hN0 hBindS
     have hCallS : Udp.call mem s now (.Bind req) out = ok (some fu, { s with ephemeral_binds := eb' }, out) := by
       simp only [Udp.call, hBindS, bind_ok, uncurry_apply_pair]
     have body' := st.body.of_nonTxSim rows
       (s' := { s with ephemeral_binds := eb' }) (s0' := { s with rows := r0, ephemeral_binds := eb' })
-      (qUdp' := afterRes.udp) (by rw [← hN0]; exact sim0') hSame0
-      (SameSendQueues.refl rows s.rows) rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    exact ⟨some fu, { s with ephemeral_binds := eb' }, q', [.configured (.pull (.base (.ordinary event)))],
-      hCallS, ⟨hRun', hKept', body'.config.send_error, body', slot'⟩, rfl⟩
+      (qUdp' := udp') (by rw [← hN0]; exact sim0') hSame0
+      (SameSendQueues.refl rows s.rows) sendingSame ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨some fu, { s with ephemeral_binds := eb' }, _, [.configured (.pull (.base (.ordinary event)))],
+      hCallS, ⟨hRun', hKept', body', slot'⟩, rfl,
+      went⟩
   have finishBindRow : ∀ (F : Usize) (rq : fictionet_interface_datagrams_with_ports.BindRequest)
       (eb' : U64) (s1 s2 s1c s2c : Socket U P) (back1 back2 : Option (Socket U P) → Rows)
       (hFn : F.val < n.val)
@@ -124,7 +93,8 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
         Udp.call mem s now (.Bind req) out = ok (ans, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (ans, out)))]) q' tagged ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
     intro F rq eb' s1 s2 s1c s2c back1 back2 hFn h1 hrm1 h2 hrm2 hck1 hck2 hN0 hBindS
     have hEq := hSame0.some_eq F s1 s2 hFn h1 h2
     obtain ⟨es1, met1, pay1, hTx1⟩ := (st.body.fifo F s1 hFn h1).tx
@@ -135,7 +105,7 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
       checked6 := .Unchecked
       remote := rq.remote
       bootstrap := .Off }
-    have retained : RetainedTxQueue mem c afterRes.udp.host.ports afterRes.udp.host.bootstrap
+    have retained : RetainedTxQueue mem c udp'.host.ports udp'.host.bootstrap
         bound.tx (pendingAtRow F tagged) es1 met1 pay1 :=
       ⟨hTx1.view, hTx1.cap, hTx1.sends.imp fun _ _ hs => hs.with_ports_boots⟩
     obtain ⟨s1c', hck1', hPo1, hAd1, hRe1, hRx1, hDf1, hBt1, hW61, hLen1, hChkEq, hTxNew1⟩ :=
@@ -179,14 +149,15 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
          · rw [ite_eq_right hE] at ha; rw [ite_eq_right hE] at hb; exact hSame0.some_eq j sa sb hj ha hb⟩
     have body' := bind_free_row_body rows st.body
       (s0' := { s with rows := back2 (some s2c), ephemeral_binds := eb' })
-      (qUdp' := afterRes.udp) (by rw [← hN0]; exact sim0')
-      hFn h1 hrm1 hW61 hLen1 hTxNew1 hSame' rfl eb' rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (qUdp' := udp') (by rw [← hN0]; exact sim0')
+      hFn h1 hrm1 hW61 hLen1 hTxNew1 hSame' sendingSame eb' rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hCallS : Udp.call mem s now (.Bind req) out =
         ok (some fu, { s with rows := back1 (some s1c), ephemeral_binds := eb' }, out) := by
       simp only [Udp.call, hBindS, bind_ok, uncurry_apply_pair]
-    exact ⟨some fu, { s with rows := back1 (some s1c), ephemeral_binds := eb' }, q',
+    exact ⟨some fu, { s with rows := back1 (some s1c), ephemeral_binds := eb' }, _,
       [.configured (.pull (.base (.ordinary event)))], hCallS,
-      ⟨hRun', hKept', body'.config.send_error, body', slot'⟩, rfl⟩
+      ⟨hRun', hKept', body', slot'⟩, rfl,
+      went⟩
   -- Helper for `bind_ephemeral`
   have doEphemeral : Udp.bind mem s req = Udp.bind_ephemeral mem s req →
       Udp.bind mem { s with rows := r0 } req = Udp.bind_ephemeral mem { s with rows := r0 } req →
@@ -194,7 +165,8 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
         Udp.call mem s now (.Bind req) out = ok (ans, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (ans, out)))]) q' tagged ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
     intro hBE1 hBE0
     rw [hBE0] at hB0
     have hFfrEq : Udp.find_free_row mem s = Udp.find_free_row mem { s with rows := r0 } := by
@@ -325,7 +297,8 @@ theorem RetainedUdpBundleState.bind {mem : memory.Memory UM U P Rows Addr}
         Udp.call mem s now (.Bind req) out = ok (ans, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (ans, out)))]) q' tagged ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
     intro hrq loop1 loop0 hunf1 hunf0 hB1Eq hB0Eq
     have hchk1 : ∀ F s1, F.val < n.val → (uRowsBd mem).row s.rows F = ok (some s1) → s1.port = 0#u16 →
         ∀ o sb, Socket.bind mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst

@@ -468,7 +468,7 @@ pub(super) fn udp_send_with<UM: UdpMemory, const R: usize, const MB: usize, T>(
     let room = sockets.send_room(stack, h, len, to)?;
     let filled = fill(room);
     if filled.is_some() {
-        sockets.send_written(h)?;
+        sockets.send_written(stack, h)?;
     }
     Ok(filled)
 }
@@ -487,8 +487,11 @@ where
     /// datagram the interface does not send whole, or, under
     /// [`DfMode::Do`](crate::socket::udp::DfMode::Do), one the path to `to`
     /// is known not to take whole, `Unaddressable` for an unspecified
-    /// remote. What the path takes is judged at the time of the last poll: a
-    /// path MTU that has aged out since still counts until the next one.
+    /// remote, for a source the interface does not hold, and, naming none,
+    /// while it holds no address of the remote's family (an IPv6 address is
+    /// held once its duplicate test ends). What the path takes is judged at
+    /// the time of the last poll: a path MTU that has aged out since still
+    /// counts until the next one.
     #[inline]
     pub fn send_to(&mut self, data: &[u8], to: impl Into<UdpMetadata>) -> Result<(), Error> {
         let to = to.into();
@@ -557,7 +560,11 @@ where
     /// `InvalidCount` when none was placed since the last send.
     #[inline]
     pub fn commit(&mut self) -> Result<(), Error> {
-        self.table.send_written(self.h).map_err(Error::from)
+        let stack = self.table.stack;
+        self.table
+            .sockets
+            .send_written(stack, self.h)
+            .map_err(Error::from)
     }
 }
 

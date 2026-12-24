@@ -258,7 +258,8 @@ theorem stack_wrap_sends_broadcast_readback (s : Stack R MB) (now : U64)
             let address := core.num.U32.from_be_bytes b
             address = core.num.U32.MAX ∨
               (address &&& 3#u32) = 3#u32 ∧
-                address ∈ s.link.ipv4_broadcasts.val.take s.link.broadcasts_len.val) := by
+                address ∈ s.link.ipv4_broadcasts.val.take s.link.broadcasts_len.val ∨
+              address = fictionet_layer_link.LINK_LOCAL_BROADCAST) := by
   have hbcast : LinkMem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.link.ipv4_broadcasts =
       ok s.link.ipv4_broadcasts.to_slice := rfl
   have hmax : fictionet_layer_link.Link.broadcast4 LinkMem s.link core.num.U32.MAX = ok true := by

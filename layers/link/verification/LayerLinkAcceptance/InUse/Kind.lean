@@ -29,7 +29,8 @@ structure Kind (medium : Medium) (mtu : U32) (c₀ : _root_.Link.Calls.Config)
   medium_eq : ∀ {s l h}, Base s l h → s.medium = medium
   /-- A state the rules allow agrees with the link on what the stack reads. -/
   agrees : ∀ {s l h}, Base s l h → ∃ cs, After c₀ l cs ∧
-    cs.state.addrs4 = (s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)) ∧
+    ((s.addresses.val.take s.addresses_len.val).Nodup ∧
+      cs.state.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map (fun a => (0x0800, bytes4 a)))) ∧
     (medium = .Ethernet → macOf s.address = (linkAddress c₀ l).mac) ∧
     ∀ {request token}, linkTakes.LayerInst.resolving_v6 s request = ok (token, s) →
       (token.isSome ↔ Resolving cs request)

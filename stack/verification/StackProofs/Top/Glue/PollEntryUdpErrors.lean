@@ -87,15 +87,6 @@ theorem failed_v6 {now hop} (law : RowsLawful ops) (live : PrefixUdp mem named u
   have out := queue_failed law kept (effect.symm.trans run)
   exact out
 
-theorem drop_unfit (law : RowsLawful ops) (live : PrefixUdp mem named u)
-    (run : Udp.drop_unfit mem u = ok after) :
-    PrefixUdp mem named after ∧ after.deferred_at = u.deferred_at ∧
-      after.chosen = u.chosen := by
-  rcases udp_drop_unfit_case mem run with rfl | ⟨_, _, _, refused, rfl⟩
-  · exact ⟨live, rfl, rfl⟩
-  · obtain ⟨kept, eq⟩ := refuse law live refused
-    exact ⟨⟨kept.readable, kept.empty⟩, eq⟩
-
 theorem pull_error {tick p why} (law : RowsLawful ops) (live : PrefixUdp mem named u)
     (pending : u.send_error = some why)
     (h : (udpLayerTakes mem).pull u tick = ok (p, after)) :
@@ -107,17 +98,10 @@ theorem pull_error {tick p why} (law : RowsLawful ops) (live : PrefixUdp mem nam
   have start : PrefixUdp mem named { u with send_error := none } :=
     ⟨live.readable, live.empty⟩
   simp only [pending] at h
-  split at h
-  · obtain ⟨s1, hd, h⟩ := Library.bind_ok_inv h
-    obtain ⟨s2, hq, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    obtain ⟨middle, eq₁, chosen₁⟩ := drop_unfit law start hd
-    obtain ⟨last, eq₂, chosen₂⟩ := queue_failed law middle hq
-    exact ⟨last, eq₂.trans eq₁, chosen₂.trans chosen₁⟩
-  · obtain ⟨s1, hq, h⟩ := Library.bind_ok_inv h
-    cases (Library.ok_pair_inj h).2
-    have out := queue_failed law start hq
-    exact out
+  obtain ⟨_, refilled, h⟩ := Library.bind_ok_inv h
+  cases (Library.ok_pair_inj h).2
+  have out := queue_failed law start refilled
+  exact out
 
 #print axioms pull_error
 #print axioms refuse

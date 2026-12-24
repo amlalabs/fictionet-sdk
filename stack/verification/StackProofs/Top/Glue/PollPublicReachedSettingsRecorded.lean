@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReachedSettings
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 
 /-! # The stored TCP timeouts after a recorded sequence of calls
 
@@ -35,28 +36,6 @@ private theorem permit_tcp {ss after : Socks} {handle answer}
       obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
       rw [← (Library.ok_pair_inj ran).2]
 
-private theorem end_tcp {ss after : Socks} {handle answer}
-    (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp ss handle = ok (answer, after)) : after.tcp = ss.tcp := by
-  unfold sockets.SocketSet.end_ipv4_bootstrap at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨flow, _, ran⟩ := Library.bind_ok_inv ran
-  cases flow with
-  | Break _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    rw [← (Library.ok_pair_inj ran).2]
-  | Continue slot =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    obtain ⟨⟨entry, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    cases entry with
-    | none => rw [← (Library.ok_pair_inj ran).2]
-    | some e =>
-      obtain ⟨⟨_, revoked⟩, _, ran⟩ := Library.bind_ok_inv ran
-      simp only [uncurry_apply_pair] at ran
-      cases revoked <;> simp only [Bool.false_eq_true, ↓reduceIte] at ran <;> rw [← (Library.ok_pair_inj ran).2]
-
 /-- The recorded call as steps of the socket set. -/
 theorem NativeRoutedMixedCall.socketSetSteps {deviceMtu : U32} {before after : State}
     (call : NativeRoutedMixedCall driver tcp udp deviceMtu before after) :
@@ -88,7 +67,7 @@ theorem NativeRoutedMixedCall.socketSetSteps {deviceMtu : U32} {before after : S
     exact one (.untouched rfl)
   | udp_facade_stutter _ tcpEq => exact one (.untouched tcpEq)
   | permit_ipv4_bootstrap _ _ ran => exact one (.untouched (permit_tcp ran))
-  | end_ipv4_bootstrap _ _ _ ran => exact one (.untouched (end_tcp ran))
+  | end_ipv4_bootstrap _ _ _ ran => exact one (.untouched (socketSet_end_ipv4_bootstrap_tcp ran))
   | udp_bind _ _ _ _ _ _ _ _ _ _ tcpEq => exact one (.untouched tcpEq)
   | udp_layer_call _ _ _ _ _ _ tcpEq => exact one (.untouched tcpEq)
 

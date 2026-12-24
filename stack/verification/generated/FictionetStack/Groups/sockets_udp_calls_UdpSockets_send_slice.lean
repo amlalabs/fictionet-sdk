@@ -5,14 +5,12 @@ public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
-public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.sockets_udp_UdpSendError
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_limits_to
-public import FictionetStack.Groups.sockets_udp_calls_ends_of
-public import FictionetStack.Groups.sockets_udp_calls_unheld
+public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_ends_now
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,95 +63,54 @@ def sockets.udp_calls.UdpSockets.send_slice
     | some e =>
       let s1 :=
         get_mut_back (some
-          { e with pending := { e.pending with len := core.num.Usize.MAX } })
+          {
+            e
+              with
+              pending :=
+                { e.pending with len := core.num.Usize.MAX, bootstrap := false
+                }
+          })
       let t := as_mut_back s1
-      let limits ←
-        sockets.udp_calls.UdpSockets.limits_to UdpMemoryInst
-          { self with entries := t } stack e.df_mode «to».remote.address
-      let (o1, row_mut_back) ←
-        UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-          self.udp.rows «at»
-      match o1 with
-      | none =>
-        let t1 := row_mut_back none
-        ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle,
-          { self with udp := { self.udp with rows := t1 }, entries := t })
-      | some row =>
-        let i := Slice.len data
-        let r1 ←
-          sockets.udp_calls.ends_of
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-            row «to» i limits
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let («local», remote, source) := val
-          let b ←
-            match source with
-            | fictionet_layer_udp.SourceCheck.Unchecked => ok false
-            | fictionet_layer_udp.SourceCheck.Held => ok false
-            | fictionet_layer_udp.SourceCheck.Unspecified => ok true
-            | fictionet_layer_udp.SourceCheck.Revoked => ok false
-            | fictionet_layer_udp.SourceCheck.Withdrawn => ok false
+      let i := Slice.len data
+      let r1 ←
+        sockets.udp_calls.UdpSockets.ends_now UdpMemoryInst
+          { self with entries := t } stack «at» e.df_mode «to» i
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        let («local», remote, source) := val
+        let (o1, row_mut_back) ←
+          UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
+            self.udp.rows «at»
+        match o1 with
+        | none =>
+          let t1 := row_mut_back none
+          ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle,
+            { self with udp := { self.udp with rows := t1 }, entries := t })
+        | some row =>
+          let (b, q) ←
+            fictionet_layer_udp.Queue.push
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+              row.tx «local» remote «to».remote.port
+              (fictionet_layer_udp.Entry.Outbound row.port source 0#u8
+              e.hop_limit e.df_mode) data
           if b
           then
-            let (b1, q) ←
-              fictionet_layer_udp.Queue.push
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                row.tx «local» remote «to».remote.port
-                (fictionet_layer_udp.Entry.Outbound row.port source 0#u8
-                e.hop_limit e.df_mode) data
-            if b1
-            then
-              let t1 := row_mut_back (some { row with tx := q })
-              ok (core.result.Result.Ok (),
-                { self with udp := { self.udp with rows := t1 }, entries := t })
-            else
-              let t1 := row_mut_back (some { row with tx := q })
-              ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock,
-                { self with udp := { self.udp with rows := t1 }, entries := t })
+            let t1 := row_mut_back (some { row with tx := q })
+            ok (core.result.Result.Ok (),
+              { self with udp := { self.udp with rows := t1 }, entries := t })
           else
-            let b1 ← sockets.udp_calls.unheld stack «local»
-            if b1
-            then
-              let t1 := row_mut_back o1
-              ok (core.result.Result.Err
-                sockets.udp.UdpSendError.Unaddressable,
-                { self with udp := { self.udp with rows := t1 }, entries := t })
-            else
-              let (b2, q) ←
-                fictionet_layer_udp.Queue.push
-                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-                  row.tx «local» remote «to».remote.port
-                  (fictionet_layer_udp.Entry.Outbound row.port source 0#u8
-                  e.hop_limit e.df_mode) data
-              if b2
-              then
-                let t1 := row_mut_back (some { row with tx := q })
-                ok (core.result.Result.Ok (),
-                  { self with udp := { self.udp with rows := t1 }, entries := t
-                  })
-              else
-                let t1 := row_mut_back (some { row with tx := q })
-                ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock,
-                  { self with udp := { self.udp with rows := t1 }, entries := t
-                  })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame sockets.udp.UdpSendError) residual
-          let t1 := row_mut_back o1
-          ok (r2,
-            { self with udp := { self.udp with rows := t1 }, entries := t })
+            let t1 := row_mut_back (some { row with tx := q })
+            ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock,
+              { self with udp := { self.udp with rows := t1 }, entries := t })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame sockets.udp.UdpSendError) residual
+        ok (r2, { self with entries := t })
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.udp.UdpSendError.InvalidHandle, self)
 

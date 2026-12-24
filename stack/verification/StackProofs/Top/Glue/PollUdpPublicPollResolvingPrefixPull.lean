@@ -56,7 +56,7 @@ theorem coldWildcardResolving_pull_phase
       ∃ noticed tagged' notices le lhe ie ihe,
         ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n start.stack history tagged before
           lower noticed tagged' notified notices ∧
-        UdpEntriesNoted udp before.udp notified.udp (udpReportNotes notices) ∧
+        (∀ sizes, UdpEntriesNoted udp before.udp notified.udp (udpReportNotes sizes notices)) ∧
         noticed.AtQueued udp c₀ facts₀ n notified tagged' ∧
         ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor lower target
           (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
@@ -68,19 +68,17 @@ theorem coldWildcardResolving_pull_phase
         reached, noFrame, noUnit⟩
     · rename_i idle
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj link
-      exact ⟨history, tagged, [], [], [], [], [], .quiet (Bool.eq_false_iff.mpr idle) initial, .of_udp entries rfl,
+      exact ⟨history, tagged, [], [], [], [], [], .quiet (Bool.eq_false_iff.mpr idle) initial, fun _ => .of_udp entries rfl,
         initial, by simpa using live, rfl, by simp [IpEvDeltaNoUnit]⟩
   -- Both transports, at that stack's clock.
   obtain ⟨tcpReads, middle, taken, reports, reads, owed, calls, atTaken, free, how⟩ :=
     coldWildcardResolving_pull_transports_of_run storage sendFacts transport
       (ColdWildcardResolvingHistory.at_iff_queued.mpr ⟨_, atNoticed⟩)
   -- The second sync.
-  obtain ⟨last, synced, call⟩ : ∃ last synced,
-      ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n final taken pulled last after synced := by
+  obtain ⟨last, call⟩ : ∃ last, ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n final taken pulled last after := by
     cases native with
-    | unchanged | current _ => exact ⟨_, _, .kept atTaken⟩
-    | changed _ sync =>
-      exact coldWildcardResolving_sync_call (needs := true) storage addresses sendFacts valid' atTaken sync
+    | unchanged | current _ => exact ⟨_, .kept atTaken⟩
+    | changed _ sync => exact coldWildcardResolving_sync_call (needs := true) storage addresses valid' atTaken sync
   exact ⟨last, _, le, lhe, ie, ihe,
     .mk phase noted ⟨transport, ⟨tcpReads, middle, reads, owed, calls, how⟩, atTaken, free⟩ refreshed fields native
       call, valid', reached.sync6 refreshed, noFrame, noUnit⟩

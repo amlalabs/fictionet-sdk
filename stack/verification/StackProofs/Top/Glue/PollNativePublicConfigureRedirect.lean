@@ -90,7 +90,7 @@ theorem NativeInterfaceConfigureRun.returned_redirect_iff {before after : iface.
       else HasNativeRedirect4 before.stack.ip.host source destination tos gateway := by
   cases accepted with
   | false =>
-    rw [stack_configure_native_refused step.native]
+    rw [(stack_configure_native_refused step.native).1]
     rfl
   | true =>
     obtain ⟨actual⟩ := Stack_configure_native_stages step.native

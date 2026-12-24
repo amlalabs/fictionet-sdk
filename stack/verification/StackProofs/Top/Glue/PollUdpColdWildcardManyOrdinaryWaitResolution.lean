@@ -162,7 +162,7 @@ private theorem failed_lookup_state {mem : memory.Memory UM U P Rows Addr} (stor
         refine ⟨{ q with res := { q.res with
           pending := Udp.Host.recordResolutionFailure token.val q.res.pending } }, rfl, ?_⟩
         have final : ColdWildcardManyTableState mem c₀ facts₀ n marked _ _ _ _ (tracked.map (·.settled)) none wcLog :=
-          ⟨table.run, table.kept, table.notUnfit, table.body.settled, table.slotSound⟩
+          ⟨table.run, table.kept, table.body.settled, table.slotSound⟩
         simpa [added, coldWildcardFailedLookupEvents, ColdWildcardEgressEvents.append, owed,
           coldWildcardOwedReportEvents, ColdWildcardEgressEvents.empty, udpFailedRowsEvents, udpHeadsRemoved,
           ColdWildcardTracked.behindHeads] using final
@@ -214,7 +214,7 @@ theorem coldWildcardMany_socket_failed_v6_refuses
     ∃ failed q', ColdWildcardLookupRefused udp c₀ facts₀ n now token history q q' tagged before after failed := by
   obtain ⟨marked, _, native, drain, counted⟩ := socket_failed_v6_fields tcp udp run
   obtain ⟨failed, list, reports, gone⟩ := udp_failed_v6_reports_of_run (udpRowsOkOfLawful storage.rows)
-    st.body.count st.notUnfit native drain
+    st.body.count native drain
   obtain ⟨q', live, state⟩ := failed_lookup_state storage history.events.wildcards st list native drain
   have free : after.udp.udp.send_error = none := by rw [gone.fields]
   have errors : q'.res.udp.errors = [] := by

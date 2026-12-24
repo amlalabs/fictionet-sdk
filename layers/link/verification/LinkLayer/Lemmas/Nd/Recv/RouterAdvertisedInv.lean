@@ -619,6 +619,21 @@ theorem router_advertised_mk_inv
           · exfalso
             have ht : (lifetime != 0#u16) = true := bne_iff_ne.mpr h0
             simp [ht] at hne
+        case rsAsked =>
+          intro hen h0 hmax
+          by_cases hl : lifetime = 0#u16
+          · have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
+              have h1 : q1_rl.nd.ras = q1.nd.ras := by rw [hq1_rl_eq]
+              rw [h1, hq1_rd.2.2.2.1]
+              simp only [q_final, ras_ra, hl, show (0#u16).val = 0 from rfl, ↓reduceIte]
+            rw [hsf_f.nd_solicit_at, hs4_sol, hl] at hmax
+            simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hmax
+            rw [hras_eq]
+            exact inv1_rl.rs_asked (by rw [← hsf_f.keeps.nd_enabled]; exact hen)
+              (by rw [← hsf_f.keeps.nd_solicitations]; exact h0) hmax
+          · have hv : lifetime.val ≠ 0 := fun e => hl (UScalar.eq_of_val_eq e)
+            simp only [q_final, ras_ra, hv, ↓reduceIte]
+            simp
         case dueBoundFld =>
           exact hdue_sf))
 

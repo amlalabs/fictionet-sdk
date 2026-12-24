@@ -35,7 +35,7 @@ theorem ColdWildcardManyTableState.toOwing {mem : memory.Memory UM U P Rows Addr
     {wcLog : List ColdWildcardEvent}
     (st : ColdWildcardManyTableState mem c₀ facts₀ n u l h q tagged tracked refusal wcLog) :
     ColdWildcardManyOwingState mem c₀ facts₀ n u l h q tagged tracked refusal :=
-  ⟨st.run, st.kept, st.notUnfit, st.body, fun _ => st.slotSound⟩
+  ⟨st.run, st.kept, st.body, fun _ => st.slotSound⟩
 
 /-- With no SEND error owed, no wildcard refusal is pending. -/
 theorem ColdWildcardManyOwingState.refusal_none {mem : memory.Memory UM U P Rows Addr}
@@ -58,7 +58,7 @@ theorem ColdWildcardManyOwingState.toTableState {mem : memory.Memory UM U P Rows
     (st : ColdWildcardManyOwingState mem c₀ facts₀ n u l h q tagged tracked refusal)
     (free : u.send_error = none) (wcLog : List ColdWildcardEvent) :
     ColdWildcardManyTableState mem c₀ facts₀ n u l h q tagged tracked refusal wcLog :=
-  ⟨st.run, st.kept, st.notUnfit, st.body, st.slotSound free⟩
+  ⟨st.run, st.kept, st.body, st.slotSound free⟩
 
 /-- One actual pull, with or without a SEND error owed. -/
 theorem ColdWildcardManyOwingState.pull_of_run
@@ -77,9 +77,8 @@ theorem ColdWildcardManyOwingState.pull_of_run
         ⟨u, l, h, q, tagged, tracked, refusal, wcLog⟩ p b source := by
   cases free : u.send_error with
   | some why =>
-    have atRow : u.send_error_at ≠ UNFIT := st.notUnfit.resolve_left (by rw [free]; simp)
     obtain ⟨answer, _, l₁, h₁, q₁, wcLog₁, taken, refill⟩ :=
-      st.body.pull_send_error (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept atRow free run
+      st.body.pull_send_error (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept free run
     cases refill with
     | empty noneFailed frame state =>
       exact ⟨_, _, rfl, rfl, state, .reported u' why l₁ h₁ q₁ wcLog₁ free answer taken noneFailed frame⟩

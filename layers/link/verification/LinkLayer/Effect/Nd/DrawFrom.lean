@@ -1,5 +1,6 @@
 import Entropy
 import FictionetLayerLink
+import Library
 import LinkLayer.Effect.Constants
 
 /-! # `nd::draw_from` and `Nd::draw`, the one place proofs read them
@@ -125,5 +126,14 @@ theorem draw_spec {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 
       DrawFromRun self.random most 0#u64 r random' := by
   obtain ⟨r, random', hd, hrun⟩ := draw_from_spec self.random most 0#u64 h
   exact ⟨r, random', by unfold nd.Nd.draw; rw [hd, Std.bind_ok]; rfl, hrun⟩
+
+/-- `Nd::draw` leaves the link's own addresses as they are, whatever the state of the stream. -/
+theorem draw_own {M A N O N6 R6 D6 W OU : Type} {mi : memory.Memory M A N O N6 R6 D6 W OU}
+    {n n' : nd.Nd M A N O N6 R6 D6 W OU} {most drawn : U64} (run : nd.Nd.draw mi n most = ok (drawn, n')) :
+    n'.own = n.own ∧ n'.own_len = n.own_len := by
+  unfold nd.Nd.draw at run
+  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+  exact ⟨rfl, rfl⟩
 
 end LinkEffect.Nd

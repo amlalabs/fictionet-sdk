@@ -1,10 +1,11 @@
+import StackProofs.Top.Glue.PollUdpConfiguredEgress
 import StackProofs.Top.Glue.PollUdpConfiguredProgress
+import StackProofs.Top.Glue.PollUdpRetainedBundleNew
 import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Lemmas.UdpJoin
 import StackProofs.Top.Driven.Rel
 import UdpLayer.Top.CallForm
 import UdpLayer.Top.Join.Learned
-import UdpLayer.Step.New
 import RfcFormTcpReading
 
 /-! Whole-layer `MeetsRfc` packaging for the evolving-configuration UDP
@@ -111,55 +112,14 @@ theorem udpConfiguredStableRel_of_new
       FactsMatchesBase facts₀ c₀ ∧
       c₀.slotCount = Udp.Host.udpSlotCount (uRowsMt mem) arenas.rows ∧
       UdpConfiguredStableRel mem c₀ facts₀ n s₀ [] [] := by
-  have captured := new_configures_bootstrap mem config host arenas s₀ start
-  set b := s₀.bootstrap.mode
-  have hb : mem.BOOTSTRAP = ok b := captured
-  intro v4 v6 s4
-  have rows := udpRowsOkOfLawful hRows
-  obtain ⟨n, hcfg, hsim0, hreads, cleared⟩ := new_sim mem rows config host arenas s₀ hb start
-  set ad : UdpEffect.AddressLists :=
-    { v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32),
-      v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128),
-      any_ip := Udp.Host.readOr (mem.AddressListInst.any_ip arenas.addresses) false }
-  have hv4eq : v4 = ad.v4.val := by
-    show Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv4 arenas.addresses) [] = _
-    rw [hreads.ipv4]
-    exact Udp.Host.readOr_ok _ (by
-      rw [show (ok ad.v4 : Result _) = pure ad.v4 from rfl, map_pure]; rfl)
-  have hv6eq : v6 = ad.v6.val := by
-    show Udp.Host.readOr ((fun a => a.val) <$> mem.AddressListInst.ipv6 arenas.addresses) [] = _
-    rw [hreads.ipv6]
-    exact Udp.Host.readOr_ok _ (by
-      rw [show (ok ad.v6 : Result _) = pure ad.v6 from rfl, map_pure]; rfl)
-  rw [hv4eq, hv6eq]
-  set c₀ : Cfg :=
-    { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
-      cap := config.payload_bytes.val, ephemeralKey := host.ephemeral_key,
-      slotCount := Udp.Host.udpSlotCount (uRowsMt mem) arenas.rows,
-      addrs := ad, boot := b }
-  set facts₀ : Udp.Host.Facts :=
-    Udp.Host.udpLayerFacts s4 host.source6 ad.v4.val ad.v6.val
-      host.size4_max host.size6_max config.payload_bytes host.ephemeral_key
-      (Udp.Host.udpSlotCount (uRowsMt mem) arenas.rows) ephemeral_draw
-  have hlf : LayerFactsOf c₀ facts₀ :=
-    udpLayerFacts_eq (uRowsMt mem) config host arenas s4 ad b (new_any_ip_off mem config host arenas s₀ start)
-  have hcoh : facts₀.Coherent :=
-    factsCoherent_of_cfg hcfg facts₀ hlf.settings hlf.send_buffer hlf.max_send_options
-      hlf.host_addresses hlf.send_tunnel_ports hlf.local_fragmentation hlf.send_facts hlf.host
-      (by rw [hlf.ephemeral]; exact ephemeralFacts_permitted)
-      (fun k ports req => by rw [hlf.ephemeral, hlf.ephemeral_draw]; exact ephemeralDrawOf_valid c₀.ephemeralKey k ports req)
-  have rcr0 := ResolutionCallRel.initial mem hcoh hsim0 cleared
-  have run0 : Rfc.Runs (udpConfiguredInit facts₀) (UdpConfiguredEvent.step facts₀ c₀) []
-      { res := { udp := { host := { ports := [] } } }, live := none } :=
-    .nil ⟨hcoh, rfl⟩
-  have kept0 : Kept (udpConfiguredForm facts₀ c₀) udpPullReading [] [] :=
-    ⟨⟨_, run0⟩, rfl, rfl, .nil, .nil⟩
-  refine ⟨c₀, n, facts₀, rfl, hlf, factsMatchesBase_of_layerFactsOf hlf, rfl,
-    { res := { udp := { host := { ports := [] } } }, live := none }, [],
-    ⟨run0, kept0, rcr0.sim.config.send_error,
-      ⟨rcr0.sim, rcr0.agrees, rcr0.queueMap, rcr0.heads, rcr0.fifo,
-        rcr0.tailsReady, rcr0.tagPresent, rcr0.emptyReady⟩,
-      fun _ _ hmem => by cases hmem⟩⟩
+  obtain ⟨c₀, n, facts₀, facts, layerFacts, base, slots, q, tagged, st⟩ :=
+    retainedUdpBundleRel_of_new mem hRows config host arenas s₀ start
+  refine ⟨c₀, n, facts₀, facts, layerFacts, base, slots, q, tagged, .of_projects st (by simp) ?_⟩
+  have run := st.run
+  generalize none_ : ([] : List RetainedUdpEvent) = log at run
+  cases run with
+  | nil start => rw [start.2]; exact fun _ inside => nomatch inside
+  | snoc _ _ => exact absurd none_.symm (List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _))
 
 /-- Reading UDP's `TooBig` lesson is quiet on `UdpConfiguredStableRel`. -/
 theorem udpConfigured_learns_quiet

@@ -220,8 +220,8 @@ theorem step_keeps_deferrals {c : _root_.Link.Calls.Config}
     have hmiss := hstep.missed
     have hb := hstep.body
     cases cl with
-    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; keep_deferrals
-    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> keep_deferrals
+    | peer => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (keep_deferrals)
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> keep_deferrals
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> keep_deferrals
   | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep

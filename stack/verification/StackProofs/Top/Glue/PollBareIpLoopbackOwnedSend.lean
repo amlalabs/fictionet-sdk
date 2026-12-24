@@ -64,7 +64,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       (∀ out, ownedUdpRecv queued a out = ok (.Err .WouldBlock, queued, out) ∧
         ownedUdpRecv queued b out = ok (.Err .WouldBlock, queued, out)) ∧
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s
@@ -176,9 +176,9 @@ theorem bare_ip_loopback_owned_send_and_sync
     omega
   obtain ⟨synced, rowA, rowB, met', sync, syncedRows, source4, _, _, kept, _, _, rxA, rxB,
       txB, _, syncedView, frameA, frameB, native, auxFlag, genCall, reports, syncedCount, syncedTcp⟩ :=
-    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows idle.udpError
+    bare_ip_loopback_sync_sockets_slow s (clockedSockets queued s.stack.last_now) aRow bRow m met pay source limits rows
       idle.tcpDeferred idle.udpDeferred bootOff wildA wildB emptySendB view portA 0#u8 none .Want
-      outbound loc bareIpLoopbackOctets remote length
+      outbound loc bareIpLoopbackOctets remote
   have readA : queued.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some aRow := by rw [rows]; rfl
   have readB : queued.udp.udp.rows.slice.val[(1#usize : Usize).val]? = some bRow := by rw [rows]; rfl
   have missingPoll (out : Slice U8) :
@@ -464,7 +464,7 @@ theorem bare_ip_loopback_owned_udp_exchange
       ownedUdpBind two a portA = ok (.Ok (), firstBound) ∧
       ownedUdpBind firstBound b portB = ok (.Ok (), bothBound) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend bothBound st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+        ownedUdpSend bothBound st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
       sent.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧

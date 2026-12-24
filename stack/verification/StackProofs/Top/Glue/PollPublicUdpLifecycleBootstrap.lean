@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import FictionetStack.Groups.sockets_udp_BootstrapError
-import FictionetStack.Groups.sockets_SocketSet_end_ipv4_bootstrap
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEnd
 import FictionetLayerUdp.Groups.Udp_bind_loop0
 import FictionetLayerUdp.Groups.Udp_call
 
@@ -37,60 +37,19 @@ theorem socketSet_end_ipv4_bootstrap_preserves_tableInv
     ss'.udp.count = ss.udp.count ∧
     ss'.udp.udp.too_big = ss.udp.udp.too_big ∧ ss'.udp.udp.chosen = ss.udp.udp.chosen ∧
     UdpSocketTableInv udp ss'.udp := by
-  unfold sockets.SocketSet.end_ipv4_bootstrap at hEnd
-  obtain ⟨r, hRowOf, hEnd⟩ := Library.bind_ok_inv hEnd
-  cases r with
-  | Err _ =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hEnd
-    obtain ⟨_, _, hEnd⟩ := Library.bind_ok_inv hEnd
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, inv⟩
-  | Ok slot =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hEnd
-    obtain ⟨_, es, eSlot, _, hRef, _, _, hGetSlot, hNamedSlot, _⟩ :=
-      (inv.row_of_nonzero_tag_iff hNz slot).mp hRowOf
-    obtain ⟨u', hEndUdp, hEnd⟩ := Library.bind_ok_inv hEnd
-    have hUShape : ∃ tRows, u' = { ss.udp.udp with rows := tRows } ∧
-        (udpRowsOf udp).count tRows = (udpRowsOf udp).count ss.udp.udp.rows ∧
-        ∀ j, j ≠ slot → (udpRowsOf udp).row tRows j = (udpRowsOf udp).row ss.udp.udp.rows j := by
-      unfold Udp.end_bootstrap at hEndUdp
-      obtain ⟨oRow, rowBack, _, hRowMut⟩ := udpRows.1 ss.udp.udp.rows slot
-      rw [hRowMut, Std.bind_ok] at hEndUdp
-      cases oRow with
-      | none =>
-        obtain rfl := Library.ok_inj hEndUdp
-        rw [udpRows.2.2.2 ss.udp.udp.rows slot rowBack hRowMut]
-        exact ⟨ss.udp.udp.rows, rfl, rfl, fun _ _ => rfl⟩
-      | some row =>
-        obtain rfl := Library.ok_inj hEndUdp
-        obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut { row with bootstrap := .Off }
-        exact ⟨_, rfl, hc, fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte]⟩
-    obtain ⟨tRows, rfl, hRowsCnt, hOtherRows⟩ := hUShape
-    obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw ss.udp.entries
-    obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-    rw [hMut0, Std.bind_ok] at hEnd
-    simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hEnd
-    obtain ⟨⟨sc, b⟩, _, hEnd⟩ := Library.bind_ok_inv hEnd
-    simp only [uncurry_apply_pair] at hEnd
-    cases b with
-    | true =>
-      simp only [↓reduceIte] at hEnd
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd)
-      let eNew : sockets.UdpEntry :=
-        { eSlot with pending := { eSlot.pending with source := sc, len := core.num.Usize.MAX } }
-      have hRefNew := hView0 (es.set_opt slot (some eNew)) (by simp [Slice.length, Slice.set_opt_val_eq])
-      exact ⟨rfl, rfl, rfl, rfl, rfl,
-        inv.of_named_slot_update (eNew := eNew) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew
-          hRowsCnt hOtherRows⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hEnd
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd)
-      let eNew : sockets.UdpEntry :=
-        { eSlot with pending := { eSlot.pending with source := sc } }
-      have hRefNew := hView0 (es.set_opt slot (some eNew)) (by simp [Slice.length, Slice.set_opt_val_eq])
-      exact ⟨rfl, rfl, rfl, rfl, rfl,
-        inv.of_named_slot_update (eNew := eNew) hRef hGetSlot hNamedSlot ⟨rfl, rfl, rfl⟩ hRefNew
-          hRowsCnt hOtherRows⟩
+  have same_ : ∀ entry : sockets.UdpEntry, (udpEntryEnded entry).state = entry.state ∧
+      (udpEntryEnded entry).tag = entry.tag ∧ (udpEntryEnded entry).generation = entry.generation := by
+    intro entry; unfold udpEntryEnded; split <;> exact ⟨rfl, rfl, rfl⟩
+  cases socketSet_end_ipv4_bootstrap_call udpRows entriesLaw hEnd with
+  | invalidHandle => exact ⟨rfl, rfl, rfl, rfl, rfl, inv⟩
+  | noRow selected _ entries frame =>
+    obtain ⟨kept, count, tooBig, chosen⟩ := inv.of_split_write hNz selected entries (same_ _) (by rw [frame])
+      (fun _ _ => by rw [frame]) (by rw [frame])
+    exact ⟨by rw [frame], by rw [frame], count, tooBig, chosen, kept⟩
+  | ended selected rows entries frame =>
+    obtain ⟨kept, count, tooBig, chosen⟩ := inv.of_split_write hNz selected entries (same_ _) rows.count rows.other
+      (by rw [frame])
+    exact ⟨by rw [frame], by rw [frame], count, tooBig, chosen, kept⟩
 
 private theorem revoke_ended_preserves_tx_len
     {mem : memory.Memory UM U P Rows Addr}
@@ -332,36 +291,9 @@ theorem socketSet_end_ipv4_bootstrap_eq_udp_call
         sockets.udp.UdpSockets.row_of udp ss.udp h = ok (.Ok slot) ∧
         Udp.call (udpMemOf udp) ss.udp.udp now (.EndBootstrap slot) out =
           ok (ans, ss'.udp.udp, out)) := by
-  unfold sockets.SocketSet.end_ipv4_bootstrap at hEnd
-  obtain ⟨r, hRowOf, hEnd⟩ := Library.bind_ok_inv hEnd
-  cases r with
-  | Err _ =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hEnd
-    obtain ⟨_, _, hEnd⟩ := Library.bind_ok_inv hEnd
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd)
-    exact ⟨rfl, Or.inl rfl⟩
-  | Ok slot =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hEnd
-    obtain ⟨u', hEndUdp, hEnd⟩ := Library.bind_ok_inv hEnd
-    obtain ⟨⟨_, _⟩, _, hEnd⟩ := Library.bind_ok_inv hEnd
-    obtain ⟨⟨o, _⟩, _, hEnd⟩ := Library.bind_ok_inv hEnd
-    have hEqU : ss'.tcp = ss.tcp ∧ ss'.udp.udp = u' := by
-      cases o with
-      | none =>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd); exact ⟨rfl, rfl⟩
-      | some e =>
-        obtain ⟨⟨_, b⟩, _, hEnd⟩ := Library.bind_ok_inv hEnd
-        simp only [uncurry_apply_pair] at hEnd
-        cases b with
-        | true =>
-          simp only [↓reduceIte] at hEnd
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd); exact ⟨rfl, rfl⟩
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hEnd
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hEnd); exact ⟨rfl, rfl⟩
-    refine ⟨hEqU.1, Or.inr ⟨slot, some (.Bootstrap slot .Ended), hRowOf, ?_⟩⟩
-    rw [hEqU.2]
-    simp [Udp.call, hEndUdp]
+  rcases socketSet_end_ipv4_bootstrap_layer hEnd with ⟨_, _, rfl⟩ | ⟨slot, _, _, named, ended, _, rfl⟩
+  · exact ⟨rfl, .inl rfl⟩
+  · exact ⟨rfl, .inr ⟨slot, some (.Bootstrap slot .Ended), named, by simp [Udp.call, ended]⟩⟩
 
 end BootstrapFacadeOperations
 

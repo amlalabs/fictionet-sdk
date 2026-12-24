@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 
 /-! # The receive limit after `learn_neighbour4`

@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Progress.FirstSolicit
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Inv.State.FrameTactic
@@ -321,7 +322,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hfreshf := finish_topRel_post.table_fresh
     have hclean_all := finish_topRel_post.clean
     refine ⟨none, s', es_all, hprep_eq, by simpa using hrel', hat, (fun _ hc => by cases hc),
-      fun _ => ⟨?_, fun _ => ⟨fun _ _ _ hd => hd, ?_⟩⟩⟩
+      fun _ => ⟨?_, fun _ => ⟨fun w hw later ⟨_, runs', owed⟩ => ?_, ?_⟩⟩⟩
     · rw [hclk]
       apply onTime_of_cleanAt hrun hrun_all inv invf hquiet (le_max_left _ _)
         (by rw [invf.clock_eq, hs'_now, hnow1_val]; omega)
@@ -329,6 +330,10 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hcl_now := hclean_all hcl
       rw [← hnow1_val, ← hs'_now] at hcl_now ⊢
       exact deps.prepare_none_not_overdue now inv hcap invf hprep_eq finish_topRel_post.late hcl_now
+    · have clock : (_root_.Link.Calls.rfc c).clock l now = s'.now.val := by rw [hclk, hs'_now, hnow1_val]
+      rw [clock] at later owed
+      exact LinkLayerProgress.solicitation_not_owed invf hsol' hw later
+        ((LinkLayerProgress.runs_agree runs' (runs_append hrun hrun_all)).solicitationOwed owed)
     · intro w hw hw_max hrec
       exact LinkLayerProgress.quiescent_finished invf (runs_append hrun hrun_all) hw hw_max hfreshf hrec
   let arpParts {emission : ArrayLink} {state : _root_.Link.Calls.State}

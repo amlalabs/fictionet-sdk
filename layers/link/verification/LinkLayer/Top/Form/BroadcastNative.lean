@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Constants
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Top.Form.Broadcasts
 
@@ -11,14 +12,14 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
-/-- Under `ArpBroadcastsAgree`, native `Link.broadcast4` matches
+/-- Under `ArpBroadcastsAgree`, native `Link.broadcast_hop4` matches
 `Station.Config.isIpv4Broadcast` (and `isIpv4BroadcastBool`) on every `U32`. -/
-theorem broadcast4_iff_station_isIpv4Broadcast {s : ArrayLink}
+theorem broadcast_hop4_iff_station_isIpv4Broadcast {s : ArrayLink}
     {sc : _root_.Link.Station.Config}
     (hagree : ArpBroadcastsAgree s sc) (address : U32) :
-    Link.broadcast4 Mem s address = ok (isIpv4BroadcastBool sc (bytes4 address)) := by
+    Link.broadcast_hop4 Mem s address = ok (isIpv4BroadcastBool sc (bytes4 address)) := by
   obtain ⟨r, hr, hiff⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.broadcast4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
+    (LinkStationSend.broadcast_hop4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
   rw [hr]; congr 1
   apply Bool.eq_iff_iff.mpr
   rw [hiff, isIpv4BroadcastBool_eq_true_iff]
@@ -40,16 +41,22 @@ theorem broadcast4_iff_station_isIpv4Broadcast {s : ArrayLink}
   have hmax : bytes4 address = [255, 255, 255, 255] ↔ address = core.num.U32.MAX := by
     rw [← show bytes4 core.num.U32.MAX = [255, 255, 255, 255] by decide]
     exact ⟨bytes4_inj, congrArg bytes4⟩
+  have hlocal : bytes4 address = [169, 254, 255, 255] ↔ address = LINK_LOCAL_BROADCAST := by
+    rw [← show bytes4 LINK_LOCAL_BROADCAST = [169, 254, 255, 255] by
+      rw [LinkEffect.link_local_broadcast_eq]; decide]
+    exact ⟨bytes4_inj, congrArg bytes4⟩
   unfold _root_.Link.Station.Config.isIpv4Broadcast
   constructor
-  · rintro (rfl | ⟨h3, hmem⟩)
-    · exact Or.inl (hmax.mpr rfl)
-    · exact Or.inr ⟨_, _, _, _, hbytes, hlow.mpr h3, (hagree address h3).mpr hmem⟩
-  · rintro (hlim | ⟨a, b, d, last, heq, hmod, hmem⟩)
+  · rintro (h | ⟨h3, hmem⟩ | h)
+    · exact Or.inl (hmax.mpr h)
+    · exact Or.inr (Or.inr ⟨_, _, _, _, hbytes, hlow.mpr h3, (hagree address h3).mpr hmem⟩)
+    · exact Or.inr (Or.inl (hlocal.mpr h))
+  · rintro (hlim | hloc | ⟨a, b, d, last, heq, hmod, hmem⟩)
     · exact Or.inl (hmax.mp hlim)
+    · exact Or.inr (Or.inr (hlocal.mp hloc))
     · have hlast : last = _root_.Link.ofWire (Wire.byte address.val) := by
         rw [hbytes] at heq; cases heq; rfl
       have h3 : (address &&& 3#u32) = 3#u32 := hlow.mp (hlast ▸ hmod)
-      exact Or.inr ⟨h3, (hagree address h3).mp hmem⟩
+      exact Or.inr (Or.inl ⟨h3, (hagree address h3).mp hmem⟩)
 
 end LinkLayerForm

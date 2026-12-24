@@ -4,9 +4,9 @@ import LinkLayer.Lemmas.BareIp.Obligations
 /-! # The link's IPv4 addresses
 
 What a user of the link reads about `Link::address4`: the parts of the link a request changes
-(`address4_frame`), the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`), and
-what an install, a withdrawal and a search for an address answer on any table of four
-(`install_answers`, `withdraw_answers`, `place4_answers`). -/
+(`address4_frame`), the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`), and that the frames
+owed stay but for the replies of a withdrawn address (`install_owed`, `withdraw_owed`; on bare IP all of them,
+`bare_address4_frame`, `bare_install_owed`, `bare_withdraw_owed`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -16,112 +16,184 @@ set_option autoImplicit false
 
 namespace LinkAddress4
 
-/-- `Link::address4` changes the IPv4 addresses, their count and the ARP timer alone. -/
+/-- `Link::address4` changes the IPv4 addresses, their count, the ARP timer and the frames owed alone. -/
 theorem address4_frame {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     {s s' : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interface_packets.Address4Request}
     (run : Link.address4 mem s rq = ok s') :
-    s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } := by
-  have kept := LinkEffect.address4_keeps_parts mem run
-  have serial : s'.resolution_serial = s.resolution_serial := kept .resolutionSerial (by decide)
-  simp only [← serial, ← kept.medium, ← kept.receive_limit, ← kept.device_mtu, ← kept.address,
-    ← kept.ipv4_broadcasts, ← kept.broadcasts_capacity, ← kept.broadcasts_len, ← kept.neighbours,
-    ← kept.neighbours_used, ← kept.neighbour_hint, ← kept.keep_ms, ← kept.unreachable_ms, ← kept.owed,
-    ← kept.owed_start, ← kept.owed_len, ← kept.owed_up, ← kept.owed_up_start, ← kept.owed_up_len,
-    ← kept.upward_notices, ← kept.now, ← kept.due, ← kept.deferred, ← kept.last_deferral,
-    ← kept.prior_deferral, ← kept.nd]
+    s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due,
+                  owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } :=
+  LinkEffect.address4_frame mem run
 
-/-- The IPv4 addresses the link holds, in the order they were installed. -/
+/-- Installing an address leaves the frames owed too. -/
+theorem install_frame {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} (run : Link.address4 mem s (.Install address) = ok s') :
+    s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } :=
+  LinkEffect.install4_frame mem run
+
+/-- What a request does depends on the addresses and the frames owed alone: on a link `t` with those of `s` it leaves
+those of `s'`. The ARP timer is the same when the ARP tables are too. -/
+theorem address4_reads {s t s' : ArrayLink} {rq : fictionet_interface_packets.Address4Request}
+    (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (owed : t.owed = s.owed)
+    (first : t.owed_start = s.owed_start) (queued : t.owed_len = s.owed_len)
+    (run : Link.address4 Mem s rq = ok s') :
+    ∃ due, Link.address4 Mem t rq = ok
+        { t with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := due,
+                 owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
+      (t.neighbours = s.neighbours → t.arp_due = s.arp_due → due = s'.arp_due) := by
+  obtain ⟨t', again, like⟩ := LinkEffect.address4_reads table count owed first queued run
+  have frame := address4_frame Mem again
+  rw [like.addresses, like.count, like.owed, like.owedStart, like.owedLen] at frame
+  exact ⟨t'.arp_due, by rw [again, ← frame], like.due⟩
+
+/-- Withdrawing an address the link holds leaves it one address fewer, and no more frames owed. -/
+theorem withdraw_shortens {s s' : ArrayLink} {address : U32}
+    (holds : address ∈ s.addresses.val.take s.addresses_len.val)
+    (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+    s'.addresses_len.val < s.addresses_len.val ∧ s'.owed_len.val ≤ s.owed_len.val :=
+  LinkEffect.withdraw4_fewer holds run
+
+/-- Installing an address on a link that holds none, or that one alone, with no lookup open: it
+holds that one, and the ARP timer is off. -/
+theorem install_alone (s : ArrayLink) (address : U32)
+    (idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved)
+    (places : s.addresses_len = 0#usize ∨
+      s.addresses_len = 1#usize ∧ s.addresses.val[0]? = some address ∧ s.arp_due = core.num.U64.MAX) :
+    ∃ table, Link.address4 Mem s (.Install address) = ok
+        { s with addresses := table, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
+      table.val[0]? = some address := by
+  obtain ⟨s', done⟩ := LinkEffect.install_held s address (by
+    rcases places with zero | ⟨one, -, -⟩
+    · rw [zero]; decide
+    · rw [one]; decide)
+  have held : s'.addresses.val.take s'.addresses_len.val = [address] := by
+    refine done.held.trans ?_
+    rcases places with zero | ⟨one, head, -⟩
+    · simp [LinkEffect.heldAfter, LinkEffect.held4, zero]
+    · have before : LinkEffect.held4 s = [address] := by
+        rw [LinkEffect.held4, one]
+        obtain ⟨inside, read⟩ := List.getElem?_eq_some_iff.mp head
+        rw [show (1#usize : Usize).val = 0 + 1 from rfl, List.take_succ_eq_append_getElem inside, read]
+        rfl
+      simp [LinkEffect.heldAfter, before]
+  have count : s'.addresses_len = 1#usize := by
+    apply UScalar.eq_of_val_eq
+    have one := congrArg List.length held
+    have small := done.len
+    rw [List.length_take, addrs_len_4 s', Nat.min_eq_left small] at one
+    exact one
+  have head : s'.addresses.val[0]? = some address := by
+    have first : (s'.addresses.val.take s'.addresses_len.val)[0]? = some address := by rw [held]; rfl
+    rwa [List.getElem?_take_of_lt (by rw [count]; decide)] at first
+  have rows : s'.neighbours = s.neighbours := (LinkEffect.address4_keeps_parts Mem done.run).neighbours
+  have due : s'.arp_due = core.num.U64.MAX := by
+    rcases done.due with ⟨same, due⟩ | set
+    · rcases places with zero | ⟨-, -, off⟩
+      · rw [zero, count] at same
+        exact absurd same (by decide)
+      · exact due.trans off
+    · apply UScalar.eq_of_val_eq
+      rw [u64_max_val]
+      rcases (set.some (by rw [count]; decide)).reached with never | ⟨n, member, waits, -⟩
+      · exact never
+      · rw [rows] at member
+        exact absurd waits (idle n member)
+  have frame := LinkEffect.install4_frame Mem done.run
+  rw [count, due] at frame
+  exact ⟨s'.addresses, by rw [done.run, ← frame], head⟩
+
+/-- The IPv4 addresses the link holds, the one installed last at the end. -/
 abbrev held4 (s : ArrayLink) : List U32 := s.addresses.val.take s.addresses_len.val
 
-/-- A withdrawal step of the rules takes the address out of the rows the rules' addresses read. -/
-private theorem held_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
-    {rows rows' : List U32} {address : U32}
-    (reads : q.addrs4 = rows.map fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)) (distinct : rows.Nodup)
-    (step : _root_.Link.Calls.Step c q (.address4 (readAddress4Request (.Withdraw address))) q')
-    (reads' : q'.addrs4 = rows'.map fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)) :
-    rows' = rows.erase address := by
-  have inj : Function.Injective fun a : U32 => (_root_.Link.Eth.etherTypeIPv4, bytes4 a) :=
-    fun _ _ same => bytes4_inj (Prod.mk.inj same).2
-  have left : q'.addrs4 = q.addrs4.filter fun p => p != (_root_.Link.Eth.etherTypeIPv4, bytes4 address) := by
-    simp [_root_.Link.Calls.Step, readAddress4Request] at step
-    subst step
-    rfl
-  rw [reads, reads', List.filter_map] at left
-  rw [List.map_injective_iff.mpr inj left, distinct.erase_eq_filter]
-  refine List.filter_congr fun x _ => ?_
-  by_cases same : x = address
-  · subst same; simp
-  · have other : (_root_.Link.Eth.etherTypeIPv4, bytes4 x) ≠ (_root_.Link.Eth.etherTypeIPv4, bytes4 address) :=
-      fun e => same (inj e)
-    show ((_root_.Link.Eth.etherTypeIPv4, bytes4 x) != (_root_.Link.Eth.etherTypeIPv4, bytes4 address)) =
-      (x != address)
-    rw [bne_iff_ne.mpr other, bne_iff_ne.mpr same]
-
 variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {address : U32}
+
+/-- A withdrawal takes the address out and leaves the others in their order: any link. -/
+theorem withdraw_leaves (rows : s.addresses_len.val ≤ 4) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+    held4 s' = (held4 s).erase address ∧ s'.addresses_len.val ≤ 4 :=
+  LinkEffect.withdraw4_held rows run
+
+/-- An installation puts the address last, unless four others are held. -/
+theorem install_leaves (rows : s.addresses_len.val ≤ 4) (run : Link.address4 Mem s (.Install address) = ok s') :
+    held4 s' = (if address ∈ held4 s then (held4 s).erase address ++ [address]
+      else if (held4 s).length = 4 then held4 s else held4 s ++ [address]) ∧ s'.addresses_len.val ≤ 4 := by
+  obtain ⟨_, done⟩ := LinkEffect.install_held s address rows
+  cases Library.ok_inj (run.symm.trans done.run)
+  exact ⟨done.held, done.len⟩
+
+/-- Installing an address held already, or one more than four, changes at most the order of the addresses. -/
+theorem install_again (rows : s.addresses_len.val ≤ 4) (stays : address ∈ held4 s ∨ (held4 s).length = 4)
+    (run : Link.address4 Mem s (.Install address) = ok s') :
+    s' = { s with addresses := s'.addresses } ∧
+      s'.addresses.val.drop s.addresses_len.val = s.addresses.val.drop s.addresses_len.val := by
+  obtain ⟨_, done⟩ := LinkEffect.install_held s address rows
+  cases Library.ok_inj (run.symm.trans done.run)
+  obtain ⟨count, due, past⟩ := done.again address rfl stays
+  have frame := LinkEffect.install4_frame Mem run
+  rw [count, due] at frame
+  exact ⟨frame, past⟩
 
 /-- A withdrawal takes the address out and leaves the others in their order: Ethernet. -/
 theorem withdraw_held (inv : StateInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
     held4 s' = (held4 s).erase address := by
-  obtain ⟨_, _, post⟩ := address4_spec_with_frame inv (.Withdraw address)
-  cases Library.ok_inj (run.symm.trans post.run)
-  exact held_of_step inv.addrs4_eq inv.addrs4_nodup post.step post.inv.addrs4_eq
+  obtain ⟨_, done⟩ :=
+    LinkEffect.address4_held s (.Withdraw address) inv.addrs4_len inv.owed_start_lt inv.owed_len_le
+  cases Library.ok_inj (run.symm.trans done.run)
+  exact done.held
 
 /-- The same on bare IP. -/
 theorem bare_withdraw_held (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
     held4 s' = (held4 s).erase address := by
-  obtain ⟨_, _, post⟩ := bare_address4_spec inv (.Withdraw address)
-  cases Library.ok_inj (run.symm.trans post.run)
-  exact held_of_step inv.addrs4_eq inv.addrs4_nodup post.step post.inv.addrs4_eq
+  obtain ⟨_, done⟩ := LinkEffect.address4_held s (.Withdraw address) inv.addrs4_len inv.owed_start_lt
+    (by rw [inv.owed_len_zero]; decide)
+  cases Library.ok_inj (run.symm.trans done.run)
+  exact done.held
 
-/-- What the link answers when it is asked for `address`. -/
-structure InstallAnswer (s : ArrayLink) (address : U32) (s' : ArrayLink) : Prop where
-  run : Link.address4 Mem s (.Install address) = ok s'
-  /-- The address comes last, unless the link holds it or has no place. -/
-  held : held4 s' = if address ∈ held4 s ∨ (held4 s).length = 4 then held4 s else held4 s ++ [address]
-  len : s'.addresses_len.val ≤ 4
-  /-- Then nothing changes, the ARP timer included. -/
-  same : address ∈ held4 s ∨ (held4 s).length = 4 → s' = s
+/-- An installation leaves the frames owed. -/
+theorem install_owed (inv : StateInv c s q) (run : Link.address4 Mem s (.Install address) = ok s') :
+    owedRing s' = owedRing s := by
+  obtain ⟨_, done⟩ :=
+    LinkEffect.address4_held s (.Install address) inv.addrs4_len inv.owed_start_lt inv.owed_len_le
+  cases Library.ok_inj (run.symm.trans done.run)
+  exact done.owed
 
-theorem install_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
-    ∃ s', InstallAnswer s address s' := by
-  obtain ⟨s', done⟩ := LinkEffect.address4_held s (.Install address) len
-  exact ⟨s', done.run, done.held, done.len, fun stays => done.same (ite_eq_left stays)⟩
+/-- A withdrawal takes out the ARP replies that say the address is at this host, and leaves the other frames owed
+in their order. -/
+theorem withdraw_owed (inv : StateInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+    owedRing s' = (owedRing s).filter fun item => !LinkEffect.claims address item := by
+  obtain ⟨_, done⟩ :=
+    LinkEffect.address4_held s (.Withdraw address) inv.addrs4_len inv.owed_start_lt inv.owed_len_le
+  cases Library.ok_inj (run.symm.trans done.run)
+  exact done.owed
 
-/-- What the link answers when `address` is withdrawn. -/
-structure WithdrawAnswer (s : ArrayLink) (address : U32) (s' : ArrayLink) : Prop where
-  run : Link.address4 Mem s (.Withdraw address) = ok s'
-  held : held4 s' = (held4 s).erase address
-  len : s'.addresses_len.val ≤ 4
+/-- On bare IP no frame is owed, so a request changes the addresses, their count and the ARP timer alone. -/
+theorem bare_address4_frame {rq : fictionet_interface_packets.Address4Request} (inv : BareIpInv c s q)
+    (run : Link.address4 Mem s rq = ok s') :
+    s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } :=
+  LinkEffect.address4_frame_none Mem inv.owed_len_zero run
 
-theorem withdraw_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
-    ∃ s', WithdrawAnswer s address s' := by
-  obtain ⟨s', done⟩ := LinkEffect.address4_held s (.Withdraw address) len
-  exact ⟨s', done.run, done.held, done.len⟩
+/-- An installation leaves the frames owed: bare IP. -/
+theorem bare_install_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Install address) = ok s') :
+    owedRing s' = owedRing s := by
+  rw [bare_address4_frame inv run]
 
-/-- `Link::place4` answers the first place of `address`, or the count where the link holds it nowhere. -/
-structure Place4Answer (s : ArrayLink) (address : U32) (place : Usize) : Prop where
-  run : Link.place4 Mem s address = ok place
-  le : place.val ≤ s.addresses_len.val
-  before : ∀ j < place.val, s.addresses.val[j]? ≠ some address
-  found : place.val < s.addresses_len.val → s.addresses.val[place.val]? = some address
+/-- A withdrawal leaves the frames owed: bare IP. -/
+theorem bare_withdraw_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
+    owedRing s' = owedRing s := by
+  rw [bare_address4_frame inv run]
 
-theorem place4_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
-    ∃ place, Place4Answer s address place := by
-  obtain ⟨place, post⟩ := place4_spec s address len
-  exact ⟨place, post.run, post.le, post.before, post.found⟩
-
-/-- `Link::place4` reads the addresses and their count alone. -/
-theorem place4_reads {s t : ArrayLink} (table : t.addresses = s.addresses)
-    (count : t.addresses_len = s.addresses_len) (address : U32) :
-    Link.place4 Mem t address = Link.place4 Mem s address :=
-  place4_same table count address
-
-#print axioms install_answers
-#print axioms withdraw_answers
-#print axioms place4_answers
-#print axioms place4_reads
 #print axioms address4_frame
+#print axioms install_frame
+#print axioms address4_reads
+#print axioms withdraw_shortens
+#print axioms install_alone
+#print axioms withdraw_leaves
+#print axioms install_leaves
+#print axioms install_again
 #print axioms withdraw_held
 #print axioms bare_withdraw_held
+#print axioms install_owed
+#print axioms withdraw_owed
+#print axioms bare_address4_frame
+#print axioms bare_install_owed
+#print axioms bare_withdraw_owed
 
 end LinkAddress4

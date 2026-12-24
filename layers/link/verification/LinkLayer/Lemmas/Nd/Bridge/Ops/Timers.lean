@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Effect.Discovery.ExpireAnycastOwed
 import LinkLayer.Effect.Discovery.RoutersChanged
@@ -84,48 +85,14 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
     (0 < x.nd.retrans_ms.val →
       HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
-  unfold discovery.Link.timers at htim
-  obtain ⟨r0, hr0, htim⟩ := result_bind_eq_ok htim
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, serial, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, told, rn, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
-  let s0 : ArrayLink := {
-    medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
-    broadcasts_capacity := bc, broadcasts_len := bl,
-    neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u, resolution_serial := serial,
-    nd := {
-      own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3, reachable_ms := i4,
-      retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7, dad_transmits := i8,
-      solicitations := i9, solicit_at := i10, random := i11, nonces := nc, generation := i12, router_told := told, router_next := rn, dests := a1, enabled := e,
-      enabled_at := i13, rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 },
-    owed := t5, owed_start := i16, owed_len := i17, owed_up := a2, owed_up_start := i18, owed_up_len := i19,
-    upward_notices := unot, now := i20, due := i21, arp_due := i22, deferred := dfr0,
-    last_deferral := ldf0, prior_deferral := pdf0 }
+  obtain ⟨r0, r1, r2, _, hr0, hr1, run2, -, rfl⟩ := LinkEffect.timers_steps Mem htim
+  let s0 : ArrayLink := LinkEffect.linkOfRow49 r0
+  let s1 : ArrayLink := LinkEffect.linkOfRow r1
+  let s2 : ArrayLink := LinkEffect.linkOfRow r2
   have hs0_p := timers_loop0_preserves_cache_now x.nd.own_len.val x s0 now 0#usize (Nat.zero_le _) (by simp) hr0
-  obtain ⟨r1, hr1, htim⟩ := result_bind_eq_ok htim
-  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, serial1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
-  let s1 : ArrayLink := {
-    medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a3, addresses := t6, addresses_len := i23, ipv4_broadcasts := ab1,
-    broadcasts_capacity := bc1, broadcasts_len := bl1,
-    neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, resolution_serial := serial1,
-    nd := n1, owed := t8, owed_start := i25, owed_len := i26, owed_up := a4, owed_up_start := i27, owed_up_len := i28,
-    upward_notices := unot1, now := i29, due := i30, arp_due := i31, deferred := dfr,
-    last_deferral := ldf, prior_deferral := pdf }
   have hs1_p := timers_loop1_no_expired 8 s0 s1 now 0#usize (by decide) rfl
     (fun _ => Or.inr (fun j hj => by simp at hj)) hr1
-  obtain ⟨out, run2, htim⟩ := result_bind_eq_ok htim
-  rcases out with ⟨medium, limit, mtu, address, addresses, addressesLen, broadcasts, broadcastCapacity,
-    broadcastLen, neighbours, neighboursUsed, hint, keep, unreachable, serial2, nd', owed, owedStart, owedLen,
-    up, upStart, upLen, notices, clock, due, arpDue, deferred, last, prior⟩
-  let s2 : ArrayLink := linkOfFields
-    (medium, limit, mtu, address, addresses, addressesLen, broadcasts, broadcastCapacity, broadcastLen,
-      neighbours, neighboursUsed, hint, keep, unreachable, serial2, nd', owed, owedStart, owedLen, up,
-      upStart, upLen, notices, clock, due, arpDue, deferred, last, prior)
   obtain ⟨cache, retransmit, sameClock⟩ := timers_loop2_keeps_cache_now 2 s1 s2 now 0#usize rfl run2
-  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
-  rw [ok.injEq] at htim
-  subst y
   refine ⟨sameClock.trans (hs1_p.1.trans hs0_p.2.2),
     retransmit.trans (hs1_p.2.1.trans hs0_p.2.1), fun hret => ?_⟩
   change HasHole s2.nd.cache ∨ ∀ j < 8, ∀ n, s2.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n

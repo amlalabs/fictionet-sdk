@@ -62,8 +62,9 @@ def PublicSourceEvent.refusedBelow :
 /-- The report a source event passed from UDP to the socket set. -/
 def PublicSourceEvent.passedUp : PublicSourceEvent → Option Ab
   | .wildcard (.drainUnsentRefusal _ _ report) => some report
-  | .refuseWildcard _ _ why | .named (.refuse _ why) | .bootstrap (.refuse _ why) => some (.Sent (.Refused why))
-  | .wildcard (.syncDropUnfit ..) | .named (.unfit ..) | .bootstrap (.unfit ..) => some (.Sent (.Refused .DoesNotFit))
+  | .refuseWildcard occ _ why => some (.Unsent occ.slot why occ.remote)
+  | .named (.refuse occ why) => some (.Unsent occ.slot why occ.remote)
+  | .bootstrap (.refuse occ why) => some (.Unsent occ.slot why (.V4 occ.remote))
   | .named (.report occ why) => some (.IpResult (some occ.slot) (.Refused why))
   | .bootstrap (.report occ why) => some (.IpResult (some occ.slot) (.Refused why))
   | _ => none

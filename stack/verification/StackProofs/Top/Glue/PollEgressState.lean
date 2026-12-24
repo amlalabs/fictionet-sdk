@@ -1,4 +1,5 @@
 import Library
+import StackProofs.Acceptance.PublicProfile
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn
 import FictionetStack.Groups.Stack_impl_last_now
 import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
@@ -14,18 +15,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-
-/-- Each step keeps the actual device state, including the writeback when
-the device lends no usable transmit buffer. -/
-structure EgressState (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
-  ifaceState : iface.InterfaceOf R MB
-  dev : D
-  sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-
-/-- The generated functions return their state as a product. -/
-def EgressState.toTuple (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) :
-    iface.InterfaceOf R MB × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
-  (s.ifaceState, s.dev, s.sockets)
 
 /-- Concrete Link/IP clock and deadline-cache readiness conditions required on
 `stack` before running `InterfaceOf.lower_step`. -/

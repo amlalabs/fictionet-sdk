@@ -27,10 +27,10 @@ theorem UdpTableAged.rooms {before after : sockets.udp.UdpSockets UM UE U P Rows
   have there := List.getElem?_eq_getElem inside
   obtain ⟨now, here', change_⟩ := each slot.val _ there
   obtain rfl := Option.some.inj (here.symm.trans here')
-  refine ⟨old, _, readOld, there, ?_, fun row at_ => ?_⟩
+  refine ⟨old, _, readOld, there, ?_, fun row at_ _ => ?_⟩
   · rcases change_ with same_ | ⟨_, _, same_⟩ <;> rw [same_]
   · obtain ⟨next, reads, one⟩ := aged.rows.some_ slot row at_
-    exact ⟨next, reads, one.port⟩
+    exact ⟨next, reads, one.port, one.address, fun _ held => aged.rows.permitted at_ held reads⟩
 
 #print axioms UdpTableAged.rooms
 

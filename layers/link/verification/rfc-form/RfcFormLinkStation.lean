@@ -95,10 +95,12 @@ structure Config where
   (`rfc/link/DEVIATIONS.md`; defaults to RFC 894's 1500 octets). -/
   deviceMtu : Nat := maxClientData
 
-/-- The limited broadcast and configured IPv4 directed broadcasts. The low
-two bits test matches the station's configured broadcast lookup. -/
+/-- The limited broadcast, 169.254.255.255, "which is the broadcast address for
+the Link-Local prefix" (RFC 3927 2.6.2), and configured IPv4 directed
+broadcasts. The low two bits test matches the station's configured broadcast
+lookup. -/
 def Config.isIpv4Broadcast (c : Config) (address : Bytes) : Prop :=
-  address = [255, 255, 255, 255] ∨
+  address = [255, 255, 255, 255] ∨ address = [169, 254, 255, 255] ∨
     ∃ a b d last : UInt8, address = [a, b, d, last] ∧
       last.toNat % 4 = 3 ∧ address ∈ c.ipv4Broadcasts
 

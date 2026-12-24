@@ -7,6 +7,7 @@ public import FictionetStack.Groups.iface_Addressing
 public import FictionetStack.Groups.iface_context_Context_draw_port
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
+public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
@@ -15,7 +16,6 @@ public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_State
 public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
-public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_active
 public import FictionetStack.Groups.sockets_tcp_calls_active_ends

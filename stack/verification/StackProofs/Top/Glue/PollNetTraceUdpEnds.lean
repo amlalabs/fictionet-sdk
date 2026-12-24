@@ -8,10 +8,9 @@ report its `pull` handed up. `UdpEndsRead` puts the ends in the ledger next to t
 items, one to one and in their order. So the item of an end is known by its place, also
 when two datagrams are equal, and the reason and the octets are the ones in the item.
 
-A report goes from UDP to the socket set, inside a poll. The socket set discards it, and
-the program learns nothing. There is one exception: for an IPv6 lookup that failed, the
-socket set leaves an ICMP error on the socket, if it is still open, and `take_error`
-gives that to the program. -/
+A report goes from UDP to the socket set, inside a poll. The socket set keeps the reason as
+the last error of the row the report names, if that socket is still open, and `take_error`
+gives it to the program. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
@@ -26,12 +25,13 @@ inductive UdpFinish where
   | written (request : fictionet_interface_datagrams.IpSend U32 Unit) (wire : List U8)
   /-- IP's refusal, or a lookup that failed, handed up for the row `row`. -/
   | result (row : Usize) (why : fictionet_interface_datagrams.SendRefusal)
-  /-- UDP's own refusal, handed up. It names no row. -/
-  | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+  /-- UDP's own refusal, handed up for the row `row`: the datagram was for `destination`. -/
+  | refused (row : Usize) (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+      (destination : addresses.Address)
 
 def udpReportFinish : Ab → Option UdpFinish
   | .IpResult (some row) (.Refused why) => some (.result row why)
-  | .Sent (.Refused why) => some (.refused why)
+  | .Unsent row why destination => some (.refused row why destination)
   | _ => none
 
 /-- A report comes as a record when a poll pulls, and as an answer when the slow sync
@@ -59,8 +59,9 @@ inductive UdpOutcome.Shown (send : PublicUdpSend) : UdpOutcome → UdpFinish →
   /-- The report was for the datagram's own row, with this reason. -/
   | reported (why : fictionet_interface_datagrams.SendRefusal) :
       UdpOutcome.Shown send (.reported why) (.result send.slot why)
+  /-- The report was for the datagram's own row and destination, with this reason. -/
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) :
-      UdpOutcome.Shown send (.refused why) (.refused why)
+      UdpOutcome.Shown send (.refused why) (.refused send.slot why send.to_.remote.address)
 
 /-- The ends are the finishing items of `crossed`, one to one and in order, each read for
 the datagram accepted under that number. -/

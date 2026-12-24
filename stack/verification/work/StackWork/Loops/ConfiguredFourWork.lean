@@ -34,7 +34,7 @@ theorem Stack.configure_loop1_configured_work {R MB : Usize}
         (fictionet_interface_packets.Address4Request.Install address)) requestWork) :
     Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
-        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + requestWork)) :=
+        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + requestWork)) :=
   Stack.configure_loop1_work addrs limit host link broadcasts broadcastCount at_ 43 requestWork
     configured_add4_work requestCost
 
@@ -44,7 +44,7 @@ theorem Stack.configure_loop1_fixed_work {R MB : Usize}
     (broadcastCount at_ : Usize) :
     Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
-        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost +
+        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) +
           (8 + (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
             8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
               fictionet_layer_link.Counted.Link.ready_at.cost)))))) :=

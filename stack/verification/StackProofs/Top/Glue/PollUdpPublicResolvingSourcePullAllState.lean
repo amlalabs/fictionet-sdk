@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupIndex
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEntryChecked
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressPulled
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourcePullAllNative
 
@@ -37,11 +37,13 @@ structure PublicSourcePullLeft where
   slot : Usize
   occ : Option PublicSourceOccurrence
   reason : PublicSourcePullReason
+  /-- Where it was to go. -/
+  destination : addresses.Address
 
 /-- Its one report. -/
 def PublicSourcePullLeft.report (d : PublicSourcePullLeft) : Ab :=
   match d.reason with
-  | .answered why => .Sent (.Refused why)
+  | .answered why => .Unsent d.slot why d.destination
   | .lookup _ => .IpResult (some d.slot) (.Refused .AddressUnreachable6)
 
 /-- The event by which the log says that it left. An ordinary packet leaves the
@@ -79,7 +81,7 @@ def PublicSourceEvent.handedUp :
 
 /-- An entry a failed lookup took, as `pull_all` counts it. -/
 def PublicSourceDrop.pullLeft (d : PublicSourceDrop) : PublicSourcePullLeft :=
-  ⟨d.slot, d.occ, .lookup (match d.cause with | .lookup token => token | .size _ _ => none)⟩
+  ⟨d.slot, d.occ, .lookup d.token, d.entry.remote⟩
 
 def publicSourceLeftAt (lefts : List PublicSourcePullLeft) (i : Usize) : List PublicSourcePullLeft :=
   lefts.filter fun d => decide (d.slot = i)
@@ -106,12 +108,21 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsPa (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-/-- `gone i` entries left the front of each row `i`. The others, ordinary packets
-too, are the same datagrams in the same order over the same octets. A row nothing
-left waits for what it waited for; any other waits for nothing. The port, the
-addresses, the bootstrap permission and the receive queue stay. -/
-def UdpQueuesLeft (mem : memory.Memory UM U P Rows Addr) (rows rows' : Rows) (gone : Usize → Nat) : Prop :=
-  ∀ i sock es met pay, (uRowsPa mem).row rows i = ok (some sock) →
+/-- Row `i` is one of the table's rows, it holds a socket, and the datagram at index `k` of its
+queue is `m`. -/
+def UdpRowEntry (mem : memory.Memory UM U P Rows Addr) (rows : Rows) (i : Usize) (k : Nat) (m : Meta) : Prop :=
+  ∃ n sock es met pay, (uRowsPa mem).count rows = ok n ∧ i.val < n.val ∧ (uRowsPa mem).row rows i = ok (some sock) ∧
+    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧
+    es[k]? = some m
+
+/-- `gone i` entries left the front of each row `i`. -/
+structure UdpQueuesLeft (mem : memory.Memory UM U P Rows Addr) (rows rows' : Rows) (gone : Usize → Nat) : Prop where
+  /-- A place without a socket stays without one. -/
+  empty : ∀ i, (uRowsPa mem).row rows i = ok none → (uRowsPa mem).row rows' i = ok none
+  /-- The entries that did not leave, ordinary packets too, are the same datagrams in the same
+  order over the same octets. A row nothing left waits for what it waited for; any other waits
+  for nothing. The port, the addresses, the bootstrap permission and the receive queue stay. -/
+  row : ∀ i sock es met pay, (uRowsPa mem).row rows i = ok (some sock) →
     View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay →
     ∃ sock' es' met', (uRowsPa mem).row rows' i = ok (some sock') ∧
       View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -146,9 +157,14 @@ structure PublicSourcePullTotals (mem : memory.Memory UM U P Rows Addr) (history
   reports : udpPullReports answers ++ udpSlotReports out = udpSlotReports u ++ lefts.map (·.report)
   /-- The `k`-th entry a row lost was the one at index `k` of that row. -/
   order : ∀ i k d, (publicSourceLeftAt lefts i)[k]? = some d → d.occ = publicSourceOccAt history.entries i k
-  /-- The entries left are the others, each moved by the entries gone from its row. -/
-  entries : final.entries.map (·.place) =
-    (publicSourceAfterDrops (publicSourceLeftCount lefts) history.entries).map (·.place)
+  /-- It was the datagram there, an ordinary packet too, and its report names where it was to go. -/
+  took : ∀ i k d, (publicSourceLeftAt lefts i)[k]? = some d →
+    ∃ m, UdpRowEntry mem u.rows i k m ∧ d.destination = m.remote
+  /-- The entries left are the others, each moved by the entries gone from its row. The source
+  check of each is its old one, or what the host's sources and addresses give. -/
+  checks : ∃ a, UdpEffect.ReadsAs mem.AddressListInst u.addresses a ∧
+    PublicSourceAllChecked u.source4 u.source6 a
+      (publicSourceAfterDrops (publicSourceLeftCount lefts) history.entries) final.entries
   /-- A row nothing left keeps its lookup, token included. -/
   lookups : final.lookups = history.lookups.left (publicSourceLeftCount lefts)
   /-- A failed lookup is the one the entry had. -/
@@ -162,6 +178,15 @@ structure PublicSourcePullTotals (mem : memory.Memory UM U P Rows Addr) (history
     rows := out.rows, deferred_at := out.deferred_at, turn := out.turn, chosen := out.chosen
     send_error := out.send_error, send_error_at := out.send_error_at }
 
+/-- The entries left are the others, in order, each moved by the entries gone from its row. -/
+theorem PublicSourcePullTotals.entries {mem : memory.Memory UM U P Rows Addr} {history final : PublicSourceHistory}
+    {u out : UdpState} {answers : List (layer.Pulled Ab)} {lefts : List PublicSourcePullLeft}
+    (totals : PublicSourcePullTotals mem history u answers lefts final out) :
+    final.entries.map (·.place) =
+      (publicSourceAfterDrops (publicSourceLeftCount lefts) history.entries).map (·.place) :=
+  let ⟨_, _, checked⟩ := totals.checks
+  checked.places
+
 /-- One native pull at `u` at the time `now`: what left its row, and the history after
 it. -/
 inductive PublicSourcePullStep (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
@@ -171,8 +196,8 @@ inductive PublicSourcePullStep (mem : memory.Memory UM U P Rows Addr) (c₀ : Cf
   its first entry. -/
   | idle {u' chose : UdpState} {row : Option Usize} {c : Cfg} {left : List PublicSourcePullLeft}
       {after : PublicSourceHistory} (free : u.send_error = none) (choice : UdpSelectRun mem n u now chose row)
-      (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses u.send_error
-        u.send_error_at) (did : PublicSourcePulled c₀ facts₀ c history u p after)
+      (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses)
+      (did : PublicSourcePulled c₀ facts₀ c history u p after)
       (first : ∀ d ∈ left, row = some d.slot ∧ ∃ why, d.reason = .answered why) (empty : u'.send_error = none) :
       PublicSourcePullStep mem c₀ facts₀ n now history u p left after u'
   /-- The slot held `why`. The pull handed it up, and the same call took at most one
@@ -181,7 +206,7 @@ inductive PublicSourcePullStep (mem : memory.Memory UM U P Rows Addr) (c₀ : Cf
       {entries' : List PublicSourceEntry} {lookups' : ColdWildcardLookups} (held : u.send_error = some why)
       (answer : p = .Up (.IpResult (some u.send_error_at) (.Refused why)))
       (owner : ∀ r, history.refusal = some r → r.2 = why ∧ u.send_error_at = r.1.slot)
-      (scan : PublicSourceScan mem n False { u with send_error := none } u' (fun _ => 0) history.entries
+      (scan : PublicSourceScan mem n { u with send_error := none } u' history.entries
         history.lookups first entries' lookups') :
       PublicSourcePullStep mem c₀ facts₀ n now history u p (first.map (·.pullLeft))
         (history.next (publicSourceDeliverEvents history.refusal why ++ publicSourceRefillEvents first)

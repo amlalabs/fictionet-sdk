@@ -196,7 +196,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, LinkEffect.min_frame_eq, zero] at etherType)
-  (pin := 4294392790899315010)
+  (pin := 357598883748168905)
 
 #rfc_acceptance Link.Calls.request_meets_rfc
   (witness := by
@@ -254,7 +254,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 12024516120558973704)
+  (pin := 13762632412846255421)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

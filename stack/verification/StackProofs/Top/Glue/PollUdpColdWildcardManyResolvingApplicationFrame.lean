@@ -125,7 +125,7 @@ theorem ColdWildcardManyResolvingState.same_rows {mem : memory.Memory UM U P Row
     ColdWildcardManyResolvingState mem c₀ facts₀ n u' l h q tagged tracked lookups refusal := by
   have error : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at := by
     rw [same_.sameFields]; exact ⟨rfl, rfl⟩
-  exact ⟨st.run, st.kept, by rw [error.1, error.2]; exact st.notUnfit, st.body.same_rows laws same_,
+  exact ⟨st.run, st.kept, st.body.same_rows laws same_,
     fun free => st.slotSound (error.1.symm.trans free), fun free => st.lookupSound (error.1.symm.trans free)⟩
 
 end Frame

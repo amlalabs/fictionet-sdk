@@ -49,7 +49,6 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
     (sources : s.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
     (sizes : s.stack.sizes = (1480#usize, 1460#usize))
     (rows : ss.udp.udp.rows.slice.val = [rowA, rowB])
-    (noError : ss.udp.udp.send_error = none)
     (tcpCold : ss.tcp.host.deferred_mask = 0#u8)
     (udpCold : ss.udp.udp.deferred_at = core.num.U64.MAX)
     (bootOff : facade.has_aux_flag ss.config_gen = ok false)
@@ -59,7 +58,7 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
     (port : U16) (tos : U8) (hopLimit : Option U8) (df : fictionet_interface_datagrams.DfMode)
     (entry : m.entry = .Outbound port .Unchecked tos hopLimit df)
     (localAddr : m.local = .V4 (Array.repeat 4#usize 0#u8))
-    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) (length : m.len.val ≤ 1472) :
+    (ip : Array U8 4#usize) (remote : m.remote = .V4 ip) :
     ∃ (out : AppVecSockets) (rowA' rowB' : Row) (met' : Slice Meta),
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory udpMemory s ss = ok out ∧
       out.udp.udp.rows.slice.val = [rowA', rowB'] ∧
@@ -90,10 +89,6 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
         touched := true } := by
   let seed := seededSockets s ss
   let sized := sizedSockets seed
-  have sizeCall : sockets.udp.UdpSockets.set_sizes udpMemory seed.udp
-      1480#usize 1460#usize s.stack.last_now = ok sized.udp :=
-    bare_ip_loopback_udp_set_sizes seed rowA rowB m ip s.stack.last_now rows noError
-      (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view) emptyB remote length
   have source4 : sized.udp.udp.source4 = bareIpLoopbackCidr.address := congrArg Prod.fst sources
   have source6 : sized.udp.udp.source6 = 0#u128 := congrArg Prod.snd sources
   obtain ⟨u, a', b', met', checked, checkedRows, usedSource, flagA, flagB, rxA, rxB, txB, bytes,
@@ -117,31 +112,13 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
     simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
   refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, rfl, rfl, flagA, flagB,
     rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall, rfl, rfl, rfl⟩
-  unfold iface.InterfaceOf.sync_sockets_slow
-  have readSource : Stack.impl.sources s.stack = ok (bareIpLoopbackCidr.address, 0#u128) :=
-    congrArg ok sources
-  have readSizes : Stack.impl.sizes s.stack = ok (1480#usize, 1460#usize) := congrArg ok sizes
-  apply thenOk readSource
-  apply thenOk readSizes
-  apply thenOk (a := s.stack.last_now) rfl
-  apply thenOk (a := s.stack.addresses) rfl
-  apply thenOk (a := s.stack.addresses) rfl
-  have sizeCallAtSource : sockets.udp.UdpSockets.set_sizes udpMemory
-      { ss.udp with udp := { ss.udp.udp with
-        source4 := bareIpLoopbackCidr.address, source6 := 0#u128, addresses := s.stack.addresses } }
-      1480#usize 1460#usize s.stack.last_now = ok sized.udp := by
-    simpa only [seed, seededSockets, sources] using sizeCall
-  apply thenOk sizeCallAtSource
-  apply thenOk checked
-  have tcpCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory ss.tcp.host
-      s.cx.device_ip_mtu = ok tcp := rfl
-  apply thenOk tcpCall
-  have bootCall : sockets.upper.SocketSet.has_ipv4_bootstrap vecTcpSocketsMemory udpMemory base = ok false :=
-    bootOff
-  apply thenOk bootCall
-  apply thenOk (a := s.stack.config_gen) rfl
-  apply thenOk genCall
-  exact unblock_cold_owned ready tcpCold (deferred.trans udpCold)
+  exact sync_sockets_slow_iff.2 ⟨s.stack.addresses, u, _, _, false, gen,
+    { stored := rfl
+      longest4 := by rw [sizes]; exact loopback_payload_limits.1
+      longest6 := by rw [sizes]; exact loopback_payload_limits.2
+      checks := by unfold syncedUdp; rw [sizes]; exact checked
+      flag := bootOff, keeps := genCall
+      unblocked := unblock_cold_owned ready tcpCold (deferred.trans udpCold) }⟩
 
 #print axioms bare_ip_loopback_sync_sockets_slow
 

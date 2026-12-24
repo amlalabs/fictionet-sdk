@@ -96,7 +96,7 @@ theorem ColdWildcardManyResolvingState.pull_no_send_error {mem : memory.Memory U
       by_contra some_
       obtain ⟨t, ht, slot, pos, _⟩ := st.body.lookupHead i some_
       have := behind' t ht slot; omega
-    have last := refused (by rcases answer with ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] <;> intro h <;> cases h) select
+    have last := refused (by obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> rw [h] <;> intro h <;> cases h) select
     have droppedU := udp_dropped_of_cleared laws cleared last dropped
     have same_ : lookups.set i .none = lookups := by rw [← idle]; exact Function.update_eq_self ..
     rw [same_] at last
@@ -140,7 +140,7 @@ theorem ColdWildcardManyResolvingState.pull_quiet {mem : memory.Memory UM U P Ro
     subst native noRefusal
     exact ⟨none_, rfl, frame, udp_headsStay_kept laws st.body.count state.body.count frame rows heads, rows, state⟩
   | ordinaryRefused _ _ _ _ _ _ _ answer =>
-    rcases answer with ⟨h, _⟩ | ⟨h, _⟩ <;> rw [none_] at h <;> cases h
+    obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> rw [none_] at h <;> cases h
   | wildcardRefused _ _ _ _ answer => rw [none_] at answer; cases answer
 
 /-- Every native pull of a run that starts with no SEND error owed. -/

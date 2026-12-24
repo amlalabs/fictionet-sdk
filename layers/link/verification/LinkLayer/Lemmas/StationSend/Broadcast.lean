@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Constants
 import LinkLayer.Lemmas.StationSend.Lookup
 
 /-! # IPv4 broadcast addresses, as the link sees them -/
@@ -13,14 +14,15 @@ section Memory
 
 variable {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
 
-/-- The limited broadcast and the active prefix of directed broadcasts
-configured on the link's broadcast arena. -/
+/-- The limited broadcast, the active prefix of directed broadcasts
+configured on the link's broadcast arena, and the broadcast address of the
+link-local prefix (RFC 3927 2.6.2). -/
 def IsIpv4Broadcast (bcast : Slice U32) (len : Usize) (p : Link.Bytes) : Prop :=
   p = [255, 255, 255, 255] ∨
     ∃ a : Std.Array U8 4#usize, p = a.val.map Link.ofWire ∧
       let address := core.num.U32.from_be_bytes a
       address = core.num.U32.MAX ∨
-        (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take len.val
+        (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take len.val ∨ address = LINK_LOCAL_BROADCAST
 
 private theorem broadcast4_loop_spec (len : Usize) (address : U32) (bcast : Slice U32)
     (at_ : Usize) :
@@ -83,6 +85,28 @@ theorem broadcast4_spec (s : Link M A N O N6 R6 D6 W OU) (bcast : Slice U32)
     · simp only [hlow, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hb, bind_ok]
       simpa [hlow] using broadcast4_loop_spec s.broadcasts_len address bcast 0#usize
     · simp [hlow]
+
+/-- A next hop goes to all stations when it is a broadcast address of
+`broadcast4` or the one of the link-local prefix. -/
+theorem broadcast_hop4_spec (s : Link M A N O N6 R6 D6 W OU) (bcast : Slice U32)
+    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
+    (address : U32) :
+    Link.broadcast_hop4 mi s address ⦃ b => b = true ↔
+      address = core.num.U32.MAX ∨
+        (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val ∨
+          address = LINK_LOCAL_BROADCAST ⦄ := by
+  unfold Link.broadcast_hop4
+  by_cases linkLocal : address = LINK_LOCAL_BROADCAST
+  · simp [linkLocal]
+  · simpa only [linkLocal, ↓reduceIte, or_false] using broadcast4_spec mi s bcast hb address
+
+/-- Every broadcast address of `broadcast4` is a next hop that goes to all stations. -/
+theorem broadcast_hop4_of_broadcast4 (s : Link M A N O N6 R6 D6 W OU) (address : U32)
+    (all : Link.broadcast4 mi s address = ok true) : Link.broadcast_hop4 mi s address = ok true := by
+  unfold Link.broadcast_hop4
+  split
+  · rfl
+  · exact all
 
 /-- With a zero-length broadcast arena or zero active broadcasts, `broadcast4`
 still recognizes the limited broadcast `255.255.255.255` and rejects every

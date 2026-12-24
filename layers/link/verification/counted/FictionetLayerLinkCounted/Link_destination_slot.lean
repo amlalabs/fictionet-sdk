@@ -35,38 +35,41 @@ def Link.destination_slot
   match hop with
   | fictionet_core.addresses.Address.V4 a =>
     let address ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
-    let o ← Link.cached_link memoryMemoryInst self address self.now
-    match o with
-    | none =>
-      if address = core.num.U32.MAX
-      then _root_.Counted.C.pure (some BROADCAST, core.num.Usize.MAX)
-      else
-        let i ← _root_.Counted.lift (Array.index_usize a 0#usize)
-        let i1 ← _root_.Counted.lift (i >>> 4#i32)
-        if i1 = 14#u8
-        then
-          let i2 ← _root_.Counted.lift (Array.index_usize a 1#usize)
-          let i3 ← _root_.Counted.lift (lift (i2 &&& 127#u8))
-          let i4 ← _root_.Counted.lift (Array.index_usize a 2#usize)
-          let i5 ← _root_.Counted.lift (Array.index_usize a 3#usize)
-          _root_.Counted.C.pure (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i3, i4, i5 ]),
-            core.num.Usize.MAX)
+    if address = LINK_LOCAL_BROADCAST
+    then _root_.Counted.C.pure (some BROADCAST, core.num.Usize.MAX)
+    else
+      let o ← Link.cached_link memoryMemoryInst self address self.now
+      match o with
+      | none =>
+        if address = core.num.U32.MAX
+        then _root_.Counted.C.pure (some BROADCAST, core.num.Usize.MAX)
         else
-          let o1 ← Link.lookup_slot memoryMemoryInst self address self.now
-          match o1 with
-          | none =>
-            let i2 ← _root_.Counted.lift (Array.index_usize a 3#usize)
-            let i3 ← _root_.Counted.lift (lift (i2 &&& 3#u8))
-            if i3 = 3#u8
-            then
-              let b ← Link.broadcast4 memoryMemoryInst self address
-              if b
-              then _root_.Counted.C.pure (some BROADCAST, core.num.Usize.MAX)
+          let i ← _root_.Counted.lift (Array.index_usize a 0#usize)
+          let i1 ← _root_.Counted.lift (i >>> 4#i32)
+          if i1 = 14#u8
+          then
+            let i2 ← _root_.Counted.lift (Array.index_usize a 1#usize)
+            let i3 ← _root_.Counted.lift (lift (i2 &&& 127#u8))
+            let i4 ← _root_.Counted.lift (Array.index_usize a 2#usize)
+            let i5 ← _root_.Counted.lift (Array.index_usize a 3#usize)
+            _root_.Counted.C.pure (some (Array.make 6#usize [ 1#u8, 0#u8, 94#u8, i3, i4, i5 ]),
+              core.num.Usize.MAX)
+          else
+            let o1 ← Link.lookup_slot memoryMemoryInst self address self.now
+            match o1 with
+            | none =>
+              let i2 ← _root_.Counted.lift (Array.index_usize a 3#usize)
+              let i3 ← _root_.Counted.lift (lift (i2 &&& 3#u8))
+              if i3 = 3#u8
+              then
+                let b ← Link.broadcast4 memoryMemoryInst self address
+                if b
+                then _root_.Counted.C.pure (some BROADCAST, core.num.Usize.MAX)
+                else _root_.Counted.C.pure (none, core.num.Usize.MAX)
               else _root_.Counted.C.pure (none, core.num.Usize.MAX)
-            else _root_.Counted.C.pure (none, core.num.Usize.MAX)
-          | some p => let («at», link) := p
-                      _root_.Counted.C.pure (some link, «at»)
-    | some _ => _root_.Counted.C.pure (o, core.num.Usize.MAX)
+            | some p => let («at», link) := p
+                        _root_.Counted.C.pure (some link, «at»)
+      | some _ => _root_.Counted.C.pure (o, core.num.Usize.MAX)
   | fictionet_core.addresses.Address.V6 a =>
     let b ← Link.ipv6_disabled memoryMemoryInst self
     if b

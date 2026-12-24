@@ -1,6 +1,7 @@
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingReady
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPullRun
+import UdpLayer.Top.UnsendableDropped
 
 /-! # Native `Udp.pull` with no SEND error owed, with and without the lookups
 
@@ -136,26 +137,24 @@ private theorem unsendable_cleared {mem : memory.Memory UM U P Rows Addr} (laws 
     {p : layer.Pulled Ab} (count : (uRowsQp mem).count s.rows = ok n) (inside : i.val < n.val)
     (live : ∃ sock, (uRowsQp mem).row s.rows i = ok (some sock))
     (cleared : UdpLookupsCleared mem lookups s { s with rows := rows })
-    (run : Udp.unsendable mem s i now = ok (p, s')) :
+    {m : Meta} (first : Udp.first mem s i = ok (some m)) (run : Udp.unsendable mem s i now = ok (p, s')) :
     ∃ p', Udp.unsendable mem { s with rows := rows } i now = ok (p, p') ∧
       ((p = .Nothing ∧ UdpLookupsCleared mem lookups s' p') ∨
         (p ≠ .Nothing ∧ UdpLookupsCleared mem (lookups.set i .none) s' p')) := by
-  have verdicts : ∀ {a b c}, Verdict mem s i a b c → Verdict mem { s with rows := rows } i a b c := by
-    intro a b c verdict
+  have verdicts : ∀ {m a b c}, Verdict mem s i m a b c → Verdict mem { s with rows := rows } i m a b c := by
+    intro m a b c verdict
     have copied := first_copy_cleared (cleared.sameButWaits laws).1 s i
     cases verdict with
-    | empty first => exact .empty (copied.trans first)
     | unspecified first unspec fit => exact .unspecified (copied.trans first) unspec fit
-    | @specified m _ _ _ first unspec held waits fit =>
+    | specified first unspec held waits fit =>
       exact .specified (copied.trans first) unspec held ((awaits_source_same (s := s) (s' := { s with rows := rows }) rfl rfl rfl rfl m).trans waits) fit
-  cases unsendable_to_run mem run with
-  | deferred verdict defer =>
-    have chose : UdpLookupsCleared mem lookups { s with chosen := i } { s with rows := rows, chosen := i } :=
+  obtain ⟨rfl, _, _, verdict, defer⟩ | ⟨_, notLocal, s2, t, rfl, verdict, drop, recheck, rfl⟩ :=
+    udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) run
+  · have chose : UdpLookupsCleared mem lookups { s with chosen := i } { s with rows := rows, chosen := i } :=
       ⟨rfl, cleared.count, cleared.row, cleared.waits⟩
     obtain ⟨p', run', after⟩ := udp_deferred_cleared laws (s := { s with chosen := i }) count inside live chose defer
     exact ⟨p', unsendable_of_run mem (.deferred (verdicts verdict) run'), .inl ⟨rfl, after⟩⟩
-  | @checked held notLocal s2 t verdict drop recheck =>
-    cases drop with
+  · cases drop with
     | kept =>
       obtain ⟨t', recheck', after⟩ := rechecked_cleared laws cleared recheck
       exact ⟨_, unsendable_of_run mem (.checked (verdicts verdict) .kept recheck'), .inl ⟨rfl, after⟩⟩
@@ -220,7 +219,7 @@ theorem udp_pull_cleared {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (
         exact ⟨_, rfl, .inl ⟨rfl, after⟩⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at run ⊢
-        obtain ⟨p', run', last⟩ := unsendable_cleared laws sel.count inside ⟨sock, row⟩ after run
+        obtain ⟨p', run', last⟩ := unsendable_cleared laws sel.count inside ⟨sock, row⟩ after first run
         exact ⟨p', run', last.imp id fun ⟨report, last⟩ => ⟨report, i, _, sel', last⟩⟩
 
 /-! ### Native facts read back on the table with its lookups -/
@@ -355,18 +354,12 @@ theorem udp_pull_of_heads {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk 
         simp only [Bool.false_eq_true, ↓reduceIte] at run
         rcases stay1 i m inside first with yes | ⟨named, awaits⟩
         · rw [check] at yes; cases Library.ok_inj yes
-        · have copied := (first_copy_ok mem _ _ _).mpr first
-          cases unsendable_to_run mem run with
-          | deferred _ _ => rfl
-          | checked verdict _ _ =>
-            cases verdict with
-            | empty none_ => rw [copied] at none_; cases Library.ok_inj none_
-            | unspecified again unspec _ =>
-              obtain rfl := Option.some.inj (Library.ok_inj (copied.symm.trans again))
-              rw [named] at unspec; cases Library.ok_inj unspec
-            | specified again _ _ waits _ =>
-              obtain rfl := Option.some.inj (Library.ok_inj (copied.symm.trans again))
-              rw [awaits] at waits; cases Library.ok_inj waits
+        · obtain ⟨rfl, _⟩ | ⟨_, _, _, _, _, verdict, _⟩ :=
+            udp_unsendable_head ((first_copy_ok mem _ _ _).mpr first) run
+          · rfl
+          · cases verdict with
+            | unspecified _ unspec _ => rw [named] at unspec; cases Library.ok_inj unspec
+            | specified _ _ _ waits _ => rw [awaits] at waits; cases Library.ok_inj waits
 
 end QuietPull
 

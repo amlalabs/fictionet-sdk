@@ -46,6 +46,14 @@ theorem sends_from4_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
     (IpLayerNoRoutes.any_ip_ours4_noRoutes laws empty a)).trans
     (IpLayerRoutes.holds4_local mem h read fits same h.config [] [] [] a)
 
+/-- `take_redirect4` on a host that holds no Redirect hands out none. -/
+theorem take_redirect4_unset (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (unset : h.redirect4_set = false) :
+    Host.take_redirect4 mem h now = ok (none, h) := by
+  unfold Host.take_redirect4
+  rw [unset]
+  rfl
+
 /-- `take_redirect4` hands out the Redirect held, with the first hop its path has without it. -/
 theorem take_redirect4_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {e4 : List Cidr4} {s4 : Slice Cidr4}

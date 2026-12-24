@@ -2,6 +2,7 @@ import LinkLayer.Effect.Discovery.Resolving
 import LinkLayer.Top.Form.LogsOwn
 import LinkLayer.Top.Form.BareIp.Rel
 import TcpProtoSpec.Decide
+import LinkLayer.Top.Form.FirstSolicit
 
 /-! # The bare IP link meets the link's form
 
@@ -682,7 +683,8 @@ theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U6
   refine ⟨none, s1, [.normal (.tick now1.val)], bare_prepare_none body.inv now,
     ⟨_, by rw [List.append_nil] at body1; exact body1⟩,
     fun e he => by rw [hclk_eq]; simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
-    (fun _ hc => by cases hc), (fun _ => ⟨bareConfig_onTime body1.runs body1.inv _ _, fun _ => ⟨fun _ _ _ h => h, ?_⟩⟩),
+    (fun _ hc => by cases hc), (fun _ => ⟨bareConfig_onTime body1.runs body1.inv _ _, fun _ =>
+      ⟨fun _ _ _ => linkConfig_not_due_bareIp body1.runs body1.inv, ?_⟩⟩),
     by simp⟩
   intro w hw hw_max _
   rw [bare_wake_eq inv1, ok.injEq] at hw

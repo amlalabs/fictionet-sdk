@@ -35,8 +35,7 @@ inductive ColdWildcardResolvingPullMove (mem : memory.Memory UM U P Rows Addr) (
   /-- The ordinary `packet`, first on row `i`, can never go. Every lookup stays. -/
   | ordinaryRefused (u' : UdpState) (i : Usize) (earlier later : List (Usize × Udp.Host.PendingSend))
       (packet : Udp.Host.PendingSend) (why : Udp.Host.SendRefusal) (q' : RunWithConfig)
-      (answer : (p = .Up (.Sent (.Refused .DoesNotFit)) ∧ why = .doesNotFit) ∨
-        (p = .Up (.Sent (.Refused .SourceNotLocal)) ∧ why = .sourceNotLocal))
+      (answer : UdpRefusalAnswer p i packet why)
       (split : a.tagged = earlier ++ (i, packet) :: later) (first : pendingAtRow i earlier = [])
       (behind : ∀ t ∈ a.tracked, t.occ.slot = i → 0 < t.pos)
       (dropped : ColdWildcardHeadDropped mem (cfgWithLive c₀ a.q.live) a.u u' n i fun pay m =>
@@ -52,7 +51,7 @@ inductive ColdWildcardResolvingPullMove (mem : memory.Memory UM U P Rows Addr) (
   /-- The wildcard `t`, first on its row, does not fit. Its lookup leaves with
   it, and every other lookup stays. -/
   | wildcardRefused (u' : UdpState) (t : ColdWildcardTracked) (before after : List ColdWildcardTracked)
-      (answer : p = .Up (.Sent (.Refused .DoesNotFit)))
+      (answer : p = .Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote))
       (split : a.tracked = before ++ t :: after) (head : t.pos = 0)
       (others : ∀ w ∈ before, w.occ.slot ≠ t.occ.slot)
       (behind : ∀ w ∈ after, w.occ.slot = t.occ.slot → 0 < w.pos)
@@ -98,7 +97,7 @@ structure ColdWildcardResolvingPullKeeps (a : ManyAt) (lookups : ColdWildcardLoo
     (lookups' : ColdWildcardLookups) (obs : List (layer.Pulled Ab × ColdWildcardPullSource)) : Prop where
   /-- A row keeps its lookup, or its first wildcard was reported as `DoesNotFit`. -/
   waits : ∀ i, lookups' i = lookups i ∨ lookups' i = .none ∧ ∃ t ∈ a.tracked, t.occ.slot = i ∧
-    (.Up (.Sent (.Refused .DoesNotFit)), .queued t.occ) ∈ obs
+    (.Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote), .queued t.occ) ∈ obs
   /-- The wildcard that waits first on a row stays first on it, as the same occurrence. -/
   heads : ColdWildcardHeadsKept a.tracked b.tracked lookups'
   /-- With no report, nothing but the native state and a source `prepare` chose
@@ -128,7 +127,7 @@ theorem ColdWildcardResolvingPullMove.keeps {mem : memory.Memory UM U P Rows Add
     refine ⟨fun _ => .inl rfl, fun j _ t ht slot pos => ⟨_, List.mem_map_of_mem ht, ?_⟩, fun none_ => ?_⟩
     · rw [afterHead_other fun h => by have := behind t ht h; omega]; exact ⟨rfl, pos⟩
     · have := none_ _ (List.mem_singleton_self _)
-      rcases answer with ⟨h, _⟩ | ⟨h, _⟩ <;> rw [h] at this <;> cases this
+      obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> rw [h] at this <;> cases this
   | wildcardRefused u' t before after answer split head =>
     refine ⟨fun j => ?_, fun j some_ w hw slot pos => ?_, fun none_ => ?_⟩
     · by_cases eq : j = t.occ.slot
@@ -191,7 +190,7 @@ theorem ColdWildcardResolvingPullMove.totals {mem : memory.Memory UM U P Rows Ad
             log := by simp [ColdWildcardPullSource.logItems]
             answers := by
               simp only [List.mem_singleton, forall_eq, ColdWildcardPullSource.Answers]
-              rcases answer with ⟨h, _⟩ | ⟨h, _⟩ <;> exact ⟨_, h⟩
+              obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> exact ⟨_, h⟩
             wildcards := by simp [ColdWildcardPullSource.leaves, Function.comp_def]
             order := by simp [Function.comp_def], owed := by simp [noRefusal] }
   | wildcardRefused u' t before after answer split =>

@@ -310,12 +310,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 exact hbef_ne_ip (congrArg Prod.fst hpair).symm
             cases hbf : before.failed with
             | true =>
-              -- Failed row: rank 5 forces `claim = .Router`; `give_up_place` is idle.
-              have hcl_r : claim = .Router := by
-                cases hcl : claim with
-                | Router => rfl
-                | Peer | Send =>
-                  simp [hcl, hbf, LinkEffect.placeRankValue, LinkEffect.claimMostValue] at hrank_le
+              -- Failed row: any claim takes it; `give_up_place` is idle.
               have hgive : discovery.Link.give_up_place Mem s2 before = ok (true, s2) :=
                 (LinkEffect.give_up_place_effect Mem s2 before true s2).mpr (.idle (by simp [hbf]))
               let s3 : ArrayLink := { s2 with nd := { s2.nd with ns_unheld := whenMax s2.nd.ns_unheld before.ns_spaced_from } }
@@ -332,7 +327,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                 · exfalso; exact hqb_ns_no_before hbef_wn p.2 (by rw [← he]; exact hp)
                 · simp [he]
               by_cases hlive_cd : s.now.val < before.deadline.val
-              · -- Live cooldown: emit `.evict s.now.val (.router (ip6Of address)) (ip6Of before.address)` (cooldown branch)
+              · -- Live cooldown: emit `.evict` (cooldown branch)
                 have hcd_some : q_base.nd.failedUntil (ip6Of before.address) = some before.deadline.val := by
                   rw [apply6QBase_failedUntil]
                   simp only [hbef_ne_addr, and_false, ↓reduceIte]
@@ -344,19 +339,25 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   { q_base.at s.now.val with nd := { q_base.nd with
                       failedUntil := fun x => if x = ip6Of before.address then none else q_base.nd.failedUntil x
                       missedDeadline := m_ev } }
-                have hstep_ev : _root_.Link.Calls.Step c q_base (.evict s.now.val (.router (ip6Of address)) (ip6Of before.address)) q_col :=
-                  LinkStep.evict_iff.mpr ⟨m_ev, {
+                have hstep_ev : _root_.Link.Calls.Step c q_base (.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address)) q_col := by
+                  refine LinkStep.evict_iff.mpr ⟨m_ev, {
                     clock_le := by rw [hqb_keep.arp, inv.clock_eq]
                     enabled := inv.allowClaimEviction_eq
                     not_router := hnot_router
-                    claim_allowed := by simpa only [hcl_r, readEvictClaim] using claimAllowed
+                    claim_allowed := claimAllowed
                     missed := hm_ev
-                    body := Or.inr (Or.inr ⟨hbef_q_none, by rw [hcd_some]; rfl, rfl⟩) }⟩
+                    body := ?_ }⟩
+                  have freed : q_base.nd.cache (ip6Of before.address) = none ∧
+                      (q_base.nd.failedUntil (ip6Of before.address)).isSome = true ∧ q_col = q_col :=
+                    ⟨hbef_q_none, by rw [hcd_some]; rfl, rfl⟩
+                  cases hcl : claim with
+                  | Peer => exact Or.inr freed
+                  | Send | Router => exact Or.inr (Or.inr freed)
                 have hns_b := hns_bound_note s3 rfl
-                refine ⟨s3, [.evict s.now.val (.router (ip6Of address)) (ip6Of before.address)], q_col,
+                refine ⟨s3, [.evict s.now.val (readEvictClaim (ip6Of address) claim) (ip6Of before.address)], q_col,
                   .note rfl hbnz hgive hnote, rfl, h12.hs2_ulen, le_refl _, Or.inl ⟨rfl, rfl⟩,
                   h12.hs2_upeq, runs_single_step hstep_ev,
-                  fun e he => by simp at he; subst he; exact ⟨.router (ip6Of address), ip6Of before.address, fun h => hbef_ne_addr (ip6Of_inj h), rfl⟩,
+                  fun e he => by simp at he; subst he; exact ⟨readEvictClaim (ip6Of address) claim, ip6Of before.address, fun h => hbef_ne_addr (ip6Of_inj h), rfl⟩,
                   by simp,
                   ⟨by dsimp only [q_col]; rw [hcol_at], rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                     rfl, rfl, rfl, rfl, inv.ipv6_enabled, rfl, rfl, hm_mono, rfl, rfl, rfl⟩,
@@ -434,7 +435,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                     missed := hm_ev
                     body := ?_ }⟩
                   rcases hcl_sr with hcl | hcl <;> rw [hcl]
-                  · exact Or.inr ⟨readEntry before.entry, hbef_q, by simp [readEntry, readReach, hbr], hroom_q, rfl⟩
+                  · exact Or.inr (Or.inl ⟨readEntry before.entry, hbef_q, by simp [readEntry, readReach, hbr], hroom_q, rfl⟩)
                   · exact Or.inl ⟨readEntry before.entry, hbef_q, by simp [readEntry, readReach, hbr], hroom_q, rfl⟩
                 have hs3_upeq : q_col.nd.owedUp = (ringElems s3.owed_up.val s3.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp := by
                   change q_base.nd.owedUp ++ [_root_.Link.Calls.Up.unreachable (ip6Of before.address).toList] = _
@@ -500,7 +501,7 @@ theorem apply6_some_fresh_pre {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
                   | Router =>
                     exact Or.inr (Or.inl ⟨readEntry before.entry, hbef_q, by simp [readEntry, readReach, hbr], rfl⟩)
                   | Peer =>
-                    exact hmk_stale (Or.inl hcl)
+                    exact Or.inl (hmk_stale (Or.inl hcl))
                   | Send =>
                     exact Or.inl (hmk_stale (Or.inr hcl))
                 have hns_b := hns_bound_note s3 rfl

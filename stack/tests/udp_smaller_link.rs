@@ -1,0 +1,351 @@
+//! A socket set queues datagrams on one interface and is then polled on an
+//! interface of a smaller link MTU. Each datagram that no longer fits is
+//! refused at its socket's turn, and that socket reads the size that goes:
+//! none for IPv6 on a link under 1280 octets (RFC 8200 section 5).
+
+use std::collections::VecDeque;
+
+use fictionet_core::{Address, DadSource, NdSource, PortSource};
+use fictionet_interface_datagrams::SendRefusal;
+use fictionet_layer_tcp::{Conn, Run, Tcp};
+use fictionet_layer_udp::{
+    Addresses, Bootstrap, HostConfig, Meta, Queue, Socket, SourceCheck, Udp, WaitV6,
+};
+use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
+use fictionet_stack::iface::InterfaceOf;
+use fictionet_stack::sockets::{
+    Capacities, Endpoint, ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpEntry, UdpError,
+    UdpMemory, UdpTo,
+};
+use fictionet_stack::time::Instant;
+use fictionet_stack::{GivenCidr, STANDARD_MESSAGES, STANDARD_REASSEMBLY};
+
+type Interface = InterfaceOf<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+
+struct HeapTcp;
+
+impl fictionet_layer_tcp::Memory for HeapTcp {
+    type Buffer = Vec<u8>;
+    type Runs = Vec<Run>;
+    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
+    type Owed = Vec<fictionet_layer_tcp::Owed>;
+}
+
+impl TcpMemory for HeapTcp {
+    type Entries = Vec<TcpEntry>;
+}
+
+struct HeapUdp;
+
+impl fictionet_layer_udp::Memory for HeapUdp {
+    type Meta = Vec<Meta>;
+    type Payload = Vec<u8>;
+    type Rows = Vec<Socket<Vec<Meta>, Vec<u8>>>;
+    type Addresses = Addresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
+}
+
+impl UdpMemory for HeapUdp {
+    type Entries = Vec<UdpEntry>;
+
+    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
+        *held = addresses;
+    }
+}
+
+const SOCKETS: usize = 4;
+const ENTRIES: usize = 4;
+const PAYLOAD: usize = 8192;
+
+/// A set of UDP sockets alone.
+fn sockets() -> SocketSet<HeapTcp, HeapUdp> {
+    let tcp_config = fictionet_layer_tcp::Config {
+        connections: 0,
+        receive_bytes: 512,
+        send_bytes: 512,
+        runs: fictionet_layer_tcp::runs_for(512),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
+        resets: fictionet_layer_tcp::RESETS,
+    };
+    let tcp = Tcp::new(
+        &tcp_config,
+        fictionet_layer_tcp::Arenas {
+            rows: Vec::new(),
+            owed: vec![fictionet_layer_tcp::NO_RESET; fictionet_layer_tcp::RESETS],
+        },
+        [1; 32],
+    )
+    .expect("a TCP layer");
+    let queue = || Queue::new(vec![Meta::EMPTY; ENTRIES], vec![0; PAYLOAD]);
+    let row = || Socket {
+        port: 0,
+        deferred: false,
+        wait_v6: WaitV6::None,
+        address: None,
+        checked4: SourceCheck::Unchecked,
+        checked6: SourceCheck::Unchecked,
+        remote: None,
+        bootstrap: Bootstrap::Off,
+        rx: queue(),
+        tx: queue(),
+    };
+    let udp = Udp::new(
+        &fictionet_layer_udp::Config {
+            sockets: SOCKETS,
+            entries: ENTRIES,
+            payload_bytes: PAYLOAD,
+        },
+        &HostConfig {
+            ephemeral_key: [2; 32],
+            ..HostConfig::ZERO
+        },
+        fictionet_layer_udp::Arenas {
+            rows: (0..SOCKETS).map(|_| row()).collect(),
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("a UDP layer");
+    SocketSet::new(
+        1,
+        (tcp, Vec::new()),
+        (udp, vec![UdpEntry::EMPTY; SOCKETS]),
+        Capacities {
+            tcp_receive: 512,
+            tcp_send: 512,
+            udp_entries: ENTRIES,
+            udp_payload: PAYLOAD,
+        },
+    )
+    .expect("a set")
+}
+
+/// A bare IP link of `mtu` that keeps what it is given while it has room,
+/// and brings nothing.
+struct Wire {
+    mtu: usize,
+    room: bool,
+    frame: Vec<u8>,
+    sent: VecDeque<Vec<u8>>,
+}
+
+impl Device for Wire {
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: self.mtu,
+            loopback: false,
+        }
+    }
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        None
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        self.room.then_some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.sent.push_back(core::mem::take(&mut self.frame));
+    }
+}
+
+const LOCAL: [u8; 4] = [10, 0, 0, 1];
+const PEER: Address = Address::V4([10, 0, 0, 2]);
+
+const fn v6(last: u8) -> Address {
+    Address::V6([0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last])
+}
+
+const fn held(address: Address, prefix_len: u8) -> GivenCidr {
+    GivenCidr {
+        address,
+        prefix_len,
+    }
+}
+
+/// An interface on a link of `mtu`.
+fn on_link(mtu: usize) -> (Interface, Wire) {
+    let mut wire = Wire {
+        mtu,
+        room: true,
+        frame: Vec::new(),
+        sent: VecDeque::new(),
+    };
+    let sources = fictionet_layer_link::Sources {
+        nd: NdSource::new([3; 32]),
+        dad: DadSource::new([4; 32]),
+    };
+    let iface = Interface::new(
+        None,
+        sources,
+        PortSource::new([5; 32]),
+        &mut wire,
+        Instant::ZERO,
+    )
+    .expect("an interface");
+    (iface, wire)
+}
+
+/// An interface on a link of `mtu` that holds `addresses`, with settings the
+/// set has not taken from any of `before`: it takes an interface's settings
+/// when their generation is not the one it last took.
+fn on_link_with(mtu: usize, addresses: &[[u8; 4]], before: &[&Interface]) -> (Interface, Wire) {
+    let addresses: Vec<_> = addresses
+        .iter()
+        .map(|a| held(Address::V4(*a), 24))
+        .collect();
+    let (mut iface, wire) = on_link(mtu);
+    while iface.ip_addrs().is_empty()
+        || before
+            .iter()
+            .any(|b| b.stack().config_gen() == iface.stack().config_gen())
+    {
+        assert!(iface.set_ip_addrs(&addresses));
+    }
+    (iface, wire)
+}
+
+/// Polls `iface` at `at` and then each time `poll_at` asks, until it asks no
+/// more.
+fn settle(
+    iface: &mut Interface,
+    link: &mut Wire,
+    set: &mut SocketSet<HeapTcp, HeapUdp>,
+    mut now: Instant,
+) {
+    let mut polls = 0;
+    while let Some(at) = iface.poll_at(now, set) {
+        assert!(polls < 100, "the polls asked for end");
+        polls += 1;
+        if at.total_micros() > now.total_micros() {
+            now = at;
+        }
+        iface.poll(now, link, set);
+    }
+}
+
+/// Sockets 0 and 1 queue two IPv6 datagrams each and socket 2 one IPv4
+/// datagram of 1400 octets, on a link of 1500. Behind them each socket
+/// queues an IPv4 datagram of 5 octets. On a link of 1279 the 5 octets of
+/// every socket go, nothing stays queued, and each socket reads its own
+/// refusal: no IPv6 size, 1259 octets of UDP over IPv4 (1279 less IPv4's
+/// 20), and none for socket 3. The polls come only when `poll_at` asks.
+#[test]
+fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_go() {
+    let mut set = sockets();
+    let (mut wide, mut wide_wire) = on_link(1500);
+    assert!(wide.set_ip_addrs(&[held(Address::V4(LOCAL), 24), held(v6(1), 64)]));
+    wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
+    let handles = [0u8, 1, 2, 3].map(|i| {
+        let h = set.add_udp().expect("a free row");
+        let port = 1000 + u16::from(i);
+        let local = ListenEndpoint {
+            address: None,
+            port,
+        };
+        set.udp_mut().bind(h, local).expect("bound");
+        h
+    });
+    let to = |address| UdpTo {
+        remote: Endpoint {
+            address,
+            port: 2000,
+        },
+        local: None,
+    };
+    let mut queue = |i: usize, data: &[u8], address| {
+        let queued = set
+            .udp_mut()
+            .send_slice(wide.stack(), handles[i], data, &to(address));
+        assert_eq!(queued, Ok(()), "socket {i} queues {} octets", data.len());
+    };
+    for i in [0, 1] {
+        queue(i, b"data", v6(2));
+        queue(i, b"data", v6(2));
+    }
+    queue(2, &[7; 1400], PEER);
+    for i in 0..SOCKETS {
+        queue(i, &[i as u8; 5], PEER);
+    }
+
+    let (mut narrow, mut link) = on_link_with(1279, &[LOCAL], &[&wide]);
+    settle(&mut narrow, &mut link, &mut set, Instant::ZERO);
+    let mut went: Vec<Vec<u8>> = link.sent.iter().map(|p| p[28..].to_vec()).collect();
+    went.sort();
+    assert_eq!(went, [0u8, 1, 2, 3].map(|i| vec![i; 5]));
+    let refused = |most| Some(UdpError::Refused(SendRefusal::TooLarge(most)));
+    let due = [refused(0), refused(0), refused(1259), None];
+    for (i, h) in handles.into_iter().enumerate() {
+        assert_eq!(
+            set.udp().status(h).expect("live").send_queue,
+            0,
+            "socket {i}"
+        );
+        assert_eq!(set.udp_mut().take_error(h), Ok(due[i]), "socket {i}");
+    }
+}
+
+/// On a link of 1500 whose host holds 10.0.0.1 and 10.0.0.9, one socket
+/// queues 5 octets from 10.0.0.9 and the next one 1400 from 10.0.0.1. The
+/// set is then polled on a link of 1279 whose host holds 10.0.0.9 alone. That
+/// link has no room: the 5 octets wait for it, and the turn of the 1400 does
+/// not come. Then it is polled on a link of 1500 again, with 10.0.0.9. The
+/// 1400 fit there and their source is no longer the host's: they do not
+/// leave, and their socket reads that the source is refused, not the size.
+/// The 5 octets go, and so does what the second socket sends next.
+#[test]
+fn a_datagram_that_fits_again_from_a_source_given_up_is_refused_for_its_source() {
+    const OTHER: [u8; 4] = [10, 0, 0, 9];
+    let mut set = sockets();
+    let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL, OTHER], &[]);
+    wide.poll(Instant::ZERO, &mut wide_wire, &mut set);
+    let [first, second] = [1000, 1001].map(|port| {
+        let h = set.add_udp().expect("a free row");
+        let local = ListenEndpoint {
+            address: None,
+            port,
+        };
+        set.udp_mut().bind(h, local).expect("bound");
+        h
+    });
+    let from = |source| UdpTo {
+        remote: Endpoint {
+            address: PEER,
+            port: 2000,
+        },
+        local: Some(Address::V4(source)),
+    };
+    let udp = set.udp_mut();
+    let answer = udp.send_slice(wide.stack(), first, b"small", &from(OTHER));
+    assert_eq!(answer, Ok(()));
+    let answer = udp.send_slice(wide.stack(), second, &[7; 1400], &from(LOCAL));
+    assert_eq!(answer, Ok(()));
+
+    let (mut narrow, mut full) = on_link_with(1279, &[OTHER], &[&wide]);
+    full.room = false;
+    narrow.poll(Instant::ZERO, &mut full, &mut set);
+    assert_eq!(full.sent.len(), 0, "the link has no room");
+    for (h, octets) in [(first, 5), (second, 1400)] {
+        assert_eq!(set.udp().status(h).expect("live").send_queue, octets);
+        assert_eq!(set.udp_mut().take_error(h), Ok(None), "nothing to tell yet");
+    }
+
+    let (mut again, mut link) = on_link_with(1500, &[OTHER], &[&wide, &narrow]);
+    settle(&mut again, &mut link, &mut set, Instant::ZERO);
+    assert_eq!(set.udp_mut().take_error(first), Ok(None));
+    assert_eq!(
+        set.udp_mut().take_error(second),
+        Ok(Some(UdpError::Refused(SendRefusal::Arguments)))
+    );
+    assert_eq!(set.udp().status(second).expect("live").send_queue, 0);
+    let udp = set.udp_mut();
+    let answer = udp.send_slice(again.stack(), second, b"after", &from(OTHER));
+    assert_eq!(answer, Ok(()));
+    settle(&mut again, &mut link, &mut set, Instant::ZERO);
+    let went: Vec<_> = link.sent.iter().map(|p| (&p[12..16], &p[28..])).collect();
+    assert_eq!(
+        went,
+        [(&OTHER[..], &b"small"[..]), (&OTHER[..], &b"after"[..])]
+    );
+    assert_eq!(set.udp_mut().take_error(second), Ok(None));
+}

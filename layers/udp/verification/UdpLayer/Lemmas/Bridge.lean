@@ -160,6 +160,7 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
       cases so with
       | Sent _ _ => simp [Udp.Host.udpReading, upRel]
       | Refused r => simp only [Udp.Host.udpReading, upRel, udpSendRefusalOf_eq]
+    | Unsent _ r _ => simp only [Udp.Host.udpReading, upRel, udpSendRefusalOf_eq]
     | _ => simp [Udp.Host.udpReading, upRel]
   | never _ => simp [Udp.Host.udpReading, upRel]
   | answer a =>
@@ -192,6 +193,7 @@ theorem udpReading_up_iff (t : Up') (u : Udp.Host.Up Msg) :
       | ReceiveTooSmall _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
       | Icmp _ _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
       | IpResult _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
+      | Unsent _ _ _ => simp [Udp.Host.udpReading, upRel, answerUp]
       | Bootstrap _ o => cases o <;> simp [Udp.Host.udpReading, upRel, answerUp, bootstrapOf,
           Udp.Host.udpBootstrapOf]
 

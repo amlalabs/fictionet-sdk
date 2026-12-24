@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedUdpCount
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollEntryUdpConfig
 import StackProofs.Top.Glue.PollEgressPathNoticeSpec
+import UdpLayer.Top.PullIdle
+import UdpLayer.Top.UnsendableDropped
 
 /-! # Row-level UDP transmit monotonicity and `UdpSocketTableInv` preservation across `InterfaceOf.poll`
 
@@ -12,13 +14,9 @@ Proves that every UDP layer and socket-table transition executed during
 1. preserves row count and never populates an empty row transmit queue
    (`UdpRowsTxEmptyMonotone`),
 2. preserves entry slice length and per-entry `(state, tag, generation)`
-   (`UdpEntriesMetaEq`),
-3. therefore preserves BOTH `UdpSocketTableInv udp ss.udp` (with arbitrary live
-   UDP rows `ss.udp.count ≥ 0`) AND `UdpAllRowsTxEmpty udp ss.udp.udp`
-   (`PrefixUdp (udpMemOf udp) 0#usize ss.udp.udp`), and
-4. discharges `StagedUdpSyncBatchStepWhenSocket` directly from
-   `UdpAllRowsTxEmpty` (`stagedUdpSyncBatchStep_of_empty_tx`) without requiring
-   `ss.udp.count = 0#usize`. -/
+   (`UdpEntriesMetaEq`), and
+3. therefore preserves `UdpSocketTableInv udp ss.udp` (with arbitrary live
+   UDP rows `ss.udp.count ≥ 0`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -41,11 +39,6 @@ variable {mem : memory.Memory UM U P Rows Addr}
 
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
 local notation "RowsInst" => mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- All occupied UDP rows have empty transmit queues (regardless of `ss.udp.count`). -/
-abbrev UdpAllRowsTxEmpty (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (u : Udp) : Prop :=
-  PrefixUdp (udpMemOf udp) 0#usize u
 
 /-- Row-table transition property: row count is unchanged and no row with an
 empty transmit queue becomes nonempty. -/
@@ -87,17 +80,6 @@ theorem UdpRowsTxEmptyMonotone.of_write_tx_mono (law : RowsLawful RowsInst) {u :
     cases Option.some.inj (Library.ok_inj hAt)
     exact hTx (hPrev old hRead)
   · exact hPrev s' hAt
-
-theorem UdpRowsTxEmptyMonotone.preserves_allRowsTxEmpty
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {u u' : Udp}
-    (hMono : UdpRowsTxEmptyMonotone (udpMemOf udp) u u')
-    (hEmpty : UdpAllRowsTxEmpty udp u) : UdpAllRowsTxEmpty udp u' := by
-  refine ⟨?_, ?_⟩
-  · obtain ⟨n, hn⟩ := hEmpty.readable
-    exact ⟨n, hMono.1.trans hn⟩
-  · intro n hn _ i sock hi hRow
-    have hn0 : (udpRowsOf udp).count u.rows = ok n := hMono.1.symm.trans hn
-    exact hMono.2 i sock hRow fun prev hPrev => hEmpty.empty n hn0 rfl i prev hi hPrev
 
 private theorem queue_arrival_txMonotone (law : RowsLawful RowsInst) {u next : Udp}
     {slot d s p port sp} (run : UdpEffect.QueueArrivalRun mem u slot d s p port sp next) :
@@ -216,13 +198,6 @@ theorem udp_failed_v6_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {now
       rw [hRow] at hNone; cases Library.ok_inj hNone
   exact hMark.trans (udp_queue_failed_v6_txMonotone law ⟨n, hCnt⟩ (hEff.symm.trans run))
 
-theorem udp_drop_unfit_txMonotone (law : RowsLawful RowsInst) {u next : Udp}
-    (run : Udp.drop_unfit mem u = ok next) :
-    UdpRowsTxEmptyMonotone mem u next := by
-  rcases udp_drop_unfit_case mem run with rfl | ⟨_, _, _, hRef, rfl⟩
-  · exact .refl _
-  · exact (udp_refuse_txMonotone law hRef).trans (.of_rows_eq rfl)
-
 private theorem check_sources_loop_txMonotone (law : RowsLawful RowsInst)
     (s4 : U32) (s6 : U128) (addresses : Addr) (count : Usize) (base : Udp) :
     ∀ t i out, Udp.check_sources_loop mem t s4 s6 addresses count i = ok out →
@@ -261,17 +236,6 @@ theorem udp_check_sources_txMonotone (law : RowsLawful RowsInst) {u next : Udp}
   exact (check_sources_loop_txMonotone law s4 u.source6 u.addresses n u u.rows 0#usize out hLoop).trans
     (.of_rows_eq rfl)
 
-theorem udp_set_sizes_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {max4 max6 : Usize}
-    (run : Udp.set_sizes mem u max4 max6 = ok next) :
-    UdpRowsTxEmptyMonotone mem u next := by
-  unfold Udp.set_sizes at run
-  dsimp only at run
-  split at run
-  · exact (UdpRowsTxEmptyMonotone.of_rows_eq (u := u)
-      (u' := { u with size4_max := max4, size6_max := max6 }) rfl).trans
-      (udp_drop_unfit_txMonotone law run)
-  · cases Library.ok_inj run; exact .of_rows_eq rfl
-
 private theorem udp_deferred_chosen_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick : U64}
     (run : Udp.deferred_chosen mem u tick = ok next) :
     UdpRowsTxEmptyMonotone mem u next := by
@@ -306,61 +270,41 @@ theorem udp_pull_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick : U
     (hRead : ∃ n, (RowsInst).count u.rows = ok n)
     (run : (udpLayerTakes mem).pull u tick = ok (report, next)) :
     UdpRowsTxEmptyMonotone mem u next := by
-  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-    mem u tick = ok (report, next) at run
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
-  cases hErr : u.send_error with
+  cases owed : u.send_error with
   | some why =>
-    rw [hErr] at run
-    dsimp only at run
-    split at run
-    · obtain ⟨u1, hDrop, run⟩ := Library.bind_ok_inv run
-      obtain ⟨u2, hQ, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2
-      have h1 : UdpRowsTxEmptyMonotone mem u u1 :=
-        (UdpRowsTxEmptyMonotone.of_rows_eq (u := u) (u' := { u with send_error := none }) rfl).trans
-          (udp_drop_unfit_txMonotone law hDrop)
-      obtain ⟨n, hn⟩ := hRead
-      exact h1.trans (udp_queue_failed_v6_txMonotone law ⟨n, h1.1.trans hn⟩ hQ)
-    · obtain ⟨u1, hQ, run⟩ := Library.bind_ok_inv run
-      cases (Library.ok_pair_inj run).2
-      exact (UdpRowsTxEmptyMonotone.of_rows_eq (u := u) (u' := { u with send_error := none }) rfl).trans
-        (udp_queue_failed_v6_txMonotone law hRead hQ)
+    obtain ⟨_, refill, run⟩ := Library.bind_ok_inv ((UdpLayerSim.pull_ip_refusal_effect mem u tick owed).symm.trans run)
+    cases (Library.ok_pair_inj run).2
+    exact (UdpRowsTxEmptyMonotone.of_rows_eq (u := u) (u' := { u with send_error := none }) rfl).trans
+      (udp_queue_failed_v6_txMonotone law hRead refill)
   | none =>
-    rw [hErr] at run
-    obtain ⟨⟨sel, idx⟩, hSel, run⟩ := Library.bind_ok_inv run
-    have hSelMono : UdpRowsTxEmptyMonotone mem u sel := by
-      split at hSel
-      · pop hSel; cases (Library.ok_pair_inj hSel).1; exact .refl u
-      · obtain ⟨⟨_, mid⟩, hNext, hSel⟩ := Library.bind_ok_inv hSel
-        cases (Library.ok_pair_inj hSel).1
-        exact udp_next_sender_maybe_deferred_txMonotone law hRead hNext
-    cases idx with
-    | none => cases (Library.ok_pair_inj run).2; exact hSelMono
-    | some slot =>
-      obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
-      cases head with
-      | none => cases (Library.ok_pair_inj run).2; exact hSelMono
-      | some _ =>
-        pop run; pop run; split at run
-        · cases (Library.ok_pair_inj run).2; exact hSelMono
-        · have hEff := UdpLayerSim.unsendable_to_run mem run
-          cases hEff with
-          | deferred _ hDef =>
-            exact hSelMono.trans ((UdpRowsTxEmptyMonotone.of_rows_eq (u := sel)
-              (u' := { sel with chosen := slot }) rfl).trans (udp_deferred_chosen_txMonotone law hDef))
-          | checked _ hDrop hRec =>
-            have hRecMono : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 →
-                UdpRowsTxEmptyMonotone mem u0 { u0 with rows := r0 } := by
-              intro u0 r0 hr
-              cases hr with
-              | none hRow => rw [law.2.2.2 _ _ _ hRow]; exact .refl u0
-              | some hRow hChk =>
-                exact .of_write_tx_mono law hRow
-                  (fun h0 => (PrefixUdp.checked_source_keeps_tx (mem := mem) hChk).trans h0)
-            cases hDrop with
-            | kept => exact hSelMono.trans (hRecMono hRec)
-            | dropped hRef => exact hSelMono.trans ((udp_refuse_txMonotone law hRef).trans (hRecMono hRec))
+    obtain ⟨sel, turn, chose, left⟩ := udpPull_idle_cases (mem := mem) owed run
+    have picked : UdpRowsTxEmptyMonotone mem u sel := by
+      unfold udpSelectSender at chose
+      split at chose
+      · obtain ⟨_, _, chose⟩ := Library.bind_ok_inv chose
+        cases (Library.ok_pair_inj chose).1
+        exact .refl _
+      · obtain ⟨⟨_, _⟩, found, chose⟩ := Library.bind_ok_inv chose
+        cases (Library.ok_pair_inj chose).1
+        exact udp_next_sender_maybe_deferred_txMonotone law hRead found
+    obtain ⟨_, rfl, _⟩ | ⟨slot, m, _, first, _, verdict⟩ := left
+    · exact picked
+    refine picked.trans ?_
+    obtain ⟨_, _, _, _, wait⟩ | ⟨_, _, mid, rows, _, _, drop, again, rfl⟩ :=
+      udp_unsendable_head ((UdpLayerSim.first_copy_ok mem _ _ _).mpr first) verdict
+    · exact (UdpRowsTxEmptyMonotone.of_rows_eq (u := sel) (u' := { sel with chosen := slot }) rfl).trans
+        (udp_deferred_chosen_txMonotone law wait)
+    · have hRecMono : ∀ {u0 : Udp} {r0 : Rows}, UdpLayerSim.Rechecked mem u0 slot r0 →
+          UdpRowsTxEmptyMonotone mem u0 { u0 with rows := r0 } := by
+        intro u0 r0 hr
+        cases hr with
+        | none hRow => rw [law.2.2.2 _ _ _ hRow]; exact .refl u0
+        | some hRow hChk =>
+          exact .of_write_tx_mono law hRow
+            (fun h0 => (PrefixUdp.checked_source_keeps_tx (mem := mem) hChk).trans h0)
+      cases drop with
+      | kept => exact hRecMono again
+      | dropped hRef => exact (udp_refuse_txMonotone law hRef).trans (hRecMono again)
 
 theorem udp_pull_run_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {tick : U64}
     (hRead : ∃ n, (RowsInst).count u.rows = ok n) (steps : UdpPullRun mem tick u next) :
@@ -478,9 +422,9 @@ theorem udp_unsent_txMonotone (law : RowsLawful RowsInst) {u next : Udp} {now : 
 
 end UdpRowsTxEmptyMonotone
 
-/-! ### Socket-set table-frame relation and `stagedUdpSyncBatchStep_of_empty_tx` -/
+/-! ### Socket-set table-frame relation -/
 
-section SocketFrameAndEmptyTxDischarge
+section SocketFrame
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
@@ -534,11 +478,6 @@ theorem UdpSocketsPollFrame.preserves_tableInv {udp : sockets.UdpMemory UM UE U 
       have : i.val < es0.val.length := (List.getElem?_eq_some_iff.mp hGet).1
       rw [← hLen0]; exact this
     exact hFr.2.2.2.2 i sock' hRow' fun prev hPrev => ((hEnt i e hi hGet).2.2 hFree).2 prev hPrev
-
-theorem UdpSocketsPollFrame.preserves_allRowsTxEmpty {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {us us' : UdpSocks} (hFr : UdpSocketsPollFrame udp us us')
-    (hEmpty : UdpAllRowsTxEmpty udp us.udp) : UdpAllRowsTxEmpty udp us'.udp :=
-  hFr.2.2.2.preserves_allRowsTxEmpty hEmpty
 
 /-- Rows that kept their empty queues, with the same set, count and entries. -/
 theorem UdpSocketsPollFrame.of_rows {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}
@@ -599,42 +538,13 @@ theorem UdpSocketsPollFrame.noted {udp : sockets.UdpMemory UM UE U P Rows Addr}
   have first : UdpSocketsPollFrame udp us { us with udp := out } := .of_rows rfl rfl rfl rows
   first.trans (after.frame .refl .trans (udp_note_error_pollFrame entries))
 
-/-- **Empty-TX native socket synchronization discharge**: whenever every occupied
-UDP row has an empty TX queue (`UdpAllRowsTxEmpty udp ss.udp.udp`), `q.res.udp.sending = []`
-holds regardless of `ss.udp.count` (allowing live allocated/bound UDP rows),
-discharging `QueueSourcesCompatible` with no source premise. -/
-theorem stagedUdpSyncBatchStep_of_empty_tx
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {c : Cfg} {facts : Udp.Host.Facts} {n : Usize}
-    (storage : UdpStorageLaws (udpMemOf udp))
-    (addresses : UdpAddressesLawful udp)
-    (layerFacts : LayerFactsOf c facts) :
-    StagedUdpSyncBatchStepWhenSocket (R := R) (MB := MB) tcp udp
-      (fun st ss => StackUdpSourcesValid st ∧ UdpAllRowsTxEmpty udp ss.udp.udp)
-      (UdpConfiguredStableRel (udpMemOf udp) c facts n) := by
-  intro s ss ss' history _ _ ⟨sources, hEmpty⟩ ⟨log, stable⟩ returned
-  obtain ⟨events, reports, kept, _⟩ :=
-    sync_sockets_slow_preserves_evolved_udp_survivors storage layerFacts stable
-      (fun _ wrote => addresses _ _ _ wrote)
-      (fun state => sources.targetCfgOk state.body.sim.config.cfg_ok.min_receive_buffer)
-      (fun {q _ _ _ _ _ _ _ _ _ _ _} state _ _ _ hSub => by
-        have hNil : q.res.udp.sending = [] :=
-          udpConfiguredStable_sending_nil_of_zero_named hEmpty state
-        have hNil' := (survivor_monotone_preserves_queue_invariants hSub).1 hNil
-        intro p hp
-        rw [hNil'] at hp
-        cases hp)
-      initControl returned
-  exact ⟨reports, log ++ events, kept⟩
-
-end SocketFrameAndEmptyTxDischarge
+end SocketFrame
 
 #print axioms udp_take_txMonotone
 #print axioms udp_arrive_txMonotone
 #print axioms udp_unblocked_txMonotone
 #print axioms udp_failed_v6_txMonotone
 #print axioms udp_check_sources_txMonotone
-#print axioms udp_set_sizes_txMonotone
 #print axioms udp_pull_txMonotone
 #print axioms udp_prepare_txMonotone
 #print axioms udp_emit_txMonotone
@@ -642,7 +552,5 @@ end SocketFrameAndEmptyTxDischarge
 #print axioms udp_waiting_for_v6_txMonotone
 #print axioms udp_unsent_txMonotone
 #print axioms UdpSocketsPollFrame.preserves_tableInv
-#print axioms UdpSocketsPollFrame.preserves_allRowsTxEmpty
-#print axioms stagedUdpSyncBatchStep_of_empty_tx
 
 end StackGlue.Poll

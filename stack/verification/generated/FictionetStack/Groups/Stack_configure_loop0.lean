@@ -41,7 +41,7 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_copied
 public import FictionetStack.Groups.contains_addr6_loop
-public import FictionetStack.Groups.kept_addrs4_loop
+public import FictionetStack.Groups.contains_addr4_loop
 public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count
 public section
@@ -66,13 +66,14 @@ namespace fictionet_stack
     Visibility: public -/
 @[rust_loop]
 def Stack.configure_loop0
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize) :
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize) :
   Result (fictionet_layer_link.Medium × Std.Usize × Std.U32 × (Array Std.U8
     6#usize) × (Array Std.U32 4#usize) × Std.Usize × (Array Std.U32 4#usize)
     × Std.Usize × Std.Usize × (Array fictionet_layer_link.Neighbour 8#usize)
@@ -89,14 +90,20 @@ def Stack.configure_loop0
     Std.Usize × Std.U64 × Std.U64 × Std.U64 × fictionet_layer_link.When ×
     fictionet_layer_link.When × fictionet_layer_link.When)
   := do
-  if link.addresses_len > kept
+  if «at» < link.addresses_len
   then
-    let held ← Array.index_usize link.addresses kept
-    let link1 ←
-      fictionet_layer_link.Link.address4
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link (fictionet_interface_packets.Address4Request.Withdraw held)
-    Stack.configure_loop0 link1 kept
+    let held ← Array.index_usize link.addresses «at»
+    let b ← contains_addr4 addrs4 len4 held
+    if b
+    then
+      let at1 ← «at» + 1#usize
+      Stack.configure_loop0 addrs4 len4 link at1
+    else
+      let link1 ←
+        fictionet_layer_link.Link.address4
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link (fictionet_interface_packets.Address4Request.Withdraw held)
+      Stack.configure_loop0 addrs4 len4 link1 «at»
   else
     ok (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -179,11 +186,15 @@ def Stack.configure_loop1
           else ok (host1, broadcasts, broadcast_count)
         ok (h, a, i1, cidr)
       else ok (host1, broadcasts, broadcast_count, cidr)
+    let b ← contains_addr4 addrs4 i cidr1.address
     let link1 ←
-      fictionet_layer_link.Link.address4
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link (fictionet_interface_packets.Address4Request.Install
-        cidr1.address)
+      if b
+      then ok link
+      else
+        fictionet_layer_link.Link.address4
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link (fictionet_interface_packets.Address4Request.Install
+          cidr1.address)
     let i1 ← i + 1#usize
     Stack.configure_loop1 addrs4 len4 host2 link1 broadcasts1 broadcast_count1
       i1
@@ -328,10 +339,9 @@ def Stack.configure
       fictionet_layer_ip.Host.take_redirect4
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host self.last_now
-    let kept ← kept_addrs4 self.link addrs4 len4
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
-      Stack.configure_loop0 self.link kept
+      Stack.configure_loop0 addrs4 len4 self.link 0#usize
     let broadcasts := Array.repeat 4#usize 0#u32
     let (host1, link, broadcasts1, broadcast_count) ←
       Stack.configure_loop1 addrs4 len4 { host with v4_len := 0#usize }

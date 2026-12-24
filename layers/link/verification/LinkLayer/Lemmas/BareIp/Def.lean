@@ -48,8 +48,8 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   arp_asked_nil : q.arp.asked = []
   addrs4_len : s.addresses_len.val ≤ 4
   addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
-  addrs4_eq : q.addrs4 = (s.addresses.val.take s.addresses_len.val).map
-    fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)
+  addrs4_perm : q.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map
+    fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a))
   /-- No row is an open lookup: it is empty, or the user taught it. -/
   nb_idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
   arp_due_max : s.arp_due = core.num.U64.MAX

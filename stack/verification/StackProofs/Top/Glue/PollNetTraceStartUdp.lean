@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancyBridge
-import StackProofs.Top.Glue.PollUdpRetainedBundleState
+import StackProofs.Top.Glue.PollUdpRetainedBundleNew
 import UdpLayer.Top.NewConfig
 
 /-! The initial UDP history and the actual populated and free rows. -/

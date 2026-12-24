@@ -1,6 +1,7 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureInterface
+import StackProofs.Top.Glue.PollEgressState
 
 /-! # The receive limit after the address and route setters
 

@@ -326,7 +326,7 @@ private theorem public_bind_source_state {mem : memory.Memory UM U P Rows Addr}
   have error : after.send_error = before.send_error ∧ after.send_error_at = before.send_error_at := by
     rw [frame.fields]; exact ⟨rfl, rfl⟩
   refine ⟨reply, { q with res := { q.res with udp := udp' } }, runs, kept,
-    by rw [error.1, error.2]; exact st.notUnfit, ?_,
+    ?_,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary step
       fun _ impossible => by simp [selectedBindEvent] at impossible,
     fun empty => st.lookupSound (error.1.symm.trans empty), ?_⟩
@@ -422,8 +422,8 @@ private theorem public_bind_rooms {p : PublicProfile} {before after : p.UdpTable
   intro es i entry read member stands
   have readBefore : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok es := by
     rw [← entries]; exact read
-  obtain ⟨row, beforeRow, made, boot⟩ := rooms es i entry readBefore member stands
-  exact ⟨row, keep i row beforeRow made.srcPort, made, boot⟩
+  obtain ⟨row, beforeRow, made⟩ := rooms es i entry readBefore member stands
+  exact ⟨row, keep i row beforeRow made.srcPort, made⟩
 
 /-- A public bind moves the exact returned socket table and records an entered
 bind even when the UDP layer refused the request. -/

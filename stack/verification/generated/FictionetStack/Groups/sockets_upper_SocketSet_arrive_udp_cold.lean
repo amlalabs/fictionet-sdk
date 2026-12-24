@@ -99,6 +99,10 @@ def sockets.upper.SocketSet.arrive_udp_cold
       ok (none,
         { self with udp := { self.udp with udp := u }, arrived_changed := true
         })
+    | fictionet_interface_datagrams_with_ports.FromUdp.Unsent _ _ _ =>
+      ok (none,
+        { self with udp := { self.udp with udp := u }, arrived_changed := true
+        })
     | fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall _ _ =>
       ok (none,
         { self with udp := { self.udp with udp := u }, arrived_changed := true

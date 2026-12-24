@@ -190,7 +190,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       s₄.udp.entries = s₂.udp.entries ∧ s₄.udp.payload4_max = core.num.Usize.MAX ∧
       sockets.udp.UdpSockets.row_of udpMemory s₄.udp a = ok (.Ok 0#usize) ∧
       rowB.address = none ∧ OwnedSocketIdle s₄ ∧ s₄.udp.count = 2#usize ∧
-      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB ∧
+      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB ∧ rowA.bootstrap = .Off ∧
       ∃ initialRow : Row,
         s₂.udp.udp.rows.slice.val = [initialRow, initialRow] ∧ initialRow.port = 0#u16 ∧
         s₃.udp.udp.rows.slice.val = [rowA, initialRow] ∧
@@ -228,7 +228,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
       pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
     pair.count, rfl, ⟨rxIsTx.symm ▸ txStart, rx, rxIsTx.symm ▸ txTail,
-      rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩,
+      rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩, rfl,
     row, initial₂, free, firstValues, lookupA, lookupB'⟩
 
 /-- A second named socket cannot bind the first socket's wildcard port.

@@ -719,6 +719,11 @@ fn ipv4_addresses_come_and_go_through_the_call() {
         );
     }
     assert_eq!(l.addresses_len, 2, "an address is held once");
+    assert_eq!(
+        l.addresses[..2],
+        [other, ME],
+        "installed again, it goes last"
+    );
     assert!(l.ours(ME) && l.ours(other));
     l.call(0, LinkCall::Address4(Address4Request::Withdraw(ME)));
     assert_eq!((l.addresses_len, l.addresses[0]), (1, other));

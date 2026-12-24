@@ -111,7 +111,7 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
   · rw [fields]
     have old := b.config
     rw [installed] at old
-    exact ⟨rfl, rfl, old.size4_max, old.size6_max, reads, old.send_error, hOk⟩
+    exact ⟨rfl, rfl, old.size4_max, old.size6_max, reads, hOk⟩
   · rw [fields]; have old := b.bootstrapMode; rw [installed] at old; exact old
   · rw [fields]; have old := b.ephemeral; rw [installed] at old; exact old
   · rw [b.ports p, hRows]
@@ -190,7 +190,7 @@ theorem PublicSourceState.check_sources {mem : memory.Memory UM U P Rows Addr}
   have kept' : PublicUdpKept facts₀ c₀ (l ++ [.refresh (udpCheckedLive s a)]) (h ++ []) :=
     publicUdpReading_append_layer (step := []) st.kept ⟨_, run'⟩ rfl rfl .nil .nil
   rw [List.append_nil] at kept'
-  refine ⟨run', kept', by rw [table.fields]; exact st.notUnfit, ?_, ?_, ?_, fun i sock' read => ?_⟩
+  refine ⟨run', kept', ?_, ?_, ?_, fun i sock' read => ?_⟩
   · rw [hCfg]
     exact st.body.checked storage.rows rfl reads (hCfg ▸ installedOk) table
   · rw [table.fields]; exact st.slotSound

@@ -1,10 +1,9 @@
 import StackProofs.Top.Glue.PollEntryUdpSizeNative
 
-/-! # Internal `UNFIT`-tracking dynamic-sizes UDP relation and step laws
+/-! # The UDP state at changing sizes, and its steps
 
-Tracks the staged `UNFIT` refusal slot between `Udp.set_sizes` (`drop_unfit`)
-and `set_sizes_loop1` (`Udp.pull`), exposing `UdpSizeStateRel` and exact step
-theorems for `PollEntryUdpSizeReplay.lean`. -/
+`UdpSizeStateRel` ties the native state to a run of `udpSizeForm` and the boundary history. New
+sizes and the delivery of IP's refusal keep it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls
@@ -13,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section InternalUnfitRelation
+section SizeRelation
 
 variable {UM U P Rows Addr : Type}
 
@@ -21,69 +20,25 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
 
-/-- A queued datagram already popped from row `rowIdx` by `drop_unfit` and held
-in the `send_error_at = UNFIT` slot until the next `Udp.pull` delivers
-`FromUdp.Sent (.Refused .DoesNotFit)`. -/
-structure StagedUnfit (c : Cfg) (q : Udp.Host.RunWithResolution)
-    (tagged : List (Usize × Udp.Host.PendingSend)) where
-  rowIdx : Usize
-  packet : Udp.Host.PendingSend
-  pre : List (Usize × Udp.Host.PendingSend)
-  post : List (Usize × Udp.Host.PendingSend)
-  tagged_eq : tagged = pre ++ (rowIdx, packet) :: post
-  noEarlier : pendingAtRow rowIdx pre = []
-  not_failed : packet.resolution.isFailed = false
-  unfit : ¬ Udp.Host.SendFits
-    (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap packet.request) packet.request
-  refusal : Nr
-
-/-- The popped `RunWithResolution` obtained by removing `st.packet` from `q`. -/
-def StagedUnfit.poppedRun {c : Cfg} {q : Udp.Host.RunWithResolution}
-    {tagged : List (Usize × Udp.Host.PendingSend)} (st : StagedUnfit c q tagged) :
-    Udp.Host.RunWithResolution :=
-  { udp := { q.udp with sending := ((st.pre ++ st.post).map Prod.snd).map Udp.Host.PendingSend.taken }
-    pending := (st.pre ++ st.post).map Prod.snd }
-
-
-/-- Two-mode internal tracking of the `UNFIT` slot across `Udp.set_sizes` and
-`set_sizes_loop1`. -/
-inductive UdpSizeMode (mem : memory.Memory UM U P Rows Addr)
-    (c : Cfg) (s : UdpState) (q : Udp.Host.RunWithResolution)
-    (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
-  | normal
-      (notUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
-      (body : UdpSizeNormalBody mem c s q ups n tagged)
-  | unfit (st : StagedUnfit c q tagged)
-      (err : s.send_error = some st.refusal)
-      (atUnfit : s.send_error_at = UNFIT)
-      (noIpErr : q.udp.errors = [])
-      (agrees : q.agrees)
-      (queueMap : tagged.map Prod.snd = q.pending)
-      (body : UdpSizeNormalBody mem c { s with send_error := none } st.poppedRun ups n (st.pre ++ st.post))
-
-/-- Full dynamic-sizes UDP relation tracking `UNFIT` internally while preserving
-all pre-sync history under its effective facts. -/
+/-- The native state `s` is the end of the run `l`, whose boundary history is `h`, at the sizes in
+force after `l`. -/
 structure UdpSizeStateRel (mem : memory.Memory UM U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (s : UdpState)
     (l : List UdpSizeEvent) (h : List UdpPullHistoryItem)
     (q : RunWithSizes) (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
   run : Rfc.Runs (udpSizeInit facts₀) (UdpSizeEvent.step facts₀) l q
   kept : Kept (udpSizeForm facts₀) udpPullReading l h
-  mode : UdpSizeMode mem (cfgWithSizes c₀ q.appliedSizes) s q.res (ups (projectUdpHistory h)) n tagged
+  body : UdpSizeNormalBody mem (cfgWithSizes c₀ q.appliedSizes) s q.res (ups (projectUdpHistory h)) n tagged
 
 theorem UdpSizeStateRel.count_eq {mem : memory.Memory UM U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s : UdpState}
     {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
     {q : RunWithSizes} {tagged : List (Usize × Udp.Host.PendingSend)}
     (rel : UdpSizeStateRel mem c₀ facts₀ n s l h q tagged) :
-    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n := by
-  cases rel.mode with
-  | normal _ body => exact body.sim.count
-  | unfit _ _ _ _ _ _ body => exact body.sim.count
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n :=
+  rel.body.sim.count
 
-
-/-- Shared head-pop update for `UdpSizeNormalBody` (used by both `drop_unfit`
-and `queue_failed_v6`). -/
+/-- Shared head-pop update for `UdpSizeNormalBody` (used by `queue_failed_v6`). -/
 private theorem UdpSizeNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {s uRef : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n i : Usize}
     {sock : Socket U P} {tagged : List (Usize × Udp.Host.PendingSend)}
@@ -95,7 +50,7 @@ private theorem UdpSizeNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Ad
     (href : Udp.refuse mem s i = ok uRef)
     (se' : Option Nr) (sea' : Usize) (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT) :
+    (hbound' : errs'.length ≤ sent') :
     ∃ earlier packet later m, ∃ pay : Slice U8,
       tagged = earlier ++ (i, packet) :: later ∧
       pendingAtRow i earlier = [] ∧
@@ -134,7 +89,7 @@ private theorem UdpSizeNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Ad
     obtain rfl := Library.ok_inj (href.symm.trans refused)
     obtain ⟨removed, remaining, first, readback, afterRows⟩ :=
       sim_tx_pop_from_rows mem rows b.sim rowView inside hrow access.row_mut tx.view tail
-        s.turn s.chosen se' sea' sent' errs' herrs' hbound' hsea'
+        s.turn s.chosen se' sea' sent' errs' herrs' hbound'
     have pendingHead : pendingAtRow i tagged = packet :: pendingAtRow i later := by
       rw [split]; simp only [pendingAtRow, List.filterMap_append, List.filterMap_cons, ↓reduceIte]
       change pendingAtRow i earlier ++ packet :: pendingAtRow i later = _
@@ -223,25 +178,6 @@ private theorem UdpSizeNormalBody.pop_at_row {mem : memory.Memory UM U P Rows Ad
       · rw [ite_eq_right selected] at hslot'
         exact b.emptyReady j new hj hslot' hempty
 
-private theorem notFits_of_unfit {c : Cfg} {pay : Slice U8} {m : Meta}
-    {q : Udp.Host.Run} {p : Udp.Host.Taken}
-    (hs : SendOf c pay.val m p) (hbuf : m.offset.val + m.len.val ≤ pay.length)
-    (hunfit : fits_family m.remote m.len c.z4 c.z6 = ok false) :
-    ¬ Udp.Host.SendFits (sendFactsOf c q.host.ports q.host.bootstrap p.req) p.req := by
-  obtain ⟨ob, hob⟩ := hs.outbound
-  have hbuf' : m.offset.val + m.len.val ≤ pay.val.length := hbuf
-  have hdatalen : p.req.data.length = m.len.val := by
-    rw [← hs.data, octs_length, octetsOf, List.length_take, List.length_drop]; omega
-  have hfam : p.req.destination.isV4 = (match m.remote with | .V4 _ => true | .V6 _ => false) := by
-    rw [← hs.destination]; cases m.remote <;> rfl
-  have hmms : (sendFactsOf c q.host.ports q.host.bootstrap p.req).mmsS =
-      (match m.remote with | .V4 _ => c.z4.val | .V6 _ => c.z6.val) := by
-    show (if p.req.destination.isV4 then c.z4.val else c.z6.val) = _
-    rw [hfam]; cases m.remote <;> rfl
-  exact not_fits_rfc m.remote m.len c.z4 c.z6 (by rw [hunfit]; simp) _ p.req
-    hfam hdatalen hs.no_options.1 (by rw [← hob.src_port]; scalar_tac)
-    (by rw [← hs.dst_port]; scalar_tac) rfl rfl hmms
-
 private theorem kept_append_size_events {facts₀ : Udp.Host.Facts}
     {l events : List UdpSizeEvent} {h step : List UdpPullHistoryItem}
     (before : Kept (udpSizeForm facts₀) udpPullReading l h)
@@ -259,8 +195,8 @@ private theorem kept_append_size_events {facts₀ : Udp.Host.Facts}
   · rw [Rfc.madeUp, List.flatMap_append, ups_append]; exact forall₂_append before.up up
   · rw [Rfc.madeDown, List.flatMap_append, downs_append]; exact forall₂_append before.down down
 
-/-- Upgrade any pre-sync `UdpReportPullRel` to `UdpSizeStateRel` in `.normal`
-mode with `appliedSizes = none`, preserving `ReportSlotSound`. -/
+/-- Upgrade any pre-sync `UdpReportPullRel` to `UdpSizeStateRel` with
+`appliedSizes = none`, preserving `ReportSlotSound`. -/
 theorem UdpSizeStateRel.of_udpReportPullRel
     {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s : UdpState} {l : List UdpPullEvent} {h : List UdpPullHistoryItem}
@@ -272,69 +208,9 @@ theorem UdpSizeStateRel.of_udpReportPullRel
   obtain ⟨kept, q, tagged, rcr, slotSound⟩ := rel
   obtain ⟨liftedRun, liftedKept⟩ := udpSizeForm_lift_pull rcr.run kept
   exact ⟨q, tagged,
-    ⟨liftedRun, liftedKept, .normal rcr.sim.config.send_error
-      ⟨rcr.sim, rcr.agrees, rcr.queueMap, rcr.heads, rcr.fifo,
-       rcr.tailsReady, rcr.tagPresent, rcr.emptyReady⟩⟩,
+    ⟨liftedRun, liftedKept, rcr.sim, rcr.agrees, rcr.queueMap, rcr.heads, rcr.fifo,
+      rcr.tailsReady, rcr.tagPresent, rcr.emptyReady⟩,
     slotSound⟩
-
-/-- Helper: running `drop_unfit` on a `UdpSizeNormalBody` with `send_error = none`
-produces either `.normal` (all fronts fit) or `.unfit st` (first unfit front staged). -/
-private theorem drop_unfit_mode {mem : memory.Memory UM U P Rows Addr}
-    {c : Cfg} {s s' : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
-    {tagged : List (Usize × Udp.Host.PendingSend)}
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (hNoErr : s.send_error = none)
-    (b : UdpSizeNormalBody mem c s q ups n tagged)
-    (run : Udp.drop_unfit mem s = ok s') :
-    UdpSizeMode mem c s' q ups n tagged ∧
-    (s'.send_error = none → AllFrontsFitBelow mem s'.rows s'.size4_max s'.size6_max n ∧ s' = s) := by
-  cases drop_unfit_exact mem b.sim.count run with
-  | none allFit heq =>
-    subst heq
-    exact ⟨.normal (Or.inl hNoErr) b, fun _ => ⟨allFit, rfl⟩⟩
-  | dropped at_ sock m uRef lim lenLim within _ hunfit href _ _ hnextEq =>
-    have hne : sock.tx.len ≠ 0#usize := by
-      intro h0
-      have hf := hunfit.front
-      unfold Queue.front at hf
-      simp only [h0, ↓reduceIte] at hf
-      cases Library.ok_inj hf
-    have hErrsNil : q.udp.errors = [] := by rw [b.sim.errs, hNoErr]
-    obtain ⟨earlier, packet, later, m', pay, split, noEarlier, status, hfr', hSend, hbuf, body'⟩ :=
-      b.pop_at_row rows within hunfit.row hne href none UNFIT q.udp.host.sent []
-        rfl (Nat.zero_le _) (Or.inl rfl)
-    have hmEq : m' = m := Option.some.inj (Library.ok_inj (hfr'.symm.trans hunfit.front))
-    subst m'
-    have hnotFailed : packet.resolution.isFailed = false := by
-      generalize hre : packet.resolution = r at status ⊢
-      cases hw : sock.wait_v6 with
-      | Failed => exact (hunfit.notFailed hw).elim
-      | None => rw [hw] at status; cases status; rfl
-      | Resolving _ => rw [hw] at status; cases status; rfl
-    have hUnfitRfc : ¬ Udp.Host.SendFits
-        (sendFactsOf c q.udp.host.ports q.udp.host.bootstrap packet.request) packet.request := by
-      have hfit' : fits_family m.remote m.len c.z4 c.z6 = ok false := by
-        rw [← b.sim.config.size4_max, ← b.sim.config.size6_max]; exact hunfit.unfit
-      exact notFits_of_unfit hSend hbuf hfit'
-    let st : StagedUnfit c q tagged :=
-      ⟨at_, packet, earlier, later, split, noEarlier, hnotFailed, hUnfitRfc, .TooLarge lenLim⟩
-    refine ⟨?_, fun h0 => by rw [hnextEq] at h0; cases h0⟩
-    let uNext : UdpState := { uRef with send_error := some (.TooLarge lenLim), send_error_at := UNFIT }
-    change UdpSizeMode mem c s' q ups n tagged
-    rw [hnextEq]
-    have hClearEq : ({ uNext with send_error := none } : UdpState) =
-        { uRef with send_error := none, send_error_at := UNFIT } := rfl
-    have hPopEq : st.poppedRun =
-        { udp := { q.udp with
-            host := { q.udp.host with sent := q.udp.host.sent }
-            sending := ((earlier ++ later).map Prod.snd).map Udp.Host.PendingSend.taken
-            errors := [] }
-          pending := (earlier ++ later).map Prod.snd } := by
-      rcases q with ⟨⟨⟨_, _, _, _⟩, _, errs, _⟩, _⟩
-      dsimp only at hErrsNil
-      subst hErrsNil
-      rfl
-    exact .unfit st rfl rfl hErrsNil b.agrees b.queueMap (by rw [hClearEq, hPopEq]; exact body')
 
 /-- Helper: running `queue_failed_v6` on a `UdpSizeNormalBody` with `send_error = none`
 and `q.res.udp.errors = []` emits at most one `.pull (.base .refill)` event. -/
@@ -360,11 +236,11 @@ private theorem queue_failed_v6_step {mem : memory.Memory UM U P Rows Addr}
   cases hrb.1 with
   | unchanged =>
     refine ⟨[], q, tagged, Or.inl rfl, rfl, Or.inl ⟨rfl, rfl, hErrsNil⟩, ?_, fun h0 _ => b.no_debt (hrb.2 h0)⟩
-    simpa only [List.append_nil] using UdpSizeStateRel.mk hRun hKept (.normal (Or.inl hNoErr) b)
+    simpa only [List.append_nil] using UdpSizeStateRel.mk hRun hKept b
   | @queued i sock popped inside hrow hfail hne href =>
     obtain ⟨earlier, packet, later, _, _, split, noEarlier, status, _, _, _, body'⟩ :=
       b.pop_at_row rows inside hrow hne href (some .AddressUnreachable6) i
-        (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp) (Or.inr (ne_unfit inside))
+        (q.res.udp.host.sent + 1) [.addressUnreachable6] rfl (by simp)
     rw [hfail] at status
     obtain ⟨token, hdebt⟩ := status.failed_token
     let tagged' := earlier ++ later
@@ -395,165 +271,27 @@ private theorem queue_failed_v6_step {mem : memory.Memory UM U P Rows Addr}
       simpa only [List.append_nil] using
         kept_append_size_events (step := []) hKept ⟨_, hRun'⟩ rfl rfl .nil .nil
     refine ⟨[.pull (.base .refill)], q', tagged', Or.inr rfl, rfl, Or.inr ⟨hLen, rfl⟩,
-      ⟨hRun', hKept', .normal (Or.inr (ne_unfit inside)) body'⟩, fun h0 => by cases h0⟩
+      ⟨hRun', hKept', body'⟩, fun h0 => by cases h0⟩
 
-/-- Exact `Udp.set_sizes` step on `UdpSizeStateRel` (from `.normal` mode):
-appends `.setSizes z4 z6` on unchanged boundary history `h`, entering `.normal`
-(when all fronts fit or `s.send_error ≠ none`) or `.unfit st` (when `drop_unfit`
-popped the first unfit front). -/
+/-- New sizes, whatever is queued and whatever refusal is owed: one `.setSizes` event, and nothing
+crosses UDP's boundary. A datagram that no longer fits waits for its socket's turn. -/
 theorem UdpSizeStateRel.set_sizes_step
     {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s s' : UdpState} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
+    {s : UdpState} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
     {q : RunWithSizes} {tagged : List (Usize × Udp.Host.PendingSend)} (z4 z6 : Usize)
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (rel : UdpSizeStateRel mem c₀ facts₀ n s l h q tagged)
-    (notUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
-    (run : Udp.set_sizes mem s z4 z6 = ok s') :
-    let q' : RunWithSizes := { q with appliedSizes := some (z4, z6) }
-    UdpSizeStateRel mem c₀ facts₀ n s' (l ++ [.setSizes z4 z6]) h q' tagged ∧
-    (s.send_error = none → s'.send_error = none →
-      AllFrontsFitBelow mem s'.rows z4 z6 n ∧ s' = { s with size4_max := z4, size6_max := z6 }) := by
-  intro q'
-  have body : UdpSizeNormalBody mem (cfgWithSizes c₀ q.appliedSizes) s q.res (ups (projectUdpHistory h)) n tagged := by
-    cases rel.mode with
-    | normal _ b => exact b
-    | unfit st err atUnfit _ _ _ _ =>
-      rcases notUnfit with h0 | hne
-      · rw [err] at h0; cases h0
-      · exact (hne atUnfit).elim
-  obtain ⟨hRun', hKept'⟩ := udpSizeForm_setSizes_step z4 z6 rel.run rel.kept
-  have hCfgEq : cfgWithSizes c₀ q'.appliedSizes = { cfgWithSizes c₀ q.appliedSizes with z4 := z4, z6 := z6 } := by
+    (rel : UdpSizeStateRel mem c₀ facts₀ n s l h q tagged) :
+    UdpSizeStateRel mem c₀ facts₀ n { s with size4_max := z4, size6_max := z6 }
+      (l ++ [.setSizes z4 z6]) h { q with appliedSizes := some (z4, z6) } tagged := by
+  obtain ⟨run, kept⟩ := udpSizeForm_setSizes_step z4 z6 rel.run rel.kept
+  have sized : cfgWithSizes c₀ (some (z4, z6)) = { cfgWithSizes c₀ q.appliedSizes with z4 := z4, z6 := z6 } := by
     cases q.appliedSizes <;> rfl
-  have body' : UdpSizeNormalBody mem (cfgWithSizes c₀ q'.appliedSizes)
-      { s with size4_max := z4, size6_max := z6 } q.res (ups (projectUdpHistory h)) n tagged := by
-    rw [hCfgEq]; exact body.with_sizes z4 z6
-  unfold Udp.set_sizes at run
-  cases hse : s.send_error with
-  | none =>
-    have hb : core.option.Option.is_none s.send_error = true := by simp [hse, core.option.Option.is_none]
-    rw [hb] at run; simp only [↓reduceIte] at run
-    have hse' : ({ s with size4_max := z4, size6_max := z6 } : UdpState).send_error = none := hse
-    obtain ⟨mode', hfit⟩ := drop_unfit_mode rows hse' body' run
-    refine ⟨⟨hRun', hKept', mode'⟩, fun _ h0 => ?_⟩
-    obtain ⟨hAll, hs'Eq⟩ := hfit h0
-    refine ⟨by rw [hs'Eq] at hAll ⊢; exact hAll, ?_⟩
-    rw [hs'Eq, hse]
-  | some why =>
-    have hb : core.option.Option.is_none s.send_error = false := by simp [hse, core.option.Option.is_none]
-    rw [hb] at run; simp only [Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact ⟨⟨hRun', hKept', .normal notUnfit body'⟩, fun h0 => by cases h0⟩
+  exact ⟨run, kept, by rw [sized]; exact rel.body.with_sizes z4 z6⟩
 
-/-- Exact `Udp.pull` step from a staged `.unfit st` state: emits
-`FromUdp.Sent (.Refused .DoesNotFit)` matched with the refusal event for
-the queued send's permission state
-under `effectiveFacts`, runs `drop_unfit` + `queue_failed_v6`, and strictly
-decreases `q.res.pending.length`. -/
-theorem UdpSizeStateRel.pull_unfit_step
-    {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s s' : UdpState} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
-    {q : RunWithSizes} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {now : U64} {p : layer.Pulled Ab} {why : Nr}
-    (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    (rel : UdpSizeStateRel mem c₀ facts₀ n s l h q tagged)
-    (hErr : s.send_error = some why) (hUnfit : s.send_error_at = UNFIT)
-    (run : (UdpTakes mem).pull s now = ok (p, s')) :
-    p = .Up (.Sent (.Refused .DoesNotFit)) ∧
-    ∃ es q' tagged',
-      UdpSizeStateRel mem c₀ facts₀ n s' (l ++ es)
-        (h ++ [.above (.call (.inr ())), .up (.answer (.inr p))]) q' tagged' ∧
-      q'.appliedSizes = q.appliedSizes ∧
-      q'.res.pending.length < q.res.pending.length ∧
-      (s'.send_error = none →
-        q'.res.ReportSlotSound ∧ AllFrontsFitBelow mem s'.rows s'.size4_max s'.size6_max n) := by
-  cases hmode : rel.mode with
-  | normal notUnfit _ =>
-    rcases notUnfit with h0 | hne
-    · rw [hErr] at h0; cases h0
-    · exact (hne hUnfit).elim
-  | unfit st _ _ hNoIpErr hAgrees hQMap bodyPopped =>
-    obtain ⟨hp, uMid, hdropRun, _, hqf, hqfNoop⟩ :=
-      pull_unfit_exact mem hErr hUnfit bodyPopped.sim.count run
-    subst hp
-    let c := cfgWithSizes c₀ q.appliedSizes
-    let facts := effectiveFacts facts₀ q.appliedSizes
-    let f := sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap st.packet.request
-    let refusal := refuseEv f st.packet.request st.packet.reportedSource st.packet.ended .doesNotFit
-    let evFail : Udp.Host.ResolutionEvent Msg := .ordinary refusal
-    let qMid : RunWithSizes := { res := st.poppedRun, appliedSizes := q.appliedSizes }
-    have hpend : q.res.pending = st.pre.map Prod.snd ++ st.packet :: st.post.map Prod.snd := by
-      rw [← hQMap]
-      simpa only [List.map_append, List.map_cons] using congrArg (List.map Prod.snd) st.tagged_eq
-    have hsendEq : q.res.udp.sending =
-        (st.pre.map Prod.snd).map Udp.Host.PendingSend.taken ++
-          st.packet.taken :: (st.post.map Prod.snd).map Udp.Host.PendingSend.taken := by
-      rw [← hAgrees, hpend, List.map_append, List.map_cons]
-    have allowed : Udp.Host.RefusalAllowed (heldFacts f st.packet.ended) st.packet.request .doesNotFit := by
-      cases st.packet.ended <;> exact st.unfit
-    have hRunFail : Udp.Host.RunStep (Message := Msg) q.res.udp refusal st.poppedRun.udp := by
-      simpa only [StagedUnfit.poppedRun, List.map_append] using refuseEv_step hsendEq allowed
-    have hPendStep : Udp.Host.pendingSendsStep q.res.udp.host refusal q.res.pending st.poppedRun.pending := by
-      rw [hpend]
-      simpa only [StagedUnfit.poppedRun, List.map_append] using
-        refuseEv_pending (earlier := st.pre.map Prod.snd) (later := st.post.map Prod.snd)
-          (packet := st.packet) rfl rfl st.not_failed
-    have hFactual : refusal.Factual facts q.res.udp := by
-      apply refuseEv_factual
-      rw [effectiveFacts_sendFacts q.appliedSizes hSendFacts]
-    have hStepRes : Udp.Host.ResolutionEvent.step (Message := Msg) facts q.res evFail st.poppedRun :=
-      ⟨hAgrees, bodyPopped.agrees, hFactual, hRunFail, hPendStep⟩
-    let evs1 : List UdpSizeEvent := [.pull (.reportPull none), .pull (.base evFail)]
-    let h' : List UdpPullHistoryItem :=
-      h ++ [.above (.call (.inr ())), .up (.answer (.inr (.Up (.Sent (.Refused .DoesNotFit)))))]
-    have hRun1 : Rfc.Runs (udpSizeInit facts₀) (UdpSizeEvent.step facts₀) (l ++ evs1) qMid := by
-      simpa only [evs1, List.append_assoc, List.singleton_append] using
-        Rfc.Runs.snoc (Rfc.Runs.snoc rel.run (show UdpSizeEvent.step facts₀ q (.pull (.reportPull none)) q from rfl))
-          (show UdpSizeEvent.step facts₀ q (.pull (.base evFail)) qMid from ⟨rfl, hStepRes⟩)
-    have hKept1 : Kept (udpSizeForm facts₀) udpPullReading (l ++ evs1) h' := by
-      cases ended : st.packet.ended <;>
-        simp [evs1, evFail, refusal, refuseEv, ended] at hRun1 ⊢ <;>
-        exact kept_append_size_events rel.kept ⟨_, hRun1⟩ rfl rfl (.cons rfl .nil) .nil
-    have hUpsEq : ups (projectUdpHistory h') =
-        ups (projectUdpHistory h) ++ [.record (.Sent (.Refused .DoesNotFit))] := by
-      simp only [h', projectUdpHistory_append, projectUdpHistory_pull_call, ups_append]; rfl
-    have bodyMid : UdpSizeNormalBody mem c { s with send_error := none } st.poppedRun
-        (ups (projectUdpHistory h')) n (st.pre ++ st.post) :=
-      bodyPopped.with_ups (fun hd => by rw [hUpsEq, handlePort_append])
-    have hLenLt : st.poppedRun.pending.length < q.res.pending.length := by
-      rw [hpend]; simp [StagedUnfit.poppedRun]
-    obtain ⟨modeMid, hMidFit⟩ := drop_unfit_mode rows rfl bodyMid hdropRun
-    cases hMidErr : uMid.send_error with
-    | none =>
-      have bodyUmid : UdpSizeNormalBody mem c uMid st.poppedRun (ups (projectUdpHistory h')) n (st.pre ++ st.post) := by
-        cases modeMid with
-        | normal _ b => exact b
-        | unfit _ err _ _ _ _ _ => rw [hMidErr] at err; cases err
-      obtain ⟨es2, qFinal, taggedFinal, _, hSzEq, hDelta, relFinal, hSlotFinal⟩ :=
-        queue_failed_v6_step rows hRun1 hKept1 hMidErr bodyUmid hqf
-      have hFinalLen : qFinal.res.pending.length < q.res.pending.length := by
-        dsimp only [qMid] at hDelta
-        rcases hDelta with ⟨_, hEq, _⟩ | ⟨hSucc, _⟩ <;> omega
-      refine ⟨rfl, evs1 ++ es2, qFinal, taggedFinal, by simpa only [List.append_assoc] using relFinal,
-        hSzEq, hFinalLen, fun h0 => ⟨hSlotFinal h0, ?_⟩⟩
-      rcases hDelta with ⟨hSameS, _, _⟩ | ⟨_, hErrSome⟩
-      · rw [hSameS]; exact (hMidFit hMidErr).1
-      · cases hmodeF : relFinal.mode with
-        | unfit _ err _ _ _ _ _ => rw [h0] at err; cases err
-        | normal _ bodyF =>
-          have hNil : qFinal.res.udp.errors = [] := by rw [bodyF.sim.errs, h0]
-          rw [hErrSome] at hNil; cases hNil
-    | some _ =>
-      have hu'Eq : s' = uMid := hqfNoop (by rw [hMidErr]; simp)
-      subst hu'Eq
-      exact ⟨rfl, evs1, qMid, st.pre ++ st.post, ⟨hRun1, hKept1, modeMid⟩, rfl, hLenLt,
-        fun h0 => by rw [hMidErr] at h0; cases h0⟩
-
-/-- Exact `Udp.pull` step from a `.normal` state with pending IP SEND refusal
-`s.send_error = some reason` (`s.send_error_at ≠ UNFIT`): emits
+/-- Exact `Udp.pull` step with pending IP SEND refusal
+`s.send_error = some reason`: emits
 `FromUdp.IpResult (some s.send_error_at) (.Refused reason)` matched with
-`.deliverError` (+ optional `.refill`) under `effectiveFacts`, preserving
-`.normal` mode and strictly decreasing `2 * pending.length + errors.length`. -/
+`.deliverError` (+ optional `.refill`) under `effectiveFacts`,
+strictly decreasing `2 * pending.length + errors.length`. -/
 theorem UdpSizeStateRel.pull_ip_refusal_step
     {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s s' : UdpState} {l : List UdpSizeEvent} {h : List UdpPullHistoryItem}
@@ -561,7 +299,7 @@ theorem UdpSizeStateRel.pull_ip_refusal_step
     {now : U64} {p : layer.Pulled Ab} {reason : Nr}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (rel : UdpSizeStateRel mem c₀ facts₀ n s l h q tagged)
-    (hErr : s.send_error = some reason) (hNotUnfit : s.send_error_at ≠ UNFIT)
+    (hErr : s.send_error = some reason)
     (run : (UdpTakes mem).pull s now = ok (p, s')) :
     p = .Up (.IpResult (some s.send_error_at) (.Refused reason)) ∧
     ∃ es q' tagged',
@@ -571,61 +309,58 @@ theorem UdpSizeStateRel.pull_ip_refusal_step
       2 * q'.res.pending.length + q'.res.udp.errors.length <
         2 * q.res.pending.length + q.res.udp.errors.length ∧
       (s'.send_error = none → q'.res.ReportSlotSound) := by
-  cases hmode : rel.mode with
-  | unfit _ _ atUnfit _ _ _ _ => exact (hNotUnfit atUnfit).elim
-  | normal _ body =>
-    let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
-    have hEff := pull_ip_refusal_effect mem s now hErr hNotUnfit
-    rw [hEff] at run
-    obtain ⟨uPost, hqf, hok⟩ := Library.bind_ok_inv run
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-    obtain ⟨delivered, simCleared, _⟩ := deliver_pending_ip_refusal_sim mem body.sim hErr
-    let c := cfgWithSizes c₀ q.appliedSizes
-    let cleared : Udp.Host.RunWithResolution :=
-      { q.res with udp := { q.res.udp with host := { q.res.udp.host with sent := q.res.udp.host.sent - 1 }, errors := [] } }
-    let qMid : RunWithSizes := { res := cleared, appliedSizes := q.appliedSizes }
-    let evDel : Udp.Host.ResolutionEvent Msg := .ordinary (.deliverError (ipSendRefusalOf reason))
-    let evs1 : List UdpSizeEvent := [.pull (.reportPull none), .pull (.base evDel)]
-    let h' : List UdpPullHistoryItem :=
-      h ++ [.above (.call (.inr ())), .up (.answer (.inr (.Up report)))]
-    have hStepRes : Udp.Host.ResolutionEvent.step (Message := Msg)
-        (effectiveFacts facts₀ q.appliedSizes) q.res evDel cleared :=
-      ⟨body.agrees, body.agrees, trivial, delivered, rfl⟩
-    have hRun1 : Rfc.Runs (udpSizeInit facts₀) (UdpSizeEvent.step facts₀) (l ++ evs1) qMid := by
-      simpa only [evs1, List.append_assoc, List.singleton_append] using
-        Rfc.Runs.snoc (Rfc.Runs.snoc rel.run (show UdpSizeEvent.step facts₀ q (.pull (.reportPull none)) q from rfl))
-          (show UdpSizeEvent.step facts₀ q (.pull (.base evDel)) qMid from ⟨rfl, hStepRes⟩)
-    have hRead : udpPullReading.up (.answer (.inr (.Up report)))
-        (.inl (.result (.sendError (.passedUp (ipSendRefusalOf reason))))) := by
-      cases reason <;> rfl
-    have hKept1 : Kept (udpSizeForm facts₀) udpPullReading (l ++ evs1) h' :=
-      kept_append_size_events rel.kept ⟨_, hRun1⟩ rfl rfl (.cons hRead .nil) .nil
-    have hUpsEq : ups (projectUdpHistory h') = ups (projectUdpHistory h) ++ [.record report] := by
-      simp only [h', projectUdpHistory_append, projectUdpHistory_pull_call, ups_append]; rfl
-    have bodyCleared : UdpSizeNormalBody mem c { s with send_error := none } cleared
-        (ups (projectUdpHistory h')) n tagged := by
-      refine ⟨by rw [hUpsEq]; exact simCleared, body.agrees, body.queueMap, body.heads,
-        fun i sock hi hr => row_congr (body.fifo i sock hi hr) rfl (by rw [hUpsEq, handlePort_append]),
-        body.tailsReady, body.tagPresent, body.emptyReady⟩
-    obtain ⟨es2, qFinal, taggedFinal, _, hSzEq, hDelta, relFinal, hSlotFinal⟩ :=
-      queue_failed_v6_step rows hRun1 hKept1 rfl bodyCleared hqf
-    have hErrsOld : q.res.udp.errors = [ipSendRefusalOf reason] := by rw [body.sim.errs, hErr]
-    have hRank : 2 * qFinal.res.pending.length + qFinal.res.udp.errors.length <
-        2 * q.res.pending.length + q.res.udp.errors.length := by
-      rcases hDelta with ⟨_, hLenEq, hErr0⟩ | ⟨hLenSucc, hErr1⟩
-      · rw [hErr0, hErrsOld, hLenEq]; change 2 * q.res.pending.length + 0 < 2 * q.res.pending.length + 1; omega
-      · rw [hErr1, hErrsOld]; change 2 * qFinal.res.pending.length + 1 < 2 * q.res.pending.length + 1
-        change qFinal.res.pending.length + 1 = q.res.pending.length at hLenSucc; omega
-    exact ⟨rfl, evs1 ++ es2, qFinal, taggedFinal, by simpa only [List.append_assoc] using relFinal,
-      hSzEq, hRank, hSlotFinal⟩
+  have body := rel.body
+  let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
+  have hEff := pull_ip_refusal_effect mem s now hErr
+  rw [hEff] at run
+  obtain ⟨uPost, hqf, hok⟩ := Library.bind_ok_inv run
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+  obtain ⟨delivered, simCleared⟩ := deliver_pending_ip_refusal_sim mem body.sim hErr
+  let c := cfgWithSizes c₀ q.appliedSizes
+  let cleared : Udp.Host.RunWithResolution :=
+    { q.res with udp := { q.res.udp with host := { q.res.udp.host with sent := q.res.udp.host.sent - 1 }, errors := [] } }
+  let qMid : RunWithSizes := { res := cleared, appliedSizes := q.appliedSizes }
+  let evDel : Udp.Host.ResolutionEvent Msg := .ordinary (.deliverError (ipSendRefusalOf reason))
+  let evs1 : List UdpSizeEvent := [.pull (.reportPull none), .pull (.base evDel)]
+  let h' : List UdpPullHistoryItem :=
+    h ++ [.above (.call (.inr ())), .up (.answer (.inr (.Up report)))]
+  have hStepRes : Udp.Host.ResolutionEvent.step (Message := Msg)
+      (effectiveFacts facts₀ q.appliedSizes) q.res evDel cleared :=
+    ⟨body.agrees, body.agrees, trivial, delivered, rfl⟩
+  have hRun1 : Rfc.Runs (udpSizeInit facts₀) (UdpSizeEvent.step facts₀) (l ++ evs1) qMid := by
+    simpa only [evs1, List.append_assoc, List.singleton_append] using
+      Rfc.Runs.snoc (Rfc.Runs.snoc rel.run (show UdpSizeEvent.step facts₀ q (.pull (.reportPull none)) q from rfl))
+        (show UdpSizeEvent.step facts₀ q (.pull (.base evDel)) qMid from ⟨rfl, hStepRes⟩)
+  have hRead : udpPullReading.up (.answer (.inr (.Up report)))
+      (.inl (.result (.sendError (.passedUp (ipSendRefusalOf reason))))) := by
+    cases reason <;> rfl
+  have hKept1 : Kept (udpSizeForm facts₀) udpPullReading (l ++ evs1) h' :=
+    kept_append_size_events rel.kept ⟨_, hRun1⟩ rfl rfl (.cons hRead .nil) .nil
+  have hUpsEq : ups (projectUdpHistory h') = ups (projectUdpHistory h) ++ [.record report] := by
+    simp only [h', projectUdpHistory_append, projectUdpHistory_pull_call, ups_append]; rfl
+  have bodyCleared : UdpSizeNormalBody mem c { s with send_error := none } cleared
+      (ups (projectUdpHistory h')) n tagged := by
+    refine ⟨by rw [hUpsEq]; exact simCleared, body.agrees, body.queueMap, body.heads,
+      fun i sock hi hr => row_congr (body.fifo i sock hi hr) rfl (by rw [hUpsEq, handlePort_append]),
+      body.tailsReady, body.tagPresent, body.emptyReady⟩
+  obtain ⟨es2, qFinal, taggedFinal, _, hSzEq, hDelta, relFinal, hSlotFinal⟩ :=
+    queue_failed_v6_step rows hRun1 hKept1 rfl bodyCleared hqf
+  have hErrsOld : q.res.udp.errors = [ipSendRefusalOf reason] := by rw [body.sim.errs, hErr]
+  have hRank : 2 * qFinal.res.pending.length + qFinal.res.udp.errors.length <
+      2 * q.res.pending.length + q.res.udp.errors.length := by
+    rcases hDelta with ⟨_, hLenEq, hErr0⟩ | ⟨hLenSucc, hErr1⟩
+    · rw [hErr0, hErrsOld, hLenEq]; change 2 * q.res.pending.length + 0 < 2 * q.res.pending.length + 1; omega
+    · rw [hErr1, hErrsOld]; change 2 * qFinal.res.pending.length + 1 < 2 * q.res.pending.length + 1
+      change qFinal.res.pending.length + 1 = q.res.pending.length at hLenSucc; omega
+  exact ⟨rfl, evs1 ++ es2, qFinal, taggedFinal, by simpa only [List.append_assoc] using relFinal,
+    hSzEq, hRank, hSlotFinal⟩
 
-end InternalUnfitRelation
+end SizeRelation
 
 
 #print axioms UdpSizeStateRel.count_eq
 #print axioms UdpSizeStateRel.of_udpReportPullRel
 #print axioms UdpSizeStateRel.set_sizes_step
-#print axioms UdpSizeStateRel.pull_unfit_step
 #print axioms UdpSizeStateRel.pull_ip_refusal_step
 
 end StackGlue.Poll

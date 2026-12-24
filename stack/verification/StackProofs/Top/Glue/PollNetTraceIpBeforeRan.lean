@@ -31,7 +31,7 @@ theorem routes_keep_medium {timed cfg : p.Iface}
     obtain ⟨⟨accepted, _⟩, configured, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     cases accepted with
-    | false => rw [stack_configure_native_refused configured]
+    | false => rw [(stack_configure_native_refused configured).1]
     | true => exact (stack_configure_factor configured).2.1.1
 
 /-- The frames and the pull after them, on the plain branch. -/

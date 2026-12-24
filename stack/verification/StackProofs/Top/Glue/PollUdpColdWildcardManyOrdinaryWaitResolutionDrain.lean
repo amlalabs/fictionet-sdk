@@ -145,8 +145,7 @@ theorem ColdWildcardManyOwingState.drain_failed {mem : memory.Memory UM U P Rows
   | @step u mid out _ _ _ once rest ih =>
     obtain ⟨p, pull⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
     obtain ⟨rfl, _, l₁, h₁, q₁, log₁, taken, refill⟩ := st.body.pull_send_error
-      (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept
-      (st.notUnfit.resolve_left (by rw [owed]; simp)) owed pull
+      (udpRowsOkOfLawful storage.rows) wcLog st.run st.kept owed pull
     -- The report handed up.
     obtain ⟨rfl, rfl, rfl, live⟩ :
         l₁ = l ++ (coldWildcardOwedReportEvents u.send_error_at (some why) refusal).ordinary ∧
@@ -168,11 +167,7 @@ theorem ColdWildcardManyOwingState.drain_failed {mem : memory.Memory UM U P Rows
       have owed' : mid.send_error = some .AddressUnreachable6 := by rw [frame]
       have slot : mid.send_error_at = d.slot := by rw [frame]
       obtain ⟨found, tail, q', live', final⟩ := ih state.toOwing (wcLog := _) owed'
-      obtain ⟨sock, tx', es, met, pay, read, at_, cause, before, _, _⟩ := gone.head
-      have failed : sock.wait_v6 = .Failed := by
-        cases cause with
-        | unfit _ _ report => rw [‹d.report = .IpResult _ _›] at report; cases report
-        | unresolved failed => exact failed
+      obtain ⟨sock, tx', es, met, pay, read, at_, failed, before, _⟩ := gone.head
       have nonempty : sock.tx.len ≠ 0#usize := fun h0 => by
         have := before.len; rw [h0] at this; simp at this
       have fresh : d.slot ∉ found := fun h => by

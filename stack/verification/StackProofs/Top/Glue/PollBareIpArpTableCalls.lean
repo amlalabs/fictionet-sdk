@@ -1,3 +1,4 @@
+import LinkLayer.Top.Address4
 import StackProofs.Top.Glue.PollBareIpArpTableRequest
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Call
@@ -245,71 +246,30 @@ theorem request {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a'
       cases Library.ok_inj (again.symm.trans ran)
       exact after.medium)
 
-theorem address4 {a' : ArrayLink} {rq} (twins : BareTwins a b) (ran : Link.address4 Mem a rq = ok a') :
+theorem address4 {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {rq}
+    (twins : BareTwins a b) (inv : BareIpInv c a q) (ran : Link.address4 Mem a rq = ok a') :
     ∃ b', Link.address4 Mem b rq = ok b' ∧ BareTwins a' b' := by
-  have idleA : ∀ places len, Link.next_arp Mem { a with addresses := places, addresses_len := len } =
-      ok core.num.U64.MAX := fun _ _ => next_arp_idle twins.idleA
-  have idleB : ∀ places len, Link.next_arp Mem
-      { ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a with
-        addresses := places, addresses_len := len } = ok core.num.U64.MAX := fun _ _ => next_arp_idle twins.idleB
-  rw [twins.table]
-  have same : ∀ {x : ArrayLink}, x.medium = .Ip → x.neighbours = a.neighbours → BareTwins x
-      (ArpTable.withTable (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).neighbours
-        (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).neighbours_used
-        (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).neighbour_hint x) :=
-    fun medium rows => twins.next medium rows
-  cases rq with
-  | Install address =>
-    unfold Link.address4 at ran ⊢
-    dsimp only at ran ⊢
-    obtain ⟨held, ours, ran⟩ := Library.bind_ok_inv ran
-    rw [show Link.ours Mem (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a) address =
-      Link.ours Mem a address from rfl, ours, Std.bind_ok]
-    split at ran <;> rename_i held <;> simp only [held, ↓reduceIte, Bool.false_eq_true]
-    · cases Library.ok_inj ran
-      exact ⟨_, rfl, same twins.bare rfl⟩
-    · obtain ⟨⟨places, back⟩, taken, ran⟩ := Library.bind_ok_inv ran
-      rw [show (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).addresses = a.addresses from rfl,
-        taken, Std.bind_ok]
-      simp only [Std.uncurry_apply_pair] at ran ⊢
-      split at ran <;> rename_i room
-      · rw [ite_eq_left (show (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).addresses_len <
-          Slice.len places from room)]
-        obtain ⟨places1, put, ran⟩ := Library.bind_ok_inv ran
-        obtain ⟨len, sum, ran⟩ := Library.bind_ok_inv ran
-        rw [idleA, Std.bind_ok] at ran
-        rw [show (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).addresses_len = a.addresses_len from rfl,
-          put, Std.bind_ok, sum, Std.bind_ok, idleB, Std.bind_ok]
-        cases Library.ok_inj ran
-        exact ⟨_, rfl, same twins.bare rfl⟩
-      · rw [ite_eq_right (show ¬ (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).addresses_len <
-          Slice.len places from room)]
-        cases Library.ok_inj ran
-        exact ⟨_, rfl, same twins.bare rfl⟩
-  | Withdraw address =>
-    unfold Link.address4 Link.withdraw4 at ran ⊢
-    dsimp only at ran ⊢
-    obtain ⟨place, held, ran⟩ := Library.bind_ok_inv ran
-    rw [show Link.place4 Mem (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a) address =
-      Link.place4 Mem a address from rfl, held, Std.bind_ok,
-      show (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).addresses_len = a.addresses_len from rfl,
-      show (ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a).addresses = a.addresses from rfl]
-    split at ran <;> rename_i found <;> simp only [found, ↓reduceIte]
-    · cases Library.ok_inj ran
-      exact ⟨_, rfl, same twins.bare rfl⟩
-    · obtain ⟨⟨places, back⟩, taken, ran⟩ := Library.bind_ok_inv ran
-      rw [taken, Std.bind_ok]
-      simp only [Std.uncurry_apply_pair] at ran ⊢
-      obtain ⟨_, moved, ran⟩ := Library.bind_ok_inv ran
-      rw [moved, Std.bind_ok]
-      obtain ⟨_, less, ran⟩ := Library.bind_ok_inv ran
-      rw [less, Std.bind_ok]
-      obtain ⟨_, put, ran⟩ := Library.bind_ok_inv ran
-      rw [put, Std.bind_ok]
-      rw [idleA, Std.bind_ok] at ran
-      rw [idleB, Std.bind_ok]
-      cases Library.ok_inj ran
-      exact ⟨_, rfl, same twins.bare rfl⟩
+  obtain ⟨_, _, after⟩ := bare_address4_spec inv rq
+  cases Library.ok_inj (after.run.symm.trans ran)
+  obtain ⟨_, _, after'⟩ := bare_address4_spec (twins.inv inv) rq
+  have frame := LinkAddress4.address4_frame Mem ran
+  obtain ⟨due, again, -⟩ := LinkAddress4.address4_reads (s := a) (t := b) (by rw [twins.table]; rfl) (by rw [twins.table]; rfl)
+    (by rw [twins.table]; rfl) (by rw [twins.table]; rfl) (by rw [twins.table]; rfl) ran
+  have off : due = a'.arp_due := by
+    have never := after'.inv.arp_due_max
+    rw [Library.ok_inj (after'.run.symm.trans again)] at never
+    exact never.trans after.inv.arp_due_max.symm
+  subst off
+  refine ⟨_, again, ?_⟩
+  have next := twins.next (a' := a') after.inv.medium (by rw [frame])
+  have whole : ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a' =
+      { b with addresses := a'.addresses, addresses_len := a'.addresses_len, arp_due := a'.arp_due,
+               owed := a'.owed, owed_start := a'.owed_start, owed_len := a'.owed_len } := by
+    conv_lhs => rw [frame]
+    conv_rhs => rw [twins.table]
+    rfl
+  rw [← whole]
+  exact next
 
 theorem confirm6 {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {confirm}
     (twins : BareTwins a b) (inv : BareIpInv c a q) (ran : discovery.Link.confirm6 Mem a now confirm = ok a') :
@@ -330,7 +290,7 @@ theorem call {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : 
   | Address4 _ =>
     obtain ⟨a2, step, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
-    obtain ⟨b2, other, next⟩ := twins.address4 step
+    obtain ⟨b2, other, next⟩ := twins.address4 inv step
     dsimp only
     rw [other, Std.bind_ok]
     exact ⟨b2, rfl, next⟩

@@ -1,5 +1,6 @@
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.DisabledV6.Arrive
+import LinkLayer.Top.Form.FirstSolicit
 
 /-! # `prepare` on Ethernet under MTU 1280, with a frame held back or an ARP reply owed -/
 
@@ -99,7 +100,8 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
     (fun _ hc => by cases hc), ?_, linkConfigKept_quiet_no_setting body.kept body1.kept (by simp)⟩
   intro _
   refine ⟨disabledV6EthConfig_onTime body1.runs body1.inv _ _,
-    fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
+    fun _ => ⟨fun _ _ _ => linkConfig_not_due_without_ipv6 body1.runs body1.inv,
+          fun w hw hw_max _ => ?_⟩⟩
   have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
   unfold LinkEffect.plainWake at hw_eq
   have hup0 : s1.owed_up_len = 0#usize := by

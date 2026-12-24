@@ -195,10 +195,10 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
     by_cases hlt3 : s3.now.val < s3.due.val
     · rw [hs'_due_lt hlt3, hs'_now, ← hs3_now]; exact hlt3
     · obtain ⟨hnd0, hdue_eq⟩ := hs'_due_ge (by omega)
-      obtain ⟨qo, qc, qr, qrs⟩ := hs3_quiet
+      obtain ⟨qo, qc, qr⟩ := hs3_quiet
       rw [hdue_eq, hs'_now, ← hs3_now]
       exact lt_pureNextDue_of_quiet_and_zero_ready inv3 hsol3 (by rw [hs3_now]; exact hhalf1)
-        (by rw [hs3_now]; exact hnd0) qo (fun n hn hnz live => qc n hn hnz quiet_s3 live) hc3 qr qrs
+        (by rw [hs3_now]; exact hnd0) qo (fun n hn hnz live => qc n hn hnz quiet_s3 live) hc3 qr
   -- Evaluate `wake Mem s' = ok w`
   have hwake' := wake_eval s' (by rw [hs'_eq3]; exact hdef)
   change linkLayer.wake s' = ok w at hwake

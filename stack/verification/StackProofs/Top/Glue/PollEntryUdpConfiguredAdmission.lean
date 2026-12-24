@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryUdpConfiguredDrain
+import StackProofs.Top.Glue.PollEntryUdpConfiguredBootstrap
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Unsendable
@@ -6,7 +6,7 @@ import UdpLayer.Lemmas.Sim.HostAddress
 
 /-! # Native UDP synchronization admission, source validity, and repair spec
 
-Builds on `PollEntryUdpConfiguredDrain` to provide:
+Builds on `PollEntryUdpConfiguredBootstrap` to provide:
 1. Concrete `UdpAddresses` readback laws for both borrowed (`&mut [T]`) and owned
    (`Vec<T>`) storage, `StackUdpSourcesValid` from `InterfaceOf.new` and
    `Stack.copied`, and conversion into `UdpLayerSim.CfgOk`.
@@ -363,7 +363,6 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
             simp only [↓reduceIte] at hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
-            obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
@@ -497,17 +496,14 @@ theorem o7QueueSourcesCompatible_of_same_sources
     · obtain ⟨a, hrep, hboot⟩ := boot_or_revoked_send_always_compatible hsend (Or.inr hrv)
       exact ⟨a, hrep, Or.inl hboot⟩
 
-/-- Native admission predicate for `UdpSyncCall`: `.setSizes` and `.checkSources`
-require only `.normal` error-slot mode (`send_error = none ∨ send_error_at ≠ UNFIT`,
-which `sync_sockets_slow` discharges unconditionally via `preDrainEmpty` and
-`postDrainEmpty`), while `.setSources` carries the explicit caller-supplied
-source-preservation guard `setSourcesAdmit`. -/
+/-- What a sync call needs. New sizes and a source check need nothing; `.setSources` needs
+`setSourcesAdmit`, which the caller chooses. -/
 def UdpSyncCallAdmit
     (setSourcesAdmit : Udp UM U P Rows Addr → U32 → U128 → Addr → Prop)
     (u : Udp UM U P Rows Addr) : UdpSyncCall Addr → Prop
   | .setSources v4 v6 addrs => setSourcesAdmit u v4 v6 addrs
-  | .setSizes _ _ => u.send_error = none ∨ u.send_error_at ≠ UNFIT
-  | .checkSources => u.send_error = none ∨ u.send_error_at ≠ UNFIT
+  | .setSizes _ _ => True
+  | .checkSources => True
 
 end AddressLawAndSourceCompatibility
 
@@ -522,14 +518,14 @@ for arbitrary native runs. -/
 
 /-- Under the UDP RFC, a fitting send with an explicit source address can never be
 refused with `.doesNotFit`, even if its explicit source is no longer held by
-the host. The `answerOf false false` branch encodes the native
-`DoesNotFit` reply. The specified-source verdict uses the size and named-source
+the host. `answerOf at_ m false false` is the native `DoesNotFit` answer for the
+datagram `m` of the socket `at_`. The specified-source verdict uses the size and named-source
 checks to distinguish it from `SourceNotLocal`. -/
 theorem removed_explicit_source_doesNotFit_forbidden_spec
-    {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest}
+    {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest} (at_ : Usize) (m : Meta)
     (hFits : Udp.Host.SendFits fNew req) :
     ¬ Udp.Host.RefusalAllowed fNew req .doesNotFit ∧
-    answerOf false false = .Up (.Sent (.Refused .DoesNotFit)) :=
+    answerOf at_ m false false = .Up (.Unsent at_ .DoesNotFit m.remote) :=
   ⟨fun hNot => hNot hFits, rfl⟩
 
 /-- Under the UDP RFC, a send whose request left `req.source = none` cannot be
@@ -574,7 +570,7 @@ structure UdpSourceRepairSpec : Prop where
       ¬ Udp.Host.SendAllowed fNew req (.sent o (some a))
 
 theorem udpSourceRepairSpec_holds : UdpSourceRepairSpec where
-  unsendable_explicit_notLocal hFits := (removed_explicit_source_doesNotFit_forbidden_spec hFits).1
+  unsendable_explicit_notLocal hFits := fun hNot => hNot hFits
   unspecified_primary_drift_needs_pin_or_guard hNone hChosen hNe hAllow := by
     obtain ⟨src, _, _, _, _, _, _, _, _, hSrc, hRep, _, _, _, _⟩ := hAllow
     simp only [Udp.Host.sendSource, hNone, hChosen, Option.some.injEq] at hSrc

@@ -83,7 +83,7 @@ theorem retainedUdpPackFromNew_of_storage
   exact ⟨c, count, facts, pack, layerFacts.send_facts, form, relation⟩
 
 /-- Cold builder-order routed application snapped directly to `RetainedUdpPackFromNew`:
-takes zero `udpPack`, zero `udpSync`, zero `MixedPollSyncAdmission`, and zero
+takes zero `udpPack`, zero `udpSync` and zero
 `AllFrontsFitBelow` premises. -/
 theorem admitted_cold_recorded_routed_application_of_retained_new
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
@@ -185,7 +185,7 @@ theorem admitted_cold_recorded_routed_application_of_retained_new
   obtain ⟨c₀, n, facts₀, udpPack, hSendFacts, hForm₄, hRel₄⟩ := retainedPack cold.startUdp
   obtain ⟨linkCfg, link, linkPack, bundle, linkLaws, ctrlOut, final, appliedAfter, rest⟩ :=
     admitted_cold_recorded_routed_application_retained tcpLaws udpLaws udpAddresses tcpEntriesLaw
-      tcpBufInj entries cold linkHands ipSpec ipStart ipBoundary v6FromBelow udpPack hRel₄ hSendFacts
+      tcpBufInj entries cold linkHands ipSpec ipStart ipBoundary v6FromBelow udpPack hRel₄
       acquireEvent ipAcquire ipConfigure ipCommitReadback copyValid ipPayload ipMtu
       startup startupShape first calls finalPoll
   cases udpPack with
@@ -195,7 +195,7 @@ theorem admitted_cold_recorded_routed_application_of_retained_new
     exact ⟨c₀, n, facts₀, linkCfg, link, linkPack, bundle, linkLaws, ctrlOut, final, appliedAfter, rest⟩
 
 /-- Warm builder-order routed application snapped directly to `RetainedUdpPackFromNew`:
-takes zero `udpPack`, zero `udpSync`, zero `MixedPollSyncAdmission`, and zero
+takes zero `udpPack`, zero `udpSync` and zero
 `AllFrontsFitBelow` premises. -/
 theorem admitted_warm_recorded_routed_application_of_retained_new
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
@@ -294,7 +294,7 @@ theorem admitted_warm_recorded_routed_application_of_retained_new
   obtain ⟨linkCfg, link, linkPack, bundle, linkLaws, ctrlOut, final, appliedAfter, rest⟩ :=
     admitted_warm_recorded_routed_application_retained tcpLaws udpLaws udpAddresses tcpEntriesLaw
       tcpBufInj entries ifaceNew startTcp installed onDevice startUdp sockNew
-      linkHands ipSpec ipStart ipBoundary v6FromBelow udpPack hRel₄ hSendFacts
+      linkHands ipSpec ipStart ipBoundary v6FromBelow udpPack hRel₄
       acquireEvent ipAcquire ipConfigure ipCommitReadback copyValid ipPayload ipMtu calls finalPoll
   cases udpPack with
   | mk r₄ Rel₄ start₄ m₄ keepsTooBig failedV6 waitingV6 =>

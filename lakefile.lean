@@ -1557,7 +1557,7 @@ input_file stackAcceptancePins where
 @[default_target] lean_lib toolsAcceptance where
   srcDir := "tools/lean/acceptance"
   roots := #[`RfcTags, `RfcPins, `RfcPinsStale, `RfcAcceptanceCore, `RfcRefactorTest, `StackShape, `ShapeReport,
-    `RfcAcceptance, `RestsOnFoundations]
+    `RfcAcceptance, `RestsOnFoundations, `StatementPin]
   -- A checker, not proofs: it gives each check a heartbeat budget of its own.
   leanOptions := #[⟨`weak.fragile.meta, true⟩]
   plugins := #[`@fictionet/FragileLint:shared]
@@ -1596,6 +1596,7 @@ alone (`#rests_on_foundations`): one module per library. -/
 @[default_target] lean_lib toolsRequired where
   srcDir := "tools/lean/required"
   globs := #[.submodules `Required]
+  needs := #[libraries]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib toolsRequirements where

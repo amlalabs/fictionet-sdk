@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicMixedLifecyclePollFrame
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
 
-/-! # Generalized mixed four-layer outcome, step-local poll sync admission, and `PollFrameInvariant` poll receipts
+/-! # Four-layer outcome of mixed TCP + UDP runs, and polls that sync nothing
 
 1. Defines `AdmittedClosedMixedOutcome`, keeping every four-layer field of
    `AdmittedClosedEmptySixFitOutcome` verbatim while generalizing the end
@@ -9,15 +9,8 @@ import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedCore
    `endSocketPred : Socks → Prop` (instantiated to `UdpSocketTableInv udp
    out.sockets.udp` in mixed TCP+UDP runs), and proves exact zero-count
    recovery (`AdmittedClosedMixedOutcome.toEmptySixFitOutcome`).
-2. Defines `PollNoSlowSyncReceipt` (the native pre-ingress and post-ingress
-   maintenance execution receipt ruling out `sync_sockets_slow` after ingress
-   and link events) and `MixedPollSyncAdmission` (step-local per-poll sync
-   evidence: `zeroNamed`, `emptyTx`, `noSyncTriggered`, or step-local
-   `retainedSourceCompatible`).
-3. Generalizes `egressHistorySpec`, `pull_phase`, `pollBeforeEgress`, and the
-   single-poll step theorem from `UdpCountInvariant` to any
-   `PollFrameInvariant udp socketPred`, plus a dedicated zero-`udpSyncBatch`
-   branch for `noSyncTriggered`. -/
+2. Defines `PollNoSlowSyncReceipt`, the native pre-ingress and post-ingress
+   maintenance receipt that rules out `sync_sockets_slow` in a poll. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_layer_link fictionet_layer_ip
@@ -36,7 +29,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section MixedOutcomeAndSyncAdmission
+section MixedOutcome
 
 variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {driver : device.Device D}
@@ -67,12 +60,12 @@ def AdmittedClosedMixedOutcome
     (linkPack : LinkBundlePack freshLink s.cx.device_ip_mtu LinkConfigEv)
     (ipCfg : fictionet_layer_ip.Config) (ctor : Whole.State → Prop)
     (udpCfgLive : UdpLayerSim.Cfg) (udpFacts : Udp.Host.Facts) (udpCount : Usize)
-    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp UdpConfiguredEvent),
+    (udpPack : UdpBundlePack udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp RetainedUdpEvent),
     linkCfg.deviceMtu = s.cx.device_ip_mtu.val ∧
     linkPack.r₁ = linkConfigRfc linkCfg ∧
     linkPack.Rel₁ = linkRelOf linkCfg ∧
-    udpPack.r₄ = udpConfiguredForm udpFacts udpCfgLive ∧
-    udpPack.Rel₄ = UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst
+    udpPack.r₄ = retainedUdpForm udpFacts udpCfgLive ∧
+    udpPack.Rel₄ = RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst
       udpCfgLive udpFacts udpCount ∧
     ∃ bundle : AdmittedClockJoinedBundle R MB tcp udp
       (tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst s.cx.device_ip_mtu)
@@ -251,79 +244,7 @@ def PollNoSlowSyncReceipt
         ok (changed, maintStack, maintSocks) →
       changed = false ∨ facade.needs_config_sync maintSocks.config_gen maintStack.config_gen = ok false
 
-private theorem receive_frames_native_of_trimmed {isIp acq : Bool}
-    {s : iface.InterfaceOf R MB} {ts : time.Instant} {dev : D} {ss : Socks} {res}
-    (h : iface.ingress.InterfaceOf.receive_frames isIp acq (trimmedDriver driver) tcp udp s ts dev ss = ok res) :
-    iface.ingress.InterfaceOf.receive_frames isIp acq driver tcp udp s ts dev ss = ok res := by
-  have hRun : ∀ {s0 : iface.InterfaceOf R MB} {d0 : D} {ss0 : Socks} {r0 : Bool} {out},
-      ReceiveLoopRun isIp acq (trimmedDriver driver) tcp udp ts s0 d0 ss0 r0 out →
-      ReceiveLoopRun isIp acq driver tcp udp ts s0 d0 ss0 r0 out := by
-    intro s0 d0 ss0 r0 out hr
-    induction hr with
-    | stop h0 => exact .stop h0
-    | step h1 h2 h3 _ ih => exact .step h1 h2 h3 ih
-  exact (receive_frames_loop_iff isIp acq driver tcp udp ts s dev ss false res).2
-    (hRun ((receive_frames_loop_iff isIp acq (trimmedDriver driver) tcp udp ts s dev ss false res).1 h))
-
-theorem PollNoSlowSyncReceipt.toTrimmed {before : State} {timestamp : time.Instant}
-    (h : PollNoSlowSyncReceipt driver tcp udp before timestamp) :
-    PollNoSlowSyncReceipt (trimmedDriver driver) tcp udp before timestamp := by
-  intro isIp now timed cfg hIp hAdv hCfg
-  obtain ⟨hGen, hPreMaint, hMaint⟩ := h isIp now timed cfg hIp hAdv hCfg
-  exact ⟨hGen, hPreMaint, fun preEmp preI preS rec rxI rxD rxS chg mSt mS hPre hRx hM =>
-    hMaint preEmp preI preS rec rxI rxD rxS chg mSt mS hPre (receive_frames_native_of_trimmed hRx) hM⟩
-
-/-- Step-local UDP synchronization admission witness for a single actual
-`InterfaceOf.poll` call `before` at `timestamp`:
-- `zeroNamed`: `before.sockets.udp.count = 0#usize` (recovers zero-count runs),
-- `emptyTx`: `UdpAllRowsTxEmpty udp before.sockets.udp.udp` (established at
-  every slow sync boundary during this poll even with live UDP rows),
-- `noSyncTriggered`: native maintenance receipt `PollNoSlowSyncReceipt` ruling
-  out `sync_sockets_slow` both before ingress and after ingress & link events,
-- `retainedSourceCompatible`: explicit step-local `QueueSourcesCompatible`
-  obligation when a source-changing configuration and surviving queued UDP
-  sends actually cross `sync_sockets_slow` at this poll step. -/
-inductive MixedPollSyncAdmission
-    (driver : device.Device D)
-    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (before : State) (timestamp : time.Instant) : Prop where
-  | zeroNamed (hZero : before.sockets.udp.count = 0#usize) :
-      MixedPollSyncAdmission driver tcp udp before timestamp
-  | emptyTx (hEmpty : UdpAllRowsTxEmpty udp before.sockets.udp.udp) :
-      MixedPollSyncAdmission driver tcp udp before timestamp
-  | noSyncTriggered (hNoSync : PollNoSlowSyncReceipt driver tcp udp before timestamp) :
-      MixedPollSyncAdmission driver tcp udp before timestamp
-  | retainedSourceCompatible
-      (hCompat : ∀ (c : Cfg) (facts : Udp.Host.Facts) (n : Usize),
-        LayerFactsOf c facts →
-        ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks}
-          {log history q tagged addrs uPre uSized uDrained uChecked tMtu
-           log' history' q' pending},
-          LowerStackReady s.stack → PrefixUdp.socketReady udp ss → StackUdpSourcesValid s.stack →
-          UdpConfiguredStable (udpMemOf udp) c facts n ss.udp.udp log history q tagged →
-          SyncSocketsSlowSteps tcp udp s ss ss' addrs uPre uSized uDrained uChecked tMtu →
-          UdpConfiguredRel (udpMemOf udp) c facts n uDrained log' history' q' pending →
-          HasPendingSources (udpMemOf udp) c uDrained q'
-            (Machines.Calls.ups (projectUdpHistory history')) n pending
-            s.stack.sources.1 s.stack.sources.2 (addressListsOf s.stack.addresses) →
-          (∀ p ∈ q'.res.udp.sending, p ∈ q.res.udp.sending) →
-          QueueSourcesCompatible
-            { cfgWithLive c q'.live with
-              s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
-              s6 := s.stack.sources.2, addrs := addressListsOf s.stack.addresses }
-            q'.res.udp) :
-      MixedPollSyncAdmission driver tcp udp before timestamp
-
-theorem MixedPollSyncAdmission.toTrimmed {before : State} {timestamp : time.Instant}
-    (h : MixedPollSyncAdmission driver tcp udp before timestamp) :
-    MixedPollSyncAdmission (trimmedDriver driver) tcp udp before timestamp := by
-  cases h with
-  | zeroNamed h0 => exact .zeroNamed h0
-  | emptyTx hE => exact .emptyTx hE
-  | noSyncTriggered hN => exact .noSyncTriggered hN.toTrimmed
-  | retainedSourceCompatible hC => exact .retainedSourceCompatible hC
-
-end MixedOutcomeAndSyncAdmission
+end MixedOutcome
 
 
 end StackGlue.Poll

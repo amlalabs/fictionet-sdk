@@ -256,7 +256,7 @@ theorem coldWildcardMany_of_send_slice
     (hRowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
     (hRow : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
     (hAddrNone : row.address = none)
-    (hLocNone : to_.local = none)
+    (hLocNone : UdpNamesEvery row to_)
     (hUnchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -286,10 +286,9 @@ theorem coldWildcardMany_of_send_slice
   have udpFrame : us'.udp = { us.udp with rows := us'.udp.rows } :=
     congrArg sockets.udp.UdpSockets.udp sent.socketsFrame
   refine ⟨entry, occ, tx', es, met, pay, at', met', pay', sent, queue.view, added,
-    fun t ht hSlot => ?_, q, tagged, st.run, st.kept, ?_, ?_, st.slotSound⟩
+    fun t ht hSlot => ?_, q, tagged, st.run, st.kept, ?_, st.slotSound⟩
   · obtain ⟨_, _, hGet, _⟩ := queue.wildcards t ht hSlot
     exact (List.getElem?_eq_some_iff.mp hGet).1
-  · rw [udpFrame]; exact st.notUnfit
   · rw [udpFrame]
     exact st.body.append slotLt hRow sent.rowCount sent.rowAt sent.rowOther queue added
 

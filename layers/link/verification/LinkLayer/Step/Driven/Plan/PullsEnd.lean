@@ -130,7 +130,7 @@ theorem pull_up_almost {c : _root_.Link.Calls.Config} {a s2 s3 popped s' : Array
       have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this.symm
       subst ez
       exact ⟨qz, post.inv, LinkLayerWakeProgress.timers_preserves_resolution_capacity inv1 d h2 cap1,
-        post.now_eq, fun _ => ⟨post.quiescent, post.want_none, post.solicit_settled, post.due_set⟩⟩
+        post.now_eq, fun _ => ⟨post.quiescent, post.want_none, post.due_set⟩⟩
     · rw [ite_eq_right d, ok.injEq] at h2
       subst h2
       exact ⟨q1, inv1, cap1, rfl, fun d' => absurd d' d⟩
@@ -210,7 +210,7 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
       have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this.symm
       subst ez
       have al := almost.timers d
-      obtain ⟨_, _, _, rows⟩ := post.quiet al.quiescent al.want
+      obtain ⟨_, _, rows⟩ := post.quiet al.quiescent al.want
       have failed : ∀ nb ∈ z.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
           z.now.val < nb.deadline.val := by
         intro nb hnb hnz hf
@@ -225,7 +225,7 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
       exact ⟨post.now_eq, post.neighbours_eq, post.arp_due_eq,
         by rw [post.own_len_eq]; exact inv1.own_len_le,
         LinkLayerWakeProgress.timers_preserves_resolution_capacity inv1 d h2 cap1,
-        fun _ => ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩⟩
+        fun _ => ⟨post.quiescent, failed, post.want_none, post.due_set⟩⟩
     · rw [ite_eq_right d, ok.injEq] at h2
       subst h2
       exact ⟨rfl, rfl, rfl, inv1.own_len_le, cap1, fun d' => absurd d' d⟩

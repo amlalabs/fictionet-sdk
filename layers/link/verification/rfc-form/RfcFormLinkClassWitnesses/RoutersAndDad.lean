@@ -257,31 +257,41 @@ theorem evict_protects_listed_router (claim : EvictClaim) (q q' : State) (t : Na
   rintro ⟨-, -, hnone, -⟩
   cases hr : q.nd.routers yLl <;> simp [hr] at hlisted hnone
 
-/-- Positive & negative: only the router claim may evict a cooling-down failed
-entry (`cache = none`, `failedUntil = some _`); peer and send claims cannot. -/
-theorem evict_cooldown_router_only (q' : State) :
-    let qCool : State :=
+/-- Positive: a peer's message, a send and a listed router's claim may each evict a
+cooling-down failed entry (`cache = none`, `failedUntil = some _`). -/
+theorem evict_cooldown_any_claim :
+    let qCool (listed : Bool) : State :=
       { State.initial knownOnlyConfig with
         nd := { (State.initial knownOnlyConfig).nd with
           failedUntil := fun a => if a = yLl then some 5000 else none
-          routers := fun a => if a = xLl then some 5000 else none } }
-    (∃ q1, Step knownOnlyConfig qCool (.evict 100 (.router xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
-    ¬ Step knownOnlyConfig qCool (.evict 100 (.send xLl) yLl) q' ∧
-    ¬ Step knownOnlyConfig qCool (.evict 100 (.peer xLl) yLl) q' := by
+          routers := fun a => if listed = true ∧ a = xLl then some 5000 else none
+          owedNs := [(xLl, .multicastNs)] } }
+    (∃ q1, Step knownOnlyConfig (qCool true) (.evict 100 (.router xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
+    (∃ q1, Step knownOnlyConfig (qCool false) (.evict 100 (.send xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
+    (∃ q1, Step knownOnlyConfig (qCool false) (.evict 100 (.peer xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) := by
   intro qCool
-  refine ⟨?_, ?_, ?_⟩
-  · refine ⟨{ qCool.at 100 with nd := { qCool.nd with
-        failedUntil := fun x => if x = yLl then none else qCool.nd.failedUntil x
-        missedDeadline := false } }, ?_, by simp⟩
-    refine ⟨by simp [qCool, State.initial], rfl,
-      by simp [qCool, show yLl ≠ xLl by decide],
-      ⟨by decide, by simp [qCool]⟩, false, ?_, Or.inr (Or.inr ⟨by simp [qCool, State.initial],
-        by simp [qCool], rfl⟩)⟩
-    simp [missedAt, qCool, State.initial, NdState.Overdue, NdState.test]; omega
-  · rintro ⟨-, -, -, -, -, -, ⟨en, hca, -⟩ | ⟨en, hca, -⟩⟩ <;>
-      simp [qCool, State.initial] at hca
-  · rintro ⟨-, -, -, -, -, -, ⟨en, hca, -⟩⟩
-    simp [qCool, State.initial] at hca
+  have evicted (listed : Bool) (claim : EvictClaim) (allowed : claim.Allowed (qCool listed).nd yLl)
+      (removes : ∀ m, claim.Removes knownOnlyConfig (qCool listed) 100 yLl m
+        { (qCool listed).at 100 with nd := { (qCool listed).nd with
+            failedUntil := fun x => if x = yLl then none else (qCool listed).nd.failedUntil x
+            missedDeadline := m } }) :
+      ∃ q1, Step knownOnlyConfig (qCool listed) (.evict 100 claim yLl) q1 ∧ q1.nd.failedUntil yLl = none := by
+    obtain ⟨m, missed⟩ := exists_missedAt knownOnlyConfig (qCool listed).nd 100
+    exact ⟨_, ⟨by simp [qCool, State.initial], rfl, by simp [qCool, show yLl ≠ xLl by decide], allowed, m, missed,
+      removes m⟩, by simp⟩
+  have differ : xLl ≠ yLl := by decide
+  exact ⟨evicted true (.router xLl) ⟨differ, by simp [qCool]⟩
+      fun _ => Or.inr (Or.inr ⟨rfl, by simp [qCool], rfl⟩),
+    evicted false (.send xLl) ⟨differ, by simp [qCool], by simp [qCool]⟩
+      fun _ => Or.inr (Or.inr ⟨rfl, by simp [qCool], rfl⟩),
+    evicted false (.peer xLl) ⟨differ, by simp [qCool]⟩ fun _ => Or.inr ⟨rfl, by simp [qCool], rfl⟩⟩
+
+/-- Negative: no claim evicts an address that has neither an entry nor a cooldown. -/
+theorem evict_needs_entry_or_cooldown (claim : EvictClaim) (q q' : State) (t : Nat)
+    (gone : q.nd.cache yLl = none) (over : q.nd.failedUntil yLl = none) :
+    ¬ Step knownOnlyConfig q (.evict t claim yLl) q' := by
+  rintro ⟨-, -, -, -, m, -, removed⟩
+  cases claim <;> simp [EvictClaim.Removes, gone, over] at removed
 
 /-- A claim naming an unlisted router cannot evict a cache entry. -/
 theorem evict_refuses_unlisted_requester (q q' : State) (t : Nat) (requester victim : Ip6)

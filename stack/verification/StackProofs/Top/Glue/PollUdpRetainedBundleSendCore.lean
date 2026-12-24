@@ -213,7 +213,8 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
       Udp.call mem s now (.Send req) out = ok (answer, next, out) ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.Send req, out))), .up (.answer (.inl (answer, out)))]) q' tagged' ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst := by
   let c := cfgWithLive c₀ q.live
   let fLive := effectiveConfigFacts facts₀ c₀ q.live
   have hSf : fLive.sendFacts = sendFactsOf c := effectiveConfigFacts_sendFacts q.live hSendFacts
@@ -242,7 +243,8 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
         Udp.call mem s now (.Send req) out = ok (answer, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.Send req, out))), .up (.answer (.inl (answer, out)))]) q' tagged' ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst := by
     intro why t' hSend hCnt' hSameR hRefAllow
     let ev : Udp.Host.Ev Msg := .step (.send stepF (sendOf req)) (.send (.refused (udpSendRefusalOf why)))
     have hFact : ev.Factual fLive q.res.udp := hstepFact
@@ -305,7 +307,8 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
             obtain ⟨hi, sk, hR⟩ := st.body.tagPresent e he; exact ⟨hi, sk, by rw [hSameR]; exact hR⟩
           emptyReady := fun i sk hi hR h0 => by rw [hSameR] at hR; exact st.body.emptyReady i sk hi hR h0 }
     exact ⟨ans, { s with rows := t' }, q, tagged, [.configured (.pull (.base (.ordinary ev)))],
-      by simp only [Udp.call, hSend, bind_ok, uncurry_apply_pair]; rfl, ⟨hRun', hKept', st.notUnfit, body', st.slotSound⟩, rfl⟩
+      by simp only [Udp.call, hSend, bind_ok, uncurry_apply_pair]; rfl, ⟨hRun', hKept', body', st.slotSound⟩, rfl,
+      RetainedUdpEvent.went_one ⟨rfl, hResStep⟩ trivial⟩
   -- Helper for accepted `.take` outcomes pushing onto row `j`
   have finishTake : ∀ (j : Usize) (s0 : Socket U P) (q1 : Queue U P)
       (loc : fictionet_core.addresses.Address) (o : fictionet_interface_datagrams.IpSend Unit Unit) (t' : Rows),
@@ -320,7 +323,8 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
         Udp.call mem s now (.Send req) out = ok (answer, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.Send req, out))), .up (.answer (.inl (answer, out)))]) q' tagged' ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.SizeFirst := by
     intro j s0 q1 loc o t' hjn hjs0 hcnt' hrow' hSend hAns hAllow hTxNew
     let psNew : Udp.Host.PendingSend := ⟨sendOf req, some (toAddress loc), .ready, false⟩
     let tagged' := tagged ++ [(j, psNew)]
@@ -362,7 +366,8 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
       · rfl
     have body' := (st.body.append_ready_queue rfl hjn hjs0 hcnt' hrow' hTxNew).with_ups hUpEq
     exact ⟨ans, { s with rows := t' }, q', tagged', [.configured (.pull (.base (.ordinary ev)))],
-      by simp only [Udp.call, hSend, bind_ok, uncurry_apply_pair]; rfl, ⟨hRun', hKept', st.notUnfit, body', hSlot'⟩, rfl⟩
+      by simp only [Udp.call, hSend, bind_ok, uncurry_apply_pair]; rfl, ⟨hRun', hKept', body', hSlot'⟩, rfl,
+      RetainedUdpEvent.went_one ⟨rfl, hResStep⟩ trivial⟩
   -- Helper: non-empty row TX queue implies `q.res.udp.sending ≠ []`
   have sendingNonEmptyOfRow : ∀ {j : Usize} {s0 : Socket U P} {es0 : List Meta} {met0 : Slice Meta} {pay0 : Slice U8},
       j.val < n.val → (uRowsSnd mem).row s.rows j = ok (some s0) →

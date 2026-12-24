@@ -33,6 +33,6 @@ def nd.claim_most (claim : nd.Claim) : Result Std.U8 := do
   match claim with
   | nd.Claim.Peer => ok 1#u8
   | nd.Claim.Send => ok 1#u8
-  | nd.Claim.Router => ok 5#u8
+  | nd.Claim.Router => ok 4#u8
 
 end fictionet_layer_link

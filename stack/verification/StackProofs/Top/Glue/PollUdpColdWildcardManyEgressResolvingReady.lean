@@ -36,9 +36,8 @@ theorem ColdWildcardManyResolvingState.ready {mem : memory.Memory UM U P Rows Ad
   obtain ⟨p, cleared⟩ := UdpLookupsCleared.exists_ rows st.body.count (lookups := lookups)
     fun i sock => st.body.waiting
   have body := st.body.ready rows cleared
-  refine ⟨p, cleared, st.run, st.kept, ?_, body, fun empty => st.slotSound ?_⟩
-  · rw [cleared.frame]; exact st.notUnfit
-  · rw [cleared.frame] at empty; exact empty
+  refine ⟨p, cleared, st.run, st.kept, body, fun empty => st.slotSound ?_⟩
+  rw [cleared.frame] at empty; exact empty
 
 /-- The lookups put back. -/
 theorem ColdWildcardManyOwingState.of_ready {mem : memory.Memory UM U P Rows Addr}
@@ -52,10 +51,9 @@ theorem ColdWildcardManyOwingState.of_ready {mem : memory.Memory UM U P Rows Add
     (lookupHead : ∀ i, lookups i ≠ .none → ∃ t ∈ tracked, t.occ.slot = i ∧ t.pos = 0 ∧ t.occ.family = .v6)
     (lookupSound : u.send_error = none → ∀ i hop, lookups i ≠ .failed hop) :
     ColdWildcardManyResolvingState mem c₀ facts₀ n u l h q tagged tracked lookups refusal := by
-  have notUnfit := st.notUnfit
   have slotSound := st.slotSound
-  rw [cleared.frame] at notUnfit slotSound
-  exact ⟨st.run, st.kept, notUnfit, st.body.of_ready rows cleared lookupHead, slotSound, lookupSound⟩
+  rw [cleared.frame] at slotSound
+  exact ⟨st.run, st.kept, st.body.of_ready rows cleared lookupHead, slotSound, lookupSound⟩
 
 end ResolvingReady
 
@@ -166,7 +164,7 @@ theorem ColdWildcardResolvingHistory.At.of_ready
     after.At udp c₀ facts₀ n set' := by
   obtain ⟨q, tagged, st⟩ := rel
   exact ⟨count, logged, q, tagged, ColdWildcardManyOwingState.of_ready rows
-    ⟨st.run, st.kept, st.notUnfit, st.body, fun _ => st.slotSound⟩ cleared lookupHead fun _ => lookupSound⟩
+    ⟨st.run, st.kept, st.body, fun _ => st.slotSound⟩ cleared lookupHead fun _ => lookupSound⟩
 
 /-- Native `prepare` of the wildcard tracked at index 0, in either phase. -/
 theorem coldWildcard_prepare_either {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -240,7 +238,7 @@ theorem coldWildcardResolving_prepare_some
   have free : set.udp.udp.send_error = none := by rw [cleared.frame] at freeP; exact freeP
   have rel : ColdWildcardManyRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n p history.base.events.ordinary
       history.base.events.pulls history.base.tracked history.base.refusal history.base.events.wildcards :=
-    ⟨q, tagged, stP.run, stP.kept, stP.notUnfit, stP.body, stP.slotSound freeP⟩
+    ⟨q, tagged, stP.run, stP.kept, stP.body, stP.slotSound freeP⟩
   obtain ⟨clear, taken⟩ := coldWildcardMany_prepare_some_of_run rows rel prepareP
   obtain ⟨s1, o, sel⟩ := udp_select_run rows st.body.count tick
   obtain ⟨i, rfl, state⟩ := prepare_chose free sel prepare

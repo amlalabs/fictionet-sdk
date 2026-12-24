@@ -1,5 +1,7 @@
 import RestsOnFoundations
 import StackProofs.Acceptance.LateWrong
+import StackProofs.Acceptance.EchoWrong
+import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -12,7 +14,10 @@ import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
 import StackProofs.Acceptance.WrongRedial
 import StackProofs.Acceptance.WrongRefusal
+import StackProofs.Acceptance.WrongSocket
+import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnreachable
+import StackProofs.Acceptance.WrongUnsent
 
 /-! The wrong stacks that `StackAccept.MeetsRfc`, the statement on the whole stack, refuses, and the right runs that its
 clauses let pass. That the stack itself meets the statement (`StackAccept.ProgramMeetsRfc`) is not proved. Each theorem here
@@ -29,7 +34,9 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.room_no_reason
   StackAccept.aborted_refused_wrongly
   StackAccept.right_unreachable
+  StackAccept.right_unsent
   StackAccept.held_in_time
+  StackAccept.after_r2
   StackAccept.replies_across
 
 #rests_on_foundations
@@ -38,6 +45,10 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.tookEverything_refuted
   StackAccept.queuedEvery_refuted
   StackAccept.closesEvery_refuted
+  StackAccept.other_socket_refuted
+  StackAccept.gives_up_after_taught_refuted
+  StackAccept.taught_keeps_others
+  StackAccept.other_datagram_unsent_refuted
   StackAccept.jumbo_fragment_dropped_refuted
   StackAccept.refusesGroups_refuted
   StackAccept.alwaysNow_refuted
@@ -82,6 +93,12 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.swapsErrors_refuted
   StackAccept.keepsLong_refuted
   StackAccept.neverOverrides_refuted
+  StackAccept.stopsAtEveryEcho_refuted
+  StackAccept.neverResends_refuted
+  StackAccept.waitsForR2_refuted
+  StackAccept.outlivesR2_refuted
+  StackAccept.onlyPutsOff_refuted
+  StackAccept.crossedUnanswered_refuted
   StackAccept.neverNamesATime_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted

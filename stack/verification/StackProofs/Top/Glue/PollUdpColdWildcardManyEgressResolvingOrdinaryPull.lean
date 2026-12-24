@@ -66,7 +66,7 @@ theorem ColdWildcardResolvingOrdinaryRetry.pull_refused
     have sound := before.lookupSound head.noError.2
     have noErrors : q.res.udp.errors = [] := by
       have := before.body.report; rw [ColdWildcardManyReport, head.noError.2] at this; exact this
-    obtain ⟨answer, _, l₁, h₁, q₁, _, taken, refill⟩ :=
+    obtain ⟨answer, l₁, h₁, q₁, _, taken, refill⟩ :=
       after.pull_send_error rows history.base.events.wildcards owed run
     cases taken with
     | ordinary _ _ =>

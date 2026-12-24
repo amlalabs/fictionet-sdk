@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 
 /-! Public trace profiles for the concrete owned and borrowed socket storage. -/

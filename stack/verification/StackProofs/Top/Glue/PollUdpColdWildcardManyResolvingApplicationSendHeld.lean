@@ -83,7 +83,7 @@ theorem coldWildcardResolving_send_held_of_run {udp : sockets.UdpMemory UM UE U 
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
     (rowOf : sockets.udp.UdpSockets.row_of udp set.udp handle = ok (.Ok slot))
     (rowAt : (udpRowsOf udp).row set.udp.udp.rows slot = ok (some row))
-    (everyAddress : row.address = none) (noSource : to_.local = none)
+    (everyAddress : row.address = none) (noSource : UdpNamesEvery row to_)
     (checked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Held ∧
         coldWildcardFallbackOk .v4 set.udp.udp.source4 set.udp.udp.source6 = true) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Held ∧
@@ -103,12 +103,13 @@ theorem coldWildcardResolving_send_held_of_run {udp : sockets.UdpMemory UM UE U 
       ∀ noted : List ColdWildcardEvent, (history.next ⟨[], [], noted⟩
         (history.base.tracked ++ [⟨occ, es.length, .syncedHeld⟩]) history.base.refusal history.lookups []).At
         udp c₀ facts₀ n { set with udp := us' } := by
-  -- The endpoints native `ends_of` gave the push.
+  -- The endpoints native code gave the push.
   obtain ⟨slot₁, row₁, entry, loc, check, input⟩ := udpReadySendInput_of_send_slice storage entriesLaw ran
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (input.rowOf.symm.trans rowOf))
   obtain rfl := Option.some.inj (Library.ok_inj (input.rowAt.symm.trans rowAt))
-  obtain ⟨srcPort, dstPort, _, _⟩ := ends_of_classify input.source
-  obtain ⟨family, match_, rfl, rfl, fallback⟩ := ends_of_wildcard_held input.source everyAddress noSource checked
+  obtain ⟨srcPort, dstPort, _, _⟩ := udpEndsFrom_classify input.source
+  obtain ⟨family, match_, rfl, rfl, fallback⟩ := ends_of_wildcard_held
+    ((udpEndsFrom_every everyAddress noSource).symm.trans input.source) everyAddress rfl checked
   obtain ⟨tx', wrote⟩ := udpSockets_send_slice_ready_writeback storage entriesLaw table tag input ran
   let occ : ColdWildcardOccurrence :=
     { slot := slot₁, family := family, srcPort := row₁.port, dstPort := to_.remote.port

@@ -26,7 +26,7 @@ theorem set_ipv4_broadcasts_table {a b : ArrayLink} {broadcasts : Slice U32} (re
   have old := List.getElem?_eq_getElem inside
   obtain ⟨struck, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ row old here
   refine ⟨_, old, ?_⟩
-  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast4 Mem b (a.neighbours.val[i]).address = ok true
+  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast_hop4 Mem b (a.neighbours.val[i]).address = ok true
   · rcases struck is.1 is.2 with ⟨gone, _⟩ | ⟨stays, t, asked, young⟩
     · rw [gone] at some_
       exact (some_ (by rw [LinkEffect.no_neighbour_eq])).elim

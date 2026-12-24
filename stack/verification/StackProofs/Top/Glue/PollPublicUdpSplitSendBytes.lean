@@ -217,6 +217,25 @@ theorem udpQueue_reserve_appended {refM : core.convert.AsRef M (Slice Meta)}
     exact ⟨rfl, Library.add_val hcount, Library.add_val htail, old, new', readOld,
       keep new' (by simp only [Slice.length, written, List.length_set]), positive, by rw [written, valSlot]⟩
 
+/-- `reserve` gives the place `Queue.place` found. -/
+theorem udpQueue_reserve_place {refM : core.convert.AsRef M (Slice Meta)}
+    {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
+    {mutP : core.convert.AsMut P (Slice U8)} {before after : Queue M P} {loc rem : addresses.Address}
+    {port : U16} {entry : Entry} {len place : Usize} {taken : Option Usize}
+    (found : Queue.place refM mutM refP mutP before len = ok (some place))
+    (ran : Queue.reserve refM mutM refP mutP before loc rem port entry len = ok (taken, after)) :
+    taken = some place := by
+  unfold Queue.reserve at ran
+  rw [found, Std.bind_ok] at ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  exact (Prod.mk.inj (Library.ok_inj ran)).1.symm
+
 /-- Appending an entry whose octets are already in its run is the same as `push` of
 those octets. Where storage written back as it was is the same storage, as it is for
 owned and borrowed memory, the queues are equal. -/
