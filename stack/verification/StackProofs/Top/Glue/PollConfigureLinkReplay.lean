@@ -32,12 +32,12 @@ def linkRequests6 (events : List LinkConfigEv) : List (Nat × StackBoundary.Addr
     | _ => none
 
 /-- The withdrawals `gone` at `time`. -/
-def withdrawals6 (time : U64) (gone : List U128) : List (Nat × StackBoundary.AddressRequest) :=
-  gone.map fun address => (time.val, readAddressRequest (.Withdraw address))
+def withdrawals6 (time : Nat) (gone : List U128) : List (Nat × StackBoundary.AddressRequest) :=
+  gone.map fun address => (time, readAddressRequest (.Withdraw address))
 
 /-- The installs `added` at `time`. -/
-def installs6 (time : U64) (added : List U128) : List (Nat × StackBoundary.AddressRequest) :=
-  added.map fun address => (time.val, readAddressRequest (.Install address false none none))
+def installs6 (time : Nat) (added : List U128) : List (Nat × StackBoundary.AddressRequest) :=
+  added.map fun address => (time, readAddressRequest (.Install address false none none))
 
 @[simp] theorem linkRequests6_append (one two : List LinkConfigEv) :
     linkRequests6 (one ++ two) = linkRequests6 one ++ linkRequests6 two := by
@@ -62,7 +62,7 @@ theorem LinkAddress4Run.replay {link out : StackDriven.LinkState}
     obtain ⟨more, rel, requests⟩ := ih rel
     exact ⟨first ++ more, by simpa [List.append_assoc] using rel, by simp [request, requests]⟩
 
-theorem ConfigureWithdrawals.replay {addrs6 : Array Cidr6 8#usize} {now time : U64} {len6 at_ : Usize}
+theorem ConfigureWithdrawals.replay {addrs6 : Array Cidr6 8#usize} {now : U64} {time : Nat} {len6 at_ : Usize}
     {link out : StackDriven.LinkState} {gone : List U128} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
     (one : ∀ {link events} (address : U128), Rel link events → ∃ next more,
       discovery.Link.request linkMem link now (.Withdraw address) = ok next ∧ Rel next (events ++ more) ∧
@@ -81,7 +81,7 @@ theorem ConfigureWithdrawals.replay {addrs6 : Array Cidr6 8#usize} {now time : U
     rw [linkRequests6_append, request, requests]
     rfl
 
-theorem ConfigureInstalls.replay {addrs6 : Array Cidr6 8#usize} {now time : U64} {len6 j : Usize}
+theorem ConfigureInstalls.replay {addrs6 : Array Cidr6 8#usize} {now : U64} {time : Nat} {len6 j : Usize}
     {link out : StackDriven.LinkState} {added : List U128} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
     (one : ∀ {link events} (address : U128), Rel link events → ∃ next more,
       discovery.Link.request linkMem link now (.Install address false none none) = ok next ∧
@@ -171,7 +171,7 @@ theorem stack_configure_emptySpaced {R MB : Usize} {before out : Stack R MB}
 theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : Stack R MB}
     {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
-    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop} {time : U64}
+    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop} {time : Nat}
     (address4 : ∀ {link events} (request : fictionet_interface_packets.Address4Request), Rel link events →
       ∃ next more, Link.address4 linkMem link request = ok next ∧ Rel next (events ++ more) ∧
         linkRequests6 more = [])

@@ -202,7 +202,7 @@ theorem linkClockRel_from_lag_false : ¬ ∀ {R MB : Usize}
     (_ : added = [] ∨ t₀.val ≤ self.last_now.val)
     (_ : LinkClockRel c₀ self.link t₀ g₁ h₁),
     ∃ es₁, LinkClockRel c₀ out.link (if added = [] then t₀ else self.last_now) (g₁ ++ es₁) h₁ ∧
-      linkRequests6 es₁ = withdrawals6 t₀ gone ++ installs6 self.last_now added ∧
+      linkRequests6 es₁ = withdrawals6 t₀.val gone ++ installs6 self.last_now.val added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
   intro old
   obtain ⟨c₀, s₀, rel, fresh, noOwn⟩ := made

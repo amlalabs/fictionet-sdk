@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
 
 /-- The clock a poll reads is the one the clock step left, in the range the facade can give. -/
-private theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : time.Instant} {timed cfg : p.Iface}
+theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : time.Instant} {timed cfg : p.Iface}
     (advance : iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg) :
     timed.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now ≤ facade.MAX_INSTANT_MS := by
@@ -33,7 +33,7 @@ theorem PublicReached.tcp_host_sound (reached : PublicReached p before m) :
   obtain ⟨rows, clock, ring, order⟩ := tcp_host_sound_of_open_resolution reached.tcp
   exact ⟨rows, clock, ring, order⟩
 
-private theorem refreshed_polled {one two : p.Sockets} {active : Bool} {reads : U64}
+theorem refreshed_polled {one two : p.Sockets} {active : Bool} {reads : U64}
     (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp one = ok (active, two)) :
     TcpSocketsPolled p.tcp reads one.tcp two.tcp := by
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at refresh

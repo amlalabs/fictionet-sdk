@@ -21,22 +21,25 @@ def SlowSyncRun {R MB : Usize} (stack : Stack R MB) (z4 z6 : Usize) (run : List 
 
 variable {p : PublicProfile}
 
-/-- Link and IP logged nothing from `m` to `next`. TCP passed `items`, and UDP logged `run`. -/
-structure PublicTransportsLogged (m next : PublicModel p) (items : List TcpLayerTopJoin.LayerEvSettle)
-    (run : List RetainedUdpEvent) : Prop where
+/-- Link and IP logged nothing from `m` to `next`. TCP logged `steps` and passed `items`, and UDP logged `run`. -/
+structure PublicTransportsLogged (m next : PublicModel p) (steps : List TcpLayerTopJoin.TcpSettleEv)
+    (items : List TcpLayerTopJoin.LayerEvSettle) (run : List RetainedUdpEvent) : Prop where
   link : next.linkLog = m.linkLog
   ip : next.ipLog = m.ipLog
+  tcpLog : next.tcpLog = m.tcpLog ++ steps
   tcp : next.tcpEvents = m.tcpEvents ++ items
   udp : next.udp.ordinary = m.udp.ordinary ++ run
 
-theorem PublicTransportsLogged.trans {x y z : PublicModel p} {i j : List TcpLayerTopJoin.LayerEvSettle}
-    {first next : List RetainedUdpEvent} (a : PublicTransportsLogged x y i first)
-    (b : PublicTransportsLogged y z j next) : PublicTransportsLogged x z (i ++ j) (first ++ next) :=
-  ⟨b.link.trans a.link, b.ip.trans a.ip, by rw [b.tcp, a.tcp, List.append_assoc], by rw [b.udp, a.udp, List.append_assoc]⟩
+theorem PublicTransportsLogged.trans {x y z : PublicModel p} {s t : List TcpLayerTopJoin.TcpSettleEv}
+    {i j : List TcpLayerTopJoin.LayerEvSettle} {first next : List RetainedUdpEvent}
+    (a : PublicTransportsLogged x y s i first) (b : PublicTransportsLogged y z t j next) :
+    PublicTransportsLogged x z (s ++ t) (i ++ j) (first ++ next) :=
+  ⟨b.link.trans a.link, b.ip.trans a.ip, by rw [b.tcpLog, a.tcpLog, List.append_assoc],
+    by rw [b.tcp, a.tcp, List.append_assoc], by rw [b.udp, a.udp, List.append_assoc]⟩
 
 /-- What the slow sync from `before` logged. -/
 def PublicSlowSyncLogged (before : p.State) (m next : PublicModel p) : Prop :=
-  ∃ run, PublicTransportsLogged m next [] run ∧
+  ∃ run, PublicTransportsLogged m next [] [] run ∧
     SlowSyncRun before.ifaceState.stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max run
 
 #print axioms PublicTransportsLogged.trans

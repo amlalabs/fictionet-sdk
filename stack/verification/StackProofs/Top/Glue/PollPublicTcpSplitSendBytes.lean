@@ -22,6 +22,12 @@ be sent: to the end of the storage, then from its start. -/
 def tcpTail (law : PoolProofs.Lawful bR bM) (r : ring.Ring B) (count : Nat) : List U8 :=
   ringSlice (law.view r.storage).val (r.start.val + r.len.val) count
 
+/-- The `count` octets a `send_written` counts: the ones that lie in the free room, and zeros where the room
+is shorter, which the layer then refuses. -/
+def tcpWrittenOctets (law : PoolProofs.Lawful bR bM) (r : ring.Ring B) (count : Usize) : Slice U8 :=
+  Slice.from ((tcpTail law r ((law.view r.storage).length - r.len.val) ++ List.replicate count.val 0#u8).take count.val)
+    (by rw [List.length_take]; scalar_tac)
+
 /-- How many octets the first run of the free room has: to the end of the room or
 of the storage. -/
 def tcpFirstRun (law : PoolProofs.Lawful bR bM) (r : ring.Ring B) : Nat :=

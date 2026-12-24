@@ -17,14 +17,15 @@ variable {TM B G C O : Type}
 theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop}
+      {timed : Bool} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu opens host calls last) {log : List TcpLayerTopJoin.TcpSettleEv}
+    (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last) {log : List TcpLayerTopJoin.TcpSettleEv}
     {events : List LayerEvSettle}
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     NumbersKept mem opens host last := by
   induction ran generalizing log events with
   | nil host => exact (RowsNumbered.refl host).kept
-  | @call before _ _ _ _ _ _ admitted within ran _ ih =>
+  | @call before _ _ _ _ _ admitted within ran _ ih =>
     have counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n := by
       obtain ⟨_, _, top, _⟩ := id live
       obtain ⟨_, _, rows, _, _⟩ := top.witness
@@ -40,10 +41,10 @@ theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
       (ih (openResolutionRelWithSettle_of_rowsAgree same live))
   | room held _ ih =>
     exact (RowsKept.of_rowsHeld held).numbered.kept.trans (ih (live.of_rowsHeld held))
-  | sent place owned ran written _ ih =>
+  | sent _ place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
     exact (RowsNumbered.of_send_written laws place ran rfl).kept.trans (ih after)
-  | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
+  | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
     exact (RowsNumbered.of_consume laws place consumed rfl).kept.trans (ih after)
 
@@ -51,7 +52,7 @@ variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens :
 
 /-- The same of a call on a table TCP's theorem speaks of: the device MTU is no part of a row. -/
 theorem TcpTableLive.numbers (live : TcpTableLive p m one)
-    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens one two) :
+    (ran : TcpTableRan p.tcp p.storage.tcpLayer m.base.mtu opens false one two) :
     NumbersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, calls⟩, _⟩ := ran

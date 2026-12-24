@@ -70,6 +70,21 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
   rw [stages.returned_layers.1]
   exact (((course0.append course1).append bc).append course2).append course3
 
+/-- The calls are from the native stages in order, and only IPv4 addresses left out
+of the request are withdrawn. -/
+def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
+    (v6 : Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing)
+    (calls : List ConfigureLinkCall) : Prop :=
+  ∃ stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after,
+    ∃ gone4 : List U32, ∃ gone added : List U128,
+      stages.LinkCalls gone added ∧
+      calls = (gone4.map fun address => .address4 (.Withdraw address)) ++
+        ((installs4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
+        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
+        (gone.map fun address => .request (.Withdraw address)) ++
+        (added.map fun address => .request (.Install address false none none)) ∧
+      ∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize
+
 /-- An accepted configuration on the actual stack and on the comparison one: one list
 of calls, with the comparison of the actual Link at each return. -/
 theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}

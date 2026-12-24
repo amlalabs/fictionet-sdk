@@ -47,17 +47,17 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
     cases set with
     | Ok u =>
       cases u
-      obtain ⟨m2, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun
+      obtain ⟨m2, _, _, reached2⟩ := (PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun).steps
       obtain ⟨listened, ts1, listenRun⟩ := reached2.listen_returns h minted endpoint
       cases listened with
       | Ok u => cases u; exact ⟨_, _, (ListenFreshRun.listening add setRun listenRun).run⟩
       | Err e =>
-        obtain ⟨_, _, _, reached3⟩ := PublicCall.listen_steps (minted := minted) reached2 listenRun
+        obtain ⟨_, _, _, reached3⟩ := (PublicCall.listen_steps (minted := minted) reached2 listenRun).steps
         obtain ⟨refusal, mapped⟩ := listen_refusal_returns e
         obtain ⟨removed, ss', removeRun⟩ := reached3.removeTcp_returns h minted
         exact ⟨_, _, (ListenFreshRun.listenRefused add setRun listenRun mapped removeRun).run⟩
     | Err e =>
-      obtain ⟨_, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun
+      obtain ⟨_, _, _, reached2⟩ := (PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun).steps
       obtain ⟨refusal, mapped⟩ := options_refusal_returns e
       obtain ⟨removed, ss', removeRun⟩ := reached2.removeTcp_returns h minted
       exact ⟨_, _, (ListenFreshRun.optionsRefused add setRun mapped removeRun).run⟩

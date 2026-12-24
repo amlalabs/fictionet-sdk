@@ -18,7 +18,7 @@ Builds on `PollEntryBareIpConfigMeets` (transitively re-exporting
 2. Nested four-layer `ChainInv` hooks for direct `LinkRoutesCall` steps and
    `Stack.configure`'s Link half.
 3. Bare-IP `ParametricJoinedBundle` components (`bareIpConfig_hands_v6_ok`,
-   `BareIpConfigRel.resolving_v6`, `bareIpConfig_joinResolution_of_ip`,
+   `BareIpLogRel.resolving_v6`, `bareIpConfig_joinResolution_of_ip`,
    `bareIpConfig_link_ip_resolution`, `bareIpConfig_ip_fits_link`, and
    `bareIpConfig_parametricJoinedBundle`). -/
 
@@ -209,7 +209,7 @@ theorem bareIpConfig_joinResolution_of_ip
     obtain ⟨token, read, after⟩ := rel.1.resolving_v6 request
     exact ⟨token, s, read, l, after, rel.2⟩
   waiting := by
-    intro _ _ _ s next _ _ _ _ _ token _ _ deferred ⟨l, rel⟩ _ _ _
+    intro _ _ _ s next _ _ _ _ _ token _ _ _ deferred ⟨l, rel⟩ _ _ _
     exact ⟨s, next, rfl, deferred, l, hWaiting token rel⟩
 
 /-- Link-IP `JoinResolution` (`resi`) pairing `BareIpConfigRel c₀` with `IpRelHosts`. -/
@@ -354,7 +354,7 @@ theorem bareIpConfig_parametricJoinedBundle
 #print axioms chain_outer_bareIpConfig_routes_step
 #print axioms chain_outer_stack_configure_bareIp_link_step
 #print axioms bareIpConfig_hands_v6_ok
-#print axioms BareIpConfigRel.resolving_v6
+#print axioms BareIpLogRel.resolving_v6
 #print axioms bareIpConfig_joinResolution_of_ip
 #print axioms bareIpConfig_link_ip_resolution
 #print axioms bareIpConfig_ip_fits_link

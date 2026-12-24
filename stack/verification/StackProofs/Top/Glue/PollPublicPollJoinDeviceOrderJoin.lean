@@ -3,12 +3,14 @@ import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRead
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
 import StackProofs.Top.Glue.PollPublicPollJoinSingle
 import StackProofs.Top.Glue.PollNetTraceIpRecorded
+import StackProofs.Top.Glue.PollNetTraceStepPollQuiet
+import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! # A public call shows every device call it made
 
 The laws of the native steps hold for every network, so also for the one on the recording
 device. There one poll gives the events of the model and, in the list it leaves, every
-device call of the same native run. -/
+device call of the same native run. It is the step the native code of the call made (`PublicCall.Saw`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -101,16 +103,44 @@ private theorem valid_plain {before after : p.State} {one two : List (PublicDevi
   read := by rw [plain_framesRead]; exact valid.read
   overLimit := by rw [plain_framesOverLimit]; exact valid.overLimit
 
+/-- A poll that was quiet on the recording device was quiet on the device itself. -/
+private theorem quiet_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}
+    {seen : List (PublicObservation p.recording)} {prior : List PublicUdpSend}
+    (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen prior) :
+    PublicPollQuiet before after (seen.map PublicObservation.plain) prior where
+  changed := quiet.changed
+  addressing := quiet.addressing
+  noIpSetting := by rw [PublicObservation.plain_ipSteps]; exact quiet.noIpSetting
+  linkQuiet := by rw [PublicObservation.plain_linkSteps]; exact quiet.linkQuiet
+  whenUnchanged := by
+    rw [PublicObservation.plain_ipSteps, PublicObservation.plain_linkSteps]; exact quiet.whenUnchanged
+  commitOfRoutes ch here := by
+    rw [PublicObservation.plain_ipSteps] at here
+    obtain ⟨changed, timed, m, configured, reached, rest⟩ := quiet.commitOfRoutes ch here
+    let state : p.State := ⟨timed.ifaceState, timed.dev.1, timed.sockets⟩
+    exact ⟨changed, state, m.plain, configured, PublicReached.plain (entries := timed.dev.2) reached, rest⟩
+  udpCrossed := by rw [PublicObservation.plain_udps]; exact quiet.udpCrossed
+
+/-- The step of a poll of the recording device, seen on the device itself, is one the poll there made. -/
+private theorem saw_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}
+    {call : PublicCall p before after} (polls : call.isPoll = true) {m : PublicModel p}
+    {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
+    (quiet : PublicPollQuiet (PublicProfile.withEntries before one) (PublicProfile.withEntries after two) seen m.udp.log.sends)
+    (timed : PublicOnClock (p := p.recording) after.ifaceState.stack m.recording next after.ifaceState.stack.last_now) :
+    call.Saw m next.plain (seen.map PublicObservation.plain) :=
+  .poll call polls m _ _ (quiet_plain quiet) ⟨timed.time, timed.link, timed.ip, timed.tcp⟩
+
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {timestamp : time.Instant} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) : ∃ model seen entries calls,
-    (PublicCall.poll (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries calls ∧
+    (PublicCall.poll (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
+      (PublicCall.poll (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries calls ∧
       PublicReached p next model := by
   obtain ⟨_, whole, _, _, _, all⟩ := poll_recorded ran
   have again := all []
   rw [List.nil_append] at again
-  obtain ⟨model, seen, valid, there⟩ := PublicCall.poll_joins (public_poll_step_laws p.recording) (reached.recording [])
+  obtain ⟨model, seen, valid, there, quiet, timedTcp⟩ := PublicCall.poll_shows (reached.recording [])
     (next := PublicProfile.withEntries next whole) again
   obtain ⟨_, frames, writes, prepared', rx, tx, events⟩ := valid.device
   obtain ⟨input, _, _, _, prepared, _⟩ := (public_poll_run_iff p.driver p.tcp p.udp before next timestamp answer).1 ran
@@ -135,7 +165,7 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
   have time : input.now = tick := by cases path <;> rfl
   refine ⟨model.plain, _, whole,
     frames.map (.received input.now before.ifaceState.stack.link.receive_limit) ++ [.nothing input.now] ++ calls,
-    ⟨validPlain, again, ?_, ?_, ?_, ?_, ?_⟩, there.plain⟩
+    saw_plain rfl quiet timedTcp, ⟨validPlain, again, ?_, ?_, ?_, ?_, ?_⟩, there.plain⟩
   · rw [list]; exact rxOrder.append txOrder
   · exact (list ▸ rxOrder.append txOrder : PublicDeviceOrder _ _ whole _ _).run
   · rw [List.filterMap_append, List.filterMap_append, shown, physical_of_events validPlain, seenDevice, List.map_append]
@@ -167,12 +197,13 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
     {timestamp : time.Instant} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,
-    (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries calls ∧
+    (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
+      (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries calls ∧
       PublicReached p next model := by
   obtain ⟨_, whole, _, _, _, all⟩ := poll_egress_recorded ran
   have again := all []
   rw [List.nil_append] at again
-  obtain ⟨model, seen, valid, there⟩ := PublicCall.pollEgress_joins (public_poll_step_laws p.recording) (reached.recording [])
+  obtain ⟨model, seen, valid, there, quiet, timedTcp⟩ := PublicCall.pollEgress_shows (reached.recording [])
     (next := PublicProfile.withEntries next whole) again
   obtain ⟨eff, timed, writes, advance, tx, events⟩ := valid.device
   obtain ⟨txNative, entries, calls, list, order, shown, times, none_⟩ := tx.entries
@@ -185,7 +216,7 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
     ⟨eff, timed, writes.map DeviceTransmitFrame.plain, advance, txNative, rfl⟩ seenDevice fun _ there => by
       obtain ⟨_, own, _⟩ := poll_egress_steps ran
       exact (own.recorded []).one there ▸ own
-  refine ⟨model.plain, _, whole, calls, ⟨validPlain, again, order, order.run, ?_,
+  refine ⟨model.plain, _, whole, calls, saw_plain rfl quiet timedTcp, ⟨validPlain, again, order, order.run, ?_,
     fun call here => ⟨timed, by rw [times call here]; exact advance⟩, fun _ _ _ here => (none_ _ _ _ here).elim⟩,
     there.plain⟩
   rw [shown, physical_of_events validPlain, seenDevice]
@@ -196,12 +227,13 @@ theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : Public
     (reached : PublicReached p before m) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,
-    (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries
+    (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
+      (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran).Ordered m model seen entries
       calls ∧ PublicReached p next model := by
   obtain ⟨_, whole, _, _, _, all⟩ := poll_ingress_single_recorded ran
   have again := all []
   rw [List.nil_append] at again
-  obtain ⟨model, seen, valid, there⟩ := PublicCall.pollIngressSingle_joins (public_poll_step_laws p.recording) (reached.recording [])
+  obtain ⟨model, seen, valid, there, quiet, timedTcp⟩ := PublicCall.pollIngressSingle_shows (reached.recording [])
     (next := PublicProfile.withEntries next whole) again
   obtain ⟨eff, timed, _, _, _, ready', frame, native', events⟩ := valid.device
   obtain ⟨_, _, cfg, acquiring, active, ready, _, native⟩ := ingress_single_run_iff.1 ran
@@ -218,7 +250,8 @@ theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : Public
     ⟨eff, timed, cfg, acquiring, active, ready, frame, native, rfl⟩ seenDevice fun _ there => by
       obtain ⟨_, own, _⟩ := poll_ingress_single_steps ran
       exact (own.recorded []).one there ▸ own
-  refine ⟨model.plain, _, whole, _, ⟨validPlain, again, order, order.run, ?_, ?_, ?_⟩, there.plain⟩
+  refine ⟨model.plain, _, whole, _, saw_plain rfl quiet timedTcp, ⟨validPlain, again, order, order.run, ?_, ?_, ?_⟩,
+    there.plain⟩
   · rw [physical_of_events validPlain, seenDevice]
     cases frame <;> rfl
   · intro call here
@@ -229,24 +262,53 @@ theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : Public
     | none => cases List.mem_singleton.mp here
     | some _ => cases List.mem_singleton.mp here; rfl
 
-/-- Every public call: what it showed, and every device call of its native run, in order.
+/-- A step of a call that takes no device goes with no device call. -/
+private theorem ordered_untouched {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} (none_ : ∀ now, ¬ call.DeviceTime now) (order : call.DeviceOrder [])
+    (valid : call.Valid p m next seen) : call.Ordered m next seen [] [] := by
+  obtain ⟨calls, receipt⟩ := valid.deviceReceipt
+  obtain ⟨rfl, same⟩ := receipt.untouched none_
+  exact ⟨valid, order, same ▸ .done _, receipt⟩
+
+/-- Every public call: the step its native code made, with every device call of its native run, in order.
 `others` is the law of a call that takes no device. -/
-theorem PublicCall.ordered {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
-    (reached : PublicReached p before m) (others : (∀ now, ¬ call.DeviceTime now) → call.Steps m) :
-    ∃ next seen entries calls, call.Ordered m next seen entries calls ∧ PublicReached p after next := by
+theorem PublicCall.saw_ordered {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
+    (reached : PublicReached p before m) (others : (∀ now, ¬ call.DeviceTime now) → call.StepsSaw m) :
+    ∃ next seen entries calls, call.Saw m next seen ∧ call.Ordered m next seen entries calls ∧
+      PublicReached p after next := by
   have untouched (none_ : ∀ now, ¬ call.DeviceTime now) (order : call.DeviceOrder []) :
-      ∃ next seen entries calls, call.Ordered m next seen entries calls ∧ PublicReached p after next := by
-    obtain ⟨next, seen, valid, there⟩ := others none_
-    obtain ⟨calls, receipt⟩ := valid.deviceReceipt
-    obtain ⟨rfl, same⟩ := receipt.untouched none_
-    exact ⟨next, seen, [], [], ⟨valid, order, same ▸ .done _, receipt⟩, there⟩
+      ∃ next seen entries calls, call.Saw m next seen ∧ call.Ordered m next seen entries calls ∧
+        PublicReached p after next :=
+    let ⟨next, seen, saw, valid, there⟩ := others none_
+    ⟨next, seen, [], [], saw, ordered_untouched none_ order valid, there⟩
   cases call with
   | poll _ _ _ ran => exact PublicCall.poll_ordered reached ran
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_ordered reached ran
   | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_ordered reached ran
   | _ => exact untouched (fun _ no => no) rfl
 
+/-- The same with a step that is not said to be the one the code made: `others` need not say it. -/
+theorem PublicCall.ordered {before after : p.State} (call : PublicCall p before after) {m : PublicModel p}
+    (reached : PublicReached p before m) (others : (∀ now, ¬ call.DeviceTime now) → call.Steps m) :
+    ∃ next seen entries calls, call.Ordered m next seen entries calls ∧ PublicReached p after next := by
+  by_cases none_ : (∀ now, ¬ call.DeviceTime now) ∧ call.DeviceOrder []
+  · obtain ⟨next, seen, valid, there⟩ := others none_.1
+    exact ⟨next, seen, [], [], ordered_untouched none_.1 none_.2 valid, there⟩
+  cases call with
+  | poll _ _ _ ran => exact
+    let ⟨next, seen, entries, calls, _, ordered, there⟩ := PublicCall.poll_ordered reached ran
+    ⟨next, seen, entries, calls, ordered, there⟩
+  | pollEgress _ _ _ ran => exact
+    let ⟨next, seen, entries, calls, _, ordered, there⟩ := PublicCall.pollEgress_ordered reached ran
+    ⟨next, seen, entries, calls, ordered, there⟩
+  | pollIngressSingle _ _ _ ran =>
+    exact
+    let ⟨next, seen, entries, calls, _, ordered, there⟩ := PublicCall.pollIngressSingle_ordered reached ran
+    ⟨next, seen, entries, calls, ordered, there⟩
+  | _ => exact (none_ ⟨fun _ no => no, rfl⟩).elim
+
 #print axioms PublicCall.deviceOrder
+#print axioms PublicCall.saw_ordered
 #print axioms PublicCall.ordered
 
 end StackGlue.Poll
