@@ -704,6 +704,8 @@ pub struct RetransLimits {
     /// 3.8.6.1).
     pub(crate) una_since: u64,
     /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
+    /// Text put off so that then no longer fits the window waits for its
+    /// override timeout from here (section 3.8.6.2.1).
     pub(crate) retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293

@@ -3501,12 +3501,8 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
     }
-    // "when a zero window has existed for the retransmission timeout period"
-    // (RFC 9293 section 3.8.6.1): what a call left waiting since the window
-    // closed may be due already.
-    if row.incarnation.send.window == 0 {
-        row.wait_from(row.incarnation.retrans.una_since);
-    }
+    // What waits for the window may be due already.
+    row.resume_wait();
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,
         Planned::Held => {

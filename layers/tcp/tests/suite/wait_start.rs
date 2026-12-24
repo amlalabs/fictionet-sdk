@@ -528,6 +528,36 @@ fn text_after_an_older_ack_goes_again_at_the_timeout() {
     }
 }
 
+/// Text the layer below put off, and that then no longer fits the window: a
+/// smaller window came, or a SEND made it more. It has waited since it was
+/// first put off, so a poll 4 s later sends what fits (RFC 9293 3.8.6.2.1).
+#[test]
+fn text_put_off_and_then_held_back_goes_at_a_late_poll() {
+    for shrinks in [true, false] {
+        let mut r = Run::open(0, 4000, &[]);
+        r.w.now = 1000;
+        if shrinks {
+            r.send(400);
+            r.put_off();
+            r.w.now = 1100;
+            r.peer_sends(F_ACK, 100, &[]);
+        } else {
+            r.peer_sends(F_ACK, 100, &[]);
+            r.send(100);
+            r.put_off();
+            r.send(300);
+        }
+        r.w.hosts[0].unblocked();
+        r.w.now = 1150;
+        r.quiet();
+        assert_eq!(r.wake(), 1200, "a smaller window: {shrinks}");
+        r.w.now = 5000;
+        let sent = r.all();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(text_len(&sent[0]), 100);
+    }
+}
+
 /// Ten ready octets are read by place at `now`, and no window update is owed.
 /// The wake before the read and the wake after it.
 fn wakes_of_read(r: &mut Run, now: u64) -> (u64, u64) {

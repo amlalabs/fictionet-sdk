@@ -1831,22 +1831,42 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// pull does not put it off. A window that opened again brings a zero
     /// window's deadline forward to the override timeout. A call starts no
     /// wait, since the time of the last poll may be older than the call: its
-    /// text waits from the next pull or arrival.
+    /// text waits from the next pull or arrival. Text the layer below put off
+    /// waits for that layer, not for this timer.
     #[inline]
     pub(crate) const fn start_wait(&mut self) {
-        self.wait_from(self.now);
+        if matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None) {
+            self.wait_from(self.now);
+        }
+    }
+
+    /// A pull finds what has waited for the window since before it: behind a
+    /// closed window since it closed ("when a zero window has existed for the
+    /// retransmission timeout period", section 3.8.6.1), and text that no
+    /// longer fits the window since the layer below first put it off (section
+    /// 3.8.6.2.1).
+    #[inline]
+    pub(crate) const fn resume_wait(&mut self) {
+        if self.incarnation.send.window == 0 {
+            self.wait_from(self.incarnation.retrans.una_since);
+        } else if matches!(
+            self.incarnation.retrans.first_handoff,
+            FirstHandoff::Deferred
+        ) && (self.unsent() > 0)
+            && (self.sendable_unsent(self.unsent(), self.data_mss()) == 0)
+        {
+            self.wait_from(self.incarnation.retrans.retry_since);
+        }
     }
 
     /// Text or the FIN that waits with nothing unacknowledged does so from
     /// `since`: the persist timer runs out no later than its time after
-    /// `since`. Text the layer below put off waits for that layer, not for
-    /// this timer.
+    /// `since`.
     #[inline]
-    pub(crate) const fn wait_from(&mut self, since: u64) {
+    const fn wait_from(&mut self, since: u64) {
         if (self.incarnation.send.max == self.incarnation.send.una)
             && (self.incarnation.send.una > self.incarnation.send.iss)
             && self.waits()
-            && matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None)
         {
             let at = since.saturating_add(self.persist_ms());
             if at < self.incarnation.timers.persist {
