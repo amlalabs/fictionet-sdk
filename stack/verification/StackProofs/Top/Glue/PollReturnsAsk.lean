@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 
 /-! # That a public call returns
 

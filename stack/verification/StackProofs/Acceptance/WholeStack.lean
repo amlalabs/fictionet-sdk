@@ -2,7 +2,7 @@ import StackProofs.Acceptance.Late
 import StackProofs.Acceptance.Messages
 import StackProofs.Acceptance.NextHop
 import StackProofs.Acceptance.Reads
-import StackProofs.Top.Glue.PollNetTraceProgram
+import StackProofs.Acceptance.ProgramTrace
 
 /-! # The whole stack, from the calls a program makes
 

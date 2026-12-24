@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Effect.SetReassemblyTimeout
 
 /-! # The receive limit after `set_reassembly_timeout`

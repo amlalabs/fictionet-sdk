@@ -1,5 +1,5 @@
 import StackProofs.Effect.AddTcp
-import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpTable
 
 /-! # The TCP row a handle names

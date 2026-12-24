@@ -1,5 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProfile
-import FictionetStack
+import StackProofs.Acceptance.PublicProfile
 
 /-! # The public calls of a network
 

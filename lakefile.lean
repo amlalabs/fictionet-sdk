@@ -1596,6 +1596,7 @@ alone (`#rests_on_foundations`): one module per library. -/
 @[default_target] lean_lib toolsRequired where
   srcDir := "tools/lean/required"
   globs := #[.submodules `Required]
+  needs := #[libraries]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib toolsRequirements where

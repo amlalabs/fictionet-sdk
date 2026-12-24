@@ -1,6 +1,7 @@
-import StackProofs.Top.Glue.PollEgressState
-import StackProofs.Lemmas.StackStorageSliceVec
+import CoreProofs.Lemmas.StorageSliceVec
+import FictionetStack
 import TcpLayer.Inv.TopInv.OfFrame
+import UdpLayer.Top.AddressList
 
 /-! # The network a public trace runs on
 
@@ -9,11 +10,47 @@ two socket tables, and the laws of their storage. It says nothing of a call: wha
 a call does is a law of its own (`PollNetTraceStep*`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines.Storage StackEffect.StorageSliceVec
+open Machines.Storage
 
 set_option autoImplicit false
 
+namespace StackEffect.StorageSliceVec
+
+/-- All storage laws required of a UDP layer `memory.Memory` by
+`udp_meets_rfc`, `net_meets_rfc*`, `HeadlineJoin`, and report-drain lemmas. -/
+structure UdpStorageLaws
+    {MU Meta Payload Rows Addresses : Type}
+    (mem : fictionet_layer_udp.memory.Memory MU Meta Payload Rows Addresses) : Prop where
+  metas : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsMutSelf_MetaSliceMetaInst
+  payload : SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+  rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst
+
+/-- Standard fixed-array UDP local address list used by both `BorrowUdp` and
+`OwnedUdp` (`fictionet_layer_udp::Addresses`). -/
+abbrev UdpAddresses :=
+  fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize)
+
+end StackEffect.StorageSliceVec
+
+open StackEffect.StorageSliceVec
+
 namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+
+/-- Each step keeps the actual device state, including the writeback when
+the device lends no usable transmit buffer. -/
+structure EgressState (R MB : Usize) (D TM UM TE UE B G C O U P Rows Addr : Type) where
+  ifaceState : iface.InterfaceOf R MB
+  dev : D
+  sockets : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+
+/-- The generated functions return their state as a product. -/
+def EgressState.toTuple (s : EgressState R MB D TM UM TE UE B G C O U P Rows Addr) :
+    iface.InterfaceOf R MB × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
+  (s.ifaceState, s.dev, s.sockets)
 
 /-- What the storage of the two tables keeps. `setAddresses` is the native list of
 addresses UDP reads, written by the interface. -/

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollNetTraceIpOnePoll
 import StackProofs.Top.Glue.PollNativeGivenSetters
 
