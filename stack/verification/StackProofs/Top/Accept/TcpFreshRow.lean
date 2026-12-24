@@ -19,15 +19,15 @@ namespace StackAccept
 open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
-  {fresh : sockets.TcpHandle} {options : sockets.tcp.TcpOptions} {added : p.Sockets} {table : p.TcpTable}
+  {m : PublicModel p} {fresh : sockets.TcpHandle} {options : sockets.tcp.TcpOptions} {added : p.Sockets} {table : p.TcpTable}
 
 /-- The table and its ledger after `accept` added the row `fresh` and gave it the options of the listener. The row has
 no connection, so no SET was made. -/
-theorem fresh_row
-    (program : ProgramOf o s before g r)
+theorem fresh_row (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, added))
     (set : sockets.tcp.TcpSockets.set_options p.tcp added.tcp fresh options = ok (.Ok (), table)) :
-    fresh.tag ≠ 0#u64 ∧ fresh ∉ g.tcps ∧ (∀ k ∈ g.tcps, k.row ≠ fresh.row) ∧ g.nm fresh = none ∧ added.udp = before.sockets.udp ∧
+    fresh.tag ≠ 0#u64 ∧ fresh ∉ g.tcps ∧ (∀ k ∈ g.tcps, k.row ≠ fresh.row) ∧ g.nm fresh = none ∧
+      added.udp = before.sockets.udp ∧ TcpTableLive p m table ∧
       tcpSetOptionsCalls p.tcp added.tcp fresh options = ok [] ∧
       TcpTableOf o s { added with tcp := table } { g.withoutTcp fresh with
         tcps := fresh :: g.tcps, tcpRows := fresh.row :: g.tcpRows
@@ -35,7 +35,7 @@ theorem fresh_row
   obtain ⟨new, apart, -, udp, -, of_⟩ := TcpTableOf.added program add
   have held : fresh ∈ fresh :: g.tcps := List.mem_cons_self ..
   obtain ⟨_, minted, -⟩ := (of_.tcps fresh).mp held
-  obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+  obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := true) set
   obtain ⟨old, settings, written, taken, sets⟩ := tcp_options_written minted set named
   have was := of_.tcp fresh old written.was
@@ -45,10 +45,11 @@ theorem fresh_row
     have nm := unnamed.symm.trans was.nm
     rw [opened] at nm
     cases nm
-  refine ⟨minted, new, apart, program.unheld fresh new, udp, named, ?_⟩
+  have live := live.ran (public_tcp_add_calls add).ran
+  refine ⟨minted, new, apart, program.unheld fresh new, udp, live.ran (public_tcp_set_options_ran set), named, ?_⟩
   rw [← Program.reported_nothing { g.withoutTcp fresh with .. }]
-  refine of_.written written (of_.tcpPlaces.ran made (List.forall_mem_nil _) (written.places of_.tcpPlaces)) ?_ rfl
-    of_.tcpOnce
+  refine of_.written written (live.heldBut_of made (List.forall_mem_nil _))
+    (of_.tcpPlaces.ran made (written.places of_.tcpPlaces)) ?_ rfl of_.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, was.with_options written.epoch taken⟩
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => rfl
@@ -60,12 +61,13 @@ theorem fresh_row
 
 theorem fresh_row_calls {endpoint : sockets.ListenEndpoint} {last : p.TcpTable}
     {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (program : ProgramOf o s before g r)
+    (live : TcpTableLive p m before.sockets.tcp)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, added))
     (set : sockets.tcp.TcpSockets.set_options p.tcp added.tcp fresh options = ok (.Ok (), table))
     (listen : sockets.tcp_calls.TcpSockets.listen p.tcp table fresh endpoint = ok (.Ok (), last))
     (named : tcpListenFreshCalls p.tcp p.udp before.sockets endpoint options = ok calls) :
     tcpListenCalls p.tcp table fresh endpoint = ok calls := by
-  obtain ⟨-, -, -, -, -, noSets, -⟩ := fresh_row program add set
+  obtain ⟨-, -, -, -, -, -, noSets, -⟩ := fresh_row program live add set
   simp only [tcpListenFreshCalls, add, noSets, set, listen, Std.bind_ok] at named
   obtain ⟨_, listened, is⟩ := Library.bind_ok_inv named
   cases Library.ok_inj is

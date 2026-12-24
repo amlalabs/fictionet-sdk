@@ -13,12 +13,11 @@ import TcpLayer.Top.Calls.WaitsStay
 
 * `StandsWith.over_kept`: the clause `over` of `ProgramOf`, for a connection the program knew the end of before, after
   any step that leaves its name (`NameKept`). `StandsWith.over_after`: after the host calls.
-* `StandsWith.shown_kept`: the clause `shown`, after any step that leaves the row to its connection and records no
-  RECEIVE of it.
+* `StandsWith.shown_kept`: the clause `shown`, less what a RECEIVE of it gave, after any step that leaves the row to
+  its connection. `StandsWith.shown_after`: after the host calls (`gave_nothing`: no RECEIVE was asked).
 * `StandsWith.over_of_closed`: one whose row is CLOSED before the calls is over after them.
 * `StandsWith.over_abort_at`: after an ABORT of a socket's connection, whatever it was answered, it is over.
 * `StandsWith.over_release_asked`: after a RELEASE of one it is over, or its user ended it.
-* `StandsWith.shown_after`: the clause `shown`, over calls that do not receive.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
 * `StandsWith.opened_unset`: nothing was set before them on that connection.
 * `handshake_of_status`: the handshake, from the STATUS the program is given.
@@ -145,22 +144,22 @@ theorem StandsWith.over_release_asked (stands : StandsWith codeOffsets s n befor
   exact connectionNow_of_log (((ran_at stands.holds ran).shut_after_release rel named).log
     (rel_after stands.records stands.holds reached log events) (named_after log named))
 
-/-- What the program was shown on a connection and did not take may be received still, or the connection is over and
-nothing waits, after a step that leaves its row to it and records no RECEIVE of it. -/
+/-- What the program was shown on a connection and did not take may be received still, less what a RECEIVE of the step
+gave, or the connection is over and nothing waits, after a step that leaves its row to it. -/
 theorem StandsWith.shown_kept (stands : StandsWith codeOffsets s n before m g r)
     (rel' : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey s.cookieKey s.mtu
       (tcpAtMtu after.sockets.tcp.host s.mtu) r'.tcpLog r'.tcpEvents) (log : r'.tcpLog = r.tcpLog ++ steps)
     {more : List TcpLayerTopJoin.LayerEvSettle} (events : r'.tcpEvents = r.tcpEvents ++ more) {k : sockets.TcpHandle}
+    {taken : List U8}
     (stays : ∀ nm, g.nm k = some nm → ∀ row,
       p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         before.sockets.tcp.host.rows nm.row = ok (some row) →
       ∃ row', p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         after.sockets.tcp.host.rows nm.row = ok (some row') ∧ TcpLayerTopJoin.HeldAs row row')
-    (none_ : ∀ nm, g.nm k = some nm → ∀ who count data,
-      .above (.call (.inl (.ReceiveRead who count, data))) ∈ more → who ≠ nm) :
-    ShownWaits codeOffsets s r' (g.nm k) (g.shown k) := by
+    (gave : ∀ nm, g.nm k = some nm → TcpTop.Gave nm more taken) :
+    ShownWaits codeOffsets s r' (g.nm k) ((g.shown k).drop taken.length) := by
   intro some_
-  obtain ⟨nm, has, waits⟩ := stands.program.shown k some_
+  obtain ⟨nm, has, waits⟩ := stands.program.shown k fun none_ => some_ (by rw [none_, List.drop_nil])
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have appended := rel'
   rw [log, events] at appended
@@ -178,30 +177,35 @@ theorem StandsWith.shown_kept (stands : StandsWith codeOffsets s n before m g r)
       rw [tcpHost_code, codeOffsets_cookie] at reads
       exact nomatch (going cs reads c clog now).symm.trans over
   refine ⟨nm, has, ?_⟩
-  rcases TcpTop.waits_stay rel appended read read' owned numbered held (none_ nm has) runs runs' waited
+  rcases TcpTop.waits_after (gave nm has) rel appended read read' owned numbered held runs runs' waited
     with front | ⟨nothing, over⟩
   · exact .inl (receivable_of_readable rel' runs' front some_)
   · rw [← log] at over
     exact .inr ⟨noneWaits_of_empty_readable rel' ⟨numbered, row', read', held.generation.trans owned.1,
       held.orphaned.trans owned.2⟩ runs' (List.append_eq_nil_iff.mp nothing), connectionNow_of_log over⟩
 
+/-- Calls without a RECEIVE of the name gave none of its octets. -/
+theorem gave_nothing (none_ : ∀ who count data answer, (.inl (.ReceiveRead who count, data), answer) ∈ calls →
+    who ≠ nm) : TcpTop.Gave nm (tcpHostEvents calls) [] := by
+  refine .nothing fun who count data asked => ?_
+  obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
+  rcases List.mem_pair.mp is with is | is
+  · cases is
+    exact none_ who count data _ member
+  · cases is
+
 /-- The same over host calls that hold the row and make no RECEIVE of it. -/
 theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
-    {k : sockets.TcpHandle}
+    {k : sockets.TcpHandle} {taken : List U8}
     (within : ∀ nm, g.nm k = some nm → ∀ c ∈ calls, NumbersWithin (· ≠ nm.row) c.1 c.2)
-    (none_ : ∀ nm, g.nm k = some nm → ∀ who count data answer,
-      (.inl (.ReceiveRead who count, data), answer) ∈ calls → who ≠ nm) :
-    ShownWaits codeOffsets s r' (g.nm k) (g.shown k) := by
-  refine stands.shown_kept (rel_after stands.records stands.holds reached log events) log events
+    (gave : ∀ nm, g.nm k = some nm → TcpTop.Gave nm (tcpHostEvents calls) taken) :
+    ShownWaits codeOffsets s r' (g.nm k) ((g.shown k).drop taken.length) :=
+  stands.shown_kept (rel_after stands.records stands.holds reached log events) log events
     (fun nm has _ read => (ran_at stands.holds ran).held
-      (tcpRel_of_reached stands.reached stands.records stands.holds) (within nm has) read)
-    fun nm has who count data asked => ?_
-  obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
-  rcases List.mem_pair.mp is with is | is <;> cases is
-  exact none_ nm has who count data _ member
+      (tcpRel_of_reached stands.reached stands.records stands.holds) (within nm has) read) gave
 
 /-- Calls with no report of a connection. -/
 theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
@@ -304,6 +308,7 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
 #print axioms StandsWith.over_abort_at
 #print axioms StandsWith.over_release_asked
 #print axioms StandsWith.shown_kept
+#print axioms gave_nothing
 #print axioms StandsWith.shown_after
 #print axioms StandsWith.not_reported
 #print axioms StandsWith.opened_unset

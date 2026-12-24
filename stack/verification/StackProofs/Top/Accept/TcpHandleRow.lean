@@ -75,6 +75,15 @@ theorem ProgramOf.row_owns (program : ProgramOf o s before g r) (table : PublicT
   obtain ⟨_, _, _, place⟩ := slot
   exact ⟨fun zero => held.numbered (congrArg some zero), row, place, held.generation, held.owned⟩
 
+/-- The row of a socket holds the connection of the ledger, as it does once the socket leaves it. -/
+theorem ProgramOf.left_row (program : ProgramOf o s before g r) (table : PublicTcpTableKept p before.sockets.tcp)
+    {nm : fictionet_interface_streams.tcp.TcpName} (has : g.nm handle = some nm) :
+    LeftRow before.sockets.tcp (handle.row, nm) := by
+  obtain ⟨-, _, read, number, -⟩ := program.row_owns table has
+  refine ⟨(program.tcpTable.name_row has).2, fun _ ⟨_, _, _, again⟩ => ?_⟩
+  cases Library.ok_inj (read.symm.trans again)
+  exact number
+
 /-- An ABORT of the row that is taken is on the connection of the ledger. -/
 theorem TcpTableOf.abort_taken {set : p.Sockets} (table : TcpTableOf o s set g r) (live : TcpTableLive p m set.tcp)
     (numbered : TcpNamedNumbered p.tcp set.tcp) (minted : handle.tag ≠ 0#u64)

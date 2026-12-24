@@ -81,13 +81,12 @@ theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Opt
     cases Library.ok_inj named
     exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl, (tellsTcp_add_refused stands.program stands.table add r step).2.2⟩⟩
   | listening add set listen =>
-    obtain ⟨minted, new, apart, unnamed, -, -, table⟩ := fresh_row stands.program add set
-    have live := stands.reached.tcpLive.ran (public_tcp_add_calls add).ran
-    have numbered := live.numbered_set_options
+    obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive add set
+    have numbered := (stands.reached.tcpLive.ran (public_tcp_add_calls add).ran).numbered_set_options
       (stands.reached.tcpLive.numbered_add_tcp stands.table.toTcpRowsNumbered add) set
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made table
-      (live.ran (public_tcp_set_options_ran set)) numbered.named minted listen
-      (fresh_row_calls stands.program add set listen named)
+      live numbered.named minted listen
+      (fresh_row_calls stands.program stands.reached.tcpLive add set listen named)
     refine ⟨_, .inr ⟨_, rfl, new, apart, call, nm, ?_, listens, rfl, ?_⟩⟩
     · simpa [Program.withoutTcp, put, unnamed] using once
     · simpa [Program.opened, put] using runs

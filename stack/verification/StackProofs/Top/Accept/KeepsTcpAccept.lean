@@ -57,12 +57,12 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
       (timed := true) p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
     rw [seen_] at tells told_ ⊢
-    obtain ⟨mintedRow, -, -, unnamed, udp, -, of_⟩ := fresh_row stands.program add set
-    have listened := fresh_row_calls stands.program add set listen (asks.symm.trans named)
+    obtain ⟨mintedRow, -, -, unnamed, udp, live, -, of_⟩ := fresh_row stands.program stands.reached.tcpLive add set
+    have listened := fresh_row_calls stands.program stands.reached.tcpLive add set listen (asks.symm.trans named)
     obtain ⟨_, is, -, -, _, _, once, -, toldIs, runs⟩ := (takes told_).resolve_left fun is => nomatch is.1
     obtain rfl := Option.some.inj is
     refine stands.keeps_listening reached named made shown tells clock udp { Program.SameUdp.refl g with } of_ ?_
-      mintedRow listen listened (toldIs.trans ?_) once runs
+      live mintedRow listen listened (toldIs.trans ?_) once runs
     · constructor <;> intro k ne <;> simp_all [Program.withoutTcp, put]
     · have twice {A : Type} (f : sockets.TcpHandle → A) (a b : A) : put (put f fresh a) fresh b = put f fresh b := by
         funext; simp only [put]; split <;> rfl
@@ -107,7 +107,7 @@ theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)
       rw [show userCalls (tcpHostEvents calls) = [] from silent] at opened
       cases opened
     · exact stands.keeps_listening reached named made shown tells clock rfl (.refl g) stands.program.tcpTable
-        (.refl _ _) (minted h row) listen listened toldIs once runs
+        (.refl _ _) stands.reached.tcpLive (minted h row) listen listened toldIs once runs
 
 /-- `accept` that handed a stream over, where the fresh row was not refused. -/
 theorem keepsProgram_accept_handover {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus}

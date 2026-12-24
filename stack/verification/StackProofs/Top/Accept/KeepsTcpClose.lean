@@ -12,6 +12,7 @@ Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostAnswer)
+open TcpLayerTopInv (SlotSome)
 open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -40,16 +41,17 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
   have onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c := fun c mem => by
     have within := (made.1.within c mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
     obtain ⟨_, _, _, -, rfl⟩ := sets c mem
-    exact ⟨trivial, fun _ _ _ is => by cases is; rfl, within⟩
-  refine stands.keeps_written reached named made onRow shown tells clock rfl { Program.SameUdp.refl g with }
+    exact ⟨fun _ _ _ is => by cases is; rfl, nofun, within⟩
+  refine stands.keeps_written reached named made
+    (stands.reached.tcpLive.heldBut_of made fun c mem => (onRow c mem).within) onRow shown tells clock rfl { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, (stands.program.tcp handle old written.was).with_options written.epoch taken⟩
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => reportsOn_nil fun _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
       over := stands.over_after reached made rfl rfl
-      shown := stands.shown_after reached made rfl rfl (k := handle)
+      shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
-        fun _ _ _ _ _ _ mem => (onRow _ mem).counts.elim
+        fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
       runs := fun nm has => by simpa [put] using runs nm has }
   constructor <;> intro k ne <;> simp_all [put]
 
@@ -73,12 +75,29 @@ private theorem remove_onRow {who : TcpName} {answer : TcpHostAnswer} {slot : Us
       (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]), OnRow slot c := by
   intro c mem
   rcases List.mem_cons.mp mem with rfl | mem
-  · exact ⟨trivial, nofun, OpensWithin.numbers (by exact nofun) _⟩
+  · exact ⟨nofun, nofun, OpensWithin.numbers (by exact nofun) _⟩
   rcases List.mem_append.mp mem with pull | last
   · obtain ⟨_, rfl⟩ := pulled c pull
-    exact ⟨trivial, nofun, trivial⟩
+    exact ⟨nofun, nofun, trivial⟩
   · cases List.mem_singleton.mp last
-    exact ⟨trivial, nofun, rfl⟩
+    exact ⟨nofun, nofun, rfl⟩
+
+/-- A settlement that let nothing go, after calls that opened and released nothing: the socket had a connection, and each
+row has the generation it had. -/
+private theorem StandsWith.left_by_settlement {o : Offsets} {n : Nat} {m : PublicModel p} {g : Program} {r : Records}
+    (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64) {slot : Usize}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {opens : Usize → Prop}
+    {timed : Bool} {next : p.TcpTable} {pre : List (TcpSettleCall × TcpSettleAnswer)}
+    (made : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp
+      (pre ++ [(.inr (.inl slot), .inr (.inl false))]) next)
+    (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) :
+    g.nm handle ≠ none ∧ ∀ i row, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst next.host i row →
+      ∃ old, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host i old ∧
+        row.generation = old.generation := by
+  refine ⟨fun unopened => ?_, ?_⟩
+  · cases stands.program.settled_unopened stands.reached.tcpLive stands.table minted row made quiet unopened
+  · obtain ⟨_, _, rel⟩ := stands.reached.tcpLive
+    exact fun _ _ => made.1.keeps_generation ⟨nofun, nofun⟩ rel quiet trivial
 
 /-- The ledger after `removeTcp` and `releaseTcp`: the entry `new` is of no handle, and it is in state Leaving only
 when the socket had a connection. -/
@@ -93,14 +112,19 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : next.udp = before.sockets.udp)
     (written : TcpRowWritten before.sockets next handle calls old new) (freed : new.tag = 0#u64)
-    (left : new.state = .Leaving → g.nm handle ≠ none) (toldIs : told = g.withoutTcp handle) :
+    (left : new.state = .Leaving → g.nm handle ≠ none ∧ ∀ i row,
+      SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst next.tcp.host i row →
+        ∃ old, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host i old ∧
+          row.generation = old.generation)
+    (toldIs : told = g.withoutTcp handle) :
     ProgramOf codeOffsets s { before with sockets := next }
       (told.after codeOffsets s step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
         { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
       (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
   subst toldIs
   have unnamed : (g.withoutTcp handle).nm handle = none := by simp [Program.withoutTcp, put]
-  refine stands.keeps_written reached named made onRow shown tells clock udp { Program.SameUdp.refl g with }
+  refine stands.keeps_written reached named made
+    (stands.reached.tcpLive.heldBut_of made fun c mem => (onRow c mem).within) onRow shown tells clock udp { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl (stands.program.tcpOnce.filter _)
     { kept := fun held => by simp [Program.withoutTcp] at held
       gone := fun _ => ⟨freed, unnamed, fun leaves => ?_⟩
@@ -109,8 +133,12 @@ private theorem keeps_withoutTcp {next : p.Sockets} {call : PublicCall p before 
       shown := fun some_ => by simp [Program.withoutTcp, put] at some_
       runs := fun _ has => nomatch unnamed.symm.trans has }
   · constructor <;> intro k ne <;> simp_all [Program.withoutTcp, put]
-  · obtain ⟨nm, has⟩ := Option.ne_none_iff_exists'.mp (left leaves)
-    exact ⟨(handle.row, nm), by simp [Program.withoutTcp, has], rfl⟩
+  · obtain ⟨some_, same⟩ := left leaves
+    obtain ⟨nm, has⟩ := Option.ne_none_iff_exists'.mp some_
+    obtain ⟨here, owned⟩ := stands.program.left_row stands.table has
+    refine ⟨(handle.row, nm), by simp [Program.withoutTcp, has], rfl, here, fun row slot => ?_⟩
+    obtain ⟨old, was, number⟩ := same _ row slot
+    exact number.trans (owned old was)
 
 /-- `removeTcp` answering `Ok ()`. -/
 theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -131,12 +159,12 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
   have told_ := tells.1
   rw [shown.said] at told_
   refine keeps_withoutTcp stands reached named made ?_ shown tells clock (congrArg (·.udp) only)
-    (written new now generation) freed (fun left unopened => ?_) told_.2.2
+    (written new now generation) freed (fun left => ?_) told_.2.2
   · rw [shape, ← tcp_row_of_slot row]; exact remove_onRow pulled
   · rw [shape] at made
-    rw [stands.program.settled_unopened stands.reached.tcpLive stands.table minted row (pre := _ :: pulls) made
-      (quiet_abort_pulls pulled) unopened, left] at state
-    cases state
+    cases settled with
+    | true => cases left.symm.trans state
+    | false => exact stands.left_by_settlement minted row (pre := _ :: pulls) made (quiet_abort_pulls pulled)
 
 /-- `releaseTcp` answering `Ok ()`. -/
 theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -157,32 +185,39 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
   have told_ := tells.1
   rw [shown.said] at told_
   refine keeps_withoutTcp stands reached named made ?_ shown tells clock (congrArg (·.udp) only)
-    (written new now generation) freed (fun left unopened => ?_) told_.2.1
+    (written new now generation) freed (fun left => ?_) told_.2.1
   · rw [← tcp_row_of_slot row]
     rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, _, before_, rfl, -, pulled, -⟩ <;> intro c mem
     · cases List.mem_singleton.mp mem
       have has := Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)
-      refine ⟨trivial, nofun, fun _ is => ?_⟩
+      refine ⟨nofun, nofun, fun _ is => ?_⟩
       cases is
       rw [(stands.program.tcpTable.name_row has).2, tcp_row_of_slot row]
     · rcases List.mem_append.mp mem with early | late
       · rcases before_ with ⟨rfl, -⟩ | ⟨_, -, rfl⟩
         · cases early
         · cases List.mem_singleton.mp early
-          exact ⟨trivial, nofun, trivial⟩
+          exact ⟨nofun, nofun, trivial⟩
       · exact remove_onRow pulled c late
   · rcases ways with ⟨nm, on, -⟩ | ⟨first, _, _, pulls, settled, before_, shape, -, pulled, free⟩
-    · cases (Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)).symm.trans unopened
+    · obtain ⟨_, _, rel⟩ := stands.reached.tcpLive
+      have has := Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)
+      exact ⟨fun unopened => nomatch has.symm.trans unopened,
+        fun _ _ => made.1.keeps_generation (pre := []) ⟨nofun, nofun⟩ rel (List.forall_mem_nil _) trivial⟩
     · rw [shape, ← List.cons_append, ← List.append_assoc] at made
-      have over := stands.program.settled_unopened stands.reached.tcpLive stands.table minted row made (fun c mem => by
+      obtain rfl : settled = false := by
+        cases settled with
+        | false => rfl
+        | true =>
+          obtain ⟨_, again, free⟩ := free rfl old was
+          cases Option.some.inj (now.symm.trans again)
+          cases left.symm.trans free
+      exact stands.left_by_settlement minted row made fun c mem => by
         rcases List.mem_append.mp mem with early | late
         · rcases before_ with ⟨rfl, -⟩ | ⟨_, -, rfl⟩
           · cases early
           · cases List.mem_singleton.mp early; trivial
-        · exact quiet_abort_pulls pulled c late) unopened
-      obtain ⟨_, again, free⟩ := free over old was
-      cases Option.some.inj (now.symm.trans again)
-      cases left.symm.trans free
+        · exact quiet_abort_pulls pulled c late
 
 #print axioms keepsProgram_setTcpOptions_ok
 #print axioms keepsProgram_removeTcp_ok
