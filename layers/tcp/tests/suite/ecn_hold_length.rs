@@ -114,3 +114,61 @@ fn data_in_flight_goes_again_one_timeout_after_an_echo_that_ends_a_back_off() {
         Layer::wake(&a)
     );
 }
+
+/// Echoes bring the window to one segment, and the hold of the last one ends.
+/// Then 200 octets go, an echo that takes none of them starts the hold again, and
+/// 100 octets more wait. Gives the host, the first sequence number in flight, and
+/// the time of the echo. The timeout is one second all along.
+fn echo_that_takes_nothing() -> (Host, u32, u64) {
+    let (mut a, name, mut una) = open();
+    let mut now = 20;
+    while Layer::wake(&a) == u64::MAX {
+        send(&mut a, now, name);
+        assert_eq!(pulled(&mut a, now), 100);
+        now += 10;
+        una += 100;
+        from_peer(&mut a, now, PEER_ISS + 1, una, F_ECE);
+    }
+    assert_eq!(Layer::wake(&a), now + 1_000);
+    now += 1_000;
+    assert_eq!(pulled(&mut a, now), 0);
+    for _ in 0..2 {
+        send(&mut a, now, name);
+        assert_eq!(pulled(&mut a, now), 100);
+    }
+    now += 10;
+    from_peer(&mut a, now, PEER_ISS + 1, una, F_ECE);
+    send(&mut a, now, name);
+    assert_eq!(pulled(&mut a, now), 0);
+    assert_eq!(Layer::wake(&a), now + 1_000);
+    (a, una, now)
+}
+
+/// An ACK of all that was in flight leaves the end of the hold where the echo
+/// put it: with nothing outstanding no timer is started (RFC 6298 section 5.2).
+#[test]
+fn an_ack_of_all_data_in_flight_does_not_start_the_hold_again() {
+    let (mut a, una, echo) = echo_that_takes_nothing();
+    let end = echo + 1_000;
+    from_peer(&mut a, echo + 500, PEER_ISS + 1, una + 200, 0);
+    assert_eq!(pulled(&mut a, echo + 500), 0);
+    assert_eq!(pulled(&mut a, end - 1), 0);
+    assert_eq!(
+        pulled(&mut a, end),
+        100,
+        "end {end}, wake {}",
+        Layer::wake(&a)
+    );
+}
+
+/// An ACK that leaves octets in flight starts their timer again (RFC 6298
+/// section 5.3), and the hold ends with that timer.
+#[test]
+fn an_ack_of_a_part_of_the_data_in_flight_starts_the_timer_again() {
+    let (mut a, una, echo) = echo_that_takes_nothing();
+    let part = echo + 500;
+    from_peer(&mut a, part, PEER_ISS + 1, una + 100, 0);
+    assert_eq!(pulled(&mut a, part), 0);
+    assert_eq!(pulled(&mut a, part + 999), 0);
+    assert!(pulled(&mut a, part + 1_000) > 0, "wake {}", Layer::wake(&a));
+}

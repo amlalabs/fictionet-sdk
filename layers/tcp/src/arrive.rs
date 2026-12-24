@@ -1964,17 +1964,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             // section 5.2), and no resend is due.
             self.incarnation.resend = Resend::No;
             self.incarnation.retrans.probe_since = FAR;
+            // Under the ECN hold the deadline stays the one the echo set.
             if ((self.incarnation.cold_mask & COLD_RX) == 0) || !self.incarnation.ecn.timer_hold {
                 self.set_retransmit(FAR);
-            } else {
-                // The full ACK may have raised the RTO while keeping the ECN hold.
-                // Under the hold a FAR deadline is the saturated one: kept.
-                let at = self.now.saturating_add(self.rto_ms());
-                if ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
-                    | (at > self.incarnation.timers.retransmit)
-                {
-                    self.set_retransmit(at);
-                }
             }
         } else {
             self.incarnation.retrans.retry_since = self.now;

@@ -7539,7 +7539,7 @@ fn sws_override_timeout_is_at_most_a_second() {
 }
 
 #[test]
-fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
+fn full_ack_with_a_larger_rto_keeps_the_end_of_the_ecn_hold() {
     use fictionet_layer_tcp::{ECE, Ecn};
 
     let mut a = make_host(1, RESETS, 1);
@@ -7593,10 +7593,9 @@ fn full_ack_with_a_larger_rto_extends_the_ecn_hold() {
         row.rto_ms() > old_rto,
         "the full ACK took a larger RTT sample"
     );
-    assert_eq!(
-        row.incarnation.timers.retransmit,
-        old_deadline.max(now + row.rto_ms())
-    );
+    // With nothing outstanding no timer is started (RFC 6298 section 5.2), so
+    // the hold ends where the echo put it (RFC 3168 section 6.1.2).
+    assert_eq!(row.incarnation.timers.retransmit, old_deadline);
 }
 
 #[test]
