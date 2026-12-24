@@ -51,7 +51,7 @@ theorem sets_no_anycast_of_shown {before after : p.State} {call : PublicCall p b
 /-- Link's own calls for an address are not made by the stack, so no request at all asks for an anycast one. -/
 theorem no_anycast_of_reached {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e) : NoAnycast m.linkLog := by
-  obtain ⟨_, held⟩ := reached.link_held
+  obtain ⟨_, -, held⟩ := reached.link_held
   have setters := bySetters_of_kept (configured_kept held) (noAddressCall_of_linked reached.crossed.lower.linked)
   intro e there
   cases e with

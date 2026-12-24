@@ -39,7 +39,7 @@ theorem link_deadline_of_model {state : p.State} {m : PublicModel p} (reached : 
     (logs : log = (m.linkLog.drop n).map linkEventOf) {t : Nat}
     (due : Deadline (linkRules s) log t ∨ Deadline (linkDuties s) log t) :
     Deadline m.base.link.r₁ m.linkLog t := by
-  obtain ⟨link, rel⟩ := reached.link_held
+  obtain ⟨_, -, rel⟩ := reached.link_held
   have quiet := noAddressCall_of_linked reached.crossed.lower.linked
   have setters : BySetters (m.linkLog.drop n) := fun e there =>
     bySetters_of_kept (configured_kept rel) quiet e (List.mem_of_mem_drop there)

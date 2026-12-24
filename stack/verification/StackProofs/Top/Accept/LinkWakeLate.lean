@@ -29,7 +29,7 @@ theorem link_wake_late {state : p.State} {m : PublicModel p} (reached : PublicRe
         w.val ≠ U64.max ∧ w.val ≤ t := by
   obtain ⟨w, run, wakes⟩ := reached.link_wake_late (no_anycast_of_reached reached sets) (by rw [never]; rfl)
   refine ⟨w, run, fun q runs t late => wakes t fun ahead => ?_⟩
-  obtain ⟨_, held⟩ := reached.link_held
+  obtain ⟨_, -, held⟩ := reached.link_held
   have kept := configured_kept held
   have setters : BySetters (m.linkLog.drop n) := fun e there =>
     bySetters_of_kept kept (noAddressCall_of_linked reached.crossed.lower.linked) e (List.mem_of_mem_drop there)
