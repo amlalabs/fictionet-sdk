@@ -1,18 +1,17 @@
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.MadeAsAsked
-import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollPublicSetterFrames
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Now
 
 /-! # What stands at a fresh network
 
-`Replay.nil` has no record and a ledger holding only the receive limit and the starting time.
-Both `ProgramOf` and `StandsAt` (and `StandsWith`) hold at every fresh network without any
-premise: every TCP and UDP entry is initialized to `EMPTY`, the interface holds `Addressing.NONE`,
-`GivenAddrs.NONE`, `GivenRoutes.NONE`, `any_ip = false`, empty multicast group tables, the starting
-time and receive limit, and `PublicNetStart.tcpTableKept` gives `PublicTcpTableKept` and
-`TcpTableReady`. -/
+`Replay.nil` has no record and a ledger that holds the receive limit and the starting time alone. A
+network the constructors made holds what that ledger says, for all settings that are as asked
+(`programOf_start`), and with its model everything of `StandsAt` (`standsAt_start`).
+
+Every entry of the two socket tables is `EMPTY`, and the interface holds no address, no route, no group
+and no any-IP. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -44,13 +43,10 @@ private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : 
     start.socketsNew).2 es read row.val lt
   exact Option.some.inj (elem.symm.trans empty)
 
-/-- A fresh network holds the initial ledger (`limit := s.receiveLimit`, `now := s.started`)
-without any premise. -/
-theorem programOf_start (o : Offsets) (start : PublicNetStart p state) {m : PublicModel p}
-    (initial : p.InitialModel start m) (tcpPlaces udpPlaces : Nat) :
-    ProgramOf o (startSettings start m tcpPlaces udpPlaces) state
-      { limit := (startSettings start m tcpPlaces udpPlaces).receiveLimit
-        now := (startSettings start m tcpPlaces udpPlaces).started } {} := by
+/-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
+theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
+    {m : PublicModel p} (initial : p.InitialModel start m) :
+    ProgramOf o s state { limit := s.receiveLimit, now := s.started } {} := by
   obtain ⟨addrNone, addrsNone, routesNone, anyOff, ⟨len4, empty4⟩, ⟨len6, empty6⟩⟩ :=
     publicNetStart_iface_fields start
   have fields := socket_set_new_fields start.socketsNew
@@ -90,9 +86,9 @@ theorem programOf_start (o : Offsets) (start : PublicNetStart p state) {m : Publ
       permitted := fun _ mem => nomatch mem
       next := fun _ _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _
-      limit := initial.receiveLimit.symm
+      limit := asked.receiveLimit.trans initial.receiveLimit.symm
       anyIp := anyOff.symm
-      now := ⟨state.ifaceState.now, StackEffect.interface_now_eq _, by rw [initial.now]; rfl⟩
+      now := ⟨state.ifaceState.now, StackEffect.interface_now_eq _, by rw [initial.now]; exact asked.started⟩
       addrs := ⟨iface.Addressing.NONE, by rw [StackEffect.interface_addressing_eq, addrNone], by
         funext v6
         cases v6 <;> rfl⟩
@@ -118,37 +114,14 @@ theorem programOf_start (o : Offsets) (start : PublicNetStart p state) {m : Publ
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }
 
-/-- `StandsWith` holds at a fresh network without any premise. -/
-theorem standsWith_start (o : Offsets) (start : PublicNetStart p state) {m : PublicModel p}
-    (initial : p.InitialModel start m) (reached : PublicReached p state m) (tcpPlaces udpPlaces : Nat) :
-    StandsWith o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length state m
-      { limit := (startSettings start m tcpPlaces udpPlaces).receiveLimit
-        now := (startSettings start m tcpPlaces udpPlaces).started } {} where
-  reached := reached
-  records := RecordsOf.start initial initial.tcpLog initial.udpOrdinary
-  program := programOf_start o start initial tcpPlaces udpPlaces
-  table := start.tcpTableKept reached
-
-/-- `StandsAt` holds at a fresh network without any premise. -/
-theorem standsAt_start (o : Offsets) (start : PublicNetStart p state) {m : PublicModel p}
-    (initial : p.InitialModel start m) (reached : PublicReached p state m) (tcpPlaces udpPlaces : Nat) :
-    StandsAt o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length state
-      { limit := (startSettings start m tcpPlaces udpPlaces).receiveLimit
-        now := (startSettings start m tcpPlaces udpPlaces).started } {} :=
-  (standsWith_start o start initial reached tcpPlaces udpPlaces).standsAt
-
-/-- Every freshly constructed network has a start model at which `StandsAt` holds, with no premise. -/
-theorem standsAt_start_exists (o : Offsets) (start : PublicNetStart p state) (tcpPlaces udpPlaces : Nat) :
-    ∃ m, p.InitialModel start m ∧
-      StandsAt o (startSettings start m tcpPlaces udpPlaces) m.linkLog.length state
-        { limit := (startSettings start m tcpPlaces udpPlaces).receiveLimit
-          now := (startSettings start m tcpPlaces udpPlaces).started } {} := by
-  obtain ⟨m, initial, reached⟩ := public_net_constructed_reached start
-  exact ⟨m, initial, standsAt_start o start initial reached tcpPlaces udpPlaces⟩
+/-- Everything that stands between two calls stands at a fresh network. -/
+theorem standsAt_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
+    {m : PublicModel p} (initial : p.InitialModel start m) (reached : PublicReached p state m) :
+    StandsAt o s m.linkLog.length state { limit := s.receiveLimit, now := s.started } {} :=
+  ⟨m, reached, RecordsOf.start initial initial.tcpLog initial.udpOrdinary, programOf_start asked initial,
+    (start.tcpTableKept reached).ready⟩
 
 #print axioms programOf_start
-#print axioms standsWith_start
 #print axioms standsAt_start
-#print axioms standsAt_start_exists
 
 end StackAccept
