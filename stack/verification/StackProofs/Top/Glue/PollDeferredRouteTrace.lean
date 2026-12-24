@@ -12,10 +12,7 @@ sequence observations, and the persistence theorems:
    until a later accepted installation (`deferred_accepted_persists_until_install`).
 2. Refused deferred installs preserve both the unchanged installed route table
    and the retained requested context with `changed = false` across subsequent
-   polls (`deferred_refused_persists_across_polls`).
-3. Several consecutive `set_addressing` calls followed by a real `InterfaceOf.poll`
-   observe the last staged request at that poll
-   (`consecutive_set_addressing_then_poll_observes_last`). -/
+   polls (`deferred_refused_persists_across_polls`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open IpLayerQueue
@@ -92,17 +89,6 @@ theorem PublicDeferredRouteSequence.of_poll_sequence {s₁ s₂ : State}
   induction seq with
   | nil _ => exact .nil _
   | cons step _ ih => exact .cons (.poll _ _ step) ih
-
-theorem PublicDeferredRouteSequence.of_consecutive_set_addressing {s₁ s₂ : State}
-    {requests : List iface.Addressing}
-    (seq : ConsecutiveSetAddressing s₁ requests s₂) :
-    PublicDeferredRouteSequence driver tcp udp s₁
-      (requests.map PublicDeferredRouteAction.setAddressing) s₂ := by
-  induction seq with
-  | single addr ran devEq sockEq =>
-    exact .cons (.setAddressing addr ran devEq sockEq) (.nil _)
-  | cons addr _ ran devEq sockEq _ ih =>
-    exact .cons (.setAddressing addr ran devEq sockEq) ih
 
 /-- Six-branch native observation for a single step in a deferred-route sequence:
 immediate accepted/refused `configure`, staged `set_addressing`, unchanged `poll`,
@@ -446,46 +432,11 @@ theorem deferred_refused_persists_across_polls
   obtain ⟨hR, hCx, hChg⟩ := hAux polls commit.afterChanged
   exact ⟨commit.routesUnchanged.trans hR, hCx.trans commit.afterCx, hChg⟩
 
-/-- Several consecutive `InterfaceOf.set_addressing` calls followed by a real
-`InterfaceOf.poll` observe the last staged `Addressing` at that poll (either
-accepted with full `IpNativePostCommit` and capped effective routes, or refused
-with unchanged installed routes and retained requested context). -/
-theorem consecutive_set_addressing_then_poll_observes_last
-    {before staged out : State} {requests : List iface.Addressing}
-    {timestamp : time.Instant} {answer : iface.PollResult}
-    {frames : List StackBoundary.Frame}
-    (bounds : IpNativeLiveBounds before.ifaceState.stack.ip)
-    (owed : Owes (ipMem R MB) before.ifaceState.stack.ip.host.icmp frames)
-    (staging : ConsecutiveSetAddressing before requests staged)
-    (polled : iface.InterfaceOf.poll driver tcp udp staged.ifaceState timestamp staged.dev staged.sockets =
-      ok (answer, out.toTuple)) :
-    ∃ (lastReq : iface.Addressing) (effective : time.Instant) (timed cfg : iface.InterfaceOf R MB),
-      requests.getLast? = some lastReq ∧
-      staged.ifaceState.cx.addressing = lastReq ∧
-      staged.ifaceState.changed = true ∧
-      iface.InterfaceOf.advance_time staged.ifaceState timestamp = ok (effective, timed) ∧
-      PublicDeferredRouteStepObservation driver tcp udp staged (.poll timestamp answer) out ∧
-      (DeferredPollCommitAccepted staged.ifaceState timed cfg out.ifaceState ∨
-       DeferredPollCommitRefused staged.ifaceState timed cfg out.ifaceState) := by
-  obtain ⟨lastReq, hLast, _, hAddr, _, hChg, hSt, _, _, _⟩ :=
-    consecutive_set_addressing_stages_last staging
-  have hBoundsSt : IpNativeLiveBounds staged.ifaceState.stack.ip := by rw [hSt]; exact bounds
-  have hOwedSt : Owes (ipMem R MB) staged.ifaceState.stack.ip.host.icmp frames := by rw [hSt]; exact owed
-  obtain ⟨eff, timed, cfg, hAdv, hOutcome⟩ :=
-    public_poll_deferred_commit_outcome hChg hBoundsSt hOwedSt polled
-  have hPollObs := public_grant_poll_step_observation_iff.mp polled
-  have hPollTrace := hPollObs.toGrantPollStepTrace
-  refine ⟨lastReq, eff, timed, cfg, hLast, hAddr, hChg, hAdv, ?_, hOutcome⟩
-  rcases hOutcome with hAcc | hRef
-  · exact .pollDeferredAccepted timestamp eff answer timed cfg hAdv hAcc hPollObs hPollTrace
-  · exact .pollDeferredRefused timestamp eff answer timed cfg hAdv hRef hPollObs hPollTrace
-
 #print axioms public_deferred_route_step_observation_of_step
 #print axioms PublicDeferredRouteStepObservation.toExactTx
 #print axioms PublicDeferredRouteSequenceObservations.toExactTx
 #print axioms DeferredRouteNoInstall.keeps_routes
 #print axioms deferred_accepted_persists_until_install
 #print axioms deferred_refused_persists_across_polls
-#print axioms consecutive_set_addressing_then_poll_observes_last
 
 end StackGlue.Poll

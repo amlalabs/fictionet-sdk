@@ -282,49 +282,6 @@ theorem ipNativeEvolvedRel_arrive_of_ge_576_empty_routes
   exact ipNativeEvolvedRel_arrive_of_ge_576 now b atSt h576Base
     IpEvolvedArriveReady.of_empty_routes hFit
 
-/-- Exact remaining live-route and IPv6-capacity obligations needed to assemble
-`IpNativeAdmittedOperations` on `576..65535` over general `IpNativeEvolvedRel`
-states: empty-route fitting states discharge all three fields directly. -/
-structure IpNativeHighMtuLiveRouteObligations (R MB : Usize)
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
-  arriveReady : ∀ {c e4 e6 r4 r6 s l h st} (now : U64),
-    IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-    s.host.now.val ≤ callTime now →
-    IpEvolvedArriveReady c e4 r4 r6 s st now
-  sixFit : ∀ {s l h},
-    IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-    SixFitBounds s
-  headerStatic : ∀ {s l h} (rq : IpSend U32 Unit),
-    IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-    IpNativeStaticHeaderRouteObligation c₀ e4₀ g4 g6 six₀ ctor s l h rq
-  prepareClean : ∀ {c e4 e6 r4 r6 s l h st},
-    IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-    IpNativeStaticRoutes4Clean e4 r4 s st.q.paths
-
-/-- General high-MTU (`576..65535`) assembly of `IpNativeAdmittedOperations`,
-wiring `ipNativeEvolvedRel_arrive_of_ge_576`, `ipNativeEvolvedRel_header_of_static_obligation`,
-and `ipNativeEvolvedCleanRel_prepare_spec`. -/
-theorem ipNativeAdmittedOperations_of_ge_576
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (h576 : 576 ≤ c₀.mtu.val)
-    (obs : IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
-    IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
-  arrive := fun {s l h} now b rel hClk => by
-    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-    have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
-      cases b <;> first | trivial | exact obs.sixFit ⟨c, e4, e6, r4, r6, st, atSt⟩
-    exact ipNativeEvolvedRel_arrive_of_ge_576 now b atSt h576 (obs.arriveReady now atSt hClk) hFit
-  header := fun rq rel =>
-    ipNativeEvolvedRel_header_of_static_obligation rq rel (obs.headerStatic rq rel)
-  prepare := fun {s l h} now rel hClk => by
-    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-    obtain ⟨o, s', es, hprep, hclean', hAt, hSome, hNone⟩ :=
-      ipNativeEvolvedCleanRel_prepare_spec (plain4 := by
-        rw [atSt.inv.cfgEq, atSt.inv.routes4Take]; exact (obs.arriveReady now atSt hClk).plain4) now ⟨c, e4, e6, r4, r6, st, atSt, obs.prepareClean atSt⟩ hClk
-    exact ⟨o, s', es, hprep, hclean'.toNative, hAt, hSome, hNone⟩
-
 /-- Empty-route high-MTU (`576..65535`) assembly of `IpNativeAdmittedOperations`,
 discharging `IpEvolvedArriveReady`, `IpNativeStaticHeaderRouteObligation`, and
 `IpNativeStaticRoutes4Clean` directly from `liveRoutes4 s = [] ∧ liveRoutes6 s = []`
@@ -382,7 +339,6 @@ end NativeArrivalHighMtu
 #print axioms ipNativeEvolvedRel_refused_of_ge_576
 #print axioms ipNativeEvolvedRel_arrive_ordinary_of_ge_576_empty_routes
 #print axioms ipNativeEvolvedRel_arrive_of_ge_576_empty_routes
-#print axioms ipNativeAdmittedOperations_of_ge_576
 #print axioms ipNativeAdmittedOperations_of_ge_576_empty_routes
 #print axioms ipNativeEvolvedRel_admittedClockSpec_of_ge_576_empty_routes
 
