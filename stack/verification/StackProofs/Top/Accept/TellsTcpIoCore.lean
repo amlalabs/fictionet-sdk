@@ -257,14 +257,14 @@ theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {han
       before.sockets.tcp.host.rows slot = ok (some held) → held.generation = 0#u64) ∨
     ∃ nm, g.nm handle = some nm ∧ nm.row = slot ∧
       TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm := by
-  obtain ⟨es, entry, read, here, -, inUse, says⟩ := stands.program.tcp_row minted row
+  obtain ⟨es, entry, read, here, -, inUse, isName⟩ := stands.program.tcp_row minted row
   cases opened : entry.opened with
   | some generation =>
-    rw [opened, Option.map_some] at says
-    exact .inr ⟨_, says, rfl, stands.program.row_owns stands.table says⟩
+    rw [opened, Option.map_some] at isName
+    exact .inr ⟨_, isName, rfl, stands.program.row_owns stands.table isName⟩
   | none =>
-    rw [opened, Option.map_none] at says
-    refine .inl ⟨says, fun held there => ?_⟩
+    rw [opened, Option.map_none] at isName
+    refine .inl ⟨isName, fun held there => ?_⟩
     obtain ⟨seat, at_⟩ := stands.table.seated es read slot entry here
     have kept := stands.table.named es read slot entry seat here inUse at_
     obtain ⟨_, _, _, place⟩ := at_

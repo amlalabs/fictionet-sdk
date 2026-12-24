@@ -1,4 +1,8 @@
+import TcpLayer.Lemmas.Data.General.Env
+import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.RowAsLog.NotGivenUp
 import TcpLayer.Lemmas.RowAsLog.OpenRow
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Go.Rows
 import TcpLayer.Top.Calls.RowAsLog
 import TcpLayer.Top.Calls.RowStatusClosed
 import TcpLayer.Top.Calls.TakesFirst
@@ -133,11 +137,13 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     change HasFourTuple row.incarnation.state
     cases state : row.incarnation.state <;> trivial
   have tcbs (past : row.incarnation.state ≠ .Listen) : Uniq.tcbsOf d = [endsToPair row.ends] := by
-    rw [← Uniq.recordAt_tcbs record last, holds, ← is, recordAt_tcb own rows.rows slot (four past)]
+    rw [← Uniq.recordAt_tcbs record last, holds, ← is,
+      TcpLayerTopHandshakeArriveDispatch.recordAt_tcb own rows.rows slot (four past)]
   have awaited (listens_ : row.incarnation.state = .Listen) :
       (if Uniq.inListen d then (awaitsAt (tcpNameId nm) (toHostLog (project l))).toList else []) =
         [⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩] := by
-    rw [← Uniq.recordAt_listening record last, holds, ← is, recordAt_listen own rows.rows slot listens_]
+    rw [← Uniq.recordAt_listening record last, holds, ← is,
+      TcpLayerTopHandshakeArriveDispatch.recordAt_listen own rows.rows slot listens_]
   have stateOk : StateReads row d.agreed d.log := by
     have stage : phase d.agreed (proj (entries d.log)) = rowPhase row :=
       (Uniq.phase_eq _ _ proto).symm.trans active.2.2.2.phase_eq
@@ -278,20 +284,6 @@ theorem no_peerSyn_of_start {a : Agreed} {p : List Event} (start : phase a p = .
   · rfl
   · rw [syn] at start; split at start <;> cases start
 
-theorem peerSyn_of_synReceived {a : Agreed} {p : List Event} (sr : phase a p = .synReceived) :
-    (peerSyn p).isSome = true := by
-  unfold phase at sr
-  cases syn : (peerSyn p).isSome
-  · rw [syn] at sr; split at sr <;> cases sr
-  · rfl
-
-theorem peerSyn_of_synchronized {a : Agreed} {p : List Event} (sync : phase a p = .synchronized) :
-    (peerSyn p).isSome = true := by
-  unfold phase at sync
-  cases syn : (peerSyn p).isSome
-  · rw [syn] at sync; split at sync <;> cases sync
-  · rfl
-
 theorem activeCall_of_activeOpen {log : List (Ev Msg)} (active : activeOpen log = true) :
     (entries log).any (fun | .user _ (.openActive _ _ _) => true | _ => false) = true := by
   unfold activeOpen lastCall at active
@@ -314,9 +306,9 @@ theorem pastListen_of_state {row : conn.Conn Bf Rn} {c : Inc Msg} {log : List (E
   · split at state
     · exact Bool.or_eq_true _ _ |>.mpr (.inr (synActive h state))
     · exact Bool.or_eq_true _ _ |>.mpr (.inr (activeCall_of_activeOpen state.2.2))
-  · exact Bool.or_eq_true _ _ |>.mpr (.inl (peerSyn_of_synReceived state))
-  · exact Bool.or_eq_true _ _ |>.mpr (.inl (peerSyn_of_synchronized state.1))
-  · exact Bool.or_eq_true _ _ |>.mpr (.inl (peerSyn_of_synchronized state.1))
+  · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopRowsInvPlusArriveSynRecvGoRows.peerSyn_of_synReceived state))
+  · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ state.1))
+  · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ state.1))
 
 theorem userEnded_false_of_open {row : conn.Conn Bf Rn} {log : List (Ev Msg)}
     (fin : row.incarnation.send.fin = .None)

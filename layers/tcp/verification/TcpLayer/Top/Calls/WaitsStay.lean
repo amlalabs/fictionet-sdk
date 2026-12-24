@@ -28,7 +28,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 private theorem setting_not_receive (setting : fictionet_interface_streams.tcp.TcpSetting) :
     tcpSettingAsk setting ≠ .receive := by
-  cases setting <;> dsimp only [tcpSettingAsk] <;> (try split) <;> nofun
+  unfold tcpSettingAsk
+  repeat' split
+  all_goals nofun
 
 /-- Calls without a RECEIVE of the name ask for none. -/
 private theorem asks_no_receive
@@ -39,8 +41,7 @@ private theorem asks_no_receive
   | nil => simp [tookAbove]
   | cons e more ih =>
     intro w member
-    rw [tookAbove] at member
-    rcases List.mem_append.mp member with here | later
+    rcases List.mem_append.mp (tookAbove.eq_def .. ▸ member) with here | later
     · cases e with
       | above asked =>
         obtain rfl := List.mem_singleton.mp here
