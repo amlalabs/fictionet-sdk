@@ -137,7 +137,7 @@ private theorem _root_.StackGlue.Poll.TcpLeavingKept.remove_added
   obtain ⟨_, _, _, _, taken⟩ := StackEffect.add_tcp_taken tcpEntries add
   have found := tcpSockets_row_of_ok_iff.mpr ⟨_, _, taken.left, rfl, taken.now, rfl⟩
   rcases StackEffect.socketSet_remove_tcp_iff.mp remove with ⟨gone, _, _⟩ | ⟨_, _, _, removed, _, rfl⟩
-  · cases Library.ok_inj (gone.symm.trans (tcpSockets_row_of_of_entriesMetaEq found same))
+  · cases Library.ok_inj (gone.symm.trans (tcpSockets_row_of_of_entriesMetaEq same found))
   · exact .of_marks (remove_marks removed)
 
 /-- A fresh row for a listener. -/
