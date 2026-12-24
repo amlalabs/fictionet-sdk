@@ -72,9 +72,7 @@ private theorem link_few (rel : configuredLinkRelForMedium cfg mtu medium s l h)
   | Ip => exact rel.1.addresses_few
   | Ethernet =>
     unfold configuredLinkRelForMedium at rel
-    split at rel
-    · exact rel.1.addresses_few
-    · exact rel.1.addresses_few
+    by_cases six : 1280 ≤ mtu.val <;> simp only [six, ↓reduceIte] at rel <;> exact rel.1.addresses_few
 
 variable {p : PublicProfile}
 
@@ -95,7 +93,9 @@ end Link
 /-- Link holds four IPv4 addresses or fewer. -/
 theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p s m) : s.stack.link.addresses_len.val ≤ 4 :=
-  let ⟨_, stands⟩ := link_stands at_.lower; link_few stands
+  have ⟨_, stands⟩ := link_stands at_.lower
+  have few := link_few stands
+  few
 
 /-- **A step that sets nothing** and shows the same keeps the addressing last applied in the layers. -/
 theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : PublicModel p}
