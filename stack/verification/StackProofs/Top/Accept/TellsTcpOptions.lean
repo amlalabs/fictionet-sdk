@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollTcpTableRanSettings
 The `Ok ()` arm of `TellsTcp` for `.tcpOptions`. When `set_options` succeeds, the handle is held,
 the asked hop limit is not `some 0`, every host call made is a `Set` on the handle's opened
 connection (either taken or refused for want of a connection), and the connection runs with the
-asked options given that it ran with the handle's previous options before the call.
+asked options: before the call it ran with those the handle had (`ProgramOf.runs`).
 
 Stated for `userCalls (tcpHostEvents calls)` where `tcpSetOptionsCalls` names `calls`. An arm of
 the clause, not the clause. -/
@@ -29,7 +29,6 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle asked = ok (.Ok (), next))
     (named : tcpSetOptionsCalls p.tcp before.sockets.tcp handle asked = ok calls)
-    (priorRuns : ∀ nm, g.nm handle = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options handle))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step) :
     TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g
       { g with options := put g.options handle asked, answered := put g.answered handle none }
@@ -95,7 +94,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
       rw [hEvents]
       exact userCalls_append_tcpHostEvents r.tcpEvents calls
     rw [hEvs]
-    exact runsWith_of_give_changed hCallsAt.1 hSock.options hNewSettings (priorRuns nm hNm)
+    exact runsWith_of_give_changed hCallsAt.1 hSock.options hNewSettings (program.runs handle nm hNm)
 
 #print axioms tellsTcp_options_ok
 
