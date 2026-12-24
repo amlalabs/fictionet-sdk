@@ -85,7 +85,7 @@ theorem WakeIpFrom.of_reached (s : Settings) {iface last : p.Iface} {sockets fin
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p} {r : Records}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
     (settings : s.ip = m.base.ipCfg) (logs : r.ipLog = m.ipLog) : WakeIpFrom s calls m r :=
-  ProgramTrace.along (Inv := fun _ _ m (r : Records) => s.ip = m.base.ipCfg ∧ r.ipLog = m.ipLog)
+  ProgramTrace.along (p := p) (Inv := fun _ _ m (r : Records) => s.ip = m.base.ipCfg ∧ r.ipLog = m.ipLog)
     (Goal := fun calls m r => WakeIpFrom s calls m r)
     (fun _ _ _ => trivial)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ r} reached table ⟨settings, logs⟩ ih next seen valid there items => by
@@ -94,6 +94,7 @@ theorem WakeIpFrom.of_reached (s : Settings) {iface last : p.Iface} {sockets fin
       have logs' : (r.and (recordsSeen seen items)).ipLog = next.ipLog := by
         show r.ipLog ++ PublicObservation.ipSteps seen = _
         rw [valid.follows.ipLog, logs]
+        rfl
       exact ⟨fun step shown => WakeIp.of_call call there kept.ready settings' logs' shown,
         ih there kept ⟨settings', logs'⟩⟩)
     calls reached table ⟨settings, logs⟩

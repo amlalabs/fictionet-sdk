@@ -61,7 +61,7 @@ def ClosedMeetsRfc : Prop :=
 /-- The statement for the steps of the run follows, and with it the text's. -/
 theorem runMeetsRfc_of_closed (closed : ClosedMeetsRfc) : RunMeetsRfc := by
   refine ⟨codeOffsets, ?_⟩
-  intro p initial last final start calls
+  intro p initial start last final calls
   obtain ⟨s, made, all⟩ := closed p start
   obtain ⟨steps, runs⟩ := all calls
   obtain ⟨⟨m, model, reached⟩, each⟩ := id runs

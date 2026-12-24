@@ -57,6 +57,40 @@ private theorem slot_apart {row other : U32} (ne : row ≠ other) :
     (UScalar.cast .Usize row : Usize) ≠ UScalar.cast .Usize other := fun same =>
   ne (UScalar.eq_of_val_eq (by rw [← handleRow_val row, same, handleRow_val]))
 
+/-- The entries of a row whose entry has the reports of the calls written in. -/
+theorem tcpEntryAt_after {es es' : Slice sockets.TcpEntry} {row : U32}
+    (read : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es)
+    (read' : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set'.tcp.entries = ok es')
+    (length : es'.length = es.length)
+    (left : ∀ e, es[(UScalar.cast .Usize row : Usize)]? = some e →
+      es'[(UScalar.cast .Usize row : Usize)]? = some (tcpEntryAfterCalls (UScalar.cast .Usize row) e calls)) :
+    TcpEntryAt set' row e ↔
+      ∃ e₀, TcpEntryAt set row e₀ ∧ e = tcpEntryAfterCalls (UScalar.cast .Usize row) e₀ calls := by
+  rw [tcpEntryAt_iff read']
+  constructor
+  · intro at_
+    have bound := (List.getElem?_eq_some_iff.mp at_).1
+    have within : (UScalar.cast .Usize row : Usize).val < es.val.length := by
+      have : es'.val.length = es.val.length := length
+      omega
+    have was : es[(UScalar.cast .Usize row : Usize)]? = some (es.val[(UScalar.cast .Usize row : Usize).val]) :=
+      List.getElem?_eq_getElem within
+    exact ⟨_, (tcpEntryAt_iff read).2 was, Option.some.inj (at_.symm.trans (left _ was))⟩
+  · rintro ⟨_, was, rfl⟩
+    exact left _ ((tcpEntryAt_iff read).1 was)
+
+/-- The same handles name the entries of such a row. -/
+theorem tcpNamed_after (left : ∀ e, TcpEntryAt set' k.row e ↔
+      ∃ e₀, TcpEntryAt set k.row e₀ ∧ e = tcpEntryAfterCalls (UScalar.cast .Usize k.row) e₀ calls) :
+    TcpNamed set' k e ↔ ∃ e₀, TcpNamed set k e₀ ∧ e = tcpEntryAfterCalls (UScalar.cast .Usize k.row) e₀ calls := by
+  have tags := fun e => (tcpEntryAfterCalls_keeps (UScalar.cast .Usize k.row) e calls).2.1
+  constructor
+  · rintro ⟨minted, at_, tag⟩
+    obtain ⟨e₀, was, rfl⟩ := (left _).1 at_
+    exact ⟨e₀, ⟨minted, was, (tags _).symm.trans tag⟩, rfl⟩
+  · rintro ⟨e₀, ⟨minted, was, tag⟩, rfl⟩
+    exact ⟨minted, (left _).2 ⟨e₀, was, rfl⟩, (tags _).trans tag⟩
+
 /-- From what the native call leaves in the entries. -/
 theorem TcpRowWritten.of_entries {slot : Usize} {es es' : Slice sockets.TcpEntry} (minted : h.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp set.tcp h = ok (.Ok slot))
@@ -71,20 +105,8 @@ theorem TcpRowWritten.of_entries {slot : Usize} {es es' : Slice sockets.TcpEntry
   obtain ⟨_, old, again, rfl, here, tag⟩ := tcpSockets_row_of_ok_iff.1 row
   cases Library.ok_inj (read.symm.trans again)
   refine ⟨old, here, fun new here' generation => ⟨⟨minted, (tcpEntryAt_iff read).2 here, tag⟩,
-    (tcpEntryAt_iff read').2 here', generation, fun row e ne => ?_, ⟨es, es', read, read', length⟩, epoch⟩⟩
-  have apart := slot_apart ne
-  rw [tcpEntryAt_iff read']
-  constructor
-  · intro at_
-    have bound := (List.getElem?_eq_some_iff.mp at_).1
-    have within : (UScalar.cast .Usize row : Usize).val < es.val.length := by
-      have : es'.val.length = es.val.length := length
-      omega
-    have was : es[(UScalar.cast .Usize row : Usize)]? = some (es.val[(UScalar.cast .Usize row : Usize).val]) :=
-      List.getElem?_eq_getElem within
-    exact ⟨_, (tcpEntryAt_iff read).2 was, Option.some.inj (at_.symm.trans (others _ _ apart was))⟩
-  · rintro ⟨_, was, rfl⟩
-    exact others _ _ apart ((tcpEntryAt_iff read).1 was)
+    (tcpEntryAt_iff read').2 here', generation, fun row e ne =>
+      tcpEntryAt_after read read' length fun e => others _ e (slot_apart ne), ⟨es, es', read, read', length⟩, epoch⟩⟩
 
 /-- The reports of the calls, written in the entry of a socket and in the ledger. -/
 theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoch = set.tcp.epoch)
@@ -156,14 +178,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       cases k; cases h; simp_all
     · exact (minted (tag.symm.trans (here.gone in_).1)).elim
   -- On the other rows the same handles name the entries, with the reports written in.
-  have off_row {k e} (row : k.row ≠ h.row) : TcpNamed set' k e ↔
-      ∃ e₀, TcpNamed set k e₀ ∧ e = tcpEntryAfterCalls (UScalar.cast .Usize k.row) e₀ calls := by
-    constructor
-    · rintro ⟨minted, at_, tag⟩
-      obtain ⟨e₀, was, rfl⟩ := (written.others _ _ row).1 at_
-      exact ⟨e₀, ⟨minted, was, (keeps _ _).2.1.symm.trans tag⟩, rfl⟩
-    · rintro ⟨e₀, ⟨minted, was, tag⟩, rfl⟩
-      exact ⟨minted, (written.others _ _ row).2 ⟨e₀, was, rfl⟩, (keeps _ _).2.1.trans tag⟩
+  have off_row {k e} (row : k.row ≠ h.row) := tcpNamed_after (e := e) fun e => written.others k.row e row
   refine
     { tcps := fun k => ?_
       tcpOnce := once

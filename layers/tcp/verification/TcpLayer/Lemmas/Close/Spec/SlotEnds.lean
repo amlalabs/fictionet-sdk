@@ -81,26 +81,24 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- While ISS < SND.MAX the row's SND.UNA says whether our SYN is acknowledged; before that no
 SYN was sent. -/
-theorem unacked_of_match {nm : Nat}
+theorem acked_of_match {nm : Nat}
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (connected : HasFourTuple row.state) (reached : row.send.iss.val ≤ row.send.max.val)
-    (low : row.send.una.val ≤ row.send.iss.val) :
-    (sndState inc.agreed inc.proto).synAcked = false := by
+    (within : row.send.una.val ≤ row.send.max.val) :
+    (sndState inc.agreed inc.proto).synAcked = decide (row.send.iss.val < row.send.una.val) := by
   by_cases sent : row.send.iss.val < row.send.max.val
-  · rw [(hm.snd_sync connected sent).2.2.2.1]
-    exact decide_eq_false (Nat.not_lt.mpr low)
-  · exact synAcked_of_iss_none _ _ (TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _
-      (hm.unsent_syn_no_syns connected (by omega)).1)
+  · exact (hm.snd_sync connected sent).2.2.2.1
+  · rw [synAcked_of_iss_none _ _ (TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _
+      (hm.unsent_syn_no_syns connected (by omega)).1), decide_eq_false (by omega)]
 
 /-- The same from the slot's invariant. -/
-theorem unacked_of_slot (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+theorem acked_of_slot (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s slot row) (connected : HasFourTuple row.state) {nm : Nat}
-    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
-    (low : row.send.una.val ≤ row.send.iss.val) :
-    (sndState inc.agreed inc.proto).synAcked = false := by
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) :
+    (sndState inc.agreed inc.proto).synAcked = decide (row.send.iss.val < row.send.una.val) := by
   have bounds := (rows.slot_wf slot row present).connected connected
-  exact unacked_of_match hm connected (Nat.le_trans bounds.iss_le_una
-    (Nat.le_trans bounds.una_le_next bounds.next_le_max)) low
+  have within := Nat.le_trans bounds.una_le_next bounds.next_le_max
+  exact acked_of_match hm connected (Nat.le_trans bounds.iss_le_una within) within
 
 /-- What the log says of a RECEIVE before the end holds after entries that refuse none. -/
 theorem untold_of_slot
@@ -165,7 +163,7 @@ theorem rowEnd_of_slot_deleted
     (notListen : cause ≠ .toListenTimeout) (notPassive : cause ≠ .hardIcmp true)
     (why : match row'.incarnation.ended with
       | some e => ∃ e', endError e = some e' ∧ (tellsEnd cause e' = true ∨
-          (cause = .abort ∧ e' = .connectionRefused ∧ (sndState inc.agreed p).synAcked = false))
+          (cause = .abort ∧ e' = if (sndState inc.agreed p).synAcked then .connectionReset else .connectionRefused))
       | none => cause ≠ .timeout ∧ cause ≠ .abort ∧ ∀ b, cause ≠ .hardIcmp b)
     (start : inc'.start = inc.start := by rfl) :
     RowEnd (bufLaw laws) row' (init ++ [inc']) := by
@@ -214,7 +212,7 @@ theorem rowEnd_of_slot_reset
       rcases List.mem_cons.mp listed with same | later
       · cases same
       · exact silent t d e later))
-    (unacked_of_slot rows present connected hm)
+    (acked_of_slot rows present connected hm)
     (numbered_of_slot rows present open_ generation) start
 
 end
