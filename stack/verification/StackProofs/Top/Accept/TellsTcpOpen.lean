@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.AcceptHandshake
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Accept.TcpFreshRow
 import StackProofs.Top.Accept.TcpOpened
@@ -7,12 +8,11 @@ import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 
 /-! # `Tells` for `listen`, `connect` and `accept` answering `Ok`
 
-`tellsCall_listen_ok`, `tellsCall_connect_ok`, and `tellsCall_accept_none` for `accept` answering `Ok none`, whichever way
-it went.
+`tellsCall_listen_ok`, `tellsCall_connect_ok`, `tellsCall_accept_none` for `accept` answering `Ok none`, whichever way it
+went, and `tellsCall_accept_handover` for one that handed a stream over and has a fresh row, or found no place for one.
 
-NOT PROVED: `accept` answering `Ok (some h)`. That the handshake was done, or its user had ended it, is not known of a
-connection in SYN-SENT or CLOSED (`handshake_of_status`), and where the fresh row was refused the text is false of the
-code (#1459). -/
+NOT PROVED: `accept` that handed a stream over and whose fresh row was refused (`listenRefused`, `optionsRefused`). There
+the text is false of the code: it answers no row while a place is free (#1459). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
@@ -111,7 +111,7 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
     cases (accept_pending_no_call row status waits ran).unique named
     refine ⟨g, rfl, rfl, ?_⟩
     rw [row, Records.and_silent _ silent rfl]
-    exact ⟨row, .inl ⟨rfl, rfl, fun _ _ has => (handshake_of_status stands (minted h row) has status).1 waits⟩⟩
+    exact ⟨row, .inl ⟨rfl, rfl, fun _ _ has => stands.handshake_waits (minted h row) has status waits⟩⟩
   | @relisten h _ _ row status closed nothing listen =>
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made stands.program.tcpTable
       stands.reached.tcpLive stands.table.named (minted h row) listen
@@ -120,8 +120,33 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
     rw [row]
     exact ⟨row, .inr ⟨call, nm, once, listens, rfl, runs⟩⟩
 
+/-- `accept` that handed a stream over, where the fresh row was not refused. -/
+theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
+    {minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus}
+    {fresh : Option sockets.TcpHandle} {next : p.Sockets} (row : listener.row = some h)
+    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st))
+    (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
+    (closed : st.state = .Closed →
+      sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
+    (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options (.Ok fresh) next)
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
+      ok (.Ok (some h), next, { listener with row := fresh })) :
+    TellsCall codeOffsets s (PublicCall.accept (p := p) (before := before) listener minted (.Ok (some h)) next
+      { listener with row := fresh } ran) := by
+  have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu) (timed := true)
+    p.storage.tcpLayer.rows ran
+  obtain ⟨calls, named, -⟩ := calls_ 0#u32
+  refine tellsCall_tcp named @fun _ m _ _ steps step stands _ _ _ records => ?_
+  obtain ⟨_, again, made, -⟩ := calls_ m.base.mtu
+  cases Library.ok_inj (named.symm.trans again)
+  obtain ⟨told, next⟩ := stands.next_row arm ((tcpAcceptCalls_handover row status state closed).symm.trans named) made
+    steps step
+  exact ⟨told, row, rfl, rfl, next, fun listens _ has =>
+    stands.handshake_of_handover (minted h row) listens has status state closed⟩
+
 #print axioms tellsCall_listen_ok
 #print axioms tellsCall_connect_ok
 #print axioms tellsCall_accept_none
+#print axioms tellsCall_accept_handover
 
 end StackAccept
