@@ -243,6 +243,23 @@ theorem JoinLessons.fromBelow (lessons : JoinLessons lo up tells learns I₁ I�
     JoinLessons lo up tells learns (fun s h => I₁ s h ∧ FromBelow P h) I₂ backM backU okT valid :=
   ⟨lessons.toHeldLessons.fromBelow, lessons.compat⟩
 
+/-- The upper layer's half: giving its lesson takes nothing from below. -/
+theorem JoinLessons.upperFromBelow {P : Ab → Prop}
+    (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid) :
+    JoinLessons lo up tells learns I₁ (fun s h => I₂ s h ∧ FromBelow P h) backM backU okT valid where
+  learned := fun ⟨i, fb⟩ => by
+    obtain ⟨o, u', e, i', good⟩ := lessons.learned i
+    exact ⟨o, u', e, ⟨i', fb⟩, good⟩
+  told := lessons.told
+  release := lessons.release
+  held := fun hok k => by
+    obtain ⟨-, -, -, fb⟩ := k.drop
+    obtain ⟨o, u', e, k', good⟩ := lessons.held hok (k.mono fun _ _ j => j.1)
+    exact ⟨o, u', e, k'.fromBelow ((fromBelow_append _ _).mp fb).1, good⟩
+  compat := fun hok e r ⟨i, fb⟩ => by
+    obtain ⟨v', e', i'⟩ := lessons.compat hok e r i
+    exact ⟨v', e', i', fb⟩
+
 end Lessons
 
 end Calls
