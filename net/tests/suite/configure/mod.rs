@@ -3,7 +3,8 @@
 //! borrows: the addresses still configured (`held`), the ICMP messages owed
 //! (`owed`), the ARP replies queued (`arp`), the datagrams of a closed socket (`closed`), and the path MTU
 //! and Redirect learned (`learned`). And where the host sends from an
-//! address it only takes in under `any_ip` (`taken`), also on bare IP.
+//! address it only takes in under `any_ip` (`taken`), and when a segment
+//! refused below goes (`way_back`), both also on bare IP.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::{Cell, RefCell};
@@ -25,6 +26,7 @@ mod held;
 mod learned;
 mod owed;
 mod taken;
+mod way_back;
 
 type Frames = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -228,7 +230,11 @@ fn frame(
         covered.extend([0, 0, (len >> 8) as u8, len as u8, 0, 0, 0, protocol]);
     }
     covered.extend(&payload);
-    let at = if protocol == UDP { 6 } else { 2 };
+    let at = match protocol {
+        UDP => 6,
+        TCP => 16,
+        _ => 2,
+    };
     payload[at..at + 2].copy_from_slice(&sum(&covered));
     let mut f = mac(OWN).to_vec();
     f.extend(mac(from));
@@ -444,7 +450,9 @@ impl<TM: TcpMemory, UM: UdpMemory> Host<TM, UM> {
             && station(s.payload[23])
         {
             let last = s.payload[23];
-            let mut m = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+            // A router says that it is one (RFC 4861 section 4.4).
+            let flags = if last == PEER { 0x60 } else { 0xe0 };
+            let mut m = vec![136, 0, 0, 0, flags, 0, 0, 0];
             m.extend(&s.payload[8..24]);
             m.extend([2, 1]);
             m.extend(mac(last));

@@ -56,6 +56,7 @@ public import FictionetLayerTcpCounted.Tcp_offer_reset
 public import FictionetLayerTcpCounted.Tcp_owe_with_ts
 public import FictionetLayerTcpCounted.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcpCounted.Tcp_persistent_listener_slot_loop
+public import FictionetLayerTcpCounted.Tcp_prepared_is_row
 public import FictionetLayerTcpCounted.Tcp_pull_report_at
 public import FictionetLayerTcpCounted.Tcp_pull_report_loop
 public import FictionetLayerTcpCounted.Tcp_report

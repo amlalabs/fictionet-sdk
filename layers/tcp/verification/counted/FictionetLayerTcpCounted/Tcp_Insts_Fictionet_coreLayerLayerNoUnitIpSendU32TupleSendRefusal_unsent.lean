@@ -2,6 +2,8 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 import all FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+public import FictionetLayerTcpCounted.Tcp_deferred_chosen
+public import FictionetLayerTcpCounted.Tcp_prepared_is_row
 public import FictionetLayerTcpCounted.Tcp_too_large_chosen
 public import FictionetLayerTcpCounted.Tcp_unsent_chosen
 public import FictionetLayerTcpCounted.icmp_Conn_resolution_failed_v6
@@ -28,9 +30,15 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   _root_.Counted.tick.{0}
   match why with
   | fictionet_interface_datagrams.SendRefusal.Arguments =>
-    Tcp.unsent_chosen memoryMemoryInst self now
+    let b ← Tcp.prepared_is_row memoryMemoryInst self
+    if b
+    then Tcp.deferred_chosen memoryMemoryInst self now
+    else Tcp.unsent_chosen memoryMemoryInst self now
   | fictionet_interface_datagrams.SendRefusal.NoRoute =>
-    Tcp.unsent_chosen memoryMemoryInst self now
+    let b ← Tcp.prepared_is_row memoryMemoryInst self
+    if b
+    then Tcp.deferred_chosen memoryMemoryInst self now
+    else Tcp.unsent_chosen memoryMemoryInst self now
   | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
     Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
   | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
@@ -70,6 +78,8 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal)  :
     Up (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) := by
+  have := @fictionet_layer_tcp.Counted.Tcp.prepared_is_row.up
+  have := @fictionet_layer_tcp.Counted.Tcp.deferred_chosen.up
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.up
   have := @fictionet_layer_tcp.Counted.Tcp.too_large_chosen.up
   have := @fictionet_layer_tcp.Counted.icmp.Conn.resolution_failed_v6.up
@@ -83,6 +93,8 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal)  :
     Down (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) := by
+  have := @fictionet_layer_tcp.Counted.Tcp.prepared_is_row.down
+  have := @fictionet_layer_tcp.Counted.Tcp.deferred_chosen.down
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.down
   have := @fictionet_layer_tcp.Counted.Tcp.too_large_chosen.down
   have := @fictionet_layer_tcp.Counted.icmp.Conn.resolution_failed_v6.down

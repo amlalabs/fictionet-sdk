@@ -3989,12 +3989,17 @@ impl<M: Memory> Layer for Tcp<M> {
     }
 
     /// A carrier size refusal supplies the segment budget including TCP
-    /// headers. Other refusals count as a segment lost in transit.
+    /// headers. The host can get a route or the source address at any time, so
+    /// a connection's segment without one waits as one the layer below answers
+    /// "later". Other refusals count as a segment lost in transit.
     #[cold]
     #[inline(never)]
     fn unsent(&mut self, now: u64, why: SendRefusal) {
         match why {
             SendRefusal::TooLarge(limit) => self.too_large_chosen(now, icmp::Limit::Segment(limit)),
+            SendRefusal::Arguments | SendRefusal::NoRoute if self.prepared_is_row() => {
+                self.deferred_chosen(now);
+            }
             SendRefusal::Arguments | SendRefusal::NoRoute | SendRefusal::LocalNetwork => {
                 self.unsent_chosen(now);
             }
