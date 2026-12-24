@@ -198,10 +198,8 @@ theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r
       (tcpRel_of_reached stands.reached stands.records stands.holds) (within nm has) read)
     fun nm has who count data asked => ?_
   obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
-  rcases List.mem_pair.mp is with is | is
-  · cases is
-    exact none_ nm has who count data _ member
-  · cases is
+  rcases List.mem_pair.mp is with is | is <;> cases is
+  exact none_ nm has who count data _ member
 
 /-- Calls with no report of a connection. -/
 theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
@@ -274,7 +272,8 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
       rw [closed] at waits
       rcases waits with is | is <;> cases is
     · unfold TcpTop.BeforeEstablished
-      cases state : row.incarnation.state <;> simp_all [tcpSocketState]
+      revert waits
+      cases row.incarnation.state <;> simp [tcpSocketState]
   · intro notListen notSent notReceived notClosed
     refine connectionNow_of_log ((TcpTop.open_row_handshake rel read same ?_).mono fun _ _ said => said.2 ?_)
     · intro closed

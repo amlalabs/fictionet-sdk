@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollTcpTableRanSettings
 /-! # The step law for `set_options`, `remove_tcp` and `release_tcp` answering `Ok ()`
 
 A socket without a connection leaves no row behind: the settlement in `free_if_settled` lets it go
-(`ProgramOf.settled`).
+(`ProgramOf.settled_unopened`).
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -134,7 +134,7 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
     (written new now generation) freed (fun left unopened => ?_) told_.2.2
   · rw [shape, ← tcp_row_of_slot row]; exact remove_onRow pulled
   · rw [shape] at made
-    rw [stands.program.settled stands.reached.tcpLive stands.table minted row (pre := _ :: pulls) made
+    rw [stands.program.settled_unopened stands.reached.tcpLive stands.table minted row (pre := _ :: pulls) made
       (quiet_abort_pulls pulled) unopened, left] at state
     cases state
 
@@ -174,7 +174,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
   · rcases ways with ⟨nm, on, -⟩ | ⟨first, _, _, pulls, settled, before_, shape, -, pulled, free⟩
     · cases (Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)).symm.trans unopened
     · rw [shape, ← List.cons_append, ← List.append_assoc] at made
-      have over := stands.program.settled stands.reached.tcpLive stands.table minted row made (fun c mem => by
+      have over := stands.program.settled_unopened stands.reached.tcpLive stands.table minted row made (fun c mem => by
         rcases List.mem_append.mp mem with early | late
         · rcases before_ with ⟨rfl, -⟩ | ⟨_, -, rfl⟩
           · cases early

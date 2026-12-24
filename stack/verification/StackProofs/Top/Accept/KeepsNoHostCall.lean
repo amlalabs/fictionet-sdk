@@ -45,7 +45,7 @@ theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p befor
     rw [TcpClock, noClock] at clock
     exact clock.trans (stands.program.tcpNow.trans program.tcpNow.symm)
   obtain ⟨now, nowRan, at_, -⟩ := shown.device
-  have stood : StandsAt o s n _ told r := ⟨m, stands.reached, stands.records, program, stands.table.ready⟩
+  have stood : StandsAt o s n _ told r := ⟨_, stands.reached, stands.records, program, stands.table.ready⟩
   obtain ⟨_, _, _, after_, _⟩ :=
     stood.same_state ⟨now, nowRan, at_⟩ shown.addressing noPoll device limit anyIp nothing
   exact after_
@@ -59,15 +59,13 @@ theorem ProgramOf.ending_unheld {state : p.State} {g : Program} {r : Records} (p
     simp only [Program.ending, put]
     split <;> simp_all
   refine program.frame_tcp rfl ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩⟩
-    program.tcpPlaces { over, tcps := rfl, nm := rfl, shown := rfl, udps := rfl, port := rfl, bound := rfl,
-      draft := rfl, drafted := rfl, next := rfl, udpOptions := rfl, leaving := rfl, tcpRows := rfl, udpRows := rfl,
-      udpError := rfl, permitted := rfl, options := rfl } ?_ program.limit program.anyIp program.now program.addrs
+    program.tcpPlaces { Program.SameButTcpSockets.refl g with over } ?_ program.limit program.anyIp program.now program.addrs
     (program.given.frame rfl rfl rfl) program.tcpNow program.settled
   intro k e named
   have other : k ≠ h := fun is => unheld (is ▸ (program.tcps k).mpr ⟨e, named⟩)
   have was := program.tcp k e named
   exact { named := was.named, nm := was.nm, listens := was.listens, icmp := was.icmp, abandoned := was.abandoned,
-          options := was.options, room := by simpa only [Program.ending, put, if_neg other] using was.room }
+          options := was.options, room := by simpa only [Program.ending, put, ite_eq_right other] using was.room }
 
 #print axioms keepsProgram_no_call
 #print axioms ProgramOf.ending_unheld

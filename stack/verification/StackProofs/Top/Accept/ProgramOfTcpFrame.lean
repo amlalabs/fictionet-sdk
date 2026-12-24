@@ -37,6 +37,9 @@ structure Program.SameButTcpSockets (g g' : Program) : Prop where
   permitted : g'.permitted = g.permitted
   options : g'.options = g.options
 
+theorem Program.SameButTcpSockets.refl (g : Program) : Program.SameButTcpSockets g g :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 variable {p : PublicProfile}
 
 /-- Every TCP row of the two sets has the same tag, state and generation. -/

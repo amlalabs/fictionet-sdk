@@ -116,11 +116,11 @@ theorem Program.after_reported (o : Offsets) (s : Settings) (g : Program) (step 
   · simp only [Program.after]
     cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    exact if_neg fun ⟨d, _, _, came⟩ => noOctets d came
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => noOctets d came
   · simp only [Program.after]
     cases call : step.call <;> simp_all [Program.reported]
   · funext h
-    exact if_neg fun ⟨d, _, _, came⟩ => noReset d came
+    exact ite_eq_right fun ⟨d, _, _, came⟩ => noReset d came
   · funext h
     simp only [Program.after, udp, Program.reported]
     cases g.port h <;> rfl

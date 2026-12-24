@@ -83,7 +83,7 @@ theorem ProgramOf.abort_taken (program : ProgramOf o s before g r) (live : TcpTa
   rfl
 
 /-- With no connection the settlement of the row lets it go. -/
-theorem ProgramOf.settled (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
+theorem ProgramOf.settled_unopened (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
     (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) {settled : Bool}
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp

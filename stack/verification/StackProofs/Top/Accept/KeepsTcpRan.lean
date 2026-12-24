@@ -65,15 +65,14 @@ private theorem tcp_step_quiet (has : call.TcpCallsOf calls) (shown : StepOf cal
 
 /-! ## The host calls -/
 
-/-- Host calls that leave the number of TCP's rows. -/
-def KeepCountCall : TcpSettleCall → Prop
-  | .inl (.OpenPassive .., _) | .inl (.OpenActive .., _) | .inl (.Set .., _)
-  | .inl (.Abort .., _) | .inl (.Close .., _) | .inl (.Release .., _) | .inr (.inl _) | .inr (.inr ()) => True
-  | _ => False
+/-- A host call that writes and reads no octets in place. -/
+def PlainCall : TcpSettleCall → Prop
+  | .inl (.SendWritten .., _) | .inl (.ReceiveRead .., _) => False
+  | _ => True
 
 theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32} {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
-    (ran : TcpHostRan mem laws mtu opens timed now host calls last) (counts : ∀ c ∈ calls, KeepCountCall c.1) :
+    (ran : TcpHostRan mem laws mtu opens timed now host calls last) (counts : ∀ c ∈ calls, PlainCall c.1) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count last.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows := by
   induction ran with
@@ -81,17 +80,13 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.me
   | @call _ _ _ question _ _ _ _ ran _ ih =>
     refine (ih fun c mem => counts c (List.mem_cons_of_mem _ mem)).trans ?_
     have counts := counts _ (List.mem_cons_self ..)
-    unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at ran
-    rcases question with ⟨call, _⟩ | _ | ⟨⟩ <;> simp only at ran <;>
-      obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv ran <;> obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-    · cases call with
-      | OpenPassive => exact TcpTop.host_call_open_passive_keeps_count laws asked
-      | OpenActive => exact TcpTop.host_call_open_active_keeps_count laws asked
-      | Set => exact TcpTop.host_call_set_keeps_count laws asked
-      | Abort => exact TcpTop.host_call_abort_keeps_count laws asked
-      | Close => exact TcpTop.host_call_close_keeps_count laws asked
-      | Release => exact TcpTop.host_call_release_keeps_count laws asked
-      | _ => exact counts.elim
+    rcases question with ⟨call, _⟩ | _ | ⟨⟩ <;> obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv ran <;>
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
+    · cases call <;> first
+        | exact counts.elim
+        | obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv asked
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
+          exact TcpTop.host_call_keeps_count laws asked
     · exact TcpTop.settle_keeps_count laws asked
     · exact TcpTop.pull_report_at_keeps_count laws asked
   | rows same _ ih => exact (ih counts).trans same.count
@@ -101,14 +96,14 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.me
 /-- The table has its places after host calls that leave the number of TCP's rows. -/
 theorem TcpPlaces.ran {one two : p.TcpTable} {mtu : U32} (places : TcpPlaces s one)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens timed one calls two)
-    (counts : ∀ c ∈ calls, KeepCountCall c.1)
+    (counts : ∀ c ∈ calls, PlainCall c.1)
     (length : ∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es ∧
       es.length = s.tcpPlaces) : TcpPlaces s two := by
   obtain ⟨⟨n, rows, count⟩, -, small⟩ := places
   refine ⟨⟨n, ?_, count⟩, length, small⟩
   unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at rows ⊢
   simp only [lift, Std.bind_ok] at rows ⊢
-  exact (tcpHostRan_keeps_count ran.ran counts).trans rows
+  exact (tcpHostRan_keeps_count ran.1 counts).trans rows
 
 theorem TcpRowWritten.places {set set' : p.Sockets} {old new : sockets.TcpEntry}
     (written : TcpRowWritten set set' handle calls old new) (places : TcpPlaces s set.tcp) :
@@ -122,7 +117,7 @@ theorem TcpRowWritten.places {set set' : p.Sockets} {old new : sockets.TcpEntry}
 /-- A host call of a call on the row `slot` that receives nothing: it leaves the number of rows, sets options on that
 row alone, and changes who holds no other. -/
 structure OnRow (slot : Usize) (c : TcpSettleCall × TcpSettleAnswer) : Prop where
-  counts : KeepCountCall c.1
+  counts : PlainCall c.1
   sets : ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot
   within : NumbersWithin (· = slot) c.1 c.2
 
@@ -134,7 +129,7 @@ private theorem onRow_of_open {slot : Usize} {nm : TcpName} {asked : TcpHostCall
     (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) slot c)
     (given : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, [])))
     (within : ∀ c ∈ calls, NumbersWithin (· = slot) c.1 c.2) : ∀ c ∈ calls, OnRow slot c := by
-  have counts {call data} (opening : opensCall call = true) : KeepCountCall (.inl (call, data)) := by
+  have counts {call data} (opening : opensCall call = true) : PlainCall (.inl (call, data)) := by
     cases call <;> first | trivial | cases opening
   intro c mem
   have here := within c mem
