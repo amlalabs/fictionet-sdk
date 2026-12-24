@@ -121,7 +121,7 @@ theorem IpAdmissionReads.sends4_run {mem : Mem} {host : HostState} {view : IpAdm
     Host.sends_from4 mem host source = ok (view.sends4 source) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
   obtain ⟨broadcast, broadcastRun, meaning⟩ :=
-    ok_of_spec (broadcast_hop4_spec mem host addresses readAddresses fits source)
+    ok_of_spec (broadcast4_spec mem host addresses readAddresses fits source)
   unfold Host.sends_from4 IpAdmissionView.sends4
   simp only [reads.holds4_run, reads.takes4_run, broadcastRun, bind_ok, meaning, sameAddresses]
   cases view.holds4 source <;> cases view.takes4 source <;> simp

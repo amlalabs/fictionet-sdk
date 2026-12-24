@@ -131,10 +131,11 @@ def Replaceable (cfg : HostConfig) (st : HostPaths) (ipv6 : Bool) (g : List UInt
   ipv6 = false ∧ g ∈ st.failed ∧ ∃ d ∈ cfg.gateways4, d ∉ st.failed
 
 /-- A first hop the link sends a datagram to at its link-layer broadcast
-address: an IPv4 limited broadcast, or the directed broadcast of a connected
-network (RFC 1122 3.3.6). IPv6 has no broadcast. -/
+address: an IPv4 limited broadcast, 169.254.255.255, "which is the broadcast
+address for the Link-Local prefix" (RFC 3927 2.6.2), or the directed broadcast of
+a connected network (RFC 1122 3.3.6). IPv6 has no broadcast. -/
 def linkBroadcastHop (cfg : HostConfig) (ipv6 : Bool) (hop : List UInt8) : Bool :=
-  !ipv6 && (limited4 hop || cfg.broadcast4 hop)
+  !ipv6 && (limited4 hop || hop == [169, 254, 255, 255] || cfg.broadcast4 hop)
 
 /-- RFC 1122 3.3.6 for a datagram on path `k` to first hop `hop`: the link does
 not send it to its broadcast address (`linkBroadcastHop`), or its IP

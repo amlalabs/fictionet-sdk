@@ -4,7 +4,7 @@ public import FictionetLayerIp.Groups.Host_sends_from4
 import all FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
-public import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+public import FictionetLayerIpCounted.v4_broadcast4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,7 +38,7 @@ def Host.sends_from4
   else
     let b1 ← v4.Host.any_ip_ours4 memoryMemoryInst self address
     if b1
-    then let b2 ← v4.broadcast_hop4 memoryMemoryInst self address
+    then let b2 ← v4.broadcast4 memoryMemoryInst self address
          _root_.Counted.C.pure (Bool.not b2)
     else _root_.Counted.C.pure false
 
@@ -57,7 +57,7 @@ theorem Host.sends_from4.up
     Up (fictionet_layer_ip.Host.sends_from4 memoryMemoryInst self address) (Host.sends_from4 memoryMemoryInst self address) := by
   have := @fictionet_layer_ip.Counted.Host.holds4.up
   have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.up
-  have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.up
+  have := @fictionet_layer_ip.Counted.v4.broadcast4.up
   unfold fictionet_layer_ip.Host.sends_from4 Host.sends_from4
   count_walk
 
@@ -76,7 +76,7 @@ theorem Host.sends_from4.down
     Down (fictionet_layer_ip.Host.sends_from4 memoryMemoryInst self address) (Host.sends_from4 memoryMemoryInst self address) := by
   have := @fictionet_layer_ip.Counted.Host.holds4.down
   have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.down
-  have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.down
+  have := @fictionet_layer_ip.Counted.v4.broadcast4.down
   unfold fictionet_layer_ip.Host.sends_from4 Host.sends_from4
   count_walk
 

@@ -27,6 +27,7 @@ mod host_calls;
 mod http1_byte_stream;
 mod interface_input;
 mod late_first_solicitation;
+mod link_local_broadcast_gateway;
 mod link_mss;
 mod malformed_packets;
 mod memory;
