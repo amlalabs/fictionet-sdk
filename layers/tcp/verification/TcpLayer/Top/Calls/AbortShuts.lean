@@ -86,14 +86,14 @@ theorem NameShut.of_abort (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨old, prior, held⟩ := (rowsKept_step_clock clock).back i row slot
   exact held.shut (names.released i old prior (held.orphaned.symm.trans gone))
 
-/-- An ABORT that was taken leaves the row to the name it was asked for, with nothing to read: it is taken only where
-a row that is not CLOSED holds the name, and it flushes what was received (RFC 9293 3.10.5). -/
+/-- An ABORT that was taken leaves the row to the name it was asked for, CLOSED and with nothing to read: it is taken
+only where a row that is not CLOSED holds the name, and it flushes what was received (RFC 9293 3.10.5). -/
 theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {now : U64} {mtu : U32}
     {data : Slice U8} {out : List U8}
     (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (.Abort nm, data)) =
       ok (.inl (.Taken, out), after)) :
     nm.generation ≠ 0#u64 ∧ ∃ row, SlotSome mem after nm.row row ∧ TcpEffect.ownsName row nm.generation ∧
-      row.recv_buffer.len = 0#usize := by
+      row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
   obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
@@ -155,7 +155,7 @@ theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before
   have positive := (active_of_open rows.rows prior open_).choose_spec.2
   obtain ⟨row, slot, held⟩ := kept.forth nm.row old prior
   refine ⟨fun zero => ?_, row, slot, ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩,
-    (emptied rfl row slot).2⟩
+    emptied rfl row slot⟩
   rw [owned.1, zero] at positive
   exact absurd positive (by decide)
 

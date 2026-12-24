@@ -177,16 +177,10 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
         · rw [show put g.over h none k = g.over k from by simp [put, eq]] at isOver
           rw [show put g.nm h none k = g.nm k from by simp [put, eq]] at hasName
           exact program.over k nm isOver hasName
-      shown := by
-        intro k
-        show put g.shown h [] k ≠ [] → ∃ nm, put g.nm h none k = some nm ∧ Receivable o s r nm (put g.shown h [] k)
-        intro some_
+      shown := fun k => by
         by_cases eq : k = h
-        · subst eq
-          simp [put] at some_
-        · rw [show put g.shown h [] k = g.shown k from by simp [put, eq]] at some_ ⊢
-          rw [show put g.nm h none k = g.nm k from by simp [put, eq]]
-          exact program.shown k some_
+        · simp [ShownWaits, Program.withoutTcp, put, eq]
+        · simpa [Program.withoutTcp, put, eq] using program.shown k
       runs := by
         intro k nm
         show put g.nm h none k = some nm → RunsWith _ nm (put g.options h newTcpOptions k)

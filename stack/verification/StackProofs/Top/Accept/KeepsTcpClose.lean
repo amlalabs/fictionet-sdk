@@ -6,7 +6,8 @@ import StackProofs.Top.Glue.PollTcpTableRanClose
 /-! # The step law for `set_options`, `abort`, `remove_tcp` and `release_tcp` answering `Ok ()`
 
 `ProgramOf` after `setTcpOptions`, `abortTcp`, `removeTcp` and `releaseTcp`, each answering `Ok ()`. All but
-`setTcpOptions` on a handle with no connection take `ShownReceivable` of the state after the call as a premise.
+`setTcpOptions` on a handle with no connection take the clause `shown` after the call as a premise, `abortTcp` only for
+the connections it did not abort.
 `removeTcp` and `releaseTcp` also take `leaving`: its `←` direction does not hold when `free_if_settled` frees at
 once a row that `Program.withoutTcp` appended to `g.leaving`.
 
@@ -314,9 +315,7 @@ theorem keepsProgram_setTcpOptions_ok_unopened (handle : sockets.TcpHandle) (min
     (by simp [Step.noPoll, said, shownBy]) onDevice.1 rfl
   refine keeps_setTcpOptions_ok handle minted asked next ran stands saw shown read tells clock ?_ ?_
   · rw [Records.and_nothing]; exact stands.program.over
-  · rw [Records.and_nothing]
-    unfold ShownReceivable
-    rw [hAfter.2.2.2.2.1, hAfter.2.1]; exact stands.program.shown
+  · rw [Records.and_nothing]; exact stands.program.shown.same hAfter.2.2.2.2.1 hAfter.2.1
 
 /-- `ProgramOf` preservation for `abortTcp` answering `Ok ()`. The connection it had is over, or
 the ABORT is on record (`Ends`). -/
@@ -332,9 +331,8 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
     (base : BaseAsAsked s m) (reached : PublicReached p (before.withTcp next) nx)
-    (shownKept : ShownReceivable codeOffsets s
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items))) :
+    (shownKept : ∀ k, (k = handle → Refusals (userCalls (recordsSeen seen items).tcpEvents)) →
+      ShownWaits codeOffsets s (r.and (recordsSeen seen items)) (g.nm k) (g.shown k)) :
     ProgramOf codeOffsets s (before.withTcp next)
       (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -366,6 +364,16 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
   have hNoRep : ∀ c ∈ calls, ∀ t, c ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report t)))) := by
     rw [hCallsEq]; intro c hc _ hEq; cases List.mem_singleton.mp hc; cases hEq
   have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
+  have hTaken : ∀ nm, userCalls (recordsSeen (tcpRanSeen (p := p) steps calls) []).tcpEvents = [.aborted nm] →
+      NoneWaits codeOffsets s (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])) nm ∧
+        Over codeOffsets s (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])) nm := by
+    intro nm taken
+    rw [hMore, hCallsEq, userCalls_single_inl] at taken
+    have one := (List.cons.inj taken).1
+    rcases hAnswer with rfl | ⟨_, rfl⟩
+    · obtain rfl : who = nm := by simpa [userCallOf] using one
+      exact stands.over_aborted base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) hCallsEq
+    · simp [userCallOf] at one
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
   let g0 : Program := g.ending handle (some .aborted)
@@ -483,18 +491,23 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
         · subst eq
           rw [has] at hEnds
           rcases hEnds with taken | ⟨-, is⟩
-          · rw [hMore, hCallsEq, userCalls_single_inl] at taken
-            have one := (List.cons.inj taken).1
-            rcases hAnswer with rfl | ⟨_, rfl⟩
-            · obtain rfl : who = nm := by simpa [userCallOf] using one
-              exact stands.over_aborted base reached ran0
-                  (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) hCallsEq
-            · simp [userCallOf] at one
+          · obtain ⟨_, cs, c, log, named, reads, now, took, over⟩ := hTaken nm taken
+            exact ⟨cs, c, log, named, reads, now, took, .inl over⟩
           · exact is
         · exact stands.over_after base reached ran0
             (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
             (by simpa [g0, Program.ending, put, eq] using over) has
-      shown := shownKept
+      shown := fun k => by
+        rw [hAfter.2.1, hAfter.2.2.2.2.1]
+        intro some_
+        obtain ⟨nm, has, -⟩ := stands.program.shown k some_
+        by_cases eq : k = handle
+        · subst eq
+          rw [has] at hEnds
+          rcases hEnds with taken | ⟨refused, -⟩
+          · exact ⟨nm, has, .inr (hTaken nm taken)⟩
+          · exact shownKept k (fun _ => refused) some_
+        · exact shownKept k (fun is => absurd is eq) some_
       runs := fun k nm has => by
         rw [hAfter.2.1] at has
         rw [hAfter.2.2.2.2.2.1, show (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])).tcpEvents =
@@ -515,25 +528,6 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
       codeOffsets s step _ _ g.tcpNow hNothing)
     (stands.program.tcpNow.trans (congrArg UScalar.val hNow).symm)
     (by intro polled last; rw [hFields.2.2] at last; cases last)
-
-/-- The clause `shown` of `ProgramOf` is false after an ABORT that was taken, if the program had been shown octets it
-had not taken: `Program.ending` leaves them in `shown`, and the rules allow no RECEIVE that gives them. So
-`keepsProgram_abortTcp_ok` does not hold for such a state: its premise `shownKept` cannot be met. -/
-theorem shown_false_after_abort {after : p.State} {n : Nat} {m : PublicModel p} {g : Program} {r r' : Records}
-    {steps : List TcpLayerTopJoin.TcpSettleEv} {calls : List (TcpSettleCall × TcpSettleAnswer)} {nm : TcpName}
-    {opens : Usize → Prop} {timed : Bool} {data : Slice U8} {out : List U8} {handle : sockets.TcpHandle}
-    (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
-    (reached : PublicReached p after (m.tcpRan steps calls))
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls
-      after.sockets.tcp)
-    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
-    (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))])
-    (has : g.nm handle = some nm) (seen : g.shown handle ≠ []) :
-    ¬ ShownReceivable codeOffsets s (g.ending handle (some .aborted)) r' := by
-  intro kept
-  obtain ⟨_, is, gives⟩ := kept handle seen
-  obtain rfl := Option.some.inj (has.symm.trans is)
-  exact stands.aborted_gives_nothing base reached ran log events one _ seen gives
 
 /-- Shared `ProgramOf` preservation for `removeTcp` and `releaseTcp` answering `Ok ()`, given
 the `shown` and the `leaving` clause (see file doc). -/
@@ -858,7 +852,6 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
 #print axioms keepsProgram_setTcpOptions_ok_unopened
 #print axioms keepsProgram_abortTcp_ok
 #print axioms keepsProgram_removeTcp_ok
-#print axioms shown_false_after_abort
 #print axioms keepsProgram_releaseTcp_ok
 
 end StackAccept

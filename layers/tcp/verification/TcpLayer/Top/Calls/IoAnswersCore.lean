@@ -5,8 +5,8 @@ import TcpLayer.Top.Calls.TakesFirst
 
 /-! # Core boundary predicates and log lemmas for TCP send and receive calls
 
-Shared definitions (`RowOwnsName`, `RowUnowned`, `RowSendSized`, `ConnectionLog`, `pastListenLog`,
-`userEndedLog`, `takesDataLog`) and internal row-to-log lemmas used by `IoReadAnswers` and
+Shared definitions (`RowOwnsName`, `RowUnowned`, `RowSendSized`, `ConnectionLog`, `StillGoing`,
+`pastListenLog`, `userEndedLog`, `takesDataLog`) and internal row-to-log lemmas used by `IoReadAnswers` and
 `IoSendAnswers`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -56,6 +56,14 @@ def ConnectionLog (config : memory.Config) (key : Std.Array U8 32#usize)
       (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (syn.mssValues.headD 0)) ∧
       (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (syn.wsValues.headD 0))) ∧
     P c log
+
+/-- In every reading of the log the connection `nm` is not over. -/
+def StillGoing (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (deviceMtu : U32) (l : List TcpSettleEv) (nm : TcpName) : Prop :=
+  ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l)) cs
+      (tcpCookieTags cookieKey) →
+    ∀ c log, current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log) →
+      ended (proj (entries log)) = false
 
 /-- The connection is past LISTEN: either the peer's SYN arrived or the user issued an active OPEN. -/
 def pastListenLog (log : List (Ev Msg)) : Bool :=
@@ -181,6 +189,16 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     · exact no_abort_told own base.open_first active (is ▸ told) is'
     · exact nomatch owned.symm.trans (released.2 ⟨x, told, t, is'⟩)
 
+/-- A connection whose row is not CLOSED is not over. -/
+theorem open_row_going (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    {nm : TcpName} {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (named : row.generation = nm.generation) (open_ : row.incarnation.state ≠ .Closed) :
+    StillGoing config key cookieKey deviceMtu l nm := fun cs reads c log now => by
+  obtain ⟨_, _, now', going, -⟩ := (open_row_core rel read named open_).2.2 cs reads
+  cases now'.symm.trans now
+  exact going
+
 theorem open_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
@@ -205,51 +223,50 @@ theorem open_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu
   exact ⟨cs, c, log, inNames, reads, now, first _ inNames c log now,
     holds cs c log reads now going state peerFin closed queued noEnd⟩
 
+/-- A row with a number has its name in the log. -/
+theorem row_named (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
+    {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (same : row.generation = nm.generation) (numbered : nm.generation ≠ 0#u64) :
+    tcpNameId nm ∈ HostForm.names (toHostLog (project l)) := by
+  obtain ⟨-, _, base, names, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  have named := names.named (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)
+    (same ▸ numbered)
+  unfold slotRecordId at named
+  rwa [same] at named
+
+/-- A name of the log that no open row has: its connection ended. -/
+theorem unheld_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {nm : TcpName}
+    (named : tcpNameId nm ∈ HostForm.names (toHostLog (project l)))
+    (free : ∀ row, SlotSome mem s nm.row row → row.generation = nm.generation → row.incarnation.state = .Closed) :
+    ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ended (proj (entries log)) = true := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨cs, own, rows, -⟩ := base.witness
+  have record := own.1 _ named
+  obtain ⟨c, last⟩ : ∃ c, (cs (tcpNameId nm)).getLast? = some c := by
+    obtain ⟨⟨c, rest, is, -⟩, -⟩ := record
+    exact ⟨_, List.getLast?_eq_some_getLast (by rw [is]; exact List.cons_ne_nil _ _)⟩
+  have length : (subLog (tcpNameId nm) (toHostLog (project l))).length =
+      ((cs (tcpNameId nm)).map fun z => z.own).flatten.length := by
+    simpa using congrArg List.length record.2.2.2.2.2.1
+  have now := length ▸ Uniq.current_last _ _ last
+  refine ⟨cs, c, c.log, named, own, now, takes_first own rows (fun l => l.headD 0) (fun _ _ => rfl) _ named c _ now, ?_⟩
+  refine (rows.1.closed_inc_ended _ named c (List.mem_of_getLast? last) ?_).1
+  rintro ⟨i, row, slot, live, same, -⟩
+  obtain rfl := tcpNameId_inj same
+  exact live (free row slot rfl)
+
+/-- The connection of a CLOSED row ended. -/
 theorem closed_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (named : row.generation = nm.generation) (numbered : nm.generation ≠ 0#u64)
     (closed : row.incarnation.state = .Closed) :
-    ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ended (proj (entries log)) = true := by
-  obtain ⟨-, _, base, names, -⟩ := rel
-  obtain ⟨cs0, own, rows, -⟩ := base.witness
-  have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
-  have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [named]
-  have inNames : tcpNameId nm ∈ HostForm.names (toHostLog (project l)) :=
-    is ▸ names.named slot (named ▸ numbered)
-  have over := ended_of_closed rows slot closed (names.named slot (named ▸ numbered))
-  rw [is] at over
-  have record := own.1 _ inNames
-  obtain ⟨c, last⟩ : ∃ c, (cs0 (tcpNameId nm)).getLast? = some c := by
-    obtain ⟨⟨c, rest, is', -⟩, -⟩ := record
-    exact ⟨_, List.getLast?_eq_some_getLast (by rw [is']; exact List.cons_ne_nil _ _)⟩
-  have length : (subLog (tcpNameId nm) (toHostLog (project l))).length =
-      ((cs0 (tcpNameId nm)).map fun z => z.own).flatten.length := by
-    simpa using congrArg List.length record.2.2.2.2.2.1
-  have now : current (cs0 (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, c.log) :=
-    length ▸ Uniq.current_last _ _ last
-  refine ⟨cs0, c, c.log, inNames, own, now, fun syn rest syns => ?_, over c last⟩
-  have inside := List.mem_of_getLast? last
-  obtain ⟨_, _, valid⟩ := TcpLayerTopFrameSends.events_of_reads own inNames inside
-  cases seen : peerSyn c.proto with
-  | none =>
-    have none_ : peerSyns c.proto = [] := by
-      rw [TcpLayerOldSyn.peerSyns_eq, TcpLayerPeerFirstSyn.firstSynAck_none seen,
-        TcpLayerPeerFirstSyn.no_initial_of_none seen]
-      rfl
-    exact nomatch none_.symm.trans syns
-  | some r =>
-    have head := TcpLayerPeerFirstSyn.peerSyns_head valid seen
-    rw [show peerSyns c.proto = syn :: rest from syns] at head
-    cases head
-    have values := rows.rows.first_values _ inNames c inside r seen
-    constructor
-    · intro some_
-      obtain ⟨v, vs, is'⟩ := List.exists_cons_of_ne_nil some_
-      rw [is']; exact values.1 v (by rw [is']; rfl)
-    · intro some_
-      obtain ⟨v, vs, is'⟩ := List.exists_cons_of_ne_nil some_
-      rw [is']; exact values.2 v (by rw [is']; rfl)
+    ConnectionLog config key cookieKey deviceMtu l nm fun _ log => ended (proj (entries log)) = true :=
+  unheld_connectionLog rel (row_named rel read named numbered) fun _ slot _ => by
+    obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans slot.choose_spec.2.2))
+    exact closed
 
 theorem no_peerSyn_of_start {a : Agreed} {p : List Event} (start : phase a p = .start) :
     (peerSyn p).isSome = false := by
