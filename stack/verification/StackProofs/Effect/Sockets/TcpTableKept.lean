@@ -311,6 +311,8 @@ theorem send_room_leaves {x1} (kept : TableKept tcp N s) :
   all_goals first
     | exact fun _ => kept
     | exact fun _ => kept.host fun laws _ idle => idle.send_room laws ‹_› _
+    | exact fun _ =>
+        ⟨.of_touched (was := s.touched) kept.marks rfl, (kept.host fun laws _ idle => idle.send_room laws ‹_› _).2⟩
 
 /-- `send_written`. -/
 theorem send_written_leaves {x1 x2} (kept : TableKept tcp N s) :
