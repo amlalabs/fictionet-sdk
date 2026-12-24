@@ -1,8 +1,10 @@
+import StackProofs.Effect.Sockets.TcpEntriesMatch
+import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Glue.PollInitialSockets
-import StackProofs.Top.Glue.PollTcpFreeUnnamed
+import StackProofs.Top.Glue.PollTcpNamedNumbered
 import TcpLayer.Top.Join.FreshRows
 
-/-! # A socket set on a fresh TCP layer leaves generation 0 on every row -/
+/-! # A socket set on a fresh TCP layer leaves generation 0 on every row, and no entry in use -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -28,5 +30,22 @@ theorem tcpFreeUnnamed_of_new
   intro _ _ i _ row _ _ slot
   rw [(socket_set_new_fields new).tcpHostEq] at slot
   exact TcpLayerTopJoin.fresh_rows_unnumbered rows start installed slot
+
+/-- A new socket set has no TCP entry in use. -/
+theorem tcpNamedNumbered_of_new (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {id : U32} {host : fictionet_layer_tcp.Tcp TM B G C O} {entries : TE}
+    {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE} {caps : sockets.Capacities}
+    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
+    TcpNamedNumbered tcp ss.tcp := by
+  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp new
+  obtain rfl := Library.ok_inj made
+  obtain rfl := Library.ok_inj madeU
+  obtain ⟨fresh, _, readFresh, _, _, empty⟩ := StackEffect.tcpSockets_entries_match_true tcpEntries reset
+  intro finish read i entry _ found state
+  obtain rfl := Library.ok_inj (read.symm.trans readFresh)
+  rw [empty i.val entry found, sockets.TcpEntry.EMPTY] at state
+  cases state
 
 end StackGlue.Poll

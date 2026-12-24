@@ -46,16 +46,16 @@ def tcpFreeIfSettledCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
 /-- `free_if_settled` makes the host calls `tcpFreeIfSettledCalls` names. -/
 theorem tcp_free_if_settled_calls {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.free_if_settled tcp ts at_ = ok ts') :
-    ∃ calls, tcpFreeIfSettledCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+    ∃ calls, tcpFreeIfSettledCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts calls ts' := by
   unfold sockets.tcp.TcpSockets.free_if_settled at run
   obtain ⟨⟨_, ts1⟩, pulled, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨⟨settled, host⟩, settle, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   obtain ⟨pulls, named, pullRan⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) pulled
-  have ran : TcpTableRanCalls tcp laws mtu opens timed ts (pulls ++ [(.inr (.inl at_), .inr (.inl settled))])
+  have ran : TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts (pulls ++ [(.inr (.inl at_), .inr (.inl settled))])
     { ts1 with host } :=
-    pullRan.trans (.of_settle settle)
+    pullRan.trans (.of_settle trivial settle)
   have calls : tcpFreeIfSettledCalls tcp ts at_ = ok (pulls ++ [(.inr (.inl at_), .inr (.inl settled))]) := by
     simp only [tcpFreeIfSettledCalls, named, pulled, settle, Std.bind_ok]
   split at run
@@ -80,7 +80,7 @@ def tcpRemoveCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
 /-- `remove` makes the host calls `tcpRemoveCalls` names. -/
 theorem tcp_remove_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.remove tcp ts at_ = ok ts') :
-    ∃ calls, tcpRemoveCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+    ∃ calls, tcpRemoveCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts calls ts' := by
   unfold sockets.tcp.TcpSockets.remove at run
   obtain ⟨⟨aborted, host⟩, abort, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
@@ -115,7 +115,7 @@ theorem tcp_remove_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : U
       ((StackEffect.ClockKept.leave_leaves rfl).of_run left)).trans freed⟩
 
 private theorem tcp_remove_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
-    (run : sockets.tcp.TcpSockets.remove tcp ts at_ = ok ts') : TcpTableRan tcp laws mtu opens timed ts ts' := by
+    (run : sockets.tcp.TcpSockets.remove tcp ts at_ = ok ts') : TcpTableRan tcp laws mtu (fun _ => True) timed ts ts' := by
   obtain ⟨_, _, named⟩ := tcp_remove_calls (laws := laws) (mtu := mtu) law run
   exact named.ran
 
@@ -235,7 +235,7 @@ def tcpReleaseCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
 /-- `release` makes the host calls `tcpReleaseCalls` names. -/
 theorem tcp_release_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.release tcp ts at_ = ok ts') :
-    ∃ calls, tcpReleaseCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
+    ∃ calls, tcpReleaseCalls tcp ts at_ = ok calls ∧ TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts calls ts' := by
   unfold sockets.tcp.TcpSockets.release at run
   obtain ⟨named, name_, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨ts1, released⟩, step, run⟩ := Library.bind_ok_inv run
@@ -251,7 +251,7 @@ theorem tcp_release_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : 
     simp only [Std.uncurry_apply_pair] at step
     obtain ⟨took, flag, step⟩ := Library.bind_ok_inv step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
-    have asked : TcpTableRanCalls tcp laws mtu opens timed ts [(.inl (.Release nm, tcpNoOctets), .inl (said, []))]
+    have asked : TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts [(.inl (.Release nm, tcpNoOctets), .inl (said, []))]
         { ts with host } := .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun nofun call
     cases said with
     | Taken =>
@@ -289,7 +289,7 @@ def tcpReleaseTcpCalls (ts : TcpSocks) (h : sockets.TcpHandle) : Result HostCall
 theorem public_tcp_remove_calls (law : RowsLawful TcpRows) {ss ss' : Socks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.remove_tcp tcp udp ss h = ok (result, ss')) :
-    ∃ calls, tcpRemoveTcpCalls tcp ss.tcp h = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ss.tcp calls
+    ∃ calls, tcpRemoveTcpCalls tcp ss.tcp h = ok calls ∧ TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls
       ss'.tcp := by
   unfold sockets.SocketSet.remove_tcp at run
   obtain ⟨_, row, run⟩ := Library.bind_ok_inv run
@@ -309,7 +309,7 @@ theorem public_tcp_remove_calls (law : RowsLawful TcpRows) {ss ss' : Socks} {h :
 theorem public_tcp_release_calls (law : RowsLawful TcpRows) {ss ss' : Socks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.release_tcp tcp udp ss h = ok (result, ss')) :
-    ∃ calls, tcpReleaseTcpCalls tcp ss.tcp h = ok calls ∧ TcpTableRanCalls tcp laws mtu opens timed ss.tcp calls
+    ∃ calls, tcpReleaseTcpCalls tcp ss.tcp h = ok calls ∧ TcpTableRanCalls tcp laws mtu (fun _ => True) timed ss.tcp calls
       ss'.tcp := by
   unfold sockets.SocketSet.release_tcp at run
   obtain ⟨_, row, run⟩ := Library.bind_ok_inv run
@@ -329,7 +329,7 @@ theorem public_tcp_release_calls (law : RowsLawful TcpRows) {ss ss' : Socks} {h 
 theorem public_tcp_remove_ran (law : RowsLawful TcpRows) {ss ss' : Socks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.remove_tcp tcp udp ss h = ok (result, ss')) :
-      TcpTableRan tcp laws mtu opens timed ss.tcp ss'.tcp := by
+      TcpTableRan tcp laws mtu (fun _ => True) timed ss.tcp ss'.tcp := by
   obtain ⟨_, _, named⟩ := public_tcp_remove_calls (laws := laws) (mtu := mtu) law run
   exact named.ran
 
@@ -337,7 +337,7 @@ theorem public_tcp_remove_ran (law : RowsLawful TcpRows) {ss ss' : Socks} {h : s
 theorem public_tcp_release_ran (law : RowsLawful TcpRows) {ss ss' : Socks} {h : sockets.TcpHandle}
     {result : core.result.Result Unit sockets.InvalidHandle}
     (run : sockets.SocketSet.release_tcp tcp udp ss h = ok (result, ss')) :
-      TcpTableRan tcp laws mtu opens timed ss.tcp ss'.tcp := by
+      TcpTableRan tcp laws mtu (fun _ => True) timed ss.tcp ss'.tcp := by
   obtain ⟨_, _, named⟩ := public_tcp_release_calls (laws := laws) (mtu := mtu) law run
   exact named.ran
 
