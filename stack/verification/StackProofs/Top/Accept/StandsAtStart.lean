@@ -112,6 +112,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   sets := nofun
   listens := nofun
   lent := fun _ some_ => (some_ rfl).elim
+  leaving := start.leaving_kept
 
 #print axioms programOf_start
 #print axioms standsWith_start

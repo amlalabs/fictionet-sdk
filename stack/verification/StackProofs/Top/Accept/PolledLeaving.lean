@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollTcpLeavingRows
 
 The ledger drops the connection of such a row at a poll when it is over on record and TCP owes no reset. The sweep that
 ends a poll lets the row go then, so the clause `leaving` of `ProgramOf` holds after a poll that ends with its sweep
-(`StandsWith.leaving_polled`, with `TcpLeavingKept.left` after it). `poll` and `poll_egress` end so
+(`StandsWith.leaving_polled`). `poll` and `poll_egress` end so
 (`poll_untouched`, `poll_egress_untouched`), and so does a `poll_ingress_single` that took a frame
 (`poll_ingress_single_untouched`).
 
@@ -50,9 +50,9 @@ theorem poll_ingress_single_untouched {answer : iface.PollIngressSingleResult}
 variable {call : PublicCall p before after} {s : Settings} {n : Nat} {m next : PublicModel p}
   {seen : List (PublicObservation p)} {items : List UdpItem} {g : Program} {r : Records}
 
-/-- `ProgramOf.leaving` after a poll that leaves no such row over. -/
+/-- `ProgramOf.leaving` after a poll that ends with its sweep. -/
 theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m g r)
-    (isPoll : polls (shownBy call) = true) (left : TcpLeavingLeft p.tcp after.sockets.tcp)
+    (isPoll : polls (shownBy call) = true) (untouched : after.sockets.tcp.touched = false)
     (valid : call.Valid p m next seen) (reached : PublicReached p after next)
     (read : UdpItemsOf (PublicObservation.udps seen) items) {row : U32} {e : sockets.TcpEntry}
     (at_ : TcpEntryAt after.sockets row e) (leaves : e.state = .Leaving) :
@@ -77,7 +77,7 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
   rw [tcpHost_code, codeOffsets_cookie] at reads
   obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated es held (UScalar.cast .Usize row) e
     (by rw [slice_getElem?_eq_val, slotVal]; exact here)
-  exact left _ now_ leaving slot
+  exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ leaving slot
     (TcpTop.row_over rel nothing reads now over (place ▸ slot) (number now_ (place ▸ slot)))
 
 #print axioms poll_untouched
