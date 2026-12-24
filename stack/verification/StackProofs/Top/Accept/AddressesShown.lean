@@ -4,6 +4,7 @@ import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicContextKept
+import StackProofs.Top.Glue.PollPublicAddressesHeld
 import StackProofs.Top.Accept.GivenAsked
 
 /-! # The interface shows the addresses the program gave
@@ -40,9 +41,9 @@ def AddressesShown (g : Program) (step : Step) : Prop :=
 theorem SettingsAsked.addressesShown {s : Settings} {g : Program} {r more : Records} {step : Step}
     (asked : SettingsAsked s g r step more) : AddressesShown g step := asked.addresses
 
-/-- The addresses of the interface are the ones it was given last, split by family. -/
+/-- The IPv6 addresses of the interface are the ones it was given last. `AddressesHeld` says it of the
+IPv4 addresses. -/
 structure SplitAsGiven (cx : iface.context.Context) : Prop where
-  fours : cx.addressing.v4.val.take cx.addressing.n4.val = IpGiven.fours cx.given_addrs.list
   sixes : cx.addressing.v6.val.take cx.addressing.n6.val = IpGiven.sixes cx.given_addrs.list
 
 /-- The interface holds the addresses it was given, and the ledger knows them. -/
@@ -60,7 +61,7 @@ private theorem heldBy_same {a b : iface.Addressing} (fours : a.v4.val.take a.n4
 private theorem SplitAsGiven.of_same {cx next : iface.context.Context} (held : SplitAsGiven cx)
     (addressing : next.addressing = cx.addressing) (given : next.given_addrs = cx.given_addrs) :
     SplitAsGiven next ∧ ∀ v6, heldBy next.addressing v6 = heldBy cx.addressing v6 :=
-  ⟨⟨by rw [addressing, given]; exact held.fours, by rw [addressing, given]; exact held.sixes⟩,
+  ⟨⟨by rw [addressing, given]; exact held.sixes⟩,
     fun _ => by rw [addressing]⟩
 
 variable {p : PublicProfile}
@@ -68,7 +69,7 @@ variable {p : PublicProfile}
 /-- **The addresses after one public call.** The interface's addresses stay the ones it was given, and
 it shows those of a `set_ip_addrs` that answered yes, and after every other call the ones before. -/
 theorem PublicCall.addresses_after {before after : p.State} (call : PublicCall p before after)
-    (held : SplitAsGiven before.ifaceState.cx) :
+    (fours : AddressesHeld before.ifaceState.cx) (held : SplitAsGiven before.ifaceState.cx) :
     SplitAsGiven after.ifaceState.cx ∧ ∀ v6, heldBy after.ifaceState.cx.addressing v6 = (match shownBy call with
       | .addresses asked true => askedOf asked v6
       | _ => heldBy before.ifaceState.cx.addressing v6) := by
@@ -97,9 +98,7 @@ theorem PublicCall.addresses_after {before after : p.State} (call : PublicCall p
           · obtain ⟨a, listed', _, same⟩ := (IpGiven.given_addrs_of_spec cidrs).2 short
             cases Library.ok_inj (listed'.symm.trans listed)
             exact same
-        refine ⟨⟨?_, ?_⟩, fun family => ?_⟩
-        · show mid.cx.addressing.v4.val.take mid.cx.addressing.n4.val = IpGiven.fours addrs.list
-          rw [made]; exact four
+        refine ⟨⟨?_⟩, fun family => ?_⟩
         · show mid.cx.addressing.v6.val.take mid.cx.addressing.n6.val = IpGiven.sixes addrs.list
           rw [made]; exact six
         · show heldBy mid.cx.addressing family = askedOf cidrs.val family
@@ -117,7 +116,9 @@ theorem PublicCall.addresses_after {before after : p.State} (call : PublicCall p
     · exact held.of_same (congrArg (·.addressing) same) (congrArg (·.given_addrs) same)
     · obtain ⟨four, six⟩ := split_takes split
       rw [same]
-      exact ⟨⟨four, six⟩, fun _ => congrFun (heldBy_same (four.trans held.fours.symm) (six.trans held.sixes.symm)) _⟩
+      have before4 : before.ifaceState.cx.addressing.v4.val.take before.ifaceState.cx.addressing.n4.val =
+          IpGiven.fours before.ifaceState.cx.given_addrs.list := fours.asGiven
+      exact ⟨⟨six⟩, fun _ => congrFun (heldBy_same (four.trans before4.symm) (six.trans held.sixes.symm)) _⟩
   | connect | drawPort => exact held.of_same (congrArg (·.addressing) kept) (congrArg (·.given_addrs) kept)
   | _ => exact held.of_same (congrArg (·.addressing) kept) (congrArg (·.given_addrs) kept)
 
@@ -128,16 +129,18 @@ theorem StepOf.addressing_eq {before after : p.State} {call : PublicCall p befor
 
 /-- **The clause for one public call.** -/
 theorem AddrsHeld.shown {before after : p.State} {call : PublicCall p before after} {g : Program} {step : Step}
-    (held : AddrsHeld before.ifaceState.cx g) (shown : StepOf call step) : AddressesShown g step := by
+    (fours : AddressesHeld before.ifaceState.cx) (held : AddrsHeld before.ifaceState.cx g)
+    (shown : StepOf call step) : AddressesShown g step := by
   intro v6
   rw [shown.addressing_eq, shown.said, held.known]
-  exact (call.addresses_after held.split).2 v6
+  exact (call.addresses_after fours held.split).2 v6
 
 /-- **After every public call** the interface holds the addresses given and the ledger knows them. -/
 theorem AddrsHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
-    {g told : Program} {step : Step} {r more : Records} {tcpNow : Nat} (held : AddrsHeld before.ifaceState.cx g)
+    {g told : Program} {step : Step} {r more : Records} {tcpNow : Nat}
+    (fours : AddressesHeld before.ifaceState.cx) (held : AddrsHeld before.ifaceState.cx g)
     (shown : StepOf call step) : AddrsHeld after.ifaceState.cx (told.after o s step r more tcpNow) where
-  split := (call.addresses_after held.split).1
+  split := (call.addresses_after fours held.split).1
   known := by rw [← shown.addressing_eq]; rfl
 
 /-- **When the stack is made** the interface has no address and the ledger knows none. -/
@@ -145,9 +148,7 @@ theorem AddrsHeld.start {initial : p.State} (start : PublicNetStart p initial) {
     (none_ : g.addrs = fun _ => []) : AddrsHeld initial.ifaceState.cx g := by
   have made := StackEffect.iface_new_addresses start.ifaceNew
   have same : initial.ifaceState.cx = start.fresh.cx := by rw [start.iface]
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · rw [same, made.1, made.2.1]
-    simp [iface.Addressing.NONE, given.GivenAddrs.list, given.GivenAddrs.NONE, IpGiven.fours]
+  refine ⟨⟨?_⟩, ?_⟩
   · rw [same, made.1, made.2.1]
     simp [iface.Addressing.NONE, given.GivenAddrs.list, given.GivenAddrs.NONE, IpGiven.sixes]
   · rw [none_, same, made.1]
