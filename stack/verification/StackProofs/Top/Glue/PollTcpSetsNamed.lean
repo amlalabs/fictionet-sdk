@@ -68,7 +68,7 @@ theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : h
   cases answer with
   | Err _ =>
     cases Library.ok_inj ((tcpSetOptionsCalls_refused entries run).symm.trans named)
-    exact nofun
+    exact List.forall_mem_nil _
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, -, slot, _, _, row, read', -, -, -, -, -, -, -, -, -, wrote, -, sets⟩ :=
@@ -80,7 +80,7 @@ theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : h
     | none =>
       rw [opened] at sets
       cases sets
-      exact nofun
+      exact List.forall_mem_nil _
     | some _ =>
       rw [opened] at sets
       intro c mem nm setting data is
@@ -105,7 +105,7 @@ theorem tcpSetOptionsCalls_added {options answer}
 theorem tcpListenCalls_refused_set_nothing {endpoint error}
     (run : sockets.tcp_calls.TcpSockets.listen tcp one handle endpoint = ok (.Err error, two)) :
     SetsNothing (tcpListenCalls tcp one handle endpoint) := fun _ named c mem nm setting data =>
-  let ⟨_, _, -, -, unopened⟩ := public_tcp_listen_err_calls entries run named
+  let ⟨_, _, _, _, unopened⟩ := public_tcp_listen_err_calls entries run named
   let ⟨_, _, unopened⟩ := unopened c mem
   unopened.not_set nm setting data
 
@@ -120,9 +120,10 @@ theorem tcp_listen_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle
       public_tcp_listen_ok_entries entries run named read
     obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
     cases Library.ok_inj (held.symm.trans read)
+    have inUse := counted.named tag row read here
     exact opened_sets_kept rfl (fun c mem => tcpUnopened_iff.mpr <|
       (before c mem).imp_right (.imp_left fun ⟨error, is⟩ => ⟨_, error, rfl, is⟩))
-      later read' (wrote e here) (counted.named tag row read here) rfl
+      later read' (wrote e here) inUse rfl
 
 theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handle.tag ≠ 0#u64) {cx cx'}
     {remote endpoint answer}
@@ -131,7 +132,7 @@ theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handl
   cases answer with
   | Err _ =>
     exact fun c mem nm setting data is =>
-      let ⟨_, _, -, -, unopened⟩ := public_tcp_connect_err_calls entries run named
+      let ⟨_, _, _, _, unopened⟩ := public_tcp_connect_err_calls entries run named
       let ⟨_, _, unopened⟩ := unopened c mem
       (unopened.not_set nm setting data is).elim
   | Ok _ =>
@@ -140,9 +141,10 @@ theorem tcp_connect_sets_kept (counted : TcpEntriesCounted tcp one) (tag : handl
       public_tcp_connect_ok_entries entries run named read
     obtain ⟨_, e, held, _, here, _⟩ := tcpSockets_row_of_ok_iff.1 row
     cases Library.ok_inj (held.symm.trans read)
+    have inUse := counted.named tag row read here
     exact opened_sets_kept rfl (fun c mem => tcpUnopened_iff.mpr <|
       (before c mem).imp_right (.imp_left fun ⟨_, error, is⟩ => ⟨_, error, rfl, is⟩))
-      later read' (wrote e here) (counted.named tag row read here) rfl
+      later read' (wrote e here) inUse rfl
 
 /-- `listen_fresh` sets the options of its new row alone, and of none it took back. -/
 theorem ListenFreshRun.sets_kept (ready : TcpTableReady tcp ss.tcp) {endpoint options result}
@@ -153,7 +155,7 @@ theorem ListenFreshRun.sets_kept (ready : TcpTableReady tcp ss.tcp) {endpoint op
   | full add =>
     simp only [add, Std.bind_ok] at named
     cases Library.ok_inj named
-    exact nofun
+    exact List.forall_mem_nil _
   | listening add set listen =>
     simp only [add, set, listen, Std.bind_ok] at named
     obtain ⟨_, first, named⟩ := Library.bind_ok_inv named
@@ -194,12 +196,12 @@ theorem tcp_accept_sets_kept (ready : TcpTableReady tcp ss.tcp) {listener kept :
   | stale row status =>
     simp only [tcpAcceptCalls, row, status, Std.bind_ok] at named
     cases Library.ok_inj named
-    exact nofun
+    exact List.forall_mem_nil _
   | pending row status state =>
     rcases state with state | state <;>
     · simp only [tcpAcceptCalls, row, status, Std.bind_ok, state, tcpAcceptWay] at named
       cases Library.ok_inj named
-      exact nofun
+      exact List.forall_mem_nil _
   | relisten row status closed nothing listen | relistenRefused row status closed nothing listen =>
     simp only [tcpAcceptCalls, row, status, Std.bind_ok, closed, tcpAcceptWay, nothing, ↓reduceIte] at named
     exact tcp_listen_sets_kept entries ready.entries (minted _ row) listen named
@@ -217,7 +219,7 @@ private theorem PublicCall.TcpCallsOf.sets_kept (has : call.TcpCallsOf calls)
   | listen _ minted _ _ _ ran => exact tcp_listen_sets_kept entries ready.entries minted ran has
   | connect _ minted _ _ _ _ _ ran => exact tcp_connect_sets_kept entries ready.entries minted ran has
   | accept _ minted _ _ _ ran => exact tcp_accept_sets_kept entries ready minted ran has
-  | tcpSendRoom => cases has; exact nofun
+  | tcpSendRoom => cases has; exact List.forall_mem_nil _
   | tcpConsume => exact tcpConsumeCalls_set_nothing.kept has
   | abortTcp => exact tcpAbortCalls_set_nothing.kept has
   | closeTcp => exact tcpCloseCalls_set_nothing.kept has

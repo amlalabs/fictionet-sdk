@@ -44,7 +44,7 @@ theorem ProgramOf.udp_row_unique {o : Offsets} {s : Settings} {state : p.State} 
   cases UScalar.eq_of_val_eq row
   rfl
 
-variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r r' more : Records} {step : Step}
+variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r r' more : Records} {took : Step}
   {tcpNow : Nat}
 
 theorem UdpNamesHeld.same (held : UdpNamesHeld before g) (rows : udpNames after = udpNames before)
@@ -144,20 +144,20 @@ theorem UdpNamesHeld.added (held : UdpNamesHeld before g) {h : sockets.UdpHandle
 
 /-- The text's step of the ledger leaves the names. -/
 theorem UdpNamesHeld.told_after (held : UdpNamesHeld after told) :
-    UdpNamesHeld after (told.after o s step r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
+    UdpNamesHeld after (told.after o s took r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
 
 /-- **After every public call.** -/
 theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
     {call : PublicCall p before after} (held : UdpNamesHeld before g) (reached : PublicReached p before m)
     (program : ProgramOf o s before g r) (saw : call.Saw m next seen)
-    (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call step)
-    (tells : Tells o s r' (recordsSeen seen items) g told step) :
-    UdpNamesHeld after (told.after o s step r' more tcpNow) := by
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call took)
+    (tells : Tells o s r' (recordsSeen seen items) g told took) :
+    UdpNamesHeld after (told.after o s took r' more tcpNow) := by
   have rows := PublicCall.udp_names reached call
   have said := shown.said
   rw [← said] at rows
   refine UdpNamesHeld.told_after ?_
-  cases renamed : renames step.call with
+  cases renamed : renames took.call with
   | false =>
     refine held.same ?_ (tells.sameUdpNames renamed)
     split at rows <;> first | exact rows | simp_all [renames]

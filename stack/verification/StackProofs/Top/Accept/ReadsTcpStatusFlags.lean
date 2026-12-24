@@ -11,6 +11,7 @@ of `ready`, and `listen`. No record is read here.
 Fields of an arm of `CallShows.reads`, not the clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open Classical
 open Machines.Storage StackEffect.StorageSliceVec
 
 set_option autoImplicit false
@@ -65,11 +66,11 @@ theorem tcpStatus_listen {p : PublicProfile} {set : p.Sockets} {g : Program} {ha
     status.listen = if status.state = .Closed then ⟨none, 0#u16⟩
       else (g.listens handle).getD ⟨none, 0#u16⟩ := by
   by_cases gone : row.incarnation.state = .Closed
-  · rw [if_pos ((tcpStatus_closed_iff seen).mpr gone)]
+  · rw [ite_eq_left ((tcpStatus_closed_iff seen).mpr gone)]
     have read := seen.listen_closed gone
     unfold sockets.ListenEndpoint.Insts.CoreDefaultDefault.default at read
     exact (Library.ok_inj read).symm
-  · rw [if_neg fun is => gone ((tcpStatus_closed_iff seen).mp is), seen.listen gone, socket.listens]
+  · rw [ite_eq_right fun is => gone ((tcpStatus_closed_iff seen).mp is), seen.listen gone, socket.listens]
 
 #print axioms tcpStatus_mayRecv
 #print axioms tcpStatus_listen

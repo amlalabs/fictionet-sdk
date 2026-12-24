@@ -41,12 +41,12 @@ theorem udp_row_there (reached : PublicReached p before m) (holds : HoldsSetting
       before.sockets.udp.udp.rows slot ≠ ok none := by
   obtain ⟨_, _, at_⟩ := udp_socket_there reached holds selected
   rw [at_.rowAt]
-  nofun
+  exact fun no => nomatch Library.ok_inj no
 
 variable {o : Offsets} {g : Program} {r : Records} {at_row : Usize} {entry : sockets.UdpEntry}
   {row : fictionet_layer_udp.Socket p.U p.P}
 
-theorem UdpSocketAt.named (at_ : UdpSocketAt p.udp before.sockets.udp handle at_row entry row)
+theorem _root_.StackGlue.Poll.UdpSocketAt.named (at_ : UdpSocketAt p.udp before.sockets.udp handle at_row entry row)
     (minted : handle.tag ≠ 0#u64) : UdpNamed before.sockets handle entry := by
   obtain ⟨entries, read, here⟩ := at_.entryAt
   exact ⟨minted, ⟨entries, read, by rw [← at_.place]; exact here⟩, at_.tag⟩
