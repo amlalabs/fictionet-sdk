@@ -1,5 +1,4 @@
 module
-public import LayerJoin.FromBelow
 public import LayerJoin.Pair.Merge
 @[expose] public section
 
@@ -16,17 +15,14 @@ namespace Calls
 variable {Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁ Q₂ X₁ X₂ N : Type}
 variable {num : layer.Routed Bl} {n₁ n₂ : U8} {H h₁ h₂}
 
-/-- The first layer took nothing when no record of the pair has its number. -/
+/-- The first layer took nothing when no record offered to the pair has its number. -/
 theorem Merge.belows_first_nil
     (m : Merge (Ab₁ := Ab₁) (Ab₂ := Ab₂) (Rq₁ := Rq₁) (Rq₂ := Rq₂) (Ur₁ := Ur₁) (Ur₂ := Ur₂)
       (Rd := Rd) (Rf := Rf) (Q₁ := Q₁) (Q₂ := Q₂) (X₁ := X₁) (X₂ := X₂) (N := N) num n₁ n₂ H h₁ h₂)
-    (others : FromBelow (fun b => num.protocol b ≠ ok n₁) H) : belows h₁ = [] := by
+    (others : ∀ b ∈ arrivals H, num.protocol b ≠ ok n₁) : belows h₁ = [] := by
   have none_ : arrivals h₁ = [] := by
     rw [m.arrivals_first, List.filter_eq_nil_iff]
-    intro b here
-    obtain ⟨e, there, same⟩ := List.mem_filterMap.mp here
-    have other := others e there
-    cases e <;> simp_all [Ev.asArrival, belowOk]
+    exact fun b here => by simp [others b here]
   refine List.eq_nil_iff_forall_not_mem.mpr fun b here => ?_
   obtain ⟨e, there, same⟩ := List.mem_filterMap.mp here
   have offered : b ∈ arrivals h₁ :=
@@ -58,6 +54,3 @@ theorem Merge.ups_nil
 
 end Calls
 end Machines
-
-#print axioms Machines.Calls.Merge.belows_first_nil
-#print axioms Machines.Calls.Merge.ups_nil

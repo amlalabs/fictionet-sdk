@@ -41,6 +41,13 @@ section Lists
 
 variable {P : Bl → Prop}
 
+theorem FromBelow.arrivals {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (all : FromBelow P h) :
+    ∀ b ∈ arrivals h, P b := by
+  intro b here
+  obtain ⟨e, there, same⟩ := List.mem_filterMap.mp here
+  have one := all e there
+  cases e <;> simp_all [Ev.asArrival, belowOk]
+
 @[simp] theorem fromBelow_nil : FromBelow P ([] : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) := by
   simp [FromBelow]
 

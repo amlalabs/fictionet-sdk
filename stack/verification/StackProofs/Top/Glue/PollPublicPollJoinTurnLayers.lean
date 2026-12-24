@@ -30,7 +30,8 @@ abbrev PublicIpTurn : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpTurn m T)
-local notation "TransportInv" => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m)
+local notation "TransportInv" => fun pair h =>
+  PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m) pair h ∧ FromBelow (TcpHears heard) h
 
 variable {m T}
 
@@ -136,11 +137,12 @@ theorem turnNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (rel
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, bind_ok, uncurry_apply_pair]
     · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
 
-variable (udpLaws : PublicUdpLawfulSince p)
+variable (udpLaws : PublicUdpLawfulSince p) {heard : Prop}
 
 include spec udpLaws in
 theorem turnOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv
     (fun now => now = T) := by
+  refine JoinResolution.upperFromBelow ?_
   apply JoinResolution.pairUpperResolving
   · intro _ _ related; exact turnNet_take_failed related
   · intro _ _ rq related; exact turnNet_resolving spec rq related

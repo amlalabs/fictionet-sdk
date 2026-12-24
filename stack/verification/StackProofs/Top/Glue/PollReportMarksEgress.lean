@@ -24,7 +24,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-private theorem tcp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
     SocketMarksKept set set' := by
@@ -44,7 +44,7 @@ private theorem tcp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev
         | cases StackEffect.Tx.SendTcpEth.of_run send <;> exact ⟨id, id, id⟩
       split at step <;> (cases Library.ok_inj step; exact first)
 
-private theorem udp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_kept {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set')) :
     SocketMarksKept set set' := by

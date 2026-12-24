@@ -186,10 +186,10 @@ end Seen
 
 /-- What the transports heard comes from their calls: with no record for TCP and nothing handed up, they heard
 nothing. -/
-private theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ shown, o.ofDevice)
+theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ shown, o.ofDevice)
     {linkLog link ipLog ip tcpLog tcp ordinary log ends pair udp n₁ n₂}
     (merged : Merge ipUpRouted n₁ n₂ pair tcp udp) (crossing : PublicUdpCrossing log udp)
-    (others : FromBelow (fun record => ipUpRouted.protocol record ≠ ok n₁) pair) (silent : ups pair = []) :
+    (others : ∀ record ∈ arrivals pair, ipUpRouted.protocol record ≠ ok n₁) (silent : ups pair = []) :
     PublicUnheard (publicStepSeen (p := p) shown linkLog link ipLog ip tcpLog tcp ordinary log ends) := by
   obtain ⟨tcpUps, udpUps⟩ := merged.ups_nil silent
   refine ⟨?_, fun e here tells => ?_, fun t here => ?_⟩
@@ -265,7 +265,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
       (told fun still silent => unheard_of_calls dev merged crossing
-        (fun e here => by have := hears e here; cases e <;> simp_all [belowOk]) (outNet.symm.trans silent)),
+        (fun record here isTcp => still (hears.arrivals record here isTcp)) (outNet.symm.trans silent)),
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]
