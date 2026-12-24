@@ -245,9 +245,8 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
     simp only [uncurry_apply_pair] at round
     have h1 : EgressTcpPolled tcp s.ifaceState s.sockets iface1 ss1 := by
       have := turn_polled tcpRows turn
-      exact ⟨this.clock, fun bound =>
-        TcpSocketsPolled.trans (by exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id
-          fun _ same => ⟨same, .refl _⟩) (this.tcp bound)⟩
+      refine ⟨this.clock, fun bound => TcpSocketsPolled.trans ?_ (this.tcp bound)⟩
+      exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id fun _ same => ⟨same, .refl _⟩
     cases went with
     | Sent | Nothing | Full => cases Library.ok_inj round; exact h1
     | Retry =>

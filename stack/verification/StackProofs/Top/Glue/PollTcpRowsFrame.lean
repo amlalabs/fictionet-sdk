@@ -27,7 +27,7 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-- The settlement of a row: its entry stays where TCP kept the row, and is made free where TCP let it go. -/
-def TcpRowSettled (tcp : sockets.TcpMemory TM TE B G C O) (at_ : Usize) (one two : TcpSocks) : Prop :=
+def TcpEntrySettled (tcp : sockets.TcpMemory TM TE B G C O) (at_ : Usize) (one two : TcpSocks) : Prop :=
   ∃ did, fictionet_layer_tcp.Tcp.settle tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (did, two.host) ∧
     (did = false ∧ two.entries = one.entries ∨
       did = true ∧ ∃ es back, tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back) ∧
@@ -37,7 +37,7 @@ structure TcpRowsFrame (tcp : sockets.TcpMemory TM TE B G C O) (Q : TcpSocks →
   /-- A phase of a poll: each row is held as it was, and each entry has the state, the tag and the count it had. -/
   phase : ∀ {a b : TcpSocks}, HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst a.host b.host →
     TcpEntriesMetaEq tcp a b → Q a → Q b
-  settled : ∀ {a b : TcpSocks} {at_ : Usize}, TcpRowSettled tcp at_ a b → Q a → Q b
+  settled : ∀ {a b : TcpSocks} {at_ : Usize}, TcpEntrySettled tcp at_ a b → Q a → Q b
 
 theorem TcpEntriesMetaEq.of_entries (entries : two.entries = one.entries) : TcpEntriesMetaEq tcp one two := by
   unfold TcpEntriesMetaEq
@@ -74,7 +74,7 @@ private theorem finish_egress_poll_tcp {ss after : sockets.SocketSet TM UM TE B 
 
 section
 
-variable {Q : TcpSocks → Prop} (frame : TcpRowsFrame tcp Q)
+variable {Q : sockets.tcp.TcpSockets TM TE B G C O → Prop} (frame : TcpRowsFrame tcp Q)
 include frame
 
 private theorem TcpRowsFrame.same (host : two.host = one.host) (entries : two.entries = one.entries) (holds : Q one) :
@@ -117,7 +117,7 @@ theorem TcpRowsFrame.polled {after : sockets.SocketSet TM UM TE B G C O UE U P R
     · obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp settle
       obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
       have holds := frame.walk walk (frame.pull_reports laws tcpEntries pull (frame.same host entries holds))
-      rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact frame.same (by rfl) (by rfl) holds
+      rcases last with ⟨_, is⟩ | ⟨_, _, _, _, is⟩ | ⟨_, _, is⟩ <;> exact frame.same (by rw [is]) (by rw [is]) holds
 
 end
 

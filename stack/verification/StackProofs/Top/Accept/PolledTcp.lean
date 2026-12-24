@@ -13,8 +13,9 @@ its socket left. It keeps the number of TCP's rows (`TcpTablePolled.rows`). So t
 with the ledger as it was: `tcps`, `tcpRows`, `tcpPlaces`, and of a socket (`TcpSocketOf`) `named`, `nm`, `listens` and
 `options`. For `over` and `shown` see `PolledRecords`.
 
-NOT PROVED here: `leaving`, `runs`, and of a socket `icmp`, `abandoned` and `room`. `leaving` is false after a
-`poll_ingress_single` that found no frame: it sweeps no row, and the ledger drops the connection (#1495).
+For `leaving` see `PolledLeaving`.
+
+NOT PROVED here: `runs`, and of a socket `icmp`, `abandoned` and `room`.
 
 Nothing here is a clause of the whole-stack statement. -/
 
