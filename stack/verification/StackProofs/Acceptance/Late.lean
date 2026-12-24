@@ -18,7 +18,7 @@ Neighbor Discovery's timers run out (RFC 4861 10, RFC 4862 5.4), and the first R
   from the last time it was sent or put off, or the last ACK of new data (RFC 6298 5);
 * a zero window is probed when it has stood for the retransmission timeout (RFC 9293 3.8.6.1,
   SHLD-29), and data that waits for a larger window goes when the override timeout, a second at
-  most, has passed (3.8.6.2.1);
+  most, has passed since a segment came or a poll left it waiting (3.8.6.2.1);
 * TIME-WAIT ends after two MSL (3.6.1), and a connection that was not the first to close ends when
   its FIN is acknowledged (3.10.7.4);
 * the time the user set for the connection ends it (3.10.8);
@@ -37,7 +37,7 @@ abbrev TcpEntries := List (Entry fictionet_interface_datagrams.IcmpMessage)
 
 noncomputable section
 
-variable (o : Offsets) (s : Settings) (r : Records) (noRoom : Prop)
+variable (o : Offsets) (s : Settings) (r : Records) (polledAt : List (Nat × Records)) (noRoom : Prop)
 
 /-! ## TCP -/
 
@@ -86,30 +86,36 @@ def lastMoved (log : TcpEntries) : Nat :=
     | .user t _ => some t
     | _ => none).foldl max 0
 
-/-- What the connection `c` with this record has not done by `now`, and could. -/
-inductive TcpLate (c : Inc fictionet_interface_datagrams.IcmpMessage) (log : TcpEntries) (now : Nat) : Prop where
+/-- What the connection `c` with this record has not done by `now`, and could. `seen t past`: a poll that sends, at
+`t`, left the record at `past`. -/
+inductive TcpLate (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interface_datagrams.IcmpMessage)
+    (log : TcpEntries) (now : Nat) : Prop where
   | ack (i : Nat) (x : Rx) (m : RecvMore) (came : log[i]? = some (.received x m))
       (owes : needsAck c.agreed (proj (log.take i)) x = true) (over : x.t + 500 ≤ now)
       (none_ : ∀ j t more, i < j → log[j]? = some (.sent t more) → acksRx c.agreed (proj (log.take i)) x t = false) :
-      TcpLate c log now
+      TcpLate seen c log now
   | again (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y)
       (over : ∀ k e, log[k]? = some e → startsTimer c.agreed (log.take k) y e →
         (e.time : Rat) + wholeRto tcpEndpointConfig.rto c.agreed (log.take (reactionEnd log k)) + 2 ≤ now) :
-      TcpLate c log now
+      TcpLate seen c log now
   | expired (not_ : ¬ RetransmittedOnExpiry c.agreed log) (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y) :
-      TcpLate c log now
+      TcpLate seen c log now
   | probe (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ zeroWindowRegime c.agreed (proj past) = true)
       (over : (since : Rat) + wholeRto tcpEndpointConfig.rto c.agreed log + 2 ≤ now)
       (spaced : spacedProbe c.agreed log + 2 ≤ now)
-      (free : ¬ EcnHeld c.agreed log now) : TcpLate c log now
-  | override (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ 0 < queued c.agreed past ∧
-        zeroWindowRegime c.agreed (proj past) = false)
-      (over : since + 1000 + 2 ≤ now) (free : ¬ EcnHeld c.agreed log now) : TcpLate c log now
+      (free : ¬ EcnHeld c.agreed log now) : TcpLate seen c log now
+  /-- The timeout runs from a segment that came, or from a poll that left the data waiting. A call of the program has
+  no time of its own: the record has it at the time of the last poll, however long ago that was. -/
+  | override (since k : Nat) (some_ : k ≤ log.length)
+      (stood : ∀ j, k ≤ j → j ≤ log.length → Waits c.agreed (log.take j) ∧ 0 < queued c.agreed (log.take j) ∧
+        zeroWindowRegime c.agreed (proj (log.take j)) = false)
+      (from_ : seen since (log.take k) ∨ ∃ x m, 0 < k ∧ log[k - 1]? = some (.received x m) ∧ x.t ≤ since)
+      (over : since + 1000 + 2 ≤ now) (free : ¬ EcnHeld c.agreed log now) : TcpLate seen c log now
   | keepAlive (on : (keepAliveNow tcpEndpointConfig log).1 = true) (up : established c.agreed (proj log) = true)
       (idle : (sndState c.agreed (proj log)).una = (sndState c.agreed (proj log)).nxt ∧ queued c.agreed log = 0)
       (ends : (log.any fun | .user _ .close => true | _ => false) = false ∧ peerFinSeq c.agreed (proj log) = none)
       (first : keepAlivesUnanswered c.agreed (proj log) = 0)
-      (over : lastMoved log + (keepAliveNow tcpEndpointConfig log).2 + 2 ≤ now) : TcpLate c log now
+      (over : lastMoved log + (keepAliveNow tcpEndpointConfig log).2 + 2 ≤ now) : TcpLate seen c log now
 
 /-- The connection should be over by `now`. No frame stands in the way of that. -/
 def ShouldEnd (c : Inc fictionet_interface_datagrams.IcmpMessage) (log : TcpEntries) (now : Nat) : Prop :=
@@ -147,7 +153,9 @@ inductive Late (now : Nat) : Prop where
   | solicitation (late : LinkNow s r fun q => SolicitationLate noRoom q now)
   | ip (late : IpNow s r fun st => st.q.Overdue (now + 1))
   | tcp (nm : fictionet_interface_streams.tcp.TcpName) (late : ConnectionNow o s r nm fun c log =>
-      ended (proj (entries log)) = false ∧ TcpLate c (entries log) now ∧
+      ended (proj (entries log)) = false ∧
+        TcpLate (fun t past => ∃ before, (t, before) ∈ polledAt ∧
+          ConnectionNow o s before nm fun _ then_ => entries then_ = past) c (entries log) now ∧
         ¬ Held s r noRoom now (connectionPath r nm c))
   | ended (nm : fictionet_interface_streams.tcp.TcpName) (late : ConnectionNow o s r nm fun c log =>
       TcpProtoSpec.ended (proj (entries log)) = false ∧ ShouldEnd c (entries log) now)

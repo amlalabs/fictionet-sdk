@@ -130,6 +130,8 @@ structure Program where
   anyIp : Bool := false
   /-- The groups it joined: IPv6 (`true`) and IPv4. -/
   groups : List (Bool × Nat) := []
+  /-- The clock, in milliseconds, of every poll that sends, with the records after it. -/
+  polledAt : List (Nat × Records) := []
   /-- The time in milliseconds that TCP has: that of the last poll that reached it. -/
   tcpNow : Nat := 0
 
@@ -415,6 +417,9 @@ def Program.after (o : Offsets) (s : Settings) (g : Program) (step : Step) (r mo
       | .wakeAt .. | .wakeIn .. | .reads _ | .other => g.idle
       | _ => false
     addrs := heldBy step.addressing, now := step.now
+    polledAt := match step.call with
+      | .poll .. | .pollEgress .. => g.polledAt ++ [(step.now.toNat / 1000, r)]
+      | _ => g.polledAt
     tcpNow }
 
 /-! ## The options of a connection -/
