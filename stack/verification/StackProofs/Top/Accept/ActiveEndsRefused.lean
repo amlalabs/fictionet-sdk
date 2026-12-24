@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.Refused
 import StackProofs.Top.Accept.TcpConnectEnds
-import StackProofs.Top.Glue.PollPublicAddressesHeld6
+import StackProofs.Top.Glue.PollPublicAddressesHeld
 import FictionetStack.Groups.sockets_tcp_calls_active_ends
 
 /-! # Why `connect` finds no ends to open
@@ -18,7 +18,7 @@ namespace StackAccept
 open StackGlue.Poll
 
 /-- `source_for` answers no address only where the interface holds none of the family. -/
-theorem heldBy_nil_of_source_for {cx : iface.context.Context} (held : AddressesHeld6 cx)
+theorem heldBy_nil_of_source_for {cx : iface.context.Context} (held : AddressesHeld cx)
     {remote : addresses.Address} (run : iface.context.Context.source_for cx remote = ok none) :
     heldBy cx.addressing (isV6 remote) = [] := by
   cases remote with
@@ -39,7 +39,7 @@ theorem heldBy_nil_of_source_for {cx : iface.context.Context} (held : AddressesH
         obtain rfl := Option.map_eq_none_iff.mp (Library.ok_inj (ran.symm.trans run))
         refine List.eq_nil_iff_forall_not_mem.mpr fun c mem => ?_
         refine selected _ (List.mem_map.mpr ⟨c, mem, rfl⟩) ?_
-        have may := held.valid c mem
+        have may := held.valid6 c mem
         unfold IpLayerTop.NotForHosts6 at may
         refine ⟨fun unspecified => may (.inr (.inl ?_)), fun group => may (.inr (.inr group))⟩
         have value : c.address.val = 0 := congrArg BitVec.toNat unspecified
@@ -127,7 +127,7 @@ private theorem refused_of_test {source : addresses.Address} {same bad : Bool}
 
 /-- **Every refusal of `active_ends` has a reason of `ConnectRefused`.** `mtu`: the settings have the MTU the
 interface shows. -/
-theorem connectRefused_of_active_ends (held : AddressesHeld6 cx) (mtu : s.mtu = cx.device_ip_mtu)
+theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = cx.device_ip_mtu)
     {e : sockets.tcp.ConnectError} (run : sockets.tcp_calls.active_ends cx remote from_ = ok (.Err e)) :
     ConnectRefused o s r g cx.addressing handle remote from_ e := by
   unfold sockets.tcp_calls.active_ends at run

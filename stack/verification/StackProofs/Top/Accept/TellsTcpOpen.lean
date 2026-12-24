@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.Tells
-import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpRunsWith
 import StackProofs.Top.Accept.TcpConnectEnds
@@ -31,7 +31,7 @@ Arms of the clause, not the clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
-open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
+open TcpLayerTopJoin (NumbersWithin OpensWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -64,13 +64,29 @@ private theorem isOpenCall_ne_set (call : TcpHostCall)
     (n : TcpName) (sv : fictionet_interface_streams.tcp.TcpSetting) : call ≠ .Set n sv := by
   rcases hOpen with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> intro h <;> cases h
 
-private theorem userCalls_aroundOpen_of_pre {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    {old : Option TcpName} {new : TcpName}
-    (hPre : ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
-      (∃ call e, ((∃ r p b, call = .OpenPassive r p b) ∨ (∃ r la lp ra rp, call = .OpenActive r la lp ra rp)) ∧
-        c = (.inl (call, tcpNoOctets), .inl (.Refused e, []))) ∨
-      (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-        c = (.inl (.Abort who, tcpNoOctets), .inl (ans, []))))
+/-- A host call of `listen` or `connect` before the OPEN that was answered with a name: a pull, an OPEN that
+was refused, or the ABORT of the place `slot`. -/
+private def BeforeOpen (slot : Usize) (c : TcpSettleCall × TcpSettleAnswer) : Prop :=
+  (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+    (∃ call e, ((∃ r p b, call = .OpenPassive r p b) ∨ (∃ r la lp ra rp, call = .OpenActive r la lp ra rp)) ∧
+      c = (.inl (call, tcpNoOctets), .inl (.Refused e, []))) ∨
+    (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+      c = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])))
+
+private theorem BeforeOpen.quiet {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer} (before : BeforeOpen slot c) :
+    NumbersWithin (fun _ => False) c.1 c.2 := by
+  rcases before with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, _, rfl⟩
+  · trivial
+  · trivial
+  · exact OpensWithin.numbers nofun _
+
+private theorem BeforeOpen.abort_at {slot : Usize} {who : TcpName} {answer : TcpSettleAnswer}
+    (before : BeforeOpen slot (.inl (.Abort who, tcpNoOctets), answer)) : who.row = slot := by
+  rcases before with ⟨_, same⟩ | ⟨_, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩, same⟩ | ⟨_, _, _, same⟩ <;> cases same
+  rfl
+
+private theorem userCalls_aroundOpen_of_pre {calls : List (TcpSettleCall × TcpSettleAnswer)} {slot : Usize}
+    {old : Option TcpName} {new : TcpName} (hPre : ∀ c ∈ calls, BeforeOpen slot c)
     (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → old = some who) :
     (∀ c ∈ userCalls (tcpHostEvents calls), AroundOpen old (some new) c) ∧
     NoSetOn new (userCalls (tcpHostEvents calls)) := by
@@ -79,7 +95,7 @@ private theorem userCalls_aroundOpen_of_pre {calls : List (TcpSettleCall × TcpS
   | cons head rest ih =>
     have hRest := ih (fun c hc => hPre c (List.mem_cons_of_mem _ hc))
       (fun who hw => hAbort who (List.mem_cons_of_mem _ hw))
-    rcases hPre head (List.mem_cons_self ..) with ⟨p, rfl⟩ | ⟨call, e, hOpen, rfl⟩ | ⟨who, ans, hAns, rfl⟩
+    rcases hPre head (List.mem_cons_self ..) with ⟨p, rfl⟩ | ⟨call, e, hOpen, rfl⟩ | ⟨number, ans, hAns, rfl⟩
     · exact hRest
     · constructor
       · intro c hc
@@ -101,7 +117,7 @@ private theorem userCalls_aroundOpen_of_pre {calls : List (TcpSettleCall × TcpS
         · intro c hc
           rw [userCalls_tcpHostEvents_cons_inl] at hc
           rcases List.mem_cons.mp hc with rfl | mem
-          · exact hAbort who (List.mem_cons_self ..)
+          · exact hAbort _ (List.mem_cons_self ..)
           · exact hRest.1 c mem
         · intro c hc sv
           rw [userCalls_tcpHostEvents_cons_inl] at hc
@@ -134,20 +150,25 @@ private theorem noSetOn_opened_singleton {nm : TcpName} {call : TcpHostCall} :
   exact ⟨by intro h; cases h, by intro h; cases h⟩
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
+  {m : PublicModel p}
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpListen`. -/
-theorem tellsTcp_listen_ok (program : ProgramOf o s before g r) {handle : sockets.TcpHandle}
+theorem tellsTcp_listen_ok (program : ProgramOf o s before g r)
+    (reached : PublicReached p before m) (table : PublicTcpTableKept p before.sockets.tcp)
+    {handle : sockets.TcpHandle}
     (minted : handle.tag ≠ 0#u64) {at_ : sockets.ListenEndpoint} {next : p.TcpTable}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Ok (), next))
     (named : tcpListenCalls p.tcp before.sockets.tcp handle at_ = ok calls)
-    (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → g.nm handle = some who)
     (hFresh : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (tcpHostEvents calls)) →
       NoSetOn nm (userCalls r.tcpEvents))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step) :
     ∃ nm, TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g
       (g.opened handle nm (some at_)) (.tcpListen handle at_ (.Ok ())) := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
+  obtain ⟨_, named', made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    (opens := fun _ => True) (timed := false) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
+  obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, nm, bound, _, pre, post, hRow, _, hPort, hBound, _, _, _, _, rfl, hPre, _, hGive⟩ :=
     public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer ran named read
   obtain ⟨selectedSlot, entry, selected⟩ :=
@@ -160,9 +181,12 @@ theorem tellsTcp_listen_ok (program : ProgramOf o s before g r) {handle : socket
   have hHeld : handle ∈ g.tcps := (program.tcps handle).mpr ⟨entry, hNamed⟩
   have hSock := program.tcp handle entry hNamed
   obtain ⟨tsG, hGiveCalls⟩ := hGive entry selected.at_
-  have hPreChecks := userCalls_aroundOpen_of_pre (old := g.nm handle) (new := nm)
-    (fun c hc => (hPre c hc).imp id fun h2 => h2.imp (fun ⟨e, hE⟩ => ⟨_, e, .inl ⟨_, _, _, rfl⟩, hE⟩) id)
-    (fun who hw => hAbort who (List.mem_append_left _ (List.mem_append_left _ hw)))
+  have hBefore : ∀ c ∈ pre, BeforeOpen slot c :=
+    fun c hc => (hPre c hc).imp id fun h2 => h2.imp (fun ⟨e, hE⟩ => ⟨_, e, .inl ⟨_, _, _, rfl⟩, hE⟩) id
+  rw [List.append_assoc] at made
+  have hPreChecks := userCalls_aroundOpen_of_pre (old := g.nm handle) (new := nm) hBefore fun _ taken =>
+    program.abort_taken reached.tcpLive table minted hRow (hBefore _ taken).abort_at made
+      (fun c hc => (hBefore c hc).quiet) taken
   have hPostAround : ∀ c ∈ userCalls (tcpHostEvents post), AroundOpen (g.nm handle) (some nm) c := by
     intro c hc
     rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
@@ -195,14 +219,15 @@ theorem tellsTcp_listen_ok (program : ProgramOf o s before g r) {handle : socket
   exact ⟨nm, hHeld, .OpenPassive slot at_.port bound, nm, hOpens, listensAt_of_bound_of hPort hBound, rfl, hRuns⟩
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpConnect`. -/
-theorem tellsTcp_connect_ok (program : ProgramOf o s before g r) {handle : sockets.TcpHandle}
+theorem tellsTcp_connect_ok (program : ProgramOf o s before g r)
+    (reached : PublicReached p before m) (table : PublicTcpTableKept p before.sockets.tcp)
+    {handle : sockets.TcpHandle}
     (minted : handle.tag ≠ 0#u64) {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
     {next : p.TcpTable} {cx' : iface.context.Context}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx
       remote from_ = ok (.Ok (), next, cx'))
     (named : tcpConnectCalls p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ = ok calls)
-    (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → g.nm handle = some who)
     (hFresh : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (tcpHostEvents calls)) →
       NoSetOn nm (userCalls r.tcpEvents))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
@@ -213,6 +238,9 @@ theorem tellsTcp_connect_ok (program : ProgramOf o s before g r) {handle : socke
           [⟨⟨source, port, remote⟩, handle, nm, step.now, g.sent.length, g.got.length, r'.linkLog.length⟩] }
       (.tcpConnect handle remote from_ (.Ok ())) := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
+  obtain ⟨_, named', made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    (opens := fun _ => True) (timed := false) p.storage.tcpLayer.rows reached.lower.deviceMtu (fun _ _ => trivial) ran
+  obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, _, slot, nm, source, drawn, port, _, pre, post, hRow, _, hEnds, hPortFixed, hPortDrawn,
     _, _, _, _, rfl, hPre, _, hGive⟩ :=
     public_tcp_connect_ok_entries p.storage.tcpEntries p.storage.tcpLayer ran named read
@@ -300,9 +328,12 @@ theorem tellsTcp_connect_ok (program : ProgramOf o s before g r) {handle : socke
       (.OpenActive slot source port remote.address remote.port) := by
     rw [hAddr]
     exact connectsTo_of_active_ends hEnds hPortNz hPortFixed
-  have hPreChecks := userCalls_aroundOpen_of_pre (old := g.nm handle) (new := nm)
-    (fun c hc => (hPre c hc).imp id fun h2 => h2.imp (fun ⟨lp, e, hE⟩ => ⟨_, e, .inr ⟨_, _, _, _, _, rfl⟩, hE⟩) id)
-    (fun who hw => hAbort who (List.mem_append_left _ (List.mem_append_left _ hw)))
+  have hBefore : ∀ c ∈ pre, BeforeOpen slot c :=
+    fun c hc => (hPre c hc).imp id fun h2 => h2.imp (fun ⟨lp, e, hE⟩ => ⟨_, e, .inr ⟨_, _, _, _, _, rfl⟩, hE⟩) id
+  rw [List.append_assoc] at made
+  have hPreChecks := userCalls_aroundOpen_of_pre (old := g.nm handle) (new := nm) hBefore fun _ taken =>
+    program.abort_taken reached.tcpLive table minted hRow (hBefore _ taken).abort_at made
+      (fun c hc => (hBefore c hc).quiet) taken
   have hPostAround : ∀ c ∈ userCalls (tcpHostEvents post), AroundOpen (g.nm handle) (some nm) c := by
     intro c hc
     rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
@@ -350,13 +381,13 @@ theorem nextRow_of_listenFresh_full (program : ProgramOf o s before g r)
 
 /-- `NextRow` when `listen_fresh` adds a fresh row, sets options, and listens (`ListenFreshRun.listening`). -/
 theorem nextRow_of_listenFresh_listening (program : ProgramOf o s before g r)
+    (reached : PublicReached p before m) (table : PublicTcpTableKept p before.sockets.tcp)
     {listener : sockets.listener.Listening} {h : sockets.TcpHandle} {ss1 : p.Sockets}
     {ts ts1 : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok h, ss1))
     (set : sockets.tcp.TcpSockets.set_options p.tcp ss1.tcp h listener.options = ok (.Ok (), ts))
     (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts h listener.«local» = ok (.Ok (), ts1))
     (named : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok calls)
-    (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → False)
     (hFresh : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (tcpHostEvents calls)) →
       NoSetOn nm (userCalls r.tcpEvents))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) :
@@ -396,7 +427,10 @@ theorem nextRow_of_listenFresh_listening (program : ProgramOf o s before g r)
     have := hSetCalls entry1 sel1.at_
     rwa [hUnopened] at this
   subst hCSetNil
-  simp only [List.nil_append] at hAbort hFresh hEvents ⊢
+  simp only [List.nil_append] at hFresh hEvents ⊢
+  obtain ⟨_, named', made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    (opens := fun _ => True) (timed := false) p.storage.tcpLayer.rows (fun _ _ => trivial) listen
+  obtain rfl := Library.ok_inj (named'.symm.trans hLisNamed)
   -- Now `listen` runs on `ts` whose entry at `slotSet` has `settings := newSet`.
   obtain ⟨_, _, _, _, slotLis, nm, bound, _, pre, post, hRowLis, _, hPort, hBound, _, _, _, _, rfl, hPre, _, hGive⟩ :=
     public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer listen hLisNamed hRefSet
@@ -417,9 +451,14 @@ theorem nextRow_of_listenFresh_listening (program : ProgramOf o s before g r)
   let g1 : Program := { g with tcps := h :: g.tcps, tcpRows := h.row :: g.tcpRows,
     options := put g.options h listener.options }
   have hG1Nm : g1.nm h = none := program.unheld h fresh
-  have hPreChecks := userCalls_aroundOpen_of_pre (old := g1.nm h) (new := nm)
-    (fun c hc => (hPre c hc).imp id fun h2 => h2.imp (fun ⟨e, hE⟩ => ⟨_, e, .inl ⟨_, _, _, rfl⟩, hE⟩) id)
-    (fun who hw => (hAbort who (List.mem_append_left _ (List.mem_append_left _ hw))).elim)
+  have hBefore : ∀ c ∈ pre, BeforeOpen slotSet c :=
+    fun c hc => (hPre c hc).imp id fun h2 => h2.imp (fun ⟨e, hE⟩ => ⟨_, e, .inl ⟨_, _, _, rfl⟩, hE⟩) id
+  have live1 := reached.tcpLive.ran (public_tcp_add_calls add).ran
+  have numbered := live1.numbered_set_options (reached.tcpLive.numbered_add_tcp table.toTcpRowsNumbered add) set
+  rw [List.append_assoc] at made
+  have hPreChecks := userCalls_aroundOpen_of_pre (old := g1.nm h) (new := nm) hBefore fun who taken => by
+    cases hUnopened.symm.trans ((live1.ran (public_tcp_set_options_ran set)).abort_taken numbered.named made
+      (fun c hc => (hBefore c hc).quiet) taken hRefSet (by rw [(hBefore _ taken).abort_at]; exact hAtLis) hSock1.named)
   have hPostAround : ∀ c ∈ userCalls (tcpHostEvents post), AroundOpen (g1.nm h) (some nm) c := by
     intro c hc
     rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
@@ -469,6 +508,7 @@ theorem tellsTcp_accept_unarmed_full_ok (program : ProgramOf o s before g r)
 
 /-- `TellsTcp` for `.tcpAccept` when the listener has no row and `listen_fresh` succeeds. -/
 theorem tellsTcp_accept_unarmed_listening_ok (program : ProgramOf o s before g r)
+    (reached : PublicReached p before m) (table : PublicTcpTableKept p before.sockets.tcp)
     {listener : sockets.listener.Listening} {h : sockets.TcpHandle} {ss1 : p.Sockets}
     {ts ts1 : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (hRow : listener.row = none)
@@ -476,7 +516,6 @@ theorem tellsTcp_accept_unarmed_listening_ok (program : ProgramOf o s before g r
     (set : sockets.tcp.TcpSockets.set_options p.tcp ss1.tcp h listener.options = ok (.Ok (), ts))
     (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts h listener.«local» = ok (.Ok (), ts1))
     (named : tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls)
-    (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → False)
     (hFresh : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (tcpHostEvents calls)) →
       NoSetOn nm (userCalls r.tcpEvents))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step) :
@@ -484,7 +523,7 @@ theorem tellsTcp_accept_unarmed_listening_ok (program : ProgramOf o s before g r
       (.tcpAccept listener (.Ok none) { listener with row := some h }) := by
   have hFreshNamed : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok calls := by
     simpa [tcpAcceptCalls, hRow] using named
-  obtain ⟨g', hNext⟩ := nextRow_of_listenFresh_listening program add set listen hFreshNamed hAbort hFresh r' hEvents
+  obtain ⟨g', hNext⟩ := nextRow_of_listenFresh_listening program reached table add set listen hFreshNamed hFresh r' hEvents
   exact ⟨g', rfl, rfl, by rw [hRow]; exact hNext⟩
 
 /-- `TellsTcp` for `.tcpAccept` when the listener's row is in `LISTEN` or `SYN-RECEIVED` (`pending`). -/
@@ -499,20 +538,20 @@ theorem tellsTcp_accept_pending_ok {listener : sockets.listener.Listening} {h : 
 
 /-- `TellsTcp` for `.tcpAccept` when a CLOSED row with nothing to hand over relistens (`relisten`). -/
 theorem tellsTcp_accept_relisten_ok (program : ProgramOf o s before g r)
+    (reached : PublicReached p before m) (table : PublicTcpTableKept p before.sockets.tcp)
     {listener : sockets.listener.Listening} {h : sockets.TcpHandle}
     (minted : h.tag ≠ 0#u64) {ts : p.TcpTable}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (hRow : listener.row = some h)
     (listen : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp h listener.«local» = ok (.Ok (), ts))
     (named : tcpListenCalls p.tcp before.sockets.tcp h listener.«local» = ok calls)
-    (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → g.nm h = some who)
     (hFresh : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (tcpHostEvents calls)) →
       NoSetOn nm (userCalls r.tcpEvents))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step) :
     ∃ nm, TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g
       (g.opened h nm (some listener.«local»)) (.tcpAccept listener (.Ok none) listener) := by
   obtain ⟨nm, _, call, nm', hOpens, hLis, hG', hRuns⟩ :=
-    tellsTcp_listen_ok program minted listen named hAbort hFresh r' hEvents step
+    tellsTcp_listen_ok program reached table minted listen named hFresh r' hEvents step
   have hEq : g.opened h nm' (some listener.«local») = g.opened h nm (some listener.«local») := hG'.symm
   refine ⟨nm', rfl, rfl, ?_⟩
   rw [hRow]
@@ -532,6 +571,7 @@ theorem tellsTcp_accept_handover_full_ok (program : ProgramOf o s before g r)
 
 /-- `TellsTcp` for `.tcpAccept` handover (`Ok (some h)`) when `listen_fresh` opens a fresh row. -/
 theorem tellsTcp_accept_handover_listening_ok (program : ProgramOf o s before g r)
+    (reached : PublicReached p before m) (table : PublicTcpTableKept p before.sockets.tcp)
     {listener : sockets.listener.Listening} {h fresh : sockets.TcpHandle} {ss1 : p.Sockets}
     {ts ts1 : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (hRow : listener.row = some h)
@@ -539,7 +579,6 @@ theorem tellsTcp_accept_handover_listening_ok (program : ProgramOf o s before g 
     (set : sockets.tcp.TcpSockets.set_options p.tcp ss1.tcp fresh listener.options = ok (.Ok (), ts))
     (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts fresh listener.«local» = ok (.Ok (), ts1))
     (named : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok calls)
-    (hAbort : ∀ who, (.inl (.Abort who, tcpNoOctets), .inl (.Taken, [])) ∈ calls → False)
     (hFresh : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (tcpHostEvents calls)) →
       NoSetOn nm (userCalls r.tcpEvents))
     (r' : Records) (hEvents : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls) (step : Step)
@@ -547,7 +586,7 @@ theorem tellsTcp_accept_handover_listening_ok (program : ProgramOf o s before g 
       ConnectionNow o s r' nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true) :
     ∃ g', TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g g'
       (.tcpAccept listener (.Ok (some h)) { listener with row := some fresh }) := by
-  obtain ⟨g', hNext⟩ := nextRow_of_listenFresh_listening program add set listen named hAbort hFresh r' hEvents
+  obtain ⟨g', hNext⟩ := nextRow_of_listenFresh_listening program reached table add set listen named hFresh r' hEvents
   exact ⟨g', hRow, rfl, rfl, hNext, hReady⟩
 
 #print axioms tellsTcp_listen_ok

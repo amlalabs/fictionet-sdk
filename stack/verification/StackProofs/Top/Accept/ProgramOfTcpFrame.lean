@@ -88,7 +88,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     rw [same.tcpRows, generation]
     exact before.tcpRows row e at_
   over := by rw [same.over, same.nm]; exact before.over
-  shown := by rw [same.shown, same.nm]; exact before.shown
+  shown := before.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h
@@ -110,9 +110,6 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     intro row e at'
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
-  udpWaits := by
-    intro row e slot at'
-    exact before.udpWaits row e slot (by simpa only [UdpEntryAt, udp] using at')
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted

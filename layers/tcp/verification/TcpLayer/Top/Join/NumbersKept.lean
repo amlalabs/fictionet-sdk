@@ -4,13 +4,14 @@ import TcpLayer.Top.Join.ResolutionHost
 import TcpLayer.Top.Join.RowsNumbered
 import TcpLayer.Top.Join.SettleRel
 
-/-! # A host call numbers no row but the one it opens
+/-! # A host call changes who holds no row but the one it opens or releases
 
 A settlement writes generation 0; an OPEN that is answered with a name writes that name's on the row it
-was asked for; no other call of the host writes one.
+was asked for; no other call of the host writes one. A RELEASE leaves its row released, an OPEN and a
+settlement leave theirs not released, and no other call changes that.
 
 `RowsNumberedBut mem opens before after`: outside the places `opens`, a row after the step has the
-generation it had. `NumbersKept` says less: it has that generation, or 0. -/
+generation it had and is released if it was. `NumbersKept` says less: it has that generation, or 0. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv
@@ -27,24 +28,30 @@ def NumbersKept (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (be
   ∀ i row, SlotSome mem after i row → ¬ opens i →
     row.generation = 0#u64 ∨ ∃ old, SlotSome mem before i old ∧ row.generation = old.generation
 
-/-- Outside the places `opens`, a row after the step has the generation it had. -/
+/-- Outside the places `opens`, a row after the step has the generation it had, and is released if it was. -/
 def RowsNumberedBut (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (before after : Tcp M Bf Rn Rw Ow) :
     Prop :=
-  ∀ i row, SlotSome mem after i row → ¬ opens i → ∃ old, SlotSome mem before i old ∧ row.generation = old.generation
+  ∀ i row, SlotSome mem after i row → ¬ opens i →
+    ∃ old, SlotSome mem before i old ∧ row.generation = old.generation ∧ row.orphaned = old.orphaned
 
 theorem RowsNumberedBut.kept (step : RowsNumberedBut mem opens before after) : NumbersKept mem opens before after :=
-  fun i row slot other => .inr (step i row slot other)
+  fun i row slot other => .inr ((step i row slot other).imp fun _ found => ⟨found.1, found.2.1⟩)
 
 theorem RowsNumbered.but (step : RowsNumbered mem before after) : RowsNumberedBut mem opens before after :=
   fun i row slot _ => step.back i row slot
 
 theorem RowsNumberedBut.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RowsNumberedBut mem opens a b)
     (second : RowsNumberedBut mem opens b c) : RowsNumberedBut mem opens a c := fun i row slot other => by
-  obtain ⟨mid, held, same⟩ := second i row slot other
-  rw [same]; exact first i mid held other
+  obtain ⟨mid, held, same, owned⟩ := second i row slot other
+  rw [same, owned]; exact first i mid held other
+
+theorem RowsKeptBut.numbered {at_ : Usize} (others : RowsKeptBut mem at_ before after) (asked : opens at_) :
+    RowsNumberedBut mem opens before after := fun i row slot other =>
+  (others.back i row (fun here => other (here ▸ asked)) slot).imp fun _ found =>
+    ⟨found.1, found.2.generation, found.2.orphaned⟩
 
 theorem RowsNumbered.kept (step : RowsNumbered mem before after) : NumbersKept mem opens before after :=
-  fun i row slot _ => .inr (step.back i row slot)
+  step.but.kept
 
 theorem NumbersKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : NumbersKept mem opens a b)
     (second : NumbersKept mem opens b c) : NumbersKept mem opens a c := fun i row slot other => by
@@ -120,9 +127,8 @@ theorem settle_numbered (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     · exact .inr ⟨yes, cleared⟩
   refine ⟨fun i row slot other => ?_, fun yes row slot => ?_⟩
   · rcases held slot with ⟨_, rfl⟩ | ⟨yes, cleared⟩
-    · exact ⟨row, slot, rfl⟩
-    · obtain ⟨old, prior, same⟩ := cleared.others.back i row (fun here => other ⟨yes, here⟩) slot
-      exact ⟨old, prior, same.generation⟩
+    · exact ⟨row, slot, rfl, rfl⟩
+    · exact cleared.others.numbered (opens := fun i => did = true ∧ i = at_) ⟨yes, rfl⟩ i row slot other
   · rcases held slot with ⟨no, _⟩ | ⟨_, cleared⟩
     · rw [no] at yes; cases yes
     · exact (cleared.fresh row slot).1
@@ -136,7 +142,7 @@ theorem settle_numbers (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
   refine ⟨fun i row slot _ => ?_, zero⟩
   by_cases settled : did = true ∧ i = at_
   · obtain ⟨yes, rfl⟩ := settled; exact .inl (zero yes row slot)
-  · exact .inr (others i row slot settled)
+  · exact .inr ((others i row slot settled).imp fun _ found => ⟨found.1, found.2.1⟩)
 
 /-! ## A call -/
 
@@ -146,11 +152,8 @@ private theorem RowsNumberedBut.of_callRows {at_ : Usize} {call answer} (rows : 
   cases rows with
   | kept rows => exact rows.numbered.but
   | opened answered _ others =>
-    intro i row slot other
-    have there := asked _ answered
     obtain rfl := named _ answered
-    obtain ⟨old, prior, same⟩ := others.back i row (fun here => other (here ▸ there)) slot
-    exact ⟨old, prior, same.generation⟩
+    exact others.numbered (asked _ answered)
   | released asked => exact absurd asked (opening _)
 
 private theorem open_passive_named {at_ : Usize} {port : U16} {bound answer}
@@ -177,7 +180,8 @@ private theorem open_active_named {now : U64} {at_ : Usize} {here there : fictio
 theorem RowsNumberedBut.of_host_call (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {now : U64} {call answer} (run : Tcp.host_call mem before now call = ok (answer, after))
-    (asked : ∀ who, answer = .Named who → ∀ row, openedRow call = some row → opens row) : RowsNumberedBut mem opens before after := by
+    (asked : ∀ row, holderRow call = some row → (∃ who, answer = .Named who) ∨ answer = .Taken → opens row) :
+    RowsNumberedBut mem opens before after := by
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -188,11 +192,11 @@ theorem RowsNumberedBut.of_host_call (laws : TcpStorageLaws mem)
   | OpenActive row here port there remote =>
     dsimp only at run
     exact .of_callRows (call := .OpenActive row here port there remote) (callRows_host_open_active laws counted' run)
-      nofun (open_active_named run) (fun who said => asked who said row rfl)
+      nofun (open_active_named run) (fun who said => asked row rfl (.inl ⟨who, said⟩))
   | OpenPassive row port bound =>
     dsimp only at run
     exact .of_callRows (call := .OpenPassive row port bound) (callRows_host_open_passive laws counted' run)
-      nofun (open_passive_named run) (fun who said => asked who said row rfl)
+      nofun (open_passive_named run) (fun who said => asked row rfl (.inl ⟨who, said⟩))
   | SendWritten => dsimp only at run; exact (rowsKept_host_send laws run).numbered.but
   | ReceiveRead => dsimp only at run; exact (rowsKept_host_receive laws run).numbered.but
   | Close => dsimp only at run; exact (rowsKept_host_close laws run).numbered.but
@@ -216,10 +220,9 @@ theorem RowsNumberedBut.of_host_call (laws : TcpStorageLaws mem)
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
       exact (RowsKept.of_same_back laws select rfl).numbered.but
     | live select _ =>
-      obtain ⟨closed, released, run⟩ := Library.bind_ok_inv run
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact (RowsNumbered.of_write laws (row := closed) select rfl
-        (UScalar.eq_of_val_eq (TcpEffect.release_application_waiter released).2.generation)).but
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      exact (RowsKeptBut.of_write laws select rfl).numbered (asked _ rfl (.inr rfl))
 
 /-- A SEND numbers no row, whether the table has a count or not. -/
 private theorem sent_numbers (laws : TcpStorageLaws mem) {now : U64} {who count urgent answer}
@@ -246,7 +249,7 @@ theorem RowsNumberedBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
     exact (RowsNumbered.of_pull laws pull).but
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     unfold TcpProtoSpec.HostCalls.inPlaceCall at inner
     cases call <;> dsimp only at inner
     case SendWritten =>
@@ -260,26 +263,32 @@ theorem RowsNumberedBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
     case ReceiveRead =>
       obtain ⟨_, _, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
-      exact .of_host_call laws counted host fun _ said => by subst said; exact within
+      obtain ⟨said, rfl⟩ := Library.ok_pair_inj inner
+      cases said
+      exact .of_host_call laws counted host fun row same said => by
+        rcases said with ⟨_, rfl⟩ | rfl <;> exact within row same
     all_goals
       obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
-      exact .of_host_call laws counted host fun _ said => by subst said; exact within
+      obtain ⟨said, rfl⟩ := Library.ok_pair_inj inner
+      cases said
+      exact .of_host_call laws counted host fun row same said => by
+        rcases said with ⟨_, rfl⟩ | rfl <;> exact within row same
 
-/-- The row an OPEN was answered for has the generation of the name it was given. -/
+/-- The row an OPEN was answered for has the generation of the name it was given, which is not 0, and is not
+released. -/
 theorem opened_number (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {now : U64} {call} {data : Slice U8} {who : fictionet_interface_streams.tcp.TcpName} {octets : List U8}
     (run : TcpProtoSpec.HostCalls.inPlaceCall mem before now (call, data) = ok ((.Named who, octets), after))
     (opening : opensCall call = true) {row : conn.Conn Bf Rn} (slot : SlotSome mem after who.row row) :
-    row.generation = who.generation := by
+    row.generation = who.generation ∧ who.generation ≠ 0#u64 ∧ row.orphaned = false := by
   cases callRows_in_place laws counted run with
   | kept _ unnamed => exact (unnamed opening who rfl).elim
-  | opened answered _ _ there holder =>
+  | opened answered later _ there holder =>
     cases answered
     obtain rfl := SlotSome.unique slot there
-    exact UScalar.eq_of_val_eq (congrArg (·.1) holder)
+    exact ⟨UScalar.eq_of_val_eq (congrArg (·.1) holder), fun zero => by rw [zero] at later; exact Nat.not_lt_zero _ later,
+      congrArg (·.2.2) holder⟩
   | released _ answered => cases answered
 
 end TcpLayerTopJoin

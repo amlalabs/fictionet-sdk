@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.BaseAsAsked
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.NoHostCalls
+import StackProofs.Top.Accept.QuietSettings
 import StackProofs.Top.Accept.TellsTcpAdd
 import StackProofs.Top.Accept.TellsTcpOpenRefused
 import StackProofs.Top.Accept.TellsTcpOptions
@@ -15,14 +16,15 @@ call. Its premises are those of `KeepsProgram` and `BaseAsAsked`, which the join
 Here it is proved for
 
 * the calls that call no layer and are on no socket (the reads, `pollAt`, `pollDelay`, `setRoutes`,
-  `drawPort`, `udpMaxSizes`), and `setReceiveLimit`;
+  `drawPort`, `udpMaxSizes`), the calls that set the interface, and `syncSockets` where the sockets hold the
+  stack's generation;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
 * `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
   a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED).
 
-NOT PROVED here: every other call and every other answer of these. The polls, the other settings, the calls on
-the data of a TCP socket (TellsTcpSend, TellsTcpRecvConsume, TellsTcpRead) and the calls on a UDP socket have no
-`TellsCall` in this file. -/
+NOT PROVED here: every other call and every other answer of these. The polls, `syncSockets` at another
+generation, the calls on the data of a TCP socket (TellsTcpSend, TellsTcpRecvConsume, TellsTcpRead) and the calls
+on a UDP socket have no `TellsCall` in this file. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
@@ -60,24 +62,36 @@ theorem tellsCall_quiet {call : PublicCall p before after}
   rw [← shown.said] at onTcp onUdp same
   exact ⟨told, ⟨onTcp, onUdp, same⟩, by rw [shown.said]; exact placed told⟩
 
-/-- A call that calls no layer and is on no socket tells nothing of the sockets. -/
-theorem tellsCall_interface (call : PublicCall p before after) (free : call.layerFree = true)
-    (on : onInterface (shownBy call) = true) : TellsCall o s call := by
-  refine tellsCall_quiet (fun saw => (saw.of_free free).1) (fun told => ?_)
-    (fun _ _ _ => ⟨_, ?_, ?_, fun _ => rfl⟩)
-  all_goals cases call <;>
+/-- A call on no socket that shows nothing of TCP and UDP tells nothing of the sockets. -/
+private theorem tellsCall_onInterface {call : PublicCall p before after} (on : onInterface (shownBy call) = true)
+    (quiet : ∀ {m next : PublicModel p} {seen : List (PublicObservation p)}, call.Saw m next seen →
+      QuietTransports seen) : TellsCall o s call := by
+  intro n m next seen g r step items stands _ saw _ _ shown read
+  have none_ := quiet saw
+  obtain rfl := no_items read none_.udps
+  rw [← shown.said] at on
+  refine ⟨g, ⟨?_, ?_, fun _ => rfl⟩, ?_⟩ <;> generalize step.call = c at on ⊢ <;> cases c <;>
     first
-    | exact nomatch free
     | exact nomatch on
-    | exact trivial
-    | exact rfl
+    | exact congrArg userCalls none_.tcps
     | exact ⟨rfl, rfl⟩
+    | exact trivial
 
-theorem tellsCall_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
-    (ran : tx.Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
-    TellsCall o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) :=
-  tellsCall_quiet (fun saw => saw.of_receiveLimit.1) (fun _ => trivial)
-    fun _ _ _ => ⟨_, rfl, ⟨rfl, rfl⟩, fun _ => rfl⟩
+/-- The calls that call no layer and are on no socket. -/
+theorem tellsCall_interface (call : PublicCall p before after) (free : call.layerFree = true)
+    (on : onInterface (shownBy call) = true) : TellsCall o s call :=
+  tellsCall_onInterface on fun saw => (saw.of_free free).1 ▸ .nil
+
+/-- The calls that set the interface. -/
+theorem tellsCall_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true) :
+    TellsCall o s call :=
+  tellsCall_onInterface (by cases call <;> first | rfl | exact nomatch sets) (quiet_of_saw sets)
+
+theorem tellsCall_syncSockets_same (next : p.Sockets)
+    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next)
+    (same : facade.needs_config_sync before.sockets.config_gen before.ifaceState.stack.config_gen = ok false) :
+    TellsCall o s (PublicCall.syncSockets (p := p) (before := before) next ran) :=
+  tellsCall_onInterface rfl (quiet_of_sync same)
 
 theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
     (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
@@ -240,7 +254,8 @@ theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.ta
     ⟨_, tellsTcp_close_unknown program row r' step⟩
 
 #print axioms tellsCall_interface
-#print axioms tellsCall_setReceiveLimit
+#print axioms tellsCall_setting
+#print axioms tellsCall_syncSockets_same
 #print axioms tellsCall_addTcp
 #print axioms tellsCall_takeTcpIcmpError
 #print axioms tellsCall_takeAbandoned

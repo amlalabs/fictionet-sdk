@@ -1,0 +1,87 @@
+import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Glue.PollNetTraceSawOne
+
+/-! # What the calls that set the interface show of TCP and UDP: nothing
+
+`setsInterface` names the calls. The step their code made (`PublicCall.Saw`) is the one `SettingOf` names.
+A `syncSockets` that found the sockets at the stack's generation shows nothing either.
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+  {seen : List (PublicObservation p)}
+
+/-- The calls that set the interface alone. -/
+def setsInterface : ProgramCall → Bool
+  | .addresses .. | .routes .. | .anyIp .. | .group .. | .reassemblyTimeout .. | .receiveLimit .. | .hardware ..
+  | .learn4 .. => true
+  | _ => false
+
+/-- A step that shows nothing of TCP and UDP. -/
+structure QuietTransports (seen : List (PublicObservation p)) : Prop where
+  tcpSteps : PublicObservation.tcpSteps seen = []
+  tcps : PublicObservation.tcps seen = []
+  udpSteps : PublicObservation.udpSteps seen = []
+  udps : PublicObservation.udps seen = []
+  udpEnds : PublicObservation.udpEnds seen = []
+
+theorem QuietTransports.nil : QuietTransports (p := p) [] := ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem quiet_configuration (link : List LinkConfigEv) (ip : List IpNativeRoutedEv) :
+    QuietTransports (p := p) (configurationSeen link ip) :=
+  let ⟨_, _, _, _, tcpSteps, tcps, udpSteps, udps, udpEnds, _⟩ := configurationSeen_reads link ip
+  ⟨tcpSteps, tcps, udpSteps, udps, udpEnds⟩
+
+private theorem quiet_of_setting (sets : setsInterface (shownBy call) = true) (named : call.SettingOf m next seen) :
+    QuietTransports seen := by
+  cases call with
+  | setHardwareAddr => rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | setIpAddrs =>
+    rcases named with ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+    · exact .nil
+    · exact quiet_configuration _ _
+  | learnNeighbour4 =>
+    obtain ⟨_, _, _, rfl⟩ := named
+    constructor <;> simp [PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
+      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+  | setReassemblyTimeout =>
+    obtain ⟨_, rfl⟩ := named
+    constructor <;> simp [lowerSeen, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
+      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+  | syncSockets => exact nomatch sets
+  | _ =>
+    first
+      | exact (named : False).elim
+      | (obtain ⟨_, rfl⟩ := named
+         exact quiet_configuration _ _)
+
+theorem quiet_of_saw (sets : setsInterface (shownBy call) = true) (saw : call.Saw m next seen) :
+    QuietTransports seen := by
+  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch sets
+  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨_, _, named, _⟩ | ⟨_, named, _⟩ | named | named
+  · exact .nil
+  · cases call <;> first | exact (named : False).elim | exact nomatch sets
+  · cases call <;> first | exact (named : False).elim | exact nomatch sets
+  · exact quiet_of_setting sets named
+  · cases call <;> first | exact (named : False).elim | exact nomatch sets
+
+theorem quiet_of_sync {synced : p.Sockets}
+    {ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok synced}
+    (same : facade.needs_config_sync before.sockets.config_gen before.ifaceState.stack.config_gen = ok false)
+    (saw : (PublicCall.syncSockets (p := p) (before := before) synced ran).Saw m next seen) : QuietTransports seen := by
+  rcases saw.of_setting rfl with ⟨_, _, rfl⟩ | ⟨other, _⟩
+  · exact .nil
+  · exact nomatch same.symm.trans other
+
+#print axioms quiet_of_saw
+#print axioms quiet_of_sync
+
+end StackAccept

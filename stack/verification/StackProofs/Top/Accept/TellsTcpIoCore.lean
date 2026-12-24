@@ -1,12 +1,10 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.BaseAsAsked
-import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.RecordsOf
-import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicTcpReportReads
-import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
 import TcpLayer.Top.Calls.IoReadAnswers
 import TcpLayer.Top.Calls.IoSendAnswers
 
@@ -128,28 +126,31 @@ theorem agree_with_shown (reached : PublicReached p before m) (records : Records
   · right; rw [hShown]; exact List.nil_prefix
   · obtain ⟨nm', hasNm', may⟩ := program.shown handle hShown
     obtain rfl : nm' = nm := Option.some.inj (hasNm'.symm.trans hasNm)
-    exact agree_of_prefixes pref (readable_prefix_of_receivable reached records base owns runs may)
+    rcases may with may | ⟨none_, -⟩
+    · exact agree_of_prefixes pref (readable_prefix_of_receivable reached records base owns runs may)
+    · obtain rfl : octets = [] := by
+        by_contra some_
+        exact none_ octets some_ (receivable_of_readable reached records base runs pref some_)
+      exact .inl List.nil_prefix
 
-/-- When `NoneWaits` holds for `g.nm handle = some nm`, `g.shown handle = []`. -/
+/-- Where nothing waits on a connection that is not over, the program was shown nothing it did not take. -/
 theorem shown_nil_of_noneWaits (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} {nm : TcpName} (hasNm : g.nm handle = some nm)
-    (none_ : NoneWaits codeOffsets s r nm) : g.shown handle = [] := by
+    (none_ : NoneWaits codeOffsets s r nm)
+    (going : TcpTop.StillGoing s.tcp s.tcpKey s.cookieKey s.mtu r.tcpLog nm) : g.shown handle = [] := by
   by_contra hShown
   obtain ⟨nm', hasNm', may⟩ := program.shown handle hShown
   obtain rfl : nm' = nm := Option.some.inj (hasNm'.symm.trans hasNm)
-  exact none_ (g.shown handle) hShown may
+  rcases may with may | ⟨-, cs, c, log, -, reads, now, -, over⟩
+  · exact none_ (g.shown handle) hShown may
+  · rw [tcpHost_code, codeOffsets_cookie] at reads
+    exact nomatch (going cs reads c log now).symm.trans over
 
 /-- `sockets.tcp_data.recv_error` maps every `TcpError` to a matching `RecvError` under `endOf`. -/
 theorem endOf_recv_error {e : TcpError} {re : sockets.tcp.RecvError}
     (mapped : sockets.tcp_data.recv_error e = ok re) : endOf re e := by
   unfold sockets.tcp_data.recv_error at mapped
   cases e <;> obtain rfl := Library.ok_inj mapped <;> simp [endOf]
-
-/-- `recv_error` names an end of the connection, never an unknown handle or a wait. -/
-theorem recv_error_ends {e : TcpError} {re : sockets.tcp.RecvError} (mapped : sockets.tcp_data.recv_error e = ok re) :
-    re ≠ .InvalidHandle ∧ re ≠ .WouldBlock := by
-  unfold sockets.tcp_data.recv_error at mapped
-  cases e <;> obtain rfl := Library.ok_inj mapped <;> exact ⟨nofun, nofun⟩
 
 /-- When `read_refusal` returns `some e` on an owned empty row, `ReceiveRefused` holds for
 `recv_error e`. -/
@@ -212,9 +213,9 @@ theorem noneYet_of_read_refusal_none (reached : PublicReached p before m) (recor
       before.sockets.tcp.host nm = ok none) :
     NoneYet codeOffsets s r g handle nm := by
   have rel := tcpRel_of_reached reached records base
-  obtain ⟨owns, hLog⟩ := TcpTop.read_refusal_none_log rel runs empty.1 noRefusal
+  obtain ⟨owns, going, hLog⟩ := TcpTop.read_refusal_none_log rel runs empty.1 noRefusal
   have hNoneWaits := noneWaits_of_empty_readable reached records base owns runs empty
-  exact ⟨shown_nil_of_noneWaits program hasNm hNoneWaits, hNoneWaits, connectionNow_of_log hLog⟩
+  exact ⟨shown_nil_of_noneWaits program hasNm hNoneWaits going, hNoneWaits, connectionNow_of_log hLog⟩
 
 /-- If every RFC reading has `ended = false` and `userEnded = false`, then `g.over handle = none`. -/
 theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)
@@ -234,82 +235,40 @@ theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)
   · change TcpTop.userEndedLog log = true at h2
     rw [hNotUser] at h2; cases h2
 
-/-- The place a handle was found at is its row. -/
-theorem place_of_selected {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry}
-    (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry) :
-    UScalar.cast .Usize handle.row = slot :=
-  UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
-
 /-- `recv_name` reads the connection the program knows for the handle. -/
 theorem recv_name_says (program : ProgramOf codeOffsets s before g r) {handle : sockets.TcpHandle}
     (minted : handle.tag ≠ 0#u64) {slot : Usize} {answer : core.result.Result TcpName sockets.tcp.RecvError}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
     (ran : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp slot = ok answer) :
     g.nm handle = match answer with | .Ok nm => some nm | .Err _ => none := by
-  obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of row
-  obtain ⟨entries, read, at_⟩ := selected.read
-  have named := (program.tcp handle entry (tcpNamed_of_selected minted selected)).nm
-  have place := place_of_selected selected
-  unfold sockets.tcp_data.TcpSockets.recv_name sockets.tcp.TcpSockets.name_at at ran
-  simp only [read, Std.bind_ok, core.slice.Slice.get, at_] at ran
-  cases opened : entry.opened with
-  | none =>
-    simp only [opened, Std.bind_ok] at ran
-    obtain rfl := Library.ok_inj ran
-    rw [named, opened, Option.map_none]
-  | some generation =>
-    simp only [opened, Std.bind_ok] at ran
-    obtain rfl := Library.ok_inj ran
-    rw [named, opened, place, Option.map_some]
+  unfold sockets.tcp_data.TcpSockets.recv_name at ran
+  rw [program.tcp_name_at minted row, Std.bind_ok] at ran
+  cases has : g.nm handle <;> rw [has] at ran <;> obtain rfl := Library.ok_inj ran <;> rfl
 
-/-- The row a handle was found at has the generation of the connection the program knows for the handle, or 0 if it
-opened none. -/
+/-- The row a handle was found at is owned by the connection the program knows for the handle, or, if it opened
+none, has generation 0. -/
 theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
     (minted : handle.tag ≠ 0#u64) {slot : Usize}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :
     (g.nm handle = none ∧ ∀ held, fictionet_core.layer.Rows.row
       p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
       before.sockets.tcp.host.rows slot = ok (some held) → held.generation = 0#u64) ∨
-    ∃ nm, g.nm handle = some nm ∧ nm.row = slot ∧ ∀ held, fictionet_core.layer.Rows.row
-      p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-      before.sockets.tcp.host.rows slot = ok (some held) → held.generation = nm.generation := by
-  obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of row
-  have sock := stands.program.tcp handle entry (tcpNamed_of_selected minted selected)
-  have place := place_of_selected selected
-  obtain ⟨entries, read, here⟩ := selected.read
-  obtain ⟨⟨rows, counted, -⟩, -⟩ := stands.program.tcpPlaces
-  unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at counted
-  simp only [lift, Std.bind_ok] at counted
-  have numbered held there := stands.table.named entries read slot entry held here sock.named
-    (TcpLayerTopJoin.slotSome_of_read p.storage.tcpLayer ⟨rows, counted⟩ there)
+    ∃ nm, g.nm handle = some nm ∧ nm.row = slot ∧
+      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm := by
+  obtain ⟨es, entry, read, here, -, inUse, says⟩ := stands.program.tcp_row minted row
   cases opened : entry.opened with
-  | none =>
-    rw [opened] at numbered
-    exact .inl ⟨by rw [sock.nm, opened, Option.map_none], numbered⟩
   | some generation =>
-    rw [opened] at numbered
-    exact .inr ⟨⟨slot, generation⟩, by rw [sock.nm, opened, place, Option.map_some], rfl, numbered⟩
-
-/-- The connection a handle names still has its row, numbered with its name and not released.
-
-AN OPEN FACT: nothing here proves it of a run. The number is proved (`StandsWith.found`); open are that the row is
-there, that the number is not 0 and that the row is not released. A theorem that takes it is not proved of a run for
-the answers it takes it for. -/
-def HoldsItsRow (set : p.Sockets) (handle : sockets.TcpHandle) : Prop :=
-  ∀ entry generation, TcpNamed set handle entry → entry.opened = some generation →
-    TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host
-      ⟨UScalar.cast .Usize handle.row, generation⟩
-
-theorem HoldsItsRow.owns {handle : sockets.TcpHandle} (holds : HoldsItsRow before.sockets handle)
-    (program : ProgramOf codeOffsets s before g r) (minted : handle.tag ≠ 0#u64) {slot : Usize} {nm : TcpName}
-    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
-    (has : g.nm handle = some nm) :
-    TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm := by
-  obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of row
-  have named := tcpNamed_of_selected minted selected
-  rw [(program.tcp handle entry named).nm] at has
-  obtain ⟨generation, opened, rfl⟩ := Option.map_eq_some_iff.mp has
-  exact holds entry generation named opened
+    rw [opened, Option.map_some] at says
+    exact .inr ⟨_, says, rfl, stands.program.row_owns stands.table says⟩
+  | none =>
+    rw [opened, Option.map_none] at says
+    refine .inl ⟨says, fun held there => ?_⟩
+    obtain ⟨seat, at_⟩ := stands.table.seated es read slot entry here
+    have kept := stands.table.named es read slot entry seat here inUse at_
+    obtain ⟨_, _, _, place⟩ := at_
+    obtain rfl := Option.some.inj (Library.ok_inj (place.symm.trans there))
+    rw [opened] at kept
+    exact kept.generation
 
 /-- `userCalls` of a single in-place TCP host call. -/
 theorem userCalls_single_inl (call : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)

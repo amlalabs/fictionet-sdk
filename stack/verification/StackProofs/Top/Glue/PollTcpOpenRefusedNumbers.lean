@@ -7,7 +7,7 @@ Its host calls are pulled reports, refused OPENs and ABORTs. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
-open TcpLayerTopJoin (NumbersWithin)
+open TcpLayerTopJoin (NumbersWithin OpensWithin)
 
 set_option autoImplicit false
 
@@ -65,7 +65,10 @@ theorem public_tcp_listen_err_numbers {endpoint : sockets.ListenEndpoint} {error
           intro c mem
           rcases List.mem_append.mp mem with mem | mem
           · rcases calls1 c mem with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
-          · rcases calls2 c mem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl | ⟨_, rfl⟩, rfl⟩ <;> trivial
+          · rcases calls2 c mem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩
+            · trivial
+            · trivial
+            · exact OpensWithin.numbers nofun _
 
 theorem public_tcp_connect_err_numbers {cx cx' : iface.context.Context} {remote : sockets.Endpoint}
     {endpoint : sockets.ListenEndpoint} {error}
@@ -121,7 +124,7 @@ theorem public_tcp_connect_err_numbers {cx cx' : iface.context.Context} {remote 
             obtain ⟨same, -, -, -, -, _, _, rfl, said⟩ := tcp_abort_before_open_entries aborted firstNamed
             refine ⟨same, fun c mem => ?_⟩
             cases List.mem_singleton.mp mem
-            rcases said with rfl | ⟨_, rfl⟩ <;> trivial
+            exact OpensWithin.numbers nofun _
           next no =>
             rw [ite_eq_right no] at firstNamed
             cases Library.ok_inj aborted

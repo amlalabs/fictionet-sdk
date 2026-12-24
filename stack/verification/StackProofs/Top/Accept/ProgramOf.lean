@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Refused
+import StackProofs.Top.Accept.ShownReceivable
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 
@@ -16,7 +17,7 @@ Against the stack's own entries (`sockets.TcpEntry`, `sockets.UdpEntry`), found 
 Against the interface: `limit`, `anyIp`, `now`, `addrs`, and `tcpNow` (the clock of the TCP table).
 
 Against TCP's record: `over` (a connection said over takes no more data) and `shown` (what was shown is
-what a RECEIVE may give).
+what a RECEIVE may give, or the connection is over and nothing waits).
 
 Against UDP's record, because the UDP layer holds them in its rows and its Top speaks of them through
 its record alone: `port` and `bound` (the last bind since the last close of the slot), `permitted` (the
@@ -32,7 +33,7 @@ NOT STATED, because no read exists for it:
   buffer, TCP_TOP). Only the lengths and the ends are here.
 * That `next` is the oldest datagram: NET_CALLS' `receive_gives_oldest` (15749c4e820) is not on this base.
 
-NOT CHECKED by a run: `settled` (part 4 runs it), `tcpNow`, `udpWaits`, `permitted` (that the public permission calls come on UDP's
+NOT CHECKED by a run: `settled` (part 4 runs it), `tcpNow`, `permitted` (that the public permission calls come on UDP's
 record as `PermitBootstrap` and `EndBootstrap` items), `over` for a reset, `room` (the epoch is an open question).
 
 The parts of the ledger that are not here, and why no clause needs them kept against the native state:
@@ -165,17 +166,14 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   /-- A connection the program ended, or that the peer reset, is over or closed by the user on record. -/
   over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
     ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
-  /-- What was shown and not taken is what a RECEIVE may give. -/
-  shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+  /-- What was shown and not taken is what a RECEIVE may give, or the connection is over and nothing waits. -/
+  shown : ShownReceivable o s g r
   /-- A connection runs with the options of its socket, by the settings its user gave it on record. -/
   runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
   udps : ∀ h, h ∈ g.udps ↔ ∃ e, UdpNamed state.sockets h e
   udpOnce : g.udps.Nodup
   udp : ∀ h e, UdpNamed state.sockets h e → UdpSocketOf g h e
   udpRows : ∀ row e, UdpEntryAt state.sockets row e → e.generation.val = g.udpRows.count row
-  /-- A row left by its socket still has a datagram that has not ended. -/
-  udpWaits : ∀ row e (slot : Usize), UdpEntryAt state.sockets row e → slot.val = row.val → e.state = .Leaving →
-    waiting r slot ≠ []
   /-- The port and the address of a socket are those of the last bind of its slot on record. -/
   bound : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     boundAt slot (udpCalls (ordinaryIn r.udpLog)) = (g.port h).map fun at_ => (g.bound h, at_.2)

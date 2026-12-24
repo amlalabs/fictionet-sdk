@@ -252,7 +252,7 @@ theorem tcp_release_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : 
     obtain ⟨took, flag, step⟩ := Library.bind_ok_inv step
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
     have asked : TcpTableRanCalls tcp laws mtu (fun _ => True) timed ts [(.inl (.Release nm, tcpNoOctets), .inl (said, []))]
-        { ts with host } := .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun nofun call
+        { ts with host } := .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
     cases said with
     | Taken =>
       cases Library.ok_inj flag
@@ -470,13 +470,13 @@ theorem public_tcp_abort_ok_entries
     (named : tcpAbortCalls tcp ts h = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
-    ∃ slot es' who ans,
+    ∃ slot es' number ans,
       sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧
       (∀ e, es[slot]? = some e → es'[slot]? = some { e with room := 0#usize }) ∧
       (∀ j, j ≠ slot → es'[j]? = es[j]?) ∧
-      calls = [(.inl (.Abort who, tcpNoOctets), .inl (ans, []))] ∧
+      calls = [(.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, []))] ∧
       (ans = .Taken ∨ ∃ e, ans = .Refused e) := by
   unfold sockets.tcp_calls.TcpSockets.abort at run
   unfold tcpAbortCalls at named
@@ -518,7 +518,8 @@ theorem public_tcp_abort_ok_entries
     obtain rfl := Library.ok_inj hcall
     obtain ⟨hS, hC, hN, hEp, es', hRef', hLen', hAt', hOther'⟩ := tcp_drop_room_entries entriesLaw dropped read
     exact ⟨frame.2.1.trans hS, frame.2.2.1.trans hC, frame.2.2.2.1.trans hN, frame.2.2.2.2.trans hEp,
-      slot, es', tcpPlaceName slot place.1, said.1, row, by rw [frame.1]; exact hRef', hLen', hAt', hOther', rfl,
+      slot, es', (tcpPlaceName slot place.1).generation, said.1, row, by rw [frame.1]; exact hRef', hLen', hAt', hOther',
+      by rw [← tcpPlaceName_at],
       (TcpTop.host_call_abort_answer hSaid).1⟩
 
 /-- `leave` marks row `at_` as `Leaving` with tag 0, `opened := none` and `room := 0`, and leaves
@@ -636,8 +637,8 @@ theorem tcp_remove_entries
     (named : tcpRemoveCalls tcp ts at_ = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ts'.set = ts.set ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
-    ∃ es' who ans pulls settled,
-      calls = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) :: (pulls ++ [(.inr (.inl at_), .inr (.inl settled))]) ∧
+    ∃ es' number ans pulls settled,
+      calls = (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, [])) :: (pulls ++ [(.inr (.inl at_), .inr (.inl settled))]) ∧
       (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
       (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
@@ -682,8 +683,8 @@ theorem tcp_remove_entries
   obtain ⟨hS1, hN1, hEp1, es1, hRef1, hLen1, hAt1, hOther1⟩ := tcp_leave_entries entriesLaw left read
   obtain ⟨hS2, _, hN2, hEp2, es2, pulls, settled, rfl, hPulls, hRef2, hLen2, hAt2, hOther2⟩ :=
     tcp_free_if_settled_entries entriesLaw run restNamed hRef1
-  refine ⟨hS2.trans hS1, hN2.trans hN1, hEp2.trans hEp1, es2, tcpPlaceName at_ place.1, said.1, pulls, settled,
-    rfl, (TcpTop.host_call_abort_answer hSaid).1, hPulls, hRef2, hLen2.trans hLen1, ?_, ?_⟩
+  refine ⟨hS2.trans hS1, hN2.trans hN1, hEp2.trans hEp1, es2, (tcpPlaceName at_ place.1).generation, said.1, pulls, settled,
+    by rw [← tcpPlaceName_at], (TcpTop.host_call_abort_answer hSaid).1, hPulls, hRef2, hLen2.trans hLen1, ?_, ?_⟩
   · intro e hAt
     have hMid := hAt1 e hAt
     have hEnd := hAt2 _ hMid
@@ -705,9 +706,9 @@ theorem public_tcp_remove_ok_entries
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es) :
     ss' = { ss with tcp := ss'.tcp } ∧
     ss'.tcp.set = ss.tcp.set ∧ ss'.tcp.now = ss.tcp.now ∧ ss'.tcp.epoch = ss.tcp.epoch ∧
-    ∃ slot es' who ans pulls settled,
+    ∃ slot es' number ans pulls settled,
       sockets.tcp.TcpSockets.row_of tcp ss.tcp h = ok (.Ok slot) ∧
-      calls = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) :: (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]) ∧
+      calls = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) :: (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]) ∧
       (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
       (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
@@ -735,9 +736,9 @@ theorem public_tcp_remove_ok_entries
     subst foundOk
     obtain ⟨ts1, removed, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨hS, hN, hEp, es', who, ans, pulls, settled, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩ :=
+    obtain ⟨hS, hN, hEp, es', number, ans, pulls, settled, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩ :=
       tcp_remove_entries entriesLaw removed named read
-    exact ⟨only, hS, hN, hEp, slot, es', who, ans, pulls, settled, row, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩
+    exact ⟨only, hS, hN, hEp, slot, es', number, ans, pulls, settled, row, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩
 
 /-- What `release_tcp` leaves in the table when it answers `Ok ()`. -/
 theorem public_tcp_release_ok_entries
@@ -760,13 +761,14 @@ theorem public_tcp_release_ok_entries
         es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
       ((∃ nm, sockets.tcp.TcpSockets.name_at tcp ss.tcp slot = ok (some nm) ∧
           calls = [(.inl (.Release nm, tcpNoOctets), .inl (.Taken, []))]) ∨
-       (∃ prefix_ who ans pulls settled,
+       (∃ prefix_ number ans pulls settled,
           (prefix_ = [] ∧ sockets.tcp.TcpSockets.name_at tcp ss.tcp slot = ok none ∨
            ∃ nm, sockets.tcp.TcpSockets.name_at tcp ss.tcp slot = ok (some nm) ∧
              prefix_ = [(.inl (.Release nm, tcpNoOctets), .inl (.Refused .ConnectionDoesNotExist, []))]) ∧
-          calls = prefix_ ++ (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) :: (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]) ∧
+          calls = prefix_ ++ (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) :: (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]) ∧
           (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-          ∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p)))) := by
+          (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
+          (settled = true → ∀ e, es[slot]? = some e → ∃ e', es'[slot]? = some e' ∧ e'.state = .Free))) := by
   have only := tcp_release_only run
   unfold sockets.SocketSet.release_tcp at run
   unfold tcpReleaseTcpCalls at named
@@ -795,10 +797,12 @@ theorem public_tcp_release_ok_entries
     | none =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
       simp only [Bool.false_eq_true, ↓reduceIte] at relRun
-      obtain ⟨hS, hN, hEp, es', who, ans, pulls, settled, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩ :=
+      obtain ⟨hS, hN, hEp, es', number, ans, pulls, settled, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩ :=
         tcp_remove_entries entriesLaw relRun named read
+      have hFreed : settled = true → ∀ e, es[slot]? = some e → ∃ e', es'[slot]? = some e' ∧ e'.state = .Free :=
+        fun yes e hAt => (hAt' e hAt).imp fun _ kept => ⟨kept.1, by simpa [yes] using kept.2.2.2.2.2⟩
       refine ⟨only, hS, hN, hEp, slot, es', row, hRef', hLen', ?_, hOther',
-        .inr ⟨[], who, ans, pulls, settled, .inl ⟨rfl, name_⟩, hCalls, hAns, hPulls⟩⟩
+        .inr ⟨[], number, ans, pulls, settled, .inl ⟨rfl, name_⟩, hCalls, hAns, hPulls, hFreed⟩⟩
       intro e hAt
       obtain ⟨e', hE', hTag, hOp, hRm, hGen, hSt⟩ := hAt' e hAt
       exact ⟨e', hE', hTag, hOp, hRm, hGen, by cases settled <;> simp_all⟩
@@ -830,12 +834,14 @@ theorem public_tcp_release_ok_entries
           · cases h
           · cases h; rfl
         subst hDne
-        obtain ⟨hS, hN, hEp, es', who, ans, pulls, settled, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩ :=
+        obtain ⟨hS, hN, hEp, es', number, ans, pulls, settled, hCalls, hAns, hPulls, hRef', hLen', hAt', hOther'⟩ :=
           tcp_remove_entries entriesLaw relRun restNamed read
+        have hFreed : settled = true → ∀ e, es[slot]? = some e → ∃ e', es'[slot]? = some e' ∧ e'.state = .Free :=
+          fun yes e hAt => (hAt' e hAt).imp fun _ kept => ⟨kept.1, by simpa [yes] using kept.2.2.2.2.2⟩
         refine ⟨only, hS, hN, hEp, slot, es', row, hRef', hLen', ?_, ?_,
           .inr ⟨[(.inl (.Release nm, tcpNoOctets), .inl (.Refused .ConnectionDoesNotExist, []))],
-            who, ans, pulls, settled, .inr ⟨nm, name_, rfl⟩,
-            by simpa using congrArg (_ :: ·) hCalls, hAns, hPulls⟩⟩
+            number, ans, pulls, settled, .inr ⟨nm, name_, rfl⟩,
+            by simpa using congrArg (_ :: ·) hCalls, hAns, hPulls, hFreed⟩⟩
         · intro e hAt
           obtain ⟨e', hE', hTag, hOp, hRm, hGen, hSt⟩ := hAt' e hAt
           exact ⟨e', hE', hTag, hOp, hRm, hGen, by cases settled <;> simp_all⟩

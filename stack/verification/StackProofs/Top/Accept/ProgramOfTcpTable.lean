@@ -30,7 +30,7 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
   tcpRows : ∀ row e, TcpEntryAt set row e → e.generation.val = g.tcpRows.count row
   over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
     ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
-  shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+  shown : ShownReceivable o s g r
   runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
 
 theorem ProgramOf.tcpTable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
@@ -59,7 +59,7 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   leaving := by rw [same.leaving]; exact table.leaving
   tcpRows := by rw [same.tcpRows]; exact table.tcpRows
   over := by rw [same.over, same.nm]; exact table.over
-  shown := by rw [same.shown, same.nm]; exact table.shown
+  shown := table.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact table.runs
 
 /-- A set with the same TCP entries, the same TCP host and the same count of rooms' ends holds the same
@@ -159,9 +159,6 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
     intro row e at'
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
-  udpWaits := by
-    intro row e slot at'
-    exact before.udpWaits row e slot (by simpa only [UdpEntryAt, udp] using at')
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
