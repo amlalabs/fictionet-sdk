@@ -140,10 +140,18 @@ def BufferFull (h : sockets.TcpHandle) : Prop :=
   ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun c log =>
     s.tcp.send_bytes.val + ackedStreamOffset c.agreed (proj (entries log)) ≤ written (entries log)
 
+/-- The connection can number no more octets: TCP counts what was acknowledged in 2^62 positions and keeps three cycles
+of the sequence numbers free (`SendAnswer` of `LayerTcpAcceptance`). -/
+def PositionsUsed (h : sockets.TcpHandle) : Prop :=
+  ∃ nm, g.nm h = some nm ∧ ConnectionNow o s r nm fun c log =>
+    2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ ackedStreamOffset c.agreed (proj (entries log)) + s.tcp.send_bytes.val
+
 /-- Which reason a send may have; `count` is what was said written, if it was. -/
 inductive SendRefused (h : sockets.TcpHandle) (count : Option Usize) : sockets.tcp.SendError → Prop where
   | handle (unknown : h ∉ g.tcps) : SendRefused h count .InvalidHandle
   | state (no : TakesNoData o s r g h) : SendRefused h count .InvalidState
+  /-- "If there is no room to queue the request, respond with "error: insufficient resources"" (RFC 9293 3.10.2). -/
+  | positions (no : PositionsUsed o s r g h) : SendRefused h count .InvalidState
   | full (no : BufferFull o s r g h) (room : count = none) : SendRefused h count .WouldBlock
   | count (n : Usize) (said : count = some n) (more : (g.room h).length < n.val) : SendRefused h count .InvalidCount
 
