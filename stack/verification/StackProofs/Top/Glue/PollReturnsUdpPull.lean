@@ -147,7 +147,7 @@ theorem udp_waiting_returns_tables : UdpWaitingReturns p := fun tables =>
 theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ early table run => by
   obtain ⟨_, _, ran, _, _, most⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries (us := us) table tick
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-  exact ⟨most.1, most.2 early⟩
+  exact ⟨most.1, most.2 (by simpa [core.num.U64.MAX, U64.max_eq, U64.rMax] using early)⟩
 
 theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => by
   obtain ⟨pulled, after, run, live⟩ := tables.tcp.pull_reports now

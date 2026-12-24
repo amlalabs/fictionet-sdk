@@ -230,7 +230,7 @@ theorem AtTurn.udp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
     fun quiet => (work.2.2 quiet).imp_right (Nat.add_lt_add_left · _)⟩
 
 private theorem WorkAfter.weaken {went : iface.Went} {a b : Nat} {kept kept' : Prop} (work : WorkAfter went a b kept)
-    (to : kept → kept') : WorkAfter went a b kept' := ⟨work.1, work.2.1, fun quiet => (work.2.2 quiet).imp_left to⟩
+    (gives : kept → kept') : WorkAfter went a b kept' := ⟨work.1, work.2.1, fun quiet => (work.2.2 quiet).imp_left gives⟩
 
 private theorem WorkAfter.trans {went : iface.Went} {a b c : Nat} {first_ rest_ kept : Prop}
     (first : WorkAfter .Nothing a b first_) (rest : WorkAfter went b c rest_) (both : first_ → rest_ → kept) :
