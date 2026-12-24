@@ -180,7 +180,8 @@ theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
     have apart {nm} (has : g.nm k = some nm) : nm.row ≠ UScalar.cast .Usize handle.row :=
       table.others_apart ((table.tcps handle).mpr ⟨_, written.was⟩) ne ((alike.nm k ne).trans has)
     exact stands.shown_after reached ran rfl rfl (taken := [])
-      (fun _ has c mem => (onRow c mem).within.mono fun _ on same => apart has (same.symm.trans on))
+      (fun nm has c mem => (onRow c mem).within.mono fun place on (same : place = nm.row) =>
+        apart has (same.symm.trans on))
       fun _ has => gave_nothing fun _ _ _ _ mem is => apart has (is ▸ (onRow _ mem).receives _ _ _ rfl)
 
 /-- What an OPEN on the handle changes of the ledger. -/
