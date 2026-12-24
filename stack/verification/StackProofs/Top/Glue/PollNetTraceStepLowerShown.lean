@@ -100,8 +100,8 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
     rcases set rfl (fun _ => id) (fun _ => id) id with ⟨_, no⟩ | named
     · exact (no _ _ (And.intro rfl rfl)).elim
     · obtain ⟨_, rfl⟩ := named
-      exact ⟨by simp [lowerSeen, PublicObservation.linkSteps, List.filterMap_append, List.filterMap_map],
-        by simp [lowerSeen, PublicObservation.ipSteps, List.filterMap_append, List.filterMap_map]⟩
+      exact ⟨by simp [lowerSeen, PublicObservation.linkSteps, List.filterMap_map],
+        by simp [lowerSeen, PublicObservation.ipSteps, List.filterMap_map]⟩
   | setHardwareAddr _ _ _ _ =>
     rcases set rfl (fun _ => id) (fun _ => id) id with ⟨rfl, _⟩ | named
     · exact ⟨rfl, .inl rfl⟩

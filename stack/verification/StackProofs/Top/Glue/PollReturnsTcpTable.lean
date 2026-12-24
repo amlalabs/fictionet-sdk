@@ -226,8 +226,9 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
   | accept _ minted _ _ _ ran => exact live.free_accept kept.ready free minted ran
   | listen _ minted _ _ _ ran => exact live.free_listen kept.ready.entries free minted ran
   | connect _ minted _ _ _ _ _ ran =>
-    exact live.free_opened kept.ready.entries free minted
-      (public_tcp_connect_ran rows reached.lower.deviceMtu (fun _ row => row) ran) (tcp_connect_kept entries ran).kept
+    have ⟨_, _, calls⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (timed := false) rows
+      reached.lower.deviceMtu (fun _ row => row) ran
+    exact live.free_opened kept.ready.entries free minted calls.ran (tcp_connect_kept entries ran).kept
   | setTcpOptions _ _ _ _ _ ran => exact live.free_set_options free ran
   | closeTcp _ _ _ _ ran => exact live.free_kept free (public_tcp_close_ran rows ran) (tcp_close_kept entries ran).kept
   | abortTcp _ _ _ _ ran => exact live.free_kept free (public_tcp_abort_ran rows ran) (tcp_abort_kept entries ran).kept
@@ -237,14 +238,14 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
       rw [← (Library.ok_pair_inj ran).2]; exact free
     · obtain ⟨_, ran', wrote⟩ := tcpSockets_take_icmp_error_at entries at_
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
-      exact live.free_kept free (.of_host (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept
+      exact live.free_kept free (.of_host (by rw [wrote.frame]) (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept
   | takeAbandoned handle _ _ _ ran =>
     obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
     · rw [tcpSockets_take_abandoned_refused refused] at ran
       rw [← (Library.ok_pair_inj ran).2]; exact free
     · obtain ⟨_, ran', wrote⟩ := tcpSockets_take_abandoned_at entries at_
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
-      exact live.free_kept free (.of_host (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept
+      exact live.free_kept free (.of_host (by rw [wrote.frame]) (by rw [wrote.frame])) (written_kept at_ wrote rfl rfl rfl).kept
   | tcpSendSlice _ _ _ _ _ ran =>
     exact live.free_kept free (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
       ⟨(open_resolution_rows_ringWf reached.tcp place).1, reached.tcp.owned_of_send place⟩) ran)
