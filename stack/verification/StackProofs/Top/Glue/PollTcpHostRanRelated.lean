@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollTcpHostRan
 import TcpLayer.Top.Calls.LeftEntry
 import TcpLayer.Top.Calls.OpenedEntry
+import TcpLayer.Top.Calls.SentEntry
 import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Top.Join.InPlace.Send
@@ -32,9 +33,12 @@ structure CallsOnRecord (calls : List (TcpSettleCall × TcpSettleAnswer)) (steps
     (user : TcpProtoSpec.UserCall), .conn nm x ∈ toHostLog (TcpLayerTopJoin.project steps) →
     x.ev = .entry (.user t user) → TcpTop.Leaves user.toAsk →
     ∃ n call data out, (.inl (call, data), .inl (.Taken, out)) ∈ calls ∧ tcpNameId n = nm ∧ TcpTop.LeavesCall n call
+  /-- The SENDs on record are those that TCP took, in order. -/
+  sent : ∀ nm, TcpTop.sendsOf (TcpProtoSpec.HostForm.subLog nm (toHostLog (TcpLayerTopJoin.project steps))) =
+    calls.flatMap (TcpTop.sentBy nm)
 
 theorem CallsOnRecord.nil : CallsOnRecord [] [] :=
-  ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim⟩
+  ⟨fun _ _ _ here => (List.not_mem_nil here).elim, fun _ _ _ _ entry => (List.not_mem_nil entry).elim, fun _ => rfl⟩
 
 variable {TM B G C O : Type}
 
@@ -69,6 +73,9 @@ theorem CallsOnRecord.cons {next : fictionet_layer_tcp.Tcp TM B G C O} {question
       exact ⟨n, call, data, out, by simp_all, named, left⟩
     · obtain ⟨n, call, data, out, here, named, left⟩ := rest.left nm x t user later is leaves
       exact ⟨n, call, data, out, List.mem_cons_of_mem _ here, named, left⟩
+  sent nm := by
+    rw [TcpLayerTopJoin.project_append, TcpLayerTopJoin.subLog_hostLog_append, TcpTop.sendsOf_append,
+      TcpTop.sent_entry live after, rest.sent, List.flatMap_cons]
 
 /-- The relation after the calls, with the steps they added to TCP's log: none for no call. A log that went
 on from `from_` on the clock at `now` still does after them. `CallsOnRecord` says what the calls put on
