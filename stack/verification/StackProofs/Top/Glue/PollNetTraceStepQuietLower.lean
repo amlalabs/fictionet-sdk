@@ -69,7 +69,7 @@ theorem PublicCall.ShowsNoLower.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
     call.ShowsNoLower model := by
-  obtain ⟨steps, live⟩ := ran.related reached.tcp
+  obtain ⟨steps, live⟩ := ran.related_left reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
   refine ⟨{ model with
@@ -86,7 +86,7 @@ theorem PublicCall.ShowsNoLower.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
   · have udp := reached.udp.withTcp next
     exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
   · obtain ⟨lower, ip, _, udp, crossed, H, below, written, linked, merge⟩ := reached.crossed
-    refine ⟨lower, ip, live.1, udp, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_⟩
+    refine ⟨lower, ip, live.1.1, udp, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_⟩
     · constructor
       · rw [linked.1, came_append, (lifted_app_events calls _ _ _ _ _ _).1, List.append_nil]
       · rw [linked.2, downs_append, (lifted_app_events calls _ _ _ _ _ _).2, List.append_nil]

@@ -172,8 +172,8 @@ theorem PublicCall.tcpSendSlice_shows_quiet (reached : PublicReached p before mo
     (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_send_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp place).1,
-      reached.tcp.owned_of_send place⟩) ran
+    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1,
+      reached.tcp.1.owned_of_send place⟩) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.tcpSendRoom_shows_quiet (reached : PublicReached p before model)
@@ -185,7 +185,7 @@ theorem PublicCall.tcpSendRoom_shows_quiet (reached : PublicReached p before mod
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length :
       PublicCall p before (before.withTcp (back (loanReturned answer written)))).ShowsNoLower model := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
+    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   cases answer with
   | Err refusal =>
     obtain ⟨host, agree⟩ := tcp_send_room_refused_rows_agree p.storage.tcpLayer p.storage.tcpBuffers rings ran
@@ -213,7 +213,7 @@ theorem PublicCall.tcpSendWritten_shows_quiet (reached : PublicReached p before 
     (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
+    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   have idle : next.host = before.sockets.tcp.host → _ := fun host =>
     (PublicCall.ShowsNoLower.quietCall (call := .tcpSendWritten handle minted count answer next ran) rfl
       (reached.tcpFacade host))
@@ -244,7 +244,7 @@ theorem PublicCall.tcpRecvSlice_shows_quiet (reached : PublicReached p before mo
     (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_recv_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).2) ran
+    (opens := fun _ => True) (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).2) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.tcpConsume_shows_quiet (reached : PublicReached p before model)

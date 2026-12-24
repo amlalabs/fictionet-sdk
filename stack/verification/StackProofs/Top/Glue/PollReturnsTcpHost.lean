@@ -25,7 +25,7 @@ def TcpTableLive (p : PublicProfile) (m : PublicModel p) (table : p.TcpTable) : 
     p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu table.host m.base.mtu) log events
 
 theorem PublicReached.tcpLive {before : p.State} {m : PublicModel p} (reached : PublicReached p before m) :
-    TcpTableLive p m before.sockets.tcp := ⟨_, _, reached.tcp⟩
+    TcpTableLive p m before.sockets.tcp := ⟨_, _, reached.tcp.1⟩
 
 variable {m : PublicModel p} {one two : p.TcpTable}
 

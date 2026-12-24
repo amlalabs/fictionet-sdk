@@ -22,7 +22,7 @@ theorem PublicReached.tcp_send_room_ran {p : PublicProfile} {before : p.State} {
     TcpTableRan p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp
       (back (loanReturned answer written)) := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
+    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   cases answer with
   | Err refusal =>
     obtain ⟨host, agree⟩ := tcp_send_room_refused_rows_agree p.storage.tcpLayer p.storage.tcpBuffers rings ran

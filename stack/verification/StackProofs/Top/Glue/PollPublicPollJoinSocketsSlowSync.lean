@@ -22,7 +22,7 @@ variable {p : PublicProfile}
 theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicModel p}
     (tcp : PublicTcpReached p ss.tcp m) (mtu : s.cx.device_ip_mtu = m.base.mtu) {addrs' uChecked tMtu}
     (steps : SyncSocketsSlowSteps p.tcp p.udp s ss ss' addrs' uChecked tMtu) :
-    ∃ more, TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+    ∃ more, TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu ss'.tcp.host (m.tcpLog ++ more) (m.tcpEvents ++ []) := by
   unfold PublicTcpReached at tcp
   have set_ := steps.setDeviceMtu
@@ -39,7 +39,7 @@ theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicMo
   obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
   obtain rfl : t = ss'.tcp.host :=
     congrArg (fun x : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr => x.first) (Library.ok_inj pair)
-  have lawful := MeetsRfc.lawful_since (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle
+  have lawful := MeetsRfc.lawful_since (tcp_left_meets_rfc
     (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
     (deviceMtu := s.cx.device_ip_mtu)) m.tcpLog m.tcpEvents
   obtain ⟨host, again, more, after⟩ := lawful.unblocked (s := tcpAtMtu ss.tcp.host s.cx.device_ip_mtu) (h := [])
@@ -55,7 +55,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
       (left : PublicNoDevice a b x) (right : PublicNoDevice b c y) : PublicNoDevice a c (x ++ y) :=
     ⟨by rw [left.1, right.1]; rfl, second.trans first⟩
   have mtu : next.tcp.host.device_mtu = m.base.mtu := by
-    obtain ⟨_, _, top, _⟩ := id live; exact top.clock_inv.device_mtu_eq
+    obtain ⟨⟨_, _, top, _⟩, _⟩ := id live; exact top.clock_inv.device_mtu_eq
   -- TCP first, then UDP, then the generation of the set.
   have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
   refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)

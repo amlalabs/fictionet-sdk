@@ -182,7 +182,7 @@ end Seen
 theorem PublicJoinedSince.synced {m : PublicModel p} {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
     {after : p.State} {control : Control} {H} (joined : PublicJoinedSince m clock (publicView after control) H) :
     PublicSynced p after m := by
-  obtain ⟨_, _, _, ⟨_, _, ⟨_, _, _, top, _⟩, _⟩, _⟩ := joined
+  obtain ⟨_, _, _, ⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩ := joined
   exact top.clock_inv.device_mtu_eq
 
 /-- The step of the model. Every event of the four layers comes from the one joined run
@@ -257,7 +257,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,
-        tcpRel.1, st.kept.toKept,
+        tcpRel.1.1, st.kept.toKept,
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
         by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
     · exact .inl frame.synced

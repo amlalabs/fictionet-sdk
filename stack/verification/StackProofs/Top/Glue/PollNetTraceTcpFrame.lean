@@ -96,15 +96,16 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
     ∃ steps, (calls = [] → steps = []) ∧ call.Valid p model (model.tcpRan steps calls) (tcpRanSeen steps calls) ∧
       PublicReached p { before.withTcp next with ifaceState := iface } (model.tcpRan steps calls) := by
   obtain ⟨steps, quiet, live⟩ : ∃ steps, (calls = [] → steps = []) ∧
-      TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+      TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
         model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu (tcpAtMtu next.host model.base.mtu)
         (model.tcpLog ++ steps) (model.tcpEvents ++ tcpHostEvents calls) := by
     by_cases none_ : calls = []
     · refine ⟨[], fun _ => rfl, ?_⟩
-      have kept := ran.related_quiet none_ reached.tcp
+      have kept := ran.related_quiet none_ reached.tcp.1
       subst none_
-      simpa [tcpHostEvents] using kept
-    · obtain ⟨steps, live⟩ := ran.related reached.tcp
+      rw [show tcpHostEvents [] = [] from rfl, List.append_nil, List.append_nil]
+      exact ⟨kept, reached.tcp.2⟩
+    · obtain ⟨steps, live⟩ := ran.related_left reached.tcp
       exact ⟨steps, fun none' => absurd none' none_, live⟩
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
@@ -120,7 +121,7 @@ theorem PublicCall.tcpRanOn_made {next : p.TcpTable} {iface : p.Iface}
   · have udp := reached.udp.withTcp next
     exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
   · obtain ⟨lower, ip, _, udp, crossed, H, below, written, linked, merge⟩ := reached.crossed
-    refine ⟨lower, ip, live.1, udp, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_⟩
+    refine ⟨lower, ip, live.1.1, udp, crossed, _, below, written, ?_, .first (tcpHostEvents calls) merge ?_ ?_⟩
     · constructor
       · rw [linked.1, came_append, (lifted_app_events calls _ _ _ _ _ _).1, List.append_nil]
       · rw [linked.2, downs_append, (lifted_app_events calls _ _ _ _ _ _).2, List.append_nil]

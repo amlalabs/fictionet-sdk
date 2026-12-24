@@ -25,8 +25,8 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     change before.sockets.tcp.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
   rw [same] at live
-  obtain ⟨steps, after⟩ := ran.related live
-  obtain ⟨_, _, top, _⟩ := id after
+  obtain ⟨steps, after⟩ := ran.related_left live
+  obtain ⟨⟨_, _, top, _⟩, _⟩ := id after
   refine (at_.tcpStep top.clock_inv.device_mtu_eq (fun e here => ?_) after).weaken (fun _ h => h)
     fun _ _ _ h => ⟨h.1, h.2.1⟩
   obtain ⟨⟨_, _⟩, _, here⟩ := List.mem_flatMap.mp here

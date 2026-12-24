@@ -28,7 +28,7 @@ theorem PublicReached.tcpSendWritten_returns (reached : PublicReached p before m
     (minted : handle.tag ≠ 0#u64) (count : Usize) :
     (PublicAsk.tcpSendWritten handle minted count : PublicAsk p).Returns before := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
+    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   obtain ⟨answer, after, run, _⟩ :=
     tcpSockets_send_written_returns p.storage.tcpLayer p.storage.tcpEntries rings handle count
   exact ⟨answer, after, run⟩

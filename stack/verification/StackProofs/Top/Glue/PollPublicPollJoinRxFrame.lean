@@ -66,7 +66,7 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {clock : StackDriv
     (link : ∃ es, LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted
-      (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (LayerSince (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
       (PublicUdpOn m) (publicView state control).upper []) :
     PublicJoinedSince m clock (publicView state control) [] := by
@@ -79,7 +79,7 @@ private theorem PublicJoinedSince.at_rest {m : PublicModel p} {clock : StackDriv
 private theorem PublicPollAt.transports {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     (synced : PublicSynced p state m) (control : Control) :
     PairInv ipUpRouted
-      (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (LayerSince (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
       (PublicUdpOn m) (publicView state control).upper [] := by
   refine ⟨[], [], ⟨[], ?_⟩, ⟨_, _, _, _, at_.udpSince⟩, .nil⟩

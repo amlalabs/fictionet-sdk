@@ -41,7 +41,7 @@ abbrev PublicIpSince (s : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Pr
   LayerSince (PublicIpKept m) m.ipLog m.ipEvents s h ∧ PublicAtMost p T s h
 
 abbrev PublicTcpSince : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → List TcpLayerTopJoin.LayerEvSettle → Prop :=
-  LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+  LayerSince (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
     p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -56,11 +56,11 @@ theorem publicTcp_lawful : Lawful (tcpTakes PTcp) (TcpLayerTopJoin.tcpHostApiWit
     (fun rq len => len = rq.payload.val) (fun _ => True) (fun _ _ => False)
     (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
   StackGlue.Poll.MeetsRfc.lawful_since (meetsRfc_strengthen_sizedDown_noUnit
-    TcpLayerTopJoin.tcp_meets_open_resolution_with_settle TcpLayerTopJoin.tcpReadingWithSettle_down_len) _ _
+    tcp_left_meets_rfc TcpLayerTopJoin.tcpReadingWithSettle_down_len) _ _
 
 theorem publicTcp_answers : Answers (tcpTakes PTcp) (fun _ _ => True) (PublicTcpSince m) (fun _ => True)
     (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
-  StackGlue.Poll.MeetsRfc.answers_since TcpLayerTopJoin.tcp_meets_open_resolution_with_settle _ _
+  StackGlue.Poll.MeetsRfc.answers_since tcp_left_meets_rfc _ _
 
 theorem publicLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
     RfcFormIpReading.ipBack (PublicLinkSince m) _root_.Link.Calls.linkSized
@@ -266,7 +266,7 @@ theorem publicOuter_lessons : JoinLessons (networkStill p.R p.MB) (transportsTak
       (fun now => now = T) (fun _ => True) :=
     link_ip_lessons_below (ipMem p.R p.MB) (valid := fun _ => True)
       (LearnsQuiet.pair
-        (tcp_learns_quiet_of (fun ⟨l, rel⟩ => ⟨l, rel.with_too_big none⟩) (fun _ _ _ => trivial))
+        (tcp_learns_quiet_of (fun ⟨l, rel⟩ => ⟨l, rel.1.with_too_big none, rel.2⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)
   exact { whole with release := fun time held ran reached ok => whole.release time ⟨held.drop, held.held⟩ ran reached ok }

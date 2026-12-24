@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollPublicPollJoinStill
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
+import StackProofs.Top.Glue.PollNetTraceTcpLeftOnly
 
 /-! # The joined layers from the state where a native step began
 
@@ -226,7 +227,7 @@ def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB 
         (LayerSince (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkLog m.linkEvents)
         (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (PairInv ipUpRouted
-      (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+      (LayerSince (TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
       (PublicUdpOn m)) s H
 

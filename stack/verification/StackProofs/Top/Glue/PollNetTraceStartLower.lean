@@ -117,7 +117,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
               exact silent.latest.trans (by rw [← linkEq]; exact link_now_of_made facts) }
         link := rfl, ipLog := rfl, ip := rfl, tcpLog := rfl, tcp := rfl, udp := udp.log, udpOrdinary := udp.ordinary
         accepted := rfl, ended := rfl, owed := by rw [ipEq] }
-  · refine ⟨?_, tcpLive, udpReached, ?_, ?_, leftOnlyAt_nil _⟩
+  · refine ⟨?_, ⟨tcpLive, StackAccept.LeftOnly.nil _⟩, udpReached, ?_, ?_, StackAccept.LeftOnly.nil _⟩
     · exact
         { lower := by
             rw [fresh]

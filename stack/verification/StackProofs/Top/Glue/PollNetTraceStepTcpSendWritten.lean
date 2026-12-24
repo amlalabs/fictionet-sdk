@@ -20,7 +20,7 @@ theorem PublicReached.tcp_send_written_ran {p : PublicProfile} {before : p.State
     (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     TcpTableRan p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp next := by
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
+    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
   cases TcpSendWrittenCall.of_run p.storage.tcpEntries ran with
   | invalidHandle _ => exact .refl _
   | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
