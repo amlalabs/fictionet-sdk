@@ -273,9 +273,9 @@ end BareIpNoticesInvariant
 rules out `ToIp.Parameters` at every MTU, rules out `ToIp.Address` and
 `ToIp.Packet (.Ipv6 ..)` below `1280`, and restricts any `ToIp.Address` at
 `1280..65535` strictly to `AddressReport.Assigned`. -/
-theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Config}
+theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Config} {ahead : Prop}
     {deviceMtu : U32} (hMtu : c₀.deviceMtu = deviceMtu.val) :
-    HandsOff (fun s h => ∃ l, BareIpConfigRel c₀ s l h) (bareIpNoticeOk deviceMtu) := by
+    HandsOff (fun s h => ∃ l, BareIpLogRel ahead c₀ s l h) (bareIpNoticeOk deviceMtu) := by
   rintro s h x ⟨l, cs, body⟩ mem
   have hBare : c₀.bareIp = true := body.inv.bareIp_true
   have hTx : c₀.transmits = 0 := body.inv.transmits_zero
@@ -356,8 +356,8 @@ carries the proof `1280 ≤ deviceMtu.val` at the exact effective device MTU. -/
 theorem configuredLinkRelForMedium_hands_six_notice_mtu
     {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32}
     (medium : fictionet_layer_link.Medium)
-    (hMtu : c₀.deviceMtu = deviceMtu.val) :
-    HandsOff (fun s h => ∃ l, configuredLinkRelForMedium c₀ deviceMtu medium s l h)
+    {ahead : Prop} (hMtu : c₀.deviceMtu = deviceMtu.val) :
+    HandsOff (fun s h => ∃ l, configuredLinkRelForMedium c₀ deviceMtu medium ahead s l h)
       (evidenceOk (some (linkSixNoticeMtuOk deviceMtu))) := by
   intro s h x hRel mem
   cases medium with

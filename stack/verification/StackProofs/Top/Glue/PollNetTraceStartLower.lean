@@ -66,7 +66,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
   have fresh : unlimitedStack state.ifaceState.stack = start.fresh.stack :=
     congrArg iface.InterfaceOf.stack unlimited
   obtain ⟨linkCfg, link, pack, linkMade, linkMtu, linkEq, _, form, related, events, silent⟩ :=
-    made_link_pack_of_iface_new start.ifaceNew
+    made_link_pack_of_iface_new start.ifaceNew True
   obtain ⟨caps, mtu, ipStart, capable, mtuEq, ipLive⟩ := made_ip_of_iface_new start.ifaceNew
   have linkLive : pack.Rel₁ start.fresh.stack.link events [] := by rw [linkEq]; exact silent.rel
   have linkKept := pack.m₁.kept linkLive

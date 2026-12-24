@@ -33,7 +33,7 @@ theorem AtTurn.between {s : p.State} (at_ : AtTurn b Holds tick s) : InEgress b 
   let ⟨m, stands, _⟩ := at_; ⟨m, stands⟩
 
 private theorem link_retrans_pos {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
-    {s : StackDriven.LinkState} {l h} (rel : configuredLinkRelForMedium cfg mtu medium s l h) :
+    {s : StackDriven.LinkState} {l h} {ahead : Prop} (rel : configuredLinkRelForMedium cfg mtu medium ahead s l h) :
     0 < s.nd.retrans_ms.val := by
   unfold configuredLinkRelForMedium at rel
   cases medium with
@@ -45,10 +45,10 @@ private theorem link_retrans_pos {cfg : _root_.Link.Calls.Config} {mtu : U32} {m
     · obtain ⟨⟨_, body⟩, -⟩ := rel; exact body.inv.shadow.retrans_bounds.1
 
 private theorem stage_retrans_pos {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32}
-    {medium : fictionet_layer_link.Medium} {s : StackDriven.LinkState} {t : U64} {l h}
-    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage s t l h) : 0 < s.nd.retrans_ms.val := by
+    {medium : fictionet_layer_link.Medium} {s : StackDriven.LinkState} {t : U64} {l h} {ahead : Prop}
+    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage s t l h) : 0 < s.nd.retrans_ms.val := by
   cases medium with
-  | Ip => exact link_retrans_pos (mtu := mtu) (medium := .Ip) ⟨stage.1.1, stage.2⟩
+  | Ip => exact link_retrans_pos (mtu := mtu) (medium := .Ip) (ahead := ahead) ⟨stage.1.1, stage.2⟩
   | Ethernet =>
     by_cases wide : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet wide] at stage

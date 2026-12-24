@@ -31,7 +31,7 @@ structure PublicBase (p : PublicProfile) where
   linkMtu : linkCfg.deviceMtu = mtu.val
   link : LinkBundlePack freshLink mtu LinkConfigEv
   linkRfc : link.r₁ = linkConfigRfc linkCfg
-  linkRel : link.Rel₁ = configuredLinkRelForMedium linkCfg mtu medium
+  linkRel : link.Rel₁ = configuredLinkRelForMedium linkCfg mtu medium True
   ipCfg : fictionet_layer_ip.Config
   ipMtu : ipCfg.mtu.val = mtu.val
   ipStart : Whole.State → Prop
@@ -47,7 +47,7 @@ structure PublicBase (p : PublicProfile) where
 /-- What a native configure does to Link before its next call, for the Link relation of
 the medium. -/
 def PublicBase.linkClock {p : PublicProfile} (b : PublicBase p) : LinkStagedClockLaws p.R p.MB b.link.Rel₁ :=
-  b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium
+  b.linkRel.symm ▸ configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True
 
 /-- How an accepted datagram ended. -/
 inductive UdpOutcome where
