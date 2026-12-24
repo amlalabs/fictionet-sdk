@@ -1,3 +1,4 @@
+import StackProofs.Acceptance.ProgramCall
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindQueue
@@ -21,6 +22,18 @@ variable {p : PublicProfile} {before : p.State} {m next : PublicModel p} {seen :
   {items : List UdpItem} {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
   {table : p.UdpTable} {ran : sockets.udp_calls.UdpSockets.bind p.udp before.sockets.udp handle at_ = ok (.Ok (), table)}
 
+/-- What a bind saw is what UDP's table did for it. -/
+private theorem bind_saw {after : p.State} {call : PublicCall p before after} {answer}
+    (bind : shownBy call = .udpBind handle at_ answer) (saw : call.Saw m next seen) :
+    (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen := by
+  cases saw with
+  | nothing _ free => cases call <;> cases bind <;> cases free
+  | receiveLimit => cases bind
+  | poll _ polls => cases call <;> cases bind <;> cases polls
+  | tcp _ _ named | setting _ _ _ _ named => cases call <;> cases bind <;> exact (named : False).elim
+  | udp _ _ record named => exact .inl ⟨record, named⟩
+  | made _ _ _ _ named => exact .inr named
+
 theorem udpBind_calls (saw : (PublicCall.bindUdp handle minted at_ (.Ok ()) table ran).Saw m next seen)
     (read : UdpItemsOf (PublicObservation.udps seen) items) :
     ∃ (slot : Usize) (port : ReceivePort), slot.val = handle.row.val ∧
@@ -31,15 +44,10 @@ theorem udpBind_calls (saw : (PublicCall.bindUdp handle minted at_ (.Ok ()) tabl
   obtain ⟨_, _, entries, _⟩ := p.storage.udpEntries before.sockets.udp.entries
   obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of entries lookup
   refine ⟨slot, port, selected.row, ⟨_, bound⟩, ?_⟩
-  cases saw with
-  | nothing _ no => cases no
-  | tcp _ _ no | setting _ _ _ _ no => exact no.elim
-  | poll _ no => cases no
-  | udp _ _ _ no => exact (no.2 slot row ⟨lookup, here, free⟩).elim
-  | made _ _ _ _ made =>
-    obtain ⟨_, _, _, _, ⟨lookup', -⟩, bound', _, _, _, _, rfl⟩ := made
-    cases lookup.symm.trans lookup'
-    cases bound.symm.trans bound'
+  rcases bind_saw rfl saw with ⟨_, no⟩ | ⟨_, _, _, _, ⟨lookup', -⟩, bound', _, _, _, _, rfl⟩
+  · exact (no.2 slot row ⟨lookup, here, free⟩).elim
+  · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (lookup.symm.trans lookup'))
+    obtain rfl := (Prod.mk.inj (Library.ok_inj (bound.symm.trans bound'))).1
     rw [read.ordinary_eq, (udpRan_seen_udp _ _).2]
     rfl
 
