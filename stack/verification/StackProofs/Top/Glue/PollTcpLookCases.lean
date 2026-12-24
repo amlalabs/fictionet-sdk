@@ -76,7 +76,7 @@ theorem tcp_readable_cases {answer : core.result.Result (Slice U8) sockets.tcp.R
       obtain rfl := tcp_recv_name_refused held
       simp only [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-        Std.bind_ok] at run
+        Std.bind_ok, Std.bind_tc_ok] at run
       exact .inl ⟨_, (Library.ok_inj run).symm, .unnamed row held⟩
     | Ok nm =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
@@ -89,7 +89,7 @@ theorem tcp_readable_cases {answer : core.result.Result (Slice U8) sockets.tcp.R
         | Err e =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch,
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok] at run
+            Std.bind_ok, Std.bind_tc_ok] at run
           exact .inl ⟨e, (Library.ok_inj run).symm, .over row held runs (nil_of_empty empty) asked⟩
         | Ok _ =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
@@ -116,7 +116,7 @@ theorem tcp_peek_cases {most : Usize} {answer : core.result.Result (Slice U8) so
       obtain rfl := tcp_recv_name_refused held
       simp only [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-        Std.bind_ok] at run
+        Std.bind_ok, Std.bind_tc_ok] at run
       exact .inl ⟨_, (Library.ok_inj run).symm, .unnamed row held⟩
     | Ok nm =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
@@ -129,7 +129,7 @@ theorem tcp_peek_cases {most : Usize} {answer : core.result.Result (Slice U8) so
         | Err e =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch,
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok] at run
+            Std.bind_ok, Std.bind_tc_ok] at run
           exact .inl ⟨e, (Library.ok_inj run).symm, .over row held runs (nil_of_empty empty) asked⟩
         | Ok _ =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
@@ -173,7 +173,7 @@ theorem tcp_peek_slice_cases {out filled : Slice U8} {answer : core.result.Resul
       obtain rfl := tcp_recv_name_refused held
       simp only [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-        Std.bind_ok] at run
+        Std.bind_ok, Std.bind_tc_ok] at run
       exact .inl ⟨_, (Library.ok_pair_inj run).1.symm, .unnamed row held⟩
     | Ok nm =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
@@ -186,7 +186,7 @@ theorem tcp_peek_slice_cases {out filled : Slice U8} {answer : core.result.Resul
         | Err e =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch,
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-            Std.bind_ok] at run
+            Std.bind_ok, Std.bind_tc_ok] at run
           exact .inl ⟨e, (Library.ok_pair_inj run).1.symm, .over row held runs (nil_of_empty empty) asked⟩
         | Ok _ =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
