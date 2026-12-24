@@ -62,7 +62,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
       ∀ now : U64, ∃ es,
         IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+        r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   let sSh := withShadowSix s e6
   let sClear : StackDriven.IpState R MB :=
@@ -110,9 +110,10 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix sendEv_preservesSix)⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
-      reached.runsInit atSt.inv.shadowRouted.heldNone
-      (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
+    fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit
+      (fun k a member _ => atSt.inv.shadowRouted.sound k a member) reached.runsInit atSt.inv.shadowRouted.heldNone
+      (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed
+      rfl later⟩
 
 /-- A selected IPv6 header that is refused below records its exact request,
 native first hop, byte count and refusal on the reached native state. -/
@@ -132,7 +133,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
       ∀ now : U64, ∃ es,
         IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+        r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨g, refused, reason, rest⟩ := atSt.headerRefusal_v6_quiet .refl destination header f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   obtain ⟨es, hrel, timed, onTime⟩ := rest now
