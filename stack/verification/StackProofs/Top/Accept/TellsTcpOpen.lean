@@ -12,7 +12,12 @@ import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 went, and `tellsCall_accept_handover` for one that handed a stream over and has a fresh row, or found no place for one.
 
 NOT PROVED: `accept` that handed a stream over and whose fresh row was refused (`listenRefused`, `optionsRefused`). There
-the text is false of the code: it answers no row while a place is free (#1459). -/
+the text is false of the code: it answers no row while a place is free (#1459).
+
+NOT PROVED: `listen`, `connect` and `accept` whose OPEN was refused by TCP. After the host has given its last name
+(`generation = U64.MAX`) it refuses every OPEN on a CLOSED row with `InsufficientResources`, and `ListenRefused`,
+`ConnectRefused` and `AcceptRefused` have no reason for that `InvalidState`. `AcceptRefused` has none for a reset still
+owed either (#1460), and a refused LISTEN or CONNECT may name an aborted connection that is not over (#1434). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
