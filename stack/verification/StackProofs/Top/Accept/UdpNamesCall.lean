@@ -48,7 +48,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | poll _ _ _ ran => exact (public_poll_udp_aged storage entries ran).rows.names rows
   | pollIngressSingle _ _ _ ran => exact (public_poll_ingress_single_udp_aged storage entries ran).rows.names rows
   | pollEgress _ _ _ ran => exact (public_poll_egress_udp_aged storage entries ran).rows.names rows
-  | syncSockets _ ran => exact (public_sync_udp_aged storage entries ran).rows.names rows
+  | syncSockets _ ran => exact (public_sync_udp_aged storage ran).rows.names rows
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact same rfl
