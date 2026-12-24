@@ -23,9 +23,11 @@ in `rfc/texts/rfc6864.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 6864" "§4.1 s8"
   ">> All devices that examine IPv4 headers MUST ignore the IPv4 ID field of atomic datagrams." => stated FictionetSpec.Ip.Ipv4WholeProcessing FictionetSpec.Ip.Ipv4IdentificationUnique
 
+-- The host departs from this sentence, as Linux does (rfc/ip/DEVIATIONS.md, "IPv4 Identification repeats once a counter wraps"): rfc/ip states it (`Ipv4IdentificationUniqueEach`), and the IP theorem names the departure (`Whole.wholeExceptIds4`).
 #rfc_requirement "RFC 6864" "§4.2 s5"
   ">> The IPv4 ID of non-atomic datagrams MUST NOT be reused when sending a copy of an earlier non-atomic datagram." => stated FictionetSpec.Ip.Ipv4IdentificationUnique
 
+-- The host departs from this sentence, as Linux does (rfc/ip/DEVIATIONS.md, "IPv4 Identification repeats once a counter wraps"): rfc/ip states it (`Ipv4IdentificationUniqueEach`), and the IP theorem names the departure (`Whole.wholeExceptIds4`).
 #rfc_requirement "RFC 6864" "§4.3 s2"
   ">> Sources emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL for a given source address/destination address/protocol tuple." => stated FictionetSpec.Ip.Ipv4IdentificationUnique
 
@@ -35,6 +37,7 @@ in `rfc/texts/rfc6864.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 6864" "§4.3 s6"
   ">> IPv4 datagram transit devices MUST NOT clear the DF bit." => stated FictionetSpec.Ip.Ipv4Fragmentation FictionetSpec.Ip.Ipv4IncompleteRouteAllowed
 
+-- The host departs from this sentence, as Linux does (rfc/ip/DEVIATIONS.md, "No rate limit for IPv4 Identification uniqueness"): a limit would serve `Ipv4IdentificationUniqueEach`, and the IP theorem names that rule as broken (`Whole.wholeExceptIds4`).
 #rfc_requirement "RFC 6864" "§5.2 s5"
   ">> Sources of non-atomic IPv4 datagrams MUST rate-limit their output to comply with the ID uniqueness requirements." => stated FictionetSpec.Ip.Ipv4IdentificationUnique FictionetSpec.Ip.Host.Ipv4Send
 

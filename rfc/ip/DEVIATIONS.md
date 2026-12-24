@@ -371,3 +371,96 @@
   32 bits of a later offset would point at an octet of the IPv6 header that is
   not in error.
 - **Goes away** No.
+
+## IPv4 Identification repeats once a counter wraps
+
+- **Does** The host takes the Identification of each datagram it sends with
+  DF clear from one of 64 counters. A keyed hash of the source, destination
+  and protocol picks the counter. A counter steps by one per datagram while
+  any Identification it gave may still be alive. It starts again at a keyed
+  value only once all of them have outlived the maximum datagram lifetime.
+  When more than 65,536 datagrams draw from one counter within one lifetime,
+  the counter wraps and an Identification repeats while the earlier datagram
+  may still be alive. A datagram with DF set carries Identification 0.
+- **RFC 6864 sections 4.3 and 4.2, RFC 791 sections 2.3 and 3.2** The
+  host breaks these four sentences past the wrap. RFC 6864 4.3: ">> Sources
+  emitting non-atomic datagrams MUST NOT repeat IPv4 ID values within one MDL
+  for a given source address/destination address/protocol tuple." RFC 6864
+  4.2: ">> The IPv4 ID of non-atomic datagrams MUST NOT be reused when sending
+  a copy of an earlier non-atomic datagram." (a copy draws a new
+  Identification from its counter, which can be the earlier one's once the
+  counter wraps). RFC 791 2.3: "The originating protocol module of an
+  internet datagram sets the identification field to a value that must be
+  unique for that source-destination pair and protocol for the time the
+  datagram will be active in the internet system." RFC 791 3.2: "Thus, the
+  sender must choose the Identifier to be unique for this source,
+  destination pair and protocol for the time the datagram (or any fragment
+  of it) could be alive in the internet."
+- **Kind** Departs, past 65,536 datagrams from one counter within one
+  lifetime.
+- **Why** The owner's decision of 2026-12-22: the IPv4 Identification pause
+  goes, and the Identification is chosen as Linux does. A send never waits
+  for an Identification. Linux also picks a counter by a keyed hash of the
+  tuple and never waits. Linux also adds a random step after a pause, below
+  the pause's length in clock ticks (`ip_idents_reserve`). At 1,000 ticks a
+  second these steps alone can take a counter round within one lifetime. A
+  counter here takes no such step, so below the wrap no Identification
+  repeats within one lifetime.
+- **Goes away** No. `rfc/ip` keeps the rule as the RFC states it
+  (`Ipv4IdentificationUniqueEach`). `Whole.wholeExceptIds4 breaks keeps` is
+  the host rules with the rule `breaks` replaced by `keeps`, both written out
+  where the spec is named, and every other rule as `Whole.whole` states it.
+  The statements name `Whole.wholeExceptIds4 Ipv4IdentificationUniqueEach
+  (Ipv4IdentificationCounted counter)`, with `counter` the host's own: IP's
+  theorem (`IpLayerTop.ip_meets_rfc`), the stack's joins, and net's rules. The
+  rules the whole stack is held to (`StackAccept.ipRules`) name the same two
+  rules, the one broken and the one kept. The routed form of the stack theorem asks the
+  same rule through `IpLayerTop.CountedIds4`, with every datagram sent as its
+  own draw. `Whole.HostStepAnyIds4` takes
+  `Whole.HostStep` from the state with no IPv4 datagram sent, so the one rule
+  that reads that list sees only what the step sends
+  (`hostStep_iff_anyIds4`), and the same machine with
+  `Ipv4IdentificationUniqueEach` is `Whole.whole`
+  (`wholeWithIds4_uniqueEach`). `Ipv4IdentificationCounted` is what the host
+  keeps, over the IDs it drew (`Whole.Draws4`, read off its steps, one draw
+  for each message: a datagram draws as it leaves, an ICMP message as it
+  becomes owed): two non-atomic datagrams with one identity, the later sent
+  while the earlier may be alive, have at least 65,535 non-atomic draws of the
+  same counter between their draws. `tools/lean/requirements` lists the four
+  sentences as stated by `rfc/ip`, with a comment naming this entry.
+
+## No rate limit for IPv4 Identification uniqueness
+
+- **Does** The host does not limit how fast it sends datagrams with DF clear.
+- **RFC 6864 section 5.2** ">> Sources of non-atomic IPv4 datagrams MUST
+  rate-limit their output to comply with the ID uniqueness requirements."
+- **Kind** Departs.
+- **Why** The owner's decision of 2026-12-22 (the IPv4 Identification pause
+  goes; the Identification is chosen as Linux does). Linux does not limit the
+  rate either: in Linux 6.12, `net/ipv4/route.c`, `__ip_select_ident` takes
+  the Identification from `ip_idents_reserve`, which never waits or refuses;
+  it adds to the counter and returns:
+  `return atomic_add_return(segs + delta, p_id) - segs;`
+- **Goes away** No. A limit would serve `Ipv4IdentificationUniqueEach`, and
+  the statements name that rule as broken (`Whole.wholeExceptIds4`, the entry
+  above); `tools/lean/requirements` lists the sentence with that rule, and a
+  comment naming this entry.
+
+## Fewer IPv4 Identification counters than Linux
+
+- **Does** The host keeps 64 IPv4 Identification counters, in memory fixed
+  at setup (640 octets). A keyed hash of the source, destination and
+  protocol picks one, so tuples to different destinations can share a
+  counter and wrap it together.
+- **RFC 6864 section 4.3** ">> Sources emitting non-atomic datagrams MUST
+  NOT repeat IPv4 ID values within one MDL for a given source
+  address/destination address/protocol tuple."
+- **Kind** Chooses within. Linux has more counters, so here more
+  destinations share a counter. Linux 6.12, `net/ipv4/route.c`, `ip_rt_init`
+  sizes its table by memory, one counter per 64 KB, at least 2048 and at
+  most 262,144:
+  `idents_hash = alloc_large_system_hash("IP idents", sizeof(*ip_idents) + sizeof(*ip_tstamps), 0, 16, /* one bucket per 64 KB */ HASH_ZERO, NULL, &ip_idents_mask, 2048, 256*1024);`
+- **Why** The counters sit in the stack's state, which is held by value; 64
+  keeps a debug build's stack within the default thread stack. This count is
+  the coordinator's decision, not an owner ruling.
+- **Goes away** No.
