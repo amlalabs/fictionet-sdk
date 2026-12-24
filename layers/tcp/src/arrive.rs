@@ -1568,9 +1568,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 // 6298 section 5.3): the sample of the same ACK may have ended
                 // a back-off (section 5). An earlier hold is not cut short.
                 let at = self.now.saturating_add(self.rto_ms());
-                if !ecn.timer_hold | (at > self.incarnation.timers.retransmit) {
-                    self.set_retransmit(at);
-                }
+                let end = if ecn.timer_hold {
+                    max64(ecn.hold_end, at)
+                } else {
+                    at
+                };
+                self.incarnation.ecn.hold_end = end;
+                self.set_retransmit(end);
             }
         } else if (ack == una)
             & (seg.text == 0)
@@ -1726,6 +1730,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let held = self.incarnation.ecn.timer_hold;
             self.incarnation.ecn.timer_hold = true;
             let at = self.now.saturating_add(self.rto_ms());
+            self.incarnation.ecn.hold_end = if held {
+                max64(self.incarnation.ecn.hold_end, at)
+            } else {
+                at
+            };
             if ((self.incarnation.timers.retransmit == FAR) & !held)
                 | (at > self.incarnation.timers.retransmit)
             {
@@ -1964,22 +1973,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             // section 5.2), and no resend is due.
             self.incarnation.resend = Resend::No;
             self.incarnation.retrans.probe_since = FAR;
-            // Under the ECN hold the deadline stays the one the echo set.
-            if ((self.incarnation.cold_mask & COLD_RX) == 0) || !self.incarnation.ecn.timer_hold {
-                self.set_retransmit(FAR);
-            }
+            // Only the hold of an ECN-Echo is left, until the end the echo set.
+            let at = if ((self.incarnation.cold_mask & COLD_RX) == 0)
+                || !self.incarnation.ecn.timer_hold
+            {
+                FAR
+            } else {
+                self.incarnation.ecn.hold_end
+            };
+            self.set_retransmit(at);
         } else {
             self.incarnation.retrans.retry_since = self.now;
             self.incarnation.retrans.r1_advised = false;
             self.incarnation.retrans.retransmissions = 0;
             let at = self.now.saturating_add(self.rto_ms());
-            if ((self.incarnation.cold_mask & COLD_RX) == 0)
+            // The timer runs for the RTO from this ACK (RFC 6298 section 5.3), but
+            // not to a time before the end of an ECN-Echo's hold.
+            let due = if ((self.incarnation.cold_mask & COLD_RX) == 0)
                 || !self.incarnation.ecn.timer_hold
-                || ((self.incarnation.timers.retransmit == FAR) & !self.incarnation.ecn.timer_hold)
-                || (at > self.incarnation.timers.retransmit)
             {
-                self.set_retransmit(at);
-            }
+                at
+            } else {
+                max64(self.incarnation.ecn.hold_end, at)
+            };
+            self.set_retransmit(due);
             if self.idle_on() {
                 self.incarnation.outstanding_since = self.now;
             }

@@ -834,6 +834,8 @@ pub struct EcnState {
     pub(crate) reduced_until: u64,
     /// Hold new data until RTO expires after ECE at `cwnd <= SMSS` (`EceTimerOk`).
     pub(crate) timer_hold: bool,
+    /// While `timer_hold` is set, when it ends: one RTO after its ECN-Echo. Else no meaning.
+    pub(crate) hold_end: u64,
 }
 
 impl EcnState {
@@ -844,6 +846,7 @@ impl EcnState {
         cwr_owed: false,
         reduced_until: 0,
         timer_hold: false,
+        hold_end: 0,
     };
 }
 
