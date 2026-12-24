@@ -35,7 +35,7 @@ theorem GroupsHeld.answer4 {R MB : Usize} {s : Stack R MB} {groups : List (Bool 
   unfold Stack.has_group4 fictionet_layer_ip.Host.has_group4
   obtain ⟨joined, run, member, -⟩ := IpLayerMulticast.has_group4_rfc s.ip.host.groups4.to_slice s.ip.host.groups4_len
     group (by simpa [Array.to_slice, Slice.length] using held.room4)
-  refine ⟨joined, run, ?_⟩
+  refine ⟨joined, by simpa only [lift, Std.bind_ok] using run, ?_⟩
   rw [member, held.same4]
   constructor
   · intro mem
@@ -60,7 +60,7 @@ theorem GroupsHeld.answer6 {R MB : Usize} {s : Stack R MB} {groups : List (Bool 
   unfold Stack.has_group6 fictionet_layer_ip.Host.has_group6
   obtain ⟨joined, run, member, -⟩ := IpLayerMulticast.has_group6_rfc s.ip.host.groups6.to_slice s.ip.host.groups6_len
     group (by simpa [Array.to_slice, Slice.length] using held.room6)
-  refine ⟨joined, run, ?_⟩
+  refine ⟨joined, by simpa only [lift, Std.bind_ok] using run, ?_⟩
   rw [member, held.same6]
   constructor
   · intro mem
