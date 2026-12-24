@@ -341,19 +341,10 @@ theorem keepsProgram_setTcpOptions_ok_unopened (handle : sockets.TcpHandle) (min
 /-- `ProgramOf` preservation for `abortTcp` answering `Ok ()`. -/
 theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p (before.withTcp next) nx) :
-    ProgramOf codeOffsets s (before.withTcp next)
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       (opens := fun _ => False) (timed := true) p.storage.tcpLayer.rows ran
@@ -768,19 +759,10 @@ private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} 
 /-- `ProgramOf` preservation for `removeTcp` answering `Ok ()`. -/
 theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (next : p.Sockets)
-    (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.removeTcp (p := p) (before := before) handle minted (.Ok ()) next ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.removeTcp (p := p) (before := before) handle minted (.Ok ()) next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p { before with sockets := next } nx) :
-    ProgramOf codeOffsets s { before with sockets := next }
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.removeTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       (timed := true) p.storage.tcpLayer.rows ran
@@ -808,19 +790,10 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
 /-- `ProgramOf` preservation for `releaseTcp` answering `Ok ()`. -/
 theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (next : p.Sockets)
-    (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Ok ()) next ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Ok ()) next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p { before with sockets := next } nx) :
-    ProgramOf codeOffsets s { before with sockets := next }
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       (timed := true) p.storage.tcpLayer.rows ran
