@@ -179,10 +179,10 @@ fn tcp_new_resets_dirty_rows_and_layout_is_overflow_safe() {
     assert_eq!(r.send_buffer.capacity(), 256);
 }
 
-/// `Tcp::new` gives a host only when the row's buffers and run tables hold
-/// the configured sizes and its receive buffer has their window scale.
+/// `Tcp::new` gives a host only when the row's buffers have the configured
+/// sizes and its run tables hold them.
 #[test]
-fn tcp_new_refuses_a_row_below_the_configured_sizes() {
+fn tcp_new_refuses_a_row_of_other_sizes_than_configured() {
     let config = Config {
         connections: 1,
         receive_bytes: 65_535,
@@ -206,11 +206,12 @@ fn tcp_new_refuses_a_row_below_the_configured_sizes() {
     };
     assert!(gives_host(65_535, 2048, 3, 5), "the configured sizes");
     assert!(!gives_host(65_534, 2048, 3, 5), "receive buffer");
+    assert!(!gives_host(65_536, 2048, 3, 5), "a longer receive buffer");
     assert!(!gives_host(65_535, 2047, 3, 5), "send buffer");
+    assert!(!gives_host(65_535, 2049, 3, 5), "a longer send buffer");
     assert!(!gives_host(65_535, 2048, 2, 5), "early runs");
     assert!(!gives_host(65_535, 2048, 3, 4), "sacked runs");
-    // The first size whose window scale is 1 (RFC 7323 section 2.2).
-    assert!(!gives_host(65_536, 2048, 3, 5), "window scale");
+    assert!(gives_host(65_535, 2048, 4, 6), "longer run tables");
 }
 
 #[test]

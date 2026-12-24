@@ -152,15 +152,8 @@ theorem borrowRow_fits :
         borrowMem.coreconvertAsMutSelf_BufferSliceU8Inst r = ok 4096#usize := by
     intro r hr
     rw [TcpEffect.capacity_eq (s := buffer4096) (by rw [hr]; exact view), buffer4096_len]
-  refine (TcpEffect.row_fits_effect _ _ _ _ _ _ _).mpr
-    (.runs (rx := 4096#usize) (tx := 4096#usize) (scale := TcpEffect.shiftForValue 4096#usize)
-      (early := 4#usize) (sacked := 4#usize)
-      (capacities := { recv_read := cap _ rfl, send_read := cap _ rfl })
-      (bounds := ?_)
-      (shifts := { actual_read := TcpEffect.shift_for_eq _, requested_read := TcpEffect.shift_for_eq _ })
-      (early_read := noRuns_capacity) (sacked_read := noRuns_capacity) (result := by decide))
-  have hmax : 4096 ≤ TcpEffect.maxHalf.val := by rw [TcpEffect.maxHalf_val]; scalar_tac
-  exact { recv_min := le_refl _, recv_max := hmax, send_min := le_refl _, send_max := hmax }
+  exact (TcpEffect.row_fits_effect _ _ _ _ _ _ _).mpr
+    (.read (cap _ rfl) (cap _ rfl) noRuns_capacity noRuns_capacity (by decide))
 
 theorem borrowRow_resets :
     ∃ cleared, conn.Conn.reset_closed_in_place borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst

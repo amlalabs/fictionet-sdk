@@ -7,10 +7,10 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.FLOW_NONE
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
-public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.memory_buffers_fit_loop
 public import FictionetLayerTcp.Groups.memory_Arenas
 public import FictionetLayerTcp.Groups.memory_Config
+public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -99,7 +99,12 @@ def Tcp.new
               deferred_mask := 0#u8,
               deferred_at := seq.FAR,
               clock := 0#u64,
-              flows := a1
+              flows := a1,
+              sizes :=
+                {
+                  receive_bytes := config.receive_bytes,
+                  send_bytes := config.send_bytes
+                }
             })
         else ok none
 

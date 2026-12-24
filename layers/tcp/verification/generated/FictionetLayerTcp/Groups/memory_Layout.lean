@@ -5,8 +5,6 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.assemble_Runs_capacity
-public import FictionetLayerTcp.Groups.output_shift_for_loop
-public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,28 +46,19 @@ def memory.row_fits
   assemble.Run)) (row : conn.Conn B E) (layout : memory.Layout) :
   Result Bool
   := do
-  let rx_cap ←
+  let i ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst row.recv_buffer
-  let tx_cap ←
+  let i1 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst row.send_buffer
-  let i ← memory.MAX_HALF
-  if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
-    layout.send_bytes)) || (tx_cap > i)
-  then ok false
-  else
-    let i1 ← output.shift_for rx_cap
-    let i2 ← output.shift_for layout.receive_bytes
-    if i1 != i2
-    then ok false
-    else
-      let i3 ←
-        assemble.Runs.capacity coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row.early
-      let i4 ←
-        assemble.Runs.capacity coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row.sacked
-      ok ((i3 >= layout.early) && (i4 >= layout.runs))
+  let i2 ←
+    assemble.Runs.capacity coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row.early
+  let i3 ←
+    assemble.Runs.capacity coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row.sacked
+  ok ((((i = layout.receive_bytes) && (i1 = layout.send_bytes)) && (i2 >=
+    layout.early)) && (i3 >= layout.runs))
 
 end fictionet_layer_tcp

@@ -89,7 +89,12 @@ def Tcp.new
               deferred_mask := 0#u8,
               deferred_at := seq.FAR,
               clock := 0#u64,
-              flows := a1
+              flows := a1,
+              sizes :=
+                {
+                  receive_bytes := config.receive_bytes,
+                  send_bytes := config.send_bytes
+                }
             })
         else _root_.Counted.C.pure none
 

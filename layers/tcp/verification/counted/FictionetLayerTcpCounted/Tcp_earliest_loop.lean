@@ -27,8 +27,8 @@ def Tcp.earliest_loop
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U32)
   (i6 : Std.U8) (i7 : Std.U64) (i8 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
-  (wake : Std.U64) («at» : Std.Usize) :
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
+  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
   C Std.U64
   := counted_do
   if «at» < count
@@ -41,7 +41,7 @@ def Tcp.earliest_loop
     | none =>
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2
-        i5 i6 i7 i8 a1 count wake at1
+        i5 i6 i7 i8 a1 bs count wake at1
     | some row =>
       if row.owes
       then
@@ -70,7 +70,7 @@ def Tcp.earliest_loop
             else _root_.Counted.C.pure wake
           let at1 ← _root_.Counted.lift («at» + 1#usize)
           Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1
-            b2 o2 i5 i6 i7 i8 a1 count wake1 at1
+            b2 o2 i5 i6 i7 i8 a1 bs count wake1 at1
       else
         let wake1 ←
           if row.incarnation.timers.wake < wake
@@ -78,7 +78,7 @@ def Tcp.earliest_loop
           else _root_.Counted.C.pure wake
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2
-          o2 i5 i6 i7 i8 a1 count wake1 at1
+          o2 i5 i6 i7 i8 a1 bs count wake1 at1
   else
     let i9 ← _root_.Counted.lift (seq.FAR / 2#u64)
     if (wake = seq.FAR) && (i8 >= i9)
@@ -104,7 +104,8 @@ def Tcp.earliest_loop
           deferred_mask := i6,
           deferred_at := i7,
           clock := i8,
-          flows := a1
+          flows := a1,
+          sizes := bs
         }
     else _root_.Counted.C.pure wake
 partial_fixpoint
@@ -131,8 +132,8 @@ def Tcp.earliest
         self.owed_len self.key self.cookies self.cookie_sent_at
         self.cookie_ack_mtu self.generation self.turn self.prepared self.built
         self.reports_owed self.advice_owed self.too_big self.device_mtu
-        self.deferred_mask self.deferred_at self.clock self.flows count 
-        seq.FAR 0#usize
+        self.deferred_mask self.deferred_at self.clock self.flows self.sizes
+        count seq.FAR 0#usize
 
 theorem Tcp.earliest_loop.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -144,15 +145,15 @@ theorem Tcp.earliest_loop.up
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U32)
   (i6 : Std.U8) (i7 : Std.U64) (i8 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
-  (wake : Std.U64) («at» : Std.Usize)  :
-    Up (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») := by
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
+  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)  :
+    Up (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.up
   have := @fictionet_layer_tcp.Counted.Tcp.earliest_near_max.up
   apply (up_iff_okThen _ _).mpr
   revert wake «at»
   apply fictionet_layer_tcp.Tcp.earliest_loop.fixpoint_induct (motive := fun countedF => ∀ wake «at»,
-    OkThen (countedF wake «at») (fun countedR => ∃ countedC, (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at»).run = ok (countedR, countedC)))
+    OkThen (countedF wake «at») (fun countedR => ∃ countedC, (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -173,15 +174,15 @@ theorem Tcp.earliest_loop.down
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U32)
   (i6 : Std.U8) (i7 : Std.U64) (i8 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
-  (wake : Std.U64) («at» : Std.Usize)  :
-    Down (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») := by
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
+  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)  :
+    Down (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan.down
   have := @fictionet_layer_tcp.Counted.Tcp.earliest_near_max.down
   apply (down_iff_okThen _ _).mpr
   revert wake «at»
   apply Tcp.earliest_loop.fixpoint_induct (motive := fun countedG => ∀ wake «at»,
-    OkThen (countedG wake «at»).run (fun countedP => fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at» = ok countedP.1))
+    OkThen (countedG wake «at»).run (fun countedP => fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -202,10 +203,10 @@ theorem Tcp.earliest_loop.erase
   (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool)
   (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U32)
   (i6 : Std.U8) (i7 : Std.U64) (i8 : Std.U64)
-  (a1 : Array (Array Std.U32 4#usize) 256#usize) (count : Std.Usize)
-  (wake : Std.U64) («at» : Std.Usize)  :
-    Erases (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») :=
-  Erases.of (Tcp.earliest_loop.up memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at») (Tcp.earliest_loop.down memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 count wake «at»)
+  (a1 : Array (Array Std.U32 4#usize) 256#usize) (bs : memory.BufferSizes)
+  (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize)  :
+    Erases (fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») :=
+  Erases.of (Tcp.earliest_loop.up memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at») (Tcp.earliest_loop.down memoryMemoryInst t t1 i i1 a o o1 i2 i3 i4 p b b1 b2 o2 i5 i6 i7 i8 a1 bs count wake «at»)
 
 theorem Tcp.earliest.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

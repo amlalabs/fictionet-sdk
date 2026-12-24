@@ -4,7 +4,6 @@ import TcpLayer.Effect.Memory.RowFits
 import TcpLayer.Effect.Tcp.New
 import TcpLayer.Effect.Assemble.RunsCapacity
 import TcpLayer.Effect.Ring.Capacity
-import TcpLayer.Effect.Output.ShiftFor
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Lemmas.Settle.SettleKeeps
 
@@ -14,7 +13,6 @@ import TcpLayer.Lemmas.Settle.SettleKeeps
 returns, with a host exactly when the arenas fit the configuration (`Fits`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpProtoSpec.HostCalls (tcpShiftFor)
 
 set_option autoImplicit false
 
@@ -35,62 +33,24 @@ theorem row_fits_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config : me
   obtain ⟨tx, _, txRead, _⟩ := laws.buf row.send_buffer.storage
   obtain ⟨early, _, earlyRead, _⟩ := laws.runs row.early.rows
   obtain ⟨sacked, _, sackedRead, _⟩ := laws.runs row.sacked.rows
-  have capacities : TcpEffect.RowFitsCapacities mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst row (Slice.len rx) (Slice.len tx) :=
-    { recv_read := TcpEffect.capacity_eq rxRead, send_read := TcpEffect.capacity_eq txRead }
-  have half := TcpEffect.maxHalf_val
-  have scale (n : Usize) : (TcpEffect.shiftForValue n).val = tcpShiftFor n.val :=
-    TcpLayerTopStart.output_shift_for_spec n _ (TcpEffect.shift_for_eq n)
-  have rxLen : (Slice.len rx).val = rx.length := Slice.len_val rx
-  have txLen : (Slice.len tx).val = tx.length := Slice.len_val tx
-  by_cases bounds : TcpEffect.RowFitsBounds (TcpEffect.layoutOf config) (Slice.len rx)
-      (Slice.len tx)
-  swap
-  · refine ⟨false, (TcpEffect.row_fits_effect ..).mpr (.buffers capacities bounds), nofun,
-      fun fits => (bounds ?_).elim⟩
-    obtain ⟨recvMin, recvMax, _⟩ := fits.receive rx rxRead
-    obtain ⟨sendMin, sendMax⟩ := fits.send tx txRead
-    exact
-      { recv_min := show config.receive_bytes.val ≤ _ by omega
-        recv_max := show (Slice.len rx).val ≤ TcpEffect.maxHalf.val by omega
-        send_min := show config.send_bytes.val ≤ _ by omega
-        send_max := show (Slice.len tx).val ≤ TcpEffect.maxHalf.val by omega }
-  by_cases same : TcpEffect.shiftForValue (Slice.len rx) =
-      TcpEffect.shiftForValue config.receive_bytes
-  swap
-  · refine ⟨false, (TcpEffect.row_fits_effect ..).mpr (.scale capacities bounds
-      { actual_read := TcpEffect.shift_for_eq _, requested_read := TcpEffect.shift_for_eq _ } same),
-      nofun, fun fits => (same (UScalar.eq_of_val_eq ?_)).elim⟩
-    rw [scale, scale, rxLen]
-    exact (fits.receive rx rxRead).2.2
-  refine ⟨_, (TcpEffect.row_fits_effect ..).mpr (.runs capacities bounds
-    { actual_read := TcpEffect.shift_for_eq _
-      requested_read := (TcpEffect.shift_for_eq _).trans (congrArg ok same.symm) }
-    (by rw [TcpEffect.runs_capacity_eq, earlyRead, bind_ok])
-    (by rw [TcpEffect.runs_capacity_eq, sackedRead, bind_ok]) rfl), ?_⟩
-  have recvMin : config.receive_bytes.val ≤ (Slice.len rx).val := bounds.recv_min
-  have recvMax : (Slice.len rx).val ≤ TcpEffect.maxHalf.val := bounds.recv_max
-  have sendMin : config.send_bytes.val ≤ (Slice.len tx).val := bounds.send_min
-  have sendMax : (Slice.len tx).val ≤ TcpEffect.maxHalf.val := bounds.send_max
-  have runs : ((Slice.len early ≥ (TcpEffect.layoutOf config).early &&
-      Slice.len sacked ≥ (TcpEffect.layoutOf config).runs) = true) ↔
-      config.early_runs.val ≤ early.length ∧ config.runs.val ≤ sacked.length := by
-    rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, ← Slice.len_val early,
-      ← Slice.len_val sacked]
+  refine ⟨_, (TcpEffect.row_fits_effect ..).mpr (.read (TcpEffect.capacity_eq rxRead)
+    (TcpEffect.capacity_eq txRead) (by rw [TcpEffect.runs_capacity_eq, earlyRead, bind_ok])
+    (by rw [TcpEffect.runs_capacity_eq, sackedRead, bind_ok]) decide_eq_true_iff), ?_⟩
+  have length {T : Type} (b : Slice T) (n : Usize) : Slice.len b = n ↔ b.length = n.val := by
+    rw [← Slice.len_val b]
+    exact ⟨congrArg _, UScalar.eq_of_val_eq⟩
+  have least {T : Type} (b : Slice T) (n : Usize) : n ≤ Slice.len b ↔ n.val ≤ b.length := by
+    rw [← Slice.len_val b]
     exact Iff.rfl
-  refine runs.trans ⟨fun ⟨earlyMin, sackedMin⟩ => ?_, fun fits =>
-    ⟨fits.early early earlyRead, fits.sacked sacked sackedRead⟩⟩
-  refine
-    { receive := fun b read => ?_, send := fun b read => ?_
-      early := fun r read => ?_, sacked := fun r read => ?_ }
-  · obtain rfl := Library.ok_inj (rxRead.symm.trans read)
-    exact ⟨by omega, by omega, by rw [← rxLen, ← scale, ← scale, same]⟩
-  · obtain rfl := Library.ok_inj (txRead.symm.trans read)
-    exact ⟨by omega, by omega⟩
-  · obtain rfl := Library.ok_inj (earlyRead.symm.trans read)
-    exact earlyMin
-  · obtain rfl := Library.ok_inj (sackedRead.symm.trans read)
-    exact sackedMin
+  rw [decide_eq_true_iff, length, length, least, least]
+  refine ⟨fun ⟨receive, send, earlyLeast, sackedLeast⟩ => ?_, fun fits =>
+    ⟨fits.receive rx rxRead, fits.send tx txRead, fits.early early earlyRead,
+      fits.sacked sacked sackedRead⟩⟩
+  exact
+    { receive := fun b read => Library.ok_inj (rxRead.symm.trans read) ▸ receive
+      send := fun b read => Library.ok_inj (txRead.symm.trans read) ▸ send
+      early := fun r read => Library.ok_inj (earlyRead.symm.trans read) ▸ earlyLeast
+      sacked := fun r read => Library.ok_inj (sackedRead.symm.trans read) ▸ sackedLeast }
 
 theorem buffers_fit_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (config : memory.Config) {rows : Rw} {n : Usize}
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows = ok n) :

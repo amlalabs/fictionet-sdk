@@ -7,8 +7,7 @@ import FictionetLayerTcpCounted.memory_buffers_fit_loop
 /-! # Rounds of `memory.buffers_fit_loop`
 
 One row a round below `count`: one step, the row read and `memory.row_fits`
-(`memory.row_fits.work`). `output.shift_for`'s work enters as a bound `S` for
-every capacity. -/
+(`memory.row_fits.work`). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -24,19 +23,16 @@ theorem memory.buffers_fit_loop_rounds_le
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (fictionet_corelayerRowsRConnInst : fictionet_core.layer.Rows R (conn.Conn B E)) (rows : R)
-    (layout : memory.Layout) (count «at» : Std.Usize) (S : Nat)
-    (shiftWork : ∀ capacity, Bounded (output.shift_for capacity) S) :
+    (layout : memory.Layout) (count «at» : Std.Usize) :
     Bounded (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
       rows layout count «at»)
-      ((count.val - «at».val) * (3 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
+      ((count.val - «at».val) * (3 + 2 * ring.Ring.capacity.cost +
         2 * assemble.Runs.capacity.cost)) := by
-  rw [show 3 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
-      2 * assemble.Runs.capacity.cost = 2 + (1 + 2 * ring.Ring.capacity.cost +
-        memory.MAX_HALF.cost + 2 * S + 2 * assemble.Runs.capacity.cost) by omega]
-  generalize hF : 1 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
-    2 * assemble.Runs.capacity.cost = F
-  simp only [ring.Ring.capacity.cost, memory.MAX_HALF.cost, assemble.Runs.capacity.cost] at hF
+  rw [show 3 + 2 * ring.Ring.capacity.cost + 2 * assemble.Runs.capacity.cost =
+      2 + (1 + 2 * ring.Ring.capacity.cost + 2 * assemble.Runs.capacity.cost) by omega]
+  generalize hF : 1 + 2 * ring.Ring.capacity.cost + 2 * assemble.Runs.capacity.cost = F
+  simp only [ring.Ring.capacity.cost, assemble.Runs.capacity.cost] at hF
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing «at» with
   | _ k ih =>

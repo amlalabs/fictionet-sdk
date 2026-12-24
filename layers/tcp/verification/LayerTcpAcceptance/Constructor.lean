@@ -32,15 +32,12 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A row the constructor takes. -/
 structure RowTaken (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
     (row : conn.Conn Bf Rn) : Prop where
-  /-- The receive buffer has the configured octets, at most half of `usize::MAX`, and gives the window
-  scale the configured size gives: the least shift, up to 14, that brings it to 65535 or less
-  (RFC 7323 2.2 and 2.3). -/
+  /-- The receive buffer has exactly the configured octets. -/
   receive : ∃ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok b ∧
-    config.receive_bytes.val ≤ b.length ∧ b.length ≤ Usize.max / 2 ∧
-    ∀ shift < 14, b.length ≤ 65535 * 2 ^ shift ↔ config.receive_bytes.val ≤ 65535 * 2 ^ shift
-  /-- The send buffer has the configured octets, at most half of `usize::MAX`. -/
+    b.length = config.receive_bytes.val
+  /-- The send buffer has exactly the configured octets. -/
   send : ∃ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok b ∧
-    config.send_bytes.val ≤ b.length ∧ b.length ≤ Usize.max / 2
+    b.length = config.send_bytes.val
   /-- The table of text that came early has the configured places. -/
   early : ∃ t, mem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref row.early.rows = ok t ∧
     config.early_runs.val ≤ t.length
@@ -119,9 +116,8 @@ theorem heap_taken : Taken heapMem heapInit.config heapInit.arenas := by
   · obtain rfl : i = 0#usize := UScalar.eq_of_val_eq (Nat.lt_one_iff.mp below)
     obtain rfl := Option.some.inj (Library.ok_inj (heap_row.symm.trans found))
     exact
-      { receive := ⟨buffer4096, rfl, buffer_length.ge, buffer_length ▸ half,
-          fun _ _ => by rw [buffer_length]; rfl⟩
-        send := ⟨buffer4096, rfl, buffer_length.ge, buffer_length ▸ half⟩
+      { receive := ⟨buffer4096, rfl, buffer_length⟩
+        send := ⟨buffer4096, rfl, buffer_length⟩
         early := ⟨noRuns.rows, rfl, runs⟩
         sacked := ⟨noRuns.rows, rfl, runs⟩ }
   · have four : owed4.length = 4 := by
@@ -138,10 +134,10 @@ theorem short_not_taken : ¬ Taken heapMem shortInit.config shortInit.arenas := 
   intro taken
   obtain ⟨n, count, -, rows⟩ := taken.rows
   obtain rfl := Library.ok_inj (heap_count.symm.trans count)
-  obtain ⟨b, read, long, -⟩ := (rows 0#usize (by decide) heapRow heap_row).receive
+  obtain ⟨b, read, same⟩ := (rows 0#usize (by decide) heapRow heap_row).receive
   obtain rfl : buffer4096 = b := Library.ok_inj read
-  rw [buffer_length] at long
-  exact absurd long (by decide)
+  rw [buffer_length] at same
+  exact absurd same (by decide)
 
 /-! ## Constructors that are refused -/
 

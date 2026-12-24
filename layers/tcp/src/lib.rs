@@ -78,7 +78,7 @@ pub(crate) use conn::{
 pub(crate) use conn::{Ecn, Nagle, Settings};
 pub use flight::flight_runs_for;
 pub(crate) use icmp::Effect;
-pub use memory::{Arenas, Config, EARLY_RUNS, MAX_HALF, Memory, layout, runs_for};
+pub use memory::{Arenas, BufferSizes, Config, EARLY_RUNS, MAX_HALF, Memory, layout, runs_for};
 #[cfg(test)]
 pub(crate) use output::shift_for;
 pub(crate) use output::{Built, Plan, Planned};
@@ -408,6 +408,8 @@ pub struct Tcp<M: Memory> {
     ///   lookup, `connection` (ICMP errors) and `connect_conflicts`
     ///   (active OPEN) stay scans.
     pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
+    /// The configured sizes of each row's buffers.
+    sizes: BufferSizes,
 }
 
 impl<M: Memory> Clone for Tcp<M>
@@ -437,6 +439,7 @@ where
             deferred_at: self.deferred_at,
             clock: self.clock,
             flows: self.flows,
+            sizes: self.sizes,
         }
     }
 }
@@ -695,11 +698,9 @@ impl<M: Memory> Tcp<M> {
     /// take no segment).
     ///
     /// An arena can also be too large. `config.receive_bytes`,
-    /// `config.send_bytes`, the two buffers of every row and the owed arena
-    /// are each at most [`MAX_HALF`], half of `usize::MAX`. A receive buffer
-    /// must also give the window scale that `config.receive_bytes` gives (the
-    /// least shift, up to 14, that brings the size to 65535 or less, RFC 7323
-    /// section 2.2): 65536 octets are refused where 65535 are configured.
+    /// `config.send_bytes` and the owed arena are each at most [`MAX_HALF`],
+    /// half of `usize::MAX`. The two buffers of every row have exactly the
+    /// configured lengths: a longer one is refused.
     #[must_use]
     pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
         if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
@@ -738,6 +739,10 @@ impl<M: Memory> Tcp<M> {
             deferred_at: FAR,
             clock: 0,
             flows: [[FLOW_NONE; FLOW_WAYS]; FLOW_BUCKETS],
+            sizes: BufferSizes {
+                receive_bytes: config.receive_bytes,
+                send_bytes: config.send_bytes,
+            },
         })
     }
 
@@ -2846,6 +2851,14 @@ impl<M: Memory> Tcp<M> {
             }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
+    }
+
+    /// The octets of each connection's receive and send buffers, as
+    /// configured, also for a host that holds no row.
+    #[inline]
+    #[must_use]
+    pub const fn buffer_sizes(&self) -> BufferSizes {
+        self.sizes
     }
 
     /// The caller's memory the rows live in, for what else the caller

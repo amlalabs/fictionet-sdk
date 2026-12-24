@@ -70,6 +70,16 @@ pub struct Config {
     pub resets: usize,
 }
 
+/// The octets of each connection's two buffers, as configured
+/// ([`Tcp::buffer_sizes`](crate::Tcp::buffer_sizes)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BufferSizes {
+    /// The octets of its receive buffer.
+    pub receive_bytes: usize,
+    /// The octets of its send buffer.
+    pub send_bytes: usize,
+}
+
 /// What a configuration needs: one count per arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout {
@@ -138,9 +148,8 @@ pub struct Arenas<M: Memory> {
     pub owed: M::Owed,
 }
 
-/// Whether every row of `rows` that holds one has buffers at least as large
-/// as `layout` says and at most [`MAX_HALF`], and run tables at least as large
-/// as `layout` says.
+/// Whether every row of `rows` that holds one has buffers of exactly the
+/// lengths `layout` says, and run tables at least as large as `layout` says.
 pub fn buffers_fit<B, E, R>(rows: &R, layout: &Layout) -> bool
 where
     B: AsRef<[u8]> + AsMut<[u8]>,
@@ -160,27 +169,18 @@ where
     true
 }
 
-/// Whether `row` has buffers at least as large as `layout` says and at
-/// most [`MAX_HALF`], a receive buffer whose window scale is the one
-/// `layout`'s gives, and run tables at least as large as `layout` says.
+/// Whether `row` has buffers of exactly the lengths `layout` says, and run
+/// tables at least as large as `layout` says. A longer buffer would hold
+/// more than the configuration tells the user.
 pub fn row_fits<B, E>(row: &Conn<B, E>, layout: &Layout) -> bool
 where
     B: AsRef<[u8]> + AsMut<[u8]>,
     E: AsRef<[Run]> + AsMut<[Run]>,
 {
-    let rx_cap = row.recv_buffer.capacity();
-    let tx_cap = row.send_buffer.capacity();
-    if (rx_cap < layout.receive_bytes)
-        | (rx_cap > MAX_HALF)
-        | (tx_cap < layout.send_bytes)
-        | (tx_cap > MAX_HALF)
-    {
-        return false;
-    }
-    if crate::output::shift_for(rx_cap) != crate::output::shift_for(layout.receive_bytes) {
-        return false;
-    }
-    (row.early.capacity() >= layout.early) & (row.sacked.capacity() >= layout.runs)
+    (row.recv_buffer.capacity() == layout.receive_bytes)
+        & (row.send_buffer.capacity() == layout.send_bytes)
+        & (row.early.capacity() >= layout.early)
+        & (row.sacked.capacity() >= layout.runs)
 }
 
 /// Resets every present row in `rows` to clean CLOSED defaults while keeping

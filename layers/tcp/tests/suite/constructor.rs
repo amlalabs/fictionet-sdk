@@ -5,7 +5,9 @@
 //! of owed resets is never longer than half of `usize::MAX`.
 
 use fictionet_core::layer::{Places, Rows};
-use fictionet_layer_tcp::{Arenas, Config, Conn, MAX_HALF, Memory, NO_RESET, Owed, Run, Tcp};
+use fictionet_layer_tcp::{
+    Arenas, BufferSizes, Config, Conn, MAX_HALF, Memory, NO_RESET, Owed, Run, Tcp,
+};
 use std::collections::BTreeMap;
 
 type Row = Conn<Vec<u8>, Vec<Run>>;
@@ -52,38 +54,27 @@ impl Memory for Sparse {
 /// The lengths of one row: receive buffer, send buffer, early runs, scoreboard.
 type Lengths = [usize; 4];
 
-/// The least shift, up to 14, that brings `octets` to 65535 or less.
-fn scale(octets: usize) -> u32 {
-    (0..14)
-        .find(|s| octets.div_ceil(1 << s) <= 65535)
-        .unwrap_or(14)
-}
-
 /// Why no host may be given, if none may.
 fn cause(c: &Config, rows: &[Option<Lengths>], owed: usize) -> Option<&'static str> {
     let short = |of: usize, wanted: usize| rows.iter().flatten().any(|r| r[of] < wanted);
+    let other = |of: usize, wanted: usize| rows.iter().flatten().any(|r| r[of] != wanted);
     [
         (c.receive_bytes > MAX_HALF, "receive buffer over the most"),
         (c.send_bytes > MAX_HALF, "send buffer over the most"),
         (rows.len() < c.connections, "too few places"),
         (owed < c.resets, "too few resets"),
         (owed == 0, "no reset"),
-        (short(0, c.receive_bytes), "a short receive buffer"),
-        (short(1, c.send_bytes), "a short send buffer"),
+        (other(0, c.receive_bytes), "another receive buffer"),
+        (other(1, c.send_bytes), "another send buffer"),
         (short(2, c.early_runs), "a short early table"),
         (short(3, c.runs), "a short scoreboard"),
-        (
-            rows.iter()
-                .flatten()
-                .any(|r| scale(r[0]) != scale(c.receive_bytes)),
-            "another window scale",
-        ),
     ]
     .into_iter()
     .find_map(|(met, why)| met.then_some(why))
 }
 
-/// Whether `Tcp::new` gives a host on arenas of these lengths.
+/// Whether `Tcp::new` gives a host on arenas of these lengths. One it gives
+/// tells the configured buffer sizes.
 fn gives(config: &Config, rows: &[Option<Lengths>], owed: usize, seed: u32) -> bool {
     let table = rows
         .iter()
@@ -104,7 +95,15 @@ fn gives(config: &Config, rows: &[Option<Lengths>], owed: usize, seed: u32) -> b
     };
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(config, arenas, key).is_some()
+    let host = Tcp::new(config, arenas, key);
+    if let Some(host) = &host {
+        let configured = BufferSizes {
+            receive_bytes: config.receive_bytes,
+            send_bytes: config.send_bytes,
+        };
+        assert_eq!(host.buffer_sizes(), configured);
+    }
+    host.is_some()
 }
 
 #[test]
@@ -171,5 +170,5 @@ fn a_host_is_given_exactly_when_the_arenas_fit() {
     for (what, n) in &tally {
         println!("{n:>8} {what}");
     }
-    assert_eq!(tally.len(), 13, "not every arm was reached");
+    assert_eq!(tally.len(), 12, "not every arm was reached");
 }

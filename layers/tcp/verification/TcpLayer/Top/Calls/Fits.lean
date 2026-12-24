@@ -12,7 +12,6 @@ check of `Tcp::new` (`layers/tcp/src/lib.rs`) that reads it. `Counts` is what it
 table beside the storage laws. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpProtoSpec.HostCalls (tcpShiftFor)
 
 set_option autoImplicit false
 
@@ -24,14 +23,12 @@ variable {M Bf Rn Rw Ow : Type}
 buffers and run tables. -/
 structure RowFits (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
     (row : conn.Conn Bf Rn) : Prop where
-  /-- The receive buffer holds the configured octets and at most half of `usize`. `Tcp::new` gives
-  no host when the window scale (RFC 7323 2.2) of the buffer differs from the configured size's. -/
+  /-- The receive buffer has the configured length: a longer one is refused too. -/
   receive : ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok b →
-    config.receive_bytes.val ≤ b.length ∧ b.length ≤ Usize.max / 2 ∧
-      tcpShiftFor b.length = tcpShiftFor config.receive_bytes.val
-  /-- The send buffer holds the configured octets and at most half of `usize`. -/
+    b.length = config.receive_bytes.val
+  /-- The send buffer has the configured length: a longer one is refused too. -/
   send : ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok b →
-    config.send_bytes.val ≤ b.length ∧ b.length ≤ Usize.max / 2
+    b.length = config.send_bytes.val
   /-- The table of the data received early holds the configured runs. -/
   early : ∀ r, mem.coreconvertAsRefSelf_RunsSliceRunInst.as_ref row.early.rows = ok r →
     config.early_runs.val ≤ r.length

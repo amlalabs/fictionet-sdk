@@ -5,6 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerTcp.Groups.cookie_CookieCodec
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_BufferSizes
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,6 +56,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   deferred_at : Std.U64
   clock : Std.U64
   flows : Array (Array Std.U32 4#usize) 256#usize
+  sizes : memory.BufferSizes
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::queue_owed]:
     Source: 'layers/tcp/src/lib.rs' -/

@@ -70,16 +70,15 @@ theorem heapRow_fits : TcpTop.RowFits heapMem borrowConfig heapRow := by
     rw [Slice.length, buffer4096, Slice.from_val, List.length_replicate]
   have places : noRuns.rows.length = 4 := by
     rw [Slice.length, noRuns, runRows, Slice.from_val, List.length_replicate]
-  have half : 4096 ≤ Usize.max / 2 := by scalar_tac
   refine
     { receive := fun b read => ?_, send := fun b read => ?_
       early := fun r read => ?_, sacked := fun r read => ?_ }
   · obtain rfl : buffer4096 = b := Library.ok_inj read
     rw [octets]
-    exact ⟨le_rfl, half, rfl⟩
+    rfl
   · obtain rfl : buffer4096 = b := Library.ok_inj read
     rw [octets]
-    exact ⟨le_rfl, half⟩
+    rfl
   · obtain rfl : noRuns.rows = r := Library.ok_inj read
     rw [places]
     exact le_rfl

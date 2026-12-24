@@ -662,16 +662,10 @@ private theorem dwalk_advanced
             rw [← Bool.not_eq_true, Bool.and_eq_true]
             exact fun h => hdef ⟨h.1, (u8_and_ne_zero_iff _ _).1 h.2⟩
           obtain ⟨plan, hplan⟩ := hplan at_ row (le_refl _) hva read
-          have ha := Tcp.earliest_deferred_loop0.eq_def mem far1 s.rows s.owed s.owed_start s.owed_len
-            s.key s.cookies s.cookie_sent_at s.cookie_ack_mtu s.generation s.turn s.prepared s.built
-            s.reports_owed s.advice_owed s.too_big s.device_mtu s.deferred_mask s.deferred_at s.clock
-            s.flows true hasDef floor ringFree count wake at_
-          have hs := TcpEffect.Tcp.earliest_deferred_loop_eq mem far1 s.rows s.owed s.owed_start s.owed_len
-            s.key s.cookies s.cookie_sent_at s.cookie_ack_mtu s.generation s.turn s.prepared s.built
-            s.reports_owed s.advice_owed s.too_big s.device_mtu s.deferred_mask s.deferred_at s.clock
-            s.flows hasDef floor ringFree count wake at_
-          change dwalkAdvanced mem s far1 hasDef floor ringFree count wake at_ = _ at ha
-          change dwalk mem s far1 hasDef floor ringFree count wake at_ = _ at hs
+          have ha : dwalkAdvanced mem s far1 hasDef floor ringFree count wake at_ = _ :=
+            Tcp.earliest_deferred_loop0.eq_def ..
+          have hs : dwalk mem s far1 hasDef floor ringFree count wake at_ = _ :=
+            TcpEffect.Tcp.earliest_deferred_loop_eq ..
           have hn : ∀ r, some row = some r → ¬ isDefRow hasDef r := by
             intro r hr
             cases hr

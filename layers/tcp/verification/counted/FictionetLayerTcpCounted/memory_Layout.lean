@@ -3,8 +3,6 @@ module
 public import FictionetLayerTcp.Groups.memory_Layout
 import all FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcpCounted.assemble_Runs_capacity
-public import FictionetLayerTcpCounted.memory_MAX_HALF
-public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -27,29 +25,20 @@ def memory.row_fits
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let rx_cap ←
+  let i ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst row.recv_buffer
-  let tx_cap ←
+  let i1 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst row.send_buffer
-  let i ← memory.MAX_HALF
-  if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
-    layout.send_bytes)) || (tx_cap > i)
-  then _root_.Counted.C.pure false
-  else
-    let i1 ← output.shift_for rx_cap
-    let i2 ← output.shift_for layout.receive_bytes
-    if i1 != i2
-    then _root_.Counted.C.pure false
-    else
-      let i3 ←
-        assemble.Runs.capacity coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row.early
-      let i4 ←
-        assemble.Runs.capacity coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row.sacked
-      _root_.Counted.C.pure ((i3 >= layout.early) && (i4 >= layout.runs))
+  let i2 ←
+    assemble.Runs.capacity coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row.early
+  let i3 ←
+    assemble.Runs.capacity coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row.sacked
+  _root_.Counted.C.pure ((((i = layout.receive_bytes) && (i1 = layout.send_bytes)) && (i2 >=
+    layout.early)) && (i3 >= layout.runs))
 
 theorem memory.row_fits.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -59,8 +48,6 @@ theorem memory.row_fits.up
   assemble.Run)) (row : conn.Conn B E) (layout : memory.Layout)  :
     Up (fictionet_layer_tcp.memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.up
-  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.up
-  have := @fictionet_layer_tcp.Counted.output.shift_for.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.capacity.up
   unfold fictionet_layer_tcp.memory.row_fits memory.row_fits
   count_walk
@@ -73,8 +60,6 @@ theorem memory.row_fits.down
   assemble.Run)) (row : conn.Conn B E) (layout : memory.Layout)  :
     Down (fictionet_layer_tcp.memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.down
-  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.down
-  have := @fictionet_layer_tcp.Counted.output.shift_for.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.capacity.down
   unfold fictionet_layer_tcp.memory.row_fits memory.row_fits
   count_walk
@@ -89,3 +74,5 @@ theorem memory.row_fits.erase
   Erases.of (memory.row_fits.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) (memory.row_fits.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout)
 
 end fictionet_layer_tcp.Counted
+
+counted_cost fictionet_layer_tcp.Counted.memory.row_fits

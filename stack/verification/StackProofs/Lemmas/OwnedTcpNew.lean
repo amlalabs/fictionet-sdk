@@ -46,12 +46,10 @@ theorem vec_tcp_fits {config : memory.Config} {row : VecTcpRow} (fresh : OnFresh
           early := fun r read => ?_, sacked := fun r read => ?_ }
       · rw [fresh.receive] at read
         obtain rfl := Library.ok_inj read
-        rw [same_length]
-        exact ⟨le_rfl, receive, rfl⟩
+        exact same_length _ _
       · rw [fresh.send] at read
         obtain rfl := Library.ok_inj read
-        rw [same_length]
-        exact ⟨le_rfl, send⟩
+        exact same_length _ _
       · rw [fresh.early] at read
         obtain rfl := Library.ok_inj read
         rw [same_length]

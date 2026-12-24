@@ -260,8 +260,8 @@ fn cookie_confirmation_opens_previously_unadvertised_room() {
     let mut host = made(2, 2048, 9);
     let config = fictionet_layer_tcp::Config {
         connections: 0,
-        receive_bytes: 0,
-        send_bytes: 0,
+        receive_bytes: 2048,
+        send_bytes: 2048,
         runs: 0,
         early_runs: 0,
         resets: RESETS,
@@ -300,15 +300,15 @@ fn cookie_confirmation_opens_previously_unadvertised_room() {
     assert_eq!(update.fields.window, 2048);
 }
 
-/// A zero-minimum host whose port's only row holds a connection: the client
+/// A host whose port's only row holds a connection: the client
 /// at port 10001 (ISN 200) got a cookie SYN,ACK at 1 ms and row 1 now
 /// listens. Answers the host and the confirmation's SEG.ACK.
 fn cookie_then_listen() -> (Host, u32) {
     let mut host = made(2, 2048, 9);
     let config = fictionet_layer_tcp::Config {
         connections: 0,
-        receive_bytes: 0,
-        send_bytes: 0,
+        receive_bytes: 2048,
+        send_bytes: 2048,
         runs: 0,
         early_runs: 0,
         resets: RESETS,

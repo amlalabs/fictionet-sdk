@@ -268,15 +268,10 @@ private theorem tcp_layout_fits_two (row : LoopbackTcpRow)
     (sacked : assemble.Runs.capacity eRef eMut row.sacked = ok 8#usize) :
     memory.buffers_fit bRef bMut eRef eMut tcpRows (loopbackTwoTcpRows row row)
       (TcpEffect.layoutOf loopbackTcpConfig) = ok true := by
-  have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
-    change 8192 ≤ TcpEffect.maxHalf.val
-    rw [TcpEffect.maxHalf_val]
-    scalar_tac
   have fits : memory.row_fits bRef bMut eRef eMut row (TcpEffect.layoutOf loopbackTcpConfig) =
       ok true := by
     apply (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2
-    exact .runs ⟨rx, tx⟩ ⟨le_rfl, half, le_rfl, half⟩
-      ⟨TcpEffect.shift_for_eq _, TcpEffect.shift_for_eq _⟩ early sacked rfl
+    exact .read rx tx early sacked (by decide)
   unfold memory.buffers_fit
   rw [row_count_two, Std.bind_ok, memory.buffers_fit_loop]
   simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
@@ -447,15 +442,10 @@ private theorem tcp_layout_fits_three (row : LoopbackTcpRow)
     (sacked : assemble.Runs.capacity eRef eMut row.sacked = ok 8#usize) :
     memory.buffers_fit bRef bMut eRef eMut tcpRows (loopbackThreeTcpRows row row row)
       (TcpEffect.layoutOf loopbackTcpThreeConfig) = ok true := by
-  have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
-    change 8192 ≤ TcpEffect.maxHalf.val
-    rw [TcpEffect.maxHalf_val]
-    scalar_tac
   have fits : memory.row_fits bRef bMut eRef eMut row (TcpEffect.layoutOf loopbackTcpThreeConfig) =
       ok true := by
     apply (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2
-    exact .runs ⟨rx, tx⟩ ⟨le_rfl, half, le_rfl, half⟩
-      ⟨TcpEffect.shift_for_eq _, TcpEffect.shift_for_eq _⟩ early sacked rfl
+    exact .read rx tx early sacked (by decide)
   let rows := loopbackThreeTcpRows row row row
   have read (i : Usize) (lookup : rows.slice.val[i.val]? = some row) :
       tcpRows.row rows i = ok (some row) := by

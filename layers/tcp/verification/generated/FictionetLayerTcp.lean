@@ -518,6 +518,7 @@ public import FictionetLayerTcp.Groups.cookie_CookieCodec_syn_ack
 public import FictionetLayerTcp.Groups.cookie_CookieCodec_validate
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.memory_BufferSizes
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.Tcp_persistent_listener_slot_loop
@@ -620,11 +621,11 @@ public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
-public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcp.Groups.memory_buffers_fit_loop
 public import FictionetLayerTcp.Groups.memory_Arenas
 public import FictionetLayerTcp.Groups.memory_Config
+public import FictionetLayerTcp.Groups.memory_MAX_HALF
 public import FictionetLayerTcp.Groups.Tcp_new
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
 public import FictionetLayerTcp.Groups.Tcp_set_cookie_key
@@ -793,6 +794,7 @@ public import FictionetLayerTcp.Groups.user_Conn_open_active
 public import FictionetLayerTcp.Groups.user_Conn_open_active_on_device
 public import FictionetLayerTcp.Groups.Tcp_host_open_active
 public import FictionetLayerTcp.Groups.Tcp_host_call
+public import FictionetLayerTcp.Groups.Tcp_buffer_sizes
 public import FictionetLayerTcp.Groups.Tcp_memory
 public import FictionetLayerTcp.Groups.Tcp_memory_mut
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
@@ -826,6 +828,10 @@ public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetLayerTcp.Groups.memory_Config_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreCmpPartialEqBufferSizes_eq
+public import FictionetLayerTcp.Groups.memory_BufferSizes_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq

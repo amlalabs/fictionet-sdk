@@ -8,45 +8,10 @@ storage whose row table says how many places it has, `Fits` and `Taken` are one 
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpTop
-open TcpProtoSpec.HostCalls (tcpShiftFor)
 
 set_option autoImplicit false
 
 namespace TcpLayerAcceptance
-
-private theorem shift_go_le (octets : Nat) {s : Nat} (least : s < 14) (from_ : Nat) :
-    tcpShiftFor.go octets from_ ≤ s ↔ from_ ≤ s ∧ octets ≤ 65535 * 2 ^ s := by
-  fun_induction tcpShiftFor.go octets from_ with
-  | case1 k over => omega
-  | case2 k _ fits =>
-    rw [ge_iff_le, Nat.shiftLeft_eq] at fits
-    exact ⟨fun le => ⟨le, fits.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) le))⟩, And.left⟩
-  | case3 k _ short next =>
-    rw [ge_iff_le, Nat.shiftLeft_eq] at short
-    rw [next]
-    refine and_congr_left fun fits => ⟨Nat.le_of_succ_le, fun le => ?_⟩
-    rcases Nat.lt_or_eq_of_le le with lt | rfl
-    · exact lt
-    · exact absurd fits short
-
-private theorem shift_go_most (octets from_ : Nat) : tcpShiftFor.go octets from_ ≤ 14 := by
-  fun_induction tcpShiftFor.go octets from_ <;> omega
-
-private theorem same_scale_iff (a b : Nat) :
-    tcpShiftFor a = tcpShiftFor b ↔ ∀ s < 14, a ≤ 65535 * 2 ^ s ↔ b ≤ 65535 * 2 ^ s := by
-  have le (n : Nat) {s : Nat} (small : s < 14) : tcpShiftFor n ≤ s ↔ n ≤ 65535 * 2 ^ s :=
-    (shift_go_le n small 0).trans (and_iff_right (Nat.zero_le s))
-  constructor
-  · intro same s small
-    rw [← le a small, ← le b small, same]
-  · intro all
-    have mostA : tcpShiftFor a ≤ 14 := shift_go_most a 0
-    have mostB : tcpShiftFor b ≤ 14 := shift_go_most b 0
-    have each (s : Nat) (small : s < 14) : tcpShiftFor a ≤ s ↔ tcpShiftFor b ≤ s := by
-      rw [le a small, le b small]; exact all s small
-    have one := each (tcpShiftFor a)
-    have two := each (tcpShiftFor b)
-    omega
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
@@ -58,14 +23,13 @@ theorem row_fits_iff_taken (laws : TcpStorageLaws mem) (config : memory.Config)
     obtain ⟨send, _, sendRead, _⟩ := laws.buf row.send_buffer.storage
     obtain ⟨early, _, earlyRead, _⟩ := laws.runs row.early.rows
     obtain ⟨sacked, _, sackedRead, _⟩ := laws.runs row.sacked.rows
-    obtain ⟨least, most, scale⟩ := fits.receive receive receiveRead
     exact
-      { receive := ⟨receive, receiveRead, least, most, (same_scale_iff _ _).mp scale⟩
+      { receive := ⟨receive, receiveRead, fits.receive receive receiveRead⟩
         send := ⟨send, sendRead, fits.send send sendRead⟩
         early := ⟨early, earlyRead, fits.early early earlyRead⟩
         sacked := ⟨sacked, sackedRead, fits.sacked sacked sackedRead⟩ }
   · intro taken
-    obtain ⟨receive, receiveRead, least, most, scale⟩ := taken.receive
+    obtain ⟨receive, receiveRead, receives⟩ := taken.receive
     obtain ⟨send, sendRead, sends⟩ := taken.send
     obtain ⟨early, earlyRead, earlies⟩ := taken.early
     obtain ⟨sacked, sackedRead, sackeds⟩ := taken.sacked
@@ -73,7 +37,7 @@ theorem row_fits_iff_taken (laws : TcpStorageLaws mem) (config : memory.Config)
       { receive := fun b read => ?_, send := fun b read => ?_
         early := fun r read => ?_, sacked := fun r read => ?_ }
     · obtain rfl := Library.ok_inj (receiveRead.symm.trans read)
-      exact ⟨least, most, (same_scale_iff _ _).mpr scale⟩
+      exact receives
     · obtain rfl := Library.ok_inj (sendRead.symm.trans read)
       exact sends
     · obtain rfl := Library.ok_inj (earlyRead.symm.trans read)

@@ -779,6 +779,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   deferred_at := seq.FAR
   clock := 0#u64
   flows := Std.Array.repeat 256#usize (Std.Array.repeat 4#usize FLOW_NONE)
+  sizes := { receive_bytes := 0#usize, send_bytes := 0#usize }
 
 
 def ackSegR : arrive.Seg where

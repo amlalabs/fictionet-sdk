@@ -10,7 +10,8 @@ import TcpLayer.Effect.Memory.MaxHalf
 asks for (`Tcp.NewRun`), and `none` for a size over the half of the sequence
 space, for too few rows, for too few or too many places for owed resets, and
 for buffers that do not fit. The host is `Tcp.fresh`: the reset rows, the
-caller's reset queue and key, and every other field at its start value.
+caller's reset queue and key, the configured buffer sizes, and every other
+field at its start value.
 `Tcp.new_some` is the host's case, `Tcp.new_returns` says the call answers
 whenever the storage does; both are read off `Tcp.new_effect`.
 
@@ -29,7 +30,7 @@ namespace TcpEffect
 variable {M Bf Rn Rw Ow : Type _}
 
 /-- The host before its first call, over the row table `rows`. -/
-abbrev Tcp.fresh (rows : Rw) (owed : Ow) (key : Array Std.U8 32#usize) :
+abbrev Tcp.fresh (config : memory.Config) (rows : Rw) (owed : Ow) (key : Array Std.U8 32#usize) :
     fictionet_layer_tcp.Tcp M Bf Rn Rw Ow :=
   { rows, owed, key
     owed_start := 0#usize
@@ -48,7 +49,8 @@ abbrev Tcp.fresh (rows : Rw) (owed : Ow) (key : Array Std.U8 32#usize) :
     deferred_mask := 0#u8
     deferred_at := seq.FAR
     clock := 0#u64
-    flows := Array.repeat 256#usize (Array.repeat 4#usize FLOW_NONE) }
+    flows := Array.repeat 256#usize (Array.repeat 4#usize FLOW_NONE)
+    sizes := { receive_bytes := config.receive_bytes, send_bytes := config.send_bytes } }
 
 /-- What the arenas must hold for `Tcp::new` to answer the host `s`. -/
 structure Tcp.NewRun (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
@@ -67,7 +69,7 @@ structure Tcp.NewRun (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config
   rows : ∃ rows, memory.reset_rows mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-    arenas.rows = ok rows ∧ s = Tcp.fresh rows arenas.owed key
+    arenas.rows = ok rows ∧ s = Tcp.fresh config rows arenas.owed key
 
 /-- `Tcp::new` as the translation writes it. -/
 theorem Tcp.new_eq
@@ -138,7 +140,12 @@ theorem Tcp.new_eq
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
                   clock := 0#u64,
-                  flows := a1
+                  flows := a1,
+                  sizes :=
+                    {
+                      receive_bytes := config.receive_bytes,
+                      send_bytes := config.send_bytes
+                    }
                 })
             else ok none
       ) : Result (Option (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl

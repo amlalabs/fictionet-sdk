@@ -80,7 +80,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
   let lwB := bufLaw laws
   let lwE := runsLaw laws
   let lwO := owedLaw laws
-  obtain ⟨-, -, ⟨cnt, hcnt, hcnt_ge⟩, ⟨os, hos, -, owedNe, owedLe⟩, hbfit, ⟨rows', hreset, rfl⟩⟩ :=
+  obtain ⟨receive_le, send_le, ⟨cnt, hcnt, hcnt_ge⟩, ⟨os, hos, -, owedNe, owedLe⟩, hbfit, ⟨rows', hreset, rfl⟩⟩ :=
     (TcpEffect.Tcp.new_some _ _ _ _ _).mp start
   obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, -, hneed_owed⟩ := layout_spec (TcpEffect.layout_eq config)
   have hcnt_gev : (TcpEffect.layoutOf config).rows.val ≤ cnt.val := hcnt_ge
@@ -102,7 +102,11 @@ theorem tcp_new_inv_keyed_with_planning_flight
     rw [ht, hcnt'] at hn; obtain rfl := ok_inj hn
     rw [ht] at hrow'
     obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
-    exact initialRowFacts_of_reset laws (TcpEffect.layout_eq config) (hfit_all i hi_lt row0 hrow0) hres
+    obtain ⟨receive, send, early, sacked⟩ := hfit_all i hi_lt row0 hrow0
+    refine initialRowFacts_of_reset laws (TcpEffect.layout_eq config)
+      ⟨receive.ge, ?_, send.ge, ?_, early, sacked, congrArg tcpShiftFor receive⟩ hres
+    · rw [receive, hneed_rx]; exact TcpEffect.maxHalf_val ▸ receive_le
+    · rw [send, hneed_tx]; exact TcpEffect.maxHalf_val ▸ send_le
   refine ⟨?_, fun i row slot => (hrow_facts i row _ slot rfl).flight_wf, rfl, rfl, rfl,
     fun i row slot => hrow_facts i row _ slot rfl⟩
   refine

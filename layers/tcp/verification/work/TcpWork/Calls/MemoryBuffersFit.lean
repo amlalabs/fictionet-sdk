@@ -1,12 +1,11 @@
 import FictionetLayerTcpCounted.memory_Layout
 import TcpWork.Loops.MemoryBuffersFitLoop
-import TcpWork.Calls.OutputShiftFor
 import FictionetLayerTcpCounted.memory_buffers_fit_loop
 
 /-! # The work of `memory.buffers_fit`
 
 The row count read and one scan of the `n` rows, each checked against the
-layout (`memory.row_fits`, two `output.shift_for`s). -/
+layout (`memory.row_fits`). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -25,9 +24,7 @@ theorem memory.buffers_fit.work {B : Type _} {E : Type _} {R : Type _}
     Bounded (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
       rows layout)
-      (2 + n.val * (3 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * 15 +
-        2 * assemble.Runs.capacity.cost)) := by
-  have hS := output.shift_for.work
+      (2 + n.val * (3 + 2 * ring.Ring.capacity.cost + 2 * assemble.Runs.capacity.cost)) := by
   unfold memory.buffers_fit
   bound_done
 

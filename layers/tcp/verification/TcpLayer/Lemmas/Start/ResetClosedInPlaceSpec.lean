@@ -132,9 +132,8 @@ theorem output_shift_for_spec (capacity : Usize) (s : U8)
   unfold TcpEffect.shiftForNat tcpShiftFor
   exact shiftForGo_eq_tcpShiftFor_go capacity.val 14 0 rfl
 
-/-- What `memory.row_fits` checks of one row: buffers at least as large as
-`lay` and at most `MAX_HALF`, a receive buffer of `lay`'s window scale, and
-run tables at least as large as `lay`. -/
+/-- What `memory.row_fits` checks of one row: buffers of exactly `lay`'s
+lengths, and run tables at least as large as `lay`. -/
 theorem row_fits_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -142,35 +141,18 @@ theorem row_fits_spec {B E : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {row : conn.Conn B E} {lay : memory.Layout}
     (h : memory.row_fits bR bM eR eM row lay = ok true) :
-    lay.receive_bytes.val ≤ (lwB.view row.recv_buffer.storage).length ∧
-    (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
-    lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
-    (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
+    (lwB.view row.recv_buffer.storage).length = lay.receive_bytes.val ∧
+    (lwB.view row.send_buffer.storage).length = lay.send_bytes.val ∧
     lay.early.val ≤ (lwE.view row.early.rows).length ∧
-    lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
-    tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
-  have run := (TcpEffect.row_fits_effect bR bM eR eM row lay true).mp h
-  match run with
-  | .runs (rx := recv) (tx := send) (scale := scale) (early := early) (sacked := sacked)
-      (capacities := capacities) (bounds := bounds) (shifts := shifts)
-      (early_read := earlyRead) (sacked_read := sackedRead) (result := result) =>
-    have recvValue := ring_capacity_spec lwB row.recv_buffer recv capacities.recv_read
-    have sendValue := ring_capacity_spec lwB row.send_buffer send capacities.send_read
-    have earlyValue := runs_capacity_spec lwE row.early early earlyRead
-    have sackedValue := runs_capacity_spec lwE row.sacked sacked sackedRead
-    have recvMin : lay.receive_bytes.val ≤ recv.val := bounds.recv_min
-    have recvMax : recv.val ≤ TcpEffect.maxHalf.val := bounds.recv_max
-    have sendMin : lay.send_bytes.val ≤ send.val := bounds.send_min
-    have sendMax : send.val ≤ TcpEffect.maxHalf.val := bounds.send_max
-    rw [TcpEffect.maxHalf_val] at recvMax sendMax
-    have runs : ((early ≥ lay.early) && (sacked ≥ lay.runs)) = true := result.symm
-    obtain ⟨earlyMin, sackedMin⟩ := by
-      simpa only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le] using runs
-    refine ⟨by omega, by omega, by omega, by omega, ?_, ?_, ?_⟩
-    · rw [← earlyValue]; exact earlyMin
-    · rw [← sackedValue]; exact sackedMin
-    · rw [← recvValue, ← output_shift_for_spec recv scale shifts.actual_read,
-        ← output_shift_for_spec lay.receive_bytes scale shifts.requested_read]
+    lay.runs.val ≤ (lwE.view row.sacked.rows).length := by
+  obtain ⟨recvRead, sendRead, earlyRead, sackedRead, result⟩ :=
+    (TcpEffect.row_fits_effect bR bM eR eM row lay true).mp h
+  obtain ⟨receive, send, early, sacked⟩ := result.mp rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [← ring_capacity_spec lwB row.recv_buffer _ recvRead, receive]
+  · rw [← ring_capacity_spec lwB row.send_buffer _ sendRead, send]
+  · rw [← runs_capacity_spec lwE row.early _ earlyRead]; exact early
+  · rw [← runs_capacity_spec lwE row.sacked _ sackedRead]; exact sacked
 
 theorem buffers_fit_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -183,13 +165,10 @@ theorem buffers_fit_spec {B E R : Type}
     (h : memory.buffers_fit bR bM eR eM rowsI rows lay = ok true) :
     ∀ i : Usize, i.val < count.val →
       ∀ row : conn.Conn B E, rowsI.row rows i = ok (some row) →
-        lay.receive_bytes.val ≤ (lwB.view row.recv_buffer.storage).length ∧
-        (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
-        (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
+        (lwB.view row.recv_buffer.storage).length = lay.receive_bytes.val ∧
+        (lwB.view row.send_buffer.storage).length = lay.send_bytes.val ∧
         lay.early.val ≤ (lwE.view row.early.rows).length ∧
-        lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
-        tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
+        lay.runs.val ≤ (lwE.view row.sacked.rows).length := by
   match TcpEffect.buffers_fit_effect.mp h with
   | .checked (count_read := read) (scan := scan) =>
     rw [hcnt] at read

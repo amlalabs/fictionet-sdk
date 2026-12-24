@@ -132,11 +132,11 @@ private theorem tcp_arenas_fit (row : Row)
     · rw [on.receive] at read
       obtain rfl : buffer.slice = b := Library.ok_inj read
       rw [octets]
-      exact ⟨le_rfl, half, rfl⟩
+      rfl
     · rw [on.send] at read
       obtain rfl : buffer.slice = b := Library.ok_inj read
       rw [octets]
-      exact ⟨le_rfl, half⟩
+      rfl
     · rw [on.early] at read
       obtain rfl : runs.slice = r := Library.ok_inj read
       rw [places]
