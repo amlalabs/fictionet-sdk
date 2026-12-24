@@ -83,7 +83,7 @@ theorem StandsWith.keeps_udp (stands : StandsWith o s n before m g r) (saw : cal
     (shown : StepOf call step) (on : onUdpSocket (shownBy call) = true)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (tcp : after.sockets.tcp = before.sockets.tcp)
-    (noError : ∀ slot, errorsOn slot (passedIn items) = []) (same : Program.SameTcp g told)
+    (noError : ∀ mtu slot, errorsOn mtu slot (passedIn items) = []) (same : Program.SameTcp g told)
     (table : UdpTableOf after.sockets told (r.and (recordsSeen seen items))) :
     ProgramOf o s after (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -119,7 +119,7 @@ theorem StandsWith.keeps_udp_told_nothing (stands : StandsWith o s n before m g 
     (shown : StepOf call step) (on : onUdpSocket (shownBy call) = true)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow) (tcp : after.sockets.tcp = before.sockets.tcp)
-    (noError : ∀ slot, errorsOn slot (passedIn items) = []) (same : told = g)
+    (noError : ∀ mtu slot, errorsOn mtu slot (passedIn items) = []) (same : told = g)
     (entries : after.sockets.udp.entries = before.sockets.udp.entries)
     (queues : UdpQueuesGrown before.sockets after.sockets)
     (records : ∀ slot,

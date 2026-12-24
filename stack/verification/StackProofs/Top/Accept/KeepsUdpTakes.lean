@@ -40,10 +40,10 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
   | stale _ same_ =>
     obtain rfl := same_
     obtain rfl := told_.2.2.2
-    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) (.refl _) table
+    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ _ => rfl) (.refl _) table
   | taken slot entry selected _ written =>
     obtain rfl := told_.2.2.2.2
-    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl)
+    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ _ => rfl)
       (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
       (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl)
         (.set g _ _ _ _)
@@ -66,10 +66,10 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
   | stale _ same_ | zeroHop _ _ _ same_ =>
     obtain rfl := same_
     obtain rfl := told_.2.2.1
-    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) (.refl _) table
+    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ _ => rfl) (.refl _) table
   | set slot entry selected nonzero _ written =>
     obtain rfl := told_.2.2.2.2
-    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl)
+    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ _ => rfl)
       (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
       (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl)
         (.set g _ _ _ _)

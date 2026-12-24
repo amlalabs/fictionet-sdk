@@ -52,12 +52,12 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
     | InvalidHandle =>
       obtain rfl := named
       obtain rfl := no_items read rfl
-      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ => rfl) told_.2.2.1 entries queues
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ _ => rfl) told_.2.2.1 entries queues
         (by simp)
     | Refused _ =>
       obtain ⟨_, _, rfl⟩ := named
       obtain rfl := items_of_ran read
-      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ => rfl) told_.2.2.1 entries queues
+      exact stands.keeps_udp_told_nothing saw shown rfl tells clock tcp (fun _ _ => rfl) told_.2.2.1 entries queues
         fun _ => ⟨boundAt_append_call .., permittedAt_append_call ..⟩
   | Ok _ =>
     obtain ⟨slot, _, selected, _, rfl⟩ := named
@@ -66,7 +66,7 @@ theorem keepsProgram_permitBootstrap (handle : sockets.UdpHandle) (minted : hand
     obtain ⟨place, -⟩ := udp_selected selected
     have table := stands.program.udpTable.same_entries entries queues
     have old := table.at_ handle
-    refine stands.keeps_udp saw shown rfl tells clock tcp (fun _ => rfl) { Program.SameTcp.refl g with }
+    refine stands.keeps_udp saw shown rfl tells clock tcp (fun _ _ => rfl) { Program.SameTcp.refl g with }
       (table.at_handle held (fun h ne => by constructor <;> simp [put, ne]) rfl table.udpOnce (fun j ne => ?_)
         (by simp [Records.and])
         { old with

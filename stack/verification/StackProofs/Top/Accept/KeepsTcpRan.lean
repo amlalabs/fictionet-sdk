@@ -138,7 +138,7 @@ theorem StandsWith.keeps_tcp (stands : StandsWith o s n before m g r) (has : cal
   have held : SettingsHeld after _ := .step (r' := r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
     (tcpNow := g.tcpNow) stands.reached stands.settings shown tells
   have same := Program.after_reported o s told step (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls })
-    { tcpLog := steps, tcpEvents := tcpHostEvents calls } g.tcpNow noPoll noFrame fun _ => rfl
+    { tcpLog := steps, tcpEvents := tcpHostEvents calls } g.tcpNow noPoll noFrame fun _ _ => rfl
   have toldUdp : Program.SameUdp g (told.reported (tcpHostEvents calls)) := { sameUdp with }
   obtain ⟨_, ran, at_, -⟩ := shown.device
   exact stands.program.frame_tcp_records udp (List.append_nil _) (List.append_nil _)

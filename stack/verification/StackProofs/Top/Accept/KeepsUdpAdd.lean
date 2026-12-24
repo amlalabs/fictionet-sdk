@@ -29,11 +29,11 @@ theorem keepsProgram_addUdp (answer : core.result.Result sockets.UdpHandle socke
   | Err _ =>
     obtain rfl := told_.2.2.1
     obtain ⟨tcp, table⟩ := table.not_added occupied ran
-    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ => rfl) (.refl _) table
+    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ _ => rfl) (.refl _) table
   | Ok h =>
     obtain rfl := told_.2.2.2.2.2
     obtain ⟨tcp, -, -, table⟩ := table.added occupied ran
-    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ => rfl) { Program.SameTcp.refl g with } table
+    exact stands.keeps_udp saw shown rfl tells clock tcp (fun _ _ => rfl) { Program.SameTcp.refl g with } table
 
 #print axioms keepsProgram_addUdp
 

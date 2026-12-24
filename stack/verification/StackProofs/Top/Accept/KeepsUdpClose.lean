@@ -33,7 +33,7 @@ theorem Program.withoutUdp_other {h : sockets.UdpHandle} (ne : h ≠ handle) :
 /-- What a close leaves on record: of any other row what there was, and its own is bound to nothing. -/
 private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {run : List RetainedUdpEvent}
     (read : UdpItemsOf (PublicObservation.udps (udpRanSeen (p := p) run (udpCloseCalls closed row))) items) :
-    (∀ slot, errorsOn slot (passedIn items) = []) ∧ (∀ slot, slot ≠ closed →
+    (∀ mtu slot, errorsOn mtu slot (passedIn items) = []) ∧ (∀ slot, slot ≠ closed →
       boundAt slot (udpCalls (ordinaryIn (r.udpLog ++ items))) = boundAt slot (udpCalls (ordinaryIn r.udpLog)) ∧
         permittedAt slot (ordinaryIn (r.udpLog ++ items)) false = permittedAt slot (ordinaryIn r.udpLog) false) ∧
       (items = [] ∨ boundAt closed (udpCalls (ordinaryIn (r.udpLog ++ items))) = none ∧
@@ -42,9 +42,9 @@ private theorem close_records {row : Option (Socket p.U p.P)} {closed : Usize} {
   cases row with
   | none =>
     obtain rfl : items = [] := is
-    exact ⟨fun _ => rfl, fun _ _ => by simp, .inl rfl⟩
+    exact ⟨fun _ _ => rfl, fun _ _ => by simp, .inl rfl⟩
   | some _ =>
-    refine ⟨fun _ => by rw [is]; rfl, fun slot ne => ?_, .inr ?_⟩ <;> rw [is]
+    refine ⟨fun _ _ => by rw [is]; rfl, fun slot ne => ?_, .inr ?_⟩ <;> rw [is]
     · exact ⟨(boundAt_append_call ..).trans (ite_eq_right ne.symm),
         (permittedAt_append_call ..).trans (ite_eq_right ne.symm)⟩
     · exact ⟨(boundAt_append_call ..).trans (ite_eq_left rfl), (permittedAt_append_call ..).trans (ite_eq_left rfl)⟩
@@ -72,7 +72,7 @@ private theorem keeps_close {answer : core.result.Result Unit sockets.InvalidHan
     obtain rfl := outcome.2
     obtain rfl := record
     obtain rfl := no_items read rfl
-    exact stands.keeps_udp_told_nothing saw shown on tells clock rfl (fun _ => rfl) told_.2.2.2 rfl
+    exact stands.keeps_udp_told_nothing saw shown on tells clock rfl (fun _ _ => rfl) told_.2.2.2 rfl
       (.of_same fun _ => rfl) (by simp)
   | Ok _ =>
     obtain ⟨slot, row, selected, priorRow, rfl⟩ := record
