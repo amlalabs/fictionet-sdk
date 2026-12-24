@@ -7,7 +7,7 @@ import UdpLayer.Effect.BindAt
 
 /-! # What each public call on the UDP sockets does to the table
 
-`bind`, `set_options`, `take_icmp_error`, `recv` and `recv_slice` are steady.
+`bind`, `set_options` and `take_icmp_error` are steady, and `recv` and `recv_slice` only age it.
 `send_slice` and `close` write the entry of their own handle, and `add` writes only
 entries no handle names. -/
 
@@ -110,16 +110,16 @@ theorem UdpRoomLive.bind_refused {table : UdpSocks} {handle : sockets.UdpHandle}
   simp only [selected.selected, Std.bind_ok, live.stands.read, bound, ↓reduceIte]
 
 /-- A row written back with another receive queue. -/
-private theorem receive_steady (storage : UdpStorageLaws (memOf udp)) {before : UdpSocks} {slot : Usize}
+private theorem receive_aged (storage : UdpStorageLaws (memOf udp)) {before : UdpSocks} {slot : Usize}
     {row : Socket U P} {back : Option (Socket U P) → Rows}
     (mutable : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, back)) (rx : Queue U P) :
-    UdpTableSteady udp before { before with udp := { before.udp with rows := back (some { row with rx := rx }) } } :=
+    UdpTableAged udp before { before with udp := { before.udp with rows := back (some { row with rx := rx }) } } :=
   .of_rows rfl rfl rfl (.write storage.rows mutable ⟨rfl, rfl, rfl, .refl _⟩)
 
-theorem udpSockets_recv_steady (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks}
+theorem udpSockets_recv_aged (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
     (ran : sockets.udp_calls.UdpSockets.recv udp before handle = ok (answer, after)) :
-    UdpTableSteady udp before after := by
+    UdpTableAged udp before after := by
   unfold sockets.udp_calls.UdpSockets.recv at ran
   obtain ⟨r, _, ran⟩ := Library.bind_ok_inv ran
   cases r with
@@ -135,19 +135,19 @@ theorem udpSockets_recv_steady (storage : UdpStorageLaws (memOf udp)) {before af
     | some row =>
       obtain ⟨front, _, ran⟩ := Library.bind_ok_inv ran
       cases front with
-      | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact receive_steady storage mutable row.rx
+      | none => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact receive_aged storage mutable row.rx
       | some m =>
         obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-        exact receive_steady storage mutable _
+        exact receive_aged storage mutable _
 
-theorem udpSockets_recv_slice_steady (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks}
+theorem udpSockets_recv_slice_aged (storage : UdpStorageLaws (memOf udp)) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {out out' : Slice U8}
     {answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
     (ran : sockets.udp_calls.UdpSockets.recv_slice udp before handle out = ok (answer, after, out')) :
-    UdpTableSteady udp before after := by
+    UdpTableAged udp before after := by
   unfold sockets.udp_calls.UdpSockets.recv_slice at ran
   obtain ⟨r, _, ran⟩ := Library.bind_ok_inv ran
   cases r with
@@ -165,17 +165,17 @@ theorem udpSockets_recv_slice_steady (storage : UdpStorageLaws (memOf udp)) {bef
       cases front with
       | none =>
         obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj (Library.ok_inj ran)).2
-        exact receive_steady storage mutable row.rx
+        exact receive_aged storage mutable row.rx
       | some m =>
         obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         split at ran
         · obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj (Library.ok_inj ran)).2
-          exact receive_steady storage mutable row.rx
+          exact receive_aged storage mutable row.rx
         · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨rfl, _⟩ := Prod.mk.inj (Prod.mk.inj (Library.ok_inj ran)).2
-          exact receive_steady storage mutable _
+          exact receive_aged storage mutable _
 
 theorem udpSockets_set_options_steady (entriesLaw : EntriesLaw udp) {before after : UdpSocks}
     {handle : sockets.UdpHandle} {options : sockets.udp.UdpOptions}
