@@ -46,8 +46,10 @@ theorem ofOne_steps {p : PublicProfile} {shows : ∀ p, Shows p} {before after :
     ∀ {steps : List Step}, ProgramSteps shows (ofOne calls) steps → StepsOf (shows p) calls steps := by
   induction calls with
   | nil state => intro steps shown; cases shown; exact .nil state
-  | cons call rest ih =>
+  | @cons before middle after call rest ih =>
     intro steps shown
+    obtain ⟨_, _, _⟩ := before
+    obtain ⟨_, _, _⟩ := after
     cases shown with
     | cons first tail => exact .cons first (ih tail)
 

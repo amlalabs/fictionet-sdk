@@ -41,7 +41,7 @@ theorem clocked_from (o : Offsets) (s : Settings) {iface last : p.Iface} {socket
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p} {g : Program}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
     (knew : g.now = iface.now.micros.val) : ClockedFrom o s calls g :=
-  ProgramTrace.along (Inv := fun iface _ _ (g : Program) => g.now = iface.now.micros.val)
+  ProgramTrace.along (p := p) (Inv := fun iface _ _ (g : Program) => g.now = iface.now.micros.val)
     (Goal := fun calls _ g => ClockedFrom o s calls g)
     (fun _ _ _ => trivial)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table knew ih step shown => by
