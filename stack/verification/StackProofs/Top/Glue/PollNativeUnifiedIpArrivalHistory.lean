@@ -96,7 +96,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
     (inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
     (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
@@ -143,7 +143,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' })
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host)
     (routes : q'.paths.routes = st.q.paths.routes)
@@ -203,7 +203,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q'.paths)
     (clean : IpNativeStaticRoutes6Clean r6 q'.paths)
@@ -225,7 +225,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
   have suffix : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es
       { st with q := { q' with six := st.q.six } } := by
     simpa only [withShadowQSix] using lifted
-  exact atSt.of_routed_suffix_with_paths suffix (atSt.inv.of_shadowStep six limits shadowSix inv) six limits limit4
+  exact atSt.of_routed_suffix_with_paths suffix (atSt.inv.of_shadowStep six (address_limits_eq limits) shadowSix inv) six limits limit4
     noStale clean reasm now aged below above up down quiet4
     (atSt.control.judged (about.elim (runs_judged run) id) preservesSix atSt.inv.six.held atSt.shadow_router) taken
 
@@ -239,7 +239,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     (preservesSix : ∀ e ∈ es, IpNativeRoutedEv.PreservesSix e)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host)
     (routes : q'.paths.routes = st.q.paths.routes)

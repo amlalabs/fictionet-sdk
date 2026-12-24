@@ -7,7 +7,7 @@ import IpLayer.Top.Join.OwedSameLimit4
 
 /-! # Host and IP operations that keep the IPv6 table fit
 
-`SameSixFit` (configured IPv6 count, address limits, link MTU, `programSet` and
+`SameSixFit` (configured IPv6 count, table limits, link MTU, `programSet` and
 the IPv4 error rate limit) for the clock, settling, link parameter, recheck, `Ip.apply6`,
 expiry and progress operations, from the native runs alone. `SameSixRoom` is the same
 without the IPv4 error rate limit, which a refused IPv4 datagram counts in. -/
@@ -33,10 +33,20 @@ def programSet {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
   (h.groups4, h.groups4_len, h.groups6, h.groups6_len, h.config.any_ip)
 
-/-- Two IP hosts have identical configured IPv6 count, address limits, link MTU and `programSet`. -/
+/-- How many addresses and how many routes of each family IP has places for. -/
+def tableLimits {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
+  (h.address_limits, h.route_limits)
+
+theorem address_limits_eq {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (same : tableLimits h' = tableLimits h) : h'.address_limits = h.address_limits :=
+  congrArg Prod.fst same
+
+/-- Two IP hosts have identical configured IPv6 count, table limits, link MTU and `programSet`. -/
 def SameSixRoom {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  h'.six.len = h.six.len ∧ h'.address_limits = h.address_limits ∧ h'.config.mtu = h.config.mtu ∧
+  h'.six.len = h.six.len ∧ tableLimits h' = tableLimits h ∧ h'.config.mtu = h.config.mtu ∧
     programSet h' = programSet h
 
 theorem SameSixRoom.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -50,11 +60,11 @@ theorem SameSixRoom.trans {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     SameSixRoom h₁ h₃ :=
   ⟨h23.1.trans h12.1, h23.2.1.trans h12.2.1, h23.2.2.1.trans h12.2.2.1, h23.2.2.2.trans h12.2.2.2⟩
 
-/-- Two IP hosts have identical configured IPv6 count, address limits, link MTU,
+/-- Two IP hosts have identical configured IPv6 count, table limits, link MTU,
 `programSet` and IPv4 error rate limit. -/
 def SameSixFit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-  h'.six.len = h.six.len ∧ h'.address_limits = h.address_limits ∧ h'.config.mtu = h.config.mtu ∧
+  h'.six.len = h.six.len ∧ tableLimits h' = tableLimits h ∧ h'.config.mtu = h.config.mtu ∧
     programSet h' = programSet h ∧ h'.limit4 = h.limit4
 
 theorem SameSixFit.room {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -84,7 +94,7 @@ theorem owed_only_keeps_six_room {R MB : Usize}
     (hf : x = Std.bind x (fun r => ok (IpLayerTop.withOwed h (IpLayerTop.hostOwed r))))
     (hx : x = ok h') : SameSixRoom h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
+  exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
     (congrArg programSet hf :)⟩
 
 theorem owed_same_limit4_keeps_six_fit {R MB : Usize}
@@ -92,7 +102,7 @@ theorem owed_same_limit4_keeps_six_fit {R MB : Usize}
     (hf : x = Std.bind x (fun r => ok (IpLayerTop.withOwedSameLimit4 h r)))
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
+  exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
     (congrArg programSet hf :), congrArg (·.limit4) hf⟩
 
 theorem paths_only_keeps_six_fit {R MB : Usize}
@@ -100,7 +110,7 @@ theorem paths_only_keeps_six_fit {R MB : Usize}
     (hf : x = Std.bind x (fun r => ok (IpLayerTop.withPaths h (IpLayerTop.hostPaths r))))
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
-  exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
+  exact ⟨congrArg (·.six.len) hf, (congrArg tableLimits hf :), congrArg (·.config.mtu) hf,
     (congrArg programSet hf :), congrArg (·.limit4) hf⟩
 
 theorem host_tick_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -161,7 +171,7 @@ theorem host_link_parameters_keeps_six_fit {R MB : Usize}
     exact SameSixFit.refl h
 
 /-- A pass of either family over the owed messages keeps the configured IPv6 count,
-the address limits, the link MTU and the IPv4 error rate limit. -/
+the table limits, the link MTU and the IPv4 error rate limit. -/
 theorem native_revalidate_owed_keeps_six_fit {R MB : Usize} {before after : Stack R MB}
     {now : U64} {family : reasm.Version}
     (run : Host.revalidate_owed (ipMem R MB) before.ip.host now family = ok after.ip.host) :

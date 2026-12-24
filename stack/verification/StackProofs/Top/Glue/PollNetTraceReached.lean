@@ -58,6 +58,11 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
 
+/-- **At every reached state** IP has places for four addresses and eight routes of each family. -/
+theorem PublicLowerReached.table_limits {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m) :
+    tableLimits s.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) :=
+  at_.lower.ip.table_limits
+
 /-- TCP at its history. No call before the first sync reads the device MTU, so the
 history is that of a host with the interface's from the start. -/
 def PublicTcpReached (p : PublicProfile) (t : p.TcpTable) (m : PublicModel p) : Prop :=

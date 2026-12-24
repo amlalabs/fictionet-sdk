@@ -212,7 +212,7 @@ theorem ipNativeEvolvedAt_v4_entered_untimed
     (hU : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) ([IpEvolvedEv.normal ev].flatMap (ipEvolvedUp c₀)))
     (hD : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) ([IpEvolvedEv.normal ev].flatMap (ipEvolvedDown c₀)))
     (quiet : ¬ ev.SetsHost := by not_sets_host)
-    (limits : s'.host.address_limits = s.host.address_limits := by keeps_places) :
+    (limits : tableLimits s'.host = tableLimits s.host := by keeps_places) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ (pre ++ [.normal ev])) (h ++ xs) { st with q := q' } ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) (pre ++ [.normal ev]) ∧
       Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l (pre ++ [.normal ev])
@@ -311,7 +311,7 @@ theorem ipNativeEvolvedAt_v4_enter_at
       rw [IpLayerTop.latest_append, latest_singleton_some _ _ (max (callNow now).val s.host.now.val) rfl, ← atSt.now_eq]; omega
     have hNow : s1.host.now.val = r.latest (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) := by
       rw [hlatest, hs1n]
-    have limits : s1.host.address_limits = s.host.address_limits := by
+    have limits : tableLimits s1.host = tableLimits s.host := by
       split at hset
       · exact (host_set_now_keeps_six_fit hset).2.1
       · rw [Library.ok_inj hset]

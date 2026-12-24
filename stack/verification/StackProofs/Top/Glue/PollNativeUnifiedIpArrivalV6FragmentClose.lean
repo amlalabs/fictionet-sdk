@@ -37,7 +37,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
     (shows : UnifiedFragmentSuffix c₀ h xs es)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (six : s'.host.six = s.host.six)
-    (limits : s'.host.address_limits = s.host.address_limits)
+    (limits : tableLimits s'.host = tableLimits s.host)
     (limit4 : s'.host.limit4 = s.host.limit4)
     (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
     (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)

@@ -193,6 +193,13 @@ theorem IpNativeUnifiedRel.left_only
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact atSt.left.covered covered
 
+/-- IP has places for four addresses and eight routes of each family. -/
+theorem IpNativeUnifiedRel.table_limits {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    tableLimits s.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  exact atSt.places.1
+
 theorem IpNativeUnifiedRel.egressMtu
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :

@@ -63,7 +63,7 @@ private theorem transport_wrap_v4_suffix
       _, _, _, _, _, _, inv, noStale, clean, _, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
       shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
-  obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
+  obtain ⟨s', actual, six, -, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -131,7 +131,7 @@ private theorem transport_wrap_v4_suffix
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six limits (ip_wrap_keeps_six_fit actual).limit4_eq noStale' clean'
+    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq noStale' clean'
     (by rw [shape]; exact atSt.v6_entries) (by
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
@@ -175,7 +175,7 @@ private theorem transport_wrap_v6_suffix
   obtain ⟨selected, sSh', out', wrapSh, wroteLen, suffix, clock, _, redirect, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
       view destination headerShadow now admitted out length
-  obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
+  obtain ⟨s', actual, six, -, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
@@ -232,7 +232,7 @@ private theorem transport_wrap_v6_suffix
       · trivial
       · obtain rfl := List.mem_singleton.mp tail
         simp [ageEv, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-    (shEq.symm ▸ after) six limits (ip_wrap_keeps_six_fit actual).limit4_eq (by
+    (shEq.symm ▸ after) six (ip_wrap_keeps_six_fit actual).2.1 (ip_wrap_keeps_six_fit actual).limit4_eq (by
       change redirOf (withShadowSix s' e6).host = redirOf s.host
       rw [shEq]; exact redirect)
     (by rw [shape]; rfl) (by rw [shape]; exact atSt.v6_entries) (by

@@ -250,15 +250,14 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
       simp [xs, a, answer, ipNativeRoutedDown, ipEvolvedDown, downs, Whole.whole, Machines.Rfc.ofSteps]
   have six := (IpLayerTop.arrive_packet StackDriven.ipMem_laws packetRun).2
   have fit := ip_arrive_keeps_six_fit packetRun
-  have limits := fit.2.1
-  have reached := atSt.of_routed_suffix run inv six limits fit.limit4_eq redirect routes
+  have reached := atSt.of_routed_suffix run inv six fit.2.1 fit.limit4_eq redirect routes
     (by rw [reasm]; exact atSt.v6_entries) clock aged below above up down
     (errorTimes4_silent run (List.Subset.refl _) (above.trans (by cases u <;> rfl))) (.inr judged) (by simp [xs])
   have mtu : c.mtu = c₀.mtu := atSt.mtu_eq_base
   have moved (some_ : s1.host.routes6_len ≠ 0#usize) : s1.host.now.val = callTime now := by
     rw [v6_arrival_clock_of_routes atSt.inv.toRoutedInv now monotone setNow some_, callNow_val]
     rfl
-  exact ⟨u, out, s1, pre ++ [ev], _, read, moved, packetRun, six, limits, reached,
+  exact ⟨u, out, s1, pre ++ [ev], _, read, moved, packetRun, six, address_limits_eq fit.2.1, reached,
     fun e he => ipEvQuiet_of_preservesSix (preserves e he), timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k re hm _ => atSt.inv.toRoutedInv.sound k re hm)
       reached.runsInit inv.heldNone (fun f hf => by rw [← mtu]; exact inv.owedWire f hf) timed⟩

@@ -6,10 +6,10 @@ import StackProofs.Lemmas.IpLimits
 import StackProofs.Effect.SetLoopback
 import IpLayer.Top.Layout
 
-/-! # A configuration leaves IP's limits on addresses and `programSet`, and the constructor sets both limits to 4
+/-! # What `configure` and `set_any_ip` leave of IP, and the limits the constructor sets
 
 Each stage of `Stack.configure` is read once. `InterfaceOf.new` has no argument
-for the limits: they are the sizes of its two address tables. -/
+for the limits: they are the sizes of its tables of addresses and routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem)
@@ -24,14 +24,14 @@ local macro "pop" h:ident : tactic =>
 
 variable {R MB : Usize}
 
-/-- What no stage of a configuration writes: the limits on addresses and what the program set of IP. -/
-private def limitsAndSet (host : StackIpHost R MB) := (host.address_limits, programSet host)
+/-- What no stage of a configuration writes: the limits of the tables and what the program set of IP. -/
+private def limitsAndSet (host : StackIpHost R MB) := (tableLimits host, programSet host)
 
 private theorem add4_kept {host host' : StackIpHost R MB} {cidr : Cidr4} {added : Bool}
     (ran : Host.add4 (ipMem R MB) host cidr = ok (added, host')) : limitsAndSet host' = limitsAndSet host := by
   unfold Host.add4 at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-  unfold limitsAndSet
+  unfold limitsAndSet tableLimits
   rcases held : host.address_limits with ⟨_, _⟩
   simp only [held, Std.uncurry_apply_pair] at ran
   split at ran
@@ -46,6 +46,7 @@ private theorem add_route4_kept {host host' : StackIpHost R MB} {route : routes.
     limitsAndSet host' = limitsAndSet host := by
   unfold Host.add_route4 at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  unfold limitsAndSet tableLimits
   rcases held : host.route_limits with ⟨_, _⟩
   simp only [held, Std.uncurry_apply_pair] at ran
   split at ran
@@ -57,6 +58,7 @@ private theorem add_route6_kept {host host' : StackIpHost R MB} {route : routes.
     limitsAndSet host' = limitsAndSet host := by
   unfold Host.add_route6 at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+  unfold limitsAndSet tableLimits
   rcases held : host.route_limits with ⟨_, _⟩
   simp only [held, Std.uncurry_apply_pair] at ran
   split at ran
@@ -149,10 +151,10 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
     exact six.trans (gateway.trans (configured.trans
       ((install_routes_kept stages.routes).trans ((install4_kept stages.address4).trans taken))))
 
-/-- `Stack.configure`, accepted or refused, leaves both limits. -/
-theorem stack_configure_keeps_address_limits {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
+/-- `Stack.configure`, accepted or refused, leaves the limits of IP's tables. -/
+theorem stack_configure_keeps_table_limits {before after : Stack R MB} {addrs4 n4 addrs6 n6 routing applied}
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
-    after.ip.host.address_limits = before.ip.host.address_limits :=
+    tableLimits after.ip.host = tableLimits before.ip.host :=
   congrArg Prod.fst (stack_configure_keeps ran)
 
 /-- `Stack.configure`, accepted or refused, leaves what the program set of IP. -/
@@ -161,11 +163,31 @@ theorem stack_configure_keeps_program_set {before after : Stack R MB} {addrs4 n4
     programSet after.ip.host = programSet before.ip.host :=
   congrArg Prod.snd (stack_configure_keeps ran)
 
-/-- A new interface has room for four addresses of each family. -/
-theorem iface_new_address_limits {D : Type} {driver : device.Device D} {address sources ports}
+/-- `set_any_ip` writes the setting, and else leaves what `SameSixFit` compares. -/
+theorem stack_set_any_ip_six_fit {before after : Stack R MB} {any_ip : Bool}
+    (ran : Stack.set_any_ip before any_ip = ok after) :
+    SameSixFit { before.ip.host with config := { before.ip.host.config with any_ip } } after.ip.host := by
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
+  obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨host, four, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨host1, six, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
+  have first := (native_revalidate_owed_keeps_six_fit
+    (before := { before with ip := { before.ip with host :=
+      { before.ip.host with config := { before.ip.host.config with any_ip } } } })
+    (after := { before with ip := { before.ip with host } }) four)
+  have second := (native_revalidate_owed_keeps_six_fit (before := { before with ip := { before.ip with host } })
+    (after := { before with ip := { before.ip with host := host1 } }) six)
+  unfold Stack.copied at ran
+  iterate 8 pop ran
+  cases Library.ok_inj ran
+  exact SameSixFit.trans (h₂ := host) first second
+
+/-- IP of a new interface has places for four addresses and eight routes of each family. -/
+theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports}
     {dev dev' : D} {now : time.Instant} {made : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some made, dev')) :
-    made.stack.ip.host.address_limits = (4#usize, 4#usize) := by
+    tableLimits made.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
   unfold iface.InterfaceOf.new at ran
   pop ran
   obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
@@ -180,7 +202,7 @@ theorem iface_new_address_limits {D : Type} {driver : device.Device D} {address 
     cases (Library.ok_pair_inj ran).1
     rw [StackEffect.set_loopback_eq, ok.injEq] at loopback
     subst loopback
-    change stack.ip.host.address_limits = _
+    change tableLimits stack.ip.host = _
     unfold Stack.new at stacked
     pop stacked; pop stacked
     split at stacked
@@ -197,18 +219,19 @@ theorem iface_new_address_limits {D : Type} {driver : device.Device D} {address 
           pop stacked
           obtain ⟨⟨_, _⟩, configured, stacked⟩ := Library.bind_ok_inv stacked
           cases Library.ok_inj stacked
-          refine (stack_configure_keeps_address_limits configured).trans ?_
-          change ip.host.address_limits = _
-          obtain ⟨limits, _, layout, asked, _, laid, _, held, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
+          refine (stack_configure_keeps_table_limits configured).trans ?_
+          change tableLimits ip.host = _
+          obtain ⟨limits, _, layout, asked, _, laid, _, addressesEq, routesEq, _⟩ := StackDifftest.configuredIpLayout_of_ip_layer made
           unfold StackDifftest.configuredIpLimits at asked
           pop asked; pop asked
           unfold memory.Limits.new at asked
           cases Library.ok_inj asked
-          rw [held, (IpLayerTop.layout_of laid).addresses4, (IpLayerTop.layout_of laid).addresses6]
-          unfold ADDRESSES
+          have sized := IpLayerTop.layout_of laid
+          rw [tableLimits, addressesEq, routesEq, sized.addresses4, sized.addresses6, sized.routes4, sized.routes6]
+          unfold ADDRESSES routes.ROUTES
           rfl
 
-#print axioms stack_configure_keeps_address_limits
-#print axioms iface_new_address_limits
+#print axioms stack_configure_keeps_table_limits
+#print axioms iface_new_table_limits
 
 end StackGlue.Poll

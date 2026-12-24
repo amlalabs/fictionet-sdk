@@ -162,7 +162,7 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
     rw [shadow, hShapeA]
     exact clock.symm
   have reached := atSt.of_routed_shadow_suffix (xs := [.above (.refusal why)])
-    run preserves (by rwa [shadow]) six limits
+    run preserves (by rwa [shadow]) six (ip_refused_keeps_six_room actual).2.1
     ((congrArg (·.host.limit4) shadow).trans (IpLayerTop.v6_refused_keeps_limit4 refused)) redir (by rw [hShapeA]; rfl)
     (by rw [hShapeA]; exact atSt.v6_entries) hNow aged
     (by rw [List.flatMap_cons, show ipNativeRoutedBelow c₀ evr = _ from arrivalEv6_below _ _ _ _]; simp [ipNativeRoutedBelow, ipEvolvedBelow, eva, wholeEv, Whole.whole, Machines.Rfc.ofSteps, tookBelow])

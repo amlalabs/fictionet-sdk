@@ -518,7 +518,7 @@ theorem ipNativeCapEvolvedRel_notice_unreachable
     rw [hunr, bind_ok, hlower, bind_ok]), trivial,
     Or.inl ⟨[.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop))],
       fun _ => ⟨c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-        places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInvCap'
+        places := atSt.places.kept (ip_lower_progress_keeps_six_fit hlower).2.1, runs := hRuns', inv := hInvCap'
         kept := hKept'
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by change st.q.aged = s'.host.now.val; rw [hnow']; exact atSt.aged }⟩,

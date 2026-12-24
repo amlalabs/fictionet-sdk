@@ -45,17 +45,6 @@ structure IpConfiguredRouteCache
 def Last6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState R MB) : Prop :=
   r6 ≠ [] → s.host.last6.2.2 ≠ none → s.host.now.val < s.host.last6_until.val
 
-theorem IpConfiguredRouteCache.of_ipInv
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q) :
-    IpConfiguredRouteCache c e6 [] [] s where
-  last4_empty hne := absurd rfl hne
-  last6_valid src dst nh h6 := by
-    obtain ⟨hsrc, hhop⟩ := h.last6 src dst nh h6
-    exact ⟨hsrc, s.host.now, le_refl _, by simpa [selectRoute6_nil] using hhop,
-      fun hne => absurd rfl hne⟩
-
 theorem IpConfiguredRouteCache.of_cleared
     {c : Config} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB}
@@ -160,38 +149,6 @@ theorem IpEvolvedInv.mtuEq {c e4 e6 r4 r6 g4 g6 s q}
 theorem IpEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.path_mtu_expiry_ms = c.path_mtu_expiry_ms := by rw [h.cfgEq]
-
-private theorem ipInv_six_fits
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q) :
-    e6.length ≤ min 4 s.host.address_limits.2.val := by
-  have names := congrArg List.length (h.six.held.symm.trans (h.six.held_assigned.trans
-    (IpLayerReconfig.assigned_configuredOf s.host.six q.six h.six.configured)))
-  have few := IpLayerSix.assignedFrom_length_le s.host.six h.sixLen
-  have places := h.sixFit.arena s.host.v6.to_slice rfl
-  have room := h.sixFit.limit
-  have four : s.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
-  simp only [List.length_map, IpLayerSix.assignedFrom, List.length_append] at names
-  omega
-
-theorem IpEvolvedInv.of_ipInv
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q) :
-    IpEvolvedInv c e4 e6 [] [] g4 g6 s q :=
-  { h with
-    redirGateway := fun set => (h.redirGateway set).2
-    routeCache := IpConfiguredRouteCache.of_ipInv h
-    reasm := ⟨_, h.reasm⟩
-    owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1⟩
-    paths := .of_pathsInv h.paths
-    routes4Len := by rw [h.routes4Empty]; decide
-    routes4Take := by simp [liveRoutes4, h.routes4Empty]
-    routes6Len := by rw [h.routes6Empty]; decide
-    routes6Take := by simp [liveRoutes6, h.routes6Empty]
-    six := .of_sixRel_held h.six (ipInv_six_fits h)
-    sixValid := h.sixFit.valid }
 
 theorem IpEvolvedInv.bounds
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -314,10 +271,8 @@ theorem IpEvolvedInv.age_step
 
 end EvolvedInvariant
 
-#print axioms IpConfiguredRouteCache.of_ipInv
 #print axioms IpConfiguredRouteCache.of_cleared
 #print axioms IpConfiguredRouteCache.advance_now
-#print axioms IpEvolvedInv.of_ipInv
 #print axioms IpEvolvedInv.bounds
 #print axioms IpEvolvedInv.with_now
 #print axioms IpEvolvedInv.lower_progress

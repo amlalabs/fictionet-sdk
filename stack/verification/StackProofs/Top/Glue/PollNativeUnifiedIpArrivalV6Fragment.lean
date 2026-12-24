@@ -81,7 +81,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
       rw [native_v6_arrive_gathers prelude.inv (callNow now) link p header offset decode fragment accepted]
       exact gathered)
   have six := (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2
-  obtain ⟨-, -, -, -, -, -, -, -, limits, -⟩ := IpLayerTop.arrive_settings StackDriven.ipMem_laws actual
+  have fit := ip_arrive_keeps_six_fit actual
   let receivedLog := pre ++ es
   let reached := { st with q := q2 }
   have clean1 : IpNativeStaticRoutes6Clean r6 q1.paths := atSt.clean6.of_same_routes prelude.routes
@@ -145,8 +145,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
           rw [← List.append_assoc, IpLayerTop.latest_append, noNewTime, Nat.max_zero]
         exact ⟨(stable.trans prelude.clock.symm).le, Or.inl ⟨eq ▸ prelude.aged, prelude.clock.trans stable.symm⟩⟩
       · rw [atNow, nowT]; exact ⟨latest, Or.inr rfl⟩
-    obtain ⟨extra, rel, atTime, onTime⟩ := atSt.close_v6_fragment_quiet htail judged obs inv six limits
-      (ip_arrive_keeps_six_fit actual).limit4_eq redirect routes entries t timed settled.1 settled.2
+    obtain ⟨extra, rel, atTime, onTime⟩ := atSt.close_v6_fragment_quiet htail judged obs inv six fit.2.1
+      fit.limit4_eq redirect routes entries t timed settled.1 settled.2
     exact ⟨receivedLog ++ extra, fun _ => rel, by rw [clock]; exact atTime, by rw [clock]; exact onTime,
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩
   · have lNow : r.latest (l ++ receivedLog) = t := by
@@ -226,8 +226,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩
       obtain ⟨extra, rel, allAt, _⟩ := atSt.close_v6_fragment_quiet htail allRun allObs inv (keptSix.trans six)
-        ((ip_release_keeps_six_room native).2.1.trans limits)
-        (limitF.trans (ip_arrive_keeps_six_fit actual).limit4_eq) finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
+        ((ip_release_keeps_six_room native).2.1.trans fit.2.1)
+        (limitF.trans fit.limit4_eq) finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
         t allTime latestFinal (Or.inr finalClock)
       have tailAt : r.At t (tail ++ extra) := by
         intro e member stamp when

@@ -209,7 +209,7 @@ theorem IpEvolvedAt.group_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : L
       groupCallOf_born atSt.inv.multicastReady (live4.trans atSt.addrs4Eq.symm) atSt.inv.ringFrozen, rfl⟩
     (fun _ _ same => by cases same)
   exact { atSt with
-    places := atSt.places.kept (by rw [kept]), runs := runs, inv := inv
+    places := atSt.places.kept (by rw [kept]; rfl), runs := runs, inv := inv
     kept := history
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }
@@ -281,7 +281,7 @@ theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : 
     cfgBase := by
       show { c with any_ip := on } = _
       rw [atSt.cfgBase]; rfl
-    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, places := atSt.places.kept (by rw [kept.ip])
+    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq, places := atSt.places.kept (by rw [kept.ip]; rfl)
     runs := runs, inv := inv, v6_entries := atSt.v6_entries, kept := history
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

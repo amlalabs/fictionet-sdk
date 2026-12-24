@@ -56,7 +56,7 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   release ran := fun held => held.trans (ip_release_keeps_six_room ran)
   take_failed_v6 ran := fun held => held.trans (by
     have same := ip_take_failed_v6_keeps_now ran
-    exact ⟨congrArg (·.six.len) same, congrArg Host.address_limits same, congrArg (·.config.mtu) same,
+    exact ⟨congrArg (·.six.len) same, (congrArg tableLimits same :), congrArg (·.config.mtu) same,
       (congrArg programSet same :)⟩)
   path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran).room
 
@@ -169,7 +169,7 @@ theorem polled {p : PublicProfile} {before after : p.State} (at_ : EmptySixFitIn
   refine ⟨applied, by rw [cx]; exact at_.context, ⟨?_, ?_⟩, at_.six.of_sameSixRoom six, ?_⟩
   · rw [routes.liveRoutes4_eq]; exact at_.routes.1
   · rw [routes.liveRoutes6_eq]; exact at_.routes.2
-  · rw [six.2.1]; exact at_.room
+  · rw [address_limits_eq six.2.1]; exact at_.room
 
 end EmptySixFitInterface
 
