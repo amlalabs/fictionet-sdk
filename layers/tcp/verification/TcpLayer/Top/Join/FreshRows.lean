@@ -62,7 +62,7 @@ theorem fresh_rows_seated {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw
   simp only [SlotSome, same]
   obtain ⟨-, -, -, -, fits, ⟨table, reset, rfl⟩⟩ := (TcpEffect.Tcp.new_some _ _ _ _ _).mp start
   match TcpEffect.buffers_fit_effect.mp fits, TcpEffect.reset_rows_effect.mp reset with
-  | .checked (count_read := read) (scan := scan), .reset (fold := fold) =>
+  | .checked (count_read := read) (scan := scan) .., .reset (fold := fold) .. =>
     obtain rfl := Library.ok_inj ((TcpLayerTopStart.reset_rows_spec rows read reset).1.symm.trans counted)
     cases scan with
     | hit _ _ _ stop => cases stop
