@@ -44,23 +44,29 @@ theorem idle_events (idle : ∀ e ∈ tr, Idle e) : ∀ w ∈ proj tr, IdleEvent
   | sent | received => cases quiet
   | _ => cases read
 
-theorem txs_of_idle (idle : ∀ e ∈ tr, Idle e) : txs (proj tr) = [] :=
-  List.filterMap_eq_nil_iff.mpr fun w member => by
-    have quiet := idle_events idle w member
-    cases w <;> first | rfl | cases quiet
+/-! ## A log with no segment -/
 
-theorem rxs_of_idle (idle : ∀ e ∈ tr, Idle e) : rxs (proj tr) = [] :=
-  List.filterMap_eq_nil_iff.mpr fun w member => by
-    have quiet := idle_events idle w member
-    cases w <;> first | rfl | cases quiet
+/-- No segment was sent or received. -/
+abbrev NoSegments (p : List Event) : Prop := ∀ w ∈ p, ¬ Uniq.IsSegment w
 
-/-- A fold over the protocol events of such a connection that no event moves. -/
-private theorem fold_idle {State : Type} (idle : ∀ e ∈ tr, Idle e) (step : State → List Event × Event → State)
-    (start : State) (still : ∀ acc w, IdleEvent w → step start (acc, w) = start) :
-    (withPrefix (proj tr)).foldl step start = start := by
-  have quiet := idle_events idle
+theorem noSegments_of_idle (idle : ∀ e ∈ tr, Idle e) : NoSegments (proj tr) := by
+  rintro w member (⟨x, rfl⟩ | ⟨r, rfl⟩) <;> exact idle_events idle _ member
+
+variable {p : List Event}
+
+theorem txs_of_noSegments (quiet : NoSegments p) : txs p = [] :=
+  List.filterMap_eq_nil_iff.mpr fun w member => by
+    cases w <;> first | rfl | exact (quiet _ member (.inl ⟨_, rfl⟩)).elim
+
+theorem rxs_of_noSegments (quiet : NoSegments p) : rxs p = [] :=
+  List.filterMap_eq_nil_iff.mpr fun w member => by
+    cases w <;> first | rfl | exact (quiet _ member (.inr ⟨_, rfl⟩)).elim
+
+/-- A fold over the events of such a log that no event moves. -/
+private theorem fold_noSegments {State : Type} (quiet : NoSegments p) (step : State → List Event × Event → State)
+    (start : State) (still : ∀ acc w, ¬ Uniq.IsSegment w → step start (acc, w) = start) :
+    (withPrefix p).foldl step start = start := by
   unfold withPrefix
-  generalize proj tr = p at quiet ⊢
   suffices every : ∀ acc, (withPrefixAux acc p).foldl step start = start from every []
   induction p with
   | nil => intro _; rfl
@@ -89,38 +95,37 @@ theorem ended_of_idle (idle : ∀ e ∈ tr, Idle e) : ended (proj tr) = false :=
   have quiet := idle_events idle w (mem_of_withPrefix inside)
   cases w <;> first | exact quiet.elim | exact Bool.false_ne_true
 
-theorem peerSyn_of_idle (idle : ∀ e ∈ tr, Idle e) : peerSyn (proj tr) = none := by
-  unfold peerSyn; rw [rxs_of_idle idle]; rfl
+theorem peerSyn_of_noSegments (quiet : NoSegments p) : peerSyn p = none := by
+  unfold peerSyn; rw [rxs_of_noSegments quiet]; rfl
 
-theorem phase_of_idle (idle : ∀ e ∈ tr, Idle e) : phase a (proj tr) = .start := by
-  have none_ := txs_of_idle idle
+theorem phase_of_noSegments (quiet : NoSegments p) : phase a p = .start := by
+  have none_ := txs_of_noSegments quiet
   unfold phase ourSyns
-  rw [Uniq.established_false_of_txs_nil a _ none_, peerSyn_of_idle idle, none_]
+  rw [Uniq.established_false_of_txs_nil a _ none_, peerSyn_of_noSegments quiet, none_]
   rfl
 
-theorem outstanding_of_idle (idle : ∀ e ∈ tr, Idle e) (y : UInt32) :
-    outstanding (sndState a (proj tr)) y = false := by
+theorem outstanding_of_noSegments (quiet : NoSegments p) (y : UInt32) : outstanding (sndState a p) y = false := by
   unfold outstanding
-  rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_idle idle)).1]; rfl
+  rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments quiet)).1]; rfl
 
-theorem earliest_of_idle (idle : ∀ e ∈ tr, Idle e) : earliestOutstanding a (proj tr) = none := by
+theorem earliest_of_noSegments (quiet : NoSegments p) : earliestOutstanding a p = none := by
   unfold earliestOutstanding
-  simp [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_idle idle)).1]
+  simp [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments quiet)).1]
 
-theorem owed_of_idle (idle : ∀ e ∈ tr, Idle e) : owedReplies a (proj tr) = [] :=
-  fold_idle idle _ _ fun _ w quiet => by cases w <;> first | rfl | cases quiet
+theorem owed_of_noSegments (quiet : NoSegments p) : owedReplies a p = [] :=
+  fold_noSegments quiet _ _ fun _ w none_ => by
+    cases w <;> first | rfl | exact (none_ (.inl ⟨_, rfl⟩)).elim | exact (none_ (.inr ⟨_, rfl⟩)).elim
 
-theorem keepAlives_of_idle (idle : ∀ e ∈ tr, Idle e) : keepAlivesUnanswered a (proj tr) = 0 :=
-  fold_idle idle _ _ fun _ w quiet => by cases w <;> first | rfl | cases quiet
+theorem keepAlives_of_noSegments (quiet : NoSegments p) : keepAlivesUnanswered a p = 0 :=
+  fold_noSegments quiet _ _ fun _ w none_ => by
+    cases w <;> first | rfl | exact (none_ (.inl ⟨_, rfl⟩)).elim | exact (none_ (.inr ⟨_, rfl⟩)).elim
 
-theorem rcvdData_of_idle (idle : ∀ e ∈ tr, Idle e) : rcvdData a (proj tr) = 0 := by
-  have quiet := idle_events idle
+theorem rcvdData_of_noSegments (quiet : NoSegments p) : rcvdData a p = 0 := by
   unfold rcvdData
   refine List.sum_eq_zero fun n member => ?_
   obtain ⟨⟨pre, w⟩, inside, rfl⟩ := List.mem_map.mp member
-  have at_ : w ∈ proj tr := mem_of_withPrefix inside
-  have := quiet w at_
-  cases w <;> first | rfl | cases this
+  have none_ := quiet w (mem_of_withPrefix inside)
+  cases w <;> first | rfl | exact (none_ (.inr ⟨_, rfl⟩)).elim
 
 /-- The clock of a first segment the layer below deferred starts at that entry. -/
 theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
@@ -161,7 +166,7 @@ theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
     | nil => rfl
     | append_singleton pre e ih =>
       have before := ih fun x inside => idle x (List.mem_append_left _ inside)
-      have dry := outstanding_of_idle (a := a) idle y
+      have dry := outstanding_of_noSegments (a := a) (noSegments_of_idle idle) y
       have quiet := idle e (by simp)
       unfold stalledSince at before ⊢
       rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil, before]
@@ -169,7 +174,7 @@ theorem stall_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {f : Nat}
       | sent | received => cases quiet
       | _ => dsimp only; rw [dry]; rfl
   unfold rtoStallSince zeroWindowRegime at stalled
-  rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_idle idle)).2] at stalled
+  rw [(Uniq.sndState_synAcked_of_txs_nil a _ (txs_of_noSegments (noSegments_of_idle idle))).2] at stalled
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, ordinaryRtoStallSince, still, Option.or_none,
     Option.map_eq_some_iff, Option.filter_eq_some_iff] at stalled
   obtain ⟨d, ⟨found, _⟩, rfl⟩ := stalled
@@ -204,20 +209,14 @@ theorem r2_of_idle (idle : ∀ e ∈ tr, Idle e) {y : UInt32} {t : Nat} {r2 : Th
     obtain ⟨seq, syn, inside⟩ := stall_of_idle idle stalled
     exact ⟨f, seq, syn, inside, of_decide_eq_true hit.2⟩
 
-/-- No call in such a log is an OPEN. -/
-theorem lastCall_of_idle (idle : ∀ e ∈ tr, Idle e) {f : UserCall → Option Bool}
-    (reads : ∀ c b, f c = some b → (Entry.user (Message := Message) 0 c).openCall = true) :
-    lastCall tr f = none := by
-  unfold lastCall
-  rw [List.head?_eq_none_iff, List.filterMap_eq_nil_iff]
-  intro e inside
-  have quiet := idle e (List.mem_reverse.mp inside)
-  cases e with
-  | user t c =>
-    cases read : f c with
-    | none => exact read
-    | some b => have := reads c b read; rw [quiet.2.1] at this; cases this
-  | _ => rfl
+/-- In a log with no OPEN, no call reads as one. -/
+theorem lastCall_of_unopened (unopened : tr.any Entry.openCall = false) {f : UserCall → Option Bool}
+    (reads : ∀ c b, f c = some b → (Entry.user (Message := Message) 0 c).openCall = true) : lastCall tr f = none := by
+  by_contra some_
+  obtain ⟨b, last⟩ := Option.ne_none_iff_exists'.mp some_
+  obtain ⟨t, c, inside, read⟩ := Uniq.lastCall_some last
+  have := reads c b read
+  exact List.any_eq_false.mp unopened _ inside (by cases c <;> exact this)
 
 section step
 
@@ -233,11 +232,11 @@ theorem no_open (idle : ∀ e ∈ pre, Idle e) : pre.any Entry.openCall = false 
   | user t c => cases c <;> first | exact Bool.false_ne_true | cases quiet.2.1
   | _ => exact Bool.false_ne_true
 
-/-- A connection that no OPEN started sends nothing. -/
-theorem no_send_of_idle
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ e :: post) false
+/-- With no segment and no OPEN so far, none is sent. -/
+theorem no_send_of_noSegments {reopened : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig a (pre ++ e :: post) reopened
       staleOffer handedOff cookie)
-    (idle : ∀ e ∈ pre, Idle e) : ∀ x m, e ≠ .sent x m := by
+    (quiet : NoSegments (proj pre)) (unopened : pre.any Entry.openCall = false) : ∀ x m, e ≠ .sent x m := by
   rintro x m rfl
   have inside : (pre, Entry.sent x m) ∈ prefixes (pre ++ .sent x m :: post) := Uniq.mem_prefixes_split _ _ _
   have event : (proj pre, Event.sent x) ∈ withPrefix (proj (pre ++ .sent x m :: post)) := by
@@ -245,8 +244,8 @@ theorem no_send_of_idle
     exact Uniq.mem_withPrefix_split _ _ _
   have rules := (trace.valid_trace.event_ok event).sent_rules
   obtain ⟨_, _, replies, _, _, synAck, plain, _⟩ := rules
-  have still : synced a (proj pre) = false := by unfold synced; rw [phase_of_idle idle]
-  rw [owed_of_idle idle] at replies
+  have still : synced a (proj pre) = false := by unfold synced; rw [phase_of_noSegments quiet]
+  rw [owed_of_noSegments quiet] at replies
   have notReset : x.seg.header.flags.rst = false := by
     rw [Bool.eq_false_iff]
     intro reset
@@ -258,11 +257,11 @@ theorem no_send_of_idle
   | false => have := (plain syn notReset).1; rw [still] at this; cases this
   | true =>
     cases ack : x.seg.header.flags.ack with
-    | true => have := (synAck syn ack).1; rw [peerSyn_of_idle idle] at this; cases this
+    | true => have := (synAck syn ack).1; rw [peerSyn_of_noSegments quiet] at this; cases this
     | false =>
       have opened := trace.syn_requires_open _ inside (by simp [Segment.isInitialSyn, syn, ack])
       unfold openedActively at opened
-      rw [lastCall_of_idle idle fun c b read => by cases c <;> first | rfl | cases read] at opened
+      rw [lastCall_of_unopened unopened fun c b read => by cases c <;> first | rfl | cases read] at opened
       cases opened
 
 /-- A connection that no OPEN started does not end, unless the entries of one deferral lie
@@ -290,9 +289,9 @@ theorem no_close_of_idle
   have close : CloseOk a (proj pre) t c := by
     obtain ⟨_, _, _, _, _, _, close⟩ := trace.valid_trace.event_ok event
     exact close
-  have start := phase_of_idle (a := a) idle
+  have start := phase_of_noSegments (a := a) (noSegments_of_idle idle)
   have noFin : ourFinSeq (proj pre) = none :=
-    Option.isSome_eq_false_iff.mp (Uniq.ourFinSeq_isSome_false_of_txs_nil _ (txs_of_idle idle)) |> Option.isNone_iff_eq_none.mp
+    Option.isSome_eq_false_iff.mp (Uniq.ourFinSeq_isSome_false_of_txs_nil _ (txs_of_noSegments (noSegments_of_idle idle))) |> Option.isNone_iff_eq_none.mp
   have noAck : ourFinAcked a (proj pre) = false := by
     unfold ourFinAcked; rw [noFin]
   have timeout : c = .timeout ∨ c = .toListenTimeout → False := by
@@ -305,8 +304,8 @@ theorem no_close_of_idle
       rw [cutAt before] at limit hit
       obtain ⟨f, seq, syn, inside, late⟩ := r2_of_idle (idleAt (j + 1)) limit hit
       exact absurd (near f seq syn te (List.mem_of_mem_take inside) (old before expired)) (by omega)
-    · rw [cut, earliest_of_idle idle] at earliest; cases earliest
-    · rw [cut, keepAlives_of_idle idle] at two; omega
+    · rw [cut, earliest_of_noSegments (noSegments_of_idle idle)] at earliest; cases earliest
+    · rw [cut, keepAlives_of_noSegments (noSegments_of_idle idle)] at two; omega
   cases c with
   | timeout => exact timeout (.inl rfl)
   | toListenTimeout => exact timeout (.inr rfl)
@@ -340,15 +339,15 @@ theorem no_close_of_idle
     · exact (idle _ (old inside found)).2.2.1 rfl
     · exact idle _ (old inside found)
     · exact idle _ (old inside found)
-    · rw [cut, rcvdData_of_idle idle] at less; omega
+    · rw [cut, rcvdData_of_noSegments (noSegments_of_idle idle)] at less; omega
     · exact idle _ (old inside found)
     · exact idle _ (old (lt_of_inResponse response) found)
-    · rw [cutAt (lt_of_inResponse response).le, keepAlives_of_idle (idleAt j)] at two; omega
+    · rw [cutAt (lt_of_inResponse response).le, keepAlives_of_noSegments (noSegments_of_idle (idleAt j))] at two; omega
 
 end step
 
-#print axioms no_send_of_idle
+#print axioms no_send_of_noSegments
 #print axioms r2_of_idle
-#print axioms rcvdData_of_idle
+#print axioms rcvdData_of_noSegments
 
 end TcpLayerTopJoin
