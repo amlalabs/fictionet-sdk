@@ -7,7 +7,7 @@ import TcpLayer.Top.Join.RowsNumberedInPlace
 /-! # What a run of host calls says of one connection
 
 * `TcpHostRan.shut`: a connection that is over, or that its user ended, stays so.
-* `TcpHostRan.aborted`: after an ABORT, taken or refused, it is so.
+* `TcpHostRan.aborted`, `TcpHostRan.shut_after_abort`: after an ABORT, taken or refused, it is so.
 * `TcpHostRan.not_reported`: no report before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
@@ -96,6 +96,22 @@ theorem TcpHostRan.aborted (ran : TcpHostRan mem laws deviceMtu opens timed now 
   | room held _ ih => exact ih one (live.of_rowsHeld held)
   | sent | received => cases one
 
+/-- A run that begins with an ABORT, taken or refused, on a name of the log. -/
+theorem TcpHostRan.shut_after_abort (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
+    {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
+    (first : calls = (.inl (.Abort nm, data), answer) :: rest)
+    (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events)
+    (named : tcpNameId nm ∈ names (toHostLog (project log))) : TcpTop.NameShut mem last nm := by
+  induction ran generalizing log events with
+  | nil _ => cases first
+  | call admitted _ ran more _ =>
+    cases first
+    obtain ⟨_, _, after⟩ := related_call live admitted ran
+    exact more.shut after (named_append named) (.of_abort live ran)
+  | rows same _ ih => exact ih first (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live) named
+  | room held _ ih => exact ih first (live.of_rowsHeld held) named
+  | sent | received => cases first
+
 /-- The name an OPEN of the run gave is above the names of the log before the run. -/
 theorem TcpHostRan.opened_above (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
@@ -135,16 +151,16 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens timed
     {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
     (split : calls = pre ++ (.inl (call, data), .inl (.Named nm, out)) :: post) (opening : opensCall call = true)
     (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) :
-    ∀ report, (.inr (.inr ()), .inr (.inr (.Up (.Report report)))) ∈ pre → report.name ≠ nm := by
+    ∀ question report, (question, .inr (.inr (.Up (.Report report)))) ∈ pre → report.name ≠ nm := by
   induction ran generalizing log events pre with
   | nil _ => cases pre <;> cases split
   | call admitted within ran rest ih =>
     cases pre with
-    | nil => exact fun _ member => nomatch member
+    | nil => exact fun _ _ member => nomatch member
     | cons =>
       obtain ⟨rfl, rfl⟩ := List.cons.inj split
       obtain ⟨_, _, after⟩ := related_call live admitted ran
-      intro report member is
+      intro question report member is
       rcases List.mem_cons.mp member with here | later
       · cases here
         obtain ⟨numbered, above⟩ :=
@@ -152,7 +168,7 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens timed
         rcases TcpTop.pulled_named live ran with zero | named
         · exact numbered (is ▸ zero)
         · exact absurd (above _ named) (by rw [is]; exact lt_irrefl _)
-      · exact ih rfl after report later is
+      · exact ih rfl after question report later is
   | rows same _ ih => exact ih split (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live)
   | room held _ ih => exact ih split (live.of_rowsHeld held)
   | sent _ place owned ran written _ ih =>
@@ -162,17 +178,18 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens timed
       obtain ⟨rfl, rfl⟩ := List.cons.inj split
       obtain ⟨_, after, -⟩ :=
         TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
-      exact fun report member => ih rfl after report ((List.mem_cons.mp member).resolve_left nofun)
+      exact fun question report member => ih rfl after question report ((List.mem_cons.mp member).resolve_left nofun)
   | @received _ _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     cases pre with
     | nil => cases split
     | cons =>
       obtain ⟨rfl, rfl⟩ := List.cons.inj split
       obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
-      exact fun report member => ih rfl after report ((List.mem_cons.mp member).resolve_left nofun)
+      exact fun question report member => ih rfl after question report ((List.mem_cons.mp member).resolve_left nofun)
 
 #print axioms TcpHostRan.shut
 #print axioms TcpHostRan.aborted
+#print axioms TcpHostRan.shut_after_abort
 #print axioms TcpHostRan.not_reported
 
 end StackGlue.Poll

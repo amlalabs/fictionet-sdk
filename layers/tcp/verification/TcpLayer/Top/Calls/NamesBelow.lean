@@ -42,12 +42,31 @@ theorem opened_above (rel : TcpRel mem laws config key cookieKey deviceMtu befor
     exact absurd later (by simp)
   | released _ answered => cases answered
 
-/-- The number 0 is that of no connection. -/
-theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h)
+/-- A row with a number has its name in the log. -/
+theorem row_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {nm : TcpName}
+    {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows nm.row = ok (some row))
+    (same : row.generation = nm.generation) (numbered : nm.generation ≠ 0#u64) :
+    tcpNameId nm ∈ HostForm.names (toHostLog (project l)) := by
+  obtain ⟨-, _, base, names, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  have named := names.named (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)
+    (same ▸ numbered)
+  unfold slotRecordId at named
+  rwa [same] at named
+
+/-- The name of a report is in the log, but for the number 0, which is that of no connection. -/
+theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {q : TcpSettleCall}
     {report : fictionet_interface_streams.tcp.TcpRowReport}
-    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inr (.inr ())) =
-      ok (.inr (.inr (.Up (.Report report))), after)) :
+    (run : (tcpHostApiWithSettleOn mem mtu).call before now q = ok (.inr (.inr (.Up (.Report report))), after)) :
     report.name.generation = 0#u64 ∨ tcpNameId report.name ∈ HostForm.names (toHostLog (project l)) := by
+  obtain rfl : q = .inr (.inr ()) := by
+    rcases q with q | at_ | u
+    · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).1
+    · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+      cases (Library.ok_pair_inj run).1
+    · rfl
   obtain ⟨-, _, base, names, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
   obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
@@ -74,4 +93,5 @@ theorem pulled_named (rel : TcpRel mem laws config key cookieKey deviceMtu befor
 end TcpTop
 
 #print axioms TcpTop.opened_above
+#print axioms TcpTop.row_named
 #print axioms TcpTop.pulled_named
