@@ -1,16 +1,15 @@
 import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.NewTick.Step
 import LinkLayer.Lemmas.Arp.Held
-import LinkLayer.Step.Arp.Resolve4
-import LinkLayer.Top.LookupOwed
+import LinkLayer.Top.EthernetAt
 import LinkLayer.Top.Waits
 import LinkLayer.Top.WantRetry
 
 /-! # A lookup waits until the time Link names
 
-`retry_waits`: Link answers `Later` for an IPv4 hop, starts its lookup and names when to offer the packet again.
-Before a time it names nothing changes for the hop, but by an ARP packet. Where it names no time, IP hears of
-the end of the lookup. -/
+Link answers `Later` for an IPv4 hop and starts its lookup. The lookup waits until Link's ARP timer, or IP hears of
+its end (`want_waits`). Where Link names a time to offer the packet again, nothing changes for the hop before it, but
+by an ARP packet; where it names none, IP hears of the end (`retry_waits`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerArp LinkLayerReady
@@ -19,10 +18,10 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
-variable {a b : ArrayLink} {address : U32} {now : U64} {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+variable {a b : ArrayLink} {address : U32} {now : U64}
 
 /-- A new round is refused only while Link owes IP a notice. -/
-private theorem refused_owes (inv : StateInv c a q) {at_ p : Usize}
+private theorem refused_owes (ready : LinkReady a) {at_ p : Usize}
     (spot : Resolve4Spot Mem a now at_ 8#usize p) {rows : Slice Neighbour} {before : Neighbour}
     (asRef : Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref a.neighbours = ok rows)
     (read : Slice.index_usize rows p = ok before) (settled : pendingAt at_ 8#usize before = false)
@@ -30,7 +29,7 @@ private theorem refused_owes (inv : StateInv c a q) {at_ p : Usize}
   rw [mem_nb_ref, ok.injEq] at asRef
   subst asRef
   obtain ⟨-, here⟩ := LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read
-  refine denied_resolution_has_upward_work (ipv6 := false) inv.owed_up_len_le
+  refine denied_resolution_has_upward_work (ipv6 := false) ready.owed_up_len
     (pending_arp_count_lt_of_available_slot (List.mem_of_getElem? here) ?_) denied
   cases spot with
   | own has _ =>
@@ -44,7 +43,7 @@ private theorem refused_owes (inv : StateInv c a q) {at_ p : Usize}
     obtain ⟨m, there, free⟩ := post.found (by have := post.le; scalar_tac)
     obtain rfl := Option.some.inj (there.symm.trans here)
     unfold isPendingArp
-    cases kept : m.kept <;> simp_all [givesWay]
+    cases kept : m.kept <;> simp_all [givesWay, ArpSlotReusable]
 
 /-- What a lookup of `address` leaves: it waits until Link's ARP timer, and its row is open or the timer is
 set to a time after the clock. -/
@@ -55,7 +54,7 @@ structure LookupWaits (link : ArrayLink) (address : U32) : Prop where
 /-- No row gives its place to a lookup: at the clock each is kept, or it is open and due for its next request. -/
 private theorem full_row (full : Link.place_for Mem a now .Ours = ok 8#usize) (before : now.val < U64.max)
     {n : Neighbour} (row : n ∈ a.neighbours.val) (gone : arpFreeAt a.unreachable_ms.val n ≤ now.val) :
-    n.kept = .Unresolved ∧ whenReady n.asked 1000 ≤ now.val := by
+    isPending n.kept ∧ whenReady n.asked 1000 ≤ now.val := by
   obtain ⟨_, post⟩ := place_for_spec a now .Ours
   obtain rfl := Library.ok_inj (post.run.symm.trans full)
   obtain ⟨-, used, peers, ours⟩ := post.none rfl n row
@@ -80,20 +79,17 @@ structure MayAsk (link : ArrayLink) (address : U32) : Prop where
   unheld : ∀ n ∈ link.neighbours.val, n.address = address → ¬ (n.kept = .Resolved ∧ link.now.val < n.until.val)
 
 /-- A lookup before the ARP timer, with no notice owed after it. -/
-private theorem resolve4_waits (inv : StateInv c a q) (early : a.now.val < a.arp_due.val) (ends : a.now.val < U64.max - 1)
-    (ran : Link.resolve4 Mem a a.now address = ok b)
-    (ask : MayAsk a address)
+private theorem resolve4_waits (ready : LinkReady a) (table : LinkCoherent a ∧ Distinct a) (due : RowsDue a)
+    (early : a.now.val < a.arp_due.val) (ends : a.now.val < U64.max - 1)
+    (ran : Link.resolve4 Mem a a.now address = ok b) (after : LookedUp a b) (ask : MayAsk a address)
     (none_ : b.owed_up_len.val = 0) : LookupWaits b address := by
-  obtain ⟨out, post⟩ := resolve4_spec inv address
-  obtain rfl : b = out := Library.ok_inj (ran.symm.trans post.run)
   obtain ⟨single, warm, addressed, unheld⟩ := ask
   have able : 0 < b.addresses_len.val := by
-    rw [show b.addresses_len = a.addresses_len from congrArg (·.addresses_len) post.frame]; scalar_tac
-  have young : ∀ t : U64, t.val < b.arp_due.val → ∀ n ∈ b.neighbours.val, n.kept = .Unresolved →
+    rw [after.addresses]; scalar_tac
+  have young : ∀ t : U64, t.val < b.arp_due.val → ∀ n ∈ b.neighbours.val, isPending n.kept →
       t.val < whenReady n.asked 1000 := fun t soon n row open_ => by
-    have due := post.inv.arp_due_bound able n row open_ (post.inv.nb_arp_unresolved_wanted n row open_)
-    exact (soon.trans_le due).trans_le (Nat.min_le_left _ _)
-  obtain ⟨_, found⟩ := place_of_spec a address inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
+    exact (soon.trans_le (after.rows_due able n row open_)).trans_le (Nat.min_le_left _ _)
+  obtain ⟨_, found⟩ := neighbour_place table address
   cases (resolve4_effect Mem a a.now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
   | failed _ failed => exact absurd (Library.ok_inj (warm.symm.trans failed)) Bool.false_ne_true
@@ -115,26 +111,26 @@ private theorem resolve4_waits (inv : StateInv c a q) (early : a.now.val < a.arp
     obtain rfl : freed = free := Library.ok_inj (freedAt.symm.trans freedRun)
     obtain ⟨_, asked⟩ := ask_at_spec { a with arp_due := next } freed
     obtain rfl := Library.ok_inj (ask.symm.trans asked.run)
-    have due : b.arp_due.val = min (activeAt freed.val) next.val := asked.due_eq
-    refine ⟨fun t soon => .inr fun n row => ⟨fun used => ?_, ?_⟩, .inr ⟨?_, by rw [due]; unfold activeAt; scalar_tac⟩⟩
+    have timer : b.arp_due.val = min (activeAt freed.val) next.val := asked.due_eq
+    refine ⟨fun t soon => .inr fun n row => ⟨fun used => ?_, ?_⟩, .inr ⟨?_, by rw [timer]; unfold activeAt; scalar_tac⟩⟩
     · obtain ⟨j, inside, here⟩ := List.getElem_of_mem (rows ▸ row)
       exact found.none_before j (by rw [nb_len_8] at inside; exact inside) n
         (List.getElem?_eq_some_iff.mpr ⟨inside, here⟩) used
-    · by_cases open_ : n.kept = .Unresolved
+    · by_cases open_ : isPending n.kept
       · exact .inl (young t soon n row open_)
       · have free := least n (rows ▸ row)
         rw [arpFreeAt, ite_eq_right open_] at free
-        unfold activeAt at due
+        unfold activeAt at timer
         split at free
         · exact (lt_max_iff.mp (show t.val < _ by omega)).imp id fun held => ⟨‹_›, held⟩
         · exact .inl (by omega)
     · have able' : 0 < a.addresses_len.val := by scalar_tac
       by_contra reached
-      rw [clock, due] at reached
+      rw [clock, timer] at reached
       unfold activeAt at reached
-      suffices ∃ n ∈ a.neighbours.val, n.kept = .Unresolved ∧ whenReady n.asked 1000 ≤ a.now.val by
+      suffices ∃ n ∈ a.neighbours.val, isPending n.kept ∧ whenReady n.asked 1000 ≤ a.now.val by
         obtain ⟨n, row, open_, ready⟩ := this
-        have := inv.arp_due_bound able' n row open_ (inv.nb_arp_unresolved_wanted n row open_)
+        have := due able' n row open_
         unfold activeAt at this
         omega
       rcases (show freed.val ≤ a.now.val ∨ next.val ≤ a.now.val by omega) with gone | gone
@@ -149,14 +145,14 @@ private theorem resolve4_waits (inv : StateInv c a q) (early : a.now.val < a.arp
   | taken _ _ _ len place spot tail =>
     obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
     cases tail with
-    | noCredit asRef read settled denied => exact absurd none_ (refused_owes inv spot asRef read settled denied).ne'
+    | noCredit asRef read settled denied => exact absurd none_ (refused_owes ready spot asRef read settled denied).ne'
     | write asRef read _ _ forget asMut write _ ask =>
-      obtain ⟨-, _, _, row, here, wrote, open_, named, -⟩ := resolve4_written ⟨.of_stateInv inv, inv.nb_nodup⟩ len place spot forget asMut write asRef read ask
+      obtain ⟨-, _, _, row, here, wrote, open_, named, -⟩ := resolve4_written table len place spot forget asMut write asRef read ask
       have member : row ∈ b.neighbours.val := wrote ▸ List.mem_set (List.getElem?_eq_some_iff.mp here).1 row
       exact ⟨fun t soon => .inl ⟨row, member, open_, named, young t soon row member open_⟩, .inl ⟨row, member, open_, named⟩⟩
 
 /-- After it answered `Later` for an IPv4 hop, `want` at the same clock is a lookup of the hop. -/
-private theorem want_looks_up (inv : StateInv c a q) (same : now.val ≤ a.now.val)
+private theorem want_looks_up (eth : EthernetAt a) (same : now.val ≤ a.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     {headed : ArrayLink} (later : linkLayer.header a request = ok (.Later, headed)) (ran : linkLayer.want a now request = ok b) :
     MayAsk a (core.num.U32.from_be_bytes hop) ∧ Link.resolve4 Mem a a.now (core.num.U32.from_be_bytes hop) = ok b := by
@@ -168,6 +164,7 @@ private theorem want_looks_up (inv : StateInv c a q) (same : now.val ≤ a.now.v
     | waiting destination failed addressed =>
       have clock : advancedNow a.now now = a.now := UScalar.eq_of_val_eq (by rw [advancedNow_val]; omega)
       rw [want_v4_eq ethernet to_, clock] at ran
+      obtain ⟨_, _, _, _, inv⟩ := eth.compared
       obtain ⟨-, -, single, unheld⟩ := destination_v4_none_group_spec a _ inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid destination
       obtain ⟨_, read, cools⟩ := resolution_failed4_read a _
       obtain rfl := Library.ok_inj (read.symm.trans failed)
@@ -182,53 +179,63 @@ private theorem plainWake_val (frames : b.owed_len = 0#usize) (notices : b.owed_
   rw [frames, none_, ite_eq_right (by decide)]
   split <;> rename_i sooner <;> rw [UScalar.lt_equiv] at sooner <;> omega
 
-/-- Link has nothing to do at its clock, as after a `prepare` that offers no frame, and answers `Later` for an
-IPv4 hop. Up to the time it then names, the lookup waits. Where it names none, IP hears of its end. -/
-theorem retry_waits (inv : StateInv c a q) (ready : LinkReady a) (spaced : EmptySpacedAt a.neighbours a.now)
-    (idle : a.owed_len = 0#usize ∧ (a.owed_up_len.val = 0 → a.now.val < a.arp_due.val ∧ a.now.val < a.due.val))
+/-- Link has nothing to do and answers `Later` for an IPv4 hop. After `want` IP hears of the end of the lookup, or the
+lookup waits until Link's ARP timer and Link still has nothing to do. -/
+theorem want_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoherent a ∧ Distinct a) (idle : Idle a)
+    (low : a.now.val < U64.max / 2) (same : now.val ≤ a.now.val)
+    {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
+    {headed : ArrayLink} (later : linkLayer.header a request = ok (.Later, headed))
+    (ran : linkLayer.want a now request = ok b) :
+    0 < b.addresses_len.val ∧ (LookupOwed b (core.num.U32.from_be_bytes hop) ∨
+      LookupWaits b (core.num.U32.from_be_bytes hop) ∧ Idle b ∧ b.owed_up_len.val = 0) := by
+  generalize known : core.num.U32.from_be_bytes hop = address
+  obtain ⟨ask, looked⟩ := want_looks_up eth same to_ later ran
+  rw [known] at ask looked
+  have after := eth.want same to_ ran
+  refine ⟨?_, or_iff_not_imp_left.mpr fun lost => ?_⟩
+  · rw [after.addresses]
+    exact Nat.pos_of_ne_zero fun none => ask.addressed (UScalar.eq_of_val_eq none)
+  · have lost : ¬ (0 < b.owed_up_len.val ∨ RowOpen b address) := fun owed =>
+      lost ⟨want_preserves linkReadyKeeper ready ran, want_preserves neighbourReadyKeeper table ran, owed⟩
+    have none_ : b.owed_up_len.val = 0 := by omega
+    obtain ⟨early, due⟩ := idle.timers (resolve4_notices looked ▸ none_)
+    have waits := resolve4_waits ready table eth.rows_due early (by omega) looked after ask none_
+    refine ⟨waits, ⟨after.owed.trans idle.frames, fun _ => ⟨(waits.timer.resolve_left (lost ∘ .inr)).1, ?_⟩⟩, none_⟩
+    rw [after.now, after.due]
+    exact due
+
+/-- Up to the time that `want_retry` names the lookup waits. Where it names none, IP hears of its end. -/
+theorem retry_waits (eth : EthernetAt a) (ready : LinkReady a) (table : LinkCoherent a ∧ Distinct a)
+    (spaced : EmptySpacedAt a.neighbours a.now) (idle : Idle a)
     (low : a.now.val < U64.max / 2) (same : now.val ≤ a.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     {headed : ArrayLink} (later : linkLayer.header a request = ok (.Later, headed)) {retry : fictionet_core.layer.Retry}
     (ran : linkLayer.want_retry a now request = ok (some retry, b)) (free : b.deferred ≠ .At b.now) :
     (∀ w, retry = .At w → ∀ t : U64, t.val < w.val → WaitsUntil b (core.num.U32.from_be_bytes hop) t) ∧
-      (retry = .OnLowerProgress → LookupOwed b (core.num.U32.from_be_bytes hop)) := by
-  generalize known : core.num.U32.from_be_bytes hop = address
+      (retry = .OnLowerProgress → LookupOwed b (core.num.U32.from_be_bytes hop) ∧ 0 < b.addresses_len.val) := by
   have want := want_of_want_retry Mem ran
-  obtain ⟨ask, looked⟩ := want_looks_up inv same to_ later want
-  rw [known] at ask looked
+  obtain ⟨addressed, waits⟩ := want_waits eth ready table idle low same to_ later want
   have wakes := wake_plain Mem b (Bool.eq_false_iff.mpr (mt deferredAt_true.mp free))
   obtain rfl : retryAt b.now (plainWake b) = retry :=
     Option.some.inj (Library.ok_pair_inj ((want_retry_of_want Mem want wakes).symm.trans ran)).1
-  have table : LinkCoherent a ∧ Distinct a := ⟨.of_stateInv inv, inv.nb_nodup⟩
   have table_ := want_preserves neighbourReadyKeeper table want
   have spaced_ := want_preserves emptySpacedKeeper spaced want
-  obtain ⟨_, post⟩ := resolve4_spec inv address
-  obtain rfl := Library.ok_inj (looked.symm.trans post.run)
-  have fields := post.frame
   have timed (w : U64) (is : retryAt b.now (plainWake b) = .At w) : w = plainWake b := by
     unfold retryAt at is
     split at is <;> cases is
     rfl
-  by_cases held : LookupOwed b address
-  · refine ⟨fun w is t soon => ⟨table_, spaced_, fun _ => held.waits post.inv ?_ free wakes (timed w is ▸ soon)⟩, fun _ => held⟩
-    rw [show b.addresses_len = a.addresses_len from congrArg (·.addresses_len) fields]
-    exact Nat.pos_of_ne_zero fun none => ask.addressed (UScalar.eq_of_val_eq none)
-  · have lost : ¬ (0 < b.owed_up_len.val ∨ RowOpen b address) := fun owed =>
-      held ⟨want_preserves linkReadyKeeper ready want, table_, owed⟩
-    have none_ : b.owed_up_len.val = 0 := by omega
-    have none' : a.owed_up_len.val = 0 := resolve4_notices looked ▸ none_
-    obtain ⟨early, due⟩ := idle.2 none'
-    have waits := resolve4_waits inv early (by omega) looked ask none_
-    obtain ⟨after, ends⟩ := waits.timer.resolve_left (lost ∘ .inr)
-    refine ⟨fun w is t soon => ⟨table_, spaced_, fun _ => waits.until_timer t (link_quiet free wakes (timed w is ▸ soon)).2.2.1⟩,
+  rcases waits with held | ⟨waits, ⟨frames, timers⟩, none_⟩
+  · exact ⟨fun w is t soon => ⟨table_, spaced_, fun _ =>
+      held.waits (eth.want same to_ want).rows_due addressed free wakes (timed w is ▸ soon)⟩, fun _ => ⟨held, addressed⟩⟩
+  · refine ⟨fun w is t soon => ⟨table_, spaced_, fun _ => waits.until_timer t (link_quiet free wakes (timed w is ▸ soon)).2.2.1⟩,
       fun is => ?_⟩
-    exfalso
-    have due_ : b.due.val = a.due.val := congrArg (·.due.val) fields
-    have clock : b.now.val = a.now.val := congrArg (·.now.val) fields
-    have wake := plainWake_val ((congrArg (·.owed_len) fields).trans idle.1) none_
-    unfold retryAt at is
-    split at is
-    · cases is
-    · omega
+    obtain ⟨early, due⟩ := timers none_
+    have wake := plainWake_val frames none_
+    rcases waits.timer with row | ⟨-, ends⟩
+    · exact ⟨⟨want_preserves linkReadyKeeper ready want, table_, .inr row⟩, addressed⟩
+    · unfold retryAt at is
+      split at is
+      · cases is
+      · omega
 
 end LinkLayerTop

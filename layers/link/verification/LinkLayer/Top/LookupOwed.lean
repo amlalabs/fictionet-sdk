@@ -20,7 +20,7 @@ variable {a b : ArrayLink} {address : U32} {now : U64}
 
 /-- The row of `address` waits for its answer. -/
 def RowOpen (link : ArrayLink) (address : U32) : Prop :=
-  ∃ row ∈ link.neighbours.val, row.kept = .Unresolved ∧ row.address = address
+  ∃ row ∈ link.neighbours.val, isPending row.kept ∧ row.address = address
 
 /-- The row of `address` is open, or Link owes IP a notice; and the queue and the table are in order. -/
 structure LookupOwed (link : ArrayLink) (address : U32) : Prop where
@@ -31,7 +31,7 @@ structure LookupOwed (link : ArrayLink) (address : U32) : Prop where
 /-- One row written that stays open if it was, for its own address. -/
 private theorem RowOpen.written {i : Nat} {old row : Neighbour} (held : RowOpen a address)
     (here : a.neighbours.val[i]? = some old) (wrote : b.neighbours.val = a.neighbours.val.set i row)
-    (same : old.kept = .Unresolved → row.kept = .Unresolved ∧ row.address = old.address) : RowOpen b address := by
+    (same : isPending old.kept → isPending row.kept ∧ row.address = old.address) : RowOpen b address := by
   obtain ⟨n, member, open_, named⟩ := held
   obtain ⟨j, inside, at_⟩ := List.getElem_of_mem member
   have there : a.neighbours.val[j]? = some n := List.getElem?_eq_some_iff.mpr ⟨inside, at_⟩
@@ -43,11 +43,11 @@ private theorem RowOpen.written {i : Nat} {old row : Neighbour} (held : RowOpen 
   · exact ⟨n, List.mem_of_getElem? (wrote ▸ (List.getElem?_set_ne this).trans there), open_, named⟩
 
 /-- `b` owes no fewer notices than `a`, and has its open rows. -/
-private theorem LookupOwed.owed_of (held : LookupOwed a address) (notices : a.owed_up_len.val ≤ b.owed_up_len.val)
+theorem LookupOwed.owed_of (held : LookupOwed a address) (notices : a.owed_up_len.val ≤ b.owed_up_len.val)
     (rows : RowOpen a address → RowOpen b address) : 0 < b.owed_up_len.val ∨ RowOpen b address :=
   held.owed.imp (·.trans_le notices) rows
 
-private theorem rowOpen_of_rows (rows : b.neighbours = a.neighbours) (held : RowOpen a address) : RowOpen b address := by
+theorem rowOpen_of_rows (rows : b.neighbours = a.neighbours) (held : RowOpen a address) : RowOpen b address := by
   unfold RowOpen
   rwa [rows]
 
@@ -86,7 +86,7 @@ private theorem LookupOwed.writeRequest {out out' : Slice U8} (held : LookupOwed
     obtain ⟨-, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
     have written := (congrArg (·.val) rows).trans (wrote _)
     exact held.owed_of (congrArg (·.val) (other last).keeps.owed_up_len).ge
-      (·.written here written fun open_ => ⟨open_, rfl⟩)
+      (·.written here written fun _ => ⟨rfl, rfl⟩)
 
 /-- Every step of a call keeps the lookup, but an ARP packet and the notice IP takes. -/
 theorem lookupOwedKeeper : Keeper (LookupOwed · address) (fun _ => False) False where
@@ -131,13 +131,17 @@ theorem LookupOwed.arrive {below : fictionet_interface_frames.Wire (Slice U8)}
   · exact held
   · exact lookupOwedKeeper.step held (advance_step_kept advance)
 
+/-- Where Link has an address, its ARP timer is set to the next request of every open row. -/
+def RowsDue (link : ArrayLink) : Prop :=
+  0 < link.addresses_len.val → ∀ n ∈ link.neighbours.val, isPending n.kept →
+    link.arp_due.val ≤ activeAt (whenReady n.asked 1000)
+
 /-- Until Link's wake the lookup waits. -/
-theorem LookupOwed.waits {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (held : LookupOwed a address)
-    (inv : StateInv c a q) (addressed : 0 < a.addresses_len.val) (free : a.deferred ≠ .At a.now) {wake t : U64}
+theorem LookupOwed.waits (held : LookupOwed a address) (due : RowsDue a) (addressed : 0 < a.addresses_len.val)
+    (free : a.deferred ≠ .At a.now) {wake t : U64}
     (wakes : linkLayer.wake a = ok wake) (soon : t.val < wake.val) : Waits4 a address t := by
   obtain ⟨-, none_, timer, -⟩ := link_quiet free wakes soon
   obtain ⟨n, row, open_, named⟩ := held.owed.resolve_left (by omega)
-  exact .inl ⟨n, row, open_, named, (timer.trans_le (inv.arp_due_bound addressed n row open_
-    (inv.nb_arp_unresolved_wanted n row open_))).trans_le (Nat.min_le_left _ _)⟩
+  exact .inl ⟨n, row, open_, named, (timer.trans_le (due addressed n row open_)).trans_le (Nat.min_le_left _ _)⟩
 
 end LinkLayerTop
