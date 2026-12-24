@@ -9,10 +9,12 @@ import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 /-! # `Tells` for `listen`, `connect` and `accept` answering `Ok`
 
 `tellsCall_listen_ok`, `tellsCall_connect_ok`, `tellsCall_accept_none` for `accept` answering `Ok none`, whichever way it
-went, and `tellsCall_accept_handover` for one that handed a stream over and has a fresh row, or found no place for one.
+went, and `tellsCall_accept_handover` for one that handed a stream over that is not CLOSED, and has a fresh row, or
+found no place for one.
 
-NOT PROVED: `accept` that handed a stream over and whose fresh row was refused (`listenRefused`, `optionsRefused`). There
-the text is false of the code: it answers no row while a place is free (#1459).
+NOT PROVED: `accept` that handed a CLOSED stream over (`AcceptHandshake` says what is missing), and one whose fresh row
+was refused (`listenRefused`, `optionsRefused`). There the text is false of the code: it answers no row while a place is
+free (#1459).
 
 The three refused by TCP are in `TellsTcpLastName`, for a host that has given its last name. -/
 
@@ -61,7 +63,7 @@ theorem tellsCall_connect_ok (handle : sockets.TcpHandle) (minted : handle.tag �
     split rfl (fun c mem => tcpUnopened_iff.mpr ((first c mem).imp_right (.imp_left fun ⟨_, e, is⟩ => ⟨_, e, rfl, is⟩))) gave
   have addressing : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads _).addressing.symm.trans shown.addressing)).symm.trans
-      (congrArg iface.context.Context.addressing context)
+      (by rw [show cx' = _ from context])
   refine ⟨_, held, _, nm, source, port, once, ?_, ⟨slot, rfl⟩, rfl, runs⟩
   rw [addressing]
   exact connectsTo_of_active_ends ends
@@ -92,7 +94,7 @@ theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Opt
       (fresh_row_calls stands.program stands.reached.tcpLive add set listen named)
     refine ⟨_, .inr ⟨_, rfl, new, apart, call, nm, ?_, listens, rfl, ?_⟩⟩
     · simpa [Program.withoutTcp, put, unnamed] using once
-    · simpa [Program.opened, put] using runs
+    · simpa [Program.opened, put, Records.and] using runs
 
 /-- `accept` answering `Ok none`, whichever way it went. -/
 theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
@@ -111,17 +113,17 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
     obtain ⟨told, next⟩ := stands.next_row arm (by simpa only [tcpAcceptCalls, row] using named) made steps step
     exact ⟨told, rfl, rfl, by rw [row]; exact next⟩
   | @pending h _ row status waits =>
-    cases (accept_pending_no_call row status waits ran).unique named
+    cases (accept_pending_no_call (named := minted) row status waits ran).unique named
     refine ⟨g, rfl, rfl, ?_⟩
     rw [row, Records.and_silent _ silent rfl]
-    exact ⟨row, .inl ⟨rfl, rfl, fun _ _ has => stands.handshake_waits (minted h row) has status waits⟩⟩
+    exact ⟨rfl, .inl ⟨rfl, rfl, fun _ _ has => stands.handshake_waits (minted h row) has status waits⟩⟩
   | @relisten h _ _ row status closed nothing listen =>
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made stands.program.tcpTable
       stands.reached.tcpLive stands.table.named (minted h row) listen
       ((tcpAcceptCalls_relisten row status closed nothing).symm.trans named)
-    refine ⟨_, rfl, rfl, ?_⟩
+    refine ⟨g.opened h nm (some listener.«local»), rfl, rfl, ?_⟩
     rw [row]
-    exact ⟨row, .inr ⟨call, nm, once, listens, rfl, runs⟩⟩
+    exact ⟨rfl, .inr ⟨call, nm, once, listens, rfl, runs⟩⟩
 
 /-- `accept` that handed a stream over, where the fresh row was not refused. -/
 theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
@@ -129,8 +131,7 @@ theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
     {fresh : Option sockets.TcpHandle} {next : p.Sockets} (row : listener.row = some h)
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st))
     (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
-    (closed : st.state = .Closed →
-      sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false)
+    (open_ : st.state ≠ .Closed)
     (arm : ListenFreshRun p.tcp p.udp before.sockets listener.«local» listener.options (.Ok fresh) next)
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
       ok (.Ok (some h), next, { listener with row := fresh })) :
@@ -139,13 +140,19 @@ theorem tellsCall_accept_handover {listener : sockets.listener.Listening}
   have calls_ mtu := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := mtu) (timed := true)
     p.storage.tcpLayer.rows ran
   obtain ⟨calls, named, -⟩ := calls_ 0#u32
-  refine tellsCall_tcp named @fun _ m _ _ steps step stands _ _ _ records => ?_
+  refine tellsCall_tcp named @fun _ m g _ steps step stands _ _ reached _ => ?_
   obtain ⟨_, again, made, -⟩ := calls_ m.base.mtu
   cases Library.ok_inj (named.symm.trans again)
-  obtain ⟨told, next⟩ := stands.next_row arm ((tcpAcceptCalls_handover row status state closed).symm.trans named) made
+  obtain ⟨told, next⟩ := stands.next_row arm ((tcpAcceptCalls_handover row status state fun closed => (open_ closed).elim).symm.trans named) made
     steps step
-  exact ⟨told, row, rfl, rfl, next, fun listens _ has =>
-    stands.handshake_of_handover (minted h row) listens has status state closed⟩
+  refine ⟨told, row, rfl, rfl, next, fun listens _ has => stands.handshake_of_handover (minted h row) listens has status
+    state open_ (rel_after stands.records stands.holds reached rfl rfl) (accept_row_kept arm fun k is => ?_)⟩
+  obtain ⟨held, place⟩ := stands.program.tcpTable.name_row has
+  subst is
+  cases arm with
+  | listening add =>
+    rw [place, u32_cast_usize_val]
+    exact fun same => (TcpTableOf.added stands.program add).2.1 h held (UScalar.eq_of_val_eq same)
 
 #print axioms tellsCall_listen_ok
 #print axioms tellsCall_connect_ok

@@ -42,7 +42,7 @@ theorem StandsWith.around_of_refused {opens : Usize → Prop} {timed : Bool} {ne
       cases Library.ok_inj (row.symm.trans again)
       exact is
     exact around_of_unopened here fun number taken => stands.program.tcpTable.abort_taken stands.reached.tcpLive
-      stands.table.named minted row rfl (post := []) ((List.append_nil _).symm ▸ made)
+      stands.table.named minted row rfl (post := []) ((List.append_nil (first :: rest)).symm ▸ made)
       (fun c mem => (here c mem).numbers) taken
 
 variable (last : before.sockets.tcp.host.generation = core.num.U64.MAX)

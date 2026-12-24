@@ -40,8 +40,8 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 /-- What the call told its caller is true of the records after it, for the step of the model its native
 code made (`PublicCall.Saw`). -/
 def TellsCall (o : Offsets) (s : Settings) {before after : p.State} (call : PublicCall p before after) : Prop :=
-  ∀ {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g : Program} {r : Records}
-    {step : Step} {items : List UdpItem},
+  ∀ ⦃n : Nat⦄ ⦃m next : PublicModel p⦄ ⦃seen : List (PublicObservation p)⦄ ⦃g : Program⦄ ⦃r : Records⦄
+    ⦃step : Step⦄ ⦃items : List UdpItem⦄,
     StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen →
     PublicReached p after next → StepOf call step → UdpItemsOf (PublicObservation.udps seen) items →
     ∃ told, Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
