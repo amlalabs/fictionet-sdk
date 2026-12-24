@@ -3,13 +3,15 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.RowAsLog.NotGivenUp
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Go.Rows
+import TcpLayer.Top.Answers.Send
 import TcpLayer.Top.Calls.RowAsLog
+import TcpLayer.Top.Calls.RowStatus
 import TcpLayer.Top.Calls.RowStatusClosed
 import TcpLayer.Top.Calls.TakesFirst
 
 /-! # Core boundary predicates and log lemmas for TCP send and receive calls
 
-Shared definitions (`RowOwnsName`, `RowSendSized`, `ConnectionLog`, `StillGoing`,
+Shared definitions (`RowOwnsName`, `ConnectionLog`, `StillGoing`,
 `pastListenLog`, `userEndedLog`, `takesDataLog`) and internal row-to-log lemmas used by `IoReadAnswers` and
 `IoSendAnswers`. -/
 
@@ -31,13 +33,6 @@ def RowOwnsName (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm 
   nm.generation ≠ 0#u64 ∧
   ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
     row.generation = nm.generation ∧ row.orphaned = false
-
-/-- The send buffer of the row at `slot` has the configured byte length (`RowFits.send`). -/
-def RowSendSized (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
-    (slot sendBytes : Usize) : Prop :=
-  ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
-    ∀ b, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage = ok b →
-      b.length = sendBytes.val
 
 /-- The RFC reading of the host log gives the connection `nm` a current log satisfying `P`, with
 the first-option values taken from any peer SYN. -/
@@ -65,9 +60,7 @@ def StillGoing (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey
 
 /-- The connection is past LISTEN: either the peer's SYN arrived or the user issued an active OPEN. -/
 def pastListenLog (log : List (Ev Msg)) : Bool :=
-  (peerSyn (proj (entries log))).isSome || (entries log).any fun
-    | .user _ (.openActive _ _ _) => true
-    | _ => false
+  (peerSyn (proj (entries log))).isSome || (entries log).any activeCall
 
 /-- The user called CLOSE, ABORT, or RELEASE on the connection. -/
 def userEndedLog (log : List (Ev Msg)) : Bool :=
@@ -85,15 +78,6 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
-/-- Every send buffer has the configured byte length. -/
-theorem rowSendSized (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (slot : Usize) :
-    RowSendSized mem s slot config.send_bytes := fun row read _ ran => by
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨_, _, rows, -⟩ := base.witness
-  obtain rfl := Library.ok_inj (((bufLaw laws).as_ref row.send_buffer.storage).symm.trans ran)
-  exact (rows.rows.slot_wf slot row
-    (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)).send_storage
-
 theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
@@ -108,9 +92,9 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
         StateReads row c.agreed log ∧
         row.recv.fin = (peerFinSeq c.agreed (proj (entries log))).isSome ∧
         (row.send.fin ≠ .None ↔ (entries log).any Entry.closeCall = true) ∧
-        (row.incarnation.state ≠ .Listen →
-          row.send_buffer.len.val + ackedStreamOffset c.agreed (proj (entries log)) =
-            written (entries log) + (if ourFinAcked c.agreed (proj (entries log)) then 1 else 0)) ∧
+        (row.send.fin = .None → row.incarnation.state ≠ .Listen →
+          row.send_buffer.len.val + ackedStreamOffset c.agreed (proj (entries log)) = written (entries log) ∧
+          ackedStreamOffset c.agreed (proj (entries log)) + row.send.iss.val + 1 = textStart row) ∧
         (row.orphaned = false → ∀ t, .user t .abort ∉ entries log ∧ .user t .release ∉ entries log) := by
   obtain ⟨-, _, base, names, -⟩ := rel
   obtain ⟨cs, own, rows, -⟩ := base.witness
@@ -183,17 +167,15 @@ theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
       rw [← Option.some.inj told] at cases_
       exact ⟨stage, cases_⟩
   refine ⟨d, d.log, length ▸ Uniq.current_last _ _ last, going, stateOk, said.peerFin.symm, said.closed.symm,
-    fun past => ?_, fun owned t => ?_⟩
+    fun finless past => ?_, fun owned t => ?_⟩
   · have queue := queued_and_acked own rows.rows active (four past)
     have wrote : written (entries inc.log) = written (entries d.log) := congrArg List.length sends
-    have finAcked : ourFinAcked inc.agreed inc.proto = ourFinAcked d.agreed d.proto :=
-      Uniq.ourFinAcked_protoRel _ _ proto
-    rw [wrote, finAcked, same.acked] at queue
-    rw [show (if ourFinAcked d.agreed (proj (entries d.log)) then 1 else 0) =
-      (ourFinAcked d.agreed d.proto).toNat by
-      change (if ourFinAcked d.agreed d.proto then 1 else 0) = _
-      cases ourFinAcked d.agreed d.proto <;> rfl]
-    exact queue
+    have start := ((TcpLayerAnswers.send_connected own rows.rows active (four past)).2 finless).2.2
+    have notAcked : ourFinAcked inc.agreed inc.proto = false := by
+      unfold ourFinAcked
+      rw [(active.2.2.2.fin_sent_iff (four past)).2 (.inl finless)]
+    rw [notAcked, wrote, same.acked] at queue
+    exact ⟨queue, same.acked ▸ start⟩
   · refine ⟨fun member => ?_, fun member => ?_⟩ <;> obtain ⟨x, told, is'⟩ := user_told record k d at_ member
     · exact no_abort_told own base.open_first active (is ▸ told) is'
     · exact nomatch owned.symm.trans (released.2 ⟨x, told, t, is'⟩)
@@ -220,9 +202,9 @@ theorem open_connectionLog (rel : TcpRel mem laws config key cookieKey deviceMtu
       ended (proj (entries log)) = false → StateReads row c.agreed log →
       row.recv.fin = (peerFinSeq c.agreed (proj (entries log))).isSome →
       (row.send.fin ≠ .None ↔ (entries log).any Entry.closeCall = true) →
-      (row.incarnation.state ≠ .Listen →
-        row.send_buffer.len.val + ackedStreamOffset c.agreed (proj (entries log)) =
-          written (entries log) + (if ourFinAcked c.agreed (proj (entries log)) then 1 else 0)) →
+      (row.send.fin = .None → row.incarnation.state ≠ .Listen →
+        row.send_buffer.len.val + ackedStreamOffset c.agreed (proj (entries log)) = written (entries log) ∧
+        ackedStreamOffset c.agreed (proj (entries log)) + row.send.iss.val + 1 = textStart row) →
       (row.orphaned = false → ∀ t, .user t .abort ∉ entries log ∧ .user t .release ∉ entries log) →
       P c log) :
     ConnectionLog config key cookieKey deviceMtu l nm P := by
@@ -277,26 +259,10 @@ theorem closed_connectionLog (rel : TcpRel mem laws config key cookieKey deviceM
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans slot.choose_spec.2.2))
     exact closed
 
-theorem no_peerSyn_of_start {a : Agreed} {p : List Event} (start : phase a p = .start) :
-    (peerSyn p).isSome = false := by
-  unfold phase at start
-  cases syn : (peerSyn p).isSome
-  · rfl
-  · rw [syn] at start; split at start <;> cases start
-
-theorem activeCall_of_activeOpen {log : List (Ev Msg)} (active : activeOpen log = true) :
-    (entries log).any (fun | .user _ (.openActive _ _ _) => true | _ => false) = true := by
-  unfold activeOpen lastCall at active
-  obtain ⟨e, listed, is⟩ := List.mem_filterMap.mp (List.mem_of_mem_head? (eq_of_beq active))
-  refine List.any_eq_true.mpr ⟨e, List.mem_reverse.mp listed, ?_⟩
-  cases e with
-  | user t c => cases c <;> first | rfl | cases is
-  | _ => cases is
-
 theorem pastListen_of_state {row : conn.Conn Bf Rn} {c : Inc Msg} {log : List (Ev Msg)}
     (state : StateReads row c.agreed log)
     (synActive : row.incarnation.state = .SynSent → phase c.agreed (proj (entries log)) = .synSent →
-      (entries log).any (fun | .user _ (.openActive _ _ _) => true | _ => false) = true)
+      (entries log).any activeCall = true)
     (past : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived ∨
       row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait) :
     pastListenLog log = true := by
@@ -305,7 +271,7 @@ theorem pastListen_of_state {row : conn.Conn Bf Rn} {c : Inc Msg} {log : List (E
   rcases past with h | h | h | h <;> rw [h] at state <;> dsimp only at state
   · split at state
     · exact Bool.or_eq_true _ _ |>.mpr (.inr (synActive h state))
-    · exact Bool.or_eq_true _ _ |>.mpr (.inr (activeCall_of_activeOpen state.2.2))
+    · exact Bool.or_eq_true _ _ |>.mpr (.inr (asked_of_active state.2.2))
   · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopRowsInvPlusArriveSynRecvGoRows.peerSyn_of_synReceived state))
   · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ state.1))
   · exact Bool.or_eq_true _ _ |>.mpr (.inl (TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ state.1))
@@ -338,11 +304,12 @@ theorem userEnded_true_of_close {log : List (Ev Msg)}
   | user t call => cases call <;> first | rfl | cases is
   | _ => cases is
 
+/-- The rings of a row are well formed, and its send buffer has the configured octets. -/
 theorem row_wf_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {slot : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
     RingWf (bufLaw laws) row.send_buffer ∧ RingWf (bufLaw laws) row.recv_buffer ∧
-      config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length := by
+      ((bufLaw laws).view row.send_buffer.storage).length = config.send_bytes.val := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, rows, -⟩ := base.witness
   have sl := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
