@@ -198,6 +198,8 @@ theorem ProgramOf.frame {o : Offsets} {s : Settings} {state state' : p.State} {g
     ProgramOf o s state' g' r where
   tcps := by rw [same.tcps, sockets]; exact before.tcps
   tcpOnce := by rw [same.tcps]; exact before.tcpOnce
+  unheld := by rw [same.tcps, same.nm]; exact before.unheld
+  tcpPlaces := by rw [sockets]; exact before.tcpPlaces
   tcp := by
     intro h e named
     rw [sockets] at named ⊢

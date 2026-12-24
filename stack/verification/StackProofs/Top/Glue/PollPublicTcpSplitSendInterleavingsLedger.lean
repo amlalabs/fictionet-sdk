@@ -70,6 +70,21 @@ theorem tcpSockets_abort_refused {table after : TcpSocks} {handle : sockets.TcpH
     cases (Library.ok_pair_inj ran).1
   | false => cases (Library.ok_pair_inj ran).1
 
+/-- `abort` refuses only a handle the lookup refuses, and then leaves the table. -/
+theorem tcpSockets_abort_err_spec {table after : TcpSocks} {handle : sockets.TcpHandle} {e}
+    (ran : sockets.tcp_calls.TcpSockets.abort tcp table handle = ok (.Err e, after)) :
+    sockets.tcp.TcpSockets.row_of tcp table handle = ok (.Err ()) ∧ after = table := by
+  have run := ran
+  unfold sockets.tcp_calls.TcpSockets.abort at run
+  obtain ⟨r, found, run⟩ := Library.bind_ok_inv run
+  cases r with
+  | Ok slot => exact (tcpSockets_abort_refused found ran).elim
+  | Err u =>
+    cases u
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    exact ⟨found, ((Library.ok_pair_inj run).2).symm⟩
+
 theorem permit_ipv4_bootstrap_tcp {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {handle : sockets.UdpHandle} {answer}
     (ran : sockets.SocketSet.permit_ipv4_bootstrap tcp udp before handle = ok (answer, after)) :

@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicReachedSettings
+import StackProofs.Top.Glue.PollPublicReachedSettingsTags
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendLive
 import StackProofs.Top.Glue.PollNetTraceCall
@@ -40,6 +41,8 @@ structure PublicTcpTableKept (p : PublicProfile) (table : p.TcpTable) : Prop whe
   ready : TcpTableReady p.tcp table
   fit : TcpTableSettingsFit p.tcp table
   free : TcpFreeUnnamed p.tcp table
+  /-- Every entry in use has a tag other than 0. -/
+  tagged : TcpNamedTagged p.tcp table
 
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
@@ -277,13 +280,16 @@ theorem PublicReached.tcpTableKept (reached : PublicReached p before m)
     (kept : PublicTcpTableKept p before.sockets.tcp) (call : PublicCall p before after) :
     PublicTcpTableKept p after.sockets.tcp :=
   ⟨reached.ready_kept kept.ready call, call.socket_step.keeps_settings_fit p.storage.tcpEntries kept.fit,
-    reached.free_kept kept call⟩
+    reached.free_kept kept call,
+    (tcpNamedTagged_frame p.storage.tcpEntries).step (tcpNamedTagged_set p.storage.tcpEntries) call.socket_step
+      kept.tagged⟩
 
 /-- A new socket set has it. -/
 theorem PublicNetStart.tcpTableKept {state : p.State} (start : PublicNetStart p state) (reached : PublicReached p state m) :
     PublicTcpTableKept p state.sockets.tcp := by
   refine ⟨?_, socketSet_new_tcp_settings_fit p.storage.tcpEntries start.socketsNew,
-    tcpFreeUnnamed_of_new p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew⟩
+    tcpFreeUnnamed_of_new p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew,
+    socketSet_new_tcp_named_tagged p.storage.tcpEntries start.socketsNew⟩
   exact tcpTableReady_of_new p.storage.tcpLayer.rows p.storage.tcpEntries (deviceMtu := start.tcpHost.device_mtu)
     start.tcpNew start.installed rfl start.socketsNew reached.tcp_host_sound
 

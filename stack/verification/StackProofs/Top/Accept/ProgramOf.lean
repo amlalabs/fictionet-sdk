@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Refused
+import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 
 /-! # What the program knows, the native socket set and the records
@@ -140,10 +141,21 @@ structure GivenOf {R MB : Usize} (face : iface.InterfaceOf R MB) (g : Program) :
   asked : ∃ list, iface.InterfaceOf.ip_addrs face = ok list ∧ list.val = g.asked
   routes : ∃ list, iface.InterfaceOf.routes face = ok list ∧ list.val = g.routes
 
+/-- The TCP table has as many places as the settings say: TCP's own rows, and the entries. A handle
+can name each of them (`SocketSet::new` refuses more rows than a `u32` counts). -/
+def TcpPlaces (s : Settings) (table : p.TcpTable) : Prop :=
+  (∃ n, sockets.tcp.TcpSockets.rows p.tcp table = ok n ∧ n.val = s.tcpPlaces) ∧
+    (∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref table.entries = ok es ∧
+      es.length = s.tcpPlaces) ∧
+    s.tcpPlaces ≤ U32.max
+
 /-- The native state and the records hold what the program knows. -/
 structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program) (r : Records) : Prop where
   tcps : ∀ h, h ∈ g.tcps ↔ ∃ e, TcpNamed state.sockets h e
   tcpOnce : g.tcps.Nodup
+  /-- A handle the program does not hold has no connection. -/
+  unheld : ∀ h, h ∉ g.tcps → g.nm h = none
+  tcpPlaces : TcpPlaces s state.sockets.tcp
   tcp : ∀ h e, TcpNamed state.sockets h e → TcpSocketOf state.sockets g h e
   /-- A row left by its socket, till its connection is over. -/
   leaving : ∀ row e, TcpEntryAt state.sockets row e → (e.state = .Leaving ↔ ∃ x ∈ g.leaving, x.1 = row)

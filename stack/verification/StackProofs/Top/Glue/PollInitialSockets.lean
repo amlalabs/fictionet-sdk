@@ -538,4 +538,10 @@ theorem initial_related_and_reach
 #print axioms pollSocketEntryInvariants_of_new
 #print axioms initial_related_and_reach
 
+/-- TCP's row count is read from the host alone. -/
+theorem tcpSockets_rows_of_host {a b : sockets.tcp.TcpSockets TM TE B G C O} (host : b.host = a.host) :
+    sockets.tcp.TcpSockets.rows tcp b = sockets.tcp.TcpSockets.rows tcp a := by
+  unfold sockets.tcp.TcpSockets.rows
+  rw [host]
+
 end StackGlue.Poll
