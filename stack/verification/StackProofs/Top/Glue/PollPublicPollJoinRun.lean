@@ -155,6 +155,9 @@ theorem publicStepSeen_linkSteps (dev : ∀ o ∈ shown, o.ofDevice) : linkSteps
 theorem publicStepSeen_ipSteps (dev : ∀ o ∈ shown, o.ofDevice) : ipSteps Shown = ipLog := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
+theorem publicStepSeen_udps (dev : ∀ o ∈ shown, o.ofDevice) : udps Shown = log := by
+  read_shown
+  exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
 theorem publicStepSeen_device : PublicObservation.device Shown = PublicObservation.device shown := by read_shown
 theorem publicStepSeen_deviceLink : deviceLinkFrames Shown = deviceLinkFrames shown := by read_shown
 theorem publicStepSeen_read : framesRead Shown = framesRead shown := by read_shown
@@ -231,7 +234,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     ?_, ?_, ?_, ?_, ?_, frame.limit,
     PublicPollQuiet.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
-      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract),
+      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
+      (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩),
     ⟨?_, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]

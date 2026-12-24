@@ -94,7 +94,11 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
       (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last items []) := by
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
-    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl, ⟨rfl, stamped⟩,
+    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
+    .of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
+      (by simp [PublicObservation.linkSteps, List.filterMap_map])
+      (by simp [PublicObservation.udps, List.filterMap_map]),
+    ⟨rfl, stamped⟩,
     at_.tcpStepped synced above live, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,

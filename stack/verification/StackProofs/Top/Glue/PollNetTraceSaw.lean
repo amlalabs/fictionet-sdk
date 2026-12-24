@@ -48,8 +48,9 @@ states before and after. Stated so far for: `setAnyIp`, `joinGroup4`, `joinGroup
 `setIpAddrs`.
 
 THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
-from a configuration that was due) and TCP's own events are on the clock the stack has after the call
-(`PublicTcpTimed`). Which events they are is NOT FIXED here: `Valid` and `PublicReached`, which stand
+from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
+events are on the clock the stack has after the call (`PublicTcpTimed`). Which events they are is NOT FIXED here:
+  `Valid` and `PublicReached`, which stand
 beside `Saw` everywhere it is used, say what they fit.
 
 NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/

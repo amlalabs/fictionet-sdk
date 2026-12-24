@@ -38,9 +38,9 @@ theorem PublicCall.setHardwareAddr_steps {p : PublicProfile} {before : p.State} 
     (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran : PublicCall p before
       (before.withStack next)).StepsSaw model := by
   rcases stack_set_hardware_addr_moves reached ran with
-    ⟨station, valid, given, medium, -, -, after⟩ | ⟨-, refused, -, after⟩
+    ⟨station, valid, given, medium, yes, -, after⟩ | ⟨-, refused, -, after⟩
   · exact .setting (station_valid (station_individual valid) _ rfl rfl) after
-      (Or.inl ⟨station, valid, given, medium, rfl, rfl⟩)
+      (Or.inl ⟨station, valid, given, medium, yes, rfl, rfl⟩)
   · exact .setting (.quiet _ rfl rfl) after
       (Or.inr ⟨fun station given medium => refused medium station given, rfl, rfl⟩)
 

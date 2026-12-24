@@ -21,7 +21,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   obtain ⟨target, link, ip, owed, -, lower, linkQuiet, whenFalse, whenTrue⟩ :=
     reached.lower.configured_exact run
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
+  obtain ⟨linkRead, ipRead, _, _, _, _, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
   have joined := lower.joined reached.crossed.lower.linked
   have after : PublicReached p (before.withIface next)
       (m.configured (if accepted then before.ifaceState.cx.addressing else m.applied) target link ip owed) :=
@@ -59,7 +59,8 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
       | true =>
         rw [whenTrue rfl] at he
         obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-        exact ⟨pending, before.ifaceState, next, ran, rfl, rfl⟩ }
+        exact ⟨pending, before.ifaceState, next, ran, rfl, rfl⟩
+    udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
   refine ⟨_, configurationSeen link ip, m.configured_follows _ target link ip (owed := owed), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
