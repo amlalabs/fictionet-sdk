@@ -1,14 +1,11 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
-import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
-import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Top.Form.FirstHop
 
 /-! # Why the host sends no ICMPv6 error about a packet
 
-A packet accepted for a transport protocol always decodes, and each way in which the native
-report stays silent is one of five reasons. -/
+Each way in which the native report stays silent is one of five reasons. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -41,47 +38,6 @@ def QuietEnd6 (cfg : HostConfig) (r4 : List routes.Route4) (r6 : List routes.Rou
     (q : Whole.State) (now : Nat) (r : Reassembly) : Prop :=
   r.zero = none ∨ r.abandoned = true ∨
   ∃ z, r.zero = some z ∧ QuietError6 cfg r4 r6 q now z.invoking z.linkGroup
-
-/-- A packet accepted for a protocol other than IPsec decodes to that protocol. -/
-theorem accepted6_decodes {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
-    {g6 : List U128} (p : Slice U8) {protocol position : Nat}
-    (accepted : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) protocol position)
-    (esp : protocol ≠ 50) (ah : protocol ≠ 51) :
-    ∃ h pr at_, fictionet_proto_ip.ipv6.decode
-        fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h) ∧
-      h.tail = .Upper pr at_ ∧ pr.val = protocol := by
-  obtain ⟨decoded, run, spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
-  cases decoded with
-  | Err e =>
-    have := reasm_not_acc_of_decode_err c e4 e6 g4 g6 _ e (by cases e <;> exact spec) _ _ accepted
-    omega
-  | Ok h =>
-    obtain ⟨well, -, -, -, -, jumbo, -⟩ := native_v6_decode_ok_readback p h run
-    have agrees := walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) well.2.2 jumbo well.1 well.2.1
-      (native_v6_decode_ok_option_limit p h run)
-    have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
-    rw [run, WP.spec_ok] at shown
-    have result := shown.1
-    have walked := accepted.2.2
-    cases tail : h.tail with
-    | Upper pr at_ =>
-      rw [tail] at result
-      have := (agrees.upper _ _ result).symm.trans walked
-      injection this with same
-      exact ⟨h, pr, at_, run, tail, same⟩
-    | Ipsec pr at_ =>
-      rw [tail] at result
-      obtain ⟨ipsec, walk⟩ := agrees.ipsec _ _ result
-      have := walk.symm.trans walked
-      injection this with same
-      omega
-    | NoNext at_ =>
-      rw [tail] at result
-      cases (agrees.no_next _ result).symm.trans walked
-    | Fragment at_ =>
-      rw [tail] at result
-      obtain ⟨_, _, walk⟩ := agrees.fragment _ result
-      cases walk.symm.trans walked
 
 /-- With no route in the native lookup there is no first hop, whatever the IPv4 routes. -/
 theorem noFirstHop6 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}

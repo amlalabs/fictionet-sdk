@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
-import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Top.ErrorRate
 
 /-! # The IPv4 errors IP owes, and the limit on their rate
 

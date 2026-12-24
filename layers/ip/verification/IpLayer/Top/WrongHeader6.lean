@@ -127,7 +127,7 @@ theorem overPadded6_of_decode (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal))
     (limit : Ipv6Walk.spec6 refusal = none) : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) := by
   have shown := Ipv6Walk.decode_spec Ipv6Walk.receiver_represents Ipv6Walk.receiver_upper p
-  rw [decode, WP.spec_ok] at shown
+  rw [decode, WP.spec_ok, ← wire_eq] at shown
   cases refusal with
   | OptionLimit => exact overPadded6_of_native_limit (by rw [shown]; simp)
   | _ => simp [Ipv6Walk.spec6] at limit

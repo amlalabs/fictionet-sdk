@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.Build
+import IpLayer.Top.InitialState
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.PollInitialIfaceReadback

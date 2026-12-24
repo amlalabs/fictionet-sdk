@@ -4,12 +4,11 @@ import IpLayer.Lemmas.Host.SendsFrom6
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Owes
-import IpLayer.Inv.Limit
 import IpLayer.Effect.Constants
 
-/-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
+/-! # The ICMP output ring (`icmp::Icmp`)
 
-This file: `length_u32_ok`, `front_spec`, `pop_spec`, `pop_into_spec`, `slot_push`, `limit_take_ok`, and more. `Owes` is in `Inv/Owes.lean`, `LimitInv` in `Inv/Limit.lean`. -/
+This file: `length_u32_ok`, `front_spec`, `pop_spec`, `pop_into_spec`, `slot_push`, and more. `Owes` is in `Inv/Owes.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -658,66 +657,5 @@ theorem slot_push
           (by rw [hfrv]; omega) (by rw [hfrv, show s'.val.length = q.size.val from hs'len]; omega)]
         congr 1
         rw [hfrv]; omega
-
-/-! ## `icmp::Limit` vs `Icmp6RateLimited 10 10` (RFC 4443 2.4 (f)) -/
-
-theorem limitInv_new :
-    icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧
-      LimitInv { tokens := 10#u64, last := 0#u64 } [] := by
-  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
-  refine ⟨by unfold icmp.Limit.new; rw [hB],
-    by refine { tokens_le := by decide, past_le_last := by simp, rate_limited := fun _ _ => by simp,
-                potential := fun _ => by simp, tight := fun h => absurd h (by decide) }⟩
-
-theorem limitInv_rateLimited (lim : icmp.Limit) (past : List Nat)
-    (h : LimitInv lim past) : Icmp6RateLimited 9 1 (past.map (· / 100)) := h.rate_limited
-
-/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
-`≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
-theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
-    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 := by
-  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
-  have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ⦄ := by
-    unfold icmp.Limit.take
-    step as ⟨nt, hnt⟩
-    step as ⟨lt, hlt⟩
-    by_cases hgt : nt > lt
-    · simp only [hgt, ↓reduceIte, hB]
-      have hgtv : lt.val < nt.val := by scalar_tac
-      step as ⟨el, hel⟩
-      step as ⟨rm, hrm⟩
-      by_cases hge : el >= rm
-      · simp only [hge, ↓reduceIte, bind_ok]
-        have hne0 : ¬ (10#u64 = 0#u64) := by decide
-        simp only [hne0, ↓reduceIte]
-        step as ⟨r, hr⟩
-        show r.val ≤ 10; omega
-      · simp only [hge, ↓reduceIte]
-        have hlt_el : el.val < rm.val := by scalar_tac
-        step as ⟨sum, hsum⟩
-        by_cases hz : sum = 0#u64
-        · simp only [hz, ↓reduceIte, WP.spec_ok]; decide
-        · simp only [hz, ↓reduceIte]
-          have hpos : 0 < sum.val := by
-            have : sum.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
-            omega
-          step as ⟨r, hr⟩
-          show r.val ≤ 10; omega
-    · simp only [hgt, ↓reduceIte]
-      rw [bind_ok]
-      change (if lim.tokens = 0#u64 then ok (false, ({ tokens := lim.tokens, last := lim.last } : icmp.Limit))
-        else do
-          let i2 ← lim.tokens - 1#u64
-          ok (true, ({ tokens := i2, last := lim.last } : icmp.Limit))) ⦃ res => res.2.tokens.val ≤ 10 ⦄
-      by_cases hz : lim.tokens = 0#u64
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]; exact htok
-      · simp only [hz, ↓reduceIte]
-        have hpos : 0 < lim.tokens.val := by
-          have : lim.tokens.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
-          omega
-        step as ⟨r, hr⟩
-        show r.val ≤ 10; omega
-  obtain ⟨⟨b, l'⟩, hok, hle⟩ := ok_of_spec htake
-  exact ⟨b, l', hok, hle⟩
 
 end IpLayerQueue

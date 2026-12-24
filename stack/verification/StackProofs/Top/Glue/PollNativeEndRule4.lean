@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNativeEndReason6
 import StackProofs.Top.Glue.PollNativeRouter4Hop
 import IpLayer.Top.Runs.TakenStep
-import IpLayer.Lemmas.SpecFields.FragEvent4
 
 /-! # The ends of a run of the timer are read with working IPv4 routes
 
@@ -20,8 +19,8 @@ variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 
 private theorem end4_paths {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {now : Nat} {k : Key}
     {owe : List StackBoundary.Frame} (step : Whole.Step cfg ch q (.expireReasm4 now k owe) q') : q'.paths = q.paths := by
-  obtain ⟨_, facts⟩ := step_expire_reasm4_facts step
-  rw [facts.state_eq]
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := step
+  rfl
 
 private theorem end6_paths {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {now : Nat} {k : Key}
     {owe : Option StackBoundary.Frame} (step : Whole.Step cfg ch q (.expireReasm6 now k owe) q') : q'.paths = q.paths := by

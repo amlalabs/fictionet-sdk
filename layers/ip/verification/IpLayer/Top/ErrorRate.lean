@@ -1,9 +1,10 @@
-import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Effect.Constants
 
-/-! # The ICMP output ring (`icmp::Icmp`) and error rate limit (`icmp::Limit`)
+/-! # The limit on the rate of ICMP errors (`icmp::Limit`, RFC 4443 2.4 (f))
 
-This file: `limit_take_spec`, `icmp_new_spec`. -/
+`LimitInv limit past` says the limit has counted the errors sent at the times `past`. A new limit has
+counted none (`limitInv_new`), and `limit_take_spec` says what it allows next. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -12,7 +13,86 @@ set_option autoImplicit false
 
 namespace IpLayerQueue
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+/-- Token-bucket invariant linking `lim : icmp.Limit` (100 ms ticks, `BURST = 10`,
+refill +1 per 100 ms tick) to the history `past` of ICMPv6 error origination
+timestamps (in milliseconds), giving an exact mathematical bijection with
+`Icmp6RateLimited 9 1 (past.map (· / 100))` (RFC 4443 2.4 (f)):
+* `lim.tokens ≤ 10` (`BURST`),
+* every recorded time `x ∈ past` has `x / 100 ≤ lim.last.val / 100`,
+* `Icmp6RateLimited 9 1 (past.map (· / 100))` holds,
+* upper potential: for every tick `t`, `count(past, ≥ t) + lim.tokens ≤ 10 + (last/100 - t)`,
+* tightness: whenever `lim.tokens < 10`, some tick `t ≤ last/100` achieves equality,
+  so `Limit.take` returns `false` if and only if appending `now` violates `Icmp6RateLimited 9 1`. -/
+structure LimitInv (lim : icmp.Limit) (past : List Nat) : Prop where
+  tokens_le : lim.tokens.val ≤ 10
+  past_le_last : ∀ x ∈ past, x / 100 ≤ lim.last.val / 100
+  rate_limited : Icmp6RateLimited 9 1 (past.map (· / 100))
+  /-- Upper potential: per tick `t`, the errors since `t` plus the tokens left stay within the
+  burst plus the refills since `t`. -/
+  potential : ∀ t, (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val ≤
+    10 + (lim.last.val / 100 - t)
+  /-- Tightness: below a full bucket some tick `t ≤ last / 100` meets the potential exactly. -/
+  tight : lim.tokens.val < 10 →
+    ∃ t, t ≤ lim.last.val / 100 ∧
+      (past.filter (fun x => decide (t ≤ x / 100))).length + lim.tokens.val =
+        10 + (lim.last.val / 100 - t)
+
+/-- A new limit has counted no error. -/
+theorem limitInv_new :
+    icmp.Limit.new = ok { tokens := 10#u64, last := 0#u64 } ∧
+      LimitInv { tokens := 10#u64, last := 0#u64 } [] := by
+  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
+  refine ⟨by unfold icmp.Limit.new; rw [hB],
+    by refine { tokens_le := by decide, past_le_last := by simp, rate_limited := fun _ _ => by simp,
+                potential := fun _ => by simp, tight := fun h => absurd h (by decide) }⟩
+
+/-- `icmp.Limit.take` always succeeds (`ok (allowed, lim')`) for any token count
+`≤ 10` (used for the separate IPv4 error rate limit `host.limit4`). -/
+theorem limit_take_ok (lim : icmp.Limit) (now : U64) (htok : lim.tokens.val ≤ 10) :
+    ∃ allowed lim', icmp.Limit.take lim now = ok (allowed, lim') ∧ lim'.tokens.val ≤ 10 := by
+  have hB : icmp.BURST = 10#u64 := IpEffect.icmp_BURST_eq
+  have htake : icmp.Limit.take lim now ⦃ res => res.2.tokens.val ≤ 10 ⦄ := by
+    unfold icmp.Limit.take
+    step as ⟨nt, hnt⟩
+    step as ⟨lt, hlt⟩
+    by_cases hgt : nt > lt
+    · simp only [hgt, ↓reduceIte, hB]
+      have hgtv : lt.val < nt.val := by scalar_tac
+      step as ⟨el, hel⟩
+      step as ⟨rm, hrm⟩
+      by_cases hge : el >= rm
+      · simp only [hge, ↓reduceIte, bind_ok]
+        have hne0 : ¬ (10#u64 = 0#u64) := by decide
+        simp only [hne0, ↓reduceIte]
+        step as ⟨r, hr⟩
+        show r.val ≤ 10; omega
+      · simp only [hge, ↓reduceIte]
+        have hlt_el : el.val < rm.val := by scalar_tac
+        step as ⟨sum, hsum⟩
+        by_cases hz : sum = 0#u64
+        · simp only [hz, ↓reduceIte, WP.spec_ok]; decide
+        · simp only [hz, ↓reduceIte]
+          have hpos : 0 < sum.val := by
+            have : sum.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
+            omega
+          step as ⟨r, hr⟩
+          show r.val ≤ 10; omega
+    · simp only [hgt, ↓reduceIte]
+      rw [bind_ok]
+      change (if lim.tokens = 0#u64 then ok (false, ({ tokens := lim.tokens, last := lim.last } : icmp.Limit))
+        else do
+          let i2 ← lim.tokens - 1#u64
+          ok (true, ({ tokens := i2, last := lim.last } : icmp.Limit))) ⦃ res => res.2.tokens.val ≤ 10 ⦄
+      by_cases hz : lim.tokens = 0#u64
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true hz), WP.spec_ok]; exact htok
+      · simp only [hz, ↓reduceIte]
+        have hpos : 0 < lim.tokens.val := by
+          have : lim.tokens.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by rw [e]; rfl))
+          omega
+        step as ⟨r, hr⟩
+        show r.val ≤ 10; omega
+  obtain ⟨⟨b, l'⟩, hok, hle⟩ := ok_of_spec htake
+  exact ⟨b, l', hok, hle⟩
 
 /-- What `icmp.Limit.take` answers: whether the error is `allowed`, and the limit `lim'` after. -/
 structure LimitTakePost (lim : icmp.Limit) (past : List Nat) (now : U64)
@@ -222,51 +302,5 @@ theorem limit_take_spec (lim : icmp.Limit) (past : List Nat) (now : U64)
   exact ⟨allowed, lim',
     { run := hok, last_tick := kept.last_tick, allowed_true := kept.allowed_true,
       allowed_false := kept.allowed_false }⟩
-
-/-- What `icmp.Icmp.new` builds: a ring `q` that owes nothing, with the layout's `count` and
-`size`. -/
-structure IcmpNewPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (q : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  run : icmp.Icmp.new mem queue bytes layout = ok q
-  owes : Owes mem q []
-  count_eq : q.count = layout.messages
-  size_eq : q.size = layout.message_bytes
-
-/-- `icmp.Icmp.new` establishes `Owes mem q []` from lawful message arenas and
-validated `memory.Layout` bounds. -/
-theorem icmp_new_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hlaws : MemLaws mem)
-    (queue : Ms) (bytes : Mb) (layout : memory.Layout)
-    (hcnt_pos : 0 < layout.messages.val)
-    (hsize_u32 : layout.message_bytes.val ≤ U32.max)
-    (hmul : layout.messages.val * layout.message_bytes.val ≤ Usize.max)
-    (hms_fit : ∀ ms, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref queue = ok ms →
-      layout.messages.val ≤ ms.length)
-    (hbs_fit : ∀ bs, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref bytes = ok bs →
-      layout.messages.val * layout.message_bytes.val ≤ bs.length) :
-    ∃ q, IcmpNewPost mem queue bytes layout q := by
-  obtain ⟨ms0, hms0⟩ := hlaws.refM queue
-  obtain ⟨bs0, hbs0⟩ := hlaws.refB bytes
-  obtain ⟨back, hmut, hback⟩ := hlaws.mutM queue ms0 hms0
-  have hclone : icmp.Message.Insts.CoreCloneClone.clone icmp.NO_MESSAGE ⦃ v => v = icmp.NO_MESSAGE ⦄ := by
-    unfold icmp.Message.Insts.CoreCloneClone.clone; simp only [WP.spec_ok]
-  obtain ⟨ms1, hfill, hms1_len, _⟩ :=
-    ok_of_spec (core.slice.Slice.fill.spec icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE hclone)
-  have href1 := hback ms1 hms1_len
-  refine ⟨{ queue := back ms1, bytes := bytes, count := layout.messages,
-            size := layout.message_bytes, start := 0#usize, len := 0#usize },
-    { run := ?_, owes := ?_, count_eq := rfl, size_eq := rfl }⟩
-  · unfold icmp.Icmp.new
-    rw [hmut, bind_ok]
-    show (Std.bind (core.slice.Slice.fill icmp.Message.Insts.CoreCloneClone ms0 icmp.NO_MESSAGE) _) = _
-    rw [hfill, bind_ok]
-  · exact { count_pos := hcnt_pos, start_lt := by simpa using hcnt_pos,
-                            len_le := by scalar_tac, arena_bound := hmul, size_le := hsize_u32, frames_len := rfl,
-                            slices := ⟨ms1, bs0, { queue_ref := href1, bytes_ref := hbs0,
-                                                   message_room := by rw [hms1_len]; exact hms_fit ms0 hms0, byte_room := hbs_fit bs0 hbs0,
-                                                   slots := fun i hi => by simp at hi }⟩ }
 
 end IpLayerQueue

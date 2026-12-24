@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpTakenError
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import StackProofs.Top.Glue.PollNativeQuietError6
+import IpLayer.Top.Accepted6
 import StackProofs.Top.Glue.PollNativeOwedHop6
 import IpLayer.Step.V6.Icmp
 
