@@ -26,17 +26,17 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g 
 theorem tellsTcp_listen_unknown (program : ProgramOf o s before g r) (at_ : sockets.ListenEndpoint)
     (refused : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)
     (step : Step) : TellsTcp o s r' step [] g g (.tcpListen handle at_ (.Err .InvalidHandle)) :=
-  ⟨fun _ h => nomatch h, .handle fun held => program.tcp_not_refused held refused, rfl⟩
+  ⟨fun _ h => (nomatch h), .handle fun held => program.tcp_not_refused held refused, rfl⟩
 
 theorem tellsTcp_listen_port {at_ : sockets.ListenEndpoint} (zero : at_.port = 0#u16) (r' : Records) (step : Step) :
     TellsTcp o s r' step [] g g (.tcpListen handle at_ (.Err .Unaddressable)) :=
-  ⟨fun _ h => nomatch h, .port zero, rfl⟩
+  ⟨fun _ h => (nomatch h), .port zero, rfl⟩
 
 theorem tellsTcp_connect_unknown (program : ProgramOf o s before g r) (remote : sockets.Endpoint)
     (from_ : sockets.ListenEndpoint)
     (refused : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)
     (step : Step) : TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err .InvalidHandle)) :=
-  ⟨fun _ h => nomatch h, rfl, .handle fun held => program.tcp_not_refused held refused⟩
+  ⟨fun _ h => (nomatch h), rfl, .handle fun held => program.tcp_not_refused held refused⟩
 
 /-- No ends to open. The addresses are those of the running stack (`AddressesHeld.start`, `.step`), and the MTU
 is the one the settings and the device share. -/
@@ -48,7 +48,7 @@ theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p bef
     TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err e)) := by
   have shown : step.addressing = before.ifaceState.cx.addressing :=
     (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans addressing)).symm
-  refine ⟨fun _ h => nomatch h, rfl, ?_⟩
+  refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
   rw [shown]
   exact connectRefused_of_active_ends held (settings.mtu.trans reached.lower.deviceMtu.symm) none_
 
@@ -56,18 +56,18 @@ theorem tellsTcp_accept_unknown (program : ProgramOf o s before g r) {listener :
     (row : listener.row = some handle)
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)
     (step : Step) : TellsTcp o s r' step [] g g (.tcpAccept listener (.Err .InvalidHandle) listener) :=
-  ⟨fun _ h => nomatch h, rfl, rfl,
+  ⟨fun _ h => (nomatch h), rfl, rfl,
     .handle handle row fun held => program.tcp_not_refused held (tcpSockets_status_err_spec status)⟩
 
 theorem tellsTcp_accept_port {listener : sockets.listener.Listening} (zero : listener.«local».port = 0#u16)
     (r' : Records) (step : Step) :
     TellsTcp o s r' step [] g g (.tcpAccept listener (.Err .Unaddressable) listener) :=
-  ⟨fun _ h => nomatch h, rfl, rfl, .port zero⟩
+  ⟨fun _ h => (nomatch h), rfl, rfl, .port zero⟩
 
 theorem tellsTcp_close_unknown (program : ProgramOf o s before g r)
     (refused : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ())) (r' : Records)
     (step : Step) : TellsTcp o s r' step [] g (g.ending handle none) (.tcpClose handle .unknownHandle) :=
-  ⟨fun _ h => nomatch h, rfl, fun held => program.tcp_not_refused held refused⟩
+  ⟨fun _ h => (nomatch h), rfl, fun held => program.tcp_not_refused held refused⟩
 
 #print axioms tellsTcp_listen_unknown
 #print axioms tellsTcp_listen_port

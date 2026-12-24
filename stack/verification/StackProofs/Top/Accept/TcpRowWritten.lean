@@ -178,7 +178,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       cases k; cases h; simp_all
     · exact (minted (tag.symm.trans (here.gone in_).1)).elim
   -- On the other rows the same handles name the entries, with the reports written in.
-  have off_row {k e} (row : k.row ≠ h.row) := tcpNamed_after (e := e) fun e => written.others k.row e row
+  have off_row {k : sockets.TcpHandle} {e : sockets.TcpEntry} (row : k.row ≠ h.row) := tcpNamed_after (e := e) fun e => written.others k.row e row
   refine
     { tcps := fun k => ?_
       tcpOnce := once

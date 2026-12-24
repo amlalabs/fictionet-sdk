@@ -58,6 +58,7 @@ theorem ProgramOf.tcp_name_at (program : ProgramOf o s before g r) (minted : han
     simpa using congrArg Result.ok here
   unfold sockets.tcp.TcpSockets.name_at
   rw [read, Std.bind_ok, got, Std.bind_ok, nm]
+  dsimp only
   cases e.opened <;> rfl
 
 /-- The connection the ledger has for a handle holds the row. -/
