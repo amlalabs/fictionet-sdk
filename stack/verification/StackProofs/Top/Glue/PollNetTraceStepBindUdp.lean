@@ -388,7 +388,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history, accepted := accepted }, udpRanSeen run items,
     .stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp udp ?_ reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       runEq, logEq]

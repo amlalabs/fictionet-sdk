@@ -75,7 +75,7 @@ theorem PublicCall.ShowsNoLower.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
   refine ⟨{ model with
       tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls },
     tcpRanSeen steps calls, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
-    ⟨?_, live, ?_, ?_, ?_⟩, linkSteps, ipSteps⟩
+    reached.of_same_link rfl rfl rfl ?_ live ?_ ?_ ?_, linkSteps, ipSteps⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil]
   · rw [links, deviceFrames]; rfl
@@ -148,9 +148,9 @@ theorem PublicReached.udpRan_quiet {next : p.UdpTable} (reached : PublicReached 
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history }, udpRanSeen run items, fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
-      ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩, linkSteps, ipSteps⟩
+      ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩ ?_ reached.synced, linkSteps, ipSteps⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history, items']
@@ -239,9 +239,9 @@ theorem PublicReached.udpRewritten_quiet {next : p.UdpTable} (reached : PublicRe
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history, accepted := accepted }, udpRanSeen run items, fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl ⟨[], numbers.symm⟩ ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table ordinals'.source_positions,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp ⟨rows.carrier table ordinals'.source_positions,
       ⟨q', tagged, st', ordinals'⟩, ledger.imp fun owing held => ⟨held.1.map _ (PublicUdpOrdinalEntry.mapSource_stays
-        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩, ?_, reached.synced⟩,
+        fun e => (keeps e).1), ⟨held.2.slot.trans (by rw [slot.1]), fun id here => ?_⟩⟩, rooms⟩ ?_ reached.synced,
     linkSteps, ipSteps⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
@@ -319,9 +319,9 @@ theorem PublicCall.ShowsNoLower.udpAccepted {next : p.UdpTable} {call : PublicCa
   refine ⟨{ model with udp := history, accepted := model.accepted ++ [publicUdpOrdinalBirth s pos queue] },
     udpSendSeen run added, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
       (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
-        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩,
+        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩ ?_ reached.synced,
     linkSteps, ipSteps⟩
   · obtain ⟨udpSteps, udps⟩ := seen_udp (p := p) run added
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,

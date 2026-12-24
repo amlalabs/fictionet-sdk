@@ -114,12 +114,12 @@ theorem PublicReached.configured {before : p.State} {m : PublicModel p} (reached
       (m.configured (if accepted then requested else m.applied) target link ip owed) := by
   obtain ⟨target, link, ip, owed, calls, lower⟩ := reached.lower.configured ran
   have joined := lower.joined reached.crossed.lower.linked
-  exact ⟨target, link, ip, owed, calls, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
-    synced := reached.synced }⟩
+  exact ⟨target, link, ip, owed, calls,
+    reached.of_link_log_append rfl rfl rfl lower reached.tcp
+      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+        upper := reached.crossed.upper }
+      reached.synced⟩
 
 #print axioms PublicReached.configured
 #print axioms PublicModel.configured_follows

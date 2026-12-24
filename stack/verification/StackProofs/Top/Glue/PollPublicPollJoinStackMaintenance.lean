@@ -225,6 +225,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
       timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
   exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit) rfl rfl ipQuiet linkNormal
+    (fun b mem => by obtain ⟨_, _, h⟩ := List.mem_flatMap.mp mem; simp [Machines.Calls.pulled] at h)
     ⟨(ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]), events.alone.units rfl⟩
 
 #print axioms MaintenanceIpEvents.alone

@@ -222,7 +222,8 @@ def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB 
   ChainInv (networkStill p.R p.MB)
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipStill p.R p.MB) (LayerSince (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkLog m.linkEvents)
+      (ChainInv linkTakes (ipStill p.R p.MB)
+        (LayerSince (LinkLeftNormalFrom m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkLog m.linkEvents)
         (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst

@@ -107,12 +107,12 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
       .own (m.configured_follows _ _ [] ip (owed := owed)) calls rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
-    overLimit := fun _ here => by rw [over] at here; cases here }, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                 upper := reached.crossed.upper }
-    synced := reached.synced }⟩
+    overLimit := fun _ here => by rw [over] at here; cases here },
+    reached.of_link_log_append rfl rfl rfl lower reached.tcp
+      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+        upper := reached.crossed.upper }
+      reached.synced⟩
 
 #print axioms ipNativeUnifiedRel_any_ip
 #print axioms PublicLowerReached.any_ip_set

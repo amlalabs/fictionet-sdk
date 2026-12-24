@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceStepQuietLower
 import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Top.Glue.PollNativeGivenSetters
-import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Effect.Iface.DrawPort
 
 /-! # Interface reads, wake reads, and non-IP setters emit no Link or IP log events -/
@@ -42,14 +41,8 @@ theorem PublicCall.setReceiveLimit_shows_quiet (reached : PublicReached p before
     {limit : Usize} {next : Stack p.R p.MB}
     (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) :
     (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran :
-      PublicCall p before (before.withStack next)).ShowsNoLower model := by
-  rw [StackEffect.set_receive_limit_eq] at ran
-  cases Library.ok_inj ran
-  obtain ⟨⟨lower, ready, sources, anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed⟩,
-    tcp, udp, crossed, synced⟩ := reached
-  exact .quietCall rfl ⟨⟨lower, ⟨ready.1, ready.2, ready.3⟩, ⟨sources.1, sources.2, sources.3, sources.4⟩,
-    anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed⟩, tcp,
-    ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩, crossed, synced⟩
+      PublicCall p before (before.withStack next)).ShowsNoLower model :=
+  .quietCall rfl (reached.receiveLimit ran)
 
 theorem PublicCall.drawPort_shows_quiet (reached : PublicReached p before model)
     {answer : U16} {next : iface.context.Context}

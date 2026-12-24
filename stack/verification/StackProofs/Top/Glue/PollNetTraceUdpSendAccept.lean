@@ -141,9 +141,9 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
   refine ⟨{ model with udp := history, accepted := model.accepted ++ [publicUdpOrdinalBirth s pos queue] },
     udpSendSeen run added, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl
       (by rw [List.map_append]; exact List.prefix_append ..) ?_ ?_ ?_ ?_,
-    ⟨{ reached.lower with }, reached.tcp,
+    reached.of_same_link rfl rfl rfl { reached.lower with } reached.tcp
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
-        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩⟩
+        ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩ ?_ reached.synced⟩
   · obtain ⟨udpSteps, udps⟩ := seen_udp (p := p) run added
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       history]

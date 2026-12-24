@@ -60,7 +60,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
   have changed : timed.changed = before.ifaceState.changed := by
     cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
   exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack]) changed (by rw [cx])
-    (PublicReached.clocked (state := before.withIface timed) ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩
+    (PublicReached.clocked (state := before.withIface timed) (at_.of_same_link rfl rfl rfl lower at_.tcp at_.udp at_.crossed at_.synced)
       timed.stack.last_now) ⟨rfl, rfl, rfl⟩
 
 #print axioms public_clock_law

@@ -74,7 +74,7 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     PublicPollQuiet.of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
       (by simp [PublicObservation.linkSteps, List.filterMap_map]),
-    ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
+    at_.of_same_link rfl rfl rfl { at_.lower with } ?_ ?_ ?_ (.inl synced), synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]

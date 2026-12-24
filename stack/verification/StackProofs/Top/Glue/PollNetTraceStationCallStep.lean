@@ -92,7 +92,8 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
     tcp := reached.tcp
     udp := { reached.udp with }
     crossed := { reached.crossed with
-      lower := { reached.crossed.lower with lower := ?_ } } }
+      lower := { reached.crossed.lower with lower := ?_ } }
+    linkLeft := reached.linkLeft.append_log }
   · have old := reached.lower
     obtain ⟨due, linkClock, ipClock⟩ := old.ready
     have sources := old.sources

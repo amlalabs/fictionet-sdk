@@ -77,11 +77,11 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
       List.filterMap_map]
     bypass := fun _ here => by simp [lowerSeen] at here
     read := by simp [lowerSeen, PublicObservation.framesRead, List.filterMap_map]
-    overLimit := by simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map] }, {
-    lower, tcp := reached.tcp
-    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-    crossed := reached.crossed.lowerWent alone lower
-    synced := reached.synced }⟩
+    overLimit := by simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map] },
+    reached.of_link_log_append rfl rfl (by simp [PublicModel.lowerWent]) lower reached.tcp
+      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      (reached.crossed.lowerWent alone lower)
+      reached.synced⟩
 
 #print axioms PublicLowerReached.timeout_set
 #print axioms timeoutCalls_alone

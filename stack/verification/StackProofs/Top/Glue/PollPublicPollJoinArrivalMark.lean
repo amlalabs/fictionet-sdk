@@ -16,8 +16,8 @@ variable {p : PublicProfile}
 /-- What the sockets heard of arrivals is read by no layer. -/
 theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
     PublicPollAt p (state.withSockets { state.sockets with arrived_changed := mark }) m :=
-  ⟨at_.lower, at_.tcp, ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible,
-    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩, at_.crossed, at_.synced⟩
+  at_.of_same_link rfl rfl rfl at_.lower at_.tcp ⟨⟨at_.udp.carrier.rows, at_.udp.carrier.table, at_.udp.carrier.eligible,
+    at_.udp.carrier.aligned⟩, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩ at_.crossed at_.synced
 
 /-- A step that ends with the arrival bit changed ran as the same step. -/
 theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}

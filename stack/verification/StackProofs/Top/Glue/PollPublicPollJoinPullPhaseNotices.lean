@@ -148,11 +148,8 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
           PublicNoneSent m next) := by
     obtain ⟨H, after, quiet⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
       (s := start) (control := initControl) rfl joined native'
-    have kept : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := by
-      obtain ⟨_, _, _, ⟨_, _, ⟨_, _, _, top, _⟩, _⟩, _⟩ := after
-      exact top.clock_inv.device_mtu_eq
     exact (PublicJoinedSince.ran (before := before) (control := initControl) (H := H) (shown := []) at_ after
-      (frame kept)
+      (frame after.synced)
       (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
       (.inl quiet.came)
       (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩

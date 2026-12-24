@@ -24,11 +24,11 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   have joined := lower.joined reached.crossed.lower.linked
   have after : PublicReached p (before.withIface next)
       (m.configured (if accepted then before.ifaceState.cx.addressing else m.applied) target link ip owed) :=
-    { lower, tcp := reached.tcp
-      udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-      crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                   upper := reached.crossed.upper }
-      synced := reached.synced }
+    reached.of_link_log_append rfl rfl rfl lower reached.tcp
+      ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+      { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+        upper := reached.crossed.upper }
+      reached.synced
   have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) := {
     changed := fun _ => pending
     addressing := by

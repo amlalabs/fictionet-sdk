@@ -156,7 +156,8 @@ theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel
       crossed := { reached.crossed with
         lower := { reached.crossed.lower with
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } }
-      synced := reached.synced.imp_left fun synced => mtu.trans synced }
+      synced := reached.synced.imp_left fun synced => mtu.trans synced
+      linkLeft := reached.linkLeft.append_log }
 
 #print axioms PublicCall.learnNeighbour4_shows
 
