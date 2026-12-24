@@ -6,13 +6,12 @@ import LinkLayer.Top.Nd.Bridge
 
 /-! # No deadline of Neighbor Discovery has passed
 
-`Ahead c₀ l t`: at every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack
-the timers have and whatever the device put off, and also when an earlier deadline was missed. It holds at the
-next time after a `prepare` that has nothing to send (`LinkConfigRel.ahead_of_prepare`), also when packets were
-taken from above after it in the same millisecond (`LinkConfigRel.quiet_of_prepare`, then
-`LinkConfigRel.quiet_of_wrap` for each packet, then `LinkConfigRel.ahead_of_quiet`), and at every later time
-up to the one the link asks to be woken at (`LinkConfigRel.ahead_of_wake`). The first and the last ask that the device put
-nothing off at the link's time.
+`Ahead c₀ l t`: at every state the rules reach by the history `l`, nothing is overdue at `t`, whatever slack the
+timers have and whatever the device put off, and also when an earlier deadline was missed. It holds at the next time
+after a `prepare` that has nothing to send (`LinkConfigRel.ahead_of_prepare`), also when packets were taken from
+above after it in the same millisecond (`LinkConfigRel.quiet_of_prepare`, then `LinkConfigRel.quiet_of_wrap` for
+each packet, then `LinkConfigRel.ahead_of_quiet`), and at every time up to the one the link asks to be woken at
+(`LinkConfigRel.ahead_of_wake`). The first and the last ask that the device put nothing off at the link's time.
 
 The link drops an answer for an anycast address that it could not send in its second. The rules then owe it
 for ever, so here no anycast address was asked for (`NoAnycast`). -/
@@ -72,7 +71,7 @@ theorem NoAnycast.own (none_ : NoAnycast l)
     | directLearn4 _ _ _ => rw [step.2]; exact before_
 
 /-- One state of the history speaks for all. -/
-private theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
+theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (timers : ¬ TimerPassed (effectiveConfig c₀ cs) cs.state.nd t) (answers : ¬ AnswerPassed cs.state.nd t) :
     Ahead c₀ l t := by
   intro cs' runs' slack deferrals overdue
@@ -144,14 +143,14 @@ theorem LinkConfigRel.ahead_of_prepare {now : U64} (before : LinkConfigRel c₀ 
     Ahead c₀ l' (s'.now.val + 1) :=
   after.ahead_of_quiet (before.quiet_of_prepare run after free) none_
 
-/-- Nothing is overdue at any later time up to the one the link asks to be woken at. -/
+/-- Nothing is overdue at any time up to the one the link asks to be woken at. -/
 theorem LinkConfigRel.ahead_of_wake {w : U64} (rel : LinkConfigRel c₀ s l h) (wakes : linkLayer.wake s = ok w)
     (free : LinkEffect.deferredAt s.deferred s.now = false) (none_ : NoAnycast l)
-    (later : s.now.val < t) (le : w.val = U64.max ∨ t ≤ w.val) : Ahead c₀ l t := by
+    (pos : 0 < t) (le : w.val = U64.max ∨ t ≤ w.val) : Ahead c₀ l t := by
   obtain ⟨cs, body⟩ := rel
   have plain : w = LinkEffect.plainWake s :=
     (Library.ok_inj ((LinkEffect.wake_plain Mem s free).symm.trans wakes)).symm
-  exact ahead_of body.runs (wake_before_timers body.inv plain later le).2
+  exact ahead_of body.runs (wake_before_timers body.inv plain pos le).2
     (no_answer_of_no_anycast (none_.own body.runs))
 
 /-- Without IPv6 nothing is ever overdue. -/
