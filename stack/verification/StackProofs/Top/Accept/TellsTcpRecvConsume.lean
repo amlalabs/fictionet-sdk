@@ -8,8 +8,17 @@ import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_slice
 
 Arms of `TellsTcp` for `.tcpTaken` (`recv_slice`, both `Ok` and `Err`) and `.tcpConsume`
 (`consume`: `Ok ()`, plus `Err .InvalidHandle`, `Err .InvalidState`, and `Err .InvalidCount`
-when the requested count exceeds total unread octets; the ring-wraparound case where
-`first.len < count ≤ first.len + second.len` is NOT proved here).
+when the requested count exceeds all unread octets).
+
+NOT PROVED here: `.tcpConsume _ _ (.Err .InvalidCount)` where the unread octets wrap in the ring,
+`first.len < count ≤ first.len + second.len`, which `overAll` leaves out.
+
+Premises that are open facts:
+* `owns`: the connection the program knows for the handle still has its row, numbered with its name and not
+  released. No fact about a reached state says so yet, so an arm that takes it is not proved of a run.
+* `unowned`: the row of a socket that opened no connection holds none that is not released.
+* `hCalls`, `hSameBefore`: which host calls a `recv_slice` that answered `Ok` made. The record of the call must
+  name them.
 
 Arms of the clause, not the clause. -/
 
@@ -301,15 +310,18 @@ theorem tellsTcp_consume_refused_handle (program : ProgramOf codeOffsets s befor
   cases found with
   | Err _ => exact .handle fun held => program.tcp_not_refused held hRow
   | Ok slot =>
-    obtain ⟨said, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨said, hName, ran⟩ := Library.bind_ok_inv ran
     cases said with
     | Err e =>
+      obtain rfl : e = .InvalidState := by
+        unfold sockets.tcp_data.TcpSockets.recv_name at hName
+        obtain ⟨found, _, hName⟩ := Library.bind_ok_inv hName
+        cases found <;> cases Library.ok_inj hName
+        rfl
       simp only [core.result.Result.Insts.CoreOpsTry.branch,
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from, Std.bind_ok] at ran
-      -- `recv_name` only returns `InvalidState`, never `InvalidHandle`
-      unfold sockets.tcp_data.TcpSockets.recv_name at *
-      cases e <;> simp at ran
+      cases (Library.ok_pair_inj ran).1
     | Ok nm =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
       by_cases hZero : count = 0#usize

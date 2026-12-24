@@ -11,9 +11,15 @@ including sequence-position exhaustion via `PositionsUsed`) and `.tcpRoom` (`sen
 `Err .InvalidHandle`, `Err .WouldBlock`, and `Err .InvalidState` outside `SynSent`/`SynReceived`).
 
 NOT PROVED here:
-* `.tcpWritten` (`send_written`): waiting for the send-room readback work, left open with no premise.
-* `.tcpRoom _ (.Err .InvalidState)` in `SynSent` or `SynReceived` (`row_may_send` returns `false`
-  while `takesData` holds).
+* `.tcpWritten` (`send_written`), `Ok` and `Err`: no lemma.
+* `.tcpRoom _ (.Err .InvalidState)` in `SynSent` or `SynReceived`, which `notOpening` leaves out. The clause is
+  false of the code there: `row_may_send` returns `false` while `takesData` holds.
+
+Premises that are open facts:
+* `owns`: the connection the program knows for the handle still has its row, numbered with its name and not
+  released. No fact about a reached state says so yet, so an arm that takes it is not proved of a run.
+* `sized`: the row's send buffer is as long as the settings ask. TCP's relation gives only that it is no shorter.
+* `hCalls`: which host calls an accepted `send_slice` made. The record of the call must name them.
 
 Arms of the clause, not the clause. -/
 
@@ -214,7 +220,7 @@ theorem tellsTcp_sendRoom_ok (reached : PublicReached p before m) (records : Rec
     TellsTcp codeOffsets s r step [] g { g with room := put g.room handle written.val }
       (.tcpRoom handle (.Ok written.val)) := by
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
-  generalize back _ = after at call
+  generalize back (tcpRoomReturned (.Ok lent) written) = after at call
   cases call with
   | @room _ slot entry connection _ second back' selected names state room_ nonempty left kept =>
     have hasNm := nm_of_sendNamed program minted selected names
@@ -238,7 +244,7 @@ theorem tellsTcp_sendRoom_refused_handle (program : ProgramOf codeOffsets s befo
     TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
       (.tcpRoom handle (.Err .InvalidHandle)) := by
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := tcpNoOctets) ran
-  generalize back _ = after at call
+  generalize back (tcpRoomReturned (.Err .InvalidHandle) tcpNoOctets) = after at call
   cases call with
   | invalidHandle refused => exact ⟨rfl, rfl, .handle fun held => program.tcp_not_refused held refused⟩
 
@@ -255,7 +261,7 @@ theorem tellsTcp_sendRoom_refused_full (reached : PublicReached p before m)
     TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
       (.tcpRoom handle (.Err .WouldBlock)) := by
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := tcpNoOctets) ran
-  generalize back _ = after at call
+  generalize back (tcpRoomReturned (.Err .WouldBlock) tcpNoOctets) = after at call
   cases call with
   | @full slot entry connection runs back' selected names state room_ empty =>
     have hasNm := nm_of_sendNamed program minted selected names
@@ -288,7 +294,7 @@ theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
       (.tcpRoom handle (.Err .InvalidState)) := by
   refine ⟨rfl, rfl, .state fun nm hasNm => ?_⟩
   have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := tcpNoOctets) ran
-  generalize back _ = after at call
+  generalize back (tcpRoomReturned (.Err .InvalidState) tcpNoOctets) = after at call
   cases call with
   | @noConnection slot entry selected unnamed =>
     have named := (program.tcp handle entry (tcpNamed_of_selected minted selected)).nm
@@ -300,6 +306,7 @@ theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
     cases opened : entry.opened with
     | none => rw [named, opened] at hasNm; cases hasNm
     | some generation =>
+      have held := hasNm
       rw [named, opened, at_] at hasNm
       obtain rfl := Option.some.inj hasNm
       simp only [opened, Std.bind_ok] at unnamed
@@ -309,7 +316,7 @@ theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
       | none =>
         obtain ⟨cs, c, log, inNames, reads, now, first, over⟩ :=
           TcpTop.status_none_closed_log (tcpRel_of_reached reached records base)
-            (owns _ (by rw [named, opened, at_]; rfl)) read_
+            (owns _ held) read_
         exact connectionNow_of_log ⟨cs, c, log, inNames, reads, now, first,
           fun takes => by rw [over] at takes; cases takes.2.1⟩
   | @notSending slot entry connection selected names state =>

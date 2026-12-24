@@ -7,6 +7,10 @@ import StackProofs.Top.Glue.PollTcpRecvNone
 All six arms (`Ok` and `Err`) of `TellsTcp` for `.tcpShown`: `tcpReadable`, `tcpPeek` and
 `tcpPeekSlice`. Each call is layer-free (`calls = []`).
 
+Premise that is an open fact, in every arm but `tellsTcp_readable_ok`:
+* `owns`: the connection the program knows for the handle still has its row, numbered with its name and not
+  released. No fact about a reached state says so yet, so an arm that takes it is not proved of a run.
+
 Arms of the clause, not the clause. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
