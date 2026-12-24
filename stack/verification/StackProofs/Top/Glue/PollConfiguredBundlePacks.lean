@@ -325,7 +325,7 @@ theorem network_join_resolution_of_packs {R MB : Usize}
     obtain ⟨token, read, after⟩ := linkPack.resolving request hrel
     exact ⟨token, s, read, l, after⟩
   waiting := by
-    intro _ _ _ s next _ _ _ _ _ token _ _ deferred kept _ _ _
+    intro _ _ _ s next _ _ _ _ _ token _ _ _ deferred kept _ _ _
     obtain ⟨l, hrel⟩ := kept
     exact ⟨s, next, rfl, deferred, l, ipPack.recordWaiting token hrel⟩
 
@@ -370,7 +370,7 @@ theorem outer_join_resolution_of_packs {R MB : Usize} {TM UM TE UE B G C O U P R
     exact ⟨next, run, _, after⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact udpPack.failedV6 now token related
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
     have hnz := (link_ip_resolution_token (ipMem R MB) linkTold (ipLearns (ipMem R MB))
       hd.requested receipt).1
     obtain ⟨_, ready⟩ := ready
@@ -378,7 +378,7 @@ theorem outer_join_resolution_of_packs {R MB : Usize} {TM UM TE UE B G C O U P R
       TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
         token hnz before prepare ready
     exact ⟨marked, next, waited, deferred, _, after⟩
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
     have hv6 := link_ip_resolution_is_ipv6 (ipMem R MB) linkTold (ipLearns (ipMem R MB))
       hd.requested receipt
     exact udpPack.waitingV6 token before prepare hv6 ready

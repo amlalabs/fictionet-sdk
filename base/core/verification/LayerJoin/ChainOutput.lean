@@ -553,7 +553,7 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
           cases ro with
           | none => exact ⟨s₂, u₂, rfl, ed₂, by simpa using j₂d⟩
           | some t =>
-            obtain ⟨w', d, ew', ed', i'⟩ := res.waiting (hd := unit) t j₃ eres ed₂ j₂d i₂ ep₂ j₂
+            obtain ⟨w', d, ew', ed', i'⟩ := res.waiting (hd := unit) t j₃ eres ht ed₂ j₂d i₂ ep₂ j₂
             exact ⟨w', d, ew', ed', by simpa using i'⟩
         obtain ⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ := chain_resolution_step ro lk eb ev ed eu ea eh dk
         have ready : ∃ o t p w, layer.prepare_lower lo.LayerInst s₃' s.pending now =

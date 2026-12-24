@@ -682,7 +682,7 @@ theorem JoinResolution.defaults
   takeFailed := fun {l h} i => ⟨none, l, noFailure l, by simpa using i⟩
   failed := fun {_ _ _ u k now} t _ _ _ i => ⟨u, failedNoOp u now t, failedKept _ i⟩
   resolving := fun {l h} q i => ⟨none, l, noResolution l q, by simpa using i⟩
-  waiting := fun {l l' h u u' k now _ _ hd} t _ e _ _ _ _ _ => by
+  waiting := fun {l l' h u u' k now _ _ hd} t _ e _ _ _ _ _ _ => by
     rw [noResolution l hd.requested] at e
     simp at e
 

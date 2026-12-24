@@ -59,7 +59,7 @@ theorem turnInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (PublicL
   resolving rq := fun rel => by
     obtain ⟨token, run, kept⟩ := publicLink_resolving rq rel
     exact ⟨token, _, run, kept⟩
-  waiting token _ _ deferred := fun ⟨⟨l, rel⟩, clock⟩ _ _ _ =>
+  waiting token _ _ _ deferred := fun ⟨⟨l, rel⟩, clock⟩ _ _ _ =>
     ⟨_, _, rfl, deferred, ⟨l, by
       rw [← List.append_assoc] at rel ⊢
       exact (publicIpBoundary m).still.recordWaiting token rel⟩, clock⟩
@@ -152,12 +152,12 @@ theorem turnOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTa
     exact ⟨next, run, .grown kept⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
-  · rintro _ _ _ _ _ _ _ _ _ hd token _ receipt ⟨_, before⟩ prepared ⟨l, ready⟩ _
+  · rintro _ _ _ _ _ _ _ _ _ hd token _ receipt _ ⟨_, before⟩ prepared ⟨l, ready⟩ _
     obtain ⟨marked, next, es, marks, defers, kept⟩ := tcp_lookup_waiting_grows token
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
       before prepared ready
     exact ⟨marked, next, marks, defers, .grown kept⟩
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepared ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready
 

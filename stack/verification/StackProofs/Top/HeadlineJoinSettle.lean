@@ -186,14 +186,14 @@ theorem iface_reach_joined_with_settle
       exact ⟨next, run, _, after⟩
     · intro _ _ _ _ _ now token _ _ _ related
       exact UdpLayerTop.udp_report_pull_failed udpRows now token related
-    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
       have nonzero := (link_ip_resolution_token ipMem linkTold (ipLearns ipMem) hd.requested receipt).1
       obtain ⟨_, ready⟩ := ready
       obtain ⟨marked, next, _, waited, deferred, after, -⟩ :=
         TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
           token nonzero before prepare ready
       exact ⟨marked, next, waited, deferred, _, after⟩
-    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
       have ipv6 := link_ip_resolution_is_ipv6 ipMem linkTold (ipLearns ipMem) hd.requested receipt
       exact UdpLayerTop.udp_report_pull_waiting (UdpLayerRfc.Lawful.of_chain hUM)
         udpRows token before prepare ipv6 ready
