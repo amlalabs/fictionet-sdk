@@ -37,22 +37,17 @@ theorem keepsProgram_every (s : Settings) {before after : p.State} (call : Publi
 
 /-- What stands before a call stands after it. -/
 theorem CallRan.stoodAfter (c : CallRan codeOffsets s n call m next seen entries calls items g r step) {told : Program}
+    (shows : CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step))
     (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (placed : DraftAsPlaced after.sockets told step.call) :
     Stood codeOffsets s n after next
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step)) (r.and (recordsSeen seen items)) :=
-  { c.stood with
-    with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran.shown c.items tells
-      placed (tcpClock g step)
-    holds := c.holds
-    starts := c.starts
-    settings := SettingsHeld.step c.stood.with_.reached c.stood.settings c.ran.shown tells
-    addresses := c.stood.addresses.step call
-    groups := by
-      show GroupsSound _ (groupsAfter told.groups step.call)
-      rw [tells.groups, c.ran.shown.said]
-      exact GroupsSound.step c.stood.with_.reached c.stood.settings.groups c.stood.groups
-    addrs := c.stood.addrs.step c.stood.addresses c.ran.shown }
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) (CallRan.tcpNow g step))
+      (r.and (recordsSeen seen items)) where
+  with_ := c.stood.with_.step (keepsProgram_every s call) c.saw c.ordered.valid c.there c.ran c.items tells placed
+    (tcpClock g step)
+  settings := c.stood.settings.step c.stood.with_.reached c.ordered.valid.follows c.ran.shown tells
+  starts := c.starts
+  tcp := c.stood.tcp.step shows tells
 
 /-- **The law of one call.** NOT proved: see the FinalOpen files. -/
 theorem callReplays (s : Settings) (n : Nat) :
@@ -74,6 +69,6 @@ theorem callReplays (s : Settings) (n : Nat) :
         link := FinalOpen.allDoneLink c tells sending
         ip := FinalOpen.allDoneIp c tells sending
         tcp := FinalOpen.allDoneTcp c tells sending },
-    dev, modelBack next, (c.stoodAfter tells placed).back dev⟩
+    dev, modelBack next, (c.stoodAfter (c.callShows hold) tells placed).back dev⟩
 
 end StackAccept

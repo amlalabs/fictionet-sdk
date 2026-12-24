@@ -43,17 +43,17 @@ theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries call
   groups := (onlyAsked c.low c.ran.shown items).groups
   joined :=
     joined c.stood.with_.reached
-      (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.holds.ip]; exact c.stood.ipMtu)
-      c.stood.settings.groups c.stood.groups c.low c.ran.shown items
+      (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.settings.model.ip]; exact c.stood.settings.ipMtu)
+      c.stood.settings.held.groups c.stood.settings.groups c.low c.ran.shown items
   commits := FinalOpen.commits c
   anyIp := (onlyAsked c.low c.ran.shown items).anyIp
   timeout := (onlyAsked c.low c.ran.shown items).timeout
-  noTimeout := (refusedRight c.stood.with_.reached c.stood.holds.medium call c.ran.shown).noTimeout
-  addresses := c.stood.addrs.shown c.stood.addresses c.ran.shown
+  noTimeout := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noTimeout
+  addresses := c.stood.settings.addrs.shown c.stood.settings.addresses c.ran.shown
   noAddresses := FinalOpen.noAddresses c
   noRoutes := routesRefused call c.ran.shown
   station := (onlyAsked c.low c.ran.shown items).station
-  noStation := (refusedRight c.stood.with_.reached c.stood.holds.medium call c.ran.shown).noStation
+  noStation := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noStation
   learned := (onlyAsked c.low c.ran.shown items).learned
   learns := FinalOpen.learns c
   link4 := FinalOpen.link4 c
@@ -80,10 +80,10 @@ theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items
 theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :
     ReadsTrue codeOffsets s (r.and (recordsSeen seen items)) g step what := by
-  have setting : SettingReadsTrue codeOffsets s g step := c.stood.settings.readsTrue c.ran.shown
-  have context := contextReadsTrue codeOffsets (s := s) c.stood.with_.reached c.stood.holds.medium c.stood.holds.mtu
+  have setting : SettingReadsTrue codeOffsets s g step := c.stood.settings.held.readsTrue c.ran.shown
+  have context := contextReadsTrue codeOffsets (s := s) c.stood.with_.reached c.stood.settings.model.medium c.stood.settings.model.mtu
     call c.ran.shown
-  have source := sourceReadTrue codeOffsets s c.stood.addresses call c.ran.shown
+  have source := sourceReadTrue codeOffsets s c.stood.settings.addresses call c.ran.shown
   have stored := storedReadsTrue codeOffsets c.there c.holds.link c.holds.ip c.holds.medium c.starts c.records call
     c.ran.shown
   cases what with
@@ -106,14 +106,14 @@ theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items 
 theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) :
     CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step) where
-  frames := run_frames c.ordered c.stood.settings.limit c.ran items
-  carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.settings.limit c.ran items
+  frames := run_frames c.ordered c.stood.settings.held.limit c.ran items
+  carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
   link := FinalOpen.link c
   ip := FinalOpen.ip c
   tcp := FinalOpen.tcp c
   asked := by
     have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran
-    rw [← c.stood.holds.medium, ← c.stood.holds.mtu] at bound
+    rw [← c.stood.settings.model.medium, ← c.stood.settings.model.mtu] at bound
     exact bound
   cause := FinalOpen.cause c
   arp := FinalOpen.arp c
