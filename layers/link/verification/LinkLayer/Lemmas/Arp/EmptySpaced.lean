@@ -95,16 +95,19 @@ theorem resolve4 {now : U64} {address : U32} (h : EmptySpacedAt a.neighbours a.n
   | @taken count at_ p _ _ _ _ len place spot tail =>
     cases tail with
     | noCredit _ _ _ _ => exact h
-    | @write rows rowsMut before n back put used1 due s1 _ _ _ _ _ forget asMut write _ ask =>
+    | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
       change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
       rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
-      obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
+      rw [mem_nb_ref, ok.injEq] at asRef
+      subst asRef
+      obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
+      obtain rfl := Option.some.inj ((LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read).2.symm.trans here)
       have keep := ask_at_keeps_parts Mem ask
       refine written (rows := a.neighbours) (by rw [keep.now]; exact h) (by rw [keep.neighbours]; exact wrote _)
-        fun empty => by cases empty
+        fun empty => (isPending_ne_empty (lookupRow_pending _ _ _ _) empty).elim
 
 theorem arp {now : U64} {p : Slice U8} (h : EmptySpacedAt a.neighbours a.now) (ran : Link.arp Mem a now p = ok b) :
     EmptySpacedAt b.neighbours b.now := by
@@ -154,16 +157,9 @@ theorem writeRequest {out out' : Slice U8} (h : EmptySpacedAt a.neighbours a.now
     obtain ⟨_, _, asMut, n, put, sent, index, rows⟩ := (other last).rows
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨inside, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
-    rw [nb_len_8] at inside
-    obtain ⟨_, found⟩ := wanted_spec a a.now
-    obtain rfl := Library.ok_inj (found.run.symm.trans wanted)
-    obtain ⟨-, row, there, open_⟩ := found.found inside
-    obtain rfl := Option.some.inj (there.symm.trans here)
-    refine written (rows := a.neighbours) (row := { row with sent := sent, asked := .At a.now })
-      (by rw [keep.now]; exact h) (by rw [rows]; exact wrote _) fun empty => ?_
-    rw [show row.kept = .Unresolved from open_.1] at empty
-    cases empty
+    obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
+    exact written (rows := a.neighbours) (by rw [keep.now]; exact h) (by rw [rows]; exact wrote _)
+      fun empty => by cases empty
 
 theorem destination {hop : fictionet_core.addresses.Address} {o : Option (Std.Array U8 6#usize)}
     (h : EmptySpacedAt a.neighbours a.now) (ran : Link.destination_for_send Mem a hop = ok (o, b)) : EmptySpacedAt b.neighbours b.now := by

@@ -2,6 +2,7 @@ import LayerTcpAcceptance.EndedSays
 import LayerTcpAcceptance.GivenUpRow
 import TcpLayer.Lemmas.Close.FinNeedsClose
 import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
+import TcpLayer.Lemmas.HandshakeStays.Ack
 import TcpLayer.Lemmas.Row.PeerFinSynAcked
 import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Calls.Reads
@@ -24,15 +25,13 @@ set_option autoImplicit false
 namespace TcpTop
 
 /-- The log of a connection with an octet or the FIN of the peer, or with our SYN acknowledged. -/
-private theorem established_or_closeCall {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+private theorem done_or_closed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff cookie)
     (some_ : 0 < rcvdData a (proj tr) ∨ (peerFinSeq a (proj tr)).isSome = true ∨
       (sndState a (proj tr)).synAcked = true) :
     established a (proj tr) = true ∨ tr.any Entry.closeCall = true := by
-  suffices either : established a (proj tr) = true ∨ (ourFinSeq (proj tr)).isSome = true from
-    either.imp_right (TcpLayerTopCloseFin.closeCall_of_fin trace)
   have done (acked : (sndState a (proj tr)).synAcked = true) : established a (proj tr) = true :=
     Bool.and_eq_true_iff.mpr ⟨SendStream.synAcked_peerSyn _ trace.events_ok acked, acked⟩
   rcases some_ with octets | fin | acked
@@ -40,12 +39,7 @@ private theorem established_or_closeCall {Secret : Type} {cfgOf : Secret → Loc
       by_contra before
       rw [TcpLayerTopHandshakeSynRecv.rcvdData_zero_of_unsynchronized before] at octets
       exact lt_irrefl _ octets
-    unfold phase at synced
-    split at synced
-    · next either => exact (Bool.or_eq_true_iff.mp either).imp_right fun both => (Bool.and_eq_true_iff.mp both).2
-    · split at synced
-      · cases synced
-      · split at synced <;> cases synced
+    exact TcpLayerHandshakeStays.established_or_closeCall trace synced
   · unfold peerFinSeq at fin
     cases state : receiveState a (proj tr) with
     | none => rw [state] at fin; cases fin
@@ -54,7 +48,7 @@ private theorem established_or_closeCall {Secret : Type} {cfgOf : Secret → Loc
       | false => simp [state, taken] at fin
       | true =>
         exact (TcpLayerTopRowPeerFinSynAcked.synAcked_or_activeClose_of_finDone trace.events_ok received state
-          taken).imp done And.right
+          taken).imp done fun closed => TcpLayerTopCloseFin.closeCall_of_fin trace closed.2
   · exact .inl (done acked)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -107,7 +101,7 @@ theorem closed_row_handshake (rel : TcpRel mem laws config key cookieKey deviceM
   have now := length ▸ Uniq.current_last _ _ last
   refine ⟨cs, inc, inc.log, named, own, now,
     takes_first own rows (fun l => l.headD 0) (fun _ _ => rfl) _ named inc _ now,
-    (established_or_closeCall trace ?_).imp_right userEnded_true_of_close⟩
+    (done_or_closed trace ?_).imp_right userEnded_true_of_close⟩
   rcases keeps with octets | fin | ⟨_, ended_, rfl | rfl⟩
   · exact .inl (Nat.lt_of_lt_of_eq (Nat.add_pos_right _ octets) held.octets.symm)
   · exact .inr (.inl (held.fin.trans fin))

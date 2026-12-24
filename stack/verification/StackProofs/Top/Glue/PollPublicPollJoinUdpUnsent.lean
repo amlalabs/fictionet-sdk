@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicPollJoinUdpHead
+import StackProofs.Top.Glue.PollPublicPollJoinUdpShown
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressUnsent
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalEntryEmit
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinalOrdinaryEmit
@@ -54,7 +55,10 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     have error : u'.send_error = some why := by rw [write.frame]
     refine ⟨after, [], _, (accepted.map (PublicUdpOrdinalEntry.sourceHeadLeft e.slot)).set id
       { entry with queued := none, reportOwed := some (e.occ, why) }, [], none, by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next],
-      rfl, fun {l crossed} crossing => crossing.refused (e.select_selects u) (e.unsent_refused why) (asked.asks ready),
+      rfl, fun {old l crossed} same_ crossing => crossing.refused (e.select_selects u) (e.unsent_refused why)
+        (asked.asks ready) ⟨entry.accepted, by
+          rw [same_, ← carried.sends]; exact List.mem_map_of_mem (List.mem_of_getElem? read),
+          e.asked_send (source_sends carried.ledger.holds read source) asked ready⟩,
       .nil, ?_⟩
     refine ⟨ledger, ⟨by rw [error]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_, aligned⟩
     · have logged := carried.logged.settled.left e.slot
@@ -74,7 +78,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
       (keeps_behind (no_source_head at_.aligned ordinary) others)
     have error : u'.send_error = some why := by rw [write.frame]
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
-    refine ⟨after, _, _, next', [], some id, rfl, rfl, fun {l crossed} crossing => ?_, .nil, ?_⟩
+    refine ⟨after, _, _, next', [], some id, rfl, rfl, fun {old l crossed} _ crossing => ?_, .nil, ?_⟩
     · have whole := crossing.items ([.down (.request unit.requested), .unsent why] : List PublicUdpHistoryItem) (by simp)
       exact whole
     · refine ⟨ledger, ⟨by rw [error]; rfl, fun j some_ => ?_⟩, ?_,

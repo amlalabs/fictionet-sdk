@@ -35,8 +35,8 @@ structure ColdWildcardResolvingGuardedLaws
     match result with
     | .next next _ => history.ReachesGuarded ready udp c₀ facts₀ n next
     | .stop out _ _ => history.ReachesGuarded ready udp c₀ facts₀ n out
-  retryPull : ∀ {start : State} {set : Sockets} {history : ColdWildcardResolvingHistory},
-    pullAfterRetry udp start = ok set →
+  pull : ∀ {start : State} {set : Sockets} {history : ColdWildcardResolvingHistory},
+    udpPulled udp start = ok set →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := set }
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
@@ -60,7 +60,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.toIterationLaws
   · obtain ⟨final, _, round⟩ := coldWildcardResolving_guarded_egress_round laws storage sendFacts run r a
     obtain ⟨atReady, at_, extend⟩ := round.reached
     cases result <;> exact ⟨atReady, ColdWildcardResolvingHistory.reaches_iff.mpr ⟨final, at_, extend⟩⟩
-  · obtain ⟨final, _, pull⟩ := coldWildcardResolving_guarded_pull_after_retry laws storage sendFacts run r a
+  · obtain ⟨final, _, pull⟩ := coldWildcardResolving_guarded_reports laws storage sendFacts run r a
     obtain ⟨atReady, at_, extend⟩ := pull.reached
     exact ⟨atReady, ColdWildcardResolvingHistory.reaches_iff.mpr ⟨final, at_, extend⟩⟩
 

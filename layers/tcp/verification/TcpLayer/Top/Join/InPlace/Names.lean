@@ -26,6 +26,7 @@ theorem NamesOk.of_same_log (ok : NamesOk mem settled before l) (kept : HoldersK
     have id_ : slotRecordId i row = slotRecordId i old := by unfold slotRecordId; rw [same]
     exact id_ ▸ ok.numbered i old prior (same ▸ given)
   opened := ok.opened
+  counted := ok.counted
   released i row slot gone := by
     obtain ⟨old, prior, _, owned, over, _⟩ := kept.back i row slot
     exact over (ok.released i old prior (owned.symm.trans gone))

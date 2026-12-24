@@ -424,9 +424,6 @@ theorem timers_keeps_medium {s s' : ArrayLink} {now : U64}
   obtain ⟨r2, hr2, h⟩ := bind_ok_elim h
   have ht2 := hloop2 _ 0#usize r2 hr2
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]
   exact ht2.trans (ht1.trans ht0)
 

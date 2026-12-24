@@ -54,7 +54,7 @@ theorem tcpClock_from (o : Offsets) (s : Settings) {iface last : p.Iface} {socke
       | true => exact tcpClock_after_poll reached call shown isPoll _
       | false =>
         unfold TcpClock
-        rw [shown.said, ite_eq_right (by rw [isPoll]; exact Bool.false_ne_true), knew, (tcpMarks_kept call isPoll).1])
+        rw [shown.said, ite_eq_right (by rw [isPoll]; exact Bool.false_ne_true), knew, tcpClock_kept call isPoll])
     calls reached table knew
 
 /-- **Row 42 for the running stack.** A network the public constructor made, any program trace of

@@ -8,8 +8,7 @@ lifecycle sequences (`PublicTcpSixFitSequence`) followed by `InterfaceOf.poll`
 across the full `68..65535` native device MTU range:
 - IP arrival (including low-MTU `68..575` via `ipNativeLowMtuPacketObligation`
   and `576..65535` via `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`),
-- UDP sync exclusion (discharged from `ss.udp.count = 0#usize` via
-  `stagedUdpSyncBatchStep_of_zero_named` and `udpCountInvariant_zero_named`),
+- the UDP side of a sync (`stagedUdpSyncBatchStepWhenSocket_of_retained_pred`),
 - `SixFitBounds` and `EmptySixFitContext` (tracked inductively through every
   interleaved `configure`, `poll`, and TCP socket operation), and
 - TCP ring well-formedness and fixed device MTU (from `OpenResolutionRelWithSettle`).
@@ -95,8 +94,8 @@ theorem closed_full_range_tcp_lifecycle_then_poll_native_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -123,7 +122,10 @@ theorem closed_full_range_tcp_lifecycle_then_poll_native_tx
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -155,7 +157,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_native_tx
       (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, obs.toGrantPollStepTrace⟩, hCtx, hZero, hIpRel.empty, hIpRel.sixFit,
     rows, reach, live, hHist⟩
@@ -203,8 +205,8 @@ theorem closed_full_range_tcp_lifecycle_then_poll_exact_tx
   have hSockFields := socket_set_new_fields sockNew
   have udpEq := hSockFields.udpLayerEq
   subst udpState
-  obtain ⟨udpCfgLive, udpCount, udpPack, udpFacts, udpForm, udpRel⟩ :=
-    udpConfiguredBundlePack_of_new udpLaws startUdp
+  obtain ⟨udpCfgLive, udpCount, udpFacts, udpPack, _, _, _, _, udpForm, udpRel⟩ :=
+    retainedUdpBundlePack_of_new _ udpLaws _ _ _ _ startUdp
   obtain ⟨mtu, loopback, ifaceMtu, _, _, _, _, initMtu, ipStart, _⟩ :=
     ipNativeEmptyRoutesSixFitRel_start_of_iface_new driver address linkSources ports dev dev' now s ifaceNew
   let ipCfg := initStackIpConfig mtu loopback
@@ -231,7 +233,10 @@ theorem closed_full_range_tcp_lifecycle_then_poll_exact_tx
       ipAcquire := ipNativeEmptyRoutesSixFitRel_acquireStep ipCfg [] [] [] initialSix ipCtor
       ipConfigureEmptySixFit := ipNativeEmptyRoutesSixFitRel_configure_empty_six_fit
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by
+        rw [udpRel]
+        exact stagedUdpSyncBatchStepWhenSocket_of_retained_pred udpLaws udpAddresses
+          (fun sk => sk.udp.count = 0#usize)
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq
@@ -263,7 +268,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_exact_tx
       (fun ethernet related => (media related).2 ethernet) seed prefixSeq returned
   have hHist := hist
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hIpRel, _⟩ := hist
-  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, _, udpCount, udpPack,
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpCfgLive, udpFacts, udpCount, udpPack,
     linkMtu, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, devEq,
     ⟨obs, tr⟩, hCtx, hZero, hIpRel.empty, hIpRel.sixFit, rows, reach, live, hHist⟩
 

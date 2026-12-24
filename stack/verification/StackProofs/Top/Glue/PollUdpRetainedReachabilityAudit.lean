@@ -97,9 +97,8 @@ theorem iface_configure_preserves_udpSourcesValid
     obtain ⟨rfl, rfl⟩ := hTail
     exact ⟨relOut.configure_udpSourcesValid valid hSt, fun hF => by cases hF⟩
 
-/-- Any survivor-monotone transition (`∀ p ∈ q'.sending, p ∈ q.sending`) —
-including every drained `sync_sockets_slow` prefix in
-`sync_sockets_slow_retained_check_sources_readback` — inductively preserves
+/-- Any survivor-monotone transition (`∀ p ∈ q'.sending, p ∈ q.sending`)
+inductively preserves
 empty sending queues, explicit-source-only queues, and host-address subset
 invariants on queued nonzero sources. -/
 theorem survivor_monotone_preserves_queue_invariants

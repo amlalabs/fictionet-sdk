@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollDeviceGrantTrace
 import StackProofs.Top.Glue.PollPublicIngressSingleRun

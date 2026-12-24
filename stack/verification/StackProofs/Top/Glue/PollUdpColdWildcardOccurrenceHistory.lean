@@ -11,13 +11,12 @@ positions can change without changing that index. -/
 inductive ColdWildcardDisposition where
   | queued (position : Nat) (phase : ColdWildcardPhase)
   | owes (reason : fictionet_interface_datagrams.SendRefusal)
-  | owesSize (limit : U32)
   | sent (source : addresses.Address) (wire : List U8)
   | refused (reason : fictionet_interface_datagrams.SendRefusal) (report : Ab)
   | doesNotFit
 
 def ColdWildcardDisposition.terminal : ColdWildcardDisposition → Bool
-  | .queued .. | .owes _ | .owesSize _ => false
+  | .queued .. | .owes _ => false
   | .sent .. | .refused .. | .doesNotFit => true
 
 structure ColdWildcardLedgerEntry where
@@ -35,19 +34,19 @@ inductive ColdWildcardOccurrenceMove (occ : ColdWildcardOccurrence) :
         (.queued (pos - 1) (if coldWildcardFallbackOk occ.family cfg.s4 cfg.s6 then .syncedHeld else .unchecked))
   | quietSizeReport (phase : ColdWildcardPhase) :
       ColdWildcardOccurrenceMove occ (.queued 0 phase) none .doesNotFit
-  | stayUnchecked (old new : Nat) (live : UdpLiveCfg)
+  | stayUnchecked (pos : Nat) (live : UdpLiveCfg)
       (noSource : coldWildcardFallbackOk occ.family live.s4 live.s6 = false) :
-      ColdWildcardOccurrenceMove occ (.queued old .unchecked)
-        (some (.syncStayUnchecked occ old new live)) (.queued new .unchecked)
-  | promoteHeld (old new : Nat) (phase : ColdWildcardPhase) (live : UdpLiveCfg)
+      ColdWildcardOccurrenceMove occ (.queued pos .unchecked)
+        (some (.syncStayUnchecked occ pos live)) (.queued pos .unchecked)
+  | promoteHeld (pos : Nat) (phase : ColdWildcardPhase) (live : UdpLiveCfg)
       (held : coldWildcardFallbackOk occ.family live.s4 live.s6 = true) :
-      ColdWildcardOccurrenceMove occ (.queued old phase)
-        (some (.syncPromoteHeld occ old new live)) (.queued new .syncedHeld)
-  | loseFallback (old new : Nat) (phase : ColdWildcardPhase) (live : UdpLiveCfg)
+      ColdWildcardOccurrenceMove occ (.queued pos phase)
+        (some (.syncPromoteHeld occ pos live)) (.queued pos .syncedHeld)
+  | loseFallback (pos : Nat) (phase : ColdWildcardPhase) (live : UdpLiveCfg)
       (noSource : coldWildcardFallbackOk occ.family live.s4 live.s6 = false)
       (held : phase.queuedCheck = some .Held) :
-      ColdWildcardOccurrenceMove occ (.queued old phase)
-        (some (.syncLoseFallback occ old new live)) (.queued new .unchecked)
+      ColdWildcardOccurrenceMove occ (.queued pos phase)
+        (some (.syncLoseFallback occ pos live)) (.queued pos .unchecked)
   | selectUnchecked (source : addresses.Address) :
       ColdWildcardOccurrenceMove occ (.queued 0 .unchecked)
         (some (.prepareSelectSource occ source)) (.queued 0 .unchecked)
@@ -61,9 +60,6 @@ inductive ColdWildcardOccurrenceMove (occ : ColdWildcardOccurrence) :
       (reason : fictionet_interface_datagrams.SendRefusal) :
       ColdWildcardOccurrenceMove occ (.queued pos phase)
         (some (.unsentRefusal occ reason)) (.owes reason)
-  | sizeOwed (pos : Nat) (phase : ColdWildcardPhase) (live : UdpLiveCfg) (limit : U32) :
-      ColdWildcardOccurrenceMove occ (.queued pos phase)
-        (some (.syncDropUnfit occ pos live)) (.owesSize limit)
   | emit (phase : ColdWildcardPhase) (s4 : U32) (s6 : U128) (wire : List U8)
       (held : coldWildcardFallbackOk occ.family s4 s6 = true)
       (payload : wire.drop 8 = occ.payload) :
@@ -74,10 +70,6 @@ inductive ColdWildcardOccurrenceMove (occ : ColdWildcardOccurrence) :
       ColdWildcardOccurrenceMove occ (.owes reason)
         (some (.drainUnsentRefusal occ reason (.IpResult (some occ.slot) (.Refused reason))))
         (.refused reason (.IpResult (some occ.slot) (.Refused reason)))
-
-  | sizeReport (limit : U32) :
-      ColdWildcardOccurrenceMove occ (.owesSize limit) none
-        (.refused (.TooLarge limit) (.Sent (.Refused .DoesNotFit)))
 
 /-- An identifier is recorded on every transition, including silent FIFO
 updates. Erasing it recovers the original wildcard event log. -/

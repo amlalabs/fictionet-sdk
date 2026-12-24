@@ -309,7 +309,8 @@ theorem RetainedUdpBundleState.permit_bootstrap {mem : memory.Memory UM U P Rows
       Udp.call mem s now (.PermitBootstrap hd) out = ok (x, next, out) ∧
       RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
         (h ++ [.above (.call (.inl (.PermitBootstrap hd, out))), .up (.answer (.inl (x, out)))]) q' tagged' ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
   let c := cfgWithLive c₀ q.live
   let port := handlePort (ups (projectUdpHistory h)) hd
   obtain ⟨r0, hSame0, sim0⟩ := st.body.toEmptyTxSim rows
@@ -326,7 +327,8 @@ theorem RetainedUdpBundleState.permit_bootstrap {mem : memory.Memory UM U P Rows
         Udp.call mem s now (.PermitBootstrap hd) out = ok (x, next, out) ∧
         RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
           (h ++ [.above (.call (.inl (.PermitBootstrap hd, out))), .up (.answer (.inl (x, out)))]) q' tagged' ∧
-        q'.live = q.live := by
+        q'.live = q.live ∧
+        Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
     intro e hSh hReal
     rw [hSh] at hPB0
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hPB0)
@@ -342,7 +344,7 @@ theorem RetainedUdpBundleState.permit_bootstrap {mem : memory.Memory UM U P Rows
         (event := .permitBootstrap port) (reply := .bootstrap .refused)
         (after0 := { q.res.udp with host, sending := [] }) effect
         (fun _ _ hc => by cases hc) trivial rfl rfl rfl rfl rfl rfl rfl hSame0
-        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        (SameSendQueues.refl rows s.rows) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   have hPB := hPB0
   unfold Udp.permit_bootstrap at hPB
   obtain ⟨bAcq, hbAcq, h1⟩ := Library.bind_ok_inv hPB
@@ -417,7 +419,8 @@ theorem RetainedUdpBundleState.permit_bootstrap {mem : memory.Memory UM U P Rows
               Udp.call mem s now (.PermitBootstrap hd) out = ok (x, next, out) ∧
               RetainedUdpBundleState mem c₀ facts₀ n next (l ++ es)
                 (h ++ [.above (.call (.inl (.PermitBootstrap hd, out))), .up (.answer (.inl (x, out)))]) q' tagged' ∧
-              q'.live = q.live := by
+              q'.live = q.live ∧
+              Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, e.Plain := by
           intro tM tS bodyMid hBase hMs hPreR hPreS
           rw [hPreS, bind_ok] at h4
           obtain ⟨⟨oS, backS⟩, hrmS, h6⟩ := Library.bind_ok_inv h4
@@ -489,7 +492,8 @@ theorem RetainedUdpBundleState.permit_bootstrap {mem : memory.Memory UM U P Rows
             bodyMid.of_nonTxSim rows sim0' hSameN hSendQ hSendEq
               ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           exact ⟨some (.Bootstrap hd .Permitted), next, q', [.configured (.pull (.base ev))], tagged', hCall,
-            ⟨hRun', hKept', body'.config.send_error, body', hSlot'⟩, rfl⟩
+            ⟨hRun', hKept', body', hSlot'⟩, rfl,
+            RetainedUdpEvent.went_one ⟨rfl, hResStep⟩ trivial⟩
         cases held with
         | true =>
           have hBootAcq : s1.bootstrap = .Acquiring := by

@@ -133,9 +133,9 @@ theorem ColdWildcardPulledState.follow_socket_learn
           q.res (ups (projectUdpHistory h)) n tagged occ pos phase := by
         have body := state.body
         cases phase <;> cases body <;> constructor <;> assumption
-      exact .queued ⟨state.run, state.kept, state.notUnfit, next, state.slotSound⟩ phaseReady idle
+      exact .queued ⟨state.run, state.kept, next, state.slotSound⟩ phaseReady idle
     | refused state =>
-      exact .refused ⟨state.run, state.kept, state.notUnfit, state.body.clear_too_big, state.slotSound⟩
+      exact .refused ⟨state.run, state.kept, state.body.clear_too_big, state.slotSound⟩
 
 /-- Read the UDP effect of an actual typed socket arrival. A UDP record
 supplies the exact native and model arrival, and every other record keeps

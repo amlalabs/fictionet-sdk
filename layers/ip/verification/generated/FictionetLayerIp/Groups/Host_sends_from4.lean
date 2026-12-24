@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_broadcast_hop4_loop
+public import FictionetLayerIp.Groups.v4_broadcast4_loop
 public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public section
@@ -48,7 +48,7 @@ def Host.sends_from4
   else
     let b1 ← v4.Host.any_ip_ours4 memoryMemoryInst self address
     if b1
-    then let b2 ← v4.broadcast_hop4 memoryMemoryInst self address
+    then let b2 ← v4.broadcast4 memoryMemoryInst self address
          ok (¬ b2)
     else ok false
 

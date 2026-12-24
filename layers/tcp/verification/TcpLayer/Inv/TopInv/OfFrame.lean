@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Alive.OweKeepAlive
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 
@@ -796,13 +797,15 @@ def ReopenSeatIss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
 /-- An owed keep-alive is due (`alive.rs::keep_alive_due` sets `Owed` once `keep_alive_at`,
 `keepAliveDeadline`, is reached, and only an arrival, the keep-alive going out or a SETTING
 call clears it): its interval has passed since `keep_alive_from`, before `FAR`, and an RTO has
-passed since the previous keep-alive (`last_keep_alive`, `FAR` before any). -/
+passed since the previous keep-alive (`last_keep_alive`, `FAR` before any). In a state that sends
+keep-alives it goes at once, unless the layer below put the row off. -/
 def KaOwedDue {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.keep_alive_owed = conn.KeepAlive.Owed → row.send.max = row.send.una →
     (row.probes_unanswered.val = 0 →
       row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
       row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val) ∧
-    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
+    (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val) ∧
+    (TcpEffect.KeepAliveEligible row.state → RowReadyOrDeferred row)
 
 /-- No keep-alive owed: nothing to be due. -/
 theorem KaOwedDue.of_no {Bf Rn : Type} {row : conn.Conn Bf Rn}

@@ -64,35 +64,6 @@ theorem UdpLookupsCleared.checked {mem : memory.Memory UM U P Rows Addr} (law : 
       refine ⟨?_, one.entries⟩
       conv_lhs => rw [one.fields]
 
-/-- The ordinary state after a native source check, read from its table. -/
-theorem ColdWildcardManyTableState.checked {mem : memory.Memory UM U P Rows Addr}
-    (law : RowsLawful (uRowsSk mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s s' : UdpState} {old4 : U32} {old6 : U128} {oldAddrs : Addr}
-    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
-    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {tracked : List ColdWildcardTracked}
-    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {wcLog : List ColdWildcardEvent} {a : UdpEffect.AddressLists}
-    (st : ColdWildcardManyTableState mem c₀ facts₀ n
-      { s with source4 := old4, source6 := old6, addresses := oldAddrs }
-      l h q tagged tracked refusal wcLog)
-    (reads : UdpEffect.ReadsAs mem.AddressListInst s.addresses a)
-    (installedOk : CfgOk (cfgWithLive c₀ (some (udpCheckedLive s a))))
-    (table : UdpTableChecked mem a s s') :
-    ColdWildcardManyTableState mem c₀ facts₀ n s' (l ++ [.refresh (udpCheckedLive s a)]) h
-      { q with live := some (udpCheckedLive s a) } tagged
-      (tracked.map (·.rechecked (udpCheckedLive s a).s4 (udpCheckedLive s a).s6)) refusal wcLog := by
-  obtain ⟨run', kept'⟩ := retainedUdpForm_refresh_step (udpCheckedLive s a) st.run st.kept
-  have hCfg : cfgWithLive c₀ (some (udpCheckedLive s a)) = { cfgWithLive c₀ q.live with
-      s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a } := by
-    have z4 : s.size4_max = (cfgWithLive c₀ q.live).z4 := st.body.config.size4_max
-    have z6 : s.size6_max = (cfgWithLive c₀ q.live).z6 := st.body.config.size6_max
-    cases hLive : q.live <;> rw [hLive] at z4 z6 <;>
-      simp only [cfgWithLive] at z4 z6 ⊢ <;> simp only [udpCheckedLive, z4, z6]
-  refine ⟨run', kept', by rw [table.fields]; exact st.notUnfit, ?_, st.slotSound⟩
-  rw [hCfg]
-  exact st.body.checked law rfl reads (hCfg ▸ installedOk) table
-
 /-- Native `unblocked` on both tables. -/
 theorem UdpLookupsCleared.unblocked {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsSk mem))
     {lookups : ColdWildcardLookups} {s s' p : UdpState} {n : Usize}
@@ -129,7 +100,6 @@ theorem UdpLookupsCleared.unblocked {mem : memory.Memory UM U P Rows Addr} (rows
     exact cleared.waits i old some_ there
 
 #print axioms UdpLookupsCleared.checked
-#print axioms ColdWildcardManyTableState.checked
 #print axioms UdpLookupsCleared.unblocked
 
 end StackGlue.Poll

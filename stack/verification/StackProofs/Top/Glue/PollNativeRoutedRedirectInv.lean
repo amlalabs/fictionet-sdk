@@ -30,8 +30,9 @@ variable {R MB : Usize}
 /-- The zero IPv4 address (`0.0.0.0`) is never a limited or directed broadcast
 address of any IPv4 interface prefix list. -/
 theorem bcastHop4_zero_false (e4 : List Cidr4) : bcastHop4 e4 0#u32 = false := by
-  unfold bcastHop4
-  rw [show decide ((0#u32 : U32).val = 4294967295) = false by decide, Bool.false_or]
+  unfold bcastHop4 bcast4
+  rw [show decide ((0#u32 : U32).val = 2852061183) = false by decide,
+    show decide ((0#u32 : U32).val = 4294967295) = false by decide, Bool.false_or, Bool.false_or]
   rw [List.any_eq_false]
   intro e _
   simp only [decide_eq_true_eq, not_and]

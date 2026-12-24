@@ -5,7 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.sockets_udp_UdpError
-public import FictionetStack.Groups.sockets_udp_Pending
+public import FictionetStack.Groups.sockets_Endpoint
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

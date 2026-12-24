@@ -92,7 +92,7 @@ private theorem install4_kept (addrs : Std.Array Cidr4 8#usize) (count : Usize) 
             · exact (Prod.mk.inj (Library.ok_inj sub)).1.symm
           exact (Prod.mk.inj (Library.ok_inj inner)).1.symm.trans h0Eq
       simp only [Std.uncurry_apply_pair] at ran
-      pop ran; pop ran
+      pop ran; pop ran; pop ran
       exact (ih _ _ _ _ _ _ ran).trans ((congrArg limitsAndSet same).trans first)
     · cases Library.ok_inj ran; rfl
 
@@ -146,7 +146,7 @@ private theorem stack_configure_keeps {before after : Stack R MB} {addrs4 n4 add
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (applied, after)) :
     limitsAndSet after.ip.host = limitsAndSet before.ip.host := by
   cases applied with
-  | false => rw [stack_configure_native_refused ran]
+  | false => rw [(stack_configure_native_refused ran).1]
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages ran
     rw [stages.returned_layers.2.1]

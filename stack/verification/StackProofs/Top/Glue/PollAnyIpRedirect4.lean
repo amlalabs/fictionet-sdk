@@ -41,7 +41,7 @@ def _root_.IpLayerTop.IpAdmissionView.redirectTaking (view : IpAdmissionView) (a
     RedirectTaking :=
   let quote := (payload4 w).drop 8
   { arrived, asked
-    quoted := if quotedProtocol quote = none ∨ bcastHop4 view.addresses4 (wireSource4 quote) = true then {}
+    quoted := if quotedProtocol quote = none ∨ bcast4 view.addresses4 (wireSource4 quote) = true then {}
       else view.takenFrom4 (wireSource4 quote) (wireDestination4 quote)
     gateway := view.takenFrom4 (redirectGateway4 w) (redirectGateway4 w) }
 

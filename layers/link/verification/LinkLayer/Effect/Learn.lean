@@ -12,11 +12,11 @@ update time becomes `now`, unless the lock holds (`learnLocks`: not an
 announcement, another link address, less than `LOCK_MS` since its update;
 call 7, rfc/link DEVIATIONS.md), when nothing changes; the answer (the merge
 flag) is `true` either way. Otherwise, when `insert`, the triplet
-takes the address's own place, keeping its spacing and who made it, or the
-place `Link::place_for` gives a peer's packet (a free one, else the peer's
-least recently updated; call 6, rfc/link DEVIATIONS.md); with none it is not
-kept: a peer's packet never takes this host's place. The answer is then
-`false`.
+takes the address's own place, keeping its spacing and who made it, or a new
+one: for a pair the host is taught (`Insert::Yes`) the one of
+`Link::place_to_teach`, for a peer's packet the one of `Link::place_for`
+(call 6, rfc/link DEVIATIONS.md). With none it is not kept: a peer's packet
+never takes this host's place. The answer is then `false`.
 
 `learn_effect` states a run as `LearnRun`. It is the only proof that unfolds
 `Link.learn`. `learnUntil` is the timeout the body computes and
@@ -64,11 +64,15 @@ inductive LearnBefore (s : Link M A N O N6 R6 D6 Ow OU) (at_ count : Usize) : Wh
   | none (outside : ¬ at_ < count) : LearnBefore s at_ count (.Never, .Peer)
 
 /-- The place a new triplet takes: the address's own, else the one
-`place_for` gives a peer's packet. -/
-inductive LearnPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (at_ count : Usize) : Usize → Prop
-  | own (has : at_ ≠ count) : LearnPlace s now at_ count at_
-  | other {place : Usize} (lacks : at_ = count) (offered : Link.place_for mem s now .Peer = ok place) :
-      LearnPlace s now at_ count place
+`place_to_teach` gives a pair the host is taught, or `place_for` a peer's
+packet. -/
+inductive LearnPlace (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (insert : Insert) (at_ count : Usize) :
+    Usize → Prop
+  | own (has : at_ ≠ count) : LearnPlace s now insert at_ count at_
+  | peer {place : Usize} (lacks : at_ = count) (untaught : insert ≠ .Yes)
+      (offered : Link.place_for mem s now .Peer = ok place) : LearnPlace s now insert at_ count place
+  | taught {place : Usize} (lacks : at_ = count) (yes : insert = .Yes)
+      (offered : Link.place_to_teach mem s now = ok place) : LearnPlace s now insert at_ count place
 
 /-- The effect relation of `Link::learn`, one constructor per outcome. -/
 inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
@@ -119,9 +123,9 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
-      (add : insert = .Yes)
+      (add : insert ≠ .No)
       (kept : LearnBefore mem s at_ count before)
-      (none : LearnPlace mem s now at_ count count) :
+      (none : LearnPlace mem s now insert at_ count count) :
       LearnRun s address link now insert announced false s
   /-- Not held, to be added, and a place: the triplet written there, `neighbours_used`
   raised if needed, and the hint updated. -/
@@ -131,9 +135,9 @@ inductive LearnRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (len : Link.neighbours_len mem s = ok count)
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
-      (add : insert = .Yes)
+      (add : insert ≠ .No)
       (kept : LearnBefore mem s at_ count before)
-      (taken : LearnPlace mem s now at_ count at1)
+      (taken : LearnPlace mem s now insert at_ count at1)
       (room : at1 ≠ count)
       (nextUsed : at1 + 1#usize = ok used1)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
@@ -173,22 +177,37 @@ private theorem of_before {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize} 
   | own inside asRef read => rw [ite_eq_left inside, asRef, Std.bind_ok, read, Std.bind_ok]
   | none outside => rw [ite_eq_right outside]
 
-private theorem place_of' {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {at_ count at1 : Usize}
-    (h : (if at_ = count then Link.place_for mem s now .Peer else ok at_) = ok at1) :
-    LearnPlace mem s now at_ count at1 := by
+/-- The place as `learn` computes it. -/
+private abbrev placeTaken (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (insert : Insert) (at_ count : Usize) :
+    Result Usize :=
+  if at_ = count then
+    match insert with
+    | .No => Link.place_for mem s now .Peer
+    | .Peer => Link.place_for mem s now .Peer
+    | .Yes => Link.place_to_teach mem s now
+  else ok at_
+
+private theorem place_of' {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {insert : Insert} {at_ count at1 : Usize}
+    (h : placeTaken mem s now insert at_ count = ok at1) : LearnPlace mem s now insert at_ count at1 := by
+  unfold placeTaken at h
   by_cases lacks : at_ = count
   · rw [ite_eq_left lacks] at h
-    exact .other lacks h
+    cases insert with
+    | No | Peer => exact .peer lacks nofun h
+    | Yes => exact .taught lacks rfl h
   · rw [ite_eq_right lacks] at h
     cases Result.ok_injective h
     exact .own lacks
 
-private theorem of_place {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {at_ count at1 : Usize}
-    (h : LearnPlace mem s now at_ count at1) :
-    (if at_ = count then Link.place_for mem s now .Peer else ok at_) = ok at1 := by
+private theorem of_place {s : Link M A N O N6 R6 D6 Ow OU} {now : U64} {insert : Insert} {at_ count at1 : Usize}
+    (h : LearnPlace mem s now insert at_ count at1) : placeTaken mem s now insert at_ count = ok at1 := by
+  unfold placeTaken
   cases h with
   | own has => rw [ite_eq_right has]
-  | other lacks offered => rw [ite_eq_left lacks, offered]
+  | peer lacks untaught offered =>
+    rw [ite_eq_left lacks]
+    cases insert <;> first | exact offered | exact absurd rfl untaught
+  | taught lacks yes offered => subst yes; rw [ite_eq_left lacks]; exact offered
 
 private theorem grown_eq (cur used1 : Usize) :
     (if used1 > cur then ok used1 else ok cur : Result Usize) = ok (grownUsed cur used1) := by
@@ -240,20 +259,21 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
       exact .merged group len place held asMut write lock rem
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
-  cases insert with
-  | No =>
+  by_cases refuse : insert = .No
+  · subst refuse
     simp only [Std.bind_ok, ↓reduceIte] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     exact .refused group len place held rfl
-  | Yes =>
-  simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
+  obtain ⟨no, adds, h⟩ := Library.bind_ok_inv h
+  obtain rfl : no = false := by cases insert <;> first | exact absurd rfl refuse | exact (Result.ok_injective adds).symm
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨asked, origin⟩, kept, h⟩ := Library.bind_ok_inv h
   obtain ⟨at1, taken, h⟩ := Library.bind_ok_inv h
   by_cases none : at1 = count
   · rw [ite_eq_left none] at h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     subst none
-    exact .full group len place held rfl (before_of mem kept) (place_of' mem taken)
+    exact .full group len place held refuse (before_of mem kept) (place_of' mem taken)
   · rw [ite_eq_right none] at h
     obtain ⟨used1, nextUsed, h⟩ := Library.bind_ok_inv h
     rw [grown_eq, Std.bind_ok] at h
@@ -261,7 +281,7 @@ private theorem learn_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     obtain ⟨rows', write, h⟩ := Library.bind_ok_inv h
     obtain ⟨self1, rem, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    exact .added group len place held rfl (before_of mem kept) (place_of' mem taken) none nextUsed
+    exact .added group len place held refuse (before_of mem kept) (place_of' mem taken) none nextUsed
       asMut write rem
 
 private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
@@ -312,25 +332,26 @@ private theorem learn_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     simp only [↓reduceIte]
   | @full count at_ before group len place held add kept none =>
     obtain ⟨asked, origin⟩ := before
-    subst add
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+    refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
     simp only [uncurry_apply_pair]
-    rw [of_place mem none, Std.bind_ok, ite_eq_left rfl]
+    refine Library.bind_eq_ok.mpr ⟨_, of_place mem none, ?_⟩
+    rw [ite_eq_left rfl]
   | @added count at_ at1 used1 before rows rows' back s' group len place held add kept taken room nextUsed asMut write rem =>
     obtain ⟨asked, origin⟩ := before
-    subst add
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [lift, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+    refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, of_before mem kept, ?_⟩
     simp only [uncurry_apply_pair]
-    rw [of_place mem taken, Std.bind_ok, ite_eq_right room, nextUsed, Std.bind_ok, grown_eq,
-      Std.bind_ok]
+    refine Library.bind_eq_ok.mpr ⟨_, of_place mem taken, ?_⟩
+    rw [ite_eq_right room, nextUsed, Std.bind_ok, grown_eq, Std.bind_ok]
     refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
     rw [rem, Std.bind_ok]

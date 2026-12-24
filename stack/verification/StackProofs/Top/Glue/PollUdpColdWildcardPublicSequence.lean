@@ -19,7 +19,7 @@ inductive PublicColdUdpSendRun (udp : sockets.UdpMemory UM UE U P Rows Addr) :
   | send {s middle out handle data to_ slot row calls}
       (rowOf : sockets.udp.UdpSockets.row_of udp s handle = ok (.Ok slot))
       (rowAt : (udpRowsOf udp).row s.udp.rows slot = ok (some row))
-      (unbound : row.address = none) (noSource : to_.local = none)
+      (unbound : row.address = none) (noSource : UdpNamesEvery row to_)
       (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
         (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
       {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -33,14 +33,14 @@ inductive PublicColdUdpSendObservations (udp : sockets.UdpMemory UM UE U P Rows 
     UdpSocks → List (sockets.UdpHandle × Slice U8 × sockets.udp.UdpTo) → UdpSocks →
     List (ColdWildcardOccurrence × Nat) → Prop where
   | done {s} : PublicColdUdpSendObservations udp s [] s []
-  | send {s middle out handle data to_ slot row calls entry occ tx es met pay at' met' pay' rest}
+  | send {s middle out handle data to_ slot row calls entry occ tx es met pay at' waited met' pay' rest}
       {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
       (native : sockets.udp_calls.UdpSockets.send_slice udp s st handle data to_ = ok (.Ok (), middle))
       (reached : ColdWildcardSendReadback udp s middle handle data to_ slot row entry occ tx)
       (view : View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay)
       (added : ColdWildcardQueueAppend (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx at' met' pay')
+        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx at' waited met' pay')
       (tail : PublicColdUdpSendObservations udp middle calls out rest) :
       PublicColdUdpSendObservations udp s ((handle, data, to_) :: calls) out ((occ, es.length) :: rest)
 
@@ -67,7 +67,7 @@ theorem PublicColdUdpSendRun.follow
   induction native generalizing tracked wcLog with
   | done => exact ⟨[], .done, rfl, by simpa using start⟩
   | send rowOf rowAt unbound noSource unchecked sent _ ih =>
-    obtain ⟨entry, occ, tx, es, met, pay, at', met', pay', ran, view, appended, _, next⟩ :=
+    obtain ⟨entry, occ, tx, es, met, pay, at', waited, met', pay', ran, view, appended, _, next⟩ :=
       coldWildcardMany_of_send_slice storage entries start rowOf rowAt unbound noSource unchecked sent
     obtain ⟨rest, seen, length, finish⟩ := ih next
     exact ⟨(occ, es.length) :: rest, .send sent ran view appended seen,

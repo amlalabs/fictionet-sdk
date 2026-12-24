@@ -180,7 +180,7 @@ framework RfcFormLinkCalls.Events Link.Calls.OwnRefused 4518623323866643263
 framework RfcFormLinkCalls.Events Link.Calls.SendRefusable 13328561665074154405
 framework RfcFormLinkCalls.State Link.Calls.Solicited 8697058450131515250
 framework RfcFormLinkCalls.State Link.Calls.State 11563763877087593658
-framework RfcFormLinkCalls.Step Link.Calls.Step 9661207118161262232
+framework RfcFormLinkCalls.Step Link.Calls.Step 7023354447023943726
 framework RfcFormLinkCalls.Events Link.Calls.StepOwn 3617292058915776097
 framework RfcFormLinkCalls.State Link.Calls.Up 8154276676063570538
 framework RfcFormLinkCalls.Events Link.Calls.filterAssignedNa 4425477609117803766
@@ -204,7 +204,7 @@ framework RfcFormLinkCalls.Events Link.Calls.missedAt 9753062332749323597
 framework RfcFormLinkCalls.State Link.Calls.mtus 6063860297596291672
 framework RfcFormLinkCalls.State Link.Calls.nsReplyMac 15223115472000040024
 framework RfcFormLinkCalls.State Link.Calls.pushOwedUp 3051768490413685847
-framework RfcFormLinkCalls.Step Link.Calls.rfc 10987955139992919614
+framework RfcFormLinkCalls.Step Link.Calls.rfc 5468478341392200508
 framework RfcFormLinkCalls.State Link.Calls.routersFull 17949700300300368850
 framework RfcFormLinkCalls.State Link.Calls.slla 4046979493213737878
 framework RfcFormLinkCalls.State Link.Calls.tlla 5768431144056777017
@@ -574,7 +574,7 @@ framework RfcFormLinkCalls.Events Link.Calls.Ev.station 14193462741833363509
 framework RfcFormLinkCalls.Events Link.Calls.Ev.tick 6747979485046795
 framework RfcFormLinkCalls.Events Link.Calls.Ev.up 5301410361718932477
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.Allowed 13764118371018337066
-framework RfcFormLinkCalls.Events Link.Calls.EvictClaim.Removes 299526856662656953
+framework RfcFormLinkCalls.Events Link.Calls.EvictClaim.Removes 1592222573879532379
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.casesOn 14362376167665389693
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.peer 1722299731819008217
 framework RfcFormLinkCalls.State Link.Calls.EvictClaim.rec 8435585029007184920
@@ -656,6 +656,7 @@ framework RfcFormLinkCalls.State Link.Calls.Solicited.replyMac 75651839781092315
 framework RfcFormLinkCalls.State Link.Calls.Solicited.target 14511756353638677283
 framework RfcFormLinkCalls.Events Link.Calls.State.ArpCoolingDown 15833427453721530804
 framework RfcFormLinkCalls.Events Link.Calls.State.ArpRetriesExhausted 2245780358668817994
+framework RfcFormLinkCalls.Step Link.Calls.State.SolicitationOwed 17371189739490513600
 framework RfcFormLinkCalls.State Link.Calls.State.addrs4 16235929842867263912
 framework RfcFormLinkCalls.State Link.Calls.State.arp 12353964246854070064
 framework RfcFormLinkCalls.Events Link.Calls.State.at 12042892229282866802
@@ -856,7 +857,8 @@ spec Link.Spec.NdHost Link.Nd.Host.OwnStatus 11510474562109141189
 spec Link.Spec.NdHost Link.Nd.Host.Reach 15630694507908947902
 spec Link.Spec.NdHost Link.Nd.Host.ReachableTimeOk 16236540489432787061
 spec Link.Spec.NdHost Link.Nd.Host.Reply 13336533413743047042
-spec Link.Spec.NdHost Link.Nd.Host.RsTimes 10682479125554875773
+spec Link.Spec.NdHost Link.Nd.Host.RsOwed 7733364197669799101
+spec Link.Spec.NdHost Link.Nd.Host.RsTimes 806628304893208551
 spec Link.Spec.NdHost Link.Nd.Host.TestEnds 10980372409565975342
 spec Link.Spec.NdHost Link.Nd.Host.TimerAfter 10347098409334508997
 spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
@@ -1049,7 +1051,7 @@ framework RfcFormLinkStation Link.Station.Config.discardsSenderHw 31924652133846
 framework RfcFormLinkStation Link.Station.Config.flushes 7448064329833027814
 framework RfcFormLinkStation Link.Station.Config.ipv4ArpGroup 18010161067752634829
 framework RfcFormLinkStation Link.Station.Config.ipv4Broadcasts 118420049517886567
-framework RfcFormLinkStation Link.Station.Config.isIpv4Broadcast 5277340952837734876
+framework RfcFormLinkStation Link.Station.Config.isIpv4Broadcast 5996727828679990626
 framework RfcFormLinkStation Link.Station.Config.mk 3405724814608462789
 framework RfcFormLinkStation Link.Station.Config.recog 7578340276994923209
 framework RfcFormLinkStation Link.Station.Config.st 10152710158544808795
@@ -1500,7 +1502,7 @@ spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_1 9972373924833131775
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_6 7607849267245363283
 
 theorem LinkStationSend.wrap_sends
-statement 2373685815
+statement 4290388868
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.ofWire 16304475292387999300
 spec Link.Spec.Wire Link.u16 9053811777824134339

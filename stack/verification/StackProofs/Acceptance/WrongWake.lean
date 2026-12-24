@@ -20,7 +20,7 @@ variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {step : Step} 
 theorem wakes_for_waiting {due : Option Int} {nm : fictionet_interface_streams.tcp.TcpName}
     (waiting : ConnectionNow o s r nm fun c log => c.agreed = agreed ∧ entries log = held ∧
       ¬ Held s r False (msOf from_ + 1002) (connectionPath r nm c))
-    (settled : ∀ polled, g.settledAt = some polled → msOf polled ≤ msOf from_) (wakes : WakesFor o s r g step from_ due) :
+    (wakes : WakesFor o s r g step from_ due) :
     ∃ at_, due = some at_ ∧ at_ < max from_ (((msOf from_ + 1003 : Nat) : Int) * 1000) + 1 := by
   have late : Late o s r (g.polledAt ++ [(msOf from_, r)]) False (msOf from_ + 1002) := by
     refine .tcp nm ?_
@@ -32,7 +32,7 @@ theorem wakes_for_waiting {due : Option Int} {nm : fictionet_interface_streams.t
     intro j low high
     obtain rfl : j = 5 := by change j ≤ 5 at high; omega
     rw [is]; exact held_waits
-  obtain ⟨at_, isDue, before⟩ := wakes.late _ (fun polled at_ => (settled polled at_).trans (by omega)) late
+  obtain ⟨at_, isDue, before⟩ := wakes.late _ (by omega) late
   refine ⟨at_, isDue, ?_⟩
   push_cast at before ⊢
   split at before <;> omega
@@ -40,8 +40,8 @@ theorem wakes_for_waiting {due : Option Int} {nm : fictionet_interface_streams.t
 /-- **"None" is refused.** -/
 theorem neverNamesATime_refuted {nm : fictionet_interface_streams.tcp.TcpName}
     (waiting : ConnectionNow o s r nm fun c log => c.agreed = agreed ∧ entries log = held ∧
-      ¬ Held s r False (msOf from_ + 1002) (connectionPath r nm c))
-    (settled : ∀ polled, g.settledAt = some polled → msOf polled ≤ msOf from_) : ¬ WakesFor o s r g step from_ none :=
-  fun wakes => by obtain ⟨_, no, _⟩ := wakes_for_waiting waiting settled wakes; cases no
+      ¬ Held s r False (msOf from_ + 1002) (connectionPath r nm c)) :
+    ¬ WakesFor o s r g step from_ none :=
+  fun wakes => by obtain ⟨_, no, _⟩ := wakes_for_waiting waiting wakes; cases no
 
 end StackAccept

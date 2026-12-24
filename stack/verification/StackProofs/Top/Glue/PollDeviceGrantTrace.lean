@@ -396,7 +396,11 @@ private theorem egress_round_tx_grant_trace
     simp only [uncurry_apply_pair] at returned
     obtain ⟨frames, turned⟩ := transport_turn_native_tx_grant_trace turn
     cases went with
-    | Nothing | Sent | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj returned
+      exact ⟨frames, turned⟩
+    | Nothing =>
+      obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj returned
       exact ⟨frames, turned⟩
     | Retry =>

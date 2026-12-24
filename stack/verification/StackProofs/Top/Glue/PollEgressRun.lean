@@ -98,7 +98,9 @@ theorem egress_until_blocked_to_run :
         (fun next after => loop next.ifaceState next.dev next.sockets after)
         (fun stop after resume => ok ((after, resume), stop.toTuple)) = ok out := by
       convert result using 1
-      simp only [egressRoundBody, pullAfterRetry, EgressState.toTuple, choose_either, StackEffect.quiet_eq, Std.bind_ok, Std.bind_assoc]
+      simp only [StackEffect.quiet_unasked]
+      simp only [egressRoundBody, pullAfterRetry, udpPulled, EgressState.toTuple, choose_either, StackEffect.quiet_eq,
+        Std.bind_ok, Std.bind_assoc]
       congr 1
     rw [← egressRound_bind] at round
     obtain ⟨advance, ran, rest⟩ := Library.bind_ok_inv round

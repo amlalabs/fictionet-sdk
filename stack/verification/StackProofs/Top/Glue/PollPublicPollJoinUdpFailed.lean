@@ -20,8 +20,7 @@ theorem publicSourceLeftLogs_sends (first : List PublicSourceDrop) :
   | nil => rfl
   | cons d rest ih =>
     rw [List.flatMap_cons, PublicUdpLog.sends_append, ih, List.append_nil]
-    obtain ⟨_, _, _, _ | ⟨_ | _⟩, _ | _⟩ := d <;>
-      first | rfl | (rename_i token; cases token <;> rfl)
+    obtain ⟨_, _, _ | ⟨_ | _⟩, _ | _⟩ := d <;> rfl
 
 theorem publicSourceLookupFailures_sends (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
     (token : U64) : (publicSourceLookupFailures entries lookups token).sends = [] := by
@@ -35,9 +34,9 @@ theorem publicSourceLookupFailures_sends (entries : List PublicSourceEntry) (loo
   · rfl
 
 /-- The notices that a lookup failed passed nothing. -/
-theorem PublicUdpCrossing.lookupFailures {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log h) (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
-    (token : U64) : PublicUdpCrossing (log ++ publicSourceLookupFailures entries lookups token) h := by
+theorem PublicUdpCrossing.lookupFailures {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log h) (entries : List PublicSourceEntry) (lookups : ColdWildcardLookups)
+    (token : U64) : PublicUdpCrossing old (log ++ publicSourceLookupFailures entries lookups token) h := by
   have each : ∀ event ∈ publicSourceLookupFailures entries lookups token,
       ∃ occ hop, event = .lookup (.failed occ hop) := by
     intro event member
@@ -60,26 +59,22 @@ theorem PublicUdpCrossing.lookupFailures {log : PublicUdpLog} {h : List PublicUd
 
 /-- What a scan took leaves two events, and nothing passed. -/
 theorem PublicUdpCrossing.expiredDrops {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {n : Usize}
-    {sized : Prop} {u u' : Udp UM U P Rows Addr} {gone : Usize → Nat} {entries entries' : List PublicSourceEntry}
-    {lookups lookups' : ColdWildcardLookups} {first : List PublicSourceDrop} {log : PublicUdpLog}
-    {h : List PublicUdpHistoryItem} (before : PublicUdpCrossing log h)
-    (scan : PublicSourceScan mem n sized u u' gone entries lookups first entries' lookups')
-    (causes : ∀ d ∈ first, ∃ token, d.cause = .lookup token) :
-    PublicUdpCrossing (log ++ first.flatMap (·.leftLog)) h := by
+    {u u' : Udp UM U P Rows Addr} {entries entries' : List PublicSourceEntry}
+    {lookups lookups' : ColdWildcardLookups} {first : List PublicSourceDrop}
+    {old : List PublicUdpSend} {log : PublicUdpLog}
+    {h : List PublicUdpHistoryItem} (before : PublicUdpCrossing old log h)
+    (scan : PublicSourceScan mem n u u' entries lookups first entries' lookups') :
+    PublicUdpCrossing old (log ++ first.flatMap (·.leftLog)) h := by
   cases scan with
   | occupied | nothing => rwa [List.flatMap_nil, List.append_nil]
   | took d _ drop =>
-    obtain ⟨token, cause⟩ := causes d List.mem_cons_self
-    obtain ⟨_, _, _, _, _, _, _, _, _, holds, _⟩ := drop.head
-    rw [cause] at holds
-    obtain ⟨_, _, named⟩ := holds
+    have token := drop.token
     rw [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    obtain ⟨_, _, _, occ, _⟩ := d
-    obtain rfl := cause
+    obtain ⟨_, _, occ, _⟩ := d
     cases occ with
     | none => rwa [show PublicSourceDrop.leftLog _ = [] from rfl, List.append_nil]
     | some occ =>
-      obtain ⟨hop, rfl, _⟩ := named
+      obtain ⟨hop, rfl, _⟩ := token
       cases occ with
       | wildcard o => exact before.expired (event := .wildcard (.unsentRefusal o .AddressUnreachable6)) rfl
       | named o => exact before.expired (event := .named (.unsent o .AddressUnreachable6)) rfl
@@ -91,8 +86,8 @@ variable {UM U P Rows Addr : Type}
 
 /-- The ledger after a scan. The datagram it took is owed its report, in its own entry or
 in the slot. -/
-theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize} {sized : Prop}
-    {u u' : Udp UM U P Rows Addr} {gone : Usize → Nat} {history after : PublicSourceHistory}
+theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize}
+    {u u' : Udp UM U P Rows Addr} {history after : PublicSourceHistory}
     {entries' : List PublicSourceEntry} {lookups lookups' : ColdWildcardLookups} {drops : List PublicSourceDrop}
     {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)} {owing : Option Nat}
     {tagged tagged' : List (Usize × Udp.Host.PendingSend)} (ledger : UdpLedger accepted ended owing)
@@ -100,8 +95,8 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize} {si
     (aligned : PublicUdpOrdinalAlignment accepted history tagged)
     (ordered : history.entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos)
     (idle : u.send_error = none → history.refusal = none)
-    (scan : PublicSourceScan mem n sized u u' gone history.entries lookups drops entries' lookups')
-    (causes : ∀ d ∈ drops, ∃ token, d.cause = .lookup token) (tags : PublicSourceTagsLeft tagged drops tagged')
+    (scan : PublicSourceScan mem n u u' history.entries lookups drops entries' lookups')
+    (tags : PublicSourceTagsLeft tagged drops tagged')
     (entries : after.entries = entries'.map (·.settled))
     (refusal : after.refusal = publicSourceRefusalAfter history.refusal drops)
     (sends : after.log.sends = history.log.sends) :
@@ -120,9 +115,8 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize} {si
     exact ⟨_, (List.getElem?_map ..).trans (congrArg _ read), row⟩
   cases scan with
   | occupied _ same_ => cases tags; exact still rfl rfl rfl same_
-  | nothing _ _ _ same_ => cases tags; exact still rfl rfl rfl same_
-  | took d free drop _ frame =>
-    obtain ⟨token, cause⟩ := causes d List.mem_cons_self
+  | nothing _ _ same_ => cases tags; exact still rfl rfl rfl same_
+  | took d free drop frame =>
     have clear := idle free
     obtain rfl : owing = none := Option.not_isSome_iff_eq_none.mp (by rw [owes.slot, free]; simp)
     rw [clear] at refusal
@@ -134,10 +128,10 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize} {si
       obtain ⟨e, queued, slot, pos, rfl⟩ := publicSourceOccAt_some (drop.occ.symm.trans named)
       obtain ⟨id, entry, next, place, left, next_⟩ :=
         aligned.source_leaves (after := mid) ordered queued pos (by rw [slot]; exact entries) rfl sends
-      have filled : after.refusal = some (e.occ, d.why) := by
+      have filled : after.refusal = some (e.occ, .AddressUnreachable6) := by
         rw [refusal]; change d.occ.map _ = _; rw [named]; rfl
-      have done := next_.set_owed (after := after) left.left clear e.occ d.why rfl filled rfl
-      exact ⟨_, none, done.1, by simpa using left.move ledger (.owes e.occ d.why (by
+      have done := next_.set_owed (after := after) left.left clear e.occ .AddressUnreachable6 rfl filled rfl
+      exact ⟨_, none, done.1, by simpa using left.move ledger (.owes e.occ .AddressUnreachable6 (by
           have held := ledger.holds entry (List.mem_iff_getElem?.mpr ⟨_, left.at_⟩) _ place
           cases e <;> exact held)),
         ⟨by rw [filled]; simp, fun _ no => nomatch no⟩⟩
@@ -156,9 +150,7 @@ theorem UdpLedger.scanned {mem : memory.Memory UM U P Rows Addr} {n : Usize} {si
       have row : d.slot = entry.accepted.slot :=
         (ledger.holds entry (List.mem_iff_getElem?.mpr ⟨_, left.at_⟩) _ place).1
       refine ⟨_, left.left, ?_⟩
-      rw [frame]
-      change d.owedAt = _
-      rw [← row]; unfold PublicSourceDrop.owedAt; rw [cause]
+      rw [frame]; exact row
 
 end Ledger
 
@@ -173,7 +165,7 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
   obtain ⟨next, log, accepted, ends, owing, q, tagged, at_⟩ := on
   obtain ⟨u', run⟩ := udp_failed_v6_returns laws at_.state.body.reads now token
   refine ⟨u', run, ?_⟩
-  obtain ⟨marked, drops, entries', lookups', q', tagged', _, scan, causes, tags, state⟩ :=
+  obtain ⟨marked, drops, entries', lookups', q', tagged', _, scan, tags, state⟩ :=
     at_.state.failed_v6 laws (now := now) run
   let added : PublicUdpLog := publicLayerLog [.failed token.val] ++
     publicSourceLookupFailures next.entries next.lookups token ++ drops.flatMap (·.leftLog)
@@ -198,7 +190,7 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     (after := after) ⟨at_.owing.slot, fun id here => by
       obtain ⟨entry, read, row⟩ := at_.owing.row id here
       exact ⟨_, (List.getElem?_map ..).trans (congrArg _ read), row⟩⟩
-    marks at_.state.body.ordered (fun free => (at_.state.body.free free).1) scan causes tags rfl rfl sends
+    marks at_.state.body.ordered (fun free => (at_.state.body.free free).1) scan tags rfl rfl sends
   obtain ⟨ordinary, ran⟩ := at_.run
   refine ⟨after, log ++ added, accepted', ends, owing', q', tagged', {
     run := ⟨ordinary ++ retainedFailedV6 token :: publicSourceRefillEvents drops, by
@@ -206,9 +198,9 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
     crossing := by
       have crossed := ((at_.crossing.layer [.failed token.val] (by simp)).lookupFailures next.entries next.lookups
-        token).expiredDrops scan causes
+        token).expiredDrops scan
       rw [List.append_assoc, List.append_assoc] at crossed
-      change PublicUdpCrossing (log ++ added) _
+      change PublicUdpCrossing _ (log ++ added) _
       rw [show added = _ from List.append_assoc ..]
       exact crossed
     ledger := ledger'

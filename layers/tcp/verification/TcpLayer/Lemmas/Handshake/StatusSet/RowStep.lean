@@ -87,7 +87,7 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
   probe_clear     : row.keep_alive_owed = .No → row'.keep_alive_owed = .No
   ka_owed_eq      : row'.keep_alive_owed = conn.KeepAlive.Owed → row'.keep_alive_ms = row.keep_alive_ms
   last_heard_ok   : row'.idle = conn.Idle.On → t ≤ row'.last_heard.val ∨ (row.idle = conn.Idle.On ∧ row'.last_heard = row.last_heard)
-  ka_from_ok      : row'.idle = conn.Idle.On → t ≤ row'.keep_alive_from.val ∨ (row.idle = conn.Idle.On ∧ row'.keep_alive_from = row.keep_alive_from)
+  ka_from_ok      : row'.idle = conn.Idle.On → row'.keep_alive_from.val = t ∨ (row.idle = conn.Idle.On ∧ row'.keep_alive_from = row.keep_alive_from)
   out_sync        : HasFourTuple row'.state → row'.send.una.val < row'.send.max.val → row'.idle = conn.Idle.On →
     row'.outstanding_since = row'.retrans.una_since
   r1_adv_reports  : row'.retrans.r1_advised = true → row'.settings.reports = conn.ReportSwitch.On →
@@ -123,7 +123,7 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
 theorem rowStepOk_of_settingWf {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {setting : fictionet_interface_streams.tcp.TcpSetting} {t : Nat}
     (hwf : SettingWf { row with now := row'.now } row' setting)
-    (ht_le : t ≤ row'.now.val) :
+    (ht : t = row'.now.val) :
     RowStepOk row row' t where
   preserves := hwf.preserves
   reports_urg_rem := hwf.reports_urg_rem
@@ -139,8 +139,8 @@ theorem rowStepOk_of_settingWf {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   probes_le := hwf.probes_le
   probe_clear := hwf.probe_clear
   ka_owed_eq := hwf.ka_owed_eq
-  last_heard_ok := fun hon => (hwf.last_heard_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
-  ka_from_ok := fun hon => (hwf.ka_from_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
+  last_heard_ok := fun hon => (hwf.last_heard_eq hon).imp (fun heq => by rw [heq]; exact ht.le) id
+  ka_from_ok := fun hon => (hwf.ka_from_eq hon).imp (fun heq => by rw [heq]; exact ht.symm) id
   out_sync := hwf.out_sync
   r1_adv_reports := hwf.r1_adv_reports
   cold_mask_sound := hwf.cold_mask_sound

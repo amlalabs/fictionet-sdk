@@ -84,7 +84,10 @@ private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : time.In
       refine TcpRoomMarksSame.trans ?_ last
       exact ⟨rfl, rfl, rfl, id⟩
     cases went with
-    | Sent | Nothing | Full => cases Library.ok_inj run; exact first
+    | Sent | Full => cases Library.ok_inj run; exact first
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact first
     | Retry =>
       obtain ⟨⟨low, st1, dev2⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
@@ -121,11 +124,10 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
 private theorem resume_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {s out : State}
     (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s out) :
     TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
-  have pulled : ∀ {s : State} {ready : Socks}, pullAfterRetry udp s = ok ready → ready.tcp = s.sockets.tcp := by
+  have pulled : ∀ {s : State} {ready : Socks}, udpPulled udp s = ok ready → ready.tcp = s.sockets.tcp := by
     intro s ready pull
-    rcases pullAfterRetry_cases pull with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
-    · exact rfl
-    · exact rfl
+    obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran pull
+    exact rfl
   induction run with
   | @stop start finish ready changed pull phase =>
     have one := until_blocked_marks (egress_phase_to_run (start := { start with sockets := ready }) phase)

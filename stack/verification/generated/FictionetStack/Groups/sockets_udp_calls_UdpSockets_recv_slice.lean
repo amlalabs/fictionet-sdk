@@ -5,10 +5,10 @@ public import FictionetLayerUdp.Groups.Queue_data
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_pop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
+public import FictionetStack.Groups.sockets_Endpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
-public import FictionetStack.Groups.sockets_udp_UdpTo
 public import FictionetStack.Groups.sockets_udp_UdpRecvError
 public import FictionetStack.Groups.sockets_udp_calls_to_of
 public import FictionetStack.Groups.sockets_udp_calls_copy_into

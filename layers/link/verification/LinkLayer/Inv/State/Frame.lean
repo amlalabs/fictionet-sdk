@@ -110,7 +110,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         clock_eq := h (.arp .clockEq)
         addrs4_len := h (.arp .addrs4Len)
         addrs4_nodup := h (.arp .addrs4Nodup)
-        addrs4_eq := h (.arp .addrs4Eq)
+        addrs4_perm := h (.arp .addrs4Perm)
         nb_nodup := h (.arp .nbNodup)
         nb_resolved_in_table := h (.arp .nbResolvedInTable)
         table_pro := h (.arp .tablePro)
@@ -184,6 +184,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         rs_len := h (.nd .rsLen)
         rs_last := h (.nd .rsLast)
         rs_solicit_at := h (.nd .rsSolicitAt)
+        rs_asked := h (.nd .rsAsked)
         due_bound := h (.nd .dueBoundFld)
         random := h (.nd .random)
         nonces := h (.nd .nonces) }

@@ -1,6 +1,7 @@
 import UdpWork.Calls
 import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+import FictionetLayerUdpCounted.Udp_set_sizes
 import UdpLayer.Step.Wake
 import UdpLayer.Step.Deferred
 import StackWork.Udp.Bounds
@@ -48,13 +49,9 @@ theorem udp_deferred_work (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSo
   unfold deferredBound
   bound_le
 
-theorem udp_set_sizes_work {s : Udp X M P R AD} {n : Usize}
-    (hc : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
-    (size4 size6 : Usize) :
-    Bounded (fictionet_layer_udp.Counted.Udp.set_sizes mem s size4 size6) (setSizesBound n.val) := by
-  refine (fictionet_layer_udp.Counted.Udp.set_sizes.work mem s size4 size6 hc).mono ?_
-  unfold setSizesBound
-  bound_le
+theorem udp_set_sizes_work (s : Udp X M P R AD) (size4 size6 : Usize) :
+    Bounded (fictionet_layer_udp.Counted.Udp.set_sizes mem s size4 size6) setSizesBound :=
+  (fictionet_layer_udp.Counted.Udp.set_sizes.bounded mem s size4 size6).mono (by unfold setSizesBound; bound_le)
 
 theorem udp_unsent_work (s : Udp X M P R AD) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
     Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why) unsentBound :=

@@ -416,7 +416,10 @@ theorem egress_loop_keeps_udp_count {isIp udpEmpty : Bool}
       have h1 : set1.udp.count = s.sockets.udp.count := by
         simpa only [huEq] using turn_keeps_udp_count hturn
       cases went with
-      | Sent | Nothing | Full => cases Library.ok_inj hr; exact h1
+      | Sent | Full => cases Library.ok_inj hr; exact h1
+      | Nothing =>
+        obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
+        cases Library.ok_inj hr; exact h1
       | Retry =>
         obtain ⟨⟨lw, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr; simp only [Std.uncurry_apply_pair] at hr
         cases lw with
@@ -448,11 +451,10 @@ theorem egress_loop_keeps_udp_count {isIp udpEmpty : Bool}
     | full _ => rfl
     | ready _ turns => simpa only using hUntil turns
   have hPullAfter : ∀ {s0 : State} {r0 : Socks},
-      pullAfterRetry udp s0 = ok r0 → r0.udp.count = s0.sockets.udp.count := by
+      udpPulled udp s0 = ok r0 → r0.udp.count = s0.sockets.udp.count := by
     intro s0 r0 hp
-    rcases pullAfterRetry_cases hp with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
-    · exact rfl
-    · exact udp_pull_all_keeps_count udp pulled
+    obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran hp
+    exact udp_pull_all_keeps_count udp pulled
   have hResume : ∀ {tcpIdle : Bool} {s0 out0 : State},
       ResumeRun driver now tcp udp isIp udpEmpty tcpIdle s0 out0 →
       out0.sockets.udp.count = s0.sockets.udp.count := by

@@ -49,6 +49,7 @@ def Link.free
     | Kept.Empty => if now >= n.until
                     then spaced n.asked now
                     else ok false
+    | Kept.Wanted => ok false
     | Kept.Unresolved => ok false
     | Kept.Resolved => spaced n.asked now
 

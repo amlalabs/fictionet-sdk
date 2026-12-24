@@ -27,27 +27,26 @@ inductive StandaloneEgressResolving (tcp : sockets.TcpMemory TM TE B G C O)
   /-- With or without a sync. When the generations agree, `before` is `synced`. -/
   | pulled {synced last : Socks} {final : iface.InterfaceOf R MB} {quiet : Bool}
       {first reached : ColdWildcardResolvingHistory} {tagged : List (Usize × Udp.Host.PendingSend)}
-      {syncReports pullReports : List TransportReport}
-      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n cfg history before first synced syncReports)
+      {pullReports : List TransportReport}
+      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n cfg history before first synced)
       (pull : iface.InterfaceOf.pull_phase tcp udp cfg synced = ok (quiet, final, last))
       (phase : ColdWildcardResolvingPullPhase tcp udp c₀ facts₀ n cfg first tagged synced quiet final reached last
         pullReports) :
       StandaloneEgressResolving tcp udp c₀ facts₀ n cfg history before synced final last reached
-        (syncReports ++ pullReports)
+        pullReports
   /-- A socket acquires its IPv4 address. The second sync runs when the pull
   changed the generation. -/
   | acquiring {synced refreshed pulled last : Socks} {final : iface.InterfaceOf R MB} {firstActive quiet active : Bool}
       {first middle reached : ColdWildcardResolvingHistory} {tagged : List (Usize × Udp.Host.PendingSend)}
-      {syncReports pullReports lastReports : List TransportReport}
-      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n cfg history before first synced syncReports)
+      {pullReports : List TransportReport}
+      (sync : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n cfg history before first synced)
       (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp synced = ok (firstActive, refreshed))
       (pull : iface.InterfaceOf.pull_phase tcp udp cfg refreshed = ok (quiet, final, pulled))
       (phase : ColdWildcardResolvingPullPhase tcp udp c₀ facts₀ n cfg first tagged refreshed quiet final middle pulled
         pullReports)
       (prepare : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp final pulled = ok (active, last))
-      (prepared : ColdWildcardResolvingPrepared tcp udp c₀ facts₀ n final middle pulled active reached last
-        lastReports) :
+      (prepared : ColdWildcardResolvingPrepared tcp udp c₀ facts₀ n final middle pulled active reached last) :
       StandaloneEgressResolving tcp udp c₀ facts₀ n cfg history before synced final last reached
-        (syncReports ++ pullReports ++ lastReports)
+        pullReports
 
 end StackGlue.Poll

@@ -37,9 +37,9 @@ theorem ProgramOf.tcpTable {o : Offsets} {s : Settings} {state : p.State} {g : P
   ⟨program.tcps, program.tcpOnce, program.unheld, program.tcpPlaces, program.tcp, program.leaving,
     program.tcpRows, program.over, program.shown, program.runs⟩
 
-/-- A ledger that says the same of the sockets holds the same of the TCP table. -/
+/-- A ledger that says the same of the TCP sockets holds the same of the TCP table. -/
 theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : Program} {r : Records}
-    (table : TcpTableOf o s set g r) (same : Program.SameSockets g g') : TcpTableOf o s set g' r where
+    (table : TcpTableOf o s set g r) (same : Program.SameTcp g g') : TcpTableOf o s set g' r where
   tcps := by rw [same.tcps]; exact table.tcps
   tcpOnce := by rw [same.tcps]; exact table.tcpOnce
   unheld := by rw [same.tcps, same.nm]; exact table.unheld
@@ -60,6 +60,16 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   over := by rw [same.over, same.nm]; exact table.over
   shown := table.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact table.runs
+
+/-- Records with the same of TCP hold the same of the TCP table. -/
+theorem TcpTableOf.same_records {o : Offsets} {s : Settings} {set : p.Sockets} {g : Program} {r r' : Records}
+    (table : TcpTableOf o s set g r) (tcpLog : r'.tcpLog = r.tcpLog) (tcpEvents : r'.tcpEvents = r.tcpEvents) :
+    TcpTableOf o s set g r' := by
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r'
+  simp only at tcpLog tcpEvents
+  subst tcpLog tcpEvents
+  exact { table with }
 
 /-- A set with the same TCP entries, the same TCP host and the same count of rooms' ends holds the same
 of the TCP table. -/
@@ -148,7 +158,7 @@ theorem TcpSocketOf.others {set : p.Sockets} {g g' : Program} {h k : sockets.Tcp
 theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}
     {g g' : Program} {r r' : Records}
     (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
-    (udpRun : r'.udpRun = r.udpRun) (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended)
+    (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended)
     (same : Program.SameUdp g g') (table : TcpTableOf o s state'.sockets g' r')
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
@@ -193,14 +203,10 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
     rw [same.udpRows]
     exact before.udpRows row e (by simpa only [UdpEntryAt, udp] using at')
   bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
-  unbound := by rw [same.port, same.bound]; exact before.unbound
+  unbound := by rw [same.port, same.bound, same.permitted]; exact before.unbound
   permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted
-  next := by
-    intro h octets from_ hNext
-    rw [same.next] at hNext
-    obtain ⟨slot, port, hPort, hRecv⟩ := before.next h octets from_ hNext
-    refine ⟨slot, port, by rw [same.port]; exact hPort, ?_⟩
-    simpa [ReceivableDatagram, udpRun, udpLog] using hRecv
+  vacant := by rw [same.udps, udpLog]; exact before.vacant
+  next := by rw [same.next, same.udps, udp]; exact before.next
   drafted := by rw [same.drafted, ended]; exact before.drafted
   limit := limit
   anyIp := anyIp
@@ -226,6 +232,6 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
       ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
         state'.ifaceState.stack.last_now.val < wake.val) :
     ProgramOf o s state' g' r :=
-  before.frame_tcp_records udp rfl rfl rfl same table limit anyIp now addrs given tcpNow settled
+  before.frame_tcp_records udp rfl rfl same table limit anyIp now addrs given tcpNow settled
 
 end StackAccept

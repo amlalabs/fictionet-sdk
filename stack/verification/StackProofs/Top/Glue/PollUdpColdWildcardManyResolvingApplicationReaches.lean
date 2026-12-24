@@ -20,7 +20,7 @@ inductive ColdWildcardApplicationCall {UM UE U P Rows Addr : Type} (udp : socket
   | sendWildcard (handle : sockets.UdpHandle) (data : Slice U8) (to_ : sockets.udp.UdpTo) (slot : Usize)
       (row : Socket U P) (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (rowAt : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-      (everyAddress : row.address = none) (noSource : to_.local = none)
+      (everyAddress : row.address = none) (noSource : UdpNamesEvery row to_)
       (unchecked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Unchecked) ∧
         (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
       {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
@@ -91,7 +91,7 @@ theorem coldWildcardResolving_application_reaches {udp : sockets.UdpMemory UM UE
     fun ⟨_, _, _, _, _, _, _, _, _, _, _, _, at_⟩ => next _ [] (by rw [List.append_nil]; exact at_)
   cases call with
   | sendWildcard handle data to_ slot row rowOf rowAt everyAddress noSource unchecked ran =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, at_⟩ := coldWildcardResolving_send_wildcard_of_run storage
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, at_⟩ := coldWildcardResolving_send_wildcard_of_run storage
       entriesLaw initial rowOf rowAt everyAddress noSource unchecked ran
     exact next _ _ at_
   | sendRefused handle data to_ why ran =>

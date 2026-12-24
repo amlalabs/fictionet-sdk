@@ -222,6 +222,32 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
+    /// The local and remote addresses and the source check a datagram of
+    /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
+    /// queued with now (`ends_of`, under the limits now in force). A
+    /// source the host does not hold now, or one left to a host with no
+    /// address of its family now, is refused (`unheld`). A send that names
+    /// no source goes from the one chosen here (`sourced`).
+    fn ends_now<const R: usize, const MB: usize>(
+        &self,
+        stack: &Stack<R, MB>,
+        at: usize,
+        df_mode: DfMode,
+        to: &UdpTo,
+        len: usize,
+    ) -> Result<(Address, Address, SourceCheck), UdpSendError> {
+        let limits = self.limits_to(stack, df_mode, &to.remote.address);
+        let Some(row) = self.udp.rows.row(at) else {
+            return Err(UdpSendError::InvalidHandle);
+        };
+        let to = sourced(stack, row.address, to);
+        let (local, remote, source) = ends_of(row, &to, len, limits)?;
+        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
+            return Err(UdpSendError::Unaddressable);
+        }
+        Ok((local, remote, source))
+    }
+
     /// Queues `data` as one datagram to `to`, which `stack` is to send.
     ///
     /// # Errors
@@ -250,18 +276,15 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => {
                 // The place `send_room` gave, if any, is given up.
                 e.pending.len = usize::MAX;
+                e.pending.bootstrap = false;
                 (e.hop_limit, e.df_mode)
             }
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let limits = self.limits_to(stack, df_mode, &to.remote.address);
+        let (local, remote, source) = self.ends_now(stack, at, df_mode, to, data.len())?;
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = ends_of(row, to, data.len(), limits)?;
-        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
-            return Err(UdpSendError::Unaddressable);
-        }
         let entry = Entry::Outbound {
             source_port: row.port,
             tos: 0,
@@ -299,28 +322,22 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => e.df_mode,
             None => return Err(UdpSendError::InvalidHandle),
         };
-        let limits = self.limits_to(stack, df_mode, &to.remote.address);
+        let source = match self.ends_now(stack, at, df_mode, to, len) {
+            Ok((_, _, source)) => source,
+            Err(e) => return Err(e),
+        };
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (local, remote, source) = match ends_of(row, to, len, limits) {
-            Ok(ends) => ends,
-            Err(e) => return Err(e),
-        };
-        if !matches!(source, SourceCheck::Unspecified) && unheld(stack, &local) {
-            return Err(UdpSendError::Unaddressable);
-        }
         let Some(place) = row.tx.place(len) else {
             return Err(UdpSendError::WouldBlock);
         };
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.pending = Pending {
-                local,
-                remote,
-                port: to.remote.port,
-                source,
+                to: *to,
                 place,
                 len,
+                bootstrap: matches!(source, SourceCheck::Unspecified),
             };
         }
         let end = place + len;
@@ -328,13 +345,20 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     }
 
     /// Queues the datagram [`Self::send_room`] last placed, which the
-    /// caller wrote.
+    /// caller wrote, as [`Self::send_slice`] queues it now: the host's
+    /// addresses, the path's MTU or the socket's mode may have changed
+    /// since the place was given.
     ///
     /// # Errors
     ///
     /// `InvalidCount` when no datagram was placed since the last send or
-    /// close of the socket, or the queue moved the place since.
-    pub fn send_written(&mut self, h: UdpHandle) -> Result<(), UdpSendError> {
+    /// close of the socket, or the queue moved the place since; else as
+    /// [`Self::send_slice`]. The place is given up on any error.
+    pub fn send_written<const R: usize, const MB: usize>(
+        &mut self,
+        stack: &Stack<R, MB>,
+        h: UdpHandle,
+    ) -> Result<(), UdpSendError> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -349,20 +373,27 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         if pending.len == usize::MAX {
             return Err(UdpSendError::InvalidCount);
         }
-        let entry = self.outbound(at, pending.source);
+        let df_mode = match self.entries.as_ref().get(at) {
+            Some(e) => e.df_mode,
+            None => return Err(UdpSendError::InvalidHandle),
+        };
+        let place = match self.udp.rows.row(at) {
+            Some(row) => row.tx.place(pending.len),
+            None => return Err(UdpSendError::InvalidHandle),
+        };
+        if !matches!(place, Some(p) if p == pending.place) {
+            return Err(UdpSendError::InvalidCount);
+        }
+        let (local, remote, source) =
+            self.ends_now(stack, at, df_mode, &pending.to, pending.len)?;
+        let entry = self.outbound(at, source);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        if !matches!(row.tx.place(pending.len), Some(p) if p == pending.place) {
-            return Err(UdpSendError::InvalidCount);
-        }
-        match row.tx.reserve(
-            pending.local,
-            pending.remote,
-            pending.port,
-            entry,
-            pending.len,
-        ) {
+        match row
+            .tx
+            .reserve(local, remote, pending.to.remote.port, entry, pending.len)
+        {
             Some(_) => Ok(()),
             None => Err(UdpSendError::WouldBlock),
         }
@@ -469,16 +500,55 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 }
 
 /// Whether a datagram from `local` names a source the host does not hold
-/// now, or leaves an IPv4 source to an interface with no IPv4 address
-/// (`Stack::sources`), whatever the socket last checked (RFC 1122 section
-/// 3.3.4.2). Such a send is refused at the call, as Linux refuses it.
+/// now, or leaves the source to an interface with no address of its family
+/// now, whatever the socket last checked (RFC 1122 section 3.3.4.2). An IPv6
+/// address is the interface's once the link has assigned it (RFC 4862
+/// section 5.4), at once on a link that tests none. Such a send is refused at
+/// the call, as Linux refuses it.
 #[cold]
 #[inline(never)]
 fn unheld<const R: usize, const MB: usize>(stack: &Stack<R, MB>, local: &Address) -> bool {
     if unspecified(*local) {
-        matches!(*local, Address::V4(_)) && (stack.sources().0 == 0)
+        match *local {
+            Address::V4(_) => stack.sources().0 == 0,
+            Address::V6(_) => stack.link.nd.assigned_source() == 0,
+        }
     } else {
         !stack.holds_source(local)
+    }
+}
+
+/// `to`, with its source chosen when neither it nor `bound`, the socket's
+/// address, names one: of the addresses the host holds now, the one for that
+/// destination (RFC 1122 sections 3.3.4.3 and 4.1.3.5, RFC 6724 section 5),
+/// if it holds one of the family. It is chosen once, at the call, as Linux
+/// chooses it in `sendmsg`.
+#[inline(never)]
+fn sourced<const R: usize, const MB: usize>(
+    stack: &Stack<R, MB>,
+    bound: Option<Address>,
+    to: &UdpTo,
+) -> UdpTo {
+    if to.local.is_some() || bound.is_some() {
+        return *to;
+    }
+    let host = &stack.ip.host;
+    let local = match to.remote.address {
+        Address::V4(o) => {
+            let remote = u32::from_be_bytes(o);
+            match fictionet_layer_ip::select_source4(&host.v4, host.v4_len, remote) {
+                Some(source) => Some(Address::V4(source.to_be_bytes())),
+                None => None,
+            }
+        }
+        Address::V6(o) => match host.source_for6(u128::from_be_bytes(o)) {
+            Some(source) => Some(Address::V6(source.to_be_bytes())),
+            None => None,
+        },
+    };
+    UdpTo {
+        remote: to.remote,
+        local,
     }
 }
 

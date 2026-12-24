@@ -1,6 +1,9 @@
 //! The poll's egress: the link's and IP's own frames, then the
 //! transports', each straight into the storage the device lends.
 
+use fictionet_core::layer::Layer;
+use fictionet_layer_udp::Udp;
+
 use super::{InterfaceOf, PollResult, Went, poll_result_of};
 use crate::device::Device;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
@@ -372,7 +375,8 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The egress until the device or the transports stop, resumed after a
     /// refused unit that left the lower layers nothing to send, or one of
-    /// IP's own that left another message to send.
+    /// IP's own that left another message to send, and when UDP's next
+    /// datagram waits for its pull.
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -450,7 +454,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// Whether anything changed, and whether egress is to be resumed: after
     /// a retry when the lower layers had no frame to send, and at the end
-    /// when IP dropped a message that can never go before one that can.
+    /// when IP or UDP can go on ([`Self::quiet`]).
     #[allow(
         clippy::inline_always,
         reason = "keeps the poll fused in each medium's body"
@@ -481,7 +485,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             let udp_may =
                 !UDP_EMPTY && socket_set.udp.udp.send_error.is_none() && socket_set.udp.waiting();
             if !tcp_due && !udp_may {
-                return self.quiet(changed);
+                return self.quiet(&socket_set.udp.udp, false, changed);
             }
             let went = self.turn::<D, TM, UM, IS_IP>(
                 timestamp,
@@ -508,22 +512,26 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         return (changed, false);
                     }
                 }
-                Went::Nothing => return self.quiet(changed),
+                Went::Nothing => return self.quiet(&socket_set.udp.udp, udp_may, changed),
                 Went::Full => return (changed, false),
             }
         }
     }
 
     /// What `egress_until_blocked` answers when the transports have nothing
-    /// more to send: egress resumes when IP has a message to send now.
+    /// more to send: egress resumes when IP has a message to send now, and
+    /// when UDP, asked for a datagram, gave none and still wants a poll now.
+    /// Its next datagram may then not go as it stands, and waits for `pull`.
     #[inline]
-    const fn quiet(&self, changed: bool) -> (bool, bool) {
-        let ready = self.stack.ip.ready(self.stack.last_now());
-        (changed | ready, ready)
+    fn quiet<UM: UdpMemory>(&self, udp: &Udp<UM>, udp_asked: bool, changed: bool) -> (bool, bool) {
+        let resume = self.stack.ip.ready(self.stack.last_now()) || (udp_asked && udp.wake() == 0);
+        (changed | resume, resume)
     }
 
-    /// A refused unit passed its turn without a lower frame: check the next
-    /// UDP head when the one refused was UDP's.
+    /// Pulls what UDP owes its sockets and goes on sending until nothing is
+    /// left to resume for. It ends: past a pull UDP gives its next datagram
+    /// or has none to send now, so each resume follows a unit sent or
+    /// refused.
     #[cold]
     #[inline(never)]
     fn resume_egress<
@@ -540,9 +548,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         socket_set: &mut SocketSet<TM, UM>,
     ) {
         loop {
-            if self.stack.tcp_first() {
-                let _ = socket_set.udp.pull_all(self.stack.last_now());
-            }
+            let _ = socket_set.udp.pull_all(self.stack.last_now());
             let (_, resume) = self.egress_until_blocked::<D, TM, UM, IS_IP, UDP_EMPTY, TCP_IDLE>(
                 timestamp, device, socket_set, true,
             );

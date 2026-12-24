@@ -5,7 +5,7 @@ import FictionetStack.Groups.iface_egress_InterfaceOf_egress_until_blocked_loop
 import FictionetStack.Groups.iface_egress_InterfaceOf_resume_egress_loop
 
 /-! Each completed egress resume is a finite sequence of blocking phases.
-The pending UDP pull takes place before each phase. -/
+UDP's reports are taken before each phase. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -30,13 +30,13 @@ inductive ResumeRun (driver : device.Device D) (now : time.Instant)
       EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop
   | stop {start finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {changed : Bool}
-      (pulled : pullAfterRetry udp start = ok ready)
+      (pulled : udpPulled udp start = ok ready)
       (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
         start.ifaceState now start.dev ready true = ok ((changed, false), finish.toTuple)) :
       ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start finish
   | again {start mid finish : EgressState R MB D TM UM TE UE B G C O U P Rows Addr}
       {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {changed : Bool}
-      (pulled : pullAfterRetry udp start = ok ready)
+      (pulled : udpPulled udp start = ok ready)
       (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle driver tcp udp
         start.ifaceState now start.dev ready true = ok ((changed, true), mid.toTuple))
       (rest : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle mid finish) :
@@ -50,16 +50,14 @@ theorem resume_egress_of_run
       start.ifaceState now start.dev start.sockets = ok finish.toTuple := by
   induction run with
   | @stop start finish ready changed pulled phase =>
+    obtain ⟨_, _, _, clock, pull, rfl⟩ := udpPulled_ran pulled
     rw [iface.egress.InterfaceOf.resume_egress_loop.eq_def]
-    rw [← Std.bind_assoc]
-    change Std.bind (pullAfterRetry udp start) _ = _
-    simp only [pulled, phase, Std.bind_ok, EgressState.toTuple,
+    simp only [clock, pull, phase, Std.bind_ok, EgressState.toTuple,
       uncurry_apply_pair, Bool.false_eq_true, ite_false]
   | @again start mid finish ready changed pulled phase _ rest =>
+    obtain ⟨_, _, _, clock, pull, rfl⟩ := udpPulled_ran pulled
     rw [iface.egress.InterfaceOf.resume_egress_loop.eq_def]
-    rw [← Std.bind_assoc]
-    change Std.bind (pullAfterRetry udp start) _ = _
-    simp only [pulled, phase, Std.bind_ok, EgressState.toTuple,
+    simp only [clock, pull, phase, Std.bind_ok, EgressState.toTuple,
       uncurry_apply_pair, ↓reduceIte]
     exact rest
 
@@ -79,9 +77,11 @@ theorem resume_egress_to_run :
   · exact Loop.answers_admissible3 _
   · intro loop ih s dev sockets out returned
     dsimp only at returned
-    rw [← Std.bind_assoc] at returned
-    change Std.bind (pullAfterRetry udp ⟨s, dev, sockets⟩) _ = ok out at returned
-    obtain ⟨ready, pulled, afterPull⟩ := Library.bind_ok_inv returned
+    obtain ⟨tick, clock, returned⟩ := Library.bind_ok_inv returned
+    obtain ⟨⟨_, us⟩, pull, afterPull⟩ := Library.bind_ok_inv returned
+    have pulled : udpPulled udp ⟨s, dev, sockets⟩ = ok { sockets with udp := us } := by
+      unfold udpPulled
+      simp only [clock, pull, Std.bind_ok, uncurry_apply_pair]
     obtain ⟨⟨⟨changed, again⟩, next, nextDev, nextSockets⟩, phase, rest⟩ :=
       Library.bind_ok_inv afterPull
     cases again with

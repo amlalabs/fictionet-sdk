@@ -50,10 +50,11 @@ inductive UdpSourceStep.Runs (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s
       (source4 : s.source4 = c.s4) (idle : s.send_error = none)
       (run : udpPull mem s now = ok (answer, s')) : Runs mem c s (.pull now answer) s'
 
-/-- The pull answers a refusal. -/
-def UdpSourceStep.Refused (step : UdpSourceStep)
+/-- The pull answers that it dropped `m` from row `slot`: the row, why, and
+where `m` was to go. -/
+def UdpSourceStep.Refused (step : UdpSourceStep) (slot : Usize) (m : Meta)
     (why : fictionet_interface_datagrams_with_ports.SendRefusal) : Prop :=
-  ∃ now, step = .pull now (.Up (.Sent (.Refused why)))
+  ∃ now, step = .pull now (.Up (.Unsent slot why m.remote))
 
 /-- Why the native pull refuses `occ`'s entry `m`, queued with check `sc`. -/
 inductive ExplicitUdpRefusal (c : Cfg) (occ : ExplicitUdpOccurrence) (sc : SourceCheck) (m : Meta) :
@@ -99,7 +100,7 @@ structure ExplicitUdpRechecked (mem : memory.Memory UM U P Rows Addr) (c : Cfg) 
     (before : List Meta) (m : Meta) (after : List Meta) (pay : Slice U8)
     (sock' : Socket U P) (kept before' : List Meta) (m' : Meta) (after' : List Meta)
     (met' : Slice Meta) : Prop where
-  fifo : kept = before ∨ ∃ head why, before = head :: kept ∧ step.Refused why
+  fifo : kept = before ∨ ∃ head why, before = head :: kept ∧ step.Refused occ.slot head why
   at_ : ExplicitUdpAt mem s' occ sc' sock' before' m' after' met' pay
   aheadChecked : List.Forall₂ (QueueRechecked c.s4 c.s6 c.addrs) kept before'
   entryChecked : QueueRechecked c.s4 c.s6 c.addrs m m'
@@ -135,7 +136,7 @@ inductive ExplicitUdpNext (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s s'
   /-- The pull dropped the entry at its head and answered why. -/
   | refused {why : fictionet_interface_datagrams_with_ports.SendRefusal}
       {sock' : Socket U P} {after' : List Meta} {met' : Slice Meta}
-      (head : before = []) (answer : step.Refused why) (reason : ExplicitUdpRefusal c occ sc m why)
+      (head : before = []) (answer : step.Refused occ.slot m why) (reason : ExplicitUdpRefusal c occ sc m why)
       (rowAt : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows occ.slot = ok (some sock'))
       (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock'.tx after' met' pay)
@@ -157,7 +158,7 @@ private theorem explicit_next_of_rechecked {mem : memory.Memory UM U P Rows Addr
     {m : Meta} {pay : Slice U8} {step : UdpSourceStep} {sock' : Socket U P} {es' : List Meta}
     {met' : Slice Meta}
     (hOk : CfgOk c) (hSc : NamedCheck sc) (entry : ExplicitUdpEntry occ sc pay.val m)
-    (fifo : kept = before ∨ ∃ head why, before = head :: kept ∧ step.Refused why)
+    (fifo : kept = before ∨ ∃ head why, before = head :: kept ∧ step.Refused occ.slot head why)
     (rowAt : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows occ.slot = ok (some sock'))
     (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock'.tx es' met' pay)
@@ -254,12 +255,12 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
             cases Library.ok_inj hOk
         · exact .behind hNil
       · exact .otherRow hSelect hSel
-    · have hRowRun := unsendable_row hM storage.rows hSources1.addresses hRow1 hAt1.view (by simp) hRun
+    · have hRowRun := unsendable_row hM storage.rows hSources1.addresses hRow1 hAt1.view (by simp) (unsendable_to_run mem hRun)
       cases hRowRun with
       | other different hRow' =>
         exact .untouched ⟨hRow', queued.view, queued.entry⟩
           (.otherRow hSelect fun h => different (Option.some.inj h))
-      | waits isHead verdict hRow' =>
+      | waits isHead _ verdict hRow' =>
         subst isHead
         refine .untouched ⟨hRow', queued.view, queued.entry⟩ (.behind fun hNil => ?_)
         cases verdict with
@@ -269,7 +270,7 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
           rw [awaits_source_false_of_nonzero mem s1 (by rw [queued.entry.localEq]; exact occ.nonzero)]
             at hWaits
           cases Library.ok_inj hWaits
-      | @checked isHead held notLocal verdict sock' es' met' row =>
+      | @checked isHead m₁ queueHead held notLocal verdict sock' es' met' row =>
         subst isHead
         have hEntries := row.entries
         rw [hS4, hSources1.source6] at hEntries
@@ -280,10 +281,9 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
         | false =>
           cases before with
           | cons head kept =>
-            obtain ⟨why, hWhy⟩ : ∃ why, answerOf false notLocal = .Up (.Sent (.Refused why)) := by
-              cases notLocal <;> exact ⟨_, rfl⟩
+            obtain rfl : head = m₁ := Option.some.inj queueHead
             exact explicit_next_of_rechecked sources.cfgOk named queued.entry
-              (Or.inr ⟨head, why, rfl, now, by rw [hWhy]⟩) row.rowAt row.view (by simpa using hEntries)
+              (Or.inr ⟨head, _, rfl, now, rfl⟩) row.rowAt row.view (by simpa using hEntries)
           | nil =>
             have hHead := hHeadFirst rfl
             obtain rfl := Option.some.inj (Library.ok_inj (hHead.symm.trans hFirst))
@@ -292,8 +292,6 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
             have hBehind : List.Forall₂ (QueueRechecked c.s4 c.s6 c.addrs) after es' := by
               simpa using hEntries
             cases verdict with
-            | empty first =>
-              cases Library.ok_inj (hHead.symm.trans ((first_copy_ok mem _ _ _).mp first))
             | unspecified first unspec _ =>
               obtain rfl := Option.some.inj
                 (Library.ok_inj (hHead.symm.trans ((first_copy_ok mem _ _ _).mp first)))

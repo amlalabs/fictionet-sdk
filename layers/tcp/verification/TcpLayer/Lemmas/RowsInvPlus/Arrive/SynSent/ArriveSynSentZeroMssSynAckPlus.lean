@@ -514,7 +514,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
     (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst hne)
   have notBeforeA := TcpLayerTopFrameHostDue.notBefore_after HstepA rows notBefore
-    (TcpLayerTopFrameHostDue.changedNotBefore_now HstepA notBefore oldClock
+    (TcpLayerTopFrameHostDue.changedNotBefore_now HstepA notBefore oldClock (fun _ => rfl)
       (fun htw => by rw [state] at htw; cases htw))
   have dueA := TcpLayerTopFrameHostDue.due_after HstepA rows due
     (TcpLayerTopFrameHostDue.changedDue_now_owes HstepA due (fun _ => rfl)

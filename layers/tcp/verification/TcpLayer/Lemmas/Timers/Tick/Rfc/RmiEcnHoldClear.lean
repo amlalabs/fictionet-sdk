@@ -193,7 +193,7 @@ theorem rmi_idle_false {Bf Rn : Type}
         (persist_t' := row.timers.persist) (wake_t' := wake) owed (fun _ => rfl)
         (fun _ => Or.inr delayed_ack) (Or.inl rfl)
       exact settled
-    | .restart .. =>
+    | .restart (not_owed := not_owed) .. =>
       refine rowMatchesInc_row_step hrm [.keepAliveFrom] (fun p untouched => ?_) ?_
       · cases p <;> first
         | exact absurd (by decide) untouched
@@ -201,9 +201,10 @@ theorem rmi_idle_false {Bf Rn : Type}
       frame_rest
       case alive_sync =>
         intro hft
-        obtain ⟨probes, alive, answered, lka⟩ := hrm.alive_sync hft
+        obtain ⟨probes, alive, answered, lka, -⟩ := hrm.alive_sync hft
         have clock := le_trans (hka_le hft) (Nat.le_of_eq hnow_eq)
-        refine ⟨probes, fun enabled => ?_, answered, lka⟩
+        refine ⟨probes, fun enabled => ?_, answered, lka,
+          fun eligible empty => (not_owed ⟨eligible, empty⟩).elim⟩
         obtain ⟨heard, retry, probe⟩ := alive enabled
         exact ⟨heard, fun r hr => le_trans (retry r hr) clock,
           fun t ht => le_trans (probe t ht) clock⟩

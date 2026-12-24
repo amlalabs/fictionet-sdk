@@ -345,7 +345,7 @@ SYN-SENT), `heard` set the heard and keep-alive clocks to now when idle is
 on, and no zero-window probe was sent or answered (RFC 9293 sections 3.8.4,
 3.8.6.1). -/
 theorem crossing_alive_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (hst : row.state = .SynSent) (hnp : NoProc inc.proto) (hact : x.d.action = .process)
+    (hst : row.state = .SynSent) (hst' : row'.state = .SynReceived) (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (huna0 : row.send.una = row.send.iss)
     (hidle : row'.idle = row.idle)
     (hoff : row.idle = conn.Idle.Off → row'.probes_unanswered = row.probes_unanswered)
@@ -361,8 +361,9 @@ theorem crossing_alive_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
   have hk0 := TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_noProc_zero inc.agreed hnp
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _
-  refine ⟨?_, fun hi => ?_, fun _ => ?_, fun _ t0 h0 => by
-    rw [TcpLayerTopHandshakeSynSentEstFields.lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0⟩
+  refine ⟨?_, fun hi => ?_, fun _ => ?_, fun _ t0 h0 => (by
+    rw [TcpLayerTopHandshakeSynSentEstFields.lastKeepAliveTime_snoc_proc _ _ _ hact] at h0; cases h0),
+    .of_ineligible (by rw [hst']; rfl)⟩
   · rw [TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact]
     cases hi : row.idle with
     | Off =>

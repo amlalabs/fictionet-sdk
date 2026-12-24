@@ -166,10 +166,13 @@ theorem ask_at_step_kept {s s' : ArrayLink} {at_ : U64} (h : Link.ask_at Mem s a
 theorem address4_step_kept {s s' : ArrayLink} {req : fictionet_interface_packets.Address4Request}
     (h : Link.address4 Mem s req = ok s') : StepKept s s' := by
   have keep := address4_keeps_parts Mem h
-  refine .kept ?_
-  simp only [keptParts, heldParts, settingParts, broadcastParts, readyParts, keep.device_mtu,
-    keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
-    keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd, keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]
+  refine ⟨⟨⟨keep.neighbours, keep.neighbours_used, keep.neighbour_hint⟩, by rw [keep.now],
+    by simp only [heldParts, settingParts, broadcastParts, keep.device_mtu, keep.broadcasts_capacity,
+      keep.ipv4_broadcasts, keep.broadcasts_len]⟩, fun ready => ?_⟩
+  obtain ⟨start, len⟩ := address4_queue h ready.owed_start ready.owed_len
+  have rest : LinkReady { s' with owed_start := s.owed_start, owed_len := s.owed_len } := ready.unread (by
+    simp only [readyParts, keep.nd, keep.owed_up_start, keep.owed_up_len, keep.upward_notices])
+  exact { rest with owed_start := start, owed_len := len }
 
 theorem address4_arp_unchanged {s s' : ArrayLink} {req : fictionet_interface_packets.Address4Request}
     (h : Link.address4 Mem s req = ok s') : ArpCacheUnchanged s s' :=

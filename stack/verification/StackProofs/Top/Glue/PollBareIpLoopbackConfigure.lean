@@ -1,5 +1,4 @@
 import LinkLayer.Top.HasIpv4Broadcasts
-import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollInitialIface
@@ -221,7 +220,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host s.link broadcasts fresh.host4Empty
-      (by rw [fresh.addressLimit]; decide) (takes_loopback_empty _ fresh.linkEmpty fresh.neighbours)
+      (by rw [fresh.addressLimit]; decide) (.inl fresh.linkEmpty) fresh.neighbours
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
   let link : LinkLayerState.ArrayLink := { s.link with
     addresses := linkPlaces
@@ -301,7 +300,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     rw [StackEffect.sync_link_due_eq]
     dsimp only [next]
     split <;> rfl
-  have hc0 : Stack.configure_loop0 s.link 0#usize = ok
+  have hc0 : ∀ v4 n4, Stack.configure_loop0 v4 n4 s.link 0#usize = ok
       (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
        s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
        s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
@@ -309,6 +308,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
        s.link.owed_len, s.link.owed_up, s.link.owed_up_start, s.link.owed_up_len,
        s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
        s.link.last_deferral, s.link.prior_deferral) := by
+    intro v4 n4
     rw [StackEffect.configure_loop0_eq]; simp [fresh.linkEmpty]
   have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6
       s.last_now 0#usize link 0#usize = ok
@@ -341,7 +341,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s.ip s.last_now fresh.noRedirect) ?_
-    refine thenOk (StackEffect.kept_addrs4_none fresh.linkEmpty _ _) (thenOk hc0 ?_)
+    refine thenOk (hc0 _ _) ?_
     rw [hostReset]
     have installedOne := installed
     rw [n4] at installedOne

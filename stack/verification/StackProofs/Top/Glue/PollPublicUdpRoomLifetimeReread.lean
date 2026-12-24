@@ -126,12 +126,15 @@ end Metas
 
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 
-/-- Checking a socket's sources keeps its binding and ages its send queue. -/
+theorem UdpRxGrown.refl (q : Queue U P) : UdpRxGrown mem q q :=
+  fun _ met pay view => ⟨[], met, pay, by rwa [List.append_nil], fun _ _ => rfl⟩
+
+/-- Checking a socket's sources keeps its binding and its receive queue, and ages its send queue. -/
 theorem udpCheckSource_aged (storage : UdpStorageLaws mem) {row next : Socket U P} {s4 : U32} {s6 : U128}
     {addresses : Addr}
     (ran : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst
-      row s4 s6 addresses = ok next) : UdpRowAged mem row next := by
+      row s4 s6 addresses = ok next) : UdpRowPolled mem row next ∧ next.bootstrap = row.bootstrap := by
   unfold Socket.check_source at ran
   obtain ⟨⟨address, _, _⟩, checks, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨q, tx, ran⟩ := Library.bind_ok_inv ran
@@ -151,7 +154,8 @@ theorem udpCheckSource_aged (storage : UdpStorageLaws mem) {row next : Socket U 
   obtain ⟨_, _, tx⟩ := Library.bind_ok_inv tx
   obtain ⟨metas, loop, tx⟩ := Library.bind_ok_inv tx
   obtain rfl := Library.ok_inj tx
-  exact ⟨rfl, same_, rfl, .reread (.refl _) ⟨rfl, udpCheckSources_loop_reread storage.metas _ _ _ loop⟩⟩
+  exact ⟨⟨⟨rfl, same_, rfl, .reread (.refl _) ⟨rfl, udpCheckSources_loop_reread storage.metas _ _ _ loop⟩⟩, .refl _⟩,
+    rfl⟩
 
 /-- Revoking a permission's datagrams ages the send queue. -/
 theorem udpRevoke_aged (storage : UdpStorageLaws mem) {q next : Queue U P} {port : U16}

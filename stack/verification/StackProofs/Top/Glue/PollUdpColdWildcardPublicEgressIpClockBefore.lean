@@ -29,7 +29,7 @@ private theorem routes_due_entry {s s' : iface.InterfaceOf R MB}
   cases Library.ok_inj run
   cases applied with
   | true => exact .inr (stack_configure_last6Fresh_iff configured).1
-  | false => exact .inl (by rw [stack_configure_native_refused configured])
+  | false => exact .inl (by rw [(stack_configure_native_refused configured).1])
 
 private theorem set_acquiring4_route6Kept {kept : StackIpHost R MB} {st st' : Stack R MB}
     {acquiring : Bool} (run : Stack.set_acquiring4 st acquiring = ok st')

@@ -534,7 +534,11 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         · exact Or.inr hka
   · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_,
-      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl (le_refl _)⟩
+      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl (le_refl _)
+        (ready := fun _ eligible => by
+              change TcpEffect.KeepAliveEligible row.state at eligible
+              rw [hState] at eligible
+              rcases eligible with is | is | is <;> cases is)⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline; simp [hState]

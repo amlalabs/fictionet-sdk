@@ -61,7 +61,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       RetainedUdpBundleRel ownedUdpMem c₀ facts₀ 2#usize s₄.udp.udp l h ∧
       occ.slot = 0#usize ∧ occ.payload = data.val ∧
       ColdWildcardAdmissionRel ownedUdpMem c₀ facts₀ 2#usize queued.udp.udp l h occ 0 .unchecked
@@ -92,7 +92,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     unfold bareIpLoopbackOctets
     rw [AddressOctets.u32_from_to]
     decide
-  obtain ⟨s₃', s₄', queued', c₀, facts₀, l, h, occ, bindA', bindB', send', retained, layerFacts,
+  obtain ⟨s₃', s₄', queued', c₀, facts₀, l, h, occ, bindA', bindB', send', retained, _,
     slot, family, src, dst, remote, bytes, admitted⟩ :=
     owned_cold_wildcard_admission start pair portA portB nonzeroA nonzeroB distinctPorts
       bareIpLoopbackOctets remoteValid data nonempty fits
@@ -109,10 +109,21 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   have eqQueued : queued' = queued := (Prod.mk.inj (Library.ok_inj
     ((send' _ _ configured.stack hSrc).symm.trans (send _ _ configured.stack hSrc)))).2
   subst queued'
+  obtain ⟨s₃'', s₄'', queued'', _, _, _, _, _, _, bindA'', bindB'', send'', _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, idle, _⟩ :=
+    standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB distinctPorts
+      bareIpLoopbackOctets remoteValid data nonempty fits
+  have eq₃' : s₃'' = s₃ := (Prod.mk.inj (Library.ok_inj (bindA''.symm.trans bindA))).2
+  subst s₃''
+  have eq₄' : s₄'' = s₄ := (Prod.mk.inj (Library.ok_inj (bindB''.symm.trans bindB))).2
+  subst s₄''
+  have eqQueued' : queued'' = queued := (Prod.mk.inj (Library.ok_inj
+    ((send'' _ _ configured.stack hSrc).symm.trans (send _ _ configured.stack hSrc)))).2
+  subst queued''
   let storage := vecUdpStorageLaws .Off
   have sourcesValid := owned_iface_sources_valid cfg
-  obtain ⟨pre, post, _, _, _, _, _, _, _, outcome, noError⟩ :=
-    coldWildcardAdmission_sync_sockets_slow storage (vecUdpSocketsMemory_addressesLawful .Off) layerFacts.send_facts
+  obtain ⟨_, _, _, _, outcome, owed⟩ :=
+    coldWildcardAdmission_sync_sockets_slow storage (vecUdpSocketsMemory_addressesLawful .Off)
       sourcesValid (Or.inl rfl) (ss := clockedSockets queued configured.stack.last_now) admitted sync
   let live : UdpLiveCfg :=
     { s4 := UdpEffect.source4Of configured.stack.sources.1 (addressListsOf configured.stack.addresses),
@@ -128,33 +139,15 @@ theorem owned_cold_wildcard_public_poll_returns_retained
   have fallback : coldWildcardFallbackOk occ.family live.s4 live.s6 = true := by
     rw [family, sourceLive, sourceLive6]
     decide
-  have row0 := owned_udp_layer_row_at synced.udp.udp 0#usize rowA (by rw [rows]; rfl)
   have promoted : ∃ es, ColdWildcardAdmissionRel ownedUdpMem c₀ facts₀ 2#usize synced.udp.udp
-      (l ++ es) (h ++ pullHistoryOfReports (pre ++ post)) occ 0 .syncedHeld
-      [.enqueueUnchecked occ 0, .syncPromoteHeld occ 0 0 live] := by
+      (l ++ es) h occ 0 .syncedHeld
+      [.enqueueUnchecked occ 0, .syncPromoteHeld occ 0 live] := by
     change ColdWildcardSyncOutcome ownedUdpMem c₀ facts₀ 2#usize synced.udp.udp
-      l h occ 0 .unchecked [.enqueueUnchecked occ 0] live pre post at outcome
+      l h occ 0 .unchecked [.enqueueUnchecked occ 0] live at outcome
     cases outcome with
-    | droppedBeforePrepare _ _ _ _ entered _ _ =>
-      exfalso
-      obtain ⟨_, _, state⟩ := entered
-      obtain ⟨_, _, _, otherView, hLen, hEntry⟩ :=
-        state.body.toTableAccepted 0#usize rowA (by decide) row0
-      obtain ⟨rfl, rfl, rfl⟩ := view_det view otherView
-      have h0 := hEntry 0 (Nat.zero_lt_succ 0) (by rw [← hLen]; exact Nat.zero_lt_succ 0)
-      rcases h0.origin with ⟨_, bad | bad, _, _, _⟩ | ⟨_, _, _, bad, _, _⟩
-      · cases (Entry.Outbound.inj (held.symm.trans bad)).2.1
-      · cases (Entry.Outbound.inj (held.symm.trans bad)).2.1
-      · change (toAddress m.local).zero = false at bad
-        have zero : (toAddress m.local).zero = true := by rw [localAddr]; decide
-        rw [zero] at bad
-        cases bad
-    | promotedHeld es pos hLe _ still =>
-      have hp : pos = 0 := Nat.eq_zero_of_le_zero hLe
-      subst pos
-      exact ⟨es, still⟩
-    | stayedUnchecked _ _ _ _ off _ => rw [fallback] at off; cases off
-    | lostFallbackToUnchecked _ _ wasHeld _ _ _ => cases wasHeld
+    | promotedHeld es _ still => exact ⟨es, still⟩
+    | stayedUnchecked _ _ off _ => rw [fallback] at off; cases off
+    | lostFallbackToUnchecked _ wasHeld _ _ => cases wasHeld
   obtain ⟨events, samePending⟩ := promoted
   have hasData : 0#usize < rowA.tx.len := by
     change 0 < rowA.tx.len.val
@@ -184,7 +177,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     rwa [y] at ran
   obtain ⟨_, _, _, _, prepared⟩ :=
     coldWildcardAdmission_prepare_select_source (now := configured.stack.last_now)
-      samePending noError noDeferred next length fitsNow
+      samePending (owed.trans idle.udpError) noDeferred next length fitsNow
   obtain ⟨emitted, _, emit, _, _, _, _, _, _, finalRetained⟩ :=
     coldWildcardAdmission_emit_enters_retained storage.rows (now := configured.stack.last_now)
       prepared (by rw [slot]; scalar_tac) length (by rw [bytes]; exact scratchLength)
@@ -193,7 +186,7 @@ theorem owned_cold_wildcard_public_poll_returns_retained
     congrArg Prod.fst (Library.ok_inj (emit.symm.trans nativeEmit))
   subst emitted
   exact ⟨fresh, configured, polled, ss, s₁, s₂, s₃, s₄, queued, synced, final, a, b, frame, packet,
-    c₀, facts₀, l, l ++ events, h, h ++ pullHistoryOfReports (pre ++ post), occ,
+    c₀, facts₀, l, l ++ events, h, h, occ,
     ifaceNew, configure, start.before_sync, pair, bindA, bindB, send, retained, slot, bytes, admitted,
     sync, publicPoll, finalMtu, ipEnc, payload, udpEnc, finalRetained⟩
 

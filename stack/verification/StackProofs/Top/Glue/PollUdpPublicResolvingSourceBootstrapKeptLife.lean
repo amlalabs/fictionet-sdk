@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapKeptCalls
+import StackProofs.Top.Glue.PollNetTraceUdpRooms
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapAdd
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapClose
 import FictionetLayerUdp.Groups.Udp_new_loop
@@ -179,24 +180,7 @@ theorem bootstrapUdp_new {mem : memory.Memory UM U P Rows Addr} (storage : UdpSt
 theorem UdpCloseOutcome.bootstrap_kept {slot : Usize} {es : Slice sockets.UdpEntry} {entry : sockets.UdpEntry}
     {row : Option (Socket U P)} (closed : UdpCloseOutcome udp before after handle slot es entry row)
     (kept : UdpBootstrapKept udp n entries before) : UdpBootstrapKept udp n entries after := by
-  have inside : slot.val < es.val.length := by
-    have at_ := closed.selected
-    rw [slice_getElem?_eq_val] at at_
-    exact (List.getElem?_eq_some_iff.mp at_).1
-  have now : ∀ es' (i : Nat) (entry' : sockets.UdpEntry),
-      udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok es' → es'.val[i]? = some entry' →
-      entry'.pending.len ≠ core.num.Usize.MAX → slot.val ≠ i ∧ es.val[i]? = some entry' := by
-    intro es' i entry' read at_ stands
-    obtain rfl := Library.ok_inj (closed.entriesAfter.symm.trans read)
-    rw [Slice.set_opt_val_eq, udpList_set_opt] at at_
-    by_cases here : slot.val = i
-    · subst here
-      rw [List.getElem?_set_self inside] at at_
-      obtain rfl := Option.some.inj at_
-      exact (stands (by simp [udpEntryAfterClose, udpClosingEntry, sockets.udp.Pending.NONE])).elim
-    · rw [List.getElem?_set_ne here] at at_
-      exact ⟨here, at_⟩
-  refine ⟨closed.bootstrap_table kept.records, ⟨?_, ?_, ?_⟩, kept.rooms.carried ?_ ?_⟩
+  refine ⟨closed.bootstrap_table kept.records, ⟨?_, ?_, ?_⟩, closed.rooms_made kept.rooms⟩
   · intro i row es met pay read v
     obtain ⟨old, was, tx, _⟩ := closed.transmit_before read
     rw [tx] at v; exact kept.plain.outbound i old es met pay was v
@@ -205,18 +189,14 @@ theorem UdpCloseOutcome.bootstrap_kept {slot : Usize} {es : Slice sockets.UdpEnt
     rw [tx] at v; rw [wait] at some_; exact kept.plain.waits i old es met pay was v some_
   · have boot : after.udp.bootstrap = before.udp.bootstrap := by rw [closed.fields]
     rw [boot]; exact kept.plain.mode
-  · intro es' i entry' read at_ stands
-    exact ⟨es, entry', closed.priorEntries, (now es' i entry' read at_ stands).2, rfl⟩
-  · intro j row es' entry' readRow held read at_ stands _
-    have apart : j ≠ slot := fun e => (now es' j.val entry' read at_ stands).1 (by rw [e])
-    exact ⟨row, by rw [closed.rows, ite_eq_right apart]; exact readRow, held⟩
 
 /-- Freeing a settled row writes its deferral mark and its entry's state. -/
 private theorem reclaim_kept (rows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {slot : Usize}
     (run : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after)
-    (kept : UdpBootstrapKept udp n entries before) : UdpBootstrapKept udp n entries after := by
+    (kept : BootstrapUdpTable (udpMemOf udp) n before.udp entries ∧ UdpTxPlain (udpMemOf udp) before.udp) :
+    BootstrapUdpTable (udpMemOf udp) n after.udp entries ∧ UdpTxPlain (udpMemOf udp) after.udp := by
   obtain ⟨es, _, readEs, _, _⟩ := entriesLaw before.entries
   cases picked : es[slot]? with
   | none =>
@@ -232,7 +212,7 @@ private theorem reclaim_kept (rows : RowsLawful (udpRowsOf udp))
     obtain ⟨old, read, branch⟩ := udpSockets_reclaim_exact rows entriesLaw readEs picked run
     cases branch with
     | kept _ same_ => rw [same_]; exact kept
-    | freed _ _ fields entries' rowCount rowsAfter =>
+    | freed _ _ fields _ rowCount rowsAfter =>
       have boot : after.udp.bootstrap = before.udp.bootstrap := by rw [fields]
       have settled : UdpRowsSettled (udpMemOf udp) before.udp.rows after.udp.rows := by
         refine ⟨rowCount, fun i h => ?_, fun i row h => ?_⟩
@@ -249,74 +229,39 @@ private theorem reclaim_kept (rows : RowsLawful (udpRowsOf udp))
           · exact ⟨row, h, ⟨rfl, rfl, rfl, rfl⟩, id, fun es met _ v => ⟨es, met, v, udpMetas_settled_refl es⟩⟩
       have waits : ∀ i row new, (uRowsKl (udpMemOf udp)).row before.udp.rows i = ok (some row) →
           (uRowsKl (udpMemOf udp)).row after.udp.rows i = ok (some new) →
-          new.wait_v6 = row.wait_v6 ∧ new.bootstrap = row.bootstrap := by
+          new.wait_v6 = row.wait_v6 := by
         intro i row new was now
         rw [show (uRowsKl (udpMemOf udp)).row after.udp.rows i = _ from rowsAfter i] at now
         split at now
         · rename_i here; subst here
           obtain rfl := Library.ok_inj (read.symm.trans was)
           obtain rfl := Option.some.inj (Library.ok_inj now)
-          exact ⟨rfl, rfl⟩
+          rfl
         · obtain rfl := Option.some.inj (Library.ok_inj (was.symm.trans now))
-          exact ⟨rfl, rfl⟩
-      refine ⟨kept.records.settled rows settled boot, kept.plain.settled rows kept.records.views settled boot
-        fun i row new was now some_ => .inl (by rw [← (waits i row new was now).1]; exact some_), kept.rooms.carried ?_ ?_⟩
-      · intro es' i entry' readNew at_ _
-        obtain rfl := Library.ok_inj (entries'.symm.trans readNew)
-        rw [Slice.set_opt_val_eq, udpList_set_opt] at at_
-        by_cases here : slot.val = i
-        · subst here
-          rw [slice_getElem?_eq_val] at picked
-          rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp picked).1] at at_
-          obtain rfl := Option.some.inj at_
-          exact ⟨es, entry, readEs, picked, rfl⟩
-        · rw [List.getElem?_set_ne here] at at_
-          exact ⟨es, entry', readEs, at_, rfl⟩
-      · intro j row _ _ readRow held _ _ _ _
-        obtain ⟨new, now, _⟩ := settled.row j row readRow
-        exact ⟨new, now, (waits j row new readRow now).2.trans held⟩
+          rfl
+      refine ⟨kept.1.settled rows settled boot, kept.2.settled rows kept.1.views settled boot
+        fun i row new was now some_ => .inl (by rw [← waits i row new was now]; exact some_)⟩
 
-/-- Entries written without a new reservation, and nothing else. -/
-private theorem entries_kept {mid : sockets.udp.UdpSockets UM UE U P Rows Addr}
-    (kept : UdpBootstrapKept udp n entries mid) (same_ : after.udp = mid.udp)
-    (entries' : ∀ es' (i : Nat) (entry' : sockets.UdpEntry),
-      udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref after.entries = ok es' → es'.val[i]? = some entry' →
-      entry'.pending.len ≠ core.num.Usize.MAX → ∃ es, ∃ entry : sockets.UdpEntry,
-        udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref mid.entries = ok es ∧ es.val[i]? = some entry ∧
-          entry'.pending = entry.pending) : UdpBootstrapKept udp n entries after :=
-  ⟨by rw [same_]; exact kept.records, by rw [same_]; exact kept.plain,
-    kept.rooms.carried entries' fun j row _ _ read held _ _ _ _ => ⟨row, by rw [same_]; exact read, held⟩⟩
-
-private theorem mint_kept {mid : sockets.udp.UdpSockets UM UE U P Rows Addr} {slot : Usize} {generation : U32}
-    {tag : U64} (mint : UdpSlotMint udp mid after slot generation tag) (kept : UdpBootstrapKept udp n entries mid) :
-    UdpBootstrapKept udp n entries after := by
-  obtain ⟨es, entry, readEs, picked, _, _, _, readNew⟩ := mint.slots
-  refine entries_kept kept (by rw [mint.fields]) fun es' i entry' read at_ stands => ?_
-  obtain rfl := Library.ok_inj (readNew.symm.trans read)
-  rw [Slice.set_opt_val_eq, udpList_set_opt] at at_
-  by_cases here : slot.val = i
-  · subst here
-    rw [slice_getElem?_eq_val] at picked
-    rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp picked).1] at at_
-    obtain rfl := Option.some.inj at_
-    exact (stands (by simp [udpMintedEntry, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE])).elim
-  · rw [List.getElem?_set_ne here] at at_
-    exact ⟨es, entry', readEs, at_, rfl⟩
-
+/-- `add`, full or not. -/
 theorem UdpAddScan.bootstrap_kept (rows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {at_ : Usize}
     {answer : core.result.Result sockets.UdpHandle sockets.Full} (scan : UdpAddScan udp n before at_ answer after)
     (kept : UdpBootstrapKept udp n entries before) : UdpBootstrapKept udp n entries after := by
-  induction scan with
-  | end_ => exact kept
-  | passed _ _ reclaim read fields _ ih =>
-    refine ih (entries_kept (reclaim_kept rows entriesLaw reclaim kept) (by rw [fields]) ?_)
-    obtain ⟨es, _, readMid, _, _, readNext⟩ := read
-    intro es' i entry' readNew at_ _
-    obtain rfl := Library.ok_inj (readNext.symm.trans readNew)
-    exact ⟨es, entry', readMid, at_, rfl⟩
-  | unrepresentable _ _ reclaim _ mint _ ih => exact ih (mint_kept mint (reclaim_kept rows entriesLaw reclaim kept))
-  | returned _ reclaim _ mint => exact mint_kept mint (reclaim_kept rows entriesLaw reclaim kept)
+  have both : BootstrapUdpTable (udpMemOf udp) n after.udp entries ∧ UdpTxPlain (udpMemOf udp) after.udp := by
+    have was := And.intro kept.records kept.plain
+    clear kept
+    induction scan with
+    | end_ => exact was
+    | passed _ _ reclaim _ fields _ ih =>
+      have mid := reclaim_kept rows entriesLaw reclaim was
+      exact ih (by rw [fields]; exact mid)
+    | unrepresentable _ _ reclaim _ mint _ ih =>
+      have mid := reclaim_kept rows entriesLaw reclaim was
+      exact ih (by rw [mint.fields]; exact mid)
+    | returned _ reclaim _ mint =>
+      have mid := reclaim_kept rows entriesLaw reclaim was
+      rw [mint.fields]; exact mid
+  exact ⟨both.1, both.2, kept.rooms.added entriesLaw (scan.added rows entriesLaw)⟩
 
 end StackGlue.Poll

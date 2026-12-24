@@ -75,7 +75,11 @@ theorem egress_round_link_device_of_native_calls
     simp only [Std.uncurry_apply_pair] at run
     have reached := laws.turn turned clockReady
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj run
+      exact reached
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact reached
     | Retry =>
@@ -112,14 +116,13 @@ theorem egress_round_link_device_of_native_calls
     cases Library.ok_inj run
     exact EgressLinkDeviceReached.withoutFrames rfl clockReady
 
-theorem pull_after_retry_link_device_of_native_calls
+theorem udp_pulled_link_device_of_native_calls
     (laws : EgressNativeLinkDeviceLaws driver now tcp udp isIp live)
     {start : State} {set : Sockets} {history : List PollLinkEv}
-    (run : pullAfterRetry udp start = ok set) (initial : live start history) :
+    (run : udpPulled udp start = ok set) (initial : live start history) :
     live {start with sockets := set} history := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
-  · exact initial
-  · exact laws.pull clock pulled initial
+  obtain ⟨_, _, _, clock, pulled, rfl⟩ := udpPulled_ran run
+  exact laws.pull clock pulled initial
 
 theorem EgressNativeLinkDeviceLaws.toIteration
     (laws : EgressNativeLinkDeviceLaws driver now tcp udp isIp live) :
@@ -128,13 +131,13 @@ theorem EgressNativeLinkDeviceLaws.toIteration
   round := by
     intro idle start before result history run initial
     cases result <;> exact egress_round_link_device_of_native_calls laws run initial
-  retryPull := by
+  pull := by
     intro start set history run initial
-    exact pull_after_retry_link_device_of_native_calls laws run initial
+    exact udp_pulled_link_device_of_native_calls laws run initial
   sweep := laws.sweep
 
 #print axioms egress_round_link_device_of_native_calls
-#print axioms pull_after_retry_link_device_of_native_calls
+#print axioms udp_pulled_link_device_of_native_calls
 #print axioms EgressNativeLinkDeviceLaws.toIteration
 
 end StackGlue.Poll

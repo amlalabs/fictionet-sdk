@@ -27,7 +27,7 @@ theorem RetainedSendEntry.held_or_lost (ent : RetainedSendEntry cOld cNew pay m 
       (toAddress m'.local ∉ hostAddressesOf cNew ∧ ent.status.IsOrdinaryLost) := by
   rcases ent.status with
     ⟨o, _, boot, _⟩ | ⟨o, _, revoked, _⟩ | ⟨o, entry, nonzero, _, held, _, source, _⟩ |
-    ⟨o, entry, nonzero, _, none_, _, held, drift, _, _, _⟩ | ⟨o, entry, nonzero, _, gone, check, _, _⟩
+    ⟨o, entry, nonzero, _, none_, held, drift, _, _, _⟩ | ⟨o, entry, nonzero, _, gone, check, _, _⟩
   · rw [boot.zero] at named; cases named
   · rw [revoked.boot.zero] at named; cases named
   · exact .inl ⟨held, .inl ⟨o, entry, nonzero, held, source⟩⟩

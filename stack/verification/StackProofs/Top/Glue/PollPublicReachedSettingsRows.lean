@@ -83,8 +83,11 @@ theorem udpQueuesRead_of_configured {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n 
     (reached : UdpConfiguredStableRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n table.udp log history) :
     UdpQueuesRead udp table := by
   obtain ⟨_, _, state⟩ := reached
-  exact UdpQueuesRead.of_rows fun slot row read =>
-    ⟨_, _, _, _, state.body.fifo slot row (udp_row_inside storage.rows state.body.sim.count read) read⟩
+  intro slot row read
+  have stands := state.body.fifo slot row (udp_row_inside storage.rows state.body.count read) read
+  obtain ⟨held, metas, octets, rx⟩ := stands.rx
+  obtain ⟨sent, metas', octets', tx⟩ := stands.tx
+  exact ⟨⟨held, metas, octets, rx.view, rx.datagrams⟩, sent, metas', octets', tx.view⟩
 
 end Udp
 

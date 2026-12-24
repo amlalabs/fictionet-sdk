@@ -7,9 +7,6 @@ import StackProofs.Top.Accept.UdpEventOnce
 A log has one such list: each case of the relation ends the log with an event that no other case can
 read. So the UDP items a call adds to the records are fixed by the model, like the rest.
 
-The proof is that of `PublicUdpCrossing.unique` (part 3, UdpCrossedOnce.lean), case for case, with the
-case of an accepted datagram added.
-
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

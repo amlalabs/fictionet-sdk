@@ -84,9 +84,7 @@ structure PruneOwedRankPost (s s' : ArrayLink) : Prop where
       ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
         s'.now.val < n.since.val + s'.nd.retrans_ms.val) ∧
       (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-    (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val) ∧
-    (s'.nd.solicit_at ≠ core.num.U64.MAX → s'.nd.solicitations = 0#u8 →
-      s'.nd.solicit_at.val ≤ s'.now.val → s'.now.val < s'.nd.enabled_at.val + 1001)
+    (∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s'.now.val < r.since.val + r.lifetime_ms.val)
   cooldown_future : CooldownFuture s'
   res_cap : ResolutionCapacity s → ResolutionCapacity s'
 
@@ -124,9 +122,7 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
             s1.now.val < n.since.val + s1.nd.retrans_ms.val) ∧
           (n.want_ns ≠ .Nothing → ∃ asrc, nd.Nd.assigned_source Mem s1.nd = ok asrc ∧ asrc ≠ 0#u128)) ∧
-        (∀ r ∈ s1.nd.routers.val, r.address ≠ 0#u128 → s1.now.val < r.since.val + r.lifetime_ms.val) ∧
-        (s1.nd.solicit_at ≠ core.num.U64.MAX → s1.nd.solicitations = 0#u8 →
-          s1.nd.solicit_at.val ≤ s1.now.val → s1.now.val < s1.nd.enabled_at.val + 1001)) ∧
+        (∀ r ∈ s1.nd.routers.val, r.address ≠ 0#u128 → s1.now.val < r.since.val + r.lifetime_ms.val)) ∧
       StateInv c s1 q1 ∧ CooldownFuture s1 ∧ (ResolutionCapacity s → ResolutionCapacity s1) := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, q1, timers_spec_post⟩ := timers_spec inv hdue
@@ -145,12 +141,11 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have qo1 := timers_rank_res.own_quiescent
       have qc1 := timers_rank_res.cache_quiescent
       have qr1 := timers_rank_res.routers_quiescent
-      have qrs1 := timers_rank_res.rs_quiescent
       have heq1 := timers_rank_res.same_rank_fields
       have hc1 := timers_rank_res.cooldown_future
       have cap1 := timers_rank_res.res_cap
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, ha1, hnb1, hkm1, had1, hup1,
-        hrk1, hsol1, fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, heq1, fun _ => ⟨qo1, qc1, qr1, qrs1⟩, hinv1, hc1, cap1⟩
+        hrk1, hsol1, fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, heq1, fun _ => ⟨qo1, qc1, qr1⟩, hinv1, hc1, cap1⟩
     · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, rfl, rfl, rfl, rfl, le_refl _, le_refl _,
         id, fun _ => rfl, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
         fun hle => by exfalso; exact hdue hle, inv,
@@ -204,11 +199,11 @@ theorem prune_owed_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       fun nb hnb _ => Or.inl hnb, fun _ => le_refl _⟩
   · -- `s.due ≤ s.now`: post-timers quiescence survives `expire_anycast_owed`
     intro hdue
-    obtain ⟨q_own, q_cache, q_rtr, q_rs⟩ := hs1_quiet hdue
+    obtain ⟨q_own, q_cache, q_rtr⟩ := hs1_quiet hdue
     rw [hs2_nd, hs2_now]
     exact ⟨q_own,
       fun n hn hnz allowed live => q_cache n hn hnz (allowed.imp (fun empty => by rw [← hu4_eq]; exact empty) id) live,
-      q_rtr, q_rs⟩
+      q_rtr⟩
   · intro row mem nonzero failed half
     rw [hs2_nd] at mem
     rw [hs2_now] at half ⊢

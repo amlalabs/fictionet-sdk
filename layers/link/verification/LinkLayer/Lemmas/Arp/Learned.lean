@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.Arp.Table
+import LinkLayer.Lemmas.Arp.Teach
 
 /-! # Each outcome of `Link::learn` for a pair the user teaches
 
@@ -47,7 +48,7 @@ inductive NeighbourLearned (l : ArrayLink) (now : U64) (address : U32)
   /-- No row has the address and none may be given up: ignored. -/
   | full (ordinary : Link.arp_group4 Mem l address = ok false)
       (unknown : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address)
-      (noPlace : Link.place_for Mem l now .Peer = ok 8#usize) : NeighbourLearned l now address mac l
+      (noPlace : Link.place_to_teach Mem l now = ok 8#usize) : NeighbourLearned l now address mac l
   /-- The address's own row, unresolved or past its time, is written anew. -/
   | renewed {i : Usize} {row : Neighbour} {out : ArrayLink}
       (ordinary : Link.arp_group4 Mem l address = ok false)
@@ -56,10 +57,10 @@ inductive NeighbourLearned (l : ArrayLink) (now : U64) (address : U32)
       (written : NeighbourWritten l i
         (learnedRow address mac (learnUntil now l.keep_ms) now row.asked row.origin) out) :
       NeighbourLearned l now address mac out
-  /-- A new address takes the place `place_for` gives a peer. -/
+  /-- A new address takes the place `place_to_teach` answers. -/
   | added {i : Usize} {out : ArrayLink} (ordinary : Link.arp_group4 Mem l address = ok false)
       (unknown : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address)
-      (chosen : Link.place_for Mem l now .Peer = ok i)
+      (chosen : Link.place_to_teach Mem l now = ok i)
       (written : NeighbourWritten l i
         (learnedRow address mac (learnUntil now l.keep_ms) now .Never .Peer) out) :
       NeighbourLearned l now address mac out
@@ -158,7 +159,8 @@ theorem neighbourLearned_of_run {l out : ArrayLink} {now : U64} {address : U32}
     cases Result.ok_injective (place.symm.trans foundAt.run)
     cases noPlace with
     | own has => exact absurd rfl has
-    | other lacks none =>
+    | peer _ untaught _ => exact absurd rfl untaught
+    | taught lacks _ none =>
       subst lacks
       refine .full ordinary ?_ none
       intro n mem
@@ -195,7 +197,8 @@ theorem neighbourLearned_of_run {l out : ArrayLink} {now : U64} {address : U32}
         obtain rfl : n' = n := Option.some.inj
           ((LinkLayerResCap.slice_index_ok_bounds l.neighbours i n' read).2.symm.trans at_)
         exact .renewed ordinary at_ some_ named (stale rfl _ at_) row
-    | other lacks given =>
+    | peer _ untaught _ => exact absurd rfl untaught
+    | taught lacks _ given =>
       subst lacks
       have unknown : ∀ n ∈ l.neighbours.val, n.kept ≠ .Empty → n.address ≠ address := by
         intro n mem
@@ -230,7 +233,7 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
   have length : l.neighbours.to_slice.length = 8 := slice_len_8 l
   obtain ⟨isHeld, held⟩ : ∃ b, Link.held Mem l found now = ok b := ⟨_, held_eq_spec l found now⟩
   have write : ∀ (at1 : Usize) (before : When × Origin), at1.val < 8 →
-      LearnBefore Mem l found 8#usize before → LearnPlace Mem l now found 8#usize at1 →
+      LearnBefore Mem l found 8#usize before → LearnPlace Mem l now .Yes found 8#usize at1 →
       isHeld = false → ∃ merged out, Link.learn Mem l address mac now .Yes .No = ok (merged, out) := by
     rintro at1 before low kept taken rfl
     obtain ⟨used, next, _⟩ := LinkStationSend.ok_of_spec
@@ -243,7 +246,7 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
       { l with neighbours := arrayMutBack l.neighbours rows
                neighbours_used := grownUsed l.neighbours_used used } at1 low
     exact ⟨_, out, (learn_effect Mem l address mac now .Yes .No _ _).mpr
-      (.added group len foundAt.run held rfl kept taken
+      (.added group len foundAt.run held nofun kept taken
         (fun eq => by subst eq; exact absurd low (by decide)) next asMut put remember)⟩
   by_cases low : found.val < 8
   · have notEnd : found ≠ 8#usize := fun eq => by subst eq; exact absurd low (by decide)
@@ -273,15 +276,16 @@ theorem neighbour_learn_returns {l : ArrayLink} (ready : LinkCoherent l ∧ Dist
     obtain rfl : isHeld = false := by
       rw [held_eq_spec, List.getElem?_eq_none (by rw [nb_len_8]; decide)] at held
       exact (Library.ok_inj held).symm
-    obtain ⟨given, place⟩ := place_for_spec l now .Peer
+    obtain ⟨given, place⟩ := place_to_teach_spec l now
+    have taken : LearnPlace Mem l now .Yes 8#usize 8#usize given := .taught rfl rfl place.run
     by_cases room : given.val < 8
-    · exact write given _ room (.none past) (.other rfl place.run) rfl
+    · exact write given _ room (.none past) taken rfl
     · obtain rfl : given = 8#usize := UScalar.eq_of_val_eq (by
         have := place.le
         change given.val = 8
         omega)
       exact ⟨_, _, (learn_effect Mem l address mac now .Yes .No _ _).mpr
-        (.full group len foundAt.run held rfl (.none past) (.other rfl place.run))⟩
+        (.full group len foundAt.run held nofun (.none past) taken)⟩
 
 /-- Every outcome changes the ARP table, its used prefix and its hint alone. -/
 theorem NeighbourLearned.frame {l out : ArrayLink} {now : U64} {address : U32}

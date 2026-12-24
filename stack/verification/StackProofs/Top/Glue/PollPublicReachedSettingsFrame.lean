@@ -1,7 +1,7 @@
 import StackProofs.Effect.Stack.DrainLinkUpLoop
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollReceivePrepPull
-import StackProofs.Effect.Stack.ConfigGen
+import StackProofs.Top.Glue.SocketSync
 
 /-! # A fact about the TCP entries, through the parts of a poll before egress
 
@@ -48,13 +48,8 @@ theorem unblocked_cold (frame : TcpEntriesFrame tcp I) {ss after : Socks}
 
 theorem sync_sockets_slow (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
-  unfold iface.InterfaceOf.sync_sockets_slow at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  pop run; pop run; pop run; pop run; pop run
-  obtain ⟨host, _, run⟩ := Library.bind_ok_inv run
-  pop run; pop run; pop run
-  refine frame.unblocked_cold run ?_
+  obtain ⟨_, _, _, _, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  refine frame.unblocked_cold sync.unblocked ?_
   exact frame.same start rfl
 
 theorem sync_sockets (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}

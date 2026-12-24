@@ -84,7 +84,7 @@ theorem prepare_prefix_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · obtain ⟨s2, _, q2, timers_post⟩ := timers_spec inv1 hge
       have htm := timers_post.run
       have hinv2 := timers_post.inv
-      obtain ⟨hnow2, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm
+      obtain ⟨hnow2, -, -, -, -, hup2, -, -, -, qo2, qc2, qr2, -, -, -, capacity2⟩ := timers_rank_post inv1 hge htm
       exact ⟨s2, q2, .due hge htm, hnow2, hup2,
         fun hlt => by have : s1.due.val ≤ s1.now.val := hge; omega,
         fun _ => ⟨qo2, fun n hn hnz => qc2 n hn hnz (Or.inr capacity1), qr2⟩, hinv2,
@@ -113,7 +113,7 @@ theorem prepare_prefix_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨hnow3, -, -, -, -, hup3, -, -, -, hlt3, hge3, -, -⟩ := prune_owed_rank_post inv2 hpr
       refine ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), hnow3.trans hs2_now, hup3, ?_, inv3⟩
       by_cases hd2 : s2.due.val ≤ s2.now.val
-      · obtain ⟨qo, qc, qr, -⟩ := hge3 hd2
+      · obtain ⟨qo, qc, qr⟩ := hge3 hd2
         exact ⟨qo, fun n hn hnz live => let ⟨_, c2, c3, c4⟩ := qc n hn hnz (Or.inr capacity2) live; ⟨c2, c3, fun hw => Or.inl (c4 hw)⟩, qr⟩
       · have hlt2 : s2.now.val < s2.due.val := by omega
         obtain ⟨ho3, hol3, hrt3, hret3, -, -, -, -, -, -, hcm3, hnsm3⟩ := hlt3 hlt2

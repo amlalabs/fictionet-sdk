@@ -140,7 +140,9 @@ private theorem header_from_run_with_destination (s : ArrayLink) (rq : fictionet
         simp [prepared, hintOf, rowAddress, show s.now < row.until from live, macEq]
       have afterSlot : Link.destination_slot Mem prepared rq.next_hop = ok (some mac, core.num.Usize.MAX) := by
         rw [hop]
-        exact destination_slot_v4_cached Mem prepared a mac cached
+        refine destination_slot_v4_cached Mem prepared a mac (fun linkLocal => known ?_) cached
+        rw [destination_slot_link_local Mem s a linkLocal, ok.injEq, Prod.mk.injEq] at beforeSlot
+        exact beforeSlot.2.symm
       have afterDestination : Link.destination Mem prepared (.V4 a) = ok (some mac) :=
         (destination_effect Mem prepared _ _).mpr ⟨_, by rw [← hop]; exact afterSlot⟩
       have within : ¬ rq.bytes > sendMtu prepared rq.next_hop :=

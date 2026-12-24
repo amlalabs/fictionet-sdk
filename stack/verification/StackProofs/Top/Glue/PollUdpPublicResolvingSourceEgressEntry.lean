@@ -55,14 +55,6 @@ def PublicSourceEntry.unsentEvent (e : PublicSourceEntry) (why : fictionet_inter
   | .named occ => .named (.unsent occ why)
   | .bootstrap occ => .bootstrap (.unsent occ why)
 
-/-- `pull` dropped the datagram from the front of its row and answered `why`. -/
-def PublicSourceOccurrence.refuseEvent (occ : PublicSourceOccurrence)
-    (why : fictionet_interface_datagrams_with_ports.SendRefusal) : PublicSourceEvent :=
-  match occ with
-  | .wildcard occ => .refuseWildcard occ 0 why
-  | .named occ => .named (.refuse occ why)
-  | .bootstrap occ => .bootstrap (.refuse occ why)
-
 section Asked
 
 variable {UM U P Rows Addr : Type}
@@ -76,10 +68,10 @@ def PublicSourceEntry.sendSource (e : PublicSourceEntry) (u : UdpState) : addres
   | .bootstrap _ => bootstrapUdpZero
 
 /-- Whether the check of the entry says that the host has its source. From 0.0.0.0 the
-permission allows it, and a late one says nothing of the host now. -/
+permission allows it. -/
 def PublicSourceEntry.fromHost : PublicSourceEntry → Prop
   | .wildcard _ | .named _ => True
-  | .bootstrap _ | .late .. => False
+  | .bootstrap _ => False
 
 /-- `unit` is the SEND of the entry at `u`, whose host is `c`. -/
 structure PublicSourceEntry.Asked (e : PublicSourceEntry) (c : Cfg) (u : UdpState)

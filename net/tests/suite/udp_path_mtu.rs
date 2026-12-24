@@ -377,6 +377,52 @@ fn fragmentation_needed_reaches_the_udp_socket_as_the_mtu_drops() {
     host.send(to, 500);
 }
 
+/// A UDP datagram from the remote, with no checksum (RFC 768).
+fn datagram(data: &[u8]) -> Vec<u8> {
+    let udp = 8 + data.len() as u16;
+    let mut p = vec![0x45, 0, 0, 0, 0, 0, 0, 0, 64, 17, 0, 0];
+    p[2..4].copy_from_slice(&(20 + udp).to_be_bytes());
+    p.extend_from_slice(&REMOTE4.octets());
+    p.extend_from_slice(&LOCAL4.octets());
+    let c = fold(sum(&p, 0));
+    p[10..12].copy_from_slice(&c.to_be_bytes());
+    for field in [REMOTE_PORT, PORT, udp, 0] {
+        p.extend_from_slice(&field.to_be_bytes());
+    }
+    p.extend_from_slice(data);
+    p
+}
+
+/// The native run beside `ProgramOf.next`: the datagram a peek showed stays the one shown over an
+/// ICMP report, a poll that drops a datagram over the path's MTU, and an arrival in the same poll.
+#[test]
+fn a_datagram_shown_stays_over_a_report_and_a_dropped_send() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
+    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let shown = |host: &Host| {
+        let socket = host.net.udp(&host.socket);
+        socket.peek().map(|(lent, _)| lent.to_vec())
+    };
+    host.set_df_mode(DfMode::Do);
+    let sent = host.send(to, 1400);
+    host.arrive(datagram(b"one"));
+    assert_eq!(shown(&host), Ok(b"one".to_vec()));
+
+    host.send_slice(&[7; 1400], to);
+    host.inbound.borrow_mut().push_back(datagram(b"two"));
+    host.arrive(frag_needed(&sent, 1300));
+    assert!(host.outbound.borrow().is_empty(), "it no longer fits");
+    assert_eq!(host.send_queue(), 0, "and is dropped");
+    assert_eq!(shown(&host), Ok(b"one".to_vec()));
+    let mut socket = host.net.udp_mut(&host.socket);
+    assert!(socket.take_error().unwrap().is_some());
+    let mut out = [0; 8];
+    for data in [b"one", b"two"] {
+        assert_eq!(socket.recv_from(&mut out).unwrap().0, 3);
+        assert_eq!(&out[..3], data);
+    }
+}
+
 #[test]
 fn packet_too_big_reaches_the_udp_socket_as_the_mtu_drops() {
     let local = IpAddress::Ipv6(Ipv6Address::from_bits(LOCAL6));
@@ -702,5 +748,52 @@ fn under_do_a_send_takes_what_the_path_takes() {
             host.net.udp_mut(&host.socket).send_to(&[7; 1400], to),
             Ok(())
         );
+    }
+}
+
+/// The same for a datagram reserved before the path was known to take less,
+/// or before the mode was `Do`: the commit refuses it, as `send_to` does.
+#[test]
+fn under_do_a_commit_takes_what_the_path_takes_now() {
+    let v6 = |a| IpAddress::Ipv6(Ipv6Address::from_bits(a));
+    for (local, remote) in [
+        (IpAddress::Ipv4(LOCAL4), REMOTE4.into()),
+        (v6(LOCAL6), v6(REMOTE6)),
+    ] {
+        for set_before in [true, false] {
+            for reserved in [false, true] {
+                let mut host = Host::new(IpCidr::new(local, 24).unwrap());
+                let to = IpEndpoint::new(remote, REMOTE_PORT);
+                let sent = host.send(to, 1400);
+                if set_before {
+                    host.set_df_mode(DfMode::Do);
+                }
+                if reserved {
+                    host.net
+                        .udp_mut(&host.socket)
+                        .reserve(1400, to)
+                        .unwrap()
+                        .fill(7);
+                }
+                host.arrive(match local {
+                    IpAddress::Ipv4(_) => frag_needed(&sent, 1300),
+                    IpAddress::Ipv6(_) => too_big(&sent, 1300),
+                });
+                assert!(host.take_icmp_error().is_some(), "control: the path's MTU");
+                host.set_df_mode(DfMode::Do);
+                let mut udp = host.net.udp_mut(&host.socket);
+                let taken = if reserved {
+                    udp.commit()
+                } else {
+                    udp.send_to(&[7; 1400], to)
+                };
+                let case = format!("{local} set before {set_before} reserved {reserved}");
+                assert_eq!(taken, Err(Error::TooLarge), "{case}");
+                assert_eq!(host.send_queue(), 0, "{case}");
+                host.poll();
+                assert!(host.outbound.borrow().is_empty(), "{case}");
+                assert_eq!(host.net.udp_mut(&host.socket).take_error(), Ok(None));
+            }
+        }
     }
 }

@@ -476,8 +476,9 @@ theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
       q'.nd.deferrals = q.nd.deferrals := by
   have body := h.body
   cases claim with
-  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl, rfl⟩
-  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  | peer => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  | send =>
+    rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | router =>
     rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
@@ -487,9 +488,9 @@ theorem Evict.keeps_resolution_serial {c : Config} {q q' : State} {t : Nat}
     q'.nd.resolutionSerial = q.nd.resolutionSerial := by
   have body := h.body
   cases claim with
-  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; simp [NdState.setEntry]
+  | peer => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [NdState.setEntry]
   | send =>
-    rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;>
+    rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       simp [NdState.setEntry]
   | router =>
     rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>

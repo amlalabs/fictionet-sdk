@@ -49,6 +49,10 @@ abbrev ColdWildcardLookups := Usize → ColdWildcardLookup
 def ColdWildcardLookups.set (lookups : ColdWildcardLookups) (i : Usize) (l : ColdWildcardLookup) :
     ColdWildcardLookups := Function.update lookups i l
 
+/-- The lookups after `gone i` entries left the front of each row `i`. -/
+def ColdWildcardLookups.left (lookups : ColdWildcardLookups) (gone : Usize → Nat) : ColdWildcardLookups :=
+  fun i => if gone i = 0 then lookups i else .none
+
 /-- What happened to the lookup of a queued wildcard. -/
 inductive ColdWildcardLookupEvent where
   /-- Link has to resolve the next hop of `occ`, taken with the source `source`. -/
@@ -78,7 +82,7 @@ structure ColdWildcardManyResolvingBody (mem : memory.Memory UM U P Rows Addr)
     (ups : List Up') (n : Usize) (tagged : List (Usize × Udp.Host.PendingSend))
     (tracked : List ColdWildcardTracked) (lookups : ColdWildcardLookups)
     (refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
   count : (uRowsRs mem).count s.rows = ok n
@@ -132,7 +136,6 @@ structure ColdWildcardManyResolvingState (mem : memory.Memory UM U P Rows Addr)
     (refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h
-  notUnfit : u.send_error = none ∨ u.send_error_at ≠ UNFIT
   body : ColdWildcardManyResolvingBody mem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h))
     n tagged tracked lookups refusal
   slotSound : u.send_error = none → q.res.ReportSlotSound
@@ -155,8 +158,8 @@ theorem coldWildcardManyResolving_none_iff {mem : memory.Memory UM U P Rows Addr
     {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)} :
     ColdWildcardManyResolvingState mem c₀ facts₀ n u l h q tagged tracked (fun _ => .none) refusal ↔
       ColdWildcardManyOwingState mem c₀ facts₀ n u l h q tagged tracked refusal :=
-  ⟨fun st => ⟨st.run, st.kept, st.notUnfit, coldWildcardManyResolvingBody_none_iff.mp st.body, st.slotSound⟩,
-   fun st => ⟨st.run, st.kept, st.notUnfit, coldWildcardManyResolvingBody_none_iff.mpr st.body, st.slotSound,
+  ⟨fun st => ⟨st.run, st.kept, coldWildcardManyResolvingBody_none_iff.mp st.body, st.slotSound⟩,
+   fun st => ⟨st.run, st.kept, coldWildcardManyResolvingBody_none_iff.mpr st.body, st.slotSound,
      fun _ _ _ h => by cases h⟩⟩
 
 end ColdWildcardManyResolvingState
@@ -201,7 +204,7 @@ theorem coldWildcardResolving_at_none_iff {base : ColdWildcardEgressHistory}
     exact ⟨count, .inr ⟨q, tagged, coldWildcardManyResolving_none_iff.mp st⟩⟩
   · rintro ⟨count, ⟨q, tagged, st⟩ | ⟨q, tagged, st⟩⟩
     · exact ⟨count, fun _ _ h => (by cases h), q, tagged,
-        coldWildcardManyResolving_none_iff.mpr ⟨st.run, st.kept, st.notUnfit, st.body, fun _ => st.slotSound⟩⟩
+        coldWildcardManyResolving_none_iff.mpr ⟨st.run, st.kept, st.body, fun _ => st.slotSound⟩⟩
     · exact ⟨count, fun _ _ h => (by cases h), q, tagged, coldWildcardManyResolving_none_iff.mpr st⟩
 
 #print axioms coldWildcardManyResolving_none_iff

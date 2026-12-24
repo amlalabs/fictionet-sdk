@@ -118,7 +118,7 @@ structure ColdWildcardResolvingLookupRefused (udp : sockets.UdpMemory UM UE U P 
     /- The set may have changed when UDP owed a refusal. -/
     after.arrived_changed = (before.arrived_changed || marked.send_error.isSome)
   native : UdpFailedHeadsGone udp.fictionet_layer_udpmemoryMemoryInst token before.udp.udp after.udp.udp failed
-  entries : UdpEntriesNoted udp before.udp after.udp (udpReportNotes reports)
+  entries : ∀ sizes, UdpEntriesNoted udp before.udp after.udp (udpReportNotes sizes reports)
   /-- A wildcard first on a failed row waited for `token`, or its lookup had failed. -/
   wildcards : ∀ i ∈ failed, coldWildcardAt history.base.tracked i 0 = true →
     history.lookups i = .resolving token ∨ ∃ hop, history.lookups i = .failed hop

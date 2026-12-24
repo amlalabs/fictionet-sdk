@@ -46,7 +46,7 @@ theorem keepsProgram_addTcp (answer : core.result.Result sockets.TcpHandle socke
     obtain ⟨udp, tcpClock, table⟩ := TcpTableOf.not_added stands.program ran
     exact stands.program.frame_tcp_table udp
       ((Program.SameUdp.refl told).then kept)
-      (table.same kept)
+      (table.same kept.sameTcp)
       ((fields _ _ _).1.trans stands.program.limit) ((fields _ _ _).2.1.trans stands.program.anyIp)
       ⟨now, nowRan, at_⟩ ⟨_, shown.addressing, rfl⟩
       (stands.program.given.after o s step r {} told.tcpNow nothing)
@@ -58,7 +58,7 @@ theorem keepsProgram_addTcp (answer : core.result.Result sockets.TcpHandle socke
     exact stands.program.frame_tcp_table udp
       (({ Program.SameUdp.refl g with } : Program.SameUdp g
         ({ g.withoutTcp h with tcps := h :: g.tcps, tcpRows := h.row :: g.tcpRows } : Program)).then kept)
-      (table.same kept)
+      (table.same kept.sameTcp)
       ((fields _ _ _).1.trans stands.program.limit) ((fields _ _ _).2.1.trans stands.program.anyIp)
       ⟨now, nowRan, at_⟩ ⟨_, shown.addressing, rfl⟩
       ((stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState

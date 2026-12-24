@@ -1,10 +1,11 @@
-import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupDrain
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryCheck
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupRun
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupSizes
 
-/-! # The source check at the end of a sync
+/-! # A sync writes the settings, then checks each source queued
 
-The run has the new sources already. The table has them after this check: it reads each
-queued entry's source again, and fills a zero IPv4 source from the addresses. -/
+The run logs the sources and the sizes when native code writes them. The table's entries change
+once, at the source check, which also fills a zero IPv4 source from the addresses. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -16,44 +17,54 @@ namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type}
 
-/-- With the slot empty and no failed lookup left, the source check gives a state of the table. -/
-theorem PublicSourceDraining.check_sources {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
-    {c₀ c : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {s4 : U32} {s6 : U128} {ad : Addr}
-    {u u' : Udp UM U P Rows Addr} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
+/-- The state after the settings are written and the sources checked. Every entry keeps its place,
+and the report owed and the lookups stay. `told` and `sized` are what is logged before the check. -/
+theorem PublicSourceState.synced {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u stored u' : Udp UM U P Rows Addr}
+    {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
-    {lookups : ColdWildcardLookups} {a : UdpEffect.AddressLists}
-    (st : PublicSourceDraining mem c₀ c facts₀ n s4 s6 ad u l h q tagged entries lookups)
-    (free : u.send_error = none) (clean : NoFailedLookupBelow mem u.rows n.val)
-    (reads : UdpEffect.ReadsAs mem.AddressListInst u.addresses a)
-    (installedOk : CfgOk (cfgWithLive c₀ (some (udpCheckedLive u a)))) (run : Udp.check_sources mem u = ok u') :
-    PublicSourceState mem c₀ facts₀ n u' (l ++ [.refresh (udpCheckedLive u a)]) h
-      { q with live := some (udpCheckedLive u a) } tagged
-      (entries.map (·.rechecked (udpCheckedLive u a).s4 (udpCheckedLive u a).s6 a)) lookups none := by
-  have sound := st.sound clean
-  have body := st.body
-  rw [← free] at body
-  have hCfg : cfgWithLive c₀ (some (udpCheckedLive u a)) =
-      { c with s4 := UdpEffect.source4Of u.source4 a, s6 := u.source6, addrs := a } := by
-    have z4 : u.size4_max = c.z4 := body.config.size4_max
-    have z6 : u.size6_max = c.z6 := body.config.size6_max
-    have near := st.near
-    unfold SameButSources at near
-    cases live : q.live <;> rw [live] at near <;> simp only [cfgWithLive, udpCheckedLive, z4, z6] at near ⊢ <;>
-      exact congrArg (fun x : Cfg => { x with
-        s4 := UdpEffect.source4Of u.source4 a, s6 := u.source6, addrs := a, z4 := c.z4, z6 := c.z6 }) near.symm
+    {lookups : ColdWildcardLookups}
+    {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries lookups refusal) (told sized : UdpLiveCfg)
+    {live : UdpLiveCfg}
+    (installed : stored = { u with
+      source4 := stored.source4, source6 := live.s6, addresses := stored.addresses
+      size4_max := live.z4, size6_max := live.z6 })
+    (source4 : UdpEffect.source4Of stored.source4 live.addrs = live.s4)
+    (reads : UdpEffect.ReadsAs mem.AddressListInst stored.addresses live.addrs)
+    (installedOk : CfgOk (cfgWithLive c₀ (some live))) (run : Udp.check_sources mem stored = ok u') :
+    PublicSourceState mem c₀ facts₀ n u'
+      (l ++ [.refresh told, .configured (.configure sized), .refresh live]) h { q with live := some live } tagged
+      (entries.map (·.rechecked live.s4 live.s6 live.addrs)) lookups refusal := by
+  have source6 : stored.source6 = live.s6 := by rw [installed]
+  have base := ((PublicSourceRunKept.told ⟨st.run, st.kept⟩ told).configured sized).told live
+  rw [List.append_assoc, List.append_assoc] at base
   have table := udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads run
-  have base := st.base.told (udpCheckedLive u a)
-  refine ⟨base.run, base.kept, .inl (by rw [table.fields]; exact free), ?_, fun _ => sound.1, fun _ => sound.2,
+  have cfg : cfgWithLive c₀ (some live) =
+      { { cfgWithLive c₀ q.live with z4 := live.z4, z6 := live.z6 } with
+        s4 := UdpEffect.source4Of stored.source4 live.addrs, s6 := stored.source6, addrs := live.addrs } := by
+    rw [source4, source6]; cases q.live <;> rfl
+  have owed : u'.send_error = u.send_error := by rw [table.fields, installed]
+  refine ⟨base.run, base.kept, ?_, by rw [owed]; exact st.slotSound, by rw [owed]; exact st.lookupSound,
     fun i sock' read => ?_⟩
-  · rw [hCfg]
-    exact body.checked storage.rows rfl reads (hCfg ▸ installedOk) table
+  · have b := (st.body.with_sizes live.z4 live.z6).checked storage.rows (s := stored) (by rw [installed]) reads
+      (cfg ▸ installedOk) table
+    rw [← cfg, source4, source6] at b
+    exact b
   · obtain ⟨sock, readOld, _⟩ := table.back storage.rows read
     obtain ⟨sock₁, ran, read₁, _⟩ := table.row i sock readOld
     obtain rfl := Option.some.inj (Library.ok_inj (read₁.symm.trans read))
-    rw [hCfg]
-    exact socketCheckSource_checks (c := { c with
-      s4 := UdpEffect.source4Of u.source4 a, s6 := u.source6, addrs := a }) reads (st.checks i sock readOld).1 rfl rfl ran
+    have rows : stored.rows = u.rows := by rw [installed]
+    rw [rows] at readOld
+    have allowed : sock.bootstrap = .Acquiring → (cfgWithLive c₀ q.live).boot = .Acquiring :=
+      (st.checks i sock readOld).1
+    rw [cfg]
+    exact socketCheckSource_checks (mem := mem) (sock := sock) (sock' := sock₁) (ad := stored.addresses)
+      (s4 := UdpEffect.source4Of stored.source4 live.addrs) (s6 := stored.source6)
+      (c := { { cfgWithLive c₀ q.live with z4 := live.z4, z6 := live.z6 } with
+        s4 := UdpEffect.source4Of stored.source4 live.addrs, s6 := stored.source6, addrs := live.addrs })
+      reads allowed rfl rfl ran
 
-#print axioms PublicSourceDraining.check_sources
+#print axioms PublicSourceState.synced
 
 end StackGlue.Poll

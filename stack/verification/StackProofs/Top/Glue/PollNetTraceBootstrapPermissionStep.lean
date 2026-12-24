@@ -30,7 +30,7 @@ theorem UdpCarried.permission_goes_on {UM U P Rows Addr : Type} {mem : memory.Me
           UdpHeadEmitted mem ready u' ⟨entry.accepted.srcPort.val, entry.accepted.to_.remote.port.val,
             octs entry.accepted.data⟩ addrs wire) ∧
         ∃ after log accepted', after.ordinary = next.ordinary ∧ after.log = next.log ++ log ∧
-          PublicUdpCrossing log [.down (.unit unit.requested wire.val)] ∧
+          PublicUdpCrossing next.log.sends log [.down (.unit unit.requested wire.val)] ∧
           UdpEndsRead accepted' [(id, .sent wire.val)] [.down (.unit unit.requested wire.val)] ∧
           UdpCarried mem c₀ facts₀ n u' after accepted' (ended ++ [(id, .sent wire.val)]) none ∧
           accepted'[id]? = some { entry with queued := none } := by
@@ -44,11 +44,12 @@ theorem UdpCarried.permission_goes_on {UM U P Rows Addr : Type} {mem : memory.Me
   have asked := settled.body.entry_asked here is_.head prepared.ready is_.chosen
   refine ⟨⟨addrs, sameIp, emitted⟩, next.entrySent (.bootstrap t) bootstrapUdpZero wire.val, _, _,
     by simp [PublicSourceHistory.entrySent, PublicSourceHistory.next], rfl, ?_, ?_, left, gone⟩
-  · have selected := PublicUdpCrossing.nil.inside
+  · have selected := (PublicUdpCrossing.nil (old := next.log.sends)).inside
       (event := .source ((PublicSourceEntry.bootstrap t).selectEvent bootstrapUdpZero)) ⟨rfl, rfl, rfl⟩
     exact selected.wrote ((PublicSourceEntry.bootstrap t).emit_wrote ready wire.val) (asked.asks prepared.ready)
       (by rw [payload, ← size]; exact udp_emit_length wrote)
-  · exact .cons ⟨_, gone, (PublicSourceEntry.bootstrap t).shown send.sends asked sameIp emitted.encodes⟩ .nil
+  · exact .cons ⟨_, gone, .sent ((PublicSourceEntry.bootstrap t).asked_send send.sends asked prepared.ready)
+      sameIp emitted.encodes⟩ .nil
 
 #print axioms UdpCarried.permission_goes_on
 

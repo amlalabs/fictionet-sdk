@@ -36,7 +36,7 @@ theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : ArrayLi
   obtain ⟨q, hrun, hkept, inv⟩ := rel
   have quiet := quiet_of_callsOnly hkept calls
   obtain ⟨places, len, due, nextArp, rfl⟩ := set_broadcasts_unused Mem s s' bs unused run
-  have inv' : BareIpInv False c { s with ipv4_broadcasts := places, broadcasts_len := len } q :=
+  have inv' : BareIpInv c { s with ipv4_broadcasts := places, broadcasts_len := len } q :=
     { inv with }
   rw [bare_next_arp_max inv', ok.injEq] at nextArp
   subst nextArp

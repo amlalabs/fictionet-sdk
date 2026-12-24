@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Pending
 import FictionetLayerLink
 import Library
 import LinkLayer.Record.SameTactic
@@ -24,7 +25,7 @@ structure WriteRequestRow (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
   rows : ∃ s1 back, mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
       ok (s1, back) ∧
     ∃ n1 put sent, Slice.index_mut_usize s1 at' = ok (n1, put) ∧
-      s'.neighbours = back (put { n1 with sent := sent, asked := .At s.now })
+      s'.neighbours = back (put { n1 with kept := .Unresolved, sent := sent, asked := .At s.now })
   keeps : LinkRecord.Keeps [.neighbours, .arpDue] s s'
 
 /-- **What `write_request` does**: with the place `at'` `wanted` answers,

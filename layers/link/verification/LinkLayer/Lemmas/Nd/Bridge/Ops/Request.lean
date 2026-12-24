@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -13,7 +14,6 @@ import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.HostRfc
-import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Discovery.ResolutionSerial
@@ -43,55 +43,6 @@ set_option autoImplicit false
 namespace LinkLayerNdBridge
 
 /-! ## Section 4: `request_top_spec` and `confirm6_top_spec` -/
-
-/-- Each address the link holds is one a host may have. -/
-theorem own_hosts {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
-    ∀ o ∈ q.nd.own,
-      _root_.Link.Nd.isUnspecified o.address = false ∧
-      _root_.Link.Nd.isLoopback o.address = false ∧
-      _root_.Link.Nd.isMulticast o.address = false := by
-  intro o ho
-  refine (LinkLayerNdWire.sender_wellFormed inv).addresses_ok o.address ?_
-  unfold _root_.Link.Calls.NdState.sender _root_.Link.Calls.NdState.assigned
-  cases hst : o.status with
-  | assigned _ => exact .inl (List.any_eq_true.mpr ⟨o, ho, by simp [hst]⟩)
-  | tentative d =>
-    refine .inr (.inr ?_)
-    dsimp only
-    unfold _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test
-    rw [Option.isSome_iff_exists]
-    cases hf : q.nd.own.findSome? _ with
-    | some d' => exact ⟨d', rfl⟩
-    | none =>
-      have hnone := List.findSome?_eq_none_iff.mp hf o ho
-      simp [hst] at hnone
-
-/-- A request to add or give up an address leaves such addresses alone. -/
-theorem step_request_hosts {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State} {t : Nat}
-    {rq : StackBoundary.AddressRequest} {own' : List _root_.Link.Nd.Host.OwnAddress}
-    {reports : List StackBoundary.AddressReport} (step : _root_.Link.Calls.Step c q (.request t rq own' reports) q')
-    {Host : _root_.Link.Nd.Ip6 → Prop}
-    (host : ∀ a, _root_.Link.Nd.isUnspecified a = false → _root_.Link.Nd.isLoopback a = false →
-      _root_.Link.Nd.isMulticast a = false → Host a)
-    (hosts : ∀ o ∈ q.nd.own, Host o.address) : ∀ o ∈ q'.nd.own, Host o.address := by
-  obtain ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨allowed, _, _, _, _, rfl⟩⟩ := step
-  · exact hosts
-  have kept {a} : ∀ o ∈ _root_.Link.Nd.Host.without q.nd.own a, Host o.address :=
-    fun o here => hosts o (List.mem_of_mem_filter here)
-  intro o here
-  replace here : o ∈ own' := here
-  cases rq with
-  | install a anycast preferred valid =>
-    rcases allowed with ⟨addr, _, one, two, three, rest⟩ | ⟨_, same, _⟩
-    · split_ifs at rest <;> rw [rest.1] at here <;> rcases List.mem_append.mp here with old | new <;>
-        first
-        | exact kept o old
-        | (rw [List.mem_singleton.mp new]; exact host addr one two three)
-    · exact hosts o (same ▸ here)
-  | withdraw a =>
-    rcases allowed with ⟨_, _, same, _⟩ | ⟨_, same, _⟩ <;> rw [same] at here
-    · exact kept o here
-    · exact hosts o here
 
 /-- Single-step `Overdue` preservation for `Step.request`. -/
 theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config}
@@ -528,34 +479,9 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
   obtain ⟨n3, loop2⟩ := timers_loop2_pure 2 s2 s1.now 0#usize (by decide) rfl
     hcp2.owed_up_start_lt hcp2.owed_up_len_le notice_limit hcp2.router_next_lt
   have hl2 := loop2.run
-  unfold discovery.Link.timers at htim
-  rw [hl0, Std.bind_ok] at htim
-  simp only [uncurry_apply_pair, ← hs1_now, hl1, Std.bind_ok, hl2] at htim
-  have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-    obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-      (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-        (by simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]; have := u64_max_nat; omega))
-    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [LinkEffect.max_rtr_solicitation_delay_ms_eq])
-    rwa [this] at hr
-  let sol3 : U64 :=
-    if ((n3.nd.solicit_at ≤ s1.now) && (n3.nd.solicitations = 0#u8)) &&
-      decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)
-    then core.num.U64.MAX else n3.nd.solicit_at
-  have hsol_if :
-      (if ((decide (n3.nd.solicit_at ≤ s1.now) && decide (n3.nd.solicitations = 0#u8)) &&
-        decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)) = true
-        then ok core.num.U64.MAX else ok n3.nd.solicit_at) = ok sol3 := by
-    dsimp only [sol3]
-    split_ifs <;> rfl
-  have h1001v : (1001#u64).val = 1001 := rfl
-  simp only [h1001, Std.bind_ok, elapsed_spec, h1001v, hsol_if] at htim
-  let prepared : ArrayLink := { n3 with nd := { n3.nd with solicit_at := sol3 } }
-  obtain ⟨due, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec prepared
-    (by change n3.nd.own_len.val ≤ 4; rw [loop2.own_len_eq]; exact hcp2.own_len_le)
-  change (do
-    let due ← discovery.Link.next_due Mem prepared
-    ok { prepared with due := due }) = ok s' at htim
-  rw [due_run, Std.bind_ok, ok.injEq] at htim
+  obtain ⟨due, due_run, -, -⟩ := LinkLayerNdCore.next_due_spec n3
+    (by rw [loop2.own_len_eq]; exact hcp2.own_len_le)
+  rw [LinkEffect.timers_of_steps Mem hl0 (hs1_now ▸ hl1) (hs1_now ▸ hl2) due_run, ok.injEq] at htim
   subst s'
   have hnow3 := loop2.now_eq.trans hs2_now
   have hret3 := loop2.retrans_ms_eq.trans hs2_ret
@@ -568,11 +494,11 @@ theorem timers_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
     · obtain ⟨nb, hnb_get, hnbz, hnbr⟩ := hs2_act (by omega) hup_eq2 j (Nat.zero_le _) hj8 n hn_get hnz hlive
       exact Or.inr (Or.inl ⟨j, hj8, nb,
         by change n3.nd.cache.val[j]? = some nb; rwa [loop2.cache_eq],
-        hnbz, by simpa [IsLiveActive, prepared, hnow3, hret3] using hnbr⟩)
+        hnbz, by simpa [IsLiveActive, hnow3, hret3] using hnbr⟩)
     · exact Or.inr (Or.inr ⟨i,
         by change i < n3.nd.own_len.val; rwa [loop2.own_len_eq, hs2_ownl], o,
         by change n3.nd.own.val[i]? = some o; rwa [loop2.own_eq, hs2_own],
-        htent, by simpa [prepared, hnow3, hret3, loop2.notices_eq, timers_loop1_quiescent_pure_post.notices_eq, hs1_up] using hlive⟩)
+        htent, by simpa [hnow3, hret3, loop2.notices_eq, timers_loop1_quiescent_pure_post.notices_eq, hs1_up] using hlive⟩)
 
 /-- `resolve6_now` preserves `HasActiveOrTentative` (it only ever evicts a `.Stale` slot or
 writes an `.Incomplete` slot, and never touches `own`/`owed_up_len`). -/

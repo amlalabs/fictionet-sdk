@@ -44,7 +44,7 @@ theorem PublicReached.link_wake_before (reached : PublicReached p state m) :
   · by_cases there : (unlimitedStack state.ifaceState.stack).link.now = m.linkTarget
     · exact at_ (m.base.linkClock.to_rel staged.link there)
     · have stage := staged.link
-      change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium).cast
+      change ((configuredLinkStagedClockLaws p.R p.MB m.base.linkCfg m.base.mtu m.base.medium True).cast
         m.base.linkRel.symm).Stage _ _ _ _ at stage
       rw [LinkStagedClockLaws.cast_stage] at stage
       have clock : m.linkTarget.val < U64.max := by

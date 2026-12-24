@@ -488,7 +488,10 @@ theorem arrive_nonProcess_step_records
       time_wait_only := hNB.time_wait_only at_ row hslot
       user_timeout_valid := hNB.user_timeout_valid at_ row hslot
       idle_positive_and_eligible := hNB.idle_positive_and_eligible at_ row hslot
-      idle_deadlines_exact := hNB.idle_deadlines_exact at_ row hslot
+      idle_deadlines_exact := by
+        obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact at_ row hslot
+        exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+          (ready := fun kept eligible => hrow_rd_mono (kept eligible))⟩
       rtt_min_floor := hNB.rtt_min_floor at_ row hslot
       timers_wake_eq := hNB.timers_wake_eq at_ row hslot
       owed_conn_replies := fun how_ne => by

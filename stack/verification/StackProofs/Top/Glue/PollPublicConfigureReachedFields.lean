@@ -54,7 +54,7 @@ theorem NativeInterfaceConfigureRun.reached_fields
       IpConfigStable before.stack.ip after.stack.ip ∧ after.stack.turn = before.stack.turn := by
     cases accepted with
     | false =>
-      rw [stack_configure_native_refused ran.native]
+      rw [(stack_configure_native_refused ran.native).1]
       exact ⟨LinkConfigStable.refl _, IpConfigStable.refl _, rfl⟩
     | true =>
       obtain ⟨_, link, ip, turn, _⟩ := stack_configure_factor ran.native

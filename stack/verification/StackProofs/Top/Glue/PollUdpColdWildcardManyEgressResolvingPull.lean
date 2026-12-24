@@ -32,11 +32,10 @@ theorem ColdWildcardManyResolvingState.pull_send_error {mem : memory.Memory UM U
     (st : ColdWildcardManyResolvingState mem c₀ facts₀ n u l h q tagged tracked lookups refusal)
     (owed : u.send_error = some why)
     (run : (udpLayerTakes mem).pull u tick = ok (p, u')) :
-    p = .Up (.IpResult (some u.send_error_at) (.Refused why)) ∧ u.send_error_at ≠ UNFIT ∧
+    p = .Up (.IpResult (some u.send_error_at) (.Refused why)) ∧
     ∃ l₁ h₁ q₁ wcLog₁,
       ColdWildcardOwedTaken c₀ facts₀ n u l h q wcLog why p refusal l₁ h₁ q₁ wcLog₁ ∧
       ColdWildcardResolvingRefill mem c₀ facts₀ n u u' l₁ h₁ q₁ tagged tracked lookups := by
-  have atRow : u.send_error_at ≠ UNFIT := st.notUnfit.resolve_left (by rw [owed]; simp)
   have phases : ∀ t ∈ tracked, t.phase = .unchecked ∨ t.phase = .syncedHeld := fun t ht => by
     have old := st.body.queuedPhase t ht
     unfold ColdWildcardTracked.QueuedPhase at old
@@ -51,10 +50,10 @@ theorem ColdWildcardManyResolvingState.pull_send_error {mem : memory.Memory UM U
   have emptied : UdpLookupsCleared mem lookups { u with send_error := none } { ready with send_error := none } :=
     ⟨by conv_lhs => rw [cleared.frame], cleared.count, cleared.row, cleared.waits⟩
   change (udpLayerTakes mem).pull u tick = _ at run
-  have run := (pull_ip_refusal_effect mem u tick owed atRow).symm.trans run
+  have run := (pull_ip_refusal_effect mem u tick owed).symm.trans run
   obtain ⟨_, failed, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  refine ⟨rfl, atRow, ?_⟩
+  refine ⟨rfl, ?_⟩
   cases refusal with
   | some w =>
     obtain ⟨occ, why'⟩ := w

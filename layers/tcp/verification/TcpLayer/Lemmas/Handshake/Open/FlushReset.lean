@@ -472,7 +472,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
           idle_deadlines_exact := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · have h0 := hnb.idle_deadlines_exact at_ row hslot
-              simpa [row_fl, keepAliveDeadline, userTimeoutDeadline, KaOwedDue, hcl] using h0
+              simpa [row_fl, keepAliveDeadline, userTimeoutDeadline, KaOwedDue, TcpEffect.KeepAliveEligible, hcl] using h0
             · exact hnb.idle_deadlines_exact j rj hsj
           rtt_min_floor := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

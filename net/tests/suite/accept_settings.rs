@@ -179,6 +179,33 @@ fn accept_settings_named_neighbours() {
     }
 }
 
+#[test]
+fn accept_settings_arp() {
+    let (mut net, mut wire) = host(Medium::Ethernet, &[(v4(1), 24), (v4(3), 24)]);
+    for (asked, answered) in [(1, true), (3, true), (4, false), (255, false), (0, false)] {
+        wire.rx.push(arp(1, (9, PEER_MAC), (asked, [0; 6])));
+        let sent = arps(&poll(&mut net, &mut wire, 0));
+        assert_eq!(
+            sent,
+            if answered {
+                vec![(2, asked, 9)]
+            } else {
+                vec![]
+            },
+            "asked for {asked}"
+        );
+    }
+    // The device has no room for the reply, and the address goes before it does.
+    wire.rx.push(arp(1, (9, PEER_MAC), (3, [0; 6])));
+    wire.refuses = |_| true;
+    assert!(poll(&mut net, &mut wire, 1).is_empty());
+    assert!(!wire.refused.is_empty());
+    net.set_ip_addrs(&cidrs(&[(v4(1), 24)])).unwrap();
+    wire.refuses = |_| false;
+    let sent = arps(&poll(&mut net, &mut wire, 2));
+    assert!(sent.is_empty(), "a reply for an address given up: {sent:?}");
+}
+
 /// The broadcast address of the network goes to all, with no question; and nobody else's.
 #[test]
 fn accept_settings_directed_broadcast() {
@@ -271,7 +298,13 @@ fn accept_settings_ipv6_address() {
         let (mut net, mut wire) = host(medium, &[(v4(1), 24), (v6(1), 64)]);
         let socket = net.bind_udp(0).unwrap();
         let to = IpEndpoint::new(v6(9), 53);
-        net.udp_mut(&socket).send_to(b"four", to).unwrap();
+        // A datagram that names no source has none yet, so its send is refused.
+        let unnamed = net.udp_mut(&socket).send_to(b"four", to);
+        if medium == Medium::Ethernet {
+            assert_eq!(unnamed, Err(Error::Unaddressable));
+        } else {
+            assert_eq!(unnamed, Ok(()));
+        }
         let _stream = net.connect(IpEndpoint::new(v6(9), 80), 0).unwrap();
         let tested = if medium == Medium::Ethernet { 1000 } else { 0 };
         for t in 0..=tested {
@@ -284,15 +317,35 @@ fn accept_settings_ipv6_address() {
             assert!(!sent.is_empty() || (t != 0 && t != tested), "at {t} ms");
             let named = UdpMetadata::new(to, Some(v6(1)));
             let told = net.udp_mut(&socket).send_to(b"four", named);
+            let unnamed = net.udp_mut(&socket).send_to(b"four", to);
             let bound = net.bind_udp((v6(1), 99));
             if t < tested {
                 assert!(matches!(told, Err(Error::Unaddressable)), "{told:?}");
+                assert_eq!(unnamed, Err(Error::Unaddressable));
                 assert!(matches!(bound, Err(Error::NotLocal)), "{bound:?}");
             } else {
-                assert!(told.is_ok() && bound.is_ok());
+                assert!(told.is_ok() && unnamed.is_ok() && bound.is_ok());
             }
         }
     }
+}
+
+/// The program polls late in the middle of the address test: the address is the host's then, and
+/// the Router Solicitation goes (RFC 4861 6.3.7).
+#[test]
+fn accept_settings_ipv6_late_poll() {
+    let (mut net, mut wire) = host(Medium::Ethernet, &[(v6(1), 64)]);
+    assert_eq!(
+        sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 0)).len(),
+        1
+    );
+    let sent = sixes(Medium::Ethernet, &poll(&mut net, &mut wire, 5000));
+    assert!(net.bind_udp((v6(1), 99)).is_ok());
+    assert!(
+        sent.iter().any(|p| (p.0, p.1) == (58, 133)),
+        "no Router Solicitation: {sent:?}, next poll {:?}",
+        net.poll_at(ms(5000))
+    );
 }
 
 /// The permission to send from 0.0.0.0 ends with a datagram in the queue.

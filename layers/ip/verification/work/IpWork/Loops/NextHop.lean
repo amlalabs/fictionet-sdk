@@ -3,7 +3,8 @@ import FictionetLayerIpCounted.Host_next_hop4_v4_at_loop
 import FictionetLayerIpCounted.v4_broadcast_of
 import CoreProofs.Lemmas.Loop.For
 import FictionetLayerIpCounted.Host_gateway4_hop
-import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+import FictionetLayerIpCounted.v4_broadcast_hop4
+import FictionetLayerIpCounted.v4_broadcast4_loop
 import FictionetLayerIp.Groups.Host_next_hop6_at_loop
 import FictionetLayerIpCounted.Host_next_hop6_at_loop
 
@@ -15,18 +16,18 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-theorem v4.broadcast_hop4_loop_rounds_le (n : Usize) (address : U32)
+theorem v4.broadcast4_loop_rounds_le (n : Usize) (address : U32)
     (addresses : Slice Cidr4) (j : Usize) (hit : Bool) :
-    Bounded (v4.broadcast_hop4_loop n address addresses j hit) ((n.val - j.val) * 4) := by
+    Bounded (v4.broadcast4_loop n address addresses j hit) ((n.val - j.val) * 4) := by
   generalize hk : n.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j hit with
   | _ k ih =>
     subst hk
-    rw [v4.broadcast_hop4_loop]
+    rw [v4.broadcast4_loop]
     bound_ite
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
-      have IH : ∀ b, Bounded (v4.broadcast_hop4_loop n address addresses nxt b)
+      have IH : ∀ b, Bounded (v4.broadcast4_loop n address addresses nxt b)
           ((n.val - nxt.val) * 4) := fun b => ih _ (by scalar_tac) nxt b rfl
       clear ih
       bound_done
@@ -34,6 +35,7 @@ theorem v4.broadcast_hop4_loop_rounds_le (n : Usize) (address : U32)
 
 end fictionet_layer_ip.Counted
 
+counted_work fictionet_layer_ip.Counted.v4.broadcast4
 counted_work fictionet_layer_ip.Counted.v4.broadcast_hop4
 counted_work fictionet_layer_ip.Counted.Host.gateway4_hop
 

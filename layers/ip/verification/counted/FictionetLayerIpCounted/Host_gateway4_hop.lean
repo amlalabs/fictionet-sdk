@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Host_gateway4_hop
 import all FictionetLayerIp.Groups.Host_gateway4_hop
-public import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

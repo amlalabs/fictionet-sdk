@@ -22,7 +22,7 @@ theorem PublicCall.syncSockets_steps {p : PublicProfile} {before : p.State} {mod
     obtain rfl := Library.ok_inj sync
     exact .setting (.quiet _ rfl rfl) reached (Or.inl ⟨test, rfl, rfl⟩)
   | true =>
-    obtain ⟨after, seen, valid, there, quiet, _, _, _, alone, shown, unfit⟩ := PublicPollMade.shows_all
+    obtain ⟨after, seen, valid, there, _, _, _, _, alone, shown, silent⟩ := PublicPollMade.shows_all
       (call := .syncSockets next ran) reached (((PublicPollRan.madeNone reached
         ((public_poll_step_laws p |>.slowSync sync model reached).weaken (fun _ h => h)
           fun _ _ _ h => ⟨h.2.2, h.2.1⟩)).weaken (fun _ h => h.1) fun _ _ _ h => h).map fun _ h => h)
@@ -38,7 +38,7 @@ theorem PublicCall.syncSockets_steps {p : PublicProfile} {before : p.State} {mod
     obtain rfl := List.append_cancel_left udpLog
     exact .setting valid there (Or.inr ⟨test, alone.tcpLog.trans (List.append_nil _), List.self_eq_append_right.mp link,
       List.self_eq_append_right.mp ip, (List.append_cancel_left tcpLog).symm, (List.append_cancel_left tcp).symm, shown,
-      unfit, quiet.udpCrossed⟩)
+      silent⟩)
 
 #print axioms PublicCall.syncSockets_steps
 

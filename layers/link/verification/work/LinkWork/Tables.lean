@@ -1,6 +1,7 @@
 import LinkWork.RouterSearch
 import LinkWork.Loops.TableScans
 import LinkWork.Loops.IndexScans
+import FictionetLayerLinkCounted.Link_broadcast_hop4
 
 /-! # Work of table lookups
 
@@ -10,6 +11,7 @@ arenas. The counted calls use those bounds. -/
 open Aeneas Aeneas.Std Result Counted
 
 counted_work fictionet_layer_link.Counted.Link.broadcast4
+counted_work fictionet_layer_link.Counted.Link.broadcast_hop4
 
 set_option autoImplicit false
 

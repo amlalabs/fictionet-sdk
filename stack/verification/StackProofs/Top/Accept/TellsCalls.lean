@@ -7,7 +7,6 @@ import StackProofs.Top.Accept.TellsTcpOpenRefused
 import StackProofs.Top.Accept.TellsTcpOptions
 import StackProofs.Top.Accept.TellsTcpRefused
 import StackProofs.Top.Accept.TellsTcpTakes
-import StackProofs.Top.Accept.UdpUnfitItems
 
 /-! # `Tells` for one call of a program
 
@@ -17,7 +16,7 @@ call. Its premises are those of `KeepsProgram`, which the join has at every stat
 Here it is proved for
 
 * the calls that call no layer and are on no socket (the reads, `pollAt`, `pollDelay`, `setRoutes`,
-  `drawPort`, `udpMaxSizes`), the calls that set the interface, and `syncSockets`;
+  `drawPort`, `udpMaxSizes`), and the calls that set the interface, `syncSockets` among them;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
 * `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
   a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED).
@@ -62,37 +61,30 @@ theorem tellsCall_quiet {call : PublicCall p before after}
   rw [← shown.said] at onTcp onUdp same
   exact ⟨told, ⟨onTcp, onUdp, same⟩, by rw [shown.said]; exact placed told⟩
 
-/-- A call on no socket that shows nothing of TCP, and of UDP at most that datagrams no longer fit, tells nothing of
-the sockets. -/
+/-- A call on no socket that shows nothing of either transport tells nothing of the sockets. -/
 private theorem tellsCall_onInterface {call : PublicCall p before after} (on : onInterface (shownBy call) = true)
-    (quiet : before.sockets.udp.udp.send_error = none →
-      ∀ {m next : PublicModel p} {seen : List (PublicObservation p)}, call.Saw m next seen → QuietTransports seen) :
+    (quiet : ∀ {m next : PublicModel p} {seen : List (PublicObservation p)}, call.Saw m next seen → QuietTransports seen) :
     TellsCall o s call := by
-  intro n m next seen g r step items stands saw _ _ shown read
-  have none_ := quiet stands.unowed saw
-  have unfit := none_.udps.items read
+  intro n m next seen g r step items _ saw _ _ shown read
+  have none_ := quiet saw
+  obtain rfl := none_.no_items read
   rw [← shown.said] at on
   refine ⟨g, ⟨?_, ?_, fun _ => rfl⟩, ?_⟩ <;> generalize step.call = c at on ⊢ <;> cases c <;>
     first
     | exact congrArg userCalls none_.tcps
-    | exact ⟨unfit.accepted, unfit.udpCalls⟩
+    | exact ⟨rfl, rfl⟩
     | exact trivial
     | exact nomatch on
 
 /-- The calls that call no layer and are on no socket. -/
 theorem tellsCall_interface (call : PublicCall p before after) (free : call.layerFree = true)
     (on : onInterface (shownBy call) = true) : TellsCall o s call :=
-  tellsCall_onInterface on fun _ => fun saw => (saw.of_free free).1 ▸ .nil
+  tellsCall_onInterface on fun saw => (saw.of_free free).1 ▸ .nil
 
 /-- The calls that set the interface. -/
 theorem tellsCall_setting (call : PublicCall p before after) (sets : setsInterface (shownBy call) = true) :
     TellsCall o s call :=
-  tellsCall_onInterface (by cases call <;> first | rfl | exact nomatch sets) fun _ => quiet_of_saw sets
-
-theorem tellsCall_syncSockets (next : p.Sockets)
-    (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
-    TellsCall o s (PublicCall.syncSockets (p := p) (before := before) next ran) :=
-  tellsCall_onInterface rfl fun unowed => quiet_of_sync unowed
+  tellsCall_onInterface (by cases call <;> first | rfl | exact nomatch sets) (quiet_of_saw sets)
 
 theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
     (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
@@ -255,7 +247,6 @@ theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.ta
 
 #print axioms tellsCall_interface
 #print axioms tellsCall_setting
-#print axioms tellsCall_syncSockets
 #print axioms tellsCall_addTcp
 #print axioms tellsCall_takeTcpIcmpError
 #print axioms tellsCall_takeAbandoned

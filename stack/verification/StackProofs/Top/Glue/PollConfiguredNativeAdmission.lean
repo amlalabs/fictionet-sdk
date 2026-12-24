@@ -414,19 +414,18 @@ theorem poll_sequence_native_admitted_headline_of_init_seed
 
 /-- Direct `StagedUdpSyncBatchStep` adapter from `sync_sockets_slow_udp_configured_return`
 for any steady-state configured UDP relation carrying `UdpConfiguredRel`,
-`UdpSizeMode`, and `ReportSlotSound`. -/
+`UdpSizeNormalBody`, and `ReportSlotSound`. -/
 theorem stagedUdpSyncBatchStep_of_configured_return
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     (hM : SliceLawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsLawful UdpRows)
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (admitSync : ∀ {s : iface.InterfaceOf R MB} {ss : Socks} {l : List UdpConfiguredEvent}
       {h : List UdpPullHistoryItem} {before : RunWithConfig}
       {tagged : List (Usize × Udp.Host.PendingSend)},
       LowerStackReady s.stack → PrefixUdp.socketReady udp ss →
       UdpConfiguredRel UdpMem c₀ facts₀ n ss.udp.udp l h before tagged →
-      UdpSizeMode UdpMem (cfgWithLive c₀ before.live) ss.udp.udp before.res (ups (projectUdpHistory h)) n tagged →
+      UdpSizeNormalBody UdpMem (cfgWithLive c₀ before.live) ss.udp.udp before.res (ups (projectUdpHistory h)) n tagged →
       before.res.ReportSlotSound →
       ∃ targetAddrs : UdpEffect.AddressLists,
         (∀ addrs, udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs →
@@ -440,14 +439,13 @@ theorem stagedUdpSyncBatchStep_of_configured_return
     StagedUdpSyncBatchStep (R := R) (MB := MB) tcp udp
       (fun u l h => ∃ q tagged,
         UdpConfiguredRel UdpMem c₀ facts₀ n u l h q tagged ∧
-        UdpSizeMode UdpMem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h)) n tagged ∧
+        UdpSizeNormalBody UdpMem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h)) n tagged ∧
         q.res.ReportSlotSound) := by
   intro s ss ss' h₄ hReady hUdpRdy ⟨l, q, tagged, hRel, hMode, hSound⟩ hRun
   obtain ⟨targetAddrs, hReads, hOk, hCompat⟩ := admitSync hReady hUdpRdy hRel hMode hSound
-  obtain ⟨es, after, tagged', preReports, postReports, hRel', hMode', hLiveEq, _, hSound'⟩ :=
-    sync_sockets_slow_udp_configured_return hM hRows hSendFacts hRel hMode hSound
-      hReads hOk hCompat initControl hRun
-  exact ⟨preReports ++ postReports, l ++ es, after, tagged', hRel', hLiveEq.symm ▸ hMode', hSound'⟩
+  obtain ⟨es, hRel', hBody', _⟩ :=
+    sync_sockets_slow_udp_configured_return hM hRows hRel hMode hReads hOk hCompat initControl hRun
+  exact ⟨l ++ es, _, tagged, hRel', hBody', hSound⟩
 
 end NativeAdmissionHeadline
 

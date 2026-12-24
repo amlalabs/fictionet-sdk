@@ -115,7 +115,7 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
 
 /-- The step of a poll is quiet for Link and IP, and on the clock the stack has after it. -/
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
-    PublicPollQuiet before after seen ∧
+    PublicPollQuiet before after seen m.udp.log.sends ∧
       PublicOnClock after.ifaceState.stack m a after.ifaceState.stack.last_now := by
   cases saw with
   | poll _ _ _ _ _ quiet timed => exact ⟨quiet, timed⟩

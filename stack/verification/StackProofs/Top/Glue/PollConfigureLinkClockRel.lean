@@ -29,9 +29,10 @@ private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : 
 
 /-- Replay `Stack.configure_loop0` under `LinkClockRel c₀` with zero clock premise. -/
 theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
-    {link : StackDriven.LinkState} {targetClock : U64} {kept : Usize} {t : _}
+    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : StackDriven.LinkState} {targetClock : U64} {t : _}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop0 link kept = ok t)
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t)
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by

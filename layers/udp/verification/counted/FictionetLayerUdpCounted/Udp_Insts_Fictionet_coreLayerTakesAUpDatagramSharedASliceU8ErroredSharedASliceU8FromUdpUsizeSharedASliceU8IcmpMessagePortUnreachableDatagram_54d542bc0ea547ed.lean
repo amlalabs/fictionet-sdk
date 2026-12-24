@@ -2,7 +2,6 @@
 module
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 import all FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
-public import FictionetLayerUdpCounted.Udp_drop_unfit_loop
 public import FictionetLayerUdpCounted.Udp_first
 public import FictionetLayerUdpCounted.Udp_next_sender_loop
 public import FictionetLayerUdpCounted.Udp_next_sender_maybe_deferred
@@ -63,23 +62,12 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
         then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
         else Udp.unsendable memoryMemoryInst self1 at1 now
   | some why =>
-    if self.send_error_at = UNFIT
-    then
-      let self1 ←
-        Udp.drop_unfit memoryMemoryInst { self with send_error := none }
-      let self2 ← Udp.queue_failed_v6 memoryMemoryInst self1
-      _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-        fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-        self2)
-    else
-      let self1 ←
-        Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }
-      _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
-        self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
-        why)), self1)
+    let self1 ←
+      Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }
+    _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
+      (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
+      self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
+      why)), self1)
 
 theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -95,7 +83,6 @@ theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   have := @fictionet_layer_udp.Counted.Udp.sendable_unspecified.up
   have := @fictionet_layer_udp.Counted.Udp.sendable.up
   have := @fictionet_layer_udp.Counted.Udp.unsendable.up
-  have := @fictionet_layer_udp.Counted.Udp.drop_unfit.up
   have := @fictionet_layer_udp.Counted.Udp.queue_failed_v6.up
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   count_walk
@@ -114,7 +101,6 @@ theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   have := @fictionet_layer_udp.Counted.Udp.sendable_unspecified.down
   have := @fictionet_layer_udp.Counted.Udp.sendable.down
   have := @fictionet_layer_udp.Counted.Udp.unsendable.down
-  have := @fictionet_layer_udp.Counted.Udp.drop_unfit.down
   have := @fictionet_layer_udp.Counted.Udp.queue_failed_v6.down
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
   count_walk

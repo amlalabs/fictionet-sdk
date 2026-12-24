@@ -61,11 +61,11 @@ private theorem close_at_row (run : sockets.tcp_calls.TcpSockets.close tcp ts h 
   | stale row => cases Library.ok_inj (slot.symm.trans row)
   | gone row drop close left =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (slot.symm.trans row))
-    rw [tcp_drop_room_host drop, ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1] at close
+    rw [tcp_drop_room_host drop, ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock] at close
     exact ⟨_, close, .inl ⟨rfl, left⟩⟩
   | taken row drop close left =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (slot.symm.trans row))
-    rw [tcp_drop_room_host drop, ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1] at close
+    rw [tcp_drop_room_host drop, ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock] at close
     exact ⟨_, close, .inr ⟨rfl, left⟩⟩
 
 private theorem close_call (law : RowsLawful TcpRows) (named : tcpCloseCalls tcp ts h = ok calls)
@@ -77,7 +77,7 @@ private theorem close_call (law : RowsLawful TcpRows) (named : tcpCloseCalls tcp
   obtain ⟨_, drop, named⟩ := Library.bind_ok_inv named
   obtain ⟨_, asked, named⟩ := Library.bind_ok_inv named
   obtain rfl := Library.ok_inj named
-  rw [tcp_drop_room_host drop, ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1] at asked
+  rw [tcp_drop_room_host drop, ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock] at asked
   obtain ⟨⟨_, _⟩, place, asked⟩ := Library.bind_ok_inv asked
   obtain ⟨⟨said, host⟩, called, asked⟩ := Library.bind_ok_inv asked
   obtain rfl := Library.ok_inj asked

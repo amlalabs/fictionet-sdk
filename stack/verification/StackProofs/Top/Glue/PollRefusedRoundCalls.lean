@@ -54,9 +54,10 @@ theorem egress_round_answered {start : State} {prior : Bool} {result : EgressAdv
     simp only [uncurry_apply_pair] at returned
     cases went with
     | Nothing =>
+      obtain ⟨_, goes, returned⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj returned
-      exact ⟨true, .nothing reads enabled turn, turned.imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩
-        fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]⟩
+      exact ⟨true, .nothing reads enabled turn goes, turned.imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩
+        fun _ _ again => by simp only [again, goes, Std.bind_ok, uncurry_apply_pair]⟩
     | Sent =>
       cases Library.ok_inj returned
       exact ⟨true, .sent reads enabled turn, turned.imp ⟨fun _ => rfl, fun _ h => (nomatch h)⟩

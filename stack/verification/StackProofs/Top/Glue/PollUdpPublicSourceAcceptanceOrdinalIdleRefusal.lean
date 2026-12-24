@@ -16,7 +16,7 @@ private theorem publicSourceRechecks_no_sends (c : Cfg) (back : Nat) (entries : 
     (publicSourceRechecks c back entries).sends = [] := by
   induction entries with
   | nil => rfl
-  | cons e rest ih => rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
+  | cons e rest ih => rcases e with _ | _ | _ <;> exact ih
 
 /-- Native pull can consume and report an oversized wildcard immediately.
 Its original ordinal is retired by that same call. -/
@@ -30,7 +30,7 @@ theorem publicSource_pull_wildcard_unfit_retires_ordinal
     (aligned : PublicUdpOrdinalAlignment ledger history tagged)
     (free : before.send_error = none) (queued : .wildcard t ∈ history.entries) (head : t.pos = 0)
     (pick : UdpSelectRun mem n before now selected (some t.occ.slot))
-    (run : udpPull mem before now = ok (.Up (.Sent (.Refused .DoesNotFit)), after)) :
+    (run : udpPull mem before now = ok (.Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote), after)) :
     let c := cfgWithLive c₀ q.live
     let phase := PublicSourceEntry.onRow t.occ.slot (·.rechecked c.s4 c.s6 c.addrs)
     let nextLog := .source (.refuseWildcard t.occ t.pos .DoesNotFit) ::

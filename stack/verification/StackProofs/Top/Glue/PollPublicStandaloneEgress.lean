@@ -100,7 +100,7 @@ theorem public_resolving_poll_egress
     coldWildcardResolving_standalone_egress_entry (before := clockedSockets start.sockets timed.stack.last_now)
       storage entries addresses layerFacts.send_facts hands ipMtu lower₁
       valid₁ ready₁ live run.entered
-  obtain ⟨at_, ⟨added, lookupAdded, follows⟩, free, refusal, settled⟩ := calls.reached live
+  obtain ⟨at_, ⟨added, lookupAdded, follows⟩, free, refusal, settled⟩ := calls.reached
   have loop := standalone_egress_loop_of_run run.loop
   refine ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, reached, reports, added, lookupAdded, target₁,
     le₁ ++ le₂, lhe₁ ++ lhe₂, ie₁ ++ ie₂, ihe₁ ++ ihe₂, run, calls, at_, follows, free, refusal, settled,

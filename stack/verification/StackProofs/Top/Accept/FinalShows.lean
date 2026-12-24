@@ -1,0 +1,134 @@
+import StackProofs.Top.Accept.FinalOpenShows
+import StackProofs.Top.Accept.FinalOpenSettings
+import StackProofs.Top.Accept.FinalOpenWakes
+import StackProofs.Top.Accept.RunFrames
+import StackProofs.Top.Accept.CarriedRun
+import StackProofs.Top.Accept.AskedRun
+import StackProofs.Top.Accept.ClockedOfStands
+import StackProofs.Top.Accept.TcpClock
+import StackProofs.Top.Accept.SettingsRefused
+import StackProofs.Top.Accept.SettingsOnlyAsked
+import StackProofs.Top.Accept.RoutesRefused
+import StackProofs.Top.Accept.InForceCalls
+import StackProofs.Top.Accept.ReadsContext
+import StackProofs.Top.Accept.ReadsSource
+import StackProofs.Top.Accept.ReadsStored
+import StackProofs.Top.Accept.TcpRulesOfCode
+import StackProofs.Top.Accept.WakesForLaterCall
+
+/-! # The last join: `CallShows` for one call
+
+What came on record in one call of a program is what the program, the device and the clock saw, from
+what stands before the call. Proved fields: `frames`, `carried`, `asked`, `clock`, `tcpClock`; of
+`settings` every field but `commits`, `noAddresses`, `learns`, `link4`, `link6` and `broadcasts`; `inForce` for every call but the polls (from
+`RecordsHold` after the call); of `polled` the fields `tcp` and `ip` of `WakesFor`; of `reads` the
+readings `FinalOpen.readJoined` names. Every other field is an open lemma of a FinalOpen file, so this
+is NOT a proved clause. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll StackAcceptJoin
+
+variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+
+namespace CallRan
+
+theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    SettingsAsked s g r step (recordsSeen seen items) where
+  groups := (onlyAsked c.low c.ran.shown items).groups
+  joined :=
+    joined c.stood.with_.reached
+      (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.settings.model.ip]; exact c.stood.settings.ipMtu)
+      c.stood.settings.held.groups c.stood.settings.groups c.low c.ran.shown items
+  commits := FinalOpen.commits c
+  anyIp := (onlyAsked c.low c.ran.shown items).anyIp
+  timeout := (onlyAsked c.low c.ran.shown items).timeout
+  noTimeout := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noTimeout
+  addresses := c.stood.settings.addrs.shown c.stood.settings.addresses c.ran.shown
+  noAddresses := FinalOpen.noAddresses c
+  noRoutes := routesRefused call c.ran.shown
+  station := (onlyAsked c.low c.ran.shown items).station
+  noStation := (refusedRight c.stood.with_.reached c.stood.settings.model.medium call c.ran.shown).noStation
+  learned := (onlyAsked c.low c.ran.shown items).learned
+  learns := FinalOpen.learns c
+  link4 := FinalOpen.link4 c
+  link6 := FinalOpen.link6 c
+  broadcasts := FinalOpen.broadcasts c
+
+theorem inForce (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) : InForce s (r.and (recordsSeen seen items)) step := by
+  cases quiet : polls step.call with
+  | true => exact FinalOpen.inForcePolls c quiet
+  | false =>
+    exact inForce_call c.stood.with_.reached c.there c.holds.link c.holds.ip c.starts c.records call c.ran.shown
+      quiet hold
+
+theorem polled (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
+    PollSays codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g step :=
+  have table := (c.stood.with_.reached.tcpTableKept c.stood.with_.table call).ready
+  PollSays.of_arms (FinalOpen.pollSays c) (FinalOpen.wakeLink c)
+    (.of_ip (WakeIpBoth.of_call call c.there table c.holds.ip c.records.ipLog c.ran.shown))
+    (.of_tcp (WakeTcp.of_call codeOffsets call c.there table
+      (by rw [tcpRules_code, c.holds.tcp, c.holds.tcpKey, c.holds.cookieKey, c.holds.mtu]) c.records.tcpLog c.ran.shown))
+    (FinalOpen.wakeLate c) (FinalOpen.wakeNow c) c.wakeLater
+
+theorem reads (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) (what : Reading) (said : step.call = .reads what) :
+    ReadsTrue codeOffsets s (r.and (recordsSeen seen items)) g step what := by
+  have setting : SettingReadsTrue codeOffsets s g step := c.stood.settings.held.readsTrue c.ran.shown
+  have context := contextReadsTrue codeOffsets (s := s) c.stood.with_.reached c.stood.settings.model.medium c.stood.settings.model.mtu
+    call c.ran.shown
+  have source := sourceReadTrue codeOffsets s c.stood.settings.addresses call c.ran.shown
+  have stored := storedReadsTrue codeOffsets c.there c.holds.link c.holds.ip c.holds.medium c.starts c.records call
+    c.ran.shown
+  cases what with
+  | group v6 group joined => exact setting.group _ v6 group joined said
+  | anyIp on => exact setting.anyIp _ on said
+  | receiveLimit limit => exact setting.receiveLimit _ limit said
+  | addresses list => exact setting.addresses _ list said
+  | routes list => exact setting.routes _ list said
+  | medium x => exact context _ g _ said
+  | mtu x => exact context _ g _ said
+  | broadcast remote answer => exact context _ g _ said
+  | hardware answer => exact stored.hardware answer said hold g
+  | reassemblyTimeout wait => exact stored.timeout wait said hold g
+  | source remote answer =>
+    cases answer with
+    | some a => exact source _ g remote a said
+    | none => exact FinalOpen.reads c said rfl
+  | _ => exact FinalOpen.reads c said rfl
+
+theorem callShows (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
+    (hold : RecordsHold codeOffsets s (r.and (recordsSeen seen items))) :
+    CallShows codeOffsets s g r (recordsSeen seen items) step (CallRan.tcpNow g step) where
+  frames := run_frames c.ordered c.stood.settings.held.limit c.ran items
+  carried := run_carried c.stood.with_.reached c.ordered c.there c.stood.medium c.stood.settings.held.limit c.ran items
+  link := FinalOpen.link c
+  ip := FinalOpen.ip c
+  tcp := FinalOpen.tcp c
+  asked := by
+    have bound := StackAcceptJoin.asked c.stood.with_.reached c.ran
+    rw [← c.stood.settings.model.medium, ← c.stood.settings.model.mtu] at bound
+    exact bound
+  cause := FinalOpen.cause c
+  arp := FinalOpen.arp c
+  sources := FinalOpen.sources c
+  stale := FinalOpen.stale c
+  messages := FinalOpen.messages c
+  stations := FinalOpen.stations c
+  clock := clocked_of_stands c.stood.with_.standsAt call c.ran.shown
+  tcpClock := tcpClock g step
+  settings := c.settingsAsked
+  inForce := c.inForce hold
+  polled := c.polled
+  reads := c.reads hold
+
+end CallRan
+
+end StackAccept

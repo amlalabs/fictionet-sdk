@@ -251,6 +251,7 @@ theorem configure_loop1_keeps (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) 
         · rw [← Result.ok_injective hq]
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨k2, fit2⟩ := ih _ _ _ _ _ _ run (by rw [same]; exact fit1)
       rw [same] at k2
       exact ⟨k1.trans k2, fit2⟩

@@ -51,10 +51,10 @@ theorem until_blocked_answered {start out : State} {before changed resume : Bool
     exact ⟨noFull, .ready lower rounds, (lower_drain_answered lower).then calls ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
       fun a _ _ again rest => .ready (start := start.recorded a) again rest⟩
 
-private theorem pull_after_retry_on_recording {start : State}
+private theorem pulled_on_recording {start : State}
     {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (pulled : pullAfterRetry udp start = ok ready) (l : List (PublicDeviceEntry D)) :
-    pullAfterRetry udp (start.recorded l) = ok ready := pulled
+    (pulled : udpPulled udp start = ok ready) (l : List (PublicDeviceEntry D)) :
+    udpPulled udp (start.recorded l) = ok ready := pulled
 
 theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
     ∃ noFull, EgressResumeAnswered driver now tcp udp isIp udpEmpty tcpIdle start out noFull ∧
@@ -76,12 +76,12 @@ theorem resume_answered {start out : State} (run : ResumeRun driver now tcp udp 
   | stop pulled phase =>
     obtain ⟨noFull, answered, calls⟩ := phased phase
     exact ⟨noFull, .stop pulled answered, calls.imp Iff.rfl
-      fun a _ again => .stop (pull_after_retry_on_recording pulled a) again⟩
+      fun a _ again => .stop (pulled_on_recording pulled a) again⟩
   | again pulled phase _ ih =>
     obtain ⟨noFull, answered, calls⟩ := phased phase
     obtain ⟨later, more, rest⟩ := ih
     exact ⟨noFull && later, .again pulled answered more, calls.then rest noFull_and
-      fun a _ _ again rest => .again (pull_after_retry_on_recording pulled a) again rest⟩
+      fun a _ _ again rest => .again (pulled_on_recording pulled a) again rest⟩
 
 /-- The whole egress loop. With the entries its recorded run leaves: none of the calls is
 `.noRoom` exactly when no lower step, no drain and no turn of the loop answered Full. -/

@@ -731,11 +731,12 @@ theorem earliest_deferred_with_bounds
               s.deferred_at.val < w.val))) ∧
       (∀ j row, j.val < count.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
-        isDefRow hasDef row → w.val < seq.FAR.val) := by
+        isDefRow hasDef row → w.val < seq.FAR.val ∧
+          w.val ≤ max (s.deferred_at.val + 1) row.incarnation.timers.wake.val) := by
   intro hasDef ringFree
   simp only [TcpEffect.Tcp.earliest_deferred_eq]
   by_cases hreset : ((s.clock != s.deferred_at) && (s.owed_len != 0#usize)) = true
-  · exact ⟨0#u64, by simp [hreset], Or.inl rfl, by intro _ _ _ _ _; rw [seq.FAR_val]; decide⟩
+  · exact ⟨0#u64, by simp [hreset], Or.inl rfl, fun _ _ _ _ _ => ⟨by rw [seq.FAR_val]; decide, Nat.zero_le _⟩⟩
   · simp only [hreset, ↓reduceIte]
     obtain ⟨far1, hfar1, hfar1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
       (by rw [seq.FAR_val]; decide))
@@ -774,22 +775,27 @@ theorem earliest_deferred_with_bounds
         · exact Or.inl h0
         · exact Or.inr ⟨heq, fun j row hj hr hd => (hnone j row (Nat.zero_le _) hj hr hd).elim⟩
     rcases hscan with h0 | ⟨hscan, hclock⟩
-    · exact ⟨0#u64, h0, Or.inl rfl, by intro _ _ _ _ _; rw [seq.FAR_val]; decide⟩
+    · exact ⟨0#u64, h0, Or.inl rfl, fun _ _ _ _ _ => ⟨by rw [seq.FAR_val]; decide, Nat.zero_le _⟩⟩
     rw [hscan]
     rcases hspec with ⟨_, h0⟩ | ⟨hno, m, hnd, hdef, hfl_ge, hend⟩
-    · exact ⟨0#u64, h0, Or.inl rfl, by intro _ _ _ _ _; rw [seq.FAR_val]; decide⟩
+    · exact ⟨0#u64, h0, Or.inl rfl, fun _ _ _ _ _ => ⟨by rw [seq.FAR_val]; decide, Nat.zero_le _⟩⟩
     · obtain ⟨w, hw, hwm⟩ := dwalkEnd_total mem hRows s count hcnt far1 m
       have finite : ∀ j row, j.val < count.val →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
-          isDefRow hasDef row → w.val < seq.FAR.val := by
+          isDefRow hasDef row → w.val < seq.FAR.val ∧
+            w.val ≤ max (s.deferred_at.val + 1) row.incarnation.timers.wake.val := by
         intro j row hj hr hd
         have hm := hdef j row (Nat.zero_le _) hj hr hd
         have hb : defWake far1 floor row < seq.FAR.val := by
           unfold defWake
           split <;> rw [hfar1v', seq.FAR_val] at * <;> omega
+        have late : defWake far1 floor row ≤
+            max (s.deferred_at.val + 1) row.incarnation.timers.wake.val := by
+          unfold defWake
+          split <;> omega
         have hmne : m ≠ seq.FAR := fun he => by rw [he] at hm; omega
         rw [hwm hmne]
-        exact lt_of_le_of_lt hm hb
+        exact ⟨lt_of_le_of_lt hm hb, le_trans hm late⟩
       refine ⟨w, hend.trans hw, Or.inr ⟨hclock, hno, m, hnd, hwm, ?_⟩, finite⟩
       intro hlt_at hall
       have hfv : floor.val = s.deferred_at.val + 1 := by omega
@@ -883,7 +889,7 @@ theorem wake_far_no_deferred
       obtain ⟨n, hn, hi, hr⟩ := slot
       rw [counted] at hn
       obtain rfl := ok_inj hn
-      exact (Nat.lt_irrefl _) (finite i row hi hr ⟨hasDef, deferred⟩)
+      exact (Nat.lt_irrefl _) (finite i row hi hr ⟨hasDef, deferred⟩).1
 
 #print axioms earliest_deferred_loop_with_bounds
 #print axioms earliest_deferred_with_bounds

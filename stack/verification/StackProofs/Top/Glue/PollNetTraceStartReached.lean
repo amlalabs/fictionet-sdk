@@ -35,7 +35,7 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
   let history : PublicSourceHistory := ⟨[], [], [], none, fun _ => .none⟩
   have owing : ColdWildcardManyOwingState p.udp.fictionet_layer_udpmemoryMemoryInst cfg facts capacity
       state.sockets.udp.udp [] [] run [] [] none :=
-    ⟨cold.run, cold.kept, cold.notUnfit, coldWildcardManyBody_nil_iff.mpr cold.body, fun _ => cold.slotSound⟩
+    ⟨cold.run, cold.kept, coldWildcardManyBody_nil_iff.mpr cold.body, fun _ => cold.slotSound⟩
   have checked : UdpTableChecksTrue p.udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive cfg run.live)
       state.sockets.udp.udp := by
     intro i sock read

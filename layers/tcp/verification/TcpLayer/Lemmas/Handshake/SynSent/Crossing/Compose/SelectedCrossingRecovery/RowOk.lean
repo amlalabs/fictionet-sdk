@@ -801,7 +801,7 @@ theorem crossingRowOk_of
       exact hecnSN he hset.1.2 hset.2)
     unaAfter maxAfter finAfter issAfter
   have hAlive := TcpLayerTopHandshakeSynSentCrossingSync.crossing_alive_sync (l' := l ++ es)
-    (a' := a') (x := x) (m := m) matched state noProc hact una hidle hoffN
+    (a' := a') (x := x) (m := m) matched state stateAfter noProc hact una hidle hoffN
     (fun hi => by
       obtain ⟨h1, h2, h3⟩ := honN hi
       exact ⟨h1, by show after.incarnation.last_heard.val = x.t; rw [h2, callTime],

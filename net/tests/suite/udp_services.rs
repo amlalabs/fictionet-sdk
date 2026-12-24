@@ -410,6 +410,56 @@ fn a_place_from_zero_is_given_up_when_the_permission_ends() {
 }
 
 #[test]
+fn a_place_from_zero_stays_given_up_when_the_permission_is_given_again() {
+    let mut t = Bootstrapping::new();
+    let mut u = t.client_net.udp_mut(t.client.as_ref().unwrap());
+    let place = u.reserve(3, from_zero()).unwrap();
+    place.copy_from_slice(b"old");
+    t.end_and_permit(|_, _| {});
+    let mut u = t.client_net.udp_mut(t.client.as_ref().unwrap());
+    assert_eq!(u.commit(), Err(Error::InvalidCount));
+    t.poll();
+    assert!(t.received().is_empty());
+}
+
+/// Two datagrams from 0.0.0.0 that a socket without the permission reserves,
+/// which go from the host's own address: one before the permission is given
+/// and ended, one after it ended, before a copy of the bootstrap handle ends
+/// it again. Neither end gives the place up.
+#[test]
+fn a_place_reserved_without_the_permission_stays_when_the_permission_ends() {
+    let mut t = Bootstrapping::new();
+    t.client_net
+        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap()])
+        .unwrap();
+    t.poll();
+    let client = t.client.take().unwrap();
+    let copy = client.clone();
+    let plain = t.client_net.end_bootstrap(client).unwrap();
+
+    let mut u = t.client_net.udp_mut(&plain);
+    u.reserve(3, from_zero()).unwrap().copy_from_slice(b"one");
+    let plain = t.client_net.end_bootstrap(copy).unwrap();
+    assert_eq!(t.client_net.udp_mut(&plain).commit(), Ok(()));
+
+    let mut u = t.client_net.udp_mut(&plain);
+    u.reserve(3, from_zero()).unwrap().copy_from_slice(b"two");
+    let client = t.client_net.start_bootstrap(plain).unwrap();
+    let plain = t.client_net.end_bootstrap(client).unwrap();
+    assert_eq!(t.client_net.udp_mut(&plain).commit(), Ok(()));
+
+    t.poll();
+    for data in [b"one", b"two"] {
+        let got = t
+            .server_net
+            .udp_mut(&t.server)
+            .recv_from_with(|data, from| (data.to_vec(), from.endpoint()))
+            .unwrap();
+        assert_eq!(got, (data.to_vec(), endpoint(CLIENT_IP, 68)));
+    }
+}
+
+#[test]
 fn send_to_on_a_bootstrap_socket_with_no_ipv4_address_is_refused_and_does_not_block_send_broadcast()
 {
     let mut t = Bootstrapping::new();

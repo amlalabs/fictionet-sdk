@@ -46,7 +46,8 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       NativeUdpFacadeCall udp before after
   | sendWrittenRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
       (error : sockets.udp.UdpSendError)
-      (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Err error, after)) :
+      {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+      (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (.Err error, after)) :
       NativeUdpFacadeCall udp before after
 
 /-- The model's exclusive receive-port boundary for a successful native bind. -/
@@ -228,10 +229,10 @@ inductive NativeRoutedMixedCall
 
 theorem NativeRoutedMixedCall.toRoutedMixed {deviceMtu : U32} {before after : State}
     (call : NativeRoutedMixedCall driver tcp udp deviceMtu before after) :
-    PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu (fun _ _ => True) before after := by
+    PublicRoutedMixedStep driver tcp udp deviceMtu before after := by
   cases call with
   | configure addr app ran devEq sockEq => exact .configure addr app ran devEq sockEq
-  | poll ts ans ran => exact .poll ts ans trivial ran
+  | poll ts ans ran => exact .poll ts ans ran
   | add_tcp res ran iEq dEq => exact .add_tcp res ran iEq dEq
   | listen h ep res ts' ran iEq dEq sEq => exact .listen h ep res ts' ran iEq dEq sEq
   | connect h rem ep res ts' cx' v6 ran iEq dEq sEq => exact .connect h rem ep res ts' cx' v6 ran iEq dEq sEq
@@ -465,7 +466,6 @@ theorem admitted_recorded_mixed_deferred_calls_at_reached_clock
       (inv : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
         (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
         initial before.ifaceState before.sockets ctrl j)
-      (_ : True)
       (ran : iface.InterfaceOf.poll driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple)) :
       ∃ ctrlOut final,

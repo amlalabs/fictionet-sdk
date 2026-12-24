@@ -195,7 +195,8 @@ public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
 public import FictionetLayerIpCounted.v4_ICMP
 public import FictionetLayerIpCounted.v4_acquired
 public import FictionetLayerIpCounted.v4_arrive
-public import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+public import FictionetLayerIpCounted.v4_broadcast4_loop
+public import FictionetLayerIpCounted.v4_broadcast_hop4
 public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_classify4
 public import FictionetLayerIpCounted.v4_cut_to_fit

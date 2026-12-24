@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import StackProofs.Top.Glue.PollNativeHardwareSetterFrame
 import IpLayer.Top.Given.Routing
 import IpLayer.Top.Given.Split
+import StackProofs.Top.Glue.PollEgressState
 
 /-! # The interface's setters and reads return -/
 

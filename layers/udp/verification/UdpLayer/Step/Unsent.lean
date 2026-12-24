@@ -78,7 +78,7 @@ theorem unsent_sim_from_rows
     have := n.hBounds; scalar_tac))
   obtain ⟨tpop, remaining, head, htpop, afterRows⟩ :=
     sim_tx_pop_from_rows mem hRows hs rowView hatn hsock hrm hv hv' t1 core.num.Usize.MAX
-      (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp) (Or.inr (ne_unfit hatn))
+      (some f) at' (q.host.sent + 1) [ipSendRefusalOf f] rfl (by simp)
   have hsendOf := htpop.send
   have hsplit := htpop.split
   have hsim2 := htpop.sim

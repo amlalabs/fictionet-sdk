@@ -420,7 +420,10 @@ private theorem egress_round_linkCalled {isIp udpEmpty tcpIdle : Bool} {s : Stat
     simp only [uncurry_apply_pair] at round
     have h1 : IfaceLinkCalled iface1 := turn_linkCalled turn ready
     cases went with
-    | Sent | Nothing | Full => cases Library.ok_inj round; exact h1
+    | Sent | Full => cases Library.ok_inj round; exact h1
+    | Nothing =>
+      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
+      cases Library.ok_inj round; exact h1
     | Retry =>
       obtain ⟨⟨lower, _, _⟩, step, round⟩ := Library.bind_ok_inv round
       have h2 := lower_step_linkCalled step h1

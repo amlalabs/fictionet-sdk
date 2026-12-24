@@ -1,6 +1,6 @@
 import LayerTcpAcceptance.EndedSays
 import LayerTcpAcceptance.NamedReadings
-import RfcFormTcpHeldSettings
+import TcpLayer.Lemmas.ReceiveGives.LastLog
 import TcpLayer.Lemmas.ReceiveGives.Streams
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 
@@ -12,7 +12,6 @@ of the invariant's reading, the row open (`unread_of_open`) or CLOSED (`unread_o
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerAcceptance TcpLayerRowAsLog
-open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 
@@ -39,20 +38,9 @@ theorem unread_of_open
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some ∧
       ∀ k, (cs (slotRecordId i row))[k + 1]? = some inc → inc.start ≠ .fresh := by
   obtain ⟨inc, active, -⟩ := active_of_open rows slot open_
-  have last := active.2.2.1
-  have record := own.1 _ active.in_names
-  refine ⟨inc, active, active.2.2.2.not_ended, unread_octets own rows active, fun k at_ => ?_⟩
-  refine Uniq.no_fresh_of_held record (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _) last ?_ at_
-  by_cases listens_ : row.incarnation.state = .Listen
-  · refine .inr ?_
-    by_contra no
-    have := Uniq.recordAt_listening record last
-    rw [recordAt_listen own rows slot listens_, ite_eq_right no] at this
-    cases this
-  · refine .inl ?_
-    rw [← Uniq.recordAt_tcbs record last, recordAt_tcb own rows slot
-      (by change HasFourTuple row.incarnation.state; cases state : row.incarnation.state <;> trivial)]
-    exact List.cons_ne_nil _ _
+  exact ⟨inc, active, active.2.2.2.not_ended, unread_octets own rows active,
+    begun_not_fresh (own.1 _ active.in_names) (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _)
+      (begun_of_match active.2.2.2 open_)⟩
 
 /-- The last log of a CLOSED row's name ended. -/
 theorem ended_of_closed (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
@@ -82,17 +70,12 @@ theorem unread_of_closed
   have record := own.1 _ named
   have at_ : (cs (slotRecordId i row))[(cs (slotRecordId i row)).length - 1]? = some inc := by
     rwa [← List.getLast?_eq_getElem?]
-  refine ⟨inc, last, over, (record.2.2.2.2.1 inc last over).resolve_right fun h => ?_, ?_, fun k at' fresh => ?_⟩
+  refine ⟨inc, last, over, (record.2.2.2.2.1 inc last over).resolve_right fun h => ?_, ?_,
+    begun_not_fresh record (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _)
+      ((rows.2.ends i row slot).against closed numbered inc last).begun⟩
   · obtain ⟨_, next, -⟩ := Uniq.returnsToListen_of_hostReads own named _ inc at_ over h
     have := (List.getElem?_eq_some_iff.mp next).1
     omega
   · exact unread_octets_of (rows.1.slot_wf i row slot).recv_ring held.octets fun k inside => (held.bytes k inside).1
-  · have begun := ((rows.2.ends i row slot).against closed numbered inc last).begun (by rw [fresh]; rfl)
-    obtain ⟨e, member, opens⟩ := List.any_eq_true.mp begun
-    cases e with
-    | user t call =>
-      have := Uniq.fresh_no_open record (openFirst _) (Uniq.passiveFirst_of_hostRules own.2 _) at' fresh member
-      cases call <;> simp_all [Entry.openCall, Ev.isOpen]
-    | _ => cases opens
 
 end TcpLayerReceiveGives

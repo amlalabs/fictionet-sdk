@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.ProgramOfFrame
 import StackProofs.Top.Glue.PollCallsKeepContext
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Effect.InterfaceLists
 
 /-! # `ProgramOf.given` over the polls

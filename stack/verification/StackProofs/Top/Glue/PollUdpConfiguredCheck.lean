@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollUdpConfiguredDrain
+import StackProofs.Top.Glue.PollUdpConfiguredUnblocked
 import UdpLayer.Lemmas.Sim.HostAddress
 
 /-! Strict `Queue.check_sources` recheck (`StrictRechecked`, covering checked,
@@ -219,8 +219,7 @@ theorem check_sources_loop_reconfig_body {mem : memory.Memory UM U P Rows Addr}
     (hSlots : cNew.slotCount = cOld.slotCount) (hBoot : cNew.boot = cOld.boot)
     (hS4 : base.source4 = cNew.s4) (hS6 : base.source6 = cNew.s6) (hZ4 : base.size4_max = cNew.z4)
     (hZ6 : base.size6_max = cNew.z6) (hReads : UdpEffect.ReadsAs mem.AddressListInst base.addresses cNew.addrs)
-    (hCompat : QueueSourcesCompatible cNew q.udp)
-    (hNotUnfit : base.send_error = none ∨ base.send_error_at ≠ UNFIT) :
+    (hCompat : QueueSourcesCompatible cNew q.udp) :
     ∀ t i out, Udp.check_sources_loop mem t cNew.s4 cNew.s6 base.addresses n i = ok out →
       (∀ j sock, j.val < n.val → (uRowsCheck mem).row t j = ok (some sock) →
         Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -373,7 +372,7 @@ theorem check_sources_loop_reconfig_body {mem : memory.Memory UM U P Rows Addr}
         have hlt : j.val < i.val := by scalar_tac
         simpa only [hlt, ↓reduceIte] using hFifo j sj hj hr
       exact ⟨{
-        config := ⟨hS4, hS6, hZ4, hZ6, hReads, hNotUnfit, hOkNew⟩
+        config := ⟨hS4, hS6, hZ4, hZ6, hReads, hOkNew⟩
         ephemeral := ⟨hEph ▸ hEphT.1, hEphT.2⟩
         count := hCnt
         slots := hSlots ▸ hSlotsT

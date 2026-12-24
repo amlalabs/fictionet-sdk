@@ -1,3 +1,5 @@
+import LinkLayer.Top.LimitKept
+import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceReceiveLimit
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Arp
@@ -10,18 +12,6 @@ open LinkEffect LinkLayerState
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-private theorem unbounded_remember {link out : ArrayLink} {slot : Usize}
-    (run : Link.remember_neighbour Mem link slot = ok out) :
-    Link.remember_neighbour Mem (unboundedReceive link) slot = ok (unboundedReceive out) ∧
-      out.receive_limit = link.receive_limit := by
-  unfold Link.remember_neighbour at run ⊢
-  obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, sought, run⟩ := Library.bind_ok_inv run
-  have same : (unboundedReceive link).neighbours = link.neighbours := rfl
-  rw [same, read, Std.bind_ok, sought, Std.bind_ok]
-  obtain rfl := (Library.ok_inj run).symm
-  exact ⟨rfl, rfl⟩
 
 private theorem unbounded_owe {link out : ArrayLink} {item : Owed} {placed : Bool}
     (run : Link.owe Mem link item = ok (placed, out)) :
@@ -44,85 +34,15 @@ private theorem unbounded_owe {link out : ArrayLink} {item : Owed} {placed : Boo
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨rfl, rfl⟩
 
-private theorem unbounded_first_free (link : ArrayLink) (now : U64) (count : Usize) :
-    ∀ (left : Nat) (slot : Usize), slot.val ≤ count.val → count.val - slot.val = left →
-      Link.first_free_loop Mem (unboundedReceive link) now count slot =
-        Link.first_free_loop Mem link now count slot := by
-  intro left
-  induction left with
-  | zero =>
-    intro slot within exhausted
-    have stop : ¬ slot < count := fun before => by
-      have : slot.val < count.val := before
-      omega
-    rw [Link.first_free_loop.eq_1, Link.first_free_loop.eq_1, ite_eq_right stop, ite_eq_right stop]
-  | succ left next =>
-    intro slot within remaining
-    have more : slot < count := show slot.val < count.val by omega
-    rw [Link.first_free_loop.eq_1, Link.first_free_loop.eq_1, ite_eq_left more, ite_eq_left more]
-    have free : Link.free Mem (unboundedReceive link) slot now = Link.free Mem link slot now := rfl
-    rw [free]
-    congr 1
-    funext available
-    cases available with
-    | true => rfl
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨after, increment, _⟩ := LinkStationSend.ok_of_spec
-        (Usize.add_spec (x := slot) (y := 1#usize) (by have := count.hBounds; scalar_tac))
-      rw [increment, Std.bind_ok]
-      simpa only [Std.bind_ok] using next after (by scalar_tac) (by scalar_tac)
-
-private theorem unbounded_place_for (link : ArrayLink) (now : U64) (origin : Origin) :
-    Link.place_for Mem (unboundedReceive link) now origin = Link.place_for Mem link now origin := by
-  have free : Link.free_place Mem (unboundedReceive link) now = Link.free_place Mem link now := by
-    unfold Link.free_place Link.first_empty Link.first_free Link.neighbours_len
-    dsimp only [unboundedReceive]
-    congr 1
-    funext empty
-    congr 1
-    funext count
-    split_ifs
-    · rfl
-    · congr 1
-      funext capacity
-      exact unbounded_first_free link now capacity capacity.val 0#usize (Nat.zero_le _) (by simp)
-  unfold Link.place_for Link.oldest_of
-  rw [free]
-  rfl
-
 theorem unbounded_receive_learn_neighbour
     {link out : ArrayLink} {peer : U32} {mac : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (run : Link.learn Mem link peer mac now insert announced = ok (merged, out)) :
     Link.learn Mem (unboundedReceive link) peer mac now insert announced =
       ok (merged, unboundedReceive out) ∧ out.receive_limit = link.receive_limit := by
-  have before {slot count : Usize} {value} (seen : LearnBefore Mem link slot count value) :
-      LearnBefore Mem (unboundedReceive link) slot count value := by
-    cases seen with
-    | own inside read value => exact .own inside read value
-    | none outside => exact .none outside
-  have place {slot count found : Usize} (picked : LearnPlace Mem link now slot count found) :
-      LearnPlace Mem (unboundedReceive link) now slot count found := by
-    cases picked with
-    | own some => exact .own some
-    | other lacks picked => exact .other lacks (unbounded_place_for link now .Peer ▸ picked)
-  have native := (learn_effect Mem link peer mac now insert announced merged out).mp run
-  have project := (learn_effect Mem (unboundedReceive link) peer mac now insert announced merged
-    (unboundedReceive out)).mpr
-  cases native with
-  | group grouped => exact ⟨project (.group grouped), rfl⟩
-  | merged grouped len slot held read write unlocked remembered =>
-    obtain ⟨step, same⟩ := unbounded_remember remembered
-    exact ⟨project (.merged grouped len slot held read write unlocked step), same⟩
-  | locked grouped len slot held read write lock =>
-    exact ⟨project (.locked grouped len slot held read write lock), rfl⟩
-  | refused grouped len slot held refusal => exact ⟨project (.refused grouped len slot held refusal), rfl⟩
-  | full grouped len slot held add read noRoom =>
-    exact ⟨project (.full grouped len slot held add (before read) (place noRoom)), rfl⟩
-  | added grouped len slot held add read picked room more write stored remembered =>
-    obtain ⟨step, same⟩ := unbounded_remember remembered
-    exact ⟨project (.added grouped len slot held add (before read) (place picked) room more write stored step), same⟩
+  refine ⟨?_, LinkLayerTop.learn_keeps_receive_limit run⟩
+  unfold unboundedReceive
+  rw [LinkLayerTop.learn_any_receive_limit, run, bind_tc_ok]
 
 theorem unbounded_receive_arp {link out : ArrayLink} {bytes : Slice U8} {now : U64}
     (run : Link.arp Mem link now bytes = ok out) :

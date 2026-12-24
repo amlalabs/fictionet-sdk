@@ -183,7 +183,8 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
   · exact wider.of_holders (lasting.settledFrom l at_) quiet unnamed (fun nm _ => none_ nm)
       (fun nm => (none_ nm).unreleased) rows.holders opened
   refine ⟨hostReceiveRefusedOk_append wider.refused quiet, fun nm => ?_, fun i row slot given => ?_,
-    opened, fun i row slot gone => ?_, fun i row slot => ?_⟩
+    opened, ok.counted.step opened (fun nm _ _ => none_ nm) fun nm given => (unnamed nm given).elim,
+    fun i row slot gone => ?_, fun i row slot => ?_⟩
   · rcases ok.names nm with gone | gone | ⟨i, old, prior, named, owned⟩
     · exact .inl (nameGone_append gone (unnamed nm))
     · exact .inr (.inl (.inl (lasting _ _ _ (by simp) gone)))

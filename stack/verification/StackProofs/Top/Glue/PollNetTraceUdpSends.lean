@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceUdpCalls
-import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
-import StackProofs.Top.Glue.PollPublicUdpSplitSendState
+import StackProofs.Top.Glue.PollNetTraceUdpSendPushes
 
 /-! # The step of a bind the layer heard, and of a datagram it queued
 
@@ -50,13 +49,6 @@ def bindSourceAccepted (c : Cfg) (slot : Usize) (answer : BindOutcome)
   | .Bound _ => accepted.map (.mapSource (.onRow slot (·.rechecked c.s4 c.s6 c.addrs)))
   | .Refused _ => accepted
 
-/-- The send a taken `send_written` made: the reservation of its entry, from its row, with
-the octets that lie in the run. -/
-def udpWrittenSend {U P : Type} (slot : Usize) (row : Socket U P) (entry : sockets.UdpEntry) (octets : List U8) :
-    PublicUdpSend :=
-  ⟨slot, ⟨⟨entry.pending.remote, entry.pending.port⟩, some entry.pending.local⟩, row.port, octets, entry.hop_limit,
-    entry.df_mode, entry.pending.local, entry.pending.source⟩
-
 variable {p : PublicProfile}
 
 /-- The step of a bind the layer answered `answer`. -/
@@ -87,15 +79,10 @@ def PublicCall.UdpMadeOf {before after : p.State} :
       Udp.bind_at (udpMemOf p.udp) before.sockets.udp.udp slot
         { address := endpoint.address, port := endpoint.port, remote := none } = ok (answer, table) ∧
       UdpBindMade m slot { address := endpoint.address, port := endpoint.port, remote := none } answer next seen
-  | .udpSendSlice handle _ data to_ (.Ok _) _ _, m, next, seen => ∃ slot row entry loc sc,
-      UdpReadySendInput p.udp before.sockets.udp handle data to_ slot row entry loc sc ∧
-      UdpSendMade m (publicUdpSendOf slot row entry to_ data loc sc) next seen
-  | .udpSendWritten handle _ (.Ok _) _ _, m, next, seen => ∃ slot entry row es met pay,
-      UdpSplitEntryAt p.udp before.sockets.udp handle slot entry ∧
-      (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row) ∧
-      View (udpMemOf p.udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf p.udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
-      UdpSendMade m (udpWrittenSend slot row entry (octetsOf pay.val (udpSplitMeta row entry))) next seen
+  | .udpSendSlice handle _ data to_ (.Ok ()) _ ran, m, next, seen => ∃ s,
+      UdpPushReceipt.Sends before (.slice handle data to_ ran) s ∧ UdpSendMade m s next seen
+  | .udpSendWritten handle _ (.Ok ()) _ ran, m, next, seen => ∃ s,
+      UdpPushReceipt.Sends before (.written handle ran) s ∧ UdpSendMade m s next seen
   | _, _, _, _ => False
 
 variable {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
@@ -119,11 +106,17 @@ theorem PublicCall.UdpMadeOf.others (made : call.UdpMadeOf m next seen) :
     exact ⟨rfl, link, ip⟩
   | udpSendSlice _ _ _ _ answer =>
     cases answer with
-    | Ok _ => obtain ⟨_, _, _, _, _, _, made⟩ := made; exact sent made
+    | Ok result =>
+      cases result
+      obtain ⟨_, _, sentMade⟩ := made
+      exact sent sentMade
     | Err _ => exact made.elim
   | udpSendWritten _ _ answer =>
     cases answer with
-    | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, _, made⟩ := made; exact sent made
+    | Ok result =>
+      cases result
+      obtain ⟨_, _, sentMade⟩ := made
+      exact sent sentMade
     | Err _ => exact made.elim
   | _ => exact made.elim
 
@@ -142,11 +135,17 @@ theorem PublicCall.UdpMadeOf.udps (made : call.UdpMadeOf m next seen) :
     exact .inl ⟨_, (udpRan_seen_udp (p := p) _ _).2⟩
   | udpSendSlice _ _ _ _ answer =>
     cases answer with
-    | Ok _ => obtain ⟨_, _, _, _, _, _, made⟩ := made; exact .inr (sent made)
+    | Ok result =>
+      cases result
+      obtain ⟨_, _, sentMade⟩ := made
+      exact .inr (sent sentMade)
     | Err _ => exact made.elim
   | udpSendWritten _ _ answer =>
     cases answer with
-    | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, _, made⟩ := made; exact .inr (sent made)
+    | Ok result =>
+      cases result
+      obtain ⟨_, _, sentMade⟩ := made
+      exact .inr (sent sentMade)
     | Err _ => exact made.elim
   | _ => exact made.elim
 

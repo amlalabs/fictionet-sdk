@@ -483,7 +483,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             have : ¬ (s'.now.val < s3d.arp_due.val) := fun h => hlt_a h
             rw [arpDue3d] at this; omega
           have hcond3 : s3d.addresses_len.val > 0 ∧
-              ((∃ n ∈ s3d.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+              ((∃ n ∈ s3d.neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes) ∨
                 (s3d.now.val ≥ U64.max - 1 ∧
                   fictionet_layer_link.Link.free_place Mem s3d s3d.now = ok 8#usize)) := by
             obtain ⟨hpos, hunres | ⟨capacity, hfp8, hlt_m1⟩⟩ := hpost
@@ -581,7 +581,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
               exact (inv1.arp_coolingDown_iff _).mpr cooling
             · left
               rw [haddrU]
-              simp [inv.addrs4_eq, absent]
+              exact addrs4_nil inv (by simp [absent])
           have missing : ¬ ∃ ea ∈ q1.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧
               ea.1.spa = a.val.map _root_.Link.ofWire := by
             rintro ⟨ea, member, _, value⟩

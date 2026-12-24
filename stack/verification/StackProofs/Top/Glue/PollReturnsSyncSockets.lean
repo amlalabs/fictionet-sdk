@@ -2,13 +2,8 @@ import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
-import StackProofs.Top.Glue.PollUdpConfiguredSizeStep
-import StackProofs.Top.Glue.PollUdpSendLimits
-import StackProofs.Effect.Stack.Addresses
-import StackProofs.Effect.Stack.ConfigGen
-import StackProofs.Effect.Stack.LastNow
-import StackProofs.Effect.Stack.Sizes
-import StackProofs.Effect.Stack.Sources
+import StackProofs.Top.Glue.SocketSync
+import StackProofs.Top.Glue.PollUdpTableReturns
 
 /-! # `sync_sockets` returns
 
@@ -117,76 +112,6 @@ theorem udp_unblock_returns {us : p.UdpTable} {n : Usize} (table : UdpTableReads
         exact table.views i old inside acc.row
   · exact ⟨us, rfl, table⟩
 
-private theorem check_sources_returns {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {n : Usize}
-    (table : UdpTableReads UdpMem n u) :
-    ∃ next, fictionet_layer_udp.Udp.check_sources UdpMem u = ok next ∧ UdpTableReads UdpMem n next := by
-  obtain ⟨a, reads⟩ := table.addresses
-  have metas := p.storage.udpLayer.metas
-  have loop : ∀ (k : Nat) (at_ : Usize) (rows : p.Rows), n.val - at_.val = k → at_.val ≤ n.val →
-      UdpTableReads UdpMem n { u with rows } →
-      ∃ out, fictionet_layer_udp.Udp.check_sources_loop UdpMem rows (UdpEffect.source4Of u.source4 a) u.source6
-        u.addresses n at_ = ok out ∧ UdpTableReads UdpMem n { u with rows := out } := by
-    intro k
-    induction k with
-    | zero =>
-      intro at_ rows left le table
-      have stop : ¬ at_ < n := by scalar_tac
-      exact ⟨rows, by rw [fictionet_layer_udp.Udp.check_sources_loop.eq_def, ite_eq_right stop], table⟩
-    | succ k ih =>
-      intro at_ rows left le table
-      have more : at_ < n := by scalar_tac
-      obtain ⟨at1, added, value⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      obtain ⟨o, back, acc⟩ := (udp_rows_ok p).law.agree rows at_
-      rw [fictionet_layer_udp.Udp.check_sources_loop.eq_def, ite_eq_left more, acc.row_mut, Std.bind_ok]
-      cases o with
-      | none =>
-        obtain ⟨out, rest, after⟩ := ih at1 (back none) (by scalar_tac) (by scalar_tac) (by
-          rw [(udp_rows_ok p).none_back rows at_ back acc.row_mut]; exact table)
-        exact ⟨out, by simp only [uncurry_apply_pair, added, Std.bind_ok, rest], after⟩
-      | some sock =>
-        obtain ⟨es, met, pay, view⟩ := table.views at_ sock (by scalar_tac) acc.row
-        obtain ⟨sock', es', met', checked⟩ := UdpQueue.check_source_view _ _ _
-          (UdpMem).coreconvertAsMutSelf_PayloadSliceU8Inst _ (Lawful.of_chain metas) sock view
-          (UdpEffect.source4Of u.source4 a) u.source6 u.addresses a reads
-        have wrote := (udp_rows_ok p).law.write rows at_ sock back acc.row_mut sock'
-        obtain ⟨out, rest, after⟩ := ih at1 (back (some sock')) (by scalar_tac) (by scalar_tac)
-          ⟨wrote.count.trans table.count, fun j sk lt row => by
-            by_cases here : j = at_
-            · subst here
-              obtain rfl := Option.some.inj (Library.ok_inj ((((wrote.rows j).trans (ite_eq_left rfl)).symm).trans row))
-              exact ⟨_, _, _, checked.view⟩
-            · exact table.views j sk lt ((((wrote.rows j).trans (ite_eq_right here)).symm).trans row),
-            table.addresses, table.bootstrap⟩
-        exact ⟨out, by simp only [uncurry_apply_pair, checked.call, added, Std.bind_ok, rest], after⟩
-  obtain ⟨out, run, after⟩ := loop n.val 0#usize u.rows (by simp) (by simp) table
-  refine ⟨{ u with rows := out, source4 := UdpEffect.source4Of u.source4 a }, ?_,
-    after.count, after.views, after.addresses, after.bootstrap⟩
-  unfold fictionet_layer_udp.Udp.check_sources
-  simp only [UdpEffect.source4_of_eq reads, show fictionet_core.layer.Rows.count _ u.rows = ok n from table.count, run,
-    Std.bind_ok]
-
-private theorem set_sizes_returns {us : p.UdpTable} {n : Usize} (table : UdpTableReads UdpMem n us.udp)
-    (size4 size6 : Usize) (now : U64) :
-    ∃ next, sockets.udp.UdpSockets.set_sizes p.udp us size4 size6 now = ok next ∧ UdpTableReads UdpMem n next.udp := by
-  obtain ⟨_, first, pulls1, table1, free1⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table
-  obtain ⟨sized, sizes, table2⟩ : ∃ sized, fictionet_layer_udp.Udp.set_sizes UdpMem first size4 size6 = ok sized ∧
-      UdpTableReads UdpMem n sized := by
-    unfold fictionet_layer_udp.Udp.set_sizes
-    simp only [free1, core.option.Option.is_none, Option.isNone_none, ↓reduceIte]
-    obtain ⟨sized, run, scanned⟩ := udp_drop_unfit_returns (udp_rows_ok p)
-      (u := { first with size4_max := size4, size6_max := size6, send_error := none })
-      ⟨table1.count, table1.views, table1.addresses, table1.bootstrap⟩ rfl
-    exact ⟨sized, run, scanned.table⟩
-  obtain ⟨mid, out0, _, after1, loop0, set0, _⟩ := set_sizes_loops_of_pulls p.storage.udpEntries pulls1 us rfl
-  obtain ⟨_, last, pulls2, table3, _⟩ := udp_send_error_drain_returns (udp_rows_ok p) now table2
-  obtain ⟨max4, limits4⟩ := StackGlue.Poll.payload_max_returns size4 fictionet_layer_udp.LENGTH4_MAX
-  obtain ⟨max6, limits6⟩ := StackGlue.Poll.payload_max_returns size6 fictionet_layer_udp.LENGTH6_MAX
-  obtain ⟨next, _, out1, after2, _, _, loop1, set1⟩ := set_sizes_loops_of_pulls p.storage.udpEntries pulls2
-    { mid with udp := sized, payload4_max := max4, payload6_max := max6 } rfl
-  refine ⟨next, ?_, by rw [after2.udp_eq]; exact table3⟩
-  rw [set_sizes_eq, loop0, Std.bind_ok, set0, after1.udp_eq, sizes, Std.bind_ok, limits4, Std.bind_ok, limits6,
-    Std.bind_ok, loop1, Std.bind_ok, set1]
-
 private theorem aux_bit : ∃ bit, AUX_GEN_BIT = ok bit := by
   unfold AUX_GEN_BIT
   obtain ⟨_, shifts, _, _⟩ := Library.ok_of_spec
@@ -224,27 +149,19 @@ theorem PollTables.unblocked {ss : p.Sockets} (tables : PollTables p m ss) :
 theorem PollTables.sync_sockets_slow {ss : p.Sockets} (tables : PollTables p m ss) (set : AddressesSet p) (s : p.Iface) :
     ∃ next, iface.InterfaceOf.sync_sockets_slow p.tcp p.udp s ss = ok next ∧ PollTables p m next := by
   obtain ⟨kept, keeps⟩ := set ss.udp.udp.addresses s.stack.addresses
-  obtain ⟨sized, sizes, table1⟩ := set_sizes_returns (p := p) (n := m.base.udpRows)
-    (us := { ss.udp with
-      udp := { ss.udp.udp with
-        source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := kept } })
+  obtain ⟨checked, checks, table⟩ := udp_check_sources_returns (.of_chain p.storage.udpLayer.metas) (udp_rows_ok p) (n := m.base.udpRows)
+    (u := syncedUdp s ss.udp.udp kept)
     ⟨tables.udp.count, tables.udp.views, ⟨_, p.storage.setAddresses _ _ _ keeps⟩, tables.udp.bootstrap⟩
-    s.stack.sizes.1 s.stack.sizes.2 s.stack.last_now
-  obtain ⟨checked, checks, table2⟩ := check_sources_returns table1
-  obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns (p := p) { ss with
-    tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } },
-    udp := { sized with udp := checked } }
+  obtain ⟨sized, _, sizes⟩ := set_sizes_returns p.udp ss.udp s.stack.sizes.1 s.stack.sizes.2
+  obtain ⟨flag, flags⟩ := has_ipv4_bootstrap_returns ss
   obtain ⟨generation, generations⟩ := aux_gen_set_returns s.stack.config_gen flag
   obtain ⟨next, unblocks, after⟩ := PollTables.unblocked (p := p) (m := m) (ss := { ss with
-    tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } },
-    udp := { sized with udp := checked }, config_gen := generation }) ⟨tables.tcp, table2⟩
-  refine ⟨next, ?_, after⟩
-  unfold iface.InterfaceOf.sync_sockets_slow fictionet_layer_tcp.Tcp.set_device_mtu
-  simp only [StackEffect.sources_eq, StackEffect.sizes_eq, StackEffect.last_now_eq, StackEffect.addresses_eq, StackEffect.config_gen_eq]
-  simp only [Std.bind_ok, keeps]
-  rw [show s.stack.sources = (s.stack.sources.1, s.stack.sources.2) from rfl,
-    show s.stack.sizes = (s.stack.sizes.1, s.stack.sizes.2) from rfl]
-  simp only [Std.bind_ok, uncurry_apply_pair, sizes, checks, flags, generations, unblocks]
+    tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }
+    udp := { ss.udp with udp := checked, payload4_max := sized.payload4_max, payload6_max := sized.payload6_max }
+    config_gen := generation }) ⟨tables.tcp, table⟩
+  exact ⟨next, sync_sockets_slow_iff.2 ⟨kept, checked, _, _, flag, generation,
+    { stored := keeps, longest4 := sizes.payload4, longest6 := sizes.payload6, checks
+      flag := flags, keeps := generations, unblocked := unblocks }⟩, after⟩
 
 theorem PublicReached.syncSockets_returns (reached : PublicReached p before m) (set : AddressesSet p) :
     (PublicAsk.syncSockets : PublicAsk p).Returns before := by

@@ -142,7 +142,7 @@ theorem coldWildcardOccurrence_quiet_pull_aligned
       moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
       moves.filterMap ColdWildcardOccurrenceAction.terminalId = reported.toList.map Prod.fst ∧
       (∀ id occ, reported = some (id, occ) →
-        answer = .Up (.Sent (.Refused .DoesNotFit)) ∧ next[id]? = some ⟨occ, .doesNotFit⟩) ∧
+        answer = .Up (.Unsent occ.slot .DoesNotFit occ.remote) ∧ next[id]? = some ⟨occ, .doesNotFit⟩) ∧
       ColdWildcardOccurrenceRun (history ++ moves) next ∧ ColdWildcardLedgerAlignment next newTracked none ∧
       ColdWildcardManyRel mem cfg facts n after ordinary' pulls' newTracked none
         ((history ++ moves).filterMap ColdWildcardOccurrenceAction.erase) := by

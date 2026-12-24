@@ -29,8 +29,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 private theorem linkClock_stage (base : PublicBase p) :
-    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium).Stage :=
-  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium)
+    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
+  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True)
     base.linkRel.symm
 
 /-- A list that shows Link events alone shows nothing else. -/

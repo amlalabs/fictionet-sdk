@@ -146,4 +146,13 @@ theorem failed_resolution_effect (rows : RowsOk mem.fictionet_corelayerRowsSelf_
   unfold markLoop at run
   rw [size, Std.bind_ok, run, Std.bind_ok]
 
+/-- Every run of the failure callback refills the report slot, from rows it marked. -/
+theorem failed_v6_run {s s' : Udp X M P R AD} {now hop : U64}
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
+    ∃ rows, Udp.queue_failed_v6 mem { s with rows } = ok s' := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨rows, _, run⟩ := Library.bind_ok_inv run
+  exact ⟨rows, run⟩
+
 end UdpLayerSim

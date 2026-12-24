@@ -124,6 +124,16 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     intro hft
     obtain ⟨h1, h2⟩ := h hft
     exact ⟨k.2.2.2.2 h1, fun hss => by rw [kc.2.1]; exact h2 hss⟩
+  case alive_sync =>
+    have alive := hk .alive (by decide)
+    have processed := hk .rxProc (by decide)
+    obtain ⟨_, grown⟩ := hk .pfx (by decide)
+    simp only [Obs.KeptTo, keptOf] at alive processed
+    dsimp only [Fld.holds] at h ⊢
+    intro four
+    obtain ⟨count, clocks, answered, last, rests⟩ := h four
+    rw [alive.1, alive.2.1, alive.2.2, processed.1]
+    exact ⟨count, clocks, answered, last, rests.append grown alive.2.1⟩
   case path_room =>
     have k := hk .pathRoom (by decide)
     simp only [Obs.KeptTo, keptOf] at k

@@ -25,15 +25,13 @@ private theorem coldWildcardMany_resolution_report_step
     (owed : u.send_error = some why)
     (run : (udpLayerTakes mem).pull u now = ok (p, next)) :
     p = .Up (.IpResult (some u.send_error_at) (.Refused why)) ∧
-    u.send_error_at ≠ UNFIT ∧
     ∃ added : ColdWildcardEgressEvents, ∃ q' tagged' tracked',
       ColdWildcardManyTableState mem c₀ facts₀ n next (l ++ added.ordinary) (h ++ added.pulls)
         q' tagged' tracked' none (wcLog ++ added.wildcards) := by
-  have atRow := state.notUnfit.resolve_left (by rw [owed]; simp)
   obtain ⟨pEq, _, l₁, h₁, q₁, log₁, taken, refill⟩ :=
     state.body.pull_send_error (udpRowsOkOfLawful storage.rows)
-      wcLog state.run state.kept atRow owed run
-  refine ⟨pEq, atRow, ?_⟩
+      wcLog state.run state.kept owed run
+  refine ⟨pEq, ?_⟩
   cases taken with
   | wildcard occ _ _ _ =>
     cases refill with
@@ -78,10 +76,10 @@ theorem coldWildcardMany_resolution_report_drain
         (show ColdWildcardManyRel mem c₀ facts₀ n u l h tracked none wcLog from ⟨q, tagged, state.toTable wcLog⟩)⟩
   | @step u mid out why _ owed once _ ih =>
     obtain ⟨_, actual⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
-    obtain ⟨rfl, atRow, first, q', tagged', tracked', step⟩ :=
+    obtain ⟨rfl, first, q', tagged', tracked', step⟩ :=
       coldWildcardMany_resolution_report_step wcLog storage state owed actual
     obtain ⟨reports, later, last, native, empty, ready⟩ := ih (wcLog := wcLog ++ first.wildcards) step.toOwing
-    exact ⟨_ :: reports, first.append later, last, .ipRefusal owed atRow actual native, empty,
+    exact ⟨_ :: reports, first.append later, last, .ipRefusal owed actual native, empty,
       by simpa only [ColdWildcardEgressEvents.append, List.append_assoc] using ready⟩
 
 section SocketFailure

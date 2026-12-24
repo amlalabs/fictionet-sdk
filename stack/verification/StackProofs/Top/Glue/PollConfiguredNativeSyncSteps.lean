@@ -92,56 +92,8 @@ private abbrev liftFirstEv {Q₃ X₃ : Type} : PollTcpEv Q₃ X₃ → PollPair
 private abbrev liftSecondEv {Q₃ X₃ : Type} : UdpPullHistoryItem → PollPairEv Q₃ X₃ :=
   Ev.lift .Second .Second .Second .Refused .Second .Second
 
-private theorem pullHistoryOfReports_props (reports : List Ab) :
-    arrivals (pullHistoryOfReports reports) = [] ∧
-    faileds (pullHistoryOfReports reports) = [] ∧
-    belows (pullHistoryOfReports reports) = [] ∧
-    came (pullHistoryOfReports reports) = [] ∧
-    downs (pullHistoryOfReports reports) = [] ∧
-    losts (pullHistoryOfReports reports) = [] ∧
-    deferreds (pullHistoryOfReports reports) = [] ∧
-    waitings (pullHistoryOfReports reports) = [] ∧
-    resolvings (pullHistoryOfReports reports) = [] ∧
-    failedUps (pullHistoryOfReports reports) = [] := by
-  induction reports with
-  | nil => simp [pullHistoryOfReports]
-  | cons r rs ih =>
-    simp only [pullHistoryOfReports, List.flatMap_cons] at ih ⊢
-    simp [ih.1, ih.2.1, ih.2.2.1, ih.2.2.2.1, ih.2.2.2.2.1,
-      ih.2.2.2.2.2.1, ih.2.2.2.2.2.2.1, ih.2.2.2.2.2.2.2.1,
-      ih.2.2.2.2.2.2.2.2.1, ih.2.2.2.2.2.2.2.2.2]
-
-private theorem ev_lift_pullHistoryOfReports_props
-    {Q₃ X₃ : Type} (reports : List Ab) :
-    let es := (pullHistoryOfReports reports).map (liftSecondEv (Q₃ := Q₃) (X₃ := X₃))
-    belows es = [] ∧ came es = [] ∧ downs es = [] ∧ losts es = [] ∧
-    deferreds es = [] ∧ waitings es = [] ∧ resolvings es = [] ∧
-    faileds es = [] ∧ failedUps es = [] := by
-  induction reports with
-  | nil => simp [pullHistoryOfReports]
-  | cons r rs ih =>
-    simp only [pullHistoryOfReports, List.flatMap_cons, List.map_append] at ih ⊢
-    simp [liftSecondEv, Ev.lift, Told.lift, Asked.lift, ih.1, ih.2.1, ih.2.2.1, ih.2.2.2.1,
-      ih.2.2.2.2.1, ih.2.2.2.2.2.1, ih.2.2.2.2.2.2.1, ih.2.2.2.2.2.2.2.1,
-      ih.2.2.2.2.2.2.2.2]
-
-private theorem outer_reports_history_props
-    {Q₃ X₃ : Type} (reports : List Ab) :
-    let esUp : List (PollPairEv Q₃ X₃) := (pullHistoryOfReports reports).map liftSecondEv
-    let esH : List (PollOuterEv Q₃ X₃) :=
-      reports.flatMap (fun r => [.above (.call (.Second (.inr ()))), .up (.answer (.Second (.inr (.Up r))))])
-    belows esH = [] ∧ came esH = [] ∧ downs esH = [] ∧ losts esH = [] ∧
-    deferreds esH = [] ∧ resolvings esH = [] ∧ failedUps esH = [] ∧
-    outs esH = ups esUp ∧ aboves esH = aboves esUp := by
-  induction reports with
-  | nil => simp [pullHistoryOfReports]
-  | cons r rs ih =>
-    simp only [pullHistoryOfReports, List.flatMap_cons, List.map_append] at ih ⊢
-    simp [liftSecondEv, Ev.lift, Told.lift, Asked.lift, ih.1, ih.2.1, ih.2.2.1, ih.2.2.2.1,
-      ih.2.2.2.2.1, ih.2.2.2.2.2.1, ih.2.2.2.2.2.2.1, ih.2.2.2.2.2.2.2.1,
-      ih.2.2.2.2.2.2.2.2]
-
-theorem chainInv_upper_reports_step
+/-- TCP and UDP move below an unchanged history: the join keeps its own. -/
+theorem chainInv_upper_step
     {Q₁ X₁ Q₃ X₃ : Type}
     {I₁ : Network R MB → List (PollNetEv Q₁ X₁) → Prop}
     {I₃ : fictionet_layer_tcp.Tcp TM B G C O → List (PollTcpEv Q₃ X₃) → Prop}
@@ -152,44 +104,13 @@ theorem chainInv_upper_reports_step
       (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
       I₁ (PairInv ipUpRouted I₃ I₄) s H)
     (hT' : ∀ {h₃}, I₃ s.upper.first h₃ → I₃ t' h₃)
-    (hU' : ∀ {h₄}, I₄ s.upper.second h₄ →
-      ∃ reports : List Ab, I₄ u' (h₄ ++ pullHistoryOfReports reports)) :
-    ∃ H', ChainInv (networkTakes R MB)
+    (hU' : ∀ {h₄}, I₄ s.upper.second h₄ → I₄ u' h₄) :
+    ChainInv (networkTakes R MB)
       (transportsTakes tcp.fictionet_layer_tcpmemoryMemoryInst udp.fictionet_layer_udpmemoryMemoryInst)
       I₁ (PairInv ipUpRouted I₃ I₄)
-      { s with upper := { s.upper with first := t', second := u' } } H' := by
-  obtain ⟨hNet, hTrans, hLow, ⟨h₃, h₄, hI₃, hI₄, hMerge⟩, hLk, hBel, hCam, hDwn, hOut, hAbv, hLst, hDef⟩ := hChain
-  obtain ⟨reports, hI₄'⟩ := hU' hI₄
-  let esUp : List (PollPairEv Q₃ X₃) := (pullHistoryOfReports reports).map liftSecondEv
-  let esH : List (PollOuterEv Q₃ X₃) :=
-    reports.flatMap (fun r => [.above (.call (.Second (.inr ()))), .up (.answer (.Second (.inr (.Up r))))])
-  have hProps := ev_lift_pullHistoryOfReports_props (Q₃ := Q₃) (X₃ := X₃) reports
-  have hEsH := outer_reports_history_props (Q₃ := Q₃) (X₃ := X₃) reports
-  obtain ⟨hArr, hFail, _⟩ := pullHistoryOfReports_props reports
-  refine ⟨H ++ esH, hNet, hTrans ++ esUp, hLow,
-    ⟨h₃, h₄ ++ pullHistoryOfReports reports, hT' hI₃, hI₄',
-      Merge.second (pullHistoryOfReports reports) hMerge
-        (fun b hb => by rw [hArr] at hb; cases hb) hFail⟩,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact ⟨by rw [came_append, hProps.2.1, List.append_nil]; exact hLk.up,
-      by rw [downs_append, hProps.2.2.1, List.append_nil]; exact hLk.down,
-      by rw [faileds_append, hProps.2.2.2.2.2.2.2.1, List.append_nil]; exact hLk.failed,
-      by rw [waitings_append, hProps.2.2.2.2.2.1, List.append_nil]; exact hLk.waiting⟩
-  · rw [belows_append, hEsH.1, List.append_nil]; exact hBel
-  · rw [came_append, hEsH.2.1, List.append_nil]; exact hCam
-  · rw [downs_append, hEsH.2.2.1, List.append_nil]; exact hDwn
-  · rw [outs_append, ups_append, hOut, hEsH.2.2.2.2.2.2.2.1]
-  · rw [aboves_append, aboves_append, hAbv, hEsH.2.2.2.2.2.2.2.2]
-  · rcases hLst with hNil | hPairHeld
-    · left; rw [losts_append, hNil, hEsH.2.2.2.1]; rfl
-    · right; exact hPairHeld
-  · exact ⟨by rw [deferreds_append, hEsH.2.2.2.2.1, List.append_nil]; exact hDef.lower,
-      by rw [deferreds_append, deferreds_append, hProps.2.2.2.2.1, hEsH.2.2.2.2.1,
-             List.append_nil, List.append_nil]; exact hDef.upper,
-      by rw [resolvings_append, hEsH.2.2.2.2.2.1, List.append_nil,
-             resolvings_append, hProps.2.2.2.2.2.2.1, List.append_nil]; exact hDef.resolving,
-      by rw [failedUps_append, hEsH.2.2.2.2.2.2.1, List.append_nil,
-             failedUps_append, hProps.2.2.2.2.2.2.2.2, List.append_nil]; exact hDef.failed⟩
+      { s with upper := { s.upper with first := t', second := u' } } H := by
+  obtain ⟨hNet, hTrans, hLow, ⟨h₃, h₄, hI₃, hI₄, hMerge⟩, rest⟩ := hChain
+  exact ⟨hNet, hTrans, hLow, ⟨h₃, h₄, hT' hI₃, hU' hI₄, hMerge⟩, rest⟩
 
 /-- Atomic whole-batch lift of native `Stack.configure = ok (true, out)` on
 `StagedOuter`: uses `laws.linkLaws.configure_batch` and `laws.ipConfigure`
@@ -265,7 +186,7 @@ theorem stagedOuter_set_acquiring4
       cases Library.ok_inj (hSetIp.symm.trans hSet')
       exact ⟨g₂ ++ [laws.event (acquiringEnabled before.link.medium active)], hI'⟩)
 
-/-- Replay the native socket-sync writebacks and report history independently
+/-- Replay the native socket-sync writebacks independently
 of whether the poll carries a strict or admitted IP spec. -/
 theorem native_socket_sync_rows_and_component_history
     {initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
@@ -287,9 +208,8 @@ theorem native_socket_sync_rows_and_component_history
       PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
       RelatedByRows TcpRows s next control final ∧
       (∀ {h₃}, (∃ l, Rel₃ joined.upper.first l h₃) → ∃ l', Rel₃ t l' h₃) ∧
-      (∀ {h₄}, (∃ l, Rel₄ joined.upper.second l h₄) →
-        ∃ reports, ∃ l', Rel₄ u l' (h₄ ++ pullHistoryOfReports reports)) := by
-  obtain ⟨addrs, uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor ran
+      (∀ {h₄}, (∃ l, Rel₄ joined.upper.second l h₄) → ∃ l', Rel₄ u l' h₄) := by
+  obtain ⟨addrs, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor ran
   have hUnb := steps.unblocked s.stack.turn control.holder
   change (do
     let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
@@ -317,10 +237,9 @@ theorem native_socket_sync_rows_and_component_history
   have hFinalRel : RelatedByRows TcpRows s next control (joinedView s afterView control) := ⟨hRowsAgree, rfl⟩
   have hFinalReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial
       (joinedView s afterView control) := by
-    have hObs : SyncSocketsSlowSteps tcp udp s beforeView afterView addrs uPre uSized uDrained uChecked
+    have hObs : SyncSocketsSlowSteps tcp udp s beforeView afterView addrs uChecked
         { tMtu with rows := joined.upper.first.rows } := by
-      refine ⟨steps.setAddresses, steps.preDrain, steps.preDrainEmpty, steps.setSizes, steps.postDrain,
-        steps.postDrainEmpty, steps.checkSources, ?_, ?_⟩
+      refine ⟨steps.setAddresses, steps.checkSources, ?_, ?_⟩
       · have hS := steps.setDeviceMtu
         unfold fictionet_layer_tcp.Tcp.set_device_mtu at hS ⊢
         cases Library.ok_inj hS
@@ -372,7 +291,7 @@ theorem native_socket_sync_rows_and_component_history
     exact ⟨l₃', hR₃''⟩
   have hUdpSecEq : joined.upper.second = ss.udp.udp := by rw [related.2]; rfl
   have hUdpStep : ∀ {h₄}, (∃ l, Rel₄ joined.upper.second l h₄) →
-      ∃ reports, ∃ l', Rel₄ next.udp.udp l' (h₄ ++ pullHistoryOfReports reports) := by
+      ∃ l', Rel₄ next.udp.udp l' h₄ := by
     intro h₄ hI₄
     rw [hUdpSecEq] at hI₄
     exact laws.udpSyncBatch ready udpReady sources hI₄ ran
@@ -420,8 +339,8 @@ theorem stagedOuter_sync_sockets_slow_atomic
       prior related ready udpReady trivial admission ran
   refine ⟨_, reach, rows, ?_⟩
   rcases st with ⟨H, hChain⟩ | ⟨t₀, ht₀, H, hChain⟩
-  · exact Or.inl (chainInv_upper_reports_step hChain tcpStep udpStep)
-  · exact Or.inr ⟨t₀, ht₀, chainInv_upper_reports_step hChain tcpStep udpStep⟩
+  · exact Or.inl ⟨H, chainInv_upper_step hChain tcpStep udpStep⟩
+  · exact Or.inr ⟨t₀, ht₀, H, chainInv_upper_step hChain tcpStep udpStep⟩
 
 /-- Single upper-layer `call` (TCP or UDP) preserves both `OuterChainInv` and
 `OuterChainInvAtLinkStage` verbatim without touching `s.lower`. -/

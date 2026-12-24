@@ -1,18 +1,17 @@
+import LinkLayer.Top.Address4
+import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
-import StackProofs.Effect.Stack.KeptAddrs4
-import StackProofs.Effect.Stack.ConfigureLoops
-import StackProofs.Effect.AddressCount
+import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
 
 /-! # The IPv4 addresses Link holds after a `Stack.configure`
 
-They are the ones given, in order, with one given twice held once and four at
-the most. Where Link holds those already, the IPv4 loops return it as it was. -/
+They are ones asked for, in the order asked, and all of them unless Link holds
+four. Asking for the same ones again returns the Link as it was. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
 open LinkAddress4 (held4)
-open StackEffect (given4 asks4 heldWith)
 open StackEffect.Tx (linkMem)
 
 set_option autoImplicit false
@@ -21,216 +20,297 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- What a Link that holds `held` holds after `asked` are asked for in order. -/
-private abbrev installs (held asked : List U32) : List U32 :=
-  asked.foldl heldWith held
+/-- `held` are the ones of `asked` in their order, and all of them unless they are four. -/
+structure Settled4 (asked held : List U32) : Prop where
+  ordered : held = asked.filter fun address => address ∈ held
+  whole : ∀ address ∈ asked, address ∈ held ∨ held.length = 4
 
-private theorem given_stays {asked : List U32} {address : U32} (mem : address ∈ asked) :
-    heldWith (given4 asked) address = given4 asked := by
-  rw [heldWith, ite_eq_left]
-  obtain ⟨front, back, rfl⟩ := List.append_of_mem mem
-  have ahead := StackEffect.given4_prefix (front ++ [address]) back
-  rw [List.append_assoc, List.singleton_append, StackEffect.given4_append] at ahead
-  by_cases stays : address ∈ given4 front ∨ (given4 front).length = 4
-  · rw [heldWith, ite_eq_left stays] at ahead
-    rcases stays with member | full
-    · exact .inl (ahead.subset member)
-    · refine .inr (Nat.le_antisymm ?_ (full ▸ ahead.length_le))
-      exact given4_length _
-  · rw [heldWith, ite_eq_right stays] at ahead
-    exact .inl (ahead.subset (by simp))
-where
-  given4_length (asked : List U32) : (given4 asked).length ≤ 4 := by
-    induction asked using List.reverseRecOn with
-    | nil => simp [given4]
-    | append_singleton asked address ih =>
-      rw [StackEffect.given4_append, heldWith]
-      split
-      · exact ih
-      · next new =>
-        rw [List.length_append, List.length_singleton]
-        have : (given4 asked).length ≠ 4 := fun full => new (.inr full)
-        omega
+/-- What a Link that holds `held` holds after it is asked for `address`. -/
+private def asks (held : List U32) (address : U32) : List U32 :=
+  if address ∈ held then held.erase address ++ [address]
+  else if held.length = 4 then held else held ++ [address]
 
-private theorem installs_stay {held asked : List U32}
-    (stay : ∀ address ∈ asked, heldWith held address = held) : installs held asked = held := by
-  induction asked with
-  | nil => rfl
+private theorem asks_perm {held : List U32} {address : U32} (stays : address ∈ held ∨ held.length = 4) :
+    (asks held address).Perm held := by
+  unfold asks
+  split
+  · next member => exact (List.perm_append_singleton _ _).trans (List.perm_cons_erase member).symm
+  · next new => rw [ite_eq_left (stays.resolve_left new)]
+
+private theorem asks_all_perm {asked held : List U32}
+    (stays : ∀ address ∈ asked, address ∈ held ∨ held.length = 4) : (asked.foldl asks held).Perm held := by
+  induction asked generalizing held with
+  | nil => exact .refl _
   | cons address asked ih =>
-    rw [installs, List.foldl_cons, stay address (by simp)]
-    exact ih fun other mem => stay other (by simp [mem])
+    have same := asks_perm (stays address (by simp))
+    refine (ih fun other member => ?_).trans same
+    rw [same.mem_iff, same.length_eq]
+    exact stays other (by simp [member])
 
-/-- Asking for all of them on top of what the first ones leave gives what all leave. -/
-private theorem installs_given {asked more : List U32} :
-    installs (given4 asked) (asked ++ more) = given4 (asked ++ more) := by
-  rw [installs, List.foldl_append]
-  have stay := installs_stay (held := given4 asked) (asked := asked) fun _ => given_stays
-  unfold installs at stay
-  rw [stay, given4, given4, List.foldl_append]
+/-- Asking for `todo` after `done`: those held of `done` stand last, in their order. -/
+private theorem asks_all (todo : List U32) : ∀ (done ahead held : List U32), (done ++ todo).Nodup →
+    held = ahead ++ done.filter (fun address => address ∈ held) → (∀ address ∈ ahead, address ∈ todo) →
+    held.Nodup → (∀ address ∈ done, address ∈ held ∨ held.length = 4) →
+    Settled4 (done ++ todo) (todo.foldl asks held) := by
+  induction todo with
+  | nil =>
+    intro done ahead held _ order rest _ whole
+    have none : ahead = [] := List.eq_nil_iff_forall_not_mem.mpr fun address member => by simpa using rest address member
+    subst none
+    simp only [List.append_nil, List.foldl_nil]
+    exact ⟨by simpa using order, whole⟩
+  | cons address todo ih =>
+    intro done ahead held distinct order rest nodup whole
+    have fresh : address ∉ done := by
+      intro member
+      exact (List.nodup_append.mp distinct).2.2 _ member _ (by simp) rfl
+    have moved : done ++ address :: todo = (done ++ [address]) ++ todo := by simp
+    rw [List.foldl_cons, moved]
+    rw [moved] at distinct
+    by_cases member : address ∈ held
+    · have step : asks held address = held.erase address ++ [address] := by rw [asks, ite_eq_left member]
+      have same : (asks held address).Perm held := asks_perm (.inl member)
+      have front : address ∈ ahead := by
+        rw [order] at member
+        rcases List.mem_append.mp member with front | back
+        · exact front
+        · exact absurd (List.mem_filter.mp back).1 fresh
+      have alone : ahead.Nodup := (List.nodup_append.mp (order ▸ nodup)).1
+      refine ih _ (ahead.erase address) _ distinct ?_ (fun other inside => ?_) (same.nodup_iff.mpr nodup)
+        fun other inside => ?_
+      · have again : (done ++ [address]).filter (fun other => other ∈ asks held address) =
+            done.filter (fun other => other ∈ held) ++ [address] := by
+          simp only [same.mem_iff, List.filter_append, List.filter_cons, List.filter_nil, member, decide_true,
+            ↓reduceIte]
+        rw [again, step]
+        conv_lhs => rw [order]
+        rw [List.erase_append_left _ front, List.append_assoc]
+      · have other_ := (alone.mem_erase_iff).mp inside
+        rcases List.mem_cons.mp (rest other other_.2) with same | later
+        · exact absurd same other_.1
+        · exact later
+      · rw [same.mem_iff, same.length_eq]
+        rcases List.mem_append.mp inside with earlier | last
+        · exact whole other earlier
+        · exact .inl (List.mem_singleton.mp last ▸ member)
+    · by_cases full : held.length = 4
+      · have step : asks held address = held := by rw [asks, ite_eq_right member, ite_eq_left full]
+        rw [step]
+        refine ih _ ahead _ distinct ?_ (fun other inside => ?_) nodup fun _ _ => .inr full
+        · rw [List.filter_append, List.filter_cons_of_neg (by simpa using member), List.filter_nil, List.append_nil]
+          exact order
+        · rcases List.mem_cons.mp (rest other inside) with same | later
+          · subst same
+            exact absurd (by rw [order]; exact List.mem_append_left _ inside) member
+          · exact later
+      · have step : asks held address = held ++ [address] := by rw [asks, ite_eq_right member, ite_eq_right full]
+        rw [step]
+        refine ih _ ahead _ distinct ?_ (fun other inside => ?_) ?_ fun other inside => ?_
+        · have again : (done ++ [address]).filter (fun other => other ∈ held ++ [address]) =
+              done.filter (fun other => other ∈ held) ++ [address] := by
+            rw [List.filter_append, List.filter_cons_of_pos (by simp), List.filter_nil]
+            congr 1
+            refine List.filter_congr fun other inside => ?_
+            have : other ≠ address := fun same => fresh (same ▸ inside)
+            simp [this]
+          rw [again]
+          conv_lhs => rw [order]
+          rw [List.append_assoc]
+        · rcases List.mem_cons.mp (rest other inside) with same | later
+          · subst same
+            exact absurd (by rw [order]; exact List.mem_append_left _ inside) member
+          · exact later
+        · exact List.nodup_append.mpr ⟨nodup, by simp, fun a held b last same =>
+            member (List.mem_singleton.mp last ▸ same ▸ held)⟩
+        · rcases List.mem_append.mp inside with earlier | last
+          · rcases whole other earlier with held | most
+            · exact .inl (List.mem_append_left _ held)
+            · exact absurd most full
+          · exact .inl (List.mem_append_right _ last)
 
-/-- `configure_loop0` leaves the addresses in front. -/
-private theorem loop0_held4 {link : StackDriven.LinkState} {kept : Usize} {t : _}
-    (run : Stack.configure_loop0 link kept = ok t) (rows : link.addresses_len.val ≤ 4)
-    (distinct : (held4 link).Nodup) :
-    held4 (unpackLoop0 t) = (held4 link).take kept.val ∧ (unpackLoop0 t).addresses_len.val ≤ 4 ∧
-      (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity := by
-  revert run rows distinct
-  refine Stack.configure_loop0.fixpoint_induct kept
-    (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t → link.addresses_len.val ≤ 4 →
-      (held4 link).Nodup → held4 (unpackLoop0 t) = (held4 link).take kept.val ∧
-        (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity)
-    (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t => link.addresses_len.val ≤ 4 →
-      (held4 link).Nodup → held4 (unpackLoop0 t) = (held4 link).take kept.val ∧
-        (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity)
-    ?_ link t
-  intro rec ih link t run rows distinct
+/-- Asking again for what is settled changes nothing. -/
+private theorem asks_again {asked held : List U32} (distinct : asked.Nodup) (settled : Settled4 asked held) :
+    asked.foldl asks held = held := by
+  have same := asks_all_perm settled.whole
+  have nodup : held.Nodup := settled.ordered ▸ distinct.filter _
+  have again := asks_all asked [] held held (by simpa using distinct) (by simp)
+    (fun address member => (List.mem_filter.mp (settled.ordered ▸ member)).1) nodup (by simp)
+  rw [List.nil_append] at again
+  refine again.ordered.trans (Eq.trans (List.filter_congr fun address _ => ?_) settled.ordered.symm)
+  simp only [same.mem_iff]
+
+private theorem eraseDups_nodup (count : Nat) : ∀ asked : List U32, asked.length ≤ count → asked.eraseDups.Nodup := by
+  induction count with
+  | zero => intro asked none; rw [List.length_eq_zero_iff.mp (Nat.le_zero.mp none)]; simp
+  | succ count ih =>
+    rintro (_ | ⟨address, asked⟩) few
+    · simp
+    · rw [List.eraseDups_cons, List.nodup_cons]
+      refine ⟨by simp [List.mem_eraseDups], ih _ ((List.length_filter_le _ _).trans ?_)⟩
+      simpa using few
+
+private theorem installs4_nodup (addrs4 : Array Cidr4 8#usize) (len4 i : Usize) :
+    (installs4 addrs4 len4 i).Nodup := eraseDups_nodup _ _ (Nat.le_refl _)
+
+private theorem installs4_mem {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {address : U32} :
+    address ∈ installs4 addrs4 len4 0#usize ↔ address ∈ asked4 addrs4 len4 0#usize := by
+  have none : asked4 addrs4 0#usize 0#usize = [] := by simp [asked4]
+  rw [installs4, List.mem_eraseDups, List.mem_filter, none]
+  simp
+
+/-- `configure_loop0` keeps the addresses asked for, in their order, and no other. -/
+private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t) (rows : link.addresses_len.val ≤ 4)
+    (front : ∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) :
+    (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
+      (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
+      (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity ∧
+      ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → unpackLoop0 t = link) := by
+  revert run rows front
+  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ (link : StackDriven.LinkState) (at_ : Usize) t, f link at_ = ok t →
+      link.addresses_len.val ≤ 4 →
+      (∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) →
+      (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
+        (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
+        (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity ∧
+        ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → unpackLoop0 t = link))
+    (Loop.answers_admissible2 fun (link : StackDriven.LinkState) (at_ : Usize) t => link.addresses_len.val ≤ 4 →
+      (∀ address ∈ (held4 link).take at_.val, address ∈ asked4 addrs4 len4 0#usize) →
+      (held4 (unpackLoop0 t)).Sublist (held4 link) ∧
+        (∀ address ∈ held4 (unpackLoop0 t), address ∈ asked4 addrs4 len4 0#usize) ∧
+        (unpackLoop0 t).addresses_len.val ≤ 4 ∧ (unpackLoop0 t).broadcasts_capacity = link.broadcasts_capacity ∧
+        ((∀ address ∈ held4 link, address ∈ asked4 addrs4 len4 0#usize) → unpackLoop0 t = link))
+    ?_ link at_ t
+  intro rec ih link at_ t run rows front
   dsimp only at run
   have size : (held4 link).length = link.addresses_len.val := by
     rw [held4, List.length_take, show link.addresses.val.length = 4 from link.addresses.property]
     omega
-  by_cases more : link.addresses_len > kept
+  by_cases more : at_ < link.addresses_len
   · simp only [more, ↓reduceIte] at run
-    have below : kept.val < link.addresses_len.val := more
+    have below : at_.val < link.addresses_len.val := more
     obtain ⟨address, read, run⟩ := Library.bind_ok_inv run
-    obtain ⟨next, call, run⟩ := Library.bind_ok_inv run
-    obtain ⟨done, answer⟩ := LinkAddress4.withdraw_answers link address rows
-    obtain rfl := Library.ok_inj (call.symm.trans answer.run)
-    have here : (held4 link)[kept.val]'(by omega) = address := by
-      have at_ : link.addresses.val[kept.val]? = some address := by
-        unfold Array.index_usize at read
-        split at read
-        · simp at read
-        · next found => cases Library.ok_inj read; exact found
-      rw [← List.getElem?_take_of_lt below] at at_
-      exact (List.getElem?_eq_some_iff.mp at_).2
-    have shorter : held4 next = (held4 link).eraseIdx kept.val := by
-      rw [answer.held, ← here]
-      exact distinct.erase_getElem _ (by omega)
-    obtain ⟨held, rows', cap⟩ := ih next t run answer.len (by rw [shorter]; exact distinct.eraseIdx _)
-    refine ⟨?_, rows', cap.trans (by rw [LinkAddress4.address4_frame linkMem call])⟩
-    rw [held, shorter, List.take_eraseIdx_eq_take_of_le _ _ _ (Nat.le_refl _)]
+    obtain ⟨wanted, scan, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, answers, reads⟩ := contains_addr4_answers addrs4 len4 address
+    cases Library.ok_inj (scan.symm.trans answers)
+    have here : (held4 link)[at_.val]? = some address := by
+      rw [held4, List.getElem?_take_of_lt below]
+      exact index_usize_read read
+    obtain ⟨inside, value⟩ := List.getElem?_eq_some_iff.mp here
+    cases wanted with
+    | true =>
+      obtain ⟨next, step, run⟩ := Library.bind_ok_inv run
+      have one : next.val = at_.val + 1 := Library.add_val step
+      refine ih link next t run rows fun other member => ?_
+      rw [one, List.take_succ_eq_append_getElem inside, value] at member
+      rcases List.mem_append.mp member with earlier | last
+      · exact front other earlier
+      · exact List.mem_singleton.mp last ▸ reads.mp rfl
+    | false =>
+      have unwanted : address ∉ asked4 addrs4 len4 0#usize := fun asked => Bool.false_ne_true (reads.mpr asked)
+      obtain ⟨next, call, run⟩ := Library.bind_ok_inv run
+      obtain ⟨left, rows1⟩ := LinkAddress4.withdraw_leaves rows call
+      have split : held4 link = (held4 link).take at_.val ++ address :: (held4 link).drop (at_.val + 1) := by
+        rw [← value, ← List.drop_eq_getElem_cons inside, List.take_append_drop]
+      have earlier : address ∉ (held4 link).take at_.val := fun member => unwanted (front _ member)
+      have shorter : (held4 next).take at_.val = (held4 link).take at_.val := by
+        have width : ((held4 link).take at_.val).length = at_.val := by rw [List.length_take]; omega
+        rw [left]
+        conv_lhs => rw [split]
+        rw [List.erase_append_right _ earlier, List.erase_cons_head, List.take_append_of_le_length (by rw [width]),
+          List.take_of_length_le (by rw [width])]
+      obtain ⟨sub, asked, rows2, capacity, _⟩ := ih next at_ t run rows1 (by rw [shorter]; exact front)
+      refine ⟨(left ▸ sub).trans List.erase_sublist, asked, rows2,
+        capacity.trans (by rw [LinkAddress4.address4_frame linkMem call]), fun all => ?_⟩
+      exact absurd (all address (List.mem_of_getElem? here)) unwanted
   · simp only [more, ↓reduceIte, ok.injEq] at run
     subst run
-    refine ⟨(List.take_of_length_le ?_).symm, rows, rfl⟩
-    change (held4 link).length ≤ _
-    rw [size]; exact Nat.le_of_not_lt more
+    refine ⟨.refl _, ?_, rows, rfl, fun _ => rfl⟩
+    rw [List.take_of_length_le (by have : ¬ at_.val < link.addresses_len.val := more; omega)] at front
+    exact front
 
-/-- `configure_loop1` asks Link for each address given from place `at_` on. -/
-private theorem loop1_held4 {addrs4 : Array Cidr4 8#usize} {len : Usize} (fits : len.val ≤ 8) :
-    ∀ (left : Nat) {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
-      {rows rows' : Array U32 4#usize} {count count' at_ : Usize}, len.val - at_.val ≤ left →
-      Stack.configure_loop1 addrs4 len host link rows count at_ = ok (host', link', rows', count') →
+/-- A course that asks Link for `asked`. -/
+private theorem course_held4 {now : U64} {link out : StackDriven.LinkState}
+    {steps : List (ConfigureLinkCall × StackDriven.LinkState)} (course : ConfigureLinkCourse now link steps out) :
+    ∀ asked : List U32, steps.map Prod.fst = (asked.map fun address => .address4 (.Install address)) →
       link.addresses_len.val ≤ 4 →
-      held4 link' = installs (held4 link) ((asks4 addrs4 len.val).drop at_.val) ∧ link'.addresses_len.val ≤ 4 ∧
-        link'.broadcasts_capacity = link.broadcasts_capacity ∧
-        ((∀ address ∈ (asks4 addrs4 len.val).drop at_.val, heldWith (held4 link) address = held4 link) →
-          link' = link) := by
-  have size : (asks4 addrs4 len.val).length = len.val := by
-    rw [asks4, List.length_map, List.length_take, show addrs4.val.length = 8 from addrs4.property]
-    omega
-  intro left
-  induction left with
-  | zero =>
-    intro host host' link link' rows rows' count count' at_ bound run small
-    have stop : ¬ at_ < len := by intro more; have : at_.val < len.val := more; omega
-    rw [StackEffect.configure_loop1_eq, ite_eq_right stop] at run
-    cases Library.ok_inj run
-    rw [List.drop_of_length_le (by omega)]
-    exact ⟨rfl, small, rfl, fun _ => rfl⟩
-  | succ left ih =>
-    intro host host' link link' rows rows' count count' at_ bound run small
-    by_cases more : at_ < len
-    · have below : at_.val < len.val := more
-      rw [StackEffect.configure_loop1_eq, ite_eq_left more] at run
-      obtain ⟨cidr, read, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨added, host1⟩, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨host2, rows2, count2, cidr2⟩, noted, run⟩ := Library.bind_ok_inv run
-      obtain ⟨next, call, run⟩ := Library.bind_ok_inv run
-      obtain ⟨at1, step, rest⟩ := Library.bind_ok_inv run
-      have one : at1.val = at_.val + 1 := Library.add_val step
-      have same : cidr2 = cidr := by
-        cases added with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at noted
-          cases Library.ok_inj noted; rfl
-        | true =>
-          simp only [↓reduceIte] at noted
-          obtain ⟨⟨_, _, _⟩, _, noted⟩ := Library.bind_ok_inv noted
-          cases Library.ok_inj noted; rfl
-      subst same
-      obtain ⟨done, answer⟩ := LinkAddress4.install_answers link cidr2.address small
-      obtain rfl := Library.ok_inj (call.symm.trans answer.run)
-      have asks : (asks4 addrs4 len.val).drop at_.val = cidr2.address :: (asks4 addrs4 len.val).drop at1.val := by
-        have at_read : addrs4.val[at_.val]? = some cidr2 := by
-          unfold Array.index_usize at read
-          split at read
-          · simp at read
-          · next found => cases Library.ok_inj read; exact found
-        rw [List.drop_eq_getElem_cons (by omega), one]
-        congr 1
-        apply Option.some.inj
-        rw [← List.getElem?_eq_getElem, asks4, List.getElem?_map, List.getElem?_take_of_lt below, at_read]
-        rfl
-      obtain ⟨held, small', cap, stays⟩ := ih (at_ := at1) (by omega) rest answer.len
-      rw [asks]
-      refine ⟨by rw [held, answer.held]; rfl, small',
-        cap.trans (by rw [LinkAddress4.address4_frame linkMem call]), fun stay => ?_⟩
-      have still := answer.same (by
-        have first := stay cidr2.address (by simp)
-        by_contra new
-        rw [heldWith, ite_eq_right new] at first
-        simp at first)
-      subst still
-      exact stays fun address mem => stay address (by simp [mem])
-    · rw [StackEffect.configure_loop1_eq, ite_eq_right more] at run
-      cases Library.ok_inj run
-      rw [List.drop_of_length_le (by have : ¬ at_.val < len.val := more; omega)]
-      exact ⟨rfl, small, rfl, fun _ => rfl⟩
+      held4 out = asked.foldl asks (held4 link) ∧ out.addresses_len.val ≤ 4 ∧
+        out.broadcasts_capacity = link.broadcasts_capacity ∧
+        ((∀ address ∈ asked, address ∈ held4 link ∨ (held4 link).length = 4) →
+          out = { link with addresses := out.addresses } ∧
+          out.addresses.val.drop link.addresses_len.val = link.addresses.val.drop link.addresses_len.val) := by
+  induction course with
+  | done link =>
+    intro asked names rows
+    have none : asked = [] := by simpa using names.symm
+    subst none
+    exact ⟨rfl, rows, rfl, fun _ => ⟨rfl, rfl⟩⟩
+  | @call link next out call rest run more ih =>
+    intro asked names rows
+    obtain _ | ⟨address, asked⟩ := asked
+    · simp at names
+    · simp only [List.map_cons, List.cons.injEq] at names
+      obtain ⟨rfl, names⟩ := names
+      have run : Link.address4 linkMem link (.Install address) = ok next := run
+      obtain ⟨held, rows1⟩ := LinkAddress4.install_leaves rows run
+      have held : held4 next = asks (held4 link) address := held
+      obtain ⟨after, rows2, capacity, again⟩ := ih asked names rows1
+      refine ⟨by rw [after, held]; rfl, rows2,
+        capacity.trans (by rw [LinkAddress4.address4_frame linkMem run]), fun stays => ?_⟩
+      obtain ⟨frame, past⟩ := LinkAddress4.install_again rows (stays address (by simp)) run
+      have same := asks_perm (stays address (by simp))
+      have count : next.addresses_len = link.addresses_len := by rw [frame]
+      obtain ⟨frame2, past2⟩ := again fun other member => by
+        rw [held, same.mem_iff, same.length_eq]
+        exact stays other (by simp [member])
+      rw [count] at past2
+      refine ⟨?_, past2.trans past⟩
+      rw [frame2, frame]
 
 variable {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
   {routing : fictionet_layer_ip.given.Routing}
 
-private theorem NativeStackConfigureStages.fits4 (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
-    stages.len4.val ≤ 8 := by
-  have := StackEffect.address_count_val stages.length4
-  omega
+private theorem unpack_eq (t) : unpackConfigureKept4 t = unpackLoop0 t := rfl
 
-private theorem unpack_eq (t) : unpackConfigureClearV4 t = unpackLoop0 t := rfl
-
-/-- After the IPv4 stages Link holds the addresses given. -/
+/-- After the IPv4 stages Link holds the addresses given, or four of them. -/
 theorem NativeStackConfigureStages.held4_given (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (rows : before.link.addresses_len.val ≤ 4) (distinct : (held4 before.link).Nodup) :
-    held4 stages.linkV4 = given4 (asks4 v4 stages.len4.val) ∧ stages.linkV4.addresses_len.val ≤ 4 ∧
+    Settled4 (installs4 v4 stages.len4 0#usize) (held4 stages.linkV4) ∧ stages.linkV4.addresses_len.val ≤ 4 ∧
       stages.linkV4.broadcasts_capacity = before.link.broadcasts_capacity := by
-  obtain ⟨native, clear, cleared⟩ := stages.clearV4
-  obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec rows v4 stages.fits4
-  obtain rfl := Library.ok_inj (stages.keeps4.symm.trans keeps.run)
-  obtain ⟨front, small, cap⟩ := loop0_held4 clear rows distinct
-  rw [← unpack_eq, ← cleared] at front small cap
-  obtain ⟨held, small', cap', _⟩ := loop1_held4 stages.fits4 _ (Nat.le_refl _) stages.address4 small
-  refine ⟨?_, small', cap'.trans cap⟩
-  obtain ⟨n, le, given⟩ := keeps.front
-  obtain ⟨more, all⟩ := StackEffect.asks4_upto v4 le
-  rw [held, front, given, show ((0#usize : Usize).val) = 0 from rfl, List.drop_zero, all]
-  exact installs_given
+  obtain ⟨native, clear, cleared⟩ := stages.withdraw4
+  obtain ⟨sub, asked, small, capacity, _⟩ := loop0_held4 clear rows (by simp)
+  rw [← unpack_eq, ← cleared] at sub asked small capacity
+  obtain ⟨steps, course, names⟩ := configure_loop1_course before.last_now stages.address4
+  obtain ⟨held, small1, capacity1, _⟩ := course_held4 course _ names small
+  refine ⟨?_, small1, capacity1.trans capacity⟩
+  have settled := asks_all (installs4 v4 stages.len4 0#usize) [] (held4 stages.linkKept4) (held4 stages.linkKept4)
+    (by simpa using installs4_nodup v4 stages.len4 0#usize) (by simp)
+    (fun address member => installs4_mem.mpr (asked address member)) (sub.nodup distinct) (by simp)
+  rw [held]
+  simpa using settled
 
-/-- Where Link holds the addresses given, the IPv4 stages return it as it was. -/
+/-- Where Link holds the addresses given, or four of them, the IPv4 stages return it as it was. -/
 theorem NativeStackConfigureStages.linkV4_same (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (rows : before.link.addresses_len.val ≤ 4)
-    (held : held4 before.link = given4 (asks4 v4 stages.len4.val)) : stages.linkV4 = before.link := by
-  obtain ⟨native, clear, cleared⟩ := stages.clearV4
-  obtain ⟨kept, keeps⟩ := StackEffect.kept_addrs4_spec rows v4 stages.fits4
-  obtain rfl := Library.ok_inj (stages.keeps4.symm.trans keeps.run)
-  have still : stages.linkCleared = before.link := by
-    rw [keeps.all held, StackEffect.configure_loop0_eq,
-      ite_eq_right (show ¬ before.link.addresses_len > before.link.addresses_len from Nat.lt_irrefl _)] at clear
-    rw [cleared, ← Library.ok_inj clear]
-    rfl
-  obtain ⟨_, _, _, same⟩ := loop1_held4 stages.fits4 _ (Nat.le_refl _) stages.address4 (by rw [still]; exact rows)
-  rw [still] at same
-  refine same fun address mem => ?_
-  rw [held]
-  exact given_stays (List.mem_of_mem_drop mem)
+    (held : Settled4 (installs4 v4 stages.len4 0#usize) (held4 before.link)) : stages.linkV4 = before.link := by
+  obtain ⟨native, clear, cleared⟩ := stages.withdraw4
+  obtain ⟨_, _, _, _, still⟩ := loop0_held4 clear rows (by simp)
+  have still : stages.linkKept4 = before.link := by
+    rw [cleared, unpack_eq]
+    exact still fun address member => installs4_mem.mp (List.mem_filter.mp (held.ordered ▸ member)).1
+  obtain ⟨steps, course, names⟩ := configure_loop1_course before.last_now stages.address4
+  rw [still] at course
+  obtain ⟨after, _, _, same⟩ := course_held4 course _ names rows
+  obtain ⟨frame, past⟩ := same held.whole
+  rw [asks_again (installs4_nodup _ _ _) held] at after
+  have count : stages.linkV4.addresses_len = before.link.addresses_len := by rw [frame]
+  have table : stages.linkV4.addresses = before.link.addresses := by
+    rw [Std.Array.eq_iff]
+    rw [held4, held4, count] at after
+    rw [← List.take_append_drop before.link.addresses_len.val stages.linkV4.addresses.val, after, past,
+      List.take_append_drop]
+  rw [frame, table]
 
 #print axioms NativeStackConfigureStages.held4_given
 #print axioms NativeStackConfigureStages.linkV4_same

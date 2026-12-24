@@ -102,13 +102,6 @@ theorem UdpTableAged.noted (entriesLaw : EntriesLaw udp) {before after : UdpSock
   have first : UdpTableAged udp before { before with udp := out } := .of_rows rfl rfl rfl rows
   first.trans (noted.frame .refl .trans (udpNoteError_aged entriesLaw))
 
-/-- A drain of the refusals UDP owes. -/
-private theorem udpSetDrained_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : UdpSocks} {tick : U64} (run : UdpSetDrained udp tick before after) :
-    UdpTableAged udp before after :=
-  let ⟨_, pulls, noted⟩ := run
-  .noted entriesLaw noted (udpErrorDrain_aged storage pulls.toDrain)
-
 theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {tick : U64}
     {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp before tick = ok (handed, after)) : UdpTableAged udp before after :=
@@ -116,35 +109,21 @@ theorem udpPullAll_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : Ent
   .noted entriesLaw noted (udpPullRun_aged storage (udp_pull_all_to_run udp run).1)
 
 /-- The slow sync: new sources, sizes and checks. -/
-theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp))
     {cfg : iface.InterfaceOf R MB} {before after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp cfg before = ok after) :
     UdpTableAged udp before.udp after.udp := by
-  unfold iface.InterfaceOf.sync_sockets_slow at run
-  obtain ⟨⟨v4, v6⟩, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  pop run; pop run
-  obtain ⟨addresses, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨sized, sizes, run⟩ := Library.bind_ok_inv run
-  obtain ⟨checked, checks, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, mtu, run⟩ := Library.bind_ok_inv run
-  pop run; pop run; pop run
+  obtain ⟨addresses, checked, max4, max6, _, _, sync⟩ := sync_sockets_slow_iff.1 run
+  have run := sync.unblocked
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input at run
   rw [Std.bind_ok] at run
   pop run
   obtain ⟨open_, unblocked, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  cases Library.ok_inj mtu
-  have first : UdpTableAged udp before.udp sized := by
-    obtain ⟨mid, _, _, _, drain0, resized, _, _, drain1⟩ := set_sizes_drained sizes
-    have start := udpSetDrained_aged storage entriesLaw drain0
-    have last := udpSetDrained_aged storage entriesLaw drain1
-    refine .trans ?_ (start.trans (.trans ?_ last))
-    · exact .of_rows rfl rfl rfl (.refl _)
-    · exact .of_rows rfl rfl rfl (udpSetSizes_aged storage resized)
-  have second : UdpTableAged udp sized { sized with udp := checked } :=
-    .of_rows rfl rfl rfl (udpCheckSources_aged storage checks)
-  refine first.trans (second.trans ?_)
+  have told : UdpTableAged udp before.udp
+      { before.udp with udp := checked, payload4_max := max4, payload6_max := max6 } :=
+    .of_rows rfl rfl rfl (udpCheckSources_aged storage (u := syncedUdp cfg before.udp.udp addresses) sync.checks)
+  refine told.trans ?_
   unfold sockets.udp.UdpSockets.unblock at unblocked
   split at unblocked
   · unfold sockets.udp.UdpSockets.unblock_cold at unblocked
@@ -153,7 +132,7 @@ theorem udpSyncSlow_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : En
     exact .of_rows rfl rfl rfl (udpUnblocked_aged storage cleared)
   · cases Library.ok_inj unblocked; exact .refl _
 
-theorem udpPrepareSockets_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+theorem udpPrepareSockets_aged (storage : UdpStorageLaws (memOf udp))
     {cfg : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
     (ran : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp cfg before = ok (active, after)) :
     UdpTableAged udp before.udp after.udp := by
@@ -165,7 +144,7 @@ theorem udpPrepareSockets_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
   have first : UdpTableAged udp before.udp mid.udp := by
     cases needs with
     | false => cases Library.ok_inj synced; exact .refl _
-    | true => exact udpSyncSlow_aged storage entriesLaw synced
+    | true => exact udpSyncSlow_aged storage synced
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at ran
   pop ran; pop ran
   cases (Library.ok_pair_inj ran).2
