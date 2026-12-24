@@ -41,7 +41,7 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
     match tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with
     | .inl refused => by rw [hRow] at refused; cases Library.ok_inj refused
     | .inr found => found
-  obtain rfl : selectedSlot = slot := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRow))
+  obtain rfl : slot = selectedSlot := core.result.Result.Ok.inj (Library.ok_inj (hRow.symm.trans selected.selected))
   obtain ⟨_, read', hAt⟩ := selected.read
   obtain rfl := Library.ok_inj (read'.symm.trans read)
   have hNamed : TcpNamed before.sockets handle entry := tcpNamed_of_selected minted selected

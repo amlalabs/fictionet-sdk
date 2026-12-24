@@ -49,9 +49,7 @@ private theorem udpCalls_callsIn (log : List UdpEv) : udpCalls (callsIn log) = u
 
 private theorem permittedAt_callsIn (slot : Usize) (log : List UdpEv) :
     ∀ now, permittedAt slot (callsIn log) now = permittedAt slot log now := by
-  fun_induction callsIn log with
-  | case1 _ _ _ ih => intro now; simp only [permittedAt, ih]
-  | _ => intro now; simp_all [permittedAt]
+  fun_induction callsIn log <;> intro now <;> simp_all only [permittedAt]
 
 private theorem NoUdpCall.callsIn_append {new : List UdpEv} (none_ : NoUdpCall new) (old : List UdpEv) :
     callsIn (old ++ new) = callsIn old := by
