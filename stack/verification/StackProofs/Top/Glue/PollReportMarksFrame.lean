@@ -142,7 +142,8 @@ private theorem error_taken_marks {ip ip' : StackDriven.IpState R MB} {now : U64
 
 /-- The record IP hands up in a delivery is given to the sockets, and what follows clears no mark. -/
 private theorem deliver_frame_gives {s next : Stack R MB} {before after : Socks} {frame : Slice U8}
-    {packet link answer ip} {record : Above} (run : Stack.deliver_frame (socketUpper tcp udp) s before frame = ok (next, after))
+    {packet link answer ip} {record : Above}
+    (run : Stack.deliver_frame (socketUpper tcp udp) s before frame = ok (next, after))
     (lower : linkTakes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (arrived : (ipTakes R MB).arrive s.ip s.last_now packet = ok (answer, ip))
     (handed : answer = .Up record ∨ answer = .Held ∧ (ipTakes R MB).held ip = ok (some record)) :

@@ -31,7 +31,8 @@ def handedOn : layer.Arrival Ab' Ur → layer.Arrival Ab' Rf
 theorem chain_arrive_untaught (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
     (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     {x : Ab} (hand : ∀ {l h}, I₁ l h → Ev.up (.record x) ∈ h → okU x)
-    {s : layer.Chain L U Rq' Rq N} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl) (okb : okL b) (inv : ChainInv lo up I₁ I₂ s H) {s₁ : L}
+    {s : layer.Chain L U Rq' Rq N} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl)
+    (okb : okL b) (inv : ChainInv lo up I₁ I₂ s H) {s₁ : L}
     (e₁ : lo.arrive s.lower now b = ok (.Up x, s₁)) {a₂ : layer.Arrival Ab' Ur} {s₂ : U}
     (e₂ : up.arrive s.upper now x = ok (a₂, s₂)) (settled : a₂ ≠ .Held) :
     ∃ low, (match a₂ with | .Refused why => lo.refused s₁ now why | _ => ok s₁) = ok low ∧

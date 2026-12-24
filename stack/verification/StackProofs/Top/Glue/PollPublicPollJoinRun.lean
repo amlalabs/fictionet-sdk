@@ -208,7 +208,8 @@ frame past the receive limit is shown as such and is not in `H`. One step takes 
 writes them, not both. Where it returned, Link is at its clock. What a transport heard in it marks the sockets
 (`marks`). -/
 theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
-    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {heard : Prop} {control : Control} {H} (at_ : PublicPollAt p before m)
+    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {heard : Prop} {control : Control} {H}
+    (at_ : PublicPollAt p before m)
     (reached : PublicJoinedSince m before.ifaceState.stack.last_now clock heard (publicView after control) H)
     (frame : PublicStepFrame before after m)
     (marks : SocketsMarked before.sockets ∨ heard ∨ outs H ≠ [] → SocketsMarked after.sockets)
@@ -228,7 +229,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
   obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel, linkStamped⟩, ⟨⟨ipLog, ⟨ipRel, sent⟩, ipStamped⟩, passedIp⟩, inner, _, cameLink,
-    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged⟩, hears⟩, outer, _,
+    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨⟨tcp, udp, ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged⟩, hears⟩,
+      outer, _,
       cameNet, downNet, outNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,

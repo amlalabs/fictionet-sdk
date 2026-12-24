@@ -74,7 +74,8 @@ private theorem retry_passed
       have eq := Option.some.inj (Library.ok_inj
         ((scheduledUpperRetry.of_refusal prepared header unsent).symm.trans retry))
       subst after
-      refine ⟨_, _, refuseLower why rfl tick timeOk, keptUpper, ⟨?_, ?_⟩, rfl, rfl, ?_, by simp [arrivedNone], by simp [upNone]⟩
+      refine ⟨_, _, refuseLower why rfl tick timeOk, keptUpper, ⟨?_, ?_⟩, rfl, rfl, ?_, by simp [arrivedNone],
+        by simp [upNone]⟩
       · simp [cameNone]
       · simp [downNone, Item.asked]
       · unfold writtenUnitsDown; rw [downs_append, downNone]; rfl
@@ -219,7 +220,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     {keep : List PublicUdpOrdinalEntry → List (Nat × UdpOutcome) → Prop} (at_ : PublicPollAt p before m)
     (passed : StepPassed m T turn unit frames (publicView after control).lower after.sockets.tcp.host
       after.sockets.udp.udp keep)
-    (frame : PublicStepFrame before after m) (marks : SocketMarksKept before.sockets after.sockets) (time : before.ifaceState.stack.last_now = T)
+    (frame : PublicStepFrame before after m) (marks : SocketMarksKept before.sockets after.sockets)
+    (time : before.ifaceState.stack.last_now = T)
     (sameClock : after.ifaceState.stack.last_now = before.ifaceState.stack.last_now)
     {went : iface.Went} {calls : List (PublicDeviceCall p.D)}
     (writes : List (DeviceTransmitFrame p.D)) {device : List (PublicDeviceEvent p.D) → Prop}
@@ -614,7 +616,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain ⟨-, retried⟩ := scheduled_upper_retry_of_native_step (turn := turn) (before := u) (after := v)
       control ran fun _ request header run => at_.header_bound spec request header run
     obtain ⟨L, U, below, above, linked, cameNone, downNone, units, silent⟩ := retry_passed (s := chosen) net transports
-      ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive ⟨upperLive, fromBelow_nil⟩
+      ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive ⟨upperLive,
+        fromBelow_nil⟩
       retried
     exact finish (control := { control with transportPending := .Nothing }) []
       (none_passed ⟨rfl, rfl⟩ below above.1 linked cameNone downNone units silent) (unsent_trace order nofun).1
@@ -643,7 +646,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain ⟨write, one, octets, granted⟩ := recorded_write order trace length
     obtain ⟨_, _, _, outer, total, input, prepared, header, totalLen, inputLen, emitted, settled⟩ := emission
     obtain ⟨emitLength, wrapLength⟩ := scheduledUpperSend.write_lengths (s := chosen) net transports rfl
-      (history := []) ⟨[], [], lowerLive, ⟨upperLive, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
+      (history := []) ⟨[], [], lowerLive, ⟨upperLive, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
+        KeepsDeferrals.nil⟩
       prepared header totalLen
     obtain ⟨room, assembled, sent⟩ := scheduled_upper_send_of_iface_emit prepared header totalLen inputLen
       emitLength wrapLength emitted
