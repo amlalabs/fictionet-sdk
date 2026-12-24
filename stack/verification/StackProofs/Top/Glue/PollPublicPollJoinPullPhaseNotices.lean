@@ -147,7 +147,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
         (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
           PublicNoneSent m next) := by
-    obtain ⟨H, after, quiet, up⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
+    obtain ⟨H, after, quiet, up⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p)
       (s := start) (control := initControl) rfl joined native'
     have kept : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := by
       obtain ⟨_, _, _, ⟨⟨_, _, ⟨_, ⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩ := after

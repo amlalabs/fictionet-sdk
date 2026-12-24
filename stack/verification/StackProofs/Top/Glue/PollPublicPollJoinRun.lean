@@ -11,6 +11,7 @@ state after it: what Link, IP, TCP and UDP did, from one run. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
 open FictionetSpec.Ip.Host IpLayerTop
+open StackHeadlineJoin (ipUpRouted)
 open StackIpTold (ipLessonCall ipLessonAnswer)
 open LinkLayerForm
 
@@ -195,10 +196,11 @@ theorem unheard_of_calls {shown : List (PublicObservation p)} (dev : ∀ o ∈ s
   refine ⟨?_, fun e here tells => ?_, fun t here => ?_⟩
   · rw [publicStepSeen_tcps dev]; exact merged.belows_first_nil others
   · rw [publicStepSeen_tcps dev] at here
-    match e, tells with
-    | .up t, _ => exact List.not_mem_nil (tcpUps ▸ List.mem_filterMap.mpr ⟨_, here, rfl⟩ : t ∈ [])
+    cases e with
+    | up t => exact List.eq_nil_iff_forall_not_mem.mp tcpUps t (List.mem_filterMap.mpr ⟨_, here, rfl⟩)
+    | _ => exact tells
   · rw [publicStepSeen_udps dev] at here
-    exact List.not_mem_nil (udpUps ▸ List.mem_filterMap.mpr ⟨_, crossing.model_mem here, rfl⟩ : t ∈ [])
+    exact List.eq_nil_iff_forall_not_mem.mp udpUps t (List.mem_filterMap.mpr ⟨_, crossing.model_mem here, rfl⟩)
 
 /-- The step of the model. Every event of the four layers comes from the one joined run
 that passed `H`. `shown` is what the native step took from the device and wrote to it; a

@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} (m : PublicModel p) (T : U64)
+variable {p : PublicProfile} (m : PublicModel p) (T : U64) {heard : Prop}
 
 /-- IP's clock and route cache are at `T`, whatever passed. -/
 abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (_ : List PollIpEv) : Prop :=
@@ -137,7 +137,7 @@ theorem turnNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (rel
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, bind_ok, uncurry_apply_pair]
     · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
 
-variable (udpLaws : PublicUdpLawfulSince p) {heard : Prop}
+variable (udpLaws : PublicUdpLawfulSince p)
 
 include spec udpLaws in
 theorem turnOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv

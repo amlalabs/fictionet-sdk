@@ -96,6 +96,7 @@ theorem publicJoined_arrive {s next : Layers} {H} {frame : Slice U8} {result}
     | _ => exact .inr fun none_ => up (by simp [none_, answer, outs])
   · exact ⟨_, reached, rfl, rfl, fun up => (up rfl).elim⟩
 
+omit linked in
 /-- One pull that Link and IP took themselves. -/
 theorem publicJoined_pull {s next : Layers} {H} {net}
     (at_ : PublicJoinedSince m T (PublicAtMost p T) heard s H)
@@ -112,7 +113,8 @@ theorem publicJoined_pull {s next : Layers} {H} {net}
   change (chainT (transportsTakes PTcp PUdp) (networkTakes p.R p.MB) (networkTold p.R p.MB)
     (transportsLearns PTcp PUdp)).pull s T = ok (answer, written) at native
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans ran)
-  simpa [pulled] using kept
+  simp only [pulled, List.append_nil] at kept
+  exact kept
 
 omit linked spec linkMtu cap
 
@@ -211,7 +213,7 @@ private theorem publicJoined_failed :
   exact ⟨rfl, H, ⟨h₁, h₂, net, reached, frame⟩, quiet, fun _ =>
     (unblocked_marks resume).marked (.inl (failed_v6_error_marks callback lost owed))⟩
 
-include spec linkMtu cap linked in
+include spec linkMtu cap in
 /-- The notices Link owes, each handed up and heard, until Link has none. -/
 theorem publicJoined_drain {s : p.Iface} {next : Stack p.R p.MB} {before after : p.Sockets} {control : Control}
     (now : s.stack.last_now = T) (at_ : PublicJoinedSince m T (PublicAtMost p T) heard (joinedView s before control) [])
@@ -226,12 +228,13 @@ theorem publicJoined_drain {s : p.Iface} {next : Stack p.R p.MB} {before after :
           (outs H ≠ [] → SocketsMarked set))
       (by
         rintro tick _ _ _ _ _ ⟨rfl, H, live, none_, marks⟩ taken read kept
-        exact ⟨rfl, _, publicJoined_pull spec linkMtu cap udpLaws linked live taken read, none_, kept.marked ∘ marks⟩)
+        exact ⟨rfl, _, publicJoined_pull spec linkMtu cap udpLaws live taken read, none_, kept.marked ∘ marks⟩)
       ⟨rfl, [], at_, .nil, fun up => (up rfl).elim⟩ ran (publicJoined_failed spec linkMtu cap udpLaws)
   have native := network_pull_nothing_of_link_pull (ip := next.ip) (inner := control.networkPending) stopped
-  exact ⟨H, chain_lower_pull_none_at
-    ((publicNet_lawful spec linkMtu cap).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer)) rfl chain native, none_,
-    marks⟩
+  refine ⟨H, ?_, none_, marks⟩
+  unfold PublicJoinedSince at chain ⊢
+  exact chain_lower_pull_none_at
+    ((publicNet_lawful spec linkMtu cap).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer)) rfl chain native
 
 end Calls
 
