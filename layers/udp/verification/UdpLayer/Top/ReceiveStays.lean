@@ -3,8 +3,9 @@ import UdpLayer.Top.ReceiveOldest
 
 /-! # What a RECEIVE may give, it may give later
 
-`receive_stays`: `rfc/udp` lets a RECEIVE on a port give a datagram after a log. Then it lets it give the same one
-after the log has grown by events in which the application asked for nothing but reports.
+`receive_allowed_iff`: `rfc/udp` lets a RECEIVE give exactly the datagrams that wait on its port. `receive_stays`: what
+it lets a RECEIVE give after a log, it lets it give after the log has grown by events in which the application asked for
+nothing but reports.
 
 The rules' states are found again from the log: two runs of one log end with the same datagrams waiting on each port
 (`runs_wait_alike`), and only a RECEIVE and the close of its port take one away (`waiting_grows`). -/
@@ -158,6 +159,32 @@ theorem runs_wait_alike {log : List RetainedUdpEvent} {q q' : RunWithConfig} (ru
     · exact (other _ _ is).elim
     · intro p; rw [kept, kept']; exact alike p
 
+/-- **What a RECEIVE may give**: any datagram that waits on its port, and no other. The buffer does not come into it:
+the rules only say that a datagram longer than the buffer may be answered with its length instead. -/
+theorem receive_allowed_iff {log : List RetainedUdpEvent} {q : RunWithConfig} (run : Ran log q) {port : ReceivePort}
+    {cap : Option Nat} {d : Held} :
+    (retainedUdpForm facts start).Allowed (log ++ [hostEvent (.receive port cap) (.received (some d))]) ↔
+      d ∈ waitingOn q.res.udp.host port := by
+  constructor
+  · rintro ⟨_, run'⟩
+    obtain ⟨_, before, _, _, _, _, ran, _⟩ := runs_last run'
+    obtain ⟨_, ⟨_, _, was, on, _⟩, _⟩ := ran.2.2.1
+    exact (runs_wait_alike before run port).mem_iff.mp (by simp [waitingOn, was, on])
+  · intro there
+    obtain ⟨held, on⟩ : d ∈ q.res.udp.host.held ∧ d.port = port := by simpa [waitingOn] using there
+    obtain ⟨pre, post, was⟩ := List.append_of_mem held
+    have noEnd : ∀ p, Event.receive (Message := Msg) port cap = .permitBootstrap p →
+        Udp.Host.Result.received (Message := Msg) (some d) = .bootstrap .permitted → False := nofun
+    exact ⟨{ q with res := { q.res with udp := { q.res.udp with
+        host := { q.res.udp.host with held := pre ++ post } } } },
+      run.snoc ⟨rfl, (runs_agree run :), (runs_agree run :), trivial, runStep_step_iff.mpr
+        { send_error_room := nofun
+          unreachable := nofun
+          step := ⟨_, ⟨pre, post, was, on, rfl⟩, rfl⟩
+          sending := (sending_after_eq_self noEnd _).symm
+          errors := rfl
+          ephemeral_binds := rfl }, (pending_after_eq_self noEnd _).symm⟩⟩
+
 /-- While the application asks for nothing but reports, the queues only grow; and they stay while nothing comes from
 below. -/
 theorem waiting_grows {log more : List RetainedUdpEvent} :
@@ -230,9 +257,7 @@ theorem receive_stays {past steps more : List RetainedUdpEvent} {port : ReceiveP
       List.mem_flatMap.mpr ⟨_, List.mem_append_right _ (.head _), .head _⟩
     rw [given] at gave
     simpa using gave
-  obtain ⟨_, _, _, _, ran, _⟩ := step
-  obtain ⟨_, ⟨_, _, was, on, _⟩, _⟩ := ran.2.2.1
-  have waits : d ∈ waitingOn asking.res.udp.host port := by simp [waitingOn, was, on]
+  have waits := (receive_allowed_iff runFirst).mp ⟨_, runFirst.snoc step⟩
   -- It waited at the end of `past`, and so it does after `more`.
   obtain ⟨_, runPast, grown⟩ := waiting_grows runFirst (by simp [before])
   obtain ⟨_, kept, still⟩ := grown port
@@ -241,22 +266,11 @@ theorem receive_stays {past steps more : List RetainedUdpEvent} {port : ReceiveP
   obtain ⟨now, runNow⟩ := later
   obtain ⟨_, runPast', grown'⟩ := waiting_grows runNow reports
   obtain ⟨_, kept', _⟩ := grown' port
-  have there : d ∈ waitingOn now.res.udp.host port := by
-    rw [kept']; exact List.mem_append_left _ ((runs_wait_alike runPast runPast' port).mem_iff.mp waits)
-  obtain ⟨held, on⟩ : d ∈ now.res.udp.host.held ∧ d.port = port := by simpa [waitingOn] using there
-  obtain ⟨pre, post, was⟩ := List.append_of_mem held
-  have noEnd : ∀ p, Event.receive (Message := Msg) port cap = .permitBootstrap p →
-      Udp.Host.Result.received (Message := Msg) (some d) = .bootstrap .permitted → False := nofun
-  exact ⟨{ now with res := { now.res with udp := { now.res.udp with
-      host := { now.res.udp.host with held := pre ++ post } } } },
-    runNow.snoc ⟨rfl, (runs_agree runNow :), (runs_agree runNow :), trivial, runStep_step_iff.mpr
-      { send_error_room := nofun
-        unreachable := nofun
-        step := ⟨_, ⟨pre, post, was, on, rfl⟩, rfl⟩
-        sending := (sending_after_eq_self noEnd _).symm
-        errors := rfl
-        ephemeral_binds := rfl }, (pending_after_eq_self noEnd _).symm⟩⟩
+  refine (receive_allowed_iff runNow).mpr ?_
+  rw [kept']
+  exact List.mem_append_left _ ((runs_wait_alike runPast runPast' port).mem_iff.mp waits)
 
+#print axioms receive_allowed_iff
 #print axioms receive_stays
 
 end UdpLayerTop
