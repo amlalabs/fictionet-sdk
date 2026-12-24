@@ -149,6 +149,8 @@ take every IPv6 address shown. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open IpLayerHost IpLayerTop UdpLayerTop Machines Machines.Calls
+open TcpProtoSpec.HostForm (names)
+open TcpProtoSpec.HostCalls (toHostLog tcpNameId)
 
 set_option autoImplicit false
 
@@ -169,6 +171,10 @@ structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
   ipLeft : LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) r.ipLog r.ipEvents
   tcpLeft : LeftOnly (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle
     (fun log _ => ¬ (tcpRules o s).Finished log) r.tcpLog r.tcpEvents
+  /-- Every connection on record can be read with the option values that the host takes (`Took`): of one that cannot,
+  `ConnectionNow` is false for ever, and no duty would bind it. -/
+  read : ∀ nm, tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)) →
+    ConnectionNow o s r nm fun _ _ => True
   /-- UDP takes every packet. -/
   udpLeft : ∀ b, .offered b ∉ (ordinaryIn r.udpLog)
 

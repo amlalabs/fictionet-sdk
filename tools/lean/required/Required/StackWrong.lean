@@ -10,6 +10,7 @@ import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
+import StackProofs.Acceptance.WrongOption
 import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
 import StackProofs.Acceptance.WrongRedial
@@ -46,6 +47,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.queuedEvery_refuted
   StackAccept.closesEvery_refuted
   StackAccept.other_socket_refuted
+  StackAccept.sent_more_refuted
+  StackAccept.took_second_refuted
   StackAccept.gives_up_after_taught_refuted
   StackAccept.taught_keeps_others
   StackAccept.other_datagram_unsent_refuted

@@ -96,7 +96,7 @@ StackProofs.Acceptance.Refused 3970101984887220155
 StackProofs.Acceptance.Rules 16410274650420877386
 StackProofs.Acceptance.Sent 671396534114807742
 StackProofs.Acceptance.Tells 10838975982554527624
-StackProofs.Acceptance.WholeStack 14157297960512861189
+StackProofs.Acceptance.WholeStack 18246582809695634138
 StackProofs.Acceptance.Wire 18249570537258575610
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
