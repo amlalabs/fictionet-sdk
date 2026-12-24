@@ -76,6 +76,7 @@ private theorem toldKeeper (told : List (Nat × List U8)) :
   writeRequest h ran := ⟨neighbourReadyKeeper.writeRequest h.1 ran, h.2.writeRequest ran⟩
   failDueArp h clock ran := ⟨neighbourReadyKeeper.failDueArp h.1 clock ran, h.2.failDueArp ran⟩
   arp named h ran := ⟨neighbourReadyKeeper.arp trivial h.1 ran, h.2.arp h.1 named ran⟩
+  notice _ fewer h := ⟨neighbourReadyKeeper.notice trivial fewer h.1, h.2.same rfl rfl⟩
 
 private theorem other_told {told : List (Nat × List U8)} {s s_ : ArrayLink} (called : LinkCalled s)
     (h : ToldRows told s) (call : OtherCall s s_) : ToldRows told s_ := by

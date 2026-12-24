@@ -19,6 +19,7 @@ theorem emptySpacedKeeper : Keeper fun s => EmptySpacedAt s.neighbours s.now whe
   writeRequest h run := h.writeRequest run
   failDueArp h clock run := h.failDueArp clock run
   arp _ h run := h.arp run
+  notice _ _ h := h
 
 /-- A new link's rows name no request. -/
 theorem EmptySpacedAt.new {config : memory.Config} {arenas : ArrayArenas} {medium : Medium}

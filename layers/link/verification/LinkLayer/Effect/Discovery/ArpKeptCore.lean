@@ -231,22 +231,20 @@ theorem finish_apply6_step_kept {s s' : ArrayLink} {now : U64}
       exact schedule_step_kept hs2
   exact (h1.trans h2).trans (resolve_owed_na_step_kept h)
 
-/-- Handing a notice up, with the report of the router it may leave room for. -/
+/-- Handing a notice up, with the report of the router it may leave room for, is such a step once the notice is
+no longer counted. -/
 theorem pop_owed_up_step_kept {s out : ArrayLink} {places start used : Usize}
     (capacity : Link.up_capacity Mem s = ok places) (next : after s.owed_up_start places = ok start)
-    (count : used.val + 1 = s.owed_up_len.val)
     (retry : retryAfterPop Mem s { s with owed_up_start := start, owed_up_len := used } = ok out) :
-    StepKept s out := by
-  have popped : StepKept s { s with owed_up_start := start, owed_up_len := used } := by
-    refine ⟨.refl s, fun ready => ?_⟩
+    StepKept { s with owed_up_len := used } out := by
+  have popped : StepKept { s with owed_up_len := used } { s with owed_up_start := start, owed_up_len := used } := by
+    refine ⟨.refl _, fun ready => ?_⟩
     rw [up_capacity_spec, ok.injEq] at capacity
     subst capacity
     obtain ⟨_, ran, value⟩ := after_spec s.owed_up_start 32#usize ready.owed_up_start (by scalar_tac)
     obtain rfl := Library.ok_inj (next.symm.trans ran)
-    have held := ready.owed_up_len
     exact { ready with
-      owed_up_start := by change start.val < 32; rw [value]; exact Nat.mod_lt _ (by decide)
-      owed_up_len := by change used.val ≤ 32; omega }
+      owed_up_start := by change start.val < 32; rw [value]; exact Nat.mod_lt _ (by decide) }
   refine popped.trans ?_
   have media : s.medium = .Ip ∨ s.medium = .Ethernet := by cases s.medium <;> simp
   rcases media with media | media

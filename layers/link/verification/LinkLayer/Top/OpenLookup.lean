@@ -1,7 +1,8 @@
 import LinkLayer.Effect.Wake
 import LinkLayer.Lemmas.Arp.Place
 import LinkLayer.Lemmas.Arp.Cache
-import LinkLayer.Lemmas.Arp.EmptySpaced
+import LinkLayer.Lemmas.Arp.Table
+import LinkLayer.Lemmas.Arp.Words
 import LinkLayer.Inv.State.Invariant
 
 /-! # The lookups in progress in Link's tables
@@ -24,7 +25,7 @@ namespace LinkLayerTop
 /-- Link has an open lookup of the next hop `hop`: over IPv4 a request went out for it, over IPv6 one is owed
 or went. -/
 inductive LinkAsks (link : ArrayLink) (hop : List UInt8) : Prop
-  | arp {n : Neighbour} (row : n ∈ link.neighbours.val) (open_ : n.kept = .Unresolved)
+  | arp {n : Neighbour} (row : n ∈ link.neighbours.val) (open_ : LinkLearn.Waiting n)
       (sent : 0 < n.sent.val) (named : bytes4 n.address = hop)
   | nd {n : nd.Neighbour6} (row : n ∈ link.nd.cache.val) (some_ : n.address ≠ 0#u128)
       (live : n.failed = false) (open_ : n.entry.reach = .Incomplete) (named : (ip6Of n.address).toList = hop)
@@ -66,10 +67,10 @@ theorem link_quiet {link : ArrayLink} {wake : U64} {past : Nat} (free : link.def
 second before that time. -/
 theorem openRow_asks {link : ArrayLink} {past : Nat} {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
     (inv : StateInv c link q) {n : Neighbour} (row : n ∈ link.neighbours.val)
-    (open_ : n.kept = .Unresolved) (addressed : 0 < link.addresses_len.val) (later : past < link.arp_due.val) :
+    (open_ : isPending n.kept) (addressed : 0 < link.addresses_len.val) (later : past < link.arp_due.val) :
     LinkAsks link (bytes4 n.address) ∨ n.sent.val = 0 ∧ ∃ a, n.asked = .At a ∧ past < a.val + 1000 := by
   by_cases sent : 0 < n.sent.val
-  · exact .inl (.arp row open_ sent rfl)
+  · exact .inl (.arp row (LinkLearn.waiting_iff.mp open_) sent rfl)
   · refine .inr ⟨by omega, ?_⟩
     have bound := inv.arp_due_bound addressed n row open_ (inv.nb_arp_unresolved_wanted n row open_)
     unfold activeAt at bound
@@ -83,7 +84,7 @@ theorem openRow_asks {link : ArrayLink} {past : Nat} {c : _root_.Link.Calls.Conf
 variable {a b : ArrayLink} {now : U64} {address : U32}
 
 /-- The row a lookup writes is its own; the row it replaces waited for no address, or was the lookup's own. -/
-theorem resolve4_written {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+theorem resolve4_written (table : LinkCoherent a ∧ Distinct a)
     {count at_ p used1 : Usize} {rows rowsMut : Slice Neighbour} {before n : Neighbour}
     {back : Slice Neighbour → Std.Array Neighbour 8#usize} {put : Neighbour → Slice Neighbour} {ready : U64}
     {s1 : ArrayLink} (len : Link.neighbours_len Mem a = ok count) (place : Link.place_of Mem a address = ok at_)
@@ -96,33 +97,37 @@ theorem resolve4_written {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
     (ask : Link.ask_at Mem
       { s1 with neighbours := back (put (lookupRow at_ count (pendingAt at_ count before) address n)) } ready = ok b) :
     b.nd = a.nd ∧ ∃ (i : Nat) (old row : Neighbour), a.neighbours.val[i]? = some old ∧
-      b.neighbours.val = a.neighbours.val.set i row ∧ row.kept = .Unresolved ∧ row.address = address ∧
-      (old.kept = .Unresolved → old.address = address ∧ row.sent = old.sent) := by
+      b.neighbours.val = a.neighbours.val.set i row ∧ isPending row.kept ∧ row.address = address ∧
+      (isPending old.kept → old.address = address ∧ row.sent = old.sent) := by
   rw [forget_neighbour_hint_eq, ok.injEq] at forget
   subst forget
   change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
   rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
   obtain ⟨rfl, rfl⟩ := asMut
-  obtain ⟨inside, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
+  rw [mem_nb_ref, ok.injEq] at asRef
+  subst asRef
+  obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
+  obtain rfl := Option.some.inj ((LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read).2.symm.trans here)
   have keep := ask_at_keeps_parts Mem ask
   obtain rfl := Library.ok_inj ((neighbours_len_eq a).symm.trans len)
-  obtain ⟨idx, found⟩ := place_of_spec a address inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
+  obtain ⟨idx, found⟩ := neighbour_place table address
   obtain rfl : idx = at_ := Library.ok_inj (found.run.symm.trans place)
   have placed : idx ≠ 8#usize → ∀ {m : Neighbour}, a.neighbours.val[idx.val]? = some m → m.address = address := by
     intro has m there
     obtain ⟨m', there', -, named⟩ := found.found (by have := found.idx_le; scalar_tac)
     exact (Option.some.inj (there.symm.trans there')) ▸ named
-  refine ⟨keep.nd, p.val, n, lookupRow idx 8#usize (pendingAt idx 8#usize before) address n, here,
-    (by rw [keep.neighbours]; exact wrote _), rfl, ?_, ?_⟩
-  · unfold lookupRow startRow
+  refine ⟨keep.nd, p.val, before, lookupRow idx 8#usize (pendingAt idx 8#usize before) address before, here,
+    (by rw [keep.neighbours]; exact wrote _), lookupRow_pending .., ?_, ?_⟩
+  · refine (roundRow_address _ _).trans ?_
+    unfold startRow
     split
     · rfl
     · rename_i has
-      have same : n.address = address := by
+      have same : before.address = address := by
         cases spot with
         | fresh lacks _ _ => exact absurd lacks has
         | own _ _ => exact placed has here
-      split <;> exact same
+      exact same
   · intro waits
     cases spot with
     | fresh lacks offered room =>
@@ -130,37 +135,24 @@ theorem resolve4_written {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
       obtain rfl : r = p := Library.ok_inj (post.run.symm.trans offered)
       have small : r.val < 8 := by have := post.le; scalar_tac
       obtain ⟨m, there, free⟩ := post.found small
-      obtain rfl : m = n := Option.some.inj (there.symm.trans here)
+      obtain rfl : m = before := Option.some.inj (there.symm.trans here)
       exfalso
       rcases free with (free | free) | way | way
-      · rw [waits] at free; exact absurd free.1 (by simp)
-      · unfold ArpSlotReusable at free; simp [waits] at free
-      · unfold givesWay at way; simp [waits] at way
-      · obtain ⟨-, way⟩ := way
-        unfold givesWay at way; simp [waits] at way
+      · exact isPending_ne_empty waits free.1
+      · exact free.1 waits
+      · exact isPending_ne_resolved waits (givesWay_true way).resolved
+      · exact isPending_ne_resolved waits (givesWay_true way.2).resolved
     | own has _ =>
       refine ⟨placed has here, ?_⟩
-      have beforeIs : before = n := by
-        rw [mem_nb_ref, ok.injEq] at asRef
-        subst asRef
-        have readAt := LinkStationSend.ok_of_spec
-          (Slice.index_usize_spec a.neighbours.to_slice p (by simpa only [Slice.length, Array.val_to_slice] using inside))
-        obtain ⟨got, gotRun, gotVal⟩ := readAt
-        obtain rfl : got = before := Library.ok_inj (gotRun.symm.trans read)
-        rw [List.getElem?_eq_getElem inside] at here
-        simp only [Array.val_to_slice] at gotVal
-        exact gotVal.trans (Option.some.inj here)
-      subst beforeIs
-      unfold lookupRow startRow pendingAt
-      simp [has, waits]
+      simp [lookupRow, roundRow, startRow, pendingAt, has, waits]
 
 /-- What `resolve4` leaves of the ARP rows: the same ones, or one row written, the lookup's own; the row it
 replaces waited for no address, or was the lookup's own already. -/
-theorem resolve4_rows {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+theorem resolve4_rows (table : LinkCoherent a ∧ Distinct a)
     (ran : Link.resolve4 Mem a now address = ok b) :
     b.nd = a.nd ∧ (b.neighbours = a.neighbours ∨ ∃ (i : Nat) (old row : Neighbour), a.neighbours.val[i]? = some old ∧
-      b.neighbours.val = a.neighbours.val.set i row ∧ row.kept = .Unresolved ∧ row.address = address ∧
-      (old.kept = .Unresolved → old.address = address ∧ row.sent = old.sent)) := by
+      b.neighbours.val = a.neighbours.val.set i row ∧ isPending row.kept ∧ row.address = address ∧
+      (isPending old.kept → old.address = address ∧ row.sent = old.sent)) := by
   cases (resolve4_effect Mem a now address b).mp ran with
   | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ => exact ⟨rfl, .inl rfl⟩
   | full _ _ _ _ _ _ _ _ _ ask =>
@@ -170,13 +162,13 @@ theorem resolve4_rows {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Stat
     cases tail with
     | noCredit _ _ _ _ => exact ⟨rfl, .inl rfl⟩
     | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
-      obtain ⟨cache, row⟩ := resolve4_written inv len place spot forget asMut write asRef read ask
+      obtain ⟨cache, row⟩ := resolve4_written table len place spot forget asMut write asRef read ask
       exact ⟨cache, .inr row⟩
 
 /-- Every lookup in progress before `resolve4` is in progress after it. -/
-theorem resolve4_asks {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+theorem resolve4_asks (table : LinkCoherent a ∧ Distinct a)
     (ran : Link.resolve4 Mem a now address = ok b) {hop : List UInt8} (asks : LinkAsks a hop) : LinkAsks b hop := by
-  obtain ⟨cache, same | ⟨i, old, row, here, wrote, open', named', kept⟩⟩ := resolve4_rows inv ran
+  obtain ⟨cache, same | ⟨i, old, row, here, wrote, open', named', kept⟩⟩ := resolve4_rows table ran
   · exact asks.frame same cache
   · cases asks with
     | nd row some_ live open_ named => exact .nd (cache ▸ row) some_ live open_ named
@@ -187,8 +179,8 @@ theorem resolve4_asks {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Stat
         obtain rfl : old = n := by
           rw [List.getElem?_eq_getElem inside, at_] at here
           exact (Option.some.inj here).symm
-        obtain ⟨sameAddress, sameSent⟩ := kept open_
-        refine .arp (n := row) ?_ open' (sameSent ▸ sent) ((named'.trans sameAddress.symm) ▸ named)
+        obtain ⟨sameAddress, sameSent⟩ := kept (LinkLearn.waiting_iff.mpr open_)
+        refine .arp (n := row) ?_ (LinkLearn.waiting_iff.mp open') (sameSent ▸ sent) ((named'.trans sameAddress.symm) ▸ named)
         rw [wrote]
         exact List.mem_set inside row
       · refine .arp (n := n) ?_ open_ sent named
@@ -198,11 +190,11 @@ theorem resolve4_asks {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Stat
 
 /-- A lookup of an address that is no group, not cooling down and not held, on a link with an IPv4 address,
 opens a row for it. Else Link has no credit for a new round, or none of its places gives way. -/
-theorem resolve4_opens {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+theorem resolve4_opens (table : LinkCoherent a ∧ Distinct a)
     (ran : Link.resolve4 Mem a now address = ok b) (single : Link.arp_group4 Mem a address = ok false)
     (warm : Link.failed4 Mem a now address = ok false) (addressed : a.addresses_len ≠ 0#usize)
     (unheld : ∀ at_, Link.place_of Mem a address = ok at_ → at_ ≠ 8#usize → Link.held Mem a at_ now = ok false) :
-    (∃ row ∈ b.neighbours.val, row.kept = .Unresolved ∧ row.address = address) ∨
+    (∃ row ∈ b.neighbours.val, isPending row.kept ∧ row.address = address) ∨
       Link.has_resolution_credit Mem a false = ok false ∨ Link.place_for Mem a now .Ours = ok 8#usize := by
   cases (resolve4_effect Mem a now address b).mp ran with
   | group group => exact absurd (Library.ok_inj (single.symm.trans group)) Bool.false_ne_true
@@ -219,7 +211,7 @@ theorem resolve4_opens {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.Sta
     | noCredit _ _ _ credit => exact .inr (.inl credit)
     | write asRef read credit nextUsed forget asMut write readyAt ask =>
       refine .inl ?_
-      obtain ⟨-, i, old, row, here, wrote, open', named, -⟩ := resolve4_written inv len place spot forget asMut write asRef read ask
+      obtain ⟨-, i, old, row, here, wrote, open', named, -⟩ := resolve4_written table len place spot forget asMut write asRef read ask
       refine ⟨row, ?_, open', named⟩
       rw [wrote]
       exact List.mem_set (List.getElem?_eq_some_iff.mp here).1 row

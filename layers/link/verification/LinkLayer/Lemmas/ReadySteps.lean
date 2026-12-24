@@ -104,6 +104,7 @@ theorem linkReadyKeeper : Keeper LinkReady where
   writeRequest := write_request_ready
   failDueArp ready _ run := fail_due_arp_ready ready run
   arp _ := arp_ready
+  notice _ fewer ready := { ready with owed_up_len := fewer.trans ready.owed_up_len }
 
 namespace LinkReady
 

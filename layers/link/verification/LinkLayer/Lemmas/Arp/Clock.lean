@@ -115,6 +115,7 @@ theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn b
   writeRequest old run := clock_of_clockParts (write_request_clockParts run) ▸ old
   failDueArp old _ run := clock_of_clockParts (fail_due_arp_clockParts run) ▸ old
   arp _ old run := clock_of_clockParts (arp_clockParts run) ▸ old
+  notice _ _ old := old
 
 /-- Every step keeps a fact of the settings. -/
 theorem settingsKeeper {R : U32 × Usize → Prop} : Keeper fun s => R (settingParts s) where
@@ -125,5 +126,6 @@ theorem settingsKeeper {R : U32 × Usize → Prop} : Keeper fun s => R (settingP
   writeRequest old run := settings_of_clockParts (write_request_clockParts run) ▸ old
   failDueArp old _ run := settings_of_clockParts (fail_due_arp_clockParts run) ▸ old
   arp _ old run := settings_of_clockParts (arp_clockParts run) ▸ old
+  notice _ _ old := old
 
 end LinkLayerArp
