@@ -62,7 +62,7 @@ variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
-    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+    (live : TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items)) :
     PublicPollAt p (before.withTcp next)
@@ -71,12 +71,12 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
     change next.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
   refine ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩
-  · change TcpLayerTopJoin.OpenResolutionRelWithSettle _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
+  · change TcpLeftRel _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
     rw [same]; exact live
   · have udp := at_.udp.withTcp next
     exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
   · obtain ⟨lower, ip, _, udp, crossed, H, log, written, linked, merge⟩ := at_.crossed
-    refine ⟨lower, ip, live.1, udp, crossed, _, log, written, ?_, .first items merge ?_ ?_⟩
+    refine ⟨lower, ip, live.1.1, udp, crossed, _, log, written, ?_, .first items merge ?_ ?_⟩
     · constructor
       · rw [linked.1, came_append, (above_only_lifted above _ _ _ _ _ _).1, List.append_nil]
       · rw [linked.2, downs_append, (above_only_lifted above _ _ _ _ _ _).2, List.append_nil]
@@ -87,7 +87,7 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
 theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
-    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+    (live : TcpLeftRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items))
     (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps)) :

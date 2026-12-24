@@ -180,6 +180,14 @@ theorem publicStepSeen_follows (dev : ∀ o ∈ shown, o.ofDevice) {m : PublicMo
 
 end Seen
 
+/-- TCP has the interface's device MTU, by its own relation. -/
+theorem PublicJoinedSince.synced {m : PublicModel p} {T : U64}
+    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
+    {after : p.State} {control : Control} {H} (joined : PublicJoinedSince m T clock (publicView after control) H) :
+    PublicSynced p after m := by
+  obtain ⟨_, _, _, ⟨_, _, ⟨_, ⟨⟨_, _, top, _⟩, _⟩, _⟩, _⟩, _⟩ := joined
+  exact top.clock_inv.device_mtu_eq
+
 /-- The step of the model. Every event of the four layers comes from the one joined run
 that passed `H`. `shown` is what the native step took from the device and wrote to it; a
 frame past the receive limit is shown as such and is not in `H`. One step takes frames or
@@ -259,13 +267,14 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩
     · exact ⟨⟨linkKept, ipRel.1.kept, LinkedRecords.append at_.crossed.lower.linked inner.records⟩, ipRel.1.kept,
-        tcpRel.1, st.kept.toKept,
+        tcpRel.1.1, st.kept.toKept,
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
         by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
     · exact .inl frame.synced
   · exact ⟨sent, ⟨ip, rfl, passedIp⟩, linkRel.1, ipRel.1, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
 
 #print axioms PublicPollAt.joined
+#print axioms PublicJoinedSince.synced
 #print axioms PublicJoinedSince.ran
 
 end StackGlue.Poll
