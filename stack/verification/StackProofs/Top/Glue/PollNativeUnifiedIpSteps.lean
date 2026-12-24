@@ -15,6 +15,13 @@ def _root_.IpLayerTop.IpNativeRoutedEv.PreservesSix : IpNativeRoutedEv → Prop
   | .orderedExpire4 .. => True
   | .routedRedirect4 .. => True
 
+theorem _root_.IpLayerTop.IpNativeRoutedEv.preservesSix_of_time_some
+    {c₀ : Config} {ev : IpNativeRoutedEv} {t : Nat}
+    (timed : ipNativeRoutedTime c₀ ev = some t) : ev.PreservesSix := by
+  cases ev with
+  | evolved e => exact IpEvolvedEv.preservesSix_of_time_some timed
+  | orderedExpire4 _ _ _ | routedRedirect4 => trivial
+
 /-- Lift a single `q.six`-preserving `IpNativeRoutedStep` across any `realSix`
 sharing `held` and `defaultRouter`. -/
 theorem ipNativeRoutedStep_lift_six

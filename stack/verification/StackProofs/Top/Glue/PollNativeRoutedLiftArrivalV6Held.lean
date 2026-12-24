@@ -31,18 +31,22 @@ theorem RoutedV6Held.completes
       (Whole.whole H ipChoices).up ev = [up] ∧ (Whole.whole H ipChoices).down ev = [] ∧
       ((Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t) ∧
       ReadUp6 held.u up ∧
+      ((∃ pr record, ev = .completeReasm6 held.k (wire held.unit.val) (castOf held.cast != .unicast)
+          (.transport pr record)) ∨
+        ∃ out pr x, ev = .completeReasmIcmp6 t held.k (wire held.unit.val) (castOf held.cast != .unicast) out
+          (.toUpperLayer pr x) []) ∧
       ∀ pr dg, held.u = .Upward (.Transport pr dg) →
         wire dg.packet.val = wire held.unit.val ∧ dg.link = held.cast ∧
-        (∃ pr pos, Accepted6 wide (wire held.unit.val) pr pos) ∧ limit6 (wire held.unit.val) ≤ U32.max := by
+        (∃ pr pos, Accepted6 wide (wire held.unit.val) pr pos ∧ pr ≠ 58) ∧ limit6 (wire held.unit.val) ≤ U32.max := by
   rcases held.outcome with ⟨pr, record, recv, other, read, transport⟩ | ⟨pos, out, pr, x, accepted, recv, read, answer, _⟩
   · refine ⟨.completeReasm6 held.k (wire held.unit.val) (castOf held.cast != .unicast) (.transport pr record),
       .upward (.transport pr record),
       ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV6, held.notAbandoned, held.notTooLong,
         held.finished, held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, recv, other, by simp [held.heldEq]⟩,
-      rfl, rfl, rfl, rfl, Or.inl rfl, read, fun pr' dg up => ?_⟩
+      rfl, rfl, rfl, rfl, Or.inl rfl, read, .inl ⟨pr, record, rfl⟩, fun pr' dg up => ?_⟩
     obtain ⟨packet, link, limit⟩ := transport pr' dg up
-    obtain ⟨pos, accepted, _⟩ := recv
-    exact ⟨packet, link, ⟨pr, pos, accepted⟩, limit⟩
+    obtain ⟨pos, accepted, icmp, _⟩ := recv
+    exact ⟨packet, link, ⟨pr, pos, accepted, icmp⟩, limit⟩
   · have shown : out ≠ .none := by
       rintro rfl
       cases up : held.u with
@@ -53,7 +57,7 @@ theorem RoutedV6Held.completes
       ⟨held.r, held.n, held.z, held.body, held.code, held.memQ, held.kV6, held.notAbandoned, held.notTooLong,
         held.finished, held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, recv, pos, q.paths, q.sent6Frag,
         accepted, answer q t q.paths q.sent6 q.sent6Frag, by simp [held.heldEq]⟩,
-      rfl, rfl, ?_, rfl, Or.inr rfl, read, fun pr' dg up => ?_⟩
+      rfl, rfl, ?_, rfl, Or.inr rfl, read, .inr ⟨out, pr, x, rfl⟩, fun pr' dg up => ?_⟩
     · cases out with
       | none => exact absurd rfl shown
       | transport _ _ | error _ _ => rfl
@@ -78,7 +82,7 @@ theorem ipNativeRouted_held_onTime
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
-  obtain ⟨ev, _, step, showsBelow, showsAbove, showsUp, _, time, _, _⟩ := held.completes H t
+  obtain ⟨ev, _, step, showsBelow, showsAbove, showsUp, _, time, _⟩ := held.completes H t
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg s.reasm
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftV6Timeout
+import StackProofs.Top.Glue.PollNativeEndReason6
 import IpLayer.Top.LaterClock
 
 /-! Exact IPv6 end-slot expiry while preserving the active IPv4 Redirect. -/
@@ -61,7 +62,9 @@ theorem ipNativeRoutedInv_end_slot6
       r1.count = s.reasm.count ∧ r1.data_max = s.reasm.data_max ∧ r1.holding = s.reasm.holding ∧
       (∀ f, owe = some f → f.bytes.length ≤ 1280) ∧
       (∀ ss1, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
-        ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) := by
+        ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }) ∧
+      (IpNativeStaticRoutes6Clean r6 st.q.paths → EndReason6 (hostOf c e4 e6 g4 g6) r4 r6 st.q eff.val
+        (keyOf (ss.val[atIdx.val]'hvl).key) owe) := by
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { st.q with paths := { st.q.paths with routes := st.q.paths.routes.filter (fun e => e.key.ipv6) } }
   let stV6 : IpEvolvedState := { st with q := qV6 }
@@ -135,9 +138,12 @@ theorem ipNativeRoutedInv_end_slot6
       last4_empty := hinv.routeCache.last4_empty
       last6_valid := hinv1.routeCache.last6_valid }
     paths := by rw [hred1]; simpa [Whole.State.owe] using hinv.paths }
-  exact ⟨h1, r1, owe, hrun_eq, hstep_r, hinv_r, hcore.now, hcore.config, hred1,
+  refine ⟨h1, r1, owe, hrun_eq, hstep_r, hinv_r, hcore.now, hcore.config, hred1,
     hcore.pmtu6, hcore.has_pmtu6, hcore.path_mtu_entries, hcore.payload_max,
-    post.count, post.data_max, post.holding, post.owe_size, post.slots_free⟩
+    post.count, post.data_max, post.holding, post.owe_size, post.slots_free, fun clean => ?_⟩
+  obtain ⟨sg6, owed⟩ := post.explained hHostV6 hinv.toEvolvedV6Only hinv6 heff_ge heff_lt hat hss hbs
+    hsl_act hv6 hmem hunf hexp_rfc hreasm hmatch
+  exact EndOwed6.reason owed hinv.paths clean
 
 end RoutedLiftV6Aux
 

@@ -100,7 +100,8 @@ def v6.gather
                 } eff v6.REASSEMBLY_MS
             if «at» = r.count
             then
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip1 with reasm := r })
+              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
+                { ip1 with host := { ip1.host with now := eff }, reasm := r })
             else
               let (p1, r1) ←
                 reasm.Reassembly.place memoryMemoryInst r «at» start data

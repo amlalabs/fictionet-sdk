@@ -2627,10 +2627,15 @@ impl<M: Memory> Ip<M> {
     /// Ends the reassembly of `key` if its deadline has come by `now`, so a
     /// fragment that comes after the deadline starts a new datagram and
     /// never completes the old one (RFC 1122 section 3.3.2, RFC 8200
-    /// section 4.5).
+    /// section 4.5). When `key` has no reassembly, every one whose deadline
+    /// has come ends first, with the Time Exceeded it owes, as at a pull, so
+    /// its slot is free for the new datagram (Linux ends each at its
+    /// deadline, `ip_expire`).
     pub(crate) fn expire_key(&mut self, key: &Key, now: u64) {
         let at = self.reasm.find(key);
-        if (at < self.reasm.count) && self.reasm.expired(at, now) {
+        if at == self.reasm.count {
+            self.expire(now);
+        } else if self.reasm.expired(at, now) {
             self.end_slot(at, now);
         }
     }

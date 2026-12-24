@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeReasmSweep
 import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.EndSlot
@@ -52,6 +53,7 @@ structure NativeEndSlot4Post
         { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }
+  ends : ev.reasmEnd = some (eff.val, keyOf (ss.val[atIdx.val]'hvl).key)
   silent : ipEvolvedBelow c₀ ev = [] ∧ ipEvolvedAbove c₀ ev = [] ∧
     ipEvolvedUp c₀ ev = [] ∧ ipEvolvedDown c₀ ev = [] ∧ ipEvolvedTime c₀ ev = some eff.val
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
@@ -157,7 +159,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       routeCache := ⟨hm.routeCache.last4_empty, hm.routeCache.last6_valid⟩
       reasm := ⟨rcfg, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
-      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
+      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4
       sound := fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hm.v4Live s0 d0 p0 i0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)
@@ -213,11 +215,12 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
         IpEvolvedStep c₀ st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
         (ipEvolvedBelow c₀ ev = [] ∧ ipEvolvedAbove c₀ ev = [] ∧
           ipEvolvedUp c₀ ev = [] ∧ ipEvolvedDown c₀ ev = [] ∧ ipEvolvedTime c₀ ev = some eff.val) →
+        (ends : ev.reasmEnd = some (eff.val, k) := by rfl) →
         ∃ h1 r1 owe ev', NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev' :=
-      fun ev hto hst_step hsil =>
+      fun ev hto hst_step hsil hends =>
       ⟨{ s.host with now := eff }, r1, [], ev, {
         run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hto, bind_ok]
-        step := hst_step, silent := hsil
+        step := hst_step, silent := hsil, ends := hends
         inv := by
           have hqeq : ({ q with owed := q.owed ++ [], reasm := qr' } : Whole.State) = { q with reasm := qr' } := by
             simp only [List.append_nil]
@@ -561,7 +564,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
                   hsrc_o hdst_o hx_o⟩
           exact ⟨h1, r1, owe, .configuredExpire4 eff.val k owe, {
             run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hto, bind_ok]
-            step := hstep_ev, silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
+            step := hstep_ev, silent := ⟨rfl, rfl, rfl, rfl, rfl⟩, ends := rfl
             inv := hmk_inv h1 { q with owed := q.owed ++ owe } hsp.inv rfl
             count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
             now_eq := hsp.now_eq, limit_last := congrArg icmp.Limit.last hsp.limit_eq
@@ -623,7 +626,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
         mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
         reply := Or.inl ⟨rfl, hab_or_z0.elim Or.inl (fun h => Or.inr (Or.inl h))⟩
         state_eq := by simp [q, qr', hheld_eq] })
-      silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
+      silent := ⟨rfl, rfl, rfl, rfl, rfl⟩, ends := rfl
       inv := by
         have hqeq : ({ q with owed := q.owed ++ [], reasm := qr' } : Whole.State) = { q with reasm := qr' } := by
           simp only [List.append_nil]
@@ -635,41 +638,8 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       icmp_count := rfl, icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
       owe_size := fun _ h => (nomatch h), slots_free := hslices }⟩
 
-/-- The existing prepare invariant supplies the cache and route-choice premises of IPv4 expiry. -/
-theorem ipNativeEvolvedInv_end_slot4
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (hMtu : c.mtu = c₀.mtu)
-    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
-    (hat : atIdx.val < s.reasm.count.val)
-    (ss : Slice reasm.Slot) (bs : Slice U8)
-    (hss : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
-    (hbs : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
-    (hvl : atIdx.val < ss.val.length)
-    (hsl_act : (ss.val[atIdx.val]'hvl).phase.isActive = true)
-    (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
-    (r_ent : FictionetSpec.Ip.Host.Reassembly)
-    (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
-    (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.deadline ≤ eff.val)
-    {rcfg : HostConfig}
-    (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
-    (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
-      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
-    (plain4 : c.any_ip = false ∨ r4 = []) :
-    ∃ h1 r1 owe ev, NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev :=
-  ipNativeEvolvedInv_end_slot4_of_noBcastTie (plain4 := plain4) hHost hMtu hR4Eq hR6Eq hinv
-    hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl
-    hsl_act hv4 r_ent hmem hunf hexp_rfc hreasm hmatch
-
 end NativePrepareExpire4
 
 #print axioms ipNativeEvolvedInv_end_slot4_of_noBcastTie
-#print axioms ipNativeEvolvedInv_end_slot4
 
 end StackGlue.Poll

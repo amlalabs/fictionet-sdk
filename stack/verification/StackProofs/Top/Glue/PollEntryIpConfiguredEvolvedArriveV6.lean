@@ -51,7 +51,7 @@ private theorem v6_untimed_keeps_held
     have hq_eq : q' = q0 := hstep.2
     have : q0.held = some k := by rw [← hq_eq]; exact hh1
     rw [hh0] at this; cases this
-  | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | evictReasm6 _ _ _ _ _ _ => cases htn
+  | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | dropFull6 _ _ _ => cases htn
   | _ => exact absurd hbel (by simp [Whole.whole, Machines.Rfc.ofSteps])
 
 /-- Exact `IpEvolvedArrives` for IPv6 packets `.Packet (.Ipv6 p mc)` directly
@@ -108,7 +108,10 @@ theorem ipEvolvedAt_arrive_v6
       exact ⟨h0, by simp only [hr6nz, ↓reduceIte]; exact hset_ok, hinv0, by rw [h0_val, hclk, callNow_val]; omega,
         fun hlo => leftOwed_of_set_now hset_ok hcn_lt hlo, Or.inr h0_val⟩
   let s0 := { s with host := h0 }
-  obtain ⟨a, s', harr6, _, hbody6⟩ := v6_arrive_evolved s0 st.q hinv0 atSt.v6_entries atSt.unfinished
+  have hns0 : r4 = [] ∨ NoStaleRoute4 (redirOf h0) st.q.paths := by
+    rw [redirOf_of_set_now hset_branch]; exact hns
+  obtain ⟨a, s', harr6, _, hbody6⟩ := v6_arrive_evolved s0 st atSt.hostConfig_eq
+    atSt.routes4Eq atSt.routes6Eq hinv0 atSt.v6_entries atSt.unfinished hns0 htie plain4
     hinv0.owed.count_pos plain6 (callNow now) t ht0 ht_lt lc p
   have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -144,29 +147,21 @@ theorem ipEvolvedAt_arrive_v6
         Kept r RfcFormIpReading.ipReading (l ++ pre) h ∧ r.At t pre ∧
         r.latest (l ++ pre) ≤ s1.host.now.val ∧
         ((q0.aged = s1.host.now.val ∧ s1.host.now.val = r.latest (l ++ pre)) ∨ s1.host.now.val = t) := by
-      rcases hpre with (⟨rfl, hs1_eq0, rfl⟩ | ⟨k_e, owe, sg6_e, rfl, hrt_e, hst_e, hnow_e⟩) | ⟨preW, rfl, hsp⟩
-      · refine ⟨by simpa using atSt.runs, by simpa using atSt.kept, (fun _ hx => by cases hx), ?_, ?_⟩
-        · rw [List.append_nil, ← atSt.now_eq, hs1_eq0]; rcases hs0_sync with ⟨_, hnw⟩ | hnw
-          · change s.host.now.val ≤ h0.now.val; rw [hnw]
-          · change s.host.now.val ≤ h0.now.val; rw [hnw, hclk]; exact Nat.le_max_right _ _
-        · rw [hs1_eq0]; rcases hs0_sync with ⟨_, hnw⟩ | hnw
-          · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged], by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
-          · exact Or.inr hnw
-      · let evP := IpEvolvedEv.routed (.expireReasm6 t k_e owe) t none sg6_e
-        have hstepP : IpEvolvedStep c₀ st evP st0 :=
-          ⟨id, (by intro hr; cases hr), Or.inr rfl, (fun _ hc => by cases hc),
-           fun gw hgw => by rw [atSt.routes6Eq]; exact hrt_e gw hgw, q0, by rw [atSt.hostConfig_eq]; exact hst_e, rfl⟩
-        have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [evP]) st0 :=
-          .snoc atSt.runs hstepP
-        have hkeptP : Kept r RfcFormIpReading.ipReading (l ++ [evP]) h := by
-          have := ipEvolved_kept_snoc (xs := []) (runs_init_of_ctor6 hrunP) atSt.kept rfl rfl .nil .nil
-          simpa using this
-        have hAtP : r.At t [evP] := by
-          intro x hx tx htx; have hxe := List.mem_singleton.mp hx; rw [hxe] at htx
-          change some t = some tx at htx; injection htx with htx; exact htx.symm
-        have hlatP : r.latest (l ++ [evP]) ≤ s1.host.now.val := by
-          rw [hnow_e]; exact ipEvolved_latest_le_of_at (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _) hAtP
-        exact ⟨hrunP, hkeptP, hAtP, hlatP, Or.inr hnow_e⟩
+      rcases hpre with ⟨_, _, ends⟩ | ⟨_, preW, rfl, hsp⟩
+      · replace ends := ends.run
+        have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ pre) st0 :=
+          runs_then atSt.runs ends.runs
+        obtain ⟨hkeptP, hAtP, hlatP⟩ := SilentRun.log (r := r) ends rfl rfl rfl rfl rfl
+          ⟨_, runs_init_of_ctor6 hrunP⟩ atSt.kept (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _)
+        refine ⟨hrunP, hkeptP, hAtP, ?_⟩
+        by_cases none_ : pre = []
+        · obtain ⟨hs1_eq0, hq0_eq⟩ := ends.none_ended none_
+          rw [hs1_eq0, hq0_eq, none_, List.append_nil, ← atSt.now_eq]
+          rcases hs0_sync with ⟨_, hnw⟩ | hnw
+          · exact ⟨by change s.host.now.val ≤ h0.now.val; rw [hnw], .inl ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged],
+              by change h0.now.val = _; rw [hnw]⟩⟩
+          · exact ⟨by change s.host.now.val ≤ h0.now.val; rw [hnw, hclk]; exact Nat.le_max_right _ _, .inr hnw⟩
+        · exact ⟨by rw [hlatP none_, ends.now_eq none_], .inr (ends.now_eq none_)⟩
       · have hrunP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ preW.map .normal) st0 :=
           ipEvolved_runs_append6 atSt.runs (runs_normal_of_whole atSt.hostConfig_eq hsp.no_reconfig
             (fun ev hev => Whole.not_setsHost_of_above_nil (List.flatMap_eq_nil_iff.mp hsp.above_nil ev hev)) hsp.runs)
@@ -365,7 +360,7 @@ theorem ipEvolvedAt_arrive_v6
           · exact hAt1 evE (by simp) tx htx
           · obtain ⟨ew, hew, rfl⟩ := List.mem_map.mp hx
             change ipEvolvedTime c₀ (.normal ew) = some tx at htx
-            rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ew _ (Or.inl rfl), (hag.silent ew hew).2.2.2.2] at htx
+            rw [ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ew _ (Or.inl rfl), (hag.silent ew hew).2.2.2.2.1] at htx
             injection htx with htx; exact htx.symm
           · have htm2e : ipEvolvedTime c₀ ev2E = (Whole.whole (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ipChoices).time ev2 :=
               ipEvolvedTime_eq_whole c₀ (.fixed (hostOf c e4 e6 st.groups4 st.groups6)) ev2 _ hev2_form
@@ -411,7 +406,7 @@ theorem ipEvolvedAt_arrive_v6
                   rcases hstep.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
                   · exact hrec
                   · cases hc
-              | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | evictReasm6 _ _ _ _ _ _ => cases htn
+              | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | dropFull6 _ _ _ => cases htn
               | _ => cases hbel
             | _ => exact False.elim hru
           | _ => exact False.elim hru

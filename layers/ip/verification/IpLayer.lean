@@ -5,6 +5,9 @@ import IpLayer.Top.Given.Split
 import IpLayer.Top.HostAddresses
 import IpLayer.Top.Multicast.CallAnswers
 import IpLayer.Top.OptionBounds
+import IpLayer.Top.OverPaddedReport
+import IpLayer.Top.Unreported6
+import IpLayer.Top.WrongHeader6
 
 /-! # The IP layer's proofs
 

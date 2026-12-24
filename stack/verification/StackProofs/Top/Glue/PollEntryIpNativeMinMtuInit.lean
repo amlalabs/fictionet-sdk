@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Lemmas.LimitsValid
+import IpLayer.Top.Fragment.SlotRoom
 import IpLayer.Step.Build
 import IpLayer.Top.Layout
 
@@ -283,6 +284,10 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       slotsFrozen := rfl
       ringFrozen := rfl
       dataRoom := by
+        refine ⟨?_, fun runs => ?_⟩
+        swap
+        · have six : 1460 ≤ layout.data_max.val := limOk.slot_room6 runs
+          rw [hsEq]; change 1460 ≤ ip0.reasm.data_max.val; rw [hr0, hnew0.data_max_eq]; exact six
         unfold FictionetSpec.Ip.Host.limit4 hostOf RfcFormIpReading.ipHostOf ipv4MinReassembly
         dsimp only
         have hMtuHi' : mtu.val ≤ 65535 := hMtuHi

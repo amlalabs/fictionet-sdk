@@ -1,3 +1,4 @@
+import IpLayer.Top.AsksEcho6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Echo
 import IpLayer.Lemmas.V6.Icmp.V6Icmp
 
@@ -50,9 +51,7 @@ theorem v6_icmp_dispatch_ev
            else do let o1 ← v6.quoted h at_ fragments p
                    match o1 with | none => ok (.Done, host) | some e => ok (.Up e, host)
       | some (.V6EchoRequest _ req) =>
-        do let b ← v6.multicast h.destination
-           if b then ok (.Done, host)
-           else do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
+        do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
       | some (.V6EchoReply _) => ok (.Done, host)
       | some (.V6Unknown k _) =>
         if k < 128#u8 then
@@ -111,17 +110,24 @@ structure V6IcmpEvolvedOut
   limit : h'.limit = s.host.limit
   reasm_eq : q'.reasm = q.reasm
   aged_eq : q'.aged = q.aged
+  reply : ∀ out position, act = .reply out → Accepted6 wide (wire p.val) 58 position →
+    EchoReply6 c e4 e6 r6 g4 g6 (redirOf s.host) s.host.now.val
+      (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩))
+      (wire p.val) position sg6 owe := by intro _ _ h; cases h
+  silent : ∀ position, act = .discard → Accepted6 wide (wire p.val) 58 position → EchoAt6 (wire p.val) position →
+    NoEchoReply6 c e4 e6 g4 g6 (wire p.val) := by intro _ h; cases h
 
 theorem v6_icmp_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    {taken : TakenAddress} (router : taken.v6.isSome = true → e6 ≠ [])
+    {taken : TakenAddress}
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
-    (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
@@ -160,9 +166,17 @@ theorem v6_icmp_taking
     exact ⟨{
       a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
       icmp_ok := hdisp, route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-      inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+      inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+      silent := fun position _ accepted echo => absurd herr (hacc_uniq position accepted ▸ echo.1 err) }⟩
   | some msg =>
     obtain ⟨hno_err, hck, hmean⟩ := hom_spec
+    have other_kind : ∀ {x : Icmp6Message}, icmp6Meaning m = some x → (∀ code id sq data, x ≠ .echoRequest code id sq data) →
+        ∀ position, Icmp6Action.discard = .discard →
+          Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) 58 position →
+          EchoAt6 (wire p.val) position → NoEchoReply6 c e4 e6 g4 g6 (wire p.val) := by
+      rintro x hx other position - accepted ⟨-, code, id, sq, data, echo⟩
+      rw [hacc_uniq position accepted] at echo
+      exact absurd (Option.some.inj (hx.symm.trans echo)) (other code id sq data)
     have hquoted_branch : ∀ (x : Icmp6Message),
         icmp6Meaning m = some x → errorQuote6 x = some (m.drop 8) →
         (∀ act, (match deliveredQuotedProtocol6 (m.drop 8) with
@@ -195,7 +209,8 @@ theorem v6_icmp_taking
           exact ⟨{
             a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
             icmp_ok := hbody_eq, route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-            inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+            inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+            silent := other_kind hx fun _ _ _ _ same => by rw [same] at hxq; simp [errorQuote6] at hxq }⟩
         | some pr =>
           have raw := invokingProtocol_of_delivered6 selected
           have unsupported : pr = 58 ∨ pr = 50 ∨ pr = 51 := by
@@ -347,7 +362,8 @@ theorem v6_icmp_taking
           a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
           icmp_ok := by rw [hdisp]; exact v6_step_bind (show lift (UScalar.cast .Usize mtu) = ok _ from rfl) (by rw [v6_if_t hlt1280])
           route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+          silent := other_kind hmean (by intro _ _ _ _ h; cases h) }⟩
       · have hge_v : 1280 ≤ mtu.val := by
           have h1 : v6.MTU_MIN.val ≤ (UScalar.cast .Usize mtu : Usize).val := by scalar_tac
           omega
@@ -431,12 +447,10 @@ theorem v6_icmp_taking
           a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
           icmp_ok := by rw [hdisp, v6_if_f hk]
           route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
+          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl
+          silent := other_kind hmean (by intro _ _ _ _ h; cases h) }⟩
     | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
-      obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
-      have hdst_mc_iff : multicast6 (natBytes 16 h.destination.val) = v6IsMulticast dst6.toNat := by
-        rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, multicast6_natBytes _ (u128_lt _)]; rfl
       have ht128 : icmpType m = 128 := by
         have hm' := hmean; unfold icmp6Meaning at hm'
         by_cases htr : m.length < (if icmp6IsKnown (icmpType m) then 8 else 4)
@@ -457,85 +471,60 @@ theorem v6_icmp_taking
         by_cases hlt : icmpType m < 128
         · rw [v6_if_t hlt] at hm'; cases hm'
         · rw [v6_if_f hlt] at hm'; cases hm'
-      by_cases hmd : multicast6 (natBytes 16 h.destination.val) = true
-      · have hnd128 : icmp6NdNoFragmentType (icmpType m) = false := by
-          rw [ht128]; decide
-        have hans : Answer6 (q.cfg6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices now.val q.paths q.sent6 q.sent6Frag
-            (wire p.val) at_.val .discard [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) := by
-          refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
-            fun ⟨er, her⟩ => absurd her (hno_err er)⟩
-          unfold Icmp6AllowedAction Icmp6MessageAction
-          simp only [show icmp6NdNoFragmentType (icmpType (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val))) = false from hnd128,
-            Bool.false_eq_true, and_false, ↓reduceIte]
-          exact ⟨hmean, Or.inr ⟨trivial, Or.inl (by rw [← hdst_mc_iff]; exact hmd)⟩⟩
-        have hstep : Whole.Step (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none none) ipChoices q
-            (.icmp6 now.val (wire p.val) (IpLayerV4.castOf link != .unicast) .none .discard []) q :=
-          StepIcmp6Facts.step (position := at_.val) (paths := q.paths) (sent6Frag' := q.sent6Frag)
-            { upward := rfl, accepted := hacc, answer := hans, state_eq := by cases q; simp }
+      obtain ⟨h', hecho⟩ :=
+        v6_echo_taking s q now hinv aged h at_ req p h40 h40_at hle hend_le hend32
+          hlim hsrc hdst haddr hno_err hmean (hasFragmentHeader6 (wire p.val))
+      rcases hecho.outcome with ⟨act, owe, sg6, hanswered⟩ | ⟨_, hfull⟩
+      · have hicmp_ok : v6.icmp mem s.host now false p = ok (.Done, h') := by
+          rw [hdisp]; exact v6_step_bind hecho.echo_ok rfl
+        have hacc' : Accepted6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) 58 at_.val := by
+          have hwalk : ∀ lim nh pos fld fst,
+              walkFrom (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) lim nh pos fld fst =
+                walkFrom (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) lim nh pos fld fst := by
+            intro lim nh pos fld fst
+            have hoptRaw : ∀ grp hp fuel p0 fin,
+                optionsRaw (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) grp hp fuel p0 fin =
+                  optionsRaw (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) grp hp fuel p0 fin := by
+              intro grp hp fuel; induction fuel with
+              | zero => intros; rfl
+              | succ fuel ih => intro p0 fin; simp only [optionsRaw, ih]; rfl
+            have hopt : ∀ grp hp fuel p0 fin,
+                options (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) grp hp fuel p0 fin =
+                  options (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) grp hp fuel p0 fin := by
+              intro grp hp fuel p0 fin; simp only [options, hoptRaw]
+            have hw : ∀ grp fuel nh0 p0 fld0 fst0,
+                walk (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) lim grp fuel nh0 p0 fld0 fst0 =
+                  walk (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) lim grp fuel nh0 p0 fld0 fst0 := by
+              intro grp fuel; induction fuel with
+              | zero => intros; rfl
+              | succ fuel ih => intro nh0 p0 fld0 fst0; simp only [walk, hopt, ih]; rfl
+            exact hw _ _ _ _ _ _
+          exact ⟨hacc.1, hacc.2.1, by rw [hwalk]; exact hacc.2.2⟩
+        have hnot_up : (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) .none | _ => True) := by
+          rcases hanswered.owe_shape with ⟨_, hnu⟩ | ⟨_, _, rfl⟩
+          · cases act with | toUpperLayer pr msg => exact absurd rfl (hnu pr msg) | _ => trivial
+          · trivial
+        have hstep : Whole.Step (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) ipChoices q
+            (.icmp6 now.val (wire p.val) (IpLayerV4.castOf link != .unicast) .none act owe)
+            { q with owed := q.owed ++ owe } :=
+          ⟨by cases act with | toUpperLayer _ _ => exact hnot_up | _ => rfl,
+            at_.val, q.paths, q.sent6Frag, hacc', hanswered.answer, rfl⟩
         exact ⟨{
-          a := .Done, h' := s.host, out := .none, act := .discard, owe := [], sg6 := none, q' := q
-          icmp_ok := by rw [hdisp]; exact v6_step_bind hmc_ok (by rw [hmc_v, v6_if_t hmd])
-          route_ok := (fun _ h => by cases h), step := hstep, arrival_out := rfl
-          inv := hinv, core := hostSameCore_refl s.host, limit := rfl, reasm_eq := rfl, aged_eq := rfl }⟩
-      · have hmd_f : multicast6 (natBytes 16 h.destination.val) = false := Bool.eq_false_iff.mpr hmd
-        obtain ⟨h', hecho⟩ :=
-          v6_echo_taking s q now router hinv aged h at_ req p h40 h40_at hle hend_le hend32
-            hlim hsrc hdst haddr hmd_f hno_err hmean (hasFragmentHeader6 (wire p.val))
-        rcases hecho.outcome with ⟨act, owe, sg6, hanswered⟩ | ⟨_, hfull⟩
-        · have hicmp_ok : v6.icmp mem s.host now false p = ok (.Done, h') := by
-            rw [hdisp]; exact v6_step_bind hmc_ok (by rw [hmc_v, v6_if_f hmd]; exact v6_step_bind hecho.echo_ok rfl)
-          have hacc' : Accepted6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) 58 at_.val := by
-            have hwalk : ∀ lim nh pos fld fst,
-                walkFrom (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) lim nh pos fld fst =
-                  walkFrom (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) lim nh pos fld fst := by
-              intro lim nh pos fld fst
-              have hoptRaw : ∀ grp hp fuel p0 fin,
-                  optionsRaw (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) grp hp fuel p0 fin =
-                    optionsRaw (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) grp hp fuel p0 fin := by
-                intro grp hp fuel; induction fuel with
-                | zero => intros; rfl
-                | succ fuel ih => intro p0 fin; simp only [optionsRaw, ih]; rfl
-              have hopt : ∀ grp hp fuel p0 fin,
-                  options (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) grp hp fuel p0 fin =
-                    options (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) grp hp fuel p0 fin := by
-                intro grp hp fuel p0 fin; simp only [options, hoptRaw]
-              have hw : ∀ grp fuel nh0 p0 fld0 fst0,
-                  walk (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) lim grp fuel nh0 p0 fld0 fst0 =
-                    walk (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) lim grp fuel nh0 p0 fld0 fst0 := by
-                intro grp fuel; induction fuel with
-                | zero => intros; rfl
-                | succ fuel ih => intro nh0 p0 fld0 fst0; simp only [walk, hopt, ih]; rfl
-              exact hw _ _ _ _ _ _
-            exact ⟨hacc.1, hacc.2.1, by rw [hwalk]; exact hacc.2.2⟩
-          have hnot_up : (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) (wire p.val) .none | _ => True) := by
-            rcases hanswered.owe_shape with ⟨_, hnu⟩ | ⟨_, _, rfl⟩
-            · cases act with | toUpperLayer pr msg => exact absurd rfl (hnu pr msg) | _ => trivial
-            · trivial
-          have hstep : Whole.Step (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) ipChoices q
-              (.icmp6 now.val (wire p.val) (IpLayerV4.castOf link != .unicast) .none act owe)
-              { q with owed := q.owed ++ owe } :=
-            ⟨by cases act with | toUpperLayer _ _ => exact hnot_up | _ => rfl,
-              at_.val, q.paths, q.sent6Frag, hacc', hanswered.answer, rfl⟩
-          exact ⟨{
-            a := .Done, h' := h', out := .none, act := act, owe := owe, sg6 := sg6, q' := { q with owed := q.owed ++ owe }
-            icmp_ok := hicmp_ok, route_ok := hanswered.route_ok, step := hstep, arrival_out := rfl
-            inv := hanswered.inv, core := hecho.core, limit := hecho.limit, reasm_eq := rfl, aged_eq := rfl }⟩
-        · exfalso
-          have hb : byteAt (wire p.val) at_.val = 128 := by
-            have h := ht128
-            simp only [icmpType, byteAt, m, slice] at h
-            by_cases hz : limit6 (wire p.val) - at_.val = 0
-            · rw [hz] at h; simp at h
-            · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
-          have hlt : at_.val < p.length := by
-            by_contra hge
-            rw [byteAt_wire_ge _ _ (by simp only [Slice.length] at hge; omega)] at hb
-            omega
-          have h128 : p.val[at_.val] = 128#u8 := by
-            apply UScalar.eq_of_val_eq
-            rw [← byteAt_wire p.val at_.val hlt, hb]; rfl
-          have := hroom ⟨hlt, h128⟩
-          omega
+          a := .Done, h' := h', out := .none, act := act, owe := owe, sg6 := sg6, q' := { q with owed := q.owed ++ owe }
+          icmp_ok := hicmp_ok, route_ok := hanswered.route_ok, step := hstep, arrival_out := rfl
+          inv := hanswered.inv, core := hecho.core, limit := hecho.limit, reasm_eq := rfl, aged_eq := rfl
+          reply := fun out position made accepted => by rw [hacc_uniq position accepted]; exact hanswered.reply out made
+          silent := fun _ none_ _ _ => hanswered.silent none_ }⟩
+      · exfalso
+        have hb : byteAt (wire p.val) at_.val = 128 := by
+          have h := ht128
+          simp only [icmpType, byteAt, m, slice] at h
+          by_cases hz : limit6 (wire p.val) - at_.val = 0
+          · rw [hz] at h; simp at h
+          · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
+        obtain ⟨_, asks, echo, -⟩ := asks_echo6 hdec htail
+        have := hroom (asks.trans (congrArg ok (echo.2 ⟨hb, hno_err⟩)))
+        omega
     | _ =>
       dsimp only at hmean
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error src6 dst6 m hno_err)
@@ -549,7 +538,7 @@ theorem v6_icmp_evolved
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
-    (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
@@ -560,7 +549,7 @@ theorem v6_icmp_evolved
     (hlim : h.end.val = limit6 (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
     Nonempty (V6IcmpEvolvedOut c e4 e6 r4 r6 g4 g6 s q now link p) := by
-  have law := @v6_icmp_taking R MB c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
+  have law := @v6_icmp_taking R MB c e4 e6 r4 r6 g4 g6 s q now {}
   simp only [hostConfigTaking_none] at law
   exact law link p h at_ hinv aged hroom hdec htail haddr hacc h40 hv6 h40_at hle hend_le hend32
     hlim hsrc hdst

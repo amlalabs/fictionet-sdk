@@ -55,6 +55,7 @@ structure RoutedEndSlot4Post
         { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }
+  ends : ev.reasmEnd = some (eff.val, keyOf (ss.val[atIdx.val]'hvl).key)
   silent : ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
     ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
@@ -164,7 +165,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
       routeCache := ⟨hm.routeCache.last4_empty, hm.routeCache.last6_valid⟩
       reasm := ⟨rcfg, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
-      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
+      dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20 ∧ (1280 ≤ c.mtu.val → 1460 ≤ r1.data_max.val); rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4
       sound := fun k0 r0 hm0 => hm.sound k0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hm.v4Live s0 d0 p0 i0 r0 (by rw [hqm]; exact (List.mem_filter.mp hm0).1)
@@ -215,11 +216,12 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         IpNativeRoutedStep c₀ st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
         (ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
           ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val) →
+        (ends : ev.reasmEnd = some (eff.val, k) := by rfl) →
         ∃ h1 r1 owe ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev' :=
-      fun ev hto hst_step hsil =>
+      fun ev hto hst_step hsil hends =>
       ⟨{ s.host with now := eff }, r1, [], ev, {
         run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hto, bind_ok]
-        step := hst_step, silent := hsil
+        step := hst_step, silent := hsil, ends := hends
         inv := by
           have hqeq : ({ q with owed := q.owed ++ [], reasm := qr' } : Whole.State) = { q with reasm := qr' } := by simp only [List.append_nil]
           rw [hqeq]; exact hmk_inv { s.host with now := eff } q hinv_eff rfl
@@ -528,11 +530,12 @@ theorem ipNativeRoutedInv_end_slot4_ordered
               FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) router none) address) st.q.paths
                 (Whole.key4 f.bytes) f.nextHop ∧
               (address = {} ∨ st.Taking c₀ eff address none) ∧
-              ∀ gw, router = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst eff.val (some gw.bv)) :
+              ∀ gw, router = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst eff.val (some gw.bv))
+            (ends : ev.reasmEnd = some (eff.val, k) := by rfl) :
             ∃ h1' r1' owe' ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' :=
           ⟨h1, r1, owe, ev, {
             run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hto, bind_ok]
-            step := hstep_ev, silent := silent, hops := hops
+            step := hstep_ev, silent := silent, ends := ends, hops := hops
             inv := hmk_inv h1 { q with owed := q.owed ++ owe } hsp.inv rfl
             count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
             now_eq := hsp.now_eq, limit_last := congrArg icmp.Limit.last hsp.limit_eq
@@ -694,7 +697,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     exact ⟨{ s.host with now := eff }, r1, [], .orderedExpire4 eff.val k [], {
       run := by rw [hend_body, ite_eq_right hsend]
       step := mkQuiet (hab_or_z0.imp id Or.inl)
-      silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
+      silent := ⟨rfl, rfl, rfl, rfl, rfl⟩, ends := rfl
       inv := by
         have hqeq : ({ q with owed := q.owed ++ [], reasm := qr' } : Whole.State) = { q with reasm := qr' } := by simp only [List.append_nil]
         rw [hqeq]; exact hmk_inv { s.host with now := eff } q hinv_eff rfl

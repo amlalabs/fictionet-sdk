@@ -39,10 +39,10 @@ def ipv6.step
         then ipv6.fragment RecognizesInst p bounds «at»
         else
           if next = ipv6.AH
-          then ipv6.ah p bounds.end «at»
+          then ipv6.ah p bounds.end «at» field
           else
             if next = ipv6.ESP
-            then ipv6.esp p bounds.end «at»
+            then ipv6.esp p bounds.end «at» field
             else _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.Upper next «at»))
 
 theorem ipv6.step.up

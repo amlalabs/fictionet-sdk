@@ -1,5 +1,7 @@
 import FictionetLayerIp.Groups.reasm_Reassembly_covers
 import FictionetLayerIp.Groups.reasm_Reassembly_place_ipv4
+import IpLayer.Lemmas.Arrive.SlotsMove
+import IpLayer.Lemmas.Reassemble.ReasmPlaceExc
 
 /-! IPv4 placement keeps a covered range or attempts a write.
 
@@ -71,3 +73,26 @@ theorem place_ipv4_effect
       simpa only [noRange, ↓reduceIte] using placement
 
 end IpEffect
+
+/-! ### What these calls may do to the reassembly slots -/
+
+namespace IpLayerMoves
+
+open IpLayerWire
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+  {r r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+
+theorem reasm_place_ipv4_slots (laws : MemLaws mem) {i start last : Usize} {data : Slice U8}
+    {b : reasm.Placed}
+    (ran : reasm.Reassembly.place_ipv4 mem r i start last data = ok (b, r')) : SlotsEdited mem r.slots r'.slots := by
+  suffices all : ∀ out, reasm.Reassembly.place_ipv4 mem r i start last data = ok out → SlotsEdited mem r.slots out.2.slots from
+    all _ ran
+  unfold reasm.Reassembly.place_ipv4
+  answer_steps
+  all_goals first
+    | exact .refl _
+    | exact fun _ ran => reasm_place_slots laws ran
+
+end IpLayerMoves

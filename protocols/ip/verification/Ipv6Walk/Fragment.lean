@@ -200,7 +200,7 @@ def FragmentShows (cfg : Ipv6Config) (p : Slice U8) (bd : ipv6.Bounds) (a : Usiz
   | .Next n a' f => f = a ∧ FragAtomProps p bd n a a'
   | .End (.Fragment f) => FragEndProps cfg p bd a f
   | .End _ => False
-  | .Refused _ => True
+  | .Refused e => ∀ at_ field, e ≠ .IpsecMalformed at_ field
 
 private theorem sub_answers (x y : Usize) (h : y.val ≤ x.val) : ∃ z, x - y = ok z :=
   (ok_of_spec (Usize.sub_spec h)).imp fun _ h => h.1
@@ -229,14 +229,14 @@ private theorem fragment_walks (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
   rw [ProtoIp.ipv6_PAYLOAD_MAX_eq]
   split
   · rename_i hj
-    exact walks_ok trivial
+    exact walks_ok (by intro _ _ same; cases same)
   rename_i hj
   have hj' : ¬ bd.payload.val > 65535 := by scalar_tac
   refine walks_step (Usize.sub_spec (x := bd.end) (y := a) (by scalar_tac)) fun i hi => ?_
   have hi := hi.1
   split
   · rename_i h8
-    exact walks_ok trivial
+    exact walks_ok (by intro _ _ same; cases same)
   rename_i h8
   have fits : a.val + 8 ≤ bd.end.val := by scalar_tac
   refine walks_step (idx_spec p a (by omega)) fun nx hnx => ?_
@@ -268,7 +268,7 @@ private theorem fragment_walks (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
   simp only [eo, en, em]
   by_cases hh : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ byteAt (wire p.val) a.val = 0
   · obtain ⟨ho, hn⟩ := hh
-    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte]; exact walks_ok trivial
+    simp only [ho, hn, decide_true, Bool.and_self, ↓reduceIte]; exact walks_ok (by intro _ _ same; cases same)
   by_cases ha : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ ¬ be16 (wire p.val) (a.val + 2) % 2 = 1
   · obtain ⟨ho, hm⟩ := ha
     have hn : ¬ byteAt (wire p.val) a.val = 0 := fun h => hh ⟨ho, h⟩
@@ -298,7 +298,7 @@ private theorem fragment_walks (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
     have := byteAt_lt (wire p.val) (a.val + 2 + 1); omega
   have hpl : bd.payload.val ≤ 65535 := by omega
   by_cases hmis : be16 (wire p.val) (a.val + 2) % 2 = 1 ∧ ¬ (bd.end.val - a.val - 8) % 8 = 0
-  · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte]; exact walks_ok trivial
+  · simp only [hmis, not_false_eq_true, and_self, ↓reduceIte]; exact walks_ok (by intro _ _ same; cases same)
   simp only [hmis, ↓reduceIte]
   have hfine : be16 (wire p.val) (a.val + 2) % 2 = 1 → (bd.end.val - a.val - 8) % 8 = 0 := by
     intro h; by_contra h'; exact hmis ⟨h, h'⟩
@@ -314,7 +314,7 @@ private theorem fragment_walks (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
     rw [hi6, hi5, hi4, hbv, ov, lv]
   split
   · rename_i hbig
-    exact walks_ok trivial
+    exact walks_ok (by intro _ _ same; cases same)
   rename_i hsmall
   have small : ¬ (a.val - 40) +
       8 * (be16 (wire p.val) (a.val + 2) / 8) + (bd.end.val - a.val - 8) > 65535 := by
@@ -329,7 +329,7 @@ private theorem fragment_walks (p : Slice U8) (bd : ipv6.Bounds) (a : Usize)
     hb1.symm
   split
   · rename_i hffi
-    exact walks_ok trivial
+    exact walks_ok (by intro _ _ same; cases same)
   rename_i hok
   exact walks_ok
     { at_eq := rfl

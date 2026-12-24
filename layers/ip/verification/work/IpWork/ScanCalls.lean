@@ -12,7 +12,6 @@ counted_work fictionet_layer_ip.Counted.v6.Host.own6
 counted_work fictionet_layer_ip.Counted.multicast.has_group4
 counted_work fictionet_layer_ip.Counted.multicast.has_group6
 counted_work fictionet_layer_ip.Counted.reasm.Reassembly.first_free
-counted_work fictionet_layer_ip.Counted.reasm.Reassembly.oldest
 
 namespace fictionet_layer_ip.Counted
 

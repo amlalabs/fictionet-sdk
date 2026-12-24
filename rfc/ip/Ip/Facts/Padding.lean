@@ -177,12 +177,12 @@ declares no length (RFC 2675 3): that reading always stops with an error. -/
 theorem encodes6_declares_length :
     ¬ (v6PayloadLength b = 0 ∧ v6NextHeader b = nhHopByHop ∧ v6ValidJumboField b = none) := by
   intro special
-  have props := (ipv6Walk_props cfg b).2
+  have props := (ipv6Walk_props cfg.withIpsec b).2
   have len := encodes6_len h
   have total := h.2.1
   unfold ipv6Walk at props
   rw [ite_eq_left_of_eq_true _ _ (eq_true special)] at props
-  have stops : ∃ es, (ipv6Walk cfg b).result = .error es := by
+  have stops : ∃ es, (ipv6Walk cfg.withIpsec b).result = .error es := by
     unfold ipv6Walk
     rw [ite_eq_left_of_eq_true _ _ (eq_true special)]
     split
@@ -194,7 +194,7 @@ theorem encodes6_declares_length :
         · exact ⟨_, rfl⟩
         · exact ⟨_, rfl⟩
   obtain ⟨es, err⟩ := stops
-  obtain ⟨nonempty, kinds⟩ := (ipv6Walk_props cfg b).2 es err
+  obtain ⟨nonempty, kinds⟩ := (ipv6Walk_props cfg.withIpsec b).2 es err
   obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil es nonempty
   have hard := List.all_eq_true.mp kinds e he
   simp only [hardOk, Bool.and_eq_true] at hard
@@ -234,7 +234,7 @@ theorem packetLength6_pad : v6PacketPayloadLength (b ++ pad) = v6PacketPayloadLe
       rw [none1, none2]
   · simp only [zero, ↓reduceIte]
 
-theorem walk6_pad : ipv6Walk cfg (b ++ pad) = ipv6Walk cfg b := by
+theorem walk6_pad : ipv6Walk cfg.withIpsec (b ++ pad) = ipv6Walk cfg.withIpsec b := by
   obtain ⟨-, -, -, pl, nh, -⟩ := fields6_pad h pad
   have declared := encodes6_declares_length h
   have total := h.2.1
@@ -254,7 +254,7 @@ theorem walk6_pad : ipv6Walk cfg (b ++ pad) = ipv6Walk cfg b := by
   unfold v6Payload
   rw [ppl, slice_pad pad (by omega)]
 
-theorem early6_pad : v6EarlyHbhError cfg (b ++ pad) = v6EarlyHbhError cfg b := by
+theorem early6_pad : v6EarlyHbhError cfg.withIpsec (b ++ pad) = v6EarlyHbhError cfg.withIpsec b := by
   obtain ⟨-, -, -, pl, nh, -⟩ := fields6_pad h pad
   have declared := encodes6_declares_length h
   unfold v6EarlyHbhError
@@ -274,7 +274,8 @@ theorem early6_pad : v6EarlyHbhError cfg (b ++ pad) = v6EarlyHbhError cfg b := b
     · simp [hbh]
   · simp [zero]
 
-theorem hasError6_pad (e : Ipv6Error) : Ipv6HasError cfg (b ++ pad) e ↔ Ipv6HasError cfg b e := by
+theorem hasError6_pad (e : Ipv6Error) :
+    Ipv6HasError cfg.withIpsec (b ++ pad) e ↔ Ipv6HasError cfg.withIpsec b e := by
   obtain ⟨ver, -⟩ := fields6_pad h pad
   have ppl := packetLength6_pad h pad
   have walk := walk6_pad h pad
@@ -295,7 +296,7 @@ theorem hasError6_pad (e : Ipv6Error) : Ipv6HasError cfg (b ++ pad) e ↔ Ipv6Ha
     · exact ⟨by omega, v, Or.inl h1⟩
     · exact ⟨by omega, v, Or.inr ⟨by omega, h2⟩⟩
 
-theorem meaning6_pad : ipv6Meaning cfg (b ++ pad) = ipv6Meaning cfg b := by
+theorem meaning6_pad : ipv6Meaning cfg.withIpsec (b ++ pad) = ipv6Meaning cfg.withIpsec b := by
   obtain ⟨ver, tc, fl, pl, nh, hl, src, dst⟩ := fields6_pad h pad
   have ppl := packetLength6_pad h pad
   have walk := walk6_pad h pad
@@ -319,7 +320,7 @@ theorem meaning6_pad : ipv6Meaning cfg (b ++ pad) = ipv6Meaning cfg b := by
       simp only [z, slice, List.take_zero]
   · rfl
 
-theorem optionLimit6_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = ipv6OptionLimitAt cfg 8 b := by
+theorem optionLimit6_pad : ipv6OptionLimitAt cfg.withIpsec 8 (b ++ pad) = ipv6OptionLimitAt cfg.withIpsec 8 b := by
   obtain ⟨ver, -, -, pl, nh, -⟩ := fields6_pad h pad
   have ppl := packetLength6_pad h pad
   have ear := early6_pad h pad
@@ -330,7 +331,7 @@ theorem optionLimit6_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = ipv6OptionLimitA
     have := h.1 .badVersion
     simp only [Ipv6HasError, not_and, Decidable.not_not] at this
     exact this (by omega)
-  have early_lim : v6EarlyHbhLimit cfg 8 (b ++ pad) = v6EarlyHbhLimit cfg 8 b := by
+  have early_lim : v6EarlyHbhLimit cfg.withIpsec 8 (b ++ pad) = v6EarlyHbhLimit cfg.withIpsec 8 b := by
     unfold v6EarlyHbhLimit
     rw [pl, nh]
     by_cases zero : v6PayloadLength b = 0
@@ -373,7 +374,7 @@ theorem optionLimit6_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = ipv6OptionLimitA
   simp only [List.length_append, ver, v6, ne_eq, not_true_eq_false, or_false,
     show ¬ (b.length + pad.length < 40) by omega, show ¬ (b.length < 40) by omega,
     ↓reduceIte, early_lim]
-  cases v6EarlyHbhLimit cfg 8 b with
+  cases v6EarlyHbhLimit cfg.withIpsec 8 b with
   | some _ => rfl
   | none =>
     simp only [ear, ppl, show ¬ (b.length + pad.length < 40 + v6PacketPayloadLength b) by omega,
@@ -386,13 +387,13 @@ theorem optionLimit6_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = ipv6OptionLimitA
 end
 
 /-- A packet a sender encodes within the receive option limits, followed by any
-link padding, is accepted by every receiver that meets the contract with the
-packet encoded. -/
+link padding, is accepted by every receiver that reads ESP and AH and meets the
+contract, with the packet encoded. -/
 theorem ipv6_encode_decode_pad {cfg : Ipv6Config} {dec : Bytes → Except Ipv6ReceiveError Ipv6Packet}
-    (c : Ipv6ReceiverContract cfg dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b)
-    (hlim : ipv6OptionLimitAt cfg 8 b = none) (pad : Bytes) : dec (b ++ pad) = .ok p := by
-  have valid : Ipv6Valid cfg (b ++ pad) := fun e he => h.1 e ((hasError6_pad h pad e).mp he)
-  have lim_pad : ipv6OptionLimitAt cfg 8 (b ++ pad) = none := by rw [optionLimit6_pad h pad, hlim]
+    (c : Ipv6ReceiverContract cfg.withIpsec dec) {p : Ipv6Packet} {b : Bytes} (h : Ipv6Encodes cfg p b)
+    (hlim : ipv6OptionLimitAt cfg.withIpsec 8 b = none) (pad : Bytes) : dec (b ++ pad) = .ok p := by
+  have valid : Ipv6Valid cfg.withIpsec (b ++ pad) := fun e he => h.1 e ((hasError6_pad h pad e).mp he)
+  have lim_pad : ipv6OptionLimitAt cfg.withIpsec 8 (b ++ pad) = none := by rw [optionLimit6_pad h pad, hlim]
   obtain ⟨p', hp⟩ := c.accepts_valid _ valid lim_pad
   have := (c.accepts_with_meaning _ p' hp).1.symm.trans ((meaning6_pad h pad).trans h.2.2.1)
   cases Option.some.inj this

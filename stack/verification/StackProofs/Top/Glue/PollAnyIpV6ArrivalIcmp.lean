@@ -47,7 +47,7 @@ theorem native_v6_arrive_icmp (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) 
   obtain ⟨a, next, run, rest⟩ := native_v6_deliver_icmp_routed_taking (takenFor6_fits inv (wire p.val)) inv
     now admitted (if mc then .Multicast else .Unicast) p header offset decode tail bound accepted
   refine ⟨a, next, ?_, rest⟩
-  rw [v6_arrive_delivers decode sourceRun destinationRun, tail]
+  rw [v6_arrive_delivers decode sourceRun destinationRun (by simp [tail]), tail]
   exact messageBind run rfl
 
 #print axioms native_v6_arrive_icmp

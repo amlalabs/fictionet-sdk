@@ -535,7 +535,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
         (fun h => by exfalso; revert h; unfold nodeAddresses testCfg hostIp6; decide +kernel),
         (fun _ => by
           unfold icmp6ReplyBytes icmp6EchoRepMsg withIcmp6Checksum hostIp6 peerIp6; decide +kernel)⟩
-      cases hmOut : ipv6Meaning (protocolConfig6 testCfg) icmp6ReplyBytes with
+      cases hmOut : ipv6Meaning (protocolConfig6 testCfg).withIpsec icmp6ReplyBytes with
       | none =>
         exfalso; revert hmOut
         unfold testCfg icmp6ReplyBytes icmp6EchoRepMsg withIcmp6Checksum hostIp6 peerIp6
@@ -544,7 +544,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
         have hpkOut : pkOut.exts = [] ∧ pkOut.tail = .upper nhIcmpv6 40 ∧
             pkOut.header.src = addr6 hostIp6 ∧ pkOut.header.dst = addr6 peerIp6 ∧
             pkOut.body = icmp6EchoRepMsg := by
-          have h1 : (ipv6Meaning (protocolConfig6 testCfg) icmp6ReplyBytes).map
+          have h1 : (ipv6Meaning (protocolConfig6 testCfg).withIpsec icmp6ReplyBytes).map
               (fun p => p.exts.isEmpty && (p.tail == .upper nhIcmpv6 40) &&
                 (p.header.src == addr6 hostIp6) && (p.header.dst == addr6 peerIp6) &&
                 (p.body == icmp6EchoRepMsg)) = some true := by
@@ -555,7 +555,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
             beq_iff_eq] at h1
           exact ⟨h1.1.1.1.1, h1.1.1.1.2, h1.1.1.2, h1.1.2, h1.2⟩
         refine ⟨pkOut, 40, ?_, ?_, hpkOut.2.1, ?_⟩
-        · have hwalkOut : ipv6Walk (protocolConfig6 testCfg) icmp6ReplyBytes =
+        · have hwalkOut : ipv6Walk (protocolConfig6 testCfg).withIpsec icmp6ReplyBytes =
               { exts := [], soft := [], result := .ok (.upper nhIcmpv6 40) } := by
             have hpl : v6PayloadLength icmp6ReplyBytes = 16 := by
               unfold icmp6ReplyBytes icmp6EchoRepMsg withIcmp6Checksum hostIp6 peerIp6; decide +kernel
@@ -566,7 +566,7 @@ theorem r3_c4_positive_frag_icmp6_echo_reply :
             unfold walkChain
             simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, nhFragment, nhAuth, nhIcmpv6]
           exact ipv6Encodes_plain (protocolConfig6 testCfg) pkOut icmp6ReplyBytes nhIcmpv6
-            (ipv6Valid_plain (protocolConfig6 testCfg) icmp6ReplyBytes nhIcmpv6
+            (ipv6Valid_plain (protocolConfig6 testCfg).withIpsec icmp6ReplyBytes nhIcmpv6
               (by unfold icmp6ReplyBytes icmp6EchoRepMsg withIcmp6Checksum hostIp6 peerIp6; decide +kernel)
               (by unfold icmp6ReplyBytes icmp6EchoRepMsg withIcmp6Checksum hostIp6 peerIp6; decide +kernel)
               (by unfold icmp6ReplyBytes icmp6EchoRepMsg withIcmp6Checksum hostIp6 peerIp6; decide +kernel)

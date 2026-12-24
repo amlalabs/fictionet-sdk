@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.ExpireKey
 import IpLayer.Lemmas.V4.Reasm.PlaceIpv4
 import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Top.Idle
@@ -70,17 +71,17 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
   have stopEq : stop.val = start.val + data.length := stopEq
   -- nothing of this datagram is held, so nothing expires
   obtain ⟨_, _, found, find⟩ := reasm_find_spec mem cfg s.reasm [] key inv canon
-  have absent : ¬ found < s.reasm.count := fun lt => by
+  have absent : found = s.reasm.count := UScalar.eq_of_val_eq (Nat.le_antisymm find.le_count (Nat.le_of_not_lt fun lt => by
     obtain ⟨_, _, slot⟩ := find.found lt
-    exact absurd slot.mem (List.not_mem_nil)
+    exact absurd slot.mem (List.not_mem_nil)))
   have expire : Ip.expire_key mem s key eff = ok s := by
-    unfold Ip.expire_key
-    rw [find.ok_eq, Std.bind_ok, ite_eq_right absent]
+    rw [IpLayerExpire.expire_key_run mem s key eff found find.ok_eq, ite_eq_left absent]
+    exact IpLayerExpire.ip_expire_empty inv eff
   -- a slot opens
   obtain ⟨idx, r0, slot⟩ := v4_slot_for_spec mem cfg s.reasm [] key eff s.host.config.reassembly_timeout_ms inv canon unheld
     (by omega) half
   have ne : idx ≠ s.reasm.count := fun same => by
-    rcases (slot.no_slot same).2 with ⟨_, here, _⟩ | ⟨_, full, _⟩
+    rcases (slot.no_slot same).2 with ⟨_, here, _⟩ | ⟨_, full⟩
     · cases here
     · simp only [List.length_nil] at full; omega
   have lt : idx.val < s.reasm.count.val :=
@@ -91,10 +92,9 @@ theorem takes_fragment {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s 
     { first := eff.val, deadline := eff.val + s.host.config.reassembly_timeout_ms.val, fragments := []
       last := none, zero := none, abandoned := false }
   have fresh : qr0 = [(keyOf key, begun)] := by
-    rcases opened with ⟨_, _, no, _⟩ | ⟨_, is⟩ | ⟨_, _, _, _, no, _⟩
+    rcases opened with ⟨_, _, no, _⟩ | ⟨_, is⟩
     · cases no
     · exact is
-    · cases no
   obtain ⟨ss0, bs0, slices0⟩ := inv0.wf.memSlices
   obtain ⟨len0, q, at0⟩ := gathered ss0 bs0 slices0.slots_ref slices0.memory_ref
   have emptyQ : q.fragments = [] ∧ q.last = none := by

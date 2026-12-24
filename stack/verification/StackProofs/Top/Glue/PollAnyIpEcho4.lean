@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import StackProofs.Top.Glue.PollNativeRoutedLiftSend4
 import StackProofs.Top.Glue.PollAnyIpNextHopWithin4
+import StackProofs.Top.Glue.PollNativeRouter4Hop
 import StackProofs.Top.Glue.PollAnyIpV4Arrival
 import IpLayer.Lemmas.V4.Echo.V4Echo
 
@@ -31,7 +32,7 @@ private structure ReplyMaySendEv (cfg : Ipv4HostConfig) (out : Ipv4Datagram) : P
   dst_not_multicast : ¬ v4IsMulticast out.header.dst
 
 /-- A whole Echo Request to an address the host sends from at its stored clock, held or taken
-in: the reply goes from that address, by the next hop the host has from it. -/
+in: the reply goes from that address, to a first hop of its own path. -/
 theorem native_v4_echo_from
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -63,7 +64,9 @@ theorem native_v4_echo_from
         Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
             (selectRoute4 r4 h.source s.host.now) none)
           ((ipAdmissionView s.host).takenFrom4 h.destination h.source)) ipChoices t q.paths w link act owe q.paths ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }) := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
+        RoutedOwe4 (hostConfigTaking (hostOf c e4 e6 g4 g6) ((ipAdmissionView s.host).takenFrom4 h.destination h.source))
+          r4 r6 q.paths s.host.now.val owe) := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨reads, viewCfg, viewAddrs, viewRoutes⟩ := hinv.reading
@@ -147,9 +150,10 @@ theorem native_v4_echo_from
   have hinv0 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s { q with owed := q.owed ++ [] } := by simpa using hinv
   have hdisc_ans : (v4IsThisNetwork d_m.header.src ∨ v4ReplyTargetForbidden (hostAddresses wide) (v4ReplyTarget d_m)) →
       ∃ act owe, Answer4 routed ipChoices t q.paths w link act owe q.paths ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := s.host } { q with owed := q.owed ++ owe } := by
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := s.host } { q with owed := q.owed ++ owe } ∧
+        RoutedOwe4 wide r4 r6 q.paths s.host.now.val owe := by
     intro hwhy
-    refine ⟨.discard, [], ?_, hinv0⟩
+    refine ⟨.discard, [], ?_, hinv0, .nil⟩
     exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
       Answer4ResponseFields.spec (now := t) {
         x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
@@ -342,8 +346,17 @@ theorem native_v4_echo_from
     have hlim' : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]
     have hnow' : h'.now = s.host.now := hsend.now_eq
     have inv' := hsend.inv
+    have hops (hop : List UInt8) :
+        FirstHop routed q.paths ⟨false, natBytes 4 h.destination.val, natBytes 4 h.source.val, 0⟩ hop ↔
+          ∃ next, view.nextHop4 s.host.now h.destination h.source 0#u8 = some next ∧ hop = natBytes 4 next.val :=
+      nextHop4_firstHop_within (view := view) (e6 := e6) (g4 := g4) (g6 := g6) (clock := s.host.now)
+        (source := h.destination) (destination := h.source) (tos := 0#u8) viewCfg viewAddrs viewRoutes (by
+          rw [reads.redirect4]
+          exact firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
+            hinv.paths hinv.redirUsable hns sel (fun empty => by show selectRoute4 r4 _ _ = none; rw [empty]; rfl)
+            h.destination h.source 0#u8 hop)
     rcases hsend.outcome with ⟨rfl, hfail⟩ | ⟨nh, f, out, rfl, next, nextHop, frameLen, _, sent,
-      wholeOut, _, ttl, protocol, source, dest, payload, ihl, totalLength⟩
+      wholeOut, tos, ttl, protocol, source, dest, payload, ihl, totalLength⟩
     · rcases hfail with hbig | noHop | hfull
       · omega
       · have hhop_n : view.nextHop4 s.host.now h.destination h.source 0#u8 = none :=
@@ -360,16 +373,10 @@ theorem native_v4_echo_from
             unfold key4Datagram; rw [hreply.header_src, hreply.header_dst, hreply.header_tos]; rfl
           rw [hk_eq]
           rintro ⟨hop, hfh⟩
-          have heldIff := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
-            hinv.paths hinv.redirUsable hns sel (fun empty => by show selectRoute4 r4 _ _ = none; rw [empty]; rfl)
-            h.destination h.source 0#u8 hop
-          have wideIff := nextHop4_firstHop_within (view := view) (e6 := e6) (g4 := g4) (g6 := g6) (clock := s.host.now)
-            (paths := q.paths) (hop := hop) (source := h.destination) (destination := h.source) (tos := 0#u8)
-            viewCfg viewAddrs viewRoutes (by rw [reads.redirect4]; exact heldIff)
-          obtain ⟨_, is_, _⟩ := wideIff.mp hfh
+          obtain ⟨_, is_, _⟩ := (hops hop).mp hfh
           rw [hhop_n] at is_; cases is_
         refine ⟨h', hwrap h' hdir_run, hlim', hnow', hsend.redir_eq,
-          Or.inr ⟨.reply out, [], ?_, by simpa using inv'⟩⟩
+          Or.inr ⟨.reply out, [], ?_, by simpa using inv', .nil⟩⟩
         exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
           Answer4ResponseFields.spec (now := t) {
             x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
@@ -387,7 +394,19 @@ theorem native_v4_echo_from
       have hms_o := hmay_send_of h.source out hnf ttl source dest
       have hrep_o := replyFor out ⟨f.bytes, carries.1⟩ wholeOut hms_o ttl source dest protocol
         payload ihl totalLength
-      refine ⟨h', hwrap h' hdir_run, hlim', hnow', hsend.redir_eq, Or.inr ⟨.reply out, [f], ?_, inv'⟩⟩
+      refine ⟨h', hwrap h' hdir_run, hlim', hnow', hsend.redir_eq, Or.inr ⟨.reply out, [f], ?_, inv', ?_⟩⟩
+      swap
+      · intro f' inside
+        obtain rfl := List.mem_singleton.mp inside
+        have long : 20 ≤ f'.bytes.length := by omega
+        have key : Whole.key4 f'.bytes = ⟨false, natBytes 4 h.destination.val, natBytes 4 h.source.val, 0⟩ := by
+          rw [key4_of_carries4 carries]; unfold key4Datagram; rw [source, dest, tos]; rfl
+        refine ⟨by_contra fun other => carries.1.1 .badVersion ⟨by omega, other⟩, ?_⟩
+        rw [key, nextHop]
+        have chosen := selectRoute4_ordered s.host.routes4.to_slice s.host.routes4_len h.source s.host.now
+        rw [Array.val_to_slice, show s.host.routes4.val.take s.host.routes4_len.val = r4 from hinv.routes4Take] at chosen
+        exact orderedFirstHop_of_router4 rfl hinv.paths.failed (by rw [addr4_natBytes]; exact chosen)
+          ((hops _).mpr ⟨nh, next, rfl⟩)
       exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
         Answer4ResponseFields.spec (now := t) {
           x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)

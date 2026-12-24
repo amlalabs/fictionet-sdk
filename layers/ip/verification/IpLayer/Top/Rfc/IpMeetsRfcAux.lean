@@ -1,5 +1,6 @@
 import IpLayer.Top.Rfc.IpMeetsRfcAux.Prepare
 import IpLayer.Top.Rfc.PreparedRefusal
+import IpLayer.Step.ArriveCall
 import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Top.Rfc.IpProgressAux
 import IpLayer.Top.Rfc.ArrivalPre
@@ -86,7 +87,7 @@ theorem ip_meets_rfc_aux
       cases pkt with
       | Ipv4 p link =>
         obtain ⟨a, s', harrive⟩ :=
-          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv (hinv.unfinished hrun) (callNow now) (r.clock l now)
+          v4_arrive_spec mem c e4 e6 g4 g6 s q hinv hinv6 (hinv.unfinished hrun) (callNow now) (r.clock l now)
             (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.nowBelowMax; omega) link p
         have harr := harrive.run
         have ha_ok := harrive.not_refused
@@ -94,17 +95,11 @@ theorem ip_meets_rfc_aux
         have hpre := hafter.arrival_pre
         have hinv1 := hafter.inv
         have hs4x := hafter.sent4
-        have he6x := hafter.errors6
         have hres := hafter.outcome
-        have harr' : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
-          show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-            mem s now (.Packet (.Ipv4 p link)) = ok (a, s')
-          unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          have hr4z : (s.host.routes4_len != 0#usize) = false := by rw [hinv.routes4Empty]; decide
-          simp only [call_time_eq, hr4z, Bool.false_eq_true, ↓reduceIte, bind_ok]
-          exact harr
+        have harr' : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') :=
+          (arrive_ipv4 hinv.routes4Empty now p link).trans harr
         refine ⟨a, s', harr', by cases a <;> exact trivial, ?_⟩
-        obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival4 hpre hHq hrunC
+        obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre hHq hrunC
         have hrun_pre := runs_start_imp (fun _ h => h.1) hrun_preC
         have hpf :=
           pre_facts mem H c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hH_pre hinv1 hio_pre hnow1pre
@@ -131,7 +126,7 @@ theorem ip_meets_rfc_aux
             · exact Or.inr (by rw [← hC]; exact h2)
           clear hC
           omega
-        rcases hres with ⟨rfl, hs_eq, hp1, hfits⟩ |
+        rcases hres with ⟨rfl, hs_eq, _, hp1, hfits⟩ |
           ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
           obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
@@ -158,16 +153,14 @@ theorem ip_meets_rfc_aux
           have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
           have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
             intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
-          have hnot6e_1 : ∀ t p0 g0 pos0 fld0 old, ev ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
-            intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel; cases hbel
-          have hinv6_1 := (reasmV6Inv_of_step hstep hnot6_1 hinv6).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hnot6e_1 t p g pos fld old h)
+          have hinv6_1 := reasmV6Inv_of_step hstep hnot6_1 hinv6
           have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
             rw [latest_append, ← hnow_eq]
             rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
             · erw [hnw, latest_singleton_none _ _ htn]; simp
             · erw [hnw, latest_singleton_some _ _ _ hts, hclk]; omega
           rcases hbody with ⟨rfl, hup, hdone⟩ | ⟨u, u', rfl, hup, hru, htr, hinv', _, _⟩ | ⟨rfl, hnow_t, hup, ⟨hhd⟩, _, _⟩
-          · rcases hdone with ⟨hinv', _, _⟩ | ⟨ev2, q2, hnow_t, hstep2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, _, _⟩
+          · rcases hdone with ⟨hinv', _, _⟩ | ⟨drops, left, ev2, q2, hnow_t, room, hstep2, hbel2, habv2, hup2, hdwn2, htm2, hinv2, _, _⟩
             · have hkept' := kept_step (xs := .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) hrun1 hkept
                 (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, ipWire_eq_wire, ipCastOf_eq])
                 (by simp [Whole.above_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookAbove, Machines.Calls.answer, habv])
@@ -189,38 +182,50 @@ theorem ip_meets_rfc_aux
                   on_time := hon_c,
                   held_then := (fun h => by cases h),
                   refused := (fun _ h => by cases h) }⟩
-            · have hrun2 := runs_snoc_nr hrun1C hrun1CH hstep2 (by not_reconfig) (by not_sets_host)
+            · have hag := IpLayerV6.SilentRun6.nil.drops (t := r.clock l now) room room.full
+              rw [List.nil_append] at hag
+              generalize drops.map (Whole.Ev.outTooBig (r.clock l now)) = ag at hag
+              have hagio := hag.silent
+              have hrunAg := runs_append_steps hrun1C hrun1CH hag.runs
+                (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hagio e he).1 (hagio e he).2.1)
+                (fun e he => Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) (hagio e he).2.1)
+              have hrun2 := runs_snoc_nr hrunAg.1 hrunAg.2 hstep2 (by not_reconfig) (by not_sets_host)
               have hrun2C : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
-                  (l ++ [ev, ev2]) q2 := by
-                rw [show l ++ [ev, ev2] = (l ++ [ev]) ++ [ev2] by simp]
+                  (l ++ ([ev] ++ ag ++ [ev2])) q2 := by
+                rw [show l ++ ([ev] ++ ag ++ [ev2]) = ((l ++ [ev]) ++ ag) ++ [ev2] by simp]
                 exact hrun2.1
               have hrun2CH := hrun2.2
               have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
-              have hnot6_2 : ∀ t p0 g0 pos0 fld0, ev2 ≠ .frag6 t p0 g0 pos0 fld0 := by
-                intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel2; cases hbel2
-              have hnot6e_2 : ∀ t p0 g0 pos0 fld0 old, ev2 ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
-                intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel2; cases hbel2
-              have hinv6_2 := (reasmV6Inv_of_step hstep2 hnot6_2 hinv6_1).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hnot6e_2 t p g pos fld old h)
-              have hnow2 : s'.host.now.val = r.latest (l ++ [ev, ev2]) := by
-                rw [show l ++ [ev, ev2] = (l ++ [ev]) ++ [ev2] by simp,
-                  latest_append, ← hnow1]
-                rcases htm2 with htn2 | hts2
-                · erw [latest_singleton_none _ _ htn2]; simp
-                · erw [latest_singleton_some _ _ _ hts2, hnow_t, Nat.max_self]
-              have hkept2 := kept_step (xs := .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) hrun2 hkept
-                (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, hbel2, ipWire_eq_wire, ipCastOf_eq])
-                (by simp [Whole.above_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookAbove, Machines.Calls.answer, habv, habv2])
-                (by simp [Whole.up_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.ups, Machines.Calls.answer, hup, hup2])
-                (by simp [Whole.down_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.downs, Machines.Calls.answer, hdwn, hdwn2])
-              have hat_ev : r.At (r.clock l now) [ev, ev2] := fun x hx t' ht' => by
-                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-                  rcases hx with rfl | rfl
+              have hat_ev : r.At (r.clock l now) ([ev] ++ ag ++ [ev2]) := fun x hx t' ht' => by
+                  simp only [List.mem_append, List.mem_singleton] at hx
+                  rcases hx with (rfl | hx) | rfl
                   · rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                     · erw [htn] at ht'; cases ht'
                     · erw [hts, Option.some.injEq] at ht'; exact ht'.symm
+                  · erw [(hagio x hx).2.2.2.2.1, Option.some.injEq] at ht'; exact ht'.symm
                   · rcases htm2 with htn2 | hts2
                     · erw [htn2] at ht'; cases ht'
                     · erw [hts2, Option.some.injEq] at ht'; exact ht'.symm
+              have hnow2 : s'.host.now.val = r.latest (l ++ ([ev] ++ ag ++ [ev2])) := by
+                have h1 := latest_le_of_at r _ ag (fun x hx t' ht' => hat_ev x (by simp [hx]) t' ht')
+                have h2 := latest_le_of_at r _ [ev2] (fun x hx t' ht' => hat_ev x (by simp_all) t' ht')
+                have e1 : r.latest ag ≤ s'.host.now.val := by rw [hnow_t]; exact h1
+                have e2 : r.latest [ev2] ≤ s'.host.now.val := by rw [hnow_t]; exact h2
+                rw [show l ++ ([ev] ++ ag ++ [ev2]) = ((l ++ [ev]) ++ ag) ++ [ev2] by simp,
+                  latest_append, latest_append, ← hnow1]
+                omega
+              have hkept2 := kept_step (xs := .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer .Done) hrun2 hkept
+                (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, hbel, hbel2,
+                  ipWire_eq_wire, ipCastOf_eq, List.flatMap_eq_nil_iff.mpr (fun e he => (hagio e he).1)])
+                (by simp [Whole.above_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookAbove, Machines.Calls.answer, habv, habv2,
+                  List.flatMap_eq_nil_iff.mpr (fun e he => (hagio e he).2.1)])
+                (by simp [Whole.up_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.ups, Machines.Calls.answer, hup, hup2,
+                  List.flatMap_eq_nil_iff.mpr (fun e he => (hagio e he).2.2.1)])
+                (by simp [Whole.down_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.downs, Machines.Calls.answer, hdwn, hdwn2,
+                  List.flatMap_eq_nil_iff.mpr (fun e he => (hagio e he).2.2.2.1)])
+              have hnot6_2 : ∀ t p0 g0 pos0 fld0, ev2 ≠ .frag6 t p0 g0 pos0 fld0 := by
+                intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel2; cases hbel2
+              have hinv6_2 := reasmV6Inv_of_step hstep2 hnot6_2 (by rw [hag.reasm_eq]; exact hinv6_1)
               obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
                 (fun k r hm _ => hinv.sound k r hm)
                 { runs := hrun2C, host := hrun2CH, inv := hinv2, v6_entries := hinv6_2, kept := hkept2, now_eq := hnow2 } hat_ev
@@ -259,7 +264,8 @@ theorem ip_meets_rfc_aux
                         rcases (step_recv4_facts hstep).receive with accepted | refused
                         · exact accepted.right.left
                         · cases refused.right
-                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ | evictReasm4 _ _ _ _ => cases htn
+                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _
+                    | dropFull4 _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru
@@ -305,17 +311,12 @@ theorem ip_meets_rfc_aux
                   refused := (fun _ h => by cases h) }⟩
       | Ipv6 p mc =>
         let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-        have hcast6 : cast6 mc = ok lc := by unfold cast6; dsimp only [lc]; cases mc <;> rfl
         have hlc_ne : (lc != .Unicast) = mc := by dsimp only [lc]; cases mc <;> simp [bne]
-        have hr6z : (s.host.routes6_len != 0#usize) = false := by rw [hinv.routes6Empty]; decide
         obtain ⟨a, s', harr6, ha_ok, hres⟩ :=
           v6_arrive_spec mem c e4 e6 g4 g6 s q hinv hinv6 (hinv.unfinished hrun) hcnt_pos (callNow now) (r.clock l now)
             (by rw [hclk, callNow_val]) (by rw [hclk]; have := hinv.nowBelowMax; omega) lc p
-        have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
-          show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-            mem s now (.Packet (.Ipv6 p mc)) = ok (a, s')
-          unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          simp only [call_time_eq, hr6z, Bool.false_eq_true, ↓reduceIte, bind_ok, hcast6, harr6]
+        have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') :=
+          (arrive_ipv6 hinv.routes6Empty now p mc).trans harr6
         refine ⟨a, s', harr, by cases a <;> exact trivial, ?_⟩
         rcases hres with ⟨rfl, rfl, hfits, hctrl6⟩ |
           ⟨s1, q0, pre, hpre, hinv1, hinv6_pre, hs4x, ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
@@ -325,9 +326,7 @@ theorem ip_meets_rfc_aux
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
         · left
-          have heff_t : (if callNow now > s.host.now then callNow now else s.host.now).val = r.clock l now := by
-            rw [hclk]; exact ipEff_val now s.host.now
-          obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival6 hpre heff_t hHq hrunC
+          obtain ⟨hrun_preC, hH_pre, hio_pre, hnow1pre, haged_pre⟩ := pre_of_arrival hpre hHq hrunC
           have hrun_pre := runs_start_imp (fun _ h => h.1) hrun_preC
           have hpf :=
             pre_facts mem H c e4 e6 g4 g6 now (r.clock l now) hrun hinv hkept hnow_eq hclk hrun_pre hH_pre hinv1 hio_pre hnow1pre
@@ -413,7 +412,7 @@ theorem ip_meets_rfc_aux
                   · rcases htm with ⟨htn, _⟩ | ⟨hts, _⟩
                     · erw [htn] at ht'; cases ht'
                     · erw [hts, Option.some.injEq] at ht'; exact ht'.symm
-                  · erw [(hagio x hx).2.2.2.2, Option.some.injEq] at ht'; exact ht'.symm
+                  · erw [(hagio x hx).2.2.2.2.1, Option.some.injEq] at ht'; exact ht'.symm
                   · rcases htm2 with htn2 | hts2
                     · erw [htn2] at ht'; cases ht'
                     · erw [hts2, Option.some.injEq] at ht'; exact ht'.symm
@@ -472,7 +471,7 @@ theorem ip_meets_rfc_aux
                         rcases hstep.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
                         · exact hrec
                         · cases hc
-                    | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | evictReasm6 _ _ _ _ _ _ => cases htn
+                    | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | dropFull6 _ _ _ | reject6 _ _ _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru

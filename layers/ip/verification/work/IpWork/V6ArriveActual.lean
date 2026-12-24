@@ -18,7 +18,7 @@ noncomputable def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 : Nat
       icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
     v6 * (40 + 2 * g6 + 4 * r6 + 2 * v6) + (40 + 2 * g6 + 4 * r6 + 2 * v6) +
     3 * fictionet_layer_ip.Counted.v6.reportBound size v6 r6 +
-    fictionet_layer_ip.Counted.v6.gatherBound n bytes count size v4 r4 g4 v6 r6
+    fictionet_layer_ip.Counted.v6.gatherBound n bytes count size len v4 r4 g4 v6 r6
 
 theorem v6.arrive_actual_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

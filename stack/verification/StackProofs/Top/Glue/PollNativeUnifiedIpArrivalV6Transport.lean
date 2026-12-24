@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeHandedUp6
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Done
 import StackProofs.Top.Glue.PollNativeUnifiedIpRefusedV6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
@@ -30,7 +31,9 @@ theorem addressed6_take {cfg : HostConfig} {p : Bytes} {n : Nat} (long : 40 ≤ 
   unfold Addressed6
   rw [source, destination]; exact accepted
 
-/-- Quiet-tail whole IPv6 transport read: also returns `∀ e ∈ es, IpEvQuiet e`. -/
+/-- A whole IPv6 datagram for an upper layer other than ICMPv6 goes up, if the host accepts it at the
+clock of the arrival, or is dropped. Its event names the address taken in, if there is one. Every
+event is quiet. -/
 theorem IpNativeUnifiedAt.arrive_v6_transport_read_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -69,41 +72,17 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_read_quiet
             Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
         · obtain ⟨u, record, actual, delivery, step⟩ :=
             native_v6_arrive_handed_up inv (callNow now) p mc header pr offset decode tail bound accepted transport
+          have short : limit6 (wire p.val) < 2 ^ 32 := by
+            rw [← (native_v6_decode_ok_readback p header decode).2.1]
+            have : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
+            omega
           exact ⟨some u, .transport pr.val record, .inr ⟨u, record, rfl, accepted, delivery⟩, actual, step,
-            .cons (readUp6_to_reading u _ delivery.read_up) .nil⟩
-        · exact ⟨none, .none, .inl rfl, (native_v6_arrive_not_accepted inv (callNow now) p mc accepted).1,
-            recv6_nothing fun _ _ taken => absurd taken.2.1 accepted, .nil⟩)
+            .cons (readUp6_to_reading u _ delivery.read_up) .nil, fun _ step => ⟨step, fun _ past =>
+              recv6_handed_up_accounted past step short⟩⟩
+        · obtain ⟨actual, step, dropped⟩ := native_v6_dropped inv (callNow now) p mc (.inl accepted)
+          exact ⟨none, .none, .inl rfl, actual, step, .nil,
+            fun host => judgedStep_silent host (.inl dropped)⟩)
   exact ⟨u, s', es, q', read, moved, arrived, six, limits, reached, hq, timed, onTime⟩
-
-/-- A whole IPv6 datagram for an upper layer other than ICMPv6 goes up, if the host accepts it at the
-clock of the arrival, or is dropped. Its event names the address taken in, if there is one. -/
-theorem IpNativeUnifiedAt.arrive_v6_transport_read
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (now : U64) (p : Slice U8) (mc : Bool)
-    (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (header : fictionet_proto_ip.ipv6.Packet) (pr : U8) (offset : Usize)
-    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
-      ok (.Ok header))
-    (tail : header.tail = .Upper pr offset) (bound : header.end.val ≤ U32.max)
-    (transport : pr.val ≠ 58) :
-    let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ u s' es q',
-      (u = none ∨ ∃ native record, u = some native ∧
-        Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s'.host (wire p.val)) (wire p.val) ∧
-        V6TransportPost { c with mtu := 1280#usize, any_ip := false } e4
-          (withTaken6 e6 (takenFor6 s'.host (wire p.val))) st.groups4 st.groups6 header pr offset link p
-          native record) ∧
-      (s'.host.routes6_len ≠ 0#usize → s'.host.now.val = callTime now) ∧
-      (ipTakes R MB).arrive s now (.Packet (.Ipv6 p mc)) = ok (u.elim .Done .Up, s') ∧
-      s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
-      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es)
-        (h ++ .below (.Packet (.Ipv6 p mc)) :: answer (u.elim .Done .Up)) { st with q := q' } ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) :=
-  let ⟨u, s', es, q', h1, h2, h3, h4, h5, h6, _, h7, h8⟩ :=
-    atSt.arrive_v6_transport_read_quiet now p mc monotone header pr offset decode tail bound transport
-  ⟨u, s', es, q', h1, h2, h3, h4, h5, h6, h7, h8⟩
 
 /-- Quiet-tail whole IPv6 transport arrival and upper refusals. -/
 theorem IpNativeUnifiedAt.arrive_v6_transport_quiet
@@ -143,10 +122,14 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_quiet
           ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock (l ++ es) now) := by
     intro proto dg why which actual nativeRefusal observed
     have datagram := delivery.delivered proto dg actual
+    have same : proto.val = pr.val := by
+      have read := delivery.read_up
+      rw [actual] at read
+      exact read.1
+    obtain ⟨_, _, other, _⟩ := delivery.recv
     have takenHere (x : Bytes) : TakenAt6 { st with q := q1 } (hostOf c e4 e6 st.groups4 st.groups6) e6
         s1.host.now (takenFor6 s1.host x).v6 :=
-      (takenAt6_packet (st := { st with q := q1 }) reached.inv.shadowRouted (by rw [atSt.cfgBase])
-        atSt.routes6Eq x).of_same rfl rfl reached.shadow_held.symm
+      takenAt6_packet (st := { st with q := q1 }) reached.inv.toRoutedInv (by rw [atSt.cfgBase]) atSt.routes6Eq x
     obtain ⟨s', es', actual, _, _, related, timed, onTime⟩ :=
       IpNativeUnifiedAt.refused_v6_datagram_quiet now dg which why reached htail'
         (takenHere (wire p.val)) (fun some_ => (moved (takenFor6_routes some_)).ge)
@@ -154,7 +137,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_quiet
         ⟨proto.val, offset.val,
           (accepted6_withTaken6 (by
             rw [datagram.packet_eq]
-            exact addressed6_take (by unfold limit6; omega) acceptedPacket) (by rfl)).1 datagram.accepted⟩
+            exact addressed6_take (by unfold limit6; omega) acceptedPacket) (by rfl)).1 datagram.accepted, by omega⟩
         datagram.limit_le nativeRefusal (by cases which <;> exact observed)
     exact ⟨s', es', actual, related, timed, onTime⟩
   refine ⟨.Up native, s1, run, trivial, Or.inl ⟨es, fun _ => ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail'⟩,

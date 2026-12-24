@@ -6,9 +6,9 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Holds, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, Retry, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
-use fictionet_interface_packets::{IpInput, ToIp};
+use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
     NO_ROUTE4, NO_ROUTE6, PMTU6_SLOTS, Route4, Route6, Slot, layout, pmtu6_slot,
@@ -502,6 +502,40 @@ fn a_deferral_at_a_later_call_waits_until_the_time_after_that_call() {
     assert!(ip.prepare(21).is_some(), "offered again at 21");
 }
 
+/// A reply put off until 1000 is dropped when its hop does not resolve. The
+/// wait stays: a later reply to that hop waits until 1000 too, unless the
+/// layer below says it may go.
+#[test]
+fn a_reply_put_off_and_dropped_leaves_its_wait_to_the_next_one_to_that_hop() {
+    for told in [false, true] {
+        let mut ip = build();
+        let _ = arrive(&mut ip, 10, &echo_request(100));
+        let next_hop = ip.prepare(10).expect("owed").requested.next_hop;
+        ip.deferred_for(10, Retry::At(1000));
+        let gone = AddressUnreachable {
+            resolution: 1,
+            next_hop,
+            packet: &[][..],
+        };
+        assert!(matches!(
+            ip.arrive(20, ToIp::Unreachable(gone)),
+            Arrival::Done
+        ));
+        assert_eq!(ip.host.icmp.len, 0, "dropped with its hop");
+        let _ = arrive(&mut ip, 30, &echo_request(100));
+        assert_eq!(ip.host.icmp.len, 1, "the next one is owed");
+        assert!(ip.prepare(30).is_none());
+        assert_eq!(ip.wake(), 1000);
+        if told {
+            ip.unblocked();
+            assert!(ip.prepare(30).is_some());
+        } else {
+            assert!(ip.prepare(999).is_none());
+            assert!(ip.prepare(1000).is_some());
+        }
+    }
+}
+
 /// An Echo Request with a code other than 0 (RFC 4443 4.1 gives 0 and says
 /// nothing of another) is answered, as Linux answers it. The Echo Reply has
 /// code 0 (RFC 4443 4.2).
@@ -534,4 +568,64 @@ fn a_reassembled_echo_request_of_code_1_is_answered() {
     let mut out = vec![0u8; h.len];
     ip.emit(10, &mut out);
     assert_eq!((out[40], out[41]), (129, 0));
+}
+
+/// The layer with one place for a message it owes: an Echo Reply takes it at
+/// 10, and the layer below answers "later" for it then.
+fn full() -> Ip<Heap> {
+    let mut limits = Limits::new(1500, 1504);
+    limits.messages = 1;
+    let mut ip = build_with(limits);
+    let _ = arrive(&mut ip, 10, &echo_request(4));
+    assert!(ip.prepare(10).is_some(), "the echo reply is owed");
+    ip.deferred(10);
+    assert_eq!(ip.wake(), 11, "polled again at the next time");
+    ip
+}
+
+/// An Echo Request waits for a place, and time does not move for it.
+#[test]
+fn an_echo_request_waits_while_no_place_is_free() {
+    let mut ip = full();
+    let _ = arrive(&mut ip, 20, &echo_request(8));
+    assert_eq!(ip.wake(), 11);
+}
+
+/// An `ICMPv6` message whose checksum does not verify (RFC 4443 2.3), or that
+/// ends before its fixed octets, is dropped at once, whatever its type octet:
+/// time moves as for any other packet, a free place or none.
+#[test]
+fn a_damaged_echo_request_is_dropped_while_no_place_is_free() {
+    for kind in [129, 128] {
+        let mut wrong = echo_request(4);
+        wrong[40] = kind;
+        wrong[42] ^= 0x55;
+        let mut short = echo_request(4);
+        short.truncate(44);
+        short[4..6].copy_from_slice(&4u16.to_be_bytes());
+        short[40..].copy_from_slice(&[kind, 0, 0, 0]);
+        let sum = icmp::checksum6(PEER6, ME6, &short[40..]);
+        short[42..44].copy_from_slice(&sum.to_be_bytes());
+        for (name, p) in [("short", short), ("checksum", wrong)] {
+            let mut ip = full();
+            let _ = arrive(&mut ip, 20, &p);
+            assert_eq!(ip.wake(), 0, "type {kind}, {name}: the time is 20 now");
+        }
+    }
+}
+
+/// The same for one that comes in fragments.
+#[test]
+fn a_damaged_echo_request_in_fragments_is_dropped_while_no_place_is_free() {
+    for kind in [129, 128] {
+        let mut wrong = echo_request(1400);
+        wrong[40] = kind;
+        wrong[42] ^= 0x55;
+        let mut ip = full();
+        for f in fragments(&wrong) {
+            let _ = arrive(&mut ip, 20, &f);
+        }
+        assert_eq!(ip.wake(), 0, "type {kind}: the time is 20 now");
+        assert!(ip.held().is_none());
+    }
 }

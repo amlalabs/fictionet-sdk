@@ -9,7 +9,8 @@ section
 For every receiver that meets the receive contract:
 
 * IPv6: every packet a sender encodes (`Ipv6Encodes`) is accepted with exactly
-  that packet (`ipv6_encode_decode`).
+  that packet (`ipv6_encode_decode`), by a receiver that reads ESP and AH
+  (`withIpsec`).
 * IPv4: every datagram a sender encodes is accepted with exactly that
   datagram, unless the receiver must reject it (`ipv4_encode_decode`). The
   exception is real: `Ipv4Encodes` lets a sender emit a Timestamp option

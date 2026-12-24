@@ -1,13 +1,14 @@
+import IpLayer.Top.Fragment.Refused
 import StackProofs.Top.Glue.PollAnyIpNoneTaken6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Deliver
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6GatherSwept
 import IpLayer.Lemmas.V6.Arrive.V6ArriveCarried
 import Ipv6InterfaceLocal
 
 /-! Evolved IPv6 arrival (`v6.arrive`) directly on `IpEvolvedInv` with arbitrary
 live static routes `r4`/`r6`, combining malformed/parameter-problem handling,
 whole-packet delivery (`v6_deliver_evolved`), and fragment gathering
-(`v6_gather_evolved`), plus the explicit `Host.set_now` clock-regression witness
+(`v6_gather_evolved_swept`), plus the explicit `Host.set_now` clock-regression witness
 when `r6 ≠ [] ∧ (callNow now).val < s.host.now.val`. -/
 
 open Aeneas Aeneas.Std Result
@@ -261,9 +262,9 @@ theorem for_us6_evolved
 
 /-- Combined evolved postcondition of `v6.arrive` on `IpEvolvedInv`. -/
 def ArriveBody6Evolved
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (s : StackDriven.IpState R MB) (st : IpEvolvedState)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
@@ -276,14 +277,13 @@ def ArriveBody6Evolved
       ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
        (∃ err, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err))) ∨
    (∃ s1 q0 pre,
-      (((pre = [] ∧ s1 = s ∧ q0 = q) ∨
-        (∃ k_e owe sg6, pre = [IpEvolvedEv.routed (.expireReasm6 t k_e owe) t none sg6] ∧
-          (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 t (some gw.bv)) ∧
-          Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
-            (.expireReasm6 t k_e owe) q0 ∧
-          s1.host.now.val = t)) ∨
-       (∃ preW, pre = preW.map IpEvolvedEv.normal ∧
-          SettlePreEvolved c e4 e6 r4 r6 g4 g6 t s s1 q q0 preW)) ∧
+      ((∃ at_f : Nat × Nat, walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val)) (byteAt (wire p.val) 6)
+              40 6 true = .fragment at_f.1 at_f.2 ∧
+          EvolvedFragmentEnds (IpEvolvedStep c₀) c₀
+            (DroppedFirst6 (hostOf c e4 e6 g4 g6) st.q (wire p.val) at_f.1 ∧ a = .Done ∧ s' = s)
+            (datagramKey6 (wire p.val) at_f.1) t s st s1 q0 pre) ∨
+       (NoFragment6 (hostOf c e4 e6 g4 g6) (wire p.val) ∧ ∃ preW, pre = preW.map IpEvolvedEv.normal ∧
+          SettlePreEvolved c e4 e6 r4 r6 g4 g6 t s s1 st.q q0 preW)) ∧
       IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
       ∃ ev sg6 q',
@@ -298,7 +298,7 @@ def ArriveBody6Evolved
          ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
         ((a = .Done ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
             ((IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm) ∨
-             (∃ ag qa ev2 sg6_2 q2, s'.host.now.val = t ∧ AgedRun6 c e4 e6 g4 g6 t q' ag qa ∧
+             (∃ ag qa ev2 sg6_2 q2, s'.host.now.val = t ∧ AgedRun6 c e4 e6 g4 g6 t q' ag qa ev2 ∧
                SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q0 qa ev2 sg6_2 q2))) ∨
          (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
             ReadUp6 u u' ∧
@@ -310,244 +310,267 @@ def ArriveBody6Evolved
          (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
             Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' q')))))
 
+/-- When `v6.problem_of` names a Parameter Problem for a packet addressed to this host, `v6.arrive`
+queues that report of the packet's error `e`, or finds its queue of messages full. -/
+private theorem v6_arrive_report_evolved
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    (s : StackDriven.IpState R MB) (st : IpEvolvedState)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
+    (hcnt_pos : 0 < s.host.icmp.count.val)
+    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    {dec : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error} {source destination : U128}
+    (hdec_ok : fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok dec)
+    (hends_eq : v6.ends dec p = ok (some (source, destination))) (hsrc_ok_eq : v6.source_ok source = ok true)
+    (hus_ok : v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host destination = ok true)
+    {prob : v6.Problem} (hop_ok : v6.problem_of dec = ok (some prob))
+    (h40p : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
+    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) {e : Ipv6Error}
+    (herr_host : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e)
+    (hcle : prob.code.val ≤ 3) (hrep_eq : e.report = .parameterProblem prob.code.val prob.pointer.val)
+    (hgrp_iff : prob.group = true ↔ ∃ pos, e = .optionUnrecognized pos 2) :
+    ∃ a s', v6.arrive (StackEffect.Tx.ipMem R MB) s now link p = ok (a, s') ∧
+      ArriveBody6Evolved c₀ c e4 e6 r4 r6 g4 g6 s st now t link p a s' := by
+  let mem := StackEffect.Tx.ipMem R MB
+  have htc : t = max (min now.val (U64.max - 1)) s.host.now.val := by omega
+  have hpar_from : ∀ (hx : IpHostV6A R MB) (qx : Whole.State),
+      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx →
+      hx.icmp.len.val < hx.icmp.count.val → s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
+      ∃ h' ev sg6 q', (do
+          let (now1, h1) ← Host.tick mem hx now
+          let h2 ← v6.parameter mem h1 now1 link p prob
+          ok ((fictionet_core.layer.Arrival.Done : fictionet_core.layer.Arrival
+            (fictionet_interface_datagrams.Up
+              (fictionet_interface_datagrams.Datagram (Slice U8))
+              (fictionet_interface_datagrams.Errored (Slice U8)))
+            fictionet_interface_packets.Taken), ({ s with host := h2, reasm := s.reasm } : StackDriven.IpState R MB))) =
+          ok (fictionet_core.layer.Arrival.Done, { s with host := h' }) ∧
+        ¬ ev.Reconfig ∧
+        (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 t (some gw.bv)) ∧
+        Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qx ev q' ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (IpLayerV4.castOf link != .unicast))] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = t ∧
+        IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' ∧
+        q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
+    intro hx qx hinvx hroomx hge hle
+    let eff : U64 := if now > hx.now then now else hx.now
+    have htick : Host.tick mem hx now = ok (eff, { hx with now := eff }) := by
+      unfold Host.tick; rw [call_time_eq, bind_ok, callNow_of_lt (by omega)]; dsimp only [eff]; split_ifs <;> rfl
+    have heff_val : eff.val = t := by
+      have hle' : hx.now.val ≤ max now.val s.host.now.val := ht ▸ hle
+      rw [ht]; dsimp only [eff]; split_ifs with hg
+      · have : hx.now.val < now.val := hg; omega
+      · have : ¬ (hx.now.val < now.val) := hg; omega
+    have heff_ge : hx.now.val ≤ eff.val := by
+      dsimp only [eff]; split_ifs with hg
+      · have : hx.now.val < now.val := hg; omega
+      · exact le_refl _
+    have hinv_eff := hinvx.with_now heff_ge (by rw [heff_val]; exact ht_lt)
+    obtain ⟨h', hpar_ok, hcore', _, _, _, hpar_res⟩ :=
+      v6_parameter_evolved { s with host := { hx with now := eff } } qx eff link p prob
+        e hinv_eff rfl h40p hv6 haddr herr_host hcle hrep_eq hgrp_iff
+    rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv', _⟩ | ⟨_, hlen_eq⟩
+    · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
+      have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
+        obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
+      refine ⟨h', _, sg6, q', v6_step_bind htick (v6_step_bind hpar_ok rfl),
+        (by intro hr; cases hr), (fun gw hgw => by rw [← heff_val]; exact hroute_p gw hgw),
+        hstep_p, rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow',
+        hinv', hq_fields.1, hq_fields.2⟩
+    · exfalso; change hx.icmp.len.val = hx.icmp.count.val at hlen_eq; omega
+  have harr_pre : ∀ (k : Result (fictionet_core.layer.Arrival
+        (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+          (fictionet_interface_datagrams.Errored (Slice U8)))
+        fictionet_interface_packets.Taken × StackDriven.IpState R MB)),
+      (if s.host.icmp.len >= s.host.icmp.count then do
+         let h ← Host.settle_owed mem s.host now
+         if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })
+         else do
+           let (now1, h1) ← Host.tick mem h now
+           let h2 ← v6.parameter mem h1 now1 link p prob
+           ok (fictionet_core.layer.Arrival.Done, { s with host := h2, reasm := s.reasm })
+       else do
+         let (now1, h1) ← Host.tick mem s.host now
+         let h2 ← v6.parameter mem h1 now1 link p prob
+         ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : StackDriven.IpState R MB))) = k →
+      v6.arrive mem s now link p = k := by
+    intro k hk; rw [← hk]
+    unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_eq ?_)
+    dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t rfl]
+    refine v6_step_bind hus_ok ?_; rw [v6_if_t rfl]
+    refine v6_step_bind hop_ok ?_; rfl
+  by_cases hfull : s.host.icmp.len >= s.host.icmp.count
+  · obtain ⟨settled⟩ := settle_owed_evolved hinv now t
+    have hcnt_eq : settled.ring.count = s.host.icmp.count := by
+      have h1 := settled.inv.ringFrozen; have h2 := hinv.ringFrozen
+      rw [settled.stateEq] at h1; exact UScalar.eq_of_val_eq (by dsimp only at h1; omega)
+    by_cases hfull1 : settled.ring.len >= settled.ring.count
+    · have hds : settled.drops = [] := by
+        have h1 : settled.state.owed.length = settled.ring.len.val := settled.inv.owed.frames_len
+        have h2 : st.q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
+        have h3 := congrArg List.length settled.owedEq; rw [List.length_append] at h3
+        have h4 : settled.ring.count.val ≤ settled.ring.len.val := hfull1
+        have hle_cnt : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.len_le
+        rw [hcnt_eq] at h4
+        cases hd : settled.drops with
+        | nil => rfl
+        | cons _ _ => simp only [hd, List.length_cons] at h3; omega
+      obtain ⟨hn', hi'⟩ := settled.none_dropped hds
+      have harr_bail : v6.arrive mem s now link p = ok (.Done, s) := by
+        have h0 : v6.arrive mem s now link p =
+            ok (.Done, { s with host := { s.host with icmp := settled.ring, now := settled.clock } }) := by
+          apply harr_pre; simp only [hfull, ↓reduceIte]
+          have hsr : Host.settle_owed mem s.host now = ok { s.host with icmp := settled.ring, now := settled.clock } := settled.run
+          rw [hsr, bind_ok]
+          show (if settled.ring.len >= settled.ring.count then _ else _) = _; simp only [hfull1, ↓reduceIte]
+        rw [h0, hi', hn']
+      refine ⟨.Done, s, harr_bail, trivial, Or.inl ⟨rfl, rfl, ?_, Or.inr ⟨e, herr_host⟩⟩⟩
+      obtain ⟨entries, active, o, hre, hac, hff⟩ := settled.ring_eq
+      have hpos : 0 < s.host.icmp.len.val := by
+        have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull; omega
+      exact ⟨entries, active, o, settled.ring, hre, hac, hff, by rw [hi']; exact hpos⟩
+    · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
+        have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
+      have hn_ge : s.host.now.val ≤ settled.clock.val := by
+        by_cases hd : settled.drops = []
+        · rw [(settled.none_dropped hd).1]
+        · rw [settled.now_eq hd]; exact Nat.le_max_right _ _
+      have hn_le : settled.clock.val ≤ t := by
+        calc settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
+              by_cases hd : settled.drops = []
+              · rw [(settled.none_dropped hd).1]; exact Nat.le_max_right _ _
+              · exact (settled.now_eq hd).le
+          _ = t := htc.symm
+      have hq0 := settled.stateEq
+      obtain ⟨h', ev, sg6, q', hk, hnr, hrt, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', _⟩ :=
+        hpar_from { s.host with icmp := settled.ring, now := settled.clock } settled.state settled.inv hroom1 hn_ge hn_le
+      have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
+        apply harr_pre; simp only [hfull, ↓reduceIte]
+        have hsr : Host.settle_owed mem s.host now = ok { s.host with icmp := settled.ring, now := settled.clock } := settled.run
+        rw [hsr, bind_ok]
+        show (if settled.ring.len >= settled.ring.count then _ else _) = _; simp only [hfull1, ↓reduceIte]; exact hk
+      have hsp : SettlePreEvolved c e4 e6 r4 r6 g4 g6 t s
+          { s with host := { s.host with icmp := settled.ring, now := settled.clock } } st.q settled.state
+          (settled.drops.map (Whole.Ev.outTooBig t)) :=
+        { runs := settled.runs
+          no_reconfig := fun ev' hev' => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hev'; intro hr; cases hr
+          below_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
+          above_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
+          up_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
+          down_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
+          at_t := fun ev' hev' tx htx => by
+            obtain ⟨_, _, rfl⟩ := List.mem_map.mp hev'
+            change some t = some tx at htx; injection htx with h; exact h.symm
+          inv := settled.inv
+          reasm_eq := by rw [hq0]
+          clock_move := by
+            by_cases hd : settled.drops = []
+            · exact Or.inl ⟨by simp [hd], (settled.none_dropped hd).1⟩
+            · exact Or.inr ⟨by simp [hd], (settled.now_eq hd).trans htc.symm⟩ }
+      exact ⟨.Done, { s with host := h' }, harr_par, trivial,
+        Or.inr ⟨{ s with host := { s.host with icmp := settled.ring, now := settled.clock } }, settled.state,
+          (settled.drops.map (Whole.Ev.outTooBig t)).map IpEvolvedEv.normal,
+          Or.inr ⟨.inl ⟨_, herr_host⟩, _, rfl, hsp⟩, settled.inv, by rw [hq0]; exact hinv6, ev, sg6, q', hnr, hrt,
+          (fun _ => htm), hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
+          Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr', hq0]; exact hinv6⟩⟩⟩⟩
+  · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
+      have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
+    obtain ⟨h', ev, sg6, q', hk, hnr, hrt, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', _⟩ :=
+      hpar_from s.host st.q hinv hroom (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _)
+    have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
+      apply harr_pre; simp only [hfull, ↓reduceIte]; exact hk
+    exact ⟨.Done, { s with host := h' }, harr_par, trivial,
+      Or.inr ⟨s, st.q, [], Or.inr ⟨.inl ⟨_, herr_host⟩, [], rfl, settlePreEvolved_nil hinv⟩, hinv, hinv6, ev, sg6, q', hnr, hrt,
+        (fun _ => htm), hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
+        Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6⟩⟩⟩⟩
+
 /-- Full native `v6.arrive` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`, preserving retained legacy IPv4 owed frames and reassemblies. -/
 theorem v6_arrive_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (s : StackDriven.IpState R MB) (st : IpEvolvedState)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
+    (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) (htie : Routes4NoBcastTie e4 r4)
+    (plain4 : c.any_ip = false ∨ r4 = [])
     (hcnt_pos : 0 < s.host.icmp.count.val) (plain6 : c.any_ip = false ∨ r6 = [])
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s', v6.arrive (StackEffect.Tx.ipMem R MB) s now link p = ok (a, s') ∧
-      ArriveBody6Evolved c e4 e6 r4 r6 g4 g6 s q now t link p a s' := by
+      ArriveBody6Evolved c₀ c e4 e6 r4 r6 g4 g6 s st now t link p a s' := by
   let mem := StackEffect.Tx.ipMem R MB
   have htc : t = max (min now.val (U64.max - 1)) s.host.now.val := by omega
-  have hquiet_done :
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q →
+  have hquiet_done : NoFragment6 (hostOf c e4 e6 g4 g6) (wire p.val) →
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) st.q →
       v6.arrive mem s now link p = ok (.Done, s) →
       ∃ a s', v6.arrive mem s now link p = ok (a, s') ∧
-        ArriveBody6Evolved c e4 e6 r4 r6 g4 g6 s q now t link p a s' := fun hstep harr =>
-    ⟨.Done, s, harr, trivial, Or.inr ⟨s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, hinv6,
-      .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, none, q, (by intro hr; cases hr),
+        ArriveBody6Evolved c₀ c e4 e6 r4 r6 g4 g6 s st now t link p a s' := fun none_ hstep harr =>
+    ⟨.Done, s, harr, trivial, Or.inr ⟨s, st.q, [], Or.inr ⟨none_, [], rfl, settlePreEvolved_nil hinv⟩, hinv, hinv6,
+      .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, none, st.q, (by intro hr; cases hr),
       (fun _ h => by cases h), (fun h => absurd rfl h), hstep, rfl, rfl, rfl,
       Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv, hinv6⟩⟩⟩⟩
   obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
+  obtain ⟨answer, hop_ok, said⟩ := ok_of_spec (problemOf_report c e4 e6 g4 g6 p dec hdec_ok)
   cases dec with
   | Err refusal =>
-    have hnot_acc : ∀ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos → pr = 50 ∨ pr = 51 :=
-      reasm_not_acc_of_decode_err c e4 e6 g4 g6 (wire p.val) refusal (by cases refusal <;> exact hdec_spec)
-    have hstep_quiet : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none) q :=
-      ⟨Or.inl ⟨fun ⟨pr, pos, ha, _, h50, h51, _⟩ => by rcases hnot_acc pr pos ha with rfl | rfl <;> contradiction,
-        fun ⟨pos, ha⟩ => by rcases hnot_acc 58 pos ha with h | h <;> omega⟩, rfl⟩
+    have hraw : match (generalizing := false) refusal with
+        | .OptionLimit q => ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = some q.val
+        | _ => match Ipv6Walk.spec6 refusal with | some err => Ipv6HasError Ipv6Walk.C (wire p.val) err | none => False := by
+      cases refusal <;> exact hdec_spec
+    have hnone : NoFragment6 (hostOf c e4 e6 g4 g6) (wire p.val) := .of_refusal hraw
+    have hnot_acc := reasm_not_acc_of_decode_err c e4 e6 g4 g6 (wire p.val) refusal hraw
     obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
     have hends_eq : v6.ends (.Err refusal) p = ok (ofix.map fun f => (f.source, f.destination)) := by
       unfold v6.ends; exact v6_step_bind hfix_ok (by cases ofix <;> rfl)
     cases ofix with
-    | none => exact hquiet_done hstep_quiet (by unfold v6.arrive; exact v6_step_bind hdec_ok (v6_step_bind hends_eq rfl))
+    | none =>
+      have short : ¬ ((wire p.val).length ≥ 40 ∧ v6Version (wire p.val) = 6) := fun ⟨long, version⟩ => by
+        rcases hfix_spec with ⟨short, -⟩ | ⟨-, other⟩
+        · exact absurd long (Nat.not_le.mpr short)
+        · exact absurd version other.2
+      exact hquiet_done hnone (recv6_silent hnot_acc (fun _ fragment => absurd ⟨fragment.1.1, fragment.1.2.1⟩ short))
+        (by unfold v6.arrive; exact v6_step_bind hdec_ok (v6_step_bind hends_eq rfl))
     | some fixed =>
       have hfx := Ipv6FixedFields.of hfix_spec
       have h40p : 40 ≤ p.length := by simpa [wire_length] using hfx.len_ge_40
       obtain ⟨bsok, hsrc_ok_eq, hsrc_ok_iff⟩ := ok_of_spec (source_ok_spec fixed.source)
+      obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_evolved hinv plain6 fixed.destination)
+      have haddr_iff : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) ↔ bsok = true ∧ b_us = true := by
+        have h40w : 40 ≤ (wire p.val).length := hfx.len_ge_40
+        have hse : v6Src (wire p.val) = fixed.source.val := hfx.source_eq.symm
+        have hde : v6Dst (wire p.val) = fixed.destination.val := hfx.destination_eq.symm
+        rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val),
+          source6_eq (wire p.val) h40w, destination6_eq (wire p.val) h40w, hse, hde, ← hus_val, hsrc_ok_iff]
       by_cases hsok : bsok = true
-      · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_evolved hinv plain6 fixed.destination)
-        by_cases hus : b_us = true
-        · have haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
-            have h40w : 40 ≤ (wire p.val).length := hfx.len_ge_40
-            have hse : v6Src (wire p.val) = fixed.source.val := hfx.source_eq.symm
-            have hde : v6Dst (wire p.val) = fixed.destination.val := hfx.destination_eq.symm
-            rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val),
-              source6_eq (wire p.val) h40w, destination6_eq (wire p.val) h40w, hse, hde]
-            exact ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
-          obtain ⟨op, hop_ok, hop_spec⟩ : ∃ op, v6.problem_of refusal = ok op ∧
-              match op with
-              | none => True
-              | some prob =>
-                ∃ err, Ipv6Walk.spec6 refusal = some err ∧
-                  prob.code.val ≤ 3 ∧
-                  err.report = .parameterProblem prob.code.val prob.pointer.val ∧
-                  (prob.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) :=
-            ⟨_, IpEffect.problem_of_eq refusal, problemOf_report refusal⟩
-          cases op with
+      · by_cases hus : b_us = true
+        · have haddr := haddr_iff.mpr ⟨hsok, hus⟩
+          cases answer with
           | none =>
-            exact hquiet_done hstep_quiet (by
+            exact hquiet_done hnone (recv6_silent hnot_acc fun position ⟨well, _, ⟨field, walk⟩, _⟩ =>
+                (no_fragment_of_silent_refusal c e4 e6 g4 g6 (wire p.val) refusal hraw
+                  (ok_injective ((IpEffect.problem_of_eq (.Err refusal)).symm.trans hop_ok)) well position field walk).elim) (by
               unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_eq ?_)
               dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
               refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]; exact v6_step_bind hop_ok rfl)
           | some prob =>
-            obtain ⟨err, hspec_eq, hcle, hrep_eq, hgrp_iff⟩ := hop_spec
-            have herr_c : Ipv6HasError Ipv6Walk.C (wire p.val) err := by
-              cases refusal with
-              | OptionLimit _ => simp [Ipv6Walk.spec6] at hspec_eq
-              | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
-              | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
-              | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-              | IpsecMalformed _ | JumboMalformed _ =>
-                simp only [Ipv6Walk.spec6, Option.some.injEq] at hspec_eq
-                subst hspec_eq; exact hdec_spec
-            have herr_host : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err :=
-              (ipv6HasError_hostOf c e4 e6 g4 g6 (wire p.val) err).mpr herr_c
-            have hpar_from : ∀ (hx : IpHostV6A R MB) (qx : Whole.State),
-                IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx →
-                hx.icmp.len.val < hx.icmp.count.val → s.host.now.val ≤ hx.now.val → hx.now.val ≤ t →
-                ∃ h' ev sg6 q', (do
-                    let (now1, h1) ← Host.tick mem hx now
-                    let h2 ← v6.parameter mem h1 now1 link p prob
-                    ok ((fictionet_core.layer.Arrival.Done : fictionet_core.layer.Arrival
-                      (fictionet_interface_datagrams.Up
-                        (fictionet_interface_datagrams.Datagram (Slice U8))
-                        (fictionet_interface_datagrams.Errored (Slice U8)))
-                      fictionet_interface_packets.Taken), ({ s with host := h2, reasm := s.reasm } : StackDriven.IpState R MB))) =
-                    ok (fictionet_core.layer.Arrival.Done, { s with host := h' }) ∧
-                  ¬ ev.Reconfig ∧
-                  (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 t (some gw.bv)) ∧
-                  Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qx ev q' ∧
-                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (IpLayerV4.castOf link != .unicast))] ∧
-                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
-                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
-                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
-                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = t ∧
-                  IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' ∧
-                  q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
-              intro hx qx hinvx hroomx hge hle
-              let eff : U64 := if now > hx.now then now else hx.now
-              have htick : Host.tick mem hx now = ok (eff, { hx with now := eff }) := by
-                unfold Host.tick; rw [call_time_eq, bind_ok, callNow_of_lt (by omega)]; dsimp only [eff]; split_ifs <;> rfl
-              have heff_val : eff.val = t := by
-                have hle' : hx.now.val ≤ max now.val s.host.now.val := ht ▸ hle
-                rw [ht]; dsimp only [eff]; split_ifs with hg
-                · have : hx.now.val < now.val := hg; omega
-                · have : ¬ (hx.now.val < now.val) := hg; omega
-              have heff_ge : hx.now.val ≤ eff.val := by
-                dsimp only [eff]; split_ifs with hg
-                · have : hx.now.val < now.val := hg; omega
-                · exact le_refl _
-              have hinv_eff := hinvx.with_now heff_ge (by rw [heff_val]; exact ht_lt)
-              obtain ⟨h', hpar_ok, hcore', _, _, _, hpar_res⟩ :=
-                v6_parameter_evolved { s with host := { hx with now := eff } } qx eff link p prob
-                  err hinv_eff rfl h40p hfx.version_6 haddr herr_host hcle hrep_eq hgrp_iff
-              rcases hpar_res with ⟨owe, sg6, q', hroute_p, hstep_p, hinv'⟩ | ⟨_, hlen_eq⟩
-              · have hnow' : h'.now.val = t := by rw [hcore'.now_eq]; exact heff_val
-                have hq_fields : q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
-                  obtain ⟨_, hq'⟩ := hstep_p; rw [hq']; exact ⟨rfl, rfl⟩
-                refine ⟨h', _, sg6, q', v6_step_bind htick (v6_step_bind hpar_ok rfl),
-                  (by intro hr; cases hr), (fun gw hgw => by rw [← heff_val]; exact hroute_p gw hgw),
-                  hstep_p, rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow',
-                  hinv', hq_fields.1, hq_fields.2⟩
-              · exfalso; change hx.icmp.len.val = hx.icmp.count.val at hlen_eq; omega
-            have harr_pre : ∀ (k : Result (fictionet_core.layer.Arrival
-                  (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
-                    (fictionet_interface_datagrams.Errored (Slice U8)))
-                  fictionet_interface_packets.Taken × StackDriven.IpState R MB)),
-                (if s.host.icmp.len >= s.host.icmp.count then do
-                   let h ← Host.settle_owed mem s.host now
-                   if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })
-                   else do
-                     let (now1, h1) ← Host.tick mem h now
-                     let h2 ← v6.parameter mem h1 now1 link p prob
-                     ok (fictionet_core.layer.Arrival.Done, { s with host := h2, reasm := s.reasm })
-                 else do
-                   let (now1, h1) ← Host.tick mem s.host now
-                   let h2 ← v6.parameter mem h1 now1 link p prob
-                   ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : StackDriven.IpState R MB))) = k →
-                v6.arrive mem s now link p = k := by
-              intro k hk; rw [← hk]
-              unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_eq ?_)
-              dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
-              refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
-              refine v6_step_bind hop_ok ?_; rfl
-            by_cases hfull : s.host.icmp.len >= s.host.icmp.count
-            · obtain ⟨settled⟩ := settle_owed_evolved hinv now t
-              have hcnt_eq : settled.ring.count = s.host.icmp.count := by
-                have h1 := settled.inv.ringFrozen; have h2 := hinv.ringFrozen
-                rw [settled.stateEq] at h1; exact UScalar.eq_of_val_eq (by dsimp only at h1; omega)
-              by_cases hfull1 : settled.ring.len >= settled.ring.count
-              · have hds : settled.drops = [] := by
-                  have h1 : settled.state.owed.length = settled.ring.len.val := settled.inv.owed.frames_len
-                  have h2 : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-                  have h3 := congrArg List.length settled.owedEq; rw [List.length_append] at h3
-                  have h4 : settled.ring.count.val ≤ settled.ring.len.val := hfull1
-                  have hle_cnt : s.host.icmp.len.val ≤ s.host.icmp.count.val := hinv.owed.len_le
-                  rw [hcnt_eq] at h4
-                  cases hd : settled.drops with
-                  | nil => rfl
-                  | cons _ _ => simp only [hd, List.length_cons] at h3; omega
-                obtain ⟨hn', hi'⟩ := settled.none_dropped hds
-                have harr_bail : v6.arrive mem s now link p = ok (.Done, s) := by
-                  have h0 : v6.arrive mem s now link p =
-                      ok (.Done, { s with host := { s.host with icmp := settled.ring, now := settled.clock } }) := by
-                    apply harr_pre; simp only [hfull, ↓reduceIte]
-                    have hsr : Host.settle_owed mem s.host now = ok { s.host with icmp := settled.ring, now := settled.clock } := settled.run
-                    rw [hsr, bind_ok]
-                    show (if settled.ring.len >= settled.ring.count then _ else _) = _; simp only [hfull1, ↓reduceIte]
-                  rw [h0, hi', hn']
-                refine ⟨.Done, s, harr_bail, trivial, Or.inl ⟨rfl, rfl, ?_, Or.inr ⟨err, herr_host⟩⟩⟩
-                obtain ⟨entries, active, o, hre, hac, hff⟩ := settled.ring_eq
-                have hpos : 0 < s.host.icmp.len.val := by
-                  have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull; omega
-                exact ⟨entries, active, o, settled.ring, hre, hac, hff, by rw [hi']; exact hpos⟩
-              · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
-                  have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
-                have hn_ge : s.host.now.val ≤ settled.clock.val := by
-                  by_cases hd : settled.drops = []
-                  · rw [(settled.none_dropped hd).1]
-                  · rw [settled.now_eq hd]; exact Nat.le_max_right _ _
-                have hn_le : settled.clock.val ≤ t := by
-                  calc settled.clock.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
-                        by_cases hd : settled.drops = []
-                        · rw [(settled.none_dropped hd).1]; exact Nat.le_max_right _ _
-                        · exact (settled.now_eq hd).le
-                    _ = t := htc.symm
-                have hq0 := settled.stateEq
-                obtain ⟨h', ev, sg6, q', hk, hnr, hrt, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', _⟩ :=
-                  hpar_from { s.host with icmp := settled.ring, now := settled.clock } settled.state settled.inv hroom1 hn_ge hn_le
-                have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
-                  apply harr_pre; simp only [hfull, ↓reduceIte]
-                  have hsr : Host.settle_owed mem s.host now = ok { s.host with icmp := settled.ring, now := settled.clock } := settled.run
-                  rw [hsr, bind_ok]
-                  show (if settled.ring.len >= settled.ring.count then _ else _) = _; simp only [hfull1, ↓reduceIte]; exact hk
-                have hsp : SettlePreEvolved c e4 e6 r4 r6 g4 g6 t s
-                    { s with host := { s.host with icmp := settled.ring, now := settled.clock } } q settled.state
-                    (settled.drops.map (Whole.Ev.outTooBig t)) :=
-                  { runs := settled.runs
-                    no_reconfig := fun ev' hev' => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hev'; intro hr; cases hr
-                    below_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
-                    above_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
-                    up_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
-                    down_nil := by simp [Whole.whole, Machines.Rfc.ofSteps]
-                    at_t := fun ev' hev' tx htx => by
-                      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hev'
-                      change some t = some tx at htx; injection htx with h; exact h.symm
-                    inv := settled.inv
-                    reasm_eq := by rw [hq0]
-                    clock_move := by
-                      by_cases hd : settled.drops = []
-                      · exact Or.inl ⟨by simp [hd], (settled.none_dropped hd).1⟩
-                      · exact Or.inr ⟨by simp [hd], (settled.now_eq hd).trans htc.symm⟩ }
-                exact ⟨.Done, { s with host := h' }, harr_par, trivial,
-                  Or.inr ⟨{ s with host := { s.host with icmp := settled.ring, now := settled.clock } }, settled.state,
-                    (settled.drops.map (Whole.Ev.outTooBig t)).map IpEvolvedEv.normal,
-                    Or.inr ⟨_, rfl, hsp⟩, settled.inv, by rw [hq0]; exact hinv6, ev, sg6, q', hnr, hrt,
-                    (fun _ => htm), hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
-                    Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr', hq0]; exact hinv6⟩⟩⟩⟩
-            · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
-                have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
-              obtain ⟨h', ev, sg6, q', hk, hnr, hrt, hstep_p, hbel, habv, hdwn, hup, htm, hnow', hinv', hqr', _⟩ :=
-                hpar_from s.host q hinv hroom (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _)
-              have harr_par : v6.arrive mem s now link p = ok (.Done, { s with host := h' }) := by
-                apply harr_pre; simp only [hfull, ↓reduceIte]; exact hk
-              exact ⟨.Done, { s with host := h' }, harr_par, trivial,
-                Or.inr ⟨s, q, [], Or.inl (Or.inl ⟨rfl, rfl, rfl⟩), hinv, hinv6, ev, sg6, q', hnr, hrt,
-                  (fun _ => htm), hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
-                  Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6⟩⟩⟩⟩
-        · exact hquiet_done hstep_quiet (by
+            obtain ⟨e, has, small, report, group2, -⟩ := said
+            exact v6_arrive_report_evolved s st hinv hinv6 hcnt_pos now t ht ht_lt link p hdec_ok hends_eq (hsok ▸ hsrc_ok_eq)
+              (hus ▸ hus_ok) hop_ok h40p hfx.version_6 haddr has small report group2
+        · exact hquiet_done hnone (recv6_not_ours fun to_us => hus (haddr_iff.mp to_us).2) (by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_eq ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
             refine v6_step_bind hus_ok ?_; rw [v6_if_f hus])
-      · exact hquiet_done hstep_quiet (by
+      · exact hquiet_done hnone (recv6_not_ours fun to_us => hsok (haddr_iff.mp to_us).1) (by
           unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_eq ?_)
           dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_f hsok])
   | Ok h =>
@@ -614,59 +637,54 @@ theorem v6_arrive_evolved
           rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val),
             source6_eq _ hcond.1, destination6_eq _ hcond.1, ← hsrc_w, ← hdst_w]
           exact ⟨hsrc_ok_iff.mp hsok, by rw [← hus_val, hus]⟩
+        cases answer with
+        | some prob =>
+          obtain ⟨e, has, small, report, group2, -⟩ := said
+          exact v6_arrive_report_evolved s st hinv hinv6 hcnt_pos now t ht ht_lt link p hdec_ok hends_ok (hsok ▸ hsrc_ok_eq)
+            (hus ▸ hus_ok) hop_ok h40p hcond.2.2 haddr has small report group2
+        | none =>
         cases htl : h.tail with
         | Fragment at_f =>
-          obtain ⟨a, s', hgc⟩ := v6_gather_evolved s q hinv hinv6 hunf now t ht ht_lt link p h at_f hdec_ok htl
-            h40p hcond.2.2 haddr hsrc_w hdst_w
-          obtain ⟨s1, q0, pre, hpre, hinv1, hinv6_1, _, hbody⟩ := hgc.arrival
-          have heff_val : (if now > s.host.now then now else s.host.now).val = t := by
-            rw [ht]; split_ifs with hgt <;> scalar_tac
-          have hpre' : (pre = [] ∧ s1 = s ∧ q0 = q) ∨
-              (∃ k_e owe sg6, pre = [IpEvolvedEv.routed (.expireReasm6 t k_e owe) t none sg6] ∧
-                (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 t (some gw.bv)) ∧
-                Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
-                  (.expireReasm6 t k_e owe) q0 ∧
-                s1.host.now.val = t) := by
-            rcases hpre with h0 | ⟨k_e, owe, sg6, h1, h2, h3, h4, _⟩
-            · exact Or.inl h0
-            · rw [heff_val] at h1 h2 h3
-              exact Or.inr ⟨k_e, owe, sg6, h1, h2, h3, by rw [h4, heff_val]⟩
+          obtain ⟨a, s', hgc⟩ := v6_gather_evolved_swept hHost hR4Eq hR6Eq hinv hinv6 hunf hns htie plain4
+            now t ht ht_lt link p h at_f hdec_ok htl h40p hcond.2.2 haddr hsrc_w hdst_w
+          obtain ⟨eff, s1, q0, pre, heff_val, hpre, hinv1, hinv6_1, hbody⟩ := hgc.after_pre
+          have hwalk := (decode_fragment_props c e4 e6 g4 g6 p h at_f hdec_ok htl).walk_eq
           have harr_ok : v6.arrive mem s now link p = ok (a, s') := by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
-            refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact hgc.gather_ok
-          rcases hbody with ⟨rfl, hs_eq, hst⟩ | ⟨rfl, hnow', _, _, _, _, q1, ev1, hev1, hst1, hrest⟩ |
-              ⟨rfl, hnow', _, _, _, _, q1, ev1, hev1, hst1, hhd_d, _⟩
+            refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
+            refine v6_step_bind hop_ok ?_; dsimp only; rw [htl]; exact hgc.run
+          rcases hbody with ⟨rfl, hs_eq, _, hst⟩ | ⟨rfl, _, hnow', hi, hst⟩ | ⟨rfl, hnow', _, _, _, _, q1, hst1, _, hrest⟩ |
+              ⟨rfl, hnow', _, _, _, _, q1, hst1, _, hhd_d, _⟩
           · exact ⟨.Done, s', harr_ok, trivial,
-              Or.inr ⟨s1, q0, pre, Or.inl hpre', hinv1, hinv6_1,
+              Or.inr ⟨s1, q0, pre, Or.inl ⟨(at_f.val, h.field.val), hwalk, hpre⟩, hinv1, hinv6_1,
                 .recv6 (wire p.val) (IpLayerV4.castOf link != .unicast) .none, none, q0, (by intro hr; cases hr),
                 (fun _ h => by cases h), (fun h => absurd rfl h), hst, rfl, rfl, rfl,
                 Or.inl ⟨rfl, by rw [hs_eq]⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨by rw [hs_eq]; exact hinv1, hinv6_1⟩⟩⟩⟩
-          · obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
-              Whole.Frag6Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) hev1
-            have hnr1 : ¬ ev1.Reconfig := by rcases hev1 with rfl | ⟨_, rfl⟩ <;> intro hr <;> cases hr
-            refine ⟨.Done, s', harr_ok, trivial,
-              Or.inr ⟨s1, q0, pre, Or.inl hpre', hinv1, hinv6_1, ev1, none, q1, hnr1,
-                (fun _ h => by cases h), (fun h => absurd rfl h), hst1, hbel1, habv1, hdwn1,
-                Or.inr ⟨htm1, hnow'⟩, Or.inl ⟨rfl, hup1, ?_⟩⟩⟩
+          · exact ⟨.Done, s', harr_ok, trivial,
+              Or.inr ⟨s1, q0, pre, Or.inl ⟨(at_f.val, h.field.val), hwalk, hpre⟩, hinv1, hinv6_1, _, none, q0, (by intro hr; cases hr),
+                (fun _ h => by cases h), (fun h => absurd rfl h), hst, rfl, rfl, rfl,
+                Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hi, hinv6_1⟩⟩⟩⟩
+          · refine ⟨.Done, s', harr_ok, trivial,
+              Or.inr ⟨s1, q0, pre, Or.inl ⟨(at_f.val, h.field.val), hwalk, hpre⟩, hinv1, hinv6_1, _, none, q1, (by intro hr; cases hr),
+                (fun _ h => by cases h), (fun h => absurd rfl h), hst1, rfl, rfl, rfl,
+                Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩⟩
             rcases hrest with ⟨hi, hi6, _⟩ | ⟨ag, qa, ev2, sg6_2, q2, hag, hsilent⟩
             · exact Or.inl ⟨hi, hi6⟩
             · exact Or.inr ⟨ag, qa, ev2, sg6_2, q2, hnow', hag, hsilent⟩
-          · obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
-              Whole.Frag6Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) hev1
-            have hnr1 : ¬ ev1.Reconfig := by rcases hev1 with rfl | ⟨_, rfl⟩ <;> intro hr <;> cases hr
-            exact ⟨.Held, s', harr_ok, trivial,
-              Or.inr ⟨s1, q0, pre, Or.inl hpre', hinv1, hinv6_1, ev1, none, q1, hnr1,
-                (fun _ h => by cases h), (fun h => absurd rfl h), hst1, hbel1, habv1, hdwn1,
-                Or.inr ⟨htm1, hnow'⟩, Or.inr (Or.inr ⟨rfl, hnow', hup1, hhd_d⟩)⟩⟩
+          · exact ⟨.Held, s', harr_ok, trivial,
+              Or.inr ⟨s1, q0, pre, Or.inl ⟨(at_f.val, h.field.val), hwalk, hpre⟩, hinv1, hinv6_1, _, none, q1, (by intro hr; cases hr),
+                (fun _ h => by cases h), (fun h => absurd rfl h), hst1, rfl, rfl, rfl,
+                Or.inr ⟨rfl, hnow'⟩, Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d⟩)⟩⟩
         | Upper _ _ | Ipsec _ _ | NoNext _ =>
           obtain ⟨a, h', hdel⟩ :=
-            v6_deliver_evolved s q hinv hcnt_pos now t htc link p h hdec_ok h40p hcond.2.2
-              hend_le hend_w hsrc_w hdst_w hno_mj hcw_ok haddr
+            v6_deliver_evolved s st.q hinv hcnt_pos now t htc link p h hdec_ok h40p hcond.2.2
+              hend_le hend_w hsrc_w hdst_w hno_mj hcw_ok haddr (by simp [htl])
           have harr_ok : v6.arrive mem s now link p = ok (a, { s with host := h' }) := by
             unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
-            refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact v6_step_bind hdel.deliver_ok rfl
+            refine v6_step_bind hus_ok ?_; rw [v6_if_t hus]
+            refine v6_step_bind hop_ok ?_; dsimp only; rw [htl]; exact v6_step_bind hdel.deliver_ok rfl
           rcases hdel.outcome with ⟨rfl, hh_eq, hrest, hacc58⟩ |
               ⟨s1, q0, preW, hsp, hpre_now, ev, sg6, q', hnr, hrt, htm_rt, hst, hbel, habv, hdwn, htm, hup, hinv', hqr', _⟩
           · have hs_eq : { s with host := h' } = s := by cases s; cases hh_eq; rfl
@@ -678,7 +696,7 @@ theorem v6_arrive_evolved
               · rw [htn] at hts; cases hts
               · exact hnw
             refine ⟨a, { s with host := h' }, harr_ok, by have hnh := hdel.not_held; cases a <;> simp at hnh ⊢,
-              Or.inr ⟨s1, q0, preW.map IpEvolvedEv.normal, Or.inr ⟨preW, rfl, hsp⟩, hsp.inv, by rw [hsp.reasm_eq]; exact hinv6,
+              Or.inr ⟨s1, q0, preW.map IpEvolvedEv.normal, Or.inr ⟨.inr (.inr (.inl (no_fragment_for_host _ _ _ _ _ fun _ no => by rw [hcw_ok, htl] at no; simp at no))), preW, rfl, hsp⟩, hsp.inv, by rw [hsp.reasm_eq]; exact hinv6,
                 ev, sg6, q', hnr, (fun gw hgw => by rw [← hnow_t_of_sg6 gw hgw]; exact hrt gw hgw),
                 htm_rt, hst, hbel, habv, hdwn, ?_, ?_⟩⟩
             · rcases htm with ⟨htn, hnw, _⟩ | ⟨hts, hnw, _⟩
@@ -696,14 +714,14 @@ theorem v6_arrive_evolved
       · have hna : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
           intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val), destination6_eq _ hcond.1, ← hdst_w] at ha
           have := ha.2; rw [← hus_val, Bool.eq_false_iff.mpr hus] at this; cases this
-        exact hquiet_done ⟨Or.inl ⟨fun ⟨_, _, ha, _⟩ => hna ha.2.1, fun ⟨_, ha⟩ => hna ha.2.1⟩, rfl⟩ (by
+        exact hquiet_done (.inr (.inl hna)) (recv6_not_ours hna) (by
           unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
           dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
           refine v6_step_bind hus_ok ?_; rw [v6_if_f hus])
     · have hna : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
         intro ha; rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val), source6_eq _ hcond.1, ← hsrc_w] at ha
         exact hsok (hsrc_ok_iff.mpr ha.1)
-      exact hquiet_done ⟨Or.inl ⟨fun ⟨_, _, ha, _⟩ => hna ha.2.1, fun ⟨_, ha⟩ => hna ha.2.1⟩, rfl⟩ (by
+      exact hquiet_done (.inr (.inl hna)) (recv6_not_ours hna) (by
         unfold v6.arrive; refine v6_step_bind hdec_ok (v6_step_bind hends_ok ?_)
         dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_f hsok])
 

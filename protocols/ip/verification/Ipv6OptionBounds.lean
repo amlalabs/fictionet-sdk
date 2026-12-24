@@ -604,7 +604,7 @@ theorem ipv6_decode_rejects_excess_options_or_padding (p : Slice U8) (pos : Nat)
     | Truncated | BadVersion | ExtOverrun _ | FragmentCut _ | OptionOverrun _
     | OptionUnrecognized _ _ | HopByHopMisplaced _ | RoutingUnrecognized _
     | FragmentMisaligned | FragmentTooLong _ | FirstFragmentIncomplete
-    | IpsecMalformed _ | JumboMalformed _ =>
+    | IpsecMalformed _ _ | JumboMalformed _ =>
       obtain ⟨-, hnone⟩ := hr
       rw [hlim] at hnone; cases hnone
 

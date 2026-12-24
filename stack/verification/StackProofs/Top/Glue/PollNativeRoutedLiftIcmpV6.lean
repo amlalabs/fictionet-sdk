@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeEchoLowMtu6
 import StackProofs.Top.Glue.PollEntryIpTakenAccept
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Replay
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Model
@@ -50,6 +51,14 @@ structure RoutedIcmpV6Post
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
     { q with owed := q.owed ++ owe, sent6Frag := fragments }
   clock : host.now = s.host.now
+  short : limit6 (wire p.val) < 2 ^ 32
+  reply : ∀ out position, action = .reply out → Accepted6 wide (wire p.val) 58 position →
+    EchoReply6 c e4 e6 r6 g4 g6 none s.host.now.val
+      (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
+        ⟨true, destination6 (wire p.val), source6 (wire p.val), 0⟩))
+      (wire p.val) position sg6 owe
+  silent : ∀ position, action = .discard → Accepted6 wide (wire p.val) 58 position → EchoAt6 (wire p.val) position →
+    NoEchoReply6 c e4 e6 g4 g6 (wire p.val)
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
 supported native MTUs. The result carries the unchanged IPv4 Redirect. -/
@@ -62,7 +71,7 @@ theorem native_v6_icmp_routed_taking
     (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
-    (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (room : v6.asks_echo header offset p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
@@ -77,26 +86,15 @@ theorem native_v6_icmp_routed_taking
   rw [tail] at walk0
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper 58 offset.val) := walk0
   have h40 : 40 ≤ p.length := by simpa [wire_length] using wf.1
-  have bounds := chainUpperAt_bounds _ _ _ _ _
-    (chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
-      (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
-      58 offset.val (by unfold ipv6Walk at walk; rw [ite_eq_right jumbo] at walk; exact walk))
-  have fits : offset.val ≤ header.end.val := by
-    have dataLen : (v6Payload (wire p.val)).length = v6PacketPayloadLength (wire p.val) := by
-      unfold v6Payload slice
-      simp only [List.length_take, List.length_drop]
-      have enough : 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length := wf.2.2
-      omega
-    have := bounds.2
-    rw [dataLen] at this
-    change header.end.val = 40 + v6PacketPayloadLength (wire p.val) at limit
-    omega
+  have short : limit6 (wire p.val) < 2 ^ 32 := by
+    rw [← limit]; exact Nat.lt_of_le_of_lt bound (by simp [U32.max, U32.numBits])
+  obtain ⟨after, fits⟩ := native_v6_upper_inside decode tail
   have accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) 58 offset.val :=
     accepted6_taking.2 ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
       (native_v6_decode_ok_option_limit p header decode)).upper _ _ walk⟩
   by_cases normalMtu : 576 ≤ c.mtu.val
-  · obtain ⟨post⟩ := v6_icmp_taking sV6 qV6 now takes.router link p header offset (orig.toEvolved (Or.inl normalMtu))
-      aged room decode tail addressed accepted h40 wf.2.1 bounds.1 fits endLe bound limit source destination
+  · obtain ⟨post⟩ := v6_icmp_taking sV6 qV6 now link p header offset (orig.toEvolved (Or.inl normalMtu))
+      aged room decode tail addressed accepted h40 wf.2.1 after fits endLe bound limit source destination
     obtain ⟨fragments', shape, step⟩ := whole_icmp6_restore_ipv4_routes post.step
     let host' : StackHost R MB := restoreV4Host s.host post.h'
     let next : Whole.State := { q with owed := q.owed ++ post.owe, sent6Frag := fragments' }
@@ -125,7 +123,8 @@ theorem native_v6_icmp_routed_taking
       arrived := post.a, host := host', out := post.out, action := post.act, owe := post.owe
       sg6 := post.sg6, fragments := fragments'
       run := v6_icmp_clearV4 s.host post.h' now p header offset post.a decode tail post.icmp_ok
-      selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now }, redir⟩⟩
+      selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now, short := short
+      reply := post.reply, silent := post.silent }, redir⟩⟩
   · obtain ⟨empty, _⟩ := orig.e6_nil_and_v6_len_zero_of_lt_1280 (by omega)
     obtain rfl : taken6 = none := by
       cases taken6 with
@@ -133,7 +132,7 @@ theorem native_v6_icmp_routed_taking
       | some _ => exact absurd empty (takes.router rfl)
     rw [hostConfigTaking_none] at addressed accepted ⊢
     obtain ⟨post⟩ := v6_icmp_native_of_lt_1280 sV6 qV6 now link p header offset orig
-      (by omega) decode tail addressed accepted h40 wf.2.1 bounds.1 fits endLe bound limit source destination
+      (by omega) decode tail addressed accepted h40 wf.2.1 after fits endLe bound limit source destination
     obtain ⟨fragments', shape, step⟩ := whole_icmp6_restore_ipv4_routes post.step
     have fragmentsSame : fragments' = q.sent6Frag := (congrArg Whole.State.sent6Frag shape).symm
     subst fragments'
@@ -143,7 +142,9 @@ theorem native_v6_icmp_routed_taking
       sg6 := none, fragments := q.sent6Frag
       run := v6_icmp_clearV4 s.host sV6.host now p header offset post.a decode tail post.icmp_ok
       selected := fun _ impossible => by cases impossible
-      step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl }, rfl⟩⟩
+      step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl, short := short
+      reply := fun out _ made => absurd made (post.noReply out)
+      silent := fun _ _ _ _ => noEchoReply6_of_lt_1280 inv.cfgOk (by omega) wf.1 addressed }, rfl⟩⟩
 
 /-- The same with nothing taken in. -/
 theorem native_v6_icmp_routed_redirect
@@ -154,7 +155,7 @@ theorem native_v6_icmp_routed_redirect
     (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
-    (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (room : v6.asks_echo header offset p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
@@ -176,7 +177,7 @@ theorem native_v6_icmp_routed
     (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
-    (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (room : v6.asks_echo header offset p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)

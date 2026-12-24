@@ -105,9 +105,9 @@ theorem Ipv4EncodesFields.spec {d : Ipv4Datagram} {b : Bytes}
 
 /-- The facts of `Ipv6Encodes` (RFC 8200 3, 4), by name. -/
 structure Ipv6EncodesFields (cfg : Ipv6Config) (p : Ipv6Packet) (b : Bytes) : Prop where
-  valid : Ipv6Valid cfg b
+  valid : Ipv6Valid cfg.withIpsec b
   length_eq : b.length = 40 + v6PacketPayloadLength b
-  meaning : ipv6Meaning cfg b = some p
+  meaning : ipv6Meaning cfg.withIpsec b = some p
   jumbo_no_fragment : (v6JumboField b ≠ none → chainHasFragment (v6NextHeader b) (v6Payload b) = false)
   router_alert : (∀ off, p.tail = .upper 46 off → ∃ e ∈ p.exts, ∃ opts,
                      e.ext = .hopByHop opts ∧ Ipv6RouterAlertRequired 46 opts)

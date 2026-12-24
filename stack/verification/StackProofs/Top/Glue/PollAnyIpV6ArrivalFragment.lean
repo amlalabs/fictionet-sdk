@@ -35,29 +35,8 @@ theorem native_v6_arrive_gathers (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s
   obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
     v6_ends_hostTaking6 inv wf.1 source destination
   obtain ⟨rfl, rfl⟩ := meaning.1 accepted
-  rw [v6_arrive_delivers decode sourceRun destinationRun, tail]
-
-/-- The whole arrival of such a fragment on the native state: an expiry of an old reassembly, if one is
-due, then the fragment, and what it completes. Reports about it go from an address held. -/
-theorem native_v6_arrive_fragment (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (now : U64) (bounded : now.val < U64.max) (admitted : s.host.now.val ≤ now.val)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
-    (decode : fictionet_proto_ip.ipv6.decode
-      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
-    (tail : header.tail = .Fragment offset)
-    (accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)) :
-    ∃ a s', v6.arrive (ipMem R MB) s now link p = ok (a, s') ∧
-      ClearedGather6 c e4 e6 r4 r6 g4 g6 now.val link p s q a s'
-        (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) := by
-  obtain ⟨a, s', run, gathered⟩ := cleared_gather6_taking (takenFor6_fits inv (wire p.val)) inv entries
-    unfinished now bounded admitted link p header offset decode tail accepted
-  exact ⟨a, s', (native_v6_arrive_gathers inv now link p header offset decode tail accepted).trans run,
-    gathered⟩
+  rw [v6_arrive_delivers decode sourceRun destinationRun (by simp [tail]), tail]
 
 #print axioms native_v6_arrive_gathers
-#print axioms native_v6_arrive_fragment
 
 end StackGlue.Poll
