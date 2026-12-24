@@ -44,7 +44,7 @@ theorem ProgramOf.udp_row_unique {o : Offsets} {s : Settings} {state : p.State} 
   cases UScalar.eq_of_val_eq row
   rfl
 
-variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r r' more : Records} {took : Step}
+variable {before after : p.State} {o : Offsets} {s : Settings} {g told : Program} {r r' more : Records} {one : Step}
   {tcpNow : Nat}
 
 theorem UdpNamesHeld.same (held : UdpNamesHeld before g) (rows : udpNames after = udpNames before)
@@ -144,23 +144,24 @@ theorem UdpNamesHeld.added (held : UdpNamesHeld before g) {h : sockets.UdpHandle
 
 /-- The text's step of the ledger leaves the names. -/
 theorem UdpNamesHeld.told_after (held : UdpNamesHeld after told) :
-    UdpNamesHeld after (told.after o s took r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
+    UdpNamesHeld after (told.after o s one r' more tcpNow) := held.same rfl ⟨rfl, rfl, rfl⟩
 
 /-- **After every public call.** -/
 theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservation p)} {items : List UdpItem}
     {call : PublicCall p before after} (held : UdpNamesHeld before g) (reached : PublicReached p before m)
     (program : ProgramOf o s before g r) (saw : call.Saw m next seen)
-    (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call took)
-    (tells : Tells o s r' (recordsSeen seen items) g told took) :
-    UdpNamesHeld after (told.after o s took r' more tcpNow) := by
+    (read : UdpItemsOf (PublicObservation.udps seen) items) (shown : StepOf call one)
+    (tells : Tells o s r' (recordsSeen seen items) g told one) :
+    UdpNamesHeld after (told.after o s one r' more tcpNow) := by
   have rows := PublicCall.udp_names reached call
   have said := shown.said
   rw [← said] at rows
   refine UdpNamesHeld.told_after ?_
-  cases renamed : renames took.call with
+  cases renamed : renames one.call with
   | false =>
     refine held.same ?_ (tells.sameUdpNames renamed)
-    split at rows <;> first | exact rows | (rename_i is; rw [is] at renamed; cases renamed)
+    generalize one.call = shown at rows renamed
+    split at rows <;> first | exact rows | cases renamed
   | true =>
     have udp := tells.2.1
     rcases renames_cases renamed with ⟨h, is⟩ | ⟨h, at_, is⟩ | ⟨h, is⟩ <;> rw [is] at rows udp said
@@ -171,7 +172,7 @@ theorem UdpNamesHeld.step {m next : PublicModel p} {seen : List (PublicObservati
       cases call <;> cases said
       obtain ⟨slot', _, row', ⟨_, bound'⟩, calls'⟩ := udpBind_calls saw read
       obtain rfl : slot' = slot := UScalar.eq_of_val_eq (row'.trans row.symm)
-      cases Library.ok_inj (bound.symm.trans bound')
+      cases (Prod.mk.inj (Library.ok_inj (bound.symm.trans bound'))).1
       cases calls.symm.trans calls'
       exact held.bound program has row nonzero rows
     · obtain ⟨-, has, rfl, -⟩ := udp

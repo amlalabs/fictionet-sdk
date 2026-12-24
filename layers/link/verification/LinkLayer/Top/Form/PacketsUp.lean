@@ -96,7 +96,7 @@ theorem step_no_packet_owed {q q' : State} {e : Ev} (step : Step c q e q') (none
   | evict t claim =>
     obtain ⟨-, -, -, -, _, -, step⟩ := step
     cases claim with
-    | peer => obtain ⟨_, -, -, -, -, rfl⟩ := step; exact here
+    | peer => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨-, -, rfl⟩ := step <;> exact here
     | send => obtain ⟨_, -, -, -, -, rfl⟩ | ⟨_, -, -, -, rfl⟩ := step <;> simpa using here
     | router => obtain ⟨_, -, -, -, rfl⟩ | ⟨_, -, -, rfl⟩ | ⟨-, -, rfl⟩ := step <;> simpa using here
   | collectRouter => obtain ⟨-, -, _, -, _, changed, rfl⟩ := step; exact (changed_mem changed x).1 here

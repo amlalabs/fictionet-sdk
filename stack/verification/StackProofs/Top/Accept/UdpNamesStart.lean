@@ -1,9 +1,13 @@
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.UdpNamesHeld
 import StackProofs.Top.Glue.PollInitialSockets
 import StackProofs.Top.Glue.PollNetTraceStart
 import UdpLayer.Top.NewRowsUnbound
 
-/-! # When the network is made, the rows of UDP are bound to what the program knows: nothing -/
+/-! # The names of UDP's rows when the network is made, and on another device
+
+When the network is made the rows of UDP are bound to what the program knows: nothing. The names do
+not read the device. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -31,6 +35,17 @@ theorem UdpNamesHeld.start {initial : p.State} (start : PublicNetStart p initial
       simp [udpNameAt, read, port, address]
   nonzero := by intro h slot port bound; rw [unbound h] at bound; cases bound
 
+theorem UdpNamesHeld.on {state : p.State} (names : UdpNamesHeld state g) {D : Type} (driver : device.Device D)
+    (device : D) : UdpNamesHeld (p := p.on driver) ⟨state.ifaceState, device, state.sockets⟩ g :=
+  { names with }
+
+theorem UdpNamesHeld.back {D : Type} {driver : device.Device D} {state : (p.on driver).State}
+    (names : UdpNamesHeld state g) (device : p.D) :
+    UdpNamesHeld (p := p) ⟨state.ifaceState, device, state.sockets⟩ g :=
+  { names with }
+
 #print axioms UdpNamesHeld.start
+#print axioms UdpNamesHeld.on
+#print axioms UdpNamesHeld.back
 
 end StackAccept
