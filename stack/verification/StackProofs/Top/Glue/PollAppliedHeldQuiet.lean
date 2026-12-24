@@ -66,6 +66,15 @@ private theorem link_given_kept (before : configuredLinkRelForMedium cfg mtu med
     · exact ⟨(DisabledV6EthClockRel.of_configRel before.1).same_given (.of_configRel after.1) plain,
         same before.1.device_mtu after.1.device_mtu⟩
 
+private theorem link_few (rel : configuredLinkRelForMedium cfg mtu medium s l h) : s.addresses_len.val ≤ 4 := by
+  cases medium with
+  | Ip => exact rel.1.addresses_few
+  | Ethernet =>
+    unfold configuredLinkRelForMedium at rel
+    split at rel
+    · exact rel.1.addresses_few
+    · exact rel.1.addresses_few
+
 variable {p : PublicProfile}
 
 /-- Link stands at its log, at a clock of its own. -/
@@ -81,6 +90,11 @@ private theorem link_stands {b : PublicBase p} {ipCfg e4 g4 g6 six ctor} {stack 
   · exact ⟨stack.link.now, b.linkRel ▸ aligned.link⟩
 
 end Link
+
+/-- Link holds four IPv4 addresses or fewer. -/
+theorem PublicLowerReached.link_addresses_few {p : PublicProfile} {s : p.Iface} {m : PublicModel p}
+    (at_ : PublicLowerReached p s m) : s.stack.link.addresses_len.val ≤ 4 :=
+  let ⟨_, stands⟩ := link_stands at_.lower; link_few stands
 
 /-- **A step that sets nothing** and shows the same keeps the addressing last applied in the layers. -/
 theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : PublicModel p}
@@ -100,6 +114,7 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
   exact at_.held.of_same given.addrs4 given.broadcasts given.addrs6 mtu addrs4 gateway4 (by rw [context]) changed
 
 #print axioms IpNativeUnifiedRel.given_kept
+#print axioms PublicLowerReached.link_addresses_few
 #print axioms AppliedHeld.quiet
 
 end StackGlue.Poll

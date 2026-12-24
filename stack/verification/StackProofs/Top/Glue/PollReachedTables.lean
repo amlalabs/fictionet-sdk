@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
-import StackProofs.Top.Glue.PollNetTraceReached
+import StackProofs.Top.Glue.PollAppliedHeldQuiet
 
 /-! # What a configuration finds in the tables of a reached state
 
@@ -16,7 +16,7 @@ theorem PublicLowerReached.tablesReady {p : PublicProfile} {s : p.Iface} {m : Pu
     (at_ : PublicLowerReached p s m) : TablesReady s.stack :=
   have ⟨bounds, owed⟩ := ipNativeUnifiedRel_commitReadback at_.lower.ip
   have ⟨capacity, held⟩ := at_.called.places
-  { called := at_.called, rows := at_.called.rows4, held := held.trans (Nat.min_le_right _ _), places := capacity.ge
+  { called := at_.called, rows := at_.link_addresses_few, held := held.trans (Nat.min_le_right _ _), places := capacity.ge
     distinct := at_.held.link.distinct
     bounds := bounds.toLiveBounds
     four := congrArg (min 4 ·.1.1.val) at_.table_limits
