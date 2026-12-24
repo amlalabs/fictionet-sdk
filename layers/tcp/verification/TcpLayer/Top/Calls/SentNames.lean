@@ -1,6 +1,5 @@
-import LayerTcpAcceptance.SettledGone
 import TcpLayer.Top.Calls.CallsAnswered
-import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.OpenedNames
 import TcpLayer.Top.Join.NameSent
 
 /-! # Where the octets of a name come from
@@ -25,15 +24,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
-/-- A log entry that took or gave something stands for itself in the log with settlements. -/
-private theorem base_of_project {e : CallsEv Msg} (inside : e ∈ project es) {a : Above} (asks : e.above = [a]) :
-    .base e ∈ es := by
-  obtain ⟨x, member, base⟩ := List.mem_flatMap.mp inside
-  cases x with
-  | base _ => obtain rfl := List.mem_singleton.mp base; exact member
-  | settleFlush _ _ _ => obtain rfl := List.mem_singleton.mp base; cases asks
-  | _ => cases base
-
 /-- What reads as a SEND is one. -/
 private theorem send_of_read {q : TcpHostCall × Slice U8} {nm : Nat} {octets : Bytes} {urgent push : Bool}
     (is : tcpReading.above [] (.call q) = .call nm (.send octets urgent push) ∨
@@ -48,13 +38,7 @@ private theorem send_of_read {q : TcpHostCall × Slice U8} {nm : Nat} {octets : 
   | Set who setting =>
     rcases is with is | ⟨_, is⟩
     · injection is with _ is
-      cases setting with
-      | HopLimit limit =>
-        cases limit with
-        | Default => cases is
-        | Set _ => unfold tcpSettingAsk at is; dsimp only at is; split at is <;> cases is
-      | KeepAliveMs _ => unfold tcpSettingAsk at is; dsimp only at is; split at is <;> cases is
-      | _ => cases is
+      exact (is ▸ asked_of_setting setting).elim
     · cases is
   | _ => rcases is with is | ⟨_, is⟩ <;> cases is
 
@@ -120,38 +104,8 @@ theorem TcpRel.unsent_of_named (rel : TcpRel mem laws config key cookieKey devic
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs)) {nm : TcpName} {out : List U8}
     (named : .up (.answer (.inl (.Named nm, out))) ∈ xs) : ¬ NameSent (project l) (tcpNameId nm) := by
   rintro ⟨y, before, -⟩
-  -- The answer reads as an OPEN of the step, in the record of the name.
-  have told : Up.named (tcpNameId nm) ∈ (project es).flatMap CallsEv.up := by
-    have crossed_ : Told.answer (.inl (.Named nm, out)) ∈ ups xs := List.mem_filterMap.mpr ⟨_, named, rfl⟩
-    obtain ⟨i, inside, is⟩ := List.getElem_of_mem crossed_
-    have up := (crossed rel rel').2
-    have reads := (List.forall₂_iff_get.mp up).2 i inside (up.length_eq ▸ inside)
-    simp only [List.get_eq_getElem, is] at reads
-    obtain ⟨x, member, at_⟩ := List.mem_flatMap.mp (List.getElem_mem (up.length_eq ▸ inside))
-    generalize (es.flatMap (tcpForm config key cookieKey deviceMtu).up)[i]'(up.length_eq ▸ inside) = u at reads at_
-    cases u with
-    | base u =>
-      obtain rfl : u = _ := reads
-      cases x with
-      | base e =>
-        obtain ⟨_, inside, same⟩ := List.mem_map.mp at_
-        cases same
-        exact List.mem_flatMap.mpr ⟨e, List.mem_flatMap.mpr ⟨_, member, List.mem_singleton.mpr rfl⟩, inside⟩
-      | pullReport _ => obtain ⟨_, _, same⟩ := List.mem_map.mp at_; cases same
-      | _ => cases List.mem_singleton.mp at_
-    | _ => cases reads
-  obtain ⟨x, member, opened⟩ := nameGiven_of_named told
-  -- An OPEN is the first event of its record.
-  obtain ⟨-, _, base, -⟩ := rel'
-  obtain ⟨cs, own, -⟩ := base.witness
-  obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp member
-  have whole : (subLog (tcpNameId nm) (toHostLog (project (l ++ es))))[
-      (subLog (tcpNameId nm) (toHostLog (project l))).length + j]? = some x := by
-    rw [project_append, subLog_hostLog_append, List.getElem?_append_right (Nat.le_add_right ..),
-      Nat.add_sub_cancel_left, at_]
-  have first := Uniq.open_index_zero (own.1 _ (mem_names_of_conn_mem (Uniq.mem_subLog (List.mem_of_getElem? whole))))
-    (base.open_first _) (Uniq.passiveFirst_of_hostRules own.2 _) whole opened
-  rw [List.length_eq_zero_iff.mp (Nat.eq_zero_of_add_eq_zero_right first)] at before
+  obtain ⟨x, member, opened⟩ := rel.given_of_named rel' named
+  rw [rel'.record_starts member opened] at before
   cases before
 
 end TcpTop

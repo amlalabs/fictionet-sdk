@@ -81,40 +81,43 @@ theorem mem_subLog_hostLog {x : Tagged Message} (member : x ∈ subLog nm (toHos
     · obtain ⟨found, inside, at_⟩ := ih tail
       exact ⟨found, List.mem_cons_of_mem _ inside, at_⟩
 
-/-- A name is given with the answer that names it. -/
-theorem named_of_nameGiven (given : NameGiven es nm) : Up.named nm ∈ es.flatMap CallsEv.up := by
-  obtain ⟨x, member, opened⟩ := given
-  obtain ⟨e, inside, at_⟩ := mem_subLog_hostLog member
-  refine List.mem_flatMap.mpr ⟨e, inside, ?_⟩
+/-- An OPEN of a record is an event of its own. -/
+theorem conn_of_opened {e : CallsEv Message} {x : Tagged Message} (member : x ∈ subLog nm (toHostLog [e]))
+    (opened : x.ev.isOpen = true) : e = .host (.conn nm x) := by
   cases e with
   | host he =>
     cases he with
     | conn n y =>
-      simp only [toHostLog, subLog] at at_
-      split at at_
+      simp only [toHostLog, subLog] at member
+      split at member
       · rename_i same
-        obtain rfl := List.mem_singleton.mp at_
-        subst same
-        simp [CallsEv.up, HostEv.up, Tagged.up, opened]
-      · cases at_
-    | _ => simp [toHostLog, subLog] at at_
+        rw [List.mem_singleton.mp member, same]
+      · cases member
+    | _ => simp [toHostLog, subLog] at member
   | release t n closes =>
     cases closes <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
-      List.cons_append] at at_ <;> split at at_ <;> simp_all [Ev.isOpen]
-    rcases at_ with rfl | rfl <;> cases opened
+      List.cons_append] at member <;> split at member <;> simp_all [Ev.isOpen]
+    rcases member with rfl | rfl <;> cases opened
   | pathLimited n pair t limit tx more lost =>
     cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
-      List.cons_append] at at_ <;> split at at_ <;> simp_all [Ev.isOpen]
-    all_goals rcases at_ with rfl | rfl | rfl <;> cases opened
+      List.cons_append] at member <;> split at member <;> simp_all [Ev.isOpen]
+    all_goals rcases member with rfl | rfl | rfl <;> cases opened
   | _ =>
-    simp only [toHostLog, subLog] at at_
+    simp only [toHostLog, subLog] at member
     first
-      | cases at_
-      | (split at at_ <;> simp_all [Ev.isOpen]; done)
-      | (split at at_
-         · simp only [List.mem_cons, List.not_mem_nil, or_false] at at_
-           rcases at_ with rfl | rfl | rfl <;> cases opened
-         · cases at_)
+      | cases member
+      | (split at member <;> simp_all [Ev.isOpen]; done)
+      | (split at member
+         · simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+           rcases member with rfl | rfl | rfl <;> cases opened
+         · cases member)
+
+/-- A name is given with the answer that names it. -/
+theorem named_of_nameGiven (given : NameGiven es nm) : Up.named nm ∈ es.flatMap CallsEv.up := by
+  obtain ⟨x, member, opened⟩ := given
+  obtain ⟨_, inside, at_⟩ := mem_subLog_hostLog member
+  obtain rfl := conn_of_opened at_ opened
+  exact List.mem_flatMap.mpr ⟨_, inside, by simp [CallsEv.up, HostEv.up, Tagged.up, opened]⟩
 
 /-- The answer that names a connection gives the name. -/
 theorem nameGiven_of_named (named : Up.named nm ∈ es.flatMap CallsEv.up) : NameGiven es nm := by
@@ -153,50 +156,22 @@ def asksOpen : Above → Bool
 /-- A name is given to an OPEN the program made. -/
 theorem asked_of_nameGiven (given : NameGiven es nm) : ∃ a ∈ es.flatMap CallsEv.above, asksOpen a = true := by
   obtain ⟨x, member, opened⟩ := given
-  obtain ⟨e, inside, at_⟩ := mem_subLog_hostLog member
-  suffices one : ∃ a ∈ CallsEv.above e, asksOpen a = true by
+  obtain ⟨_, inside, at_⟩ := mem_subLog_hostLog member
+  obtain rfl := conn_of_opened at_ opened
+  suffices one : ∃ a ∈ x.above nm, asksOpen a = true by
     obtain ⟨a, asks, is⟩ := one
-    exact ⟨a, List.mem_flatMap.mpr ⟨e, inside, asks⟩, is⟩
-  have ofConn : ∀ n : Nat, ∃ a ∈ x.above n, asksOpen a = true := by
-    intro n
-    obtain ⟨pair, opens, ev⟩ := x
-    cases ev with
-    | entry y =>
-      cases y with
-      | user t c =>
-        cases c <;> first
-          | (cases opens <;>
-              simp [Tagged.above, TcpProtoSpec.Ev.above, UserCall.toAsk, asksOpen]; done)
-          | cases opened
-      | _ => cases opened
+    exact ⟨a, List.mem_flatMap.mpr ⟨_, inside, asks⟩, is⟩
+  obtain ⟨pair, opens, ev⟩ := x
+  cases ev with
+  | entry y =>
+    cases y with
+    | user t c =>
+      cases c <;> first
+        | (cases opens <;>
+            simp [Tagged.above, TcpProtoSpec.Ev.above, UserCall.toAsk, asksOpen]; done)
+        | cases opened
     | _ => cases opened
-  cases e with
-  | host he =>
-    cases he with
-    | conn n y =>
-      simp only [toHostLog, subLog] at at_
-      split at at_
-      · obtain rfl := List.mem_singleton.mp at_
-        exact ofConn n
-      · cases at_
-    | _ => simp [toHostLog, subLog] at at_
-  | release t n closes =>
-    cases closes <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
-      List.cons_append] at at_ <;> split at at_ <;> simp_all [Ev.isOpen]
-    rcases at_ with rfl | rfl <;> cases opened
-  | pathLimited n pair t limit tx more lost =>
-    cases lost <;> simp only [toHostLog, subLog, Bool.false_eq_true, ↓reduceIte, List.nil_append,
-      List.cons_append] at at_ <;> split at at_ <;> simp_all [Ev.isOpen]
-    all_goals rcases at_ with rfl | rfl | rfl <;> cases opened
-  | _ =>
-    simp only [toHostLog, subLog] at at_
-    first
-      | cases at_
-      | (split at at_ <;> simp_all [Ev.isOpen]; done)
-      | (split at at_
-         · simp only [List.mem_cons, List.not_mem_nil, or_false] at at_
-           rcases at_ with rfl | rfl | rfl <;> cases opened
-         · cases at_)
+  | _ => cases opened
 
 /-- A RELEASE the program makes and that is not refused is on the record. -/
 theorem released_of_above (asked : Above.call nm .release ∈ es.flatMap CallsEv.above)
