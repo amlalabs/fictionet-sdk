@@ -1,6 +1,7 @@
 import RestsOnFoundations
 import StackProofs.Acceptance.LateWrong
 import StackProofs.Acceptance.EchoWrong
+import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -31,6 +32,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.aborted_refused_wrongly
   StackAccept.right_unreachable
   StackAccept.held_in_time
+  StackAccept.after_r2
   StackAccept.replies_across
 
 #rests_on_foundations
@@ -85,6 +87,10 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.neverOverrides_refuted
   StackAccept.stopsAtEveryEcho_refuted
   StackAccept.neverResends_refuted
+  StackAccept.waitsForR2_refuted
+  StackAccept.outlivesR2_refuted
+  StackAccept.onlyPutsOff_refuted
+  StackAccept.crossedUnanswered_refuted
   StackAccept.neverNamesATime_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted
