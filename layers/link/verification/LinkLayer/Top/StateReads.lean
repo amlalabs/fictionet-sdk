@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Arp.Words
 import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.Form.Ethernet.Clock
@@ -46,7 +47,7 @@ structure EthernetReads (s : ArrayLink) (cs : LinkConfigState) : Prop where
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state ≠ .Duplicate
   duplicate6 : ∀ a : U128, ip6Of a ∈ cs.state.dups.map Prod.fst ↔
     ∃ o ∈ givenOwn s, o.address = a ∧ o.state = .Duplicate
-  asked4 : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → 0 < n.sent.val →
+  asked4 : ∀ n ∈ s.neighbours.val, LinkLearn.Waiting n → 0 < n.sent.val →
     ∃ at_, (bytes4 n.address, at_) ∈ cs.state.arp.unanswered
   asked6 : ∀ a : U128, a ≠ 0#u128 →
     ((∃ e, cs.state.nd.cache (ip6Of a) = some e ∧ e.reach = .incomplete) ↔
@@ -115,7 +116,7 @@ private theorem reads_of_stateInv (inv : StateInv c s cs.state)
       obtain ⟨d, member⟩ := (inv.dups_mem _).mpr ⟨o, given, state, rfl⟩
       exact List.mem_map.mpr ⟨_, member, rfl⟩
   asked4 n member open_ sent := by
-    obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member open_).2 sent).2
+    obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member (LinkLearn.waiting_iff.mpr open_)).2 sent).2
     obtain ⟨entry, found, _⟩ := List.mem_map.mp (List.mem_of_getLast? history.last_attempt)
     obtain ⟨held, same⟩ := List.mem_filter.mp found
     have same := (of_decide_eq_true same).1

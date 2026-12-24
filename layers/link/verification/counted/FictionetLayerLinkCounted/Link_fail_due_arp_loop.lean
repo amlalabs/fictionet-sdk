@@ -5,6 +5,7 @@ import all FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_queue_up
 public import FictionetLayerLinkCounted.Link_up_capacity
+public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -40,11 +41,7 @@ def Link.fail_due_arp_loop
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         self.neighbours)
     let n ← _root_.Counted.lift (Slice.index_usize s «at»)
-    let b ←
-      match n.kept with
-      | Kept.Empty => _root_.Counted.C.pure false
-      | Kept.Unresolved => _root_.Counted.C.pure true
-      | Kept.Resolved => _root_.Counted.C.pure false
+    let b ← pending n.kept
     let self1 ←
       if b
       then
@@ -113,6 +110,7 @@ theorem Link.fail_due_arp_loop.up
   Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.fail_due_arp_loop memoryMemoryInst self now «at») (Link.fail_due_arp_loop memoryMemoryInst self now «at») := by
   have := @fictionet_layer_link.Counted.Link.neighbours_len.up
+  have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.spaced.up
   have := @fictionet_layer_link.Counted.Link.up_capacity.up
   have := @fictionet_layer_link.Counted.Link.queue_up.up
@@ -142,6 +140,7 @@ theorem Link.fail_due_arp_loop.down
   Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize)  :
     Down (fictionet_layer_link.Link.fail_due_arp_loop memoryMemoryInst self now «at») (Link.fail_due_arp_loop memoryMemoryInst self now «at») := by
   have := @fictionet_layer_link.Counted.Link.neighbours_len.down
+  have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.spaced.down
   have := @fictionet_layer_link.Counted.Link.up_capacity.down
   have := @fictionet_layer_link.Counted.Link.queue_up.down

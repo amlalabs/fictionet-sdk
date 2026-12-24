@@ -25,9 +25,10 @@ def neighbour_matches
   (neighbour : Neighbour) (address : Std.U32) : Result Bool := do
   let b ←
     match neighbour.kept with
-    | Kept.Empty => ok false
-    | Kept.Unresolved => ok true
-    | Kept.Resolved => ok true
-  ok (b && (neighbour.address = address))
+    | Kept.Empty => ok true
+    | Kept.Wanted => ok false
+    | Kept.Unresolved => ok false
+    | Kept.Resolved => ok false
+  ok ((¬ b) && (neighbour.address = address))
 
 end fictionet_layer_link

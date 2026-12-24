@@ -4,9 +4,9 @@ import LinkLayer.Top.Form.Setters.LearnStep
 
 `Link::learn` can leave the link as it was. `NotTaken` gives the reason in the state of the rules: the
 address belongs to no one station, its pair was updated less than a second ago, or every row of the table
-is occupied. `Occupied` says what each row is occupied by. A row waiting to send its first request is
-occupied and nothing of it is in the rules' state, so the pairs and the questions on record can be fewer
-than the rows. -/
+is occupied. `Occupied` says what each row is occupied by. A lookup whose request is not written yet gives
+way, except within a second of a request for its address. Nothing of such a lookup is in the rules' state, so
+the pairs and the questions on record can be fewer than the rows. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerDisabledV6Eth
@@ -25,10 +25,12 @@ inductive Occupied (q : _root_.Link.Calls.State) (t : U64) (n : Neighbour) : Pro
   | failed {expiry : Nat} (empty : n.kept = .Empty) (held : (bytes4 n.address, expiry) ∈ q.failed4)
       (waits : t.val < expiry)
   /-- A lookup that asked and has no answer. -/
-  | asked {at_ : Nat} (open_ : n.kept = .Unresolved) (sent : 0 < n.sent.val)
+  | asked {at_ : Nat} (open_ : LinkLearn.Waiting n) (sent : 0 < n.sent.val)
       (held : (bytes4 n.address, at_) ∈ q.arp.unanswered)
-  /-- A lookup whose first request has not gone out. The rules have no record of it. -/
-  | unasked (open_ : n.kept = .Unresolved) (sent : n.sent.val = 0)
+  /-- A lookup whose first request has not gone out. The rules have no record of it. If its request is still to
+  be written, its address was asked for within the last second. -/
+  | unasked (open_ : LinkLearn.Waiting n) (sent : n.sent.val = 0)
+      (recent : n.kept = .Wanted → ¬ LinkLearn.Spaced n t)
   /-- A pair out of date that was asked for within the last second. -/
   | ended (kept : n.kept = .Resolved) (old : n.until.val ≤ t.val) (recent : ¬ LinkLearn.Spaced n t)
 
@@ -47,23 +49,25 @@ inductive NotTaken (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) 
 variable {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {s x : ArrayLink} {t : U64}
 
 private theorem occupied_of_kept (inv : StateInv c x q) (clock : x.now = t) {n : Neighbour}
-    (member : n ∈ x.neighbours.val) (stays : ¬ LinkLearn.GivesWay n t) : Occupied q t n := by
-  have notFree : ¬ LinkLearn.Free n t := fun free => stays (.inl free)
+    (member : n ∈ x.neighbours.val) (stays : ¬ LinkLearn.GivesWay n t ∧ ¬ LinkLearn.Unasked n t) :
+    Occupied q t n := by
+  have notFree : ¬ LinkLearn.Free n t := fun free => stays.1 (.inl free)
   cases kept : n.kept with
-  | Unresolved =>
+  | Wanted | Unresolved =>
+    have open_ : LinkLearn.Waiting n := by simp [LinkLearn.Waiting, kept]
     by_cases sent : 0 < n.sent.val
-    · obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member kept).2 sent).2
+    · obtain ⟨last, history⟩ := ((inv.nb_arp_attempts n member (LinkLearn.waiting_iff.mpr open_)).2 sent).2
       obtain ⟨entry, found, time⟩ := List.mem_map.mp (List.mem_of_getLast? history.last_attempt)
       obtain ⟨held, same⟩ := List.mem_filter.mp found
       have same := (of_decide_eq_true same).1
-      exact .asked kept sent (at_ := entry.2) (by rw [← same]; exact held)
-    · exact .unasked kept (by omega)
+      exact .asked open_ sent (at_ := entry.2) (by rw [← same]; exact held)
+    · exact .unasked open_ (by omega) fun wanted spaced => stays.2 ⟨wanted, spaced⟩
   | Resolved =>
     by_cases live : t.val < n.until.val
     · obtain ⟨time, held⟩ := inv.nb_resolved_in_table n member kept (by rw [clock]; exact live)
       refine .pair ⟨kept, live⟩ held.mem ?_
       by_cases made : n.origin = .Peer
-      · exact .inr fun spaced => stays (.inr ⟨⟨kept, live⟩, spaced, made⟩)
+      · exact .inr fun spaced => stays.1 (.inr ⟨⟨kept, live⟩, spaced, made⟩)
       · exact .inl made
     · exact .ended kept (Nat.not_lt.mp live)
         fun spaced => notFree (.inr ⟨spaced, Nat.not_lt.mp live, .inr kept⟩)
@@ -120,7 +124,7 @@ private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (ea
     rw [core.num.U64.saturating_add_val_eq]
     have most : UScalar.max .U64 = U64.max := by simp [U64.max, U64.numBits]
     omega
-  | added _ new at_ _ _ =>
+  | added _ new at_ _ =>
     have eq := row at_ unchanged
     exact absurd (by rw [← eq]; rfl) (new _ (List.mem_of_getElem? at_) (by rw [← eq]; simp [LinkLearn.taught]))
   | full _ new none_ =>
@@ -160,7 +164,7 @@ theorem DisabledV6EthClockRel.not_taken (rel : DisabledV6EthClockRel c₀ s t l 
     | pair live held needed => exact .pair live held needed
     | failed empty held waits => exact .failed empty held waits
     | asked open_ sent held => exact .asked open_ sent held
-    | unasked open_ sent => exact .unasked open_ sent
+    | unasked open_ sent recent => exact .unasked open_ sent recent
     | ended kept old recent => exact .ended kept old recent
 
 end LinkLayerForm

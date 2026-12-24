@@ -21,10 +21,11 @@ def neighbour_matches
   _root_.Counted.tick.{0}
   let b ←
     match neighbour.kept with
-    | Kept.Empty => _root_.Counted.C.pure false
-    | Kept.Unresolved => _root_.Counted.C.pure true
-    | Kept.Resolved => _root_.Counted.C.pure true
-  _root_.Counted.C.pure (b && (neighbour.address = address))
+    | Kept.Empty => _root_.Counted.C.pure true
+    | Kept.Wanted => _root_.Counted.C.pure false
+    | Kept.Unresolved => _root_.Counted.C.pure false
+    | Kept.Resolved => _root_.Counted.C.pure false
+  _root_.Counted.C.pure ((¬ b) && (neighbour.address = address))
 
 theorem neighbour_matches.up
   (neighbour : Neighbour) (address : Std.U32)  :

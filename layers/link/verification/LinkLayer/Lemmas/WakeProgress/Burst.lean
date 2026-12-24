@@ -46,7 +46,7 @@ def rsBurst (s : ArrayLink) : Nat :=
 /-- Requests remaining for one unresolved ARP neighbor. -/
 def arpSlotBurst (n : Neighbour) : Nat :=
   match n.kept, n.want with
-  | .Unresolved, .Yes => 3 - n.sent.val
+  | .Wanted, .Yes | .Unresolved, .Yes => 3 - n.sent.val
   | _, _ => 0
 
 /-- Requests remaining across the ARP neighbor table. -/

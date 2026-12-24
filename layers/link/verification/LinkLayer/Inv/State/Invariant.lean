@@ -167,14 +167,14 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   nb_empty_spaced : ∀ n ∈ s.neighbours.val, n.kept = .Empty → ∀ a : U64, n.asked = .At a →
     a.val + 1000 ≤ s.now.val
   arp_due_bound : s.addresses_len.val > 0 →
-    ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+    ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
       s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
-  nb_want_unicast : ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+  nb_want_unicast : ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
     n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
-  nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
-  nb_arp_attempts : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+  nb_arp_unresolved_wanted : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
+  nb_arp_attempts : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
-  nb_arp_waiting : ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+  nb_arp_waiting : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
     (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
       entry.2 + s.keep_ms.val ≤ s.now.val)

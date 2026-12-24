@@ -46,6 +46,7 @@ def Link.held
     let b ←
       match n.kept with
       | Kept.Empty => ok false
+      | Kept.Wanted => ok false
       | Kept.Unresolved => ok false
       | Kept.Resolved => ok true
     ok (b && (now < n.until))

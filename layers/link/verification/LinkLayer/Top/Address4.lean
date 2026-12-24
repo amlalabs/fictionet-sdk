@@ -56,7 +56,7 @@ theorem withdraw_shortens {s s' : ArrayLink} {address : U32}
 /-- Installing an address on a link that holds none, or that one alone, with no lookup open: it
 holds that one, and the ARP timer is off. -/
 theorem install_alone (s : ArrayLink) (address : U32)
-    (idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved)
+    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept)
     (places : s.addresses_len = 0#usize ∨
       s.addresses_len = 1#usize ∧ s.addresses.val[0]? = some address ∧ s.arp_due = core.num.U64.MAX) :
     ∃ table, Link.address4 Mem s (.Install address) = ok

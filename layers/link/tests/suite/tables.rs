@@ -129,16 +129,21 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
             let mac = [2, 0, 0, 0, 1, d.below(3) as u8];
             match d.below(6) {
                 0 => {
-                    let hop = Frame {
-                        next_hop: fictionet_core::Address::v4(a),
-                        bytes: 40,
-                        tos: 0,
-                    };
+                    // Now and then lookups for more addresses than the
+                    // table has places, each with its request written.
+                    let others = if d.below(4) == 0 { 10 } else { 0 };
                     l.advance(t);
-                    l.want(t, &hop);
-                    if let Some(h) = l.prepare(t) {
-                        let mut out = vec![0; h.len];
-                        l.emit(t, &mut out);
+                    for a in [a].into_iter().chain(0x0a00_0010..0x0a00_0010 + others) {
+                        let hop = Frame {
+                            next_hop: fictionet_core::Address::v4(a),
+                            bytes: 40,
+                            tos: 0,
+                        };
+                        l.want(t, &hop);
+                        if let Some(h) = l.prepare(t) {
+                            let mut out = vec![0; h.len];
+                            l.emit(t, &mut out);
+                        }
                     }
                 }
                 1 => {

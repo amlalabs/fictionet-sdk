@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_up_capacity
 public import FictionetLayerLink.Groups.Link_queue_up
+public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_neighbours_len
@@ -51,11 +52,7 @@ def Link.fail_due_arp_loop
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         self.neighbours
     let n ← Slice.index_usize s «at»
-    let b ←
-      match n.kept with
-      | Kept.Empty => ok false
-      | Kept.Unresolved => ok true
-      | Kept.Resolved => ok false
+    let b ← pending n.kept
     let self1 ←
       if b
       then

@@ -41,6 +41,7 @@ def Link.free
     | Kept.Empty => if now >= n.until
                     then spaced n.asked now
                     else _root_.Counted.C.pure false
+    | Kept.Wanted => _root_.Counted.C.pure false
     | Kept.Unresolved => _root_.Counted.C.pure false
     | Kept.Resolved => spaced n.asked now
 

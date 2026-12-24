@@ -31,7 +31,7 @@ theorem countP_set_nh {α : Type} (p : α → Bool) :
 
 /-- Whether an ARP row is being resolved. -/
 def isUnresolved (n : Neighbour) : Bool :=
-  match n.kept with | .Unresolved => true | _ => false
+  LinkEffect.isPending n.kept
 
 theorem unresolvedCount_eq (s : ArrayLink) :
     unresolvedCount s = s.neighbours.val.countP isUnresolved := rfl
@@ -50,7 +50,7 @@ theorem scan_unresolved {now : U64} {i : Nat} {s f : ArrayLink} {failed : List U
         updated.neighbours.val = s.neighbours.val.set index nw ∧ isUnresolved nw = false :=
       ⟨_, step.neighbours, rfl⟩
     have h := countP_set_nh isUnresolved s.neighbours.val index nw hj
-    have hk : row.kept = .Unresolved := step.due.1
+    have hk : LinkEffect.isPending row.kept := step.due.1
     have p1 : isUnresolved row = true := by simp [isUnresolved, hk]
     rw [hrow, p1, p2] at h
     simp only [↓reduceIte, Bool.false_eq_true] at h

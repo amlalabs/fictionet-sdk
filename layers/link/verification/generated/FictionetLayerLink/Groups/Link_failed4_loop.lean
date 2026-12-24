@@ -35,6 +35,7 @@ def Link.failed4_loop
     let b ←
       match n.kept with
       | Kept.Empty => ok true
+      | Kept.Wanted => ok false
       | Kept.Unresolved => ok false
       | Kept.Resolved => ok false
     if b

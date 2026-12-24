@@ -170,7 +170,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .addrs4Nodup => (s.addresses.val.take s.addresses_len.val).Nodup
   | .addrs4Perm => q.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map
         fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a))
-  | .nbIdle => ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
+  | .nbIdle => ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept ∧ n.want = .No ∧ n.asked = .Never
   | .arpDueMax => s.arp_due = core.num.U64.MAX
   | .deferredNever => s.deferred = .Never
   | .keepMsPos => 0 < s.keep_ms.val

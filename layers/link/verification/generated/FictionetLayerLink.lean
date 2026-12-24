@@ -160,6 +160,7 @@ public import FictionetLayerLink.Groups.discovery_Link_discovery
 public import FictionetLayerLink.Groups.when_elapsed
 public import FictionetLayerLink.Groups.discovery_Link_ns_ready
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
+public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.discovery_Link_resolve6_now
 public import FictionetLayerLink.Groups.discovery_Link_resolve6
@@ -302,6 +303,8 @@ public import FictionetLayerLink.Groups.Link_first_empty_loop
 public import FictionetLayerLink.Groups.Link_free_place
 public import FictionetLayerLink.Groups.Link_oldest_of_loop
 public import FictionetLayerLink.Groups.Link_place_for
+public import FictionetLayerLink.Groups.Link_first_wanted_loop
+public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLink.Groups.Link_lookup_slot
 public import FictionetLayerLink.Groups.Link_cached_link

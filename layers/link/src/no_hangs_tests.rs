@@ -50,7 +50,7 @@ use fictionet_interface_packets::{Address4Request, AddressRequest};
 
 use crate::instant_tests::{ME4, ME6, OURS, Rng, copy, frame, hop, sources};
 use crate::nd::{OwnState, Reach};
-use crate::{Arenas, Arrays, Config, Kept, Link, Medium, When};
+use crate::{Arenas, Arrays, Config, Link, Medium, When};
 
 fn at_clock(l: &Link<Arrays>, now: u64) -> Link<Arrays> {
     let mut a = copy(l);
@@ -84,7 +84,7 @@ fn potential(l: &Link<Arrays>) -> u64 {
     }
     p += l.nd.routers.iter().filter(|r| r.address != 0).count() as u64;
     for n in l.neighbours.iter() {
-        if matches!(n.kept, Kept::Unresolved) {
+        if crate::pending(n.kept) {
             p += 3u64.saturating_sub(u64::from(n.sent)) + 2;
         }
     }
@@ -175,7 +175,7 @@ fn proof_rank(l: &Link<Arrays>) -> u128 {
 fn unresolved(l: &Link<Arrays>) -> u128 {
     l.neighbours
         .iter()
-        .filter(|n| matches!(n.kept, Kept::Unresolved))
+        .filter(|n| crate::pending(n.kept))
         .count() as u128
 }
 
@@ -217,7 +217,7 @@ fn link_burst(l: &Link<Arrays>) -> u128 {
     let arp: u128 = l
         .neighbours
         .iter()
-        .filter(|n| matches!(n.kept, Kept::Unresolved) && matches!(n.want, crate::Want::Yes))
+        .filter(|n| crate::pending(n.kept) && matches!(n.want, crate::Want::Yes))
         .map(|n| 3u128.saturating_sub(u128::from(n.sent)))
         .sum();
     core_wake_rank(l) + l.owed_len as u128 + unsent + rs + arp
@@ -1031,7 +1031,7 @@ fn tight_parts(l: &Link<Arrays>, now: u64) -> [u64; 5] {
     let arp: u64 = l
         .neighbours
         .iter()
-        .filter(|n| matches!(n.kept, Kept::Unresolved) && matches!(n.want, crate::Want::Yes))
+        .filter(|n| crate::pending(n.kept) && matches!(n.want, crate::Want::Yes))
         .map(|n| 3u64.saturating_sub(u64::from(n.sent)))
         .sum();
     let ns: u64 = l.nd.cache.iter().map(ns_left).sum();
