@@ -482,17 +482,16 @@ theorem reasm_open_spec
         reach_eq := by change (0#usize).val = 0; scalar_tac
         fragments_ok := fun _ h => nomatch h
         blocks_marked := ?_
-        data_held := ?_
+        data_held := fun _ _ first => nomatch first
         ecn_eq := by change (0#u8).val = 0; scalar_tac
         ecn_no_mix := by change ((0#u8).val &&& 9) ≠ 9; rw [show (0#u8).val = 0 by scalar_tac]; decide
         head_zero_iff := ⟨fun _ => rfl, fun _ => (by change (0#usize).val = 0; scalar_tac)⟩
         zero_source_route := fun _ _ h => nomatch h
         zero_kept := fun _ h => nomatch h }
-    · intro b hb
-      rw [hclean_idx b hb]
-      simp only [newQ, Option.some.injEq, List.not_mem_nil, false_and, exists_false, iff_false]
-      exact u8_zero_ne_one
-    · intro _ ⟨_, hf, _⟩; cases hf
+    intro b hb
+    rw [hclean_idx b hb]
+    simp only [newQ, Option.some.injEq, List.not_mem_nil, false_and, exists_false, iff_false]
+    exact u8_zero_ne_one
   refine ⟨hdm_pos, hinv.frame [.part .slots, .part .earliest, .table]
     (by reasm_same [hmem', hcnt', hdm', hopen_post.holding_eq]) ?_⟩
   reasm_rest

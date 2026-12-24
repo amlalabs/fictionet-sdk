@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
+import StackProofs.Top.Glue.PollNativeUnifiedIpWakeReassembly
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
 import StackProofs.Top.Glue.PollEntryIpNativeCapOps
@@ -173,20 +174,16 @@ theorem ipNativeUnifiedRel_wake_or_finishes
       ((∃ ext, r.Finished (l ++ ext)) → ∀ t, (w.val ≠ U64.max ∧ w.val < t) ∨
         ∃ ext, (∀ e ∈ ext, r.Own e ∧ e.finishes = true) ∧ r.From t ext ∧ r.Finished (l ++ ext)) := by
   intro r
+  obtain ⟨w, hw_ok, before⟩ := ipNativeUnifiedRel_wake_by_reassembly rel
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
-    (let ⟨o, read, _⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed atSt.inv.shadowRouted.owed; ⟨o, read⟩)
   refine ⟨w, hw_ok, fun ⟨ext0, _, hlogFin0⟩ t => ?_⟩
   have hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
     hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   by_cases hov : st.q.Overdue t
   · obtain ⟨k, r0, hm, _, hlt⟩ := hov
-    obtain ⟨hle, hlt_max⟩ := ipNativeEvolvedInv_earliest_le_first_timeout atSt.inv.shadowRouted.toEvolvedCleared (k, r0) hm
-    change s.reasm.earliest.val ≤ r0.deadline at hle
-    change s.reasm.earliest.val < U64.max at hlt_max
-    have hwe := hrun.le_earliest
-    exact Or.inl ⟨fun h => by omega, by omega⟩
+    obtain ⟨finite, due⟩ := before st atSt.runsInit k r0 hm
+    exact Or.inl ⟨finite, due.trans_lt hlt⟩
   · exact Or.inr (ipNativeRouted_finishes_of_not_overdue atSt.runsInit hlog
       atSt.inv.shadowRouted.heldNone
       (fun f hf => by rw [← hMtu]; exact atSt.inv.shadowRouted.owedWire f hf) t hov)

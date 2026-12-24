@@ -246,7 +246,7 @@ theorem v4_frag_finish_routed
     obtain ⟨a', s', hreas⟩ := v4_reassembled_routed (c₀ := c₀) hinv_q1 (by simpa [host_eff, redirOf] using hns)
       hrinv_c eff rfl t heff_val atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)
-      hmatch_c htot_ne_c hfin_c hreasm_c
+      hmatch_c htot_ne_c hfin_c hreasm_c.reassembles
     have hrun' : (do
         let b3 ← reasm.Reassembly.complete mem r_cur atIdx
         if b3 then v4.reassembled mem { s with host := host_eff, reasm := r_cur } eff atIdx

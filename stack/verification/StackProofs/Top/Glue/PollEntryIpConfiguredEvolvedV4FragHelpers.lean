@@ -309,7 +309,7 @@ theorem v4_frag_finish_evolved
       (hredir4.imp id (fun hr => Or.inr hr))
       hrinv_c eff rfl t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)
-      hmatch_c htot_ne_c hfin_c hreasm_c
+      hmatch_c htot_ne_c hfin_c hreasm_c.reassembles
     have hrun' : (do
         let b3 ← reasm.Reassembly.complete mem r_cur atIdx
         if b3 then v4.reassembled mem { s with host := host_eff, reasm := r_cur } eff atIdx

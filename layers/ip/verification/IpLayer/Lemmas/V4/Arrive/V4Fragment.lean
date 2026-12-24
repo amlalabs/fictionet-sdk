@@ -713,29 +713,8 @@ theorem v4_fragment_spec
             bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
               ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish :=
           piece_blocks rfl hg_start hg_finish hblks0 hbs3_bk
-        have hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
-            ∃ f ∈ r_new.fragments, ∃ u : U8,
-              bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-              f.byteAt pos = some (UInt8.ofBitVec u.bv) := by
-          rintro pos ⟨f0, hf0, hlo0, hhi0⟩
-          have hpos_lt : pos < r0.data_max.val := by have := (hfrags_new f0 hf0).2.2.1; omega
-          rw [hbs3_dt pos hpos_lt]
-          by_cases hin : writes = true ∧ startU.val ≤ pos ∧ pos < endU.val
-          · simp only [hin]
-            have hidx_d : pos - startU.val < data.val.length := by show pos - startU.val < data.length; omega
-            refine ⟨g, List.mem_append_right _ List.mem_cons_self, data.val[pos - startU.val]'hidx_d,
-              List.getElem?_eq_getElem hidx_d, ?_⟩
-            unfold Fragment.byteAt
-            simp only [hg_start, hin.right.left, ↓reduceIte, hg_bytes, wire, List.getElem?_map,
-              List.getElem?_eq_getElem hidx_d, Option.map_some]
-          · simp only [hin, ↓reduceIte]
-            have hex_old : ∃ f ∈ q_base.fragments, f.start ≤ pos ∧ pos < f.finish := by
-              simp only [r_new, List.mem_append, List.mem_singleton] at hf0
-              rcases hf0 with hmo | rfl
-              · exact ⟨f0, hmo, hlo0, hhi0⟩
-              · rw [hg_start] at hlo0; rw [hg_finish] at hhi0; exact hkept (Bool.eq_false_iff.mpr (fun hw => hin ⟨hw, hlo0, hhi0⟩)) pos hlo0 hhi0
-            obtain ⟨f', hf', u, hu, hfb⟩ := hdat0 pos hex_old
-            exact ⟨f', List.mem_append_left _ hf', u, hu, hfb⟩
+        have hdat_new : HoldsFirst bs3 (slotBase r0.data_max.val atIdx.val + 128) r_new.fragments :=
+          piece_data hdat0 rfl hg_start hg_finish hg_bytes (fun f hf => (hfrags_new f hf).2.2.1) hkept hbs3_dt
         -- Helper: build `ReasmInv` when `r_cur` has slots `ss_c = ss0.set atIdx sl_c` (same phase/deadline as `ss0[atIdx]`)
         -- and memory `bs_c` unchanged on all `j ≠ atIdx`!
         have hmk_rinv : ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

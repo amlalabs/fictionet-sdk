@@ -61,6 +61,20 @@ theorem SlotWfExc.toWf_of_total {x dataMax : Nat} {bs : Slice U8} {i : Nat} {sl 
     (h : SlotWfExc x dataMax bs i sl) (ht : SlotTotalOk dataMax sl) : SlotWf dataMax bs i sl :=
   { h.1 with totalBound := ht }
 
+/-- The first of `fragments` that covers the position `pos`. -/
+def firstAt (fragments : List Fragment) (pos : Nat) : Option Fragment :=
+  fragments.find? fun f => decide (f.start ≤ pos ∧ pos < f.finish)
+
+/-- `bs` holds from `base`, at each position a fragment covers, the octet of the first one that does. -/
+def HoldsFirst (bs : Slice U8) (base : Nat) (fragments : List Fragment) : Prop :=
+  ∀ pos f, firstAt fragments pos = some f →
+    ∃ u : U8, bs.val[base + pos]? = some u ∧ f.byteAt pos = some (UInt8.ofBitVec u.bv)
+
+/-- `output` is the datagram of `n` octets in which each octet is that of the first fragment that covers it. -/
+def ReassemblesFirst (fragments : List Fragment) (n : Nat) (output : List UInt8) : Prop :=
+  output.length = n ∧
+    ∀ pos byte, output[pos]? = some byte → ∃ f, firstAt fragments pos = some f ∧ f.byteAt pos = some byte
+
 /-- What a `Gathering` slot `i` holds of the RFC reassembly entry `q`: its end, reach, fragments, marked
 blocks, data bytes, ECN bits, and the kept headers of the first fragment. `destined` is the host's test for
 its own IPv4 destinations (`destined4 cfg`), the only part of the host configuration the facts read. -/
@@ -76,11 +90,8 @@ structure SlotGathering (destined : List UInt8 → Bool) (dataMax : Nat) (bs : S
   blocks_marked : ∀ b < dataMax / 8,
       bs.val[slotBlocksOff dataMax i + b]? = some 1#u8 ↔
         ∃ f ∈ q.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish
-  /-- Every covered position holds a byte of some fragment that covers it. -/
-  data_held : ∀ pos, (∃ f ∈ q.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ q.fragments, ∃ u : U8,
-        bs.val[slotBase dataMax i + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv)
+  /-- Every covered position holds the octet of the first fragment that covers it. -/
+  data_held : HoldsFirst bs (slotBase dataMax i + 128) q.fragments
   /-- The slot's ECN bits are the set of the fragments' ECN codes. -/
   ecn_eq : sl.ecn.val = (q.fragments.map Fragment.ecn).foldl (fun acc c => acc ||| 2 ^ c) 0
   /-- The fragments never mix Not-ECT (bit 0) with CE (bit 3). -/

@@ -475,7 +475,7 @@ theorem v6_gather_finish_native
         { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] }
         hinv_q1 hlt hinv6_q1 eff rfl atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
         (by rw [hkey_c, hkv6]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hrinv_c hmatch_c
-        htot_ne_c hfin_c hreasm_c z_fin.header (headerAdmitted z_fin hfin_c.2.2) (hkey_new z_fin hfin_c.2.2)
+        htot_ne_c hfin_c hreasm_c.reassembles z_fin.header (headerAdmitted z_fin hfin_c.2.2) (hkey_new z_fin hfin_c.2.2)
     refine ⟨a', s', {
       run_ok := by refine v6_low_bind hcomp ?_; simp only [↓reduceIte]; exact hre.reassembled_ok
       host_eq := hre.host_eq

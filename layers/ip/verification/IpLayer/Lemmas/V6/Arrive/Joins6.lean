@@ -48,8 +48,7 @@ structure Filled6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   last_held : ∀ n, entry.last = some n → ∃ f ∈ entry.fragments, f.more = false ∧ f.finish = n
   blocks : ∀ b < r0.data_max.val / 8, octets'.val[slotBlocksOff r0.data_max.val i.val + b]? = some 1#u8 ↔
     ∃ f ∈ entry.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish
-  data_held : ∀ pos, (∃ f ∈ entry.fragments, f.start ≤ pos ∧ pos < f.finish) → ∃ f ∈ entry.fragments, ∃ u : U8,
-    octets'.val[slotBase r0.data_max.val i.val + 128 + pos]? = some u ∧ f.byteAt pos = some (UInt8.ofBitVec u.bv)
+  data_held : HoldsFirst octets' (slotBase r0.data_max.val i.val + 128) entry.fragments
   ecn_eq : ecn.val = (entry.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0
   unmixed : ecn.val &&& 9 ≠ 9
 
@@ -76,6 +75,7 @@ private theorem unfit_mixed {entry : Reassembly} {ecn : Nat}
 
 theorem Joining6.fits (j : Joining6 mem tables host q t group p h at_f (gatherKey h f) r r0 i before slots octets k base)
     (a : Arrived6 host p h at_f f start from_ data) (heads : HeadReads p h at_f from_ data head)
+    (apart : ¬ ∃ g ∈ base.fragments, Overlap (piece6 (wire p.val) (limit6 (wire p.val)) at_f.val) g)
     (room : start.val + data.length ≤ r0.data_max.val) (within : i.val < slots.val.length)
     (placed : PlaceExcPost mem r0 i start data .Refused .In r1) :
     (∃ r2, v6.join mem r1 i .In f h cast head = ok (false, r2) ∧
@@ -212,7 +212,7 @@ theorem Joining6.fits (j : Joining6 mem tables host q t group p h at_f (gatherKe
           else octets.val[slotBase r0.data_max.val i.val + 128 + pos]? := fun pos below => by
         rw [end_val]; exact written pos below
       obtain ⟨fragments_ok, reach_eq, last_held, blocks, data_held⟩ :=
-        v6_gather_piece held ((j.matches_ within).lastWitness gathers)
+        v6_gather_piece held apart ((j.matches_ within).lastWitness gathers)
           (r := joined6 host (wire p.val) at_f.val h.field.val group base) rfl rfl a.aligned piece.aligned piece.start_eq
           (piece.finish.trans end_val.symm) piece.bytes (code_eq ▸ code_small) end_val (end_val ▸ room)
           (fun final => ((on_last (piece.more.symm.trans final)).1.mp rfl).1) (reach_val.trans (by rw [end_val]))

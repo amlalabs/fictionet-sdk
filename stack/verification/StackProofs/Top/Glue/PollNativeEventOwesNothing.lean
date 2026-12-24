@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNativeOwedOutputCallbackLedgerStep
+import IpLayer.Top.Runs.Owed
 
 /-! # A step whose event makes no message adds none to the owed ones
 

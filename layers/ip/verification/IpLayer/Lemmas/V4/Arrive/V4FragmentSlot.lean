@@ -766,10 +766,7 @@ theorem v4_fragment_slot_matches
     (∀ b < r0.data_max.val / 8,
         bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
           ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish) →
-    (∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
-        ∃ f ∈ r_new.fragments, ∃ u : U8,
-          bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-          f.byteAt pos = some (UInt8.ofBitVec u.bv)) →
+    (HoldsFirst bs3 (slotBase r0.data_max.val atIdx.val + 128) r_new.fragments) →
     r_new.zero = q_base.zero →
     SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by
   intro key hkey_eq atIdx r0 hat_lt0 ss0 bs0 hcnt0_le hblen0 hvl0 q_base hkey0

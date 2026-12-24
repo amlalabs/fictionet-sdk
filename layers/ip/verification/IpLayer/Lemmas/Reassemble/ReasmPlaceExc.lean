@@ -717,8 +717,8 @@ theorem reasm_complete_spec
           exact hall blk (by rw [← hslv]; exact hblk)
 
 /-- Semantic bridge for `complete`: when a `Gathering` slot matching `(k, q)` reports
-complete, `Finished q sl.total.val z` and `Reassembles q.fragments sl.total.val` hold
-for the slot's data octets. -/
+complete, `Finished q sl.total.val z` holds, and the slot's data octets are the datagram,
+each octet that of the first fragment to bring it. -/
 theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
     {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
     (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
@@ -726,7 +726,7 @@ theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i
     (hhd : sl.head.val ≠ 0) (htot : sl.total ≠ reasm.UNKNOWN) (htot_le : sl.total.val ≤ dataMax)
     (hall : ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff dataMax i + blk]? = some 1#u8) :
     ∃ z, Finished q sl.total.val z ∧
-      Reassembles q.fragments sl.total.val (wire (slotDataBytes bs dataMax i sl.total.val)) := by
+      ReassemblesFirst q.fragments sl.total.val (wire (slotDataBytes bs dataMax i sl.total.val)) := by
   have hG := hm.gathering hg
   have htot_m := hG.total_last
   have hfrags := hG.fragments_ok
@@ -767,7 +767,7 @@ theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i
     have : slotBase dataMax (i + 1) = slotBase dataMax i + 128 + dataMax + dataMax / 8 := by
       unfold slotBase slotBytesNat ceilDiv8; rw [Nat.add_mul, Nat.one_mul]; omega
     omega
-  have hreasm : Reassembles q.fragments sl.total.val (wire (slotDataBytes bs dataMax i sl.total.val)) := by
+  have hreasm : ReassemblesFirst q.fragments sl.total.val (wire (slotDataBytes bs dataMax i sl.total.val)) := by
     refine ⟨?_, ?_⟩
     · rw [wire_length]; unfold slotDataBytes; rw [List.slice_length]; omega
     · intro pos byte hget
@@ -775,7 +775,10 @@ theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i
         have hlt := List.getElem?_eq_some_iff.mp hget
         obtain ⟨h1, _⟩ := hlt
         rw [wire_length] at h1; unfold slotDataBytes at h1; rw [List.slice_length] at h1; omega
-      obtain ⟨f, hf, u, hu, hfb⟩ := hdat pos (hcov pos hpos)
+      obtain ⟨f₀, mem, covers⟩ := hcov pos hpos
+      obtain ⟨f, first⟩ := Option.isSome_iff_exists.mp
+        (List.find?_isSome.mpr ⟨f₀, mem, decide_eq_true covers⟩ : (firstAt q.fragments pos).isSome)
+      obtain ⟨u, hu, hfb⟩ := hdat pos f first
       have hget_u : (slotDataBytes bs dataMax i sl.total.val)[pos]? = some u := by
         unfold slotDataBytes
         rw [List.getElem?_slice _ _ _ _ ⟨hdata_end, by omega⟩]
@@ -785,7 +788,7 @@ theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i
         simp only [wire, List.getElem?_map, hget_u, Option.map_some]
       rw [hget_w] at hget
       cases hget
-      exact ⟨f, hf, hfb⟩
+      exact ⟨f, first, hfb⟩
   exact ⟨z, hfin, hreasm⟩
 
 /-- The converse of `reasm_complete_rfc`: when `Reasm::complete` says no, the entry is not finished. -/

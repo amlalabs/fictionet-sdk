@@ -126,7 +126,7 @@ private theorem Joining6.keeps {before : List (Key × Reassembly)} {slots : Slic
   | In =>
     have apart : ¬ ∃ g ∈ base.fragments, Overlap (piece6 (wire p.val) (limit6 (wire p.val)) at_f.val) g :=
       fun yes => by cases over.mpr yes
-    rcases j.fits a heads room within post with
+    rcases j.fits a heads apart room within post with
       ⟨r2, run, next, unfit⟩ | ⟨r2, slots2, octets2, end_, total, ecn, reach, end_val, fits, filled⟩
     · exact ⟨false, r2, post.ok_eq, run, (j.joins apart).ends j.free j.key_eq unfit j.free_slot next⟩
     · obtain ⟨whole, r3, run, keeps⟩ := j.filled a heads apart within end_val room fits filled

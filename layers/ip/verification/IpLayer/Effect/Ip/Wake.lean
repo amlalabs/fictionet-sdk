@@ -405,6 +405,12 @@ theorem IpWakeRun.le_earliest {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}
     (r : IpWakeRun s w) : w.val ≤ s.reasm.earliest.val :=
   r.bounded.trans ((Nat.min_le_right _ _).trans (Nat.min_le_right _ _))
 
+/-- `Ip.wake`'s answer is never after `Reassembly.wake`'s. -/
+theorem IpWakeRun.le_reassembly_wake {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w due : U64} (r : IpWakeRun s w)
+    (asked : reasm.Reassembly.wake mem s.reasm = ok due) : w.val ≤ due.val :=
+  Library.ok_inj asked ▸ r.le_earliest
+
 /-- While a message is deferred with no retry, `wake` is never after the next
 time and never `u64::MAX`. -/
 theorem IpWakeRun.deferred_le {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}

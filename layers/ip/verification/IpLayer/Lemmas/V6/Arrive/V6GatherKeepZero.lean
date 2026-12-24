@@ -148,10 +148,7 @@ theorem v6_gather_keep_zero_spec
     (hblks_new : ∀ b < r0.data_max.val / 8,
       bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
         ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish)
-    (hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ r_new.fragments, ∃ u : U8,
-        bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv))
+    (hdat_new : HoldsFirst bs3 (slotBase r0.data_max.val atIdx.val + 128) r_new.fragments)
     (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
     (hecn'_nmix : (ecn'.val &&& 9) ≠ 9)
     (q0 : FictionetSpec.Ip.Host.Reassembly)
@@ -335,11 +332,7 @@ theorem v6_gather_keep_zero_spec
         reach_eq := by show sl4.reach.val = _; rw [hsl4_fields]; exact hreach_new
         fragments_ok := hfrags_new
         blocks_marked := fun b hb => by rw [hbs4_blk_same b hb]; exact hblks_new b hb
-        data_held := fun pos hcov => by
-          have hpos_lt : pos < r0.data_max.val := by
-            obtain ⟨f0, hf0, _, hhi0⟩ := hcov; have := (hfrags_new f0 hf0).2.2.1; omega
-          obtain ⟨f', hf', u, hu, hfb⟩ := hdat_new pos hcov
-          exact ⟨f', hf', u, by rw [hbs4_data_same pos hpos_lt]; exact hu, hfb⟩
+        data_held := hdat_new.same (fun f hf => (hfrags_new f hf).2.2.1) hbs4_data_same
         ecn_eq := by show sl4.ecn.val = _; rw [hsl4_fields]; exact hecn'_fold
         ecn_no_mix := by show (sl4.ecn.val &&& 9) ≠ 9; rw [hsl4_fields]; exact hecn'_nmix
         head_zero_iff :=
@@ -510,9 +503,7 @@ theorem v6_gather_nonfirst_slot_match (tables : HostConfig)
     (hblks_new : ∀ b < r0.data_max.val / 8,
       bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
         ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish)
-    (hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ r_new.fragments, ∃ u : U8,
-        bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧ f.byteAt pos = some (UInt8.ofBitVec u.bv))
+    (hdat_new : HoldsFirst bs3 (slotBase r0.data_max.val atIdx.val + 128) r_new.fragments)
     (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
     (hecn'_nmix : (ecn'.val &&& 9) ≠ 9) :
     SlotMatches tables r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new := by

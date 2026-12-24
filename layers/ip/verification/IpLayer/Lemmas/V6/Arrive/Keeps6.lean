@@ -200,6 +200,6 @@ theorem Takes6.settles (takes : Takes6 host q t p group position field k entry) 
     obtain ⟨z, finished, bytes⟩ := reasm_complete_rfc matches_ gathering inv.wf.dataMaxAligned
       (Nat.le_trans (Nat.mul_le_mul_right _ inside) slices.memory_fit) headed known (fits known) all
     exact .whole keyed (takes.whole ⟨_, z, finished⟩) next
-      ⟨slices, inside, within, gathering, version, matches_, known, z, finished, bytes⟩ (fewer ⟨_, z, finished⟩)
+      ⟨slices, inside, within, gathering, version, matches_, known, z, finished, bytes.reassembles⟩ (fewer ⟨_, z, finished⟩)
 
 end IpLayerV6

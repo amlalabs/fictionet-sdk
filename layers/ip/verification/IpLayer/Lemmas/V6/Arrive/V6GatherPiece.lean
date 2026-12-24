@@ -18,7 +18,7 @@ slot's fields that `SlotGathering` ties to the fragments hold for `r`. -/
 theorem v6_gather_piece {destined : List UInt8 → Bool} {dataMax i : Nat} {old new : Slice U8}
     {sl : reasm.Slot} {q r : FictionetSpec.Ip.Host.Reassembly} {g : Fragment} {data : Slice U8}
     {start finish newReach : Usize}
-    (held : SlotGathering destined dataMax old i sl q)
+    (held : SlotGathering destined dataMax old i sl q) (apart : ¬ ∃ f ∈ q.fragments, Overlap g f)
     (witness : ∀ n, q.last = some n → ∃ f ∈ q.fragments, f.more = false ∧ f.finish = n)
     (frags : r.fragments = q.fragments ++ [g])
     (last : r.last = if g.more then q.last else some g.finish)
@@ -39,9 +39,7 @@ theorem v6_gather_piece {destined : List UInt8 → Bool} {dataMax i : Nat} {old 
     (∀ n, r.last = some n → ∃ f ∈ r.fragments, f.more = false ∧ f.finish = n) ∧
     (∀ b < dataMax / 8, new.val[slotBlocksOff dataMax i + b]? = some 1#u8 ↔
       ∃ f ∈ r.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish) ∧
-    ∀ pos, (∃ f ∈ r.fragments, f.start ≤ pos ∧ pos < f.finish) →
-      ∃ f ∈ r.fragments, ∃ u : U8, new.val[slotBase dataMax i + 128 + pos]? = some u ∧
-        f.byteAt pos = some (UInt8.ofBitVec u.bv) := by
+    HoldsFirst new (slotBase dataMax i + 128) r.fragments := by
   have fragments_ok : ∀ f ∈ r.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ dataMax ∧
       f.ecn < 4 ∧ (f.more = false → r.last = some f.finish) := by
     intro f0 hf0
@@ -67,26 +65,11 @@ theorem v6_gather_piece {destined : List UInt8 → Bool} {dataMax i : Nat} {old 
     rw [frags, reach_append_singleton]
   · exact piece_last witness frags last
   · exact piece_blocks frags hg_start hg_finish held.blocks_marked blocks
-  · rintro pos ⟨f0, hf0, hlo0, hhi0⟩
-    have hpos_lt : pos < dataMax := by have := (fragments_ok f0 hf0).2.2.1; omega
-    rw [octets pos hpos_lt]
-    rw [frags] at hf0 ⊢
-    by_cases hin : start.val ≤ pos ∧ pos < finish.val
-    · simp only [hin.1, hin.2, and_self, ↓reduceIte]
-      have hidx_d : pos - start.val < data.val.length := by show pos - start.val < data.length; omega
-      refine ⟨g, List.mem_append_right _ List.mem_cons_self, data.val[pos - start.val]'hidx_d,
-        List.getElem?_eq_getElem hidx_d, ?_⟩
-      unfold Fragment.byteAt
-      simp only [hg_start, hin.1, ↓reduceIte, hg_bytes, wire, List.getElem?_map,
-        List.getElem?_eq_getElem hidx_d, Option.map_some]
-    · simp only [hin, ↓reduceIte]
-      have hex_old : ∃ f ∈ q.fragments, f.start ≤ pos ∧ pos < f.finish := by
-        simp only [List.mem_append, List.mem_singleton] at hf0
-        rcases hf0 with hmo | rfl
-        · exact ⟨f0, hmo, hlo0, hhi0⟩
-        · rw [hg_start] at hlo0; rw [hg_finish] at hhi0; exact absurd ⟨hlo0, hhi0⟩ hin
-      obtain ⟨f', hf', u, hu, hfb⟩ := held.data_held pos hex_old
-      exact ⟨f', List.mem_append_left _ hf', u, hu, hfb⟩
+  · exact piece_data (writes := true) held.data_held frags hg_start hg_finish hg_bytes
+      (fun f hf => (fragments_ok f hf).2.2.1)
+      (fun pos low high => iff_of_false (by simp) fun ⟨f, mem, lo, hi⟩ =>
+        apart ⟨f, mem, .inl (by omega)⟩)
+      (by simpa using octets)
 
 /-- The placement result reports overlap exactly when a stored fragment overlaps the arrival. -/
 theorem v6_gather_place_overlap

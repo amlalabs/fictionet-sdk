@@ -585,8 +585,9 @@ theorem v4_fragment_native
           cases hgm : g.more with
           | true => simp only [r_new, hgm, ↓reduceIte] at hn; obtain ⟨f, hf, hfm, hff⟩ := hmatch0.lastWitness hgath0 n hn; exact ⟨f, List.mem_append_left _ hf, hfm, hff⟩
           | false => simp only [r_new, hgm, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hn; exact ⟨g, List.mem_append_right _ List.mem_cons_self, hgm, hn⟩
-        obtain ⟨hblks_new, hdat_new⟩ := v4_frag_placed_blocks_data hG0 hend_eq hg_start hg_finish hg_bytes
-          rfl hkept hbs3_dt hbs3_bk hfrags_new
+        have hblks_new := piece_blocks (r := r_new) rfl hg_start hg_finish hG0.blocks_marked hbs3_bk
+        have hdat_new := piece_data (r := r_new) hG0.data_held rfl hg_start hg_finish hg_bytes
+          (fun f hf => (hfrags_new f hf).2.2.1) hkept hbs3_dt
         have hplaced_run : v4.fragment mem s_o now link p = placedCont r3 := by
           have hrp := hplace.run; rw [hp_in] at hrp; rw [hafter_mark, hrp, bind_ok]; dsimp only; rw [bind_ok]; rfl
         by_cases hfirst0 : startU = 0#usize ∧ (ss0.val[atIdx.val]'hvl0).head = 0#usize

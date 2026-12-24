@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeOwedOutputCallbackEmit
 import StackProofs.Top.Glue.PollNativeOwedOutputCallbackUnsent
-import StackProofs.Top.Glue.PollNativeOwedOutputCallbackLedger
+import IpLayer.Top.Runs.Owed
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
 
 /-! The actual prepare of an owed frame, and what each answer from below does

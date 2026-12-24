@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6GatherHelpers
+import IpLayer.Lemmas.V6.Arrive.V6GatherPiece
 import IpLayer.Lemmas.SpecFields.FragEvent6
 
 /-! First-fragment (`start = 0, head = 0`) and non-first-fragment completion
@@ -183,71 +184,11 @@ theorem v6_gather_marked_taking
   let mem := StackEffect.Tx.ipMem R MB
   let host_eff : IpHostV6GM R MB := { s.host with now := eff }
   have hk_v6 : ∃ sv dv iv, k = .v6 sv dv iv := ⟨_, _, _, hk_def⟩
-  have hfrags_new : ∀ f0 ∈ r_new.fragments, Aligned f0 ∧ f0.start % 8 = 0 ∧ f0.finish ≤ r0.data_max.val ∧ f0.ecn < 4 ∧
-      (f0.more = false → r_new.last = some f0.finish) := by
-    intro f0 hf0; rw [hrnew_eq] at hf0; simp only [List.mem_append, List.mem_singleton] at hf0
-    rcases hf0 with hm_o | rfl
-    · obtain ⟨ha, hs8, hfin_le, he4, hm0⟩ := hG0.fragments_ok f0 hm_o
-      refine ⟨ha, hs8, hfin_le, he4, fun hfm => ?_⟩
-      have hlo := hm0 hfm
-      cases hgm : g.more with
-      | true => rw [hrnew_eq]; simp [hgm, hlo]
-      | false =>
-        have hc0 := hm0_iff (hg_more.symm.trans hgm)
-        rcases hG0.total_last with ⟨_, hno⟩ | ⟨htne, hls⟩
-        · rw [hlo] at hno; cases hno
-        · rw [hlo] at hls; rcases hc0.1 with hu | heq_e
-          · exact absurd hu htne
-          · rw [hrnew_eq]; simp [hgm, hg_finish, (Option.some.inj hls).trans (congrArg UScalar.val heq_e)]
-    · refine ⟨haligned, by rw [hg_start, hstart_eq]; omega, by rw [hg_finish, hend_eq, hdm0]; exact hfit_dm,
-        by rw [hg_ecn]; exact Nat.mod_lt _ (by decide), fun hgm => by rw [hrnew_eq]; simp [hgm]⟩
-  have hreach_new : newReach.val = r_new.reach := by
-    rw [hnr_val, hG0.reach_eq, ← hg_finish, hrnew_eq]; unfold Reassembly.reach; simp only [IpLayerV6.reach_append_singleton]
-  have hlw_new : ∀ n, r_new.last = some n → ∃ f0 ∈ r_new.fragments, f0.more = false ∧ f0.finish = n := by
-    intro n hn; rw [hrnew_eq] at hn ⊢; cases hgm : g.more with
-    | true =>
-      simp only [hgm, ↓reduceIte] at hn
-      obtain ⟨f0, hf0, hfm, hff⟩ := hmatch0.lastWitness hgath0 n hn
-      exact ⟨f0, List.mem_append_left _ hf0, hfm, hff⟩
-    | false =>
-      simp only [hgm, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hn
-      exact ⟨g, List.mem_append_right _ List.mem_cons_self, hgm, hn⟩
-  have hblks_new : ∀ b < r0.data_max.val / 8,
-      bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
-        ∃ f0 ∈ r_new.fragments, f0.start < f0.finish ∧ f0.start / 8 ≤ b ∧ b < ceilDiv8 f0.finish := by
-    intro b hb; rw [hbs3_bk b hb]
-    by_cases hhit : startU.val < endU.val ∧ startU.val / 8 ≤ b ∧ b < ceilDiv8 endU.val
-    · simp only [hhit.1, hhit.2.1, hhit.2.2, and_self, ↓reduceIte, true_iff]
-      exact ⟨g, by rw [hrnew_eq]; exact List.mem_append_right _ List.mem_cons_self,
-        by rw [hg_start, hg_finish]; exact hhit.1, by rw [hg_start]; exact hhit.2.1, by rw [hg_finish]; exact hhit.2.2⟩
-    · simp only [hhit, ↓reduceIte, hG0.blocks_marked b hb]
-      constructor
-      · rintro ⟨f0, hf0, h1, h2, h3⟩; exact ⟨f0, by rw [hrnew_eq]; exact List.mem_append_left _ hf0, h1, h2, h3⟩
-      · rintro ⟨f0, hf0, h1, h2, h3⟩; rw [hrnew_eq] at hf0; simp only [List.mem_append, List.mem_singleton] at hf0
-        rcases hf0 with hmo | rfl
-        · exact ⟨f0, hmo, h1, h2, h3⟩
-        · rw [hg_start] at h1 h2; rw [hg_finish] at h1 h3; exact absurd ⟨h1, h2, h3⟩ hhit
-  have hdat_new : ∀ pos, (∃ f0 ∈ r_new.fragments, f0.start ≤ pos ∧ pos < f0.finish) →
-      ∃ f0 ∈ r_new.fragments, ∃ u : U8,
-        bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
-        f0.byteAt pos = some (UInt8.ofBitVec u.bv) := by
-    rintro pos ⟨f0, hf0, hlo0, hhi0⟩
-    rw [hbs3_dt pos (by have := (hfrags_new f0 hf0).2.2.1; omega)]
-    by_cases hin : startU.val ≤ pos ∧ pos < endU.val
-    · simp only [hin.1, hin.2, and_self, ↓reduceIte]
-      have hidx_d : pos - startU.val < data.val.length := by show pos - startU.val < data.length; omega
-      refine ⟨g, by rw [hrnew_eq]; exact List.mem_append_right _ List.mem_cons_self, data.val[pos - startU.val]'hidx_d,
-        List.getElem?_eq_getElem hidx_d, ?_⟩
-      unfold Fragment.byteAt
-      simp only [hg_start, hin.1, ↓reduceIte, hg_bytes, wire, List.getElem?_map, List.getElem?_eq_getElem hidx_d, Option.map_some]
-    · simp only [hin, ↓reduceIte]
-      have hex_old : ∃ f0 ∈ q_base.fragments, f0.start ≤ pos ∧ pos < f0.finish := by
-        rw [hrnew_eq] at hf0; simp only [List.mem_append, List.mem_singleton] at hf0
-        rcases hf0 with hmo | rfl
-        · exact ⟨f0, hmo, hlo0, hhi0⟩
-        · rw [hg_start] at hlo0; rw [hg_finish] at hhi0; exact absurd ⟨hlo0, hhi0⟩ hin
-      obtain ⟨f', hf', u, hu, hfb⟩ := hG0.data_held pos hex_old
-      exact ⟨f', by rw [hrnew_eq]; exact List.mem_append_left _ hf', u, hu, hfb⟩
+  obtain ⟨hfrags_new, hreach_new, hlw_new, hblks_new, hdat_new⟩ :=
+    v6_gather_piece hG0 hnov (hmatch0.lastWitness hgath0) (r := r_new) (by rw [hrnew_eq]) (by rw [hrnew_eq])
+      haligned (by rw [hstart_eq]; omega) hg_start hg_finish hg_bytes
+      (by rw [hg_ecn]; exact Nat.mod_lt _ (by decide)) hend_eq (by rw [hend_eq, hdm0]; exact hfit_dm)
+      (fun hgm => (hm0_iff (hg_more.symm.trans hgm)).1) hnr_val hbs3_bk hbs3_dt
   have hclose_fin : ∀ (a' : _) (s' : _) (r_cur : _) (hr : v6.gather mem s_o now cast p h at_f = ok (a', s'))
       (hgf : GatherFinishEvolvedPost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a' s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)),
       ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
