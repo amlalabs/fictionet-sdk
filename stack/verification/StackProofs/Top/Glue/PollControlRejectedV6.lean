@@ -66,7 +66,7 @@ theorem native_v6_wrong_header_controlled {c : Config} {e4 : List Cidr4} {e6 : L
       ((s' = s ∧ Whole.Step wide ipChoices q (.recv6 (wire p.val) mc .none) q ∧
         Silent6 wide q q.aged (wire p.val)) ∨
        (s' = s ∧ Addressed6 wide (wire p.val) ∧
-        (∃ err, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err) ∧
+        (∃ err, Stops6 (hostOf c e4 e6 g4 g6) (wire p.val) err) ∧
         s.host.icmp.count ≤ s.host.icmp.len ∧ LeftOwed (ipMem R MB) s.host now) ∨
        (∃ (drops : List StackBoundary.Frame) (qs : Whole.State),
         qs = { q with owed := qs.owed } ∧
@@ -103,7 +103,7 @@ theorem native_v6_wrong_header_controlled {c : Config} {e4 : List Cidr4} {e6 : L
   obtain ⟨s', report, rest⟩ := native_v6_parameter_arrival_routed_taking (takenFor6_fits inv (wire p.val))
     inv now admitted p (if mc then .Multicast else .Unicast) problem err long version
     accepted reported code pointer group
-  refine ⟨s', run.trans report, .inr (rest.imp (fun ⟨same, full, left⟩ => ⟨same, accepted, ⟨err, reported⟩, full, left⟩) ?_)⟩
+  refine ⟨s', run.trans report, .inr (rest.imp (fun ⟨same, full, left⟩ => ⟨same, accepted, ⟨err, stops6_of_decode named reported pointer⟩, full, left⟩) ?_)⟩
   rintro ⟨drops, qs, owe, sg6, same, dropped, selected, reject, reached, ended, redirect, routed⟩
   have stops := stops6_of_decode (cfg := hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) named reported pointer
   by_cases silent : OverPadded6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)

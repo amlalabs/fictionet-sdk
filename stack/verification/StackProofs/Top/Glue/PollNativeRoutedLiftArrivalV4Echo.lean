@@ -52,7 +52,7 @@ theorem native_v4_deliver_echo_routed
           RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre) ∨
         (s.host.icmp.len.val < s.host.icmp.count.val ∧ host = s.host ∧ state = q ∧ pre = [])) ∧
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (.Done, host') ∧
-      ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((host' = host ∧ host.icmp.count.val ≤ host.icmp.len.val ∧ LeftOwed (ipMem R MB) s.host now) ∨
         ∃ host1, host1.now.val = t ∧ host'.now = host1.now ∧ redirOf host' = redirOf host ∧
           IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state ∧
           ((host' = host1 ∧ (ipAdmissionView host1).sends4 h.destination = false) ∨
@@ -241,7 +241,7 @@ theorem native_v4_deliver_echo_routed
     by_cases left : host.icmp.count.val ≤ host.icmp.len.val
     · have countPos : 0 < host.icmp.count.val := settled.inv.owed.count_pos
       refine ⟨host, state, pre, host, Or.inl ⟨full, settled⟩, ?_,
-        Or.inl ⟨rfl, settled.left (by omega)⟩⟩
+        Or.inl ⟨rfl, left, settled.left (by omega)⟩⟩
       rw [deliveryPrefix, ite_eq_left start]
       exact echo_bind settledRun (ite_eq_left (show host.icmp.len >= host.icmp.count from left))
     · have noStale : r4 = [] ∨ NoStaleRoute4 (redirOf host) state.paths := by

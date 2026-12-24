@@ -198,8 +198,8 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       length valid kind
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (by simp) delivered, ?_⟩
   obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix_echo (c₀ := c₀) base ready atCall settled
-  rcases result with ⟨rfl, left⟩ | ⟨host1, atTime, nowSame, redirect, inv1, answered⟩
-  · exact .waiting icmp left suffix obs settledReady
+  rcases result with ⟨rfl, ring, left⟩ | ⟨host1, atTime, nowSame, redirect, inv1, answered⟩
+  · exact .waiting icmp left (.inl ⟨kind, ring⟩) suffix obs settledReady
   rw [atCall] at atTime
   have fresh : r4 = [] ∨ NoStaleRoute4 (redirOf host') state.paths := by rw [redirect]; exact settledReady.noStale
   rcases answered with ⟨rfl, ended⟩ | ⟨action, owe, step, inv, hops⟩
@@ -290,8 +290,8 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       info.meaning length valid kind cast
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (accepted.mpr addressed) delivered, ?_⟩
   obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix (c₀ := c₀) base ready atCall settled
-  rcases result with ⟨rfl, left⟩ | ⟨sg, action, paths, owed, taking, _, _, _, clock, inv, noStale, _, step⟩
-  · exact .waiting icmp left suffix obs settledReady
+  rcases result with ⟨rfl, ring, left⟩ | ⟨sg, action, paths, owed, taking, _, _, _, clock, inv, noStale, _, step⟩
+  · exact .waiting icmp left (.inr ⟨kind, ring⟩) suffix obs settledReady
   · rw [atCall] at clock step
     have clean6 : IpNativeStaticRoutes6Clean r6 paths := by
       have before : IpNativeStaticRoutes6Clean ({ st with q := state } : IpEvolvedState).routes6 state.paths := by

@@ -71,6 +71,7 @@ theorem ipNativeUnifiedRel_notice_parameters_quiet
             ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs) atSt.kept
           rfl rfl .nil .nil
         control := atSt.control.step step
+        left := atSt.left.append (by simp)
         errors := atSt.errors_after (ip_arrive_keeps_six_fit (arrive_parameters now p_ params router lower)).limit4_eq
         now_eq := by rw [hnow', IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
         aged := by rw [hnow']; exact atSt.aged }

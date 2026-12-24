@@ -206,19 +206,20 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
         (by rw [agedEq, ended]) (by rw [clock]; exact timed) (about := .inr whole)
     exact ⟨_, es, actual, six, limits,
       ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩, atTime, onTime⟩
-  rcases outcome with ⟨same, step, silent⟩ | ⟨same, addressed, wrongHeader, full, left⟩ |
+  rcases outcome with ⟨same, step, silent⟩ | ⟨same, addressed, ⟨err, stops⟩, full, left⟩ |
     ⟨drops, q2, q2Eq, dropsRun, quiet, inv', ended, redirect, silent⟩ | ⟨drops, q2, owe, sg6, err, q2Eq, dropsRun, selected, reject, inv', ended, redirect, judges⟩
   · exact .inl <| atSt.arrive_v6_quiet_tail htail now p mc admitted prelude (same ▸ run) step silent
   · rw [same] at actual
     have leftOriginal := prelude.leftOwed left
     obtain ⟨related, atTime, onTime⟩ :=
-      atSt.arrive_routed_onTime (xs := [.offered b]) now packet actual prelude.run
+      atSt.arrive_routed_onTime (xs := []) now packet actual prelude.run
         prelude.inv prelude.redirect prelude.routes prelude.reasm
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         prelude.clock prelude.aged (by rw [clock]; exact prelude.timed) (about := .inl prelude.unjudged)
+    rw [List.append_nil] at related
     have control : r.controlOnly (l ++ pre) (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
       intro endState runs
       refine IpEvolvedState.controlOnlyAt_held ?_
@@ -226,10 +227,11 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
       simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
         (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
             (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
-          Or.inr wrongHeader)
+          Or.inr ⟨err, stops.1⟩)
     exact .inr ⟨_, pre, actual, by rwa [prelude.ring] at full, prelude.ring,
       atSt.waiting_of_leftOwed now admitted leftOriginal, control,
-      ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩, atTime, onTime⟩
+      ⟨⟨c, e4, e6, r4, r6, _, related.leave6 control full (.inr ⟨err, stops⟩)⟩,
+        htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩, atTime, onTime⟩
   · rw [callClock] at dropsRun ended
     have reads := arrivalEv6_reads (c₀ := c₀) (.recv6 (wire p.val) mc .none) s1.host.now named none
     refine .inl <| finish q2Eq dropsRun inv' ended redirect rfl rfl rfl ⟨reads.1.trans rfl, reads.2.1.trans rfl, reads.2.2.1.trans rfl,

@@ -84,6 +84,7 @@ theorem IpNativeUnifiedAt.commit_step
       by simpa [Machines.Rfc.madeDown, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
           ipEvolvedDown, List.flatMap_append] using atSt.kept.down⟩
     control := atSt.control.step (st' := after) ⟨⟨fits, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
+    left := atSt.left.append_log
     errors := atSt.errors_after post.aux.limit4Eq
     now_eq := by
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

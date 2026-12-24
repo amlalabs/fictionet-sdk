@@ -136,7 +136,7 @@ private theorem transport_wrap_v4_suffix
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
     (by change q₂.aged = (withShadowSix s' e6).host.now.val; rw [shEq, shape])
-    below above up down
+    below above up down (taken := by simp [xs])
   have clockEq : sSh'.host.now.val = s'.host.now.val :=
     (congrArg (·.host.now.val) shEq).symm
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
@@ -239,7 +239,7 @@ private theorem transport_wrap_v6_suffix
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
     (by change q₂.aged = (withShadowSix s' e6).host.now.val; rw [shEq, shape])
-    below above up down
+    below above up down (taken := by simp [xs])
   have clockEq : sSh'.host.now.val = s'.host.now.val :=
     (congrArg (·.host.now.val) shEq).symm
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val

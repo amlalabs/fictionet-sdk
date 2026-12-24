@@ -127,7 +127,7 @@ theorem v4_fragment_routed
       ∃ a s', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s st now t link p a s' :=
     fun hrun hfd => ⟨.Done, s, {
       run := hrun, not_refused := trivial, limit_last := fun _ => rfl
-      after_pre := ⟨s, q, [], .inl ⟨⟨hfd, rfl, rfl⟩, rfl, rfl, rfl⟩, fun _ => .nil rfl, hinv, hinv6, rfl, rfl, rfl, rfl,
+      after_pre := ⟨s, q, [], .inl ⟨⟨hfd, rfl, rfl⟩, rfl, rfl, rfl⟩, .nil rfl, hinv, hinv6, rfl, rfl, rfl, rfl,
         Or.inl ⟨rfl, rfl, hstep_drop_frag q hfd⟩⟩ }⟩
   by_cases hbad_align : (h.more_fragments && (¬ bmul)) = true
   · refine hdrop0 (by

@@ -283,6 +283,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
           ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns) atSt.kept
         ((List.flatMap_singleton ..).trans hB) rfl .nil .nil
       control := atSt.control.step hStep (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
+      left := atSt.left.append (by simp)
       errors := atSt.errors_after (ip_arrive_keeps_six_fit (run s3 hlower)).limit4_eq
         (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
       now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]

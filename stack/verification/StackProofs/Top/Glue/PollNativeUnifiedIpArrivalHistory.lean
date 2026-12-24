@@ -7,10 +7,12 @@ import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 /-! Local packet histories on the capacity-bearing native IP relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerWire (wire)
 open IpLayerHost IpLayerTop IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackDriven.Prepare (ipTakes)
+open IpLayerAcceptance.Runs (EchoRequest6 Stops6)
 
 set_option autoImplicit false
 
@@ -106,7 +108,8 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     (up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀)))
     (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
     (quiet4 : errorTimes4 es = [])
-    (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q' }) :
+    (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (l ++ es) { st with q := q' })
+    (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } := by
   have runs := runs_append_list atSt.runs run
@@ -130,6 +133,7 @@ theorem IpNativeUnifiedAt.of_routed_suffix_with_paths
     errors := atSt.errors_after limit4 quiet4
     aged
     control
+    left := atSt.left.append taken
   }
 
 /-- Append a local routed run to the unified history. The route and Redirect readbacks carry freshness. -/
@@ -152,7 +156,8 @@ theorem IpNativeUnifiedAt.of_routed_suffix
     (down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀)))
     (quiet4 : errorTimes4 es = [] := by rfl)
     (about : es.all unjudged = true ∨
-      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } := by exact .inl rfl) :
+      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } := by exact .inl rfl)
+    (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := q' } :=
   atSt.of_routed_suffix_with_paths run inv.toUnified six limits limit4
@@ -160,7 +165,24 @@ theorem IpNativeUnifiedAt.of_routed_suffix
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
     (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4
-    (atSt.control.covered (about.elim (runs_judged run) id))
+    (atSt.control.covered (about.elim (runs_judged run) id)) taken
+
+/-- IP leaves an IPv6 packet alone while its ring of owed messages is full: the packet is an Echo Request, or has an
+error that ends its processing. -/
+theorem IpNativeUnifiedAt.leave6 {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {p : Slice U8} {mc : Bool}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (control : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly l (.input (.ipv6 (wire p.val) mc)))
+    (full : s.host.icmp.count ≤ s.host.icmp.len)
+    (asks : EchoRequest6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) ∨
+      ∃ e, Stops6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) e) :
+    IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l (h ++ [.offered (.Packet (.Ipv6 p mc))]) st :=
+  { atSt with
+    kept := atSt.kept.offered _
+    left := atSt.left.leave atSt.kept control fun covered => ⟨st, atSt.control covered, by
+      have inv := atSt.inv.toRoutedInv
+      have ring : st.q.ring ≤ st.q.owed.length := by rw [inv.ringFrozen, inv.owed.frames_len]; exact full
+      rw [← atSt.hostConfig_eq] at asks
+      exact ⟨ring, asks⟩⟩ }
 
 /-- The shadow state has the default router the state has. -/
 theorem IpNativeUnifiedAt.shadow_router
@@ -195,7 +217,8 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     (quiet4 : errorTimes4 es = [] := by rfl)
     (about : es.all unjudged = true ∨
       Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (JudgedStep c₀) es { st with q := q' } :=
-        by exact .inl rfl) :
+        by exact .inl rfl)
+    (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := { q' with six := st.q.six } } := by
   obtain ⟨shadowSix, lifted⟩ := ipNativeRoutedRuns_lift_six preservesSix atSt.inv.six.held atSt.shadow_router run
@@ -204,7 +227,7 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix_with_paths
     simpa only [withShadowQSix] using lifted
   exact atSt.of_routed_suffix_with_paths suffix (atSt.inv.of_shadowStep six limits shadowSix inv) six limits limit4
     noStale clean reasm now aged below above up down quiet4
-    (atSt.control.judged (about.elim (runs_judged run) id) preservesSix atSt.inv.six.held atSt.shadow_router)
+    (atSt.control.judged (about.elim (runs_judged run) id) preservesSix atSt.inv.six.held atSt.shadow_router) taken
 
 /-- Restore the reached Six on a local routed run and append the run to the
 original unified history. The route and Redirect readbacks carry freshness. -/
@@ -230,13 +253,14 @@ theorem IpNativeUnifiedAt.of_routed_shadow_suffix
     (quiet4 : errorTimes4 es = [] := by rfl)
     (about : es.all unjudged = true ∨
       Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (JudgedStep c₀) es { st with q := q' } :=
-        by exact .inl rfl) :
+        by exact .inl rfl)
+    (taken : ∀ b, .offered b ∉ xs := by simp) :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs)
       { st with q := { q' with six := st.q.six } } :=
   atSt.of_routed_shadow_suffix_with_paths run preservesSix inv six limits limit4
     (atSt.noStale4.imp id (fun clean e member ipv4 => by
       rw [redirect]
       exact clean e (routes ▸ member) ipv4))
-    (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4 about
+    (atSt.clean6.of_same_routes routes) reasm now aged below above up down quiet4 about taken
 
 end StackGlue.Poll

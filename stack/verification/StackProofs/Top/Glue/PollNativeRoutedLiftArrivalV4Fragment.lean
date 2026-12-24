@@ -239,7 +239,7 @@ theorem routedV4View_self
   held := fun reads run => reads.1 ▸ run
   heldRefused := fun reads run => reads.1 ▸ run
   release := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ => by
+  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ _ _ _ => by
     subst same
     have state : ({ q with six := st.q.six } : Whole.State) = q := by rw [← six]
     rw [state] at runs
@@ -313,7 +313,7 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
   exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base ⟨rfl, atSt.places⟩
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.sound k r member, errors := False.elim,
-      control := False.elim, tail := .refl }
+      control := False.elim, left := False.elim, tail := .refl }
     (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival
 
 end

@@ -112,7 +112,7 @@ theorem IpNativeUnifiedAt.wrap_v6_quiet
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
     (by change q₂.aged = (withShadowSix s' e6).host.now.val; rw [shEq, shape])
-    below above up down
+    below above up down (taken := by simp [xs])
   have freshReal : Last6Fresh r6 s' := by
     change Last6Fresh r6 (withShadowSix s' e6)
     rwa [shEq]

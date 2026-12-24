@@ -253,7 +253,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
   have limits := fit.2.1
   have reached := atSt.of_routed_suffix run inv six limits fit.limit4_eq redirect routes
     (by rw [reasm]; exact atSt.v6_entries) clock aged below above up down
-    (errorTimes4_silent run (List.Subset.refl _) (above.trans (by cases u <;> rfl))) (.inr judged)
+    (errorTimes4_silent run (List.Subset.refl _) (above.trans (by cases u <;> rfl))) (.inr judged) (by simp [xs])
   have mtu : c.mtu = c₀.mtu := atSt.mtu_eq_base
   have moved (some_ : s1.host.routes6_len ≠ 0#usize) : s1.host.now.val = callTime now := by
     rw [v6_arrival_clock_of_routes atSt.inv.toRoutedInv now monotone setNow some_, callNow_val]

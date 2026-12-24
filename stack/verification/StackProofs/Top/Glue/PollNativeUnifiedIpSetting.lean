@@ -152,7 +152,7 @@ theorem IpNativeUnifiedAt.group_step
     places := atSt.places.kept (by rw [kept]), runs := runs, inv := IpNativeRoutedInv.toUnified inv
     noStale4 := by rw [redirect]; exact atSt.noStale4
     lt1280NoV6 := by rw [six]; exact atSt.lt1280NoV6
-    kept := history, control := control
+    kept := history, control := control, left := atSt.left.append_log
     errors := atSt.errors_after (by rw [kept])
     now_eq := by rw [latest, now]; exact atSt.now_eq
     aged := by rw [now]; exact atSt.aged }

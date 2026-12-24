@@ -24,6 +24,7 @@ structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List Ip
   up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀))
   down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))
   quiet4 : errorTimes4 es = []
+  taken : ∀ b, .offered b ∉ xs
 
 /-- Close the relative fragment history on the native capacity-bearing state,
 keeping the quiet-event tail from `l₀`. -/
@@ -59,7 +60,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
       IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ log) (h ++ xs) ∧
         OnTime r l log t t := by
     have result := atSt.of_routed_suffix (steps_of_judged ran) live six limits limit4 redirect paths reasm
-      clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran)
+      clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
     exact ⟨⟨⟨c, e4, e6, r4, r6, _, result⟩,
         htail.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he))⟩,
       ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
@@ -89,7 +90,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment_quiet
       rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_some _ _ _ rfl]
       exact (Nat.max_eq_right reached).symm
     have obs : UnifiedFragmentSuffix c₀ h xs (es ++ [age]) := by
-      refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, shows.quiet4]; rfl⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, shows.quiet4]; rfl, shows.taken⟩
       · intro e member
         rcases List.mem_append.mp member with old | new
         · exact shows.six e old

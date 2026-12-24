@@ -157,7 +157,8 @@ theorem IpNativeUnifiedAt.arrive_routed_onTime
       ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) es)
     (silent : tookAbove RfcFormIpReading.ipReading h xs = [] := by rfl)
     (about : es.all unjudged = true ∨
-      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } := by exact .inl rfl) :
+      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' } := by exact .inl rfl)
+    (taken : ∀ b, .offered b ∉ xs := by simp) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) (h ++ xs) { st with q := q' } ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -165,7 +166,7 @@ theorem IpNativeUnifiedAt.arrive_routed_onTime
   have fit := ip_arrive_keeps_six_fit actual
   have reached := atSt.of_routed_suffix runs inv (IpLayerTop.arrive_packet StackDriven.ipMem_laws actual).2 fit.2.1
     fit.limit4_eq redir routes (by rw [reasm]; exact atSt.v6_entries) nowEq aged below above up down
-    (errorTimes4_silent runs (List.Subset.refl _) (above.trans silent)) about
+    (errorTimes4_silent runs (List.Subset.refl _) (above.trans silent)) about taken
   exact ⟨reached, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
       reached.runsInit inv.heldNone (fun f member => by rw [← mtu]; exact inv.owedWire f member) timed⟩

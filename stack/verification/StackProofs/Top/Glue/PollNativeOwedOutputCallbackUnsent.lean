@@ -120,6 +120,7 @@ theorem ipNativeUnifiedAt_owed_unsent
     v6_entries := by show ReasmV6Inv _ nextSh.q.reasm; rw [hReasm']; exact related.v6_entries
     kept := hKept
     control := related.control.step step
+    left := related.left.append (by simp)
     errors := related.errors_after
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]

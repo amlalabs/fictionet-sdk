@@ -150,7 +150,7 @@ theorem routed_v6_fragment_heldThen
   have doneSix : done.PreservesSix := arrivalEv6_preservesSix ordinary _ _ _
   have obs1 : UnifiedFragmentSuffix c₀ h [.up (.record held.u)] [done] := by
     refine ⟨fun e member => by obtain rfl := List.mem_singleton.mp member; exact doneSix, ?_, ?_, ?_, ?_,
-      errorTimes4_silent (steps_of_judged runs1) (List.Subset.refl _) (by rw [List.flatMap_singleton]; exact showsAbove)⟩
+      errorTimes4_silent (steps_of_judged runs1) (List.Subset.refl _) (by rw [List.flatMap_singleton]; exact showsAbove), by simp⟩
     · rw [List.flatMap_singleton]; exact showsBelow
     · rw [List.flatMap_singleton]; exact showsAbove
     · rw [List.flatMap_singleton]
@@ -192,10 +192,11 @@ theorem routed_v6_fragment_heldThen
       (noInput : tookBelow RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) xs = [])
       (noUp : ups xs = []) (noDown : downs xs = [])
       (up : ipNativeRoutedUp c₀ next = []) (down : ipNativeRoutedDown c₀ next = [])
-      (quiet4 : errorTime4 next = none) :
+      (quiet4 : errorTime4 next = none) (taken : ∀ b, .offered b ∉ xs) :
       UnifiedFragmentSuffix c₀ h ([.up (.record held.u)] ++ xs) ([done] ++ [next]) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, by
-      rw [errorTimes4_append, obs1.quiet4, List.nil_append, errorTimes4, List.filterMap_cons, quiet4]; rfl⟩
+      rw [errorTimes4_append, obs1.quiet4, List.nil_append, errorTimes4, List.filterMap_cons, quiet4]; rfl,
+      by simpa using taken⟩
     · intro e member
       rcases List.mem_append.mp member with member | member
       · exact obs1.six e member
@@ -220,7 +221,7 @@ theorem routed_v6_fragment_heldThen
         by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], rfl⟩
     have invObs : UnifiedFragmentSuffix c₀ h [.released] [gone] :=
         ⟨fun e member => by obtain rfl := List.mem_singleton.mp member; simp [gone, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig],
-          rfl, rfl, .nil, .nil, rfl⟩
+          rfl, rfl, .nil, .nil, rfl, by simp⟩
     have atGone : r.At t [gone] := fun x mem time when => by
       rw [List.mem_singleton.mp mem] at when
       exact (Option.some.inj when).symm
@@ -285,7 +286,7 @@ theorem routed_v6_fragment_heldThen
         have obs := extend (next := next) (xs := [.above (.refusal why)])
           (arrivalEv6_preservesSix (by simp [back6, Whole.Ev.Reconfig]) _ _ _)
           ((arrivalEv6_below ..).trans rfl) shows rfl rfl rfl ((arrivalEv6_up ..).trans rfl) ((arrivalEv6_down ..).trans rfl)
-          ((errorTime4_arrivalEv6 ..).trans rfl)
+          ((errorTime4_arrivalEv6 ..).trans rfl) (by simp)
         exact finish native runs2 obs inv2 (by change host'.now.val = t; rw [now2])
           redirect (IpLayerTop.v6_refused_keeps_limit4 refused) rfl rfl (at2 (Or.inr ((arrivalEv6_time ..).trans rfl)))
       rcases back with rfl | ⟨pr, dg, isTransport, rfl⟩
@@ -303,7 +304,7 @@ theorem routed_v6_fragment_heldThen
                   [.above (.refusal (.Neither held.u))] := by rw [record]; rfl
             have obs := extend (next := next) (xs := [.above (.refusal (.Neither held.u))])
               (by simp [next, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-              rfl shows rfl rfl rfl rfl rfl rfl
+              rfl shows rfl rfl rfl rfl rfl rfl (by simp)
             obtain ⟨s2, es, native, related⟩ :=
               finish quiet runs2 obs inv1 rfl rfl rfl rfl rfl (at2 (Or.inl rfl))
             rw [record] at related

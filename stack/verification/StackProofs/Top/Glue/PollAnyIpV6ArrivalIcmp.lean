@@ -35,7 +35,8 @@ theorem native_v6_arrive_icmp (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) 
     (accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)) :
     let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
     ∃ a next, v6.arrive (ipMem R MB) s now link p = ok (a, { s with host := next }) ∧
-      ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((a = .Done ∧ next = s.host ∧ (s.host.icmp.count.val ≤ s.host.icmp.len.val ∧ EchoAt6 (wire p.val) offset.val) ∧
+        LeftOwed (ipMem R MB) s.host now) ∨
       Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
           (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) //
         redirOf delivery.checked.host = redirOf s.host }) := by

@@ -121,6 +121,7 @@ theorem ipNativeUnifiedRel_owed_prepare
         exact ⟨{ s' with deferred_at := tick, retry := none }, c, e4, e6, r4, r6, state, run, rfl,
           { related with
             inv := related.inv.with_deferred tick
+            left := related.left.append_events (by simp)
             kept := ⟨related.kept.allowed,
               by simpa [tookBelow_append, tookBelow, RfcFormIpReading.ipReading] using related.kept.below,
               by simpa [tookAbove_append, tookAbove] using related.kept.above,

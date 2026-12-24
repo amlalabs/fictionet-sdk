@@ -110,22 +110,13 @@ theorem maintenance_ip_record_quiet
     · exact ⟨es, _, .inr rfl, related⟩
   obtain ⟨ie, event, kind, reached, htail⟩ := step
   refine ⟨ie, event, kind, ?_⟩
-  obtain ⟨token, after⟩ := Prod.mk.inj (Library.ok_inj
-    ((IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem R MB) taken).symm.trans failed))
-  subst after
+  have effect := IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem R MB) taken
+  obtain ⟨token, rfl⟩ := Prod.mk.inj (Library.ok_inj (effect.symm.trans failed))
   refine ⟨⟨?_, htail⟩, Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt reached.now_below_max⟩⟩
-  rw [← token]
-  obtain ⟨c, e4', e6, r4, r6, q, rel⟩ := reached
-  refine ⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u64, kept := ?_ }⟩
-  by_cases empty : taken.failed_v6 = 0#u64
-  · simpa [empty] using rel.kept
-  · have split_ : ∀ rest : List IpEv, ih ++ event :: rest = (ih ++ [event]) ++ rest := by simp
-    rw [split_]
-    refine ⟨rel.kept.allowed, ?_, ?_, ?_, ?_⟩
-    · simpa [empty, Machines.Calls.tookBelow_append, Machines.Calls.tookBelow] using rel.kept.below
-    · simpa [empty, Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using rel.kept.above
-    · simpa [empty] using rel.kept.up
-    · simpa [empty] using rel.kept.down
+  obtain ⟨_, _, ran, next⟩ := ipNativeUnifiedBoundaryWitness.takeFailedV6 reached
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans effect))
+  rw [← token, List.append_cons]
+  exact next
 
 /-- IP takes one record and then gives out its failed lookup. -/
 private theorem maintenance_ip_record

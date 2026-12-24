@@ -1,5 +1,5 @@
 import IpLayer.Top.PutOff
-import StackProofs.Top.Control.History
+import StackProofs.Top.Control.LeftOnly
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
@@ -31,8 +31,8 @@ variable {R MB : Usize}
 `ipNativeRoutedRfc`, combining `IpNativeUnifiedInv` (`IpNativeRoutedInv` +
 `SixCapRel`), IPv4 Redirect cache cleanliness (`noStale4`), IPv6 route-cache
 cleanliness (`clean6`), `< 1280` no-IPv6 preservation (`lt1280NoV6`), the native limit on the
-rate of IPv4 errors, which has counted those the record owes (`errors`), and the reason for every event of
-a record of covered events (`control`). -/
+rate of IPv4 errors, which has counted those the record owes (`errors`), the reason for every event of
+a record of covered events (`control`), and the reason for each packet left alone (`left`). -/
 structure IpNativeUnifiedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
@@ -56,6 +56,7 @@ structure IpNativeUnifiedAt
   errors : ErrorsCounted s.host.limit4 ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l) (errorTimes4 l)
   aged : st.q.aged = s.host.now.val
   control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l st
+  left : IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l h
 
 macro_rules
   | `(tactic| ip_places) => `(tactic| exact (IpNativeUnifiedAt.places (by assumption)).kept (by keeps_places))
@@ -182,6 +183,16 @@ theorem IpNativeUnifiedRel.controlled
   exact ⟨st, atSt.control covered, fun _ _ _ _ first run later =>
     wake_put_off (first ▸ atSt.inv.shadowRouted.owed) run later⟩
 
+/-- Every packet a record of covered events left alone is one the text lets IP leave. -/
+theorem IpNativeUnifiedRel.left_only
+    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (covered : ∀ e ∈ l, CoveredEvent c₀ e) :
+    StackAccept.LeftOnly (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+      (StackAccept.IpBusy c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)) l h := by
+  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+  exact atSt.left.covered covered
+
 theorem IpNativeUnifiedRel.egressMtu
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
@@ -295,7 +306,8 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
       noStale4 := Or.inl hr4
       lt1280NoV6 := fun _ => hAssFromNil
       errors := errorsCounted_of_iface_new hNew _
-      control := fun _ => .nil hInit }⟩
+      control := fun _ => .nil hInit
+      left := .nil _ }⟩
 
 /-- Native IP boundary witness for `IpNativeUnifiedRel`. -/
 theorem ipNativeUnifiedBoundaryWitness
@@ -310,22 +322,28 @@ theorem ipNativeUnifiedBoundaryWitness
       { atIp with inv := atIp.inv.with_retry deferAt retry }⟩
   · rintro s l h ⟨c, e4, e6, r4, r6, st, atIp⟩
     refine ⟨c, e4, e6, r4, r6, st,
-      { atIp with inv := atIp.inv.with_failed_v6 0#u64, kept := ?_ }⟩
-    by_cases empty : s.failed_v6 = 0#u64
+      { atIp with inv := atIp.inv.with_failed_v6 0#u64, kept := ?_, left := ?_ }⟩ <;>
+      by_cases empty : s.failed_v6 = 0#u64
     · simpa [empty] using atIp.kept
     · simpa [empty] using kept_append_failedUp atIp.kept s.failed_v6.val
+    · simpa [empty] using atIp.left
+    · simpa [empty] using atIp.left.append_events (by simp)
   · rintro _ _ _ token ⟨c, e4, e6, r4, r6, st, atIp⟩
     exact ⟨c, e4, e6, r4, r6, st,
-      { atIp with kept := kept_append_failed atIp.kept token.val rfl }⟩
+      { atIp with
+        kept := kept_append_failed atIp.kept token.val rfl
+        left := atIp.left.append_events (by simp) }⟩
   · rintro _ _ _ _ token ⟨c, e4, e6, r4, r6, st, atIp⟩
     exact ⟨c, e4, e6, r4, r6, st,
       { atIp with
-        kept := kept_insert_waiting_before_deferred atIp.kept token.val rfl }⟩
+        kept := kept_insert_waiting_before_deferred atIp.kept token.val rfl
+        left := atIp.left.of_append.append_events (by simp) }⟩
 
 end UnifiedRelation
 
 #print axioms ipNativeUnifiedRel_start_of_iface_new
 #print axioms IpNativeUnifiedRel.controlled
+#print axioms IpNativeUnifiedRel.left_only
 #print axioms IpNativeUnifiedRel.v6_transport_from_below
 #print axioms ipNativeUnifiedBoundaryWitness
 

@@ -126,7 +126,7 @@ theorem IpNativeUnifiedAt.wrap_v4_quiet
       change (withShadowSix s' e6).host.now.val = _
       rw [shEq]; exact latest)
     (by change q₂.aged = (withShadowSix s' e6).host.now.val; rw [shEq, shape])
-    below above up down
+    below above up down (taken := by simp [xs])
   exact ⟨s', out', es, selected, actual, wroteLen, suffix, selectedRoute, six, limits,
     (congrArg (·.host.last6) shEq).trans last6,
     (congrArg (·.host.last6_until) shEq).trans last6Until,

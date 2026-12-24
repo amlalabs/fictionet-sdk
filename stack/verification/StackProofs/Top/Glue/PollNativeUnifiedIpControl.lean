@@ -79,6 +79,7 @@ theorem IpNativeUnifiedRel.set_acquiring4_step
     places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
     kept := hKept'
     control := atSt.control.step (atSt.step_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig]))
+    left := atSt.left.append (by simp)
     errors := atSt.errors_after
     now_eq := by
       show s.host.now.val = _

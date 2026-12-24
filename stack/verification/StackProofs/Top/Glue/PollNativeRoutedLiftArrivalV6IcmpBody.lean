@@ -1,5 +1,6 @@
 import IpLayer.Top.AsksEcho6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHost
+import StackProofs.Top.Glue.PollNativeEchoReply6
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6
 import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
 
@@ -65,7 +66,8 @@ theorem native_v6_deliver_icmp_routed_taking
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
     ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
-      ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((a = .Done ∧ next = s.host ∧ (s.host.icmp.count.val ≤ s.host.icmp.len.val ∧ EchoAt6 (wire p.val) offset.val) ∧
+        LeftOwed (ipMem R MB) s.host now) ∨
       Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
         redirOf delivery.checked.host = redirOf s.host }) := by
@@ -119,7 +121,7 @@ theorem native_v6_deliver_icmp_routed_taking
     · rw [← effTime]
       exact ageShape
   -- Only an Echo Request waits for room.
-  obtain ⟨asks, asking, -, goesOn⟩ := asks_echo6 decode tail
+  obtain ⟨asks, asking, echo, goesOn⟩ := asks_echo6 decode tail
   by_cases fullAsks : asks = true ∧ s.host.icmp.len ≥ s.host.icmp.count
   · obtain ⟨asked, full⟩ := fullAsks
     obtain ⟨ring, clock, qs, drops, settle, owed, shape, models, staged, count, same, clockExact, left⟩ :=
@@ -143,7 +145,7 @@ theorem native_v6_deliver_icmp_routed_taking
         have lenCount : ring.count.val ≤ ring.len.val := stillFull
         rw [count] at lenCount
         exact nonzero.trans_le lenCount
-      refine ⟨.Done, s.host, ?_, Or.inl ⟨rfl, rfl, left pos⟩⟩
+      refine ⟨.Done, s.host, ?_, Or.inl ⟨rfl, rfl, ⟨full, echoAt6_of_type (echo.1 asked).1 (echo.1 asked).2⟩, left pos⟩⟩
       unfold v6.deliver
       rw [tail]
       simp only [lift, bind_ok, largeFalse, isIcmp, full, asking, asked, ↓reduceIte, settle,
@@ -183,7 +185,8 @@ theorem native_v6_deliver_icmp_routed_redirect
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
     ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
-      ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((a = .Done ∧ next = s.host ∧ (s.host.icmp.count.val ≤ s.host.icmp.len.val ∧ EchoAt6 (wire p.val) offset.val) ∧
+        LeftOwed (ipMem R MB) s.host now) ∨
       Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next //
         redirOf delivery.checked.host = redirOf s.host }) := by
   have law := native_v6_deliver_icmp_routed_taking (TakenAddress.fits6_none e6)
@@ -206,7 +209,8 @@ theorem native_v6_deliver_icmp_routed
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
     ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
-      ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ((a = .Done ∧ next = s.host ∧ (s.host.icmp.count.val ≤ s.host.icmp.len.val ∧ EchoAt6 (wire p.val) offset.val) ∧
+        LeftOwed (ipMem R MB) s.host now) ∨
       Nonempty (RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next)) := by
   obtain ⟨a, next, actual, blocked | ⟨delivery, _⟩⟩ :=
     native_v6_deliver_icmp_routed_redirect inv now admitted link p header offset decode tail bound addressed

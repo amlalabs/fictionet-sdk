@@ -106,7 +106,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
       rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl
     rw [List.flatMap_append, preQuiet, receipt.run.above]; rfl
   have obs : UnifiedFragmentSuffix c₀ h [.below b] receivedLog := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, errorTimes4_silent runs (List.Subset.refl _) silent⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, errorTimes4_silent runs (List.Subset.refl _) silent, by simp⟩
     · intro e member
       rcases List.mem_append.mp member with old | new
       · rcases prelude.shape with preEq | ⟨k4, k6, preEq⟩
@@ -198,7 +198,8 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
       have allRun : Machines.Rfc.Runs (· = st) (JudgedStep c₀)
           (receivedLog ++ tail) { st with q := qF } := runs_append_list judged ran
       have allObs : UnifiedFragmentSuffix c₀ h ([.below b] ++ xs) (receivedLog ++ tail) := by
-        refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, obs.quiet4, steps.quiet4]; rfl⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, obs.quiet4, steps.quiet4]; rfl,
+          by simpa using steps.taken⟩
         · intro e member
           exact (List.mem_append.mp member).elim (obs.six e) (steps.six e)
         · rw [List.flatMap_append, obs.below, steps.below, tookBelow_append]

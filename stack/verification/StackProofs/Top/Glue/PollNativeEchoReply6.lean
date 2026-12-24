@@ -29,6 +29,26 @@ abbrev EchoAt6 (p : Bytes) (position : Nat) : Prop :=
   (∀ e, ¬ Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) (slice p position (limit6 p - position)) e) ∧
     ∃ code id sq data, icmp6Meaning (slice p position (limit6 p - position)) = some (.echoRequest code id sq data)
 
+/-- An ICMPv6 message of type 128 with no error in it is an Echo Request. -/
+theorem echoAt6_of_type {p : Bytes} {position : Nat} (kind : byteAt p position = 128)
+    (sound : ∀ e, ¬ Icmp6HasError (addr6 (source6 p)) (addr6 (destination6 p)) (slice p position (limit6 p - position)) e) :
+    EchoAt6 p position := by
+  refine ⟨sound, ?_⟩
+  have whole : ¬ (slice p position (limit6 p - position)).length <
+      (if icmp6IsKnown (icmpType (slice p position (limit6 p - position))) then 8 else 4) :=
+    fun short => sound .truncated short
+  have type : icmpType (slice p position (limit6 p - position)) = 128 := by
+    have some_ : 0 < (slice p position (limit6 p - position)).length := by
+      split at whole <;> omega
+    rw [← kind]
+    unfold icmpType byteAt slice at *
+    simp only [List.length_take] at some_
+    rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop, Nat.add_zero]
+  rw [type] at whole
+  unfold icmp6Meaning
+  simp only [type, whole, ↓reduceIte]
+  exact ⟨_, _, _, _, rfl⟩
+
 /-- The host has made no Echo Reply to `p`: the asker is `::` or `::1`, or `p` is to a group and the host has
 no address to reply from. -/
 def NoEchoReply6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (p : Bytes) : Prop :=

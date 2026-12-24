@@ -99,6 +99,7 @@ theorem IpNativeUnifiedAt.refused_icmp_error_quiet
       runs := runs
       kept := kept
       control := atSt.control.step step
+      left := atSt.left.append (by simp)
       errors := atSt.errors_after
       now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
      htail.append fun e he => by simp at he; subst he; exact ipEvQuiet_of_normal _⟩,

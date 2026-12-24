@@ -75,34 +75,29 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
     offset decode tail bound acceptedHere
   have actual : (ipTakes R MB).arrive s now b = ok (a, { s1 with host := next }) :=
     prelude.arrive p mc native
-  rcases outcome with ⟨finished, unchanged, left⟩ | nativeDelivery
+  rcases outcome with ⟨finished, unchanged, ⟨full, echo⟩, left⟩ | nativeDelivery
   · have leftOriginal := prelude.leftOwed left
-    have accepted : Accepted6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val))
-        (wire p.val) 58 offset.val := by
-      obtain ⟨wf, _, _, _, _, jumbo, walked⟩ := decode6_readback p header decode
-      rw [tail] at walked
-      exact accepted6_taking.2 ⟨wf, acceptedHere, (walkChain_to_walkFrom c e4 e6 st.groups4 st.groups6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
-        (decode6_option_limit p header decode)).upper _ _ walked⟩
+    obtain ⟨wf, _, _, _, _, jumbo, walked⟩ := decode6_readback p header decode
+    rw [tail] at walked
+    have upper := (walkChain_to_walkFrom c e4 e6 st.groups4 st.groups6 (wire p.val) wf.2.2 jumbo wf.1 wf.2.1
+      (decode6_option_limit p header decode)).upper _ _ walked
     have done : (ipTakes R MB).arrive s now b = ok (.Done, s1) := by
       rw [finished, unchanged] at actual
       exact actual
     obtain ⟨related, atTime, onTime⟩ :=
-      atSt.arrive_routed_onTime (xs := [.offered b]) now packet done prelude.run
+      atSt.arrive_routed_onTime (xs := []) now packet done prelude.run
         prelude.inv prelude.redirect prelude.routes prelude.reasm
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         prelude.clock prelude.aged (by rw [clock]; exact prelude.timed) (about := .inl prelude.unjudged)
-    refine ⟨.Done, _, done, trivial, .inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
-      pre, atSt.v6_control_waits prelude (p := wire p.val) related.runsInit ?_,
-      ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩,
-      atTime, onTime⟩⟩
-    simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
-      (show (∃ pos, Accepted6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val))
-            (wire p.val) 58 pos) ∨
-          (∃ e, Ipv6HasError (protocolConfig6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host
-            (wire p.val))) (wire p.val) e) from Or.inl ⟨offset.val, accepted⟩)
+    rw [List.append_nil] at related
+    have control : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly (l ++ pre) (.input (.ipv6 (wire p.val) mc)) :=
+      atSt.v6_control_waits prelude related.runsInit (.inl ⟨offset.val, accepted6_taking.2 ⟨wf, acceptedHere, upper⟩⟩)
+    exact ⟨.Done, _, done, trivial, .inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal, pre, control,
+      ⟨⟨c, e4, e6, r4, r6, _, related.leave6 control full (.inl ⟨offset.val, upper, wf, echo⟩)⟩,
+        htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩, atTime, onTime⟩⟩
   · obtain ⟨delivery, redirect⟩ := nativeDelivery
     let post := delivery.checked
     let s' : StackDriven.IpState R MB := { s1 with host := post.host }

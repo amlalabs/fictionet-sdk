@@ -116,7 +116,8 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     (latest : b.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l')
     (errors : ErrorsCounted b.host.limit4 b.host.now.val (errorTimes4 l'))
     (control : Controlled c₀ (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) l'
-      { st with q := { q with six := st.q.six } }) :
+      { st with q := { q with six := st.q.six } })
+    (left : IpLeftOnly c₀ e4₀ g4 g6 six₀ ctor l' h') :
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 a l' h' { st with q := { q with six := st.q.six } } := by
   obtain ⟨six, limits, shadow⟩ := reads
   subst shadow
@@ -128,7 +129,7 @@ theorem IpNativeUnifiedAt.of_v4_reached (atSt : IpNativeUnifiedAt c₀ e4₀ g4 
     clean6 := ready.clean6
     lt1280NoV6 := fun mtu => by rw [six]; exact atSt.lt1280NoV6 mtu
     v6_entries := ready.v6_entries
-    kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control }
+    kept := kept, now_eq := latest, errors := latest ▸ errors, aged := ready.aged, control := control, left := left }
 
 /-- Quiet-tail view for capacity-bearing IPv4 arrival through the IPv6 shadow. -/
 theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
@@ -164,8 +165,9 @@ theorem IpNativeUnifiedAt.routedV4View_quiet {l₀ : List IpNativeRoutedEv}
       (f := fun ip => (ipTakes R MB).HoldsInst.release ip now o)
       (fun ip configured limits => ip_release_sixLim (ipMem R MB) ip now o configured limits) run
     exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
-  close := fun reads ready local6 runs kept latest errors control tail =>
-    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached reads ready local6 runs kept latest (errors trivial) (control trivial)⟩, tail⟩
+  close := fun reads ready local6 runs kept latest errors control left tail =>
+    ⟨⟨c, e4, e6, r4, r6, _, atSt.of_v4_reached reads ready local6 runs kept latest (errors trivial) (control trivial)
+      (left trivial)⟩, tail⟩
 
 /-- The capacity-bearing relation reads its state through the IPv6 shadow. -/
 theorem IpNativeUnifiedAt.routedV4View {l₀ : List IpNativeRoutedEv}
@@ -173,8 +175,8 @@ theorem IpNativeUnifiedAt.routedV4View {l₀ : List IpNativeRoutedEv}
     RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six (shadowQSixOf e6 s.host.six) True l₀
       (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (ReadsShadowSix s e6) :=
   let v := atSt.routedV4View_quiet (l₀ := l₀)
-  { v with close := fun reads ready local6 runs kept latest errors control tail =>
-    (v.close reads ready local6 runs kept latest errors control tail).1 }
+  { v with close := fun reads ready local6 runs kept latest errors control left tail =>
+    (v.close reads ready local6 runs kept latest errors control left tail).1 }
 
 /-- The local routed state behind a capacity-bearing one. -/
 private theorem unified_local
@@ -223,7 +225,7 @@ theorem ipNativeUnifiedAt_arrive_v4_quiet {l₀ : List IpNativeRoutedEv}
     (q := withShadowQSix st.q s.host.six e6) ⟨rfl, rfl, rfl⟩
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
       sound := fun k r member _ => atSt.inv.shadowRouted.sound k r member
-      errors := fun _ => atSt.now_eq.symm ▸ atSt.errors, control := fun _ => atSt.control
+      errors := fun _ => atSt.now_eq.symm ▸ atSt.errors, control := fun _ => atSt.control, left := fun _ => atSt.left
       tail := htail }
     (fun left => atSt.waiting_of_leftOwed now clock left) run arrival
 
