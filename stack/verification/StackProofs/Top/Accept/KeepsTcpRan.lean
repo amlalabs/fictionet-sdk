@@ -105,11 +105,12 @@ theorem saw_tcp_step {before after : p.State} {call : PublicCall p before after}
     (saw : call.Saw m next seen) (has : call.TcpCallsOf calls0) :
     ∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧
       next = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
-  rcases saw.cases with ⟨_, _, noTcp, _, _⟩ | hTcp | ⟨_, hUdp, _, _⟩ | hSet
+  rcases saw.cases has.no_poll with ⟨_, _, noTcp, _, _⟩ | hTcp | ⟨_, hUdp, _, _⟩ | hSet | hMade
   · exact (noTcp calls0 has).elim
   · exact hTcp
   · exact (has.not_udp m _ hUdp).elim
   · exact (hSet.no_tcp calls0 has).elim
+  · exact (has.not_made hMade).elim
 
 /-- Host calls whose row-count invariance is proved in `TcpTop`. -/
 def KeepCountCall : TcpSettleCall → Prop
