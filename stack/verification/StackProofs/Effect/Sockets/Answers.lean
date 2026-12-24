@@ -1,15 +1,17 @@
 import Library
+import StackProofs.Effect.Sockets.TableKept
 import FictionetStack.Groups.sockets_tcp_TcpSockets
 import FictionetStack.Groups.sockets_udp_UdpSockets
 
-/-! # What every answer of a run meets, and the walk of a translated body for a table's clock
+/-! # What every answer of a run meets, and the walk of a translated body for what it keeps of the TCP table
 
 `Answers x Q`: every answer the run `x` gives meets `Q`. It is read through a bind, through a pair, and at a
 returned value, so a fact about a translated function is stated on the call and used where the call stands.
 
-`clock_run N` walks a translated body of the stack for one fact: every TCP table an answer holds has the clock
-`N`. It reads a call it meets from the fact that call registered with `clock_known`, and asks nothing of a call
-that gives back no table. It unfolds nothing: the body it walks is the one the proof unfolded. -/
+`table_run tcp N` walks a translated body of the stack for one fact: every TCP table an answer holds keeps `N`
+(`TableKept`). It reads a call it meets from the fact that call registered with `table_known`, and of a call that
+gives back no table it keeps the run. What it cannot close, a table whose host a TCP call changed, it leaves to the
+proof. It unfolds nothing: the body it walks is the one the proof unfolded. -/
 
 universe u
 
@@ -17,7 +19,7 @@ open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
 set_option autoImplicit false
 
-namespace StackEffect.ClockKept
+namespace StackEffect.Kept
 
 /-- Every answer of the run `x` meets `Q`. A run that does not return has none. -/
 def Answers {α : Type u} (x : Result α) (Q : α → Prop) : Prop := ∀ a, x = ok a → Q a
@@ -32,8 +34,8 @@ theorem Answers.ok_of {α : Type u} {a : α} {Q : α → Prop} (holds : Q a) : A
   cases Library.ok_inj same
   exact holds
 
-/-- Nothing is asked of the answers. -/
-theorem Answers.any {α : Type u} (x : Result α) : Answers x (fun _ => True) := fun _ _ => trivial
+/-- An answer is what the run answered. -/
+theorem Answers.ran {α : Type u} (x : Result α) : Answers x (fun a => x = ok a) := fun _ ran => ran
 
 /-- One run, then the next on its answer. -/
 theorem Answers.bind {α β : Type u} {x : Result α} {g : α → Result β} {P : α → Prop} {Q : β → Prop}
@@ -49,34 +51,47 @@ theorem Answers.pair {α β γ : Type u} {f : α → β → Result γ} {p : α �
   rw [Std.uncurry_apply_pair]
   exact rest a b rfl
 
-/-- Closes `x.now = N` for a table `x` read out of the records and pairs it was put in, from what is known of the
-tables it was made from. -/
-macro "clock_same" : tactic => `(tactic| first
+/-- `?` on a result: the run goes on with the value, or returns the error. -/
+theorem Answers.try_ {α E β : Type} {r : core.result.Result α E}
+    {g : core.ops.control_flow.ControlFlow (core.result.Result Never E) α → Result β} {Q : β → Prop}
+    (go : ∀ a, r = .Ok a → Answers (g (.Continue a)) Q) (fail : ∀ e, r = .Err e → Answers (g (.Break (.Err e))) Q) :
+    Answers (Std.bind (core.result.Result.Insts.CoreOpsTry.branch r) g) Q := by
+  rcases r with a | e
+  · rw [Library.result_branch_ok, Std.bind_ok]; exact go a rfl
+  · rw [Library.result_branch_err, Std.bind_ok]; exact fail e rfl
+
+/-- Closes a fact about a table read out of the records and pairs it was put in, from what is known of the tables
+it was made from: it has the clock of `N`, or `N` is kept. -/
+macro "table_same" : tactic => `(tactic| first
   | assumption
-  | rfl
-  | (intro _; first | assumption | rfl)
-  | (dsimp only at * <;> first | assumption | rfl | (intro _; first | assumption | rfl)))
+  | ((try dsimp only [OpenKept] at *) <;> first
+    | assumption
+    | exact TableKept.clock ‹_›
+    | (refine TableKept.due ?_ rfl; first | assumption | (dsimp only; first | assumption | exact TableKept.clock ‹_›))))
 
 /-- Closes `Answers (f ..) Q` for a call `f` whose answers are known. Each such fact adds itself. -/
-syntax "clock_known" : tactic
+syntax "table_known" : tactic
 
-/-- Walks a translated body: every table an answer holds has the clock `N`. -/
-syntax "clock_run " term:max : tactic
+/-- Walks a translated body: every table an answer holds keeps `N`. A table that is marked is due. -/
+syntax "table_run " term:max term:max : tactic
 
 macro_rules
-  | `(tactic| clock_run $N) => `(tactic| repeat' (first
-      | ((with_reducible refine Answers.ok_of ?_); clock_same)
-      | clock_known
+  | `(tactic| table_run $tcp $N) => `(tactic| repeat' (first
+      | ((with_reducible refine Answers.ok_of ?_); table_same)
+      | table_known
+      | ((with_reducible refine Answers.try_ ?_ ?_) <;> (intro _ same; subst same))
       | ((with_reducible refine Answers.pair ?_); intro _ _ same; try subst same)
-      | ((with_reducible refine Answers.bind (P := fun (r : sockets.tcp.TcpSockets _ _ _ _ _ _) => r.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (P := fun (r : sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _) => r.tcp.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.tcp.TcpSockets _ _ _ _ _ _) => r.2.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _) => r.2.tcp.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (P := fun (r : sockets.tcp.TcpSockets _ _ _ _ _ _ × _) => r.1.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.tcp.TcpSockets _ _ _ _ _ _ × _) => r.2.1.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _ × _) => r.2.1.tcp.now = $N) ?_ ?_); (focus ((clock_run $N); done)); intro _ _)
-      | ((with_reducible refine Answers.bind (Answers.any _) ?_); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : sockets.tcp.TcpSockets _ _ _ _ _ _) => TableKept $tcp $N r) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _) => TableKept $tcp $N r.tcp) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : core.result.Result fictionet_interface_streams.tcp.TcpName _ × sockets.tcp.TcpSockets _ _ _ _ _ _) => OpenKept $tcp $N r) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.tcp.TcpSockets _ _ _ _ _ _) => TableKept $tcp $N r.2) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _) => TableKept $tcp $N r.2.tcp) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : sockets.tcp.TcpSockets _ _ _ _ _ _ × _) => TableKept $tcp $N r.1) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.tcp.TcpSockets _ _ _ _ _ _ × _) => TableKept $tcp $N r.2.1) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (P := fun (r : _ × sockets.SocketSet _ _ _ _ _ _ _ _ _ _ _ _ × _) => TableKept $tcp $N r.2.1.tcp) ?_ ?_); (focus ((table_run $tcp $N); done)); intro _ _)
+      | ((with_reducible refine Answers.bind (Answers.ran _) ?_); intro _ _)
+      | dsimp only
       | split
-      | dsimp only))
+      | (with_reducible refine Answers.ok_of ?_)))
 
-end StackEffect.ClockKept
+end StackEffect.Kept
