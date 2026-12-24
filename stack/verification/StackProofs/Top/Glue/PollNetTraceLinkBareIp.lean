@@ -22,7 +22,9 @@ theorem PublicReached.bareIp {p : PublicProfile} {state : p.State} {m : PublicMo
   rw [m.base.linkRel] at rel
   generalize m.base.medium = medium at rel ⊢
   cases medium with
-  | Ip => exact BareIpConfigRel.bareIp_true rel.1
+  | Ip =>
+    obtain ⟨_, body⟩ := rel.1
+    exact body.inv.bareIp_true
   | Ethernet =>
     by_cases ipv6 : 1280 ≤ m.base.mtu.val
     · rw [configuredLinkRelForMedium, ite_eq_left ipv6] at rel

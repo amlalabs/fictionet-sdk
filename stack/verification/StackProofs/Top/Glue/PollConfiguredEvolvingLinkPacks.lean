@@ -46,7 +46,7 @@ theorem bareIpConfigBundlePack_of_new
       ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpLogRel ahead cfg)) link now events := by
   intro routerPlaces cfg
   have start : Unlimited (BareIpLogRel ahead cfg) link [] [] :=
-    ⟨bareIpLog_of_exact (new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed).to_configRel,
+    ⟨bareIpLog_of_exact (new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed),
       LinkLayerTop.new_receive_limit constructed⟩
   have meets : MeetsRfc StackDriven.Prepare.linkTakes linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
