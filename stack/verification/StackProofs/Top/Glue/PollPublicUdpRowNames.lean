@@ -79,9 +79,8 @@ theorem UdpRowsAged.names (aged : UdpRowsAged mem before after)
 end Rows
 
 variable {UM UE U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
-variable {before after : UdpSocks} {handle : sockets.UdpHandle}
+variable {before after : sockets.udp.UdpSockets UM UE U P Rows Addr} {handle : sockets.UdpHandle}
 
 theorem UdpTableAdded.names (added : UdpTableAdded udp before after) (law : RowsLawful (udpRowsOf udp)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows :=
@@ -129,7 +128,7 @@ theorem UdpEndCall.names {TM TE B G C O : Type} {set next : sockets.SocketSet TM
 /-- A bind that is refused binds nothing. -/
 theorem udpSockets_bind_refused_names (law : RowsLawful (udpRowsOf udp)) {endpoint : sockets.ListenEndpoint}
     {why : sockets.udp.BindError}
-    (ran : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (.Err why, after)) :
+    (ran : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (core.result.Result.Err why, after)) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   rcases udpSockets_checked_bind_refused_state law ran with rfl | ⟨_, _, rfl⟩ <;> rfl
 
@@ -158,8 +157,8 @@ theorem udpSockets_close_names (law : RowsLawful (udpRowsOf udp)) (entriesLaw : 
         Function.update (udpNameAt (udpMemOf udp) before.udp.rows) slot (ok (none, 0#u16))
     | .Err _ => udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases (udpSockets_close_native_exact law entriesLaw table minted ran).1 with
-  | refused _ same => rw [same]
-  | @closed mid slot entries entry oldRow lookup _ _ _ marked settled =>
+  | refused _ same => subst same; rfl
+  | @closed _ slot _ _ oldRow lookup _ _ _ marked settled =>
     obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of marked.priorEntries lookup
     refine ⟨slot, selected.row, ?_⟩
     funext j
