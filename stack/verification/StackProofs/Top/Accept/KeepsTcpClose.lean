@@ -470,8 +470,8 @@ private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} 
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)))
     (hLeaving : ∀ row e, TcpEntryAt next row e →
-      (e.state = .Leaving ↔ ∃ x ∈ (told.after o s step (r.and (recordsSeen seen items))
-        (recordsSeen seen items) tcpNow).leaving, x.1 = row)) :
+      e.state = .Leaving → ∃ x ∈ (told.after o s step (r.and (recordsSeen seen items))
+        (recordsSeen seen items) tcpNow).leaving, x.1 = row) :
     ProgramOf o s { before with sockets := next }
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -643,8 +643,8 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)))
     (hLeaving : ∀ row e, TcpEntryAt next row e →
-      (e.state = .Leaving ↔ ∃ x ∈ (told.after o s step (r.and (recordsSeen seen items))
-        (recordsSeen seen items) tcpNow).leaving, x.1 = row)) :
+      e.state = .Leaving → ∃ x ∈ (told.after o s step (r.and (recordsSeen seen items))
+        (recordsSeen seen items) tcpNow).leaving, x.1 = row) :
     ProgramOf o s { before with sockets := next }
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
@@ -686,8 +686,8 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)))
     (hLeaving : ∀ row e, TcpEntryAt next row e →
-      (e.state = .Leaving ↔ ∃ x ∈ (told.after o s step (r.and (recordsSeen seen items))
-        (recordsSeen seen items) tcpNow).leaving, x.1 = row)) :
+      e.state = .Leaving → ∃ x ∈ (told.after o s step (r.and (recordsSeen seen items))
+        (recordsSeen seen items) tcpNow).leaving, x.1 = row) :
     ProgramOf o s { before with sockets := next }
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by

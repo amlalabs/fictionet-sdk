@@ -157,8 +157,9 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   unheld : ∀ h, h ∉ g.tcps → g.nm h = none
   tcpPlaces : TcpPlaces s state.sockets.tcp
   tcp : ∀ h e, TcpNamed state.sockets h e → TcpSocketOf state.sockets g h e
-  /-- A row left by its socket, till its connection is over. -/
-  leaving : ∀ row e, TcpEntryAt state.sockets row e → (e.state = .Leaving ↔ ∃ x ∈ g.leaving, x.1 = row)
+  /-- A row left by its socket is one the program knows of. The other way is false: `free_if_settled`
+  frees a row that owes nothing in the call that left it, and the ledger drops it at the next poll. -/
+  leaving : ∀ row e, TcpEntryAt state.sockets row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row
   /-- A row was given out as often as its entry counts. -/
   tcpRows : ∀ row e, TcpEntryAt state.sockets row e → e.generation.val = g.tcpRows.count row
   /-- A connection the program ended, or that the peer reset, is over or closed by the user on record. -/
