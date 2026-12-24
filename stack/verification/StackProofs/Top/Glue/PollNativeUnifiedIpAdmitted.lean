@@ -78,17 +78,22 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
   header := fun rq rel => by
     obtain ⟨o, hHead, ready, later, never⟩ := IpNativeUnifiedRel.header_quiet rq rel
     have decision := layer_header_of_host hHead
-    refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
+    refine ⟨o, _, decision, rel, decision, ?_, later, fun why isNever now =>
+      let ⟨es, live, atTime, onTime⟩ := never why isNever now
+      ⟨es, live, atTime, onTime _ le_rfl⟩⟩
     intro hd isReady
     subst o
     obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd hHead
-    refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, (ready hd rfl).2⟩
+    refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, fun why selected =>
+      let ⟨told, run, events⟩ := (ready hd rfl).2 why selected
+      ⟨told, run, fun now => let ⟨es, live, atTime, onTime⟩ := events now
+        ⟨es, live, atTime, onTime _ le_rfl⟩⟩⟩
     intro now clock out fits sized
     obtain ⟨next, out', events, wrapped, payload, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
     have length := ip_wrap_length wrapped
     have noPadding : pad hd.least.val out'.val = out'.val :=
       pad_of_le (by rw [least]; exact Nat.zero_le _)
-    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
+    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime _ le_rfl⟩
     · rw [noPadding]
       change out'.length = hd.requested.bytes.val
       change out.length - hd.len.val = rq.payload.val at sized
@@ -123,17 +128,22 @@ theorem ipNativeUnifiedRel_admittedClockSpec
   header := fun rq rel => by
     obtain ⟨o, hHead, ready, later, never⟩ := rel.header rq
     have decision := layer_header_of_host hHead
-    refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
+    refine ⟨o, _, decision, rel, decision, ?_, later, fun why isNever now =>
+      let ⟨es, live, atTime, onTime⟩ := never why isNever now
+      ⟨es, live, atTime, onTime _ le_rfl⟩⟩
     intro hd isReady
     subst o
     obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd hHead
-    refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, (ready hd rfl).2⟩
+    refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, fun why selected =>
+      let ⟨told, run, events⟩ := (ready hd rfl).2 why selected
+      ⟨told, run, fun now => let ⟨es, live, atTime, onTime⟩ := events now
+        ⟨es, live, atTime, onTime _ le_rfl⟩⟩⟩
     intro now clock out fits sized
     obtain ⟨next, out', events, wrapped, payload, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
     have length := ip_wrap_length wrapped
     have noPadding : pad hd.least.val out'.val = out'.val :=
       pad_of_le (by rw [least]; exact Nat.zero_le _)
-    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
+    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime _ le_rfl⟩
     · rw [noPadding]
       change out'.length = hd.requested.bytes.val
       change out.length - hd.len.val = rq.payload.val at sized

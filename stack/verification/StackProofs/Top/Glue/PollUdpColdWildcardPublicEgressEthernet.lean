@@ -166,7 +166,7 @@ theorem coldWildcardMany_udp_step_ethernet_of_run (driver : device.Device D)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (actual.symm.trans ran)
   rw [payloadBehind] at suffix reached
   exact ⟨v, es, sent, none_, nonzero, ⟨s1, made⟩, emitted, by rw [w.ipLength, packetSize, made.len], suffix,
-    ahead, done, reached, timed, ordered⟩
+    ahead, done, reached, timed, ordered _ (Nat.le_refl _)⟩
 
 /-- The same when it was the only wildcard tracked: the returned table is in the
 ordinary retained relation, on the same run and history. -/
