@@ -49,7 +49,8 @@ theorem setTcpOptions_refused_no_call {options : sockets.tcp.TcpOptions} {e : so
     · simp only [PublicCall.TcpCallsOf, tcpSetOptionsCalls, at_.selected, zero, Std.bind_ok, ↓reduceIte]
 
 theorem listen_unknown_no_call {at_ : sockets.ListenEndpoint}
-    {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable} (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+    {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (answer, next)) :
     (PublicCall.listen (p := p) handle minted at_ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpListenCalls, row, Std.bind_ok]
