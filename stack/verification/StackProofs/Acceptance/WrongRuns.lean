@@ -342,12 +342,13 @@ theorem no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
     (soon : clock < d.now + 180000000) (timeout : g.timeout d.handle = none) :
     ¬ NoSyn o s r g noRoom addressing clock d := by
   intro why
-  rcases why with ⟨_, cause⟩ | ⟨_, _, ⟨no, _⟩⟩ | why
+  rcases why with ⟨_, cause⟩ | ⟨long, _⟩ | ⟨_, _, ⟨no, _⟩⟩ | why
   · rcases cause with came | ⟨_, no, _⟩ | passed | ⟨_, set, _⟩
     · exact came got
     · rw [bare] at no; cases no
     · omega
     · rw [timeout] at set; cases set
+  · omega
   · rw [bare] at no; cases no
   · refine no_unsent ?_ took held remote source4 source why
     rintro _ ⟨_, _, no, _⟩; rw [bare] at no; cases no

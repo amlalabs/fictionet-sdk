@@ -4,6 +4,7 @@ import StackProofs.Acceptance.EchoWrong
 import StackProofs.Acceptance.WrongAfterR2
 import StackProofs.Acceptance.LinkHandsNoFailure
 import StackProofs.Acceptance.WrongTakenBack
+import StackProofs.Acceptance.WrongBackOff
 import StackProofs.Acceptance.WrongWake
 import StackProofs.Acceptance.WrongData
 import StackProofs.Acceptance.WrongFirstHop
@@ -43,6 +44,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.held_in_time
   StackAccept.after_r2
   StackAccept.lost_waits
+  StackAccept.backedOff_waits
   StackAccept.replies_across
 
 #rests_on_foundations
@@ -111,6 +113,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.waitsForR2_refuted
   StackAccept.lost_silent_refuted
   StackAccept.expired_refuted
+  StackAccept.backedOff_refuted
   StackAccept.outlivesR2_refuted
   StackAccept.onlyPutsOff_refuted
   StackAccept.crossedUnanswered_refuted
