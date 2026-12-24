@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4Frag
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Acquiring
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Whole
@@ -34,7 +33,6 @@ theorem ipNativeLowMtuPacketObligation_of_v4_fragment
       · exact ipNativeEvolvedAt_arrive_v4_whole_of_lt_576 now p link atSt low ready addressed whole
       · exact fragment now p link atSt low ready addressed whole
     · exact ipNativeEvolvedAt_arrive_v4_acquiring_or_drop (plain4 := ready.plain4) now p link atSt low addressed
-  v6MulticastAccepted := ipNativeEvolvedAt_arrive_v6_multicast_of_lt_576
 
 /-- All packet families admitted at low native MTUs satisfy the arrival
 obligation, including IPv4 fragment expiry and completed reassembly. -/

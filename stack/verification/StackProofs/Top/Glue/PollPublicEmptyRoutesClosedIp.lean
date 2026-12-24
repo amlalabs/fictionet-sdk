@@ -12,8 +12,7 @@ Refines `IpNativeEmptyRoutesRel` by the inductive IPv6 table-fit invariant
    `Stack.configure`, and every poll-time IP operation.
 2. `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576`: complete
    `576..65535` `IpAdmittedClockSpec` discharging `arriveAt` via
-   `ipNativeEmptyRoutesRel_arrive` with ZERO IP arrival
-   premise, ZERO `SixFitBounds` premise, and ZERO empty-route premise.
+   `ipNativeEmptyRoutesRel_arrive` with ZERO IP arrival premise, ZERO `SixFitBounds` premise, and ZERO empty-route premise.
 3. `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`: unified
    `68..65535` `IpAdmittedClockSpec` wiring `ipNativeEmptyRoutesRel_arrive`
    and parameterized ONLY by `c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation`.

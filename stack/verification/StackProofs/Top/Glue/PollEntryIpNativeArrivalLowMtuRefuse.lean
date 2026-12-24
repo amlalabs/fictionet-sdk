@@ -98,12 +98,6 @@ theorem hostOf_with_mtu_addressed4 (c : Config) (m : Usize) (e4 : List Cidr4) (e
       Addressed4 (hostOf c e4 e6 g4 g6) p lc := by
   rfl
 
-theorem hostOf_with_mtu_addressed6 (c : Config) (m : Usize) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128) (p : List UInt8) :
-    Addressed6 (hostOf { c with mtu := m } e4 e6 g4 g6) p ↔
-      Addressed6 (hostOf c e4 e6 g4 g6) p := by
-  rfl
-
 /-! ## Section 2: Exact low-MTU `v6.report` / `v6.refused` -/
 
 /-- Whenever `host.v6_len = 0#usize`, `v6.Host.own6` returns `ok false`. -/
@@ -427,7 +421,6 @@ end NativeArrivalLowMtuRefuse
 #print axioms IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
 #print axioms IpNativeEvolvedInv.data_max_ge_556
 #print axioms hostOf_with_mtu_addressed4
-#print axioms hostOf_with_mtu_addressed6
 #print axioms v6_own6_false_of_v6_len_zero
 #print axioms v6_report_eq_host_of_v6_len_zero
 #print axioms v6_refused_eq_host_of_v6_len_zero

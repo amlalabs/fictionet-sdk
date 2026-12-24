@@ -120,17 +120,6 @@ theorem accepted6_withTaken6 {c' : Config} {taken : TakenAddress} {p : List UInt
   exact and_congr_right fun _ => and_congr_left fun _ =>
     ⟨fun _ => accepted, fun _ => addressed6_withTaken6 accepted loopback⟩
 
-/-- A header with a source that may send, and the destination of a packet the host accepts, is one the
-host accepts. -/
-theorem addressed6_same_destination {cfg : HostConfig} {stored current : List UInt8}
-    (legal : multicast6 (source6 stored) = false ∧ loopback6 (source6 stored) = false)
-    (accepted : Addressed6 cfg current) (same : destination6 stored = destination6 current) :
-    Addressed6 cfg stored := by
-  obtain ⟨loop, ours, _, _, zero⟩ := accepted
-  unfold Addressed6
-  rw [same]
-  exact ⟨loop, ours, legal.1, legal.2, zero⟩
-
 #print axioms accepted6_withTaken6
 #print axioms configOk_fits6
 

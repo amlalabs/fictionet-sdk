@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Owes
 
-/-! Native settle/age prefix (`NativeSettlePre`) and low-MTU (`c.mtu.val < 1280`)
-ICMPv6 handling (`v6_icmp_native_of_lt_1280`, where the host has no address to answer an Echo Request from). -/
+/-! Low-MTU (`c.mtu.val < 1280`) ICMPv6 handling, where the host has no address to answer an Echo Request from. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -19,70 +18,6 @@ namespace StackGlue.Poll
 section NativeArrivalLowMtuV6Deliver
 
 variable {R MB : Usize}
-
-/-! ## Section 1: Native settle/age prefix -/
-
-/-- Native settle/age prefix emitted before a low-MTU `v6.deliver` or
-`v6.parameter` step: 0 or more `.outTooBig t` drops plus an optional silent
-`.age t` step. -/
-structure NativeSettlePre
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (t : Nat) (s s1 : StackDriven.IpState R MB) (q q0 : Whole.State) (pre : List Whole.Ev) : Prop where
-  runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0
-  no_reconfig : ∀ ev ∈ pre, ¬ ev.Reconfig
-  below_nil : pre.flatMap (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below = []
-  above_nil : pre.flatMap (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above = []
-  up_nil : pre.flatMap (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up = []
-  down_nil : pre.flatMap (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down = []
-  at_t : ∀ ev ∈ pre, ∀ tx, (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some tx → tx = t
-  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
-  reasm_eq : q0.reasm = q.reasm
-  clock_move : (pre = [] ∧ s1.host.now = s.host.now) ∨ (pre ≠ [] ∧ s1.host.now.val = t)
-
-theorem nativeSettlePre_nil
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    NativeSettlePre c e4 e6 r4 r6 g4 g6 t s s q q [] :=
-  { runs := .nil rfl, no_reconfig := fun _ h => by cases h
-    below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
-    at_t := (fun _ h => by cases h), inv := hinv, reasm_eq := rfl, clock_move := Or.inl ⟨rfl, rfl⟩ }
-
-theorem nativeSettlePre_aged
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {t : Nat} {s s1 : StackDriven.IpState R MB} {q q1 qa : Whole.State}
-    {ds : List StackBoundary.Frame} {k4 : Nat → Bool} {k6 : PathEntry → Bool}
-    (hdrop : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-      (ds.map (Whole.Ev.outTooBig t)) q1)
-    (hq1 : q1 = { q with owed := q1.owed })
-    (hage : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.age t k4 k6) qa)
-    (hqa : qa = { q1 with pmtu4 := qa.pmtu4, paths := { q1.paths with paths := qa.paths.paths }, aged := t })
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 qa)
-    (hnow : s1.host.now.val = t) :
-    NativeSettlePre c e4 e6 r4 r6 g4 g6 t s s1 q qa (ds.map (Whole.Ev.outTooBig t) ++ [.age t k4 k6]) :=
-  { runs := .snoc hdrop hage
-    no_reconfig := fun ev hev => by
-      rcases List.mem_append.mp hev with h1 | h2
-      · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h1; intro hr; cases hr
-      · rw [List.mem_singleton.mp h2]; intro hr; cases hr
-    below_nil := by simp [List.flatMap_append, Whole.whole, Machines.Rfc.ofSteps]
-    above_nil := by simp [List.flatMap_append, Whole.whole, Machines.Rfc.ofSteps]
-    up_nil := by simp [List.flatMap_append, Whole.whole, Machines.Rfc.ofSteps]
-    down_nil := by simp [List.flatMap_append, Whole.whole, Machines.Rfc.ofSteps]
-    at_t := fun ev hev tx htx => by
-      rcases List.mem_append.mp hev with h1 | h2
-      · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h1
-        change some t = some tx at htx; injection htx with h; exact h.symm
-      · rw [List.mem_singleton.mp h2] at htx
-        change some t = some tx at htx; injection htx with h; exact h.symm
-    inv := hinv
-    reasm_eq := by rw [hqa, hq1]
-    clock_move := Or.inr ⟨by simp, hnow⟩ }
-
-/-! ## Section 2: Low-MTU `v6.icmp` (no address to answer an Echo Request from) -/
 
 private theorem v6_icmp_dispatch_low
     (mem : memory.Memory (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -485,7 +420,6 @@ theorem v6_icmp_native_of_lt_1280
     | _ =>
       dsimp only at hmean
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error src6 dst6 m hno_err)
-
 
 end NativeArrivalLowMtuV6Deliver
 

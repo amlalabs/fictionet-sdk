@@ -1,15 +1,14 @@
 import IpLayer.Top.InitialState
+import IpLayer.Top.Refused6
 import IpLayer.Top.WrongHeader6
 import StackProofs.Top.Control.Judged6
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollNativeAccounted6
-import StackProofs.Top.Glue.PollNativeKeptFragment6
-import StackProofs.Top.Glue.PollNativeCompletedSilence6
 
 /-! # What is said of an IPv6 arrival can hold and can fail
 
 A host with one address and nothing owed. Silence is right about a packet for another host and wrong about
-a UDP datagram for this one. A fragment with data is kept; one without may not be. One of a
+a UDP datagram for this one. A fragment without data may not be kept. One of a
 new datagram may be dropped when the table is full, not when a slot is free. A reassembly whose last
 fragment is passed by another may be dropped; one that only waits for more may not. An Echo Request the
 host can answer may not go without an answer, to an address of its own or to a group. A host with no address
@@ -67,10 +66,6 @@ theorem silent6_datagram_refused (now : Nat) : ¬ Silent6 host idle now (datagra
   · exact not_dropped6 (by unfold WellFormed6; decide +kernel) (by unfold Addressed6; decide +kernel) (.inl ⟨_, _, walk⟩) (by decide +kernel) (by decide +kernel) dropped
   · exact no_stop (tail := .upper 17 40) (by decide +kernel) (by decide +kernel) (by decide +kernel) e stops
   · rw [walk] at other; cases other
-
-/-- A fragment with data is one the host keeps. -/
-theorem kept6_fragment : Kept6 host idle (fragment [1, 2, 3, 4, 5, 6, 7, 8]) 40 :=
-  ⟨by unfold DroppedFirst6; decide +kernel, .inr (by decide +kernel)⟩
 
 /-- To keep a fragment without data is refused. -/
 theorem told6_empty_fragment_refused (now most : Nat) (hop : Prop) :
@@ -238,13 +233,6 @@ theorem told6_completed_quiet_error (now most : Nat) (hop : Prop) (k : Key) :
   exact ⟨Refused6.not_dropped ⟨stops, by unfold Addressed6; decide +kernel, by decide +kernel,
     by unfold OverPadded6; decide +kernel⟩ rfl, stops⟩
 
-/-- Silence is a wrong record of it: the packet has none of the reasons to say nothing. -/
-theorem silentEnd6_quiet_error_refused : ¬ SilentEnd6 host idle.loopback discarded := by
-  rintro (dropped | ⟨_, _, again⟩)
-  · exact (told6_completed_quiet_error 0 0 True (.v6 [] [] 0)).1 dropped
-  · have none_ : (match walked host discarded with | .fragment .. => true | _ => false) = false := by decide +kernel
-    rw [again] at none_; cases none_
-
 /-- An empty UDP datagram after a Destination Options header of 14 octets of padding. -/
 private def overPad : List UInt8 := packet 60 here ([17, 1] ++ List.replicate 14 0 ++ [0, 7, 0, 9, 0, 8, 0, 0])
 
@@ -282,7 +270,6 @@ theorem told6_option_first_refused (now most : Nat) (hop : Prop) (owe : Option S
 #print axioms told6_option_first_refused
 #print axioms silent6_foreign
 #print axioms silent6_datagram_refused
-#print axioms kept6_fragment
 #print axioms told6_empty_fragment_refused
 #print axioms completed_fragment_not_dropped
 #print axioms completed_fragment_not_stopped
@@ -297,6 +284,5 @@ theorem told6_option_first_refused (now most : Nat) (hop : Prop) (owe : Option S
 #print axioms told6_completed_error
 #print axioms told6_completed_no_error_refused
 #print axioms told6_completed_quiet_error
-#print axioms silentEnd6_quiet_error_refused
 
 end StackGlue.Poll

@@ -529,34 +529,8 @@ theorem v6_icmp_taking
       dsimp only at hmean
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error src6 dst6 m hno_err)
 
-/-- The same with nothing taken in. -/
-theorem v6_icmp_evolved
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (aged : q.aged = s.host.now.val)
-    (hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
-    (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
-    (htail : h.tail = .Upper 58#u8 at_)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
-    (hacc : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 at_.val)
-    (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
-    (h40_at : 40 ≤ at_.val)
-    (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
-    (hlim : h.end.val = limit6 (wire p.val))
-    (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
-    Nonempty (V6IcmpEvolvedOut c e4 e6 r4 r6 g4 g6 s q now link p) := by
-  have law := @v6_icmp_taking R MB c e4 e6 r4 r6 g4 g6 s q now {}
-  simp only [hostConfigTaking_none] at law
-  exact law link p h at_ hinv aged hroom hdec htail haddr hacc h40 hv6 h40_at hle hend_le hend32
-    hlim hsrc hdst
-
 end V6IcmpEvolved
 
 #print axioms v6_icmp_taking
-#print axioms v6_icmp_evolved
 
 end StackGlue.Poll

@@ -4,19 +4,10 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 
-/-! Low-MTU (`68..575`) exact native packet drops, explicit framing of the
-remaining low-MTU packet-body arrival seams, and unified `68..65535` arrival
-and `IpNativeAdmittedOperations` assembly:
-- `ipNativeEvolvedAt_arrive_v4_malformed`,
-  `ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576`, and
-  `ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576` prove exact native packet
-  drops, histories, and timing across `68..575`;
-- `IpNativeLowMtuPacketObligation` frames only the two remaining low-MTU
-  packet-body seams (addressed IPv4 / `acquiring4` and multicast-accepted IPv6);
-- `ipNativeEvolvedRel_arrive_full_range` and
-  `ipNativeAdmittedOperations_full_range_empty_routes` unify high-MTU
-  (`576..65535`), full-range link notices, and low-MTU (`68..575`) paths across
-  the full `68..65535` native device MTU range.
+/-! Low-MTU (`68..575`) exact native IPv4 packet drops, and what is left to show of the others:
+- `ipNativeEvolvedAt_arrive_v4_malformed` and `ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576` prove
+  exact native packet drops, histories, and timing across `68..575`;
+- `IpNativeLowMtuPacketObligation` is the arrival of the other IPv4 packets there.
 
 How a native IPv4 arrival enters the IP layer: with IPv4 routes installed the call first sets
 the host clock (`Host.set_now`) to the later of itself and the call's time, which the evolved spec
@@ -328,11 +319,7 @@ theorem ipNativeEvolvedAt_v4_enter_at
       simp only [Machines.Rfc.clock, Machines.callTime]
       rw [hlatest', ← atSt.now_eq, ← callNow_val]; omega
 
-private theorem low_arr_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
-  rw [hx, bind_ok, hf]
-
-/-! ## Section 1: Exact native packet drops across low-MTU `68..575` -/
+/-! ## Exact native packet drops across low-MTU `68..575` -/
 
 /-- Malformed IPv4 packet (`taken_ingress p = ok none`) across the entire native
 `68..65535` range and arbitrary live routes: returns `.Done`
@@ -434,211 +421,8 @@ theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
       rw [call_time_eq, bind_ok]; dsimp only; rw [hsetOk, bind_ok, ← hs1Eq, ← haDone]; exact hun.run
     exact ipNativeEvolved_v4_done_close atSt hinv1 hq1Reasm hpreCase harr hstep
 
-/-- `v6.Host.for_us6` below MTU 1280: no IPv6 address is held, so none is taken in either. -/
-theorem v6_for_us6_of_lt_1280
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hlt : c.mtu.val < 1280) (d : U128) :
-    v6.Host.for_us6 (ipMem R MB) s.host d ⦃ b =>
-      b = ((!interfaceLocal6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).loopback) &&
-        ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) ||
-          (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val))) ⦄ :=
-  for_us6_native_not_taken hinv.addr6 hinv.addr4 hinv.groups6Len hinv.groups6Take
-    (fun g member => (hinv.cfgOk.groups6_ok g member).1) d
-    (IpAdmissionView.takes6_no_address (by
-      simp [ipAdmissionView, (hinv.e6_nil_and_v6_len_zero_of_lt_1280 hlt).2]) d)
-    (by rw [hinv.cfgEq])
-
-/-- Unaddressed IPv6 packet (`¬ Addressed6`) across low-MTU `68..575` states
-(covering every unicast IPv6 packet and every bad-source or truncated packet,
-since `e6 = []`), preserving exact native `Host.set_now` clock semantics when
-`r6 ≠ []`: the clock becomes the later of itself and the call's time. -/
-theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (p : Slice U8) (mc : Bool)
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hlt : c₀.mtu.val < 576)
-    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
-    IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
-  let mem := ipMem R MB
-  let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hltC : c.mtu.val < 576 := by rw [hMtu]; exact hlt
-  have hCfg576 := atSt.inv.cfgOk.liftConfigOk_576 hltC
-  have hpre : ∃ (s1 : StackDriven.IpState R MB) (q1 : Whole.State) (pre : List IpEvolvedEv),
-      (if s.host.routes6_len != 0#usize then Host.set_now mem s.host (callNow now) else ok s.host) = ok s1.host ∧
-      s1 = { s with host := s1.host } ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 ∧
-      q1.reasm = st.q.reasm ∧ q1.six = st.q.six ∧
-      (pre = [] ∧ s1 = s ∧ q1 = st.q ∨
-       ∃ k4 k6, pre = [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)] ∧
-         s1.host.now.val = max (callNow now).val s.host.now.val ∧ q1.aged = max (callNow now).val s.host.now.val ∧
-         Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.age (max (callNow now).val s.host.now.val) k4 k6) q1) := by
-    by_cases hr6z : s.host.routes6_len = 0#usize
-    · refine ⟨s, st.q, [], by simp [hr6z], rfl, atSt.inv, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
-    · obtain ⟨h0, hset, h0Now, _, _, hinv0⟩ := atSt.inv.with_set_now_later (callNow now)
-      have hcn : (callNow (callNow now)).val = (callNow now).val := by rw [callNow_val, callNow_val]; omega
-      have h0Now' : h0.now.val = max (callNow now).val s.host.now.val := by rw [h0Now, hcn]
-      obtain ⟨k4, k6, q1, hStepA, hInvA, hShapeA⟩ :=
-        hinv0.age_step (max (callNow now).val s.host.now.val) (by rw [atSt.aged]; exact Nat.le_max_right _ _)
-          (by show _ ≤ h0.now.val; rw [h0Now'])
-      have hb : (s.host.routes6_len != 0#usize) = true := by simpa using hr6z
-      refine ⟨{ s with host := h0 }, q1, [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)],
-        by simp only [hb, ↓reduceIte]; exact hset, rfl, hInvA, by rw [hShapeA], by rw [hShapeA],
-        Or.inr ⟨k4, k6, rfl, h0Now', by rw [hShapeA], hStepA⟩⟩
-  obtain ⟨s1, q1, pre, hsetOk, hs1Eq, hinv1, hq1Reasm, _, hpreCase⟩ := hpre
-  let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-  have hcast6 : cast6 mc = ok lc := by unfold cast6; dsimp only [lc]; cases mc <;> rfl
-  have hv6Done : v6.arrive mem s1 (callNow now) lc p = ok (.Done, s1) := by
-    unfold v6.arrive
-    obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
-    refine low_arr_bind hdec_ok ?_
-    cases dec with
-    | Err refusal =>
-      obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
-      have hends : v6.ends (.Err refusal) p = ok (ofix.map fun f => (f.source, f.destination)) := by
-        unfold v6.ends; exact low_arr_bind hfix_ok (by cases ofix <;> rfl)
-      refine low_arr_bind hends ?_
-      cases ofix with
-      | none => rfl
-      | some f =>
-        dsimp only
-        obtain ⟨hsok, hsok_ok, hsok_iff⟩ := ok_of_spec (source_ok_spec f.source)
-        refine low_arr_bind hsok_ok ?_
-        by_cases hst : hsok = true
-        · simp only [hst, ↓reduceIte]
-          obtain ⟨fus, hfus_ok, hfus_val⟩ := ok_of_spec (v6_for_us6_of_lt_1280 hinv1 (by omega) f.destination)
-          refine low_arr_bind hfus_ok ?_
-          have hfusF : fus = false := by
-            by_contra ht
-            have hft : fus = true := by cases fus <;> simp at ht ⊢
-            rw [hft] at hfus_val
-            have h40 : 40 ≤ (wire p.val).length := hfix_spec.1
-            have ha576 : Addressed6 (hostOf { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6) (wire p.val) := by
-              rw [addressed6_iff { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576 (wire p.val)]
-              have hsw : source6 (wire p.val) = natBytes 16 f.source.val := by
-                rw [source6_eq _ h40]; exact congrArg (natBytes 16) hfix_spec.2.2.2.2.2.1.symm
-              have hdw : destination6 (wire p.val) = natBytes 16 f.destination.val := by
-                rw [destination6_eq _ h40]; exact congrArg (natBytes 16) hfix_spec.2.2.2.2.2.2.symm
-              rw [hsw, hdw]; exact ⟨hsok_iff.mp hst, hfus_val.symm⟩
-            exact hUnaddr ((hostOf_with_mtu_addressed6 c 576#usize e4 e6 st.groups4 st.groups6 (wire p.val)).mp ha576)
-          simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
-        · simp only [hst]; rfl
-    | Ok hdr =>
-      obtain ⟨m, hmean, _, _, hsrc_eq, hdst_eq, _⟩ := hdec_spec
-      refine low_arr_bind (a := some (hdr.source, hdr.destination)) rfl ?_
-      dsimp only
-      obtain ⟨hsok, hsok_ok, hsok_iff⟩ := ok_of_spec (source_ok_spec hdr.source)
-      refine low_arr_bind hsok_ok ?_
-      by_cases hst : hsok = true
-      · simp only [hst, ↓reduceIte]
-        obtain ⟨fus, hfus_ok, hfus_val⟩ := ok_of_spec (v6_for_us6_of_lt_1280 hinv1 (by omega) hdr.destination)
-        refine low_arr_bind hfus_ok ?_
-        have hfusF : fus = false := by
-          by_contra ht
-          have hft : fus = true := by cases fus <;> simp at ht ⊢
-          rw [hft] at hfus_val
-          have h40 : 40 ≤ (wire p.val).length := by
-            unfold ipv6Meaning at hmean; by_contra hc
-            have hneg : ¬ ((List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 ∧
-                (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥
-                  40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
-                v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6) := fun h => hc h.1
-            rw [ite_eq_right hneg] at hmean; cases hmean
-          have ha576 : Addressed6 (hostOf { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6) (wire p.val) := by
-            rw [addressed6_iff { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576 (wire p.val)]
-            have hsw : source6 (wire p.val) = natBytes 16 hdr.source.val := by
-              rw [source6_eq _ h40]; exact congrArg (natBytes 16) hsrc_eq.symm
-            have hdw : destination6 (wire p.val) = natBytes 16 hdr.destination.val := by
-              rw [destination6_eq _ h40]; exact congrArg (natBytes 16) hdst_eq.symm
-            rw [hsw, hdw]; exact ⟨hsok_iff.mp hst, hfus_val.symm⟩
-          exact hUnaddr ((hostOf_with_mtu_addressed6 c 576#usize e4 e6 st.groups4 st.groups6 (wire p.val)).mp ha576)
-        simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
-      · simp only [hst]; rfl
-  have harr : (ipTakes R MB).arrive s now (.Packet (.Ipv6 p mc)) = ok (.Done, s1) := by
-    dsimp only [ipTakes]
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-    rw [call_time_eq, bind_ok]
-    change (do let h0 ← (if s.host.routes6_len != 0#usize then Host.set_now mem s.host (callNow now) else ok s.host)
-               let c0 ← cast6 mc
-               v6.arrive mem { s with host := h0 } (callNow now) c0 p) = _
-    rw [hsetOk, bind_tc_ok, hcast6, bind_tc_ok, ← hs1Eq]; exact hv6Done
-  have hstep6 : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1 :=
-    recv6_not_ours hUnaddr
-  let ev6 : IpEvolvedEv := .normal (.recv6 (wire p.val) mc .none)
-  have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six (hinv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) hinv1.loopback hinv1.timeout4
-  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
-      (l ++ (pre ++ [ev6])) { st with q := q1 } := by
-    rcases hpreCase with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, hStepA⟩
-    · simpa [ev6] using atSt.snoc_normal hstep6 (by intro hr; cases hr)
-    · rw [show l ++ ([.normal (.age (max (callNow now).val s.host.now.val) k4 k6)] ++ [ev6]) =
-          (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) ++ [ev6] by simp]
-      exact .snoc (atSt.snoc_normal hStepA (by intro hr; cases hr))
-        (IpEvolvedStep.normal id q1 (by intro hr; cases hr) (by
-          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q1
-          rw [hHost1]; exact hstep6))
-  have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev6])) { st with q := q1 } :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
-  have hKept1 : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [ev6]))
-      (h ++ .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer .Done) := by
-    rcases hpreCase with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _⟩ <;>
-      exact kept_native_evolved_append hRunInit1 atSt.kept
-        (by simp [ipEvolvedBelow, ev6, tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev])
-        (by simp [ipEvolvedAbove, ev6, tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [ipEvolvedUp, ev6, ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [ipEvolvedDown, ev6, downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-  have hAt1 : r.At (r.clock l now) (pre ++ [ev6]) := by
-    intro x hx tx htx
-    rcases hpreCase with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _⟩
-    · simp only [List.nil_append, List.mem_singleton] at hx; subst hx; cases htx
-    · simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl
-      · change some (max (callNow now).val s.host.now.val) = some tx at htx; injection htx with htx
-        have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
-          simp only [Machines.Rfc.clock, Machines.callTime, r, atSt.now_eq]
-        rw [hclk, ← callNow_val]; omega
-      · cases htx
-  have hNowAged : s1.host.now.val = r.latest (l ++ (pre ++ [ev6])) ∧ q1.aged = s1.host.now.val := by
-    rcases hpreCase with ⟨rfl, rfl, rfl⟩ | ⟨k4, k6, rfl, hs1n, hq1ag, _⟩
-    · exact ⟨by rw [List.nil_append, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero], atSt.aged⟩
-    · refine ⟨?_, by rw [hq1ag, hs1n]⟩
-      rw [show l ++ ([.normal (.age (max (callNow now).val s.host.now.val) k4 k6)] ++ [ev6]) =
-        (l ++ [.normal (.age (max (callNow now).val s.host.now.val) k4 k6)]) ++ [ev6] by simp,
-        IpLayerTop.latest_append, IpLayerTop.latest_append,
-        latest_singleton_some _ _ (max (callNow now).val s.host.now.val) rfl, latest_singleton_none _ _ rfl,
-        Nat.max_zero, ← atSt.now_eq, hs1n]
-      omega
-  exact ⟨.Done, s1, harr, trivial, Or.inl ⟨pre ++ [ev6], fun _ => ⟨c, e4, e6, r4, r6, { st with q := q1 }, { atSt with
-    places := atSt.places.kept (by keeps_places)
-    runs := hRuns1, inv := hinv1, v6_entries := by rw [hq1Reasm]; exact atSt.v6_entries
-    kept := hKept1, now_eq := hNowAged.1, aged := hNowAged.2 }⟩,
-    hAt1, ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hRunInit1
-      hinv1.heldNone (fun f hf => by rw [← hMtu]; exact hinv1.owedWire f hf) hAt1,
-    ⟨(fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩⟩
-
-/-! ## Section 2: Explicit low-MTU seam framing and unified `68..65535` arrival -/
-
-/-- Exact remaining low-MTU (`68 ≤ c₀.mtu.val < 576`) packet-body arrival
-obligations on `IpNativeEvolvedAt`. All four link notices (`Failure`,
-`Unreachable`, `Parameters`, `Address`), all high-MTU (`576..65535`) arrivals,
-low-MTU IPv6 refusals, malformed/unaddressed IPv4 drops, and unaddressed/unicast
-IPv6 drops are already proved directly; only these two low-MTU packet-body seams
-remain:
-1. `v4Addressed`: addressed IPv4 packet delivery/echo/redirect/fragmentation/
-   reassembly/held/refusal (or `acquiring4` unaddressed IPv4 delivery) when
-   `c₀.mtu.val < 576` (noting `556 ≤ data_max` already holds on
-   `IpNativeEvolvedInv`, `v4.echo` truncates to `c.mtu - 28`, and sub-96
-   oversize-quote `v4.report` drops match `HandBack4 ... []`);
-2. `v6MulticastAccepted`: multicast-addressed IPv6 packet delivery/fragmentation/
-   reassembly/held when `c₀.mtu.val < 576` (necessarily multicast since `e6 = []`,
-   and `v6.report`/`v6.refused` are already proved silent). -/
+/-- On a link with an MTU below 576, an IPv4 packet for the host arrives, or any IPv4 packet while the host acquires its
+address. -/
 structure IpNativeLowMtuPacketObligation (R MB : Usize)
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop) : Prop where
@@ -649,84 +433,6 @@ structure IpNativeLowMtuPacketObligation (R MB : Usize)
     IpEvolvedArriveReady c e4 r4 r6 s st now →
     (Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) ∨ s.host.acquiring4 ≠ .No) →
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link))
-  v6MulticastAccepted : ∀ {c e4 e6 r4 r6 s l h st} (now : U64) (p : Slice U8) (mc : Bool),
-    IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-    c₀.mtu.val < 576 →
-    IpEvolvedArriveReady c e4 r4 r6 s st now →
-    Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) →
-    IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc))
-
-/-- Unified full-range (`68..65535`) native IP arrival theorem over every
-`fictionet_interface_packets.ToIp (Slice U8)` on `IpNativeEvolvedAt`:
-- `576..65535`: discharged directly by `ipNativeEvolvedRel_arrive_of_ge_576`
-  (preserving `IpEvolvedArriveReady`, zero low-MTU obligation invoked);
-- `68..575`: all four link notices (`Failure`, `Unreachable`, `Parameters`,
-  `Address`), malformed/unaddressed IPv4 drops, and unaddressed/unicast IPv6
-  drops are proved directly; only addressed IPv4 and multicast-accepted IPv6
-  are routed to `IpNativeLowMtuPacketObligation`. -/
-theorem ipNativeEvolvedRel_arrive_full_range
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8))
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (ready : IpEvolvedArriveReady c e4 r4 r6 s st now)
-    (hFit : (match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True))
-    (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :
-    IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
-  by_cases h576 : 576 ≤ c₀.mtu.val
-  · exact ipNativeEvolvedRel_arrive_of_ge_576 now b atSt h576 ready hFit
-  · have hlt : c₀.mtu.val < 576 := by omega
-    cases b with
-    | Packet pkt =>
-      cases pkt with
-      | Failure f => exact ipNativeEvolvedRel_notice_failure now f ⟨c, e4, e6, r4, r6, st, atSt⟩
-      | Ipv4 p link =>
-        by_cases hcase : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) ∨ s.host.acquiring4 ≠ .No
-        · exact (lowOb hlt).v4Addressed now p link atSt hlt ready hcase
-        · have h1 : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) := fun ha => hcase (Or.inl ha)
-          have h2 : s.host.acquiring4 = .No := Classical.byContradiction fun hne => hcase (Or.inr hne)
-          exact ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576 (plain4 := ready.plain4) now p link atSt hlt h2 h1
-      | Ipv6 p mc =>
-        by_cases haddr : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)
-        · exact (lowOb hlt).v6MulticastAccepted now p mc atSt hlt ready haddr
-        · exact ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576 now p mc atSt hlt haddr
-    | Unreachable u_ => exact ipNativeEvolvedRel_notice_unreachable now u_ ⟨c, e4, e6, r4, r6, st, atSt⟩
-    | Parameters p_ => exact ipNativeEvolvedRel_notice_parameters now p_ (fun _ => hFit) ⟨c, e4, e6, r4, r6, st, atSt⟩
-    | Address r_ => exact ipNativeEvolvedRel_notice_address now r_ hFit ⟨c, e4, e6, r4, r6, st, atSt⟩
-
-/-- Unified full-range (`68..65535`) empty-route assembly of
-`IpNativeAdmittedOperations`: discharges `576..65535` with zero low-MTU
-obligations, and for `68..575` delegates only `IpNativeLowMtuPacketObligation`
-while wiring native `header` and `prepare` across the entire `68..65535` range. -/
-theorem ipNativeAdmittedOperations_full_range_empty_routes
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (hEmpty : ∀ {s l h}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      liveRoutes4 s = [] ∧ liveRoutes6 s = [] ∧ SixFitBounds s)
-    (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :
-    IpNativeAdmittedOperations R MB c₀ e4₀ g4 g6 six₀ ctor where
-  arrive := fun {s l h} now b rel _ => by
-    obtain ⟨h4, h6, hFitAll⟩ := hEmpty rel
-    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-    have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans h4
-    have hr6 : r6 = [] := atSt.inv.routes6Take.symm.trans h6
-    subst hr4; subst hr6
-    have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
-      cases b with
-      | Parameters _ | Address _ => exact hFitAll
-      | Packet _ | Unreachable _ => trivial
-    exact ipNativeEvolvedRel_arrive_full_range now b atSt IpEvolvedArriveReady.of_empty_routes hFit lowOb
-  header := fun rq rel => by
-    obtain ⟨h4, h6, _⟩ := hEmpty rel
-    exact ipNativeEvolvedRel_header_of_empty_routes rq rel h4 h6
-  prepare := fun {s l h} now rel hClk => by
-    obtain ⟨h4, _, _⟩ := hEmpty rel
-    obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-    have hr4Len : s.host.routes4_len = 0#usize := (liveRoutes4_eq_nil_iff_len_zero atSt.inv).1 h4
-    exact ipNativeEvolvedRel_prepare_spec_of_routes4_empty now ⟨c, e4, e6, r4, r6, st, atSt⟩ hClk hr4Len
 
 end NativeArrivalLowMtu
 
@@ -736,8 +442,5 @@ end NativeArrivalLowMtu
 #print axioms ipNativeEvolvedAt_v4_enter_at
 #print axioms ipNativeEvolvedAt_arrive_v4_malformed
 #print axioms ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
-#print axioms ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
-#print axioms ipNativeEvolvedRel_arrive_full_range
-#print axioms ipNativeAdmittedOperations_full_range_empty_routes
 
 end StackGlue.Poll

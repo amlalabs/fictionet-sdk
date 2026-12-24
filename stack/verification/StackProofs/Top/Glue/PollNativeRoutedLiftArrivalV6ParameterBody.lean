@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalError
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Param
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Arrive
 import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
 
 /-! Actual report and full owed-ring outcomes after native IPv6 decode failure. -/

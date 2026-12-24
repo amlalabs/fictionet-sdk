@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedNotices
 
 /-! Full native `68..65535` link-notice arrival theorems directly on
 `IpNativeEvolvedRel` against `ipNativeEvolvedRfc`, with arbitrary live static
