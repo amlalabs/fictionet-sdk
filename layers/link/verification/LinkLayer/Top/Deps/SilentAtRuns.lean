@@ -862,7 +862,7 @@ structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : 
     fictionet_interface_frames.Device
     fictionet_interface_packets.LinkCall
     fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
+    fictionet_interface_datagrams.SendRefusal)) (q' : _root_.Link.Calls.State) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_all q_fin
   rel : TopRel c s' (l ++ es_all) (h ++ xs)
   at_time : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_all
@@ -873,6 +873,7 @@ structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : 
   solicit_at : SolicitAtInv s'
   table_fresh : (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + c.station.timeout)
   clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q_fin (max s.now.val (min now.val (U64.max - 1))))
+  clean_from : ∀ t, q'.arp.clock ≤ t → CleanAt c s' q' t → CleanAt c s' q_fin t
 
 /-- Helper: given any timed step `(s, q) → (s', q')` via `es` with `q'.arp.clock = max s.now.val (min now.val (U64.max - 1))`,
 append `flush_expired_clean` to produce `TopRel c s' (l ++ es_all) (h ++ xs)`, `At`, and `OnTime`. -/
@@ -909,7 +910,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem) :
-    ∃ es_all q_fin, FinishTopRelPost c s s' l q now h xs es_all q_fin := by
+    ∃ es_all q_fin, FinishTopRelPost c s s' l q now h xs q' es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]
   have quiet' : Quiet c s' q' :=
@@ -966,6 +967,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
                           late := lateF,
                           solicit_at := hsol',
                           table_fresh := hfreshf,
-                          clean := hclean_all }⟩
+                          clean := hclean_all,
+                          clean_from := hcleanf }⟩
 
 end LinkLayerTop

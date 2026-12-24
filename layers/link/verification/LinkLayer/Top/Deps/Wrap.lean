@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.Nd.Core.Sending6
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.Wire.Header
 import LinkLayer.Lemmas.Nd.Wire.NextDue
+import LinkLayer.Lemmas.Progress.OverdueStays
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Step.Nd.Core
 import LinkLayer.Step.Nd.Wire
@@ -444,6 +445,8 @@ structure WrapV6FullPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _ro
   clock_eq : q1.arp.clock = max s.now.val (min now.val (U64.max - 1))
   inv : StateInv c s1 q1
   clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1))))
+  clean_next : Quiet c s q → CleanAt c s q (max s.now.val (min now.val (U64.max - 1)) + 1) →
+    CleanAt c s1 q1 (max s.now.val (min now.val (U64.max - 1)) + 1)
 
 /-- Complete IPv6 `wrap` bridge wiring `LinkLayerNdWire.header_v6_spec` +
 `LinkLayerNdCore.wrapping6_spec` + `LinkLayerNdWire.wrap_v6_eth_spec` + `CleanAt` preservation. -/
@@ -585,6 +588,34 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
         · rw [hsome] at hc; exact hc.2
     have hq'_clk := hclk_post q_mid q' es_post hrun_post' hsil_post (step_clock hstep_send).2
     rw [← inv'.clock_eq, hq'_clk]
+  have clean : CleanAt c s q t → CleanAt c s1 q' t := by
+    intro hcl
+    obtain ⟨hnm1, hnod1, hnd1, hm1⟩ := silentAt_runs_preserves_not_overdue hrun_pre hsil_pre
+      hcl.1 hcl.2.1 (own_nodup_of_stateInv inv) (owedNsMatchesCache_of_stateInv inv)
+    obtain ⟨hnm2, hnod2, hnd2, hm2⟩ := send6_preserves_not_overdue hstep_send hnm1 hnod1 hnd1 hm1
+    obtain ⟨hnm3, hnod3, -, -⟩ := silentAt_runs_preserves_not_overdue hrun_post' hsil_post hnm2 hnod2 hnd2 hm2
+    exact cleanAt_of_not_overdue inv' (le_of_eq hs1_now) hnm3 hnod3
+  have clean_next : Quiet c s q → CleanAt c s q (t + 1) → CleanAt c s1 q' (t + 1) := by
+    rintro quiet ⟨onTime, notLate, live, owed, agree⟩
+    have notLateNow : ¬ q.nd.Overdue c t := fun late =>
+      notLate (LinkLayerProgress.overdue_mono late (Nat.le_succ t)
+        (no_deferral_of_quiet inv quiet onTime (le_max_left _ _) late))
+    refine cleanAt_of_not_overdue inv' (hs1_now.le.trans (Nat.le_succ t))
+      (clean ⟨onTime, notLateNow, live, owed, agree⟩).1 (fun late => notLate ?_)
+    have slack : 1 ≤ c.timerSlack := by rw [inv.timerSlack_eq]; decide
+    have kind : LinkLayerProgress.NsKind q.nd := fun a act member => by
+      obtain ⟨en, held, ⟨rfl, reach⟩ | ⟨rfl, reach⟩⟩ := owedNsMatchesCache_of_stateInv inv a act member
+      · exact Or.inl ⟨rfl, by simp [held, reach]⟩
+      · exact Or.inr ⟨rfl, by simp [held, reach]⟩
+    have distinct : LinkLayerProgress.OwnNodup q.nd := own_nodup_of_stateInv inv
+    have kind1 := LinkLayerProgress.runs_keep_nsKind hrun_pre kind
+    have distinct1 := LinkLayerProgress.runs_keep_ownNodup hrun_pre distinct
+    have sent := LinkLayerProgress.silent_runs_next hrun_post' hsil_post slack
+      (LinkLayerProgress.step_nsKind hstep_send kind1)
+      (LinkLayerProgress.step_ownNodup hstep_send distinct1) late
+    obtain ⟨back, stays⟩ := LinkLayerProgress.send6_step_next hstep_send kind1 distinct1
+    exact LinkLayerProgress.silent_runs_next hrun_pre hsil_pre slack kind distinct
+      (LinkLayerProgress.overdue_next_back back stays slack sent)
   refine ⟨s1, out', es, q', { run := hwrap_ok,
                               len_eq := hout'_len,
                               drop_eq := hdrop14,
@@ -596,7 +627,8 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
                               time_ok := ?_,
                               clock_eq := by rw [inv'.clock_eq, hs1_now],
                               inv := inv',
-                              clean := ?_ }⟩
+                              clean := clean,
+                              clean_next := clean_next }⟩
   · dsimp only [es]; rw [List.flatMap_append, List.flatMap_append, hb_pre, hb_post]
     simp [ev_send, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
   · dsimp only [es]; rw [List.flatMap_append, List.flatMap_append, ha_pre, ha_post]
@@ -611,12 +643,6 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     · exact (hsil_pre e h1).time_eq
     · exact Or.inr rfl
     · exact (hsil_post e h2).time_eq
-  · intro hcl
-    obtain ⟨hnm1, hnod1, hnd1, hm1⟩ := silentAt_runs_preserves_not_overdue hrun_pre hsil_pre
-      hcl.1 hcl.2.1 (own_nodup_of_stateInv inv) (owedNsMatchesCache_of_stateInv inv)
-    obtain ⟨hnm2, hnod2, hnd2, hm2⟩ := send6_preserves_not_overdue hstep_send hnm1 hnod1 hnd1 hm1
-    obtain ⟨hnm3, hnod3, -, -⟩ := silentAt_runs_preserves_not_overdue hrun_post' hsil_post hnm2 hnod2 hnd2 hm2
-    exact cleanAt_of_not_overdue inv' (le_of_eq hs1_now) hnm3 hnod3
 
 private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q' : _root_.Link.Calls.State} {now : U64}

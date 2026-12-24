@@ -83,6 +83,13 @@ theorem disabledV6EthConfig_onTime {c₀ : _root_.Link.Calls.Config}
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' :=
   fun _ => disabledV6EthConfig_recoverable_any hrun inv' t
 
+/-- No event of such a link leaves anything late, at any time: it owes nothing with a deadline. -/
+theorem DisabledV6EthConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+    {l es : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s (l ++ es) h) (t t' : Nat) :
+    Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' := by
+  obtain ⟨_, body⟩ := rel
+  exact disabledV6EthConfig_onTime body.runs body.inv t t'
+
 /-- `MeetsRfc.unblocked` for `DisabledV6EthConfigRel c₀`. -/
 theorem disabledV6EthConfigRel_unblocked_spec {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}

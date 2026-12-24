@@ -143,7 +143,7 @@ theorem linkConfig_onTime_of_cleanAt {c₀ : _root_.Link.Calls.Config}
 /-- Result bundle returned by `finish_linkConfigRel`. -/
 structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
     (s s' : ArrayLink) (l : List LinkConfigEv) (cs : LinkConfigState)
-    (now : U64) (h xs : LinkCrossed)
+    (now : U64) (h xs : LinkCrossed) (q' : _root_.Link.Calls.State)
     (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = cs.state)
     (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es_all q_fin
@@ -158,6 +158,8 @@ structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
   table_fresh : ∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout
   clean : LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
     LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q_fin (max s.now.val (min now.val (U64.max - 1)))
+  clean_from : ∀ t, q'.arp.clock ≤ t → LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' t →
+    LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q_fin t
 
 /-- Generic timed-step packager for `LinkConfigRel`: appends `flush_expired_clean`
 to produce `LinkConfigRel`, `At`, and `OnTime` at `linkConfigRfc c₀`. -/
@@ -187,7 +189,7 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem) :
-    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs es_all q_fin := by
+    ∃ es_all q_fin, FinishLinkConfigPost c₀ s s' l cs now h xs q' es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]
   have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t := no_deferred_of_below hb hxs
@@ -264,7 +266,8 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       late := lateF
       solicit_at := hsol'
       table_fresh := flPost.fresh
-      clean := hclean_all }⟩
+      clean := hclean_all
+      clean_from := flPost.clean }⟩
 
 /-- Updating only `s.deferred` preserves `LinkConfigRel` under the same bounds as `TopRel.mark`. -/
 theorem LinkConfigRel.mark {c₀ : _root_.Link.Calls.Config}

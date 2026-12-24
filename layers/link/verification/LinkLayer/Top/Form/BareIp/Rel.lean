@@ -189,6 +189,13 @@ theorem bareConfig_onTime {c₀ : _root_.Link.Calls.Config}
     Machines.Calls.OnTime (linkConfigRfc c₀) l es t1 t2 :=
   fun _ => bareConfig_recoverable_any hrun' inv' t1
 
+/-- No event of such a link leaves anything late, at any time: it owes nothing with a deadline. -/
+theorem BareIpConfigRel.onTime {c₀ : _root_.Link.Calls.Config} {s : ArrayLink}
+    {l es : List LinkConfigEv} {h : LinkCrossed} (rel : BareIpConfigRel c₀ s (l ++ es) h) (t t' : Nat) :
+    Machines.Calls.OnTime (linkConfigRfc c₀) l es t t' := by
+  obtain ⟨_, body⟩ := rel
+  exact bareConfig_onTime body.runs body.inv t t'
+
 /-- Extend `BareIpConfigRelBody` along a normal `_root_.Link.Calls.Step` run at the
 current effective configuration. -/
 theorem BareIpConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Config}

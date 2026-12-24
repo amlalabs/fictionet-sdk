@@ -215,7 +215,9 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
               .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
-              ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
+              ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
+            Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+              ((_root_.Link.Calls.rfc c).clock l now + 1) ((_root_.Link.Calls.rfc c).clock l now + 1)) ∧
         ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
             Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, TopRel c s (l ++ es)
@@ -299,11 +301,12 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
         (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readAddress, hhop, h14])
         (by simp [Machines.Calls.ups, List.filterMap, Machines.Calls.Ev.asUp, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, List.filterMap, Machines.Calls.Ev.asDown, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, hpad_eq])
-      have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
-          ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-        rw [clock_eq_max hrun inv now]
-        exact onTime_of_cleanAt hrun hrun_es inv inv' hquiet (le_max_left _ _)
-          (by rw [inv.clock_eq]; exact le_max_left _ _)
+      have hon : ∀ t, (_root_.Link.Calls.rfc c).clock l now ≤ t →
+          Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev] t t := by
+        intro t ht
+        rw [clock_eq_max hrun inv now] at ht
+        exact onTime_of_cleanAt hrun hrun_es inv inv' hquiet ((le_max_left _ _).trans ht)
+          (by rw [inv.clock_eq]; exact (le_max_left _ _).trans ht)
           (fun hcl => cleanAt_of_nd_eq hcl (le_refl _) (nd_with_missed_false hcl.1) hcl.1
             (by rw [hs'_f]) (by rw [hs'_f]))
       have hsol' : SolicitAtInv s' := by
@@ -318,7 +321,8 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           (by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet),
           (by unfold NsLate; rw [show s'.now = s.now by rw [hs'_f]]; exact hlate),
           (by unfold QuietNext; rw [show s'.now = s.now by rw [hs'_f]]; exact hqn)⟩,
-        at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
+        at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]),
+        hon _ le_rfl, hon _ (Nat.le_succ _)⟩
     · intro hlat now s' hwant hguard
       subst hlat
       have nativeLater : LinkEffect.headerAnswer Mem s rq = ok .Later := ho
@@ -713,7 +717,16 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
       have hrel' := finish_topRel_post.rel
       have hat := finish_topRel_post.at_time
       have hon := finish_topRel_post.on_time
-      exact ⟨s1, out', es_all, hwr, hlen', by rw [h14]; exact hdrop, hpad_len, hrel', hat, hon⟩
+      have hnext : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es_all
+          ((_root_.Link.Calls.rfc c).clock l now + 1) ((_root_.Link.Calls.rfc c).clock l now + 1) := by
+        rw [clock_eq_max hrun inv now]
+        refine onTime_of_cleanAt hrun finish_topRel_post.runs inv finish_topRel_post.inv hquiet
+          ((le_max_left _ _).trans (Nat.le_succ _)) ?_
+          (fun hcl => finish_topRel_post.clean_from _ (hclk1.le.trans (Nat.le_succ _))
+            (wrap_v6_full_post.clean_next hquiet hcl))
+        rw [finish_topRel_post.inv.clock_eq, ← inv1.clock_eq, hclk1]
+        exact Nat.le_succ _
+      exact ⟨s1, out', es_all, hwr, hlen', by rw [h14]; exact hdrop, hpad_len, hrel', hat, hon, hnext⟩
     · intro hlat now s' hwant hguard
       subst hlat
       obtain ⟨-, hcond6⟩ := hlater rfl
@@ -895,7 +908,11 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have same := LinkEffect.header_answer_of_ok Mem prepared prepared rq answer stable
   rw [same, ok.injEq] at answerEq
   subst answer'
-  refine ⟨answer, prepared, header, stillRelated, stable, nowCase, ?_, neverCase⟩
+  refine ⟨answer, prepared, header, stillRelated, stable, fun hd now => ?_, ?_, neverCase⟩
+  · obtain ⟨len, least, sent, refused⟩ := nowCase hd now
+    refine ⟨len, least, fun now out room size => ?_, refused⟩
+    obtain ⟨s', out', es, ran, length, kept, wire, rel, at', on, -⟩ := sent now out room size
+    exact ⟨s', out', es, ran, length, kept, wire, rel, at', on⟩
   intro later now wanted want condition
   have leave := LinkEffect.header_without_destination Mem s rq answer read (by
     intro hd h
@@ -907,5 +924,30 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   rcases condition with empty | ⟨waiting, checked⟩
   · exact Or.inl empty
   · exact Or.inr (LinkEffect.header_answer_of_ok Mem wanted waiting rq .Later checked)
+
+/-- A sent packet leaves nothing late, at the time of the call or the time after: the rules that
+could still be met then before the packet can be met then after it. -/
+theorem link_wrap_next_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
+    {s l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h)
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} {prepared : ArrayLink}
+    (asked : linkLayer.header s rq = ok (.Now hd, prepared)) (now : U64) (out : Slice U8)
+    (room : hd.len.val ≤ out.length) (size : out.length - hd.len.val = rq.bytes.val) :
+    ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧
+      TopRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
+        .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
+      (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+      Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+        ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
+      Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+        ((_root_.Link.Calls.rfc c).clock l now + 1) ((_root_.Link.Calls.rfc c).clock l now + 1) := by
+  obtain ⟨answer, prepared', again, related, repeated, -⟩ := link_header_spec deps rq hrel
+  rw [asked, ok.injEq, Prod.mk.injEq] at again
+  obtain ⟨rfl, rfl⟩ := again
+  obtain ⟨answer', read, sends, -⟩ := link_header_answer_spec deps rq related
+  rw [LinkEffect.header_answer_of_ok Mem prepared prepared rq _ repeated, ok.injEq] at read
+  subst read
+  obtain ⟨-, -, sent, -⟩ := sends hd rfl
+  obtain ⟨s', out', es, ran, -, -, -, rel, at', on, next⟩ := sent now out room size
+  exact ⟨s', out', es, ran, rel, at', on, next⟩
 
 end LinkLayerTop
