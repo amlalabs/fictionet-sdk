@@ -24,7 +24,8 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
 
 local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
-local notation "TcpRow" => layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+local notation "TcpRow" =>
+  layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 /-! ## `send_slice` -/
 
@@ -244,10 +245,7 @@ theorem tcp_consume_cases {count : Usize} {answer : core.result.Result Unit sock
     cases looked with
     | Err e =>
       obtain rfl := tcp_recv_name_refused held
-      simp only [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-        Std.bind_ok] at run
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (show ok (.Err .InvalidState, ts) = ok (answer, ts') from run)
       exact ⟨[], by simp only [tcpConsumeCalls, row, held, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok],
         .unnamed row held⟩
     | Ok nm =>

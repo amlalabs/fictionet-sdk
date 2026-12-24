@@ -51,7 +51,8 @@ noncomputable def tcpSendWrittenCalls (laws : TcpLayerTopInv.TcpStorageLaws TcpM
 theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpMem} {mtu : U32} {opens : Usize → Prop}
     {timed : Bool} (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    (buffers : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst) {ts ts' : TcpSocks}
+    (buffers : BufferAsRefInjective tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    {ts ts' : TcpSocks}
     (rings : ∀ at_ row, layer.Rows.row RowsOps ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.send_buffer)
     {h : sockets.TcpHandle} {count : Usize} {answer : core.result.Result Unit sockets.tcp.SendError}
     (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
