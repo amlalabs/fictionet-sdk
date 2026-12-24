@@ -57,6 +57,17 @@ theorem mem_userCalls {events : List LayerEvSettle} {c : UserCall} (here : c ∈
       ∃ answer out, .up (.answer (.inl (answer, out))) ∈ events ∧ c = userCallOf call data answer out) := by
   fun_induction userCalls events <;> grind
 
+/-- A call on record is a call of the user. -/
+theorem userCalls_ne_nil {events : List LayerEvSettle} {call data}
+    (here : .above (.call (.inl (call, data))) ∈ events) : userCalls events ≠ [] := by
+  fun_induction userCalls events with
+  | case1 | case2 => exact List.cons_ne_nil _ _
+  | case3 _ _ _ noCall ih =>
+    rcases List.mem_cons.mp here with is | later
+    · exact (noCall _ _ is.symm).elim
+    · exact ih later
+  | case4 => cases here
+
 /-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
 theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
     (a : List LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by
