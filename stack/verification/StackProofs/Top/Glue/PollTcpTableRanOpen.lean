@@ -93,7 +93,8 @@ theorem tcp_finish_open_calls {ts ts' : TcpSocks} {at_ : Usize} {nm : fictionet_
   obtain ⟨ts1, mark, run⟩ := Library.bind_ok_inv run
   obtain ⟨calls, named, ran⟩ := tcp_give_changed_calls (laws := laws) (mtu := mtu) run
   exact ⟨calls, by simp only [tcpFinishOpenCalls, held, viewed, got, mark, named, Std.bind_ok],
-    (TcpTableRanCalls.of_host (two := ts1) (by simpa using tcp_mark_input_host mark)).trans ran⟩
+    (TcpTableRanCalls.of_host (two := ts1) (by simpa using tcp_mark_input_host mark)
+      ((StackEffect.ClockKept.mark_input_leaves rfl).of_run mark)).trans ran⟩
 
 variable (tcp) in
 /-- The host call of `abort_before_open`: the ABORT at the place, at the clock of the table. -/
@@ -117,7 +118,8 @@ theorem tcp_abort_before_open_calls (law : RowsLawful TcpRows) {ts ts' : TcpSock
   have calls : tcpAbortBeforeOpenCalls tcp ts at_ = ok [call] := by
     simp only [tcpAbortBeforeOpenCalls, named, Std.bind_ok]
   split at run
-  · exact ⟨_, calls, ran.then_host (tcp_mark_input_host run)⟩
+  · exact ⟨_, calls, ran.then_host (tcp_mark_input_host run)
+      ((StackEffect.ClockKept.mark_input_leaves rfl).of_run run)⟩
   · cases Library.ok_inj run; exact ⟨_, calls, ran⟩
 
 theorem tcp_abort_before_open_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}

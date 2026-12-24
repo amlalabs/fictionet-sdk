@@ -94,7 +94,7 @@ theorem PublicCall.Saw.cases (noPoll : call.isPoll = false) (saw : call.Saw m a 
     exact .inl ⟨rfl, rfl, PublicCall.layerFree_no_tcp free, PublicCall.layerFree_no_udp free m,
       PublicCall.layerFree_no_setting free⟩
   | receiveLimit _ _ _ _ => exact .inl ⟨rfl, rfl, fun _ named => named, fun _ named => named, fun _ _ named => named⟩
-  | tcp _ calls named steps quiet _ => exact .inr (.inl ⟨calls, steps, named, quiet, rfl, rfl⟩)
+  | tcp _ calls named steps quiet _ _ => exact .inr (.inl ⟨calls, steps, named, quiet, rfl, rfl⟩)
   | udp _ _ record named => exact .inr (.inr (.inl ⟨record, named, rfl, rfl⟩))
   | setting _ _ _ _ named => exact .inr (.inr (.inr named))
   | poll _ polls => rw [noPoll] at polls; cases polls

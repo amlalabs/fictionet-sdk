@@ -55,7 +55,7 @@ theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize soc
   cases tcp_read_recv_at_outcome laws.rows (bufLaw laws) ready read with
   | kept rows _ same nothing =>
     obtain ⟨found, _, held, _⟩ := laws.rows.1 ts.host.rows at_
-    refine ⟨[], ?_, ?_, .inl (by rw [last])⟩
+    refine ⟨[], ?_, ?_, .inl (by rw [last]), (StackEffect.ClockKept.read_into_leaves rfl).of_run run⟩
     · cases said with
       | Err _ => simp only [tcpReadIntoCalls, read, held, Std.bind_ok]
       | Ok given =>
@@ -72,7 +72,7 @@ theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize soc
       exact absurd some_ (by decide)
     have ran := TcpHostRan.received (laws := laws) (deviceMtu := mtu) (host := tcpAtMtu ts.host mtu)
       (nm := ⟨at_, row.generation⟩) (data := tcpNoOctets) place ⟨rfl, owned⟩ some_ (by omega) consumed (.nil _)
-    refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last])⟩
+    refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), (StackEffect.ClockKept.read_into_leaves rfl).of_run run⟩
     simp only [tcpReadIntoCalls, read, held, Std.bind_ok, eq_false more, ↓reduceIte]
 
 theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}

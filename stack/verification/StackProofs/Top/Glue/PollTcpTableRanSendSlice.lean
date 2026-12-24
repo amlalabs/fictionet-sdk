@@ -45,8 +45,8 @@ def tcpWriteCalls (mem : memory.Memory TM B G C O) (host : Tcp TM B G C O) (at_ 
           tcpTakenOctets data count), .inl (.Taken, []))]
 
 /-- What `write_send_at` queued, as the octets written in free room and a SEND of them. -/
-theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.TcpStorageLaws mem) {mtu : U32} {opens : Usize → Prop}
-    {opens : Usize → Prop} (exact_ : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.TcpStorageLaws mem) {mtu : U32}
+    {opens : Usize → Prop} {now : U64} (exact_ : BufferAsRefInjective mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     {host : Tcp TM B G C O} {at_ : Usize} {data : Slice U8} {row : conn.Conn B G}
     {back : Option (conn.Conn B G) → C} {buffer : ring.Ring B} {count : Usize}
     (place : layer.Rows.row_mut mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows at_ =
@@ -58,7 +58,7 @@ theorem tcp_write_ran {mem : memory.Memory TM B G C O} (laws : TcpLayerTopInv.Tc
     (written : ring.Ring.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer data = ok (count, buffer)) (some_ : 0 < count.val)
     (wf : RingWf (bufLaw laws) row.send_buffer) :
-    TcpHostRan mem laws mtu host
+    TcpHostRan mem laws mtu opens now host
       [(.inl (.SendWritten ⟨at_, row.generation⟩ (Slice.len (tcpTakenOctets data count)) false,
         tcpTakenOctets data count), .inl (.Taken, []))]
       { host with rows := back (some { row with owes := true, send_buffer := buffer }) } := by
@@ -203,6 +203,7 @@ theorem public_tcp_send_slice_calls
       RingWf (bufLaw laws) row.send_buffer ∧ (user.Conn.send_refusal row = ok none → row.orphaned = false))
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ts h data = ok (result, ts')) :
     ∃ calls, tcpSendSliceCalls tcp ts h data = ok calls ∧ TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
+  have clock := (StackEffect.ClockKept.send_slice_leaves rfl).of_run run
   unfold sockets.tcp_data.TcpSockets.send_slice at run
   obtain ⟨found, held, run⟩ := Library.bind_ok_inv run
   cases found with
@@ -236,7 +237,7 @@ theorem public_tcp_send_slice_calls
     cases tcp_write_send_at_outcome laws.rows (bufLaw laws) exact_ (fun row there => (ready at_ row there).1) wrote with
     | kept rows _ same none_ =>
       obtain ⟨found, _, there, _⟩ := laws.rows.1 ts.host.rows at_
-      refine ⟨[], ?_, ?_, .inl (by rw [last])⟩
+      refine ⟨[], ?_, ?_, .inl (by rw [last]), clock⟩
       · cases said with
         | Err _ => simp only [tcpWriteCalls, wrote, there, Std.bind_ok]
         | Ok count =>
@@ -253,7 +254,7 @@ theorem public_tcp_send_slice_calls
         exact absurd some_ (by decide)
       have ran := tcp_write_ran (mtu := mtu) laws exact_ (host := tcpAtMtu ts.host mtu) place (owned open_) open_
         within written some_ wf
-      refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last])⟩
+      refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), clock⟩
       simp only [tcpWriteCalls, wrote, there, Std.bind_ok, eq_false more, ↓reduceIte]
 
 /-- `send_slice` makes one SEND of the octets it took, or none when it took none. -/

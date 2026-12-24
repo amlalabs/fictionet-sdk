@@ -16,9 +16,9 @@ variable {TM B G C O : Type}
 
 theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {opens : Usize → Prop} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu opens host calls last) {log : List TcpLayerTopJoin.TcpSettleEv}
+    (ran : TcpHostRan mem laws deviceMtu opens now host calls last) {log : List TcpLayerTopJoin.TcpSettleEv}
     {events : List LayerEvSettle}
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     NumbersKept mem opens host last := by

@@ -21,6 +21,7 @@ theorem PublicReached.tcp_send_room_ran {p : PublicProfile} {before : p.State} {
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     TcpTableRan p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp
       (back (loanReturned answer written)) := by
+  have clock := (StackEffect.ClockKept.send_room_leaves (tcp := p.tcp) rfl).of_run ran (loanReturned answer written)
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
   cases answer with
@@ -30,7 +31,7 @@ theorem PublicReached.tcp_send_room_ran {p : PublicProfile} {before : p.State} {
     have same : tcpAtMtu (back (.Err refusal)).host model.base.mtu =
         { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Err refusal)).host.rows } := by
       rw [host]
-    exact ⟨⟨[], .rows agree (same ▸ .nil _)⟩, .inl (congrArg (·.device_mtu) host)⟩
+    exact ⟨⟨[], .rows agree (same ▸ .nil _)⟩, .inl (congrArg (·.device_mtu) host), clock⟩
   | Ok lent =>
     have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
       .of_run p.storage.tcpEntries ran
@@ -38,7 +39,7 @@ theorem PublicReached.tcp_send_room_ran {p : PublicProfile} {before : p.State} {
     have same : tcpAtMtu (back (.Ok written)).host model.base.mtu =
         { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Ok written)).host.rows } := by
       rw [filled.host]
-    exact ⟨⟨[], .room ⟨held.1, held.2, held.3⟩ (same ▸ .nil _)⟩, .inl (congrArg (·.device_mtu) filled.host)⟩
+    exact ⟨⟨[], .room ⟨held.1, held.2, held.3⟩ (same ▸ .nil _)⟩, .inl (congrArg (·.device_mtu) filled.host), clock⟩
 
 /-- `tcpSendRoom` moves a reached state to a reached state. -/
 theorem PublicCall.tcpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}

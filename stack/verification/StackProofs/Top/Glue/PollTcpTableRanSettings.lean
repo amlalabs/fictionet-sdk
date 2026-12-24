@@ -40,7 +40,8 @@ theorem tcp_give_calls {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp
   simp only [Std.uncurry_apply_pair] at run
   cases Library.ok_inj run
   exact ⟨_, by simp only [tcpGiveCall, mark, call, Std.bind_ok],
-    (TcpTableRanCalls.of_host (tcp_mark_input_host mark)).trans
+    (TcpTableRanCalls.of_host (tcp_mark_input_host mark)
+      ((StackEffect.ClockKept.mark_input_leaves rfl).of_run mark)).trans
       (.of_host_call (call := .Set nm setting) ⟨nofun, nofun⟩ nofun nofun call)⟩
 
 theorem tcp_give_ran {ts ts' : TcpSocks} {nm : fictionet_interface_streams.tcp.TcpName}

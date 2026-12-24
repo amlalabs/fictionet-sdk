@@ -376,7 +376,7 @@ theorem public_tcp_connect_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} 
         have set : cx1.device_ip_mtu = mtu := kept.trans device
         have ran12 : TcpTableRanCalls tcp laws mtu opens ts first
             { ts1 with host := { ts1.host with device_mtu := cx1.device_ip_mtu } } := by
-          have all := ran1.trans (⟨.nil _, .inr set⟩ : TcpTableRanCalls tcp laws mtu opens ts1 []
+          have all := ran1.trans (⟨.nil _, .inr set, rfl⟩ : TcpTableRanCalls tcp laws mtu opens ts1 []
             { ts1 with host := { ts1.host with device_mtu := cx1.device_ip_mtu } })
           rwa [List.append_nil] at all
         obtain ⟨⟨opened, ts2⟩, open_, run⟩ := Library.bind_ok_inv run

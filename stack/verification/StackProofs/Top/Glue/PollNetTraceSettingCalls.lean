@@ -87,6 +87,13 @@ theorem PublicCall.SettingOf.unique (x : call.SettingOf m a seen) (y : call.Sett
          obtain ⟨rfl, rfl⟩ := y
          exact ⟨rfl, rfl⟩)
 
+/-- A settings call leaves TCP's log as it was. -/
+theorem PublicCall.SettingOf.tcpLog (named : call.SettingOf m a seen) : a.tcpLog = m.tcpLog := by
+  cases call <;> first
+    | exact named.elim
+    | (obtain ⟨rfl, _⟩ := named; rfl)
+    | (rcases named with ⟨_, _, _, _, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
+
 #print axioms PublicCall.SettingOf.unique
 
 end StackGlue.Poll

@@ -50,8 +50,8 @@ theorem public_reports_ran {before : p.State} {pulled : p.Sockets}
   have host : table.host = read.host := by cases more <;> (cases Library.ok_inj marked; rfl)
   rw [← host] at steps
   have tcp : PublicSyncedStep p PublicBookStill before (before.withTcp table) := fun m at_ synced => by
-    obtain ⟨_, ran⟩ := steps.hostRan (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => False)
-    exact at_.tcpRan synced ran
+    obtain ⟨_, all, ran⟩ := steps.hostRan (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => False)
+    exact at_.tcpRan synced all ran
   refine PublicSyncedStep.then .trans tcp ?_
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   cases quiet with

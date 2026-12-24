@@ -108,7 +108,8 @@ theorem tcp_remove_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : U
     (two := { ts with host := host1 }) law abort
   obtain ⟨rest, restNamed, freed⟩ := tcp_free_if_settled_calls (laws := laws) (mtu := mtu) run
   exact ⟨call :: rest, by simp only [tcpRemoveCalls, named, abort, left, restNamed, Std.bind_ok],
-    (aborted_.then_host (by simpa using tcp_leave_host left)).trans freed⟩
+    (aborted_.then_host (by simpa using tcp_leave_host left)
+      ((StackEffect.ClockKept.leave_leaves rfl).of_run left)).trans freed⟩
 
 private theorem tcp_remove_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : Usize}
     (run : sockets.tcp.TcpSockets.remove tcp ts at_ = ok ts') : TcpTableRan tcp laws mtu opens ts ts' := by
@@ -139,12 +140,14 @@ theorem public_tcp_close_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h
     obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (laws := laws) (mtu := mtu) (one := dropped)
       (two := { dropped with host }) law close
     exact ⟨[call], by simp only [tcpCloseCalls, row, drop, named, Std.bind_ok],
-      (TcpTableRanCalls.of_host (tcp_drop_room_host drop)).trans closed⟩
+      (TcpTableRanCalls.of_host (tcp_drop_room_host drop)
+        ((StackEffect.ClockKept.drop_room_leaves rfl).of_run drop)).trans closed⟩
   | @taken at_ dropped res host row drop close _ =>
     obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (laws := laws) (mtu := mtu) (one := dropped)
       (two := { dropped with host }) law close
     exact ⟨[call], by simp only [tcpCloseCalls, row, drop, named, Std.bind_ok],
-      ((TcpTableRanCalls.of_host (tcp_drop_room_host drop)).trans closed).then_host rfl⟩
+      ((TcpTableRanCalls.of_host (tcp_drop_room_host drop)
+        ((StackEffect.ClockKept.drop_room_leaves rfl).of_run drop)).trans closed).then_host rfl⟩
 
 /-- `close` makes the host's CLOSE, or none for a handle the table does not know. -/
 theorem public_tcp_close_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
@@ -191,13 +194,15 @@ theorem public_tcp_abort_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h
     obtain ⟨call, named, aborted_⟩ := TcpTableRanCalls.of_abort_at (laws := laws) (mtu := mtu) (one := ts1)
       (two := { ts1 with host }) law abort
     have ran : TcpTableRanCalls tcp laws mtu opens ts [call] { ts1 with host } :=
-      (TcpTableRanCalls.of_host (tcp_drop_room_host dropped)).trans aborted_
+      (TcpTableRanCalls.of_host (tcp_drop_room_host dropped)
+        ((StackEffect.ClockKept.drop_room_leaves rfl).of_run dropped)).trans aborted_
     have calls : tcpAbortCalls tcp ts h = ok [call] := by
       simp only [tcpAbortCalls, row, branch, dropped, named, Std.bind_ok]
     split at run
     · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨_, calls, ran.then_host (by simpa using tcp_mark_input_host mark)⟩
+      exact ⟨_, calls, ran.then_host (by simpa using tcp_mark_input_host mark)
+        ((StackEffect.ClockKept.mark_input_leaves rfl).of_run mark)⟩
     · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact ⟨_, calls, ran⟩
 
 /-- `abort` makes the host's ABORT, or none for a handle the table does not know. -/
@@ -248,7 +253,8 @@ theorem tcp_release_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {at_ : 
       cases Library.ok_inj flag
       simp only [↓reduceIte] at run
       exact ⟨_, by simp only [tcpReleaseCalls, name_, Std.bind_ok, call],
-        asked.then_host (by simpa using tcp_leave_host run)⟩
+        asked.then_host (by simpa using tcp_leave_host run)
+          ((StackEffect.ClockKept.leave_leaves rfl).of_run run)⟩
     | Named _ | Received _ | Status _ | Refused _ =>
       cases Library.ok_inj flag
       simp only [Bool.false_eq_true, ↓reduceIte] at run

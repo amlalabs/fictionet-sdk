@@ -24,7 +24,7 @@ theorem PublicReached.tcp_send_written_ran {p : PublicProfile} {before : p.State
   cases TcpSendWrittenCall.of_run p.storage.tcpEntries ran with
   | invalidHandle _ => exact .refl _
   | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
-    exact .of_host (by rw [cleared.frame])
+    exact .of_host (by rw [cleared.frame]) (by rw [cleared.frame])
   | @called _ _ _ connection said _ _ _ _ named called _ _ =>
     obtain ⟨conn, read, _⟩ := named.owner p.storage.tcpLayer
     have place := named.row
@@ -34,8 +34,8 @@ theorem PublicReached.tcp_send_written_ran {p : PublicProfile} {before : p.State
       (host := tcpAtMtu before.sockets.tcp.host model.base.mtu) (.refl _ _) (fun conn at_ => rings _ conn at_)
       (place ▸ read) called'
     refine ⟨⟨[(.inl (.SendWritten connection count false, octets), .inl (said, []))],
-      .call (now := before.sockets.tcp.now) (next := { tcpAtMtu next.host model.base.mtu with rows }) trivial nofun ?_
-        (.rows agree (.nil _))⟩, .inl mtu⟩
+      .call (next := { tcpAtMtu next.host model.base.mtu with rows }) trivial nofun ?_
+        (.rows agree (.nil _))⟩, .inl mtu, (StackEffect.ClockKept.send_written_leaves rfl).of_run ran⟩
     dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
     rw [replay]
     simp only [Std.bind_ok, uncurry_apply_pair]
@@ -48,7 +48,7 @@ theorem PublicCall.tcpSendWritten_steps {p : PublicProfile} {before : p.State} {
       (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran : PublicCall p
       before (before.withTcp next)).Steps model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := reached.tcp_send_written_ran (opens := fun _ => False) ran
+  obtain ⟨⟨_, done⟩, mtu, _⟩ := reached.tcp_send_written_ran (opens := fun _ => False) ran
   exact .tcpRan rfl reached done mtu
 
 #print axioms PublicCall.tcpSendWritten_steps
