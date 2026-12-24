@@ -27,7 +27,7 @@ private theorem bareIpLog_of_exact {ahead : Prop} {cfg : _root_.Link.Calls.Confi
 
 /-- The evolving bare-IP Link bundle starts at the native constructor and
 retains the constructor's silent Link advance at any initial time. -/
-theorem bareIpConfigBundlePack_of_new
+theorem bareIpLogBundlePack_of_new
     (config : fictionet_layer_link.memory.Config)
     (arenas : ArrayLinkArenas)
     (address : Std.Array U8 6#usize)
@@ -73,6 +73,25 @@ theorem bareIpConfigBundlePack_of_new
     ⟨bareIpLog_of_exact told, silent.rel.2⟩
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
   exact ⟨_, recovered, below, above, up, down, told.now_eq_latest.symm⟩
+
+theorem bareIpConfigBundlePack_of_new
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : ArrayLinkArenas)
+    (address : Std.Array U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : U32) (link : StackDriven.LinkState)
+    (constructed : fictionet_layer_link.Link.new linkMem config arenas .Ip address sources deviceMtu =
+      ok (some link)) :
+    let routerPlaces := _root_.Link.Calls.linkRouterPlaces
+      linkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6
+    let cfg := _root_.Link.Calls.linkLayerConfig address sources.nd true
+      fictionet_layer_link.nd.sample_from fictionet_layer_link.KEEP_MS
+      config.unreachable_ms config.upward_notices fictionet_layer_link.nd.REACHABLE_TIME_MS
+      routerPlaces deviceMtu
+    ∃ pack : LinkBundlePack link deviceMtu LinkConfigEv,
+      pack.r₁ = linkConfigRfc cfg ∧ pack.Rel₁ = Unlimited (BareIpConfigRel cfg) ∧
+      ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpConfigRel cfg)) link now events :=
+  bareIpLogBundlePack_of_new config arenas address sources deviceMtu link constructed False
 
 /-- The IPv6-disabled Ethernet bundle uses its evolving Link relation from
 construction and through the initial silent native clock advance. -/
@@ -156,7 +175,7 @@ def LinkMadeWith {D : Type} (driver : device.Device D) (address : Option (Std.Ar
 
 /-- The evolving Link bundle of the interface `InterfaceOf::new` made, for its medium and on the configuration it was
 made with, and Link's silent advance to the start time. -/
-theorem made_link_pack_of_iface_new
+theorem made_link_log_pack_of_iface_new
     {R MB : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
@@ -194,7 +213,7 @@ theorem made_link_pack_of_iface_new
   cases medium with
   | Ip =>
     obtain ⟨pack, form, related, advance⟩ :=
-      bareIpConfigBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
+      bareIpLogBundlePack_of_new config arenas linkAddr sources s.cx.device_ip_mtu link linkNew ahead
     refine ⟨cfg true, link, pack, madeWith, rfl, linkEq, linkZero, form, ?_, ?_⟩
     · simpa only [actualMedium, configuredLinkLogRelForMedium] using related
     · rw [form, related]
@@ -216,6 +235,28 @@ theorem made_link_pack_of_iface_new
       · rw [form, related]
         exact advance s.stack.last_now
 
+private theorem configuredLinkLogRelForMedium_exact (cfg : _root_.Link.Calls.Config)
+    (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
+    configuredLinkLogRelForMedium cfg deviceMtu medium False = configuredLinkRelForMedium cfg deviceMtu medium := by
+  cases medium <;> rfl
+
+theorem made_link_pack_of_iface_new
+    {R MB : Usize} {D : Type} {driver : device.Device D}
+    {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
+    {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
+    ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
+      (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
+      LinkMadeWith driver address sources dev s.stack.link.medium s.cx.device_ip_mtu cfg ∧
+      cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
+      s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
+      (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
+      pack.r₁ = linkConfigRfc cfg ∧
+      pack.Rel₁ = configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ∧
+      ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events := by
+  simpa only [configuredLinkLogRelForMedium_exact] using made_link_log_pack_of_iface_new constructed False
+
 /-- Read the actual Link constructor and initial clock advance from
 `InterfaceOf.new` and supply the evolving bundle for its native medium. -/
 theorem configuredLinkBundlePack_of_iface_new
@@ -223,16 +264,16 @@ theorem configuredLinkBundlePack_of_iface_new
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {dev dev' : D} {now : time.Instant} {s : iface.InterfaceOf R MB}
-    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) (ahead : Prop := False) :
+    (constructed : iface.InterfaceOf.new R MB driver address sources ports dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : StackDriven.LinkState)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
       cfg.deviceMtu = s.cx.device_ip_mtu.val ∧
       s.stack.link = LinkEffect.advancedLink link s.stack.last_now ∧
       (s.stack.last_now = 0#u64 → s.stack.link = link) ∧
       pack.r₁ = linkConfigRfc cfg ∧
-      pack.Rel₁ = configuredLinkLogRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ahead ∧
+      pack.Rel₁ = configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium ∧
       ∃ events, LinkSilentAdvance pack.r₁ pack.Rel₁ link s.stack.last_now events :=
-  let ⟨cfg, link, pack, _, rest⟩ := made_link_pack_of_iface_new constructed ahead
+  let ⟨cfg, link, pack, _, rest⟩ := made_link_pack_of_iface_new constructed
   ⟨cfg, link, pack, rest⟩
 
 #print axioms bareIpConfigBundlePack_of_new
