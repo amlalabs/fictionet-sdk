@@ -23,7 +23,7 @@ fn plan_bound(r: usize, f: usize, s: usize) -> usize {
 
 /// `planRowBound`.
 fn plan_row_bound(r: usize, e: usize, f: usize, s: usize) -> usize {
-    436 + plan_bound(r, f, s) + 8 * e
+    450 + plan_bound(r, f, s) + 8 * e
 }
 
 /// `offerBound`.

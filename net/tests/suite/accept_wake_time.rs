@@ -223,3 +223,78 @@ fn wake_polled_only_when_told_sends_the_same_at_the_same_times() {
     println!("{frames} frames, {arms:?}");
     assert_eq!(arms.len(), 4);
 }
+
+/// Whether the frame is a TCP segment with text or a FIN.
+fn has_text_or_fin(frame: &[u8]) -> bool {
+    let two = |at: usize| u16::from_be_bytes([frame[at], frame[at + 1]]);
+    let header = usize::from(frame[46] >> 4) * 4;
+    two(12) == 0x0800
+        && frame[23] == 6
+        && (usize::from(two(16)) > 20 + header || frame[47] & 1 == 1)
+}
+
+/// The program sleeps, and calls before it polls. What a small window holds back goes the
+/// override timeout after the poll that follows the call, however old the last poll before it
+/// is (RFC 9293 section 3.8.6.2.1). A window that closed seconds ago is probed in that poll:
+/// it "has existed for the retransmission timeout period" (section 3.8.6.1).
+#[test]
+fn a_call_after_a_sleep_waits_from_the_next_poll() {
+    const LAST: i64 = 4000;
+    for (left, wait) in [(300, 200), (0, 0)] {
+        for (closes, sleep) in [0, 50, 100, 150, 199, 200, 500, 999, 1001, 1002, 5000]
+            .into_iter()
+            .flat_map(|sleep| [(false, sleep), (true, sleep)])
+        {
+            let mut hosts = [host(1), host(2)];
+            let mut sent = None;
+            let called = LAST + sleep;
+            for ms in 0..called + 2000 {
+                let now = Instant::from_millis(ms);
+                for (who, h) in hosts.iter_mut().enumerate() {
+                    if who == 0 && ms == called {
+                        let send = h.net.tcp_mut(&h.streams[0]).send(&[7; 400]);
+                        assert_eq!(send, Ok(400));
+                        if closes {
+                            let s = h.streams.pop().unwrap();
+                            h.net.close(s).unwrap();
+                        }
+                        assert_eq!(h.net.poll_at(now), Some(now));
+                    }
+                    let told = h.net.poll_at(now).is_some_and(|at| at <= now);
+                    let came = !h.link.rx.borrow().is_empty();
+                    if who == 1 || ms <= LAST || ms == called || told || came {
+                        h.net.poll(now, &mut h.link);
+                    }
+                    if let Some(listener) = &mut h.listener {
+                        // The program never reads, so its window stays as it is.
+                        while let Ok(Some(s)) = h.net.accept(listener) {
+                            h.streams.push(s);
+                        }
+                    }
+                    if who == 0 && ms == 0 {
+                        let to = IpEndpoint::new(ip(2), 80);
+                        h.streams.push(h.net.connect(to, 1024).unwrap());
+                    }
+                    if who == 0 && ms == 10 {
+                        let first = vec![7; 2048 - left];
+                        assert_eq!(h.net.tcp_mut(&h.streams[0]).send(&first), Ok(first.len()));
+                    }
+                }
+                for who in 0..2 {
+                    let frames: Vec<_> = hosts[who].link.tx.borrow_mut().drain(..).collect();
+                    for frame in frames {
+                        if who == 0 && ms >= LAST && has_text_or_fin(&frame) {
+                            sent.get_or_insert(ms);
+                        }
+                        hosts[1 - who].link.rx.borrow_mut().push_back(frame);
+                    }
+                }
+            }
+            assert_eq!(
+                sent,
+                Some(called + wait),
+                "window {left}, slept {sleep}, closes {closes}"
+            );
+        }
+    }
+}

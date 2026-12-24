@@ -691,6 +691,9 @@ pub struct RetransLimits {
     /// ms (MUST-23).
     pub(crate) r2_syn_ms: u64,
     /// Wire stall origin for the current SND.UNA, used by the user timeout.
+    /// With nothing outstanding and the peer's window closed: since when both
+    /// hold, from which the first zero-window probe waits (RFC 9293 section
+    /// 3.8.6.1).
     pub(crate) una_since: u64,
     /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
     pub(crate) retry_since: u64,

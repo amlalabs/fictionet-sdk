@@ -1819,6 +1819,37 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// An arrival left text or the FIN waiting with nothing unacknowledged:
+    /// the persist timer runs from here, not from the next pull, so a late
+    /// pull does not put it off. A window that opened again brings a zero
+    /// window's deadline forward to the override timeout. A call starts no
+    /// wait, since the time of the last poll may be older than the call: its
+    /// text waits from the next pull or arrival.
+    #[inline]
+    pub(crate) const fn start_wait(&mut self) {
+        self.wait_from(self.now);
+    }
+
+    /// Text or the FIN that waits with nothing unacknowledged does so from
+    /// `since`: the persist timer runs out no later than its time after
+    /// `since`. Text the layer below put off waits for that layer, not for
+    /// this timer.
+    #[inline]
+    pub(crate) const fn wait_from(&mut self, since: u64) {
+        if (self.incarnation.send.max == self.incarnation.send.una)
+            && (self.incarnation.send.una > self.incarnation.send.iss)
+            && self.waits()
+            && !(self.incarnation.ecn.timer_hold & (self.incarnation.send.window != 0))
+            && matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None)
+        {
+            let at = since.saturating_add(self.persist_ms());
+            if at < self.incarnation.timers.persist {
+                self.incarnation.timers.persist = at;
+                self.incarnation.timers.settle();
+            }
+        }
+    }
+
     /// How long the persist timer runs: the RTO on a zero window (section
     /// 3.8.6.1), and with a nonzero one, text held back by the sender's SWS
     /// avoidance, the override timeout (section 3.8.6.2.1: "The override
@@ -1872,6 +1903,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 && self.incarnation.send.window == 0
             {
                 self.incarnation.retrans.probe_since = now;
+            }
+            // Text offered before the persist timer ran out needs no timer
+            // of its own to go again.
+            if !reached(self.incarnation.timers.persist, now) {
+                self.incarnation.timers.persist = FAR;
             }
             let deadline = now.saturating_add(self.rto_ms());
             self.set_retransmit(if self.incarnation.ecn.timer_hold {

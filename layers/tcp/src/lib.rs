@@ -1328,6 +1328,7 @@ impl<M: Memory> Tcp<M> {
                         row.incarnation.send.una,
                         offered,
                     );
+                    row.start_wait();
                     if matches!(row.incarnation.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = stamps
                         && row.incarnation.recv.next <= row.incarnation.last_ack_sent
@@ -3499,6 +3500,12 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     }
     if row.syn_unsent() {
         seat_syn_iss(row, key, now);
+    }
+    // "when a zero window has existed for the retransmission timeout period"
+    // (RFC 9293 section 3.8.6.1): what a call left waiting since the window
+    // closed may be due already.
+    if row.incarnation.send.window == 0 {
+        row.wait_from(row.incarnation.retrans.una_since);
     }
     let plan = match row.plan() {
         Planned::Segment(plan) => plan,

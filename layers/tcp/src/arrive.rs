@@ -337,6 +337,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send.wl2 = ack;
             self.incarnation.state = State::Established;
             self.syn_acked(&seg);
+            self.start_wait();
             self.changed = true;
             self.incarnation.ack_owed = true;
             self.offer_window();
@@ -387,13 +388,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.retrans.r1_advised = false;
         self.incarnation.retrans.retransmissions = 0;
         self.incarnation.retrans.probe_since = FAR;
+        self.incarnation.retrans.una_since = self.now;
         // SND.UNA = ISS + 1: the initial window (RFC 5681 section 3.1).
         self.incarnation.cold_mask |= COLD_IW;
         self.refresh_cold_mask();
         if self.incarnation.send.una >= self.incarnation.send.max {
             self.set_retransmit(FAR);
         } else {
-            self.incarnation.retrans.una_since = self.now;
             self.incarnation.retrans.retry_since = self.now;
             let at = self.now.saturating_add(self.rto_ms());
             self.set_retransmit(at);
@@ -1045,6 +1046,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                         self.incarnation.send.una,
                         seg.window,
                     );
+                    self.start_wait();
                     if matches!(self.incarnation.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = seg.stamps
                         && self.incarnation.recv.next <= self.incarnation.last_ack_sent
@@ -1924,6 +1926,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.owes = true;
         }
         self.incarnation.send.una = ack;
+        self.incarnation.retrans.una_since = self.now;
         if self.incarnation.send.next < ack {
             self.incarnation.send.next = ack;
         }
@@ -1961,7 +1964,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 }
             }
         } else {
-            self.incarnation.retrans.una_since = self.now;
             self.incarnation.retrans.retry_since = self.now;
             self.incarnation.retrans.r1_advised = false;
             self.incarnation.retrans.retransmissions = 0;
@@ -2254,7 +2256,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// taken when the segment is newer than the last update, as
     /// [`update_window`](Self::update_window). Else SND.WND, an offset from
     /// SND.UNA (section 3.10.7.4), shrinks by the octets acknowledged, so
-    /// the right edge stays the one the peer offered (section 3.8.6).
+    /// the right edge stays the one the peer offered (section 3.8.6). Text
+    /// or a FIN left waiting starts the persist timer.
     #[inline]
     pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
         let before = self.incarnation.send.window;
@@ -2265,6 +2268,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.zwp_acked();
             }
         }
+        if (before != 0)
+            & (self.incarnation.send.window == 0)
+            & (self.incarnation.send.max == self.incarnation.send.una)
+        {
+            self.incarnation.retrans.una_since = self.now;
+        }
+        self.start_wait();
     }
 
     /// The send window's update (section 3.10.7.4): when the segment is
