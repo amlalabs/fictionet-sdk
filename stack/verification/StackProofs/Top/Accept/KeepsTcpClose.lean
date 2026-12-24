@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpTableRanSettings
-import StackProofs.Top.Glue.PollTcpTableRanClose
+import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
 
 /-! # The step law for `set_options`, `abort`, `remove_tcp` and `release_tcp` answering `Ok ()`
 

@@ -2,7 +2,7 @@ import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpRecordAfter
-import StackProofs.Top.Glue.PollTcpTableRanClose
+import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
 
 /-! # `Tells`: `abort`, `remove_tcp` and `release_tcp` answering `Ok ()`
 
