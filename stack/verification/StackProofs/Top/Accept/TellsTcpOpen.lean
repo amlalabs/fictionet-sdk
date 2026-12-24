@@ -189,7 +189,7 @@ theorem tellsTcp_listen_ok (program : ProgramOf o s before g r)
       (fun c hc => (hBefore c hc).quiet) taken
   have hPostAround : ∀ c ∈ userCalls (tcpHostEvents post), AroundOpen (g.nm handle) (some nm) c := by
     intro c hc
-    rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
+    rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl | rfl⟩
     · exact rfl
     · trivial
   have hSplit : userCalls (tcpHostEvents (pre ++ [(.inl (.OpenPassive slot at_.port bound, tcpNoOctets),
@@ -336,7 +336,7 @@ theorem tellsTcp_connect_ok (program : ProgramOf o s before g r)
       (fun c hc => (hBefore c hc).quiet) taken
   have hPostAround : ∀ c ∈ userCalls (tcpHostEvents post), AroundOpen (g.nm handle) (some nm) c := by
     intro c hc
-    rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
+    rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl | rfl⟩
     · exact rfl
     · trivial
   have hSplit : userCalls (tcpHostEvents (pre ++ [(.inl (.OpenActive slot source port remote.address remote.port,
@@ -462,7 +462,7 @@ theorem nextRow_of_listenFresh_listening (program : ProgramOf o s before g r)
       (fun c hc => (hBefore c hc).quiet) taken hRefSet (by rw [(hBefore _ taken).abort_at]; exact hAtLis) hSock1.named)
   have hPostAround : ∀ c ∈ userCalls (tcpHostEvents post), AroundOpen (g1.nm h) (some nm) c := by
     intro c hc
-    rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl⟩ | ⟨sv, rfl⟩
+    rcases tcpGiveChangedCalls_userCalls hGiveCalls c hc with ⟨sv, rfl | rfl⟩
     · exact rfl
     · trivial
   have hSplit : userCalls (tcpHostEvents (pre ++ [(.inl (.OpenPassive slotSet listener.«local».port bound, tcpNoOctets),

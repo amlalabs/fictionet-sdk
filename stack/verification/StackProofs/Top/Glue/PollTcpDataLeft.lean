@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicTcpReportReads
+import StackProofs.Effect.Sockets.TcpAbort
+import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
 import StackProofs.Top.Glue.PollTcpTableRanSendSlice
@@ -105,54 +106,54 @@ theorem tcp_consume_left {count : Usize} {answer : core.result.Result Unit socke
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
       exact mark_input_left mark
 
-/-- The room of the socket is taken back, or the socket is unknown, or the table has given no room. -/
+/-- The other entries stand, and the entry of the socket loses its room when the table has given one. -/
 theorem tcp_send_slice_left
     (law : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
-    {data : Slice U8} {answer : core.result.Result Usize sockets.tcp.SendError}
+    {data : Slice U8} {answer : core.result.Result Usize sockets.tcp.SendError} {es : Slice sockets.TcpEntry}
+    (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es)
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ts h data = ok (answer, ts')) :
-    ts'.epoch = ts.epoch ∧
-      (ts'.entries = ts.entries ∧ (sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Err ()) ∨ ts.room_given = false) ∨
-        ∃ slot entry dropped, TcpEntryAt tcp ts h slot entry ∧
-          TcpEntryWritten tcp ts dropped slot entry { entry with room := 0#usize } ∧ dropped.host = ts.host ∧
-          ts'.entries = dropped.entries) := by
+    ts'.epoch = ts.epoch ∧ ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧ (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
+      ∀ e, es[at_]? = some e → es'[at_]? = some { e with room := if ts.room_given then 0#usize else e.room } := by
   unfold sockets.tcp_data.TcpSockets.send_slice at run
-  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ =>
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    exact ⟨rfl, .inl ⟨rfl, .inl row⟩⟩
-  | Ok at_ =>
-    obtain ⟨ts1, drop, run⟩ := Library.bind_ok_inv run
-    have left : ts'.entries = ts1.entries ∧ ts'.epoch = ts1.epoch := by
-      obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
-      simp only [Std.uncurry_apply_pair] at run
-      cases said with
-      | Err _ =>
+  rw [row, Std.bind_ok] at run
+  obtain ⟨ts1, drop, run⟩ := Library.bind_ok_inv run
+  have left : ts'.entries = ts1.entries ∧ ts'.epoch = ts1.epoch := by
+    obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    cases said with
+    | Err _ =>
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+      exact ⟨rfl, rfl⟩
+    | Ok _ =>
+      dsimp only at run
+      split at run
+      · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+        exact mark_input_left mark
+      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         exact ⟨rfl, rfl⟩
-      | Ok _ =>
-        dsimp only at run
-        split at run
-        · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact mark_input_left mark
-        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact ⟨rfl, rfl⟩
-    split at drop
-    · obtain ⟨entry, selected⟩ : ∃ entry, TcpEntryAt tcp ts h at_ entry := by
-        rcases tcpEntryAt_or_refused law ts h with refused | ⟨slot, entry, selected⟩
-        · cases Library.ok_inj (row.symm.trans refused)
-        · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (row.symm.trans selected.selected))
-          exact ⟨entry, selected⟩
-      obtain ⟨entries, back, write, here, written⟩ := tcpEntry_write law selected { entry with room := 0#usize }
-      obtain ⟨_, _, write', rfl⟩ := StackEffect.tcpSockets_drop_room_iff.mp drop
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (write.symm.trans write')
-      rw [here, Option.map_some] at left
-      exact ⟨left.2, .inr ⟨_, _, _, selected, written, rfl, left.1⟩⟩
-    · next none_ =>
-      obtain rfl := Library.ok_inj drop
-      exact ⟨left.2, .inl ⟨left.1, .inr (Bool.eq_false_iff.mpr none_)⟩⟩
+  rw [left.1, left.2]
+  split at drop
+  · next given =>
+    obtain ⟨_, back, write, rfl⟩ := StackEffect.tcpSockets_drop_room_iff.mp drop
+    obtain ⟨_, _, read', write', kept⟩ := law ts.entries
+    obtain rfl := Library.ok_inj (read.symm.trans read')
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (write'.symm.trans write)
+    obtain ⟨_, e, again, -, here, -⟩ := tcpSockets_row_of_ok_iff.mp row
+    obtain rfl := Library.ok_inj (read.symm.trans again)
+    rw [here, Option.map_some, if_pos given]
+    refine ⟨rfl, _, kept _ (by simp [Slice.length]), by simp [Slice.length],
+      fun j ne => slice_set_opt_some_getElem?_ne es at_ j _ ne.symm, fun _ is => ?_⟩
+    cases is
+    exact slice_set_opt_some_getElem?_self es at_ _
+      (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val es at_).symm.trans here)).1
+  · next none_ =>
+    obtain rfl := Library.ok_inj drop
+    rw [if_neg none_]
+    exact ⟨rfl, es, read, rfl, fun _ _ => rfl, fun _ here => here⟩
 
 /-! ## The host call -/
 

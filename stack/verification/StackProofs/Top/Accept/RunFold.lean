@@ -69,7 +69,7 @@ theorem RunFrom.of_calls {o : Offsets} {s : Settings}
         all next seen saw valid reached
       obtain rfl := first.unique ran
       exact ⟨_, _, items, told, tcpNow, rfl, ran, read, hold, shows, tells, placed, does,
-        ih (stands.step (keeps call) saw valid reached ran.shown read tells placed clock) more⟩
+        ih (stands.step (keeps call) saw valid reached ran read tells placed clock) more⟩
 
 /-- The steps of the run are allowed with the records of the run, once the start stands. -/
 theorem RunAllowed.of_calls {o : Offsets} {s : Settings}

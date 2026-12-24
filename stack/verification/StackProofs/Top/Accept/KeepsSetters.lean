@@ -56,7 +56,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
   obtain ⟨now, ran, at_, _⟩ := shown.device
   have same := Program.after_unnoted o s g step (r.and (recordsSeen seen items)) (recordsSeen seen items) g.tcpNow
-    noPoll noFrame (fun _ => by rw [quiet.tcps]; rfl) unfit.errorsOn
+    noPoll noFrame quiet.tcps unfit.errorsOn
   have holds := stands.holds.follows valid.follows
   have clocked : g.tcpNow = after.sockets.tcp.now.val := by rw [entries.now]; exact stands.program.tcpNow
   refine (stands.program.frame_entries entries same held.limit held.anyIp ⟨now, ran, at_⟩ ⟨_, shown.addressing, rfl⟩
@@ -67,7 +67,7 @@ private theorem keeps_interface {g told : Program} {r : Records} {step : Step} {
 /-- A call that sets the interface and leaves the entries of the sockets. -/
 private theorem keeps_setting (sets : setsInterface (shownBy call) = true)
     (entries : SameEntries before.sockets after.sockets) : KeepsProgram o s call := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have quiet := quiet_of_saw sets saw
   have noFrame : step.read = [] := by
     obtain ⟨_, _, _, onDevice⟩ := shown.device
@@ -158,7 +158,7 @@ theorem keepsProgram_learnNeighbour4 (address : U32) (link : Std.Array U8 6#usiz
 theorem keepsProgram_drawPort (answer : U16) (next : iface.context.Context)
     (ran : iface.context.Context.draw_port before.ifaceState.cx = ok (answer, next)) :
     KeepsProgram o s (PublicCall.drawPort (p := p) (before := before) answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, -⟩ := saw.of_free rfl
   have said := shown.said
   have onIface : onInterface step.call = true := by rw [said]; rfl
@@ -193,7 +193,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
 theorem keepsProgram_syncSockets (next : p.Sockets)
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
     KeepsProgram o s (PublicCall.syncSockets (p := p) (before := before) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have said := shown.said
   obtain ⟨_, _, _, onDevice⟩ := shown.device
   refine keeps_interface stands valid reached shown (quiet_of_sync stands.unowed saw) read tells clock

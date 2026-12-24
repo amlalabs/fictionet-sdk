@@ -2,8 +2,10 @@ import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Accept.StandsReads
 import StackProofs.Top.Accept.RecordsOfRun
 import StackProofs.Top.Accept.RunRecords
+import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.SettingReadsRun
 import StackProofs.Top.Accept.SettingsKept
+import StackProofs.Top.Accept.TcpSetsNamed
 import StackProofs.Top.Glue.PollPublicUdpUnowed
 import StackProofs.Top.Glue.PollReturnsTcpTable
 
@@ -12,14 +14,15 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 `StandsWith` is what a replay carries along a trace, with the model named: the state is reached with
 the model, the records are the model's, the ledger is what the native state holds, the TCP table
 is kept, IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
-(`HoldsSettings`), and UDP owes no refusal. `StandsWith.step` is the step: from it before a call, a step of
+(`HoldsSettings`), UDP owes no refusal, and TCP's log names every connection with a SET on record (`SetsNamed`).
+`StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
 
-Of the seven parts the step proves six for every call: the state after is reached with the model
+Of the eight parts the step proves seven for every call: the state after is reached with the model
 after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the
-settings (`SettingsHeld.step`, `HoldsSettings.follows`), and that nothing is owed
-(`PublicReached.udpUnowed`, Glue). The seventh, the ledger (`ProgramOf`), is `KeepsProgram`, one statement
+settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
+(`PublicReached.udpUnowed`, Glue), and the SETs (`SetsNamed.step`). The eighth, the ledger (`ProgramOf`), is `KeepsProgram`, one statement
 for each call, and is proved here for the calls the text shows as `.reads` only. For every other call it is NOT
 PROVED.
 
@@ -51,6 +54,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   settings : SettingsHeld state g
   holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none
+  sets : SetsNamed r
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
     {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=
@@ -62,7 +66,7 @@ def KeepsProgram (o : Offsets) (s : Settings) {before after : p.State} (call : P
   ∀ {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
     {step : Step} {items : List UdpItem} {tcpNow : Nat},
     StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen → PublicReached p after next →
-    StepOf call step → UdpItemsOf (PublicObservation.udps seen) items →
+    RunStepOf call step → UdpItemsOf (PublicObservation.udps seen) items →
     Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step →
     DraftAsPlaced after.sockets told step.call → TcpClock g step tcpNow →
     ProgramOf o s after (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
@@ -73,7 +77,7 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     {seen : List (PublicObservation p)} {g told : Program} {r : Records} {step : Step} {items : List UdpItem}
     {tcpNow : Nat} {call : PublicCall p before after}
     (stands : StandsWith o s n before m g r) (keeps : KeepsProgram o s call) (saw : call.Saw m next seen)
-    (valid : call.Valid p m next seen) (reached : PublicReached p after next) (shown : StepOf call step)
+    (valid : call.Valid p m next seen) (reached : PublicReached p after next) (ran : RunStepOf call step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
     (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (placed : DraftAsPlaced after.sockets told step.call) (clock : TcpClock g step tcpNow) :
@@ -82,11 +86,12 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
       (r.and (recordsSeen seen items)) where
   reached := reached
   records := stands.records.step valid read
-  program := keeps stands saw valid reached shown read tells placed clock
+  program := keeps stands saw valid reached ran read tells placed clock
   table := stands.reached.tcpTableKept stands.table call
-  settings := .step stands.reached stands.settings shown tells
+  settings := .step stands.reached stands.settings ran.shown tells
   holds := stands.holds.follows valid.follows
   unowed := stands.reached.udpUnowed stands.unowed call
+  sets := stands.sets.step stands.reached stands.table saw reached (stands.records.step valid read) ran.shown tells
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by
@@ -95,7 +100,7 @@ theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf 
 /-- A call the text shows as a read keeps the ledger: its law is quiet. -/
 theorem keepsProgram_reads {o : Offsets} {s : Settings} {before after : p.State} (call : PublicCall p before after)
     {what : Reading} (reads : shownBy call = .reads what) : KeepsProgram o s call := by
-  intro n m next seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m next seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   have free : call.layerFree = true := by cases call <;> first | rfl | cases reads
   obtain ⟨rfl, rfl⟩ := saw.of_free free
   obtain rfl := no_items read rfl

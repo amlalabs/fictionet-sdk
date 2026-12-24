@@ -52,28 +52,6 @@ theorem sameTcpRows_of_written {next : p.TcpTable} {slot : Usize} {entry entry' 
       rw [value, List.getElem?_set, ite_eq_right same]
       exact here
 
-/-- After one entry is written back with its tag, a handle names the entry written, or one that was not. -/
-theorem tcpNamed_of_written {next : p.TcpTable} {handle : sockets.TcpHandle} {slot : Usize}
-    {entry entry' : sockets.TcpEntry} (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry)
-    (written : TcpEntryWritten p.tcp before.sockets.tcp next slot entry entry') (tag : entry'.tag = entry.tag)
-    {h : sockets.TcpHandle} {e : sockets.TcpEntry} (named : TcpNamed (before.withTcp next).sockets h e) :
-    (h = handle ∧ e = entry') ∨ (h ≠ handle ∧ TcpNamed before.sockets h e) := by
-  obtain ⟨minted, ⟨es, read, here⟩, tag'⟩ := named
-  obtain ⟨old, new, ro, rn, at_, value⟩ := written.table
-  have read' : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref next.entries = ok es := read
-  obtain rfl := Library.ok_inj (rn.symm.trans read')
-  rw [value, List.getElem?_set] at here
-  by_cases row : slot.val = h.row.val
-  · rw [ite_eq_left row] at here
-    split at here
-    · cases here
-      have t : h.tag = handle.tag := tag'.symm.trans (tag.trans selected.tag)
-      have w : h.row = handle.row := UScalar.eq_of_val_eq (row.symm.trans selected.row)
-      exact .inl ⟨by cases h; cases handle; simp_all, rfl⟩
-    · cases here
-  · rw [ite_eq_right row] at here
-    exact .inr ⟨by rintro rfl; exact row selected.row, minted, ⟨old, ro, here⟩, tag'⟩
-
 /-- The entry of `handle` is written back with the message `icmp'` and the count `abandoned'`: the
 ledger with them on `handle` is true of the new table. -/
 theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g r) {handle : sockets.TcpHandle}
@@ -100,20 +78,36 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
       same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     ?_ limit anyIp now addrs given (by rw [tcpNow]; exact congrArg (·.val) clock.symm)
     (by intro polled last; rw [settled] at last; cases last)
-  intro h e' named
-  rcases tcpNamed_of_written selected written rfl named with ⟨rfl, rfl⟩ | ⟨ne, named⟩
-  · have was := program.tcp h entry (tcpNamed_of_selected minted selected)
-    exact
-      { named := was.named
-        nm := by rw [same.nm]; exact was.nm
-        listens := by rw [same.listens]; exact was.listens
-        icmp := by rw [same.icmp]; simp [put]
-        abandoned := by rw [same.abandoned]; simpa [put] using left
-        options := by rw [same.options]; exact was.options
-        room := by
-          show (g''.room h).length = if entry.room_epoch = next.epoch then entry.room.val else 0
-          rw [same.room, epoch]; exact was.room }
-  · have was := program.tcp h e' named
+  rintro h e' ⟨minted', ⟨es, read, here⟩, tag'⟩
+  obtain ⟨old, new, ro, rn, at_, value⟩ := written.table
+  have at' : old.val[slot.val]? = some entry := at_
+  have read' : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref next.entries = ok es := read
+  obtain rfl := Library.ok_inj (rn.symm.trans read')
+  rw [value, List.getElem?_set] at here
+  by_cases row : slot.val = h.row.val
+  · rw [ite_eq_left row] at here
+    split at here
+    · cases here
+      have is : h = handle := by
+        have t : h.tag = handle.tag := tag'.symm.trans selected.tag
+        have w : h.row = handle.row := UScalar.eq_of_val_eq (row.symm.trans selected.row)
+        cases h; cases handle; simp_all
+      subst is
+      have was := program.tcp h entry (tcpNamed_of_selected minted selected)
+      exact
+        { named := was.named
+          nm := by rw [same.nm]; exact was.nm
+          listens := by rw [same.listens]; exact was.listens
+          icmp := by rw [same.icmp]; simp [put]
+          abandoned := by rw [same.abandoned]; simpa [put] using left
+          options := by rw [same.options]; exact was.options
+          room := by
+            show (g''.room h).length = if entry.room_epoch = next.epoch then entry.room.val else 0
+            rw [same.room, epoch]; exact was.room }
+    · cases here
+  · rw [ite_eq_right row] at here
+    have ne : h ≠ handle := by rintro rfl; exact row selected.row
+    have was := program.tcp h e' ⟨minted', ⟨old, ro, here⟩, tag'⟩
     exact
       { named := was.named
         nm := by rw [same.nm]; exact was.nm
