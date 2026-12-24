@@ -193,7 +193,7 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
     have owed : publicSourceOwedLog ss.udp.udp next.refusal = [] := by unfold publicSourceOwedLog; rw [free]
     rw [addedEq, owed]
     exact ((UdpUnfitLog.nil.append (.of_drops fun d here => ⟨_, _, sizes₁ d here⟩)).append
-      (.of_drops fun d here => ⟨_, _, sizes₂ d here⟩)).append ⟨recheck.quiet, [], recheck.crossing, nofun⟩
+      (.of_drops fun d here => ⟨_, _, sizes₂ d here⟩)).append ⟨recheck.quiet, [], recheck.crossing, List.forall_mem_nil _⟩
   constructor
   · obtain ⟨ordinary, ran⟩ := at_.run
     exact ⟨ordinary ++ _, by change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩

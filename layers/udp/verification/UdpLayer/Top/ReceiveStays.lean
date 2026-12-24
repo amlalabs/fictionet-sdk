@@ -24,14 +24,20 @@ local notation "Ran" => Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.ste
 abbrev hostEvent (event : Event Msg) (result : Udp.Host.Result Msg) : RetainedUdpEvent :=
   .configured (.pull (.base (.ordinary (.step event result))))
 
+private theorem runs_none {log : List RetainedUdpEvent} {q : RunWithConfig} (run : Ran log q) (empty : log = []) :
+    udpConfiguredInit facts q := by
+  cases run with
+  | nil init => exact init
+  | snoc _ _ => simp at empty
+
 private theorem runs_last {log : List RetainedUdpEvent} {e : RetainedUdpEvent} {q : RunWithConfig}
     (run : Ran (log ++ [e]) q) : ∃ mid, Ran log mid ∧ RetainedUdpEvent.step facts start mid e q := by
   generalize whole : log ++ [e] = all at run
   cases run with
   | nil _ => simp at whole
   | snoc before step =>
-    obtain ⟨rfl, same⟩ := List.append_inj' whole rfl
-    obtain rfl := List.singleton_inj.mp same
+    obtain ⟨rfl, kept⟩ := List.append_inj' whole rfl
+    obtain rfl := List.singleton_inj.mp kept
     exact ⟨_, before, step⟩
 
 private theorem runs_first {log more : List RetainedUdpEvent} :
@@ -62,36 +68,38 @@ private theorem host_after {before after : RunWithConfig} {e : RetainedUdpEvent}
     (step : RetainedUdpEvent.step facts start before e after) :
     (∃ event result, e = hostEvent event result ∧
       Step before.res.udp.host event result after.res.udp.host) ∨
-    ((∀ event result, e ≠ hostEvent event result) ∧
-      ∀ p, waitingOn after.res.udp.host p = waitingOn before.res.udp.host p) := by
+    ((∀ p, waitingOn after.res.udp.host p = waitingOn before.res.udp.host p) ∧
+      ∀ event result, e ≠ hostEvent event result) := by
   have sent {event : Event Msg} {result : Udp.Host.Result Msg}
       (moved : Step before.res.udp.host event result after.res.udp.host)
       (other : (∀ q, event ≠ .close q) ∧ ∀ q cap, event ≠ .receive q cap) (none_ : ∀ p, arrivedOn p result = [])
       (p : ReceivePort) : waitingOn after.res.udp.host p = waitingOn before.res.udp.host p := by
-    rcases waiting_after moved p other.2 with ⟨closed, _⟩ | ⟨_, same⟩
+    rcases waiting_after moved p other.2 with ⟨closed, _⟩ | ⟨_, kept⟩
     · exact (other.1 p closed).elim
-    · rw [same, none_, List.append_nil]
+    · rw [kept, none_, List.append_nil]
   rcases e with (((e | _ | _) | _) | _) | _ | _ | _
   · obtain ⟨_, _, _, _, ran, _⟩ := step
     cases e with
     | step event result => exact .inl ⟨event, result, rfl, ran.2.2.1⟩
-    | send | failSend | failEnded | deliverError =>
-      exact .inr ⟨nofun, sent ran.2.1 ⟨nofun, nofun⟩ fun _ => rfl⟩
-    | take | takeError => exact .inr ⟨nofun, fun p => by rw [ran.2.1]⟩
-    | upperRefusal => exact .inr ⟨nofun, fun p => by rw [show after.res.udp = _ from ran]⟩
-  · exact .inr ⟨nofun, fun p => by rw [step.2.2.2.1]⟩
-  · refine .inr ⟨nofun, fun p => ?_⟩
-    obtain ⟨_, _, _, queued⟩ := step
-    generalize before.res.udp = old at queued
-    generalize after.res.udp = new at queued
-    cases queued; rfl
-  · exact .inr ⟨nofun, fun p => by rw [show after = _ from step]⟩
-  · exact .inr ⟨nofun, fun p => by rw [show after = _ from step]⟩
-  · exact .inr ⟨nofun, fun p => by rw [show after = _ from step]⟩
+    | _ =>
+      refine .inr ⟨?_, fun _ _ is => nomatch is⟩
+      first
+      | exact sent ran.2.1 ⟨nofun, nofun⟩ fun _ => rfl
+      | (intro p; rw [ran.2.1])
+      | (intro p; rw [show after.res.udp = before.res.udp from ran])
+  · exact .inr ⟨fun p => by rw [step.2.2.2.1], fun _ _ is => nomatch is⟩
+  · refine .inr ⟨fun p => ?_, fun _ _ is => nomatch is⟩
+    obtain ⟨⟨_, _⟩, _⟩ := before
+    obtain ⟨⟨_, _⟩, _⟩ := after
+    obtain ⟨_, _, _, ⟨⟩⟩ := step
+    rfl
+  · obtain rfl : after = before := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
+  · obtain rfl : after = _ := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
+  · obtain rfl : after = _ := step; exact .inr ⟨fun _ => rfl, fun _ _ is => nomatch is⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, moved⟩ := step
-    exact .inr ⟨nofun, fun p => by simp [moved, waitingOn]⟩
+    exact .inr ⟨fun p => by simp [moved, waitingOn], fun _ _ is => nomatch is⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, moved⟩ := step
-    exact .inr ⟨nofun, fun p => by simp [moved, waitingOn]⟩
+    exact .inr ⟨fun p => by simp [moved, waitingOn], fun _ _ is => nomatch is⟩
 
 /-- One event of the host, from two states with the same datagrams waiting, leaves the same waiting: a RECEIVE names the
 one it took. -/
@@ -138,24 +146,17 @@ private theorem step_waits_alike {host host' next next' : State} {event : Event 
 theorem runs_wait_alike {log : List RetainedUdpEvent} {q q' : RunWithConfig} (run : Ran log q) (run' : Ran log q') :
     ∀ p, (waitingOn q.res.udp.host p).Perm (waitingOn q'.res.udp.host p) := by
   induction log using List.reverseRecOn generalizing q q' with
-  | nil =>
-    generalize empty : ([] : List RetainedUdpEvent) = log at run run'
-    cases run with
-    | snoc _ _ => simp at empty
-    | nil init =>
-      cases run' with
-      | snoc _ _ => simp at empty
-      | nil init' => intro p; simp [init.2, init'.2]
+  | nil => intro p; rw [(runs_none run rfl).2, (runs_none run' rfl).2]
   | append_singleton log e ih =>
     obtain ⟨_, before, step⟩ := runs_last run
     obtain ⟨_, before', step'⟩ := runs_last run'
     have alike := ih before before'
-    rcases host_after step with ⟨_, _, rfl, moved⟩ | ⟨other, same⟩ <;>
-      rcases host_after step' with ⟨_, _, is, moved'⟩ | ⟨other', same'⟩
+    rcases host_after step with ⟨_, _, rfl, moved⟩ | ⟨kept, other⟩ <;>
+      rcases host_after step' with ⟨_, _, is, moved'⟩ | ⟨kept', other'⟩
     · cases is; exact step_waits_alike moved moved' alike
     · exact (other' _ _ rfl).elim
     · exact (other _ _ is).elim
-    · intro p; rw [same, same']; exact alike p
+    · intro p; rw [kept, kept']; exact alike p
 
 /-- While the application asks for nothing but reports, the queues only grow; and they stay while nothing comes from
 below. -/
@@ -174,7 +175,7 @@ theorem waiting_grows {log more : List RetainedUdpEvent} :
     obtain ⟨mid, first, grown⟩ := ih runBefore fun call here => asked call (.inl here)
     refine ⟨mid, first, fun p => ?_⟩
     obtain ⟨arrived, was, still⟩ := grown p
-    rcases host_after step with ⟨event, result, rfl, moved⟩ | ⟨_, same⟩
+    rcases host_after step with ⟨event, result, rfl, moved⟩ | ⟨kept, _⟩
     · have uncalled : ∀ call, call ∉ Ev.above (.step event result) := fun call here =>
         nomatch asked (.inl call) (.inr (List.mem_map_of_mem here))
       rcases waiting_after moved p (by rintro _ _ rfl; exact uncalled _ (.head _)) with ⟨rfl, _⟩ | ⟨_, now⟩
@@ -185,7 +186,7 @@ theorem waiting_grows {log more : List RetainedUdpEvent} :
         | arrival | acquiredArrival => exact absurd nothing.2 (List.cons_ne_nil _ _)
         | receive => exact (uncalled _ (.head _)).elim
         | _ => cases result <;> first | rfl | exact (show False from moved).elim
-    · exact ⟨arrived, by rw [same, was], fun nothing => still nothing.1⟩
+    · exact ⟨arrived, by rw [kept, was], fun nothing => still nothing.1⟩
 
 /-- The one event of a log that took a call. -/
 private theorem one_asked {α β : Type} {f : α → List β} {b : β} :
@@ -234,21 +235,21 @@ theorem receive_stays {past steps more : List RetainedUdpEvent} {port : ReceiveP
   have waits : d ∈ waitingOn asking.res.udp.host port := by simp [waitingOn, was, on]
   -- It waited at the end of `past`, and so it does after `more`.
   obtain ⟨_, runPast, grown⟩ := waiting_grows runFirst (by simp [before])
-  obtain ⟨_, same, still⟩ := grown port
+  obtain ⟨_, kept, still⟩ := grown port
   rw [List.flatMap_append, List.append_eq_nil_iff] at silent
-  rw [same, still silent.1, List.append_nil] at waits
+  rw [kept, still silent.1, List.append_nil] at waits
   obtain ⟨now, runNow⟩ := later
   obtain ⟨_, runPast', grown'⟩ := waiting_grows runNow reports
-  obtain ⟨_, same', _⟩ := grown' port
+  obtain ⟨_, kept', _⟩ := grown' port
   have there : d ∈ waitingOn now.res.udp.host port := by
-    rw [same']; exact List.mem_append_left _ ((runs_wait_alike runPast runPast' port).mem_iff.mp waits)
+    rw [kept']; exact List.mem_append_left _ ((runs_wait_alike runPast runPast' port).mem_iff.mp waits)
   obtain ⟨held, on⟩ : d ∈ now.res.udp.host.held ∧ d.port = port := by simpa [waitingOn] using there
   obtain ⟨pre, post, was⟩ := List.append_of_mem held
   have noEnd : ∀ p, Event.receive (Message := Msg) port cap = .permitBootstrap p →
-      Udp.Host.Result.received (some d) = .bootstrap .permitted → False := nofun
+      Udp.Host.Result.received (Message := Msg) (some d) = .bootstrap .permitted → False := nofun
   exact ⟨{ now with res := { now.res with udp := { now.res.udp with
       host := { now.res.udp.host with held := pre ++ post } } } },
-    runNow.snoc ⟨rfl, runs_agree runNow, runs_agree runNow, trivial, runStep_step_iff.mpr
+    runNow.snoc ⟨rfl, (runs_agree runNow :), (runs_agree runNow :), trivial, runStep_step_iff.mpr
       { send_error_room := nofun
         unreachable := nofun
         step := ⟨_, ⟨pre, post, was, on, rfl⟩, rfl⟩

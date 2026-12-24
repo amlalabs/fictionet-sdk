@@ -252,8 +252,8 @@ theorem public_tcp_send_slice_calls
         intro none_
         rw [none_] at some_
         exact absurd some_ (by decide)
-      have ran := tcp_write_ran (mtu := mtu) laws exact_ (host := tcpAtMtu ts.host mtu) place (owned open_) open_
-        within written some_ wf
+      have ran := tcp_write_ran (mtu := mtu) (opens := opens) (now := ts.now) laws exact_ (host := tcpAtMtu ts.host mtu)
+        place (owned open_) open_ within written some_ wf
       refine ⟨_, ?_, by rw [last]; exact ran, .inl (by rw [last]), clock⟩
       simp only [tcpWriteCalls, wrote, there, Std.bind_ok, eq_false more, ↓reduceIte]
 
