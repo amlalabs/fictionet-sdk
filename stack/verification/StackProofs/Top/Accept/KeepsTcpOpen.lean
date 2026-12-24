@@ -26,19 +26,10 @@ variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 host call in `tcpListenCalls` through `Saw.tcp`, `model.tcpRan` and `recordsSeen`. -/
 theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (endpoint : sockets.ListenEndpoint) (next : p.TcpTable)
-    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p (before.withTcp next) nx) :
-    ProgramOf codeOffsets s (before.withTcp next)
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows
@@ -135,19 +126,10 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
     (remote : sockets.Endpoint) (from_ : sockets.ListenEndpoint)
     (next : p.TcpTable) (cx' : iface.context.Context)
     (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx
-      remote from_ = ok (.Ok (), next, cx'))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p (before.withTcp next) nx) :
-    ProgramOf codeOffsets s { before.withTcp next with ifaceState := { before.ifaceState with cx := cx' } }
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+      remote from_ = ok (.Ok (), next, cx')) :
+    KeepsProgram codeOffsets s
+      (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   have hMtu : before.ifaceState.cx.device_ip_mtu = m.base.mtu := stands.reached.lower.deviceMtu
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)

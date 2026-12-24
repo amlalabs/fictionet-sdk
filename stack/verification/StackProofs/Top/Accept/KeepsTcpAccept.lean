@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.KeepsTcpRan
+import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpTableRanOpen
@@ -6,8 +7,11 @@ import StackProofs.Top.Glue.PollTcpTableRanAccept
 
 /-! # The step law for `accept` answering `Ok`
 
-One theorem for each way of `accept_run`. Where no row is opened the law holds without a premise; where one
-is, `nm` is the name the OPEN in the calls gave. Nothing here is a clause of the whole-stack statement. -/
+One theorem for each way of `accept_run`, and one for every way it answers `Ok none` (`keepsProgram_accept_none`).
+Where a row is opened, `nm` is the name the OPEN in the calls gave. Nothing here is a clause of the whole-stack
+statement.
+
+NOT PROVED: `accept` that hands a stream over and whose fresh row was refused (`listenRefused`, `optionsRefused`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
@@ -30,9 +34,7 @@ theorem keepsProgram_accept_unarmed_full (listener kept : sockets.listener.Liste
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err (), next)) :
     KeepsProgram o s (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
-  have hNoCall : (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran).TcpCallsOf [] := by
-    simp [PublicCall.TcpCallsOf, tcpAcceptCalls, hRow, tcpListenFreshCalls, add]
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call hNoCall
+  obtain ⟨rfl, rfl⟩ := saw.of_no_call (accept_full_no_call hRow add ran)
   obtain rfl := no_items read rfl
   have said := shown.said
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
@@ -89,9 +91,7 @@ theorem keepsProgram_accept_pending (listener kept : sockets.listener.Listening)
     (hState : st.state = .Listen ∨ st.state = .SynReceived) :
     KeepsProgram o s (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
-  have hNoCall : (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran).TcpCallsOf [] := by
-    rcases hState with hs | hs <;> simp [PublicCall.TcpCallsOf, tcpAcceptCalls, hRow, hStatus, hs, tcpAcceptWay]
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call hNoCall
+  obtain ⟨rfl, rfl⟩ := saw.of_no_call (accept_pending_no_call hRow hStatus hState ran)
   obtain rfl := no_items read rfl
   have rflNext : next = before.sockets := by
     cases accept_run ran with
@@ -135,19 +135,10 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
     (hStatus : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st))
     (hClosed : st.state = .Closed)
     (hNothingHand : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok true)
-    (hListen : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp h listener.«local» = ok (.Ok (), ts))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p { before with sockets := next } nx) :
-    ProgramOf codeOffsets s { before with sockets := next }
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (hListen : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp h listener.«local» = ok (.Ok (), ts)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   have rflNext : next = { before.sockets with tcp := ts } := by
     cases accept_run ran with
     | unarmed r _ => rw [hRow] at r; cases r
@@ -607,19 +598,10 @@ theorem keepsProgram_accept_unarmed_listening (listener kept : sockets.listener.
     (hRow : listener.row = none)
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, ss1))
     (set : sockets.tcp.TcpSockets.set_options p.tcp ss1.tcp fresh listener.options = ok (.Ok (), ts))
-    (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts fresh listener.«local» = ok (.Ok (), ts1))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) { ss1 with tcp := ts1 } kept ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) { ss1 with tcp := ts1 } kept ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx) :
-    ProgramOf codeOffsets s { before with sockets := { ss1 with tcp := ts1 } }
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts fresh listener.«local» = ok (.Ok (), ts1)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) { ss1 with tcp := ts1 } kept ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   have hKeptRow : kept.row = some fresh := by
     cases accept_run ran with
     | unarmed _ arm =>
@@ -644,19 +626,10 @@ theorem keepsProgram_accept_handover_listening (listener kept : sockets.listener
       ok (.Ok (some h), { ss1 with tcp := ts1 }, kept))
     (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, ss1))
     (set : sockets.tcp.TcpSockets.set_options p.tcp ss1.tcp fresh listener.options = ok (.Ok (), ts))
-    (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts fresh listener.«local» = ok (.Ok (), ts1))
-    {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
-    {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith codeOffsets s n before m g r)
-    (saw : (PublicCall.accept (p := p) (before := before) listener minted (.Ok (some h)) { ss1 with tcp := ts1 } kept ran).Saw m nx seen)
-    (shown : StepOf (PublicCall.accept (p := p) (before := before) listener minted (.Ok (some h)) { ss1 with tcp := ts1 } kept ran) step)
-    (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
-    (clock : TcpClock g step tcpNow)
-    (reached : PublicReached p { before with sockets := { ss1 with tcp := ts1 } } nx) :
-    ProgramOf codeOffsets s { before with sockets := { ss1 with tcp := ts1 } }
-      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) := by
+    (listen : sockets.tcp_calls.TcpSockets.listen p.tcp ts fresh listener.«local» = ok (.Ok (), ts1)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.accept (p := p) (before := before) listener minted (.Ok (some h)) { ss1 with tcp := ts1 } kept ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
   have hKeptRow : kept.row = some fresh := by
     cases accept_run ran with
     | handover _ _ _ _ arm =>
@@ -687,11 +660,27 @@ theorem keepsProgram_accept_handover_listening (listener kept : sockets.listener
   exact keeps_accept_listenFresh_listening ran add set listen hKeptRow hCallsEqAcc
     stands saw shown read told_.2.2.2.1 clock reached
 
+/-- `KeepsProgram` for `accept` answering `Ok none`, whichever way it went. -/
+theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)
+    (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64) (next : p.Sockets)
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (.Ok none, next, kept)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.accept (p := p) (before := before) listener minted (.Ok none) next kept ran) := by
+  cases accept_run ran with
+  | unarmed row arm =>
+    cases arm with
+    | full add => exact keepsProgram_accept_unarmed_full _ _ minted _ ran row add
+    | listening add set listen => exact keepsProgram_accept_unarmed_listening _ _ minted ran row add set listen
+  | pending row status waits => exact keepsProgram_accept_pending _ _ minted _ ran row status waits
+  | relisten row status closed nothing listen =>
+    exact keepsProgram_accept_relisten _ _ minted _ ran row status closed nothing listen
+
 #print axioms keepsProgram_accept_unarmed_full
 #print axioms keepsProgram_accept_pending
 #print axioms keepsProgram_accept_relisten
 #print axioms keepsProgram_accept_unarmed_listening
 #print axioms keepsProgram_accept_handover_full
 #print axioms keepsProgram_accept_handover_listening
+#print axioms keepsProgram_accept_none
 
 end StackAccept
