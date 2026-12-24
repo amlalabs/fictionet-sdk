@@ -21,7 +21,7 @@ theorem PublicReached.tcp_send_room_ran {p : PublicProfile} {before : p.State} {
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     TcpTableRan p.tcp p.storage.tcpLayer model.base.mtu opens timed before.sockets.tcp
       (back (loanReturned answer written)) := by
-  have clock := (StackEffect.ClockKept.send_room_leaves (tcp := p.tcp) rfl).of_run ran (loanReturned answer written)
+  have clock := ((StackEffect.ClockKept.send_room_leaves (tcp := p.tcp) (.refl _)).of_run ran (loanReturned answer written)).1
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
     fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
   cases answer with
