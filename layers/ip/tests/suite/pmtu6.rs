@@ -6,9 +6,9 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Holds, Layer, Sending, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, Retry, Sending, Takes};
 use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
-use fictionet_interface_packets::{IpInput, ToIp};
+use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
     NO_ROUTE4, NO_ROUTE6, PMTU6_SLOTS, Route4, Route6, Slot, layout, pmtu6_slot,
@@ -500,6 +500,40 @@ fn a_deferral_at_a_later_call_waits_until_the_time_after_that_call() {
     assert!(ip.prepare(20).is_none(), "not offered again at 20");
     assert_eq!(ip.wake(), 21, "polled again at the time after 20");
     assert!(ip.prepare(21).is_some(), "offered again at 21");
+}
+
+/// A reply put off until 1000 is dropped when its hop does not resolve. The
+/// wait stays: a later reply to that hop waits until 1000 too, unless the
+/// layer below says it may go.
+#[test]
+fn a_reply_put_off_and_dropped_leaves_its_wait_to_the_next_one_to_that_hop() {
+    for told in [false, true] {
+        let mut ip = build();
+        let _ = arrive(&mut ip, 10, &echo_request(100));
+        let next_hop = ip.prepare(10).expect("owed").requested.next_hop;
+        ip.deferred_for(10, Retry::At(1000));
+        let gone = AddressUnreachable {
+            resolution: 1,
+            next_hop,
+            packet: &[][..],
+        };
+        assert!(matches!(
+            ip.arrive(20, ToIp::Unreachable(gone)),
+            Arrival::Done
+        ));
+        assert_eq!(ip.host.icmp.len, 0, "dropped with its hop");
+        let _ = arrive(&mut ip, 30, &echo_request(100));
+        assert_eq!(ip.host.icmp.len, 1, "the next one is owed");
+        assert!(ip.prepare(30).is_none());
+        assert_eq!(ip.wake(), 1000);
+        if told {
+            ip.unblocked();
+            assert!(ip.prepare(30).is_some());
+        } else {
+            assert!(ip.prepare(999).is_none());
+            assert!(ip.prepare(1000).is_some());
+        }
+    }
 }
 
 /// An Echo Request with a code other than 0 (RFC 4443 4.1 gives 0 and says

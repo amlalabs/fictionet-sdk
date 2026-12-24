@@ -13,34 +13,47 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-/-- What a call at `now` that is no setting and no report of the link may do to IP: `HostMoves`, and every reassembly slot in
-use times what it did or was opened in this call. -/
+/-- The deferral and its retry are kept, or both are cleared. -/
+def DeferralKept (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
+  (ip'.deferred_at = ip.deferred_at ∧ ip'.retry = ip.retry) ∨
+    (ip'.deferred_at = core.num.U64.MAX ∧ ip'.retry = none)
+
+theorem DeferralKept.trans {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (first : DeferralKept a b) (next : DeferralKept b c) : DeferralKept a c := by
+  unfold DeferralKept at *
+  grind
+
+/-- What a call at `now` that is no setting and no report of the link may do to IP: `HostMoves`, every reassembly slot in
+use times what it did or was opened in this call, and the deferral is kept or cleared. -/
 structure IpMoves (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   host : HostMoves now ip.host ip'.host
   slots : SlotsMove mem ip.host.config.reassembly_timeout_ms ip.host.now ip'.host.now
     ip.reasm.slots ip'.reasm.slots
+  deferral : DeferralKept ip ip'
 
 namespace IpMoves
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
   {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-theorem of_host (host : HostMoves now a.host b.host) (slots : b.reasm.slots = a.reasm.slots) :
-    IpMoves mem now a b := ⟨host, slots ▸ (SlotsKept.refl _).move _ _ _⟩
+theorem of_host (host : HostMoves now a.host b.host) (slots : b.reasm.slots = a.reasm.slots)
+    (deferral : DeferralKept a b := by exact .inl ⟨rfl, rfl⟩) :
+    IpMoves mem now a b := ⟨host, slots ▸ (SlotsKept.refl _).move _ _ _, deferral⟩
 
-theorem of_kept (host : HostMoves now a.host b.host) (slots : SlotsKept mem a.reasm.slots b.reasm.slots) :
-    IpMoves mem now a b := ⟨host, slots.move _ _ _⟩
+theorem of_kept (host : HostMoves now a.host b.host) (slots : SlotsKept mem a.reasm.slots b.reasm.slots)
+    (deferral : DeferralKept a b := by exact .inl ⟨rfl, rfl⟩) :
+    IpMoves mem now a b := ⟨host, slots.move _ _ _, deferral⟩
 
 theorem refl (a : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : IpMoves mem now a a := of_host (.refl _) rfl
 
 theorem trans (first : IpMoves mem now a b) (next : IpMoves mem now b c) : IpMoves mem now a c := by
-  refine ⟨first.host.trans next.host, ?_⟩
+  refine ⟨first.host.trans next.host, ?_, first.deferral.trans next.deferral⟩
   have same : b.host.config.reassembly_timeout_ms = a.host.config.reassembly_timeout_ms :=
     congrArg (·.1.reassembly_timeout_ms) first.host.settings
   exact first.slots.trans (same ▸ next.slots) first.host.clock next.host.clock
 
 theorem at_time {t : U64} (moves : IpMoves mem t a b) (le : t.val ≤ max a.host.now.val now.val) :
-    IpMoves mem now a b := ⟨moves.host.at_time le, moves.slots⟩
+    IpMoves mem now a b := ⟨moves.host.at_time le, moves.slots, moves.deferral⟩
 
 end IpMoves
 
@@ -48,9 +61,10 @@ end IpMoves
 theorem IpMoves.of_found {a b c : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {at_ : U64}
     (first : IpMoves mem at_ a b) (le : at_.val ≤ max a.host.now.val now.val)
     (host : c.host = { b.host with now := at_ }) (clock : b.host.now.val ≤ at_.val)
-    (slots : SlotsMove mem b.host.config.reassembly_timeout_ms at_ at_ b.reasm.slots c.reasm.slots) :
+    (slots : SlotsMove mem b.host.config.reassembly_timeout_ms at_ at_ b.reasm.slots c.reasm.slots)
+    (deferral : DeferralKept b c := by exact .inl ⟨rfl, rfl⟩) :
     IpMoves mem now a c := by
-  refine (first.trans ⟨?_, ?_⟩).at_time le
+  refine (first.trans ⟨?_, ?_, deferral⟩).at_time le
   · rw [host]; exact .to_clock clock (by omega)
   · rw [host]
     intro i slot read used
@@ -65,7 +79,7 @@ abbrev reported (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (six : Configured6) (g
 
 theorem IpMoves.reported (moves : IpMoves mem now ip ip') (six : Configured6) (gateway6 : U128) :
     IpMoves mem now (reported ip six gateway6) (reported ip' six gateway6) := by
-  refine ⟨{ moves.host with settings := ?_ }, moves.slots⟩
+  refine ⟨{ moves.host with settings := ?_ }, moves.slots, moves.deferral⟩
   have same := moves.host.settings
   simp only [hostSettings, Prod.mk.injEq] at same ⊢
   exact ⟨by rw [same.1], same.2.1, same.2.2.1, same.2.2.2.1, same.2.2.2.2.1, same.2.2.2.2.2.1,

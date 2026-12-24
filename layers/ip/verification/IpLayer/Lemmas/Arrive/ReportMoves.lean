@@ -40,6 +40,6 @@ theorem ip_lower_progress_moves
     IpMoves mem now ip ip' := by
   rcases IpEffect.ip_lower_progress_effect mem ip with same | cleared
   · rw [same] at ran; cases Library.ok_inj ran; exact .refl _
-  · rw [cleared] at ran; cases Library.ok_inj ran; exact .of_host (.refl _) rfl
+  · rw [cleared] at ran; cases Library.ok_inj ran; exact .of_host (.refl _) rfl (.inr ⟨rfl, rfl⟩)
 
 end IpLayerMoves

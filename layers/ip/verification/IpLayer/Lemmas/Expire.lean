@@ -829,13 +829,24 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
+/-- IP with the fields the loop of `Ip::expire` answers. -/
+private abbrev looped (ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 × Re × Sl × Usize × Usize × Usize × U64 × U64 ×
+      Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry) × U64) :
+    Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
+  { ip with
+    host := out.1
+    reasm := { ip.reasm with slots := out.2.2.1 }
+    deferred_at := out.2.2.2.2.2.2.2.1
+    retry := out.2.2.2.2.2.2.2.2.1 }
+
 private theorem ip_expire_loop_moves (laws : MemLaws mem) {i : Usize} {out}
     (ran : Ip.expire_loop mem ip now i = ok out) :
-    IpMoves mem now ip { ip with host := out.1, reasm := { ip.reasm with slots := out.2.2.1 } } := by
+    IpMoves mem now ip (looped ip out) := by
   revert ip i out ran
   apply Ip.expire_loop.fixpoint_induct mem now
     (motive := fun f => ∀ ip i out, f ip i = ok out →
-      IpMoves mem now ip { ip with host := out.1, reasm := { ip.reasm with slots := out.2.2.1 } })
+      IpMoves mem now ip (looped ip out))
   · exact Loop.answers_admissible2 _
   · intro f ih ip i out ran
     dsimp only at ran
@@ -848,7 +859,7 @@ private theorem ip_expire_loop_moves (laws : MemLaws mem) {i : Usize} {out}
         · exact ip_end_slot_moves laws ends
         · cases Library.ok_inj ends; exact .refl _
       have all := first.trans (ih _ _ _ ran)
-      exact ⟨all.host, all.slots⟩
+      exact ⟨all.host, all.slots, all.deferral⟩
     · cases Library.ok_inj ran; exact .refl _
 
 theorem ip_expire_moves (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : IpMoves mem now ip ip' := by
@@ -858,6 +869,6 @@ theorem ip_expire_moves (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip
   obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   have moves := (ip_expire_loop_moves laws loop).at_time (now := now) (by omega)
-  exact ⟨moves.host, moves.slots⟩
+  exact ⟨moves.host, moves.slots, moves.deferral⟩
 
 end IpLayerMoves

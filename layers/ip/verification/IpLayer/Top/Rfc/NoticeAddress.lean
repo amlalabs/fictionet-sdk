@@ -483,7 +483,7 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
     LinkMoves mem (Machines.callNow now) ip out.2 ∧
       match below with
       | .Packet _ => IpMoves mem (Machines.callNow now) ip out.2
-      | _ => True := by
+      | _ => ∀ hop, out.2.retry ≠ some (hop, .OnLowerProgress) := by
   have both : ∀ {b}, IpMoves mem (Machines.callNow now) ip b →
       LinkMoves mem (Machines.callNow now) ip b ∧ IpMoves mem (Machines.callNow now) ip b :=
     fun moves => ⟨moves.link, moves⟩
@@ -506,17 +506,17 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨(ip_address6_moves first).after (ip_lower_progress_moves next), trivial⟩
+    exact ⟨(ip_address6_moves first).after (ip_lower_progress_moves next), IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
-    exact ⟨((ip_unreachable_moves first).trans (ip_lower_progress_moves next)).link, trivial⟩
+    exact ⟨((ip_unreachable_moves first).trans (ip_lower_progress_moves next)).link, IpEffect.ip_lower_progress_timed next⟩
   · obtain ⟨h, link, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, first, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, next, ran⟩ := Library.bind_ok_inv ran
     cases Library.ok_inj ran
     exact ⟨(LinkMoves.before (.of_host (b := { ip with host := h }) (host_link_parameters_moves link) rfl)
       (ip_router6_moves first)).after
-      (ip_lower_progress_moves next), trivial⟩
+      (ip_lower_progress_moves next), IpEffect.ip_lower_progress_timed next⟩
 
 end IpLayerMoves
