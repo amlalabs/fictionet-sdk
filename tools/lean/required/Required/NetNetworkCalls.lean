@@ -16,6 +16,7 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.NetworkWrong.leavesFrame_refuted
   NetAccept.NetworkWrong.refuses_refuted
   NetAccept.NetworkWrong.cuts_refuted
+  NetAccept.NetworkWrong.takesNoRoute_refuted
   NetAccept.NetworkWrong.forgets_refuted
   NetAccept.NetworkWrong.denies_refuted
   NetAccept.NetworkWrong.deaf_refuted
