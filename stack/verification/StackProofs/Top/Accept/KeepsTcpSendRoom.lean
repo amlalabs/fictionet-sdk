@@ -104,7 +104,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have rows := sameTcpRows_of_written (before := before) wrote rfl rfl rfl
   obtain ⟨⟨count, places, isCount⟩, entries, small⟩ := stands.program.tcpPlaces.written wrote
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ⟨rows.back, rows.forth⟩
-    (stands.reached.tcp.heldBut (stands.reached.tcp_send_room_ran (timed := false) ran length))
+    (stands.reached.tcpLive.heldBut (stands.reached.tcp_send_room_ran (timed := false) ran length))
     ⟨⟨count, ?_, isCount⟩, entries, small⟩ now ?_
   · unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at places ⊢
     simp only [lift, Std.bind_ok] at places ⊢
@@ -169,7 +169,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1
     ⟨fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries ▸ found, here⟩, rfl, rfl, rfl⟩,
       fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries.symm ▸ found, here⟩, rfl, rfl, rfl⟩⟩
-    (stands.reached.tcp.heldBut ⟨⟨_, calls⟩, tables⟩)
+    (stands.reached.tcpLive.heldBut ⟨⟨_, calls⟩, tables⟩)
     (stands.program.tcpPlaces.ran ⟨calls, tables⟩ (entries.symm ▸ stands.program.tcpPlaces.2.1)) now ?_
   rintro h e ⟨minted', ⟨es, found, here⟩, tag⟩
   have was := stands.program.tcp h e ⟨minted', ⟨es, entries ▸ found, here⟩, tag⟩
