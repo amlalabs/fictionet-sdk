@@ -307,7 +307,7 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
       (r.and (recordsSeen seen items)) := by
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
+      (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨calls, steps, hCallsOf, _, _, rfl⟩ := saw_tcp_step saw named0
   obtain rfl : calls = calls0 := Library.ok_inj (hCallsOf.symm.trans named0)
   obtain rfl := no_items read (udps_tcpRanSeen steps calls)
@@ -682,7 +682,7 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
       (r.and (recordsSeen seen items)) := by
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
+      (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨hOnly, _, hNow, hEp, slot, es', who, ans, pulls, settled, hRow, hCallsEq, _, hPulls, hRef', hLen', hAt', hOther'⟩ :=
     public_tcp_remove_ok_entries p.storage.tcpEntries ran named0 hRead
@@ -732,7 +732,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
       (r.and (recordsSeen seen items)) := by
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
+      (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨hOnly, _, hNow, hEp, slot, es', hRow, hRef', hLen', hAt', hOther', hKind⟩ :=
     public_tcp_release_ok_entries p.storage.tcpEntries ran named0 hRead

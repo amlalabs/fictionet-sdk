@@ -26,8 +26,8 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
 variable (tcp) in
-/-- The way from `before` to `after` is a list of host calls at the clock of the table, whose OPENs ask
-for rows of `opens`. The table keeps its clock. -/
+/-- The way from `before` to `after` is a list of host calls at the clock of the table, whose OPENs and
+settlements ask for rows of `opens`. The table keeps its clock. -/
 def TcpTableRan (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32) (opens : Usize → Prop) (timed : Bool)
     (before after : TcpSocks) : Prop :=
   (∃ calls, TcpHostRan TcpMem laws mtu opens timed before.now (tcpAtMtu before.host mtu) calls (tcpAtMtu after.host
@@ -40,7 +40,7 @@ variable {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemo
 
 variable (tcp) in
 /-- The way from `before` to `after` is the host calls `calls`, in order, at the clock of the table, whose
-OPENs ask for rows of `opens`. The table keeps its clock. -/
+OPENs and settlements ask for rows of `opens`. The table keeps its clock. -/
 def TcpTableRanCalls (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32) (opens : Usize → Prop) (timed : Bool)
     (before : TcpSocks) (calls : List (TcpSettleCall × TcpSettleAnswer)) (after : TcpSocks) : Prop :=
   TcpHostRan TcpMem laws mtu opens timed before.now (tcpAtMtu before.host mtu) calls (tcpAtMtu after.host mtu) ∧
@@ -185,20 +185,20 @@ theorem TcpTableRan.of_open_active {row : Usize} {here there : fictionet_core.ad
     TcpTableRan tcp laws mtu opens timed one two := (TcpTableRanCalls.of_open_active set v6 asked ran clock).ran
 
 /-- A settle the table ran, with its place and its answer. -/
-theorem TcpTableRanCalls.of_settle {at_ : Usize} {settled : Bool}
+theorem TcpTableRanCalls.of_settle {at_ : Usize} {settled : Bool} (asked : opens at_)
     (ran : Tcp.settle TcpMem one.host at_ = ok (settled, two.host))
     (clock : two.now = one.now := by rfl) :
     TcpTableRanCalls tcp laws mtu opens timed one [(.inr (.inl at_), .inr (.inl settled))] two := by
   have ignores := tcp_settle_ignores_mtu (mem := TcpMem) at_
-  refine TcpTableRanCalls.of_call (question := .inr (.inl at_)) (answer := .inr (.inl settled)) trivial trivial ?_
+  refine TcpTableRanCalls.of_call (question := .inr (.inl at_)) (answer := .inr (.inl settled)) trivial asked ?_
     (.inl (ignores.keeps ran)) clock
   dsimp only [tcpHostApiWithSettleOn]
   rw [ignores.at ran mtu, Std.bind_ok, Std.uncurry_apply_pair]
 
-theorem TcpTableRan.of_settle {at_ : Usize} {settled : Bool} (ran : Tcp.settle TcpMem one.host at_ = ok (settled,
-    two.host))
+theorem TcpTableRan.of_settle {at_ : Usize} {settled : Bool} (asked : opens at_)
+    (ran : Tcp.settle TcpMem one.host at_ = ok (settled, two.host))
     (clock : two.now = one.now := by rfl) :
-    TcpTableRan tcp laws mtu opens timed one two := (TcpTableRanCalls.of_settle ran clock).ran
+    TcpTableRan tcp laws mtu opens timed one two := (TcpTableRanCalls.of_settle asked ran clock).ran
 
 private theorem ran_of_replay {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} {rows : C} (plain : TcpCallPlain call)
