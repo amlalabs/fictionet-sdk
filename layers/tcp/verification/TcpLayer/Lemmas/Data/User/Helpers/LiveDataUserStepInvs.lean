@@ -738,7 +738,8 @@ theorem live_dataUser_step_invs
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact ⟨hr_idle_exact.1, hr_idle_exact.2.1, hr_idle_exact.2.2.1, hr_idle_exact.2.2.2,
           KaOwedDue.frame (hnb.idle_deadlines_exact nm.row row hslot).2.2.2.2 hr_ka_owed hr_max hr_una
-            hr_ka_from hr_ka_ms hr_lka hr_rto hnow_mono hr_probes⟩
+            hr_ka_from hr_ka_ms hr_lka hr_rto hnow_mono hr_probes
+            (fun kept eligible => (kept (hr_state ▸ eligible)).imp hr_owes (by rw [hr_def]; exact id))⟩
       · exact hnb.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩

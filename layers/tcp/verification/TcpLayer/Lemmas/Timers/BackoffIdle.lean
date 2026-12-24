@@ -219,13 +219,15 @@ theorem kaOwedDue_of_owed_due {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
         keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } :
           conn.Conn Bf Rn) ≤ t ∧
         keepAliveDeadline ({ row with incarnation.keep_alive_owed := conn.KeepAlive.No } :
-          conn.Conn Bf Rn) < seq.FAR.val)) :
+          conn.Conn Bf Rn) < seq.FAR.val))
+    (ready : row.owes = true) :
     KaOwedDue row := by
   rcases h with h | ⟨-, hle, hlt⟩
   · exact KaOwedDue.of_no h
   · intro _ _
     obtain ⟨k1, k3⟩ := KaOwedDue.at_deadline hle hlt
-    refine ⟨fun hp0 => ?_, fun hl => Nat.le_trans (k3 hl) ht⟩
+    refine ⟨fun hp0 => ?_, fun hl => Nat.le_trans (k3 hl) ht,
+      fun _ => .inl ready⟩
     have hnot : ¬ 0 < row.probes_unanswered.val := by omega
     simp only [hnot, ↓reduceIte] at k1
     exact ⟨Nat.le_trans k1.1 ht, k1.2⟩

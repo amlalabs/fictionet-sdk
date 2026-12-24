@@ -641,7 +641,7 @@ theorem rowEmitStepResidual_of_minimal
         rw [hno] at hown; cases hown
     obtain ⟨d1, d3⟩ := hdue hown hmu
     obtain ⟨_, _, _, _, s5, s6, _⟩ := hrm0.settings_sync
-    obtain ⟨_, hal2, _, hal4⟩ := hrm0.alive_sync hft
+    obtain ⟨_, hal2, _, hal4, _⟩ := hrm0.alive_sync hft
     obtain ⟨hlh_rx, hkf_rx, hkf_t⟩ := hal2 hon
     have hnow_v : row.now.val = s'.clock.val := by rw [hnow]
     refine ⟨?_, ?_, ?_⟩
@@ -665,7 +665,7 @@ theorem rowEmitStepResidual_of_minimal
         rw [hfar] at hlk
         rw [← hlk, hnow_v] at before
         exact (Nat.not_lt_of_ge before) hclkInv.clock_lt_far
-      · have h3 := d3 hfar
+      · have h3 := d3.1 hfar
         have h4 : ((row.last_keep_alive.val : Nat) : Rat) + (row.incarnation.rtt.rto.val : Rat) ≤
             (s'.clock.val : Rat) := by
           rw [← hnow_v]; exact_mod_cast h3

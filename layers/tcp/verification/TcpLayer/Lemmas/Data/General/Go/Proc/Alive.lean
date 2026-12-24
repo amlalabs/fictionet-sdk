@@ -226,6 +226,7 @@ The row premises are the native tail's:
 * `hprobes`: no keep-alive unanswered (`heard` clears the count when idle is
   on; with idle off the keep-alive interval is off, and the count is zero);
 * `hheard`: with idle on, `heard` set the heard and keep-alive clocks to now;
+* `hforgot`: `heard` cleared the last keep-alive;
 * `hzwp`: outside TIME-WAIT, the probes are answered on the row exactly
   when its window is zero after the receive and an effective zero-window
   probe went before it. -/
@@ -241,6 +242,7 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (hidle : c'.idle = c.idle)
     (hprobes : c'.probes_unanswered = 0#u8)
     (hheard : c'.idle = .On → c'.last_heard = c.now ∧ c'.keep_alive_from = c.now)
+    (hforgot : c'.last_keep_alive = seq.FAR)
     (hzwp : c'.state ≠ .TimeWait →
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
@@ -252,7 +254,7 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   intro _
   rw [hproto, hagreed]
   obtain ⟨-, hold2, -⟩ := hold hft
-  refine ⟨?_, fun hon => ?_, fun htw => ?_, fun _ t0 h0 => ?_⟩
+  refine ⟨?_, fun hon => ?_, fun htw => ?_, fun _ t0 h0 => ?_, .of_moved hforgot fun hon => ?_⟩
   · rw [keepAlivesUnanswered_proc _ _ _ x hact hws, hprobes]
     simp
   · obtain ⟨hlh, hkf⟩ := hheard hon
@@ -271,6 +273,8 @@ theorem alive_sync_proc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   · rw [probesAnswered_proc _ _ _ x hact hack hws]
     exact hzwp htw
   · rw [lastKeepAliveTime_proc _ _ _ x hact hws] at h0; cases h0
+  · rw [(hheard hon).2, procInc_entries, ← hxt]
+    exact ⟨_, List.mem_append_right _ List.mem_cons_self, trivial, Nat.le_refl _⟩
 
 #print axioms alive_sync_proc
 

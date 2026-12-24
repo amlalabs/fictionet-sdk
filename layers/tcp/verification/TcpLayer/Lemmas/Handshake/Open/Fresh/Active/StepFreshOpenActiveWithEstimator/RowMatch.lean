@@ -214,7 +214,8 @@ theorem step_fresh_open_active_row_match
          fun _ => by rw [hinc_proto, hr'_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
          fun _ t0 ht0 => by
            rw [hinc_proto] at ht0
-           simp [lastKeepAliveTime, withPrefix, withPrefixAux, keepAliveForm] at ht0⟩
+           simp [lastKeepAliveTime, withPrefix, withPrefixAux, keepAliveForm] at ht0,
+         .of_ineligible (by rw [hr'_st]; rfl)⟩
   case ack_allowance_sync =>
     exact fun _ hns => False.elim (hns hr'_st)
   case ack_owed_read =>

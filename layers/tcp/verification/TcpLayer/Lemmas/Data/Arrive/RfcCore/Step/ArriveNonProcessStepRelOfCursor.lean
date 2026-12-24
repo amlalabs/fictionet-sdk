@@ -718,7 +718,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
           fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
           fun hon => ?_,
           KaOwedDue.frame h4 hka_owed (by rw [hsend]) (by rw [hsend]) hka_from hka_ms hlast_ka
-            (by rw [hrtt]) hnow_ge hprobes⟩
+            (by rw [hrtt]) hnow_ge hprobes
+            (fun kept eligible => (kept (hstate ▸ eligible)).imp howes_mono (by rw [hdef']; exact id))⟩
         obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
         refine ⟨?_, ?_⟩
         · unfold keepAliveDeadline at hka_eq ⊢

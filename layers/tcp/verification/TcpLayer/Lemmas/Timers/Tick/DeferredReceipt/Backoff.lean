@@ -414,6 +414,17 @@ theorem deferred_backoff_branch
         · exact le_refl _
         · exact le_refl _
         · exact b21.trans hle
+    have keepFrom : TcpEffect.KeepAliveEligible row.state → row.send.max = row.send.una →
+        row1.keep_alive_from = row.keep_alive_from := by
+      intro eligible empty
+      rw [hwf.keep_alive_from]
+      rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
+      · rfl
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨not_owed⟩⟩
+        · rfl
+        · rfl
+        · rfl
+        · exact (not_owed ⟨eligible, empty⟩).elim
     have hkeepFromNow : row1.keep_alive_from.val ≤ now.val := by
       rw [hwf.keep_alive_from]
       rcases hready.idle with rfl | ⟨r1, _, rfl, rearmed⟩
@@ -432,7 +443,7 @@ theorem deferred_backoff_branch
     have hrm1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
       deferred_backoff_rmi hm hbounds hcongClean hft hntw hiss huna h5 hdef hle hpair
         hrec horig htr0 hno' hproto' hwf (by rw [hrtoVal, hmarkedRtt])
-        (by rw [hssVal, hmarkedRtt, hmarkedSend]) hkeepFromLe
+        (by rw [hssVal, hmarkedRtt, hmarkedSend]) hkeepFromLe keepFrom
     have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
     have hlive : row.state ≠ .Closed := ne_closed_of_ft hft
     have hE : ∀ e ∈ entriesB, TcpLayerTopTimersTickCloseLog.CloseEntry now.val e := by
@@ -737,7 +748,7 @@ theorem deferred_backoff_branch
         idle_deadlines_exact := ⟨hidleBounds.2.2.1, hidleBounds.2.2.2.1, hidleBounds.2.2.2.2.1,
           hidleBounds.2.2.2.2.2,
           TcpLayerTopTimersBackoffIdle.kaOwedDue_of_owed_due (t := now.val) (by rw [hwf.now])
-            (hwf.keep_alive_owed.imp_right (fun h => ⟨h.1, h.2.2⟩))⟩
+            (hwf.keep_alive_owed.imp_right (fun h => ⟨h.1, h.2.2⟩)) hwf.owes⟩
         rtt_min_floor := by simpa only [hwf.rtt_config] using hS.rtt_min_floor
         timers_wake_eq := hwf.timers_wake_eq
         owed_conn_replies := fun _ _ _ => Or.inl howed

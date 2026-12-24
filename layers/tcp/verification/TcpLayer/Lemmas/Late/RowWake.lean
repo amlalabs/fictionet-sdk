@@ -1,10 +1,11 @@
+import TcpLayer.Lemmas.Timers.Plan.PlanKeepAlive
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Tcp.Earliest
 
 /-! # The host's wake against one row
 
 `Tcp::wake` is no later than the timers of any row that is not put off at the host's clock, and it is
-0 for such a row that owes an ACK, or that was put off earlier. For a row put off at the host's clock it
+0 for such a row that owes an ACK or a keep-alive, or that was put off earlier. For a row put off at the host's clock it
 is no later than the row's timers or the next millisecond, whichever is later. -/
 
 open Aeneas Aeneas.Std Result
@@ -12,7 +13,7 @@ open fictionet_layer_tcp
 open TcpLayerTopInv
 open TcpLayerHostWalks (walk)
 open TcpLayerTopTimersWake (planOf walkEnd earliest_loop_spec near_max_loop_spec)
-open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
+open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing keep_alive_owed_plan_not_nothing)
 open TcpLayerTopTimersWakeStep (isDefRow earliest_deferred_with_bounds)
 open TcpLayerScoreboard (ok_inj)
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -31,10 +32,20 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 def RowPutOff (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) : Prop :=
   (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ s.clock = s.deferred_at
 
-/-- The row owes an ACK now, or the layer below put it off. -/
+/-- An ACK, or a keep-alive with nothing outstanding, in a state that sends it. -/
+def Owed (row : conn.Conn Bf Rn) : Prop :=
+  (row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ row.ack_owed = true) ∨
+    (TcpEffect.KeepAliveEligible row.state ∧ row.keep_alive_owed = .Owed ∧ row.send.max = row.send.una)
+
+/-- The row owes one of them now, or the layer below put it off. -/
 def OwesNow (row : conn.Conn Bf Rn) : Prop :=
-  (row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ row.ack_owed = true ∧ row.owes = true) ∨
-    (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
+  (Owed row ∧ row.owes = true) ∨ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0
+
+private theorem Owed.plans {p : output.Planned} (owed : Owed row) (plan : planOf mem row = ok p) :
+    p ≠ .Nothing := by
+  rcases owed with ⟨open_, connected, sent, ack⟩ | ⟨state, owed, empty⟩
+  · exact ack_owed_plan_not_nothing mem row p plan ack open_ connected sent
+  · exact keep_alive_owed_plan_not_nothing mem row p plan state owed empty
 
 private theorem le_far (x : U64) : x.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
 
@@ -90,8 +101,8 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     swap
     · exact absurd ⟨masked bit, bit⟩ notDeferred
     obtain ⟨p, plan⟩ := plans i row inside read
-    exact (cold ⟨i, row, p, Nat.zero_le _, inside, read, notDeferred, plan, owes.2.2.2.2,
-      Or.inr (ack_owed_plan_not_nothing mem row p plan owes.2.2.2.1 owes.1 owes.2.1 owes.2.2.1)⟩).elim
+    exact (cold ⟨i, row, p, Nat.zero_le _, inside, read, notDeferred, plan, owes.2,
+      Or.inr (owes.1.plans plan)⟩).elim
   · have none_ : (s.deferred_mask != 0#u8) = false := Bool.eq_false_iff.mpr putOff
     simp only [none_, Bool.false_eq_true, ↓reduceIte, counted, bind_ok] at run
     change walk mem s count seq.FAR 0#usize = ok w at run
@@ -121,7 +132,7 @@ theorem wake_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     swap
     · exact absurd unmarked bit
     obtain ⟨p, plan⟩ := plans i row inside read
-    exact (cold ⟨i, row, p, Nat.zero_le _, inside, read, plan, owes.2.2.2.2,
-      Or.inr (ack_owed_plan_not_nothing mem row p plan owes.2.2.2.1 owes.1 owes.2.1 owes.2.2.1)⟩).elim
+    exact (cold ⟨i, row, p, Nat.zero_le _, inside, read, plan, owes.2,
+      Or.inr (owes.1.plans plan)⟩).elim
 
 end TcpLayerLetGo

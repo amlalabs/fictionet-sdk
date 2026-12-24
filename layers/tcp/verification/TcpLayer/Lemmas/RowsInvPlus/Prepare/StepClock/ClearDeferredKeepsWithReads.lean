@@ -463,9 +463,12 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         exact hnb.idle_positive_and_eligible i row hrow hne
       idle_deadlines_exact := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
+        have ready := walkRow_ready b row
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [heq]
-        exact hnb.idle_deadlines_exact i row hrow
+        rw [heq] at ready ⊢
+        obtain ⟨d1, d2, d3, d4, d5⟩ := hnb.idle_deadlines_exact i row hrow
+        exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+          (ready := fun kept eligible => ready (kept eligible))⟩
       rtt_min_floor := fun i row' hs => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
         obtain ⟨o, c, heq⟩ := walkRow_eq b row

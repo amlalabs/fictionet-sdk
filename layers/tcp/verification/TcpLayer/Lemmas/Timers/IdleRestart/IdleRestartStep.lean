@@ -278,6 +278,7 @@ theorem slotInv_after_idleRestart
         simpa only [hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
           hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
+          RowReadyOrDeferred, hframe.owes, hframe.cold_mask,
           TcpEffect.halfOpenPassive, TcpEffect.inSynReceived, TcpLayerReturnsToListen.returnsToListen,
           TcpLayerReturnsToListen.openedPassive, TcpLayerReturnsToListen.noFin, hopened,
           hframe.keep_alive_from, hframe.last_keep_alive, hframe.outstanding_since, hframe.last_heard, hframe.send,

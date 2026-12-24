@@ -243,6 +243,7 @@ theorem ack_timer_unacked_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Ms
 
 theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {inc' : Inc Msg}
     (unchanged : ∀ p, p ∉ TcpLayerTopTimersTickRtoShape.backoffChangedParts → p.Same r row)
+    (outstanding : r.send.una.val < r.send.max.val)
     (advance : r.keep_alive_from.val ≤ row.keep_alive_from.val)
     (lastKeep : row.last_keep_alive = r.last_keep_alive)
     (before : Fld.alive_sync.holds deviceMtu lwB lwE l' nm r inc') :
@@ -256,7 +257,12 @@ theorem alive_sync_backoff {row : conn.Conn Bf Rn} {l' : List (CallsEv Msg)} {in
   simp only [Fld.holds, state, probes, idle, heard, window, answered]
   intro four
   obtain ⟨probeCount, times, probeAnswer⟩ := before four
-  refine ⟨probeCount, ?_, probeAnswer.1, by rw [lastKeep]; exact probeAnswer.2⟩
+  have una : row.send.una = r.send.una := unchanged .sendUna (by decide)
+  have max : row.send.max = r.send.max := unchanged .sendMax (by decide)
+  refine ⟨probeCount, ?_, probeAnswer.1, by rw [lastKeep]; exact probeAnswer.2.1, fun _ empty => ?_⟩
+  rotate_left 1
+  · rw [una, max] at empty
+    exact absurd (congrArg UScalar.val empty) (by omega)
   intro on
   obtain ⟨lastHeard, keepFrom, lastKeepIn⟩ := times on
   exact ⟨lastHeard, fun x member => le_trans (keepFrom x member) advance,

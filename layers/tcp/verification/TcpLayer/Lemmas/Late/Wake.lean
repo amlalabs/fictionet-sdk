@@ -37,7 +37,7 @@ theorem wake_before_late_ack (rel : TcpTopRel mem laws config key cookieKey devi
   left
   obtain ⟨timers, now⟩ := (wake_row rows rel.host_queue active.1 open_ run).1 putOff
   rcases where_ with ⟨ack, owes⟩ | ⟨_, bit, _⟩ | ⟨_, inTime⟩
-  · rw [now (.inl ⟨open_, connected, sent, ack, owes⟩)]; exact Nat.zero_le _
+  · rw [now (.inl ⟨.inl ⟨open_, connected, sent, ack⟩, owes⟩)]; exact Nat.zero_le _
   · rw [now (.inr bit)]; exact Nat.zero_le _
   · have wakes := notBefore.timers_wake_eq at_ row active.1
     omega

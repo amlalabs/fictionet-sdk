@@ -308,7 +308,10 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       time_wait_only := h.time_wait_only
       user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := by
+        obtain ⟨d1, d2, d3, d4, d5⟩ := h.idle_deadlines_exact
+        exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+          (ready := fun _ _ => .inl rfl)⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
       owed_conn_replies := fun _ _ _ => Or.inl hrd
@@ -434,7 +437,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         obtain ⟨k1, k3⟩ := KaOwedDue.at_deadline (t := now.val)
           (by rw [← hka_eq]; exact hkr) (by rw [← hka_eq]; exact hkr2)
         rw [hnv] at k1 k3
-        refine ⟨fun hp0 => ?_, k3⟩
+        refine ⟨fun hp0 => ?_, k3, fun _ => .inl howes⟩
         have hpr0 : row.probes_unanswered.val = 0 := by simpa [TcpEffect.owedAckRow] using hp0
         have hnot : ¬ 0 < row.probes_unanswered.val := by omega
         simp only [hnot, ↓reduceIte] at k1
