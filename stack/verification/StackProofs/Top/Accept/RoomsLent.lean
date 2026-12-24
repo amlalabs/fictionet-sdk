@@ -32,12 +32,17 @@ def RoomsLent (state : p.State) (g : Program) : Prop :=
   ∀ h, g.room h ≠ [] → h ∈ g.tcps ∧
     ∃ loan : TcpRoomLoan, loan.handle = h ∧ TcpRoomStands p.tcp p.storage.tcpLayer loan state.sockets.tcp
 
+/-- An OPEN leaves no octets in the room of its socket, and the other rooms as they were. -/
+private theorem room_of_opened {row : sockets.TcpHandle} {nm : fictionet_interface_streams.tcp.TcpName}
+    {listens : Option sockets.ListenEndpoint} (some_ : (g.opened row nm listens).room h ≠ []) : g.room h ≠ [] := by
+  simp only [Program.opened, put] at some_
+  grind
+
 private theorem Relisted.room {calls : List UserCall} {row : sockets.TcpHandle} {listener : sockets.listener.Listening}
     (relisted : Relisted calls g told r row listener) (some_ : told.room h ≠ []) :
     g.room h ≠ [] ∧ (h ∈ g.tcps → h ∈ told.tcps) := by
   obtain ⟨_, _, -, -, rfl, -⟩ := relisted
-  simp only [Program.opened, put] at some_ ⊢
-  grind
+  exact ⟨room_of_opened some_, id⟩
 
 private theorem NextRow.room {calls : List UserCall} {listener kept : sockets.listener.Listening}
     (next : NextRow calls g told s r listener kept) (some_ : told.room h ≠ []) :
@@ -55,12 +60,12 @@ private theorem Tells.room {step : Step} (tells : Tells o s r more g told step) 
   case tcpListen _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, -, -, rfl, -⟩ := tcp
-      grind [Program.opened, put]
+      exact .inl ⟨room_of_opened some_, id⟩
     · exact .inl (tcp.2.2 ▸ ⟨some_, id⟩)
   case tcpConnect _ _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp
-      grind [Program.opened, put]
+      exact .inl ⟨room_of_opened some_, id⟩
     · exact .inl (tcp.2.1 ▸ ⟨some_, id⟩)
   case tcpAccept listener answer _ =>
     rcases answer with (_ | _) | _
