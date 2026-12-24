@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.IpDutiesOnTime
 import StackProofs.Top.Accept.LogsUntil
 import StackProofs.Top.Accept.TcpOnClock
+import StackProofs.Top.Glue.PollDeadlineIp
 import StackProofs.Top.Glue.PollNetTraceStepLowerStamped
 
 /-! # The last join: what one call put on record is on the clock
