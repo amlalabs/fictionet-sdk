@@ -76,7 +76,7 @@ theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens timed now 
       (ih after fun c more => within c (List.mem_cons_of_mem _ more))
   | rows same _ ih =>
     exact (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders.heldBut.trans
-      (ih (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live) within)
+      (ih (openResolutionRelWithSettle_of_rowsAgree same live) within)
   | room held _ ih => exact (RowsKept.of_rowsHeld held).holders.heldBut.trans (ih (live.of_rowsHeld held) within)
   | sent _ place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
@@ -97,7 +97,7 @@ theorem TcpHostRan.seats (ran : TcpHostRan mem laws deviceMtu opens timed now ho
     exact (SeatsKept.of_call laws (related_counted live) ran).trans (ih after)
   | rows same _ ih =>
     exact (RowsKept.of_reads same.count fun i => .inl (same.row i)).seats.trans
-      (ih (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live))
+      (ih (openResolutionRelWithSettle_of_rowsAgree same live))
   | room held _ ih => exact (RowsKept.of_rowsHeld held).seats.trans (ih (live.of_rowsHeld held))
   | sent _ place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
@@ -240,6 +240,7 @@ theorem TcpTableLive.opened (live : TcpTableLive p m one) {who : fictionet_inter
     ∀ row, SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst two.host who.row row →
       HeldFor (some who.generation) row := by
   obtain ⟨_, _, rel⟩ := live
-  exact ran.1.opened opening rel later
+  have held := ran.1.opened opening rel later
+  exact held
 
 end StackGlue.Poll
