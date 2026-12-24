@@ -1,5 +1,5 @@
+import NetProofs.Acceptance.OpenCalls
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Top.Glue.PollNetTraceStart
 
 /-! # A network a program has -/
 
@@ -10,11 +10,7 @@ set_option autoImplicit false
 
 namespace NetAccept
 
-/-- A program has this network: the constructors made one, and public calls led here. That `Builder::build` makes
-such a start is not said here. -/
-def Reached {p : PublicProfile} (n : NetOf p) : Prop :=
-  ∃ (dev : p.D) (initial : p.State), Nonempty (PublicNetStart p initial) ∧
-    Nonempty (PublicTrace p initial (stateOf n dev))
+/-! `Reached`, a network a program has, is the one of `NetProofs.Acceptance.OpenCalls`. -/
 
 /-- The call may count up the stamp the stack puts on its addresses: a call that sets the addresses or `any_ip`, and each
 poll, in which the link may tell IP of an IPv6 address or a router. No other call does, and none more than three times. -/
