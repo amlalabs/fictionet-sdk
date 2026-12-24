@@ -14,7 +14,7 @@ generation: `OpenPassive`, `Abort`, then `SocketSet::new`. It holds of a set bui
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (NumbersKept RowsNumbered)
+open TcpLayerTopJoin (NumbersKept HoldersKept)
 
 set_option autoImplicit false
 

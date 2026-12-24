@@ -14,7 +14,7 @@ theirs, which is free once TCP settled the row. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
-open TcpLayerTopJoin (RowsNumbered)
+open TcpLayerTopJoin (HoldersKept)
 
 set_option autoImplicit false
 
@@ -45,12 +45,12 @@ theorem TcpFreeUnnamed.names_given {t last : TE} (names : StackEffect.NamesGiven
   induction names with
   | over => exact free
   | @passed t _ _ _ i lent _ ih =>
-    refine ih (free.write tcpEntries (RowsNumbered.refl _).kept lent rfl fun e here isFree row slot => ?_)
+    refine ih (free.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e here isFree row slot => ?_)
     obtain ⟨es, _, read, lent', _⟩ := tcpEntries t
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent'.symm.trans lent)
     exact free _ read i e row here isFree slot
   | named lent _ _ names _ ih =>
-    refine ih (free.write tcpEntries (RowsNumbered.refl _).kept lent rfl fun e here isFree => ?_)
+    refine ih (free.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e here isFree => ?_)
     cases here
     rw [names] at isFree
     cases isFree
@@ -58,7 +58,7 @@ theorem TcpFreeUnnamed.names_given {t last : TE} (names : StackEffect.NamesGiven
 theorem TcpFreeUnnamed.leave (free : TcpFreeUnnamed tcp ts) {slot : Usize} {after}
     (run : sockets.tcp.TcpSockets.leave tcp ts slot = ok after) : TcpFreeUnnamed tcp after := by
   obtain ⟨es, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp run
-  refine free.write tcpEntries (RowsNumbered.refl _).kept lent rfl fun e left isFree => ?_
+  refine free.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e left isFree => ?_
   cases here : es[slot]? with
   | none => rw [here] at left; cases left
   | some _ => rw [here] at left; cases left; cases isFree

@@ -1,12 +1,12 @@
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import TcpLayer.Top.Join.NumbersKept
 import TcpLayer.Top.Join.RowsHeldRel
-import TcpLayer.Top.Join.RowsNumberedInPlace
+import TcpLayer.Top.Join.HoldersInPlace
 
 /-! # The host calls of one call on the table number no row but those they open -/
 
 open Aeneas Aeneas.Std Result fictionet_core
-open TcpLayerTopJoin (NumbersKept RowsKept RowsNumbered TcpSettleCall TcpSettleAnswer LayerEvSettle)
+open TcpLayerTopJoin (NumbersKept RowsKept HoldersKept TcpSettleCall TcpSettleAnswer LayerEvSettle)
 
 set_option autoImplicit false
 
@@ -23,7 +23,7 @@ theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
     NumbersKept mem opens host last := by
   induction ran generalizing log events with
-  | nil host => exact (RowsNumbered.refl host).kept
+  | nil host => exact (HoldersKept.refl host).numbers
   | @call before _ _ _ _ _ _ admitted within ran _ ih =>
     have counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n := by
       obtain ⟨_, _, top, _⟩ := id live
@@ -36,16 +36,16 @@ theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
     exact (NumbersKept.of_call laws counted ran within).trans (ih after)
   | rows same _ ih =>
-    exact (RowsKept.of_reads same.count fun i => .inl (same.row i)).numbered.kept.trans
+    exact (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders.numbers.trans
       (ih (openResolutionRelWithSettle_of_rowsAgree same live))
   | room held _ ih =>
-    exact (RowsKept.of_rowsHeld held).numbered.kept.trans (ih (live.of_rowsHeld held))
+    exact (RowsKept.of_rowsHeld held).holders.numbers.trans (ih (live.of_rowsHeld held))
   | sent place owned ran written _ ih =>
     obtain ⟨_, after, -⟩ := TcpLayerTopJoin.send_in_place_open (now := 0#u64) (Nat.zero_le _) live place owned ran written
-    exact (RowsNumbered.of_send_written laws place ran rfl).kept.trans (ih after)
+    exact (HoldersKept.of_send_written laws place ran rfl).numbers.trans (ih after)
   | @received _ _ _ _ data _ _ _ _ place owned some_ held consumed _ ih =>
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
-    exact (RowsNumbered.of_consume laws place consumed rfl).kept.trans (ih after)
+    exact (HoldersKept.of_consume laws place consumed rfl).numbers.trans (ih after)
 
 variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens : Usize → Prop}
 

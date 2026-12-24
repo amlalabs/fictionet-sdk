@@ -10,7 +10,7 @@ TCP settled its row, and the settlement leaves generation 0 there. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (TcpStorageLaws)
-open TcpLayerTopJoin (RowsNumbered settle_numbers)
+open TcpLayerTopJoin (HoldersKept settle_numbers)
 
 set_option autoImplicit false
 
@@ -54,7 +54,7 @@ include laws tcpEntries
 
 theorem TcpFreeUnnamed.pull_reports (free : TcpFreeUnnamed tcp one) {now : U64} {pulled : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp one now = ok (pulled, two)) : TcpFreeUnnamed tcp two :=
-  free.keep (opens := fun _ => False) tcpEntries (tcp_pull_reports_numbered laws run).kept
+  free.keep (opens := fun _ => False) tcpEntries (tcp_pull_reports_numbered laws run).numbers
     (tcpSockets_pull_reports_metaEq tcpEntries run).2.2 fun _ no => no.elim
 
 /-- A settlement that did not let the row go. -/
@@ -101,7 +101,7 @@ theorem TcpFreeUnnamed.finish_egress_poll {ss after : sockets.SocketSet TM UM TE
 theorem TcpTablePolled.free_unnamed {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (free : TcpFreeUnnamed tcp one) : TcpFreeUnnamed tcp after.tcp := by
   have phases {two} (kept : TcpSocketsPolled tcp reads one two) : TcpFreeUnnamed tcp two :=
-    free.keep (opens := fun _ => False) tcpEntries (kept.numbers laws).kept kept.entries fun _ no => no.elim
+    free.keep (opens := fun _ => False) tcpEntries (kept.numbers laws).numbers kept.entries fun _ no => no.elim
   cases moved with
   | polled kept => exact phases kept
   | swept kept sweep => exact (phases kept).finish_egress_poll laws tcpEntries sweep
