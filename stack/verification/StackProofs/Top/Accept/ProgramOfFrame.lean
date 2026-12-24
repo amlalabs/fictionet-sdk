@@ -254,7 +254,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
     intro row e at_ left
     rw [same.leaving]
     obtain ⟨x, mem, is, held⟩ := before.leaving row e (by simpa only [TcpEntryAt, entries.tcp] using at_) left
-    exact ⟨x, mem, is, held.step (opens := fun _ => False) entries.rows.heldBut id⟩
+    exact ⟨x, mem, is, held.step entries.rows.heldBut (id : ¬ False)⟩
   tcpRows := by
     intro row e at_
     rw [same.tcpRows]

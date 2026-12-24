@@ -48,8 +48,7 @@ private theorem read_into_left {out written : Slice U8} {answer : core.result.Re
     split at run
     · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
       obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-      have left := mark_input_left mark
-      exact left
+      exact (mark_input_left mark :)
     · obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
       exact ⟨rfl, rfl⟩
 
@@ -102,7 +101,7 @@ theorem tcp_consume_left {count : Usize} {answer : core.result.Result Unit socke
       split at run
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         exact ⟨rfl, rfl⟩
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
       split at run
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
@@ -110,7 +109,7 @@ theorem tcp_consume_left {count : Usize} {answer : core.result.Result Unit socke
       obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact mark_input_left mark
+      exact (mark_input_left mark :)
 
 /-- The other entries stand, and the entry of the socket loses its room when the table has given one. -/
 theorem tcp_send_slice_left
@@ -138,8 +137,7 @@ theorem tcp_send_slice_left
       split at run
       · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        have left := mark_input_left mark
-        exact left
+        exact (mark_input_left mark :)
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         exact ⟨rfl, rfl⟩
   rw [left.1, left.2]
@@ -151,16 +149,16 @@ theorem tcp_send_slice_left
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (write'.symm.trans write)
     obtain ⟨_, again, here⟩ := selected.read
     obtain rfl := Library.ok_inj (read.symm.trans again)
-    rw [here, Option.map_some, ite_eq_left given]
-    refine ⟨rfl, _, kept _ (by simp [Slice.length]), by simp [Slice.length],
+    simp only [here, Option.map_some, given, ↓reduceIte]
+    refine ⟨trivial, _, kept _ (by simp [Slice.length]), by simp [Slice.length],
       fun j ne => slice_set_opt_some_getElem?_ne es at_ j _ ne.symm, fun _ is => ?_⟩
     cases is
     exact slice_set_opt_some_getElem?_self es at_ _
       (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val es at_).symm.trans here)).1
   · next none_ =>
     cases Library.ok_inj drop
-    rw [ite_eq_right none_]
-    exact ⟨rfl, es, read, rfl, fun _ _ => rfl, fun _ here => here⟩
+    simp only [none_]
+    exact ⟨trivial, es, read, rfl, fun _ _ => rfl, fun _ here => here⟩
 
 /-! ## The host call -/
 
