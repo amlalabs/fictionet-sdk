@@ -42,9 +42,9 @@ structure StackFns (M Bf Rn Rw Ow : Type) where
   waitsBelow : Tcp M Bf Rn Rw Ow → Result Bool
   idleWake : Tcp M Bf Rn Rw Ow → Result U64
   isRow : Tcp M Bf Rn Rw Ow → Result Bool
-  writeAt : Tcp M Bf Rn Rw Ow → Usize → Slice U8 →
+  writeAt : Tcp M Bf Rn Rw Ow → U64 → Usize → Slice U8 →
     Result (core.result.Result Usize TcpError × Tcp M Bf Rn Rw Ow)
-  readAt : Tcp M Bf Rn Rw Ow → Usize → Slice U8 →
+  readAt : Tcp M Bf Rn Rw Ow → U64 → Usize → Slice U8 →
     Result (core.result.Result (Usize × Bool) TcpError × Tcp M Bf Rn Rw Ow × Slice U8)
   closeAt : Tcp M Bf Rn Rw Ow → U64 → Usize →
     Result (Option (core.result.Result Unit TcpError) × Tcp M Bf Rn Rw Ow)
@@ -223,6 +223,10 @@ def ReadsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
     f.isRow s₁ = ok true ∨ (formOf c).clock l now + 2 < 2 ^ 64 →
     m.LayerInst.deferred s₁ now = ok s₂ → f.waitsBelow s₂ = ok true
 
+/-- The time of a SEND or a RECEIVE by place that moved `n` octets. With none the host's clock stays, as in a
+call at the time 0. -/
+def movedAt (n : Usize) (now : U64) : U64 := if n.val = 0 then 0#u64 else now
+
 /-- The calls by place are calls on the name the place holds. -/
 def PlaceCallsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow)
     (m : fictionet_core.layer.Takes (Tcp M Bf Rn Rw Ow) Bl Ab Rf Ur fictionet_core.layer.NoUnit Rd Nr Unit)
@@ -239,27 +243,30 @@ def PlaceCallsOk (mem : memory.Memory M Bf Rn Rw Ow) (f : StackFns M Bf Rn Rw Ow
   (∀ now slot, ∃ o s' who, f.abortAt s now slot = ok (o, s') ∧ NameOf l slot who ∧
     let said : TcpHostAnswer := if o = some true then .Taken else .Refused .ConnectionDoesNotExist
     Made c Rel l h now (.Abort who, Slice.new U8) (said, []) s' ∧ right now (.Abort who) said) ∧
-  (∀ slot data, ∃ o s', f.writeAt s slot data = ok (o, s') ∧
+  (∀ now slot data, ∃ o s', f.writeAt s now slot data = ok (o, s') ∧
     ((∀ who : TcpName, who.row = slot → ¬ NameHeld l (tcpNameId who)) → Rel s' l h ∧ ∃ why, o = .Err why) ∧
     ∀ who : TcpName, who.row = slot → NameHeld l (tcpNameId who) →
       (match o with
         | .Ok n => (∃ part : Slice U8, part.val = data.val.take n.val ∧
-            Made c Rel l h 0#u64 (.SendWritten who n false, part) (.Taken, []) s') ∧
+            Made c Rel l h (movedAt n now) (.SendWritten who n false, part) (.Taken, []) s') ∧
           (n.val = 0 → NoSooner m s s')
         | .Err why => Made c Rel l h 0#u64 (.SendWritten who (Slice.len data) false, data)
             (.Refused why, []) s') ∧
       ∀ cs, Reads c l cs → ∃ last buffer, lastLog (cs (tcpNameId who)) = some last ∧
         SendBuffer mem c slot buffer ∧ WriteAnswer buffer last.agreed (entries last.log) data.length o
           (standsOf (recordAt cs (toHostLog (project l)) (tcpNameId who)))) ∧
-  (∀ slot out, ∃ o s' out', f.readAt s slot out = ok (o, s', out') ∧ out'.length = out.length ∧
+  (∀ now slot out, ∃ o s' out', f.readAt s now slot out = ok (o, s', out') ∧ out'.length = out.length ∧
     ((∀ who : TcpName, who.row = slot → ¬ NameHeld l (tcpNameId who)) →
       Rel s' l h ∧ o = .Err .ConnectionDoesNotExist ∧ out' = out) ∧
     ∀ who : TcpName, who.row = slot → NameHeld l (tcpNameId who) →
       match o with
-      | .Ok (n, owes) => Made c Rel l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
+      | .Ok (n, owes) => Made c Rel l h (movedAt n now) (.ReceiveRead who (Slice.len out), Slice.new U8)
             (.Received n, out'.val.take n.val) s' ∧
-          out'.val.drop n.val = out.val.drop n.val ∧ (owes = false → NoSooner m s s') ∧
-          right 0#u64 (.ReceiveRead who (Slice.len out)) (.Received n)
+          out'.val.drop n.val = out.val.drop n.val ∧
+          -- What the layers below put off is due at a later clock, and so is work near the end of the clock.
+          (owes = false → n.val = 0 ∨ f.waitsBelow s = ok false ∧ callTime now < U64.max / 2 →
+            NoSooner m s s') ∧
+          right (movedAt n now) (.ReceiveRead who (Slice.len out)) (.Received n)
       | .Err why => Made c Rel l h 0#u64 (.ReceiveRead who (Slice.len out), Slice.new U8)
             (.Refused why, []) s' ∧ out' = out ∧
           right 0#u64 (.ReceiveRead who (Slice.len out)) (.Refused why))
