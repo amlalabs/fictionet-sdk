@@ -35,7 +35,7 @@ structure TcpTableAfter (tcp : sockets.TcpMemory TM TE B G C O) (one : sockets.t
 /-- Calls that take no report leave the entries. -/
 theorem TcpTableAfter.of_same {calls : HostCalls}
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es)
-    (asked : ∀ c ∈ calls, ∃ call, c.1 = .inl call) (entries : two.entries = one.entries := by rfl)
+    (answered : ∀ c ∈ calls, ∃ answer, c.2 = .inl answer) (entries : two.entries = one.entries := by rfl)
     (set : two.set = one.set := by rfl) (count : two.count = one.count := by rfl) (now : two.now = one.now := by rfl)
     (epoch : two.epoch = one.epoch := by rfl) : TcpTableAfter tcp one es calls two es where
   set; count; now; epoch
@@ -43,8 +43,8 @@ theorem TcpTableAfter.of_same {calls : HostCalls}
   length := rfl
   entry j e here := by
     rw [tcpEntryAfterCalls_of_no_reports j e fun c mem _ is => by
-      obtain ⟨_, call⟩ := asked c mem
-      cases (congrArg Prod.fst is).symm.trans call]
+      obtain ⟨_, answer⟩ := answered c mem
+      cases is.symm.trans answer]
     exact here
 
 theorem TcpTableAfter.refl (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es) :

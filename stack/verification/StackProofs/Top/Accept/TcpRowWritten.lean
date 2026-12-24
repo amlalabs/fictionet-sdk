@@ -89,7 +89,6 @@ theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoc
     TcpSocketOf set' (g.reported (tcpHostEvents calls)) h (tcpEntryAfterCalls (UScalar.cast .Usize h.row) e calls) := by
   obtain ⟨state, -, -, opened, listen, settings, room, roomEpoch⟩ :=
     tcpEntryAfterCalls_keeps (UScalar.cast .Usize h.row) e calls
-  obtain ⟨unopened, reports⟩ := tcpEntryAfterCalls_reports (UScalar.cast .Usize h.row) e calls
   refine
     { named := state.trans is.named
       nm := by rw [opened]; exact is.nm
@@ -104,13 +103,13 @@ theorem TcpSocketOf.reported (is : TcpSocketOf set g h e) (epoch : set'.tcp.epoc
     | none =>
       rw [has] at nm
       first
-        | simp [Program.reported, nm, (unopened has).1, is.icmp]
-        | simp [Program.reported, nm, (unopened has).2, is.abandoned]
+        | simp [Program.reported, nm, tcpEntryAfterCalls_unopened has, is.icmp]
+        | simp [Program.reported, nm, tcpEntryAfterCalls_unopened has, is.abandoned]
     | some generation =>
       rw [has] at nm
       first
-        | simp [Program.reported, nm, (reports generation has).1, is.icmp]
-        | simp only [Program.reported, nm, (reports generation has).2, is.abandoned, Option.map_some, Option.elim_some]
+        | simp [Program.reported, nm, (tcpEntryAfterCalls_reports has calls).1, is.icmp]
+        | simp only [Program.reported, nm, (tcpEntryAfterCalls_reports has calls).2, is.abandoned, Option.map_some, Option.elim_some]
           omega
 
 /-- Reports on other connections change nothing of a socket. -/
