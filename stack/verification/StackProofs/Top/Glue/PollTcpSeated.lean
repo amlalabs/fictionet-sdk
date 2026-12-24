@@ -121,7 +121,8 @@ theorem tcpSeated_of_new (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_Entr
     (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
     TcpSeated tcp ss.tcp := by
   have same := (socket_set_new_fields new).tcpHostEq
-  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp new
+  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp new
   obtain ⟨_, places, readFresh, counted, length, _⟩ := StackEffect.tcpSockets_entries_match_true tcpEntries reset
   intro es read i _ here
   obtain rfl := Library.ok_inj (read.symm.trans readFresh)

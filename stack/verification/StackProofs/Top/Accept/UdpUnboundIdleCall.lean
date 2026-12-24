@@ -57,8 +57,9 @@ theorem PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p}
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp) (tcp_release_only ran))
   | accept _ _ _ _ _ ran =>
-    exact same (congrArg (·.udp)
-      (public_tcp_accept_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows ran).2)
+    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := true)
+      p.storage.tcpLayer.rows ran
+    exact same (congrArg (·.udp) rest)
   | addUdp _ next ran =>
     exact idle.add storage.rows entries table
       (udpRoomCall_of_add (before := before) (after := before.withSockets next) ran).1
@@ -73,7 +74,7 @@ theorem PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p}
     exact idle.steady storage.rows entries (udpSockets_take_error_steady entries table minted ran)
   | permitBootstrap _ _ _ _ ran =>
     exact idle.steady storage.rows entries
-      (udpPermit_steady storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran))
+      (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
   | endBootstrap _ _ _ _ ran => exact idle.endPermit (socketSet_end_ipv4_bootstrap_call storage.rows entries ran)
   | udpSendSlice _ _ _ _ _ _ ran => exact idle.sendSlice storage entries ran fun ok_ => by subst ok_; exact bound
   | udpSendRoom _ _ _ _ answer _ written ran length =>

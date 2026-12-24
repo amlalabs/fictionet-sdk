@@ -58,8 +58,9 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
   | removeTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_remove_only ran))
   | releaseTcp _ _ _ _ ran => exact same (congrArg (·.udp.udp) (tcp_release_only ran))
   | accept _ _ _ _ _ ran =>
-    exact same (congrArg (·.udp.udp)
-      (public_tcp_accept_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows ran).2)
+    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := true)
+      p.storage.tcpLayer.rows ran
+    exact same (congrArg (·.udp.udp) rest)
   | addUdp _ next ran =>
     exact (udpSockets_add_added storage entries table
       (udpRoomCall_of_add (before := before) (after := before.withSockets next) ran).1).1.names rows

@@ -53,7 +53,8 @@ theorem tcpNamedNumbered_of_new (tcpEntries : SliceLawful tcp.coreconvertAsRefSe
     {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (new : sockets.SocketSet.new tcp udp id (host, entries) (udpLayer, udpEntries) caps = ok (.Ok ss)) :
     TcpNamedNumbered tcp ss.tcp := by
-  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, rfl⟩ := StackEffect.socketSet_new_ok_iff.mp new
+  obtain ⟨_, _, _, _, _, _, _, _, made, madeU, reset, _, _, _, _, _, _, _, _, rfl⟩ :=
+    StackEffect.socketSet_new_ok_iff.mp new
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU
   obtain ⟨fresh, _, readFresh, _, _, empty⟩ := StackEffect.tcpSockets_entries_match_true tcpEntries reset

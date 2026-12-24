@@ -31,7 +31,7 @@ theorem TcpPullSteps.hostRan {now : U64} {a b : fictionet_layer_tcp.Tcp TM B G C
     (steps : TcpPullSteps mem now a reports b) :
     ∃ calls, TcpHostRan mem laws mtu opens timed now a calls b ∧ ∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e := by
   induction steps with
-  | nil s => exact ⟨[], .nil s, .nil⟩
+  | nil s => exact ⟨[], .nil s, List.forall_mem_nil _⟩
   | @cons _ _ _ report _ read _ ih =>
     obtain ⟨calls, ran, quiet⟩ := ih
     refine ⟨(.inr (.inr ()), .inr (.inr report)) :: calls, .call trivial trivial ?_ ran, no_user_cons quiet⟩
@@ -43,7 +43,7 @@ theorem TcpSettleSteps.hostRan (now : U64) {a b : fictionet_layer_tcp.Tcp TM B G
     (steps : TcpSettleSteps mem a settled b) :
     ∃ calls, TcpHostRan mem laws mtu (fun _ => True) timed now a calls b ∧ ∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e := by
   induction steps with
-  | nil s => exact ⟨[], .nil s, .nil⟩
+  | nil s => exact ⟨[], .nil s, List.forall_mem_nil _⟩
   | @cons _ _ _ at_ _ read _ ih =>
     obtain ⟨calls, ran, quiet⟩ := ih
     exact ⟨(.inr (.inl at_), .inr (.inl true)) :: calls, .call trivial trivial (by simp [read]) ran,
@@ -65,7 +65,7 @@ theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu :
   | false =>
     rw [touched, ite_eq_right Bool.false_ne_true] at run
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-    exact ⟨rfl, [], .nil _, .nil⟩
+    exact ⟨rfl, [], .nil _, List.forall_mem_nil _⟩
   | true =>
     rw [touched, ite_eq_left rfl] at run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -74,7 +74,7 @@ theorem finish_egress_poll_ran (laws : TcpLayerTopInv.TcpStorageLaws Mem) (mtu :
     | false =>
       rw [pending, ite_eq_right Bool.false_ne_true] at run
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
-      exact ⟨rfl, [], .nil _, .nil⟩
+      exact ⟨rfl, [], .nil _, List.forall_mem_nil _⟩
     | true =>
       rw [pending, ite_eq_left rfl] at run
       obtain ⟨⟨_, ts⟩, settle, run⟩ := Library.bind_ok_inv run

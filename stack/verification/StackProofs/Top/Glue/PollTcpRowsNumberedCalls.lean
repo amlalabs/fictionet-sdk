@@ -260,7 +260,8 @@ theorem TcpTableLive.numbered_remove_tcp (live : TcpTableLive p m ss.tcp) (numbe
     {handle answer} (run : sockets.SocketSet.remove_tcp p.tcp p.udp ss handle = ok (answer, after)) :
     TcpRowsNumbered p.tcp after.tcp := by
   have entries := (tcpOpenedKept_frame p.storage.tcpEntries ss.tcp fun _ => False).remove_tcp run (.refl _)
-  have ran := public_tcp_remove_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows run
+  have ran := public_tcp_remove_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+    p.storage.tcpLayer.rows run
   have seated := numbered.seated.step (live.seats ran)
     ((tcpPlacesKept_frame p.storage.tcpEntries ss.tcp).entry.remove_tcp run (.of_entries rfl))
   rcases StackEffect.socketSet_remove_tcp_iff.mp run with ⟨_, _, rfl⟩ | ⟨_, _, _, removed, _, rfl⟩
@@ -273,7 +274,8 @@ theorem TcpTableLive.numbered_release_tcp (live : TcpTableLive p m ss.tcp) (coun
     (run : sockets.SocketSet.release_tcp p.tcp p.udp ss handle = ok (answer, after)) :
     TcpRowsNumbered p.tcp after.tcp := by
   have entries := (tcpOpenedKept_frame p.storage.tcpEntries ss.tcp fun _ => False).release_tcp run (.refl _)
-  have ran := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows run
+  have ran := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (timed := false)
+    p.storage.tcpLayer.rows run
   have seated := numbered.seated.step (live.seats ran)
     ((tcpPlacesKept_frame p.storage.tcpEntries ss.tcp).entry.release_tcp run (.of_entries rfl))
   rcases StackEffect.socketSet_release_tcp_iff.mp run with ⟨_, _, rfl⟩ | ⟨_, _, row, released, _, rfl⟩

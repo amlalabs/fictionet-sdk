@@ -51,7 +51,9 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | removeTcp _ _ _ _ ran => exact unwritten (tcp_remove_only ran)
   | releaseTcp _ _ _ _ ran => exact unwritten (tcp_release_only ran)
   | accept _ _ _ _ _ ran =>
-    exact unwritten (public_tcp_accept_ran (laws := p.storage.tcpLayer) (mtu := 0#u32) p.storage.tcpLayer.rows ran).2
+    obtain ⟨_, _, _, rest⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := 0#u32) (timed := true)
+      p.storage.tcpLayer.rows ran
+    exact unwritten rest
   | addUdp _ _ ran =>
     exact (udpSockets_add_added storage entriesLaw table (udpRoomCall_of_add (after := before.withSockets _) ran).1).1.sizes
   | removeUdp _ minted _ _ ran =>
@@ -65,7 +67,7 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
   | setUdpOptions _ minted _ _ _ ran => exact (udpSockets_set_options_steady entriesLaw table minted ran).sizes
   | takeUdpError _ minted _ _ ran => exact (udpSockets_take_error_steady entriesLaw table minted ran).sizes
   | permitBootstrap _ _ _ _ ran =>
-    exact (udpPermit_steady storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).sizes
+    exact (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).sizes
   | endBootstrap _ _ _ _ ran =>
     cases socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran with
     | invalidHandle => exact ⟨rfl, rfl⟩
@@ -82,8 +84,8 @@ theorem PublicReached.udp_sizes_kept {before after : p.State} {model : PublicMod
     have keeps := (NativeUdpSplitSend.written (after := before.withUdp next) handle answer ran rfl).keeps storage entriesLaw
     rw [keeps.table]
     exact ⟨rfl, rfl⟩
-  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_steady storage ran).sizes
-  | udpRecvSlice _ _ _ _ _ _ ran => exact (udpSockets_recv_slice_steady storage ran).sizes
+  | udpRecv _ _ _ _ ran => exact (udpSockets_recv_aged storage ran).sizes
+  | udpRecvSlice _ _ _ _ _ _ ran => exact (udpSockets_recv_slice_aged storage ran).sizes
   | _ => exact ⟨rfl, rfl⟩
 
 #print axioms PublicNetStart.udp_sizes
