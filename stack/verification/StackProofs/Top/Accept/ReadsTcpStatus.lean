@@ -1,16 +1,14 @@
 import StackProofs.Top.Accept.ReadsTcpStatusEnds
 import StackProofs.Top.Accept.ReadsTcpStatusLog
 import StackProofs.Top.Accept.ReadsTcpStatusUnread
+import StackProofs.Top.Accept.SizesHeld
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpUnopened
 
 /-! # The status of a TCP socket
 
 `tcpStatus_shown`: an answered status is read off the row of the connection the socket names, or the socket opened
 none and it is `tcpStatusUnopened`. `tcpStatusOf`: so it is what the documentation says of each field, and the arm
-`tcpStatus` of `ReadsTrue` holds (`ReadsTcpRefused` has its refusal).
-
-Asked in `tcpStatusOf`, and NOT PROVED here of a state the public calls reach: the table tells the sizes TCP was made
-with (`receive`, `send`), which is TCP's half of #1334. -/
+`tcpStatus` of `ReadsTrue` holds (`ReadsTcpRefused` has its refusal). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName)
@@ -55,9 +53,8 @@ theorem tcpStatus_shown (stands : StandsWith codeOffsets s n before m g r) (mint
         (tcpRel_of_reached stands.reached stands.records stands.holds) rowAt).1⟩
     exact core.result.Result.Ok.inj (Library.ok_inj (ran.symm.trans is))
 
-theorem tcpStatusOf (stands : StandsWith codeOffsets s n before m g r) (minted : handle.tag ≠ 0#u64)
-    (receive : before.sockets.tcp.receive_bytes = s.tcp.receive_bytes)
-    (send : before.sockets.tcp.send_bytes = s.tcp.send_bytes)
+theorem tcpStatusOf (stands : StandsWith codeOffsets s n before m g r) (sizes : SizesHeld s before)
+    (minted : handle.tag ≠ 0#u64)
     (ran : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok status)) :
     TcpStatusOf codeOffsets s r g handle status := by
   cases tcpStatus_shown stands minted ran with
@@ -71,25 +68,24 @@ theorem tcpStatusOf (stands : StandsWith codeOffsets s n before m g r) (minted :
       mayRecv := tcpStatus_mayRecv seen.said
       canSend := tcpStatus_canSend stands hasNm seen
       canRecv := tcpStatus_canRecv stands hasNm seen
-      receives := seen.said.recv_capacity.trans receive
-      sends := seen.said.send_capacity.trans send
+      receives := seen.said.recv_capacity.trans sizes.tcpReceive
+      sends := seen.said.send_capacity.trans sizes.tcpSend
       ready := tcpStatus_ready stands hasNm seen
       queued := tcpStatus_queued stands hasNm seen
       ends := tcpStatus_ends stands hasNm seen
       listen := tcpStatus_listen seen.said seen.socket }
   | unopened hasNone is =>
     subst is
-    constructor <;> simp [tcpStatusUnopened, hasNone, receive, send]
+    constructor <;> simp [tcpStatusUnopened, hasNone, sizes.tcpReceive, sizes.tcpSend]
 
 /-- `status` of a TCP socket the program has. -/
-theorem readsTrue_tcpStatus (stands : StandsWith codeOffsets s n before m g r) (minted : handle.tag ≠ 0#u64)
-    (receive : before.sockets.tcp.receive_bytes = s.tcp.receive_bytes)
-    (send : before.sockets.tcp.send_bytes = s.tcp.send_bytes)
+theorem readsTrue_tcpStatus (stands : StandsWith codeOffsets s n before m g r) (sizes : SizesHeld s before)
+    (minted : handle.tag ≠ 0#u64)
     (ran : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok status)) (step : Step) :
     ReadsTrue codeOffsets s r g step (.tcpStatus handle (.Ok status)) := by
   obtain ⟨_, _, place⟩ := tcpStatus_at ran
   obtain ⟨-, -, -, -, held, -⟩ := stands.program.tcp_row minted place.selected
-  exact ⟨held, tcpStatusOf stands minted receive send ran⟩
+  exact ⟨held, tcpStatusOf stands sizes minted ran⟩
 
 #print axioms readsTrue_tcpStatus
 

@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressFront
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
 
-/-! # The octets of a UDP socket's send queue
+/-! # What a UDP socket's send queue holds
 
-The entries of the queue are the accepted datagrams of its row that are still queued. So they hold as many
-octets as those datagrams. -/
+The entries of the queue are the accepted datagrams of its row that are still queued. So they are as many, and hold
+as many octets: a sum over the lengths of the entries is the sum over those of the datagrams. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue
@@ -34,19 +34,20 @@ private theorem source_places (ordered : entries.Pairwise fun a b => a.slot = b.
       exact ⟨(es[e.pos]'(tracked e here row), e.pos),
         List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem _), ⟨e, here, row, rfl⟩, rfl⟩
 
-/-- The entries of a row's queue hold the octets of its tracked entries and of its ordinary packets. -/
-theorem PublicSourceTxQueue.octets (tx : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
+/-- The entries of a row's queue have the lengths of its tracked entries and of its ordinary packets. -/
+theorem PublicSourceTxQueue.sum (f : Nat → Nat)
+    (tx : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
     (ordered : entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos) {chosen : Usize}
     {err : Option fictionet_interface_datagrams.SendRefusal} (phase : ∀ e ∈ entries, e.QueuedPhase c chosen err) :
-    (es.map (·.len.val)).sum = ((entries.filter fun e => e.slot = i).map (·.occ.payload.length)).sum +
-      (pending.map (·.request.data.length)).sum := by
+    (es.map (f ·.len.val)).sum = ((entries.filter fun e => e.slot = i).map (f ·.occ.payload.length)).sum +
+      (pending.map (f ·.request.data.length)).sum := by
   have inside : ∀ m ∈ es, m.offset.val + m.len.val ≤ pay.val.length := fun m here =>
     UdpRing.layout_bounds tx.view.layout (run m) (List.mem_map_of_mem here)
-  -- The length of the entry at a place of the queue.
-  let long (k : Nat) : Nat := es[k]?.elim 0 (·.len.val)
+  -- The entry at a place of the queue.
+  let long (k : Nat) : Nat := es[k]?.elim 0 (f ·.len.val)
   have sources : ((es.zipIdx.filter fun x => publicSourceAt entries i x.2).map
-      ((fun m : Meta => m.len.val) ∘ Prod.fst)).sum =
-      ((entries.filter fun e => e.slot = i).map (·.occ.payload.length)).sum := by
+      ((fun m : Meta => f m.len.val) ∘ Prod.fst)).sum =
+      ((entries.filter fun e => e.slot = i).map (f ·.occ.payload.length)).sum := by
     have places := ((source_places (es := es) ordered fun e here row => by
       obtain ⟨_, read, _⟩ := tx.tracked e here row
       exact (List.getElem?_eq_some_iff.mp read).1).map long).sum_nat
@@ -57,9 +58,9 @@ theorem PublicSourceTxQueue.octets (tx : PublicSourceTxQueue mem c ports boots e
     · obtain ⟨here, row⟩ := List.mem_filter.mp here
       obtain ⟨m, read, match_⟩ := tx.tracked e here (of_decide_eq_true row)
       obtain ⟨_, wire⟩ := match_.wire (phase e here) (inside m (List.mem_of_getElem? read))
-      simpa [long, read, PublicSourceEntry.payload] using wire.lenEq
-  have ordinary : ((publicOrdinaryFrom entries i 0 es).map (·.len.val)).sum =
-      (pending.map (·.request.data.length)).sum := by
+      simpa [long, read, PublicSourceEntry.payload] using congrArg f wire.lenEq
+  have ordinary : ((publicOrdinaryFrom entries i 0 es).map (f ·.len.val)).sum =
+      (pending.map (f ·.request.data.length)).sum := by
     have sent := tx.ordinary
     have here : ∀ m ∈ publicOrdinaryFrom entries i 0 es, m ∈ es := fun _ => mem_of_publicOrdinaryFrom
     generalize publicOrdinaryFrom entries i 0 es = ms at sent here ⊢
@@ -75,10 +76,11 @@ theorem PublicSourceTxQueue.octets (tx : PublicSourceTxQueue mem c ports boots e
   exact ((List.filter_append_perm _ es.zipIdx).map _).sum_nat.symm
 
 /-- The tracked entries and the ordinary packets of a row are its accepted datagrams that are still queued. -/
-theorem UdpLedgerHolds.octets {accepted : List PublicUdpOrdinalEntry} (holds : UdpLedgerHolds accepted) (i : Usize) :
-    (((accepted.filterMap (·.sourceEntry)).filter fun e => e.slot = i).map (·.occ.payload.length)).sum +
-      ((pendingAtRow i (accepted.filterMap (·.ordinaryEntry))).map (·.request.data.length)).sum =
-    ((accepted.filter fun e => e.accepted.slot = i ∧ e.queued.isSome).map (·.accepted.data.length)).sum := by
+theorem UdpLedgerHolds.sum (f : Nat → Nat) {accepted : List PublicUdpOrdinalEntry} (holds : UdpLedgerHolds accepted)
+    (i : Usize) :
+    (((accepted.filterMap (·.sourceEntry)).filter fun e => e.slot = i).map (f ·.occ.payload.length)).sum +
+      ((pendingAtRow i (accepted.filterMap (·.ordinaryEntry))).map (f ·.request.data.length)).sum =
+    ((accepted.filter fun e => e.accepted.slot = i ∧ e.queued.isSome).map (f ·.accepted.data.length)).sum := by
   induction accepted with
   | nil => rfl
   | cons entry rest ih =>
@@ -103,7 +105,7 @@ theorem UdpLedgerHolds.octets {accepted : List PublicUdpOrdinalEntry} (holds : U
             PublicUdpOrdinalPosition.sourceEntry, PublicUdpOrdinalPosition.ordinaryEntry, pendingAtRow,
             Nat.add_left_comm]
 
-#print axioms PublicSourceTxQueue.octets
-#print axioms UdpLedgerHolds.octets
+#print axioms PublicSourceTxQueue.sum
+#print axioms UdpLedgerHolds.sum
 
 end StackGlue.Poll

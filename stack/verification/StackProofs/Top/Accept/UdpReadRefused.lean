@@ -28,15 +28,13 @@ abbrev TellsReadRefused (s : Settings) (r : Records) (g : Program) (h : sockets.
 
 /-- A read that found no datagram: the program does not hold the socket, or a RECEIVE may give none. -/
 private theorem nothing_found (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
-    (nothing : UdpNoHead p.udp before.sockets.udp handle e next) (most : Nat) : TellsReadRefused s r g handle most e := by
+    (nothing : UdpNoHead p.udp before.sockets.udp handle e next) (most : Nat) :
+    TellsReadRefused s r g handle most e := by
   cases nothing with
   | stale refused =>
-    refine ⟨.handle fun held => ?_, nofun⟩
-    obtain ⟨_, -, ⟨_, read, here⟩, tag⟩ := (stands.program.udps handle).mp held
-    exact udp_named_not_refused read here tag refused
+    exact ⟨.handle (stands.program.udp_unheld refused), nofun⟩
   | missing selected noRow =>
-    obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached stands.holds selected
-    cases Library.ok_inj (noRow.symm.trans at_.rowAt)
+    exact (udp_row_there stands.reached stands.holds selected noRow).elim
   | empty selected read _ none_ =>
     obtain ⟨_, _, at_⟩ := udp_socket_there stands.reached stands.holds selected
     cases Library.ok_inj (at_.rowAt.symm.trans read)

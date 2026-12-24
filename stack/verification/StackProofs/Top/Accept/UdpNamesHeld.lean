@@ -83,6 +83,17 @@ theorem UdpNamesHeld.bound (held : UdpNamesHeld before g) (program : ProgramOf o
     · simp only [put, same, ↓reduceIte] at bound
       exact held.nonzero k at_ q bound
 
+/-- The row that a handle selects is bound to what the program knows of it. -/
+theorem UdpNamesHeld.selected (names : UdpNamesHeld before g) (program : ProgramOf o s before g r)
+    {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64) {slot : Usize}
+    (found : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp h = ok (.Ok slot)) :
+    udpNames before slot = ok (g.bound h, (g.port h).elim 0#u16 Prod.snd) := by
+  obtain ⟨_, _, read, _⟩ := p.storage.udpEntries before.sockets.udp.entries
+  obtain ⟨e, at_⟩ := udpSplitEntryAt_of_row_of read found
+  obtain ⟨entries, read, here⟩ := at_.read
+  exact names.held h ((program.udps h).mpr
+    ⟨e, minted, ⟨entries, read, by rw [← at_.row]; exact here⟩, at_.tag⟩) slot at_.row
+
 /-- A close of the socket `h`. -/
 theorem UdpNamesHeld.closed (held : UdpNamesHeld before g) (program : ProgramOf o s before g r)
     {h : sockets.UdpHandle} (has : h ∈ g.udps) {slot : Usize} (row : slot.val = h.row.val)

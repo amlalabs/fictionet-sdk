@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.ReadsUdpStatusName
+import StackProofs.Top.Accept.UdpSocketThere
 import StackProofs.Top.Accept.UdpWaiting
 
 /-! # The status of a UDP socket: the octets queued to send
@@ -27,7 +28,7 @@ theorem udpStatusOf_queued (reached : PublicReached p before m) (records : Recor
   | missing => simp [bound] at isOpen
   | socket _ _ _ _ _ _ _ _ _ _ _ at_ _ tx _ count =>
     obtain rfl := program.udp_slot minted at_ bound
-    exact count.trans (waiting_octets reached records unowed at_.rowAt tx)
+    exact count.trans (waiting_sum id reached records unowed at_.rowAt tx)
 
 #print axioms udpStatusOf_queued
 

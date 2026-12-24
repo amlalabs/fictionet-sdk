@@ -82,16 +82,20 @@ private theorem added_of_write {before after : UdpSocks} {slot : Usize} {entries
     exact ⟨next, List.getElem?_set_self (List.getElem?_eq_some_iff.1 h).1, added⟩
   · exact ⟨e, by rw [List.getElem?_set_ne here]; exact h, .inl rfl⟩
 
+/-- Where there is no entry, `free_if_settled` does nothing. -/
+theorem udpSockets_reclaim_no_entry {before after : UdpSocks} {slot : Usize} {entries : Slice sockets.UdpEntry}
+    (read : (entriesOf udp).as_ref before.entries = ok entries) (none_ : entries[slot]? = none)
+    (ran : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : after = before := by
+  unfold sockets.udp.UdpSockets.free_if_settled sockets.udp.UdpSockets.leaving at ran
+  simp only [read, Std.bind_ok, core.slice.Slice.get, none_, Bool.false_eq_true, ↓reduceIte] at ran
+  exact (Library.ok_inj ran).symm
+
 private theorem reclaim_added (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
     {before after : UdpSocks} {slot : Usize}
     (ran : sockets.udp.UdpSockets.free_if_settled udp before slot = ok after) : UdpTableAdded udp before after := by
   obtain ⟨entries, _, read, _, _⟩ := entriesLaw before.entries
   cases at_ : entries[slot]? with
-  | none =>
-    unfold sockets.udp.UdpSockets.free_if_settled sockets.udp.UdpSockets.leaving at ran
-    simp only [read, Std.bind_ok, core.slice.Slice.get, at_, Bool.false_eq_true, ↓reduceIte] at ran
-    obtain rfl := Library.ok_inj ran
-    exact .refl _
+  | none => rw [udpSockets_reclaim_no_entry read at_ ran]; exact .refl _
   | some entry =>
     obtain ⟨oldRow, readRow, branch⟩ := udpSockets_reclaim_exact storage.rows entriesLaw read at_ ran
     cases branch with

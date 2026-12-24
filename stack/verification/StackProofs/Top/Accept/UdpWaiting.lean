@@ -56,27 +56,38 @@ theorem waiting_queued (reached : PublicUdpReached p before.sockets m) (records 
   simp only [List.zipIdx_map, List.map_map, List.filter_map]
   exact congrArg _ (List.filter_congr fun x here => decide_eq_decide.mpr (and_congr_right fun _ => waits x here))
 
-/-- The send queue of a slot holds the octets of the datagrams that wait there. -/
-theorem waiting_octets (reached : PublicReached p before m) (records : RecordsOf n m r)
+/-- The entries of the send queue of a slot have the lengths of the datagrams that wait there. -/
+theorem waiting_sum (f : Nat → Nat) (reached : PublicReached p before m) (records : RecordsOf n m r)
     (unowed : before.sockets.udp.udp.send_error = none) {slot : Usize} {row : Socket p.U p.P} {sent : List Meta}
     {metas : Slice Meta} {octets : Slice U8}
     (at_ : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
       before.sockets.udp.udp.rows slot = ok (some row))
     (tx : View p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx sent metas octets) :
-    (sent.map (·.len.val)).sum = ((waiting r slot).map (·.2.data.length)).sum := by
+    (sent.map (f ·.len.val)).sum = ((waiting r slot).map (f ·.2.data.length)).sum := by
   obtain ⟨_, _, state, aligned⟩ := reached.udp.aligned
   obtain ⟨_, ledger, _⟩ := reached.udp.ledger
   obtain ⟨_, _, _, queue⟩ :=
     (state.body.fifo slot row (udp_row_inside p.storage.udpLayer.rows state.body.count at_) at_).tx
   obtain ⟨rfl, -, -⟩ := coldWildcard_view_unique queue.view tx
-  have waits := congrArg (List.map (·.data.length)) (waiting_queued reached.udp records unowed slot)
+  have waits := congrArg (List.map (f ·.data.length)) (waiting_queued reached.udp records unowed slot)
   rw [List.map_map, List.map_map] at waits
-  rw [queue.octets state.body.ordered state.body.queuedPhase, ← aligned.sources, ← aligned.ordinary,
-    ledger.holds.octets]
+  rw [queue.sum f state.body.ordered state.body.queuedPhase, ← aligned.sources, ← aligned.ordinary,
+    ledger.holds.sum f]
   exact congrArg List.sum waits.symm
 
+/-- And there are as many. -/
+theorem waiting_length (reached : PublicReached p before m) (records : RecordsOf n m r)
+    (unowed : before.sockets.udp.udp.send_error = none) {slot : Usize} {row : Socket p.U p.P} {sent : List Meta}
+    {metas : Slice Meta} {octets : Slice U8}
+    (at_ : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
+      before.sockets.udp.udp.rows slot = ok (some row))
+    (tx : View p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+      p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx sent metas octets) :
+    row.tx.len.val = (waiting r slot).length := by
+  simpa [← tx.len] using waiting_sum (fun _ => 1) reached records unowed at_ tx
+
 #print axioms waiting_queued
-#print axioms waiting_octets
+#print axioms waiting_sum
 
 end StackAccept

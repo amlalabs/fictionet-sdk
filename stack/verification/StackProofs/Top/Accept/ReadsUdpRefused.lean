@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.ReadsOptions
+import StackProofs.Top.Accept.UdpSocketThere
 import StackProofs.Top.Glue.PollReturnsUdpReceive
 
 /-! # The whole-stack statement, `CallShows.reads`: a refused status of a UDP socket
@@ -24,10 +24,7 @@ theorem readsTrue_udpStatus_refused {m : PublicModel p} (reached : PublicReached
     (step : Step) : ReadsTrue o s r' g step (.udpStatus handle (.Err e)) := by
   have seen := UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer reached.udpQueuesRead ran
   cases seen with
-  | stale refused =>
-    intro held
-    obtain ⟨entry, -, ⟨es, read, here⟩, tag⟩ := (program.udps handle).mp held
-    exact udp_named_not_refused read here tag refused
+  | stale refused => exact program.udp_unheld refused
 
 #print axioms readsTrue_udpStatus_refused
 
