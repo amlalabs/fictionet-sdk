@@ -145,7 +145,7 @@ theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.ta
   cases answer with
   | Ok done => exact ⟨_, tellsTcp_options_ok stands.program minted ran named _ rfl step⟩
   | Err e =>
-    obtain rfl := named.unique (setTcpOptions_refused_no_call ran)
+    obtain rfl := Library.ok_inj (named.symm.trans (setTcpOptions_refused_no_call (minted := minted) ran))
     exact ⟨_, tellsTcp_options_refused stands.program ran _ step⟩
 
 theorem tellsCall_removeTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -169,8 +169,8 @@ theorem tellsCall_abortTcp_refused (handle : sockets.TcpHandle) (minted : handle
   tellsCall_no_call (abortTcp_refused_no_call ran) fun r' step program =>
     ⟨_, tellsTcp_abort_refused program ran r' step⟩
 
-theorem tellsCall_listen_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {at_ : sockets.ListenEndpoint}
-    {next : p.TcpTable}
+theorem tellsCall_listen_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
+    {at_ : sockets.ListenEndpoint} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (.Err .InvalidHandle, next)) :
     TellsCall o s (PublicCall.listen (p := p) (before := before) handle minted at_ _ next ran) :=

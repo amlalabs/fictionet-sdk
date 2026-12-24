@@ -24,15 +24,13 @@ theorem removeTcp_refused_no_call {e : sockets.InvalidHandle} {next : p.Sockets}
     (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
     (PublicCall.removeTcp (p := p) handle minted _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpRemoveTcpCalls, (socketSet_remove_tcp_invalid_handle_iff.mp ran).1,
-    Std.bind_ok,
-    core.result.Result.Insts.CoreOpsTry.branch]
+    Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
 
 theorem releaseTcp_refused_no_call {e : sockets.InvalidHandle} {next : p.Sockets}
     (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
     (PublicCall.releaseTcp (p := p) handle minted _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpReleaseTcpCalls, (socketSet_release_tcp_invalid_handle_readback ran).1,
-    Std.bind_ok,
-    core.result.Result.Insts.CoreOpsTry.branch]
+    Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
 
 theorem abortTcp_refused_no_call {e : sockets.InvalidHandle} {next : p.TcpTable}
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
@@ -50,9 +48,8 @@ theorem setTcpOptions_refused_no_call {options : sockets.tcp.TcpOptions} {e : so
     · simp only [PublicCall.TcpCallsOf, tcpSetOptionsCalls, refused, Std.bind_ok]
     · simp only [PublicCall.TcpCallsOf, tcpSetOptionsCalls, at_.selected, zero, Std.bind_ok, ↓reduceIte]
 
-theorem listen_unknown_no_call {at_ : sockets.ListenEndpoint} {answer : core.result.Result Unit
-    sockets.tcp.ListenError}
-    {next : p.TcpTable} (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+theorem listen_unknown_no_call {at_ : sockets.ListenEndpoint}
+    {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable} (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ = ok (answer, next)) :
     (PublicCall.listen (p := p) handle minted at_ _ _ ran).TcpCallsOf [] := by
   simp only [PublicCall.TcpCallsOf, tcpListenCalls, row, Std.bind_ok]
@@ -75,7 +72,7 @@ theorem connect_unknown_no_call {remote : sockets.Endpoint} {from_ : sockets.Lis
 /-- A connection in the way, or no ends to open. -/
 theorem connect_busy_no_call {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ConnectError} {next : p.TcpTable} {cx : iface.context.Context}
-    {place : Usize} {state : fictionet_interface_streams.tcp.TcpState}
+    {place : Usize} {state : sockets.tcp.State}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
     (why : tcpConnectFrom state = false ∨ tcpConnectFrom state = true ∧

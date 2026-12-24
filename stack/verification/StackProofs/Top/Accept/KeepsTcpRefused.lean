@@ -43,8 +43,8 @@ theorem keepsProgram_abortTcp_refused (handle : sockets.TcpHandle) (minted : han
 theorem keepsProgram_setTcpOptions_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (e : sockets.tcp.OptionsError) (next : p.TcpTable)
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
-    KeepsProgram o s (PublicCall.setTcpOptions (p := p) (before := before) handle minted options (.Err e) next ran)
-    := by
+    KeepsProgram o s
+      (PublicCall.setTcpOptions (p := p) (before := before) handle minted options (.Err e) next ran) := by
   obtain rfl := tcpSockets_set_options_err_eq ran
   exact keepsProgram_no_call rfl (setTcpOptions_refused_no_call ran) fun program tells => tells.2.1 ▸ program
 
