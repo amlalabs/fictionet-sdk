@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
+import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFill
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateFillHistory
@@ -40,11 +41,11 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
     (ran : sockets.udp_calls.UdpSockets.send_room p.udp before.sockets.udp before.ifaceState.stack handle len to_ = ok (answer, back))
       (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.udpSendRoom (p := p) (before := before) handle minted len to_ answer back written ran length :
-      PublicCall p before (before.withUdp (back (loanReturned answer written)))).Steps model := by
+      PublicCall p before (before.withUdp (back (loanReturned answer written)))).StepsSaw model := by
   have same_ : loanReturned answer written = udpRoomReturned answer written := by cases answer <;> rfl
   have call := udpSockets_send_room_call p.storage.udpLayer p.storage.udpEntries ran written length
   rw [← same_] at call
-  exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here)
+  exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here)
     (call.occupied p.storage.udpLayer.rows reached.udp.carrier.table minted)
     (call.rooms_made p.storage.udpEntries reached.udpRowsPlain reached.udp.rooms)
     (by rw [(call.filled length).fields]; exact ⟨rfl, rfl⟩)

@@ -147,11 +147,11 @@ theorem admitted_configured_res
     exact udpW.failedV6 now token
       (StackHeadlineJoin.link_ip_failed_token (ipMem R MB) StackHeadlineJoin.linkTold
         (StackHeadlineJoin.ipLearns (ipMem R MB)) took).2 related
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepared ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact tcpW.waitingV6 token
       (StackHeadlineJoin.link_ip_resolution_token (ipMem R MB) StackHeadlineJoin.linkTold
         (StackHeadlineJoin.ipLearns (ipMem R MB)) hd.requested receipt).1 before prepared ready
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepared ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     have ⟨nonzero, ipv6⟩ := StackHeadlineJoin.link_ip_resolution_token (ipMem R MB)
       StackHeadlineJoin.linkTold (StackHeadlineJoin.ipLearns (ipMem R MB)) hd.requested receipt
     exact udpW.waitingV6 token nonzero before prepared ipv6 ready
@@ -450,8 +450,8 @@ theorem AdmittedClockJoinedBundle.innerResAt (bundle : Bundle) (T : U64) :
     ⟨u', hrun, rel', by
       change ok _ = ok u' at hrun; cases Library.ok_inj hrun; exact hclk⟩
   resolving := bundle.resi.resolving
-  waiting := fun token h1 h2 hDef ⟨rel', hclk'⟩ ⟨rel0, _⟩ hPrep ⟨rel, _⟩ =>
-    let ⟨w, d, hWait, hDefW, relD⟩ := bundle.resi.waiting token h1 h2 hDef rel' rel0 hPrep rel
+  waiting := fun token h1 h2 _ hDef ⟨rel', hclk'⟩ ⟨rel0, _⟩ hPrep ⟨rel, _⟩ =>
+    let ⟨w, d, hWait, hDefW, relD⟩ := bundle.resi.waiting token h1 h2 trivial hDef rel' rel0 hPrep rel
     ⟨w, d, hWait, hDefW, relD, by
       change ok _ = ok w at hWait; cases Library.ok_inj hWait
       rw [ip_deferred_keeps_now hDefW, ← ip_deferred_keeps_now hDef]; exact hclk'⟩
@@ -532,8 +532,8 @@ theorem AdmittedClockJoinedBundle.outerResAt (bundle : Bundle) (T : U64) :
         simp only [ok.injEq, Prod.mk.injEq] at hres
         obtain ⟨_, rfl⟩ := hres; simp [hu1]
     exact ⟨o, l', hres, chainInv_ipCeiling_of_base inv' (by rw [hnowEq]; exact hclk)⟩
-  waiting := fun token inv hres hDef hU' hU0 hPrep hU =>
-    bundle.res.waiting token (chainInv_ipCeiling_to_base inv).1 hres hDef hU' hU0 hPrep hU
+  waiting := fun token inv hres _ hDef hU' hU0 hPrep hU =>
+    bundle.res.waiting token (chainInv_ipCeiling_to_base inv).1 hres trivial hDef hU' hU0 hPrep hU
 
 /-- Instantiated inner Link-IP `Lawful` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_lawful` verbatim on the unmodified native `networkTakes R MB`. -/

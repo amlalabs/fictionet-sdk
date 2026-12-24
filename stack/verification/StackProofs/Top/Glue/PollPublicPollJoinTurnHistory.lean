@@ -77,7 +77,7 @@ theorem scheduledUpperRetry.keeps_history_grown
         | none => exact ⟨upper, defaultWritten, rfl, defaultDeferred, by simpa using defaultKept⟩
         | some t =>
           obtain ⟨waiting, written, wait, deferred, kept⟩ :=
-            res.waiting t keptWanted resolving defaultDeferred defaultKept upperLive prepared keptUpper
+            res.waiting t keptWanted resolving timeOk defaultDeferred defaultKept upperLive prepared keptUpper
           exact ⟨waiting, written, wait, deferred, by simpa using kept⟩
       have eq := Option.some.inj (Library.ok_inj
         ((scheduledUpperRetry.of_deferral prepared header want resolving wait deferred).symm.trans retry))

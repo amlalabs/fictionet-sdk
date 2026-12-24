@@ -23,8 +23,9 @@ variable {p : PublicProfile}
 made as asked with, any trace of public calls from it: the network has a start model it is reached at,
 and for every such model the arm holds at every call, from the empty records of `Replay.nil`.
 `made_as_asked` gives such settings for every start. -/
-theorem wake_tcp_run {initial final : p.State} {start : PublicNetStart p initial} {s : Settings}
-    (asked : MadeAsAsked codeOffsets start s) (calls : PublicTrace p initial final) :
+theorem wake_tcp_run {initial : p.State} {start : PublicNetStart p initial} {s : Settings}
+    (asked : MadeAsAsked codeOffsets start s) {last : p.Iface} {final : p.Sockets}
+    (calls : ProgramTrace p initial.ifaceState initial.sockets last final) :
     (∃ m, p.InitialModel start m ∧ PublicReached p initial m) ∧
       ∀ m, p.InitialModel start m → PublicReached p initial m → WakeTcpFrom codeOffsets s calls m {} :=
   ⟨public_net_constructed_reached start, fun _ made reached =>

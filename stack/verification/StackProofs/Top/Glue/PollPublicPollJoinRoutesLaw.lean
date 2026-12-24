@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
@@ -62,7 +63,8 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   refine ⟨_, configurationSeen link ip, m.configured_follows _ target link ip (owed := owed), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
-    (stack_configure_unbounded run.native).2, quiet, after, ?_⟩
+    (stack_configure_unbounded run.native).2, quiet, .same (routes_due_clock (by simp only [pending, ↓reduceIte];
+      exact ran)).1 rfl, after, ?_⟩
   have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
   refine ⟨?_, rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _

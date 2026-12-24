@@ -175,7 +175,7 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨sent, next₃, ran₃⟩ := public_net_calls_return start two_ (.tcpSendSlice h minted hello) trivial
   let three := join two_ (.cons (.tcpSendSlice h minted hello sent next₃ ran₃) (.nil _))
   obtain ⟨said₄, next₄, ran₄⟩ := wholeFrames_poll_returns start three ⟨2000#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, _, _, replay⟩ := meets _ start (join three (.cons (.poll ⟨2000#i64⟩ said₄ next₄ ran₄) (.nil _)))
   obtain ⟨_, _, rfl, upTo₃, all₄⟩ := steps_join three _ all
   obtain ⟨_, _, rfl, ⟨z, isZ, rfl⟩, none₄⟩ := steps_cons all₄

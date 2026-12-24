@@ -41,26 +41,26 @@ abbrev PublicIpSince (s : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Pr
   LayerSince (PublicIpKept m) m.ipLog m.ipEvents s h ∧ PublicAtMost p T s h
 
 abbrev PublicTcpSince : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → List TcpLayerTopJoin.LayerEvSettle → Prop :=
-  LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
-    p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents
+  LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+    p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m) (PublicIpSince m T)
-local notation "TransportInv" => PairInv ipUpRouted (PublicTcpSince m) (PublicUdpOn m)
+local notation "TransportInv" => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m)
 
 variable {m T}
 
 theorem publicTcp_lawful : Lawful (tcpTakes PTcp) (TcpLayerTopJoin.tcpHostApiWithSettleOn PTcp m.base.mtu)
-    TcpProtoSpec.maxIpPayload TcpProtoSpec.HostCalls.tcpBack (fun _ _ => True) (PublicTcpSince m) (fun _ _ => True)
-    (fun rq len => len = rq.payload.val) (fun _ => True) (fun _ _ => False)
+    TcpProtoSpec.maxIpPayload TcpProtoSpec.HostCalls.tcpBack (fun _ _ => True) (PublicTcpSince m T) (fun _ _ => True)
+    (fun rq len => len = rq.payload.val) (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
-  StackGlue.Poll.MeetsRfc.lawful_since (meetsRfc_strengthen_sizedDown_noUnit
-    TcpLayerTopJoin.tcp_meets_open_resolution_with_settle TcpLayerTopJoin.tcpReadingWithSettle_down_len) _ _
+  StackGlue.Poll.MeetsRfc.lawful_timed (meetsRfc_strengthen_sizedDown_noUnit
+    TcpLayerTopJoin.tcp_meets_open_resolution_with_settle TcpLayerTopJoin.tcpReadingWithSettle_down_len) T _ _
 
-theorem publicTcp_answers : Answers (tcpTakes PTcp) (fun _ _ => True) (PublicTcpSince m) (fun _ => True)
+theorem publicTcp_answers : Answers (tcpTakes PTcp) (fun _ _ => True) (PublicTcpSince m T) (fun now => now = T)
     (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu))) :=
-  StackGlue.Poll.MeetsRfc.answers_since TcpLayerTopJoin.tcp_meets_open_resolution_with_settle _ _
+  StackGlue.Poll.MeetsRfc.answers_timed TcpLayerTopJoin.tcp_meets_open_resolution_with_settle T _ _
 
 theorem publicLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
     RfcFormIpReading.ipBack (PublicLinkSince m) _root_.Link.Calls.linkSized
@@ -106,7 +106,7 @@ theorem publicInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (Publi
   resolving rq := fun rel => by
     obtain ⟨token, run, kept⟩ := publicLink_resolving rq rel
     exact ⟨token, _, run, kept⟩
-  waiting token _ _ deferred := fun ⟨⟨l, rel⟩, clock⟩ _ _ _ =>
+  waiting token _ _ _ deferred := fun ⟨⟨l, rel⟩, clock⟩ _ _ _ =>
     ⟨_, _, rfl, deferred, ⟨l, by
       rw [← List.append_assoc] at rel ⊢
       exact (publicIpBoundary m).still.recordWaiting token rel⟩, clock.1,
@@ -266,7 +266,7 @@ theorem publicOuter_lessons : JoinLessons (networkStill p.R p.MB) (transportsTak
       (fun now => now = T) (fun _ => True) :=
     link_ip_lessons_below (ipMem p.R p.MB) (valid := fun _ => True)
       (LearnsQuiet.pair
-        (tcp_learns_quiet_of (fun ⟨l, rel⟩ => ⟨l, rel.with_too_big none⟩) (fun _ _ _ => trivial))
+        (tcp_learns_quiet_of (fun ⟨l, rel, stamped⟩ => ⟨l, rel.with_too_big none, stamped⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)
   exact { whole with release := fun time held ran reached ok => whole.release time ⟨held.drop, held.held⟩ ran reached ok }
@@ -277,18 +277,21 @@ theorem publicOuter_lookups : JoinResolution (networkStill p.R p.MB) (transports
   apply JoinResolution.pairUpperResolving
   · intro _ _ related; exact publicNet_take_failed related
   · intro _ _ rq related; exact publicNet_resolving spec rq related
-  · rintro _ _ _ _ _ now token _ took _ ⟨l, rel⟩
-    obtain ⟨next, es, run, kept⟩ := tcp_lookup_failed_grows now token
+  · rintro _ _ _ _ _ now token _ took time ⟨l, rel, stamped⟩
+    obtain rfl : now = T := time
+    obtain ⟨next, es, run, kept, timed, onTime⟩ := TcpLayerTopJoin.tcp_resolution_failed_with_settle now token
       (link_ip_failed_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) took).2 rel
-    exact ⟨next, run, .grown kept⟩
+    exact ⟨next, run, .grow stamped kept timed onTime⟩
   · intro _ _ _ _ _ now token _ _ _ related
     exact (udpLaws m).2.2.1 now token related
-  · rintro _ _ _ _ _ _ _ _ _ hd token _ receipt ⟨_, before⟩ prepared ⟨l, ready⟩ _
-    obtain ⟨marked, next, es, marks, defers, kept⟩ := tcp_lookup_waiting_grows token
-      (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
-      before prepared ready
-    exact ⟨marked, next, marks, defers, .grown kept⟩
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepared ready _
+  · rintro _ _ _ _ _ _ _ _ now hd token _ receipt time ⟨_, before, _⟩ prepared ⟨l, ready, stamped⟩ _
+    obtain rfl : now = T := time
+    obtain ⟨marked, next, es, marks, defers, kept, timed, onTime⟩ :=
+      TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps token
+        (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).1
+        ⟨_, before⟩ prepared ready
+    exact ⟨marked, next, marks, defers, .grow stamped kept timed onTime⟩
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact (udpLaws m).2.2.2.1 token before prepared
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready
 
@@ -305,7 +308,7 @@ theorem publicTransports_lawful : Lawful (transportsTakes PTcp PUdp)
     (PairInside (tcpTakes PTcp) (udpTakes PUdp) (fun _ _ => False) (fun _ _ => False))
     (fun b => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) b ∧
       evidenceOk (some Udp.Host.udpArrivalEvidence) b) :=
-  pair_lawful (num := ipUpRouted) (Lawful.weaken_okT (fun _ _ => trivial) publicTcp_lawful)
+  pair_lawful (num := ipUpRouted) publicTcp_lawful
     (Lawful.weaken_okT (fun _ _ => trivial) (udpLaws m).1) (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
 
 include udpLaws in
@@ -313,9 +316,9 @@ theorem publicTransports_answers : Answers (transportsTakes PTcp PUdp) (pairBack
     TransportInv (fun now => now = T)
     (fun b => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) b ∧
       evidenceOk (some Udp.Host.udpArrivalEvidence) b) :=
-  pair_answers (num := ipUpRouted) (Lawful.weaken_okT (fun _ _ => trivial) publicTcp_lawful)
+  pair_answers (num := ipUpRouted) publicTcp_lawful
     (Lawful.weaken_okT (fun _ _ => trivial) (udpLaws m).1)
-    (Answers.weaken_okT (fun _ _ => trivial) publicTcp_answers)
+    publicTcp_answers
     (Answers.weaken_okT (fun _ _ => trivial) (udpLaws m).2.1) ipUpRouted_total
 
 /-- What IP hands up, TCP and UDP can take: the evidence for a datagram is in the whole

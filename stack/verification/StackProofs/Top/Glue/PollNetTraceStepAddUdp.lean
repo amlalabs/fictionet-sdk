@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeAdd
-import StackProofs.Top.Glue.PollNetTraceUdpRan
+import StackProofs.Top.Glue.PollNetTraceUdpSaw
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceFacade
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -40,7 +40,7 @@ theorem PublicCall.addUdp_steps {p : PublicProfile} {before : p.State} {model : 
     {answer : core.result.Result sockets.UdpHandle sockets.Full} {next : p.Sockets}
       (ran : sockets.SocketSet.add_udp p.tcp p.udp before.sockets = ok (answer, next)) :
     (PublicCall.addUdp (p := p) (before := before) answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model := by
+    (before.withSockets next)).StepsSaw model := by
   have rows := p.storage.udpLayer.rows
   obtain ⟨_, table, _, frame⟩ :=
     socketSet_add_udp_layer_frame rows p.storage.udpEntries reached.udp.carrier.table ran
@@ -53,12 +53,10 @@ theorem PublicCall.addUdp_steps {p : PublicProfile} {before : p.State} {model : 
     obtain rfl : us' = us := congrArg sockets.SocketSet.udp same_
     exact (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1.rooms_made
       p.storage.udpEntries reached.udp.rooms
-  have step : ∃ after seen, (PublicCall.addUdp (p := p) (before := before) answer _ ran).Valid p model after seen ∧
-      PublicReached p (before.withUdp us) after := by
-    obtain ⟨after, seen, valid, there⟩ := PublicReached.udpRan reached (run := []) (items := [])
-      (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl⟩) fun q tagged st => ⟨q, by simpa using frame.source_state rows st⟩
-    exact ⟨after, seen, valid _ rfl rfl, there⟩
-  exact step
+  obtain ⟨valid, there⟩ := PublicReached.udpRan reached (run := []) (items := [])
+    (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl⟩) fun q tagged st => ⟨q, by simpa
+      using frame.source_state rows st⟩
+  exact ⟨_, _, .udp _ model (.ran [] []) rfl, valid _ rfl rfl, there⟩
 
 #print axioms PublicCall.addUdp_steps
 

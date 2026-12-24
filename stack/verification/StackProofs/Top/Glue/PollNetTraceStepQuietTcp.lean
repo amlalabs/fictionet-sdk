@@ -1,23 +1,20 @@
 import StackProofs.Top.Glue.PollNetTraceStepQuietLower
+import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Glue.PollNetTraceStepAddTcp
-import StackProofs.Top.Glue.PollTcpTableRanClose
-import StackProofs.Top.Glue.PollTcpTableRanAccept
-import StackProofs.Top.Glue.PollTcpTableRanOpen
-import StackProofs.Top.Glue.PollTcpTableRanConnect
-import StackProofs.Top.Glue.PollTcpTableRanSettings
-import StackProofs.Top.Glue.PollTcpTableRanSendSlice
-import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
-import StackProofs.Top.Glue.PollTcpTableRanConsume
-import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
-import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
-import StackProofs.Top.Glue.PollPublicTcpSplitSendRows
-import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
-import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
-import StackProofs.Top.Glue.PollNetTraceTcpSendMtu
-import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+import StackProofs.Top.Glue.PollNetTraceStepRemoveTcp
+import StackProofs.Top.Glue.PollNetTraceStepReleaseTcp
+import StackProofs.Top.Glue.PollNetTraceStepAccept
+import StackProofs.Top.Glue.PollNetTraceStepListen
+import StackProofs.Top.Glue.PollNetTraceStepConnect
+import StackProofs.Top.Glue.PollNetTraceStepSetTcpOptions
+import StackProofs.Top.Glue.PollNetTraceStepCloseTcp
+import StackProofs.Top.Glue.PollNetTraceStepAbortTcp
+import StackProofs.Top.Glue.PollNetTraceStepTcpSendSlice
+import StackProofs.Top.Glue.PollNetTraceStepTcpSendRoom
+import StackProofs.Top.Glue.PollNetTraceStepTcpSendWritten
+import StackProofs.Top.Glue.PollNetTraceStepTcpRecvSlice
+import StackProofs.Top.Glue.PollNetTraceStepTcpConsume
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
-import TcpLayer.Top.Join.Released
-import TcpLayer.Top.Calls.RowsLaw
 
 /-! # Every public TCP socket call emits no Link or IP log events -/
 
@@ -30,6 +27,19 @@ namespace StackGlue.Poll
 open private add_tcp_keeps_host from StackProofs.Top.Glue.PollNetTraceStepAddTcp
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
+
+/-- A call whose step is that of a call on the TCP table, or none, leaves Link's and IP's logs untouched. -/
+theorem PublicCall.StepsSaw.showsNoLower {after : p.State} {call : PublicCall p before after}
+    (saw : call.StepsSaw model) (noPoll : call.isPoll = false := by rfl)
+    (noUdp : ∀ record, ¬ call.UdpCallsOf model record := by exact fun _ => id)
+    (unset : ∀ next seen, ¬ call.SettingOf model next seen := by exact fun _ _ => id) : call.ShowsNoLower model := by
+  obtain ⟨next, seen, saw, valid, there⟩ := saw
+  refine ⟨next, seen, valid, there, ?_⟩
+  rcases saw.cases noPoll with ⟨_, rfl, _⟩ | ⟨calls, steps, _, _, _, rfl⟩ | ⟨_, named, _⟩ | set
+  · exact ⟨rfl, rfl⟩
+  · exact tcpRanSeen_lower steps calls
+  · exact (noUdp _ named).elim
+  · exact (unset _ _ set).elim
 
 theorem PublicCall.addTcp_shows_quiet (reached : PublicReached p before model)
     {answer : core.result.Result sockets.TcpHandle sockets.Full} {next : p.Sockets}
@@ -46,26 +56,16 @@ theorem PublicCall.removeTcp_shows_quiet (reached : PublicReached p before model
     {answer : core.result.Result Unit sockets.InvalidHandle} {next : p.Sockets}
     (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (answer, next)) :
     (PublicCall.removeTcp (p := p) (before := before) handle minted answer next ran :
-      PublicCall p before (before.withSockets next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_remove_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
-  have alone := tcp_remove_only ran
-  generalize next.tcp = table at alone done mtu
-  subst alone
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withSockets next)).ShowsNoLower model :=
+  (PublicCall.removeTcp_steps reached ran).showsNoLower
 
 theorem PublicCall.releaseTcp_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
     {answer : core.result.Result Unit sockets.InvalidHandle} {next : p.Sockets}
     (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (answer, next)) :
     (PublicCall.releaseTcp (p := p) (before := before) handle minted answer next ran :
-      PublicCall p before (before.withSockets next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
-  have alone := tcp_release_only ran
-  generalize next.tcp = table at alone done mtu
-  subst alone
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withSockets next)).ShowsNoLower model :=
+  (PublicCall.releaseTcp_steps reached ran).showsNoLower
 
 theorem PublicCall.accept_shows_quiet (reached : PublicReached p before model)
     {listener : sockets.listener.Listening} {minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64}
@@ -73,22 +73,16 @@ theorem PublicCall.accept_shows_quiet (reached : PublicReached p before model)
     {next : p.Sockets} {kept : sockets.listener.Listening}
     (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
     (PublicCall.accept (p := p) (before := before) listener minted answer next kept ran :
-      PublicCall p before (before.withSockets next)).ShowsNoLower model := by
-  obtain ⟨⟨⟨_, done⟩, mtu⟩, alone⟩ :=
-    public_tcp_accept_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu) (TcpTop.storage_rows p.storage.tcpLayer) ran
-  generalize next.tcp = table at alone done mtu
-  subst alone
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withSockets next)).ShowsNoLower model :=
+  (PublicCall.accept_steps reached ran).showsNoLower
 
 theorem PublicCall.listen_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {endpoint : sockets.ListenEndpoint}
     {answer : core.result.Result Unit sockets.tcp.ListenError} {next : p.TcpTable}
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :
     (PublicCall.listen (p := p) (before := before) handle minted endpoint answer next ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_listen_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) (fun _ _ => trivial) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.listen_steps reached ran).showsNoLower
 
 theorem PublicCall.connect_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {remote : sockets.Endpoint}
@@ -98,43 +92,32 @@ theorem PublicCall.connect_shows_quiet (reached : PublicReached p before model)
       endpoint = ok (answer, next, context)) :
     (PublicCall.connect (p := p) (before := before) handle minted remote endpoint answer next context ran :
       PublicCall p before ({ before with ifaceState := { before.ifaceState with cx := context }, sockets :=
-      { before.sockets with tcp := next } })).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_connect_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) reached.lower.deviceMtu (fun _ _ => trivial) ran
-  have lower : PublicLowerReached p { before.ifaceState with cx := context } model :=
-    (reached.sameStack (next := { before.ifaceState with cx := context }) rfl rfl
-      (tcp_connect_keeps_device_mtu ran)).lower
-  exact .tcpRanOn (call := .connect handle minted remote endpoint answer next context ran) lower rfl reached done mtu
+      { before.sockets with tcp := next } })).ShowsNoLower model :=
+  (PublicCall.connect_steps reached ran).showsNoLower
 
 theorem PublicCall.setTcpOptions_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {options : sockets.tcp.TcpOptions}
     {answer : core.result.Result Unit sockets.tcp.OptionsError} {next : p.TcpTable}
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
     (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_set_options_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.setTcpOptions_steps reached ran).showsNoLower
 
 theorem PublicCall.closeTcp_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
     {answer : core.result.Result Unit sockets.tcp.CloseError} {next : p.TcpTable}
     (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_close_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.closeTcp_steps reached ran).showsNoLower
 
 theorem PublicCall.abortTcp_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
     {answer : core.result.Result Unit sockets.InvalidHandle} {next : p.TcpTable}
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.abortTcp (p := p) (before := before) handle minted answer next ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_abort_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.abortTcp_steps reached ran).showsNoLower
 
 theorem PublicCall.takeTcpIcmpError_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
@@ -170,11 +153,8 @@ theorem PublicCall.tcpSendSlice_shows_quiet (reached : PublicReached p before mo
     {answer : core.result.Result Usize sockets.tcp.SendError} {next : p.TcpTable}
     (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
     (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_send_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp place).1,
-      reached.tcp.owned_of_send place⟩) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.tcpSendSlice_steps reached ran).showsNoLower
 
 theorem PublicCall.tcpSendRoom_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}
@@ -183,28 +163,8 @@ theorem PublicCall.tcpSendRoom_shows_quiet (reached : PublicReached p before mod
     (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
     (length : ∀ lent, answer = .Ok lent → written.length = lent.length) :
     (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length :
-      PublicCall p before (before.withTcp (back (loanReturned answer written)))).ShowsNoLower model := by
-  have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
-  cases answer with
-  | Err refusal =>
-    obtain ⟨host, agree⟩ := tcp_send_room_refused_rows_agree p.storage.tcpLayer p.storage.tcpBuffers rings ran
-      (.Err refusal)
-    have same : tcpAtMtu (back (.Err refusal)).host model.base.mtu =
-        { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Err refusal)).host.rows } := by
-      rw [host]
-    exact .tcpRan rfl reached (opens := fun _ => False) (calls := []) (.rows agree (same ▸ .nil _))
-      (.inl (congrArg (·.device_mtu) host))
-  | Ok lent =>
-    have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
-      .of_run p.storage.tcpEntries ran
-    obtain ⟨_, _, _, _, _, _, _, filled, held⟩ := call.filled p.storage.tcpLayer rings (length lent rfl)
-    have same : tcpAtMtu (back (.Ok written)).host model.base.mtu =
-        { tcpAtMtu before.sockets.tcp.host model.base.mtu with rows := (back (.Ok written)).host.rows } := by
-      rw [filled.host]
-    exact .tcpRan rfl reached (opens := fun _ => False) (calls := [])
-      (.room (TcpTop.rowsHeld_with_mtu held model.base.mtu) (same ▸ .nil _))
-      (.inl (congrArg (·.device_mtu) filled.host))
+      PublicCall p before (before.withTcp (back (loanReturned answer written)))).ShowsNoLower model :=
+  (PublicCall.tcpSendRoom_steps reached ran length).showsNoLower
 
 theorem PublicCall.tcpSendWritten_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {count : Usize}
@@ -212,50 +172,26 @@ theorem PublicCall.tcpSendWritten_shows_quiet (reached : PublicReached p before 
     (ran : sockets.tcp_data.TcpSockets.send_written p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     (PublicCall.tcpSendWritten (p := p) (before := before) handle minted count answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp read).1
-  have idle : next.host = before.sockets.tcp.host → _ := fun host =>
-    (PublicCall.ShowsNoLower.quietCall (call := .tcpSendWritten handle minted count answer next ran) rfl
-      (reached.tcpFacade host))
-  cases TcpSendWrittenCall.of_run p.storage.tcpEntries ran with
-  | invalidHandle _ => exact idle rfl
-  | zero _ _ cleared | invalidCount _ _ _ cleared | noConnection _ _ _ _ _ cleared =>
-    exact idle (by rw [cleared.frame])
-  | @called _ _ _ connection said _ _ _ _ named called _ _ =>
-    obtain ⟨conn, read, _⟩ := named.owner p.storage.tcpLayer
-    have place := named.row
-    obtain ⟨mtu, called'⟩ := tcp_host_call_send_ignores_device_mtu called model.base.mtu
-    obtain ⟨octets, rows, _, _, replay, agree, _⟩ := tcp_send_written_replay p.storage.tcpLayer
-      p.storage.tcpBuffers
-      (host := tcpAtMtu before.sockets.tcp.host model.base.mtu) (.refl _ _) (fun conn at_ => rings _ conn at_)
-      (place ▸ read) called'
-    refine .tcpRan rfl reached (opens := fun _ => False)
-      (calls := [(.inl (.SendWritten connection count false, octets), .inl (said, []))])
-      (.call (now := before.sockets.tcp.now) (next := { tcpAtMtu next.host model.base.mtu with rows }) trivial nofun ?_
-        (.rows agree (.nil _))) (.inl mtu)
-    dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
-    rw [replay]
-    simp only [Std.bind_ok, uncurry_apply_pair]
+  obtain ⟨⟨calls, done⟩, mtu, _⟩ := reached.tcp_send_written_ran (opens := fun _ => False) (timed := true) ran
+  obtain ⟨steps, _, _, valid, after⟩ := PublicCall.tcpRanOn_made
+    (call := .tcpSendWritten handle minted count answer next ran) reached.lower rfl reached done mtu
+  exact ⟨_, _, valid, after, tcpRanSeen_lower steps calls⟩
 
 theorem PublicCall.tcpRecvSlice_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {out : Slice U8}
     {answer : core.result.Result Usize sockets.tcp.RecvError} {next : p.TcpTable} {filled : Slice U8}
     (ran : sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (answer, next, filled)) :
     (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_recv_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).2) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.tcpRecvSlice_steps reached ran).showsNoLower
 
 theorem PublicCall.tcpConsume_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {count : Usize}
     {answer : core.result.Result Unit sockets.tcp.RecvError} {next : p.TcpTable}
     (ran : sockets.tcp_data.TcpSockets.consume p.tcp before.sockets.tcp handle count = ok (answer, next)) :
     (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran :
-      PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨_, _, done, mtu⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) ran
-  exact .tcpRan rfl reached done mtu
+      PublicCall p before (before.withTcp next)).ShowsNoLower model :=
+  (PublicCall.tcpConsume_steps reached ran).showsNoLower
 
 theorem PublicCall.tcpStatus_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64}

@@ -6,8 +6,9 @@ import TcpLayer.Top.Join.ResolutionSettleMeets
 /-! # A connection that is over, or that its user ended, stays so
 
 `NameShut mem s nm`: no row holds the connection `nm` with an open send side. For a name the log gave it says the same
-as the log: the connection ended, or its user closed, aborted or released it (`NameShut.log`, `NameShut.of_reading`). A call of the host keeps
-it (`NameShut.of_api`): only an OPEN opens a send side, and it gives the row a name above those of the log.
+as the log: the connection ended, or its user closed, aborted or released it (`NameShut.log`, `NameShut.of_reading`).
+A call of the host keeps it (`NameShut.of_api`): only an OPEN opens a send side, and it gives the row a name above
+those of the log.
 
 RFC 9293 3.10.4 to 3.10.6: after CLOSE, ABORT or the end of the connection "connection closing" or "connection does not
 exist" is all that a SEND is answered. -/

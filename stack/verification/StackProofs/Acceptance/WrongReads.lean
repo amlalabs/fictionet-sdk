@@ -135,7 +135,7 @@ theorem ignoresReset_refuted (sources : fictionet_layer_link.Sources) (ports : e
   have plain : Plain tookEverything := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
   obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withReset (fun _ => by simp [withReset]) sources ports
   obtain ⟨sent, next, ran⟩ := public_net_calls_return start calls (.tcpSendSlice h minted hello) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, _, _, replay⟩ :=
     meets _ start (join calls (.cons (.tcpSendSlice h minted hello sent next ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
@@ -174,7 +174,7 @@ theorem dropsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   have plain : Plain dropsData := ⟨fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl⟩
   obtain ⟨_, _, start, h, minted, calls, reads⟩ := answered plain withData (fun _ => by simp [withData]) sources ports
   obtain ⟨answer, next, filled, ran⟩ := public_net_calls_return start calls (.tcpRecvSlice h minted hello) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, _, _, replay⟩ :=
     meets _ start (join calls (.cons (.tcpRecvSlice h minted hello answer next filled ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all

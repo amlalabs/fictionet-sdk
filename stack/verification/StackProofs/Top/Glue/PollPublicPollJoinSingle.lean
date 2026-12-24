@@ -33,7 +33,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     {next : p.State}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
-    PublicPollMade p before next model
+    PublicPollMade (T := next.ifaceState.stack.last_now) p before next model
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
         PublicCall p before next).DeviceCalls
       (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran :
@@ -41,7 +41,8 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
       (fun _ => True) := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.mp ran
   have clocked := public_poll_clock_ran laws run.advance run.routes reached
-  have entered : PublicQuiet p before ready model (fun steps => ∃ first routes pull,
+  refine PublicPollMade.atEnd (T := timed.stack.last_now) ?_
+  have entered : PublicQuiet (T := timed.stack.last_now) p before ready model (fun steps => ∃ first routes pull,
       EntrySockets p cfg (clockedSockets before.sockets timed.stack.last_now) acquiring first ∧ RoutesSteps p timed cfg routes ∧ PullSteps p cfg.stack first pull ∧
         steps = routes ++ pull) (PublicSynced p ready) := by
     obtain ⟨iface, dev, set⟩ := ready
@@ -75,7 +76,7 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
     refine PublicPollMade.then entered
       (d₂ := fun events => events = []) (made₂ := SingleFrameSteps p acquiring active eff ready) (fun m' _ at_ _ => ?_) ?_ listed
     · refine PublicPollMade.map (PublicPollRan.madeNone at_ (e := fun _ => True) ⟨m', [], .refl m', rfl, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
-        (fun _ here => nomatch here), rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl,
+        (fun _ here => nomatch here), rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl, .same rfl rfl,
         ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, trivial, rfl, rfl, rfl⟩)
           fun _ none => by rw [show _ = [] from none]; exact .empty none_
     · rintro _ _ ⟨rfl, _⟩ rfl
@@ -112,7 +113,8 @@ theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicMode
           (fun _ _ at_ synced => public_pull_phase_ran laws
           (state := ⟨{ ready.ifaceState with stack := cleared }, released, arrived⟩) pull at_ synced)
           fun _ y a b => ⟨y, b, by rw [a]⟩).thenNone
-            fun _ _ at_ synced => PublicPollRan.madeNone at_ (laws.finishPoll (before := ⟨final, released, pulled⟩) finish _ at_ synced)
+            fun _ _ at_ synced => PublicPollRan.madeNone at_ (laws.finishPoll (before := ⟨final, released, pulled⟩)
+              finish rfl _ at_ synced)
     refine PublicPollMade.weaken (PublicPollMade.then entered (d₂ := fun events => events = [.received taken])
       (made₂ := SingleFrameSteps p acquiring active eff ready) (fun _ _ at_ synced =>
         PublicPollMade.then (d₂ := fun events => events = [.received taken])

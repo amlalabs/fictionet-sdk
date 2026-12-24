@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceStart
@@ -18,18 +19,37 @@ it. `RunAllowed` says the same of the start: the made network has a model, and f
 runs. Every model of the start gives the same records, since the records start empty and each call adds
 what `Saw` names.
 
-WHAT IS FIXED. For the calls `Saw` states (those that call no layer: the reads, the peeks, the wake
-reads, `addTcp`, `drawPort`, `setRoutes`, `setUdpOptions`, the `take…` calls): the
-step is one (`PublicCall.Saw.one`, Glue/PollNetTraceSawOne.lean), it adds nothing to any of the nine
-histories, and a settlement the code never ran is not it (`addTcp_not_settled`).
+WHAT IS FIXED. For the calls that call no layer (the reads, the peeks, the wake reads, `addTcp`,
+`drawPort`, `setRoutes`, `setUdpOptions`, the `take…` calls) and for `setReceiveLimit`: the step is one
+(`PublicCall.Saw.of_free`, `PublicCall.Saw.of_receiveLimit`, Glue/PollNetTraceSawOne.lean), it adds
+nothing to any of the nine histories, and a settlement the code never ran is not it
+(`addTcp_not_settled`). For `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`,
+`tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp` and `listen`: the host calls
+on TCP and their answers are the ones the code made, one list (`PublicCall.TcpCallsOf.unique`,
+Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
+step is one outright (`PublicCall.Saw.of_no_call`). For `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`,
+`permitBootstrap`, `udpSendRoom`, `udpRecv` and `udpRecvSlice`: what the call adds to UDP's model and at
+UDP's upper side is one record, read off the native reads of the call (`PublicCall.UdpCallsOf.unique`,
+Glue/PollNetTraceUdpCalls.lean), so the step is one.
+For seven settings (`setAnyIp`, `joinGroup4`,
+`joinGroup6`, `leaveGroup4`, `leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`): the step is one
+(`PublicCall.SettingOf.unique`, Glue/PollNetTraceSettingCalls.lean), the model after and what was shown
+each a function of the call's arguments, its answer and the native states before and after.
 
-WHAT IS NOT FIXED YET. `Saw` has no case for any other call (the polls, the settings that reach a
-layer, the TCP and UDP calls that call their layer), so for a trace with one of them `RunFrom` cannot
-hold at all: the statement is not provable for such a trace until `Saw` states that call. For those
-calls two things are open. The events that crossed the layers' sides have to be named from the body of
-each call. The four RFC logs (`linkLog`, `ipLog`, `tcpLog`, `udpRun`) come from each layer's own
-theorem under an exists; that a layer's log is one for what crossed is asked of the layers and not
-proved. The UDP items of a call are one for its log (`UdpItemsOf.unique`).
+WHAT IS NOT FIXED YET.
+* `tcpLog` after a host call on TCP: the steps the call adds to TCP's own log are STILL FREE in `Saw`.
+  Two steps of one call agree but for them (`PublicCall.Saw.one_but_log`), which says less than "the
+  step is one". It needs a fact of the TCP layer that names the log step of each host call from the run.
+* A place with no row, or with a closed or orphaned one (`abortTcp`, `closeTcp`, and the ABORT inside
+  `removeTcp`, `releaseTcp` and `listen`): the code names no connection there, and the history holds
+  ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
+* `Saw` has no case for any other call (the polls, three settings (`learnNeighbour4`, `syncSockets`,
+  `setIpAddrs`), one call on the TCP table (`tcpSendWritten`), three calls on the UDP table (`bindUdp`,
+  `udpSendSlice`, `udpSendWritten`)), so for a trace with one of them
+  `RunFrom` cannot hold at all: the statement is not provable for such a trace until `Saw` states
+  that call. For those calls the events that crossed the layers' sides have to be named from the body
+  of each call, and the other three RFC logs (`linkLog`, `ipLog`, `udpRun`) come from each layer's own
+  theorem under an exists. The UDP items of a call are one for its log (`UdpItemsOf.unique`).
 
 THE LEDGER. The text fixes it: `Replay.nil`, then `told` in `Tells`, then `Program.after`. One place
 of `Tells` is an "or": after a refused `udpSend` or `udpRoom` the ledger keeps the datagram placed
@@ -60,47 +80,52 @@ def DraftAsPlaced (set : p.Sockets) (told : Program) : ProgramCall → Prop
     ((told.draft h).isSome ↔ ∃ e, UdpNamed set h e ∧ e.pending.len ≠ core.num.Usize.MAX)
   | _ => True
 
-/-- The trace runs from the model `m`, the ledger `g` and the records `r` with the steps `steps`: at
-each call there is the step its native code made, and for every such step the clauses of `Replay.next`
-hold with what that step added to the records, and the rest runs from the model after it. -/
-def RunFrom (o : Offsets) (s : Settings) (shows : Shows p) :
-    {before after : p.State} → PublicTrace p before after → PublicModel p → Program → Records → List Step → Prop
-  | _, _, .nil _, _, _, _, steps => steps = []
-  | _, _, @PublicTrace.cons _ _ middle _ call rest, m, g, r, steps =>
-    call.StepsSaw m ∧
-    ∀ next seen, call.Saw m next seen → call.Valid p m next seen → PublicReached p middle next →
-      ∃ step tail items told tcpNow, steps = step :: tail ∧ shows _ _ call step ∧
+/-- The program trace runs from the model `m`, the ledger `g` and the records `r` with the steps
+`steps`: at each call there is the step its native code made, and for every such step the clauses
+of `Replay.next` hold with what that step added to the records, and the rest runs from the model
+after it. -/
+def RunFrom (o : Offsets) (s : Settings) (shows : ∀ p, Shows p) :
+    {iface last : p.Iface} → {sockets final : p.Sockets} →
+      ProgramTrace p iface sockets last final → PublicModel p → Program → Records → List Step → Prop
+  | _, _, _, _, .nil _ _, _, _, _, steps => steps = []
+  | _, _, _, _, @ProgramTrace.cons _ _ iface' _ _ sockets' _ _ driver _ left call rest, m, g, r, steps =>
+    call.StepsSaw (modelOn m driver) ∧
+    ∀ next seen, call.Saw (modelOn m driver) next seen → call.Valid (p.on driver) (modelOn m driver) next seen →
+      PublicReached (p.on driver) ⟨iface', left, sockets'⟩ next →
+      ∃ step tail items told tcpNow, steps = step :: tail ∧ shows (p.on driver) _ _ call step ∧
         UdpItemsOf (PublicObservation.udps seen) items ∧
         RecordsHold o s (r.and (recordsSeen seen items)) ∧
         CallShows o s g r (recordsSeen seen items) step tcpNow ∧
         Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
-        DraftAsPlaced middle.sockets told step.call ∧
+        DraftAsPlaced sockets' told step.call ∧
         (sends step.call = true →
           PollDoes o s (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow) r
             (recordsSeen seen items) step) ∧
-        RunFrom o s shows rest next
+        RunFrom o s shows rest (modelBack next)
           (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
           (r.and (recordsSeen seen items)) tail
 
-/-- The steps of the trace are allowed with the records of the run: the made network has a model,
-and from every model of it the trace runs, from the ledger and the records of `Replay.nil`. -/
-def RunAllowed (o : Offsets) (s : Settings) (shows : Shows p) {initial final : p.State}
-    (start : PublicNetStart p initial) (calls : PublicTrace p initial final) (steps : List Step) : Prop :=
+/-- The steps of the program trace are allowed with the records of the run: the made network has a
+model, and from every model of it the trace runs, from the ledger and the records of `Replay.nil`. -/
+def RunAllowed (o : Offsets) (s : Settings) (shows : ∀ p, Shows p) {initial : p.State}
+    (start : PublicNetStart p initial) {last : p.Iface} {final : p.Sockets}
+    (calls : ProgramTrace p initial.ifaceState initial.sockets last final) (steps : List Step) : Prop :=
   (∃ m, p.InitialModel start m ∧ PublicReached p initial m) ∧
   ∀ m, p.InitialModel start m → PublicReached p initial m →
     RunFrom o s shows calls m { limit := s.receiveLimit, now := s.started } {} steps
 
-/-- A replay goes on through a trace that runs. -/
-theorem RunFrom.replay {o : Offsets} {s : Settings} {shows : Shows p} {before after : p.State}
-    (calls : PublicTrace p before after) :
+/-- A replay goes on through a program trace that runs. -/
+theorem RunFrom.replay {o : Offsets} {s : Settings} {shows : ∀ p, Shows p}
+    {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) :
     ∀ {m : PublicModel p} {g : Program} {r : Records} {done steps : List Step},
       Replay o s done g r → RunFrom o s shows calls m g r steps → ∃ g' r', Replay o s (done ++ steps) g' r' := by
   induction calls with
-  | nil state =>
+  | nil _ _ =>
     intro m g r done steps replay runs
     obtain rfl : steps = [] := runs
     exact ⟨g, r, by simpa using replay⟩
-  | cons call rest ih =>
+  | cons _ call rest ih =>
     intro m g r done steps replay runs
     obtain ⟨⟨next, seen, saw, valid, reached⟩, all⟩ := runs
     obtain ⟨step, tail, items, told, tcpNow, rfl, _, _, hold, shown, tells, _, does, more⟩ :=
@@ -109,8 +134,9 @@ theorem RunFrom.replay {o : Offsets} {s : Settings} {shows : Shows p} {before af
     exact ⟨g', r', by simpa [List.append_assoc] using last⟩
 
 /-- The text's `Allowed` follows. -/
-theorem RunAllowed.allowed {o : Offsets} {s : Settings} {shows : Shows p} {initial final : p.State}
-    {start : PublicNetStart p initial} {calls : PublicTrace p initial final} {steps : List Step}
+theorem RunAllowed.allowed {o : Offsets} {s : Settings} {shows : ∀ p, Shows p} {initial : p.State}
+    {start : PublicNetStart p initial} {last : p.Iface} {final : p.Sockets}
+    {calls : ProgramTrace p initial.ifaceState initial.sockets last final} {steps : List Step}
     (runs : RunAllowed o s shows start calls steps) : Allowed o s steps := by
   obtain ⟨⟨m, made, reached⟩, all⟩ := runs
   obtain ⟨g, r, replay⟩ := RunFrom.replay calls .nil (all m made reached)

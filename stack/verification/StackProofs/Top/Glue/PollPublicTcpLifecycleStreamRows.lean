@@ -67,15 +67,31 @@ theorem tcp_send_room_rows (law : RowsLawful rowOps)
     exact ⟨fun w => nmR (some { rw0 with send_buffer := rback w }), rfl,
       fun w => hbk { rw0 with send_buffer := rback w }⟩
 
+/-- The state CLOSED. -/
+def tcpStateClosed : conn.State → Bool
+  | .Closed => true
+  | _ => false
+
+/-- The name of the host call a CLOSE or an ABORT at a place is. At a place that holds a row that is
+neither closed nor orphaned it is the row's own name. Else the native code refuses without a name:
+the call stands as one of a name no row at the place has, generation 0, or 1 where the row's is 0. -/
+def tcpPlaceName {B G : Type} (at_ : Usize) : Option (conn.Conn B G) → fictionet_interface_streams.tcp.TcpName
+  | none => ⟨at_, 0#u64⟩
+  | some row =>
+    if tcpStateClosed row.incarnation.state || row.orphaned
+    then ⟨at_, if row.generation = 0#u64 then 1#u64 else 0#u64⟩
+    else ⟨at_, row.generation⟩
+
 /-- `stream.Tcp.close_at` matches a `Tcp.host_call (.Close nm)` on the same
-row-agreeing table for every row state and timestamp. -/
-theorem tcp_close_at_to_host_call_rows (law : RowsLawful rowOps)
+row-agreeing table for every row state and timestamp, with the name `tcpPlaceName` gives. -/
+theorem tcp_close_at_to_host_call_named (law : RowsLawful rowOps)
     {host next : Host} {other : C} {now : U64} {at_ : Usize}
     {res : Option (core.result.Result Unit fictionet_interface_streams.tcp.TcpError)}
     (same : RowsAgree rowOps host.rows other)
     (run : stream.Tcp.close_at tcpMem host now at_ = ok (res, next)) :
-    ∃ nm ans out,
-      Tcp.host_call tcpMem { host with rows := other } now (.Close nm) =
+    ∃ val put ans out,
+      fictionet_core.layer.Rows.row_mut rowOps host.rows at_ = ok (val, put) ∧
+      Tcp.host_call tcpMem { host with rows := other } now (.Close (tcpPlaceName at_ val)) =
         ok (ans, { next with rows := out }) ∧
       RowsAgree rowOps next.rows out ∧
       next.too_big = host.too_big := by
@@ -85,22 +101,28 @@ theorem tcp_close_at_to_host_call_rows (law : RowsLawful rowOps)
   obtain ⟨hclk', hr1, htb1⟩ := tcp_step_clock_rows_too_big (other := other) hclk
   have same1 : RowsAgree rowOps s1.rows other := hr1.symm ▸ same
   obtain ⟨val, putL, putR, brL, brR, hbk⟩ := same1.borrow law at_
+  have read : fictionet_core.layer.Rows.row_mut rowOps host.rows at_ = ok (val, putL) := by rw [← hr1]; exact brL
   rw [brL, Std.bind_ok] at run
   simp only [Std.uncurry_apply_pair] at run
   cases val with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    refine ⟨⟨at_, 0#u64⟩, .Refused .ConnectionDoesNotExist, putR none, ?_, hbk, htb1⟩
+    refine ⟨none, putL, .Refused .ConnectionDoesNotExist, putR none, read, ?_, hbk, htb1⟩
+    rw [show tcpPlaceName (B := B) (G := G) at_ none = ⟨at_, 0#u64⟩ from rfl]
     rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
     simp only [Std.uncurry_apply_pair, Tcp.host_close, brR, Std.bind_ok]
   | some rw0 =>
     obtain ⟨⟨st, b⟩, hst, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
+    have hb : b = tcpStateClosed rw0.incarnation.state := by
+      cases h : rw0.incarnation.state <;> simp only [h, ok.injEq, Prod.mk.injEq] at hst <;> exact hst.2.symm
     have hstEq : st = rw0.incarnation.state := by
       cases h : rw0.incarnation.state <;> simp only [h, ok.injEq, Prod.mk.injEq] at hst <;> exact hst.1.symm
     subst hstEq
+    subst hb
     split at run
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    · rename_i hdead
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
       let badGen : U64 := if rw0.generation = 0#u64 then 1#u64 else 0#u64
       have hne : (rw0.generation = badGen) = false := by
         dsimp only [badGen]; split <;> rename_i h <;> simp [h]
@@ -111,7 +133,8 @@ theorem tcp_close_at_to_host_call_rows (law : RowsLawful rowOps)
         unfold conn.Conn.matches_name; split
         · rfl
         · simp [hne]
-      refine ⟨⟨at_, badGen⟩, .Refused .ConnectionDoesNotExist, putR (some rw0), ?_, hbk rw0, htb1⟩
+      refine ⟨some rw0, putL, .Refused .ConnectionDoesNotExist, putR (some rw0), read, ?_, hbk rw0, htb1⟩
+      rw [show tcpPlaceName at_ (some rw0) = ⟨at_, badGen⟩ by simp only [tcpPlaceName, hdead, ↓reduceIte]; rfl]
       rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
       simp only [Std.uncurry_apply_pair, Tcp.host_close, brR, Std.bind_ok, hnm, Bool.false_eq_true, ↓reduceIte]
     · rename_i hlive
@@ -131,26 +154,44 @@ theorem tcp_close_at_to_host_call_rows (law : RowsLawful rowOps)
       cases r with
       | Ok _ =>
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        refine ⟨⟨at_, rw0.generation⟩, .Taken, putR (some rw1), ?_, hbk rw1, htb1⟩
+        refine ⟨some rw0, putL, .Taken, putR (some rw1), read, ?_, hbk rw1, htb1⟩
+        rw [show tcpPlaceName at_ (some rw0) = ⟨at_, rw0.generation⟩ by simp only [tcpPlaceName, hlive]; rfl]
         rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
         simp only [Std.uncurry_apply_pair, Tcp.host_close, brR, Std.bind_ok, hnm, ↓reduceIte,
           hi, hcl, hb1]
       | Err e =>
         obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-        refine ⟨⟨at_, rw0.generation⟩, .Refused te, putR (some rw1), ?_, hbk rw1, htb1⟩
+        refine ⟨some rw0, putL, .Refused te, putR (some rw1), read, ?_, hbk rw1, htb1⟩
+        rw [show tcpPlaceName at_ (some rw0) = ⟨at_, rw0.generation⟩ by simp only [tcpPlaceName, hlive]; rfl]
         rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
         simp only [Std.uncurry_apply_pair, Tcp.host_close, brR, Std.bind_ok, hnm, ↓reduceIte,
           hi, hcl, hb1, hte]
 
-/-- `stream.Tcp.abort_at` matches a `Tcp.host_call (.Abort nm)` on the same
+/-- `stream.Tcp.close_at` matches a `Tcp.host_call (.Close nm)` on the same
 row-agreeing table for every row state and timestamp. -/
-theorem tcp_abort_at_to_host_call_rows (law : RowsLawful rowOps)
+theorem tcp_close_at_to_host_call_rows (law : RowsLawful rowOps)
+    {host next : Host} {other : C} {now : U64} {at_ : Usize}
+    {res : Option (core.result.Result Unit fictionet_interface_streams.tcp.TcpError)}
+    (same : RowsAgree rowOps host.rows other)
+    (run : stream.Tcp.close_at tcpMem host now at_ = ok (res, next)) :
+    ∃ nm ans out,
+      Tcp.host_call tcpMem { host with rows := other } now (.Close nm) =
+        ok (ans, { next with rows := out }) ∧
+      RowsAgree rowOps next.rows out ∧
+      next.too_big = host.too_big :=
+  let ⟨_, _, ans, out, _, rest⟩ := tcp_close_at_to_host_call_named law same run
+  ⟨_, ans, out, rest⟩
+
+/-- `stream.Tcp.abort_at` matches a `Tcp.host_call (.Abort nm)` on the same
+row-agreeing table for every row state and timestamp, with the name `tcpPlaceName` gives. -/
+theorem tcp_abort_at_to_host_call_named (law : RowsLawful rowOps)
     {host next : Host} {other : C} {now : U64} {at_ : Usize} {res : Option Bool}
     (same : RowsAgree rowOps host.rows other)
     (run : stream.Tcp.abort_at tcpMem host now at_ = ok (res, next)) :
-    ∃ nm ans out,
-      Tcp.host_call tcpMem { host with rows := other } now (.Abort nm) =
+    ∃ val put ans out,
+      fictionet_core.layer.Rows.row_mut rowOps host.rows at_ = ok (val, put) ∧
+      Tcp.host_call tcpMem { host with rows := other } now (.Abort (tcpPlaceName at_ val)) =
         ok (ans, { next with rows := out }) ∧
       RowsAgree rowOps next.rows out ∧
       next.too_big = host.too_big := by
@@ -160,22 +201,28 @@ theorem tcp_abort_at_to_host_call_rows (law : RowsLawful rowOps)
   obtain ⟨hclk', hr1, htb1⟩ := tcp_step_clock_rows_too_big (other := other) hclk
   have same1 : RowsAgree rowOps s1.rows other := hr1.symm ▸ same
   obtain ⟨val, putL, putR, brL, brR, hbk⟩ := same1.borrow law at_
+  have read : fictionet_core.layer.Rows.row_mut rowOps host.rows at_ = ok (val, putL) := by rw [← hr1]; exact brL
   rw [brL, Std.bind_ok] at run
   simp only [Std.uncurry_apply_pair] at run
   cases val with
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    refine ⟨⟨at_, 0#u64⟩, .Refused .ConnectionDoesNotExist, putR none, ?_, hbk, htb1⟩
+    refine ⟨none, putL, .Refused .ConnectionDoesNotExist, putR none, read, ?_, hbk, htb1⟩
+    rw [show tcpPlaceName (B := B) (G := G) at_ none = ⟨at_, 0#u64⟩ from rfl]
     rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
     simp only [Std.uncurry_apply_pair, Tcp.host_abort, brR, Std.bind_ok]
   | some rw0 =>
     obtain ⟨⟨st, b⟩, hst, run⟩ := Library.bind_ok_inv run
     simp only [Std.uncurry_apply_pair] at run
+    have hb : b = tcpStateClosed rw0.incarnation.state := by
+      cases h : rw0.incarnation.state <;> simp only [h, ok.injEq, Prod.mk.injEq] at hst <;> exact hst.2.symm
     have hstEq : st = rw0.incarnation.state := by
       cases h : rw0.incarnation.state <;> simp only [h, ok.injEq, Prod.mk.injEq] at hst <;> exact hst.1.symm
     subst hstEq
+    subst hb
     split at run
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    · rename_i hdead
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
       let badGen : U64 := if rw0.generation = 0#u64 then 1#u64 else 0#u64
       have hne : (rw0.generation = badGen) = false := by
         dsimp only [badGen]; split <;> rename_i h <;> simp [h]
@@ -186,7 +233,8 @@ theorem tcp_abort_at_to_host_call_rows (law : RowsLawful rowOps)
         unfold conn.Conn.matches_name; split
         · rfl
         · simp [hne]
-      refine ⟨⟨at_, badGen⟩, .Refused .ConnectionDoesNotExist, putR (some rw0), ?_, hbk rw0, htb1⟩
+      refine ⟨some rw0, putL, .Refused .ConnectionDoesNotExist, putR (some rw0), read, ?_, hbk rw0, htb1⟩
+      rw [show tcpPlaceName at_ (some rw0) = ⟨at_, badGen⟩ by simp only [tcpPlaceName, hdead, ↓reduceIte]; rfl]
       rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
       simp only [Std.uncurry_apply_pair, Tcp.host_abort, brR, Std.bind_ok, hnm, Bool.false_eq_true, ↓reduceIte]
     · rename_i hlive
@@ -209,22 +257,40 @@ theorem tcp_abort_at_to_host_call_rows (law : RowsLawful rowOps)
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
       cases r with
       | Ok _ =>
-        refine ⟨⟨at_, rw0.generation⟩, .Taken, putR (some rw2), ?_, hbk rw2, htb1⟩
+        refine ⟨some rw0, putL, .Taken, putR (some rw2), read, ?_, hbk rw2, htb1⟩
+        rw [show tcpPlaceName at_ (some rw0) = ⟨at_, rw0.generation⟩ by simp only [tcpPlaceName, hlive]; rfl]
         rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
         simp only [Std.uncurry_apply_pair, Tcp.host_abort, brR, Std.bind_ok, hnm, ↓reduceIte,
           hi, hb1, hrw1, hab, hb2]
       | Err e =>
         have hte : ∃ te, tcp_error_of e = ok te := by cases e <;> exact ⟨_, rfl⟩
         obtain ⟨te, hte⟩ := hte
-        refine ⟨⟨at_, rw0.generation⟩, .Refused te, putR (some rw2), ?_, hbk rw2, htb1⟩
+        refine ⟨some rw0, putL, .Refused te, putR (some rw2), read, ?_, hbk rw2, htb1⟩
+        rw [show tcpPlaceName at_ (some rw0) = ⟨at_, rw0.generation⟩ by simp only [tcpPlaceName, hlive]; rfl]
         rw [TcpEffect.Tcp.host_call_eq, hclk', Std.bind_ok]
         simp only [Std.uncurry_apply_pair, Tcp.host_abort, brR, Std.bind_ok, hnm, ↓reduceIte,
           hi, hb1, hrw1, hab, hb2, hte]
+
+/-- `stream.Tcp.abort_at` matches a `Tcp.host_call (.Abort nm)` on the same
+row-agreeing table for every row state and timestamp. -/
+theorem tcp_abort_at_to_host_call_rows (law : RowsLawful rowOps)
+    {host next : Host} {other : C} {now : U64} {at_ : Usize} {res : Option Bool}
+    (same : RowsAgree rowOps host.rows other)
+    (run : stream.Tcp.abort_at tcpMem host now at_ = ok (res, next)) :
+    ∃ nm ans out,
+      Tcp.host_call tcpMem { host with rows := other } now (.Abort nm) =
+        ok (ans, { next with rows := out }) ∧
+      RowsAgree rowOps next.rows out ∧
+      next.too_big = host.too_big :=
+  let ⟨_, _, ans, out, _, rest⟩ := tcp_abort_at_to_host_call_named law same run
+  ⟨_, ans, out, rest⟩
 
 end TcpStreamRows
 
 #print axioms tcp_readable_rows
 #print axioms tcp_send_room_rows
+#print axioms tcp_close_at_to_host_call_named
+#print axioms tcp_abort_at_to_host_call_named
 #print axioms tcp_close_at_to_host_call_rows
 #print axioms tcp_abort_at_to_host_call_rows
 

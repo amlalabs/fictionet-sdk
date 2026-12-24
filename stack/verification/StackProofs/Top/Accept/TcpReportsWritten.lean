@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.ProgramOfTcpFrame
 import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.TcpPlacesWritten
 
 /-! # `ProgramOf` over one TCP entry written with its reports changed
 
@@ -72,9 +73,9 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
     ProgramOf o s (before.withTcp next) g'' r := by
   have epoch : next.epoch = before.sockets.tcp.epoch := congrArg (fun t => t.epoch) written.frame
   have clock : next.now = before.sockets.tcp.now := congrArg (fun t => t.now) written.frame
-  refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl)
+  refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl) (program.tcpPlaces.written written)
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
-      same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted⟩
+      same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     ?_ limit anyIp now addrs given (by rw [tcpNow]; exact congrArg (·.val) clock.symm)
     (by intro polled last; rw [settled] at last; cases last)
   rintro h e' ⟨minted', ⟨es, read, here⟩, tag'⟩

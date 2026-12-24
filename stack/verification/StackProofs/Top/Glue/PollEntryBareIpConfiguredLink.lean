@@ -209,7 +209,7 @@ theorem bareIpConfig_joinResolution_of_ip
     obtain ⟨token, read, after⟩ := rel.1.resolving_v6 request
     exact ⟨token, s, read, l, after, rel.2⟩
   waiting := by
-    intro _ _ _ s next _ _ _ _ _ token _ _ deferred ⟨l, rel⟩ _ _ _
+    intro _ _ _ s next _ _ _ _ _ token _ _ _ deferred ⟨l, rel⟩ _ _ _
     exact ⟨s, next, rfl, deferred, l, hWaiting token rel⟩
 
 /-- Link-IP `JoinResolution` (`resi`) pairing `BareIpConfigRel c₀` with `IpRelHosts`. -/

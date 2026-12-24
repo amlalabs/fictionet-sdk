@@ -55,20 +55,25 @@ theorem PublicReached.timeout_set {before : p.State} {m : PublicModel p} (reache
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps
       [⟨.own, [stackCall (.setReassembly (StackEffect.millis timeout) answer) before.ifaceState.stack out]⟩]) :
-    ∃ next, made.Valid p m next
+    made.Valid p m (m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis
+      timeout) answer))]
+          (timeoutCalls (StackEffect.millis timeout) answer) ⟨out.ip⟩)
         (lowerSeen p [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
           (timeoutCalls (StackEffect.millis timeout) answer)) ∧
-      PublicReached p (before.withStack out) next := by
-  obtain ⟨owed, calls, lower⟩ := reached.lower.timeout_set run
+      PublicReached p (before.withStack out)
+        (m.lowerWent m.applied m.linkTarget [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
+          (timeoutCalls (StackEffect.millis timeout) answer) ⟨out.ip⟩) := by
+  obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.timeout_set run
+  obtain rfl : layer = out.ip := lower.owed.layer
   have alone := timeoutCalls_alone (StackEffect.millis timeout) answer
   have seen := m.lowerWent_follows m.applied m.linkTarget [] []
     [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
-    (timeoutCalls (StackEffect.millis timeout) answer) (owed := owed)
+    (timeoutCalls (StackEffect.millis timeout) answer) (owed := ⟨out.ip⟩)
   have shown : PublicObservation.device (lowerSeen p [] []
       [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
       (timeoutCalls (StackEffect.millis timeout) answer)) = [] := by
     simp [lowerSeen, PublicObservation.device, List.filterMap_map]
-  exact ⟨_, {
+  exact ⟨{
     follows := seen
     device := by rw [shown]; exact device
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,

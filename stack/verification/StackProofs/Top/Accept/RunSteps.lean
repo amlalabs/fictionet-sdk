@@ -135,13 +135,23 @@ theorem StepsOf.mono {p : PublicProfile} {one two : Shows p}
   | nil state => exact .nil state
   | cons shown _ ih => exact .cons (weaker _ _ _ _ shown) ih
 
+theorem ProgramSteps.mono {p : PublicProfile} {one two : ∀ p, Shows p}
+    (weaker : ∀ q before after (call : PublicCall q before after) step,
+      one q before after call step → two q before after call step)
+    {iface last : p.Iface} {sockets final : p.Sockets}
+    {calls : ProgramTrace p iface sockets last final} {steps : List Step}
+    (listed : ProgramSteps one calls steps) : ProgramSteps two calls steps := by
+  induction listed with
+  | nil iface sockets => exact .nil iface sockets
+  | cons shown _ ih => exact .cons (weaker _ _ _ _ _ shown) ih
+
 /-- The text's statement follows. -/
 theorem programMeetsRfc_of_run (run : RunMeetsRfc) : ProgramMeetsRfc := by
   obtain ⟨o, all⟩ := run
   refine ⟨o, ?_⟩
-  intro p initial final start calls
+  intro p initial last final start calls
   obtain ⟨s, steps, made, listed, allowed⟩ := all p start calls
-  exact ⟨s, steps, made, listed.mono (fun _ _ _ _ step => step.shown), allowed⟩
+  exact ⟨s, steps, made, listed.mono (fun _ _ _ _ _ step => step.shown), allowed⟩
 
 #print axioms deviceLists_unique
 #print axioms programMeetsRfc_of_run

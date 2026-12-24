@@ -45,6 +45,21 @@ theorem StepsOf.unique {p : PublicProfile} {before after : p.State} {calls : Pub
     cases second with
     | cons shown₂ more₂ => rw [shown.unique shown₂, ih more₂]
 
+/-- A program trace has one list of steps of its run. -/
+theorem ProgramSteps.unique {p : PublicProfile} {iface last : p.Iface} {sockets final : p.Sockets}
+    {calls : ProgramTrace p iface sockets last final} {one : List Step}
+    (first : ProgramSteps (fun _ _ _ => RunStepOf) calls one) :
+    ∀ {two : List Step}, ProgramSteps (fun _ _ _ => RunStepOf) calls two → one = two := by
+  induction first with
+  | nil iface sockets =>
+    intro two second
+    cases second
+    rfl
+  | cons shown _ ih =>
+    intro two second
+    cases second with
+    | cons shown₂ more₂ => rw [shown.unique shown₂, ih more₂]
+
 /-- The time TCP has after a call is one. -/
 theorem TcpClock.unique {g : Program} {step : Step} {one two : Nat} (first : TcpClock g step one)
     (second : TcpClock g step two) : one = two :=
@@ -52,6 +67,7 @@ theorem TcpClock.unique {g : Program} {step : Step} {one two : Nat} (first : Tcp
 
 #print axioms RunStepOf.unique
 #print axioms StepsOf.unique
+#print axioms ProgramSteps.unique
 #print axioms TcpClock.unique
 
 end StackAccept

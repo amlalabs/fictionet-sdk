@@ -435,7 +435,7 @@ theorem configured_resi (linkW : LinkBoundaryWitness Rel₁) (ipW : IpBoundaryWi
   resolving rq := fun ⟨l, rel⟩ =>
     let ⟨token, read, after⟩ := linkW.resolving rq rel
     ⟨token, _, read, l, after⟩
-  waiting token _ _ deferred := fun ⟨l, rel⟩ _ _ _ =>
+  waiting token _ _ _ deferred := fun ⟨l, rel⟩ _ _ _ =>
     ⟨_, _, rfl, deferred, l, ipW.recordWaiting token rel⟩
 
 /-- Parametric `Chain.take_failed_v6` on the evolving Link-IP chain. -/
@@ -501,11 +501,11 @@ theorem configured_res
     exact udpW.failedV6 now token
       (link_ip_failed_token (ipMem R MB) StackHeadlineJoin.linkTold
         (StackHeadlineJoin.ipLearns (ipMem R MB)) took).2 related
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepared ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     exact tcpW.waitingV6 token
       (link_ip_resolution_token (ipMem R MB) StackHeadlineJoin.linkTold
         (StackHeadlineJoin.ipLearns (ipMem R MB)) hd.requested receipt).1 before prepared ready
-  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepared ready _
+  · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepared ready _
     have ⟨nonzero, ipv6⟩ := link_ip_resolution_token (ipMem R MB) StackHeadlineJoin.linkTold
       (StackHeadlineJoin.ipLearns (ipMem R MB)) hd.requested receipt
     exact udpW.waitingV6 token nonzero before prepared ipv6 ready

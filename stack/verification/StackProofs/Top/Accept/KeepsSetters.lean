@@ -84,9 +84,7 @@ theorem keepsProgram_setReceiveLimit (limit : Usize) (next : Stack p.R p.MB)
     KeepsProgram o s (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
   obtain ⟨rfl, rfl⟩ : seen = [] ∧ nx = m := by
-    rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩
-    · exact ⟨rfl, rfl⟩
-    · exact named.elim
+    exact saw.of_receiveLimit
   obtain rfl := no_items read rfl
   have said := shown.said
   obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm

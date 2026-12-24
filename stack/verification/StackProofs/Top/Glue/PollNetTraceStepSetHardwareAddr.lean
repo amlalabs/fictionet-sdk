@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceStationCallStep
+import StackProofs.Top.Glue.PollNetTraceSaw
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -29,6 +30,21 @@ theorem PublicCall.setHardwareAddr_shows {p : PublicProfile} {before : p.State} 
   · exact .inl ⟨station, valid, given, medium, yes, _, station_valid (station_individual valid) _ rfl rfl, after⟩
   · exact .inr ⟨answered, refused, same, .quiet _ rfl rfl, after⟩
 
+/-- `setHardwareAddr` made the step `SettingOf` names: the one event of Link on Ethernet given an address
+that is neither zero nor a group, and nothing in every other case. -/
+theorem PublicCall.setHardwareAddr_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model) {address : Option (Std.Array U8 6#usize)} {answer : Bool}
+    {next : Stack p.R p.MB} (ran : Stack.set_hardware_addr before.ifaceState.stack address = ok (answer, next)) :
+    (PublicCall.setHardwareAddr (p := p) (before := before) address answer next ran : PublicCall p before
+      (before.withStack next)).StepsSaw model := by
+  rcases stack_set_hardware_addr_moves reached ran with
+    ⟨station, valid, given, medium, -, -, after⟩ | ⟨-, refused, -, after⟩
+  · exact .setting (station_valid (station_individual valid) _ rfl rfl) after
+      (Or.inl ⟨station, valid, given, medium, rfl, rfl⟩)
+  · exact .setting (.quiet _ rfl rfl) after
+      (Or.inr ⟨fun station given medium => refused medium station given, rfl, rfl⟩)
+
 #print axioms PublicCall.setHardwareAddr_shows
+#print axioms PublicCall.setHardwareAddr_steps
 
 end StackGlue.Poll

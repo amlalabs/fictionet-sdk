@@ -9,7 +9,7 @@ CLOSED. A released row had its FIN queued or sent. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin
+open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerAcceptance
 open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
@@ -32,8 +32,8 @@ private theorem of_host_abort (laws : TcpStorageLaws mem)
   simp only [uncurry_apply_pair] at run
   cases o with
   | none =>
-    obtain ⟨_, _, seen, held⟩ := laws.rows.1 before.rows nm.row
-    cases (Library.ok_pair_inj (held.symm.trans select)).1
+    obtain ⟨entry, _, seen, readMut⟩ := laws.rows.1 before.rows nm.row
+    obtain rfl : entry = none := congrArg Prod.fst (Library.ok_inj (readMut.symm.trans select))
     exact nomatch Library.ok_inj (seen.symm.trans prior.choose_spec.2.2)
   | some old =>
     obtain ⟨current, matches_, run⟩ := Library.bind_ok_inv run
@@ -86,6 +86,77 @@ theorem NameShut.of_abort (rel : TcpRel mem laws config key cookieKey deviceMtu 
   obtain ⟨old, prior, held⟩ := (rowsKept_step_clock clock).back i row slot
   exact held.shut (names.released i old prior (held.orphaned.symm.trans gone))
 
+/-- An ABORT that was taken leaves a row with the name it was asked for: it is taken only where a row that is not
+CLOSED has the name. -/
+theorem aborted_row (rel : TcpRel mem laws config key cookieKey deviceMtu before l h) {now : U64} {mtu : U32}
+    {data : Slice U8} {out : List U8}
+    (run : (tcpHostApiWithSettleOn mem mtu).call before now (.inl (.Abort nm, data)) =
+      ok (.inl (.Taken, out), after)) :
+    nm.generation ≠ 0#u64 ∧ ∃ row, SlotSome mem after nm.row row ∧ row.generation = nm.generation := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, -, rows, -⟩ := base.witness
+  obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
+  obtain ⟨is, rfl⟩ := Library.ok_pair_inj run
+  cases is
+  obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
+  obtain ⟨is, rfl⟩ := Library.ok_pair_inj inner
+  cases is
+  rw [TcpEffect.Tcp.host_call_eq] at host
+  obtain ⟨⟨_, clocked⟩, clock, host⟩ := Library.bind_ok_inv host
+  simp only [uncurry_apply_pair] at host
+  have kept := (rowsKept_step_clock clock).trans (rowsKept_host_abort laws host).1
+  have sameRows : clocked.rows = before.rows := by
+    rw [TcpLayerStepClock.step_clock_ite] at clock
+    split at clock <;> (obtain ⟨-, rfl⟩ := Library.ok_pair_inj clock; rfl)
+  obtain ⟨old, prior, same, open_⟩ : ∃ old, SlotSome mem before nm.row old ∧ old.generation = nm.generation ∧
+      old.incarnation.state ≠ .Closed := by
+    rw [TcpEffect.Tcp.host_abort_eq] at host
+    obtain ⟨⟨o, back⟩, select, host⟩ := Library.bind_ok_inv host
+    simp only [uncurry_apply_pair] at host
+    cases o with
+    | none => cases (Library.ok_pair_inj host).1
+    | some found =>
+      obtain ⟨entry, _, seen, readMut⟩ := laws.rows.1 clocked.rows nm.row
+      obtain rfl : entry = some found := congrArg Prod.fst (Library.ok_inj (readMut.symm.trans select))
+      rw [sameRows] at seen
+      obtain ⟨_, matches_, host⟩ := Library.bind_ok_inv host
+      rw [conn.Conn.matches_name_eq] at matches_
+      obtain rfl := Library.ok_inj matches_
+      split at host
+      · next owned =>
+        refine ⟨found, slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) seen,
+          ((TcpEffect.matchesName_iff found nm.generation).mp owned).1, fun closed => ?_⟩
+        obtain ⟨_, _, host⟩ := Library.bind_ok_inv host
+        obtain ⟨_, _, host⟩ := Library.bind_ok_inv host
+        obtain ⟨row1, ticked, host⟩ := Library.bind_ok_inv host
+        have first : TcpEffect.Keeps row1 found := by
+          split at ticked
+          · exact (TcpEffect.tick_waiter ticked).trans (.refl _)
+          · obtain rfl := Library.ok_inj ticked
+            keeps_row
+        obtain ⟨⟨res, _⟩, aborted, host⟩ := Library.bind_ok_inv host
+        simp only [uncurry_apply_pair] at host
+        obtain ⟨_, _, host⟩ := Library.bind_ok_inv host
+        cases res with
+        | Ok _ =>
+          cases (TcpEffect.abort_effect _ _ _ _ _ _).mp aborted with
+          | aborted refusal =>
+            rw [TcpEffect.abort_refusal_eq] at refusal
+            have refusal := Library.ok_inj refusal
+            unfold TcpEffect.abortRefusal at refusal
+            rw [(SameHolder.of_waiter first).closed closed] at refusal
+            cases refusal
+        | Err _ =>
+          obtain ⟨_, _, host⟩ := Library.bind_ok_inv host
+          cases (Library.ok_pair_inj host).1
+      · cases (Library.ok_pair_inj host).1
+  have positive := (active_of_open rows.rows prior open_).choose_spec.2
+  obtain ⟨row, slot, held⟩ := kept.forth nm.row old prior
+  refine ⟨fun zero => ?_, row, slot, held.generation.trans same⟩
+  rw [same, zero] at positive
+  exact absurd positive (by decide)
+
 end TcpTop
 
 #print axioms TcpTop.NameShut.of_abort
+#print axioms TcpTop.aborted_row

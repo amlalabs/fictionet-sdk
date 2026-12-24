@@ -325,11 +325,12 @@ theorem public_tcp_split_send_preserves_live
       obtain ⟨conn, read, owner⟩ := named.owner laws
       have place := named.row
       have read' := place ▸ read
-      obtain ⟨octets, rows, size, own, replay, agree, quiet⟩ := tcp_send_written_replay laws buffers live.related.1
+      obtain ⟨rows, size, own, replay, agree, quiet⟩ := tcp_send_written_replay laws buffers live.related.1
         (fun conn at_ => wf _ conn at_) read' called
       rw [← first] at replay
       have step : (tcpHostApiWithSettleOn TcpMem deviceMtu).call joined.upper.first before.sockets.tcp.now
-          (.inl (.SendWritten connection count false, octets)) =
+          (.inl (.SendWritten connection count false,
+            tcpWrittenOctets (bufLaw laws) conn.send_buffer count)) =
           ok (.inl (said, []), { last.host with rows := rows }) := by
         dsimp only [tcpHostApiWithSettleOn]
         rw [replay]

@@ -58,31 +58,19 @@ end Side
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
-/-- The sockets' side of the state changed and no layer did. IP is not called. -/
-theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
+/-- The state after TCP went on by items that stay above it is reached at the model with them. -/
+theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items)) :
-    PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last items []) := by
+    PublicPollAt p (before.withTcp next)
+      { model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items } := by
   have same : tcpAtMtu next.host model.base.mtu = next.host := by
     change next.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
-  refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
-    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
-    PublicPollQuiet.of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
-      (by simp [PublicObservation.linkSteps, List.filterMap_map]),
-    ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
-  · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
-      PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
-      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
-  · simp [PublicObservation.device, List.filterMap_map]
-  · simp [PublicObservation.links, PublicObservation.deviceLinkFrames, List.filterMap_map, linkDeviceFrames]
-  · intro _ here; simp at here
-  · intro _ here; simp [PublicObservation.framesRead, List.filterMap_map] at here
-  · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
+  refine ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩
   · change TcpLayerTopJoin.OpenResolutionRelWithSettle _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
     rw [same]; exact live
   · have udp := at_.udp.withTcp next
@@ -94,6 +82,28 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       · rw [linked.2, downs_append, (above_only_lifted above _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(above_only_below above).1] at here; cases here
     · exact (above_only_below above).2
+
+/-- The sockets' side of the state changed and no layer did. IP is not called. -/
+theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
+    (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
+    {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
+    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+      model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
+      (model.tcpEvents ++ items))
+    (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps)) :
+    PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last items []) := by
+  refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
+    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl, ⟨rfl, stamped⟩,
+    at_.tcpStepped synced above live, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
+  · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
+      PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
+      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+  · simp [PublicObservation.device, List.filterMap_map]
+  · simp [PublicObservation.links, PublicObservation.deviceLinkFrames, List.filterMap_map, linkDeviceFrames]
+  · intro _ here; simp at here
+  · intro _ here; simp [PublicObservation.framesRead, List.filterMap_map] at here
+  · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
 
 #print axioms PublicPollAt.tcpStep
 

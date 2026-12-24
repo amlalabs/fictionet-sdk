@@ -28,7 +28,7 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
   obtain ⟨said₄, next₄, ran₄⟩ := peer_poll_returns start
     (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂)
       (.cons (.connect h minted there fromHere opened next₃ context ran₃) (.nil _))))) ⟨1000#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
     (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂)
       (.cons (.connect h minted there fromHere opened next₃ context ran₃) (.cons (.poll ⟨1000#i64⟩ said₄ next₄ ran₄) (.nil _))))))
