@@ -64,12 +64,10 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
     have listened := fresh_row_calls stands.program stands.reached.tcpLive add set listen (asks.symm.trans named)
     obtain ⟨_, is, -, -, _, _, once, -, toldIs, runs⟩ := (takes told_).resolve_left fun is => nomatch is.1
     obtain rfl := Option.some.inj is
-    refine stands.keeps_listening (mid := { added with tcp := table }) reached (by exact named) made shown tells clock udp { Program.SameUdp.refl g with } of_ ?_
-      live mintedRow listen listened (toldIs.trans ?_) once runs
+    refine stands.keeps_listening (mid := { added with tcp := table }) reached (by exact named) made shown tells clock
+      udp (by constructor <;> rfl) of_ ?_ live mintedRow listen listened (toldIs.trans ?_) once runs
     · constructor <;> intro k ne <;> simp_all [Program.withoutTcp, put]
-    · have twice {A : Type} (f : sockets.TcpHandle → A) (a b : A) : put (put f fresh a) fresh b = put f fresh b := by
-        funext; simp only [put]; split <;> rfl
-      simp [Program.opened, Program.withoutTcp, twice, unnamed]
+    · simp [Program.opened, Program.withoutTcp, put_put, put_here, unnamed]
 
 /-- `accept` answering `Ok none`, whichever way it went. -/
 theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)

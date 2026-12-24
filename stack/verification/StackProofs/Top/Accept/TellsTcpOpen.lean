@@ -118,9 +118,9 @@ theorem tellsCall_accept_none (listener kept : sockets.listener.Listening)
     obtain ⟨-, call, nm, once, listens, runs⟩ := stands.opens_listening made stands.program.tcpTable
       stands.reached.tcpLive stands.table.named (minted h row) listen
       ((tcpAcceptCalls_relisten row status closed nothing).symm.trans named)
-    refine ⟨_, rfl, rfl, ?_⟩
+    refine ⟨g.opened h nm (some listener.«local»), rfl, rfl, ?_⟩
     rw [row]
-    exact ⟨row, .inr ⟨call, nm, once, listens, rfl, runs⟩⟩
+    exact ⟨rfl, .inr ⟨call, nm, once, listens, rfl, runs⟩⟩
 
 #print axioms tellsCall_listen_ok
 #print axioms tellsCall_connect_ok
