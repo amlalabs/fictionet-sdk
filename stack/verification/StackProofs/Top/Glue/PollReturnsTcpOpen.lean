@@ -34,7 +34,7 @@ theorem TcpTableLive.abort_before_open (live : TcpTableLive p m one) (at_ : Usiz
     obtain ⟨next, run⟩ := returns
     exact ⟨next, run, live.ran (tcp_abort_before_open_ran p.storage.tcpLayer.rows run)⟩
   unfold sockets.tcp_calls.TcpSockets.abort_before_open sockets.tcp.TcpSockets.mark_input
-  obtain ⟨answer, host, aborts, _⟩ := live.abort_at one.now at_
+  obtain ⟨answer, host, aborts, _⟩ := live.abort_at at_
   simp only [aborts, Std.bind_ok, uncurry_apply_pair]
   rcases answer with _ | ⟨_ | _⟩ <;> simp
 
