@@ -52,7 +52,7 @@ theorem bareIpConfigBundlePack_of_new
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack (Unlimited (BareIpLogRel ahead cfg))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
-    meets_unlimited (bareIpLog_meets_rfc (ahead := ahead) cfg _)
+    meets_unlimited (bareIpLog_meets_rfc (ahead := ahead) cfg)
   obtain ⟨_, _, _, advance⟩ := bareIpLinkBundlePack_of_new config arenas .Ip address sources
     deviceMtu link rfl constructed
   refine ⟨{ r₁ := linkConfigRfc cfg
