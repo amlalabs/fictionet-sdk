@@ -73,7 +73,7 @@ private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n 
   rcases stands.found minted row with ⟨none_, -⟩ | ⟨nm, has, rfl, owns⟩
   · exact .state fun _ is => nomatch none_.symm.trans is
   · have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-    rcases TcpTop.write_send_at_err_refused rel owns (TcpTop.rowSendSized rel nm.row)
+    rcases TcpTop.write_send_at_err_refused rel owns
       (TcpTop.write_send_at_any_mtu wrote s.mtu) with takesNone | used
     · refine .state fun _ is => ?_
       obtain rfl := Option.some.inj (has.symm.trans is)

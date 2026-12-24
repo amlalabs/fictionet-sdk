@@ -73,19 +73,21 @@ private theorem no_arrival_of_nothing_below {c : CallsEv Msg} (none_ : c.below =
       | (obtain ⟨-, rfl⟩ := member; cases is)
 
 private theorem one_of_flatMap {A B : Type} {f : A → List B} {b : B} :
-    ∀ {l : List A}, l.flatMap f = [b] → ∃ l₁ a l₂, l = l₁ ++ a :: l₂ ∧ f a = [b] ∧ ∀ x ∈ l₁, f x = []
+    ∀ {l : List A}, l.flatMap f = [b] →
+      ∃ l₁ a l₂, l = l₁ ++ a :: l₂ ∧ f a = [b] ∧ (∀ x ∈ l₁, f x = []) ∧ l₂.flatMap f = []
   | [], is => nomatch is
   | a :: l, is => by
     rw [List.flatMap_cons] at is
     cases here : f a with
     | nil =>
       rw [here, List.nil_append] at is
-      obtain ⟨l₁, a', l₂, rfl, one, none_⟩ := one_of_flatMap is
-      exact ⟨a :: l₁, a', l₂, rfl, one, List.forall_mem_cons.mpr ⟨here, none_⟩⟩
+      obtain ⟨l₁, a', l₂, rfl, one, none_, rest⟩ := one_of_flatMap is
+      exact ⟨a :: l₁, a', l₂, rfl, one, List.forall_mem_cons.mpr ⟨here, none_⟩, rest⟩
     | cons c rest =>
       rw [here] at is
       obtain ⟨rfl, nil⟩ := List.cons.inj is
-      exact ⟨[], a, l, rfl, by rw [here, (List.append_eq_nil_iff.mp nil).1], fun _ h => nomatch h⟩
+      obtain ⟨rfl, nil⟩ := List.append_eq_nil_iff.mp nil
+      exact ⟨[], a, l, rfl, here, (fun _ h => nomatch h), nil⟩
 
 private theorem mem_project {es : List TcpSettleEv} {c : CallsEv Msg} (member : c ∈ project es) :
     .base c ∈ es ∨ ∃ t nm, c = .flushAbort t nm := by
@@ -139,7 +141,8 @@ theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
     {who : Nat} {d : Bytes} (up : es.flatMap (openResolutionFormWithSettle config deviceMtu key cookieKey).up =
       [.base (.user who (.data d))]) :
     ∃ between x after t, subLog nm (toHostLog (project es)) = between ++ x :: after ∧
-      Quiet (between.map Tagged.ev) ∧ x.ev = .entry (.user t (.receive d)) := by
+      Quiet (between.map Tagged.ev) ∧ x.ev = .entry (.user t (.receive d)) ∧
+      ∀ y ∈ after, ∀ t' d', y.ev ≠ .entry (.user t' (.receive d')) := by
   have nothing {c : CallsEv Msg} (member : c ∈ project es) : c.below = [] := by
     rcases mem_project member with inside | ⟨_, _, rfl⟩
     · exact List.flatMap_eq_nil_iff.mp below _ inside
@@ -164,7 +167,7 @@ theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
         (by rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]; exact at_) is
     rw [Nat.add_assoc, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left] at next
     exact arrival next rfl
-  obtain ⟨es₁, e, es₂, rfl, one, none_⟩ := one_of_flatMap above
+  obtain ⟨es₁, e, es₂, rfl, one, none_, rest⟩ := one_of_flatMap above
   have parts : toHostLog (project (es₁ ++ e :: es₂)) =
       toHostLog (project es₁) ++ (toHostLog e.toBase ++ toHostLog (project es₂)) := by
     rw [project_append, project_cons, toHostLog_append, toHostLog_append]
@@ -220,7 +223,8 @@ theorem received_event {log es : List TcpSettleEv} {ds : Nat → List (Inc Msg)}
               cases c <;> cases asks
               next d' =>
                 obtain rfl := ToUser.data.inj (told _ List.mem_cons_self)
-                exact ⟨_, _, _, t, rfl, quiet, rfl⟩
+                exact ⟨_, _, _, t, rfl, quiet, rfl, fun _ later _ _ =>
+                  no_receive_event (by rw [rest]; exact fun _ none_ => nomatch none_) later⟩
             | refused => cases told _ List.mem_cons_self
             | _ => cases asks
           | _ => cases asks

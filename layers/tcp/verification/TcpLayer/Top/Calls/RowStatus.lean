@@ -47,7 +47,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {ds : Nat → List (Inc Msg)} {c : Inc Msg} {log : List (Ev Msg)}
 
 /-- No SYN of the peer is in a log at its start. -/
-private theorem no_peerSyn {a : Agreed} {p : List Event} (start : phase a p = .start) : (peerSyn p).isSome = false := by
+theorem no_peerSyn {a : Agreed} {p : List Event} (start : phase a p = .start) : (peerSyn p).isSome = false := by
   unfold phase at start
   cases syn : (peerSyn p).isSome
   · rfl
@@ -56,7 +56,8 @@ private theorem no_peerSyn {a : Agreed} {p : List Event} (start : phase a p = .s
     · cases start
     · cases start
 
-private theorem asked_of_active (active : activeOpen log = true) : (entries log).any activeCall = true := by
+/-- An active OPEN that was the last call is a call of the log. -/
+theorem asked_of_active (active : activeOpen log = true) : (entries log).any activeCall = true := by
   unfold activeOpen lastCall at active
   obtain ⟨e, listed, is⟩ := List.mem_filterMap.mp (List.mem_of_mem_head? (eq_of_beq active))
   refine List.any_eq_true.mpr ⟨e, List.mem_reverse.mp listed, ?_⟩
