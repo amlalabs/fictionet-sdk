@@ -175,11 +175,9 @@ fn the_first_segment_goes_again_after_an_expiry_that_follows_a_fast_retransmit()
     assert_eq!(seq_of(&sent[0]), r.ack);
 }
 
-/// The layer below holds the resend of a probe back until R2 has passed, so it does not go (RFC 9293
-/// 3.8.3 (c)). Then the peer answers, in a segment older than its last window update: the connection
-/// stays open (3.8.6.1), and the resend goes at once.
-#[test]
-fn an_answer_after_r2_lets_the_probe_go_again() {
+/// 100 octets are lost in a closed window. The layer below holds the last resend back until R2 has
+/// passed, so it does not go (RFC 9293 3.8.3 (c)).
+fn stopped_by_r2() -> Run {
     let mut r = Run::open(0, 4000, &[TcpSetting::R2Ms(31_500)]);
     r.w.now = 1000;
     r.send(100);
@@ -199,12 +197,60 @@ fn an_answer_after_r2_lets_the_probe_go_again() {
     Layer::deferred(&mut r.w.hosts[0], now);
     r.w.now += 3000;
     r.quiet();
-    r.peer_sends(F_ACK, 0, &[]);
+    r
+}
+
+/// An old octet of the peer comes again, and is answered with one ACK alone.
+fn old_octet(r: &mut Run) {
+    let next = r.seq;
+    r.seq = next.wrapping_sub(1);
+    r.peer_sends(F_ACK, 0, &[1]);
+    r.seq = next;
     let sent = r.all();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(text_len(&sent[0]), 0);
     r.quiet();
-    assert_eq!(sent.len(), 1, "R2 is not reached any more");
-    assert_eq!(seq_of(&sent[0]), r.ack);
-    assert_eq!(text_len(&sent[0]), 1);
+}
+
+/// After R2 stopped a resend, the host sleeps until the next expiry, which ends the connection.
+#[test]
+fn a_resend_stopped_by_r2_waits_for_the_next_expiry() {
+    let mut r = stopped_by_r2();
+    let expiry = Layer::wake(&r.w.hosts[0]);
+    assert!(expiry > r.w.now);
+    for old in [false, true, false, true] {
+        if old {
+            old_octet(&mut r);
+        }
+        r.quiet();
+        assert_eq!(Layer::wake(&r.w.hosts[0]), expiry);
+        r.w.now += 1;
+    }
+    r.w.now = expiry;
+    assert!(r.all().iter().all(|s| text_len(s) == 0));
+    assert_eq!(r.state(), None);
+}
+
+/// R2 stopped the resend of a probe, and then the peer answers, in a segment older than its last
+/// window update: the connection stays open (RFC 9293 3.8.6.1), and the resend goes at once.
+#[test]
+fn an_answer_after_r2_lets_the_probe_go_again() {
+    for old in [false, true] {
+        let mut r = stopped_by_r2();
+        if old {
+            old_octet(&mut r);
+        }
+        r.peer_sends(F_ACK, 0, &[]);
+        let sent = r.all();
+        r.quiet();
+        assert_eq!(
+            sent.len(),
+            1,
+            "R2 is not reached any more; an old octet before: {old}"
+        );
+        assert_eq!(seq_of(&sent[0]), r.ack);
+        assert_eq!(text_len(&sent[0]), 1);
+    }
 }
 
 /// The user timeout of a connection nothing waits below for.

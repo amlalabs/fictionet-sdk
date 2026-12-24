@@ -512,7 +512,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         (p.text > 0) & (p.text > self.ts_byte_room())
     }
 
-    /// Whether this pure ACK leaves a resend pending. The first fast
+    /// Whether this pure ACK leaves a resend pending: it goes ahead of text
+    /// that the timestamp budget holds or R2 stops. The first fast
     /// retransmission remains owed until a send uses sequence space.
     /// The prepare clock can advance after planning a timestamp fallback.
     #[cold]
@@ -539,8 +540,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             return true;
         }
-        matches!(self.incarnation.agreed.stamps, Stamps::On)
-            && matches!(self.plan_resend(), Some(resend) if resend.text > 0)
+        matches!(self.plan_resend(), Some(resend) if resend.text > 0)
     }
 
     /// New text, the FIN, a probe, a keep-alive or an owed acknowledgment.
