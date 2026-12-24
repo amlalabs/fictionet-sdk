@@ -14,15 +14,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
+variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium} {ahead : Prop}
   {link : StackDriven.LinkState} {t : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
 
 /-- While Link is behind, its log's last event is at the clock it is to move to, and moving the
 clock gives a link at that log. -/
 theorem configuredLinkStage_behind
-    (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage link t l h) (behind : link.now ≠ t) :
+    (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t) :
     (linkConfigRfc cfg).latest l = t.val ∧
-      configuredLinkRelForMedium cfg mtu medium { link with now := t } l h := by
+      configuredLinkRelForMedium cfg mtu medium ahead { link with now := t } l h := by
   cases medium with
   | Ip => exact absurd staged.1.2 behind
   | Ethernet =>
@@ -43,12 +43,12 @@ theorem configuredLinkStage_behind
 /-- Link's wake as it stands, while Link is behind the clock `t` of its log. `meets` is what a
 link at its log gives (`MeetsRfc.wake`). -/
 theorem link_wake_before_behind
-    (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage link t l h) (behind : link.now ≠ t)
+    (staged : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage link t l h) (behind : link.now ≠ t)
     (small : t.val < U64.max)
-    (meets : ∀ {s : StackDriven.LinkState}, configuredLinkRelForMedium cfg mtu medium s l h →
+    (meets : ∀ {s : StackDriven.LinkState}, configuredLinkRelForMedium cfg mtu medium ahead s l h →
       ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake s = ok w ∧ WakeBefore (linkConfigRfc cfg) l w) :
     ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake link = ok w ∧ WakeBefore (linkConfigRfc cfg) l w := by
-  have le := (configuredLinkStagedClockLaws R MB cfg mtu medium).clock_le staged
+  have le := (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).clock_le staged
   have before : link.now.val < t.val := Nat.lt_of_le_of_ne le fun same => behind (UScalar.eq_of_val_eq same)
   obtain ⟨latest, rel⟩ := configuredLinkStage_behind staged behind
   obtain ⟨moved, movedRun, bound⟩ := meets rel
