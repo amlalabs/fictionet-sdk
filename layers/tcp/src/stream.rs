@@ -161,6 +161,18 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Whether a SEND on row `at` is carried out now (RFC 9293 section
+    /// 3.10.2): open or opening (SYN-SENT and SYN-RECEIVED queue the octets
+    /// for the handshake's end), with no CLOSE before it.
+    #[inline]
+    #[must_use]
+    pub fn row_takes_send(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => row.send_refusal().is_none() & !row.send_past_limit(),
+            None => false,
+        }
+    }
+
     /// Whether row `at` holds a connection that may receive or has unread
     /// octets.
     #[inline]

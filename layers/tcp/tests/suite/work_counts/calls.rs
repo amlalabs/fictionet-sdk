@@ -44,6 +44,7 @@ const ABORT_AT_BOUND: usize = 145;
 const ROW_READY_BOUND: usize = 2;
 const ROW_STATE_BOUND: usize = 3;
 const ROW_MAY_SEND_BOUND: usize = 2;
+const ROW_TAKES_SEND_BOUND: usize = 3;
 const ROW_MAY_RECV_BOUND: usize = 2;
 const ROW_CAN_SEND_BOUND: usize = 4;
 
@@ -185,7 +186,7 @@ fn set_cookie_key_sets_the_codecs() {
 #[test]
 fn the_stream_calls_read_one_row() {
     let tally = Tally::default();
-    type Counts = [(&'static str, usize, usize); 10];
+    type Counts = [(&'static str, usize, usize); 11];
     let run = |sizes: Sizes| -> Counts {
         let mut h = host(sizes, 1, &tally);
         let name = named(h.host_call(1, open_active()));
@@ -195,6 +196,7 @@ fn the_stream_calls_read_one_row() {
         let (ready, _) = counted(&tally, || h.row_ready(0));
         let (state, _) = counted(&tally, || h.row_state(0));
         let (may_send, _) = counted(&tally, || h.row_may_send(0));
+        let (takes_send, _) = counted(&tally, || h.row_takes_send(0));
         let (may_recv, _) = counted(&tally, || h.row_may_recv(0));
         let (can_send, _) = counted(&tally, || h.row_can_send(0));
         let (close, _) = counted(&tally, || h.close_at(2, 0));
@@ -208,6 +210,7 @@ fn the_stream_calls_read_one_row() {
             ("row_ready", ready, ROW_READY_BOUND),
             ("row_state", state, ROW_STATE_BOUND),
             ("row_may_send", may_send, ROW_MAY_SEND_BOUND),
+            ("row_takes_send", takes_send, ROW_TAKES_SEND_BOUND),
             ("row_may_recv", may_recv, ROW_MAY_RECV_BOUND),
             ("row_can_send", can_send, ROW_CAN_SEND_BOUND),
             ("close_at", close, CLOSE_AT_BOUND),
