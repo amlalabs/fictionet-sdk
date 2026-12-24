@@ -68,7 +68,7 @@ theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : e
     public_net_calls_return start calls _ ⟨addressesSet_owned _ _ _ .Off, _, _, shut_receives, shut_sends _, trivial⟩
   obtain ⟨said₁, next₁, ran₁⟩ := returns dial ⟨0#i64⟩
   obtain ⟨said₂, next₂, ran₂⟩ := returns (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
     (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all

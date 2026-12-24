@@ -1,4 +1,5 @@
 import StackProofs.Effect.Iface.AddressingRead
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunDevice
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderJoin
 import StackProofs.Top.Glue.PollNetTraceSteps
@@ -55,22 +56,26 @@ theorem run_step {before after : p.State} (call : PublicCall p before after) {m 
   · exact ⟨rfl, ⟨clock, read, rfl, device⟩, StackEffect.addressing_eq _⟩
   · exact ⟨entries, calls, ordered.order, ordered.native, rfl, rfl, rfl⟩
 
-theorem steps_from {before after : p.State} (calls : PublicTrace p before after) :
-    ∀ {m : PublicModel p}, PublicReached p before m → ∃ steps, StepsOf (fun _ _ => RunStepOf) calls steps := by
-  induction calls with
-  | nil state => exact fun _ => ⟨[], .nil state⟩
-  | cons call rest ih =>
-    intro m reached
-    obtain ⟨⟨step, shown⟩, next, there⟩ := run_step call reached
-    obtain ⟨steps, more⟩ := ih there
-    exact ⟨step :: steps, .cons shown more⟩
+theorem steps_from {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p}
+    (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp) :
+    ∃ steps, ProgramSteps (fun _ _ _ => RunStepOf) calls steps :=
+  ProgramTrace.along (Inv := fun _ _ _ (_ : Unit) => True)
+    (Goal := fun calls _ _ => ∃ steps, ProgramSteps (fun _ _ _ => RunStepOf) calls steps)
+    (fun _ _ _ => ⟨[], .nil _ _⟩)
+    (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table _ ih => by
+      obtain ⟨⟨step, shown⟩, next, there⟩ := run_step call reached
+      obtain ⟨steps, more⟩ := ih there (reached.tcpTableKept table call) trivial
+      exact ⟨step :: steps, .cons shown more⟩)
+    calls reached table trivial
 
-/-- **The steps of the running stack.** A network the public constructor made, any trace of public
-calls from it: every call has its step of the run. -/
-theorem steps_run {initial final : p.State} (start : PublicNetStart p initial)
-    (calls : PublicTrace p initial final) : ∃ steps, StepsOf (fun _ _ => RunStepOf) calls steps := by
+/-- **The steps of the running stack.** A network the public constructor made, any program trace of
+public calls from it: every call has its step of the run. -/
+theorem steps_run {initial : p.State} (start : PublicNetStart p initial) {last : p.Iface}
+    {final : p.Sockets} (calls : ProgramTrace p initial.ifaceState initial.sockets last final) :
+    ∃ steps, ProgramSteps (fun _ _ _ => RunStepOf) calls steps := by
   obtain ⟨m, -, reached⟩ := public_net_constructed_reached start
-  exact steps_from calls reached
+  exact steps_from calls reached (start.tcpTableKept reached)
 
 #print axioms run_device
 #print axioms steps_run

@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.MadeAsAsked
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Glue.PollAsksBoundCall
 import StackProofs.Top.Glue.PollNetTraceSteps
@@ -19,11 +20,13 @@ open StackGlue.Poll StackAccept
 
 variable {p : PublicProfile}
 
-/-- `CallShows.asked` at every call of the trace. -/
-def AskedAlong (s : Settings) : {before after : p.State} → PublicTrace p before after → Prop
-  | _, _, .nil _ => True
-  | _, _, @PublicTrace.cons _ _ _ _ call rest =>
-    (∀ step, RunStepOf call step → ∀ len ∈ step.refused, len ≤ max (linkHeader s.medium + s.mtu.val) 60) ∧ AskedAlong s rest
+/-- `CallShows.asked` at every call of the program trace. -/
+def AskedAlong (s : Settings) :
+    {iface last : p.Iface} → {sockets final : p.Sockets} → ProgramTrace p iface sockets last final → Prop
+  | _, _, _, _, .nil _ _ => True
+  | _, _, _, _, .cons _ call rest =>
+    (∀ step, RunStepOf call step → ∀ len ∈ step.refused, len ≤ max (linkHeader s.medium + s.mtu.val) 60) ∧
+      AskedAlong s rest
 
 /-- One call, from a reached state. -/
 theorem asked {before after : p.State} {m : PublicModel p} (reached : PublicReached p before m)
@@ -44,23 +47,28 @@ theorem asked {before after : p.State} {m : PublicModel p} (reached : PublicReac
     | Ethernet => simp only [linkHeader, _root_.Link.Calls.linkMaxFrameFor]; omega
   | _ => cases is_
 
-theorem asked_from (s : Settings) {before after : p.State} (calls : PublicTrace p before after) :
-    ∀ {m : PublicModel p}, PublicReached p before m → s.medium = m.base.medium → s.mtu = m.base.mtu → AskedAlong s calls := by
-  induction calls with
-  | nil state => intro m _ _ _; trivial
-  | cons call rest ih =>
-    intro m reached medium mtu
-    obtain ⟨next, _, valid, there⟩ := public_call_steps call reached
-    have base := valid.follows.base
-    exact ⟨fun _ shown => by rw [medium, mtu]; exact asked reached shown,
-      ih there (by rw [base]; exact medium) (by rw [base]; exact mtu)⟩
+theorem asked_from (s : Settings) {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p}
+    (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
+    (medium : s.medium = m.base.medium) (mtu : s.mtu = m.base.mtu) : AskedAlong s calls :=
+  ProgramTrace.along (Inv := fun _ _ m (_ : Unit) => s.medium = m.base.medium ∧ s.mtu = m.base.mtu)
+    (Goal := fun calls _ _ => AskedAlong s calls)
+    (fun _ _ _ => trivial)
+    (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table ⟨medium, mtu⟩ ih => by
+      obtain ⟨next, _, valid, there⟩ := public_call_steps call reached
+      exact ⟨fun _ shown => by rw [medium, mtu]; exact asked reached shown,
+        ih there (reached.tcpTableKept table call)
+          ⟨medium.trans (congrArg PublicBase.medium valid.follows.base).symm,
+            mtu.trans (congrArg PublicBase.mtu valid.follows.base).symm⟩⟩)
+    calls reached table ⟨medium, mtu⟩
 
-/-- **Row 29 for the running stack.** A network the public constructor made, any trace of public
-calls from it: no call asks for a frame longer than the link carries, at the start's settings. -/
-theorem asked_run {initial final : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) (calls : PublicTrace p initial final) :
+/-- **Row 29 for the running stack.** A network the public constructor made, any program trace of
+public calls from it: no call asks for a frame longer than the link carries, at the start's settings. -/
+theorem asked_run {initial : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
+    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) {last : p.Iface}
+    {final : p.Sockets} (calls : ProgramTrace p initial.ifaceState initial.sockets last final) :
     AskedAlong (startSettings start m tcpPlaces udpPlaces) calls :=
-  asked_from _ calls reached rfl rfl
+  asked_from _ calls reached (start.tcpTableKept reached) rfl rfl
 
 #print axioms asked_run
 

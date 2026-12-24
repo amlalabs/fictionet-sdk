@@ -124,7 +124,7 @@ private theorem first_call {say : ProgramCall → ProgramCall} (meets : MeetsRfc
       TellsTcp o s r step (userCalls more.tcpEvents) { limit := s.receiveLimit, now := s.started } told told_ ∧
       TellsUdp s r step.addressing (acceptedIn more.udpLog) (udpCalls (ordinaryIn more.udpLog))
         { limit := s.receiveLimit, now := s.started } told told_ := by
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, allowed⟩ := meets Net start (.cons call (.nil _))
   obtain ⟨step, more, rfl, ⟨real, is, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
@@ -161,7 +161,7 @@ theorem refusesGroups_refuted (sources : fictionet_layer_link.Sources) (ports : 
   intro meets
   obtain ⟨_, ⟨start⟩⟩ := some_start sources ports
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.nil _) (.joinGroup4 3758162177#u32) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, _, _, replay⟩ := meets Net start (.cons (.joinGroup4 _ answer next ran) (.nil _))
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
@@ -203,7 +203,7 @@ theorem tookEverything_refuted (sources : fictionet_layer_link.Sources) (ports :
   obtain ⟨gone, next₁, ran₁⟩ := public_net_calls_return start dial (.abortTcp h minted) trivial
   obtain ⟨sent, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.nil _))) (.tcpSendSlice h minted hello) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
     (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.cons (.tcpSendSlice h minted hello sent next₂ ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
@@ -240,7 +240,7 @@ theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
   obtain ⟨gone, next₁, ran₁⟩ := public_net_calls_return start dial (.abortTcp h minted) trivial
   obtain ⟨closed_, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.nil _))) (.closeTcp h minted) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
     (join dial (.cons (.abortTcp h minted gone next₁ ran₁) (.cons (.closeTcp h minted closed_ next₂ ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
@@ -280,7 +280,7 @@ theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
     .cons (.addUdp (.Ok e.handleB) e.added₂ e.addB) <|
     .cons (.bindUdp e.handleA e.mintedA { address := none, port := 7#u16 } (.Ok ()) e.bound₁ e.bindA) <| .nil _
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start bound (.udpSendSlice e.handleA e.mintedA hello ⟨ended 0#u16, none⟩) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, _, _, replay⟩ := meets _ start
     (join bound (.cons (.udpSendSlice e.handleA e.mintedA hello ⟨ended 0#u16, none⟩ answer next ran) (.nil _)))
   obtain ⟨x, _, rfl, _, all⟩ := steps_join _ _ all
@@ -304,7 +304,7 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
   obtain ⟨said, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
   obtain ⟨due, next₂, ran₂⟩ :=
     public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.nil _))) (.pollAt ⟨0#i64⟩) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
     (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.cons (.pollAt ⟨0#i64⟩ due next₂ ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
@@ -360,7 +360,7 @@ theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : ent
     .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <| .nil _
   obtain ⟨answer, next, filled, ran⟩ :=
     public_net_calls_return start opened (.tcpRecvSlice run.server run.mintedServer hello) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, g, r, replay⟩ := meets Net start (join opened <|
     .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.peeked e.peek) <|
     .cons (.tcpRecvSlice run.server run.mintedServer hello answer next filled ran) <| .nil _)

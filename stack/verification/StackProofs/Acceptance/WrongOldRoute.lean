@@ -83,7 +83,7 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   obtain ⟨set₃, told₃, ran₃⟩ := public_net_calls_return start calls₂ (.learnNeighbour4 3221225991#u32 (stationOf 7#u8)) trivial
   let calls₃ := join calls₂ (.cons (.learnNeighbour4 _ _ set₃ told₃ ran₃) (.nil _))
   obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₃ ⟨5000#i64⟩
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₃ (.cons (.poll ⟨5000#i64⟩ said next ran) (.nil _)))
   have last {a b c : (PeerNet ethernet silent).State} {x : PublicTrace _ a b} {call : PublicCall _ b c} {steps : List Step}
       (all : StepsOf (changed byOldRoute _) (join x (.cons call (.nil _))) steps) :

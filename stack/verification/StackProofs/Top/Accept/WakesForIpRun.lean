@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.WakesForDeadlines
 import StackProofs.Top.Accept.BaseIpAsAsked
+import StackProofs.Top.Accept.ProgramTrace
 import StackProofs.Top.Glue.PollNetTraceStartReached
 import StackProofs.Top.Glue.PollReturnsTcpTable
 
@@ -67,37 +68,43 @@ theorem WakeIp.of_call {s : Settings} {before after : p.State} (call : PublicCal
     exact inTime.ip t deadline
   | _ => exact True.intro
 
-/-- The arm at every call of the trace, from the model `m` and the records `r`: for every step of the model for the call and what it added to the records. -/
+/-- The arm at every call of the program trace, from the model `m` and the records `r`: for every
+step of the model for the call and what it added to the records. -/
 def WakeIpFrom (s : Settings) :
-    {before after : p.State} → PublicTrace p before after → PublicModel p → Records → Prop
-  | _, _, .nil _, _, _ => True
-  | _, _, @PublicTrace.cons _ _ middle _ call rest, m, r =>
-    ∀ next seen, call.Valid p m next seen → PublicReached p middle next → ∀ items : List UdpItem,
+    {iface last : p.Iface} → {sockets final : p.Sockets} →
+      ProgramTrace p iface sockets last final → PublicModel p → Records → Prop
+  | _, _, _, _, .nil _ _, _, _ => True
+  | _, _, _, _, @ProgramTrace.cons _ _ iface' _ _ sockets' _ _ driver _ left call rest, m, r =>
+    ∀ next seen, call.Valid (p.on driver) (modelOn m driver) next seen →
+      PublicReached (p.on driver) ⟨iface', left, sockets'⟩ next → ∀ items : List UdpItem,
       (∀ step, StepOf call step → WakeIp s (r.and (recordsSeen seen items)) step) ∧
-      WakeIpFrom s rest next (r.and (recordsSeen seen items))
+      WakeIpFrom s rest (modelBack next) (r.and (recordsSeen seen items))
 
 /-- From a reached state with the TCP table kept, whose model has the settings and the log. -/
-theorem WakeIpFrom.of_reached (s : Settings) {before after : p.State} (calls : PublicTrace p before after) :
-    ∀ {m : PublicModel p} {r : Records}, PublicReached p before m → PublicTcpTableKept p before.sockets.tcp →
-      s.ip = m.base.ipCfg → r.ipLog = m.ipLog → WakeIpFrom s calls m r := by
-  induction calls with
-  | nil state => intro m r _ _ _ _; trivial
-  | cons call rest ih =>
-    intro m r reached table settings logs next seen valid there items
-    have kept := reached.tcpTableKept table call
-    have settings' : s.ip = next.base.ipCfg := by rw [valid.follows.base]; exact settings
-    have logs' : (r.and (recordsSeen seen items)).ipLog = next.ipLog := by
-      show r.ipLog ++ PublicObservation.ipSteps seen = _
-      rw [valid.follows.ipLog, logs]
-    exact ⟨fun step shown => WakeIp.of_call call there kept.ready settings' logs' shown,
-      ih there kept settings' logs'⟩
+theorem WakeIpFrom.of_reached (s : Settings) {iface last : p.Iface} {sockets final : p.Sockets}
+    (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p} {r : Records}
+    (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
+    (settings : s.ip = m.base.ipCfg) (logs : r.ipLog = m.ipLog) : WakeIpFrom s calls m r :=
+  ProgramTrace.along (Inv := fun _ _ m (r : Records) => s.ip = m.base.ipCfg ∧ r.ipLog = m.ipLog)
+    (Goal := fun calls m r => WakeIpFrom s calls m r)
+    (fun _ _ _ => trivial)
+    (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ r} reached table ⟨settings, logs⟩ ih next seen valid there items => by
+      have kept := reached.tcpTableKept table call
+      have settings' : s.ip = next.base.ipCfg := by rw [valid.follows.base]; exact settings
+      have logs' : (r.and (recordsSeen seen items)).ipLog = next.ipLog := by
+        show r.ipLog ++ PublicObservation.ipSteps seen = _
+        rw [valid.follows.ipLog, logs]
+      exact ⟨fun step shown => WakeIp.of_call call there kept.ready settings' logs' shown,
+        ih there kept ⟨settings', logs'⟩⟩)
+    calls reached table ⟨settings, logs⟩
 
-/-- **Row 31, IP's rules, for the running stack.** A network the public constructor made, any settings it was
-made as asked with, any trace of public calls from it: the network has a start model it is reached at,
-and for every such model the arm holds at every call, from the empty records of `Replay.nil`.
-`made_as_asked` gives such settings for every start. -/
-theorem wake_ip_run {o : Offsets} {initial final : p.State} {start : PublicNetStart p initial} {s : Settings}
-    (asked : MadeAsAsked o start s) (calls : PublicTrace p initial final) :
+/-- **Row 31, IP's rules, for the running stack.** A network the public constructor made, any
+settings it was made as asked with, any program trace of public calls from it: the network has a
+start model it is reached at, and for every such model the arm holds at every call, from the empty
+records of `Replay.nil`. `made_as_asked` gives such settings for every start. -/
+theorem wake_ip_run {o : Offsets} {initial : p.State} {start : PublicNetStart p initial} {s : Settings}
+    (asked : MadeAsAsked o start s) {last : p.Iface} {final : p.Sockets}
+    (calls : ProgramTrace p initial.ifaceState initial.sockets last final) :
     (∃ m, p.InitialModel start m ∧ PublicReached p initial m) ∧
       ∀ m, p.InitialModel start m → PublicReached p initial m → WakeIpFrom s calls m {} :=
   ⟨public_net_constructed_reached start, fun _ made reached =>

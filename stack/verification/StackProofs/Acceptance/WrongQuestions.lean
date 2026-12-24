@@ -66,7 +66,7 @@ theorem two_calls {say : ProgramCall → ProgramCall} (meets : MeetsRfc (saying 
       Tells o s (Records.and {} more₁) more₁ { limit := s.receiveLimit, now := s.started } told₁ x ∧
       CallShows o s (told₁.after o s x r₁ more₁ n₁) r₂ more₂ y n₂ ∧
       Tells o s (r₂.and more₂) more₂ (told₁.after o s x r₁ more₁ n₁) told₂ y := by
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, _, all, _, _, replay⟩ := meets p start (.cons one (.cons two (.nil _)))
   obtain ⟨_, _, rfl, ⟨x, isX, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨y, isY, rfl⟩, all₂⟩ := steps_cons all₁
@@ -155,7 +155,7 @@ theorem neverWakes_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   intro meets
   obtain ⟨_, _, start, h, _, dial, _, reads⟩ := dial_run sources ports silent idle fromHere (by decide) fromHere_named
   obtain ⟨due, next, ran⟩ := public_net_calls_return start dial (.pollDelay ⟨0#i64⟩) trivial
-  obtain ⟨o, meets⟩ := meets
+  obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.pollDelay ⟨0#i64⟩ due next ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, last⟩ := steps_cons all
