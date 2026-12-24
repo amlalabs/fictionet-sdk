@@ -280,7 +280,7 @@ theorem public_udp_many_send_slice_ready_history
     rw [effectiveConfigFacts_sendFacts q.live sendFacts]
     exact allowed
   have step := nativeReadyTake_step body.agrees ready.resolution fresh atCurrent
-  obtain ⟨_, _, _, _, _, _, _, writeback, _, next⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, writeback, _, next⟩ :=
     body.send_slice_ready_queued storage entries handles tag read ready native
   obtain ⟨queuedEntry, outbound, _, _, _, df, _⟩ := ready.sendOf.outbound
   have dfExact : queuedEntry.df = entry.df_mode := (Entry.Outbound.inj outbound).2.2.2.2.symm

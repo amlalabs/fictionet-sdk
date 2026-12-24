@@ -74,14 +74,14 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
           rw [hget] at hfound
           cases hk : n.kept with
           | Empty => simp [hk] at hfound
-          | Unresolved => simp [hk] at hfound; exact ⟨n, rfl, by simp [hk], hfound⟩
+          | Wanted | Unresolved => simp [hk] at hfound; exact ⟨n, rfl, by simp [hk], hfound⟩
           | Resolved => simp [hk] at hfound; exact ⟨n, rfl, by simp [hk], hfound⟩
       · have hno := hbefore j hj
         unfold LinkStationSend.addrAt at hno
         rw [Array.val_to_slice, hn] at hno
         cases hk : n.kept with
         | Empty => exact hne hk
-        | Unresolved => simp [hk, heq] at hno
+        | Wanted | Unresolved => simp [hk, heq] at hno
         | Resolved => simp [hk, heq] at hno
     · rw [hl] at heq_len
       refine ⟨by omega, fun hlt => absurd heq_len (by omega), fun j hj n hn hne heq => ?_⟩
@@ -91,7 +91,7 @@ theorem place_of_spec (s : ArrayLink) (addr : U32)
         rw [Array.val_to_slice, hn] at hno
         cases hk : n.kept with
         | Empty => exact hne hk
-        | Unresolved => simp [hk, heq] at hno
+        | Wanted | Unresolved => simp [hk, heq] at hno
         | Resolved => simp [hk, heq] at hno
       · exact hne (hused.2 j (by omega) (by omega) n hn).1
   by_cases hnz : s.neighbour_hint.until ≠ 0#u64
@@ -135,7 +135,7 @@ hold (`hold`, the configured `unreachable_ms`) are over, a failed
 resolution's once spaced and its hold is over, a held one once spaced
 (call 6). -/
 def arpFreeAt (hold : Nat) (row : Neighbour) : Nat :=
-  if row.kept = .Unresolved then
+  if isPending row.kept then
     min U64.max (whenReady row.asked 1000 + ((3 - row.sent.val) * 1000 + hold))
   else if row.kept = .Empty then max (whenReady row.asked 1000) row.until.val
   else whenReady row.asked 1000
@@ -194,14 +194,14 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
     refine ⟨_, .empty read kept, fun n' hn' => ?_⟩
     rw [hget] at hn'; cases hn'
     rw [lower_val, heldUntil_val]
-    simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte]
+    simp only [arpFreeAt, kept, LinkEffect.isPending_empty, Bool.false_eq_true, ↓reduceIte]
   | Resolved =>
     refine ⟨_, .resolved read kept, fun n' hn' => ?_⟩
     rw [hget] at hn'; cases hn'
     have retry : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
     rw [lower_val, whenReadyAt_val, retry]
-    simp only [arpFreeAt, kept, reduceCtorEq, ↓reduceIte]
-  | Unresolved =>
+    simp only [arpFreeAt, kept, reduceCtorEq, LinkEffect.isPending_resolved, Bool.false_eq_true, ↓reduceIte]
+  | Wanted | Unresolved =>
     obtain ⟨ready, readyRun, readyVal⟩ := ready_at_spec s at' hlt
     have attemptsVal : (attemptsLeft n).val = 3 - n.sent.val := by
       unfold attemptsLeft
@@ -222,11 +222,11 @@ private theorem freed_step (s : ArrayLink) (at' : Usize) (hlt : at'.val < 8) (ea
       omega
     obtain ⟨retries, retry, retriesVal⟩ := LinkStationSend.ok_of_spec
       (U64.mul_spec (x := attemptsLeft n) (y := RETRY_MS) multiply)
-    refine ⟨_, .unresolved read kept readyRun retry, fun n' hn' => ?_⟩
+    refine ⟨_, .unresolved read (by rw [kept]; rfl) readyRun retry, fun n' hn' => ?_⟩
     rw [hget] at hn'; cases hn'
     rw [lower_val, Library.u64_saturating_add_val, Library.u64_saturating_add_val, readyVal n hget,
       retriesVal, attemptsVal, retryVal]
-    simp only [arpFreeAt, kept, ↓reduceIte]
+    simp only [arpFreeAt, kept, LinkEffect.isPending_wanted, LinkEffect.isPending_unresolved, ↓reduceIte]
     omega
 
 /-- `freed_at`'s fold from place `i`: it runs, and answers the least of the

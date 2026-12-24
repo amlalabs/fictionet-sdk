@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_neighbours_len
@@ -45,11 +46,7 @@ def Link.wanted_loop
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         t
     let n ← Slice.index_usize s «at»
-    let b ←
-      match n.kept with
-      | Kept.Empty => ok false
-      | Kept.Unresolved => ok true
-      | Kept.Resolved => ok false
+    let b ← pending n.kept
     let b1 ← match n.want with
                | Want.No => ok false
                | Want.Yes => ok true

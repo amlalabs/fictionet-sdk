@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
 import StackProofs.Top.Glue.PollEgressFrame
 import StackProofs.Top.Glue.PollUdpRetryClock
-import StackProofs.Top.Glue.PollRankComposeCore
+import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollRankTcp
 import StackProofs.Top.Glue.PollRankUdpFrame
 import StackProofs.Effect.Tx.PrepareTcpIp
@@ -233,7 +233,10 @@ private theorem egress_round_polled {isIp udpEmpty tcpIdle : Bool} {s : State} {
       exact ⟨this.clock, fun bound =>
         TcpSocketsPolled.trans (by exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ => rfl) id) (this.tcp bound)⟩
     cases went with
-    | Sent | Nothing | Full => cases Library.ok_inj round; exact h1
+    | Sent | Full => cases Library.ok_inj round; exact h1
+    | Nothing =>
+      obtain ⟨_, _, round⟩ := Library.bind_ok_inv round
+      cases Library.ok_inj round; exact h1
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, lowerStep, round⟩ := Library.bind_ok_inv round
       simp only [uncurry_apply_pair] at round
@@ -273,11 +276,10 @@ private theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out :
       (rounds turns)
 
 omit tcpRows in
-private theorem pull_after_retry_polled {s : State} {ready : Socks} (run : pullAfterRetry udp s = ok ready) :
+private theorem pulled_polled {s : State} {ready : Socks} (run : udpPulled udp s = ok ready) :
     EgressTcpPolled tcp s.ifaceState s.sockets s.ifaceState ready := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩
-  · exact .of_tcp rfl rfl
-  · exact .of_tcp rfl rfl
+  obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran run
+  exact .of_tcp rfl rfl
 
 /-- The whole egress loop keeps the TCP sockets as a poll does, and the stack's clock. -/
 theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
@@ -289,10 +291,10 @@ theorem egress_loop_tcp_polled {isIp udpEmpty : Bool} {start out : State} {befor
       EgressTcpPolled tcp a.ifaceState a.sockets b.ifaceState b.sockets := by
     induction run with
     | @stop st _ ready _ pulled phase =>
-      exact (pull_after_retry_polled pulled).trans
+      exact (pulled_polled pulled).trans
         (until_blocked_polled tcpRows (egress_phase_to_run (start := { st with sockets := ready }) phase))
     | @again st _ _ ready _ pulled phase _ ih =>
-      exact ((pull_after_retry_polled pulled).trans
+      exact ((pulled_polled pulled).trans
         (until_blocked_polled tcpRows (egress_phase_to_run (start := { st with sockets := ready }) phase))).trans ih
   cases resume with
   | false => cases tail; exact first

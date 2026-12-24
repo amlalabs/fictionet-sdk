@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingTable
+import UdpLayer.Lemmas.Sim.SelectCongr
 
 /-! # Native `prepare` does not read `wait_v6`
 
@@ -21,41 +22,9 @@ private abbrev uRowsSl (mem : memory.Memory UM U P Rows Addr) :=
 
 variable {mem : memory.Memory UM U P Rows Addr} {r r' : Rows}
 
-private theorem next_sender_loop_waits (same_ : UdpSameButWaits mem r r') (n : Usize) :
-    ∀ (k : Nat) (at_ seen : Usize), n.val - seen.val = k →
-      Udp.next_sender_loop mem r' n at_ seen = Udp.next_sender_loop mem r n at_ seen := by
-  intro k
-  induction k with
-  | zero =>
-    intro at_ seen left
-    have stop : ¬ seen < n := by scalar_tac
-    rw [Udp.next_sender_loop.eq_1 mem r', Udp.next_sender_loop.eq_1 mem r, ite_eq_right stop, ite_eq_right stop]
-  | succ k ih =>
-    intro at_ seen left
-    have inside : seen < n := by scalar_tac
-    obtain ⟨seen1, added, value⟩ := usize_succ seen n (by scalar_tac)
-    rw [Udp.next_sender_loop.eq_1 mem r', Udp.next_sender_loop.eq_1 mem r, ite_eq_left inside, ite_eq_left inside]
-    have rest := fun at1 => ih at1 seen1 (by omega)
-    rcases same_.row at_ with ⟨a, b⟩ | ⟨sock, w, a, b⟩ <;> simp only [a, b, Std.bind_ok, added, rest]
-
-private theorem next_sender_deferred_loop_waits (same_ : UdpSameButWaits mem r r') (n : Usize) :
-    ∀ (k : Nat) (at_ seen : Usize), n.val - seen.val = k →
-      Udp.next_sender_deferred_loop mem r' n at_ seen = Udp.next_sender_deferred_loop mem r n at_ seen := by
-  intro k
-  induction k with
-  | zero =>
-    intro at_ seen left
-    have stop : ¬ seen < n := by scalar_tac
-    rw [Udp.next_sender_deferred_loop.eq_1 mem r', Udp.next_sender_deferred_loop.eq_1 mem r,
-      ite_eq_right stop, ite_eq_right stop]
-  | succ k ih =>
-    intro at_ seen left
-    have inside : seen < n := by scalar_tac
-    obtain ⟨seen1, added, value⟩ := usize_succ seen n (by scalar_tac)
-    rw [Udp.next_sender_deferred_loop.eq_1 mem r', Udp.next_sender_deferred_loop.eq_1 mem r,
-      ite_eq_left inside, ite_eq_left inside]
-    have rest := fun at1 => ih at1 seen1 (by omega)
-    rcases same_.row at_ with ⟨a, b⟩ | ⟨sock, w, a, b⟩ <;> simp only [a, b, Std.bind_ok, added, rest]
+private theorem same_turns (same_ : UdpSameButWaits mem r r') : SameTurns mem r r' where
+  count := same_.count
+  row i := (same_.row i).imp_right fun ⟨_, _, a, b⟩ => ⟨_, _, a, b, rfl, rfl⟩
 
 private theorem find_acquiring_loop_waits (same_ : UdpSameButWaits mem r r') (port : U16) (n : Usize) :
     ∀ (k : Nat) (at_ : Usize), n.val - at_.val = k →
@@ -79,16 +48,6 @@ theorem udp_first_waits (same_ : UdpSameButWaits mem r r') (s : UdpState) (i : U
     Udp.first mem { s with rows := r' } i = Udp.first mem { s with rows := r } i := by
   unfold Udp.first
   rcases same_.row i with ⟨a, b⟩ | ⟨sock, w, a, b⟩ <;> simp only [a, b, Std.bind_ok]
-
-private theorem next_sender_waits (same_ : UdpSameButWaits mem r r') (s : UdpState) :
-    Udp.next_sender mem { s with rows := r' } = Udp.next_sender mem { s with rows := r } := by
-  unfold Udp.next_sender
-  simp only [same_.count, fun n at_ => next_sender_loop_waits same_ n _ at_ 0#usize rfl]
-
-private theorem next_sender_deferred_waits (same_ : UdpSameButWaits mem r r') (s : UdpState) :
-    Udp.next_sender_deferred mem { s with rows := r' } = Udp.next_sender_deferred mem { s with rows := r } := by
-  unfold Udp.next_sender_deferred
-  simp only [same_.count, fun n at_ => next_sender_deferred_loop_waits same_ n _ at_ 0#usize rfl]
 
 theorem udp_boots_waits (same_ : UdpSameButWaits mem r r') (s : UdpState) (m : Meta) :
     Udp.boots mem { s with rows := r' } m = Udp.boots mem { s with rows := r } m := by
@@ -122,7 +81,7 @@ private theorem select_cleared (laws : RowsOk (uRowsSl mem)) {lookups : ColdWild
     obtain ⟨o', next, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
     refine ⟨s, rows, o', by rw [next, Std.bind_ok], ?_, cleared⟩
-    have moved := (next_sender_waits same_ s).trans next
+    have moved := (next_sender_same (same_turns same_) s).trans next
     dsimp only at moved
     rw [moved, Std.bind_ok]
   · rw [ite_eq_right idle] at run ⊢
@@ -136,7 +95,7 @@ private theorem select_cleared (laws : RowsOk (uRowsSl mem)) {lookups : ColdWild
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj back)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       refine ⟨s, rows, o', by simp only [found, Std.bind_ok, Std.uncurry_apply_pair], ?_, cleared⟩
-      have moved := (next_sender_deferred_waits same_ s).trans found
+      have moved := (next_sender_deferred_same (same_turns same_) s).trans found
       dsimp only at moved
       simp only [moved, Std.bind_ok, Std.uncurry_apply_pair]
     · have moved : (now != s.deferred_at) = true := bne_iff_ne.mpr current
@@ -188,7 +147,7 @@ private theorem select_cleared (laws : RowsOk (uRowsSl mem)) {lookups : ColdWild
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj back)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
       refine ⟨_, b, o', by simp only [runA, found, Std.bind_ok, Std.uncurry_apply_pair], ?_, after⟩
-      have moved := (next_sender_waits (after.sameButWaits laws).1
+      have moved := (next_sender_same (same_turns (after.sameButWaits laws).1)
         { s with deferred_at := core.num.U64.MAX }).trans found
       dsimp only at moved
       simp only [runB, moved, Std.bind_ok, Std.uncurry_apply_pair]

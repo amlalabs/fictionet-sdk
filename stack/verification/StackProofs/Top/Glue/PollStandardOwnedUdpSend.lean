@@ -50,22 +50,23 @@ private theorem push_nonempty (q : TxQueue)
     (payloadSize : q.payload.slice.length = 1452)
     (dest : addresses.Address) (port : U16) (outbound : Entry)
     (data : Slice U8) (fits : data.length ≤ 1452) :
-    ∃ q' at' meta' pay',
+    ∃ q' at' waited meta' pay',
       Queue.push metaRead metaWrite payloadRead payloadWrite q wildcardAddress dest port outbound data =
         ok (true, q') ∧
-      UdpQueue.PushTxQueued metaRead payloadRead [] q' wildcardAddress dest port outbound
-        data q.payload.slice at' meta' pay' := by
-  obtain ⟨okPush, q', run⟩ := UdpQueue.push_tx_view metaRead metaWrite payloadRead payloadWrite
+      UdpLayerTop.Joined metaRead payloadRead q' [] q.payload.slice wildcardAddress dest port outbound
+        (Slice.len data) data.val at' waited meta' pay' := by
+  obtain ⟨okPush, q', runRan, run⟩ := UdpLayerTop.push_joins metaRead metaWrite payloadRead payloadWrite
     (vecUdpLayerRfcLawfulMeta .Off) (vecUdpLayerRfcLawfulPayload .Off)
     v wildcardAddress dest port outbound data
   have success : okPush = true := by
     cases okPush
-    · rcases (run.full rfl).2 with impossible | tooLarge
+    · rcases (run.refused rfl).2 with impossible | tooLarge
       · exact (impossible rfl).elim
-      · omega
+      · rw [UdpLayerRfc.slice_len_val] at tooLarge
+        omega
     · rfl
-  obtain ⟨at', meta', pay', result⟩ := run.queued success
-  exact ⟨q', at', meta', pay', success ▸ run.call, result⟩
+  obtain ⟨at', waited, meta', pay', result⟩ := run.joined success
+  exact ⟨q', at', waited, meta', pay', success ▸ runRan, result⟩
 
 private theorem send_ends (s : OwnedUdp) (row : Row) (fromPort toPort : U16)
     (ip : Array U8 4#usize) (data : Slice U8)
@@ -195,7 +196,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
   have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by rw [entries, pair.entries]; rfl
   have firstRow : s₄.udp.udp.rows.slice.val[0]? = some rowA := by rw [rows]; rfl
   let outbound := Entry.Outbound rowA.port .Unchecked 0#u8 e.hop_limit e.df_mode
-  obtain ⟨q', at', meta', pay', push, queued⟩ := push_nonempty rowA.tx
+  obtain ⟨q', at', waited, meta', pay', push, queued⟩ := push_nonempty rowA.tx
     (owned_udp_empty_queue_view rowA.tx emptyTxA txStart txTail metaSize paySize)
     paySize (.V4 ip) portB outbound data fits
   let next := afterSend s₄.udp rowA e q'
@@ -234,9 +235,10 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     intro empty
     change 0 < data.val.length at nonempty
     simp [empty] at nonempty
+  obtain rfl := List.map_eq_nil_iff.mp queued.older
   obtain ⟨payloadRun, reads, octets⟩ :=
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite queued.view
-  have exactBytes := octets.trans queued.reads
+  have exactBytes := octets.trans queued.newest
   exact ⟨s₃, s₄, s₅, rowA', rowB, _, meta', pay', payloadRun, bindA, bindB,
     fun RS MS st hSrc => send_owned s₄ a data _ next (run RS MS st hSrc), afterRows, atA, atB, queued.view,
     rfl, rfl, rfl, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite queued.view,

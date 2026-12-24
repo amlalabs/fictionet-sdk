@@ -29,7 +29,7 @@ theorem Link.set_ipv4_broadcasts.work
       ok count → count.val ≤ N) :
     Bounded (Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts)
       (1 + (1 + (B + (N * (7 + spaced.cost + B) + ((2 + N) +
-        (1 + (Link.neighbours_len.cost + N * (2 + spaced_from.cost + Link.ready_at.cost)))))))) := by
+        (1 + (Link.neighbours_len.cost + N * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost)))))))) := by
   unfold Link.set_ipv4_broadcasts
   apply Bounded.bind_tick
   apply Bounded.bind_storage

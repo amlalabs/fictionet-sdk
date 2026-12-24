@@ -57,10 +57,7 @@ private theorem fail_due_arp_round (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
       if k < count then do
         let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
         let n ← Slice.index_usize rows k
-        let waits ← match n.kept with
-          | Kept.Empty => ok false
-          | Kept.Unresolved => ok true
-          | Kept.Resolved => ok false
+        let waits ← pending n.kept
         let next ← failRow mem s now k n waits
         let k1 ← k + 1#usize
         Link.fail_due_arp_loop mem next now k1
@@ -255,7 +252,7 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
       {_places : Link.up_capacity Mem a = ok limit}, P a → Link.queue_up Mem a item limit = ok (flag, b) → P b)
     (cleared : ∀ {a : ArrayLink} {at' : Usize} {n : Neighbour} {put : Neighbour → Slice Neighbour}
       {free : U64} {_late : spacedNow n.asked now = true}, P a → a.neighbours.val[at'.val]? = some n →
-      n.kept = .Unresolved → Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
+      isPending n.kept → Slice.index_mut_usize a.neighbours.to_slice at' = ok (n, put) →
       P { a with neighbours := arrayMutBack a.neighbours (put { n with kept := .Empty, want := .No, «until» := free }) })
     (start : P s) (h : Link.fail_due_arp Mem s now = ok s') : P s' := by
   have hloop : ∀ (fuel : Nat) (st st' : ArrayLink) (at_ : Usize),
@@ -293,8 +290,8 @@ theorem fail_due_arp_preserves {P : ArrayLink → Prop} {s s' : ArrayLink} {now 
             rw [hb_val, ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
             subst hst1; exact p
           | true =>
-            have hunres : n.kept = .Unresolved := by
-              cases hk : n.kept <;> rw [hk, ok.injEq] at hb <;> simp [hb_val] at hb ⊢
+            have hunres : isPending n.kept := by
+              rw [pending_eq, ok.injEq] at hb; rw [hb, hb_val]
             rw [hb_val, ite_eq_left rfl] at hst1
             by_cases hsent : n.sent = ARP_ATTEMPTS
             · rw [ite_eq_left hsent] at hst1
@@ -366,10 +363,10 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
     (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
   refine ⟨next, nextVal, ?_⟩
   rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, count, Std.bind_ok, ite_eq_left atEntry]
-  simp only [array_as_ref_eq, read, Std.bind_ok]
-  cases kept : row.kept with
-  | Empty | Resolved => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add]
-  | Unresolved =>
+  simp only [array_as_ref_eq, read, Std.bind_ok, LinkEffect.pending_eq]
+  cases kept : LinkEffect.isPending row.kept with
+  | false => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add]
+  | true =>
     by_cases attempts : row.sent = ARP_ATTEMPTS
     · have elapsed : spaced row.asked t = ok
           (match row.asked with
@@ -444,7 +441,7 @@ structure FailDueArpStepPost (s : ArrayLink) (now : U64) (index : Usize) (row : 
 /-- A due IPv4 row with queue space is put into cooldown and its notice is appended
 before the scan continues. -/
 theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Neighbour)
-    (entry : s.neighbours.val[index.val]? = some row) (pending : row.kept = .Unresolved)
+    (entry : s.neighbours.val[index.val]? = some row) (pending : LinkEffect.isPending row.kept)
     (attempts : row.sent = ARP_ATTEMPTS) (elapsed : spaced row.asked now = ok true)
     (start : s.owed_up_start.val < 32) (room : s.owed_up_len.val < 32) :
     ∃ updated next, FailDueArpStepPost s now index row updated next := by
@@ -499,7 +496,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
                            count := queuedLength,
                            items := queue }⟩
   · rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
-    simp only [array_as_ref_eq, Std.bind_ok, readResult, readRow, pending, attempts, elapsed,
+    simp only [array_as_ref_eq, Std.bind_ok, readResult, readRow, LinkEffect.pending_eq, pending, attempts, elapsed,
       up_capacity_spec s, queuedRun, add, ↓reduceIte, lift]
     simp only [array_as_mut_eq, Std.bind_ok]
     change ((if true = true then do

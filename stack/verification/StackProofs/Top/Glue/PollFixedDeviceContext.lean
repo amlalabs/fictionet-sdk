@@ -242,7 +242,11 @@ private theorem round_keeps_context {before : State} {advance : EgressAdvance St
     simp only [uncurry_apply_pair] at run
     have kept := turn_keeps_context turn
     cases went with
-    | Nothing | Sent | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj run
+      exact kept
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact kept
     | Retry =>

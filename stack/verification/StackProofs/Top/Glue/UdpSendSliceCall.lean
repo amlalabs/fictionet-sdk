@@ -1,7 +1,7 @@
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSource
-import UdpLayer.Top.PushRefused
+import UdpLayer.Top.SendQueue
 
 /-! # What `UdpSockets.send_slice` does
 
@@ -170,7 +170,7 @@ theorem udpSockets_send_slice_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
           (udpSockets_send_slice_of_push named mutEs here (.taken read found held) mutRow push)))
         cases taken with
         | false =>
-          obtain rfl := UdpLayerTop.push_refused push
+          obtain rfl := UdpLayerTop.push_refused _ _ _ _ push
           exact .full selected read found held push mutRow entries rfl
         | true => exact .queued selected found held push (udpSplitRowWritten_of_back rows mutRow _) entries rfl
 

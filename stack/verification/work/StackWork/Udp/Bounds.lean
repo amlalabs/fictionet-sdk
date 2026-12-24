@@ -63,10 +63,11 @@ def pullBound (n A E : Nat) : Nat := 15 * n + 3 * A + 200 + E * (A + 12)
 
 /-- `call`, one request of the socket API: a bind (with an ephemeral port, up to
 64512 tries, each a scan of the rows), a send (a try at each row, each
-copying the `L` octets of data), a receive (one copy into the caller's
+copying the `L` octets of data and moving the row's waiting runs, `T` octets
+and `E` entries, at most once), a receive (one copy into the caller's
 buffer of `O` octets), a close, a query or a bootstrap request. -/
-def callBound (n A E L O : Nat) : Nat :=
-  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 12) + n * (14 + L) + L + 2 * O +
+def callBound (n A T E L O : Nat) : Nat :=
+  64512 * (8 * n + 3) + 2 * n + 3 * A + 400 + E * (A + 12) + n * (T * 4 + E * 8 + 24 + L) + T * 4 + E * 8 + L + 2 * O +
     n * (E * 8 + 8)
 
 end StackWork.Udp

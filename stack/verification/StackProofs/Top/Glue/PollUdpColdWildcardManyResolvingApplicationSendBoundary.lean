@@ -163,7 +163,7 @@ theorem ColdWildcardManyResolvingBody.public_send_ready {udp : sockets.UdpMemory
     Kept (retainedUdpForm facts cfg) publicUdpReading (events ++ [nativeReadyTake facts cfg q packet])
       (record ++ publicUdpReadySendItems packet) ∧
     (∀ t ∈ tracked, t.KeptAhead (udpMemOf udp) us.udp.rows us'.udp.rows) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, ahead, next⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, ahead, next⟩ :=
     body.send_slice_ready_queued storage entriesLaw table tag input ready ran
   have step := nativeReadyTake_step body.agrees ready.resolution fresh allowed
   have ports : publicUdpPortHistory (record ++ publicUdpReadySendItems packet) = publicUdpPortHistory record := by

@@ -662,19 +662,20 @@ theorem standard_borrowed_udp_pair_send_without_poll
   -- Push nonempty `data` onto `rowA0.tx` (`concreteEmptyQueue`).
   let outbound := Entry.Outbound portA .Held 0#u8 none .Want
   have hPayLen : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
-  obtain ⟨okPush, qTx, hPushRun⟩ := UdpQueue.push_tx_view bMetaRead bMetaWrite bPayRead bPayWrite
+  obtain ⟨okPush, qTx, hPushRunRan, hPushRun⟩ := UdpLayerTop.push_joins bMetaRead bMetaWrite bPayRead bPayWrite
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).metas)
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).payload)
     borrow_empty_queue_view borrowWildcard (.V4 ip) portB outbound data
   have hPushTrue : okPush = true := by
     cases okPush
-    · rcases (hPushRun.full rfl).2 with hImp | hTooLarge
+    · rcases (hPushRun.refused rfl).2 with hImp | hTooLarge
       · exact (hImp rfl).elim
-      · rw [hPayLen] at hTooLarge; omega
+      · rw [hPayLen, UdpLayerRfc.slice_len_val] at hTooLarge; omega
     · rfl
-  obtain ⟨at', met, pay, hQueued⟩ := hPushRun.queued hPushTrue
+  obtain ⟨_, _, met, pay, hQueued⟩ := hPushRun.joined hPushTrue
+  obtain rfl := List.map_eq_nil_iff.mp hQueued.older
   have hPushEq : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue
-      borrowWildcard (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRun.call
+      borrowWildcard (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
   let rowA1 : BorrowRow := { rowA0 with tx := qTx }
   let s₅ : AppBorrowSockets :=
     { s₂ with udp := { s₂.udp with udp := { ss.udp.udp with rows := mkSlice [rowA1, rowB0] (by simp) } } }
@@ -748,7 +749,7 @@ theorem standard_borrowed_udp_pair_send_without_poll
     hAdd1, hAdd2, hBindA, hBindB, hSend, rfl, rfl, hNz1, hNz1, hNe,
     rfl, start.configGen, start.arrivedChanged, start.udpQuiet, rfl, start.udpSet,
     hEntriesLen, hNoPending,
-    rfl, hQueued.view, rfl, rfl, rfl, rfl, hQueued.reads, hLookupA, hLookupB,
+    rfl, hQueued.view, rfl, rfl, rfl, rfl, hQueued.newest, hLookupA, hLookupB,
     borrowed_udp_recv_empty s₅ hA 0#usize rowA1 out hLookupA hReadA rfl,
     borrowed_udp_recv_empty s₅ hB 1#usize rowB0 out hLookupB hReadB rfl,
     fun dest => borrowed_udp_empty_no_observation s₅ hB 1#usize rowB0 out dest data.val hLookupB hReadB rfl⟩

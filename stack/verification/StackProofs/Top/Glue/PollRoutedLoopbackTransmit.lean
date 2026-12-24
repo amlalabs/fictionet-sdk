@@ -179,7 +179,9 @@ theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0
     (send : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       (routedPolled s) stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, sent))
     (empty : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent)) :
+      next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent))
+    (rests : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake (vecUdpMemory .Off) sent.udp.udp =
+      ok core.num.U64.MAX) :
     iface.egress.InterfaceOf.egress_loop true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false false = ok (true, next, ⟨[frame], none⟩,
         { sent with tcp := { ss.tcp with now := s.stack.last_now, input := false, touched := true } }) := by
@@ -237,7 +239,7 @@ theorem routed_loopback_egress_sends_one (s next : iface.InterfaceOf R0 MB0) (r0
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      udp_step_sent_owes_nothing send ready.icmpEmpty]
+      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send ready.icmpEmpty) rests (by decide)]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

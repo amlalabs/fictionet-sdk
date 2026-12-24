@@ -90,9 +90,9 @@ theorem UdpRoomStands.written_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (ran : sockets.udp_calls.UdpSockets.send_written udp before st handle = ok (answer, after)) :
     (answer = .Ok () ∧ ∃ entry tx octets loc check, UdpSplitEntryAt udp before handle slot entry ∧ entry.pending = pending ∧
       UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx } ∧
-      UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst row.tx tx
-        (udpSplitMeta row entry loc check) ∧
-      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref tx.payload = ok octets ∧
+      UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+        (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
       UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val ∧
       udpSendEnds udp before st entry.df_mode row pending.to pending.len =
         ok (.Ok (loc, pending.to.remote.address, check)) ∧
@@ -126,9 +126,8 @@ theorem UdpRoomStands.written_call {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨rfl, rfl⟩ := selected.unique sel
     obtain rfl := Option.some.inj (Library.ok_inj (stands.read.symm.trans rows.read))
     obtain ⟨octets, read, _, bytes⟩ := stands.bytes
-    refine .inl ⟨rfl, _, _, octets, _, _, selected, isPending, rows, appended, ?_, ?_, isPending ▸ found, held⟩
-    · rw [appended.queue]; exact read
-    · rw [← bytes, ← isPending]; rfl
+    refine .inl ⟨rfl, _, _, octets, _, _, selected, isPending, rows, appended, read, ?_, isPending ▸ found, held⟩
+    rw [← bytes, ← isPending]; rfl
 
 /-- While the queue still puts a datagram of that length there and native code judges the
 datagram good, `send_written` takes it. -/
@@ -148,7 +147,7 @@ theorem UdpRoomStands.commits {udp : sockets.UdpMemory UM UE U P Rows Addr}
   obtain ⟨_, held, rfl⟩ := stands.entry
   obtain ⟨-, rfl⟩ := held.unique selected
   obtain ⟨loc, rem, check⟩ := ends
-  obtain ⟨tx, reserved⟩ := udpQueue_reserve_of_view storage.metas view placed loc rem entry.pending.to.remote.port
+  obtain ⟨tx, reserved⟩ := udpQueue_reserve_of_view storage.metas storage.payload view placed loc rem entry.pending.to.remote.port
     (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
   exact udpSockets_send_written_of_reserve storage entriesLaw selected stands.active stands.read placed now reserved
 
@@ -184,7 +183,7 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_room udp before st handle len to_ = ok (.Ok first, back))
     (length : written.length = first.length) (count : len ≠ core.num.Usize.MAX) :
-    ∃ after tx entry loc check place met' octets',
+    ∃ after tx entry loc check place waited met' octets',
       sockets.udp_calls.UdpSockets.send_written udp (back (.Ok written)) st handle = ok (.Ok (), after) ∧
       udpSplitEnds udp before st row to_ len = ok (.Ok (loc, to_.remote.address, check)) ∧
       UdpSplitEntryAt udp before handle slot entry ∧
@@ -192,9 +191,9 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
       (∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j) ∧
       UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx
-        (es ++ [UdpBuild.queueMeta loc to_.remote.address to_.remote.port place len
+        (waited ++ [UdpBuild.queueMeta loc to_.remote.address to_.remote.port place len
           (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)]) met' octets' ∧
-      (∀ e ∈ es, UdpQueue.octetsOf octets'.val e = UdpQueue.octetsOf octets.val e) ∧
+      waited.map (UdpLayerTop.waitingOf octets'.val) = es.map (UdpLayerTop.waitingOf octets.val) ∧
       udpRunAt octets'.val place.val len.val = written.val := by
   have call := udpSockets_send_room_call storage entriesLaw ran written (fun _ h => by cases h; exact length)
   change UdpSendRoomCall udp before st handle len to_ written (.Ok first) (back (.Ok written)) at call
@@ -214,14 +213,14 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
     obtain ⟨pay', view', keeps⟩ := filled.keeps size view placed
     have placed' : udpSplitPlace udp { row with tx := tx } len = ok (some place) :=
       (filled.place len).trans placed
-    obtain ⟨tx', reserved⟩ := udpQueue_reserve_of_view storage.metas view' placed' loc to_.remote.address
+    obtain ⟨tx', reserved⟩ := udpQueue_reserve_of_view storage.metas storage.payload view' placed' loc to_.remote.address
       to_.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
     have judged : UdpEndsNow udp mid st slot' entry.df_mode to_ len (.Ok (loc, to_.remote.address, check)) :=
       .taken rows.wrote (by rw [frame]; exact (udpSendEnds_tx before _ _ st _ row tx to_ len).trans found) held
     obtain ⟨after, ran'⟩ :=
       udpSockets_send_written_of_reserve storage entriesLaw now count rows.wrote placed' judged reserved
-    have appended := udpQueue_reserve_appended storage.metas reserved
-    obtain ⟨met', view''⟩ := appended.view view' placed'
+    have appended := udpQueue_reserve_appended storage.metas storage.payload reserved
+    obtain ⟨waited, met', pay₂, view'', _, kept, same_⟩ := appended.view view'
     cases udpSockets_send_written_call storage entriesLaw ran' with
     | queued sel' _ _ ran'' _ rows' _ _ found' =>
       obtain ⟨rfl, rfl⟩ := now.unique sel'
@@ -231,10 +230,11 @@ theorem udpSockets_send_room_then_written {udp : sockets.UdpMemory UM UE U P Row
         obtain rfl := Option.some.inj (Library.ok_inj (rows.wrote.symm.trans read'))
         obtain ⟨rfl, _, rfl⟩ := Prod.mk.inj (core.result.Result.Ok.inj (Library.ok_inj (found'.symm.trans found'')))
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj (reserved.symm.trans ran''))
-        refine ⟨after, _, entry, _, _, place, met', pay', ran', udpSendEnds_taken found, selected, rows'.wrote,
-          fun j h => (rows'.other j h).trans (rows.other j h), view'', keeps, ?_⟩
+        refine ⟨after, _, entry, _, _, place, waited, met', pay₂, ran', udpSendEnds_taken found, selected, rows'.wrote,
+          fun j h => (rows'.other j h).trans (rows.other j h), view'',
+          kept.trans (UdpLayerTop.waiting_same keeps), ?_⟩
         have := (filled.inside view'.hpay).2
         rw [size] at this
-        exact this
+        exact same_.trans this
 
 end StackGlue.Poll

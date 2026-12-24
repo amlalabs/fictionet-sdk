@@ -6,7 +6,8 @@ import LinkLayer.Lemmas.BareIp.Obligations
 What a user of the link reads about `Link::address4`: the parts of the link a request changes
 (`address4_frame`), the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`), and that the frames
 owed stay but for the replies of a withdrawn address (`install_owed`, `withdraw_owed`; on bare IP all of them,
-`bare_address4_frame`, `bare_install_owed`, `bare_withdraw_owed`). -/
+`bare_address4_frame`, `bare_install_owed`, `bare_withdraw_owed`). On bare IP the ARP timer stays off
+(`bare_address4_due`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -55,7 +56,7 @@ theorem withdraw_shortens {s s' : ArrayLink} {address : U32}
 /-- Installing an address on a link that holds none, or that one alone, with no lookup open: it
 holds that one, and the ARP timer is off. -/
 theorem install_alone (s : ArrayLink) (address : U32)
-    (idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved)
+    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept)
     (places : s.addresses_len = 0#usize ∨
       s.addresses_len = 1#usize ∧ s.addresses.val[0]? = some address ∧ s.arp_due = core.num.U64.MAX) :
     ∃ table, Link.address4 Mem s (.Install address) = ok
@@ -170,6 +171,13 @@ theorem bare_address4_frame {rq : fictionet_interface_packets.Address4Request} (
     s' = { s with addresses := s'.addresses, addresses_len := s'.addresses_len, arp_due := s'.arp_due } :=
   LinkEffect.address4_frame_none Mem inv.owed_len_zero run
 
+/-- On bare IP the ARP timer stays off. -/
+theorem bare_address4_due {rq : fictionet_interface_packets.Address4Request} (inv : BareIpInv c s q)
+    (run : Link.address4 Mem s rq = ok s') : s'.arp_due = core.num.U64.MAX := by
+  obtain ⟨_, _, done⟩ := bare_address4_spec inv rq
+  cases Library.ok_inj (run.symm.trans done.run)
+  exact done.inv.arp_due_max
+
 /-- An installation leaves the frames owed: bare IP. -/
 theorem bare_install_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.Install address) = ok s') :
     owedRing s' = owedRing s := by
@@ -193,6 +201,7 @@ theorem bare_withdraw_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.
 #print axioms install_owed
 #print axioms withdraw_owed
 #print axioms bare_address4_frame
+#print axioms bare_address4_due
 #print axioms bare_install_owed
 #print axioms bare_withdraw_owed
 

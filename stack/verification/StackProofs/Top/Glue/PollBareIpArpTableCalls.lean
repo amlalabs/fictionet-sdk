@@ -249,19 +249,13 @@ theorem request {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a'
 theorem address4 {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {rq}
     (twins : BareTwins a b) (inv : BareIpInv c a q) (ran : Link.address4 Mem a rq = ok a') :
     ∃ b', Link.address4 Mem b rq = ok b' ∧ BareTwins a' b' := by
-  obtain ⟨_, _, after⟩ := bare_address4_spec inv rq
-  cases Library.ok_inj (after.run.symm.trans ran)
-  obtain ⟨_, _, after'⟩ := bare_address4_spec (twins.inv inv) rq
   have frame := LinkAddress4.address4_frame Mem ran
   obtain ⟨due, again, -⟩ := LinkAddress4.address4_reads (s := a) (t := b) (by rw [twins.table]; rfl) (by rw [twins.table]; rfl)
     (by rw [twins.table]; rfl) (by rw [twins.table]; rfl) (by rw [twins.table]; rfl) ran
-  have off : due = a'.arp_due := by
-    have never := after'.inv.arp_due_max
-    rw [Library.ok_inj (after'.run.symm.trans again)] at never
-    exact never.trans after.inv.arp_due_max.symm
-  subst off
+  obtain rfl : due = a'.arp_due :=
+    (LinkAddress4.bare_address4_due (twins.inv inv) again).trans (LinkAddress4.bare_address4_due inv ran).symm
   refine ⟨_, again, ?_⟩
-  have next := twins.next (a' := a') after.inv.medium (by rw [frame])
+  have next := twins.next (a' := a') (by rw [frame]; exact inv.medium) (by rw [frame])
   have whole : ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a' =
       { b with addresses := a'.addresses, addresses_len := a'.addresses_len, arp_due := a'.arp_due,
                owed := a'.owed, owed_start := a'.owed_start, owed_len := a'.owed_len } := by

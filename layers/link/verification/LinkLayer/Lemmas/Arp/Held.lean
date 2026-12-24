@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Learn
+import LinkLayer.Lemmas.Arp.Teach
 import LinkLayer.Effect.Wanted
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
@@ -17,7 +18,7 @@ import LinkLayer.Effect.Constants
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
-This file: `held_eq_spec`, `wanted_spec`, `request_header_after_scan_spec`, `learn_yes_spec`, `header_v4_spec`, and more. -/
+This file: `held_eq_spec`, `wanted_spec`, `request_header_after_scan_spec`, `learn_insert_spec`, `header_v4_spec`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -58,6 +59,7 @@ theorem held_eq_spec (s : ArrayLink) (at' : Usize) (now : U64) :
       rw [List.getElem?_eq_getElem (by rw [nb_len_8]; omega)]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     rw [hget]
     cases hk : n.kept <;> simp only [Std.bind_ok, Bool.false_and, Bool.true_and, ok.injEq]
+    · simp [hk]
     · simp [hk]
     · simp [hk]
     · simp only [hk, true_and]
@@ -113,11 +115,11 @@ structure WantedSpecPost (s : ArrayLink) (now : U64) (idx : Aeneas.Std.Usize) : 
   idx_le : idx.val ≤ 8
   found : (idx.val < 8 →
       s.addresses_len.val > 0 ∧
-      ∃ n, s.neighbours.val[idx.val]? = some n ∧ n.kept = .Unresolved ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
+      ∃ n, s.neighbours.val[idx.val]? = some n ∧ isPending n.kept ∧ n.want = .Yes ∧ n.sent.val < 3 ∧
         (match n.asked with | .Never => True | .At t => t.val + 1000 ≤ now.val))
   none_ready : (idx.val = 8 →
       s.addresses_len.val = 0 ∨
-      (∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes → n.sent.val < 3 →
+      (∀ n ∈ s.neighbours.val, isPending n.kept → n.want = .Yes → n.sent.val < 3 →
         ∃ t : U64, n.asked = .At t ∧ now.val < t.val + 1000))
 
 theorem wanted_spec (s : ArrayLink) (now : U64) :
@@ -190,7 +192,7 @@ structure RequestHeaderAfterScanSpecPost (c : _root_.Link.Calls.Config) (s : Arr
   header_none : (o = none →
       (s.now.val < U64.max / 2 → s.now.val < s'.arp_due.val ∨ ExhaustedArpRow s) ∧
       (s'.arp_due.val = U64.max → s.addresses_len.val = 0 ∨
-        ∀ n ∈ s.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes)))
+        ∀ n ∈ s.neighbours.val, ¬ (isPending n.kept ∧ n.want = .Yes)))
 
 theorem request_header_after_scan_spec
     {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -202,7 +204,7 @@ theorem request_header_after_scan_spec
   have hle := wanted_post.idx_le
   by_cases h8 : idx = 8#usize
   · obtain ⟨due, hdue, hdue0, hduepos⟩ := next_arp_spec s
-    have hdue1_bound : s.addresses_len.val > 0 → ∀ n ∈ s.neighbours.val, n.kept = .Unresolved →
+    have hdue1_bound : s.addresses_len.val > 0 → ∀ n ∈ s.neighbours.val, isPending n.kept →
         n.want = .Yes → due.val ≤ activeAt (whenReady n.asked 1000) :=
       fun hp n hn hku hwy => (hduepos hp).below n hn hku hwy
     have hdue1_gt : s.now.val < U64.max / 2 → s.now.val < due.val ∨ ExhaustedArpRow s := by
@@ -227,7 +229,7 @@ theorem request_header_after_scan_spec
               have := u64_max_nat; omega
             unfold activeAt; have := u64_max_nat; omega
     have hdue1_max : due.val = U64.max → s.addresses_len.val = 0 ∨
-        ∀ n ∈ s.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes) := by
+        ∀ n ∈ s.neighbours.val, ¬ (isPending n.kept ∧ n.want = .Yes) := by
       intro hmax
       by_cases h0 : s.addresses_len.val = 0
       · exact Or.inl h0
@@ -284,8 +286,9 @@ theorem request_header_after_scan_spec
                                                 header_none := (fun h => by cases h) }⟩
     exact .ready hidx (neighbours_len_eq s) h8
 
-theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
-    (announced : Announced) (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
+theorem learn_insert_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize)
+    (insert : Insert) (announced : Announced) (adds : insert ≠ .No)
+    (ordinary : fictionet_layer_link.Link.arp_group4 Mem s addr = ok false)
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
       ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
@@ -298,7 +301,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
         n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
-    ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now .Yes announced = ok (false, s') ∧
+    ∃ s', fictionet_layer_link.Link.learn Mem s addr link s.now insert announced = ok (false, s') ∧
       s' = { s with
         neighbours := s'.neighbours
         neighbours_used := s'.neighbours_used
@@ -315,7 +318,7 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
         (∃ idx < 8, ∃ old asked origin,
           s.neighbours.val[idx]? = some old ∧
           (old.kept = .Empty ∨ old.address = addr ∨
-            (old.kept ≠ .Unresolved ∧
+            ((isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
               (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val))) ∧
           (old.kept = .Empty → old.until.val ≤ s.now.val) ∧
           (old.kept ≠ .Empty ∧ old.address = addr → asked = old.asked ∧ origin = old.origin) ∧
@@ -442,8 +445,8 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
     obtain ⟨used1, rows', s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
       hwrite idx n0.asked n0.origin hlt8
     refine ⟨s',
-      (learn_effect Mem s addr link s.now .Yes announced false s').mpr
-        (.added ordinary hlen hidx notHeld rfl (.own hlt_u (mem_nb_ref s.neighbours) hn0) (.own hne_u)
+      (learn_effect Mem s addr link s.now insert announced false s').mpr
+        (.added ordinary hlen hidx notHeld adds (.own hlt_u (mem_nb_ref s.neighbours) hn0) (.own hne_u)
           hne_u hused1 asMut write hrem), hframe, hused', hhint',
       Or.inr ⟨idx.val, hlt8, n0, n0.asked, n0.origin, hold_get, Or.inr (Or.inl hold_addr),
         fun empty => False.elim (hold_ne empty), fun _ => ⟨rfl, rfl⟩,
@@ -456,43 +459,65 @@ theorem learn_yes_spec (s : ArrayLink) (addr : U32) (link : Std.Array U8 6#usize
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
       have hj8 : j < 8 := by rw [hnb8] at hj; exact hj
       exact hidx_prev j (by rw [hidx8]; exact hj8) _ (List.getElem?_eq_getElem hj) hmk
-    by_cases hfp8 : fp = 8#usize
-    · subst hfp8
-      exact ⟨s, (learn_effect Mem s addr link s.now .Yes announced false _).mpr
-          (.full ordinary hlen hidx notHeld rfl (.none hnot_lt) (.other hidx8 place_post.run)),
-        rfl, hused, hhint, Or.inl ⟨rfl, hall_ne⟩⟩
-    · have hfp_lt : fp.val < 8 := by
-        have : fp.val ≠ 8 := fun e => hfp8 (UScalar.eq_of_val_eq e)
-        have := place_post.le
-        omega
-      obtain ⟨old, hold_get, hold_free⟩ := place_post.found hfp_lt
-      obtain ⟨used1, rows', s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
-        hwrite fp .Never .Peer hfp_lt
-      refine ⟨s',
-        (learn_effect Mem s addr link s.now .Yes announced false s').mpr
-          (.added ordinary hlen hidx notHeld rfl (.none hnot_lt) (.other hidx8 place_post.run) hfp8
-            hused1 asMut write hrem), hframe, hused', hhint',
-        Or.inr ⟨fp.val, hfp_lt, old, .Never, .Peer, hold_get, ?_, ?_, ?_, ?_, hnb_val⟩⟩
-      · rcases hold_free with (⟨hk, -⟩ | ⟨notWaiting, -, spaced⟩) | gives | ⟨ours, -⟩
-        · exact Or.inl hk
-        · refine Or.inr (Or.inr ⟨notWaiting, ?_⟩)
-          cases asked : old.asked with
+    have picks : LearnPlace Mem s s.now insert idx 8#usize 8#usize ∨ ∃ (at1 : Usize) (old : Neighbour),
+        at1.val < 8 ∧ LearnPlace Mem s s.now insert idx 8#usize at1 ∧
+        s.neighbours.val[at1.val]? = some old ∧
+        (old.kept = .Empty ∨ (isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
+          (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) ∧
+        (old.kept = .Empty → old.until.val ≤ s.now.val) := by
+      have gone {n : Neighbour} (unused : Unused n s.now ∨ givesWay n .Peer s.now = true) :
+          (n.kept = .Empty ∨ (isPending n.kept → insert = .Yes ∧ n.kept = .Wanted) ∧
+            (match n.asked with | .Never => True | .At t => t.val + 1000 ≤ s.now.val)) ∧
+          (n.kept = .Empty → n.until.val ≤ s.now.val) := by
+        rcases unused with (⟨hk, fresh⟩ | ⟨notWaiting, expired, spaced⟩) | gives
+        · exact ⟨.inl hk, fun _ => by rw [fresh]; exact Nat.zero_le _⟩
+        · refine ⟨.inr ⟨fun waits => absurd waits notWaiting, ?_⟩, fun _ => expired⟩
+          cases asked : n.asked with
           | Never => trivial
           | At t => simpa [asked, LinkEffect.retry_ms_eq] using spaced
         · obtain ⟨resolved, -, spaced⟩ := givesWay_true gives
-          refine Or.inr (Or.inr ⟨(by rw [resolved]; intro same; cases same), ?_⟩)
-          exact (spacedNow_iff _ _).mp spaced
-        · cases ours
-      · intro empty
-        rcases hold_free with (⟨-, fresh⟩ | ⟨-, expired, -⟩) | gives | ⟨ours, -⟩
-        · rw [fresh]
-          exact Nat.zero_le _
-        · exact expired
-        · rw [(givesWay_true gives).resolved] at empty
-          cases empty
-        · cases ours
-      · rintro ⟨hne, heq⟩; exact absurd heq (hall_ne old (List.mem_of_getElem? hold_get) hne)
-      · intro _; exact ⟨rfl, rfl, hall_ne⟩
+          exact ⟨.inr ⟨fun waits => (by rw [resolved] at waits; cases waits), (spacedNow_iff _ _).mp spaced⟩,
+            fun empty => by rw [resolved] at empty; cases empty⟩
+      by_cases yes : insert = .Yes
+      · obtain ⟨at1, teach⟩ := place_to_teach_spec s s.now
+        have taken := LearnPlace.taught hidx8 yes teach.run
+        by_cases low : at1.val < 8
+        · obtain ⟨old, hold_get, unused | ⟨-, may | ⟨gives, -⟩⟩⟩ := teach.found low
+          · exact .inr ⟨at1, old, low, taken, hold_get, gone (.inl unused)⟩
+          · exact .inr ⟨at1, old, low, taken, hold_get, .inr ⟨fun _ => ⟨yes, may.1⟩, (spacedNow_iff _ _).mp may.2⟩,
+              fun empty => by rw [may.1] at empty; cases empty⟩
+          · exact .inr ⟨at1, old, low, taken, hold_get, gone (.inr gives)⟩
+        · obtain rfl : at1 = 8#usize := UScalar.eq_of_val_eq (by
+            have := teach.le
+            change at1.val = 8
+            omega)
+          exact .inl taken
+      · obtain ⟨fp, place_post⟩ := place_for_spec s s.now .Peer
+        have taken := LearnPlace.peer hidx8 yes place_post.run
+        by_cases low : fp.val < 8
+        · obtain ⟨old, hold_get, unused | gives | ⟨ours, -⟩⟩ := place_post.found low
+          · exact .inr ⟨fp, old, low, taken, hold_get, gone (.inl unused)⟩
+          · exact .inr ⟨fp, old, low, taken, hold_get, gone (.inr gives)⟩
+          · cases ours
+        · obtain rfl : fp = 8#usize := UScalar.eq_of_val_eq (by
+            have := place_post.le
+            change fp.val = 8
+            omega)
+          exact .inl taken
+    rcases picks with none_ | ⟨at1, old, low, taken, hold_get, goes, cooled⟩
+    · exact ⟨s, (learn_effect Mem s addr link s.now insert announced false _).mpr
+          (.full ordinary hlen hidx notHeld adds (.none hnot_lt) none_),
+        rfl, hused, hhint, Or.inl ⟨rfl, hall_ne⟩⟩
+    · obtain ⟨used1, rows', s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
+        hwrite at1 .Never .Peer low
+      exact ⟨s',
+        (learn_effect Mem s addr link s.now insert announced false s').mpr
+          (.added ordinary hlen hidx notHeld adds (.none hnot_lt) taken
+            (fun eq => by rw [eq] at low; exact absurd low (by decide)) hused1 asMut write hrem),
+        hframe, hused', hhint',
+        Or.inr ⟨at1.val, low, old, .Never, .Peer, hold_get, goes.imp id Or.inr, cooled,
+          fun ⟨hne, heq⟩ => absurd heq (hall_ne old (List.mem_of_getElem? hold_get) hne),
+          fun _ => ⟨rfl, rfl, hall_ne⟩, hnb_val⟩⟩
 
 theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
     (hnodup : ∀ i j, i < 8 → j < 8 → i ≠ j →

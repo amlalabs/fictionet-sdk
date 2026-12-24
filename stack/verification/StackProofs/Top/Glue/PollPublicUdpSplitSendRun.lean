@@ -234,9 +234,9 @@ theorem UdpSplitRun.queued {udp : sockets.UdpMemory UM UE U P Rows Addr}
     ∃ slot entry row tx written octets loc check, UdpSplitEntryAt udp table handle slot entry ∧
       UdpReservedBy udp start table slot handle.tag entry.pending written ∧
       UdpSplitRowWritten udp table.udp.rows after.udp.rows slot row { row with tx := tx } ∧
-      UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst row.tx tx
-        (udpSplitMeta row entry loc check) ∧
-      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref tx.payload = ok octets ∧
+      UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+        (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
       UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val ∧
       udpSendEnds udp table st entry.df_mode row entry.pending.to entry.pending.len =
         ok (.Ok (loc, entry.pending.to.remote.address, check)) ∧
@@ -248,6 +248,6 @@ theorem UdpSplitRun.queued {udp : sockets.UdpMemory UM UE U P Rows Addr}
     · exact absurd began (none_ _ _ _)
     · obtain ⟨octets, _, readOctets, _⟩ := storage.payload row.tx.payload
       exact ⟨slot, entry, row, tx, written, octets, loc, check, selected, made, rows, appended,
-        by rw [appended.queue]; exact readOctets, made.holds row octets rows.read readOctets, found, held⟩
+        readOctets, made.holds row octets rows.read readOctets, found, held⟩
 
 end StackGlue.Poll

@@ -31,15 +31,15 @@ theorem publicSource_send_assigns_ordinal {udp : sockets.UdpMemory UM UE U P Row
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
-    ∃ slot row entry loc sc tx' es met at' met', ∃ pay pay' : Slice U8,
+    ∃ slot row entry loc sc tx' es met at' waited met', ∃ pay pay' : Slice U8,
       UdpReadySendInput udp set.udp st handle data to_ slot row entry loc sc ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx'
-        (es ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
-      (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        (waited ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
+      (waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val)) ∧
       octetsOf pay'.val (udpReadySendMeta row to_ entry loc sc data at') = data.val ∧
       (∀ e ∈ history.entries, e.KeptAhead (udpMemOf udp) set.udp.udp.rows us'.udp.rows) ∧
       (∀ e ∈ history.entries, e.slot = slot → e.pos < es.length) ∧
@@ -60,9 +60,9 @@ theorem publicSource_send_assigns_ordinal {udp : sockets.UdpMemory UM UE U P Row
             after.log.sends = history.log.sends ++ [sent] ∧
             after.log.sources = history.log.sources ++ event.toList ∧
             PublicUdpOrdinalAlignment next after (ordinary ++ queue.ordinaryEntry.toList)) := by
-  obtain ⟨slot, row, entry, loc, sc, tx', es, met, at', met', pay, pay', input, wrote, view, view',
+  obtain ⟨slot, row, entry, loc, sc, tx', es, met, at', waited, met', pay, pay', input, wrote, view, view',
     keeps, reads, ahead, earlier, which⟩ := publicSource_send_on_rows storage entriesLaw sendFacts initial table tag ran
-  refine ⟨slot, row, entry, loc, sc, tx', es, met, at', met', pay, pay', input, wrote, view, view',
+  refine ⟨slot, row, entry, loc, sc, tx', es, met, at', waited, met', pay, pay', input, wrote, view, view',
     keeps, reads, ahead, earlier, ?_⟩
   rcases which with boot | ⟨c, after, s4, s6, z4, z6, readAddrs, step, onRows⟩
   · refine ⟨.bootstrap slot es.length, rfl, rfl, ?_, ?_, Or.inl ⟨rfl, boot⟩⟩

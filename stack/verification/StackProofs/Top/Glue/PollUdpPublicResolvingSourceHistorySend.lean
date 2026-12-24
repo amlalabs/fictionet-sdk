@@ -37,13 +37,13 @@ theorem PublicSourceHistory.entry_appended {udp : sockets.UdpMemory UM UE U P Ro
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {history : PublicSourceHistory} {set : Sockets}
     {us' : UdpSocks} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)} {e : PublicSourceEntry}
     {row : Socket U P} {tx' : Queue U P} {es : List Meta} {m : Meta} {met met' : Slice Meta}
-    {pay pay' : Slice U8} {s : PublicUdpSend} {event : PublicSourceEvent}
+    {pay pay' : Slice U8} {waited : List Meta} {s : PublicUdpSend} {event : PublicSourceEvent}
     (logged : PublicSourceLookupsLogged history.entries history.lookups history.log.lookups)
     (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n set.udp.udp history.ordinary history.log.model q tagged
       history.entries history.lookups history.refusal)
     (slotLt : e.slot.val < n.val)
     (w : UdpSendRowWritten (udpMemOf udp) set.udp.udp us'.udp e.slot row { row with tx := tx' })
-    (p : UdpSendPushed (udpMemOf udp) row.tx tx' es met met' pay pay' m) (last : e.pos = es.length)
+    (p : UdpSendPushed (udpMemOf udp) row.tx tx' es waited met met' pay pay' m) (last : e.pos = es.length)
     (phase : e.QueuedPhase (cfgWithLive c₀ q.live) set.udp.udp.chosen set.udp.udp.send_error)
     (entry : e.Match pay'.val m) :
     (history.next [] [.send s, .source event] (history.entries ++ [e]) history.refusal history.lookups).OnRows
@@ -71,13 +71,13 @@ theorem PublicSourceHistory.ready_appended {udp : sockets.UdpMemory UM UE U P Ro
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n slot : Usize} {history : PublicSourceHistory} {set : Sockets}
     {us' : UdpSocks} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {row : Socket U P} {tx' : Queue U P} {es : List Meta} {m : Meta} {met met' : Slice Meta}
-    {pay pay' : Slice U8} {s : PublicUdpSend}
+    {pay pay' : Slice U8} {waited : List Meta} {s : PublicUdpSend}
     (logged : PublicSourceLookupsLogged history.entries history.lookups history.log.lookups)
     (st : PublicSourceState (udpMemOf udp) c₀ facts₀ n set.udp.udp history.ordinary history.log.model q tagged
       history.entries history.lookups history.refusal)
     (slotLt : slot.val < n.val)
     (w : UdpSendRowWritten (udpMemOf udp) set.udp.udp us'.udp slot row { row with tx := tx' })
-    (p : UdpSendPushed (udpMemOf udp) row.tx tx' es met met' pay pay' m)
+    (p : UdpSendPushed (udpMemOf udp) row.tx tx' es waited met met' pay pay' m)
     (sent : RetainedSendOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap pay'.val m s.packet)
     (other : ¬ IsBootstrapMeta m)
     (allowed : ∃ out, Udp.Host.SendAllowed ((effectiveConfigFacts facts₀ c₀ q.live).sendFacts
@@ -123,15 +123,15 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
-    ∃ slot row entry loc sc tx' es met at' met', ∃ pay pay' : Slice U8,
+    ∃ slot row entry loc sc tx' es met at' waited met', ∃ pay pay' : Slice U8,
       UdpReadySendInput udp set.udp st handle data to_ slot row entry loc sc ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx'
-        (es ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
-      (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        (waited ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
+      (waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val)) ∧
       octetsOf pay'.val (udpReadySendMeta row to_ entry loc sc data at') = data.val ∧
       (∀ e ∈ history.entries, e.KeptAhead (udpMemOf udp) set.udp.udp.rows us'.udp.rows) ∧
       (∀ e ∈ history.entries, e.slot = slot → e.pos < es.length) ∧
@@ -151,19 +151,19 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     by_contra past
     cases Library.ok_inj (input.rowAt.symm.trans (rowsOk.past _ _ _ st.body.count (Nat.le_of_not_lt past)))
   obtain ⟨es, met, pay, queue⟩ := (st.body.fifo slot row slotLt input.rowAt).tx
-  obtain ⟨taken, tx₁, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
+  obtain ⟨taken, tx₁, outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) queue.view loc to_.remote.address to_.remote.port
     (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans wrote.push))
-  obtain ⟨at', met', pay', queued⟩ := out.queued rfl
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans wrote.push))
+  obtain ⟨at', waited, met', pay', queued⟩ := out.joined rfl
   have w : UdpSendRowWritten (udpMemOf udp) set.udp.udp us'.udp slot row { row with tx := tx₁ } :=
     ⟨wrote.udpFrame, wrote.rowCount, input.rowAt, wrote.rowAt, wrote.rowOther, rfl, rfl, rfl, rfl, rfl⟩
-  have p : UdpSendPushed (udpMemOf udp) row.tx tx₁ es met met' pay pay'
-      (udpReadySendMeta row to_ entry loc sc data at') := ⟨queue.view, queued.view, queued.pay_len, queued.keeps⟩
+  have p : UdpSendPushed (udpMemOf udp) row.tx tx₁ es waited met met' pay pay'
+      (udpReadySendMeta row to_ entry loc sc data at') := ⟨queue.view, queued.view, queued.pay_len, queued.older⟩
   obtain ⟨ahead, earlier⟩ := st.body.kept_ahead w p
   have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
-  refine ⟨slot, row, entry, loc, sc, tx₁, es, met, at', met', pay, pay', input, wrote, queue.view, queued.view,
-    queued.keeps, queued.reads, ahead, earlier, ?_⟩
+  refine ⟨slot, row, entry, loc, sc, tx₁, es, met, at', waited, met', pay, pay', input, wrote, queue.view, queued.view,
+    queued.older, queued.newest, ahead, earlier, ?_⟩
   rcases ends.check with ⟨boot, acquiring, asked, zero⟩ | true_
   · exact .inl ⟨boot, acquiring, asked, zero⟩
   have cfg := st.body.config
@@ -192,7 +192,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rcases true_ with rfl | ⟨rfl, _⟩ <;> exact fun no => nomatch no⟩
     have entry_ : ColdWildcardEntryMatch occ sc pay'.val
         (udpReadySendMeta row to_ entry (coldWildcardZeroAddr family) sc data at') :=
-      ⟨rfl, rfl, rfl, rfl, queued.reads, by simp [udpReadySendMeta, UdpBuild.queueMeta, occ]⟩
+      ⟨rfl, rfl, rfl, rfl, queued.newest, by simp [udpReadySendMeta, UdpBuild.queueMeta, occ]⟩
     rcases true_ with rfl | ⟨rfl, held⟩
     · exact ⟨_, .wildcard occ sends rfl,
         PublicSourceHistory.entry_appended (e := .wildcard ⟨occ, es.length, .unchecked⟩)
@@ -211,7 +211,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     have sends : occ.Sends (publicUdpSendOf slot row entry to_ data loc sc) :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rcases true_ with rfl | ⟨rfl, _⟩ <;> exact fun no => nomatch no⟩
     have entry_ : ExplicitUdpEntry occ sc pay'.val (udpReadySendMeta row to_ entry loc sc data at') :=
-      ⟨rfl, rfl, rfl, rfl, queued.reads, by simp [udpReadySendMeta, UdpBuild.queueMeta, occ]⟩
+      ⟨rfl, rfl, rfl, rfl, queued.newest, by simp [udpReadySendMeta, UdpBuild.queueMeta, occ]⟩
     rcases true_ with rfl | ⟨rfl, held⟩
     · exact ⟨_, .named occ sends (.inl rfl),
         PublicSourceHistory.entry_appended (e := .named ⟨occ, es.length, .Unchecked⟩)
@@ -250,15 +250,15 @@ theorem publicSource_send_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
-    ∃ slot row entry loc sc tx' es met at' met', ∃ pay pay' : Slice U8,
+    ∃ slot row entry loc sc tx' es met at' waited met', ∃ pay pay' : Slice U8,
       UdpReadySendInput udp set.udp st handle data to_ slot row entry loc sc ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry loc sc tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx'
-        (es ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
-      (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        (waited ++ [udpReadySendMeta row to_ entry loc sc data at']) met' pay' ∧
+      (waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val)) ∧
       octetsOf pay'.val (udpReadySendMeta row to_ entry loc sc data at') = data.val ∧
       (∀ e ∈ history.entries, e.KeptAhead (udpMemOf udp) set.udp.udp.rows us'.udp.rows) ∧
       (∀ e ∈ history.entries, e.slot = slot → e.pos < es.length) ∧
@@ -271,9 +271,9 @@ theorem publicSource_send_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
             (publicUdpSendOf slot row entry to_ data loc sc) es.length after ∧
           after.At udp c₀ facts₀ n { set with udp := us' }) := by
   obtain ⟨count, rows⟩ := initial
-  obtain ⟨slot, row, entry, loc, sc, tx', es, met, at', met', pay, pay', input, wrote, view, view', keeps, reads,
+  obtain ⟨slot, row, entry, loc, sc, tx', es, met, at', waited, met', pay, pay', input, wrote, view, view', keeps, reads,
     ahead, earlier, which⟩ := publicSource_send_on_rows storage entriesLaw sendFacts rows table tag ran
-  refine ⟨slot, row, entry, loc, sc, tx', es, met, at', met', pay, pay', input, wrote, view, view', keeps, reads,
+  refine ⟨slot, row, entry, loc, sc, tx', es, met, at', waited, met', pay, pay', input, wrote, view, view', keeps, reads,
     ahead, earlier, which.imp id ?_⟩
   rintro ⟨c, after, s4, s6, z4, z6, reads, step, onRows⟩
   exact ⟨c, after, s4, s6, z4, z6, reads, step, wrote.socketCount.trans count, onRows⟩

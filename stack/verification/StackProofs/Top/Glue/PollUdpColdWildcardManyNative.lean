@@ -33,71 +33,14 @@ variable {M P : Type}
   {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
   {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
 
-/-- An accepted push has room for its octets. -/
-private theorem push_true_data_le_many
-    {q q' : Queue M P} {es : List Meta} {met : Slice Meta} {pay data : Slice U8}
-    {loc rem : addresses.Address} {port : U16} {entry : Entry}
-    (v : View refM refP q es met pay)
-    (hPush : Queue.push refM mutM refP mutP q loc rem port entry data = ok (true, q')) :
-    data.length ≤ pay.length := by
-  unfold Queue.push at hPush
-  obtain ⟨⟨o, self1⟩, hRes, hRest⟩ := Library.bind_ok_inv hPush
-  cases o with
-  | none =>
-    cases (Prod.mk.inj (Library.ok_inj hRest)).1
-  | some at' =>
-    unfold Queue.reserve at hRes
-    obtain ⟨o', hPlace, hResTail⟩ := Library.bind_ok_inv hRes
-    cases o' with
-    | none =>
-      cases (Prod.mk.inj (Library.ok_inj hResTail)).1
-    | some at'' =>
-      have hRun := (UdpEffect.queue_place_effect refM mutM refP mutP q (Slice.len data) (some at'')).mp hPlace
-      cases hRun with
-      | @mk actualMeta actualPayload _ hv hb =>
-        obtain ⟨hPay, hMeta⟩ := hv
-        have payloadEq := Library.ok_inj (hPay.symm.trans v.hpay)
-        have metaEq := Library.ok_inj (hMeta.symm.trans v.hmeta)
-        subst actualPayload
-        subst actualMeta
-        cases hb with
-        | empty_fits _ _ hFits =>
-          have hL : (Slice.len data).val ≤ (Slice.len pay).val := hFits
-          simpa [Slice.len_val] using hL
-        | @nonempty m _ _ hNe hIdx hDec =>
-          have hAt0 : met.val[q.start.val]? = some m := by
-            obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Slice.index_usize_spec met q.start v.start)
-            have hEq := Library.ok_inj (hIdx.symm.trans hx)
-            rw [List.getElem?_eq_getElem v.start]
-            exact congrArg some (hEq.trans hxv).symm
-          have hPos : 0 < es.length := by
-            have := v.len
-            have hNz : q.len.val ≠ 0 := fun hz => hNe (UScalar.eq_of_val_eq hz)
-            omega
-          have hSlot0 := v.slots 0 hPos
-          rw [Nat.add_zero, Nat.mod_eq_of_lt v.start, hAt0, Option.some.injEq] at hSlot0
-          have hBound : m.offset.val + m.len.val ≤ pay.length := by
-            have hMem : run m ∈ es.map run := List.mem_map.mpr ⟨m, hSlot0 ▸ List.getElem_mem hPos, rfl⟩
-            exact UdpRing.layout_bounds v.layout (run m) hMem
-          cases hDec with
-          | tail_ge_fits _ hFits =>
-            rw [Slice.len_val, Slice.len_val] at hFits
-            omega
-          | tail_ge_wrap _ _ _ hWrap =>
-            have hW : (Slice.len data).val < m.offset.val := hWrap
-            rw [Slice.len_val] at hW; omega
-          | tail_lt_fits _ hFits =>
-            rw [Slice.len_val] at hFits
-            omega
-
-/-- The queue `q'` holds `es`, its octets kept, and then the entry for `occ`. -/
+/-- The queue `q'` holds the datagrams of `es` (`waited`), and then the entry for `occ`. -/
 structure ColdWildcardQueueAppend (refM : core.convert.AsRef M (Slice Meta))
     (refP : core.convert.AsRef P (Slice U8)) (occ : ColdWildcardOccurrence) (len : Usize)
     (es : List Meta) (pay : Slice U8) (q' : Queue M P)
-    (at' : Usize) (met' : Slice Meta) (pay' : Slice U8) : Prop where
-  view : View refM refP q' (es ++ [occ.queuedMeta len at']) met' pay'
+    (at' : Usize) (waited : List Meta) (met' : Slice Meta) (pay' : Slice U8) : Prop where
+  view : View refM refP q' (waited ++ [occ.queuedMeta len at']) met' pay'
   payLength : pay'.length = pay.length
-  keeps : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e
+  keeps : waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val)
   entry : ColdWildcardEntryMatch occ .Unchecked pay'.val (occ.queuedMeta len at')
 
 /-- An accepted `Queue.push` of a wildcard appends it to any queue view. -/
@@ -107,13 +50,13 @@ theorem coldWildcard_queue_push (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     (hData : occ.payload = data.val)
     (hPush : Queue.push refM mutM refP mutP q (coldWildcardZeroAddr occ.family) occ.remote occ.dstPort
       (.Outbound occ.srcPort .Unchecked 0#u8 occ.hop occ.df) data = ok (true, q')) :
-    ∃ at' met' pay', ColdWildcardQueueAppend refM refP occ (Slice.len data) es pay q' at' met' pay' := by
-  obtain ⟨b, q₂, out⟩ := push_tx_view refM mutM refP mutP hM hP view (coldWildcardZeroAddr occ.family)
+    ∃ at' waited met' pay', ColdWildcardQueueAppend refM refP occ (Slice.len data) es pay q' at' waited met' pay' := by
+  obtain ⟨b, q₂, outRan, out⟩ := UdpLayerTop.push_joins refM mutM refP mutP hM hP view (coldWildcardZeroAddr occ.family)
     occ.remote occ.dstPort (.Outbound occ.srcPort .Unchecked 0#u8 occ.hop occ.df) data
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans hPush))
-  obtain ⟨at', met', pay', queued⟩ := out.queued rfl
-  exact ⟨at', met', pay', queued.view, queued.pay_len, queued.keeps,
-    rfl, rfl, rfl, rfl, queued.reads.trans hData.symm, by
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans hPush))
+  obtain ⟨at', waited, met', pay', queued⟩ := out.joined rfl
+  exact ⟨at', waited, met', pay', queued.view, queued.pay_len, queued.older,
+    rfl, rfl, rfl, rfl, queued.newest.trans hData.symm, by
       rw [hData]; simp [ColdWildcardOccurrence.queuedMeta, UdpBuild.queueMeta]⟩
 
 end QueuePush

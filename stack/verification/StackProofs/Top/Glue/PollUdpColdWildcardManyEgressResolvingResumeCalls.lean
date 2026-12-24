@@ -105,7 +105,7 @@ inductive ColdWildcardResolvingCall
   /-- The pull before a resume. The next phase starts with `changed` set. -/
   | pull {start : State} {set : Sockets} {history final : ColdWildcardResolvingHistory}
       {added : ColdWildcardEgressEvents} {lookupAdded : List ColdWildcardLookupEvent} {reports : List Ab}
-      (run : pullAfterRetry udp start = ok set) (pull : Pull start history set final reports) :
+      (run : udpPulled udp start = ok set) (pull : Pull start history set final reports) :
       ColdWildcardResolvingCall driver now tcp udp isIp udpEmpty tcpIdle Round Pull
         { place := .pull, start, history, next := .drain true, out := { start with sockets := set }, final, added
           lookupAdded, reports }
@@ -167,7 +167,7 @@ structure ColdWildcardResolvingResumeLaws
         | .stop out _ _ => ready out ∧ final.At udp c₀ facts₀ n out.sockets) ∧
       ∃ added lookupAdded, final.base.events = history.base.events.append added ∧ final.log = history.log ++ lookupAdded
   pull : ∀ {start : State} {set : Sockets} {history : ColdWildcardResolvingHistory},
-    pullAfterRetry udp start = ok set →
+    udpPulled udp start = ok set →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     ∃ final reports, Pull start history set final reports ∧ ready { start with sockets := set } ∧
       final.At udp c₀ facts₀ n set ∧

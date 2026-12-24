@@ -78,7 +78,7 @@ theorem Link.wanted_loop_rounds_le
   (t : Clause0_Neighbours) (now : Std.U64) (count : Std.Usize)
   («at» : Std.Usize) :
     Bounded (Link.wanted_loop memoryMemoryInst t now count «at»)
-      ((count.val - «at».val) * (2 + spaced.cost)) := by
+      ((count.val - «at».val) * (2 + pending.cost + spaced.cost)) := by
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing «at» with
   | _ k ih =>
@@ -88,7 +88,7 @@ theorem Link.wanted_loop_rounds_le
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
       have IH : Bounded (Link.wanted_loop memoryMemoryInst t now count next)
-          ((count.val - next.val) * (2 + spaced.cost)) := ih _ (by scalar_tac) next rfl
+          ((count.val - next.val) * (2 + pending.cost + spaced.cost)) := ih _ (by scalar_tac) next rfl
       clear ih
       bound_done
     · bound_done

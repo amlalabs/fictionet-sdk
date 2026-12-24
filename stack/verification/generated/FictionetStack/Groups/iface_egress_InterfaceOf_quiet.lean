@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Ip_ready
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.Stack_impl_last_now
 public section
@@ -25,15 +28,34 @@ namespace fictionet_stack
 /-- [fictionet_stack::iface::egress::{fictionet_stack::iface::InterfaceOf<R, MB>}::quiet]:
     Source: 'stack/src/iface/egress.rs' -/
 def iface.egress.InterfaceOf.quiet
-  {R : Std.Usize} {MB : Std.Usize} (self : iface.InterfaceOf R MB)
-  (changed : Bool) :
+  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
+  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (socketsUdpMemoryInst : sockets.UdpMemory UM Clause0_Entries
+  Clause0_Clause0_Meta Clause0_Clause0_Payload Clause0_Clause0_Rows
+  Clause0_Clause0_Addresses) (self : iface.InterfaceOf R MB)
+  (udp : fictionet_layer_udp.Udp UM Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (udp_asked : Bool) (changed : Bool) :
   Result (Bool × Bool)
   := do
   let i ← Stack.impl.last_now self.stack
-  let ready ←
+  let b ←
     fictionet_layer_ip.Ip.ready
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.stack.ip i
-  ok (changed || ready, ready)
+  let resume ←
+    if b
+    then ok true
+    else
+      if udp_asked
+      then
+        do
+        let i1 ←
+          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+            socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst udp
+        ok (i1 = 0#u64)
+      else ok false
+  ok (changed || resume, resume)
 
 end fictionet_stack

@@ -11,8 +11,8 @@ public import FictionetStack.Groups.iface_InterfaceOf
 public import FictionetStack.Groups.iface_egress_InterfaceOf_lower_drain_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_egress_due
 public import FictionetStack.Groups.Stack_impl_last_now
-public import FictionetStack.Groups.tx_Stack_tcp_first
 public import FictionetStack.Groups.sockets_udp_UdpSockets_pull_all
+public import FictionetStack.Groups.tx_Stack_tcp_first
 public import FictionetStack.Groups.sockets_udp_UdpSockets_waiting
 public import FictionetStack.Groups.iface_egress_InterfaceOf_quiet
 public import FictionetStack.Groups.iface_egress_InterfaceOf_turn
@@ -134,7 +134,9 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
           else ok socket_set1
         ok ((true, false), { self1 with stack := s }, device2, socket_set2)
     | iface.Went.Nothing =>
-      let p ← iface.egress.InterfaceOf.quiet self1 changed1
+      let p ←
+        iface.egress.InterfaceOf.quiet socketsUdpMemoryInst self1
+          socket_set1.udp.udp udp_may changed1
       ok (p, self1, device1, socket_set1)
     | iface.Went.Full => ok ((changed1, false), self1, device1, socket_set1)
   else
@@ -194,11 +196,15 @@ def iface.egress.InterfaceOf.egress_until_blocked_loop
             else ok socket_set1
           ok ((true, false), { self1 with stack := s }, device2, socket_set2)
       | iface.Went.Nothing =>
-        let p ← iface.egress.InterfaceOf.quiet self1 changed1
+        let p ←
+          iface.egress.InterfaceOf.quiet socketsUdpMemoryInst self1
+            socket_set1.udp.udp udp_may changed1
         ok (p, self1, device1, socket_set1)
       | iface.Went.Full => ok ((changed1, false), self1, device1, socket_set1)
     else
-      let p ← iface.egress.InterfaceOf.quiet self changed
+      let p ←
+        iface.egress.InterfaceOf.quiet socketsUdpMemoryInst self us.udp false
+          changed
       ok (p, self, device,
         { socket_set with tcp := { socket_set.tcp with now }, udp := us })
 partial_fixpoint

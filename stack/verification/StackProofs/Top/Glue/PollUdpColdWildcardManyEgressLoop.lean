@@ -105,8 +105,8 @@ structure ColdWildcardEgressStepLaws
     match result with
     | .next next _ => history.Reaches udp c₀ facts₀ n next.sockets
     | .stop finish _ _ => history.Reaches udp c₀ facts₀ n finish.sockets
-  retryPull : ∀ {start : State} {ready : Sockets} {history : ColdWildcardEgressHistory},
-    pullAfterRetry udp start = ok ready →
+  pull : ∀ {start : State} {ready : Sockets} {history : ColdWildcardEgressHistory},
+    udpPulled udp start = ok ready →
     history.At udp c₀ facts₀ n start.sockets →
     history.Reaches udp c₀ facts₀ n ready
 
@@ -145,12 +145,12 @@ theorem coldWildcardMany_resume_run
     history.Reaches udp c₀ facts₀ n out.sockets := by
   induction run generalizing history with
   | @stop start finish ready changed pulled phase =>
-    obtain ⟨middle, first, atMiddle, firstEq⟩ := laws.retryPull pulled initial
+    obtain ⟨middle, first, atMiddle, firstEq⟩ := laws.pull pulled initial
     obtain ⟨final, second, atFinal, secondEq⟩ := coldWildcardMany_until_blocked_run laws
       (egress_phase_to_run (start := { start with sockets := ready }) phase) atMiddle
     exact ⟨final, first.append second, atFinal, ColdWildcardEgressHistory.append_eq firstEq secondEq⟩
   | @again start mid finish ready changed pulled phase rest ih =>
-    obtain ⟨prepared, pullEvents, atPrepared, pullEq⟩ := laws.retryPull pulled initial
+    obtain ⟨prepared, pullEvents, atPrepared, pullEq⟩ := laws.pull pulled initial
     obtain ⟨middle, phaseEvents, atMiddle, phaseEq⟩ := coldWildcardMany_until_blocked_run laws
       (egress_phase_to_run (start := { start with sockets := ready }) phase) atPrepared
     obtain ⟨final, restEvents, atFinal, restEq⟩ := ih atMiddle

@@ -159,9 +159,7 @@ inductive ArpFailureScan (now : U64) :
 
 /-- A live IPv4 resolution needs an upward slot until it completes. -/
 def isPendingArp (row : Neighbour) : Bool :=
-  match row.kept with
-  | .Unresolved => true
-  | _ => false
+  LinkEffect.isPending row.kept
 
 /-- A live IPv6 multicast resolution needs an upward slot until it completes. -/
 def isPendingNd (row : nd.Neighbour6) : Bool :=
@@ -196,7 +194,7 @@ theorem resolution_capacity_of_ordinary_length (s : ArrayLink) (ordinary : s.owe
   omega
 
 theorem ResolutionCapacity.room_for_arp {s : ArrayLink} (cap : ResolutionCapacity s)
-    {row : Neighbour} (mem : row ∈ s.neighbours.val) (pending : row.kept = .Unresolved) :
+    {row : Neighbour} (mem : row ∈ s.neighbours.val) (pending : LinkEffect.isPending row.kept) :
     s.owed_up_len.val < 32 := by
   have positive : 0 < pendingArpCount s :=
     List.countP_pos_iff.mpr ⟨row, mem, by simp [isPendingArp, pending]⟩
@@ -346,7 +344,7 @@ private theorem count_arp_resolutions (s : ArrayLink) :
     split
     · congr 1
       funext row
-      cases kind : row.kept <;> simp [isPendingArp, kind, Std.bind_ok]
+      cases kind : row.kept <;> simp [isPendingArp, LinkEffect.pending_eq, kind, Std.bind_ok]
     · rfl
   obtain ⟨total, run, val⟩ := count_resolution_slots isPendingArp _ unroll s.neighbours.to_slice
     (by rw [Array.val_to_slice]; exact s.neighbours.property) 8 0#usize 0#usize (by decide)

@@ -411,7 +411,16 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       rfl)
     rw [ite_eq_left (by decide)]
     have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp
-    exact thenOk hTurn (by simp only [Std.uncurry_apply_pair, owes, Bool.or_false])
+    have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
+      have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
+        borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
+          hQEmptyLen rfl
+      have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
+      change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake borrowUdpMem uAfter = _
+      unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      simp [hDef, hNextNone]
+    exact thenOk hTurn (thenOk (StackEffect.goesOn_later owes noWake (by decide)) rfl)
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface1.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)

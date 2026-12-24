@@ -254,7 +254,7 @@ theorem arp_reply_step {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     exact eth_encodes_arp_frame (macOf arp.target_link) (macOf s.address) hsrc_ind o.reply.packet hwf_rp hlen28
 
 abbrev ExhaustedArpRow (s : ArrayLink) : Prop :=
-  ∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes ∧ 3 ≤ n.sent.val
+  ∃ n ∈ s.neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes ∧ 3 ≤ n.sent.val
 
 abbrev ArpSilentAt (c : _root_.Link.Calls.Config) (now : U64)
     (es : List _root_.Link.Calls.Ev) : Prop :=

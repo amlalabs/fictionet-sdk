@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_up_capacity
+public import FictionetLayerLink.Groups.pending
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,11 +35,7 @@ def Link.has_resolution_credit_loop0
   if «at» < i
   then
     let n ← Slice.index_usize neighbours «at»
-    let b ←
-      match n.kept with
-      | Kept.Empty => ok false
-      | Kept.Unresolved => ok true
-      | Kept.Resolved => ok false
+    let b ← pending n.kept
     let ipv4_pending1 ← if b
                           then ipv4_pending + 1#usize
                           else ok ipv4_pending
@@ -98,7 +95,7 @@ def Link.has_resolution_credit
     memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
       self.nd.cache
   let ipv6_pending ← Link.has_resolution_credit_loop1 cache 0#usize 0#usize
-  let pending ← ipv4_pending + ipv6_pending
+  let pending1 ← ipv4_pending + ipv6_pending
   let reserve ←
     if (¬ ipv6) && (ipv6_pending = 0#usize)
     then ok 1#usize
@@ -106,10 +103,10 @@ def Link.has_resolution_credit
   let i := Slice.len neighbours
   let i1 := Slice.len cache
   let credits ← i + i1
-  let i2 ← pending + reserve
+  let i2 ← pending1 + reserve
   if i2 < credits
   then
-    let i3 ← self.owed_up_len + pending
+    let i3 ← self.owed_up_len + pending1
     let i4 ← i3 + reserve
     let i5 ← Link.up_capacity memoryMemoryInst self
     ok (i4 < i5)

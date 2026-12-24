@@ -43,6 +43,7 @@ public import FictionetLayerLinkCounted.Link_fail_due_arp_loop
 public import FictionetLayerLinkCounted.Link_failed4_loop
 public import FictionetLayerLinkCounted.Link_first_empty_loop
 public import FictionetLayerLinkCounted.Link_first_free_loop
+public import FictionetLayerLinkCounted.Link_first_wanted_loop
 public import FictionetLayerLinkCounted.Link_fits_mtu
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
 public import FictionetLayerLinkCounted.Link_free
@@ -64,6 +65,7 @@ public import FictionetLayerLinkCounted.Link_owed_len_of
 public import FictionetLayerLinkCounted.Link_place4_loop
 public import FictionetLayerLinkCounted.Link_place_for
 public import FictionetLayerLinkCounted.Link_place_of_loop0
+public import FictionetLayerLinkCounted.Link_place_to_teach
 public import FictionetLayerLinkCounted.Link_pop_owed
 public import FictionetLayerLinkCounted.Link_prepare_header
 public import FictionetLayerLinkCounted.Link_pull_owed
@@ -230,6 +232,7 @@ public import FictionetLayerLinkCounted.ndwire_six_octet_option
 public import FictionetLayerLinkCounted.ndwire_writable
 public import FictionetLayerLinkCounted.ndwire_write
 public import FictionetLayerLinkCounted.neighbour_matches
+public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.ring_at
 public import FictionetLayerLinkCounted.same_origin
 public import FictionetLayerLinkCounted.shift_owed_loop

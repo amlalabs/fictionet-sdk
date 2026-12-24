@@ -63,7 +63,10 @@ private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time
     have hFr1 : UdpSocketsPollFrame udp s.sockets.udp sock1.udp :=
       turn_pollFrame udpRows (set := { s.sockets with tcp := { s.sockets.tcp with now := tick } }) hRead hTurn
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj hRound; exact hFr1
+    | Nothing =>
+      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
       cases Library.ok_inj hRound; exact hFr1
     | Retry =>
       obtain ⟨⟨low, st1, dev2⟩, _, hRound⟩ := Library.bind_ok_inv hRound
@@ -118,17 +121,16 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
     have h := untilRun_pollFrame udpRows entries turns hRead
     exact h
 
-private theorem pullAfterRetry_pollFrame
+private theorem udpPulled_pollFrame
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {s : State} {ready : Socks}
     (hRead : ∃ n, (udpRowsOf udp).count s.sockets.udp.udp.rows = ok n)
-    (hPull : pullAfterRetry udp s = ok ready) :
+    (hPull : udpPulled udp s = ok ready) :
     UdpSocketsPollFrame udp s.sockets.udp ready.udp := by
-  rcases pullAfterRetry_cases hPull with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
-  · exact .refl _
-  · exact udp_pull_all_pollFrame udpRows entries hRead pulled
+  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran hPull
+  exact udp_pull_all_pollFrame udpRows entries hRead pulled
 
 private theorem resumeRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
     (udpRows : RowsLawful (udpRowsOf udp))
@@ -140,12 +142,12 @@ private theorem resumeRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.I
     UdpSocketsPollFrame udp s.sockets.udp out.sockets.udp := by
   induction hRun with
   | @stop start finish ready changed pulled phase =>
-    have h1 := pullAfterRetry_pollFrame udpRows entries hRead pulled
+    have h1 := udpPulled_pollFrame udpRows entries hRead pulled
     obtain ⟨n, hCnt⟩ := hRead
     exact h1.trans (untilBlockedRun_pollFrame udpRows entries (s := { start with sockets := ready })
       ⟨n, h1.2.2.2.1.trans hCnt⟩ (egress_phase_to_run (start := { start with sockets := ready }) phase))
   | @again start mid finish ready changed pulled phase _ ih =>
-    have h1 := pullAfterRetry_pollFrame udpRows entries hRead pulled
+    have h1 := udpPulled_pollFrame udpRows entries hRead pulled
     obtain ⟨n, hCnt⟩ := hRead
     have h2 := untilBlockedRun_pollFrame udpRows entries (s := { start with sockets := ready })
       ⟨n, h1.2.2.2.1.trans hCnt⟩ (egress_phase_to_run (start := { start with sockets := ready }) phase)

@@ -133,18 +133,25 @@ def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) (chosen : Us
   | .named t => t.QueuedPhase c
   | .bootstrap _ => c.boot = .Acquiring
 
-theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List U8} {m : Meta}
-    (h : e.Match pay m) (same_ : octetsOf pay' m = octetsOf pay m) : e.Match pay' m := by
+/-- An entry outside the ordinary run is read by the datagram it stands for. -/
+theorem PublicSourceEntry.Match.same {e : PublicSourceEntry} {pay pay' : List U8} {m m' : Meta}
+    (h : e.Match pay m) (same_ : waitingOf pay' m' = waitingOf pay m) : e.Match pay' m' := by
+  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hOct⟩ := Waiting.mk.inj same_
   cases e with
   | wildcard t =>
     obtain ⟨check, checked, entry⟩ := h
-    exact ⟨check, checked, { entry with octetsEq := same_.trans entry.octetsEq }⟩
+    exact ⟨check, checked, entry.same same_⟩
   | named t =>
     have entry : ExplicitUdpEntry t.occ t.check pay m := h
-    exact ({ entry with octetsEq := same_.trans entry.octetsEq } : ExplicitUdpEntry t.occ t.check pay' m)
+    exact (⟨hLocal.trans entry.localEq, hRemote.trans entry.remoteEq, hPort.trans entry.portEq,
+      hEntry.trans entry.entryEq, hOct.trans entry.octetsEq, by rw [hLen]; exact entry.lenEq⟩ :
+      ExplicitUdpEntry t.occ t.check pay' m')
   | bootstrap t =>
-    have entry : BootstrapUdpEntry t.occ t.check pay m := h
-    exact ({ entry with octetsEq := same_.trans entry.octetsEq } : BootstrapUdpEntry t.occ t.check pay' m)
+    exact BootstrapUdpEntry.same (pay := pay) (m := m) h same_
+
+theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List U8} {m : Meta}
+    (h : e.Match pay m) (same_ : octetsOf pay' m = octetsOf pay m) : e.Match pay' m :=
+  h.same (by unfold waitingOf; rw [same_])
 
 theorem ExplicitUdpEntry.not_bootstrap {occ : ExplicitUdpOccurrence} {sc : SourceCheck} {pay : List U8} {m : Meta}
     (entry : ExplicitUdpEntry occ sc pay m) (named : NamedCheck sc) : ¬ IsBootstrapMeta m := by
@@ -215,6 +222,12 @@ theorem publicOrdinaryFrom_append (entries : List PublicSourceEntry) (i : Usize)
 theorem publicOrdinaryFrom_one {entries : List PublicSourceEntry} {i : Usize} {k : Nat} (m : Meta) :
     publicOrdinaryFrom entries i k [m] = if publicSourceAt entries i k then [] else [m] := by
   cases h : publicSourceAt entries i k <;> simp [publicOrdinaryFrom, h]
+
+theorem publicOrdinaryFrom_waited (entries : List PublicSourceEntry) (i : Usize) (k : Nat)
+    {pay pay' : List U8} {es waited : List Meta} (older : waited.map (waitingOf pay') = es.map (waitingOf pay)) :
+    (publicOrdinaryFrom entries i k waited).map (waitingOf pay') =
+      (publicOrdinaryFrom entries i k es).map (waitingOf pay) :=
+  older_picked older k fun j => !publicSourceAt entries i j
 
 theorem mem_of_publicOrdinaryFrom {entries : List PublicSourceEntry} {i : Usize} {k : Nat} {es : List Meta}
     {m : Meta} (h : m ∈ publicOrdinaryFrom entries i k es) : m ∈ es := by

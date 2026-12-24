@@ -59,7 +59,7 @@ private theorem trim_loop_of_run {rows : Slice Neighbour} {i iFinal : Usize}
     simp only [bne_iff_ne, ne_eq, nz, not_false_eq_true, ↓reduceIte, sub, Std.bind_ok, read]
     cases hk : last.kept with
     | Empty => exact absurd hk nonEmpty
-    | Unresolved => simp
+    | Wanted | Unresolved => simp
     | Resolved => simp
   | stopCooldown nz sub read empty untilNz =>
     conv_lhs => rw [Link.trim_neighbours_loop]
@@ -116,7 +116,7 @@ private theorem trim_loop_to_run_aux (rows : Slice Neighbour) :
         · simp only [hu, not_false_eq_true, ↓reduceIte, ok.injEq] at h
           subst h
           exact .stopCooldown hnz hsub hread hk hu
-      | Unresolved =>
+      | Wanted | Unresolved =>
         rw [hk, ok.injEq] at hb
         subst hb
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h

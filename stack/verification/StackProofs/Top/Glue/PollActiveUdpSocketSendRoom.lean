@@ -163,8 +163,8 @@ theorem udpSockets_send_room_retained_outcome
   `UdpConfiguredStable`, and `RetainedUdpStable`).
 - On `Ok ()` from a `UdpPendingRoomReceipt`, commits the written free-tail
   bytes via `Queue.reserve`, from the source native code finds at this call, extending `Queue.View` with `mNew` carrying exact
-  `written.val` and leaving every previously queued entry and every other row
-  `j ≠ slot` untouched. -/
+  `written.val`, each previously queued datagram in its place (`waited`),
+  and every other row `j ≠ slot` untouched. -/
 theorem udpSockets_send_written_retained_outcome
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpLaws : UdpStorageLaws (udpMemOf udp))
@@ -184,7 +184,7 @@ theorem udpSockets_send_written_retained_outcome
     | .Err _ => UdpRowsExtEq (udpMemOf udp) us.udp us'.udp
     | .Ok () =>
       ∀ usBefore len to_ written (rec : UdpPendingRoomReceipt udp usBefore us h len to_ written),
-        ∃ (q' : Queue U P) (met' : Slice Meta) (mNew : Meta) (sc : SourceCheck),
+        ∃ (q' : Queue U P) (waited : List Meta) (met' : Slice Meta) (pay' : Slice U8) (mNew : Meta) (sc : SourceCheck),
           (udpRowsOf udp).row us'.udp.rows rec.slot = ok (some { rec.row with tx := q' }) ∧
           (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count us.udp.rows ∧
           (∀ j, j ≠ rec.slot →
@@ -194,9 +194,9 @@ theorem udpSockets_send_written_retained_outcome
           mNew.remote = to_.remote.address ∧ mNew.port = to_.remote.port ∧
           mNew.offset = rec.place ∧ mNew.len = len ∧
           View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-            (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst q' (rec.es ++ [mNew]) met' rec.pay' ∧
-          (∀ m ∈ rec.es, octetsOf rec.pay'.val m = octetsOf rec.pay.val m) ∧
-          octetsOf rec.pay'.val mNew = written.val := by
+            (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst q' (waited ++ [mNew]) met' pay' ∧
+          (waited.map (waitingOf pay'.val) = rec.es.map (waitingOf rec.pay.val)) ∧
+          octetsOf pay'.val mNew = written.val := by
   obtain ⟨inv', hCnt, hTB, hCh⟩ :=
     udpSockets_send_written_preserves_tableInv udpLaws.rows entriesLaw inv hNz hWr
   refine ⟨inv', hCnt, hTB, hCh, ?_⟩
@@ -227,9 +227,10 @@ theorem udpSockets_send_written_retained_outcome
     obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
     obtain rfl := Option.some.inj (here.symm.trans at_)
     obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans rec.rowAfter))
-    obtain ⟨met', view⟩ := appended.view rec.viewAfter placed
-    refine ⟨tx, met', udpSplitMeta rec.row e loc check, check, rows.wrote, rows.count, rows.other, ?_, held, ?_,
-      ?_, ?_, ?_, view, rec.keepsLive, ?_⟩
+    obtain ⟨waited, met', pay', view, _, kept, bytes_⟩ := appended.view rec.viewAfter
+    refine ⟨tx, waited, met', pay', udpSplitMeta rec.row e loc check, check, rows.wrote, rows.count, rows.other, ?_, held, ?_,
+      ?_, ?_, ?_, view,
+      kept.trans (waiting_same rec.keepsLive), bytes_.trans ?_⟩
     · rw [pending] at found
       exact (udpEndsFrom_classify (udpSendEnds_taken found)).2.2.2
     · show e.pending.to.remote.address = _; rw [pending]

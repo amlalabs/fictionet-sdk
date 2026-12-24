@@ -32,9 +32,9 @@ def UdpRoomCommits (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSoc
       UdpEndsNow udp table st slot entry.df_mode entry.pending.to entry.pending.len (.Ok (loc, rem, check)) →
       ∃ after tx octets, sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Ok (), after) ∧
         UdpSplitRowWritten udp table.udp.rows after.udp.rows slot row { row with tx := tx } ∧
-        UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst row.tx tx
-          (udpSplitMeta row entry loc check) ∧
-        (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref tx.payload = ok octets ∧
+        UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+          (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx (udpSplitMeta row entry loc check) ∧
+        (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref row.tx.payload = ok octets ∧
         UdpQueue.octetsOf octets.val (udpSplitMeta row entry loc check) = written.val
 
 theorem UdpRoomLive.commit {udp : sockets.UdpMemory UM UE U P Rows Addr}

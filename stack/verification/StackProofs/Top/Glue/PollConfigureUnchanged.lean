@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollConfigureHeld4
 import StackProofs.Top.Glue.PollConfigureLinkHeld

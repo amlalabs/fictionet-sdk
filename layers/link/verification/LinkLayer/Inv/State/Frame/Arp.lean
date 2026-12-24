@@ -102,14 +102,14 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   | .nbEmptySpaced => ∀ n ∈ s.neighbours.val, n.kept = .Empty → ∀ a : U64, n.asked = .At a →
         a.val + 1000 ≤ s.now.val
   | .arpDueBound => s.addresses_len.val > 0 →
-        ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+        ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
           s.arp_due.val ≤ activeAt (whenReady n.asked 1000)
-  | .nbWantUnicast => ∀ n ∈ s.neighbours.val, n.kept = .Unresolved → n.want = .Yes →
+  | .nbWantUnicast => ∀ n ∈ s.neighbours.val, LinkEffect.isPending n.kept → n.want = .Yes →
         n.address ≠ core.num.U32.MAX ∧ n.address.val / 2 ^ 28 ≠ 14
-  | .nbArpUnresolvedWanted => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved → row.want = .Yes
-  | .nbArpAttempts => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+  | .nbArpUnresolvedWanted => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept → row.want = .Yes
+  | .nbArpAttempts => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
         row.sent.val ≤ 3 ∧ (0 < row.sent.val → row.want = .Yes ∧ ArpFailureAttemptHistory q row)
-  | .nbArpWaiting => ∀ row ∈ s.neighbours.val, row.kept = .Unresolved →
+  | .nbArpWaiting => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
         (∀ expiry, (bytes4 row.address, expiry) ∈ q.failed4 → expiry ≤ s.now.val) ∧
         (0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
           entry.2 + s.keep_ms.val ≤ s.now.val)

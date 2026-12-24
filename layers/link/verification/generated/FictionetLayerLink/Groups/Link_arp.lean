@@ -100,7 +100,7 @@ def Link.arp
                     do
                     let (_, self3) ←
                       Link.learn memoryMemoryInst self1 sender sender_link now
-                        Insert.Yes announced
+                        Insert.Peer announced
                     ok self3
                 let i4 ←
                   fictionet_pz.byteorder.U16.get decoded.header.operation

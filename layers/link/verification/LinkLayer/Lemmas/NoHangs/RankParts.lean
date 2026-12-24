@@ -141,12 +141,12 @@ theorem next_arp_val {s : ArrayLink} {due : U64}
   · simp only [pureExactArpDue, h0, ↓reduceIte]
     let f : Neighbour → Option Nat := fun n =>
       match n.kept, n.want with
-      | .Unresolved, .Yes => some (activeAt (arpRetryAt n))
+      | .Wanted, .Yes | .Unresolved, .Yes => some (activeAt (arpRetryAt n))
       | _, _ => none
     have hfold_eq :
         s.neighbours.val.foldl (fun acc n =>
           match n.kept, n.want with
-          | .Unresolved, .Yes => min acc (activeAt (arpRetryAt n))
+          | .Wanted, .Yes | .Unresolved, .Yes => min acc (activeAt (arpRetryAt n))
           | _, _ => acc) U64.max =
         s.neighbours.val.foldl (fun a x => match f x with | some v => min a v | none => a) U64.max := by
       congr 1; funext acc n; cases hk : n.kept <;> cases hw : n.want <;> simp [f, hk, hw]
@@ -155,13 +155,15 @@ theorem next_arp_val {s : ArrayLink} {due : U64}
       apply le_foldl_min'
       · have := due.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
       · intro n hn v hv
-        cases hk : n.kept <;> cases hw : n.want <;> simp only [f, hk, hw] at hv <;> cases hv
-        exact (hduepos (by omega)).below n hn hk hw
+        cases hk : n.kept <;> cases hw : n.want <;> simp only [f, hk, hw] at hv <;> cases hv <;>
+          exact (hduepos (by omega)).below n hn (by rw [hk]; rfl) hw
     have hle2 : s.neighbours.val.foldl
         (fun a x => match f x with | some v => min a v | none => a) U64.max ≤ due.val := by
       rcases (hduepos (by omega)).reached with hmax | ⟨n, hn, hk, hw, heq⟩
       · rw [hmax]; exact foldl_min_le_init' _ _ _
-      · exact foldl_min_le_mem' _ f U64.max n hn due.val (by simp [f, hk, hw, heq])
+      · exact foldl_min_le_mem' _ f U64.max n hn due.val (by
+            cases kept : n.kept <;> rw [kept] at hk <;>
+              first | (simp [f, kept, hw, heq]; done) | cases hk)
     exact (show due.val = s.neighbours.val.foldl
       (fun a x => match f x with | some v => min a v | none => a) U64.max by omega).trans hfold_eq.symm
 

@@ -1,3 +1,4 @@
+import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollLowerRefusalBranchLeaves
 import StackProofs.Top.Glue.PollLowerPrepare
 
@@ -423,16 +424,16 @@ private theorem witness_link_header_refused_slot0 :
     unfold fictionet_layer_link.Link.place_of
     have hAdd01 := usize_add_ok 0#usize 1#usize 1#usize (by decide) (by scalar_tac)
     have hAdd11 := usize_add_ok 1#usize 1#usize 2#usize (by decide) (by scalar_tac)
+    have hMiss0 : fictionet_layer_link.neighbour_matches witnessFailedNeighbour witnessFailedIp = ok false := by
+      simp [fictionet_layer_link.neighbour_matches, witnessFailedNeighbour]
+    have hMiss1 : fictionet_layer_link.neighbour_matches witnessResolvedNeighbour witnessFailedIp = ok false := by
+      simp [fictionet_layer_link.neighbour_matches, witnessResolvedNeighbour, hNeHint]
     have hLoop : fictionet_layer_link.Link.place_of_loop0 2#usize witnessFailedIp witnessNeighbours.to_slice 0#usize =
         ok 8#usize := by
       rw [fictionet_layer_link.Link.place_of_loop0]
-      simp only [show 0#usize < 2#usize by decide, ↓reduceIte, hNb0, Std.bind_ok]
-      unfold fictionet_layer_link.neighbour_matches
-      simp only [witnessFailedNeighbour, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hAdd01]
+      simp only [show 0#usize < 2#usize by decide, ↓reduceIte, hNb0, Std.bind_ok, hMiss0, Bool.false_eq_true, hAdd01]
       rw [fictionet_layer_link.Link.place_of_loop0]
-      simp only [show 1#usize < 2#usize by decide, ↓reduceIte, hNb1, Std.bind_ok]
-      unfold fictionet_layer_link.neighbour_matches
-      simp only [witnessResolvedNeighbour, Std.bind_ok, Bool.true_and, decide_eq_true_iff, hNeHint, ↓reduceIte, hAdd11]
+      simp only [show 1#usize < 2#usize by decide, ↓reduceIte, hNb1, Std.bind_ok, hMiss1, Bool.false_eq_true, hAdd11]
       rw [fictionet_layer_link.Link.place_of_loop0]
       simp only [lt_irrefl, ↓reduceIte, hNbLen]
     have hNbEq : witnessLink.neighbours = witnessNeighbours := rfl
@@ -450,7 +451,7 @@ private theorem witness_link_header_refused_slot0 :
     unfold fictionet_layer_link.Link.destination_slot
     have hNeMax : ¬ (witnessFailedIp = core.num.U32.MAX) := by rw [witness_failed_ip_val]; decide
     have hNeLocal : ¬ (witnessFailedIp = fictionet_layer_link.LINK_LOCAL_BROADCAST) := by
-      rw [witness_failed_ip_val, LinkEffect.link_local_broadcast_eq]; decide
+      rw [witness_failed_ip_val, LinkNextHop.link_local_broadcast_eq]; decide
     have hA0 : Array.index_usize witnessFailedIpBytes 0#usize = ok 10#u8 := by
       obtain ⟨b, hb, hbv⟩ := TableProofs.ok_of_spec (Array.index_usize_spec witnessFailedIpBytes 0#usize (by decide))
       have hEq : b = 10#u8 := by simpa [witnessFailedIpBytes] using hbv
@@ -512,8 +513,8 @@ private theorem witness_link_header_ready_slot1 :
     simp only [hAddr, hUntil, hLink, show witnessTick < 1000#u64 by decide, ↓reduceIte]
   have hDest : fictionet_layer_link.Link.destination_slot linkMem witnessLink (.V4 witnessReadyIpBytes) =
       ok (some witnessReadyMac, core.num.Usize.MAX) := by
-    refine LinkEffect.destination_slot_v4_cached linkMem witnessLink witnessReadyIpBytes witnessReadyMac ?_ hCached
-    rw [LinkEffect.link_local_broadcast_eq]
+    refine LinkNextHop.hinted linkMem witnessLink witnessReadyIpBytes ?_ hCached
+    rw [LinkNextHop.link_local_broadcast_eq]
     decide
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
     linkMem witnessLink (witnessUnit (.V4 witnessReadyIpBytes)).requested = _

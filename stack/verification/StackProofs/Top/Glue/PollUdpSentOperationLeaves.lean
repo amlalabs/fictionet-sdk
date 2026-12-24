@@ -1,3 +1,4 @@
+import LinkLayer.Top.NextHop
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
 import StackProofs.Top.Glue.PollEgressNetworkQuiet
@@ -171,7 +172,7 @@ theorem link_send_to_broadcast_eq_self {l l' : StackDriven.LinkState}
         have hlEq : ({ l with medium := .Ethernet } : StackDriven.LinkState) = l := by
           cases l; simp only at hMed; subst hMed; rfl
         rw [hlEq] at hdec
-        rw [LinkEffect.destination_slot_broadcast linkMem l a hBcast hNoCache] at hdec
+        rw [LinkNextHop.broadcast linkMem l a hBcast hNoCache] at hdec
         simp only [Std.bind_ok, Std.uncurry_apply_pair] at hdec
         obtain ⟨b3, -, hdec⟩ := Library.bind_ok_inv hdec
         cases b3 with

@@ -339,7 +339,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
           · exact hwake_of_arp s'' (Or.inr (by have : 0 < s'.owed_up_len.val := hup_pos; omega))
           · have hge_a : s'.arp_due.val ≤ s'.now.val := by have : ¬ (s'.now.val < s'.arp_due.val) := fun h => hge_arp h; omega
             have hcond3 : (shadowLink s').addresses_len.val > 0 ∧
-                ((∃ n ∈ (shadowLink s').neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+                ((∃ n ∈ (shadowLink s').neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes) ∨
                   ((shadowLink s').now.val ≥ U64.max - 1 ∧
                     Link.free_place Mem (shadowLink s') (shadowLink s').now = ok 8#usize)) := by
               obtain ⟨hpos, hunres | ⟨capacity, -, hlt_m1⟩⟩ := hpost

@@ -245,6 +245,7 @@ theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (p
     sentRows drained emptySendB (by rw [sentUdp]; exact noDeferred) (by rw [sentUdp])
   have egress := bare_ip_loopback_egress_sends_one s next { synced with udp_quiet := false }
     sent stamp frame lower turn tcpIdle due input noError waiting sentStep quietStep
+    (bare_ip_loopback_empty_udp_wake sentRows drained emptySendB)
   have complete := bare_ip_loopback_finish_sent s next { synced with udp_quiet := false }
     sent stamp frame (by change synced.tcp.pending = false; rw [syncedTcp]; exact idle.tcpFacade.1)
     (by change synced.tcp.room_given = false; rw [syncedTcp]; exact idle.tcpFacade.2) egress

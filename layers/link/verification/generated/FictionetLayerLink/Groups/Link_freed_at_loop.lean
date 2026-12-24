@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.pending
 public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.spaced_from
@@ -56,11 +57,7 @@ def Link.freed_at_loop
   then
     let n1 ← Slice.index_usize neighbours «at»
     let free_at ← spaced_from n1.asked
-    let (kept, b) ←
-      match n1.kept with
-      | Kept.Empty => ok (Kept.Empty, false)
-      | Kept.Unresolved => ok (Kept.Unresolved, true)
-      | Kept.Resolved => ok (Kept.Resolved, false)
+    let b ← pending n1.kept
     let free_at1 ←
       if b
       then
@@ -106,8 +103,9 @@ def Link.freed_at_loop
       else
         do
         let b1 ←
-          match kept with
+          match n1.kept with
           | Kept.Empty => ok true
+          | Kept.Wanted => ok false
           | Kept.Unresolved => ok false
           | Kept.Resolved => ok false
         if b1 && (n1.until > free_at)

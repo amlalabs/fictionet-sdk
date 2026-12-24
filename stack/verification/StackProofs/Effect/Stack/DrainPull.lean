@@ -9,6 +9,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Effect.FailDueArp
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.U64
+import LinkLayer.Top.LookupRows
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Effect.Ip.Unblocked
 import IpLayer.Step.DropTo
@@ -186,53 +187,6 @@ def pendingLinkDrain (s : LinkLayerState.ArrayLink) : Nat :=
   s.owed_up_len.val + LinkLayerState.pendingArpCount s + untoldRouter s
 
 open fictionet_layer_link LinkLayerState in
-theorem fail_due_arp_at_capacity (s : ArrayLink) (now : U64)
-    (full : 32 ≤ s.owed_up_len.val) :
-    Link.fail_due_arp Mem s now = ok s := by
-  have count : Link.neighbours_len Mem s = ok 8#usize := by
-    unfold Link.neighbours_len
-    simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
-  have refuse (row : Neighbour) : Link.queue_up Mem s (.Unreachable4 row.address) 32#usize = ok (false, s) := by
-    unfold Link.queue_up
-    have noRoom : ¬ s.owed_up_len < 32#usize := by scalar_tac
-    rw [ite_eq_right noRoom]
-  have scan : ∀ fuel (index : Usize), 8 - index.val = fuel →
-      Link.fail_due_arp_loop Mem s now index = ok s := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro index remaining
-      have out : ¬ index < 8#usize := by scalar_tac
-      rw [Link.fail_due_arp_loop.eq_1, count, Std.bind_ok, ite_eq_right out]
-    | succ fuel ih =>
-      intro index remaining
-      have inArena : index < 8#usize := by scalar_tac
-      obtain ⟨row, read, _⟩ := ok_of_spec (Slice.index_usize_spec s.neighbours.to_slice index (by
-        simp [Slice.length, Array.val_to_slice, s.neighbours.property, Nat.lt_of_sub_pos (by omega : 0 < 8 - index.val)]))
-      obtain ⟨next, add, value⟩ := ok_of_spec (Usize.add_spec (x := index) (y := 1#usize) (by scalar_tac))
-      rw [Link.fail_due_arp_loop.eq_1, count, Std.bind_ok, ite_eq_left inArena]
-      simp only [array_as_ref_eq, read, Std.bind_ok]
-      have nextVal : next.val = index.val + 1 := value
-      have tail := ih next (by omega)
-      cases row.kept with
-      | Empty | Resolved => simp [add, tail, Std.bind_ok]
-      | Unresolved =>
-        have elapsed : spaced row.asked now = ok (match row.asked with
-            | .Never => true
-            | .At since => decide (since.val + RETRY_MS.val ≤ now.val)) := by
-          unfold spaced
-          exact when_elapsed_spec _ _ _
-        by_cases attempts : row.sent = ARP_ATTEMPTS
-        · cases due : (match row.asked with
-            | .Never => true
-            | .At since => decide (since.val + RETRY_MS.val ≤ now.val)) <;>
-            simp [attempts, elapsed, due, LinkLayerState.up_capacity_spec, refuse, add, tail, Std.bind_ok]
-        · simp [attempts, add, tail, Std.bind_ok]
-  exact scan 8 0#usize rfl
-
-open fictionet_layer_link LinkLayerState in
 theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : ArrayLink} {failed : List U32}
     (scan : ArpFailureScan now start s final failed) :
     final = { s with neighbours := final.neighbours, owed_up := final.owed_up, owed_up_len := final.owed_up_len } ∧
@@ -269,7 +223,7 @@ theorem read_arp_before_drain (s : ArrayLink) (start : s.owed_up_start.val < 32)
   by_cases due : s.now ≥ s.arp_due
   · rw [ite_eq_left due]
     by_cases full : 32 ≤ s.owed_up_len.val
-    · exact ⟨s, fail_due_arp_at_capacity s s.now full, rfl, Nat.le_refl _, rfl⟩
+    · exact ⟨s, LinkLayerTop.fail_due_arp_full full, rfl, Nat.le_refl _, rfl⟩
     · obtain ⟨next, failed, run, scan⟩ := fail_due_arp_read s s.now start (by omega)
       exact ⟨next, run, arp_scan_drain_frame scan⟩
   · rw [ite_eq_right due]

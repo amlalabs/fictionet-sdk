@@ -285,7 +285,11 @@ private theorem egress_round_tx_trace (calls : EgressDeviceCalls driver now tcp 
     simp only [uncurry_apply_pair] at returned
     obtain ⟨frames, turned⟩ := calls.turn _ _ _ _ _ _ _ _ _ _ _ turn
     cases went with
-    | Nothing | Sent | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj returned
+      exact ⟨frames, turned⟩
+    | Nothing =>
+      obtain ⟨_, _, returned⟩ := Library.bind_ok_inv returned
       cases Library.ok_inj returned
       exact ⟨frames, turned⟩
     | Retry =>

@@ -167,13 +167,13 @@ theorem stateInv_set_ipv4_broadcasts_at
       (by rw [s0.neighbours.property]; rwa [s.neighbours.property] at inside)
     exact ⟨_, List.mem_of_getElem? there, rows j _ _ (List.getElem?_eq_getElem inside) there⟩
   -- a row still being looked up is untouched, and no broadcast
-  have looking : ∀ n ∈ s0.neighbours.val, n.kept = .Unresolved →
+  have looking : ∀ n ∈ s0.neighbours.val, isPending n.kept →
       n ∈ s.neighbours.val ∧ isIpv4BroadcastBool c'.station (bytes4 n.address) = false := by
     intro n member unresolved
     obtain ⟨old, oldMember, after⟩ := backMem n member
     rcases after with ⟨plain, rfl⟩ | ⟨_, _, empty, _⟩ | ⟨_, rfl⟩
     · exact ⟨oldMember, plain⟩
-    · rw [unresolved] at empty; cases empty
+    · exact (LinkEffect.isPending_ne_empty unresolved empty).elim
     · cases unresolved
   -- the station takes the new list
   have listed : StateInv c'
@@ -360,7 +360,7 @@ theorem stateInv_set_ipv4_broadcasts_at
         (List.getElem?_eq_getElem (by rw [s0.neighbours.property]; rwa [s.neighbours.property] at hj))) with
         ⟨_, same⟩ | ⟨_, _, empty, _⟩ | ⟨_, stays⟩
       · exact .inl same
-      · right; unfold isPendingArp; rw [empty]
+      · right; unfold isPendingArp; rw [empty]; rfl
       · right; rw [stays]; rfl
     omega
 

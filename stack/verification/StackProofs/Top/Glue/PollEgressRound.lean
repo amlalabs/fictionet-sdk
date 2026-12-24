@@ -29,7 +29,8 @@ inductive EgressAdvance (S : Type) where
 The retry leg sends the lower frame first and drains any remaining lower
 frames. Whether or not the device had room for them, it runs the UDP pull when
 TCP has the next turn. With nothing more from the transports the egress is to
-resume when IP owes a message it can send now. -/
+resume when IP owes a message it can send now, or when UDP, asked for a datagram,
+gave none and still wants a poll now. -/
 def egressRoundBody {Out : Type}
     (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -69,7 +70,8 @@ def egressRoundBody {Out : Type}
         let sockets ← pullAfterRetry udp lowerState
         stop { lowerState with sockets } true false
     | .Nothing =>
-      stop turned (marked || StackEffect.owesNow turned.ifaceState.stack) (StackEffect.owesNow turned.ifaceState.stack)
+      let resume ← StackEffect.goesOn udp turned.ifaceState.stack turned.sockets.udp.udp waits
+      stop turned (marked || resume) resume
     | .Full => stop turned marked false
   else
     stop ready (changed || StackEffect.owesNow ready.ifaceState.stack) (StackEffect.owesNow ready.ifaceState.stack)
@@ -145,7 +147,9 @@ theorem egress_until_blocked_unroll
         isIp udpEmpty tcpIdle driver tcp udp next.ifaceState now next.dev next.sockets marked)
       (fun stop marked resume => ok ((marked, resume), stop.toTuple)) := by
   rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
-  simp only [egressRoundBody, pullAfterRetry, choose_either, EgressState.toTuple, StackEffect.quiet_eq, Std.bind_ok, Std.bind_assoc]
+  simp only [StackEffect.quiet_unasked]
+  simp only [egressRoundBody, pullAfterRetry, udpPulled, choose_either, EgressState.toTuple, StackEffect.quiet_eq, Std.bind_ok,
+    Std.bind_assoc]
   congr 1
 
 /-- A continuing scheduler round sent a transport frame or sent a lower frame
@@ -182,7 +186,7 @@ theorem egress_round_sent_of_next
       | Retry => cases Library.ok_inj step
       | Nothing => cases Library.ok_inj step
       | Full => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
-    | Nothing => cases Library.ok_inj step
+    | Nothing => obtain ⟨_, _, step⟩ := Library.bind_ok_inv step; cases Library.ok_inj step
     | Full => cases Library.ok_inj step
   · simp only [enabled] at step
     cases Library.ok_inj step

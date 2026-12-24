@@ -35,12 +35,12 @@ theorem coldWildcardResolving_send_wildcard_of_run {udp : sockets.UdpMemory UM U
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Unchecked))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
-    ∃ entry occ tx' es met at' met', ∃ pay pay' : Slice U8,
+    ∃ entry occ tx' es met at' waited met', ∃ pay pay' : Slice U8,
       ColdWildcardSendReadback udp set.udp us' handle data to_ slot row entry occ tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       ColdWildcardQueueAppend (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx' at' met' pay' ∧
+        (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst occ (Slice.len data) es pay tx' at' waited met' pay' ∧
       (∀ t ∈ history.base.tracked, t.KeptAhead (udpMemOf udp) set.udp.udp.rows us'.udp.rows) ∧
       (∀ t ∈ history.base.tracked, t.occ.slot = slot → t.pos < es.length) ∧
       (history.next ⟨[], [], [.enqueueUnchecked occ es.length]⟩
@@ -52,12 +52,12 @@ theorem coldWildcardResolving_send_wildcard_of_run {udp : sockets.UdpMemory UM U
   have fields : us'.udp = { set.udp.udp with rows := us'.udp.rows } :=
     congrArg sockets.udp.UdpSockets.udp sent.socketsFrame
   obtain ⟨es, met, pay, view⟩ := initial.send_reads storage rowAt
-  obtain ⟨at', met', pay', added⟩ := coldWildcard_queue_push (Lawful.of_chain storage.metas)
+  obtain ⟨at', waited, met', pay', added⟩ := coldWildcard_queue_push (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) view sent.payload sent.push
   obtain ⟨ahead, before, next⟩ := initial.wildcard_appended storage (t := ⟨occ, es.length, .unchecked⟩)
     (by rw [sent.socketsFrame]) ⟨fields, sent.rowCount, rowAt, sent.rowAt, sent.rowOther⟩ view added.view
     added.payLength added.keeps rfl (.inl rfl) rfl added.entry [.enqueueUnchecked occ es.length]
-  exact ⟨entry, occ, tx', es, met, at', met', pay, pay', sent, view, added, ahead, before, next⟩
+  exact ⟨entry, occ, tx', es, met, at', waited, met', pay, pay', sent, view, added, ahead, before, next⟩
 
 #print axioms coldWildcardResolving_send_wildcard_of_run
 

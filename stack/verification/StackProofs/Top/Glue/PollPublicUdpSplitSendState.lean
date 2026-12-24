@@ -216,7 +216,7 @@ inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
       UdpSendWrittenCall udp before st handle (.Err why) after
   /-- The datagram is queued, last in its row, on the octets that lie in the run, with
   the source and the check native code finds now. No
-  octet changes, and neither does any other field of the row: not its lookup. -/
+  datagram's octets change, and neither does any other field of the row: not its lookup. -/
   | queued {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {tx : Queue U P}
       {loc : addresses.Address} {check : SourceCheck}
       (selected : UdpSplitEntryAt udp before handle slot entry)
@@ -227,7 +227,8 @@ inductive UdpSendWrittenCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (befo
         (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc entry.pending.to.remote.address
         entry.pending.to.remote.port (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
         entry.pending.len = ok (some entry.pending.place, tx))
-      (appended : UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst row.tx tx
+      (appended : UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+          (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx tx
         (udpSplitMeta row entry loc check))
       (rows : UdpSplitRowWritten udp before.udp.rows after.udp.rows slot row { row with tx := tx })
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry

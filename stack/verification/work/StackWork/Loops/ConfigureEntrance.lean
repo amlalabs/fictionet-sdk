@@ -24,7 +24,7 @@ private abbrev ipMem (RA MB : Usize) :=
 
 private noncomputable def deadlineWork : Nat :=
   1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
-    8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
+    8 * (2 + fictionet_layer_link.Counted.pending.cost + fictionet_layer_link.Counted.spaced_from.cost +
       fictionet_layer_link.Counted.Link.ready_at.cost))
 
 private noncomputable def ipv4RoundWork : Nat :=

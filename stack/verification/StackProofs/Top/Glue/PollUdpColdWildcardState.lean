@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundleSync
 import StackProofs.Top.Glue.PollUdpColdWildcardBridge
+import UdpLayer.Top.SendQueue
 
 /-! # Cold UDP wildcard admission state, events, and separation invariants
 
@@ -190,6 +191,14 @@ structure ColdWildcardEntryMatch (occ : ColdWildcardOccurrence) (sc : SourceChec
   entryEq : m.entry = .Outbound occ.srcPort sc 0#u8 occ.hop occ.df
   octetsEq : UdpQueue.octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
+
+/-- A wildcard's entry is read by the datagram it stands for. -/
+theorem ColdWildcardEntryMatch.same {occ : ColdWildcardOccurrence} {sc : SourceCheck} {pay pay' : List U8}
+    {m m' : Meta} (h : ColdWildcardEntryMatch occ sc pay m) (same_ : waitingOf pay' m' = waitingOf pay m) :
+    ColdWildcardEntryMatch occ sc pay' m' := by
+  obtain ⟨hLocal, hRemote, hPort, hLen, hEntry, hOct⟩ := Waiting.mk.inj same_
+  exact ⟨hLocal.trans h.localEq, hRemote.trans h.remoteEq, hPort.trans h.portEq, hEntry.trans h.entryEq,
+    hOct.trans h.octetsEq, by rw [hLen]; exact h.lenEq⟩
 
 /-- Native `StrictRechecked` on a stored zero-address wildcard entry preserves
 all metadata and payload bytes, promotes `.Unchecked → .Held` when the reached

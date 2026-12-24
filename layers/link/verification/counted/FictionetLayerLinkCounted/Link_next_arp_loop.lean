@@ -4,6 +4,7 @@ public import FictionetLayerLink.Groups.Link_next_arp_loop
 import all FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_ready_at
+public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.spaced_from
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -43,11 +44,7 @@ def Link.next_arp_loop
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         t2)
     let n1 ← _root_.Counted.lift (Slice.index_usize s «at»)
-    let b ←
-      match n1.kept with
-      | Kept.Empty => _root_.Counted.C.pure false
-      | Kept.Unresolved => _root_.Counted.C.pure true
-      | Kept.Resolved => _root_.Counted.C.pure false
+    let b ← pending n1.kept
     let b1 ← match n1.want with
                | Want.No => _root_.Counted.C.pure false
                | Want.Yes => _root_.Counted.C.pure true
@@ -150,6 +147,7 @@ theorem Link.next_arp_loop.up
   (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») (Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») := by
+  have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.spaced_from.up
   have := @fictionet_layer_link.Counted.Link.ready_at.up
   apply (up_iff_okThen _ _).mpr
@@ -184,6 +182,7 @@ theorem Link.next_arp_loop.down
   (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize)  :
     Down (fictionet_layer_link.Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») (Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 count due «at») := by
+  have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.spaced_from.down
   have := @fictionet_layer_link.Counted.Link.ready_at.down
   apply (down_iff_okThen _ _).mpr

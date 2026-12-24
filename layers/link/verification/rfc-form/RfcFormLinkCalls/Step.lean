@@ -264,13 +264,13 @@ def Step (c : Config) (q : State) : Ev → State → Prop
           { q with addrs4 := q.addrs4 ++ [(etherTypeIPv4, a)] }
         else q
       /-
+      A withdrawn address is no local protocol address any more, so the
+      replies still queued for it do not go.
+
       RFC 826, Packet Reception, verbatim:
 
          Swap hardware and protocol fields, putting the local
              hardware and protocol addresses in the sender fields.
-
-      A withdrawn address is no local protocol address any more, so the
-      replies still queued for it do not go.
       -/
       | .withdraw a =>
         q' = { q with

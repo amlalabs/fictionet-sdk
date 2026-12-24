@@ -90,7 +90,9 @@ private theorem finish_sent (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fiction
     (send : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       (routedPolled s) stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, sent))
     (empty : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent)) :
+      next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent))
+    (rests : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake (vecUdpMemory .Off) sent.udp.udp =
+      ok core.num.U64.MAX) :
     iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false false = ok (.SocketStateChanged, next, ⟨[frame], none⟩,
         { sent with
@@ -152,7 +154,7 @@ private theorem finish_sent (s next : iface.InterfaceOf R0 MB0) (r0 r1 : fiction
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      udp_step_sent_owes_nothing send ready.icmpEmpty]
+      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send ready.icmpEmpty) rests (by decide)]
   have readTimeBefore : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
@@ -251,6 +253,7 @@ private theorem settled_send (hop : U32) (r0 r1 : fictionet_layer_ip.routes.Rout
     (by change queued.tcp.pending = _; rw [tcpSame]; exact settled.pending)
     (by change queued.tcp.room_given = _; rw [tcpSame]; exact settled.room)
     noError waiting (by rw [polled]; exact sentStep) quietStep
+    (bare_ip_loopback_empty_udp_wake sentRows drained emptyTxB)
   -- the third poll: the generation is current, so no synchronization runs
   have received : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
       udpMemory s stamp ⟨[], none⟩ { clockedSockets queued s.stack.last_now with udp_quiet := false } =

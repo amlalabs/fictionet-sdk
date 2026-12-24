@@ -466,7 +466,9 @@ fn a_queue_refuses_every_length_past_its_octets() {
     q.pop();
     assert_eq!((q.place(9), q.place(10)), (Some(0), None));
     assert!(q.push(a, b, 1, out(1), &[3; 4]));
-    assert_eq!((q.place(5), q.place(6)), (Some(4), None), "wrapped");
+    // The five octets that wait lie at the end now, so the free ones, seven,
+    // are one run.
+    assert_eq!((q.place(6), q.place(7)), (Some(4), None), "wrapped");
     past(&q);
     assert_eq!(q.front_data(), &[2; 5]);
 }

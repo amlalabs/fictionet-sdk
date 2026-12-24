@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.UdpSendSliceCall
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import StackProofs.Top.Glue.PollUdpColdWildcardState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 
@@ -36,65 +37,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 private abbrev uRowsEnq (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-private theorem push_true_data_le_pay
-    {M P' : Type}
-    {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
-    {refP : core.convert.AsRef P' (Slice U8)} {mutP : core.convert.AsMut P' (Slice U8)}
-    {q q' : Queue M P'} {es : List Meta} {met : Slice Meta} {pay data : Slice U8}
-    {loc rem : addresses.Address} {port : U16} {entry : Entry}
-    (v : View refM refP q es met pay)
-    (hPush : Queue.push refM mutM refP mutP q loc rem port entry data = ok (true, q')) :
-    data.length ≤ pay.length := by
-  unfold Queue.push at hPush
-  obtain ⟨⟨o, self1⟩, hRes, hRest⟩ := Library.bind_ok_inv hPush
-  cases o with
-  | none =>
-    cases (Prod.mk.inj (Library.ok_inj hRest)).1
-  | some at' =>
-    unfold Queue.reserve at hRes
-    obtain ⟨o', hPlace, hResTail⟩ := Library.bind_ok_inv hRes
-    cases o' with
-    | none =>
-      cases (Prod.mk.inj (Library.ok_inj hResTail)).1
-    | some at'' =>
-      have hRun := (UdpEffect.queue_place_effect refM mutM refP mutP q (Slice.len data) (some at'')).mp hPlace
-      cases hRun with
-      | @mk actualMeta actualPayload _ hv hb =>
-        obtain ⟨hPay, hMeta⟩ := hv
-        have payloadEq := Library.ok_inj (hPay.symm.trans v.hpay)
-        have metaEq := Library.ok_inj (hMeta.symm.trans v.hmeta)
-        subst actualPayload
-        subst actualMeta
-        cases hb with
-        | empty_fits _ _ hFits =>
-          have hL : (Slice.len data).val ≤ (Slice.len pay).val := hFits
-          simpa [Slice.len_val] using hL
-        | @nonempty m _ _ hNe hIdx hDec =>
-          have hAt0 : met.val[q.start.val]? = some m := by
-            obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Slice.index_usize_spec met q.start v.start)
-            have hEq := Library.ok_inj (hIdx.symm.trans hx)
-            rw [List.getElem?_eq_getElem v.start]
-            exact congrArg some (hEq.trans hxv).symm
-          have hPos : 0 < es.length := by
-            have := v.len
-            have hNz : q.len.val ≠ 0 := fun hz => hNe (UScalar.eq_of_val_eq hz)
-            omega
-          have hSlot0 := v.slots 0 hPos
-          rw [Nat.add_zero, Nat.mod_eq_of_lt v.start, hAt0, Option.some.injEq] at hSlot0
-          have hBound : m.offset.val + m.len.val ≤ pay.length := by
-            have hMem : run m ∈ es.map run := List.mem_map.mpr ⟨m, hSlot0 ▸ List.getElem_mem hPos, rfl⟩
-            exact UdpRing.layout_bounds v.layout (run m) hMem
-          cases hDec with
-          | tail_ge_fits _ hFits =>
-            rw [Slice.len_val, Slice.len_val] at hFits
-            omega
-          | tail_ge_wrap _ _ _ hWrap =>
-            have hW : (Slice.len data).val < m.offset.val := hWrap
-            rw [Slice.len_val] at hW; omega
-          | tail_lt_fits _ hFits =>
-            rw [Slice.len_val] at hFits
-            omega
 
 private theorem ends_of_wildcard_extract
     {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
@@ -222,8 +164,7 @@ theorem coldWildcardAdmission_of_send_slice
       · exact ⟨.v4, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.1 o (hR))⟩
       · exact ⟨.v6, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.2 o (hR))⟩
     obtain ⟨fam, hFamMatch, rfl, rfl⟩ := hFamInfo
-    have hDataLe : data.length ≤ pay0.length := push_true_data_le_pay hTx0.view hPushCall
-    obtain ⟨b2, q2, hPushOut⟩ := UdpQueue.push_tx_view
+    obtain ⟨b2, q2, hPushOutRan, hPushOut⟩ := UdpLayerTop.push_joins
       (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -232,8 +173,8 @@ theorem coldWildcardAdmission_of_send_slice
       (UdpLayerRfc.Lawful.of_chain storage.payload)
       hTx0.view (coldWildcardZeroAddr fam) to_.remote.address to_.remote.port
       (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode) data
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hPushOut.call.symm.trans hPushCall))
-    obtain ⟨at', met', pay', hQueued⟩ := hPushOut.queued rfl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hPushOutRan.symm.trans hPushCall))
+    obtain ⟨at', waited, met', pay', hQueued⟩ := hPushOut.joined rfl
     let mNew : Meta := UdpBuild.queueMeta (coldWildcardZeroAddr fam) to_.remote.address to_.remote.port
       at' (Slice.len data) (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode)
     let occ : ColdWildcardOccurrence :=
@@ -295,22 +236,16 @@ theorem coldWildcardAdmission_of_send_slice
           exact ⟨native.port_ne, native.address, native.remote⟩
         · exact b0.boot.acquiring i sk hi hOrig hAcq
     have hSends' : List.Forall₂ (RetainedSendOf (cfgWithLive c₀ q0.live)
-        q0.res.udp.host.ports q0.res.udp.host.bootstrap pay'.val) (es0 ++ []) (pendingAtRow slot tagged0) := by
-      rw [List.append_nil, List.forall₂_iff_get]
-      refine ⟨List.Forall₂.length_eq hTx0.sends, fun k hk1 hk2 => ?_⟩
-      have hk := (List.forall₂_iff_get.mp hTx0.sends).2 k hk1 hk2
-      have hKeep := hQueued.keeps es0[k] (List.getElem_mem hk1)
-      have sameData : octs (octetsOf pay'.val es0[k]) = ((pendingAtRow slot tagged0).get ⟨k, hk2⟩).request.data := by
-        rw [hKeep]
-        exact hk.data
-      exact { hk with data := sameData }
+        q0.res.udp.host.ports q0.res.udp.host.bootstrap pay'.val) (waited ++ []) (pendingAtRow slot tagged0) := by
+      rw [List.append_nil]
+      exact RetainedSendOf.waited hTx0.sends hQueued.older
     have hEntryMatch : ColdWildcardEntryMatch occ .Unchecked pay'.val mNew :=
-      ⟨rfl, rfl, rfl, rfl, hQueued.reads, by simp [mNew, occ]⟩
+      ⟨rfl, rfl, rfl, rfl, hQueued.newest, by simp [mNew, occ]⟩
     have hTxWc : ColdWildcardTxQueue (udpMemOf udp) (cfgWithLive c₀ q0.live)
         q0.res.udp.host.ports q0.res.udp.host.bootstrap occ es0.length .Unchecked
-        row'.tx (pendingAtRow slot tagged0) es0 mNew [] met' pay' :=
+        row'.tx (pendingAtRow slot tagged0) waited mNew [] met' pay' :=
       ⟨by simpa [List.append_nil] using hQueued.view, by rw [hQueued.pay_len]; exact hTx0.cap,
-        rfl, hSends', hEntryMatch⟩
+        older_length hQueued.older, hSends', hEntryMatch⟩
     have hHeadAt : ∀ sk, (uRowsEnq (udpMemOf udp)).row rows' slot = ok (some sk) →
         if es0.length = 0 then sk.wait_v6 = .None
         else ∃ packet, (pendingAtRow slot tagged0).head? = some packet ∧
@@ -328,7 +263,7 @@ theorem coldWildcardAdmission_of_send_slice
         sk.tx.len = 0#usize → sk.wait_v6 = .None := by
       intro i sk hi hRi hLen0
       rcases hRowLookup i sk hRi with ⟨rfl, rfl⟩ | ⟨_, hOrig⟩
-      · have hL : row'.tx.len.val = (es0 ++ [mNew]).length := hQueued.view.len
+      · have hL : row'.tx.len.val = (waited ++ [mNew]).length := hQueued.view.len
         rw [hLen0] at hL; simp at hL
       · exact b0.emptyReady i sk hi hOrig hLen0
     have hBody' : ColdWildcardBody (udpMemOf udp) (cfgWithLive c₀ q0.live)
@@ -355,7 +290,7 @@ theorem coldWildcardAdmission_of_send_slice
           exact ⟨hNe, b0.emptyRow i hi hOrig⟩,
         fifoOther := fun i sk hi hNe hRi => by
           rw [hRowOther i hNe] at hRi; exact b0.fifo i sk hi hRi,
-        fifoAtSlot := ⟨row', hRowAt, ⟨hRow0.handle, RxQueue.socket hRow0.rx rfl rfl rfl rfl, ⟨es0, mNew, [], met', pay', hTxWc⟩⟩⟩,
+        fifoAtSlot := ⟨row', hRowAt, ⟨hRow0.handle, RxQueue.socket hRow0.rx rfl rfl rfl rfl, ⟨waited, mNew, [], met', pay', hTxWc⟩⟩⟩,
         tailsReady := fun i packet hMem => by
           by_cases hc : i = slot ∧ es0.length = 0 ∧ ColdWildcardPhase.unchecked.queuedCheck.isSome
           · rw [ite_eq_left hc] at hMem

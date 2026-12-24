@@ -616,11 +616,11 @@ theorem udpSockets_send_slice_retained_outcome
         (∀ es met pay,
           View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
             (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay →
-          ∃ at' met' pay',
-            PushTxQueued (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+          ∃ at' waited met' pay',
+            UdpLayerTop.Joined (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
               (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-              es q loc rem to_.remote.port
-              (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) data pay at' met' pay') := by
+              q es pay loc rem to_.remote.port
+              (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) (Slice.len data) data.val at' waited met' pay') := by
   obtain ⟨inv', hCnt, hTB, hCh⟩ :=
     udpSockets_send_slice_preserves_tableInv udpLaws.rows entriesLaw inv hNz hSend
   refine ⟨inv', hCnt, hTB, hCh, ?_⟩
@@ -648,10 +648,10 @@ theorem udpSockets_send_slice_retained_outcome
     obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := udpEndsFrom_classify (udpSendEnds_taken found)
     refine ⟨clears selected entries, slot, row, loc, _, sc, q, entry, selected.selected, rows.read, rows.wrote,
       rows.count, rows.other, hBound, hRemP, hRemEq, hProv, push, fun esQ met pay view => ?_⟩
-    obtain ⟨_, _, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain udpLaws.metas) (Lawful.of_chain udpLaws.payload)
+    obtain ⟨_, _, outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (Lawful.of_chain udpLaws.metas) (Lawful.of_chain udpLaws.payload)
       view loc to_.remote.address to_.remote.port (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans push))
-    exact out.queued rfl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans push))
+    exact out.joined rfl
 
 end ActiveUdpRetainedOps
 

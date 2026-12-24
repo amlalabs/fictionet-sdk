@@ -15,6 +15,8 @@ strictly before the oldest run.
 * `place_layout`: the run `place` chooses is disjoint from every live run,
   and appending it keeps the shape.
 * `pop_layout`: dropping the oldest run keeps the shape.
+* `moved_layout`: moving every run of a ring that has not wrapped to its end
+  keeps the shape.
 * `layout_bounds`: every live run lies inside the ring. -/
 
 namespace UdpRing
@@ -341,5 +343,53 @@ theorem pop_layout {cap t : Nat} {r : Nat × Nat} {rest : List (Nat × Nat)}
         fits := ?_, tail := Or.inl { empty := rfl, tail := ht } }⟩
       simp [lastEnd] at eu
       omega
+
+/-- Where the runs have not wrapped, they lie between the oldest one and the
+tail. -/
+theorem unwrapped_bounds {cap t : Nat} {r : Nat × Nat} {rest : List (Nat × Nat)}
+    (hl : Layout cap t (r :: rest)) (hu : r.1 ≤ t) :
+    ∀ x ∈ r :: rest, r.1 ≤ x.1 ∧ x.1 + x.2 ≤ t := by
+  obtain ⟨u, w, hs⟩ := hl
+  rcases hs.tail with hw | ⟨x, w', hw⟩
+  · have he := hs.split
+    rw [hw.empty, List.append_nil] at he
+    subst he
+    rw [hw.tail]
+    exact contig_bounds r rest hs.contig
+  · have := hw.before_first
+    omega
+
+/-- Moving every run of a segment by `g` octets keeps it contiguous. -/
+theorem contig_moved (g : Nat) : ∀ rs : List (Nat × Nat), Contig rs →
+    Contig (rs.map fun x => (x.1 + g, x.2))
+  | [], _ => trivial
+  | [_], _ => trivial
+  | a :: b :: rest, h => ⟨by have := h.1; simp only; omega, contig_moved g (b :: rest) h.2⟩
+
+theorem lastEnd_moved (g : Nat) : ∀ rs : List (Nat × Nat), rs ≠ [] →
+    lastEnd (rs.map fun x => (x.1 + g, x.2)) = lastEnd rs + g
+  | [], h => absurd rfl h
+  | [a], _ => by simp only [List.map_cons, List.map_nil, lastEnd]; omega
+  | _ :: b :: rest, _ => lastEnd_moved g (b :: rest) (by simp)
+
+/-- Where the runs have not wrapped, the oldest one at or before the tail,
+moving them all to the end of the ring keeps the shape. -/
+theorem moved_layout {cap t : Nat} {r : Nat × Nat} {rest : List (Nat × Nat)}
+    (hl : Layout cap t (r :: rest)) (hu : r.1 ≤ t) :
+    Layout cap cap ((r :: rest).map fun x => (x.1 + (cap - t), x.2)) := by
+  obtain ⟨u, w, hs⟩ := hl
+  have fits := hs.fits
+  rcases hs.tail with hw | ⟨x, w', hw⟩
+  · have tail := hw.tail
+    have he := hs.split
+    rw [hw.empty, List.append_nil] at he
+    subst he
+    have last := lastEnd_moved (cap - t) _ hs.nonempty
+    simp only [List.map_cons] at last ⊢
+    exact ⟨_, [], {
+      split := (List.append_nil _).symm, nonempty := by simp, contig := contig_moved _ _ hs.contig,
+      fits := by omega, tail := Or.inl { empty := rfl, tail := by omega } }⟩
+  · have := hw.before_first
+    omega
 
 end UdpRing

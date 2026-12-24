@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Arp.Group
 import LinkLayer.Lemmas.Arp.Learned
+import LinkLayer.Lemmas.Arp.Words
 
 /-! # A link with a coherent ARP table takes a taught pair as `LinkLearn.Learned` says -/
 
@@ -13,20 +14,6 @@ namespace LinkLearn
 
 variable {s out : ArrayLink} {t : U64} {address : U32} {mac : Std.Array U8 6#usize}
 
-private theorem spaced_iff {n : Neighbour} : spacedNow n.asked t = true ↔ Spaced n t := by
-  unfold spacedNow Spaced
-  cases n.asked <;> simp
-
-/-- The rows `place_for` calls unused or free are the ones `Free` names. -/
-private theorem free_iff {n : Neighbour} :
-    (n.kept = .Empty ∧ n.until = 0#u64 ∨ ArpSlotReusable n t) ↔ Free n t := by
-  have zero : n.until = 0#u64 ↔ n.until.val = 0 :=
-    ⟨fun eq => by rw [eq]; rfl, fun eq => UScalar.eq_of_val_eq (by rw [eq]; rfl)⟩
-  have second : RETRY_MS.val = 1000 := by simp [LinkEffect.retry_ms_eq]
-  unfold ArpSlotReusable Free Spaced
-  rw [zero, second]
-  cases n.kept <;> cases n.asked <;> simp <;> omega
-
 /-- A row that gives way to a peer's pair, and is not free, is live. -/
 private theorem givesWay_peer {n : Neighbour} (gives : givesWay n .Peer t = true) : GivesWay n t := by
   obtain ⟨resolved, made, spaced⟩ := givesWay_true gives
@@ -39,6 +26,8 @@ private theorem peer_givesWay {n : Neighbour} (gives : GivesWay n t) :
   rcases gives with free | ⟨live, spaced, made⟩
   · exact .inl free
   · exact .inr (by simp [givesWay, live.1, made, sameOrigin, spaced_iff.mpr spaced])
+
+private theorem unasked_iff {n : Neighbour} : MayForget n t ↔ Unasked n t := and_congr_right fun _ => spaced_iff
 
 /-- The lock of `Link::learn`: another address, and less than a second since the last update. -/
 private theorem locks_iff {n : Neighbour} : learnLocks .No n mac t = true ↔
@@ -73,36 +62,27 @@ private theorem table_of_learned (learned : NeighbourLearned s t address mac out
     rw [rows, written.rows]
     exact .renewed (not_group ordinary) at_ named kept stale
   | full ordinary unknown noPlace =>
-    obtain ⟨given, place⟩ := place_for_spec s t .Peer
+    obtain ⟨given, place⟩ := place_to_teach_spec s t
     obtain rfl : given = 8#usize := Result.ok_injective (place.run.symm.trans noPlace)
-    refine .full (not_group ordinary) unknown fun n held gives => ?_
-    obtain ⟨notFresh, notReusable, notPeer, -⟩ := place.none rfl n held
+    refine .full (not_group ordinary) unknown fun n held => ?_
+    obtain ⟨notUnused, notWaiting, notPeer⟩ := place.none rfl n held
+    refine ⟨fun gives => ?_, fun waits => notWaiting (unasked_iff.mpr waits)⟩
     rcases peer_givesWay gives with free | peer
-    · rcases free_iff.mpr free with fresh | reusable
-      · exact notFresh fresh
-      · exact notReusable reusable
+    · exact notUnused (free_iff.mpr free)
     · rw [notPeer] at peer
       cases peer
   | @added i _ ordinary unknown chosen written =>
-    obtain ⟨given, place⟩ := place_for_spec s t .Peer
+    obtain ⟨given, place⟩ := place_to_teach_spec s t
     obtain rfl : given = i := Result.ok_injective (place.run.symm.trans chosen)
     rw [rows, written.rows]
-    obtain ⟨n, at_, -⟩ := place.found written.place
-    refine .added (not_group ordinary) unknown at_ ?_ ?_
-    · rcases place.first rfl written.place n at_ with free | ⟨gives, -⟩
-      · exact .inl (free_iff.mp free)
-      · exact givesWay_peer gives
-    · rcases place.first rfl written.place n at_ with free | ⟨-, others⟩
-      · exact .inl (free_iff.mp free)
-      · have noneFree : ∀ m ∈ rows s, ¬ Free m t := fun m held free => by
-          obtain ⟨notFresh, notReusable, -⟩ := others m held
-          rcases free_iff.mpr free with fresh | reusable
-          · exact notFresh fresh
-          · exact notReusable reusable
-        refine .inr ⟨noneFree, fun m held gives => ?_⟩
-        rcases peer_givesWay gives with free | peer
-        · exact absurd free (noneFree m held)
-        · exact (others m held).2.2 peer
+    obtain ⟨n, at_, goes⟩ := place.found written.place
+    refine .added (not_group ordinary) unknown at_ (goes.imp free_iff.mp fun ⟨noneFree, others⟩ => ?_)
+    have noneFree : ∀ m ∈ rows s, ¬ Free m t := fun m held free => noneFree m held (free_iff.mpr free)
+    refine ⟨noneFree, others.imp unasked_iff.mp fun ⟨gives, least⟩ => ⟨givesWay_peer gives, fun m held => ?_⟩⟩
+    refine ⟨fun waits => (least m held).1 (unasked_iff.mpr waits), fun mGives => ?_⟩
+    rcases peer_givesWay mGives with free | peer
+    · exact absurd free (noneFree m held)
+    · exact (least m held).2 peer
 
 /-- Where the used prefix and the hint agree with the rows and no address has two rows, `Link::learn` returns and does
 what `Learned` says, at every clock. -/

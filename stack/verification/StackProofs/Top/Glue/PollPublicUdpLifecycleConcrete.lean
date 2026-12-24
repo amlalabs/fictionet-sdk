@@ -388,6 +388,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       show ¬ ((0#usize : Usize) = 2#usize) by decide,
       show (2#usize : Usize) ≤ 1452#usize by decide,
       show (0#usize : Usize) < 2#usize by decide,
+      show ¬ ((0#usize : Usize) < 0#usize) by decide,
       ↓reduceIte, hAdd02, hAdd00, hAdd01, hUpdM,
       Slice.index_mut_SliceIndexRangeUsizeSliceInst, hsp, hs2, hImbEq, Std.bind_ok,
       uncurry_apply_pair]
