@@ -180,9 +180,9 @@ inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop 
   /-- TCP's record ends the connection, and there is a cause: a frame came since the dial, nobody
   answered for a hop since, three minutes passed (RFC 9293 3.8.3: "R2 for a SYN segment MUST be set
   large enough to provide retransmission of the segment for at least 3 minutes"), or the time the
-  program itself set for the connection. -/
+  program itself had set for the connection when it ended. -/
   | over (over : Over o s r d.nm) (cause : g.got.length ≠ d.got ∨ (∃ hop, Unanswered s r d.link hop) ∨
-      d.now + 180000000 ≤ clock ∨ ∃ wait, (g.options d.handle).timeout = some wait ∧ d.now + wait.micros.val ≤ clock) :
+      d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock) :
       NoSyn addressing clock d
   | unsent (why : Unsent s r g noRoom addressing clock d) : NoSyn addressing clock d
 

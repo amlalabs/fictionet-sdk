@@ -87,7 +87,7 @@ StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 1903807396274013621
 StackProofs.Acceptance.Messages 12644241437958991965
 StackProofs.Acceptance.NextHop 2986623775221255170
-StackProofs.Acceptance.Program 8918375792280764620
+StackProofs.Acceptance.Program 7898234881856833612
 StackProofs.Acceptance.ProgramCall 6215003613235020655
 StackProofs.Acceptance.ProgramTrace 10531846457450495624
 StackProofs.Acceptance.PublicCall 9406165378083631712
@@ -96,9 +96,9 @@ StackProofs.Acceptance.PublicProfile 1228187411273769825
 StackProofs.Acceptance.Reads 3331066327590947671
 StackProofs.Acceptance.Refused 8119166445103437689
 StackProofs.Acceptance.Rules 16410274650420877386
-StackProofs.Acceptance.Sent 711801512446368240
-StackProofs.Acceptance.Tells 8058673462830228239
-StackProofs.Acceptance.WholeStack 4267419012799459689
+StackProofs.Acceptance.Sent 6251639333003096857
+StackProofs.Acceptance.Tells 1440387451544397643
+StackProofs.Acceptance.WholeStack 2116140016550311596
 StackProofs.Acceptance.Wire 18249570537258575610
 StorageLaws 3095842273577075836
 TcpLayer.Lemmas.Start.KeyedStart 2046341432426154876
@@ -118,6 +118,7 @@ TcpProtoSpec.Core.SendState 13020286626570495342
 TcpProtoSpec.Core.Should 4823053451715064308
 TcpProtoSpec.Core.Trace 11120297003995175276
 TcpProtoSpec.Core.TsEcnState 9927610411845384558
+TcpProtoSpec.Decide 9031770764338222289
 TcpProtoSpec.Endpoint.AbortAndOpen 3630927665825666474
 TcpProtoSpec.Endpoint.ApplicationCalls 4216813486472003128
 TcpProtoSpec.Endpoint.ApplicationReports 16956195353572794965
