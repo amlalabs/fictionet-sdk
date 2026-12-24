@@ -1553,12 +1553,25 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             false
         };
         let ece_block = matches!(self.incarnation.agreed.ecn, Ecn::On) & has(seg.flags, ECE);
+        let ecn = self.incarnation.ecn;
         if ece_block {
             self.handle_ece();
         }
         let una = self.incarnation.send.una;
         if (una < ack) & (ack <= self.incarnation.send.max) {
             self.advance_una_inner(ack, seg.stamps, ece_block);
+            if ece_block
+                & (self.incarnation.ecn.reduced_until != ecn.reduced_until)
+                & self.incarnation.ecn.timer_hold
+            {
+                // The hold this ECN-Echo starts runs for the current RTO (RFC
+                // 6298 section 5.3): the sample of the same ACK may have ended
+                // a back-off (section 5). An earlier hold is not cut short.
+                let at = self.now.saturating_add(self.rto_ms());
+                if !ecn.timer_hold | (at > self.incarnation.timers.retransmit) {
+                    self.set_retransmit(at);
+                }
+            }
         } else if (ack == una)
             & (seg.text == 0)
             & !has(seg.flags, FIN)
