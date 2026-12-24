@@ -51,7 +51,7 @@ theorem TcpTableLive.free_if_settled (live : TcpTableLive p m one) (at_ : Usize)
 theorem TcpTableLive.remove (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ next, sockets.tcp.TcpSockets.remove p.tcp one at_ = ok next := by
   unfold sockets.tcp.TcpSockets.remove
-  obtain ⟨answer, host, aborts, live⟩ := live.abort_at one.now at_
+  obtain ⟨answer, host, aborts, live⟩ := live.abort_at at_
   have rest : ∀ called, ∃ next, (do
       let self1 ← sockets.tcp.TcpSockets.leave p.tcp { one with host, called } at_
       sockets.tcp.TcpSockets.free_if_settled p.tcp self1 at_) = ok next := by
@@ -74,7 +74,7 @@ theorem PublicReached.closeTcp_returns (reached : PublicReached p before m) (han
   | Err _ => exact ⟨_, _, .stale read⟩
   | Ok slot =>
     obtain ⟨dropped, drops⟩ := tcp_drop_room_returns before.sockets.tcp slot
-    obtain ⟨answer, host, closes, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).close_at dropped.now slot
+    obtain ⟨answer, host, closes, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).close_at slot
     by_cases left : StackEffect.NoConnection answer
     · exact ⟨_, _, .gone read drops closes left⟩
     · exact ⟨_, _, .taken (dropped := dropped) read drops closes left⟩
@@ -93,7 +93,7 @@ theorem PublicReached.abortTcp_returns (reached : PublicReached p before m) (han
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
   | Ok slot =>
     obtain ⟨dropped, drops⟩ := tcp_drop_room_returns before.sockets.tcp slot
-    obtain ⟨answer, host, aborts, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).abort_at dropped.now slot
+    obtain ⟨answer, host, aborts, _⟩ := (reached.tcpLive.of_host (tcp_drop_room_host drops)).abort_at slot
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, drops, aborts, uncurry_apply_pair,
       StackEffect.tcpSockets_mark_input_eq]
     rcases answer with _ | ⟨_ | _⟩ <;> simp

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsTcpHost
 import StackProofs.Top.Glue.PollTcpHeldFor
+import StackProofs.Top.Glue.PollTcpRowsAgree
 import TcpLayer.Top.Join.NumbersKept
 import TcpLayer.Top.Join.RowsHeldRel
 import TcpLayer.Top.Join.HoldersInPlace
@@ -59,7 +60,10 @@ theorem TcpHostRan.within (ran : TcpHostRan mem laws deviceMtu opens timed now h
   | nil => exact nofun
   | call _ within _ _ ih => exact List.forall_mem_cons.mpr ⟨within.numbers _, ih⟩
   | rows _ _ ih | room _ _ ih => exact ih
-  | sent _ _ _ _ _ _ ih | received _ _ _ _ _ _ _ ih => exact List.forall_mem_cons.mpr ⟨OpensWithin.numbers nofun _, ih⟩
+  | sent _ _ _ _ _ _ ih | received _ _ _ _ _ _ _ ih =>
+    refine List.forall_mem_cons.mpr ⟨OpensWithin.numbers ?_ _, ih⟩
+    intro _ held
+    cases held
 
 theorem TcpHostRan.heldBut (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
     {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
@@ -112,7 +116,7 @@ theorem TcpHostRan.held (ran : TcpHostRan mem laws deviceMtu opens timed now hos
   have prior := slotSome_of_read laws (related_counted live) read
   obtain ⟨row, slot⟩ := ran.seats live place old prior
   obtain ⟨was, there, held⟩ := ran.heldBut live within place row slot fun ne => ne rfl
-  obtain rfl := SlotSome.unique there prior
+  obtain rfl := TcpLayerTopJoin.SlotSome.unique there prior
   exact ⟨row, slot.choose_spec.2.2, held⟩
 
 /-- The list split at a call that is neither a SEND nor a RECEIVE. -/
@@ -183,7 +187,7 @@ theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call}
     (later : ∀ c ∈ post, NumbersWithin (· ≠ who.row) c.1 c.2) :
     ∀ row, SlotSome mem last who.row row → HeldFor (some who.generation) row := by
   obtain ⟨_, _, first, admitted, run, rest⟩ := ran.at_call
-    ⟨fun _ _ _ _ same => by cases same; cases opening, fun _ _ _ same => by cases same; cases opening⟩
+    ⟨fun _ _ _ _ same => (by cases same; cases opening), fun _ _ _ same => (by cases same; cases opening)⟩
   obtain ⟨_, there⟩ := first.related live
   obtain ⟨_, _, after⟩ := related_call there admitted run
   intro row slot
