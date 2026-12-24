@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicIngressSingleLowerCalls
 
 Link and IP go on from the histories they had at every native call, on both media.
 The socket history `S` and its receipts are the caller's: it answers only for the
-six calls that take the sockets, at a state where Link and IP are reached. -/
+calls that take the sockets, at a state where Link and IP are reached. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open FictionetSpec.Ip.Host IpLayerTop Machines Machines.Calls
@@ -20,7 +20,7 @@ variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 
 /-- The calls that take the sockets. -/
 def IngressSingleCall.takesSockets : IngressSingleCall → Bool
-  | .clock _ _ | .sync | .mark _ | .notices | .transports | .deliver _ | .finish _ => true
+  | .clock _ _ | .sync | .mark _ | .notices | .transports | .deliver _ | .finish _ | .keep _ => true
   | _ => false
 
 /-- The joined receipt of one call. `SocketDid` is the caller's. -/
@@ -79,7 +79,7 @@ theorem ingress_single_laws
     cases ran with
     | configure => exact (plain rfl).elim
     | clock run => exact ⟨log, [], [], .refl log, nofun, live.clock run⟩
-    | sync | mark | transports | receive | release | finish => exact ⟨log, [], [], .refl log, nofun, live⟩
+    | sync | mark | transports | receive | release | finish | keep => exact ⟨log, [], [], .refl log, nofun, live⟩
     | notices _ run =>
       obtain ⟨log', _, _, gained, live'⟩ := live.notices hands ipMtu run
       exact ⟨log', _, _, gained, nofun, live'⟩

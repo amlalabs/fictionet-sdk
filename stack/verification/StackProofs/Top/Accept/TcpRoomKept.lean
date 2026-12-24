@@ -79,7 +79,7 @@ theorem TcpRoomStands.kept_or_over (stands : TcpRoomStands p.tcp p.storage.tcpLa
   cases call with
   | poll _ _ _ ran => exact .inr (stands.over_by_poll entries ran)
   | pollEgress _ _ _ ran => exact .inr (stands.over_by_poll_egress entries ran)
-  | pollIngressSingle _ _ _ ran => exact (stands.after_poll_ingress_single entries ran).imp And.right And.right
+  | pollIngressSingle _ _ _ ran => exact .inr (stands.over_by_poll_ingress_single entries ran)
   | pollMaintenance _ _ _ ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
     exact keep (.clocked loan.slot before.sockets _)

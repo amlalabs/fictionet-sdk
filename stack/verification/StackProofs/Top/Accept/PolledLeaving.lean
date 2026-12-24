@@ -9,9 +9,6 @@ The ledger drops the connection of such a row at a poll when it is over on recor
 ends a poll lets the row go then, so the clause `leaving` of `ProgramOf` holds after a poll that ends with its sweep
 (`StandsWith.leaving_polled`). Every finished poll ends so (`TcpSlotPolled.untouched`).
 
-NOT PROVED here: `leaving` after a `poll_ingress_single` that found no frame. It ends without the sweep, and the ledger
-drops the connection all the same.
-
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,9 +22,9 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State}
 
 /-- A finished poll leaves no mark of a touched table. -/
-theorem _root_.StackGlue.Poll.TcpSlotPolled.untouched {slot : Usize} {before : p.TcpTable} {after : p.Sockets}
-    (polled : TcpSlotPolled p.tcp p.udp slot before after) : after.tcp.touched = false := by
-  obtain ⟨_, _, _, -, finish⟩ := polled
+theorem _root_.StackGlue.Poll.TcpSlotPolled.untouched {slot : Usize} {before after : p.TcpTable}
+    (polled : TcpSlotPolled p.tcp p.udp slot before after) : after.touched = false := by
+  obtain ⟨_, _, _, _, -, finish, rfl⟩ := polled
   unfold sockets.upper.SocketSet.finish_poll at finish
   exact (finish_egress_poll_bookkeeping p.storage.tcpLayer.rows finish).touchedFalse
 

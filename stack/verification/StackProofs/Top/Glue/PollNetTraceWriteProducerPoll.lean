@@ -79,10 +79,11 @@ private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {re
       IngressSingleReceive (recordingDevice p.driver) p.tcp p.udp acquiring active eff (ready.recorded a) frame answer
         (out.recorded b) := by
   cases run with
-  | empty receive =>
+  | empty receive total finish totalAfter =>
     cases made with
     | empty =>
-      exact ⟨_, _, .nothing receive (.done _), fun l => .empty (ready := ready.recorded l) (receive_run receive l)⟩
+      exact ⟨_, _, .nothing receive (.done _), fun l =>
+        .empty (ready := ready.recorded l) (receive_run receive l) total finish totalAfter⟩
     | frame receive' => cases (Library.ok_pair_inj (receive.symm.trans receive')).1
   | frame receive total enter deliver leave release pull' finish totalAfter =>
     cases made with

@@ -112,8 +112,9 @@ with egress. -/
 inductive TcpTablePolled (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (reads : U64) (before : sockets.tcp.TcpSockets TM TE B G C O) (after : Socks) : Prop
   | polled (kept : TcpSocketsPolled tcp reads before after.tcp)
-  | swept {mid : Socks} {swept : Bool} (kept : TcpSocketsPolled tcp reads before mid.tcp)
-      (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid = ok (swept, after))
+  | swept {mid last : Socks} {swept : Bool} (kept : TcpSocketsPolled tcp reads before mid.tcp)
+      (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid = ok (swept, last))
+      (same : after.tcp = last.tcp := by rfl)
 
 /-- The clock step that begins a poll is one of its phases. -/
 theorem TcpTablePolled.from_start {reads : U64} {ss after : Socks}
@@ -121,7 +122,7 @@ theorem TcpTablePolled.from_start {reads : U64} {ss after : Socks}
     TcpTablePolled tcp udp reads ss.tcp after := by
   cases moved with
   | polled kept => exact .polled ((TcpSocketsPolled.clocked ss).trans kept)
-  | swept kept sweep => exact .swept ((TcpSocketsPolled.clocked ss).trans kept) sweep
+  | swept kept sweep same => exact .swept ((TcpSocketsPolled.clocked ss).trans kept) sweep same
 
 /-- A table whose clock is at `reads` stays there. -/
 theorem TcpTablePolled.clock {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {after : Socks}
@@ -131,7 +132,8 @@ theorem TcpTablePolled.clock {reads : U64} {before : sockets.tcp.TcpSockets TM T
     (at_ : before.now = reads) : after.tcp.now = reads := by
   cases moved with
   | polled kept => exact kept.clock at_
-  | swept kept sweep => exact (finish_egress_poll_bookkeeping tcpRows sweep).nowKept.trans (kept.clock at_)
+  | swept kept sweep same =>
+    rw [same]; exact (finish_egress_poll_bookkeeping tcpRows sweep).nowKept.trans (kept.clock at_)
 
 /-- The count of named sockets is still the number of tags, and with none named and nothing pending
 the TCP layer has no deadline. -/
@@ -153,7 +155,8 @@ theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM T
     exact (tcp_wake_max_iff _ tcpRows rested.sound).2 rested.rest
   cases moved with
   | polled kept => exact ⟨ready.entries.keep kept.count (.of_meta kept.entries), rests kept⟩
-  | swept kept sweep =>
+  | swept kept sweep same =>
+    rw [same]
     obtain ⟨count, tags⟩ := finish_egress_poll_tcp_tags tcpEntries sweep
     exact ⟨ready.entries.keep (count.trans kept.count) ((TcpTagsKept.of_meta kept.entries).trans tags),
       tcp_finish_egress_poll_idle_wake tcp udp sweep fun _ none quiet => rests kept none quiet⟩

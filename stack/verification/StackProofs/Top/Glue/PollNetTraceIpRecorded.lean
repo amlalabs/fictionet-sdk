@@ -306,9 +306,9 @@ theorem PollIngressSingleSteps.recorded {s : p.State} {timestamp : time.Instant}
   obtain ⟨after, received⟩ : ∃ after, IngressSingleReceive (recordingDevice p.driver) p.tcp p.udp acquiring active eff
       (PublicProfile.withEntries ready l) frame answer (PublicProfile.withEntries out after) := by
     cases run.receive with
-    | empty receive =>
+    | empty receive total finish totalAfter =>
       obtain ⟨after, again⟩ := (nothing_run receive).from l
-      exact ⟨after, .empty (ready := PublicProfile.withEntries ready l) again⟩
+      exact ⟨after, .empty (ready := PublicProfile.withEntries ready l) again total finish totalAfter⟩
     | frame receive total enter deliver leave release pull finish totalAfter =>
       obtain ⟨after, _, taken, released⟩ := (frame_run receive release).from l
       exact ⟨after, .frame (ready := PublicProfile.withEntries ready l) taken total enter deliver leave released pull finish

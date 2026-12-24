@@ -127,7 +127,11 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
   rw [clockedSockets_udp] at start
   refine start.trans ?_
   cases run.receive with
-  | empty => exact .refl _
+  | empty _ _ finish _ =>
+    unfold sockets.upper.SocketSet.finish_poll at finish
+    dsimp only
+    rw [udpFinishEgress_same finish]
+    exact .refl _
   | frame _ _ _ deliver _ _ pull finish _ =>
     have delivered := udpDeliverFrame_aged storage entriesLaw deliver
     have pulled := udpPullPhase_aged storage entriesLaw pull
