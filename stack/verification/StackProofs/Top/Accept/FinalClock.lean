@@ -32,7 +32,8 @@ theorem ipRules_eq (c : CallRan codeOffsets s n call m next seen entries calls i
 /-- The text's rules of TCP are the model's. -/
 theorem tcpRules_eq (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     tcpRules codeOffsets s = m.tcpRules := by
-  rw [tcpRules_code, c.stood.settings.model.tcp, c.stood.settings.model.tcpKey, c.stood.settings.model.cookieKey, c.stood.settings.model.mtu]
+  rw [tcpRules_code, c.stood.settings.model.tcp, c.stood.settings.model.tcpKey,
+    c.stood.settings.model.cookieKey, c.stood.settings.model.mtu]
 
 /-- What the call added to the model's logs of Link and IP is on their clock at the time of the step. -/
 theorem lowerStamped (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
