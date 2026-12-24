@@ -127,6 +127,30 @@ theorem PublicCall.UdpMadeOf.others (made : call.UdpMadeOf m next seen) :
     | Err _ => exact made.elim
   | _ => exact made.elim
 
+/-- What UDP logged in such a call: the items of a bind, or the events of the one datagram that was queued. -/
+theorem PublicCall.UdpMadeOf.udps (made : call.UdpMadeOf m next seen) :
+    (∃ items : List UdpPullHistoryItem,
+      PublicObservation.udps seen = items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)) ∨
+    ∃ s, UdpSendEvents s (PublicObservation.udps seen) := by
+  have sent {s : PublicUdpSend} (made : UdpSendMade m s next seen) :
+      ∃ s, UdpSendEvents s (PublicObservation.udps seen) := by
+    obtain ⟨run, added, _, _, events, _, _, rfl⟩ := made
+    exact ⟨s, by rw [(udpSendSeen_udp (p := p) run added).2]; exact events⟩
+  cases call with
+  | bindUdp =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := made
+    exact .inl ⟨_, (udpRan_seen_udp (p := p) _ _).2⟩
+  | udpSendSlice _ _ _ _ answer =>
+    cases answer with
+    | Ok _ => obtain ⟨_, _, _, _, _, _, made⟩ := made; exact .inr (sent made)
+    | Err _ => exact made.elim
+  | udpSendWritten _ _ answer =>
+    cases answer with
+    | Ok _ => obtain ⟨_, _, _, _, _, _, _, _, _, made⟩ := made; exact .inr (sent made)
+    | Err _ => exact made.elim
+  | _ => exact made.elim
+
 #print axioms PublicCall.UdpMadeOf.others
+#print axioms PublicCall.UdpMadeOf.udps
 
 end StackGlue.Poll

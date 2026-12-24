@@ -1,17 +1,12 @@
-import StackProofs.Top.Accept.StandsStep
-import StackProofs.Top.Glue.PollPublicNetOwnedTcpRefusal
-import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsLedger
-import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
-import StackProofs.Top.Glue.PollTcpTableRanClose
-import StackProofs.Top.Glue.PollTcpTableRanSettings
+import StackProofs.Top.Accept.KeepsNoHostCall
+import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.NoHostCalls
 
-/-! # The step law for the TCP calls the socket set refused
+/-! # The step law for the TCP calls the socket set refused by itself
 
-`KeepsProgram` for `remove_tcp`, `release_tcp`, `abort` and `set_options` of a TCP socket, each for the
-call that answered `Err`: the code made no host call (`PublicCall.TcpCallsOf []`), so the step of the
-model saw nothing, the state is the one before, and the ledger stays.
-
-The same calls answering `Ok` are NOT here. Not a clause of the whole-stack statement. -/
+`KeepsProgram` for `remove_tcp`, `release_tcp`, `abort`, `set_options`, `listen`, `connect`, `accept` and `close`
+refused before any host call. The same calls refused by TCP are NOT here. Not a clause of the whole-stack
+statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -21,105 +16,111 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
+variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {handle : sockets.TcpHandle}
+  {minted : handle.tag ≠ 0#u64}
 
 theorem keepsProgram_removeTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (e : sockets.InvalidHandle) (next : p.Sockets)
     (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
     KeepsProgram o s (PublicCall.removeTcp (p := p) (before := before) handle minted (.Err e) next ran) := by
-  obtain ⟨refused, rfl⟩ := socketSet_remove_tcp_invalid_handle_iff.mp ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call (by
-    simp [PublicCall.TcpCallsOf, tcpRemoveTcpCalls, refused, core.result.Result.Insts.CoreOpsTry.branch])
-  obtain rfl := no_items read rfl
-  have said := shown.said
-  obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
-  have told_ := tells.1
-  rw [said] at told_
-  have same : g = told := told_.2.2.symm
-  subst same
-  have t : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  subst t
-  obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
-    (by simp [Step.noPoll, said, shownBy]) onDevice.1 (by simp [said, shownBy]) (by simp [said, shownBy])
-    (by simp [Step.givesNothing, said, shownBy])
-  exact program
+  obtain ⟨-, rfl⟩ := socketSet_remove_tcp_invalid_handle_iff.mp ran
+  exact keepsProgram_no_call rfl (removeTcp_refused_no_call ran) fun program tells => tells.2.2 ▸ program
 
 theorem keepsProgram_releaseTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (e : sockets.InvalidHandle) (next : p.Sockets)
     (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Err e, next)) :
     KeepsProgram o s (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Err e) next ran) := by
-  obtain ⟨refused, rfl⟩ := socketSet_release_tcp_invalid_handle_readback ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call (by
-    simp [PublicCall.TcpCallsOf, tcpReleaseTcpCalls, refused, core.result.Result.Insts.CoreOpsTry.branch])
-  obtain rfl := no_items read rfl
-  have said := shown.said
-  obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
-  have told_ := tells.1
-  rw [said] at told_
-  have same : g = told := told_.2.2.symm
-  subst same
-  have t : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  subst t
-  obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
-    (by simp [Step.noPoll, said, shownBy]) onDevice.1 (by simp [said, shownBy]) (by simp [said, shownBy])
-    (by simp [Step.givesNothing, said, shownBy])
-  exact program
+  obtain ⟨-, rfl⟩ := socketSet_release_tcp_invalid_handle_readback ran
+  exact keepsProgram_no_call rfl (releaseTcp_refused_no_call ran) fun program tells => tells.2.2 ▸ program
 
 theorem keepsProgram_abortTcp_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (e : sockets.InvalidHandle) (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Err e, next)) :
     KeepsProgram o s (PublicCall.abortTcp (p := p) (before := before) handle minted (.Err e) next ran) := by
-  obtain ⟨refused, rfl⟩ := tcpSockets_abort_err_spec ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call (by
-    simp [PublicCall.TcpCallsOf, tcpAbortCalls, refused, core.result.Result.Insts.CoreOpsTry.branch])
-  obtain rfl := no_items read rfl
-  have said := shown.said
-  obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
-  have told_ := tells.1
-  rw [said] at told_
-  have same : g = told := told_.2.2.symm
-  subst same
-  have t : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  subst t
-  obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
-    (by simp [Step.noPoll, said, shownBy]) onDevice.1 (by simp [said, shownBy]) (by simp [said, shownBy])
-    (by simp [Step.givesNothing, said, shownBy])
-  exact program
+  obtain ⟨-, rfl⟩ := tcpSockets_abort_err_spec ran
+  exact keepsProgram_no_call rfl (abortTcp_refused_no_call ran) fun program tells => tells.2.2 ▸ program
 
 theorem keepsProgram_setTcpOptions_refused (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (e : sockets.tcp.OptionsError) (next : p.TcpTable)
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (.Err e, next)) :
     KeepsProgram o s
       (PublicCall.setTcpOptions (p := p) (before := before) handle minted options (.Err e) next ran) := by
-  have why := tcpSockets_set_options_err_spec ran
   obtain rfl := tcpSockets_set_options_err_eq ran
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
-  obtain ⟨rfl, rfl⟩ := saw.of_no_call (by
-    rcases why with ⟨-, refused⟩ | ⟨-, zero⟩
-    · simp [PublicCall.TcpCallsOf, tcpSetOptionsCalls, refused]
-    · rcases tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with refused | ⟨slot, entry, at_⟩
-      · simp [PublicCall.TcpCallsOf, tcpSetOptionsCalls, refused]
-      · simp [PublicCall.TcpCallsOf, tcpSetOptionsCalls, at_.selected, zero])
-  obtain rfl := no_items read rfl
-  have said := shown.said
-  obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
-  have told_ := tells.1
-  rw [said] at told_
-  have same : g = told := told_.2.1.symm
-  subst same
-  have t : tcpNow = g.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
-  subst t
-  obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
-    (by simp [Step.noPoll, said, shownBy]) onDevice.1 (by simp [said, shownBy]) (by simp [said, shownBy])
-    (by simp [Step.givesNothing, said, shownBy])
-  exact program
+  exact keepsProgram_no_call rfl (setTcpOptions_refused_no_call ran) fun program tells => tells.2.1 ▸ program
+
+theorem keepsProgram_listen_unknown {at_ : sockets.ListenEndpoint}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ =
+      ok (.Err .InvalidHandle, before.sockets.tcp)) :
+    KeepsProgram o s (PublicCall.listen (p := p) handle minted at_ _ _ ran) :=
+  keepsProgram_no_call rfl (listen_unknown_no_call row ran)
+    fun program tells => tells.2.2 ▸ program
+
+theorem keepsProgram_listen_port {at_ : sockets.ListenEndpoint} {place : Usize} (zero : at_.port = 0#u16)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
+    (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle at_ =
+      ok (.Err .Unaddressable, before.sockets.tcp)) :
+    KeepsProgram o s (PublicCall.listen (p := p) handle minted at_ _ _ ran) :=
+  keepsProgram_no_call rfl (listen_port_no_call zero row ran)
+    fun program tells => tells.2.2 ▸ program
+
+/-- `connect` refused with no host call: an unknown handle, a connection in the way, or no ends to open. -/
+theorem keepsProgram_connect_no_call {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint}
+    {e : sockets.tcp.ConnectError}
+    (why : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()) ∨
+      ∃ place state, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place) ∧
+        sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state ∧
+        (tcpConnectFrom state = false ∨ tcpConnectFrom state = true ∧
+          ∃ e, sockets.tcp_calls.active_ends before.ifaceState.cx remote from_ = ok (.Err e)))
+    (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ =
+      ok (.Err e, before.sockets.tcp, before.ifaceState.cx)) :
+    KeepsProgram o s (PublicCall.connect (p := p) handle minted remote from_ _ _ _ ran) := by
+  refine keepsProgram_no_call rfl ?_ fun program tells => tells.2.1 ▸ program
+  rcases why with row | ⟨_, _, row, read, why⟩
+  · exact connect_unknown_no_call row ran
+  · exact connect_busy_no_call row read why ran
+
+theorem keepsProgram_accept_unknown {listener : sockets.listener.Listening}
+    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} (row : listener.row = some handle)
+    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
+      ok (.Err .InvalidHandle, before.sockets, listener)) :
+    KeepsProgram o s (PublicCall.accept (p := p) listener named _ _ _ ran) :=
+  keepsProgram_no_call rfl (accept_unknown_no_call row status ran)
+    fun program tells => tells.2.1 ▸ program
+
+/-- A listener on port 0 whose row is CLOSED with nothing to hand over. -/
+theorem keepsProgram_accept_port {listener : sockets.listener.Listening}
+    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {st : sockets.tcp.TcpStatus} {place : Usize}
+    (zero : listener.«local».port = 0#u16) (held : listener.row = some handle)
+    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st)) (closed : st.state =
+    .Closed)
+    (nothing : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets handle = ok true)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
+      ok (.Err .Unaddressable, before.sockets, listener)) :
+    KeepsProgram o s (PublicCall.accept (p := p) listener named _ _ _ ran) :=
+  keepsProgram_no_call rfl (accept_port_no_call zero held status closed nothing row ran)
+    fun program tells => tells.2.1 ▸ program
+
+theorem keepsProgram_close_unknown
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
+    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle =
+      ok (.Err .InvalidHandle, before.sockets.tcp)) :
+    KeepsProgram o s (PublicCall.closeTcp (p := p) handle minted _ _ ran) :=
+  keepsProgram_no_call rfl (close_unknown_no_call row ran)
+    fun program tells =>
+      tells.2.1 ▸ program.ending_unheld fun held => program.tcp_not_refused held row
 
 #print axioms keepsProgram_removeTcp_refused
 #print axioms keepsProgram_releaseTcp_refused
 #print axioms keepsProgram_abortTcp_refused
 #print axioms keepsProgram_setTcpOptions_refused
+#print axioms keepsProgram_listen_unknown
+#print axioms keepsProgram_listen_port
+#print axioms keepsProgram_connect_no_call
+#print axioms keepsProgram_accept_unknown
+#print axioms keepsProgram_accept_port
+#print axioms keepsProgram_close_unknown
 
 end StackAccept

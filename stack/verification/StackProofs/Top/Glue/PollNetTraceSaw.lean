@@ -42,17 +42,19 @@ refused by itself. A bind the layer heard and a datagram that was queued are `ma
 `PublicCall.UdpMadeOf` names (PollNetTraceUdpSends.lean), with UDP's own events under an exists.
 
 THE SETTINGS (`setting`): the call made the step `PublicCall.SettingOf` names (PollNetTraceSettingCalls.lean):
-the model after and what was shown, each a function of the call's arguments, its answer and the native
-states before and after. Stated so far for: `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`,
-`leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`. NOT for `learnNeighbour4`, `syncSockets`,
-`setIpAddrs`.
+the model after and what was shown. Each is a function of the call's arguments, its answer and the native
+states before and after for: `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`,
+`leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`. For `learnNeighbour4`, `setIpAddrs` and `syncSockets`
+it names the calls the code made and what each logged, but some of it is NOT FIXED: that file says what.
 
 THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
-from a configuration that was due) and TCP's own events are on the clock the stack has after the call
-(`PublicTcpTimed`). Which events they are is NOT FIXED here: `Valid` and `PublicReached`, which stand
+from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
+events are on the clock the stack has after the call (`PublicTcpTimed`). Which events they are is NOT FIXED here:
+  `Valid` and `PublicReached`, which stand
 beside `Saw` everywhere it is used, say what they fit.
 
-NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
+Every public call has a case, and its native code made such a step (`public_call_stepsSaw`,
+PollNetTraceSteps.lean). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

@@ -13,6 +13,7 @@ an OPEN on a handle the program holds. Nothing here is a clause of the whole-sta
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -22,12 +23,6 @@ namespace StackAccept
 open StackGlue.Poll
 
 variable {p : PublicProfile}
-
-/-- The two TCP-record clauses of `ProgramOf` (`over` and `shown`) at a ledger and record. -/
-structure TcpRecordFields (o : Offsets) (s : Settings) (g : Program) (r : Records) : Prop where
-  over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
-    ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
-  shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
 
 /-- Frame `ProgramOf` across a TCP call that leaves UDP's table and UDP's records untouched. -/
 theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}
@@ -105,11 +100,12 @@ theorem saw_tcp_step {before after : p.State} {call : PublicCall p before after}
     (saw : call.Saw m next seen) (has : call.TcpCallsOf calls0) :
     ∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧
       next = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
-  rcases saw.cases with ⟨_, _, noTcp, _, _⟩ | hTcp | ⟨_, hUdp, _, _⟩ | hSet
+  rcases saw.cases has.no_poll with ⟨_, _, noTcp, _, _⟩ | hTcp | ⟨_, hUdp, _, _⟩ | hSet | hMade
   · exact (noTcp calls0 has).elim
   · exact hTcp
   · exact (has.not_udp m _ hUdp).elim
   · exact (hSet.no_tcp calls0 has).elim
+  · exact (has.not_made hMade).elim
 
 /-- Host calls whose row-count invariance is proved in `TcpTop`. -/
 def KeepCountCall : TcpSettleCall → Prop
@@ -299,7 +295,9 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
     (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot)
     (runs : RunsWith (userCalls r'.tcpEvents) nm (g'.options h))
-    (recFields : TcpRecordFields o s g' r') :
+    (over : ∀ k n, g'.over k ≠ none → g'.nm k = some n → ConnectionNow o s r' n fun _ log =>
+      ended (proj (entries log)) = true ∨ userEnded log = true)
+    (shown : ShownReceivable o s g' r') :
     TcpTableOf o s set' g' r' := by
   obtain ⟨selSlot, entry, selected⟩ :=
     match tcpEntryAt_or_refused p.storage.tcpEntries set.tcp h with
@@ -414,8 +412,8 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
         obtain ⟨e, a1, -, -, gen'⟩ := hSameRows.back row e' at'
         rw [hG'.2.2.2.2.2.2.1, hG0.2.2.2.2.2.1, gen']
         exact table.tcpRows row e a1
-      over := recFields.over
-      shown := recFields.shown
+      over := over
+      shown := shown
       runs := table.runs_after ((table.tcps h).mpr ⟨entry, tcpNamed_of_selected minted selected⟩) events
         (fun c mem n setting data is => (sets c mem n setting data is).trans hSlotEq.symm)
         (fun k ne => by simp [hG'.2.1, hG0.2.1, hG'.2.2.2.2.1, hG0.2.2.2.2.1, put, ne])

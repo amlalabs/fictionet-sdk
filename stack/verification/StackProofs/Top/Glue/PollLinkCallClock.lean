@@ -1,0 +1,31 @@
+import StackProofs.Top.Driven.Call
+
+/-! # The time of what a direct call of the stack adds to Link's log -/
+
+open Aeneas Aeneas.Std fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {s : Stack R MB}
+
+/-- On Ethernet the clock of the stack. On bare IP Link's own, which the call does not move and which may be
+behind the stack's. -/
+def linkCallClock (s : Stack R MB) : U64 :=
+  match s.link.medium with
+  | .Ip => s.link.now
+  | .Ethernet => s.last_now
+
+theorem linkCallClock_ip (on : s.link.medium = .Ip) : linkCallClock s = s.link.now := by
+  simp only [linkCallClock, on]
+
+theorem linkCallClock_ethernet (on : s.link.medium = .Ethernet) : linkCallClock s = s.last_now := by
+  simp only [linkCallClock, on]
+
+theorem linkCallClock_le (behind : s.link.now.val ≤ s.last_now.val) : (linkCallClock s).val ≤ s.last_now.val := by
+  cases medium : s.link.medium with
+  | Ip => simpa only [linkCallClock_ip medium] using behind
+  | Ethernet => simp only [linkCallClock_ethernet medium, Nat.le_refl]
+
+end StackGlue.Poll

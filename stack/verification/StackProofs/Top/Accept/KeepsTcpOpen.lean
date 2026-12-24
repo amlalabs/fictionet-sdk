@@ -1,4 +1,5 @@
 import StackProofs.Top.Accept.KeepsTcpRan
+import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Glue.PollTcpTableRanOpen
 import StackProofs.Top.Glue.PollTcpTableRanConnect
@@ -28,19 +29,18 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next))
     {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
     {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r)
+    (stands : StandsWith codeOffsets s n before m g r)
     (saw : (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran).Saw m nx seen)
     (shown : StepOf (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (hNoRepNew : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (recordsSeen seen items).tcpEvents) →
-      reportsOn nm (recordsSeen seen items).tcpEvents = [])
-    (recFields : TcpRecordFields o s
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+    (base : BaseAsAsked s m) (reached : PublicReached p (before.withTcp next) nx)
+    (shownKept : ShownReceivable codeOffsets s
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :
-    ProgramOf o s (before.withTcp next)
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+    ProgramOf codeOffsets s (before.withTcp next)
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
@@ -83,20 +83,18 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
   let g0 : Program := g.opened handle nm (some endpoint)
-  have hAfter := Program.after_tcp_step o s g0 step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+  have hAfter := Program.after_tcp_step codeOffsets s g0 step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
     (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow hNoPoll onDevice.1 (by rw [hMore])
-  have hFields : (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+  have hFields : (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
       (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).limit = g.limit ∧
-      (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
       (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).anyIp = g.anyIp ∧
-      (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
       (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).settledAt = none := by
     simp [Program.after, said, shownBy, g0, Program.opened]
-  have hNoRep : reportsOn nm (tcpHostEvents calls) = [] := by
-    have := hNoRepNew nm ⟨.OpenPassive slot endpoint.port bound, by rw [hMore]; exact hMem⟩
-    simpa [hMore] using this
+  have hNoRep : reportsOn nm (tcpHostEvents calls) = [] := stands.not_reported ran0 hCallsEq rfl hPost
   have hTable := tcpTableOf_after_open (set := before.sockets) (set' := (before.withTcp next).sockets)
-    (g := g) (g0 := g0) (g' := g0.after o s step _ _ g.tcpNow) (r := r)
+    (g := g) (g0 := g0) (g' := g0.after codeOffsets s step _ _ g.tcpNow) (r := r)
     (r' := r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
     (more := recordsSeen (tcpRanSeen (p := p) steps calls) [])
     minted stands.program.tcpTable hPlaces' hEp hRead hRow hNmRow hRef' hLen' hAt' hOther'
@@ -106,7 +104,15 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
     (by simp [Records.and, hMore]) hSets
-    (by rw [hAfter.2.2.2.2.2.1]; rw [← hMore] at runsTold; exact runsTold) recFields
+    (by rw [hAfter.2.2.2.2.2.1]; rw [← hMore] at runsTold; exact runsTold)
+    (fun k n over has => by
+      rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at over
+      rw [hAfter.2.1] at has
+      by_cases eq : k = handle
+      · subst eq; simp [g0, Program.opened, put] at over
+      · exact stands.over_after base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
+          (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
+    shownKept
   exact stands.program.frame_tcp_records rfl
     (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
     ⟨hAfter.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.1,
@@ -115,7 +121,8 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
     hTable (hFields.1.trans stands.program.limit) (hFields.2.1.trans stands.program.anyIp)
     ⟨now, nowRan, at_⟩ ⟨_, shown.addressing, rfl⟩
-    ((stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState g0).after o s step _ _ g.tcpNow hNothing)
+    ((stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState g0).after
+      codeOffsets s step _ _ g.tcpNow hNothing)
     (stands.program.tcpNow.trans (congrArg UScalar.val hNow).symm)
     (by intro polled last; rw [hFields.2.2] at last; cases last)
 
@@ -128,19 +135,18 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       remote from_ = ok (.Ok (), next, cx'))
     {n : Nat} {m nx : PublicModel p} {seen : List (PublicObservation p)} {g told : Program} {r : Records}
     {step : Step} {items : List UdpItem} {tcpNow : Nat}
-    (stands : StandsWith o s n before m g r)
+    (stands : StandsWith codeOffsets s n before m g r)
     (saw : (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran).Saw m nx seen)
     (shown : StepOf (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) step)
     (read : UdpItemsOf (PublicObservation.udps seen) items)
-    (tells : Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
+    (tells : Tells codeOffsets s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step)
     (clock : TcpClock g step tcpNow)
-    (hNoRepNew : ∀ nm, (∃ c, UserCall.opened c nm ∈ userCalls (recordsSeen seen items).tcpEvents) →
-      reportsOn nm (recordsSeen seen items).tcpEvents = [])
-    (recFields : TcpRecordFields o s
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+    (base : BaseAsAsked s m) (reached : PublicReached p (before.withTcp next) nx)
+    (shownKept : ShownReceivable codeOffsets s
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items))) :
-    ProgramOf o s { before.withTcp next with ifaceState := { before.ifaceState with cx := cx' } }
-      (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
+    ProgramOf codeOffsets s { before.withTcp next with ifaceState := { before.ifaceState with cx := cx' } }
+      (told.after codeOffsets s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   have hMtu : before.ifaceState.cx.device_ip_mtu = m.base.mtu := stands.reached.lower.deviceMtu
   obtain ⟨calls0, named0, ran0⟩ :=
@@ -188,20 +194,18 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
     dials := (g.opened handle nm none).dials ++
       [⟨⟨srcTold, portTold, remote⟩, handle, nm, step.now, g.sent.length, g.got.length,
         (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }).linkLog.length⟩] }
-  have hAfter := Program.after_tcp_step o s g0 step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+  have hAfter := Program.after_tcp_step codeOffsets s g0 step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
     (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow hNoPoll onDevice.1 (by rw [hMore])
-  have hFields : (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+  have hFields : (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
       (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).limit = g.limit ∧
-      (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
       (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).anyIp = g.anyIp ∧
-      (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
       (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow).settledAt = none := by
     simp [Program.after, said, shownBy, g0, Program.opened]
-  have hNoRep : reportsOn nm (tcpHostEvents calls) = [] := by
-    have := hNoRepNew nm ⟨.OpenActive slot source port remote.address remote.port, by rw [hMore]; exact hMem⟩
-    simpa [hMore] using this
+  have hNoRep : reportsOn nm (tcpHostEvents calls) = [] := stands.not_reported ran0 hCallsEq rfl hPost
   have hTable := tcpTableOf_after_open (set := before.sockets) (set' := (before.withTcp next).sockets)
-    (g := g) (g0 := g0) (g' := g0.after o s step _ _ g.tcpNow) (r := r)
+    (g := g) (g0 := g0) (g' := g0.after codeOffsets s step _ _ g.tcpNow) (r := r)
     (r' := r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
     (more := recordsSeen (tcpRanSeen (p := p) steps calls) [])
     minted stands.program.tcpTable hPlaces' hEp hRead hRow hNmRow hRef' hLen' hAt' hOther'
@@ -211,18 +215,26 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
       hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2⟩
     (by simp [Records.and, hMore]) hSets
-    (by rw [hAfter.2.2.2.2.2.1]; rw [← hMore] at runsTold; exact runsTold) recFields
+    (by rw [hAfter.2.2.2.2.2.1]; rw [← hMore] at runsTold; exact runsTold)
+    (fun k n over has => by
+      rw [hAfter.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1] at over
+      rw [hAfter.2.1] at has
+      by_cases eq : k = handle
+      · subst eq; simp [g0, Program.opened, put] at over
+      · exact stands.over_after base reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
+          (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
+    shownKept
   have hGivenCx : GivenOf { before.ifaceState with cx := cx' }
-      (g0.after o s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
+      (g0.after codeOffsets s step (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) []))
         (recordsSeen (tcpRanSeen (p := p) steps calls) []) g.tcpNow) := by
-    have hG0 := (stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState g0).after o s step _ _ g.tcpNow hNothing
+    have hG0 := (stands.program.given.frame rfl rfl rfl : GivenOf before.ifaceState g0).after codeOffsets s step _ _ g.tcpNow hNothing
     have hGivenSame : ({ before.ifaceState with cx := cx' } : p.Iface).cx.given = before.ifaceState.cx.given := by
       rw [hCxFrame]
     exact hG0.of_reads (fun _ => rfl) (fun _ => rfl)
       (StackEffect.interface_ip_addrs_of_given (by rw [hGivenSame]))
       (StackEffect.interface_routes_of_given (by rw [hGivenSame]))
   have hAddrsCx : ∃ addressing, iface.InterfaceOf.addressing { before.ifaceState with cx := cx' } = ok addressing ∧
-      (g0.after o s step _ _ g.tcpNow).addrs = heldBy addressing := by
+      (g0.after codeOffsets s step _ _ g.tcpNow).addrs = heldBy addressing := by
     refine ⟨step.addressing, ?_, rfl⟩
     have hA := shown.addressing
     unfold iface.InterfaceOf.addressing at hA ⊢

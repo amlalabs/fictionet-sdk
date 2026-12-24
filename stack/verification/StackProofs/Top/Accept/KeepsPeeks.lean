@@ -19,10 +19,10 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 
-/-- A ledger that differs in the octets shown, when those are what a RECEIVE may give. -/
+/-- A ledger that differs in the octets shown, when the clause `shown` holds of them. -/
 theorem ProgramOf.with_shown {state : p.State} {g : Program} {r : Records} (program : ProgramOf o s state g r)
     (shown' : sockets.TcpHandle → List U8)
-    (holds : ∀ h, shown' h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (shown' h)) :
+    (holds : ShownReceivable o s { g with shown := shown' } r) :
     ProgramOf o s state { g with shown := shown' } r :=
   { program with
     tcp := fun h e named =>
@@ -103,26 +103,15 @@ private theorem keeps_tcpShown {call : PublicCall p before before} (free : call.
     refine keeps_same stands.reached stands.records stands.table (stands.program.with_shown _ ?_) shown
       (quietDevice step shown)
       quiet.1 quiet.2.1 quiet.2.2.1 quiet.2.2.2
-    intro k some_
+    intro k
     by_cases here : k = h
     · subst here
       by_cases short : octets.length ≤ (g.shown k).length
-      · have same : put g.shown k (if octets.length ≤ (g.shown k).length then g.shown k else octets) k = g.shown k := by
-          simp [put, short]
-        rw [same] at some_ ⊢
-        exact stands.program.shown k some_
-      · have same : put g.shown k (if octets.length ≤ (g.shown k).length then g.shown k else octets) k = octets := by
-          simp [put, short]
-        have full : octets ≠ [] := by
-          intro none_
-          subst none_
-          simp at short
-        rw [same]
-        exact ⟨nm, named, by simpa [full] using may⟩
-    · have same : put g.shown h (if octets.length ≤ (g.shown h).length then g.shown h else octets) k = g.shown k := by
-        simp [put, here]
-      rw [same] at some_ ⊢
-      exact stands.program.shown k some_
+      · simpa [put, short] using stands.program.shown k
+      · have full : octets ≠ [] := by rintro rfl; simp at short
+        have now : ShownWaits o s r (g.nm k) octets := fun _ => ⟨nm, named, .inl (by simpa [full] using may)⟩
+        simpa [put, short] using now
+    · simpa [put, here] using stands.program.shown k
 
 /-- A call that shows a datagram of a UDP socket. -/
 private theorem keeps_udpShown {call : PublicCall p before before} (free : call.layerFree = true)

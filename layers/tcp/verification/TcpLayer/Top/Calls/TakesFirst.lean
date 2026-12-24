@@ -21,20 +21,18 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv}
   {h : List LayerEvSettle}
 
-/-- For `option` a function that gives the first of the values. `now` is any connection of the reading that a name has
-now, an ended one too. -/
-theorem reading_takes_first (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+/-- `reading_takes_first` of the reading of the invariant. -/
+theorem takes_first {cs : Nat → List (Inc Msg)}
+    (own : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
+      cs (tcpCookieTags cookieKey))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs (project l))
     (option : List Nat → Nat) (first : ∀ v vs, option (v :: vs) = v) :
-    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
-        cs (tcpCookieTags cookieKey) ∧
-      ∀ nm ∈ names (toHostLog (project l)), ∀ c log,
-        current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) →
-        ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest →
-          (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
-          (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues)) := by
-  obtain ⟨-, _, base, -, -⟩ := rel
-  obtain ⟨cs, own, rows, -⟩ := base.witness
-  refine ⟨cs, own, fun nm named c log now syn rest syns => ?_⟩
+    ∀ nm ∈ names (toHostLog (project l)), ∀ c log,
+      current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) →
+      ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest →
+        (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
+        (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues)) := by
+  intro nm named c log now syn rest syns
   obtain ⟨inside, rfl⟩ := current_is_last (own.1 nm named) now
   have values : FirstOf c.agreed syn := by
     obtain ⟨_, _, valid⟩ := TcpLayerTopFrameSends.events_of_reads own named inside
@@ -57,5 +55,20 @@ theorem reading_takes_first (rel : TcpRel mem laws config key cookieKey deviceMt
   · intro some_
     obtain ⟨v, vs, is⟩ := List.exists_cons_of_ne_nil some_
     rw [is, first]; exact values.2 v (by rw [is]; rfl)
+
+/-- For `option` a function that gives the first of the values. `now` is any connection of the reading that a name has
+now, an ended one too. -/
+theorem reading_takes_first (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (option : List Nat → Nat) (first : ∀ v vs, option (v :: vs) = v) :
+    ∃ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (project l))
+        cs (tcpCookieTags cookieKey) ∧
+      ∀ nm ∈ names (toHostLog (project l)), ∀ c log,
+        current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) →
+        ∀ syn rest, peerSyns (proj (entries log)) = syn :: rest →
+          (syn.mssValues ≠ [] → c.agreed.sendMss = flooredMss (option syn.mssValues)) ∧
+          (syn.wsValues ≠ [] → c.agreed.sndShift = effectiveShift (option syn.wsValues)) := by
+  obtain ⟨-, _, base, -, -⟩ := rel
+  obtain ⟨cs, own, rows, -⟩ := base.witness
+  exact ⟨cs, own, takes_first own rows option first⟩
 
 end TcpTop
