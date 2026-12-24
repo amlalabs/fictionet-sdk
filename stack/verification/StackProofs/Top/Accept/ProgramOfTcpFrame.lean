@@ -52,8 +52,8 @@ structure SameTcpRows (set set' : p.Sockets) : Prop where
 theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
     (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
     (rows : SameTcpRows state.sockets state'.sockets)
-    (held : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst state.sockets.tcp.host
-      state'.sockets.tcp.host)
+    (held : TcpLayerTopJoin.RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False)
+      state.sockets.tcp.host state'.sockets.tcp.host)
     (places : TcpPlaces s state'.sockets.tcp)
     (same : Program.SameButTcpSockets g g')
     (tcp : ∀ h e, TcpNamed state'.sockets h e → TcpSocketOf state'.sockets g' h e)
@@ -88,7 +88,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     obtain ⟨e, at_, -, state_, -⟩ := rows.back row e' at'
     rw [same.leaving]
     obtain ⟨x, mem, is, had⟩ := before.leaving row e at_ (state_.symm.trans left)
-    exact ⟨x, mem, is, had.step (opens := fun _ => False) held.heldBut id⟩
+    exact ⟨x, mem, is, had.step held id⟩
   tcpRows := by
     intro row e' at'
     obtain ⟨e, at_, -, -, generation⟩ := rows.back row e' at'

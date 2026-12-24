@@ -52,7 +52,7 @@ private theorem fresh_row {options : sockets.tcp.TcpOptions} {added : p.Sockets}
     cases nm
   refine ⟨minted, program.unheld fresh new, udp, named, ?_⟩
   rw [← Program.reported_nothing { g.withoutTcp fresh with .. }]
-  refine of_.written written (of_.tcpPlaces.ran made (List.forall_mem_nil _) (written.places of_.tcpPlaces)) ?_ rfl
+  refine of_.written written (of_.tcpPlaces.ran made (written.places of_.tcpPlaces)) ?_ rfl
     of_.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, was.with_options written.epoch taken⟩
       gone := fun not_ => (not_ held).elim

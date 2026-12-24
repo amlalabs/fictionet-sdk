@@ -66,7 +66,7 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
   have onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c := by
     rintro ⟨question, answer⟩ mem
     have within := (made.1.within _ mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
-    obtain ⟨_, rfl | rfl⟩ := ended mem <;> exact ⟨trivial, nofun, within⟩
+    obtain ⟨_, rfl | rfl⟩ := ended mem <;> exact ⟨nofun, nofun, within⟩
   refine stands.keeps_written reached named made onRow shown tells clock rfl { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
@@ -74,9 +74,9 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => by rw [one]; rfl
       over := fun is has => over (by simpa [Program.ending, put] using is) has
-      shown := stands.shown_after reached made rfl rfl (k := handle)
+      shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
-        fun _ _ _ _ _ _ mem => (onRow _ mem).counts.elim
+        fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, is | is⟩ := ended mem <;> cases is
       runs := fun nm has => ?_ }
   · constructor <;> intro k ne <;> simp_all [Program.ending, put]
   · change RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm (g.options handle)

@@ -74,7 +74,8 @@ theorem ProgramOf.tcp_reports {g'' : Program} (program : ProgramOf o s before g 
   have epoch : next.epoch = before.sockets.tcp.epoch := congrArg (fun t => t.epoch) written.frame
   have clock : next.now = before.sockets.tcp.now := congrArg (fun t => t.now) written.frame
   refine program.frame_tcp rfl (sameTcpRows_of_written written rfl rfl rfl)
-    (.of_rows (congrArg (·.host.rows) written.frame)) (program.tcpPlaces.written written)
+    (TcpLayerTopJoin.HoldersKept.of_rows (congrArg (·.host.rows) written.frame)).heldBut
+    (program.tcpPlaces.written written)
     ⟨same.tcps, same.nm, same.shown, same.udps, same.port, same.bound, same.draft, same.drafted, same.next,
       same.udpOptions, same.leaving, same.tcpRows, same.udpRows, same.over, same.udpError, same.permitted, same.options⟩
     ?_ limit anyIp now addrs given (by rw [tcpNow]; exact congrArg (·.val) clock.symm)

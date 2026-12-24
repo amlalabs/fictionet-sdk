@@ -10,9 +10,8 @@ import StackProofs.Top.Glue.PollNetTraceSawOne
 
 `CallShows.tcp` asks at every call that TCP's events are on TCP's clock: the time of the step after a poll,
 and the time TCP had before after any other call (`tcpNow` of the ledger, which is the clock of the native
-TCP table, TcpClockRun.lean). Here it is proved of the steps `PublicCall.Saw` names, which is what `RunFrom`
-(RunRecords.lean) asks, from records with the model's TCP log. `MadeAsAsked.tcpRules_base` gives the
-settings of a run.
+TCP table, TcpClockRun.lean). Here it is proved of the steps `PublicCall.Saw` names, from records with the
+model's TCP log. `MadeAsAsked.tcpRules_base` gives the settings of a run.
 
 NOT PROVED HERE: the clause at `tcpSendSlice` and `tcpRecvSlice` (`tcpByPlace`). TCP makes their SEND and
 RECEIVE on a row by its place, at no time, and leaves its own clock where it was, so the step is on record at

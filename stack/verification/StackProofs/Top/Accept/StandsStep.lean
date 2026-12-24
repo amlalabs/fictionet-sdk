@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceSawOne
 import StackProofs.Top.Accept.StandsReads
 import StackProofs.Top.Accept.RecordsOfRun
+import StackProofs.Top.Accept.RoomsLent
 import StackProofs.Top.Accept.RunRecords
 import StackProofs.Top.Accept.RunSteps
 import StackProofs.Top.Accept.SettingReadsRun
@@ -14,17 +15,18 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 `StandsWith` is what a replay carries along a trace, with the model named: the state is reached with
 the model, the records are the model's, the ledger is what the native state holds, the TCP table
 is kept, IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
-(`HoldsSettings`), UDP owes no refusal, and TCP's log names every connection with a SET on record (`SetsNamed`).
+(`HoldsSettings`), UDP owes no refusal, TCP's log names every connection with a SET on record (`SetsNamed`), and
+a room with octets in the ledger is lent in the code (`RoomsLent`).
 `StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
 
-Of the eight parts the step proves seven for every call: the state after is reached with the model
+Of the nine parts the step proves eight for every call: the state after is reached with the model
 after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the
 settings (`SettingsHeld.step`, `HoldsSettings.follows`), that nothing is owed
-(`PublicReached.udpUnowed`, Glue), and the SETs (`SetsNamed.step`). The eighth, the ledger (`ProgramOf`), is `KeepsProgram`, one statement
-for each call, and is proved here for the calls the text shows as `.reads` only. For every other call it is NOT
-PROVED.
+(`PublicReached.udpUnowed`, Glue), the SETs (`SetsNamed.step`), and the rooms (`RoomsLent.step`), given the ledger. The
+ninth, the ledger (`ProgramOf`), is `KeepsProgram`, one statement for each call, and is proved here for the calls the
+text shows as `.reads` only. For every other call it is NOT PROVED.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call
@@ -55,6 +57,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none
   sets : SetsNamed r
+  lent : RoomsLent state g
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}
     {g : Program} {r : Records} (stands : StandsWith o s n state m g r) : StandsAt o s n state g r :=
@@ -83,15 +86,18 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     (placed : DraftAsPlaced after.sockets told step.call) (clock : TcpClock g step tcpNow) :
     StandsWith o s n after next
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
-      (r.and (recordsSeen seen items)) where
-  reached := reached
-  records := stands.records.step valid read
-  program := keeps stands saw valid reached ran read tells placed clock
-  table := stands.reached.tcpTableKept stands.table call
-  settings := .step stands.reached stands.settings ran.shown tells
-  holds := stands.holds.follows valid.follows
-  unowed := stands.reached.udpUnowed stands.unowed call
-  sets := stands.sets.step stands.reached stands.table saw reached (stands.records.step valid read) ran.shown tells
+      (r.and (recordsSeen seen items)) := by
+  have program := keeps stands saw valid reached ran read tells placed clock
+  exact
+  { reached
+    records := stands.records.step valid read
+    program
+    table := stands.reached.tcpTableKept stands.table call
+    settings := .step stands.reached stands.settings ran.shown tells
+    holds := stands.holds.follows valid.follows
+    unowed := stands.reached.udpUnowed stands.unowed call
+    sets := stands.sets.step stands.reached stands.table saw reached (stands.records.step valid read) ran.shown tells
+    lent := stands.lent.step stands.reached stands.program ran.shown tells program }
 
 theorem no_items {log : PublicUdpLog} {items : List UdpItem} (read : UdpItemsOf log items) (none_ : log = []) :
     items = [] := by

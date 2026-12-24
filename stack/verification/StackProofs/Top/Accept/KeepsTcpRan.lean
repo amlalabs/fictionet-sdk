@@ -3,8 +3,7 @@ import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.TcpRowWritten
 import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
-import TcpLayer.Top.Calls.HostCounts
-import TcpLayer.Top.Join.SettleCount
+import TcpLayer.Top.Join.CallCount
 
 /-! # The ledger after a call on the TCP table
 
@@ -65,45 +64,30 @@ private theorem tcp_step_quiet (has : call.TcpCallsOf calls) (shown : StepOf cal
 
 /-! ## The host calls -/
 
-/-- A host call that writes and reads no octets in place. -/
-def PlainCall : TcpSettleCall → Prop
-  | .inl (.SendWritten .., _) | .inl (.ReceiveRead .., _) => False
-  | _ => True
-
+/-- Host calls leave the number of TCP's rows. -/
 theorem tcpHostRan_keeps_count {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32} {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O}
-    (ran : TcpHostRan mem laws mtu opens timed now host calls last) (counts : ∀ c ∈ calls, PlainCall c.1) :
+    (ran : TcpHostRan mem laws mtu opens timed now host calls last) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count last.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows := by
   induction ran with
   | nil _ => rfl
-  | @call _ _ _ question _ _ _ _ ran _ ih =>
-    refine (ih fun c mem => counts c (List.mem_cons_of_mem _ mem)).trans ?_
-    have counts := counts _ (List.mem_cons_self ..)
-    rcases question with ⟨call, _⟩ | _ | ⟨⟩ <;> obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv ran <;>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-    · cases call <;> first
-        | exact counts.elim
-        | obtain ⟨⟨_, _⟩, asked, ran⟩ := Library.bind_ok_inv asked
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-          exact TcpTop.host_call_keeps_count laws asked
-    · exact TcpTop.settle_keeps_count laws asked
-    · exact TcpTop.pull_report_at_keeps_count laws asked
-  | rows same _ ih => exact (ih counts).trans same.count
-  | room held _ ih => exact (ih counts).trans held.count
-  | sent | received => exact (counts _ (List.mem_cons_self ..)).elim
+  | call _ _ ran _ ih => exact ih.trans (TcpLayerTopJoin.call_keeps_count laws ran)
+  | rows same _ ih => exact ih.trans same.count
+  | room held _ ih => exact ih.trans held.count
+  | sent _ place _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
+  | received _ place _ _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
 
-/-- The table has its places after host calls that leave the number of TCP's rows. -/
+/-- The table has its places after host calls. -/
 theorem TcpPlaces.ran {one two : p.TcpTable} {mtu : U32} (places : TcpPlaces s one)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens timed one calls two)
-    (counts : ∀ c ∈ calls, PlainCall c.1)
     (length : ∃ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es ∧
       es.length = s.tcpPlaces) : TcpPlaces s two := by
   obtain ⟨⟨n, rows, count⟩, -, small⟩ := places
   refine ⟨⟨n, ?_, count⟩, length, small⟩
   unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at rows ⊢
   simp only [lift, Std.bind_ok] at rows ⊢
-  exact (tcpHostRan_keeps_count ran.1 counts).trans rows
+  exact (tcpHostRan_keeps_count ran.1).trans rows
 
 theorem TcpRowWritten.places {set set' : p.Sockets} {old new : sockets.TcpEntry}
     (written : TcpRowWritten set set' handle calls old new) (places : TcpPlaces s set.tcp) :
@@ -114,11 +98,11 @@ theorem TcpRowWritten.places {set set' : p.Sockets} {old new : sockets.TcpEntry}
   cases Library.ok_inj (read.symm.trans read')
   exact ⟨es', left, length.trans count⟩
 
-/-- A host call of a call on the row `slot` that receives nothing: it leaves the number of rows, sets options on that
-row alone, and changes who holds no other. -/
+/-- A host call of a call on the row `slot`: it sets options on that row alone, receives on that row alone, and changes
+who holds no other. -/
 structure OnRow (slot : Usize) (c : TcpSettleCall × TcpSettleAnswer) : Prop where
-  counts : PlainCall c.1
   sets : ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot
+  receives : ∀ n count data, c.1 = .inl (.ReceiveRead n count, data) → n.row = slot
   within : NumbersWithin (· = slot) c.1 c.2
 
 /-- The host calls of a call that opened the connection `nm` on the row `slot`. -/
@@ -129,22 +113,20 @@ private theorem onRow_of_open {slot : Usize} {nm : TcpName} {asked : TcpHostCall
     (unopened : ∀ c ∈ pre, TcpUnopened (opensCall · = true) slot c)
     (given : ∀ c ∈ post, ∃ setting answer, c = (.inl (.Set nm setting, tcpNoOctets), .inl (answer, [])))
     (within : ∀ c ∈ calls, NumbersWithin (· = slot) c.1 c.2) : ∀ c ∈ calls, OnRow slot c := by
-  have counts {call data} (opening : opensCall call = true) : PlainCall (.inl (call, data)) := by
-    cases call <;> first | trivial | cases opening
   intro c mem
   have here := within c mem
   rw [split] at mem
   rcases List.mem_append.mp mem with early | late
   · rcases List.mem_append.mp early with early | is
     · have unopened := unopened c early
-      refine ⟨?_, fun n setting data is => (unopened.not_set (fun _ => id) n setting data is).elim, here⟩
+      refine ⟨fun n setting data is => (unopened.not_set (fun _ => id) n setting data is).elim, ?_, here⟩
       cases unopened with
-      | pull | abort => trivial
-      | refused opening => exact counts opening
+      | pull | abort => nofun
+      | refused opening => exact fun _ _ _ is => by cases is; cases opening
     · cases List.mem_singleton.mp is
-      exact ⟨counts opening, fun _ _ _ is => by cases is; cases opening, here⟩
+      exact ⟨fun _ _ _ is => (by cases is; cases opening), fun _ _ _ is => (by cases is; cases opening), here⟩
   · obtain ⟨_, _, rfl⟩ := given c late
-    exact ⟨trivial, fun _ _ _ is => by cases is; exact onRow, here⟩
+    exact ⟨fun _ _ _ is => by cases is; exact onRow, nofun, here⟩
 
 /-! ## The ledger -/
 
@@ -197,16 +179,17 @@ theorem StandsWith.keeps_written {mid : p.Sockets} {old new : sockets.TcpEntry}
         { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
       (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
   refine stands.keeps_tcp has shown tells clock udp ran.2.2 sameUdp (table.written written
-    (stands.program.tcpPlaces.ran ran (fun c mem => (onRow c mem).counts) (written.places table.tcpPlaces)) same rows once
+    (stands.program.tcpPlaces.ran ran (written.places table.tcpPlaces)) same rows once
     here rfl (fun c mem => (onRow c mem).sets) (fun k nm ne over has => ?_) fun k ne => ?_)
   · rw [same.over k ne, alike.over k ne] at over
     rw [same.nm k ne, alike.nm k ne] at has
     exact stands.over_after reached ran rfl rfl over has
   · rw [same.nm k ne, alike.nm k ne, same.shown k ne, alike.shown k ne]
-    refine stands.shown_after reached ran rfl rfl (fun nm has c mem => (onRow c mem).within.mono fun _ on same_ => ?_)
-      fun _ _ _ _ _ _ mem => (onRow _ mem).counts.elim
-    exact table.others_apart ((table.tcps handle).mpr ⟨_, written.was⟩) ne ((alike.nm k ne).trans has)
-      (same_.symm.trans on)
+    have apart {nm} (has : g.nm k = some nm) : nm.row ≠ UScalar.cast .Usize handle.row :=
+      table.others_apart ((table.tcps handle).mpr ⟨_, written.was⟩) ne ((alike.nm k ne).trans has)
+    exact stands.shown_after reached ran rfl rfl (taken := [])
+      (fun _ has c mem => (onRow c mem).within.mono fun _ on same => apart has (same.symm.trans on))
+      fun _ has => gave_nothing fun _ _ _ _ mem is => apart has (is ▸ (onRow _ mem).receives _ _ _ rfl)
 
 /-- What an OPEN on the handle changes of the ledger. -/
 private theorem Program.opened_others (g : Program) (h : sockets.TcpHandle) (nm : TcpName)

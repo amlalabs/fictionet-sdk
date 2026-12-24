@@ -50,6 +50,23 @@ theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p befor
     stood.same_state ⟨now, nowRan, at_⟩ shown.addressing noPoll device limit anyIp nothing
   exact after_
 
+/-- The ledger alone takes a room away, of a socket that had none or that the program does not hold. -/
+theorem ProgramOf.no_room {state : p.State} {g : Program} {r : Records} (program : ProgramOf o s state g r)
+    {h : sockets.TcpHandle} (none_ : h ∈ g.tcps → g.room h = []) :
+    ProgramOf o s state { g with room := put g.room h [] } r := by
+  refine program.frame_tcp rfl ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩⟩
+    (TcpLayerTopJoin.HoldersKept.refl _).heldBut program.tcpPlaces { tcps := rfl, nm := rfl, shown := rfl, udps := rfl, port := rfl, bound := rfl,
+      draft := rfl, drafted := rfl, next := rfl, udpOptions := rfl, leaving := rfl, tcpRows := rfl, udpRows := rfl,
+      over := rfl, udpError := rfl, permitted := rfl, options := rfl } ?_ program.limit program.anyIp program.now
+    program.addrs (program.given.frame rfl rfl rfl) program.tcpNow program.settled
+  intro k e named
+  have same : put g.room h [] k = g.room k := by
+    unfold put
+    split
+    · next is => subst is; exact (none_ ((program.tcps k).mpr ⟨e, named⟩)).symm
+    · rfl
+  exact { program.tcp k e named with room := by simpa only [same] using (program.tcp k e named).room }
+
 /-- To end the connection of a socket the program does not hold, in no way it records, changes nothing the
 state shows. -/
 theorem ProgramOf.ending_unheld {state : p.State} {g : Program} {r : Records} (program : ProgramOf o s state g r)
@@ -58,16 +75,12 @@ theorem ProgramOf.ending_unheld {state : p.State} {g : Program} {r : Records} (p
     funext k
     simp only [Program.ending, put]
     split <;> simp_all
-  refine program.frame_tcp rfl ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩⟩
-    (.refl _) program.tcpPlaces { Program.SameButTcpSockets.refl g with over } ?_ program.limit program.anyIp
-    program.now program.addrs (program.given.frame rfl rfl rfl) program.tcpNow program.settled
-  intro k e named
-  have other : k ≠ h := fun is => unheld (is ▸ (program.tcps k).mpr ⟨e, named⟩)
-  have was := program.tcp k e named
-  exact { named := was.named, nm := was.nm, listens := was.listens, icmp := was.icmp, abandoned := was.abandoned,
-          options := was.options, room := by simpa only [Program.ending, put, ite_eq_right other] using was.room }
+  exact (program.no_room fun held => absurd held unheld).frame rfl { Program.SameSockets.refl _ with over }
+    program.limit program.anyIp program.now program.addrs (program.given.frame rfl rfl rfl) program.tcpNow
+    program.settled
 
 #print axioms keepsProgram_no_call
+#print axioms ProgramOf.no_room
 #print axioms ProgramOf.ending_unheld
 
 end StackAccept

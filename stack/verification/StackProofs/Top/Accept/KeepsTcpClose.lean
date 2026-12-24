@@ -40,16 +40,16 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
   have onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c := fun c mem => by
     have within := (made.1.within c mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
     obtain ⟨_, _, _, -, rfl⟩ := sets c mem
-    exact ⟨trivial, fun _ _ _ is => by cases is; rfl, within⟩
+    exact ⟨fun _ _ _ is => by cases is; rfl, nofun, within⟩
   refine stands.keeps_written reached named made onRow shown tells clock rfl { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, (stands.program.tcp handle old written.was).with_options written.epoch taken⟩
       gone := fun not_ => (not_ held).elim
       unreported := fun _ _ => reportsOn_nil fun _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
       over := stands.over_after reached made rfl rfl
-      shown := stands.shown_after reached made rfl rfl (k := handle)
+      shown := stands.shown_after reached made rfl rfl (k := handle) (taken := [])
         (fun _ _ c mem => (made.1.within c mem).mono fun _ => False.elim)
-        fun _ _ _ _ _ _ mem => (onRow _ mem).counts.elim
+        fun _ _ => gave_nothing fun _ _ _ _ mem => by obtain ⟨_, _, _, -, is⟩ := sets _ mem; cases is
       runs := fun nm has => by simpa [put] using runs nm has }
   constructor <;> intro k ne <;> simp_all [put]
 
@@ -73,12 +73,12 @@ private theorem remove_onRow {who : TcpName} {answer : TcpHostAnswer} {slot : Us
       (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]), OnRow slot c := by
   intro c mem
   rcases List.mem_cons.mp mem with rfl | mem
-  · exact ⟨trivial, nofun, OpensWithin.numbers (by exact nofun) _⟩
+  · exact ⟨nofun, nofun, OpensWithin.numbers (by exact nofun) _⟩
   rcases List.mem_append.mp mem with pull | last
   · obtain ⟨_, rfl⟩ := pulled c pull
-    exact ⟨trivial, nofun, trivial⟩
+    exact ⟨nofun, nofun, trivial⟩
   · cases List.mem_singleton.mp last
-    exact ⟨trivial, nofun, rfl⟩
+    exact ⟨nofun, nofun, rfl⟩
 
 /-- The ledger after `removeTcp` and `releaseTcp`: the entry `new` is of no handle, and it is in state Leaving only
 when the socket had a connection. -/
@@ -162,14 +162,14 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
     rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, _, before_, rfl, -, pulled, -⟩ <;> intro c mem
     · cases List.mem_singleton.mp mem
       have has := Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)
-      refine ⟨trivial, nofun, fun _ is => ?_⟩
+      refine ⟨nofun, nofun, fun _ is => ?_⟩
       cases is
       rw [(stands.program.tcpTable.name_row has).2, tcp_row_of_slot row]
     · rcases List.mem_append.mp mem with early | late
       · rcases before_ with ⟨rfl, -⟩ | ⟨_, -, rfl⟩
         · cases early
         · cases List.mem_singleton.mp early
-          exact ⟨trivial, nofun, trivial⟩
+          exact ⟨nofun, nofun, trivial⟩
       · exact remove_onRow pulled c late
   · rcases ways with ⟨nm, on, -⟩ | ⟨first, _, _, pulls, settled, before_, shape, -, pulled, free⟩
     · cases (Library.ok_inj ((stands.program.tcp_name_at minted row).symm.trans on)).symm.trans unopened
