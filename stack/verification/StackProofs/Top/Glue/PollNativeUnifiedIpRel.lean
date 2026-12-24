@@ -112,6 +112,13 @@ theorem IpNativeUnifiedAt.mtu_eq_base
     c.mtu = c₀.mtu := by
   rw [atSt.cfgBase]
 
+/-- IP's MTU at every related state is the one it was made with. -/
+theorem IpNativeUnifiedRel.host_mtu {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    s.host.config.mtu = c₀.mtu := by
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  exact (congrArg Config.mtu atSt.inv.shadowRouted.cfgEq).trans atSt.mtu_eq_base
+
 /-- An event of the unchanged rules is a step of the relation's state. -/
 theorem IpNativeUnifiedAt.step_normal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
