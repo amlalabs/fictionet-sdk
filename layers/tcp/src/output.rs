@@ -1800,19 +1800,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// 3.8.6.2.1, the override timeout).
     #[inline]
     const fn arm_persist(&mut self, now: u64) {
-        if (self.incarnation.send.max != self.incarnation.send.una)
-            | (self.incarnation.ecn.timer_hold & (self.incarnation.send.window != 0))
-        {
-            self.incarnation.timers.persist = FAR;
-            return;
-        }
-        if !self.waits() {
+        if (self.incarnation.send.max != self.incarnation.send.una) || !self.waits() {
             self.incarnation.timers.persist = FAR;
             return;
         }
         let due = reached(self.incarnation.timers.persist, now);
         if self.incarnation.ecn.timer_hold & due {
-            // The probe is already due. Wake at hold expiry so it can go then.
+            // What waits is already due. Wake at hold expiry so it can go then.
             self.incarnation.timers.persist = self.incarnation.timers.retransmit;
         } else if (self.incarnation.timers.persist == FAR) | due {
             self.incarnation.timers.persist = now.saturating_add(self.persist_ms());
@@ -1839,7 +1833,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (self.incarnation.send.max == self.incarnation.send.una)
             && (self.incarnation.send.una > self.incarnation.send.iss)
             && self.waits()
-            && !(self.incarnation.ecn.timer_hold & (self.incarnation.send.window != 0))
             && matches!(self.incarnation.retrans.first_handoff, FirstHandoff::None)
         {
             let at = since.saturating_add(self.persist_ms());

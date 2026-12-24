@@ -9,7 +9,7 @@
 //! (`PlaceCallsOk` of the layer's acceptance).
 
 use crate::common::two_hosts::{World, address};
-use crate::common::{B_TO_A, F_ACK, F_FIN, F_SYN, bytes_of, flags_of, seq_of, text_len};
+use crate::common::{B_TO_A, F_ACK, F_ECE, F_FIN, F_SYN, bytes_of, flags_of, seq_of, text_len};
 use fictionet_core::Address;
 use fictionet_core::layer::Layer;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName, TcpSetting, TcpState};
@@ -209,6 +209,47 @@ fn a_window_that_opens_a_little_ends_the_probe_timer() {
     let sent = r.all();
     assert_eq!(sent.len(), 1);
     assert_eq!(text_len(&sent[0]), 100);
+}
+
+/// Text that waits for a larger window goes the moment an ECN-Echo's hold ends:
+/// "The sending TCP will then be able to send a new packet only when the
+/// retransmit timer expires" (RFC 3168 6.1.2), and the override timeout, one
+/// second at most (RFC 9293 3.8.6.2.1), has run out by then.
+#[test]
+fn text_held_back_goes_when_an_ecn_hold_ends() {
+    for queued_first in [false, true] {
+        let ecn = [TcpSetting::Ecn(true)];
+        let mut r = Run::answered(10, 4000, F_SYN | F_ACK | F_ECE, &ecn);
+        // Each ECN-Echo halves cwnd. The third finds one segment and holds.
+        for round in 1..=3 {
+            r.w.now += 100;
+            r.send(200);
+            let sent = r.all();
+            assert_eq!(sent.iter().map(|s| text_len(s)).sum::<usize>(), 200);
+            if queued_first && round == 3 {
+                r.send(200);
+            }
+            r.w.now += 10;
+            r.ack = r.ack.wrapping_add(200);
+            r.peer_sends(F_ACK | F_ECE, 4000, &[]);
+            r.quiet();
+        }
+        if !queued_first {
+            r.send(200);
+        }
+        r.peer_sends(F_ACK, 100, &[]);
+        r.quiet();
+        let held = r.w.now;
+        for _ in 0..4 {
+            r.w.now = r.wake();
+            let sent = r.all();
+            if !sent.is_empty() {
+                assert_eq!(text_len(&sent[0]), 100);
+                break;
+            }
+        }
+        assert_eq!(r.w.now, held + 1000, "the text came first: {queued_first}");
+    }
 }
 
 /// Text the layer below put off waits for that layer: the override timer does
