@@ -1328,7 +1328,6 @@ impl<M: Memory> Tcp<M> {
                         row.incarnation.send.una,
                         offered,
                     );
-                    row.start_wait();
                     if matches!(row.incarnation.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = stamps
                         && row.incarnation.recv.next <= row.incarnation.last_ack_sent

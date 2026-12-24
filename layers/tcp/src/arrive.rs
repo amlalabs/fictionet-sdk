@@ -1054,7 +1054,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                         self.incarnation.send.una,
                         seg.window,
                     );
-                    self.start_wait();
                     if matches!(self.incarnation.agreed.stamps, Stamps::On)
                         && let Some((value, _)) = seg.stamps
                         && self.incarnation.recv.next <= self.incarnation.last_ack_sent
@@ -2296,7 +2295,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The scaled `window` of an ACK that moved SND.UNA from `una` to
     /// `ack` (or left it, `una == ack`), from a segment at `position`:
     /// taken when the segment is newer than the last update, as
-    /// [`update_window`](Self::update_window). Else SND.WND, an offset from
+    /// [`record_window`](Self::record_window). Else SND.WND, an offset from
     /// SND.UNA (section 3.10.7.4), stays as it was taken, and `window`
     /// shrinks by the octets acknowledged, so its right edge stays the one
     /// the peer offered with it (section 3.8.6). Text or a FIN left
@@ -2304,7 +2303,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
         let before = self.incarnation.send.window;
-        self.update_window_scaled(position, ack, window);
+        self.record_window(position, ack, window);
         if (self.incarnation.send.wl1 != position) | (self.incarnation.send.wl2 != ack) {
             self.incarnation.send.window = sub0(before, ack - una);
             if self.incarnation.send.window == 0 {
@@ -2320,18 +2319,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.start_wait();
     }
 
-    /// The send window's update (section 3.10.7.4): when the segment is
-    /// newer than the last update. The highest edge offered counts an older
-    /// segment too.
+    /// The window of a segment that acknowledges nothing new, unscaled:
+    /// [`update_window_scaled`](Self::update_window_scaled).
     pub(crate) const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
         let window = (field as u64) << self.incarnation.agreed.send_shift;
         self.update_window_scaled(position, ack, window);
     }
 
-    /// As [`update_window`](Self::update_window), with the scaled window
-    /// already computed.
+    /// The scaled `window` of a segment that acknowledges nothing new: text
+    /// or a FIN it left waiting starts the persist timer, as in
+    /// [`take_window`](Self::take_window).
     #[inline]
     pub(crate) const fn update_window_scaled(&mut self, position: u64, ack: u64, window: u64) {
+        self.record_window(position, ack, window);
+        self.start_wait();
+    }
+
+    /// The send window's update (section 3.10.7.4): when the segment is
+    /// newer than the last update. The highest edge offered counts an older
+    /// segment too.
+    #[inline]
+    const fn record_window(&mut self, position: u64, ack: u64, window: u64) {
         let s = &mut self.incarnation.send;
         let d = wire(position).wrapping_sub(wire(s.wl1));
         let newer = if d == 0 {
