@@ -261,6 +261,7 @@ theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEv
       up := List.flatMap_eq_nil_iff.mpr fun e member => (all.silent e member).2.2.1
       down := List.flatMap_eq_nil_iff.mpr fun e member => (all.silent e member).2.2.2.1
       timed := fun e member => .inr (all.silent e member).2.2.2.2
+      preservesSix := fun e member => IpNativeRoutedEv.preservesSix_of_time_some (all.silent e member).2.2.2.2
       routes := by rw [all.sameMeta.2.2.2.2.2.2]
       six := all.sameMeta.2.2.2.2.1
       loopback := settings.loopback

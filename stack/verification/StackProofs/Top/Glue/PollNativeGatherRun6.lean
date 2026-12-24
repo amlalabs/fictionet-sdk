@@ -30,6 +30,7 @@ structure RoutedRun6 (c₀ : Config) (t : Nat)
   up : es.flatMap (ipNativeRoutedUp c₀) = []
   down : es.flatMap (ipNativeRoutedDown c₀) = []
   timed : ∀ e ∈ es, ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some t
+  preservesSix : ∀ e ∈ es, e.PreservesSix
   routes : q.paths.routes = st.q.paths.routes
   six : q.six = st.q.six
   loopback : q.loopback = st.q.loopback
@@ -39,6 +40,7 @@ structure RoutedRun6 (c₀ : Config) (t : Nat)
 theorem RoutedRun6.nil {c₀ : Config} {t : Nat} {st : IpEvolvedState} :
     RoutedRun6 c₀ t st [] st.q [] :=
   { runs := .nil rfl, judged := fun _ => .nil rfl, below := rfl, above := rfl, up := rfl, down := rfl, timed := (fun _ h => by cases h)
+    preservesSix := (fun _ h => by cases h)
     routes := rfl, six := rfl, loopback := rfl, timeout4 := rfl, gateway4 := rfl }
 
 /-- Append one model step that shows nothing above, up or down. -/
@@ -88,6 +90,10 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
       rcases List.mem_append.mp mem with before | last
       · exact run.timed e before
       · rw [List.mem_singleton.mp last, readTime]; exact timed
+    preservesSix := fun e mem => by
+      rcases List.mem_append.mp mem with before | last
+      · exact run.preservesSix e before
+      · rw [List.mem_singleton.mp last]; cases sg6 <;> first | exact ordinary | trivial
     routes := routes.trans run.routes
     six := (Whole.step_six step).trans run.six
     loopback := keeps.1.trans run.loopback
@@ -153,6 +159,11 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
       · exact run.timed e before
       · obtain ⟨ev, within, rfl⟩ := List.mem_map.mp last
         exact Or.inr (silent ev within).2.2.2.2
+    preservesSix := fun e mem => by
+      rcases List.mem_append.mp mem with before | last
+      · exact run.preservesSix e before
+      · obtain ⟨ev, within, rfl⟩ := List.mem_map.mp last
+        exact ordinary ev within
     routes := routes.trans run.routes
     six := six.trans run.six
     loopback := keeps.1.trans run.loopback
@@ -217,6 +228,10 @@ theorem RoutedRun6.snoc_taking {now : U64} {st : IpEvolvedState} {es : List IpNa
       rcases List.mem_append.mp mem with before | last
       · exact run.timed e before
       · rw [List.mem_singleton.mp last, readTime]; exact timed
+    preservesSix := fun e mem => by
+      rcases List.mem_append.mp mem with before | last
+      · exact run.preservesSix e before
+      · rw [List.mem_singleton.mp last]; exact arrivalEv6_preservesSix ordinary _ _ _
     routes := routes.trans run.routes
     six := (takenStep_six step).trans run.six
     loopback := keeps.1.trans run.loopback
@@ -236,6 +251,7 @@ theorem RoutedRun6.append {t : Nat} {st : IpEvolvedState} {es es' : List IpNativ
   up := by rw [List.flatMap_append, first.up, second.up]; rfl
   down := by rw [List.flatMap_append, first.down, second.down]; rfl
   timed := fun e member => (List.mem_append.mp member).elim (first.timed e) (second.timed e)
+  preservesSix := fun e member => (List.mem_append.mp member).elim (first.preservesSix e) (second.preservesSix e)
   routes := second.routes.trans first.routes
   six := second.six.trans first.six
   loopback := second.loopback.trans first.loopback

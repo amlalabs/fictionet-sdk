@@ -81,7 +81,8 @@ theorem routed_v4_fragment_arrival
   have works : WorkingRoutes4 st :=
     ⟨inv.paths.failed, s.host.routes4.to_slice, s.host.routes4_len, by
       rw [Array.val_to_slice]; exact inv.routes4Take.trans base.routes4Eq.symm⟩
-  have ruled := runs_step_imp (fun step => ⟨step.1, .inl step.2⟩) ((timer ready.clean6).working works).2
+  have ruled : Machines.Rfc.Runs (· = st) (fun a e b => IpNativeRoutedStep c₀ a e b ∧ ArrivalRule4 c₀ a e) pre
+      { st with q := q0 } := runs_step_imp (fun step => ⟨step.1, .inl step.2⟩) ((timer ready.clean6).working works).2
   have noStale1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) q0.paths := by rw [redirect1, paths0]; exact ready.noStale
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧
@@ -91,9 +92,7 @@ theorem routed_v4_fragment_arrival
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.1,
         List.flatMap_eq_nil_iff.mpr fun ev member => (before.quiet ev member).2.2.2.1⟩, ?_⟩
-    · cases ev with
-      | evolved ev => exact IpEvolvedEv.preservesSix_of_time_some (c₀ := c₀) (before.quiet _ member).2.2.2.2
-      | _ => trivial
+    · exact IpNativeRoutedEv.preservesSix_of_time_some (before.quiet _ member).2.2.2.2
     · cases pre with
       | nil => exact .inl ⟨by rw [(before.none_ended rfl).1], fun _ no => nomatch no⟩
       | cons ev rest => exact .inr ⟨before.now_eq (by simp), ev, List.mem_cons_self, (before.quiet ev List.mem_cons_self).2.2.2.2⟩
@@ -144,7 +143,7 @@ theorem routed_v4_fragment_arrival
       (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 q.paths)
       (sync : q.aged = s'.host.now.val ∨ s'.host.now.val = t) :
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s' := by
-    obtain ⟨tail, q', closed, quiet, done⟩ := suffix.close base inv' v6 fresh clean6 sync
+    obtain ⟨tail, q', closed, quiet, done, -⟩ := suffix.close base inv' v6 fresh clean6 sync
     exact .done closed (obs.quiet quiet) done
   rcases body with ⟨rfl, rfl, step⟩ | ⟨rfl, clock, q1, step, rest⟩ |
       ⟨rfl, clock, q1, step, ⟨held⟩, v6, _, _, paths1, redirect'⟩ |

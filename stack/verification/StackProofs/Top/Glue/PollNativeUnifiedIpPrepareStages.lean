@@ -61,14 +61,6 @@ structure UnifiedPrepareStagesPost
   /-- Each end of an IPv6 reassembly has its reason, or its route. -/
   explained : TimerRun c₀ st E st2
 
-
-theorem _root_.IpLayerTop.IpNativeRoutedEv.preservesSix_of_time_some
-    {c₀ : Config} {ev : IpNativeRoutedEv} {t : Nat}
-    (timed : ipNativeRoutedTime c₀ ev = some t) : ev.PreservesSix := by
-  cases ev with
-  | evolved e => exact IpEvolvedEv.preservesSix_of_time_some timed
-  | orderedExpire4 _ _ _ | routedRedirect4 => trivial
-
 /-- A run of the timer is one over any IPv6 record with the same addresses and the same router. -/
 theorem TimerRun.lift_six {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
     {realSix : Whole.Six} (kept : ∀ e ∈ es, e.PreservesSix) (held : realSix.held = st.q.six.held)
