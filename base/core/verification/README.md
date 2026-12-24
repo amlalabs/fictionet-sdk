@@ -326,7 +326,7 @@ is never hidden. A `not covered` rule is reported, not refused.
    ```
 
    It builds, checks that the reason fits each change since the recorded
-   section (`ruling:#N`, an owner ruling in issue N, fits any change;
+   section (`ruling:#N`, a decision recorded in issue N, fits any change;
    `native`, a fix of the Rust, refuses a change to an RFC spec constant;
    `refactor` refuses that and a change to the statement; a pin with no
    section to compare with needs a ruling), then writes the pins and the

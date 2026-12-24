@@ -59,7 +59,7 @@ in `rfc/texts/rfc5961.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 5961" "§6 s1"
   "As described in the above sections, recommendation levels for RST, SYN, and DATA are tagged as SHOULD, SHOULD, and MAY, respectively." => not_applicable "RFC 5961 §6: restates the levels of §§3-5, whose rows are above"
 
--- The limit may be the connection's (ChallengeThrottleOk, set by setChallengeLimit/setChallengeInterval) or the host's (LocalConfig.hostChallengeLimit; RxDecision.hostThrottled, which the host rule HostCalls.HostChallengeThrottleOk in core/verification/rfc-form allows only once that many challenge ACKs of all the host's connections went out in the interval; cold audit row 7)
+-- The limit may be the connection's (ChallengeThrottleOk, set by setChallengeLimit/setChallengeInterval) or the host's (LocalConfig.hostChallengeLimit; RxDecision.hostThrottled, which the host rule HostCalls.HostChallengeThrottleOk in core/verification/rfc-form allows only once that many challenge ACKs of all the host's connections went out in the interval)
 #rfc_requirement "RFC 5961" "§7 s4"
   "2) The values for both the time and number of ACKs SHOULD be tunable by the system administrator to accommodate different perceived levels of threat and/or system resources." => stated TcpProtoSpec.ChallengeThrottleOk TcpProtoSpec.RxDecision.hostThrottled
 

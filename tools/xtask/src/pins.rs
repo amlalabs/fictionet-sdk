@@ -40,7 +40,7 @@ pub const USAGE: &str = "cargo xtask update-pin <theorem|library>... --reason <r
 /// Why a pin is set again.
 #[derive(Clone, Debug)]
 enum Reason {
-    /// An owner ruling, by its issue number: any change.
+    /// A decision, by the number of the issue that records it: any change.
     Ruling(u64),
     /// A refactor: neither the statement nor an RFC spec constant changed.
     Refactor,
