@@ -96,7 +96,7 @@ theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last :
     (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollSeen p a c m d last (seen₁ ++ seen₂) T := by
   obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, _⟩ := first
   obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, timed₂, at₂⟩ := next
-  have quietAfter : PublicPollQuiet b c seen₂ (m.udp.log.sends ++ (udps seen₁).sends) := by
+  have quietAfter : PublicPollQuiet b c seen₂ (m.udp.log.sends ++ (PublicObservation.udps seen₁).sends) := by
     simpa only [follows₁.udpLog, PublicUdpLog.sends_append] using quiet₂
   refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, quiet₁.trans quietAfter, timed₁.trans timed₂
     follows₁.base, at₂⟩
