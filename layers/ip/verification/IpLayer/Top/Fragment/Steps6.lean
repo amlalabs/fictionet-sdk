@@ -24,11 +24,11 @@ def Ends6 (now : Nat) : Whole.Ev → Prop
   | _ => False
 
 /-- IP holds the packet put together: `held` gives it up, as the event that ends its reassembly says, and `release`
-lets it go. Refusing it is refusing a packet that came whole. -/
+lets it go. Refusing it is refusing a packet that came whole. No unfinished reassembly has its key. -/
 structure Holds6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
     (now : U64) (address : TakenAddress) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) : Prop where
   gives : ∃ k full group ev above up free,
-    st.q.held = some k ∧ Completed6 st.q k full group ∧
+    st.q.held = some k ∧ Completed6 st.q k full group ∧ (∀ e ∈ st.q.reasm, e.1 = k → ∃ n z, Finished e.2 n z) ∧
     ((∃ out, ev = .completeReasm6 k full group out) ∨ ∃ out act, ev = .completeReasmIcmp6 now.val k full group out act []) ∧
     ReasonedStep c₀ st (routedEv ev now address none) { st with q := released st.q k } ∧
     ipNativeRoutedUp c₀ (routedEv ev now address none) = [up] ∧

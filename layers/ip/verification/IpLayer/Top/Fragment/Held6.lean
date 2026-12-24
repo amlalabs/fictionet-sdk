@@ -169,8 +169,13 @@ theorem RoutedAt.holds6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = now
   obtain ⟨n, z, body, code, key, live, fits, finished, bytes, ecn, full, group⟩ := whole
   refine ⟨k, wire made.val, _, ev, above, up, { s with reasm := free }, rfl,
     ⟨entry, n, z, body, code, List.mem_append_right _ (List.mem_singleton_self _), key, live, fits, finished, bytes,
-      ecn, full, group⟩, kind, step, tells, slot6.held.trans held, reads, fun protocol d same => ?_, ?_, rfl,
+      ecn, full, group⟩, fun e inside same => ?_, kind, step, tells, slot6.held.trans held, reads,
+    fun protocol d same => ?_, ?_, rfl,
     slot6.release (Nat.lt_of_lt_of_le (by decide) (wire_length made.val ▸ formed.1)) formed.2.1 frees.ok_eq packet⟩
+  · rcases List.mem_append.mp inside with other | last
+    · exact absurd same (of_decide_eq_true (List.mem_filter.mp other).2)
+    · cases List.mem_singleton.mp last
+      exact ⟨n, z, finished⟩
   · obtain ⟨rfl, rfl⟩ := packet protocol d same
     exact ⟨rfl, by unfold IpLayerV4.castOf; cases d.link <;> simp [bne, BEq.beq]⟩
   · rw [left]

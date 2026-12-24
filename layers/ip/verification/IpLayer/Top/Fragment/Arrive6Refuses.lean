@@ -83,7 +83,7 @@ theorem other_packet_held_refused {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     (held : (ipCompletionNativeLayer mem).held s = ok (some (.Upward (.Transport protocol d))))
     (other : ∀ k, st.q.held = some k → ¬ Completed6 st.q k (wire d.packet.val) (IpLayerV4.castOf d.link != .unicast)) :
     ¬ Holds6 mem c₀ h now address s st := by
-  rintro ⟨k, full, group, ev, above, up, free, heldK, completed, _, _, _, gives, _, transport, _⟩
+  rintro ⟨k, full, group, ev, above, up, free, heldK, completed, _, _, _, _, gives, _, transport, _⟩
   obtain ⟨rfl, rfl⟩ := transport protocol d (Option.some.inj (Library.ok_inj (gives.symm.trans held)))
   exact other k heldK completed
 
