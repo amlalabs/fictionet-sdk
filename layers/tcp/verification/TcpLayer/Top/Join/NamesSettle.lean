@@ -20,19 +20,19 @@ namespace TcpLayerTopJoin
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 
-/-- The place `at_` was cleared: every other place keeps its row, a place that had a row has one, and a
-row at `at_` has no generation, is not released and is CLOSED. -/
+/-- The place `at_` was cleared: every other place keeps its row, a row at `at_` has no generation, is not
+released and is CLOSED, and there is one if there was. -/
 structure Cleared (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (before after : Tcp M Bf Rn Rw Ow) :
     Prop where
   others : RowsKeptBut mem at_ before after
-  seat : ∀ old, SlotSome mem before at_ old → ∃ row, SlotSome mem after at_ row
   fresh : ∀ row, SlotSome mem after at_ row → row.generation = 0#u64 ∧ row.orphaned = false
   closed : ∀ row, SlotSome mem after at_ row → row.incarnation.state = .Closed
+  seat : ∀ old, SlotSome mem before at_ old → ∃ row, SlotSome mem after at_ row
 
 theorem Cleared.after_rowsKept {mid : Tcp M Bf Rn Rw Ow} (first : RowsKept mem before mid)
     (step : Cleared mem at_ mid after) : Cleared mem at_ before after :=
-  ⟨(first.but at_).trans step.others, fun old slot => (first.forth at_ old slot).elim fun mid found => step.seat mid found.1,
-    step.fresh, step.closed⟩
+  ⟨(first.but at_).trans step.others, step.fresh, step.closed,
+    fun old slot => (first.forth at_ old slot).elim fun mid found => step.seat mid found.1⟩
 
 private theorem reset_closed {row fresh : conn.Conn Bf Rn}
     (run : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -57,8 +57,8 @@ private theorem Cleared.of_write (laws : TcpStorageLaws mem) {old row : conn.Con
     Cleared mem at_ before after :=
   have same {found} (slot : SlotSome mem after at_ found) : found = row :=
     ((slot_write laws select written).2.1 found slot).1
-  ⟨.of_write laws select written, fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩,
-    fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2⟩
+  ⟨.of_write laws select written, fun _ slot => same slot ▸ fresh.1, fun _ slot => same slot ▸ fresh.2,
+    fun found slot => ⟨row, ((slot_write laws select written).2.2 found slot).2⟩⟩
 
 /-- The place `at_` is over: its row is CLOSED, has no report to pull, and owes no reset or has room
 in the host's ring for it. -/
@@ -179,7 +179,7 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
   have none_ : ∀ nm, NoneGiveUp es nm := fun nm => noneGiveUp_of_above logged fun _ _ _ =>
     ⟨fun asked => (by rw [above] at asked; cases asked), fun _ asked => (by rw [above] at asked; cases asked)⟩
   have wider : NamesOk mem (SettledFrom settled l at_) before l := ok.mono fun _ _ => .inl
-  rcases step with rows | ⟨others, -, fresh, -⟩
+  rcases step with rows | ⟨others, fresh, -⟩
   · exact wider.of_holders (lasting.settledFrom l at_) quiet unnamed (fun nm _ => none_ nm)
       (fun nm => (none_ nm).unreleased) rows.holders opened
   refine ⟨hostReceiveRefusedOk_append wider.refused quiet, fun nm => ?_, fun i row slot given => ?_,
