@@ -31,7 +31,7 @@ structure Keeper (P : ArrayLink → Prop) (heard : Slice U8 → Prop := fun _ =>
   unch : ∀ {a b : ArrayLink}, P a → ArpCacheUnchanged a b → StepKept a b → P b
   dfs : ∀ {a b : ArrayLink} {hop : fictionet_core.addresses.Address}
     {o : Option (Std.Array U8 6#usize)}, P a → Link.destination_for_send Mem a hop = ok (o, b) → P b
-  resolve4 : ∀ {a b : ArrayLink} {now : U64} {address : U32}, P a →
+  resolve4 : ∀ {a b : ArrayLink} {now : U64} {address : U32}, P a → now.val ≤ a.now.val →
     Link.resolve4 Mem a now address = ok b → P b
   requestHeader : ∀ {a b : ArrayLink}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}, P a →
@@ -56,7 +56,7 @@ theorem Keeper.both {P Q : ArrayLink → Prop} {heard : Slice U8 → Prop} (p : 
     Keeper (fun s => P s ∧ Q s) heard where
   unch h same step := ⟨p.unch h.1 same step, q.unch h.2 same step⟩
   dfs h run := ⟨p.dfs h.1 run, q.dfs h.2 run⟩
-  resolve4 h run := ⟨p.resolve4 h.1 run, q.resolve4 h.2 run⟩
+  resolve4 h clock run := ⟨p.resolve4 h.1 clock run, q.resolve4 h.2 clock run⟩
   requestHeader h run := ⟨p.requestHeader h.1 run, q.requestHeader h.2 run⟩
   writeRequest h run := ⟨p.writeRequest h.1 run, q.writeRequest h.2 run⟩
   failDueArp h clock run := ⟨p.failDueArp h.1 clock run, q.failDueArp h.2 clock run⟩
@@ -156,7 +156,7 @@ theorem want_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K :
     have coh1 := K.upd coh (fun c => K.step c (advance_step_kept hs1))
     cases hh : req.next_hop <;> rw [hh] at h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      exact K.resolve4 coh1 h
+      exact K.resolve4 coh1 (Nat.le_refl _) h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
       exact K.step coh1 (resolve6_step_kept h)
 

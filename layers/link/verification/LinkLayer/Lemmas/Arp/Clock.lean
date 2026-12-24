@@ -110,7 +110,7 @@ theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn b
     Keeper fun s => R s.now where
   unch old _ step := on step.clock old
   dfs old run := clock_of_clockParts (destination_for_send_clockParts run) ▸ old
-  resolve4 old run := clock_of_clockParts (resolve4_clockParts run) ▸ old
+  resolve4 old _ run := clock_of_clockParts (resolve4_clockParts run) ▸ old
   requestHeader old run := clock_of_clockParts (request_header_clockParts run) ▸ old
   writeRequest old run := clock_of_clockParts (write_request_clockParts run) ▸ old
   failDueArp old _ run := clock_of_clockParts (fail_due_arp_clockParts run) ▸ old
@@ -120,7 +120,7 @@ theorem clockKeeper {R : U64 → Prop} (on : ∀ {before after : U64}, ClockOn b
 theorem settingsKeeper {R : U32 × Usize → Prop} : Keeper fun s => R (settingParts s) where
   unch old _ step := step.settings ▸ old
   dfs old run := settings_of_clockParts (destination_for_send_clockParts run) ▸ old
-  resolve4 old run := settings_of_clockParts (resolve4_clockParts run) ▸ old
+  resolve4 old _ run := settings_of_clockParts (resolve4_clockParts run) ▸ old
   requestHeader old run := settings_of_clockParts (request_header_clockParts run) ▸ old
   writeRequest old run := settings_of_clockParts (write_request_clockParts run) ▸ old
   failDueArp old _ run := settings_of_clockParts (fail_due_arp_clockParts run) ▸ old

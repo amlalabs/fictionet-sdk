@@ -99,7 +99,7 @@ theorem arp_ready {a b : ArrayLink} {now : U64} {p : Slice U8} (ready : LinkRead
 theorem linkReadyKeeper : Keeper LinkReady where
   unch ready _ step := step.ready ready
   dfs := destination_for_send_ready
-  resolve4 := resolve4_ready
+  resolve4 ready _ run := resolve4_ready ready run
   requestHeader := request_header_ready
   writeRequest := write_request_ready
   failDueArp ready _ run := fail_due_arp_ready ready run

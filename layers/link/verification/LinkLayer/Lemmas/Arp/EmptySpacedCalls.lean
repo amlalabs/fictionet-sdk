@@ -14,7 +14,7 @@ namespace LinkLayerArp
 theorem emptySpacedKeeper : Keeper fun s => EmptySpacedAt s.neighbours s.now where
   unch h same step := h.of_rows same.1 step.clock.not_back
   dfs h run := h.destination run
-  resolve4 h run := h.resolve4 run
+  resolve4 h _ run := h.resolve4 run
   requestHeader h run := h.requestHeader run
   writeRequest h run := h.writeRequest run
   failDueArp h clock run := h.failDueArp clock run

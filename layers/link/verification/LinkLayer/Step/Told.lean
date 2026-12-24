@@ -71,7 +71,7 @@ private theorem toldKeeper (told : List (Nat × List U8)) :
   unch h same step := ⟨neighbourReadyKeeper.unch h.1 same step,
     h.2.step step.clock.not_back step.broadcasts fun _ member => .inl (same.1 ▸ member)⟩
   dfs h ran := ⟨neighbourReadyKeeper.dfs h.1 ran, h.2.destination ran⟩
-  resolve4 h ran := ⟨neighbourReadyKeeper.resolve4 h.1 ran, h.2.resolve4 ran⟩
+  resolve4 h clock ran := ⟨neighbourReadyKeeper.resolve4 h.1 clock ran, h.2.resolve4 ran⟩
   requestHeader h ran := ⟨neighbourReadyKeeper.requestHeader h.1 ran, h.2.requestHeader ran⟩
   writeRequest h ran := ⟨neighbourReadyKeeper.writeRequest h.1 ran, h.2.writeRequest ran⟩
   failDueArp h clock ran := ⟨neighbourReadyKeeper.failDueArp h.1 clock ran, h.2.failDueArp ran⟩

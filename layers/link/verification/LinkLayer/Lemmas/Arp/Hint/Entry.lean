@@ -20,7 +20,7 @@ namespace LinkLayerArp
 theorem coherentKeeper : Keeper LinkCoherent where
   unch coh h _ := coh.of_unchanged h
   dfs coh h := destination_for_send_preserves_coherent coh h
-  resolve4 coh h := resolve4_preserves_coherent coh h
+  resolve4 coh _ h := resolve4_preserves_coherent coh h
   requestHeader coh h := request_header_preserves_coherent coh h
   writeRequest coh h := write_request_preserves_coherent coh h
   failDueArp coh _ h := fail_due_arp_preserves_coherent coh h

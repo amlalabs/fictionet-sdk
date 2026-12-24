@@ -216,7 +216,7 @@ theorem neighbourReadyKeeper : Keeper fun l => LinkCoherent l ∧ Distinct l whe
     cases (destination_for_send_effect Mem _ _ _).mp ran with
     | kept => exact ready.2
     | remembered _ _ remember => exact ready.2.same (remember_rows remember)⟩
-  resolve4 ready ran := ⟨coherentKeeper.resolve4 ready.1 ran, resolve4_distinct ready ran⟩
+  resolve4 ready clock ran := ⟨coherentKeeper.resolve4 ready.1 clock ran, resolve4_distinct ready ran⟩
   requestHeader {a b o} ready ran := ⟨coherentKeeper.requestHeader ready.1 ran, by
     cases (request_header_effect Mem a o b).mp ran with
     | early _ => exact ready.2
