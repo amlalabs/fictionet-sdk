@@ -9,6 +9,7 @@ import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Lemmas.Close.Pull
+import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Top.Join.ResolutionHost
 
@@ -140,6 +141,24 @@ theorem host_call_abort_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf
     · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
       rw [(laws.rows.2.1 _ _ _ _ hMut _).1, hR1]
 
+/-- `host_call (.Close nm)` keeps `Rows.count`. -/
+theorem host_call_close_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    {nm : fictionet_interface_streams.tcp.TcpName} {ans : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (run : Tcp.host_call mem s now (.Close nm) = ok (ans, s')) :
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
+  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair,
+    TcpLayerStepClock.stepped_eq] at run
+  obtain ⟨_, _, _, ran, found, -, vacant, stale, owned⟩ := TcpLayerTopCloseSpec.host_close_spec mem laws.rows _ _ _
+  obtain ⟨-, rfl⟩ := Library.ok_pair_inj (run.symm.trans ran)
+  cases found with
+  | none => exact congrArg _ (vacant rfl).2.1
+  | some row =>
+    by_cases is : TcpEffect.ownsName row nm.generation
+    · obtain ⟨_, _, _, wrote, -⟩ := owned row rfl is
+      exact wrote.1
+    · exact (stale row rfl is).2.2.1
+
 /-- `host_call (.Release nm)` keeps `Rows.count`. -/
 theorem host_call_release_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName}
@@ -191,13 +210,13 @@ theorem host_call_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw
   | OpenActive => exact host_call_open_active_keeps_count laws run
   | Set => exact host_call_set_keeps_count laws run
   | Abort => exact host_call_abort_keeps_count laws run
+  | Close => exact host_call_close_keeps_count laws run
   | Release => exact host_call_release_keeps_count laws run
   | _ =>
     rw [TcpEffect.Tcp.host_call_eq] at run
     obtain ⟨⟨_, s1⟩, clock, run⟩ := Library.bind_ok_inv run
     have same : s1.rows = s.rows := (step_clock_rows clock).1
-    simp only [Std.uncurry_apply_pair, TcpEffect.Tcp.host_send_eq, TcpEffect.Tcp.host_receive_eq,
-      TcpEffect.Tcp.host_close_eq] at run
+    simp only [Std.uncurry_apply_pair, TcpEffect.Tcp.host_send_eq, TcpEffect.Tcp.host_receive_eq] at run
     repeat' (first
       | (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
          first
@@ -232,6 +251,7 @@ theorem pull_report_at_keeps_count (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
 #print axioms host_call_open_active_keeps_count
 #print axioms host_call_set_keeps_count
 #print axioms host_call_abort_keeps_count
+#print axioms host_call_close_keeps_count
 #print axioms host_call_release_keeps_count
 #print axioms host_call_keeps_count
 #print axioms pull_report_at_keeps_count

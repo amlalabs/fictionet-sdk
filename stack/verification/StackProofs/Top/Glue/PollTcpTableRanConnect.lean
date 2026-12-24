@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollTcpTableRanOpen
+import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 import FictionetStack.Groups.sockets_tcp_calls_bad_remote
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_connect
 import FictionetStack.Groups.sockets_tcp_calls_active_ends

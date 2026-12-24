@@ -168,8 +168,8 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
         · have was := program.tcpRows row e at1
           simp [was, Ne.symm ne]
       over := by
-        intro k nm
-        show put g.over h none k ≠ none → put g.nm h none k = some nm → _
+        intro how k nm
+        show put g.over h none k = some how → put g.nm h none k = some nm → _
         intro isOver hasName
         by_cases eq : k = h
         · subst eq

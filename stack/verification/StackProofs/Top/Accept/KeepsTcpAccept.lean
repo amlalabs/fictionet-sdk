@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TcpRecordAfter
-import StackProofs.Top.Glue.PollTcpTableRanOpen
+import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 
 /-! # The step law for `accept` answering `Ok`
@@ -170,7 +170,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, _, hNow, hEp, slot, nm, bound, es', pre, post, hRowOf, hNmRow, _, _, hRef', hLen',
     hAt', hOther', hCallsEq, hPre, hPost, _⟩ :=
-    public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer hListen named0 hRead
+    public_tcp_listen_ok_entries p.storage.tcpEntries hListen named0 hRead
   have hMem : UserCall.opened (.OpenPassive slot listener.«local».port bound) nm ∈ userCalls (tcpHostEvents calls) := by
     rw [hCallsEq]; exact mem_userCalls_openPassive
   have told_ := tells.1
@@ -393,7 +393,7 @@ private theorem keeps_accept_listenFresh_listening
   -- Step 3: `listen` on `ts` names `nm` and ties `nmTold` from `NextRow`/`OpensOnce` to `nm`.
   obtain ⟨_, _, hNowL, hEpL, slotL, nm, bound, esL, pre, post, hRowL, hNmRow, _, _, hRefL, hLenL,
     hAtL, hOtherL, hCallsEq, hPre, hPost, _⟩ :=
-    public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer listen hLisNamed hRefS
+    public_tcp_listen_ok_entries p.storage.tcpEntries listen hLisNamed hRefS
   have hMem : UserCall.opened (.OpenPassive slotL listener.«local».port bound) nm ∈ userCalls (tcpHostEvents cLis) := by
     rw [hCallsEq]; exact mem_userCalls_openPassive
   rw [hMore] at hNextRow

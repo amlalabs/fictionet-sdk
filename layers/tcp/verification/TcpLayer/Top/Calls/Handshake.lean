@@ -1,4 +1,4 @@
-import TcpLayer.Top.Calls.IoAnswersCore
+import TcpLayer.Top.Calls.ActiveLog
 
 /-! # The handshake of a connection, from the state of its row
 
@@ -29,22 +29,10 @@ theorem open_row_handshake (rel : TcpRel mem laws config key cookieKey deviceMtu
       (BeforeEstablished row.incarnation.state → established c.agreed (proj (entries log)) = false) ∧
       (¬ BeforeEstablished row.incarnation.state →
         established c.agreed (proj (entries log)) = true ∨ userEndedLog log = true) := by
-  obtain ⟨-, _, base, -⟩ := rel
-  obtain ⟨cs, own, rows, -⟩ := base.witness
-  have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
-  obtain ⟨inc, active, -⟩ := active_of_open rows.rows slot open_
-  have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [named]
-  have inNames : tcpNameId nm ∈ HostForm.names (toHostLog (project l)) := is ▸ active.in_names
-  have last : (cs (tcpNameId nm)).getLast? = some inc := is ▸ active.latest
-  have record := own.1 _ inNames
-  have length : (subLog (tcpNameId nm) (toHostLog (project l))).length =
-      ((cs (tcpNameId nm)).map fun z => z.own).flatten.length := by
-    simpa using congrArg List.length record.2.2.2.2.2.1
-  have now := length ▸ Uniq.current_last _ _ last
+  refine active_connectionLog rel read named open_ fun _ inc _ _ active => ?_
   have matched := active.2.2.2
   have stage : phase inc.agreed (proj (entries inc.log)) = rowPhase row := matched.phase_eq
-  refine ⟨cs, inc, inc.log, inNames, own, now, takes_first own rows (fun l => l.headD 0) (fun _ _ => rfl) _ inNames inc _ now,
-    fun early => ?_, fun late => ?_⟩
+  refine ⟨fun early => ?_, fun late => ?_⟩
   · by_contra done
     rw [phase_synchronized_of_established (Bool.eq_true_of_not_eq_false done)] at stage
     unfold rowPhase at stage

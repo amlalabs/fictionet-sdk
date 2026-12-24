@@ -47,6 +47,27 @@ structure SameUdpRows (set set' : p.Sockets) : Prop where
   forth : ∀ row e, UdpEntryAt set row e →
     ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
 
+/-- The program has the same UDP sockets after a call that keeps the rows. -/
+theorem ProgramOf.udps_same_rows {o : Offsets} {s : Settings} {state : p.State} {set' : p.Sockets} {g : Program}
+    {r : Records} (before : ProgramOf o s state g r) (rows : SameUdpRows state.sockets set') (h : sockets.UdpHandle) :
+    h ∈ g.udps ↔ ∃ e, UdpNamed set' h e := by
+  rw [before.udps h]
+  constructor
+  · rintro ⟨e, minted, at_, tag⟩
+    obtain ⟨e', at', tag', -, -⟩ := rows.forth _ e at_
+    exact ⟨e', minted, at', tag'.trans tag⟩
+  · rintro ⟨e', minted, at', tag⟩
+    obtain ⟨e, at_, tag', -, -⟩ := rows.back _ e' at'
+    exact ⟨e, minted, at_, tag'.symm.trans tag⟩
+
+/-- A row was given out as often as its entry counts, after a call that keeps the rows. -/
+theorem ProgramOf.udpRows_same_rows {o : Offsets} {s : Settings} {state : p.State} {set' : p.Sockets} {g : Program}
+    {r : Records} (before : ProgramOf o s state g r) (rows : SameUdpRows state.sockets set') (row : U32)
+    (e' : sockets.UdpEntry) (at' : UdpEntryAt set' row e') : e'.generation.val = g.udpRows.count row := by
+  obtain ⟨e, at_, -, -, generation⟩ := rows.back row e' at'
+  rw [generation]
+  exact before.udpRows row e at_
+
 theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
     (before : ProgramOf o s state g r) (tcp : state'.sockets.tcp = state.sockets.tcp)
     (rows : SameUdpRows state.sockets state'.sockets) (same : Program.SameButUdpSockets g g')
@@ -95,23 +116,10 @@ theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State
   over := by rw [same.over, same.nm]; exact before.over
   shown := before.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact before.runs
-  udps := by
-    intro h
-    rw [same.udps, before.udps h]
-    constructor
-    · rintro ⟨e, minted, at_, tag⟩
-      obtain ⟨e', at', tag', -, -⟩ := rows.forth _ e at_
-      exact ⟨e', minted, at', tag'.trans tag⟩
-    · rintro ⟨e', minted, at', tag⟩
-      obtain ⟨e, at_, tag', -, -⟩ := rows.back _ e' at'
-      exact ⟨e, minted, at_, tag'.symm.trans tag⟩
+  udps := by rw [same.udps]; exact before.udps_same_rows rows
   udpOnce := by rw [same.udps]; exact before.udpOnce
   udp := udp
-  udpRows := by
-    intro row e' at'
-    obtain ⟨e, at_, -, -, generation⟩ := rows.back row e' at'
-    rw [same.udpRows, generation]
-    exact before.udpRows row e at_
+  udpRows := by rw [same.udpRows]; exact before.udpRows_same_rows rows
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted

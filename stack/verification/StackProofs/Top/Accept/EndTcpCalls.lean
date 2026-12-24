@@ -1,11 +1,13 @@
 import StackProofs.Top.Accept.KeepsTcpClose
+import StackProofs.Top.Accept.KeepsTcpEnding
 import StackProofs.Top.Accept.KeepsTcpRefused
 import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.TellsTcpClose
 
-/-! # `removeTcp`, `releaseTcp` and `abortTcp`, whatever they answer
+/-! # `removeTcp`, `releaseTcp`, `abortTcp` and `closeTcp`, whatever they answer
 
-For each: it tells its caller what is true of the records (`TellsCall`), and it keeps the ledger (`KeepsProgram`). -/
+For each: it tells its caller what is true of the records (`TellsCall`), and it keeps the ledger (`KeepsProgram`; for
+`closeTcp` `keepsProgram_closeTcp` in `KeepsTcpEnding`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -77,11 +79,34 @@ theorem keepsProgram_abortTcp (handle : sockets.TcpHandle) (minted : handle.tag 
   | Ok done => exact keepsProgram_abortTcp_ok handle minted next ran
   | Err e => exact keepsProgram_abortTcp_refused handle minted e next ran
 
+theorem tellsCall_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result Unit sockets.tcp.CloseError) (next : p.TcpTable)
+    (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (answer, next)) :
+    TellsCall codeOffsets s (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran) := by
+  rcases tcp_close_row ran with ⟨rfl, -, row⟩ | ⟨slot, row⟩
+  · exact tellsCall_close_unknown row ran
+  obtain ⟨calls, named, -⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
+    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
+  refine tellsCall_tcp named @fun _ m _ _ _ _ stands _ _ reached _ => ?_
+  obtain ⟨_, named', made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
+  obtain rfl := Library.ok_inj (named'.symm.trans named)
+  obtain ⟨_, _, _, _, held, -⟩ := stands.program.tcp_row minted row
+  obtain ⟨who, said, rfl, outcome⟩ := stands.close_asked minted made ran named row
+  rw [userCalls_single_inl]
+  rcases outcome with ⟨rfl, ⟨e, rfl⟩, over⟩ | ⟨rfl, has, ⟨notAborted, notReset⟩, after⟩
+  · exact ⟨_, fun _ mem => ⟨_, e, List.mem_singleton.mp mem⟩, rfl, held, fun _ has => over reached rfl rfl has⟩
+  · obtain ⟨-, rfl | ⟨⟨e, rfl⟩, going⟩⟩ := after reached rfl rfl
+    · exact ⟨_, held, rfl, notAborted, notReset, who, has, .inl rfl⟩
+    · exact ⟨_, held, rfl, notAborted, notReset, who, has,
+        .inr ⟨fun _ mem => ⟨_, e, List.mem_singleton.mp mem⟩, going⟩⟩
+
 #print axioms tellsCall_removeTcp
 #print axioms keepsProgram_removeTcp
 #print axioms tellsCall_releaseTcp
 #print axioms keepsProgram_releaseTcp
 #print axioms tellsCall_abortTcp
 #print axioms keepsProgram_abortTcp
+#print axioms tellsCall_closeTcp
 
 end StackAccept

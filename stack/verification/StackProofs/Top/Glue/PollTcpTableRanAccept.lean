@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32}
+  {udp : sockets.UdpMemory UM UE U P Rows Addr} {mtu : U32} {timed : Bool}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpRows" =>

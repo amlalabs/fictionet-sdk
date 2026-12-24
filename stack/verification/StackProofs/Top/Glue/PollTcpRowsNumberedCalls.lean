@@ -141,12 +141,12 @@ theorem TcpTableLive.numbered_listen (live : TcpTableLive p m one) (counted : Tc
     numbered.seated.step (live.seats ran.ran) (.of_meta entries kept)⟩
   cases answer with
   | Err _ =>
-    exact numbered.named.step (live.numbers_of ran (public_tcp_listen_err_numbers entries p.storage.tcpLayer run named))
+    exact numbered.named.step (live.numbers_of ran (public_tcp_listen_err_numbers entries run named))
       ((tcpOpenedKept_frame entries one (fun _ => False)).listen nofun run (.refl one)) fun _ _ _ _ _ no => no.elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, _, nm, _, _, _, _, row, rfl, -, -, read', -, wrote, -, rfl, -, later, -⟩ :=
-      public_tcp_listen_ok_entries entries p.storage.tcpLayer run named read
+      public_tcp_listen_ok_entries entries run named read
     exact live.named_opened numbered.named row rfl ran (fun c mem => by
       obtain ⟨_, _, rfl⟩ := later c mem; exact OpensWithin.numbers nofun _)
       ((tcpOpenedKept_frame entries one _).listen (fun _ row _ => tcpOpenedKept_opens entries one row) run (.refl one))
