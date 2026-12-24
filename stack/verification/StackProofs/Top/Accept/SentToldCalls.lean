@@ -30,7 +30,7 @@ theorem ProgramOf.accept_known (program : ProgramOf o s before g r) (call : Publ
     AcceptKnown g (shownBy call) := by
   intro listener kept h is row
   cases call <;> cases is
-  case accept minted _ ran =>
+  case accept minted _ _ ran =>
     obtain ⟨st, status⟩ : ∃ st, sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st) := by
       cases accept_run ran with
       | unarmed none_ => rw [row] at none_; cases none_
@@ -52,9 +52,9 @@ theorem _root_.StackGlue.Poll.PublicCall.Saw.tcp_calls (saw : call.Saw m next se
     (∃ calls, PublicObservation.tcps seen = tcpHostEvents calls) ∨ onTcp (shownBy call) = false := by
   cases saw with
   | nothing | receiveLimit => exact .inl ⟨[], rfl⟩
-  | tcp calls _ steps => exact .inl ⟨calls, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)⟩
-  | poll polls => cases call <;> first | exact .inr rfl | cases polls
-  | udp _ named | made named | setting named => cases call <;> first | exact .inr rfl | exact named.elim
+  | tcp _ calls _ steps => exact .inl ⟨calls, congrArg Records.tcpEvents (recordsSeen_tcpRanSeen steps calls)⟩
+  | poll _ polls => cases call <;> first | exact .inr rfl | cases polls
+  | udp _ _ _ named | made _ _ _ _ named | setting _ _ _ _ named => cases call <;> first | exact .inr rfl | exact (named : False).elim
 
 /-- The host calls whose answers the user has are answered one by one. -/
 theorem callsAnswered (calls : List (TcpSettleCall × TcpSettleAnswer))
