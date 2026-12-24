@@ -63,6 +63,7 @@ mod karn_same_ms_wrap;
 mod keep_alive_toggle_gap;
 mod kept_fin_duplicate_ack_ends_round;
 mod kept_fin_joined_by_text;
+mod left_alone_only_when_full;
 mod let_go;
 mod limited_transmit_credit;
 mod limited_transmit_initial_window;
