@@ -19,6 +19,7 @@ import TcpLayer.Top.Calls.WaitsStay
 * `StandsWith.over_abort_at`: after an ABORT of a socket's connection, whatever it was answered, it is over.
 * `StandsWith.over_release_asked`: after a RELEASE of one it is over, or its user ended it.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
+* `StandsWith.opened_unset`: nothing was set before them on that connection.
 * `handshake_of_status`: the handshake, from the STATUS the program is given.
 
 Nothing here is a clause of the whole-stack statement. -/
@@ -193,6 +194,7 @@ theorem gave_nothing (none_ : ∀ who count data answer, (.inl (.ReceiveRead who
     exact none_ who count data _ member
   · cases is
 
+/-- The same over host calls that hold the row and make no RECEIVE of it. -/
 theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r)
     (reached : PublicReached p after (m.tcpRan steps calls))
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
@@ -241,6 +243,18 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
     · cases is
     · obtain ⟨_, _, is⟩ := quiet _ late
       cases is
+
+/-- Nothing was set before the calls on the connection they opened: its name is above every name of the log. -/
+theorem StandsWith.opened_unset (stands : StandsWith o s n before m g r) {table : p.TcpTable}
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls table)
+    {pre post : List (TcpSettleCall × TcpSettleAnswer)} {call : TcpHostCall} {data : Slice U8} {out : List U8}
+    (split : calls = pre ++ [(.inl (call, data), .inl (.Named nm, out))] ++ post) (opening : opensCall call = true) :
+    NoSetOn nm (userCalls r.tcpEvents) := by
+  rw [List.append_assoc] at split
+  refine noSetOn_userCalls fun setting data mem => ?_
+  have named := stands.sets nm setting data mem
+  rw [stands.records.tcpLog] at named
+  exact lt_irrefl _ ((ran.1.opened_above split opening stands.reached.tcp).2 nm named)
 
 /-- The handshake is not done in LISTEN and SYN-RECEIVED. In a state after them it is done, or the user ended the
 connection. SYN-SENT and CLOSED are not here. -/
@@ -297,6 +311,7 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
 #print axioms gave_nothing
 #print axioms StandsWith.shown_after
 #print axioms StandsWith.not_reported
+#print axioms StandsWith.opened_unset
 #print axioms handshake_of_status
 
 end StackAccept

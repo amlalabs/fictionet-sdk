@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
 The `Ok ()` arms of `TellsTcp` for `.tcpAbort`, `.tcpRemove` and `.tcpRelease`.
 
 An ABORT that is taken is on the connection of the ledger, and one of a socket without a connection is
-refused (`ProgramOf.abort_taken`). One refused although the socket has a connection finds it over, or ended by the
+refused (`TcpTableOf.abort_taken`). One refused although the socket has a connection finds it over, or ended by the
 user on record (`StandsWith.over_abort_at`; for `release_tcp`, `StandsWith.over_release_asked`).
 
 Arms of the clause, not the clause. -/
@@ -59,7 +59,7 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
       (g.nm handle) .aborted := by
   rcases said with rfl | ⟨e, rfl⟩
   · rw [List.append_cons] at ran
-    rw [program.abort_taken reached.tcpLive table minted row rfl ran (fun c mem => by
+    rw [program.tcpTable.abort_taken reached.tcpLive table.named minted row rfl ran (fun c mem => by
       rcases List.mem_append.mp mem with early | last
       · exact quiet c early
       · cases List.mem_singleton.mp last; exact OpensWithin.numbers nofun _) (List.mem_append_right _ (List.mem_singleton.mpr rfl))]

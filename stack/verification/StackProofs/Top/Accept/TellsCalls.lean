@@ -3,7 +3,6 @@ import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.QuietSettings
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.TellsTcpAdd
-import StackProofs.Top.Accept.TellsTcpOpen
 import StackProofs.Top.Accept.TellsTcpOpenRefused
 import StackProofs.Top.Accept.TellsTcpOptions
 import StackProofs.Top.Accept.TellsTcpRefused
@@ -21,8 +20,7 @@ Here it is proved for
   `drawPort`, `udpMaxSizes`), the calls that set the interface, and `syncSockets`;
 * `addTcp`, `setTcpOptions`, `takeTcpIcmpError` and `takeAbandoned`, whatever they answer;
 * `removeTcp`, `releaseTcp` and `abortTcp` answering `Err`, and `listen`, `connect`, `accept` and `closeTcp` on
-  a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED);
-* `accept` answering `Ok none` where its row waits in LISTEN or SYN-RECEIVED, or it has no row and none is free.
+  a handle that names no socket, `listen` and `accept` on port 0 (`accept` where its row is CLOSED).
 
 NOT PROVED here: every other call and every other answer of these. The polls, the calls on the data of a TCP
 socket (TellsTcpSend, TellsTcpRecvConsume, TellsTcpRead) and the calls on a UDP socket have no `TellsCall` in
@@ -249,28 +247,6 @@ theorem tellsCall_accept_port {handle : sockets.TcpHandle} {listener : sockets.l
   tellsCall_no_call (accept_port_no_call zero held status closed nothing row ran) fun r' step _ =>
     ⟨_, tellsTcp_accept_port zero r' step⟩
 
-theorem tellsCall_accept_full {listener : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {next : p.Sockets} (none_ : listener.row = none)
-    (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Err (), next))
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
-      ok (.Ok none, next, { listener with row := none })) :
-    TellsCall o s (PublicCall.accept (p := p) (before := before) listener named _ next _ ran) :=
-  tellsCall_tcp (accept_full_no_call none_ add ran) fun _ step stands _ _ _ _ =>
-    ⟨_, tellsTcp_accept_unarmed_full_ok stands.program stands.table none_ add _ step⟩
-
-theorem tellsCall_accept_pending {handle : sockets.TcpHandle} {listener : sockets.listener.Listening}
-    {named : ∀ h, listener.row = some h → h.tag ≠ 0#u64} {st : sockets.tcp.TcpStatus}
-    (held : listener.row = some handle)
-    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp handle = ok (.Ok st))
-    (waits : st.state = .Listen ∨ st.state = .SynReceived)
-    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
-      ok (.Ok none, before.sockets, listener)) :
-    TellsCall codeOffsets s (PublicCall.accept (p := p) (before := before) listener named _ _ _ ran) :=
-  tellsCall_tcp (accept_pending_no_call held status waits ran) fun _ step stands _ silent _ _ =>
-    ⟨_, tellsTcp_accept_pending_ok held _ step fun _ _ has => by
-      rw [Records.and_silent _ silent rfl]
-      exact (handshake_of_status stands (named _ held) has status).1 waits⟩
-
 theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.tag ≠ 0#u64} {next : p.TcpTable}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Err ()))
     (ran : sockets.tcp_calls.TcpSockets.close p.tcp before.sockets.tcp handle = ok (.Err .InvalidHandle, next)) :
@@ -295,8 +271,6 @@ theorem tellsCall_close_unknown {handle : sockets.TcpHandle} {minted : handle.ta
 #print axioms tellsCall_connect_unknown
 #print axioms tellsCall_accept_unknown
 #print axioms tellsCall_accept_port
-#print axioms tellsCall_accept_full
-#print axioms tellsCall_accept_pending
 #print axioms tellsCall_close_unknown
 
 end StackAccept
