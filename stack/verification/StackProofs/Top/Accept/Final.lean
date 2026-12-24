@@ -15,8 +15,12 @@ Why over the steps the code made: the text's `StepOf` holds the frames a step wr
 refused only by what the device says it kept, so on a device that keeps nothing a proof could choose
 them. `RunStepOf` fixes them to the device calls of the run, and no reader has to wonder.
 
-It is NOT PROVED: `callReplays` and `stands_start` rest on the open lemmas of the FinalOpen files, each
-of which is a `sorry`. The list of them is what the final theorem still lacks. -/
+It is NOT PROVED: `callReplays` rests on the open lemmas of the FinalOpen files, each of which is a
+`sorry`. The list of them is what the final theorem still lacks.
+
+A loose place: for a poll, `Saw` does not say which events Link, IP and TCP logged; the open lemmas over
+a poll must get that from `Valid` and `PublicReached`, or `Saw`'s poll arm must be made to say it and
+`public_call_saw` proved again. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
