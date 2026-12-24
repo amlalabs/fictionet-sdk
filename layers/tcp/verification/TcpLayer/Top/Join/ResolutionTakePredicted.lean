@@ -123,7 +123,7 @@ private theorem RowsKept.of_same_reads {before after : Tcp M Bf Rn Rw Ow}
     (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i) :
     RowsKept mem origin after :=
-  held.trans (.of_reads count fun i => .inl (reads i))
+  held.trans (.of_reads (fun _ => .refl) count fun i => .inl (reads i))
 
 include laws in
 theorem RowsKept.of_take_predicted_state_ack

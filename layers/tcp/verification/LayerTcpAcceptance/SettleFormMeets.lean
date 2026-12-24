@@ -81,20 +81,17 @@ theorem tcp_meets_settle_form :
       exact ⟨es, fun taken => given.of_quiet (rel taken) rows (quiet_none rfl), at_, onTime, nofun, nofun⟩
     · rintro ⟨_, owes, control, es, rel, at_, onTime⟩
       exact ⟨rfl, owes, control, es, given.of_quiet rel rows (quiet_none rfl), at_, onTime⟩
-  · have counted := counted_of_rel given.1
-    obtain ⟨n, counted⟩ := counted
-    obtain ⟨x, s', es, run, rel, at_, onTime⟩ := base.call now q admits given.1
+  · obtain ⟨x, s', es, run, rel, at_, onTime⟩ := base.call now q admits given.1
     refine ⟨x, s', es, run, ?_, at_, onTime⟩
     rcases q with q | place | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
       obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     · exact given.of_call call rel
     · exact given.of_settle call rel
-    · exact given.of_quiet rel ((RowsKept.refl s).of_pull laws counted call).holders
+    · exact given.of_quiet rel (.of_pull laws call)
         fun a member => .inr (by simpa [tookAbove, tcpReadingWithSettle] using member)
-  · obtain ⟨n, counted⟩ := counted_of_rel given.1
-    obtain ⟨p, s', es, run, rel, at_, onTime, refused⟩ := base.pull now given.1
-    have after := given.of_quiet rel ((RowsKept.refl s).of_pull laws counted run).holders
+  · obtain ⟨p, s', es, run, rel, at_, onTime, refused⟩ := base.pull now given.1
+    have after := given.of_quiet rel (.of_pull laws run)
       (quiet_none (tookAbove_pulled p))
     refine ⟨p, s', es, run, after, at_, onTime, fun x up why back => ?_⟩
     obtain ⟨last, es', run', rel', at', onTime'⟩ := refused x up why back

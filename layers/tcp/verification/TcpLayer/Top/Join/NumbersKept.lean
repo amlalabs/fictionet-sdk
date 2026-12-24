@@ -189,8 +189,7 @@ theorem RowsHeldBut.of_call (laws : TcpStorageLaws mem) {mtu : U32}
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨_, counted⟩ := counted
-    exact ((RowsKept.refl before).of_pull laws counted pull).holders.heldBut
+    exact (HoldersKept.of_pull laws pull).heldBut
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run

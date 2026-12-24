@@ -115,7 +115,8 @@ theorem PublicReached.poll_ingress_single_polled (reached : PublicReached p befo
     dsimp only
     rw [final]
     refine .swept ?_ finish
-    exact ((polled.trans arrived).trans pulled).trans (.of_host rfl rfl rfl (fun _ => .refl _) (fun _ => final) id)
+    exact ((polled.trans arrived).trans pulled).trans (.of_host rfl rfl rfl (fun _ => .refl _) (fun _ => final) id
+      fun _ same => ⟨same, .refl _⟩)
 
 theorem sync_sockets_polled {next : p.Sockets}
     (ran : iface.InterfaceOf.sync_sockets p.tcp p.udp before.ifaceState before.sockets = ok next) :
