@@ -1,15 +1,18 @@
 import StackProofs.Top.Accept.KeepsNoHostCall
-import StackProofs.Top.Accept.KeepsTcpRan
+import StackProofs.Top.Accept.KeepsTcpUnopened
 import StackProofs.Top.Accept.NoHostCalls
 import StackProofs.Top.Accept.TcpFreshRow
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 
-/-! # The step law for `accept` answering `Ok`
+/-! # The step law for `accept`
 
-`keepsProgram_accept_none`: `accept` answering `Ok none`, whichever way it went. `keepsProgram_accept_handover`: it
-handed a stream over, and the listener goes on on a fresh row or on none.
+`keepsProgram_accept_none`: it answered `Ok none`, whichever way it went. `keepsProgram_accept_handover`: it handed a
+stream over, and the listener goes on on a fresh row or on none. `keepsProgram_accept_relisten_refused`: its CLOSED row
+had nothing to hand over, and `listen` on it was refused. For an unknown row see `KeepsTcpRefused`.
 
-NOT PROVED: `accept` that hands a stream over and whose fresh row was refused (`listenRefused`, `optionsRefused`).
+NOT PROVED: `accept` whose fresh row was refused (`listenRefused`, `optionsRefused`), #1459. The row was added and removed
+again, so its generation went up. Where `accept` answers `Err`, the ledger counts no use of the row and `tcpRows` is false.
+Where it hands a stream over, the text of its answer (`NextRow`) is false of the code, so there is no ledger to keep.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -123,7 +126,30 @@ theorem keepsProgram_accept_handover {h : sockets.TcpHandle} {st : sockets.tcp.T
       { listener with row := fresh } ran) :=
   keeps_accept_fresh ran arm (tcpAcceptCalls_handover row status state closed) fun told => told.2.2.2.1
 
+/-- `accept` whose CLOSED row had nothing to hand over, and `listen` on it was refused. -/
+theorem keepsProgram_accept_relisten_refused {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus} {ts : p.TcpTable}
+    {e : sockets.tcp.ListenError} {refusal : sockets.listener.AcceptError} (row : listener.row = some h)
+    (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st)) (closed : st.state = .Closed)
+    (nothing : sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok true)
+    (listen : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp h listener.«local» = ok (.Err e, ts))
+    (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener =
+      ok (.Err refusal, { before.sockets with tcp := ts }, listener)) :
+    KeepsProgram codeOffsets s
+      (PublicCall.accept (p := p) (before := before) listener minted (.Err refusal) _ _ ran) := by
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
+  obtain ⟨calls, named, made, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
+    (timed := true) p.storage.tcpLayer.rows ran
+  obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
+  rw [seen_] at tells ⊢
+  obtain ⟨_, _, entries, left, unopened⟩ := public_tcp_listen_err_calls p.storage.tcpEntries listen
+    ((tcpAcceptCalls_relisten row status closed nothing).symm.trans named)
+  have told_ := tells.1
+  rw [shown.said] at told_
+  exact stands.keeps_unopened reached named made shown tells clock told_.2.1 rfl entries left fun c mem =>
+    (unopened c mem).imp fun _ => And.right
+
 #print axioms keepsProgram_accept_none
 #print axioms keepsProgram_accept_handover
+#print axioms keepsProgram_accept_relisten_refused
 
 end StackAccept

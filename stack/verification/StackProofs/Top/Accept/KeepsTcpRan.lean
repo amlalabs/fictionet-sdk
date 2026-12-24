@@ -108,7 +108,7 @@ private theorem onRow_of_open {slot : Usize} {nm : TcpName} {asked : TcpHostCall
   rcases List.mem_append.mp mem with early | late
   · rcases List.mem_append.mp early with early | is
     · have unopened := unopened c early
-      refine ⟨fun n setting data is => (unopened.not_set (fun _ => id) n setting data is).elim, ?_, here⟩
+      refine ⟨fun n setting data is => (unopened.not_set n setting data is).elim, ?_, here⟩
       cases unopened with
       | pull | abort => nofun
       | refused opening => exact fun _ _ _ is => by cases is; cases opening
@@ -222,8 +222,8 @@ theorem StandsWith.keeps_opened {mid : p.Sockets} {old : sockets.TcpEntry} {befo
   subst toldIs
   have held : handle ∈ base.tcps := (table.tcps handle).mpr ⟨_, written.was⟩
   have was := table.tcp handle old written.was
-  refine stands.keeps_written reached has ran live wrote (onRow_of_open split opening onRow unopened given within) shown tells clock
-    udp { sameUdp with } table alike written { base.opened_others handle nm' listens with } rfl table.tcpOnce
+  refine stands.keeps_written reached has ran live wrote (onRow_of_open split opening onRow unopened given within)
+    shown tells clock udp { sameUdp with } table alike written { base.opened_others handle nm' listens with } rfl table.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
         { named := was.named
           nm := by rw [← onRow]; simp [Program.opened, put]
@@ -252,8 +252,8 @@ theorem StandsWith.keeps_listening {mid : p.Sockets} {before_ : Option TcpName} 
       { tcpLog := steps, tcpEvents := tcpHostEvents calls } g told step)
     (clock : TcpClock g step tcpNow) (udp : after.sockets.udp = before.sockets.udp)
     (sameUdp : Program.SameUdp g base)
-    (table : TcpTableOf codeOffsets s mid base r) (alike : Program.SameOthers handle g base) (live : TcpTableLive p m mid.tcp)
-    (minted : handle.tag ≠ 0#u64)
+    (table : TcpTableOf codeOffsets s mid base r) (alike : Program.SameOthers handle g base)
+    (live : TcpTableLive p m mid.tcp) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp mid.tcp handle endpoint = ok (.Ok (), after.sockets.tcp))
     (named : tcpListenCalls p.tcp mid.tcp handle endpoint = ok calls)
     (toldIs : told = base.opened handle nm (some endpoint))
