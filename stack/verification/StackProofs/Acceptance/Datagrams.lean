@@ -165,12 +165,13 @@ inductive UdpCall where
   | received (slot : Usize) (held : fictionet_interface_datagrams_with_ports.Held Usize) (octets : List U8)
   | closed (slot : Usize)
 
+/-- The socket is the one that the call names, as in `udpReading.above`, by which `rfc/udp` judges the answer. -/
 def udpCallOf (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An) : Option UdpCall :=
   match call, answer with
   | (.Bind request, _), (some (.Bound (.Bound port) (some slot)), _) => some (.bound request port slot)
-  | (.Receive _, _), (some (.Received slot (some held)), out) =>
+  | (.Receive slot, _), (some (.Received _ (some held)), out) =>
     some (.received slot held (out.val.take held.datagram.data.val))
-  | (.Close _, _), (some (.Closed slot), _) => some (.closed slot)
+  | (.Close slot, _), (some (.Closed _), _) => some (.closed slot)
   | _, _ => none
 
 def udpCalls : List UdpEv → List UdpCall
