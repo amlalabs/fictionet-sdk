@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAppliedHeldQuiet
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
@@ -154,6 +155,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     PublicQuietStep p PublicNoneSent before (before.withStack after) := by
   intro m at_
   have routes := stack_poll_maintenance_now_keeps_installed_routes _ run
+  have called := maintenance_now_linkCalled run at_.lower.called
   unfold Stack.poll_maintenance_now at run
   obtain ⟨⟨linked, lower, _⟩, pull, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨moved, _⟩, sync, run⟩ := Library.bind_ok_inv run
@@ -230,9 +232,10 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       rw [addresses]; exact at_.lower.anyIpCopied.trans routes.anyIp.symm
   have lower' : PublicLowerReached p { before.ifaceState with stack := after }
       (m.lowerWent m.applied target le (maintenanceLinkEvents records) ie ihe ⟨after.ip⟩) :=
-    ⟨reached, ready, sources', anyIpCopied,
-      medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
-      timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
+    { at_.lower with
+      lower := reached, ready, sources := sources', anyIpCopied, medium := medium.trans at_.lower.medium, marked
+      maxTime, timeRead, installed := at_.lower.installed.of_same routes, owed := ⟨rfl⟩, called
+      held := .quiet (m := m) at_.lower reached linkNormal events.alone.linked ipQuiet }
   exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit) rfl rfl ipQuiet linkNormal
     linkStamped ipStamped
     ⟨(ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]), events.alone.units rfl⟩

@@ -1,0 +1,30 @@
+import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollNativePublicConfigure
+
+/-! # What an accepted `set_ip_addrs` configures is what the interface shows after it -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_layer_ip
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+theorem set_ip_addrs_shown {R MB : Usize} {before next : iface.InterfaceOf R MB} {cidrs : Slice given.GivenCidr}
+    (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (true, next)) {addrs v4 n4 v6 n6 routing}
+    (listed : given.GivenAddrs.of cidrs = ok (some addrs))
+    (split : given.GivenAddrs.split addrs = ok (v4, n4, v6, n6))
+    (routed : given.GivenRoutes.routing before.cx.given_routes addrs = ok routing) :
+    next.cx.addressing = ⟨v4, n4, v6, n6, routing⟩ ∧
+      Stack.configure before.stack v4 n4 v6 n6 routing = ok (true, next.stack) := by
+  rcases set_ip_addrs_made ran with ⟨-, no, -⟩ | ⟨_, _, _, _, _, _, mid, listed', split', -, routed', configured, rfl⟩
+  · cases no
+  cases Library.ok_inj (listed.symm.trans listed')
+  cases Library.ok_inj (split.symm.trans split')
+  cases Library.ok_inj (routed.symm.trans routed')
+  have run := native_interface_configure_of_run configured
+  exact ⟨congrArg (·.cx.addressing) run.returned, run.native⟩
+
+#print axioms set_ip_addrs_shown
+
+end StackGlue.Poll

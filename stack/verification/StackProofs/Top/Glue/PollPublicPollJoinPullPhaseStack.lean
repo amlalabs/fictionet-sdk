@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsPull
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSweep
@@ -79,10 +80,12 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
       (IpNativeUnifiedRel.stack_copied_udpSourcesValid (source := unlimitedStack before.ifaceState.stack)
         (copied := unlimitedStack copied) at_.lower.lower.ip (copied_unlimited copy).1).of_cache_eq rfl rfl
     have lower : PublicLowerReached p { before.ifaceState with stack := copied } m := by
-      obtain ⟨lower, ready, _, _, medium, _, deviceMtu, maxTime, timeRead, installed, owed⟩ := at_.lower
-      refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, (stack_copied_any_ip copy).trans (by rw [ip]), ?_,
-        stack_copied_config_gen_marked copy, deviceMtu, ?_, ?_, ?_, ?_⟩
-      · rcases lower with staged | aligned
+      refine { at_.lower with
+        lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := (stack_copied_any_ip copy).trans (by rw [ip])
+        medium := ?_, marked := stack_copied_config_gen_marked copy, maxTime := ?_, timeRead := ?_, installed := ?_
+        owed := ?_, called := StackStep.keeps_linkCalled (.untouched link) at_.lower.called
+        held := at_.lower.held.same_link link (congrArg liveAddrs4 ip) (congrArg liveGateway4 ip) }
+      · rcases at_.lower.lower with staged | aligned
         · refine .inl ⟨?_, ?_, ?_, ?_⟩
           · change m.base.linkClock.Stage { copied.link with receive_limit := _ } _ _ _
             rw [link]; exact staged.link
@@ -99,16 +102,16 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
             rw [ip]; exact aligned.ip
           · change copied.ip.host.now.val ≤ callTime copied.last_now
             rw [ip, clock]; exact aligned.clock
-      · rw [due, link]; exact ready.linkDue
-      · rw [link, clock]; exact ready.linkClock
-      · rw [ip, clock]; exact ready.ipClock
-      · rw [link]; exact medium
-      · change copied.last_now ≤ _; rw [clock]; exact maxTime
-      · change _ = ok copied.last_now; rw [clock]; exact timeRead
-      · refine installed.of_same ?_
+      · rw [due, link]; exact at_.lower.ready.linkDue
+      · rw [link, clock]; exact at_.lower.ready.linkClock
+      · rw [ip, clock]; exact at_.lower.ready.ipClock
+      · rw [link]; exact at_.lower.medium
+      · change copied.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
+      · change _ = ok copied.last_now; rw [clock]; exact at_.lower.timeRead
+      · refine at_.lower.installed.of_same ?_
         change SameInstalledRoutes before.ifaceState.stack.ip.host copied.ip.host
         rw [ip]; exact SameInstalledRoutes.refl _
-      · change PublicOwedAt copied.ip _ _; rw [ip]; exact owed
+      · change PublicOwedAt copied.ip _ _; rw [ip]; exact at_.lower.owed
     exact .of_same_model rfl (congrArg (·.receive_limit) link) rfl rfl ⟨lower, at_.tcp, at_.udp, at_.crossed,
       at_.synced⟩ ⟨synced, rfl, rfl, rfl⟩ clock
 

@@ -33,4 +33,10 @@ theorem address_count_val {n m : Usize} (run : address_count n = ok m) : m.val =
     have eight : (8#usize : Usize).val = 8 := rfl
     omega
 
+/-- The first `address_count(n)` of eight addresses are the first `n`. -/
+theorem address_count_take {α : Type} {n m : Usize} (list : Array α 8#usize) (run : address_count n = ok m) :
+    list.val.take m.val = list.val.take n.val := by
+  rw [address_count_val run, Nat.min_comm, ← List.take_take]
+  exact List.take_of_length_le ((List.length_take_le' _ _).trans list.property.le)
+
 end StackEffect

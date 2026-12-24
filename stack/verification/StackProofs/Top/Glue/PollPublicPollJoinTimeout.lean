@@ -33,8 +33,9 @@ theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (a
     · exact ⟨_, rfl⟩
     · exact ⟨before.stack.ip.host.config.reassembly_timeout_ms, rfl⟩
   obtain ⟨t, rfl⟩ := shape
-  refine ⟨?_, ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩, at_.sources.of_cache_eq rfl rfl,
-    at_.anyIpCopied, at_.medium, at_.marked, at_.deviceMtu, at_.maxTime, at_.timeRead, ?_, ⟨rfl⟩⟩
+  refine { at_ with
+    lower := ?_, ready := ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
+    sources := at_.sources.of_cache_eq rfl rfl, installed := ?_, owed := ⟨rfl⟩, held := at_.held.same_link rfl }
   · simp only [PublicModel.lowerWent, List.append_nil]
     rcases at_.lower with staged | aligned
     · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩

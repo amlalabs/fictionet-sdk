@@ -134,8 +134,8 @@ theorem deliver_frame_eth_linkCalled {a b : Stack R MB} {u u' : V} {octets}
     · exact deliver_frame_linkCalled ran ready
   · exact deliver_frame_linkCalled ran ready
 
-theorem pull_linkCalled {a b : Stack R MB} {u u' : V} {linked}
-    (ran : Stack.pull upper a u = ok (linked, b, u')) (ready : StackLinkCalled a) : StackLinkCalled b := by
+theorem drain_link_up_linkCalled {a b : Stack R MB} {u u' : V} (ran : Stack.drain_link_up upper a u = ok (b, u'))
+    (ready : StackLinkCalled a) : StackLinkCalled b := by
   have drain : ∀ {l i w r} {now : U64}, StackEffect.DrainRun (R := R) (MB := MB) upper now l i w r →
       LinkCalled l → LinkCalled r.1 := by
     intro l i w r now run
@@ -143,18 +143,22 @@ theorem pull_linkCalled {a b : Stack R MB} {u u' : V} {linked}
     | stop pull => exact fun h => LinkCalled.pull h pull
     | taken pull _ _ ih => exact fun h => ih (LinkCalled.pull h pull)
     | up pull _ _ _ _ _ ih => exact fun h => ih (LinkCalled.pull h pull)
+  unfold Stack.drain_link_up at ran
+  obtain ⟨⟨_, _, _⟩, drained, ran⟩ := Library.bind_ok_inv ran
+  simp only [Std.uncurry_apply_pair] at ran
+  obtain ⟨_, due, ran⟩ := Library.bind_ok_inv ran
+  cases (Library.ok_pair_inj ran).1
+  exact sync_due due (drain ((StackEffect.drain_link_up_loop_iff upper _ _ _ _ _).1 drained) ready)
+
+theorem pull_linkCalled {a b : Stack R MB} {u u' : V} {linked}
+    (ran : Stack.pull upper a u = ok (linked, b, u')) (ready : StackLinkCalled a) : StackLinkCalled b := by
   unfold Stack.pull at ran
   obtain ⟨⟨_, _⟩, branch, ran⟩ := Library.bind_ok_inv ran
   simp only [Std.uncurry_apply_pair] at ran
   pop ran
   cases (Prod.mk.inj (Library.ok_pair_inj ran).2).1
   split at branch
-  · unfold Stack.drain_link_up at branch
-    obtain ⟨⟨_, _, _⟩, drained, branch⟩ := Library.bind_ok_inv branch
-    simp only [Std.uncurry_apply_pair] at branch
-    obtain ⟨_, due, branch⟩ := Library.bind_ok_inv branch
-    cases (Library.ok_pair_inj branch).1
-    exact sync_due due (drain ((StackEffect.drain_link_up_loop_iff upper _ _ _ _ _).1 drained) ready)
+  · exact drain_link_up_linkCalled branch ready
   · cases (Library.ok_pair_inj branch).1; exact ready
 
 /-- The maintenance every poll runs, with or without transports. -/
@@ -222,7 +226,7 @@ private theorem receive_frames_linkCalled {isIp acquiring : Bool} {s next : ifac
         · exact deliver_frame_eth_linkCalled delivered h
   exact loop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp ran) ready
 
-private theorem lower_step_linkCalled {a b : Stack R MB} {dev dev' : D} {went : iface.Went}
+theorem lower_step_linkCalled {a b : Stack R MB} {dev dev' : D} {went : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step driver a now dev = ok (went, b, dev')) (ready : StackLinkCalled a) :
     StackLinkCalled b := by
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -252,7 +256,7 @@ private theorem lower_drain_linkCalled {a b : Stack R MB} {dev dev' : D} {before
   | idle step | retry step | blocked step => exact lower_step_linkCalled step ready
   | sent step _ ih => exact ih (lower_step_linkCalled step ready)
 
-private theorem tcp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
     (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by
@@ -291,7 +295,7 @@ private theorem tcp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB
         | sent _ emitted _ => exact emit_tcp_eth_linkCalled emitted first
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
 
-private theorem udp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
     (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by

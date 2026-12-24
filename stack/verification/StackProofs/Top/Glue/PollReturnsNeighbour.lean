@@ -104,11 +104,6 @@ theorem PublicCall.keeps_linkCalled (call : PublicCall p before after)
   rw [← same]
   exact step.keeps_linkCalled called
 
-/-- Calls lead to the link of a new network. -/
-theorem PublicNetStart.linkCalled {state : p.State} (start : PublicNetStart p state) :
-    LinkCalled state.ifaceState.stack.link :=
-  (StackStep.set_receive_limit start.limited).keeps_linkCalled (iface_new_linkCalled start.ifaceNew)
-
 /-- Link learns, IP's `unblocked` always returns, and the sockets' does on the tables of a reached state. -/
 theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicReached p before m)
     (called : LinkCalled before.ifaceState.stack.link) (address : U32)
@@ -120,7 +115,6 @@ theorem PublicAsk.learnNeighbour4_returns {m : PublicModel p} (reached : PublicR
     (IpEffect.ip_unblocked_effect (StackEffect.stackMem p.R p.MB) before.ifaceState.stack.ip) heard⟩
 
 #print axioms PublicCall.keeps_linkCalled
-#print axioms PublicNetStart.linkCalled
 #print axioms PublicAsk.learnNeighbour4_returns
 
 end StackGlue.Poll

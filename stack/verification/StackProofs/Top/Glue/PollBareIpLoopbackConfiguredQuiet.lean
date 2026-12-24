@@ -321,7 +321,7 @@ theorem bare_ip_loopback_configured_interface_quiet
         initStackIpConfig, lay.addresses4Eq, hLim4, hReasmEarliest]
   let s := before.stack
   let broadcasts := Array.repeat 4#usize 0#u32
-  obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
+  obtain ⟨kept, hostPlaces, linkPlaces, keeps, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host link0 broadcasts hIp0Fields.2.2.2.2.2.2.2.1
       (by rw [hIp0Fields.2.2.2.2.2.2.2.2.2.1]; decide) (.inl hLinkFields.2.2.2.1) hNb
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
@@ -415,7 +415,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     refine thenOk (hc0 _ _) ?_
     rw [hostReset, show s.link = link0 from hLink0Eq]
     have inst1 := installed; rw [n4] at inst1
-    refine thenOk inst1 ?_
+    refine thenOk keeps (thenOk inst1 ?_)
     refine thenOk (empty_slice_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link1 hLinkFields.2.2.2.2.1 _ rfl)
       (thenOk (a := link1) rfl (thenOk hc2 (thenOk hc3 ?_))))
     have written : gatewayWritten configuredIp.host fictionet_layer_ip.given.Routing.NONE.gateway4 = configuredIp.host := by

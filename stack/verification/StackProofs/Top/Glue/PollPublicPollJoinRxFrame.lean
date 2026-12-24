@@ -114,13 +114,13 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     marked := by
       change StackConfigGenMarked stack.config_gen
       rw [deliver_frame_keeps_config_gen (socketUpper p.tcp p.udp) run]; exact at_.lower.marked
-    deviceMtu := rfl
+    called := deliver_frame_linkCalled run at_.lower.called
     maxTime := by change stack.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
     timeRead := by change _ = ok stack.last_now; rw [clock]; exact at_.lower.timeRead
     installed := at_.lower.installed.of_same (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run)
     limit
     changed := rfl
-    addressing := rfl
+    context := rfl
     table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
     rooms := at_.udp.rooms.aged p.storage.udpEntries table
     synced }

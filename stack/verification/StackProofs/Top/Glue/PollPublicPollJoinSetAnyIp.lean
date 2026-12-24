@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
@@ -60,7 +61,11 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   have ip := kept.ip
   generalize out.ip.host.icmp = ring at ip
   have now : out.ip.host.now = before.stack.ip.host.now := by rw [ip]
-  refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, copiedAny, ?_, marked, at_.deviceMtu, ?_, ?_, ?_, ⟨rfl⟩⟩
+  refine { at_ with
+    lower := ?_, ready := ⟨?_, ?_, ?_⟩, sources, anyIpCopied := copiedAny, medium := ?_, marked, maxTime := ?_
+    timeRead := ?_, installed := ?_, owed := ⟨rfl⟩
+    called := StackStep.keeps_linkCalled (.untouched link) at_.called
+    held := at_.held.same_link link (by simp only [liveAddrs4, ip]) (by simp only [liveGateway4, ip]) }
   · simp only [PublicModel.configured, List.append_nil]
     rcases at_.lower with staged | aligned
     · refine .inl ⟨?_, ?_, next, ?_⟩

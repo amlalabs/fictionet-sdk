@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.PublicNetStart
+import StackProofs.Top.Glue.PollPublicStackStep
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
 import StackProofs.Top.Glue.PollInterfaceConstructor
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -53,5 +54,10 @@ structure PublicProfile.InitialModel (p : PublicProfile) {state : p.State} (star
   ended : m.ended = []
   /-- IP as the constructor made it. -/
   owed : m.owed = .start state.ifaceState.stack.ip
+
+/-- Calls lead to the link of a new network. -/
+theorem PublicNetStart.linkCalled {p : PublicProfile} {state : p.State} (start : PublicNetStart p state) :
+    IfaceLinkCalled state.ifaceState :=
+  (StackStep.set_receive_limit start.limited).keeps_linkCalled (iface_new_linkCalled start.ifaceNew)
 
 end StackGlue.Poll

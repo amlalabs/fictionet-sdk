@@ -10,6 +10,7 @@ import LinkLayer.Effect.Advance
 import LinkLayer.Effect.NdNew
 import LinkLayer.Effect.New
 import LinkLayer.Inv.State.Invariant
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Effect.SetLoopback
 import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Effect.Stack.ConfigureLoops
@@ -329,11 +330,13 @@ theorem stack_new_initial_parts {R MB : Usize}
         rw [hc0, ok.injEq] at hc0Call
         rcases hc0Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        obtain ⟨_, keptCall, hconf⟩ := bindOk hconf
+        cases Library.ok_inj (keptCall.symm.trans (StackEffect.kept_addrs4_none (link := link1) hlAlen _ _))
         have hv4Id : ({ ip.host with v4_len := 0#usize } : ArrayIpHost R MB) = ip.host := by
           cases h : ip.host; simp only [h] at hipV4; subst hipV4; rfl
         have hc1 : Stack.configure_loop1
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
-            ip.host link1 (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
+            ip.host link1 0#usize (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
             ok (ip.host, link1, Std.Array.repeat 4#usize 0#u32, 0#usize) := by
           rw [StackEffect.configure_loop1_eq]; simp
         obtain ⟨⟨host0, linkB, bcast1, bcastCount⟩, hc1Call, hconf⟩ := bindOk hconf

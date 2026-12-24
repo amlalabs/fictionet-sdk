@@ -27,8 +27,7 @@ theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
       := by
   obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
   exact ⟨next, seen, follows, events, frames, bypass, read, over, limit,
-    ⟨quiet.changed, quiet.addressing, quiet.noIpSetting, quiet.linkQuiet, quiet.whenUnchanged, quiet.commitOfRoutes,
-      quiet.udpCrossed⟩,
+    ⟨quiet.changed, quiet.addressing, quiet.noIpSetting, quiet.linkNormal, quiet.commitOfRoutes, quiet.udpCrossed⟩,
     timed, at_.arrivalMark mark, kept⟩
 
 #print axioms PublicPollAt.arrivalMark
