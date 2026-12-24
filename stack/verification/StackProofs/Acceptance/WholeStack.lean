@@ -271,8 +271,9 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   link : ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t → Before from_ due t
   ip : ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t
   tcp : ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t
-  late : ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t →
-    Before from_ due (t + 1)
+  /-- What was late before `from_`, and at `from_` waits for something else or was given up, asks for no poll: none could
+  send it. -/
+  late : ∀ t, msOf from_ ≤ t → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t → Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
