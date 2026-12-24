@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Settle.SettleKeeps
 import TcpLayer.Top.Join.CallFree
 import TcpLayer.Top.Join.ListenEmpty
 import TcpLayer.Top.Join.NamesSteps
+import TcpLayer.Top.Join.ProjectCrossed
 import TcpLayer.Top.Join.Seated
 import TcpLayer.Top.Join.Unheld
 
@@ -88,21 +89,7 @@ theorem opened_of_nameGiven {nm : Nat} (given : NameGiven (project es) nm) :
     (∃ a, .base a ∈ es.flatMap (tcpForm config key cookieKey deviceMtu).above ∧ asksOpen a = true) ∧
       .base (.named nm) ∈ es.flatMap (tcpForm config key cookieKey deviceMtu).up := by
   obtain ⟨a, asked, opens⟩ := asked_of_nameGiven given
-  constructor
-  · obtain ⟨e, inside, at_⟩ := List.mem_flatMap.mp asked
-    obtain ⟨x, member, base⟩ := List.mem_flatMap.mp inside
-    refine ⟨a, List.mem_flatMap.mpr ⟨x, member, ?_⟩, opens⟩
-    cases x with
-    | base _ => obtain rfl := List.mem_singleton.mp base; exact List.mem_map.mpr ⟨_, at_, rfl⟩
-    | settleFlush _ _ _ => obtain rfl := List.mem_singleton.mp base; cases at_
-    | _ => cases base
-  · obtain ⟨e, inside, at_⟩ := List.mem_flatMap.mp (named_of_nameGiven given)
-    obtain ⟨x, member, base⟩ := List.mem_flatMap.mp inside
-    refine List.mem_flatMap.mpr ⟨x, member, ?_⟩
-    cases x with
-    | base _ => obtain rfl := List.mem_singleton.mp base; exact List.mem_map.mpr ⟨_, at_, rfl⟩
-    | settleFlush _ _ _ => obtain rfl := List.mem_singleton.mp base; cases at_
-    | _ => cases base
+  exact ⟨⟨a, base_above.mpr asked, opens⟩, base_up.mpr (named_of_nameGiven given)⟩
 
 /-- The frame of `seated`: the places keep their rows and no OPEN crossed. -/
 theorem Gives.seated_kept (given : Gives mem s l) (kept : SeatsKept mem s s')

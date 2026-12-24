@@ -12,7 +12,8 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
-/-- The step of the model when UDP went on by items that stay above it. IP is not called. -/
+/-- The step of the model when UDP went on by items that stay above it. IP is not called. `heard` says what
+tells of a report among the items. -/
 theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
     {history : PublicSourceHistory} {log : PublicUdpLog} {accepted : List PublicUdpOrdinalEntry}
@@ -20,15 +21,19 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     {tagged : List (Usize × Udp.Host.PendingSend)}
     (since : PublicUdpAt model next.udp items history log accepted ends owing q tagged) {ordinary : List RetainedUdpEvent}
     (ran : history.ordinary = model.udp.ordinary ++ ordinary) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next) :
-    PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
+    (rooms : UdpRoomsMade p.udp next)
+    {told : Prop} (heard : SocketsMarked before.sockets ∨ (∃ t, .up t ∈ items) → told) :
+    PublicPollRan (told := told) p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
       (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last [] [] ordinary) := by
   obtain ⟨_, logged, crossing, ledger, owes, written, lookups, st, ordinals⟩ := since
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     PublicPollQuiet.of_normal rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
       (by simp [PublicObservation.linkSteps, List.filterMap_map])
-      ⟨items, by simpa [PublicObservation.udps, List.filterMap_map] using crossing⟩,
+      ⟨items, by simpa [PublicObservation.udps, List.filterMap_map] using crossing⟩
+      (fun h => heard (h.imp_right fun loud => by_contra fun silent => loud
+        ⟨by simp [PublicObservation.tcps, List.filterMap_map], by simp [PublicObservation.tcps, List.filterMap_map],
+          fun t here => silent ⟨t, crossing.model_mem (by simpa [PublicObservation.udps, List.filterMap_map] using here)⟩⟩)),
     .same rfl rfl rfl rfl, ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl,
       (List.append_nil _).symm, (List.append_nil _).symm, ran⟩
   · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,

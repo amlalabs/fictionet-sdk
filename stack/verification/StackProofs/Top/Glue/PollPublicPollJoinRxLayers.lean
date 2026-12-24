@@ -47,7 +47,7 @@ abbrev PublicTcpSince : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → List Tc
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "NetInv" => ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m T) (PublicIpSince m T)
-local notation "TransportInv" => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m)
+local notation "PairSince" => PairInv ipUpRouted (PublicTcpSince m T) (PublicUdpOn m)
 
 variable {m T}
 
@@ -251,7 +251,10 @@ theorem publicNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (r
     · simp only [layer.Chain.Insts.Fictionet_coreLayerLayer.resolving_v6, ehd, bind_ok, uncurry_apply_pair]
     · simpa using (⟨lk, eb, ev, ed, eu, ea, eh, dk⟩ : _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _)
 
-/-! Both with TCP and UDP -/
+/-! Both with TCP and UDP, which keep what they got from below -/
+
+variable {heard : Prop}
+local notation "TransportInv" => fun pair h => PairSince pair h ∧ FromBelow (TcpHears heard) h
 
 variable (udpLaws : PublicUdpLawfulSince p)
 
@@ -262,7 +265,7 @@ theorem publicOuter_lessons : JoinLessons (networkStill p.R p.MB) (transportsTak
     (fun now => now = T) (fun _ => True) := by
   have whole : JoinLessons (StackDriven.Prepare.networkTakes p.R p.MB) (transportsTakes PTcp PUdp)
       (networkTold p.R p.MB) (transportsLearns PTcp PUdp) (Unlessoned ipLessonCall ipLessonAnswer
-        (ChainInv linkTakes (StackDriven.Prepare.ipTakes p.R p.MB) (PublicLinkSince m T) (PublicIpSince m T))) TransportInv
+        (ChainInv linkTakes (StackDriven.Prepare.ipTakes p.R p.MB) (PublicLinkSince m T) (PublicIpSince m T))) PairSince
       (pairBack TcpProtoSpec.HostCalls.tcpBack) (pairBackUp (fun _ _ => True) (fun _ _ => True))
       (fun now => now = T) (fun _ => True) :=
     link_ip_lessons_below (ipMem p.R p.MB) (valid := fun _ => True)
@@ -270,11 +273,13 @@ theorem publicOuter_lessons : JoinLessons (networkStill p.R p.MB) (transportsTak
         (tcp_learns_quiet_of (fun ⟨l, rel, stamped⟩ => ⟨l, rel.with_too_big none, stamped⟩) (fun _ _ _ => trivial))
         (configured_udp_learns_quiet PUdp (fun at_ => (udpLaws m).2.2.2.2 at_) (fun _ _ _ => trivial)))
       (by rintro s h now x rfl at_ -; exact publicIp_told spec cap x at_)
-  exact { whole with release := fun time held ran reached ok => whole.release time ⟨held.drop, held.held⟩ ran reached ok }
+  exact JoinLessons.upperFromBelow
+    { whole with release := fun time held ran reached ok => whole.release time ⟨held.drop, held.held⟩ ran reached ok }
 
 include spec udpLaws in
 theorem publicOuter_lookups : JoinResolution (networkStill p.R p.MB) (transportsTakes PTcp PUdp) NetInv TransportInv
     (fun now => now = T) := by
+  apply JoinResolution.upperFromBelow
   apply JoinResolution.pairUpperResolving
   · intro _ _ related; exact publicNet_take_failed related
   · intro _ _ rq related; exact publicNet_resolving spec rq related
@@ -296,10 +301,6 @@ theorem publicOuter_lookups : JoinResolution (networkStill p.R p.MB) (transports
     exact (udpLaws m).2.2.2.1 token before prepared
       (link_ip_resolution_token (ipMem p.R p.MB) linkTold (ipLearns (ipMem p.R p.MB)) hd.requested receipt).2 ready
 
-theorem publicOuter_retries : JoinCalls (networkStill p.R p.MB).LayerInst (transportsTakes PTcp PUdp).LayerInst
-    TransportInv :=
-  JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
-
 include udpLaws in
 theorem publicTransports_lawful : Lawful (transportsTakes PTcp PUdp)
     (pairApi (TcpLayerTopJoin.tcpHostApiWithSettleOn PTcp m.base.mtu) (publicUdpPollApi p))
@@ -307,20 +308,10 @@ theorem publicTransports_lawful : Lawful (transportsTakes PTcp PUdp)
     (pairBackUp (fun _ _ => True) (fun _ _ => True)) TransportInv (pairSized (fun _ _ => True) (fun _ _ => True))
     (fun rq len => len = rq.payload.val) (fun now => now = T)
     (PairInside (tcpTakes PTcp) (udpTakes PUdp) (fun _ _ => False) (fun _ _ => False))
-    (fun b => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) b ∧
-      evidenceOk (some Udp.Host.udpArrivalEvidence) b) :=
-  pair_lawful (num := ipUpRouted) publicTcp_lawful
+    (fun b => (evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) b ∧
+      evidenceOk (some Udp.Host.udpArrivalEvidence) b) ∧ TcpHears heard b) :=
+  Lawful.fromBelow <| pair_lawful (num := ipUpRouted) publicTcp_lawful
     (Lawful.weaken_okT (fun _ _ => trivial) (udpLaws m).1) (fun _ _ => rfl) (fun _ _ => rfl) ipUpRouted_total
-
-include udpLaws in
-theorem publicTransports_answers : Answers (transportsTakes PTcp PUdp) (pairBackUp (fun _ _ => True) (fun _ _ => True))
-    TransportInv (fun now => now = T)
-    (fun b => evidenceOk (some (TcpProtoSpec.HostCalls.tcpArrivalEvidence m.base.mtu)) b ∧
-      evidenceOk (some Udp.Host.udpArrivalEvidence) b) :=
-  pair_answers (num := ipUpRouted) publicTcp_lawful
-    (Lawful.weaken_okT (fun _ _ => trivial) (udpLaws m).1)
-    publicTcp_answers
-    (Answers.weaken_okT (fun _ _ => trivial) (udpLaws m).2.1) ipUpRouted_total
 
 /-- What IP hands up, TCP and UDP can take: the evidence for a datagram is in the whole
 history of IP and, on a device too small for IPv6, of Link. `linked` is what passed
@@ -364,7 +355,6 @@ end Ip
 #print axioms publicOuter_lessons
 #print axioms publicOuter_lookups
 #print axioms publicTransports_lawful
-#print axioms publicTransports_answers
 #print axioms publicNet_hands
 
 end StackGlue.Poll
