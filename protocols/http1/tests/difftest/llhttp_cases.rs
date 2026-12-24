@@ -1,5 +1,5 @@
 // Generated from llhttp v9.3.0 test/request/*.md and test/response/*.md
-// (MIT) by difftest-lanes/http1-scripts/llhttp_extract.py: each case's input
+// (MIT) by a script that is not in this repository: each case's input
 // and what llhttp reported for it.
 
 use super::{Case, Message};

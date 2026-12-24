@@ -51,7 +51,7 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-66"
   "A TCP receiver MUST process the RST and URG fields of all incoming segments, even when the receive window is zero (MUST-66)." => stated TcpProtoSpec.ActionOk TcpProtoSpec.SyncedActionOk TcpProtoSpec.UrgentReportOk
 
--- Reading (owner's ruling, 2026-11-26, board msg503): the ISS of every first SYN of a connection not reopened from TIME-WAIT is M(t) + F(conn) (IsnClockDrivenOk, in EndpointTrace); a reopened connection keeps MAY-2 (ReopenIsnOk).
+-- Reading: the ISS of every first SYN of a connection not reopened from TIME-WAIT is M(t) + F(conn) (IsnClockDrivenOk, in EndpointTrace); a reopened connection keeps MAY-2 (ReopenIsnOk).
 #rfc_requirement "RFC 9293" "MUST-8"
   "A TCP implementation MUST use the above type of \"clock\" for clock- driven selection of initial sequence numbers (MUST-8), and SHOULD generate its initial sequence numbers with the expression:" => stated TcpProtoSpec.IsnClockOk TcpProtoSpec.IsnClockDrivenOk
 
@@ -71,7 +71,7 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-15"
   "If an MSS Option is not received at connection setup, TCP implementations MUST assume a default send MSS of 536 (576 - 40) for IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15)." => stated TcpProtoSpec.SendMss TcpProtoSpec.AgreedOk
 
--- MMS_S is the IP layer's (mmsSFor: pathLimit, or an authorized probe size), never the segment's (cold audit row 1).
+-- MMS_S is the IP layer's (mmsSFor: pathLimit, or an authorized probe size), never the segment's.
 #rfc_requirement "RFC 9293" "MUST-16"
   "The maximum size of a segment that a TCP endpoint really sends, the \"effective send MSS\", MUST be the smaller (MUST-16) of the send MSS (that reflects the available reassembly buffer size at the remote host, the EMTU_R [19]) and the largest transmission size permitted by the IP layer (EMTU_S [19]):" => stated TcpProtoSpec.SegmentSizeOk TcpProtoSpec.SendOk
 
@@ -143,12 +143,12 @@ in `rfc/texts/rfc9293.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 9293" "MUST-37"
   "As long as the receiving TCP peer continues to send acknowledgments in response to the probe segments, the sending TCP peer MUST allow the connection to stay open (MUST-37)." => stated TcpProtoSpec.TimeoutCloseOk TcpProtoSpec.R2Ok
 
--- EndpointConfig.Valid bounds the override timeout to 100..1000 ms (owner's ruling, board msg503: "The override timeout should be in the range 0.1 - 1.0 seconds" binds MUST-38).
--- SenderSwsOk reads Eff.snd.MSS from the connection (effSndMssNow: SendMSS, MMS_S from the IP layer's pathLimit, the segment's own headers), never from the segment (cold audit row 1).
+-- EndpointConfig.Valid bounds the override timeout to 100..1000 ms ("The override timeout should be in the range 0.1 - 1.0 seconds" binds MUST-38).
+-- SenderSwsOk reads Eff.snd.MSS from the connection (effSndMssNow: SendMSS, MMS_S from the IP layer's pathLimit, the segment's own headers), never from the segment.
 #rfc_requirement "RFC 9293" "MUST-38"
   "A TCP implementation MUST include a SWS avoidance algorithm in the sender (MUST-38)." => stated TcpProtoSpec.SenderSwsOk
 
--- ReceiverSwsOk reads RCV.BUFF from LocalConfig.rcvBuff and RCV.USER from the log (rcvUserNow: octets RCV.NXT advanced over less those RECEIVE returned), never from the segment (cold audit row 2).
+-- ReceiverSwsOk reads RCV.BUFF from LocalConfig.rcvBuff and RCV.USER from the log (rcvUserNow: octets RCV.NXT advanced over less those RECEIVE returned), never from the segment.
 #rfc_requirement "RFC 9293" "MUST-39"
   "A TCP implementation MUST include a SWS avoidance algorithm in the receiver (MUST-39)." => stated TcpProtoSpec.ReceiverSwsOk
 

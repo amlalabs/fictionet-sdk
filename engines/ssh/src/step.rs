@@ -665,7 +665,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
-    /// `EngineStep.splitData` (RFC 4254 section 5.2, owner decision 7): the
+    /// `EngineStep.splitData` (RFC 4254 section 5.2): the
     /// oldest data message no longer fits, so its `splitCut` prefix is sent and
     /// the rest stays at the head, in the same slot (no spare slot needed).
     #[inline(never)]

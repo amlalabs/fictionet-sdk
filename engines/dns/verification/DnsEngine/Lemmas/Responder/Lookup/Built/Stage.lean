@@ -213,7 +213,7 @@ theorem stage_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
       rw [List.take_append_of_le_length (by simp only [List.length_append]; omega)]
       rw [List.take_of_length_le (by simp only [List.length_append]; omega)]
 
-/-- `stage_staged`, as the positional statement callers outside this lane
+/-- `stage_staged`, as the positional statement callers in other files
 still read (delete once they read `Staged`). -/
 theorem stage_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (x : Slice U8) (fr len : Usize)
@@ -265,8 +265,8 @@ theorem stage_octets_staged (MI : responder.Memory M Z R B O S X) (hlaw : DnsRes
     Staged MI s rp oc fr len st o s' rp' :=
   stage_staged MI hlaw s rp oc fr len st hst hstg (stage_of_stage_octets hoc h)
 
-/-- `stage_octets_staged`, as the positional statement callers outside this
-lane still read (delete once they read `Staged`). -/
+/-- `stage_octets_staged`, as the positional statement callers in other
+files still read (delete once they read `Staged`). -/
 theorem stage_octets_prefix (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (fr len : Usize)
     (st : Slice U8) (hst : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)

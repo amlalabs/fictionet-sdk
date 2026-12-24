@@ -2,7 +2,7 @@
 //! commits onto `main`, runs `cargo xtask verify` on the
 //! result, and only when every check passes moves `main` to it,
 //! only if it is still where it was read (compare and swap). If it moved
-//! meanwhile, it rebases and verifies again. It never pushes, and it never changes a lane's worktree: it reads
+//! meanwhile, it rebases and verifies again. It never pushes, and it never changes the worktree of a request: it reads
 //! the worktree's HEAD and rebases those commits in a checkout of its own.
 //!
 //! Queued, it lands the waiting requests in rounds: each is rebased onto the
@@ -396,7 +396,7 @@ fn stall(batch: &mut [Request], chain: &[(usize, String)], verdicts: &[Verdict])
 
 /// One round over `batch`: answers the requests it lands or fails; the
 /// others wait for the next round. An
-/// error of the round itself answers no one it has not answered. A lane's
+/// error of the round itself answers no one it has not answered. A request's
 /// worktree is only read, never changed.
 fn land(
     root: &Path,
@@ -589,7 +589,7 @@ fn verify_all(
 }
 
 /// Puts the lander's own checkout `slot` (made if missing) at exactly
-/// `head`, the commit to verify: never a lane's worktree, which its lane may
+/// `head`, the commit to verify: never the worktree of a request, which may
 /// change while verify runs.
 fn checkout(root: &Path, slot: &Path, head: &str) -> io::Result<()> {
     if slot.join(".git").exists() {
@@ -649,7 +649,7 @@ fn ancestor(root: &Path, older: &str, newer: &str) -> io::Result<bool> {
 }
 
 /// Rebases the commits the request asked to land onto `base` in the
-/// lander's own checkout `slot`, never in the lane's worktree, and gives the
+/// lander's own checkout `slot`, never in the worktree of the request, and gives the
 /// rebased HEAD (the request's own HEAD if it already contains `base`). On a
 /// conflict, gives the conflict.
 fn rebase(

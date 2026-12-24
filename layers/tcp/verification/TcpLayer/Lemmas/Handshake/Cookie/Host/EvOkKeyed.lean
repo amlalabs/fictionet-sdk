@@ -9,7 +9,7 @@ close (`HardIcmpCloseOk`) and, for a cookie <SYN,ACK> or a held confirmation
 (RFC 4987 §3.6), the ports a live connection keeps (`kept`). Readings that
 agree on these give the same `EvOk`, with or without a cookie key.
 
-`evOk_congr_keyed`: the history lane's keyed
+`evOk_congr_keyed`: the keyed
 `TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen` (any tag, with the
 `kept` premise), under the name the cookie host lemmas use.
 -/

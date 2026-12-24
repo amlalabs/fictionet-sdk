@@ -5,7 +5,7 @@ import TcpProtoSpec.Satisfiable
 
 RFC 9293 3.8.6.3: "the delay MUST be less than 0.5 seconds (MUST-40)". Once the layer below has put off a
 segment of the connection, the form drops the bound for good (`AckDeferredBelow`), and an ACK 600 s late
-meets it (amlalabs/fictionet-sdk-build#1198). The log cannot say more: it does not hold when the layer
+meets it. The log cannot say more: it does not hold when the layer
 below lets go (`Layer::unblocked`). So `LetGo` says it of the host. From the moment the layer below lets go:
 
 * the host wakes before an ACK it owes is 500 ms late, or at once;

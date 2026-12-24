@@ -1,7 +1,7 @@
 //! `holds` takes no broadcast or multicast address as one of the host's
 //! own, wherever it is found: a source address "MUST be one of its own IP
 //! addresses (but not a broadcast or multicast address)" (RFC 1122 section
-//! 3.2.1.3; section 4.1.3.6). amlalabs/fictionet-sdk-build#854.
+//! 3.2.1.3; section 4.1.3.6).
 
 use fictionet_core::Address;
 use fictionet_layer_udp::{Addresses, holds};

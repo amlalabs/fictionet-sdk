@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapTable
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
 
-/-! # The entries of lane 157 across the permission and its end
+/-! # The entries of `PublicSourceHistory` across the permission and its end
 
 `PublicSourceHistory` has no entry for a datagram queued from 0.0.0.0 under a
 permission. Its wildcard and named entries are untouched by

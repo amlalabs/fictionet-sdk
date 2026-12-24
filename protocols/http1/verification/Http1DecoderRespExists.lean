@@ -523,7 +523,7 @@ theorem response_head_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
 open Http1DecoderRun in
 /-- A run of the client's decoder made by `Decoder::client` after
 `response(asked)` exists for every cut of the stream into segments, given an
-account of the chunked trailer section (`hTP`, the trailer lane's). -/
+account of the chunked trailer section (`hTP`). -/
 theorem response_exists {HEAD LINES : Usize} (lim : Limits) (ch : Choices)
     (hC : StrictClient ch) (hka : ch.honorKeepAlive = true)
     (h0 : ch.emptyLinesBeforeResponse = 0)

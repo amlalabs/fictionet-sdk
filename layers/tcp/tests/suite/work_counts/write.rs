@@ -1,4 +1,4 @@
-//! Work counts of the write lane's calls: the layer's `emit` and `unsent`,
+//! Work counts of the calls that write: the layer's `emit` and `unsent`,
 //! and `Tcp::too_large_chosen`, each on two sizes, their storage callbacks
 //! against Rust copies of `emitBound`, `unsentBound` and
 //! `tooLargeChosenBound` in `stack/verification/work/StackWork/Tcp/Bounds.lean`.

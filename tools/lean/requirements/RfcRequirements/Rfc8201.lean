@@ -81,15 +81,15 @@ in `rfc/texts/rfc8201.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 8201" "§5.2 s23"
   "Note: if the original packet contained a Routing header, the Routing header should be used to determine the location of the destination address within the original packet." => missing
 
--- partial: Udp.Host.IcmpAllowed passes a Packet Too Big to the port that sent the quoted datagram; telling every other packetization layer instance on the path is not stated (cold audit 2 rows 16 and 17; Codex msg472)
+-- partial: Udp.Host.IcmpAllowed passes a Packet Too Big to the port that sent the quoted datagram; telling every other packetization layer instance on the path is not stated
 #rfc_requirement "RFC 8201" "§5.2 s28"
   "The packetization layers must be notified about decreases in the PMTU." => missing
 
--- partial: Udp.Host.IcmpAllowed passes a Packet Too Big to the port that sent the quoted datagram; telling every other packetization layer instance on the path is not stated (cold audit 2 rows 16 and 17; Codex msg472)
+-- partial: Udp.Host.IcmpAllowed passes a Packet Too Big to the port that sent the quoted datagram; telling every other packetization layer instance on the path is not stated
 #rfc_requirement "RFC 8201" "§5.2 s29"
   "Any packetization layer instance (for example, a TCP connection) that is actively using the path must be notified if the PMTU estimate is decreased." => missing
 
--- partial: no rule tells TCP about a Packet Too Big that quotes a UDP packet (cold audit 2 row 17; Codex msg472)
+-- partial: no rule tells TCP about a Packet Too Big that quotes a UDP packet
 #rfc_requirement "RFC 8201" "§5.2 s30"
   "Note: even if the Packet Too Big message contains an Original Packet Header that refers to a UDP packet, the TCP layer must be notified if any of its connections use the given path." => missing
 
@@ -99,7 +99,7 @@ in `rfc/texts/rfc8201.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 8201" "§5.2 s33"
   "In this approach, when an attempt is made to SEND a packet that is larger than the PMTU estimate, the SEND function should fail and return a suitable error indication." => stated FictionetSpec.Ip.Host.SendResultUp6 FictionetSpec.Ip.Host.Ipv6DontFragmentHonored
 
--- partial: the immediate notice to the sender of the quoted packet is Udp.Host.IcmpAllowed; the deferred notice to other instances (a failing SEND) is SendResultUp6, but GET_MAXSIZES and other instances on the path are not tied to the lowered estimate (cold audit 2 row 16; Codex msg472)
+-- partial: the immediate notice to the sender of the quoted packet is Udp.Host.IcmpAllowed; the deferred notice to other instances (a failing SEND) is SendResultUp6, but GET_MAXSIZES and other instances on the path are not tied to the lowered estimate
 #rfc_requirement "RFC 8201" "§5.2 s37"
   "The latter should be done as soon as practical (i.e., asynchronously from the point of view of the packetization layer instance), while the former may be delayed until a packetization layer instance wants to create a packet." => missing
 
@@ -124,7 +124,7 @@ in `rfc/texts/rfc8201.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 8201" "§5.4 s5"
   "A TCP implementation must also store the Maximum Segment Size (MSS) value received from its peer, which represents the EMTU_R, the largest packet that can be reassembled by the receiver, and must not send any segment larger than this MSS, regardless of the PMTU." => missing
 
--- partial: TCP retransmission size after a PMTU decrease is rfc/tcp's (Codex msg472, TCP PMTU from PTB)
+-- partial: TCP retransmission size after a PMTU decrease is rfc/tcp's (TCP PMTU from PTB)
 #rfc_requirement "RFC 8201" "§5.4 s14"
   "The packet size used in the retransmission should be no larger than the new PMTU." => missing
 

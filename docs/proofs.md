@@ -609,7 +609,7 @@ or states.
 | spec clause view | `<Clause>` structure, `<clause>_iff` | `ArpReceive`, `arp_iff` |
 | hypothesis | what it states | `hdue`, `full`, `inv` |
 
-A name never carries a lane, an issue, a round or a version (`Plus`,
+A name never carries an author, an issue, a round or a version (`Plus`,
 `Aux2`, `New`, `V2`, `Phase3`). Type parameters a whole file uses are one
 `variable` line per section, not repeated on each theorem:
 

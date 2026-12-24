@@ -35,7 +35,7 @@ theorem PublicSourceOccurrence.heldAt_entry {occ : PublicSourceOccurrence} {pos 
     exact ⟨⟨_, _, _, _, entry.entryEq⟩, by rw [entry.localEq, entry.remoteEq]; exact o.sameFamily⟩
   | bootstrap _ => exact False.elim entry
 
-/-- The native recheck of it at `c`, late or not: the ordinary entry lane 157's recheck
+/-- The native recheck of it at `c`, late or not: the ordinary entry the recheck
 gives, at the same place, with its phase true at `c`. -/
 theorem PublicSourceOccurrence.heldAt_rechecked {occ : PublicSourceOccurrence} {pos : Nat} {pay : List U8}
     {m m' : Meta} {c : Cfg} (ok_ : CfgOk c) (chosen : Usize) (err : Option fictionet_interface_datagrams.SendRefusal)

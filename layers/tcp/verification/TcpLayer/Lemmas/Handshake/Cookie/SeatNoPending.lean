@@ -6,13 +6,13 @@ import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 `RowMatchesInc.no_pending_obl` reads `NoPendingEndpointObligations` of a
 record's log. For a record opened from a SYN cookie the acknowledged rebuilt
 <SYN,ACK> owes no RTT sample only at the record's cookie flag
-(`PendingRttSamplesOkWith`; RFC 6298 §3, rfc/tcp/DEVIATIONS.md entry 5). The
-history lane restates that clause, and the clauses that read the same
-obligations, at the record's flag (RULINGS_HISTORY_PART2 item 2).
+(`PendingRttSamplesOkWith`; RFC 6298 §3, rfc/tcp/DEVIATIONS.md entry 5). That
+clause, and the clauses that read the same obligations, are stated at the
+record's flag.
 
 `SeatNoPending inc` is that clause's statement for a log `inc`, stated once
-here so the seated step takes it as one named hypothesis and the restatement
-changes it in this one place. It reads the record's cookie flag, as the clause now does (PL_HISTORY_NOPENDING).
+here so the seated step takes it as one named hypothesis. It reads the
+record's cookie flag, as the clause does.
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls

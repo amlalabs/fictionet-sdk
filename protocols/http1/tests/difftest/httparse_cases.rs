@@ -1,5 +1,5 @@
 // Generated from httparse 1.10.1's tests (src/lib.rs, tests/uri.rs;
-// MIT OR Apache-2.0) by difftest-lanes/http1-scripts/httparse_extract.py:
+// MIT OR Apache-2.0) by a script that is not in this repository:
 // the inputs only. httparse itself is run on each.
 
 use super::{Input, Side};

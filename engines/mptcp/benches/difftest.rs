@@ -1,4 +1,4 @@
-//! The difftest lane's paired smoke rows: the same work on our engine and
+//! Paired smoke rows: the same work on our engine and
 //! on the fastest reference we can run in process.
 //!
 //! - `key_identity`: the MP_CAPABLE token and IDSN of one key (RFC 8684

@@ -6,7 +6,7 @@ import DnsEngine.Step.Responder.Lookup.AuthWalk
 
 /-! # The DNS responder meets the RFCs
 
-`DoneGroups` (DnsResponderLookupContent) from the lanes' fields, and with
+`DoneGroups` (DnsResponderLookupContent) from its proved fields, and with
 it `MeetsRfc` for the responder.
 
 * `done_zones`: `DoneGroups.zones` from `exact_group`, `ds_group`,
@@ -133,7 +133,7 @@ theorem done_loopSignalled (MI : responder.Memory M Z R B O S X) (hlaw : DnsResp
   rw [DnsResponderLookupChain.noerror_val, ← hfr, he]
   rfl
 
-/-- `DoneGroups` from the lanes' fields. -/
+/-- `DoneGroups` from its proved fields. -/
 theorem doneGroups (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
     DoneGroups MI where
   rcode := DnsResponderLookupMisc.done_rcode MI hlaw

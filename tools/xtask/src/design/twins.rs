@@ -1,8 +1,8 @@
 //! No twins: two functions of one crate (outside its tests) whose names
 //! differ only by a suffix that marks a second version of the same thing
 //! (`take` and `take_with_mtu`, `arrive_fast` and `arrive_rare`). One
-//! function does the job, made fast (owner 2026-12-11: "one path made
-//! fast", "do not maintain parallel code path").
+//! function does the job, made fast, so that no second code path has to be
+//! kept in step with it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

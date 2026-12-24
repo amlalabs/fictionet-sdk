@@ -4,18 +4,18 @@ import TcpLayer.Lemmas.Handshake.Cookie.Compose.Ctx
 # The named statements the composed seated step takes
 
 The seated cookie step (`CookieSeatStep`) is composed from the proved parts
-and from statements about the final row and record that other lanes state or
+and from statements about the final row and record that other files state or
 prove. Each is stated here once, over every context the step builds
 (`SeatCtx`), so that the lemma that proves it discharges it in one place:
 
 * `SeatPendingHyp`: the final record's pending obligations
-  (`TcpLayerCookieShape.SeatNoPending`), the clause the history lane
-  restates at the record's cookie flag; proved
+  (`TcpLayerCookieShape.SeatNoPending`), the clause
+  stated at the record's cookie flag; proved
   (`TcpLayerCookiePending.seatPendingHyp`, `Pending/Seat.lean`);
 * `SeatRecordsHyp`, `SeatRetryHyp`: the final row's records against the
   final record (`RowRecords`, `RowRetry`), given its `ProcRowOk` and open
-  fields; proved (`seatRecordsHyp`, `seatRetryHyp`, `Records/Seat.lean`:
-  lane e3's `seated_final_records`);
+  fields; proved (`seatRecordsHyp`, `seatRetryHyp`, `Records/Seat.lean`,
+  by `seated_final_records`);
 * `SeatFieldsHyp`: the final row's open fields
   (`SynRecvGoOpenFields`: owed replies, RTO, congestion, Cubic and ECN state
   against the final log), given the seated log's endpoint trace; proved

@@ -167,7 +167,7 @@ theorem tcp_take_cookie_ack_rows (law : RowsLawful rowOps)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨written, rfl, hAgree⟩
 
-/-- Primary Lane 13c handoff theorem: unconditional row-agreement congruence
+/-- Unconditional row-agreement congruence
 for `Tcp.take_with_mtu` at arbitrary `mtu`, `ce`, `syns`, and `bytes`, requiring
 only `RowsLawful rowOps` (zero row extensionality). Preserves the exact returned
 `Arrived` answer, every non-row field of `Tcp`, and `RowsAgree` on the returned

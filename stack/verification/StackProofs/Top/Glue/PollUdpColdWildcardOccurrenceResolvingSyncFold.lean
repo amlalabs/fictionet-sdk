@@ -139,7 +139,7 @@ theorem ColdWildcardResolvingReports.occurrence_removals_with_frame
       (∀ id, id ∉ receipts.map (·.id) → next[id]? = ledger[id]?) :=
   occurrence_sync_fold receipt aligned _ (fun _ h => h) receipt.once prior noSize (fun _ _ _ _ _ _ read => read)
 
-/-- Follow the chronological distinct removal indices from lane 150. A queue
+/-- Follow the chronological distinct removal indices (`coldWildcardSyncRemoved`). A queue
 position is read from the original ledger, not from a payload match or a
 reindexed tracker after a prior removal. Unremoved ledger entries stay at
 their identifiers so the following source recheck can find them. -/

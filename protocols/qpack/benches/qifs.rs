@@ -11,8 +11,7 @@
 //!   quiche has no dynamic table), the same sections, the same counts.
 //!
 //! ls-qpack, the C decoder, runs the same files in a harness of its own
-//! (outside this tree, built where the benchmark runs); the lane's
-//! findings file has its counts beside these.
+//! (outside this tree, built where the benchmark runs).
 
 use std::hint::black_box;
 use std::path::PathBuf;

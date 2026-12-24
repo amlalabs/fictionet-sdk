@@ -110,7 +110,7 @@ pub const INITIAL_WINDOW: i64 = 65535;
 /// optional count is a value with a flag saying it is present
 /// (`reset_at` is `Some(reset_at)` when `has_reset_at`). A kept
 /// content-length is a `Declared`: `Beyond` is the spec's `capLength`
-/// of a value at or past 2^64 (owner decision 1).
+/// of a value at or past 2^64.
 #[derive(Clone, Copy)]
 pub struct Stream {
     pub send_window: i64,

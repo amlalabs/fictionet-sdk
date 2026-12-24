@@ -1,4 +1,4 @@
-//! The DHCP codec as it was on main before the rewrite (dfb6f78995),
+//! The DHCP codec as it was before its rewrite,
 //! without its tests: the benchmark baseline only.
 
 // DHCP messages under RFC 2131, RFC 2132 and RFC 3396.

@@ -1,6 +1,6 @@
 //! Scenarios of tokio-modbus 0.17's codec tests (`src/codec/tcp.rs` and
 //! `src/codec/mod.rs`), written again as our own tests, and the requests
-//! on which tokio-modbus 0.17.0 panics, found by the lane's differential
+//! on which tokio-modbus 0.17.0 panics, found by a differential
 //! sweep. tokio-modbus decodes structure only and leaves quantity limits to
 //! the application; this crate applies the application protocol's
 //! per-function checks, so where tokio-modbus accepts a request outside a

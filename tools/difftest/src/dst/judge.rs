@@ -3387,7 +3387,7 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
 /// Round 13: data the stack under test was handed in a form it must (or
 /// should) drop, that it took anyway: the peer's segment without `TSopt`
 /// once both SYNs carried one (RFC 7323 3.2, SHOULD; a note only, since
-/// the owner chose Linux's way and takes it), or an IPv6 datagram of
+/// Linux takes it and so do we), or an IPv6 datagram of
 /// overlapping fragments (RFC 5722 4, MUST). Taken means an ACK or a
 /// SACK block of the stack under test covering the data's first octet
 /// before any other copy of that octet reached it.
@@ -3511,8 +3511,8 @@ fn round13_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 !keys.is_empty()
             };
             if !copy && rule == "ts-missing-taken" {
-                // The owner's choice, as Linux: take it, and leave
-                // TS.Recent alone (deferred-work 2026-11-29).
+                // As Linux: take it, and leave
+                // TS.Recent alone.
                 j.notes.push(rule);
             } else if !copy {
                 j.findings.push(finding(
@@ -6905,9 +6905,9 @@ mod tests {
         events.push(stripped.clone());
         events.push(ev_ts(&s, 20, o, true, 100, 1101, a, 0, (3, 5)));
         let out = outcome(&s, events, EdgeLog::default());
-        // Taking it is the owner's choice (Linux's; deferred-work
-        // 2026-11-29: "missing TSopt after agreement: accept, don't update
-        // TS.Recent"): a note, no finding (smoke seed 18999008).
+        // Linux takes a segment without TSopt after agreement and does not
+        // update TS.Recent, and so do we: a note, no finding (smoke seed
+        // 18999008).
         assert!(
             !rules(&s, &out).contains(&"ts-missing-taken"),
             "{:?}",

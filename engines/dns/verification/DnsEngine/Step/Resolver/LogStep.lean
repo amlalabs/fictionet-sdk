@@ -41,7 +41,7 @@ theorem remove_opening_K {m : Nat} {tr : List (LEv S)}
   | run _ => exact h.same rfl rfl rfl
 
 /-- RFC 7766 6: a connection key names one connection; an established notice
-for a live key is ignored (board ruling), so the live keys stay distinct, and
+for a live key is ignored, so the live keys stay distinct, and
 every live connection keeps its remote end. -/
 theorem established_K {m : Nat} {tr : List (LEv S)}
     (s : Dns L S A C Q P X) (c : Connection) (h : K m tr s) :

@@ -45,7 +45,7 @@ theorem socketSet_remove_tcp_invalid_handle_iff {before after : Socks} {h : sock
       core.convert.FromSame.from]
 
 /-- The readback of an invalid native release. The forward construction from
-the row lookup is the native application lane's release lemma. -/
+the row lookup is the native release lemma. -/
 theorem socketSet_release_tcp_invalid_handle_readback {before after : Socks}
     {h : sockets.TcpHandle}
     (refused : sockets.SocketSet.release_tcp tcp udp before h = ok (.Err (), after)) :

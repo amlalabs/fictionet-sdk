@@ -146,7 +146,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {E : Type} {linkBase : StackDriven.LinkState} {mtu : U32}
 
-/-- Lane 129's actual Link wrap and the actual device send on the same
+/-- The actual Link wrap and the actual device send on the same
 Ethernet UDP result agree on every transmitted octet, excluding excess loan
 bytes from the frame while keeping them in the actual writeback. -/
 theorem EthernetUdpSent.link_device_transmit

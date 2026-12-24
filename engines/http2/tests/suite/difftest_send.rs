@@ -245,7 +245,7 @@ fn each_required_pseudo_header_is_required() {
 //
 // h2's own http_11_request_without_scheme_or_authority sends
 // `:method GET`, `:scheme http`, `:path /` with neither: that request is
-// malformed under this rule (a reference finding in the lane's file).
+// malformed under this rule.
 #[test]
 fn an_http_request_without_authority_or_host_is_refused() {
     let mut engine = client();

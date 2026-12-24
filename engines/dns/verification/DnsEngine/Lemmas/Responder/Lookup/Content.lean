@@ -4,8 +4,8 @@ import DnsEngine.Lemmas.Responder.MessageFields
 /-! # `DoneContent` from its groups, and the responder's runs
 
 `DoneContent` asks every complete answer of the zone lookup to meet
-`ContentOk`. This file puts it together from the groups of rules the lanes
-prove (`DoneGroups`), each stated for the same complete answer
+`ContentOk`. This file puts it together from the groups of rules
+(`DoneGroups`), each stated for the same complete answer
 (`DoneGiven`: the premises of `DoneContent`). The sender rules (RFC 2181 8,
 RFC 1035 3.2.3, RFC 6891 6.1.1) and "no SOA in the additional section" (RFC
 2181 7.1) are proved here from `AllFrom`; every other group is a field.
@@ -58,8 +58,8 @@ structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Co
   all_from : AllFrom (dataOf MI s).held L
 
 /-- The groups of `ContentOk` other than the sender rules and RFC 2181 7.1,
-each for every complete answer (`DoneGiven`), and the RCODE bound. Each
-field is the group one lane proves:
+each for every complete answer (`DoneGiven`), and the RCODE bound. The
+fields:
 * `rcode`: the RCODEs the lookup gives (NOERROR, NXDOMAIN, REFUSED, YXDOMAIN).
 * `fits`: `Dns.Wire.MessageFits` of the full reply.
 * `ttls`, `noDup`, `answerSep`, `authoritySep`: the first four conjuncts of

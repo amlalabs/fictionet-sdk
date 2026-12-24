@@ -6,7 +6,7 @@
 //! which requests are refused and by which check, and which responses a
 //! client accepts for the request it sent. Scenarios that depend on a
 //! device map, timers, sockets or a dispatch the crate does not have are
-//! listed in the lane's findings file.
+//! left out.
 
 use crate::support;
 

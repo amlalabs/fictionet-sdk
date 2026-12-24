@@ -7,8 +7,7 @@ The proofs of `poll`, `pollEgress` and `pollIngressSingle` start from
 `history.At`, which asks that every UDP row is in use and that every queued entry
 outside the ordinary run is a wildcard, and from `StackUdpSourcesValid`, which asks
 that `any_ip` is off. A network with a UDP row and no UDP socket is reached at once,
-and has no such history. The carrier of lane 170 does not ask it. Nothing here is
-used by the trace. -/
+and has no such history. Nothing here is used by the trace. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop

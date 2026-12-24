@@ -14,9 +14,9 @@ loss, timeout or retransmission after it in the log was sent while Karn's
 marker is on. The record's log after a seated confirmation (`openInc ..`) has
 one send: the rebuilt <SYN,ACK> `s`, which the <ACK> `y` acknowledges.
 
-Before PL_HISTORY_KARN the clause was false as typed for every cookie open
+Without a cookie exemption the clause is false for every cookie open
 (the rebuilt <SYN,ACK> is a once-sent segment with no RTT sample after it;
-native: Karn off and no RTT estimate on all 210,698 seated rows). It now
+native: Karn off and no RTT estimate on all 210,698 seated rows). It
 carries the cookie exemption of `PendingRttSamplesOkWith`, and the opened
 record's clause holds for every row (`openInc_karnUnsampled`,
 KarnOpen.lean). This file keeps the index facts about the opened log.

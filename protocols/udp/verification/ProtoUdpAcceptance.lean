@@ -425,8 +425,8 @@ Fields, `UdpRfc`), whole datagrams (`UdpDatagram`), and the full context-aware
 UDP receive, send, tunnel-port, specific-destination and ICMPv6 origin rules
 (`UdpContext`). Every rule of `UdpProtoSpec` is covered.
 
-Two rules of RFC 6936 section 5 are not rules on any UDP code, codec or layer
-(rechecked by codec-udp-tcp-rows, 2026-11-23). Each is a Prop over
+Two rules of RFC 6936 section 5 are not rules on any UDP code, codec or layer.
+Each is a Prop over
 `Udp.TunnelAssessment`, a description of a tunnel protocol's design and
 deployment (its corruption rate, its own integrity checks, keepalives,
 fallback), and over no datagram, octet, address or port. No function in the

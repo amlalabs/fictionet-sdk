@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.TraceFacts
 /-!
 # Karn's clause of the record a cookie opens
 
-`KarnUnsampled` (PL_HISTORY_KARN) applies to a once-sent segment of a log
+`KarnUnsampled` applies to a once-sent segment of a log
 unless the log is a cookie record's and the segment is a <SYN> (RFC 6298 §3,
 rfc/tcp/DEVIATIONS.md entry 5: the cookie <SYN,ACK>'s send time is not kept).
 The only segment the opened log sends is the rebuilt <SYN,ACK> (`sent_index`),

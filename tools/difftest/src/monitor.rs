@@ -3153,7 +3153,7 @@ mod tests {
         assert_eq!(sends(true), Vec::new());
     }
 
-    /// DST seed 15002295 (difftest lane 2026-11-30, ours>gvisor): zero-window
+    /// DST seed 15002295 (ours>gvisor): zero-window
     /// probes at 1, 2, 4, 8 and 16 s, the one at 2 s 3 ms after the peer's
     /// FIN arrived. That one is taken as an answer to the FIN and left out;
     /// the series must not then run from 1 s to 4 s across it (gaps 3 s and

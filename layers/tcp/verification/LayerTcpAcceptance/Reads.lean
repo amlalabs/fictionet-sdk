@@ -72,8 +72,7 @@ def AddressIs (x : fictionet_core.addresses.Address) : Option Address → Prop
   | some a => tcpToAddr x = a
   | none => unspecifiedSource (tcpToAddr x) = true
 
-/-- The local and the remote socket of the record: those of its pair, and in LISTEN what it awaits.
-(In LISTEN the code gives another local address: amlalabs/fictionet-sdk-build#855.) -/
+/-- The local and the remote socket of the record: those of its pair, and in LISTEN what it awaits. -/
 def SocketsOk (s : TcpStatus) : Lookup.Records Address → Prop
   | ⟨p :: _, _⟩ => tcpToAddr s.local_address = p.localSocket.address ∧
       UInt16.ofNat s.local_port.val = p.localSocket.port ∧

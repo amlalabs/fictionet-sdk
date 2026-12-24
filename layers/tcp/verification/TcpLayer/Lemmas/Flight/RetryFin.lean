@@ -5,7 +5,7 @@ import TcpLayer.Effect.Arrive.Constants
 
 `Conn::plan_path_retry` keeps the FIN flag on a plan only when the FIN
 position is eligible for repair: the FIN was sent, is outstanding, and the
-table has `retry_fin` pending (ruling G: the FIN is repaired only if its own
+table has `retry_fin` pending (the FIN is repaired only if its own
 last packet exceeded the new limit). -/
 
 open Aeneas Aeneas.Std Result

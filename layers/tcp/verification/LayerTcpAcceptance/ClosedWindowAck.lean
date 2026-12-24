@@ -4,7 +4,7 @@ import TcpProtoSpec.Satisfiable
 
 RFC 9293 3.10.7.4: with RCV.WND 0 "special allowance should be made to accept valid ACKs". A peer whose
 window probe of one octet was refused has SND.NXT = RCV.NXT + 1 and sends its ACKs there, so the form reads
-the ACK field at RCV.NXT and at RCV.NXT + 1 (`zeroWindowAllowed`, amlalabs/fictionet-sdk-build#1181, rule 1).
+the ACK field at RCV.NXT and at RCV.NXT + 1 (`zeroWindowAllowed`).
 The rule stays, with its entry in `rfc/tcp/DEVIATIONS.md`. Here: no further on, not with a window open, not
 for a segment without ACK, and not for a SYN. Nothing new is to be proved. -/
 

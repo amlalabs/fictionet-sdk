@@ -75,7 +75,7 @@ inductive PublicDeviceOrder {D : Type} (driver : device.Device D) :
         (.asked now dev len (some buffer) (some written) (back (some written)) :: .sent (back (some written)) next ::
           entries) (.wrote now write :: calls) out
 
-/-- Lane 193's run of the device is the one of these entries. -/
+/-- The run of the device is the one of these entries. -/
 theorem PublicDeviceOrder.run {D : Type} {driver : device.Device D} {before after : D}
     {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
     (order : PublicDeviceOrder driver before entries calls after) : PublicDeviceRun driver before calls after := by

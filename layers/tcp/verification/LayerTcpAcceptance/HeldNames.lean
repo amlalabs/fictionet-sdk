@@ -64,7 +64,7 @@ def ReleaseDenies : Prop :=
 
 /-! ## The old text -/
 
-/-- The clause as it was before amlalabs/fictionet-sdk-build#986. -/
+/-- The clause as it was: it counts names that no OPEN returned, so a live name could be denied. -/
 def oldText {Message : Type} (log : List (CallsEv Message)) (settled : Nat → Nat → Prop) : Prop :=
   ∀ i t nm why, log[i]? = some (.hostRefused t (.call nm .receive) why) →
     why = .connectionDoesNotExist ∧

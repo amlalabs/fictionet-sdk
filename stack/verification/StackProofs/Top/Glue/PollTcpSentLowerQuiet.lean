@@ -127,7 +127,7 @@ theorem tcp_step_sent_keeps_ipClock {isIp : Bool}
       · exact hip
 
 /-- On Bare IP (`isIp = true`), native TCP `.Sent` preserves `LowerStackReady`
-unconditionally (independent of Lane 18, zero clock-ceiling bound). -/
+unconditionally (zero clock-ceiling bound). -/
 theorem tcp_step_sent_bareIp_keeps_lowerStackReady
     {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
@@ -169,8 +169,8 @@ theorem tcp_step_sent_bareIp_keeps_lowerPrepareFixedAt
 /-! ## Section 3: Both-media native TCP `.Sent` lower-quiet transfer -/
 
 /-- On both Bare IP and Ethernet, native TCP `.Sent` transfers
-`TcpSentLowerQuietAt` (including automatic `LowerStackReady` preservation,
-independent of Lane 18) and the exact quiet `chainPrepare` whenever
+`TcpSentLowerQuietAt` (including automatic `LowerStackReady` preservation)
+and the exact quiet `chainPrepare` whenever
 `s.stack.last_now.val < U64.max - 1`. -/
 theorem tcp_step_sent_keeps_lowerQuietAt {isIp : Bool}
     {s s' : iface.InterfaceOf R MB} {dev dev' : D}
@@ -219,7 +219,7 @@ theorem tcp_step_sent_keeps_lowerQuietAt_of_max_instant_ms {isIp : Bool}
 
 /-- Direct component fixed-point transfer across native TCP `.Sent` on both
 media (including `Link.request_header = ok (none, ·)`), keeping `LowerStackReady`
-on `s'.stack` explicit for Lane 18 composition. -/
+on `s'.stack` explicit. -/
 theorem tcp_step_sent_keeps_component_prepares {isIp : Bool}
     {s s' : iface.InterfaceOf R MB} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
@@ -332,7 +332,7 @@ theorem tcp_sent_settled_exact_cursor_quiet
   exact ⟨hReach', txSelected.append hTx1, matched.post_related, hq', hln, hmax', hchain control⟩
 
 /-- Direct component fixed-point version of `tcp_sent_settled_exact_cursor_quiet`,
-keeping `LowerStackReady out.ifaceState.stack` explicit for Lane 18 composition. -/
+keeping `LowerStackReady out.ifaceState.stack` explicit. -/
 theorem tcp_sent_settled_exact_cursor_prepare_fixed
     {Q A : Type} {api : Api Layers Q A} {initial : Layers}
     {isIp : Bool} {dev0 : D} {priorOps ops : List (FrameOp D)}

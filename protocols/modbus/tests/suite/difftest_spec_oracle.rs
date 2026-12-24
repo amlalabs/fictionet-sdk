@@ -1,5 +1,5 @@
-//! The lane's differential sweep of request PDUs, in the tree. Out of the
-//! tree it ran the crate against tokio-modbus 0.17 and rmodbus 0.13; both
+//! A differential sweep of request PDUs. A run outside this repository
+//! compared the crate with tokio-modbus 0.17 and rmodbus 0.13; both
 //! accept requests the application protocol refuses, so neither is the
 //! oracle. Here the oracle is the per-function state diagrams of the
 //! Modbus Application Protocol V1.1b3 [APP 6.x], written out as their

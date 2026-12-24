@@ -7,9 +7,9 @@ import TcpLayer.Lemmas.Handshake.Cookie.Records.KarnOpen
 # The final row's records, over every composed context
 
 `seatRecordsHyp`, `seatRetryHyp`: `SeatRecordsHyp` and `SeatRetryHyp`, by
-`seated_final_records` (lane e3) with Karn's clause of the opened record
+`seated_final_records` with Karn's clause of the opened record
 (`openInc_karnUnsampled`: its only send is the rebuilt <SYN,ACK>, exempt at
-the record's cookie flag, PL_HISTORY_KARN).
+the record's cookie flag).
 -/
 
 open Aeneas Aeneas.Std Result

@@ -15,8 +15,8 @@
 //!   the RFC requires.
 //!
 //! Where h2spec checks the connection's answer (GOAWAY, `RST_STREAM`, a PING
-//! acknowledgment), that part waits for the engine's frame input; the list
-//! of those cases is in the lane's findings file.
+//! acknowledgment), that part is the engine's and is not
+//! tested here.
 
 use fictionet_codec::Feed;
 use fictionet_codec::Parse;

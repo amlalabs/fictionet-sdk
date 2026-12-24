@@ -270,7 +270,7 @@ def ErrFrom (life : List (LEv S)) (h : U64) (d : Dns.Endpoint) : Prop :=
 /-- What each live row keeps of its servers, transport and extension, given
 its life `life`: a removed server answered with an error RCODE or cannot be
 reached from this host, and every server that cannot be reached is removed;
-a server a TCP retry waits for is eligible (RFC 2181 9, board ruling (ii));
+a server a TCP retry waits for is eligible (RFC 2181 9);
 a lookup over UDP has only UDP transmissions in flight, and every UDP
 transmission goes to one of its servers; a lookup that requires EDNS keeps
 it (RFC 6891 6.2.2), and one with EDNS on asked for it. -/

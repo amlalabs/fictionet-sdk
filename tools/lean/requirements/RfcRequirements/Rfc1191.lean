@@ -56,7 +56,7 @@ in `rfc/texts/rfc1191.txt`, then the rfc/ rules that state it, `missing`, or
 #rfc_requirement "RFC 1191" "§6.3 s11"
   "An upper layer MUST not retransmit datagrams in response to an increase in the PMTU estimate, since this increase never comes in response to an indication of a dropped datagram." => stated TcpProtoSpec.RetransmitTimingOk
 
--- TcpProtoSpec.RetransmitTimingOk: an immediate retransmission answers a path-MTU reduction (IP's validated Datagram Too Big for this connection) only when it is below the size the position was last sent at, so a second notice of the same size allows no second one (cold audit row 8)
+-- TcpProtoSpec.RetransmitTimingOk: an immediate retransmission answers a path-MTU reduction (IP's validated Datagram Too Big for this connection) only when it is below the size the position was last sent at, so a second notice of the same size allows no second one
 #rfc_requirement "RFC 1191" "§6.4 s12"
   "Note: One MUST not retransmit in response to every Datagram Too Big message, since a burst of several oversized segments will give rise to several such messages and hence several retransmissions of the same data." => stated TcpProtoSpec.RetransmitTimingOk
 

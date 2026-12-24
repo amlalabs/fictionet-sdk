@@ -1,5 +1,5 @@
 //! `cargo xtask verify`: the one check of the whole workspace, run the same
-//! way by every lane and every landing. It starts every check at once and
+//! way by hand and at every landing. It starts every check at once and
 //! runs them in parallel, every time, over everything:
 //!
 //! - `cargo fmt --all --check`;

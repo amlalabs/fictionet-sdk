@@ -9,7 +9,7 @@ for the SYN,ACK and the retransmission timer has not yet expired, `plan_row`
 denies the repeat (`retransmission_allowed`), no acknowledgment is owed, and
 the row sends nothing: it is neither ready nor deferred while the log still
 owes the SYN,ACK. The debt ends at the timer, which closes the row under R2,
-or at an earlier SYN,ACK (ruling C, ruling O). Near the limit of the host
+or at an earlier SYN,ACK. Near the limit of the host
 clock the deadline `now + RTO` saturates and the timer is not armed
 (`RtoProgressClock`), as for every other retransmission clause.
 

@@ -3,12 +3,12 @@ import StackProofs.Top.Glue.PollUdpStepRowsCount
 /-! Active UDP step network-history leaves for `UdpNetworkLiveEgressPoint`
 and `UdpStepOutcomeAtCursor` across both bare-IP and Ethernet media.
 
-Imports `PollUdpStepRowsCount` (so downstream Lane 20b only needs
+Imports `PollUdpStepRowsCount` (so later files only need
 `import StackProofs.Top.Glue.PollUdpActiveNetworkLeaves`) and provides:
 - Non-colliding network-history predicates (`UdpNetworkChainHistory`,
   `UdpNetworkReadyHistory`, `UdpLowerStackReadyUnderMax`) cleanly compatible
   with `ChainInv` and `LowerStackReady`, plus the narrow native-step readiness
-  input (`UdpStepKeepsStackReady`) independent of Lane 18.
+  input (`UdpStepKeepsStackReady`).
 - Ready-point extractors (`UdpPrepareStart`, `StackDriven.Own`, Link/IP live
   histories, and `.Second` transport selection).
 - Per-step active `InterfaceOf.udp_step` replay and output preservation for
@@ -78,12 +78,11 @@ abbrev UdpNetworkReadyHistory
 
 /-- `LowerStackReady` paired with the real bounded poll clock `last_now.val < U64.max`
 (implied by `last_now ≤ facade.MAX_INSTANT_MS`), discharging `StackDriven.Own.link_clock`
-on bare IP while keeping `LowerStackReady` as the narrow native-step input for Lane 18. -/
+on bare IP while keeping `LowerStackReady` as the narrow native-step input. -/
 abbrev UdpLowerStackReadyUnderMax (stack : Stack R MB) : Prop :=
   LowerStackReady stack ∧ stack.last_now.val < U64.max
 
-/-- Narrow native-step stack readiness preservation contract for active `udp_step`
-(independent of Lane 18). -/
+/-- Narrow native-step stack readiness preservation contract for active `udp_step`. -/
 abbrev UdpStepKeepsStackReady
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)

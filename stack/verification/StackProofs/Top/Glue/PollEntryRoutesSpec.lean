@@ -5,7 +5,7 @@ import LayerJoin.ChainIdle
 /-! Standalone outer Link/IP route & address configuration API (`chainRoutesApi`)
 and nested four-layer history lift for `Stack.configure` (`RoutesApplied`).
 
-Aligned with Lane 4 (`chainAcquireApi`) and Lane 5 (`chainSocketSyncApi`):
+Aligned with `chainAcquireApi` and `chainSocketSyncApi`:
 each outer command updates only `state.lower.lower` (Link) or `state.lower.upper`
 (IP) and returns `Unit` with zero fabricated upward answer. Link commands advance
 only Link's RFC log `g₁` (leaving Link-to-IP `h₁` unchanged); IP commands advance

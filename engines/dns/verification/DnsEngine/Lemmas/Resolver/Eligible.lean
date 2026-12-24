@@ -38,7 +38,7 @@ theorem eligible_eq_sent (p : Pending S A) (j : Std.Usize) (retry : Std.U32) :
     rw [← hs]
     constructor <;> intro h <;> scalar_tac
 
-/-- The server a TCP retry waits for (`retryTcp`, board ruling (ii)): the one
+/-- The server a TCP retry waits for (`retryTcp`, RFC 2181 9): the one
 that truncated while it is eligible over TCP, otherwise none. -/
 def tcpPref (p : Pending S A) (server : Std.Usize) (retry : Std.U32) : Option Std.U8 :=
   if ¬ (server.val < 64 ∧ p.removed.val / 2 ^ server.val % 2 = 1) ∧ sentOn p server true < retry.val
