@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.ProgramOfFrame
 
 /-! # The frame of `ProgramOf` for a call that writes UDP entries only
 
-A call that leaves the TCP table, the records, and every UDP row's tag, state and generation keeps
+A call that leaves the TCP table, the records, and the UDP rows (`SameUdpRows`) keeps
 `ProgramOf`, once the new ledger holds of each UDP entry a handle names (`UdpSocketOf`) and of the
 interface. The ledger may differ in the options, the error and the placed datagram of UDP sockets.
 
@@ -39,13 +39,6 @@ structure Program.SameButUdpSockets (g g' : Program) : Prop where
   permitted : g'.permitted = g.permitted
 
 variable {p : PublicProfile}
-
-/-- Every UDP row of the two sets has the same tag, state and generation. -/
-structure SameUdpRows (set set' : p.Sockets) : Prop where
-  back : ∀ row e', UdpEntryAt set' row e' →
-    ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
-  forth : ∀ row e, UdpEntryAt set row e →
-    ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
 
 /-- The program has the same UDP sockets after a call that keeps the rows. -/
 theorem ProgramOf.udps_same_rows {o : Offsets} {s : Settings} {state : p.State} {set' : p.Sockets} {g : Program}
@@ -123,7 +116,7 @@ theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
-  next := by rw [same.next, same.port]; exact before.next
+  next := by rw [same.next]; exact fun h d is => (before.next h d is).same_rows rows
   drafted := by rw [same.drafted]; exact before.drafted
   limit := limit
   anyIp := anyIp

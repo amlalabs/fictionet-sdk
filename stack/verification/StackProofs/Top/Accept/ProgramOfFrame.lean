@@ -1,5 +1,5 @@
 import StackProofs.Effect.Sockets.TcpRows
-import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Top.Accept.SameUdpRows
 
 /-! # The frame of `ProgramOf`
 
@@ -201,15 +201,21 @@ theorem GivenOf.after {R MB : Usize} {face : iface.InterfaceOf R MB} {g : Progra
 variable {p : PublicProfile}
 
 /-- The two sets have the same entries, TCP rows held by the same connections, and the same epoch and clock of the TCP
-table. -/
+table, and their UDP receive queues only grew. -/
 structure SameEntries (set set' : p.Sockets) : Prop where
   tcp : set'.tcp.entries = set.tcp.entries
   rows : TcpLayerTopJoin.HoldersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host set'.tcp.host
   epoch : set'.tcp.epoch = set.tcp.epoch
   now : set'.tcp.now = set.tcp.now
   udp : set'.udp.entries = set.udp.entries
+  queues : UdpRowsAged p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows set'.udp.udp.rows
 
-theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, .refl _, rfl, rfl, rfl⟩
+theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, .refl _, rfl, rfl, rfl, .refl _⟩
+
+theorem SameEntries.udpRows {set set' : p.Sockets} (same : SameEntries set set') : SameUdpRows set set' where
+  back _ e at_ := ⟨e, by simpa only [UdpEntryAt, same.udp] using at_, rfl, rfl, rfl⟩
+  forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, same.udp] using at_, rfl, rfl, rfl⟩
+  queues := same.queues
 
 /-- A call that leaves the entries of the sockets and the records as they were, with a ledger that says the
 same of the sockets, keeps `ProgramOf`, once the interface's parts hold of the new state. -/
@@ -284,7 +290,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
-  next := by rw [same.next, same.port]; exact before.next
+  next := by rw [same.next]; exact fun h d is => (before.next h d is).same_rows entries.udpRows
   drafted := by rw [same.drafted]; exact before.drafted
   limit := limit
   anyIp := anyIp

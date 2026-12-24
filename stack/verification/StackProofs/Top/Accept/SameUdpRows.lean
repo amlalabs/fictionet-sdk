@@ -1,0 +1,52 @@
+import StackProofs.Top.Accept.UdpNamedLookup
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeLayer
+import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
+
+/-! # The UDP rows over a call that takes no datagram
+
+Such a call leaves each row's tag, state and generation, and an arrival goes behind the datagrams that wait
+(`SameUdpRows`). So the first datagram of each socket stays the first one (`UdpHeadIs.same_rows`).
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- Every UDP row of the two sets has the same tag, state and generation, and its receive queue only grew. -/
+structure SameUdpRows (set set' : p.Sockets) : Prop where
+  back : ∀ row e', UdpEntryAt set' row e' →
+    ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
+  forth : ∀ row e, UdpEntryAt set row e →
+    ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
+  queues : UdpRowsAged p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows set'.udp.udp.rows
+
+/-- The first datagram of a socket stays the first one. -/
+theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
+    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs set.udp h d) : UdpHeadIs set'.udp h d := by
+  obtain ⟨slot, row, _, m, rest, _, _, found, rfl⟩ := head
+  obtain ⟨place, es, e, read, here, -⟩ := udp_selected found.rowOf
+  rw [place] at here
+  obtain ⟨e', ⟨es', read', here'⟩, tag, -⟩ := rows.forth h.row e ⟨es, read, here⟩
+  obtain ⟨row', now, polled⟩ := rows.queues.some_ slot row found.read
+  obtain ⟨more, met, pay, view, octets⟩ := polled.rx _ _ _ found.view
+  obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 set'.udp.udp.rows slot
+  obtain rfl := Library.ok_inj (again.symm.trans now)
+  have named := found.rowOf
+  rw [udpRow_of_eq read, here] at named
+  refine ⟨slot, row', back, m, rest ++ more, met, pay, ⟨?_, now, access, view, found.datagram⟩, ?_⟩
+  · rw [udpRow_of_eq read', here']
+    dsimp only at named ⊢
+    rw [tag]
+    exact named
+  · rw [udpReadOctets, udpReadOctets, octets m List.mem_cons_self]
+
+#print axioms UdpHeadIs.same_rows
+
+end StackAccept

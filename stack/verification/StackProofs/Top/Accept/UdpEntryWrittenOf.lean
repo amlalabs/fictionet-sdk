@@ -1,5 +1,4 @@
 import StackProofs.Top.Accept.ProgramOfUdpFrame
-import StackProofs.Top.Glue.PollPublicSocketObservationsUdpLookup
 import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingApplicationNative
 
 /-! # `ProgramOf` over one UDP entry written with its options or its error changed
@@ -20,25 +19,14 @@ open StackGlue.Poll
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
 
-/-- The row the lookup selects is the handle's, and its entry has the handle's tag. -/
-theorem udp_selected {table : p.UdpTable} {handle : sockets.UdpHandle} {slot : Usize}
-    (selected : sockets.udp.UdpSockets.row_of p.udp table handle = ok (.Ok slot)) :
-    slot.val = handle.row.val ∧ ∃ es e, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok es ∧
-      es.val[slot.val]? = some e ∧ e.tag = handle.tag := by
-  obtain ⟨entries, read, found⟩ := udpSockets_lookup p.storage.udpEntries table handle
-  rcases found with ⟨refused, -⟩ | ⟨slot', entry, selected', place, here, tag⟩
-  · cases Library.ok_inj (refused.symm.trans selected)
-  · cases Library.ok_inj (selected'.symm.trans selected)
-    exact ⟨place, entries, entry, read, here, tag⟩
-
 /-- One entry written with its tag, state and generation kept leaves every row with them. -/
 theorem sameUdpRows_of_written {next : p.UdpTable} {slot : Usize} {entry entry' : sockets.UdpEntry}
     (written : UdpEntryWritten p.udp before.sockets.udp.entries next.entries slot entry entry')
     (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
-    (generation : entry'.generation = entry.generation) :
+    (generation : entry'.generation = entry.generation) (layer : next.udp = before.sockets.udp.udp) :
     SameUdpRows before.sockets (before.withUdp next).sockets := by
   obtain ⟨old, new, ro, rn, at', value⟩ := written
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · rintro row e' ⟨es, read, here⟩
     have read' : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref next.entries = ok es := read
     obtain rfl := Library.ok_inj (rn.symm.trans read')
@@ -61,6 +49,9 @@ theorem sameUdpRows_of_written {next : p.UdpTable} {slot : Usize} {entry entry' 
     · refine ⟨e, ⟨new, rn, ?_⟩, rfl, rfl, rfl⟩
       rw [value, List.getElem?_set, ite_eq_right same]
       exact here
+  · change UdpRowsAged _ _ next.udp.rows
+    rw [layer]
+    exact .refl _
 
 /-- The entry of `handle` is written back as `entry'`, with other options and another error at most:
 a ledger with those on `handle`, and the same of every other socket, is true of the new table. -/
@@ -68,7 +59,7 @@ theorem ProgramOf.udp_written {g' : Program} (program : ProgramOf o s before g r
     (minted : handle.tag ≠ 0#u64) {slot : Usize} {entry entry' : sockets.UdpEntry} {next : p.UdpTable}
     (selected : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot))
     (written : UdpEntryWritten p.udp before.sockets.udp.entries next.entries slot entry entry')
-    (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
+    (layer : next.udp = before.sockets.udp.udp) (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
     (generation : entry'.generation = entry.generation) (pending : entry'.pending = entry.pending)
     (same : Program.SameButUdpSockets g g') (draft : g'.draft = g.draft)
     (options : g'.udpOptions handle = ⟨entry'.hop_limit, entry'.df_mode⟩) (error : g'.udpError handle = entry'.error)
@@ -82,8 +73,8 @@ theorem ProgramOf.udp_written {g' : Program} (program : ProgramOf o s before g r
     (tcpNow : g'.tcpNow = before.sockets.tcp.now.val)
     (settled : g'.settledAt = none) :
     ProgramOf o s (before.withUdp next) g' r := by
-  refine program.frame_udp rfl (sameUdpRows_of_written written tag state_ generation) same ?_ limit anyIp now addrs
-    given tcpNow (by intro polled last; rw [settled] at last; cases last)
+  refine program.frame_udp rfl (sameUdpRows_of_written written tag state_ generation layer) same ?_ limit anyIp now
+    addrs given tcpNow (by intro polled last; rw [settled] at last; cases last)
   obtain ⟨place, es₀, e₀, read₀, here₀, tag₀⟩ := udp_selected selected
   obtain ⟨old, new, ro, rn, at', value⟩ := written
   have sameSlice : old = es₀ := Library.ok_inj (ro.symm.trans read₀)

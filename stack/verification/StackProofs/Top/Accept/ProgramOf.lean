@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.Refused
 import TcpLayer.Top.Join.NumbersKept
 import StackProofs.Top.Accept.ShownReceivable
+import StackProofs.Top.Accept.UdpHeadIs
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
 
@@ -15,6 +16,8 @@ Against the stack's own entries (`sockets.TcpEntry`, `sockets.UdpEntry`), found 
 `tcps`, `udps`, `nm`, `listens`, `icmp`, `abandoned`, `options`, `room`, `udpOptions`, `udpError`, `draft`,
 `leaving`, `tcpRows`, `udpRows`.
 
+Against the receive queues of the UDP layer's rows: `next` (the datagram shown and not taken is the first one there).
+
 Against the interface: `limit`, `anyIp`, `now`, `addrs`, and `tcpNow` (the clock of the TCP table).
 
 Against TCP's record: `over` (a connection said over takes no more data) and `shown` (what was shown is
@@ -22,7 +25,7 @@ what a RECEIVE may give, or the connection is over and nothing waits).
 
 Against UDP's record, because the UDP layer holds them in its rows and its Top speaks of them through
 its record alone: `port` and `bound` (the last bind since the last close of the slot), `permitted` (the
-last answer about the slot's permission), `next` (a RECEIVE may give it), `drafted`.
+last answer about the slot's permission), `drafted`.
 
 WHERE THE TEXT AND THE CODE PART: `draft` is stated both ways (a datagram is placed exactly when the
 entry holds one). `end_ipv4_bootstrap` gives a placed datagram up and the text's ledger keeps it.
@@ -32,7 +35,6 @@ NOT STATED, because no read exists for it:
 * The octets of the draft and of the room: they lie in the layers' buffers. Missing: a Top read of UDP
   ("the place `send_room` lent holds what was written", NET_CALLS) and of TCP (the same for the send
   buffer, TCP_TOP). Only the lengths and the ends are here.
-* That `next` is the oldest datagram: NET_CALLS' `receive_gives_oldest` (15749c4e820) is not on this base.
 
 NOT CHECKED by a run: `settled` (part 4 runs it), `tcpNow`, `permitted` (that the public permission calls come on UDP's
 record as `PermitBootstrap` and `EndBootstrap` items), `over` for a reset, `room` (the epoch is an open question).
@@ -200,9 +202,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   unbound : ∀ h, g.port h = none → g.bound h = none
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
-  /-- The datagram shown and not taken is one a RECEIVE may give. -/
-  next : ∀ h octets from_, g.next h = some (octets, from_) → ∃ slot port, g.port h = some (slot, port) ∧
-    ReceivableDatagram s r slot octets from_
+  /-- The datagram shown and not taken is the first in the socket's queue. -/
+  next : ∀ h d, g.next h = some d → UdpHeadIs state.sockets.udp h d
   drafted : ∀ h, g.drafted h ≤ r.ended.length
   limit : g.limit = state.ifaceState.stack.link.receive_limit
   anyIp : g.anyIp = state.ifaceState.stack.ip.host.config.any_ip

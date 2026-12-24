@@ -85,7 +85,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       bound := fun _ mem => nomatch mem
       unbound := fun _ _ => rfl
       permitted := fun _ mem => nomatch mem
-      next := fun _ _ _ h => nomatch h
+      next := fun _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _
       limit := held.limit
       anyIp := held.anyIp

@@ -26,7 +26,7 @@ private theorem keeps_written {n : Nat} {m : PublicModel p} {g told : Program} {
     {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize} {entry entry' : sockets.UdpEntry}
     (selected : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot))
     (written : UdpEntryWritten p.udp before.sockets.udp.entries next.entries slot entry entry')
-    (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
+    (layer : next.udp = before.sockets.udp.udp) (tag : entry'.tag = entry.tag) (state_ : entry'.state = entry.state)
     (generation : entry'.generation = entry.generation) (pending : entry'.pending = entry.pending)
     (same : Program.SameSockets { g with udpOptions := told.udpOptions, udpError := told.udpError } told)
     (face : told.limit = g.limit ∧ told.anyIp = g.anyIp ∧ told.groups = g.groups ∧ told.asked = g.asked ∧
@@ -46,7 +46,7 @@ private theorem keeps_written {n : Nat} {m : PublicModel p} {g told : Program} {
   rw [Records.and_nothing]
   have after := Program.after_sockets o s told step r {} g.tcpNow noPoll device rfl rfl
   obtain ⟨limit, anyIp, groups, asked, routes⟩ := face
-  refine stands.program.udp_written minted selected written tag state_ generation pending
+  refine stands.program.udp_written minted selected written layer tag state_ generation pending
     ⟨after.tcps.trans same.tcps, after.nm.trans same.nm, after.listens.trans same.listens,
       after.room.trans same.room, after.shown.trans same.shown, after.options.trans same.options,
       after.udps.trans same.udps, after.port.trans same.port, after.bound.trans same.bound,
@@ -88,7 +88,8 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
   | taken slot entry selected fields written =>
     have same : told = _ := told_.2.2.2.2
     subst same
-    exact keeps_written stands shown (.inl ⟨_, _, said⟩) device clock minted selected written rfl rfl rfl rfl
+    exact keeps_written stands shown (.inl ⟨_, _, said⟩) device clock minted selected written
+      (congrArg (·.udp) (udp_take_error_of_run p.storage.udpEntries ran).2) rfl rfl rfl rfl
       (Program.SameSockets.refl _) ⟨rfl, rfl, rfl, rfl, rfl⟩
       (by
         obtain ⟨-, es, e, read₀, here₀, tag₀⟩ := udp_selected selected
@@ -130,7 +131,8 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
   | set slot entry selected nonzero fields written =>
     have same : told = _ := told_.2.2.2.2
     subst same
-    exact keeps_written stands shown (.inr ⟨_, _, _, said⟩) device clock minted selected written rfl rfl rfl rfl
+    exact keeps_written stands shown (.inr ⟨_, _, _, said⟩) device clock minted selected written
+      (congrArg (·.udp) (udp_set_options_of_run p.storage.udpEntries ran).2) rfl rfl rfl rfl
       (Program.SameSockets.refl _) ⟨rfl, rfl, rfl, rfl, rfl⟩ (by simp [put])
       (by
         obtain ⟨-, es, e, read₀, here₀, tag₀⟩ := udp_selected selected

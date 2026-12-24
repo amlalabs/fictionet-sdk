@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.ProgramOf
+import StackProofs.Top.Accept.ProgramOfRecords
 import StackProofs.Top.Accept.RecordsOf
 import StackProofs.Top.Accept.QuietRecords
 import StackProofs.Top.Accept.UdpCrossedOnce
@@ -11,7 +11,7 @@ the program, no accepted datagram and no error of a socket.
 
 Nothing here is a clause of the whole-stack statement. -/
 
-open StackGlue.Poll
+open Aeneas.Std StackGlue.Poll
 
 set_option autoImplicit false
 
@@ -56,5 +56,17 @@ theorem permittedAt_append (slot : Usize) (log : List UdpItem) (now : Bool) :
 theorem udpCalls : udpCalls (ordinaryIn items) = [] := unfit.udpCalls_append []
 
 end UnfitItems
+
+/-- The ledger over records that grew by such items, with nothing of TCP. -/
+theorem ProgramOf.and_unfit {p : PublicProfile} {o : Offsets} {s : Settings} {state : p.State} {g : Program}
+    {r more : Records} (before : ProgramOf o s state g r) (tcpLog : more.tcpLog = []) (tcpEvents : more.tcpEvents = [])
+    (unfit : UnfitItems more.udpLog) :
+    ProgramOf o s state g (r.and more) :=
+  before.with_udp_records (by simp [Records.and, tcpLog]) (by simp [Records.and, tcpEvents])
+    (fun h mem slot at_ => (congrArg (boundAt slot) (unfit.udpCalls_append _)).trans (before.bound h mem slot at_))
+    (fun h mem slot at_ => (before.permitted h mem slot at_).trans (unfit.permittedAt_append slot _ _).symm)
+    (fun h => (before.drafted h).trans (by simp [Records.and]))
+
+#print axioms ProgramOf.and_unfit
 
 end StackAccept

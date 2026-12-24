@@ -148,7 +148,7 @@ theorem TcpSocketOf.others {set : p.Sockets} {g g' : Program} {h k : sockets.Tcp
 theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}
     {g g' : Program} {r r' : Records}
     (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
-    (udpRun : r'.udpRun = r.udpRun) (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended)
+    (udpLog : r'.udpLog = r.udpLog) (ended : r'.ended = r.ended)
     (same : Program.SameUdp g g') (table : TcpTableOf o s state'.sockets g' r')
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
@@ -195,12 +195,7 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
   bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted
-  next := by
-    intro h octets from_ hNext
-    rw [same.next] at hNext
-    obtain ⟨slot, port, hPort, hRecv⟩ := before.next h octets from_ hNext
-    refine ⟨slot, port, by rw [same.port]; exact hPort, ?_⟩
-    simpa [ReceivableDatagram, udpRun, udpLog] using hRecv
+  next := by rw [same.next, udp]; exact before.next
   drafted := by rw [same.drafted, ended]; exact before.drafted
   limit := limit
   anyIp := anyIp
@@ -226,6 +221,6 @@ theorem ProgramOf.frame_tcp_table {o : Offsets} {s : Settings} {state state' : p
       ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
         state'.ifaceState.stack.last_now.val < wake.val) :
     ProgramOf o s state' g' r :=
-  before.frame_tcp_records udp rfl rfl rfl same table limit anyIp now addrs given tcpNow settled
+  before.frame_tcp_records udp rfl rfl same table limit anyIp now addrs given tcpNow settled
 
 end StackAccept

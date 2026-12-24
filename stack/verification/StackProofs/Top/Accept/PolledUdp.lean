@@ -5,11 +5,12 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimePolls
 
 /-! # What the program knows of its UDP sockets, after a poll
 
-Each of the four polls leaves the UDP table aged (`UdpTableAged`): it writes an error in an entry and nothing else. So
-the rows are the same (`SameUdpRows`, which gives `udps` and `udpRows` of `ProgramOf`), and of a socket (`UdpSocketOf`)
+Each of the four polls leaves the UDP table aged (`UdpTableAged`): it writes an error in an entry and nothing else, and
+arrivals go behind the datagrams that wait. So the rows are the same (`SameUdpRows`, which gives `udps`, `udpRows` and
+`next` of `ProgramOf`), and of a socket (`UdpSocketOf`)
 `named`, `options`, `slot`, `placed` and `draft` hold after it with the ledger as it was.
 
-NOT PROVED here: `error` of a socket, and `bound`, `permitted` and `next`, which read UDP's record.
+NOT PROVED here: `error` of a socket, and `bound` and `permitted`, which read UDP's record.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -61,6 +62,7 @@ theorem SameUdpRows.of_aged (aged : UdpTableAged p.udp set.udp set'.udp) : SameU
     obtain ⟨e, at_, rfl | ⟨_, _, rfl⟩⟩ := udp_back aged at' <;> exact ⟨_, at_, rfl, rfl, rfl⟩
   forth row e at_ := by
     obtain ⟨_, at', rfl | ⟨_, _, rfl⟩⟩ := udp_forth aged at_ <;> exact ⟨_, at', rfl, rfl, rfl⟩
+  queues := aged.rows
 
 variable {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
 
