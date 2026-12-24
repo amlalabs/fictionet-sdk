@@ -324,6 +324,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
         // RFC 7323 §2.2: SYN and SYN,ACK window fields are never scaled.
         self.incarnation.send.window = u64::from(seg.window);
+        self.incarnation.send.taken = self.incarnation.send.window;
         self.incarnation.send.max_window = self.incarnation.send.window;
         self.incarnation.send.wl1 = self.incarnation.recv.irs;
         if acceptable_ack {
@@ -331,6 +332,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.last_rx_ack_window = seg.window;
             let ack = lift_seq(self.incarnation.send.una, seg.ack);
             self.incarnation.send.una = ack;
+            self.incarnation.send.edge = ack.saturating_add(self.incarnation.send.window);
             if self.incarnation.send.next < ack {
                 self.incarnation.send.next = ack;
             }
@@ -347,6 +349,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Reply::None;
         }
         if self.incarnation.send.iss < self.incarnation.send.max {
+            self.incarnation.send.edge = self
+                .incarnation
+                .send
+                .una
+                .saturating_add(self.incarnation.send.window);
             self.incarnation.send_cold.crossing = Crossing::Awaited;
             self.incarnation.send_cold.first_syn_ack = FirstSynAck::Owed;
         } else {
@@ -1650,6 +1657,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.changed = true;
         }
         self.incarnation.send.window = offered;
+        self.incarnation.send.taken = offered;
+        let edge = ack.saturating_add(offered);
+        if edge > self.incarnation.send.edge {
+            self.incarnation.send.edge = edge;
+        }
         if self.incarnation.send.window > self.incarnation.send.max_window {
             self.incarnation.send.max_window = self.incarnation.send.window;
         }
@@ -2277,9 +2289,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `ack` (or left it, `una == ack`), from a segment at `position`:
     /// taken when the segment is newer than the last update, as
     /// [`update_window`](Self::update_window). Else SND.WND, an offset from
-    /// SND.UNA (section 3.10.7.4), shrinks by the octets acknowledged, so
-    /// the right edge stays the one the peer offered (section 3.8.6). Text
-    /// or a FIN left waiting starts the persist timer.
+    /// SND.UNA (section 3.10.7.4), stays as it was taken, and `window`
+    /// shrinks by the octets acknowledged, so its right edge stays the one
+    /// the peer offered with it (section 3.8.6). Text or a FIN left
+    /// waiting starts the persist timer.
     #[inline]
     pub(crate) const fn take_window(&mut self, position: u64, una: u64, ack: u64, window: u64) {
         let before = self.incarnation.send.window;
@@ -2300,7 +2313,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The send window's update (section 3.10.7.4): when the segment is
-    /// newer than the last update.
+    /// newer than the last update. The highest edge offered counts an older
+    /// segment too.
     pub(crate) const fn update_window(&mut self, position: u64, ack: u64, field: u16) {
         let window = (field as u64) << self.incarnation.agreed.send_shift;
         self.update_window_scaled(position, ack, window);
@@ -2317,11 +2331,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             le32(0, d)
         };
+        let edge = ack.saturating_add(window);
+        if edge > s.edge {
+            s.edge = edge;
+        }
         if newer {
             if window > s.window && self.flight.has_retry() {
                 self.owes = true;
             }
             s.window = window;
+            s.taken = window;
             s.wl1 = position;
             s.wl2 = ack;
         }

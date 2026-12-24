@@ -458,6 +458,76 @@ fn a_window_that_opens_and_closes_does_not_put_the_text_off() {
     }
 }
 
+/// The peer took all of a window of 400 octets, and says so in a segment older than the last
+/// window update, which offers `offered` more: SND.WND stays 400 (RFC 9293 section 3.10.7.4).
+fn after_an_older_ack(offered: u16) -> Run {
+    let mut r = Run::open(0, 400, &[TcpSetting::Nagle(false)]);
+    r.w.now = 1000;
+    r.send(400);
+    let sent: usize = r.all().iter().map(|s| text_len(s)).sum();
+    assert_eq!(sent, 400);
+    let next = r.seq;
+    r.seq = next.wrapping_add(100);
+    r.peer_sends(F_ACK, 400, &[1]);
+    r.seq = next;
+    r.ack = r.ack.wrapping_add(400);
+    r.peer_sends(F_ACK, offered, &[]);
+    let _ = r.all();
+    r
+}
+
+/// After an older segment acknowledged all, text goes at once up to the edge it offered. With no
+/// edge ahead it is probed once, one timeout after that segment (RFC 9293 section 3.8.6.1).
+#[test]
+fn text_after_an_older_ack_goes_at_once_or_is_probed_once() {
+    for count in [1, 2, 300] {
+        let mut r = after_an_older_ack(400);
+        r.w.now = 1400;
+        r.send(count);
+        let sent = r.all();
+        assert_eq!(sent.len(), 1, "{count} octets");
+        assert_eq!(text_len(&sent[0]), count);
+        assert_eq!(r.wake(), 2400, "{count} octets");
+        r.quiet();
+
+        let mut r = after_an_older_ack(0);
+        r.w.now = 1400;
+        r.send(count);
+        r.quiet();
+        assert_eq!(r.wake(), 2000, "{count} octets");
+        r.w.now = 2000;
+        let sent = r.all();
+        assert_eq!(sent.len(), 1, "{count} octets");
+        assert_eq!(text_len(&sent[0]), 1);
+        r.quiet();
+    }
+}
+
+/// Text sent after an older segment acknowledged all is lost. The poll or an older segment sees
+/// the expiry, and what is first unacknowledged goes again at once (RFC 9293 section 3.10.8).
+#[test]
+fn text_after_an_older_ack_goes_again_at_the_timeout() {
+    for arrives in [false, true] {
+        for count in [1, 2, 300] {
+            let mut r = after_an_older_ack(400);
+            r.send(count);
+            let first = r.all();
+            assert_eq!(first.len(), 1);
+            r.w.now = r.wake();
+            assert_eq!(r.w.now, 2000);
+            if arrives {
+                r.peer_sends(F_ACK, 400, &[]);
+                assert!(r.wake() <= r.w.now, "{count} octets");
+            }
+            let again = r.all();
+            assert_eq!(again.len(), 1, "{count} octets, arrival {arrives}");
+            assert_eq!(seq_of(&again[0]), seq_of(&first[0]));
+            assert!(text_len(&again[0]) >= 1);
+            r.quiet();
+        }
+    }
+}
+
 /// Ten ready octets are read by place at `now`, and no window update is owed.
 /// The wake before the read and the wake after it.
 fn wakes_of_read(r: &mut Run, now: u64) -> (u64, u64) {

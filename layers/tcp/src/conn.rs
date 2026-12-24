@@ -449,7 +449,8 @@ pub struct Sending {
     /// The highest position sent: SND.NXT goes back to SND.UNA on a
     /// retransmission timeout, and comes up again to here.
     pub(crate) max: u64,
-    /// SND.WND, in octets (scaled).
+    /// The octets from SND.UNA to the right edge of the last window taken
+    /// (scaled): SND.WND, less what an older segment acknowledged since.
     pub(crate) window: u64,
     /// SND.WL1, lifted on the receiving side.
     pub(crate) wl1: u64,
@@ -457,6 +458,13 @@ pub struct Sending {
     pub(crate) wl2: u64,
     /// The largest window the peer offered (RFC 5961 section 5.2).
     pub(crate) max_window: u64,
+    /// SND.WND as last taken, in octets (scaled): an offset from SND.UNA,
+    /// which an older segment that acknowledges data moves with it
+    /// (section 3.10.7.4).
+    pub(crate) taken: u64,
+    /// The highest right edge the peer has offered since our SYN went,
+    /// lifted. No octet goes at or past it (RFC 7323 section 2.4).
+    pub(crate) edge: u64,
     /// This end's FIN.
     pub(crate) fin: Fin,
 }
@@ -1260,6 +1268,8 @@ impl Sending {
         wl1: CYCLE,
         wl2: CYCLE,
         max_window: 0,
+        taken: 0,
+        edge: CYCLE,
         fin: Fin::None,
     };
 

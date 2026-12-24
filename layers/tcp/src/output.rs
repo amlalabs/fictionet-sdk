@@ -137,7 +137,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if (s.next == s.una) & (unsent <= s.window) {
             return min64(min64(self.incarnation.congestion.cwnd, unsent), mss);
         }
-        let window = min64(s.window, self.incarnation.congestion.cwnd);
+        // New text goes by SND.WND, which stays as it was when an older segment
+        // acknowledges data (section 3.10.7.4).
+        let open = if s.next == s.max { s.taken } else { s.window };
+        let window = min64(open, self.incarnation.congestion.cwnd);
         let usable = sub0(s.una + window, s.next);
         let both = min64(unsent, usable);
         let bracket = matches!(self.settings.nagle, Nagle::Off) | (s.next == s.una);
@@ -145,7 +148,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let all = bracket & (unsent <= usable);
         let half = bracket & (2 * both >= s.max_window);
         if full | all | half | (s.next < s.max) {
-            min64(both, mss)
+            // "The initial transmission MUST be within the window announced
+            // by the most recent <ACK>" (RFC 7323 section 2.4).
+            min64(min64(both, mss), sub0(s.edge, s.next))
         } else {
             0
         }
@@ -244,12 +249,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline]
     const fn fin_goes(&self, text: u64, unsent: u64) -> bool {
         let s = &self.incarnation.send;
-        let due = match s.fin {
+        let at = s.next.saturating_add(text);
+        let goes = match s.fin {
             Fin::None => return false,
-            Fin::Queued => (s.window != 0) | reached(self.incarnation.timers.persist, self.now),
-            Fin::Sent(at) => s.next <= at,
+            Fin::Queued => {
+                // Before our SYN is acknowledged the window of the peer's
+                // SYN is all there is.
+                ((at < s.una.saturating_add(s.taken)) & ((at < s.edge) | (s.una == s.iss)))
+                    | ((at == s.una) & reached(self.incarnation.timers.persist, self.now))
+            }
+            Fin::Sent(sent) => (s.next <= sent) & self.fin_fits(at),
         };
-        due & (text == unsent) & self.fin_fits(s.next.saturating_add(text))
+        goes & (text == unsent)
     }
 
     /// Whether this end's FIN is still to go: queued by CLOSE, or sent and
@@ -1501,7 +1512,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             self.incarnation.retrans.probe_since = now;
         }
-        if plan.text > 0 {
+        // One octet at SND.UNA is a probe. Longer text goes here only before
+        // a right edge that an older segment offered.
+        if (plan.text == 1) & (plan.seq == self.incarnation.send.una) {
             self.incarnation.probe_answered = Answered::No;
             self.incarnation.retrans.probe_seen = true;
         }
