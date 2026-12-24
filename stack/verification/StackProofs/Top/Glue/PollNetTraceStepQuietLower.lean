@@ -63,8 +63,8 @@ theorem PublicCall.ShowsNoLower.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
     (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
@@ -98,8 +98,8 @@ theorem PublicCall.ShowsNoLower.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
 
 theorem PublicCall.ShowsNoLower.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+    {opens : Usize → Prop} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
     (ip : call.IpSteps [] := by exact rfl) :
