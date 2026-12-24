@@ -133,7 +133,7 @@ theorem ProgramTrace.along {p : PublicProfile} {A : Type*}
     intro dev m a reached table inv
     refine onCons (reached_on reached driver device) (tcpTableKept_on table driver) inv ?_
     intro next a' there table' inv'
-    exact ih (reached_back there dev) (tcpTableKept_back table') inv'
+    exact ih (reached_back there dev) (tcpTableKept_back (driver := driver) table') inv'
 
 #print axioms reached_on
 #print axioms kept_on
