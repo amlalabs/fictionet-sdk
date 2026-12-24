@@ -120,16 +120,16 @@ def KeepCountCall : TcpSettleCall → Prop
 /-- A `TcpHostRan` sequence of `KeepCountCall`s preserves `Rows.count`. -/
 theorem tcpHostRan_keeps_count {TM B G C O : Type}
     {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32} {opens : Usize → Prop}
+    {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32} {opens : Usize → Prop} {timed : Bool} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws mtu opens host calls last)
+    (ran : TcpHostRan mem laws mtu opens timed now host calls last)
     (hCalls : ∀ c ∈ calls, KeepCountCall c.1) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count last.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows := by
   induction ran with
   | nil _ => rfl
-  | @call h0 h1 h2 now q ans more _ hRun _ ih =>
+  | @call h0 h1 h2 q ans more _ _ hRun _ ih =>
     have hHead : KeepCountCall q := hCalls (q, ans) (List.mem_cons_self ..)
     have hTail : ∀ c ∈ more, KeepCountCall c.1 := fun c hc => hCalls c (List.mem_cons_of_mem _ hc)
     have hStep : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count h1.rows =
@@ -187,15 +187,15 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type}
     exact (ih hTail).trans hStep
   | rows same _ ih => exact (ih hCalls).trans same.count
   | room held _ ih => exact (ih hCalls).trans held.count
-  | sent _ _ _ _ _ _ => exact (hCalls _ (List.mem_cons_self ..)).elim
-  | received _ _ _ _ _ _ _ => exact (hCalls _ (List.mem_cons_self ..)).elim
+  | sent => exact (hCalls _ (List.mem_cons_self ..)).elim
+  | received => exact (hCalls _ (List.mem_cons_self ..)).elim
 
 /-- Preserve `TcpPlaces` across a `TcpTableRanCalls` sequence of `KeepCountCall`s and an equal-length
 entries slice. -/
-theorem tcpPlaces_of_ran {s : Settings} {before after : p.TcpTable} {mtu : U32} {opens : Usize → Prop}
+theorem tcpPlaces_of_ran {s : Settings} {before after : p.TcpTable} {mtu : U32} {opens : Usize → Prop} {timed : Bool}
     {calls : List (TcpSettleCall × TcpSettleAnswer)} {es es' : Slice sockets.TcpEntry}
     (places : TcpPlaces s before)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens before calls after)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens timed before calls after)
     (hCalls : ∀ c ∈ calls, KeepCountCall c.1)
     (hRef : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.entries = ok es)
     (hRef' : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.entries = ok es')

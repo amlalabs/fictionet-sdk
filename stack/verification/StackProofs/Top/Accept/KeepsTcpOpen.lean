@@ -44,7 +44,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       (r.and (recordsSeen seen items)) := by
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
+      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain ⟨calls, steps, hCallsOf, _, _, rfl⟩ := saw_tcp_step saw named0
   obtain rfl : calls = calls0 := Library.ok_inj (hCallsOf.symm.trans named0)
   obtain rfl := no_items read (udps_tcpRanSeen steps calls)
@@ -145,7 +145,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
   have hMtu : before.ifaceState.cx.device_ip_mtu = m.base.mtu := stands.reached.lower.deviceMtu
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) p.storage.tcpLayer.rows hMtu (fun _ _ => trivial) ran
+      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows hMtu (fun _ _ => trivial) ran
   obtain ⟨calls, steps, hCallsOf, _, _, rfl⟩ := saw_tcp_step saw named0
   obtain rfl : calls = calls0 := Library.ok_inj (hCallsOf.symm.trans named0)
   obtain rfl := no_items read (udps_tcpRanSeen steps calls)

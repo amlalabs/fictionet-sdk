@@ -371,6 +371,17 @@ theorem public_tcp_listen_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {
           exact ⟨first ++ second, by simp only [tcpListenCalls, row, Std.bind_ok, eq_false port, ↓reduceIte,
             bound_, firstNamed, open_, secondNamed, waited, branch], ran.trans ran2⟩
 
+/-- `listen` makes a passive OPEN of the handle's row, an ABORT and a second one after a TIME-WAIT, and
+then one call for each setting. -/
+theorem public_tcp_listen_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
+    {endpoint : sockets.ListenEndpoint} {result : core.result.Result Unit sockets.tcp.ListenError}
+    (asked : ∀ at_, sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_) → opens at_)
+    (run : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (result, ts')) :
+    TcpTableRan tcp laws mtu opens timed ts ts' :=
+  let ⟨_, _, named⟩ := public_tcp_listen_calls (laws := laws) (mtu := mtu) (opens := opens) (timed := timed)
+    law asked run
+  named.ran
+
 /-! ## What `finish_open` and `listen` leave in the entries table -/
 
 private theorem list_set_opt_none'' {α : Type} (l : List α) (i : Nat) : l.set_opt i none = l := by

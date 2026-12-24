@@ -167,7 +167,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
       have := cl hClosed; rw [hNothingHand] at this; cases Library.ok_inj this
   obtain ⟨calls0, named0, ran0⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) hListen
+      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) hListen
   have hAccNamed : tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls0 := by
     simp [tcpAcceptCalls, hRow, hStatus, hClosed, tcpAcceptWay, hNothingHand, named0]
   obtain ⟨calls, steps, hCallsOf, _, _, rfl⟩ := saw_tcp_step saw hAccNamed
@@ -349,10 +349,10 @@ private theorem keeps_accept_listenFresh_listening
       (told.after o s step (r.and (recordsSeen seen items)) (recordsSeen seen items) tcpNow)
       (r.and (recordsSeen seen items)) := by
   obtain ⟨cSet, hSetNamed, ranSet⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) set
+      (opens := fun _ => True) (timed := true) set
   obtain ⟨cLis, hLisNamed, ranLis⟩ :=
     public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
-      (opens := fun _ => True) p.storage.tcpLayer.rows (fun _ _ => trivial) listen
+      (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows (fun _ _ => trivial) listen
   have hFreshNamed : tcpListenFreshCalls p.tcp p.udp before.sockets listener.«local» listener.options = ok (cSet ++ cLis) := by
     simp [tcpListenFreshCalls, add, hSetNamed, set, hLisNamed, listen]
   have hAccNamed := hCallsEqAcc _ hFreshNamed
