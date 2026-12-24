@@ -1,6 +1,6 @@
 import TcpLayer.Top.Join.NamesSettle
 import TcpLayer.Top.Join.ResolutionHost
-import TcpLayer.Top.Join.RowsNumbered
+import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Join.Seated
 import TcpLayer.Top.Join.SettleRel
 import TcpLayer.Top.Join.Unopened
@@ -65,6 +65,6 @@ theorem SeatsKept.of_call (laws : TcpStorageLaws mem) {mtu : U32}
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (RowsNumbered.of_pull laws pull).seats
+    exact (HoldersKept.of_pull laws pull).seats
 
 end TcpLayerTopJoin

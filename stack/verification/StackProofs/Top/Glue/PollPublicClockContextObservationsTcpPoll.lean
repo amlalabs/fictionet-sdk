@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Effect.Time.MaxInstantMs
-import TcpLayer.Top.Join.RowsNumbered
+import TcpLayer.Top.Join.HoldersSteps
 
 /-! # The TCP half of the socket set through a poll, up to egress
 
@@ -18,7 +18,7 @@ marked the layer pending, and a table clock at the time the stack's clock reads.
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
-open TcpLayerTopJoin (RowsNumbered)
+open TcpLayerTopJoin (HoldersKept)
 
 set_option autoImplicit false
 
@@ -40,7 +40,7 @@ structure TcpSocketsPolled (tcp : sockets.TcpMemory TM TE B G C O) (reads : U64)
   count : after.count = before.count
   entries : TcpEntriesMetaEq tcp before after
   numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-    RowsNumbered tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
+    HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
   rest : before.count = 0#usize → after.pending = false → before.pending = false ∧
     (TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
       TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host)
@@ -68,7 +68,7 @@ theorem TcpSocketsPolled.trans {a b c : TcpSocks} (first : TcpSocketsPolled tcp 
 theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count = before.count)
     (entries : after.entries = before.entries) (pending : after.pending = before.pending)
     (numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
-      RowsNumbered tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
+      HoldersKept tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host)
     (clock : before.now = reads → after.now = reads)
     (rest : TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
       TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host) : TcpSocketsPolled tcp reads before after :=

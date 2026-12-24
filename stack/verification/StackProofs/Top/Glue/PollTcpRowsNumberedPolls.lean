@@ -10,7 +10,7 @@ the same way. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
-open TcpLayerTopJoin (RowsNumbered RowsNumberedBut settle_numbered)
+open TcpLayerTopJoin (HoldersKept RowsNumberedBut settle_numbered)
 
 set_option autoImplicit false
 
@@ -53,7 +53,7 @@ theorem TcpNamedRowsKept.of_entries (numbers : RowsNumberedBut Mem (fun _ => Fal
 
 theorem TcpNamedRowsKept.same (host : two.host = one.host) (entries : two.entries = one.entries) :
     TcpNamedRowsKept tcp one two :=
-  .of_entries (by rw [host]; exact (RowsNumbered.refl _).but) entries
+  .of_entries (by rw [host]; exact (HoldersKept.refl _).heldBut.numbered) entries
 
 /-- The two halves of a step: what became of the rows, and what the entries keep. -/
 theorem TcpNamedNumbered.rows_kept (named : TcpNamedNumbered tcp one) (rows : TcpNamedRowsKept tcp one two)
@@ -72,13 +72,13 @@ variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntry
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
 include tcpEntries
 
-theorem TcpNamedRowsKept.of_meta (numbers : RowsNumbered Mem one.host two.host) (entries : TcpEntriesMetaEq tcp one two) :
+theorem TcpNamedRowsKept.of_meta (numbers : HoldersKept Mem one.host two.host) (entries : TcpEntriesMetaEq tcp one two) :
     TcpNamedRowsKept tcp one two := by
   intro es' read'
   obtain ⟨es, _, read, _⟩ := tcpEntries one.entries
   obtain ⟨es'', read'', length, same⟩ := entries es read
   obtain rfl := Library.ok_inj (read''.symm.trans read')
-  refine ⟨es, read, fun i e' here' inUse => ⟨?_, numbers.back i⟩⟩
+  refine ⟨es, read, fun i e' here' inUse => ⟨?_, fun row slot => numbers.heldBut.numbered i row slot id⟩⟩
   have lt : i.val < es.val.length := by
     have : i.val < es''.val.length := (List.getElem?_eq_some_iff.mp here').1
     have : es''.val.length = es.val.length := length

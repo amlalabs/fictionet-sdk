@@ -16,7 +16,7 @@ Both speak of the row there is; `TcpSeated` says that there is one. -/
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (RowsNumbered RowsNumberedBut settle_numbered)
+open TcpLayerTopJoin (RowsNumberedBut settle_numbered)
 
 set_option autoImplicit false
 

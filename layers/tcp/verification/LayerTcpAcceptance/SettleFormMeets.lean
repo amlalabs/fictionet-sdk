@@ -123,7 +123,7 @@ theorem tcp_meets_settle_form :
     refine ⟨bound, sized, onTime, fun out len => ?_, fun why => ?_, ?_⟩
     · obtain ⟨next, out', es', run, sameLen, rel', at', onTime'⟩ := emit out len
       exact ⟨next, out', es', run, sameLen, after.of_quiet rel'
-        ((RowsKept.refl prepared).of_emit (laws := laws) first read second len run).holders (quiet_none rfl), at', onTime'⟩
+        ((RowsKept.refl prepared).of_emit (laws := laws) first read len run).holders (quiet_none rfl), at', onTime'⟩
     · obtain ⟨next, es', run, rel', at', onTime'⟩ := unsent why
       exact ⟨next, es', run, after.of_quiet rel'
         ((RowsRel.of_unsent (laws := laws) first read second run).mono fun _ _ _ => RefusedRow.held) (quiet_none rfl), at', onTime'⟩

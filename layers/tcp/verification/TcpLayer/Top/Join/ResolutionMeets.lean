@@ -129,7 +129,7 @@ theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
       · intro out len
         obtain ⟨next, out', es', run, sameLen, kept', atTime', onTime'⟩ := emit out len
         have nextRel := preparedRel.of_rowsKept kept' rfl
-          ((RowsKept.refl prepared).of_emit (laws := laws) rel.1.toRel read kept.1.toRel len run)
+          ((RowsKept.refl prepared).of_emit (laws := laws) rel.1.toRel read len run)
         exact ⟨next, out', es', run, sameLen, nextRel, atTime', nextRel.onTime onTime'⟩
       · intro why
         obtain ⟨next, es', ⟨run, kept', atTime', onTime'⟩, told⟩ :=

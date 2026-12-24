@@ -19,7 +19,7 @@ that row alone. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
-open TcpLayerTopJoin (NumbersWithin OpensWithin RowsNumbered TcpSettleCall TcpSettleAnswer)
+open TcpLayerTopJoin (NumbersWithin HoldersKept OpensWithin TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -52,14 +52,14 @@ private theorem names_given {t last : TE} (names : StackEffect.NamesGiven tcp t 
   induction names with
   | over => exact numbered
   | @passed t _ _ _ i lent _ ih =>
-    refine ih ⟨numbered.1.write tcpEntries (RowsNumbered.refl _).kept lent rfl fun e here isFree row slot => ?_,
-      numbered.2.write tcpEntries (RowsNumbered.refl _).but lent rfl fun e here inUse => .inl ⟨e, here, inUse, rfl⟩⟩
+    refine ih ⟨numbered.1.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e here isFree row slot => ?_,
+      numbered.2.write tcpEntries (HoldersKept.refl _).heldBut.numbered lent rfl fun e here inUse => .inl ⟨e, here, inUse, rfl⟩⟩
     obtain ⟨es, _, read, lent', _⟩ := tcpEntries t
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent'.symm.trans lent)
     exact numbered.1 _ read i e row here isFree slot
   | @named t _ _ _ i old _ lent there wasFree names never _ ih =>
-    refine ih ⟨numbered.1.write tcpEntries (RowsNumbered.refl _).kept lent rfl fun e here isFree => ?_,
-      numbered.2.write tcpEntries (RowsNumbered.refl _).but lent rfl fun e here _ => .inr fun row slot => ?_⟩
+    refine ih ⟨numbered.1.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e here isFree => ?_,
+      numbered.2.write tcpEntries (HoldersKept.refl _).heldBut.numbered lent rfl fun e here _ => .inr fun row slot => ?_⟩
     · cases here
       rw [names] at isFree
       cases isFree
@@ -73,7 +73,7 @@ private theorem names_given {t last : TE} (names : StackEffect.NamesGiven tcp t 
 theorem TcpFreeUnnamed.leave (free : TcpFreeUnnamed tcp ts) {slot : Usize} {after}
     (run : sockets.tcp.TcpSockets.leave tcp ts slot = ok after) : TcpFreeUnnamed tcp after := by
   obtain ⟨es, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp run
-  refine free.write tcpEntries (RowsNumbered.refl _).kept lent rfl fun e left isFree => ?_
+  refine free.write tcpEntries (HoldersKept.refl _).numbers lent rfl fun e left isFree => ?_
   cases here : es[slot]? with
   | none => rw [here] at left; cases left
   | some _ => rw [here] at left; cases left; cases isFree
