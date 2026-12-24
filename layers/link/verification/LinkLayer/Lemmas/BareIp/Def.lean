@@ -18,7 +18,7 @@ namespace LinkLayerBareIp
 
 /-- With no open lookup, the ARP failure pass changes nothing. -/
 theorem fail_due_arp_idle (s : ArrayLink) (t : U64)
-    (idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved) : Link.fail_due_arp Mem s t = ok s :=
+    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept) : Link.fail_due_arp Mem s t = ok s :=
   fail_due_arp_stalled s t (.inr fun n member due => idle n member due.1)
 
 /-- What `BareIpInv` says of each own address `o`, by name. -/
@@ -51,7 +51,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   addrs4_perm : q.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map
     fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a))
   /-- No row is an open lookup: it is empty, or the user taught it. -/
-  nb_idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
+  nb_idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept ∧ n.want = .No ∧ n.asked = .Never
   arp_due_max : s.arp_due = core.num.U64.MAX
   deferred_never : s.deferred = .Never
   keep_ms_pos : 0 < s.keep_ms.val

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Pending
 import LinkLayer.Inv.State.Memory
 
 /-! # `Link::free_place`, the one place proofs read it
@@ -64,7 +65,7 @@ namespace LinkLayerState
 theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row : Neighbour)
     (entry : s.neighbours.val[index.val]? = some row) :
     ∃ free, fictionet_layer_link.Link.free Mem s index now = ok free ∧
-      (free = true ↔ row.kept ≠ .Unresolved ∧ row.until.val ≤ now.val ∧
+      (free = true ↔ ¬ LinkEffect.isPending row.kept ∧ row.until.val ≤ now.val ∧
         (match row.asked with
           | .Never => True
           | .At asked => asked.val + RETRY_MS.val ≤ now.val)) := by
@@ -95,7 +96,7 @@ theorem free_arp_neighbour_read (s : ArrayLink) (index : Usize) (now : U64) (row
   unfold fictionet_layer_link.Link.free
   rw [held, Std.bind_ok]
   cases kept : row.kept with
-  | Unresolved => exact ⟨false, by simp [read, kept], by simp⟩
+  | Wanted | Unresolved => exact ⟨false, by simp [read, kept], by simp⟩
   | Empty =>
     by_cases past : row.until.val ≤ now.val
     · refine ⟨isSpaced, by simp [read, kept, elapsed, past], ?_⟩
@@ -163,7 +164,7 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
           | Empty =>
             have cooled : row.until ≠ 0#u64 := fun h => fresh ⟨kept, h⟩
             simp only [Std.bind_ok, cooled, ↓reduceIte, add, finished]
-          | Unresolved | Resolved =>
+          | Wanted | Unresolved | Resolved =>
             simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, add, finished]
         · intro prior lower earlier candidate candidateEntry
           by_cases current : prior = at'.val
@@ -179,7 +180,7 @@ theorem first_fresh_arp_neighbour_read (s : ArrayLink) :
 
 /-- The native time and status conditions for recycling an ARP row. -/
 abbrev ArpSlotReusable (row : Neighbour) (now : U64) : Prop :=
-  row.kept ≠ .Unresolved ∧ row.until.val ≤ now.val ∧
+  ¬ LinkEffect.isPending row.kept ∧ row.until.val ≤ now.val ∧
     (match row.asked with
       | .Never => True
       | .At asked => asked.val + RETRY_MS.val ≤ now.val)

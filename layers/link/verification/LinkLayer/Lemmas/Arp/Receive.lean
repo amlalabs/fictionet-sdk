@@ -439,7 +439,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
               (q1.station c).st chk q1.arp.table pkt).1 = table2 := by
             rw [hlock_unfold, ite_eq_left hcont]
           let q2_tbl : _root_.Link.Calls.State := { q1 with arp := { q1.arp with table := table2, clock := s.now.val } }
-          -- Step 3: `if merged then ok s2 else learn(s2, sender, sender_link, now, Insert.Yes)`
+          -- Step 3: `if merged then ok s2 else learn(s2, sender, sender_link, now, Insert.Peer)`
           have hs3_step : ∃ s3,
               LinkEffect.ArpAdd Mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) merged s3 ∧
               s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len ∧
@@ -470,7 +470,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 (arp_group4_matches_station s2 station hinv_s2.station_broadcasts sender).trans
                   (congrArg ok senderOrdinary)
               obtain ⟨s3, hlearn2, hs3_f, hs3_used, hs3_hint, hs3_cases⟩ :=
-                learn_yes_spec s2 sender sender_link (LinkEffect.arpAnnounced sender target) ordinary2
+                learn_insert_spec s2 sender sender_link .Peer (LinkEffect.arpAnnounced sender target) nofun ordinary2
                   hnot_held2 hinv_s2.nb_nodup hinv_s2.nb_used_bound hinv_s2.nb_hint_valid
               have hadd : LinkEffect.ArpAdd Mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) false s3 :=
                 .added (by rw [hs2_now']; exact hlearn2)
@@ -519,7 +519,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                 · rw [ite_eq_right_of_eq_false _ _ (eq_false hms)]
                   exact List.mem_append_right _ (List.mem_singleton_self _)
               have table2Waiting (row : Neighbour) (member : row ∈ s2.neighbours.val)
-                  (unresolved : row.kept = .Unresolved) (different : row.address ≠ sender)
+                  (unresolved : isPending row.kept) (different : row.address ≠ sender)
                   (counted : 0 < row.sent.val) (entry : _root_.Link.Arp.Entry × Nat)
                   (found : entry ∈ table2) (same : entry.1.spa = bytes4 row.address) :
                   entry.2 + s2.keep_ms.val ≤ s2.now.val := by
@@ -564,7 +564,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                       case nbArpWaiting =>
                         exact fun row member unresolved => by
                             rw [hs3_nb] at member
-                            have room : row.kept ≠ .Empty := by rw [unresolved]; decide
+                            have room : row.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
                             have old := (hinv_s2.nb_arp_waiting row member unresolved).1
                             have clock : s3.now = s2.now := by rw [hs3_f]
                             have keep : s3.keep_ms = s2.keep_ms := by rw [hs3_f]
@@ -726,7 +726,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                               have oldInside : j < s2.neighbours.val.length := by rwa [List.length_set] at inside
                               let prior := s2.neighbours.val[j]
                               have member := List.getElem_mem oldInside
-                              have notEmpty : prior.kept ≠ .Empty := by rw [unresolved]; decide
+                              have notEmpty : prior.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
                               have different : prior.address ≠ sender := by
                                 by_cases same : old.kept ≠ .Empty ∧ old.address = sender
                                 · rw [← same.2]

@@ -29,7 +29,7 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 `now`: it holds a link address made by `origin`, and no ARP request went for
 its address within the last second. -/
 def givesWay (n : Neighbour) (origin : Origin) (now : U64) : Bool :=
-  ((match n.kept with | .Empty => false | .Unresolved => false | .Resolved => true) &&
+  ((match n.kept with | .Resolved => true | _ => false) &&
     sameOrigin n.origin origin) && spacedNow n.asked now
 
 /-- What a row that gives way holds: a link address made by `origin`, and no
@@ -157,5 +157,11 @@ theorem oldest_of_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (origin :
     unfold Link.oldest_of
     rw [asRef, Std.bind_ok]
     exact (loop _ 0#usize _ _).mpr ⟨_, fold, rfl⟩
+
+/-- It reads the ARP table alone. -/
+theorem oldest_of_same {s t : Link M A N O N6 R6 D6 Ow OU} (rows : t.neighbours = s.neighbours)
+    (now : U64) (origin : Origin) : Link.oldest_of mem t now origin = Link.oldest_of mem s now origin := by
+  unfold Link.oldest_of
+  rw [rows]
 
 end LinkEffect

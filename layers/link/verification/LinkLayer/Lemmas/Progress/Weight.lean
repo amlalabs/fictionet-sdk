@@ -216,7 +216,7 @@ def pureExactArpDue (s : ArrayLink) : Nat :=
   else
     s.neighbours.val.foldl (fun acc n =>
       match n.kept, n.want with
-      | .Unresolved, .Yes =>
+      | .Wanted, .Yes | .Unresolved, .Yes =>
           min acc (activeAt (arpRetryAt n))
       | _, _ => acc) U64.max
 
@@ -284,13 +284,13 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · simp only [pureExactArpDue, h0, ↓reduceIte]
         let f : Neighbour → Option Nat := fun n =>
           match n.kept, n.want with
-          | .Unresolved, .Yes =>
+          | .Wanted, .Yes | .Unresolved, .Yes =>
               some (activeAt (arpRetryAt n))
           | _, _ => none
         have hfold_eq :
             scanned.neighbours.val.foldl (fun acc n =>
               match n.kept, n.want with
-              | .Unresolved, .Yes =>
+              | .Wanted, .Yes | .Unresolved, .Yes =>
                   min acc (activeAt (arpRetryAt n))
               | _, _ => acc) U64.max =
             scanned.neighbours.val.foldl (fun a x => match f x with | some v => min a v | none => a) U64.max := by
@@ -301,13 +301,15 @@ theorem request_header_none_exact {c : _root_.Link.Calls.Config} {s : ArrayLink}
           apply le_foldl_min
           · have := due.hBounds; have := u64_max_nat; simp [UScalarTy.numBits] at *; omega
           · intro n hn v hv
-            cases hk : n.kept <;> cases hw : n.want <;> simp only [f, hk, hw] at hv <;> cases hv
-            exact (hduepos (by omega)).below n hn hk hw
+            cases hk : n.kept <;> cases hw : n.want <;> simp only [f, hk, hw] at hv <;> cases hv <;>
+              exact (hduepos (by omega)).below n hn (by rw [hk]; rfl) hw
         have hle2 : scanned.neighbours.val.foldl
             (fun a x => match f x with | some v => min a v | none => a) U64.max ≤ due.val := by
           rcases (hduepos (by omega)).reached with hmax | ⟨n, hn, hk, hw, heq⟩
           · rw [hmax]; exact foldl_min_le_init _ _ _
-          · exact foldl_min_le_mem _ f U64.max n hn due.val (by simp [f, hk, hw, heq])
+          · exact foldl_min_le_mem _ f U64.max n hn due.val (by
+            cases kept : n.kept <;> rw [kept] at hk <;>
+              first | (simp [f, kept, hw, heq]; done) | cases hk)
         omega
   apply finish
   intro hhalf
@@ -423,35 +425,32 @@ theorem linkRank_request_header_none_strict {c : _root_.Link.Calls.Config} {s : 
 
 private theorem foldl_arp_due_ge (l : List Neighbour) (k : Nat)
     (hk_max : k ≤ U64.max)
-    (hall : ∀ n ∈ l, n.kept = .Unresolved → n.want = .Yes →
+    (hall : ∀ n ∈ l, LinkEffect.isPending n.kept → n.want = .Yes →
       k ≤ activeAt (arpRetryAt n)) :
     k ≤ l.foldl (fun acc n =>
       match n.kept, n.want with
-      | .Unresolved, .Yes => min acc (activeAt (arpRetryAt n))
+      | .Wanted, .Yes | .Unresolved, .Yes => min acc (activeAt (arpRetryAt n))
       | _, _ => acc) U64.max := by
   have hgen : ∀ (xs : List Neighbour) (acc : Nat), k ≤ acc →
-      (∀ n ∈ xs, n.kept = .Unresolved → n.want = .Yes →
+      (∀ n ∈ xs, LinkEffect.isPending n.kept → n.want = .Yes →
         k ≤ activeAt (arpRetryAt n)) →
       k ≤ xs.foldl (fun acc n =>
         match n.kept, n.want with
-        | .Unresolved, .Yes => min acc (activeAt (arpRetryAt n))
+        | .Wanted, .Yes | .Unresolved, .Yes => min acc (activeAt (arpRetryAt n))
         | _, _ => acc) acc := by
     intro xs; induction xs with
     | nil => intro acc hacc _; exact hacc
     | cons x xs ih =>
       intro acc hacc hxall
       simp only [List.foldl_cons]
-      have hrest : ∀ n ∈ xs, n.kept = .Unresolved → n.want = .Yes →
+      have hrest : ∀ n ∈ xs, LinkEffect.isPending n.kept → n.want = .Yes →
           k ≤ activeAt (arpRetryAt n) :=
         fun n hn => hxall n (List.mem_cons_of_mem _ hn)
       cases hk : x.kept <;> cases hw : x.want
-      · exact ih _ hacc hrest
-      · exact ih _ hacc hrest
-      · exact ih _ hacc hrest
-      · have hx := hxall x (List.mem_cons_self ..) hk hw
+      case Wanted.Yes | Unresolved.Yes =>
+        have hx := hxall x (List.mem_cons_self ..) (by rw [hk]; rfl) hw
         exact ih _ (Nat.le_min.mpr ⟨hacc, hx⟩) hrest
-      · exact ih _ hacc hrest
-      · exact ih _ hacc hrest
+      all_goals exact ih _ hacc hrest
   exact hgen l U64.max hk_max hall
 
 /-- A header read that leaves no upper notice and has no reply ready

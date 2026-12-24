@@ -26,7 +26,7 @@ theorem Link.next_arp_loop_rounds_le
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When) (w2 : When) (count : Std.Usize)
   (due : Std.U64) («at» : Std.Usize) :
     Bounded (Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 count due «at»)
-      ((count.val - «at».val) * (2 + spaced_from.cost + Link.ready_at.cost)) := by
+      ((count.val - «at».val) * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost)) := by
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing due «at» with
   | _ k ih =>
@@ -36,7 +36,7 @@ theorem Link.next_arp_loop_rounds_le
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
       have IH : ∀ due, Bounded (Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 count due next)
-          ((count.val - next.val) * (2 + spaced_from.cost + Link.ready_at.cost)) := fun due => ih _ (by scalar_tac) due next rfl
+          ((count.val - next.val) * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost)) := fun due => ih _ (by scalar_tac) due next rfl
       clear ih
       bound_done
     · bound_done
@@ -53,7 +53,7 @@ theorem Link.next_arp.work
   Clause0_OwedUp) {N : Nat}
     (hN : ∀ count, fictionet_layer_link.Link.neighbours_len memoryMemoryInst self =
       ok count → count.val ≤ N) :
-    Bounded (Link.next_arp memoryMemoryInst self) (1 + (Link.neighbours_len.cost + N * (2 + spaced_from.cost + Link.ready_at.cost))) := by
+    Bounded (Link.next_arp memoryMemoryInst self) (1 + (Link.neighbours_len.cost + N * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost))) := by
   unfold Link.next_arp
   apply Bounded.bind_tick
   split

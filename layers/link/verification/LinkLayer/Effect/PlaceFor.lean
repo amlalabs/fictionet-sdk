@@ -1,5 +1,7 @@
 import FictionetLayerLink
 import Library
+import LinkLayer.Effect.FreePlace
+import LinkLayer.Effect.OldestOf
 
 /-! # `Link::place_for`, the one place proofs read it
 
@@ -98,5 +100,10 @@ theorem place_for_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (origin :
         exact noPeer (by revert c; simp)
       · exact owned
 
+/-- It reads the ARP table alone. -/
+theorem place_for_same {s t : Link M A N O N6 R6 D6 Ow OU} (rows : t.neighbours = s.neighbours)
+    (now : U64) (origin : Origin) : Link.place_for mem t now origin = Link.place_for mem s now origin := by
+  unfold Link.place_for
+  rw [neighbours_len_same mem rows, free_place_same mem rows, oldest_of_same mem rows, oldest_of_same mem rows]
 
 end LinkEffect

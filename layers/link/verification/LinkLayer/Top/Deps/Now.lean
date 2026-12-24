@@ -494,7 +494,7 @@ theorem write_request_drop {s s' : ArrayLink} (idx : Usize) (out out' : Slice U8
   obtain ⟨_, -, hwr⟩ := bind_ok_elim hwr
   rw [ok.injEq, Prod.mk.injEq] at hwr
   obtain ⟨hs'_eq, -⟩ := hwr
-  let n_new : Neighbour := { n1 with sent, asked := .At s.now }
+  let n_new : Neighbour := { n1 with kept := .Unresolved, sent, asked := .At s.now }
   have hnb'_val : s'.neighbours.val = s.neighbours.val.set idx.val n_new := by
     rw [← hs'_eq]; dsimp only
     have hb : (back1 n_new).val = s.neighbours.val.set idx.val n_new := by
@@ -511,7 +511,15 @@ theorem write_request_drop {s s' : ArrayLink} (idx : Usize) (out out' : Slice U8
     rw [hget_nb] at hsum
     have hweight : LinkLayerWakeProgress.arpSlotBurst n_new <
         LinkLayerWakeProgress.arpSlotBurst n := by
-      simp only [LinkLayerWakeProgress.arpSlotBurst, n_new, hn1_eq, hku, hwy, hsent_val]
+      have left : LinkLayerWakeProgress.arpSlotBurst n = 3 - n.sent.val := by
+        unfold LinkLayerWakeProgress.arpSlotBurst
+        rw [hwy]
+        cases kept : n.kept with
+        | Wanted | Unresolved => rfl
+        | Empty => exact absurd kept (LinkEffect.isPending_ne_empty hku)
+        | Resolved => exact absurd kept (LinkEffect.isPending_ne_resolved hku)
+      rw [left]
+      simp only [LinkLayerWakeProgress.arpSlotBurst, n_new, hn1_eq, hwy, hsent_val]
       omega
     omega
   have hrest_eq : LinkLayerWakeProgress.coreWakeRank s' = LinkLayerWakeProgress.coreWakeRank s ∧
@@ -599,7 +607,7 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
     (harp_lt : s.arp_due.val < U64.max)
     (hreq : fictionet_layer_link.Link.request_header Mem s = ok (none, s'))
     (hcond : s.addresses_len.val > 0 ∧
-      ((∃ n ∈ s.neighbours.val, n.kept = .Unresolved ∧ n.want = .Yes) ∨
+      ((∃ n ∈ s.neighbours.val, LinkEffect.isPending n.kept ∧ n.want = .Yes) ∨
         (s.now.val ≥ U64.max - 1 ∧
           fictionet_layer_link.Link.free_place Mem s s.now = ok 8#usize))) :
     s'.arp_due.val < U64.max ∨ 0 < s'.owed_up_len.val := by

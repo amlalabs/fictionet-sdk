@@ -49,7 +49,7 @@ theorem fail_due_arp_preserves_coherent {s s' : ArrayLink} {now : U64}
     have hempty := (p.tail_empty at'.val (by omega)
       (by rw [slice_len_8]; exact hat8') n
       (by rw [slice_getElem_eq_array]; exact hget)).1
-    rw [hunres] at hempty; cases hempty
+    exact LinkEffect.isPending_ne_empty hunres hempty
   have hval : (arrayMutBack a.neighbours (put x)).val = a.neighbours.val.set at'.val x := hback x
   refine ⟨by rw [slice_len_8]; have := p.used_le; rwa [slice_len_8] at this, ?_, ?_⟩
   · intro j hge hj8 m hm
@@ -67,7 +67,7 @@ theorem fail_due_arp_preserves_coherent {s s' : ArrayLink} {now : U64}
       rw [← heq, slice_getElem_eq_array, hget] at hget_m
       cases hget_m
       have hres := row.1
-      rw [hunres] at hres; cases hres
+      exact LinkEffect.isPending_ne_resolved hunres hres
     refine ⟨hlt_u, m, ?_, row⟩
     show (arrayMutBack a.neighbours (put x)).to_slice.val[a.neighbour_hint.at.val]? = some m
     rw [Array.val_to_slice, hval, List.getElem?_set_ne hne]
@@ -109,21 +109,21 @@ theorem write_request_preserves_coherent {s s' : ArrayLink} {out out' : Slice U8
       LinkLayerResCap.slice_index_mut_ok_bounds s.neighbours at_ n1 put index
     have hat8' : at_.val < 8 := by rwa [nb_len_8] at hat8
     have hval : s'.neighbours.val =
-        s.neighbours.val.set at_.val { n1 with sent := sent, asked := .At s.now } := by
+        s.neighbours.val.set at_.val { n1 with kept := .Unresolved, sent := sent, asked := .At s.now } := by
       rw [hnb]; exact hback _
     obtain ⟨idx, wpost⟩ := wanted_spec s s.now
     rw [wpost.run, ok.injEq] at hwanted
     have hat_eq : idx = at_ := hwanted
     rw [hat_eq] at wpost
     obtain ⟨-, nw, hnw_get, found⟩ := wpost.found hat8'
-    have hn1_unres : n1.kept = .Unresolved := by
+    have hn1_unres : isPending n1.kept := by
       rw [hnw_get] at hn1_get; cases hn1_get; exact found.1
     have hat_lt_u : at_.val < s.neighbours_used.val := by
       by_contra hge
       have hempty := (coh.tail_empty at_.val (by omega)
         (by rw [slice_len_8]; exact hat8') n1
         (by rw [slice_getElem_eq_array]; exact hn1_get)).1
-      rw [hn1_unres] at hempty; cases hempty
+      exact LinkEffect.isPending_ne_empty hn1_unres hempty
     refine ⟨by rw [slice_len_8, hused]; have := coh.used_le; rwa [slice_len_8] at this, ?_, ?_⟩
     · intro j hge hj8 m hm
       rw [hused] at hge
@@ -140,7 +140,7 @@ theorem write_request_preserves_coherent {s s' : ArrayLink} {out out' : Slice U8
         rw [← heq, slice_getElem_eq_array, hn1_get] at hget_m
         cases hget_m
         have hres := row.1
-        rw [hn1_unres] at hres; cases hres
+        exact LinkEffect.isPending_ne_resolved hn1_unres hres
       refine ⟨hlt_u, m, ?_, row⟩
       rw [Array.val_to_slice, hval, List.getElem?_set_ne hne]
       simpa [Array.val_to_slice] using hget_m

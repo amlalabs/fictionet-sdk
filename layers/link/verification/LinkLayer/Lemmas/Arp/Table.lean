@@ -139,7 +139,7 @@ private theorem learn_distinct {l out : ArrayLink} {address : U32} {mac : Std.Ar
     refine others_differ ready place fun has => ?_
     cases taken with
     | own _ => rfl
-    | other lacks _ => exact absurd lacks has
+    | peer lacks _ _ | taught lacks _ _ => exact absurd lacks has
 
 theorem learn_table {l out : ArrayLink} {address mac now insert announced merged} (ready : LinkCoherent l ∧ Distinct l)
     (ran : Link.learn Mem l address mac now insert announced = ok (merged, out)) : LinkCoherent out ∧ Distinct out :=
@@ -169,7 +169,9 @@ private theorem resolve4_distinct {l out : ArrayLink} {now : U64} {address : U32
         | fresh lacks _ _ => exact absurd lacks has
         | own _ _ => rfl
       have named : (lookupRow at_ 8#usize (pendingAt at_ 8#usize before) address n).address = address := by
-        unfold lookupRow startRow
+        change (roundRow _ (startRow _ _ _ _)).address = address
+        rw [roundRow_address]
+        unfold startRow
         by_cases none_ : at_ = 8#usize
         · rw [ite_eq_left none_]
         · rw [ite_eq_right none_]
@@ -178,7 +180,7 @@ private theorem resolve4_distinct {l out : ArrayLink} {now : U64} {address : U32
           obtain rfl := own none_
           obtain ⟨m, atP, _, is⟩ := post.found inside
           obtain rfl := Option.some.inj (here.symm.trans atP)
-          split <;> exact is
+          exact is
       rw [named]
       exact others_differ ready place own
 
@@ -220,15 +222,21 @@ theorem neighbourReadyKeeper : Keeper fun l => LinkCoherent l ∧ Distinct l whe
     | early _ => exact ready.2
     | scanned _ failed scan => exact (fail_due_arp_distinct ready.2 failed).same (by rw [scan.frame])⟩
   writeRequest {a b out out'} ready ran := ⟨coherentKeeper.writeRequest ready.1 ran, by
-    obtain ⟨at_, count, _, _, same, other⟩ := write_request_effect Mem ran
-    by_cases last : at_ = count
+    obtain ⟨at_, count, wanted, len, same, other⟩ := write_request_effect Mem ran
+    obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq a))
+    by_cases last : at_ = 8#usize
     · rw [same last]; exact ready.2
     · obtain ⟨_, _, asMut, n, put, sent, index, rows⟩ := (other last).rows
       rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
       obtain ⟨_, here, written⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
-      exact Distinct.renamed (row := { n with sent := sent, asked := .At a.now }) ready.2 here
-        (by rw [rows]; exact written _) rfl id⟩
+      obtain ⟨_, post⟩ := wanted_spec a a.now
+      obtain rfl := Library.ok_inj (post.run.symm.trans wanted)
+      obtain ⟨_, m, atPlace, pending, _⟩ :=
+        post.found (Nat.lt_of_le_of_ne post.idx_le fun e => last (UScalar.eq_of_val_eq e))
+      obtain rfl := Option.some.inj (here.symm.trans atPlace)
+      exact Distinct.renamed (row := { n with kept := .Unresolved, sent := sent, asked := .At a.now }) ready.2 here
+        (by rw [rows]; exact written _) rfl fun _ => isPending_ne_empty pending⟩
   failDueArp ready clock ran := ⟨coherentKeeper.failDueArp ready.1 clock ran,
     fail_due_arp_distinct ready.2 ran⟩
   arp heard ready ran := ⟨coherentKeeper.arp heard ready.1 ran, arp_distinct ready ran⟩

@@ -1,3 +1,4 @@
+import FictionetLayerLinkCounted.Link_first_wanted_loop
 import FictionetLayerLinkCounted.Link_oldest_of_loop
 import FictionetLayerLinkCounted.Link_trim_neighbours_loop
 import FictionetLayerLinkCounted.ndwire_be128_loop
@@ -27,6 +28,23 @@ theorem Link.oldest_of_loop_rounds_le (now : U64) (origin : Origin)
       have IH : ∀ best best_until, Bounded (Link.oldest_of_loop now origin neighbours count best
           best_until next) ((count.val - next.val) * (1 + same_origin.cost + spaced.cost)) :=
         fun best best_until => ih _ (by scalar_tac) best best_until next rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem Link.first_wanted_loop_rounds_le (now : U64) (neighbours : Slice Neighbour) («at» : Usize) :
+    Bounded (Link.first_wanted_loop now neighbours «at»)
+      (((Slice.len neighbours).val - «at».val) * (1 + spaced.cost)) := by
+  generalize hk : (Slice.len neighbours).val - «at».val = k
+  induction k using Nat.strong_induction_on generalizing «at» with
+  | _ k ih =>
+    subst hk
+    rw [Link.first_wanted_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next «at» (Slice.len neighbours) (by scalar_tac)
+      have IH : Bounded (Link.first_wanted_loop now neighbours next)
+          (((Slice.len neighbours).val - next.val) * (1 + spaced.cost)) := ih _ (by scalar_tac) next rfl
       clear ih
       bound_done
     · bound_done

@@ -24,7 +24,7 @@ def SameButNeighbours (a b : ArrayLink) : Prop :=
 
 /-- No row is an open lookup, wanted or asked for. -/
 def RowsIdle (link : ArrayLink) : Prop :=
-  ∀ n ∈ link.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
+  ∀ n ∈ link.neighbours.val, ¬ isPending n.kept ∧ n.want = .No ∧ n.asked = .Never
 
 /-- With no open lookup, no ARP request is ever due. -/
 theorem next_arp_idle {s : ArrayLink} (idle : RowsIdle s) : Link.next_arp Mem s = ok core.num.U64.MAX := by

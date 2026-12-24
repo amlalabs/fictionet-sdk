@@ -108,7 +108,11 @@ pub enum Kept {
     /// No neighbour address mapping. A failed resolution may reserve its
     /// place until `until`.
     Empty,
-    /// An address being resolved: no link address yet.
+    /// An address to resolve whose request is not written yet: no link
+    /// address, and the place counts as free to a pair the host is taught.
+    Wanted,
+    /// An address being resolved, a request for it written: no link
+    /// address yet.
     Unresolved,
     /// An address with its link address, kept until `until`.
     Resolved,
@@ -403,7 +407,12 @@ impl NeighbourHint {
 
 #[inline]
 const fn neighbour_matches(neighbour: Neighbour, address: u32) -> bool {
-    matches!(neighbour.kept, Kept::Unresolved | Kept::Resolved) & (neighbour.address == address)
+    !matches!(neighbour.kept, Kept::Empty) & (neighbour.address == address)
+}
+
+/// Whether an address is being resolved, its request written or not.
+const fn pending(kept: Kept) -> bool {
+    matches!(kept, Kept::Wanted | Kept::Unresolved)
 }
 
 /// Whether two origins are the same.
@@ -958,7 +967,7 @@ impl<M: Memory> Link<M> {
         }
         let n = self.neighbours.as_ref()[at];
         match n.kept {
-            Kept::Unresolved => false,
+            Kept::Wanted | Kept::Unresolved => false,
             Kept::Empty => now >= n.until && spaced(n.asked, now),
             Kept::Resolved => spaced(n.asked, now),
         }
@@ -1051,6 +1060,37 @@ impl<M: Memory> Link<M> {
         self.oldest_of(now, Origin::Ours)
     }
 
+    /// The first place whose address waits for its request and may be
+    /// forgotten at `now`; `neighbours_len()` for none.
+    #[must_use]
+    pub fn first_wanted(&self, now: u64) -> usize {
+        let neighbours = self.neighbours.as_ref();
+        let mut at = 0;
+        while at < neighbours.len() {
+            let n = neighbours[at];
+            if matches!(n.kept, Kept::Wanted) && spaced(n.asked, now) {
+                return at;
+            }
+            at += 1;
+        }
+        neighbours.len()
+    }
+
+    /// The place a pair this host is taught takes at `now`: an empty or
+    /// free one, else one whose request is not written yet, else a peer's
+    /// ([`Link::place_for`]).
+    #[must_use]
+    pub fn place_to_teach(&self, now: u64) -> usize {
+        let count = self.neighbours_len();
+        if self.free_place(now) == count {
+            let wanted = self.first_wanted(now);
+            if wanted < count {
+                return wanted;
+            }
+        }
+        self.place_for(now, Origin::Peer)
+    }
+
     /// The earliest time a place frees for a lookup of this host's, when
     /// none is free now: a held place once spaced, a failed resolution's
     /// once its hold ends, an unresolved one once it fails and that ends.
@@ -1063,7 +1103,7 @@ impl<M: Memory> Link<M> {
             let n = neighbours[at];
             let kept = n.kept;
             let mut free_at = spaced_from(n.asked);
-            if matches!(kept, Kept::Unresolved) {
+            if pending(kept) {
                 let retry_ms = u64::from(ARP_ATTEMPTS.saturating_sub(n.sent)) * RETRY_MS;
                 free_at = self
                     .ready_at(at)
@@ -1121,8 +1161,8 @@ impl<M: Memory> Link<M> {
     /// another, from a packet that is not an announcement (call 7,
     /// rfc/link DEVIATIONS.md); otherwise, when `insert`, the triplet is
     /// added, in the address's own place, a free one, or a peer's least
-    /// recently updated ([`Link::place_for`]). Answers whether it was held
-    /// (the merge flag). With no such place the triplet is not kept: a
+    /// recently updated ([`Link::place_for`], [`Link::place_to_teach`]).
+    /// Answers whether it was held (the merge flag). With no such place the triplet is not kept: a
     /// peer's packet never takes the place of an address this host
     /// resolves.
     pub fn learn(
@@ -1166,7 +1206,10 @@ impl<M: Memory> Link<M> {
             (When::Never, Origin::Peer)
         };
         if at == count {
-            at = self.place_for(now, Origin::Peer);
+            at = match insert {
+                Insert::Yes => self.place_to_teach(now),
+                _ => self.place_for(now, Origin::Peer),
+            };
         }
         if at == count {
             return false;
@@ -1268,7 +1311,7 @@ impl<M: Memory> Link<M> {
             return;
         }
         if !merged {
-            let _ = self.learn(sender, sender_link, now, Insert::Yes, announced);
+            let _ = self.learn(sender, sender_link, now, Insert::Peer, announced);
         }
         if decoded.header.operation.get() == 1 {
             let _ = self.owe(Owed::Arp(ArpOut {
@@ -1316,8 +1359,8 @@ impl<M: Memory> Link<M> {
             }
         }
         let before = self.neighbours.as_ref()[at];
-        let unresolved = !fresh && matches!(before.kept, Kept::Unresolved);
-        if !unresolved && !self.has_resolution_credit(false) {
+        let asks = !fresh && pending(before.kept);
+        if !asks && !self.has_resolution_credit(false) {
             return;
         }
         if at + 1 > self.neighbours_used {
@@ -1328,10 +1371,12 @@ impl<M: Memory> Link<M> {
         if fresh {
             *n = NO_NEIGHBOUR;
             n.address = address;
-        } else if !unresolved {
+        }
+        if !asks {
+            n.kept = Kept::Wanted;
+            n.until = 0;
             n.sent = 0;
         }
-        n.kept = Kept::Unresolved;
         n.want = Want::Yes;
         n.origin = Origin::Ours;
         let ready = self.ready_at(at);
@@ -1369,7 +1414,7 @@ impl<M: Memory> Link<M> {
             let n = self.neighbours.as_ref()[at];
             let kept = n.kept;
             let want = n.want;
-            if matches!(kept, Kept::Unresolved)
+            if pending(kept)
                 & matches!(want, Want::Yes)
                 & (n.sent < ARP_ATTEMPTS)
                 & spaced(n.asked, now)
@@ -1394,7 +1439,7 @@ impl<M: Memory> Link<M> {
             let n = self.neighbours.as_ref()[at];
             let kept = n.kept;
             let want = n.want;
-            if matches!(kept, Kept::Unresolved) & matches!(want, Want::Yes) {
+            if pending(kept) & matches!(want, Want::Yes) {
                 let ready = if n.sent == ARP_ATTEMPTS {
                     spaced_from(n.asked)
                 } else {
@@ -1446,7 +1491,7 @@ impl<M: Memory> Link<M> {
                     return false;
                 }
                 let n = self.neighbours.as_ref()[at];
-                matches!(n.kept, Kept::Unresolved) & matches!(n.want, Want::Yes)
+                pending(n.kept) & matches!(n.want, Want::Yes)
             }
             Address::V6(a) => match self.nd.entry(u128::from_be_bytes(a)) {
                 Some(en) => matches!(en.reach, nd::Reach::Incomplete),
@@ -1808,7 +1853,7 @@ impl<M: Memory> Link<M> {
         let mut ipv4_pending = 0;
         let mut at = 0;
         while at < neighbours.len() {
-            if matches!(neighbours[at].kept, Kept::Unresolved) {
+            if pending(neighbours[at].kept) {
                 ipv4_pending += 1;
             }
             at += 1;
@@ -2071,6 +2116,7 @@ impl<M: Memory> Link<M> {
         }
         let target = self.neighbours.as_ref()[at].address;
         let n = &mut self.neighbours.as_mut()[at];
+        n.kept = Kept::Unresolved;
         n.sent += 1;
         n.asked = When::At(now);
         let request = ArpOut {
@@ -2087,7 +2133,7 @@ impl<M: Memory> Link<M> {
         let mut at = 0;
         while at < self.neighbours_len() {
             let n = self.neighbours.as_ref()[at];
-            if matches!(n.kept, Kept::Unresolved)
+            if pending(n.kept)
                 && n.sent == ARP_ATTEMPTS
                 && spaced(n.asked, now)
                 && self.queue_up(OwedUp::Unreachable4(n.address), self.up_capacity())
@@ -2165,7 +2211,10 @@ pub enum SendTo {
 pub enum Insert {
     /// Only refresh one it has.
     No,
-    /// Take a place.
+    /// Take a place, but none this host uses for a lookup: a peer's packet.
+    Peer,
+    /// Take a place, that of a lookup whose request is not written yet
+    /// included: a pair this host is taught.
     Yes,
 }
 

@@ -78,8 +78,8 @@ theorem Filled.teach {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (fi
     | group group => exact absurd group one
     | locked _ at_ named live | merged _ at_ named live => exact (new at_ named (by rw [live.1]; nofun)).elim
     | renewed _ at_ named used_ => exact (new at_ named used_).elim
-    | full _ _ none_ => exact absurd (.inl free_) (none_ _ blank)
-    | @added i n _ _ at_ _ first =>
+    | full _ _ none_ => exact absurd (.inl free_) (none_ _ blank).1
+    | @added i n _ _ at_ first =>
       have isFree : LinkLearn.Free n t := first.elim id fun no => absurd free_ (no.1 _ blank)
       have : n = NO_NEIGHBOUR := by
         rcases member (List.mem_of_getElem? at_) with old | same
@@ -95,8 +95,8 @@ theorem Filled.teach {s : LinkOfArrays} {used : List Neighbour} {free : Nat} (fi
       exact set_perm at_ (filled.rows.trans (by rw [List.replicate_succ]; exact List.perm_middle))
   exact ⟨s', .learn filled.reached ran, by rw [learned.rest]; exact filled.now, by rw [learned.rest]; exact filled.keep_ms, rows⟩
 
-/-- 10.0.0.2, being resolved. -/
-def resolving : Neighbour := { NO_NEIGHBOUR with address := neighbour, kept := .Unresolved, want := .Yes, origin := .Ours }
+/-- 10.0.0.2, being resolved: its request waits to be written. -/
+def resolving : Neighbour := { NO_NEIGHBOUR with address := neighbour, kept := .Wanted, want := .Yes, origin := .Ours }
 
 theorem one (s : LinkOfArrays) {address : U32} (unicast : address.val / 2 ^ 28 ≠ 14 ∧ address.val ≠ 2 ^ 32 - 1 ∧
     address.val % 4 ≠ 3) : ¬ LinkLearn.Group s address := by
@@ -180,7 +180,8 @@ theorem resolves : ∃ s, Filled s [resolving] 7 := by
   obtain ⟨⟨n, put⟩, write, -, puts⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.neighbours.to_slice p (by simp only [Slice.length, Array.val_to_slice, eight]; exact low))
   let row := LinkEffect.lookupRow 8#usize 8#usize (LinkEffect.pendingAt 8#usize 8#usize before) neighbour n
-  have isRow : row = resolving := by simp [row, LinkEffect.lookupRow, LinkEffect.startRow, resolving]
+  have isRow : row = resolving := by
+    simp [row, settled, LinkEffect.lookupRow, LinkEffect.roundRow, LinkEffect.startRow, resolving, LinkEffect.no_neighbour_eq]
   let written : LinkOfArrays := { hinted with neighbours := arrayMutBack s.neighbours (put row) }
   obtain ⟨due, readyAt, -⟩ := ready_at_spec written p low
   obtain ⟨s', ask⟩ := ask_at_spec written due
@@ -228,7 +229,7 @@ theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
       have := is at_ (by rw [live.1]; nofun)
       rw [this] at live
       cases live.1
-    | full _ new _ | added _ new _ _ _ => exact absurd rfl (new _ mine nofun)
+    | full _ new _ | added _ new _ _ => exact absurd rfl (new _ mine nofun)
     | renewed _ at_ _ used_ _ =>
       obtain rfl := is at_ used_
       have row : LinkLearn.taught s neighbour neighbourMac 0#u64 resolving.asked resolving.origin =

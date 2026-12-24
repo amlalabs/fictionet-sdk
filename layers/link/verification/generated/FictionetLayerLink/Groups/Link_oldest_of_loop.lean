@@ -39,6 +39,7 @@ def Link.oldest_of_loop
     let b ←
       match n.kept with
       | Kept.Empty => ok false
+      | Kept.Wanted => ok false
       | Kept.Unresolved => ok false
       | Kept.Resolved => ok true
     let b1 ← same_origin n.origin origin
