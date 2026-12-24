@@ -524,8 +524,8 @@ private theorem ack_delay_ms_val {duration : Option time.Duration} {ms : U64}
       simp only [Option.elim_some]
       omega
     next hLe =>
-      cases Library.ok_inj run
       have : ¬ sockets.tcp.MAX_ACK_DELAY_MS.val < q.val := hLe
+      cases Library.ok_inj run
       simp only [Option.elim_some]
       omega
 
