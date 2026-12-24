@@ -31,6 +31,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {p : PublicProfile}
+
 /-- The four calls that poll. -/
 def PublicCall.isPoll {before after : p.State} : PublicCall p before after → Bool
   | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => true
@@ -42,8 +44,6 @@ inductive UdpRecord where
   | ran (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
   | rewritten (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
       (g : PublicSourceEntry → PublicSourceEntry)
-
-variable {p : PublicProfile}
 
 /-- The model after it. -/
 def UdpRecord.next (model : PublicModel p) : UdpRecord → PublicModel p

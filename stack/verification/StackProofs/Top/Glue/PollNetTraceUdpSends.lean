@@ -76,7 +76,7 @@ def UdpBindMade (m : PublicModel p) (slot : Usize) (req : BindRequest) (answer :
 /-- The step of the datagram `s`, queued last on its row. -/
 def UdpSendMade (m : PublicModel p) (s : PublicUdpSend) (next : PublicModel p) (seen : List (PublicObservation p)) :
     Prop :=
-  ∃ run added pos queue, UdpSendEvents s added ∧ PublicUdpOrdinalPosition.Holds queue s ∧
+  ∃ run added pos queue, UdpSendEvents s added ∧ queue.Holds s ∧
     next = m.udpQueued s pos run added queue ∧ seen = udpSendSeen run added
 
 /-- The step of a bind the layer heard, or of a datagram that was queued. -/
