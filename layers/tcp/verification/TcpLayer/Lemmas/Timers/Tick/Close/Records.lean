@@ -90,12 +90,12 @@ theorem rowEnd_of_closeEntries {laws : TcpStorageLaws mem} {config : memory.Conf
       exact ⟨notTimeout, notAbort, notHard⟩
     · rw [told]
       unfold TcpLayerReset.endReason
+      rw [TcpLayerTopCloseRowEnd.acked_of_slot rows present connected hm]
       by_cases synced : row.incarnation.send.una > row.incarnation.send.iss
-      · simp only [synced, ↓reduceIte]
-        exact ⟨_, rfl, Or.inl rfl⟩
-      · simp only [synced, ↓reduceIte]
-        refine ⟨_, rfl, Or.inr ⟨trivial, rfl, TcpLayerTopCloseRowEnd.unacked_of_slot rows present
-          connected hm (Nat.le_of_not_lt synced)⟩⟩
+      · rw [ite_eq_left synced, decide_eq_true (p := row.send.iss.val < row.send.una.val) synced]
+        exact ⟨_, rfl, Or.inr ⟨rfl, rfl⟩⟩
+      · rw [ite_eq_right synced, decide_eq_false (p := row.send.iss.val < row.send.una.val) synced]
+        exact ⟨_, rfl, Or.inr ⟨rfl, rfl⟩⟩
 
 #print axioms rowEnd_of_closeEntries
 

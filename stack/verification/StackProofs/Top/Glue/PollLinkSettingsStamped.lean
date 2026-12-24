@@ -39,7 +39,7 @@ theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s
   dsimp only at rel
   split at rel <;> obtain ⟨⟨_, body⟩, _⟩ := rel
   · exact linkConfigRuns_latest body.runs body.inv
-  · exact linkConfigRuns_latest body.runs body.inv.shadow
+  · exact (linkConfigRuns_clock_eq_latest body.runs).symm.trans body.inv.shadow.clock_eq
 
 /-- On Ethernet a call is at the stack's clock: no event of Link's log is later. -/
 theorem PublicBase.ethernet_clock {p : PublicProfile} (base : PublicBase p) {link : StackDriven.LinkState}

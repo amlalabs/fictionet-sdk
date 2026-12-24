@@ -43,7 +43,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
       | true =>
         rw [adds.1] at he
         obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-        exact ⟨pending, before.ifaceState, next, ran, rfl, rfl⟩
+        exact ⟨pending, before, m, next, reached, ran, rfl, rfl⟩
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
   have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
     (by simp only [pending, ↓reduceIte]; exact ran)).1

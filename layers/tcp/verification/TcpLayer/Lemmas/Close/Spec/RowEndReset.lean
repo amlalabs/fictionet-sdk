@@ -60,12 +60,11 @@ theorem rowEnd_of_reset (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (proto : inc'.proto = inc.proto ++ [.received x]) (action : x.d.action = .reset)
     (last : LastEvent es) (quiet : es.any Entry.discards = false)
     (untold : ∀ t d e, Entry.refused t (.receive d) e ∈ entries inc'.log → e.isEnd = false)
-    (unacked : row.send.una.val ≤ row.send.iss.val →
-      (sndState inc.agreed inc.proto).synAcked = false)
+    (acked : (sndState inc.agreed inc.proto).synAcked = decide (row.send.iss.val < row.send.una.val))
     (numbered : row'.generation ≠ 0#u64) (start : inc'.start = inc.start := by rfl) :
     RowEnd lwB row' (init ++ [inc']) := by
   refine .of_closing (begun_of_match hm open_) (released_of_match hm) held same buffer fin orphaned ?_ log hm.not_ended proto last quiet
-    untold ?_ ?_
+    untold ?_ ?_ ?_
     numbered start
   · rw [proto]
     unfold ended
@@ -81,8 +80,15 @@ theorem rowEnd_of_reset (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     · simp only [synced, ↓reduceIte]
       refine ⟨.connectionRefused, rfl, ?_⟩
       rw [agreed, proto, endsWith_reset _ hm.not_ended action,
-        unacked (Nat.le_of_not_lt synced)]
+        acked, decide_eq_false (p := row.send.iss.val < row.send.una.val) synced]
       rfl
+  · intro is
+    rw [agreed, proto]
+    refine SendStream.sndState_synAcked_append _ _ _ (acked.trans (decide_eq_true ?_))
+    by_contra low
+    rw [ended', TcpLayerReset.endReason,
+      ite_eq_right (show ¬ row.incarnation.send.una > row.incarnation.send.iss from low)] at is
+    cases is
   · have last : inc'.toConn.proto.getLast? = some (.received x) := by
       show inc'.proto.getLast? = _
       rw [proto]

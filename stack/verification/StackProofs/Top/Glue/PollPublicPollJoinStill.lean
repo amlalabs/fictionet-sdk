@@ -68,7 +68,7 @@ abbrev IpWith {B U W D : Type} (r : Rfc IpNativeRoutedEv B U W D) (T : U64) (Rel
     (C : StackDriven.IpState R MB → Prop) (l₀ : List IpNativeRoutedEv) (h₀ : List PollIpEv)
     (s : StackDriven.IpState R MB) (h : List PollIpEv) : Prop := LayerTimed Rel r T l₀ h₀ s h ∧ C s
 
-variable (kept : ∀ {s l h}, Rel s l h → Kept IpRules RfcFormIpReading.ipReading l h)
+variable (kept : ∀ {s l h}, Rel s l h → Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
 
 include kept in
 /-- IP goes on from the point it has reached, and sends no owed message. -/

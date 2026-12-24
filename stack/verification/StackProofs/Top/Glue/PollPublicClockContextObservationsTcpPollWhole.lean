@@ -147,9 +147,9 @@ theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM T
       (none : one.count = 0#usize) (quiet : one.pending = false) :
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok core.num.U64.MAX := by
-    obtain ⟨startQuiet, idle⟩ := polled.rest (polled.count.symm.trans none) quiet
-    have start := ready.resting (polled.count.symm.trans none) startQuiet
-    have rested := idle ⟨(tcp_wake_max_iff _ tcpRows sound).1 start, sound⟩
+    have none := polled.count.symm.trans none
+    have start := ready.resting none (polled.pending quiet)
+    have rested := polled.rest none quiet ⟨(tcp_wake_max_iff _ tcpRows sound).1 start, sound⟩
     exact (tcp_wake_max_iff _ tcpRows rested.sound).2 rested.rest
   cases moved with
   | polled kept => exact ⟨ready.entries.keep kept.count (.of_meta kept.entries), rests kept⟩

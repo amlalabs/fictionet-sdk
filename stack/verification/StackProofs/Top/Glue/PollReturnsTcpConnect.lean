@@ -198,7 +198,7 @@ theorem PublicReached.connect_returns (reached : PublicReached p before m) (hand
           ∀ nm listen, ∃ next, sockets.tcp.TcpSockets.finish_open p.tcp opened.2 slot nm listen = ok next := by
       intro table cx source port drawn live set v6
       have told : TcpTableLive p m { table with host := { table.host with device_mtu := cx.device_ip_mtu } } :=
-        live.ran ⟨⟨[], .nil _⟩, .inr set⟩
+        live.ran ⟨⟨[], .nil _⟩, .inr set, rfl⟩
       obtain ⟨answer, next, run, after⟩ := told.open_active_any set slot
         { «local» := { address := source, port }, remote } drawn v6
       exact ⟨(answer, next), run, fun nm listen => after.finish_open slot nm listen⟩

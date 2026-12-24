@@ -106,12 +106,12 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
     call.SettingOf m a seen := by
   cases saw with
   | setting _ _ _ _ named => exact named
-  | nothing _ free => cases call <;> first | exact nomatch free | exact nomatch several
-  | receiveLimit => exact nomatch several
-  | poll _ polls => cases call <;> first | exact nomatch polls | exact nomatch several
-  | tcp _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
-  | udp _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
-  | made _ _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
+  | nothing _ free => cases call <;> cases several <;> cases free
+  | receiveLimit => cases several
+  | poll _ polls => cases call <;> cases several <;> cases polls
+  | tcp _ _ named => cases call <;> cases several <;> exact (named : False).elim
+  | udp _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
+  | made _ _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
 
 /-- The step of a poll is quiet for Link and IP, and on the clock the stack has after it. -/
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
@@ -159,6 +159,18 @@ theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m
   · exact (none_.not_udp _ _ named).elim
   · exact (set.no_tcp _ none_).elim
   · exact (none_.not_made made).elim
+
+/-- The step of a call on the TCP table is its host calls. -/
+theorem PublicCall.Saw.of_tcp {calls : List (TcpSettleCall × TcpSettleAnswer)} (saw : call.Saw m a seen)
+    (has : call.TcpCallsOf calls) :
+    ∃ steps, (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧ seen = tcpRanSeen steps calls := by
+  rcases saw.cases has.no_poll with ⟨_, _, none_, _⟩ | ⟨_, steps, has', made⟩ | ⟨_, udp, _⟩ | set | made
+  · exact (none_ _ has).elim
+  · obtain rfl := has'.unique has
+    exact ⟨steps, made⟩
+  · exact (has.not_udp _ _ udp).elim
+  · exact (set.no_tcp _ has).elim
+  · exact (has.not_made made).elim
 
 /-- The model with a settlement that cleared nothing added to TCP's log and events. -/
 abbrev withSettledNothing (m : PublicModel p) (slot : Usize) : PublicModel p :=

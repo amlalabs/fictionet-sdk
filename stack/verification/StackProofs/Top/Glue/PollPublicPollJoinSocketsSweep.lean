@@ -38,8 +38,7 @@ theorem PublicPollAt.tcpLive {before : p.State} {model : PublicModel p} (at_ : P
 /-- Host calls on the TCP table in a poll, once TCP has the device MTU, at the stack's clock: what they add
 to TCP's log is on that clock. -/
 theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p.TcpTable}
-    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {timed : Bool}
-      {calls}
+    (at_ : PublicPollAt p before model) (synced : PublicSynced p before model) {opens : Usize → Prop} {calls}
     (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu opens true
       before.ifaceState.stack.last_now before.sockets.tcp.host calls next.host)
     (quiet : ∀ e ∈ tcpHostEvents calls, ¬ TcpUserEvent e) :

@@ -100,13 +100,13 @@ theorem public_tcp_close_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h
       (two := { dropped with host }) law close
     exact ⟨[call], by simp only [tcpCloseCalls, row, drop, named, Std.bind_ok],
       (TcpTableRanCalls.of_host (tcp_drop_room_host drop)
-        ((StackEffect.ClockKept.drop_room_leaves rfl).of_run drop)).trans closed⟩
+        ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1).trans closed⟩
   | @taken at_ dropped res host row drop close _ =>
     obtain ⟨call, named, closed⟩ := TcpTableRanCalls.of_close_at (laws := laws) (mtu := mtu) (one := dropped)
       (two := { dropped with host }) law close
     exact ⟨[call], by simp only [tcpCloseCalls, row, drop, named, Std.bind_ok],
       ((TcpTableRanCalls.of_host (tcp_drop_room_host drop)
-        ((StackEffect.ClockKept.drop_room_leaves rfl).of_run drop)).trans closed).then_host rfl⟩
+        ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1).trans closed).then_host rfl⟩
 
 /-- `close` makes the host's CLOSE, or none for a handle the table does not know. -/
 theorem public_tcp_close_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h : sockets.TcpHandle}
@@ -141,7 +141,7 @@ theorem public_tcp_abort_calls (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h
       (two := { dropped with host }) law abort
     exact ⟨[call], by simp only [tcpAbortCalls, row, core.result.Result.Insts.CoreOpsTry.branch, drop, named,
       Std.bind_ok], ((TcpTableRanCalls.of_host (tcp_drop_room_host drop)
-        ((StackEffect.ClockKept.drop_room_leaves rfl).of_run drop)).trans ran).then_host
+        ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1).trans ran).then_host
           (by split <;> rfl) (by split <;> rfl)⟩
 
 /-- `abort` makes the host's ABORT, or none for a handle the table does not know. -/

@@ -28,6 +28,14 @@ def TcpLeavingLeft (tcp : sockets.TcpMemory TM TE B G C O) (table : TcpSocks) : 
   ∀ i row, sockets.tcp.TcpSockets.leaving tcp table i = ok true →
     SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst table.host i row → ¬ TcpTop.RowOver row
 
+/-- `leaving` reads the state of the entry. -/
+theorem leaving_entry {i : Usize} : sockets.tcp.TcpSockets.leaving tcp s i = ok true ↔
+    ∃ es e, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref s.entries = ok es ∧ es[i]? = some e ∧
+      e.state = .Leaving := by
+  have reads (e : sockets.TcpEntry) : StackEffect.isLeaving e = true ↔ e.state = .Leaving := by
+    unfold StackEffect.isLeaving; cases e.state <;> simp
+  simp only [StackEffect.tcpSockets_leaving_iff, eq_comm (a := true), Option.any_eq_true, reads, exists_and_left]
+
 private theorem next_le {i j next : Usize} (add : i + 1#usize = ok next) (from_ : i.val ≤ j.val) (ne : j ≠ i) :
     next.val ≤ j.val := by
   have apart : j.val ≠ i.val := fun same => ne (UScalar.eq_of_val_eq same)
@@ -42,15 +50,15 @@ variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include tcpEntries
 
 /-- With the entry at `i` made free, the others leave that left before. -/
-private theorem leaving_freed {i j : Usize} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE}
-    {host : fictionet_layer_tcp.Tcp TM B G C O}
+theorem leaving_freed {i j : Usize} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE}
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut s.entries = ok (es, back))
-    (left : sockets.tcp.TcpSockets.leaving tcp
-      { s with host, entries := back (es.set_opt i (es[i]?.map fun e => { e with state := .Free })) } j = ok true) :
+    (wrote : b.entries = back (es.set_opt i (es[i]?.map fun e => { e with state := .Free })))
+    (left : sockets.tcp.TcpSockets.leaving tcp b j = ok true) :
     j ≠ i ∧ sockets.tcp.TcpSockets.leaving tcp s j = ok true := by
   obtain ⟨es₀, _, read, lent', view⟩ := tcpEntries s.entries
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent'.symm.trans lent)
   obtain ⟨_, again, leaves⟩ := StackEffect.tcpSockets_leaving_iff.mp left
+  rw [wrote] at again
   cases Library.ok_inj ((view _ (by simp [Slice.length])).symm.trans again)
   rw [StackEffect.tcpSockets_leaving_iff]
   cases there : es₀[i]? with
@@ -96,7 +104,7 @@ private theorem swept_left {rows i : Usize} (walk : StackEffect.Swept tcp rows i
   | frees _ add _ settle lent _ ih =>
     have others := TcpTop.settle_others laws settle
     obtain ⟨was, held, later⟩ := ih (others.count.trans counted) left slot
-    obtain ⟨ne, was⟩ := leaving_freed tcpEntries lent was
+    obtain ⟨ne, was⟩ := leaving_freed tcpEntries lent rfl was
     obtain ⟨_, before, same⟩ := others.back _ _ held
     obtain rfl := same ne
     exact ⟨was, before, fun from_ => later (next_le add from_ ne)⟩

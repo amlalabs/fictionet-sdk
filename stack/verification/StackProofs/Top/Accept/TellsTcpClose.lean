@@ -62,7 +62,8 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
     rw [program.tcpTable.abort_taken reached.tcpLive table.named minted row rfl ran (fun c mem => by
       rcases List.mem_append.mp mem with early | last
       · exact quiet c early
-      · cases List.mem_singleton.mp last; exact OpensWithin.numbers nofun _) (List.mem_append_right _ (List.mem_singleton.mpr rfl))]
+      · cases List.mem_singleton.mp last; exact OpensWithin.numbers nofun _) (List.mem_append_right _
+          (List.mem_singleton.mpr rfl))]
     exact .inl rfl
   · have refused : Refusals (userCalls (tcpHostEvents [(.inl (.Abort ⟨slot, number⟩, tcpNoOctets),
         .inl (.Refused e, []))])) := fun c hc => by

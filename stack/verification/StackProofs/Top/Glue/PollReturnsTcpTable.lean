@@ -130,6 +130,33 @@ private theorem no_room_kept {one : p.TcpTable} {handle : sockets.TcpHandle} {er
             obtain ⟨⟨entry, _⟩, _, run⟩ := Library.bind_ok_inv run
             cases entry <;> cases (Library.ok_pair_inj run).1
 
+theorem tcp_send_room_answer_kept {one : p.TcpTable} {handle : sockets.TcpHandle} {answer} {back}
+    (run : sockets.tcp_data.TcpSockets.send_room p.tcp one handle = ok (answer, back)) (ended) :
+    TcpCallKept p.tcp handle one (back ended) := by
+  cases answer with
+  | Ok _ => exact tcp_send_room_kept p.storage.tcpEntries run _
+  | Err _ => exact no_room_kept run _
+
+theorem tcp_take_icmp_error_kept {one two : p.TcpTable} {handle : sockets.TcpHandle} {answer}
+    (run : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp one handle = ok (answer, two)) :
+    TcpCallKept p.tcp handle one two := by
+  obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused p.storage.tcpEntries one handle
+  · rw [tcpSockets_take_icmp_error_refused refused] at run
+    rw [← (Library.ok_pair_inj run).2]; exact ⟨fun _ => rfl, .refl _⟩
+  · obtain ⟨_, run', wrote⟩ := tcpSockets_take_icmp_error_at p.storage.tcpEntries at_
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj (run'.symm.trans run)
+    exact written_kept at_ wrote rfl rfl rfl
+
+theorem tcp_take_abandoned_kept {one two : p.TcpTable} {handle : sockets.TcpHandle} {answer}
+    (run : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp one handle = ok (answer, two)) :
+    TcpCallKept p.tcp handle one two := by
+  obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused p.storage.tcpEntries one handle
+  · rw [tcpSockets_take_abandoned_refused refused] at run
+    rw [← (Library.ok_pair_inj run).2]; exact ⟨fun _ => rfl, .refl _⟩
+  · obtain ⟨_, run', wrote⟩ := tcpSockets_take_abandoned_at p.storage.tcpEntries at_
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj (run'.symm.trans run)
+    exact written_kept at_ wrote rfl rfl rfl
+
 /-- `add_tcp` gives an entry a tag and counts it; `remove_tcp` and `release_tcp` take both back.
 The other calls name no socket and let none go. -/
 private theorem PublicReached.ready_kept (reached : PublicReached p before m)
@@ -158,25 +185,10 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | setTcpOptions _ minted _ _ _ ran => exact ready.call minted (tcp_set_options_kept entries ran)
   | closeTcp _ minted _ _ ran => exact ready.call minted (tcp_close_kept entries ran)
   | abortTcp _ minted _ _ ran => exact ready.call minted (tcp_abort_kept entries ran)
-  | takeTcpIcmpError handle minted _ _ ran =>
-    obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
-    · rw [tcpSockets_take_icmp_error_refused refused] at ran
-      rw [← (Library.ok_pair_inj ran).2]; exact ready
-    · obtain ⟨_, ran', wrote⟩ := tcpSockets_take_icmp_error_at entries at_
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
-      exact ready.call minted (written_kept at_ wrote rfl rfl rfl)
-  | takeAbandoned handle minted _ _ ran =>
-    obtain refused | ⟨slot, entry, at_⟩ := tcpEntryAt_or_refused entries before.sockets.tcp handle
-    · rw [tcpSockets_take_abandoned_refused refused] at ran
-      rw [← (Library.ok_pair_inj ran).2]; exact ready
-    · obtain ⟨_, ran', wrote⟩ := tcpSockets_take_abandoned_at entries at_
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
-      exact ready.call minted (written_kept at_ wrote rfl rfl rfl)
+  | takeTcpIcmpError _ minted _ _ ran => exact ready.call minted (tcp_take_icmp_error_kept ran)
+  | takeAbandoned _ minted _ _ ran => exact ready.call minted (tcp_take_abandoned_kept ran)
   | tcpSendSlice _ minted _ _ _ ran => exact ready.call minted (tcp_send_slice_kept entries ran)
-  | tcpSendRoom _ minted answer _ _ ran _ =>
-    cases answer with
-    | Ok _ => exact ready.call minted (tcp_send_room_kept entries ran _)
-    | Err _ => exact ready.call minted (no_room_kept ran _)
+  | tcpSendRoom _ minted _ _ _ ran _ => exact ready.call minted (tcp_send_room_answer_kept ran _)
   | tcpSendWritten _ minted _ _ _ ran => exact ready.call minted (tcp_send_written_kept entries ran)
   | tcpRecvSlice _ minted _ _ _ _ ran => exact ready.call minted (tcp_recv_slice_kept ran)
   | tcpConsume _ minted _ _ _ ran => exact ready.call minted (tcp_consume_kept ran)
@@ -196,7 +208,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | _ => exact ready
 
 /-- `remove_udp` leaves the TCP table. -/
-private theorem remove_udp_tcp {TM UM TE B G C O UE U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+theorem remove_udp_tcp {TM UM TE B G C O UE U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {ss next : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {handle : sockets.UdpHandle} {answer}
     (ran : sockets.SocketSet.remove_udp tcp udp ss handle = ok (answer, next)) : next.tcp = ss.tcp := by
@@ -262,11 +274,9 @@ private theorem PublicReached.numbered_kept (reached : PublicReached p before m)
     exact live.numbered_kept numbered (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
       ⟨(open_resolution_rows_ringWf reached.tcp place).1, reached.tcp.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept (frame.send_slice ran start)
-  | tcpSendRoom _ _ answer _ _ ran length =>
-    refine live.numbered_kept numbered (reached.tcp_send_room_ran ran length) ?_ (frame.send_room ran _ start)
-    cases answer with
-    | Ok _ => exact (tcp_send_room_kept entries ran _).kept
-    | Err _ => exact (no_room_kept ran _).kept
+  | tcpSendRoom _ _ _ _ _ ran length =>
+    exact live.numbered_kept numbered (reached.tcp_send_room_ran ran length) (tcp_send_room_answer_kept ran _).kept
+      (frame.send_room ran _ start)
   | tcpSendWritten _ _ _ _ _ ran =>
     exact live.numbered_kept numbered (public_tcp_send_written_calls entries p.storage.tcpBuffers
       (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).1) ran).choose_spec.2.ran

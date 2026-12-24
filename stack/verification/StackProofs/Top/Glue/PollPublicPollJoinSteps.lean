@@ -173,8 +173,8 @@ theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → Publi
   obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, still₁⟩ :=
     first m at_
   refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
-    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw
-      [x, y]; rfl, e.trans d⟩
+    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ =>
+      ⟨by simp [x, y], e.trans d⟩
   subst same
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, still⟩ := second m' at'
   exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, trans still₁ still⟩
@@ -185,8 +185,8 @@ theorem PublicSyncedStep.then {p : PublicProfile} {kept : PublicModel p → Publ
   obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, timed₁, there, done, still₁⟩
     := first m at_ synced
   refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
-    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw
-      [x, y]; rfl, e.trans d⟩
+    over₁, limit₁, quiet₁, timed₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ =>
+      ⟨by simp [x, y], e.trans d⟩
   subst same
   obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, timed, there, done, still⟩ := second m'
     at' done

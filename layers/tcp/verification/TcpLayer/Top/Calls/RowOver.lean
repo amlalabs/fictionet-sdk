@@ -35,6 +35,12 @@ theorem reset_none (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     rw [empty] at member
     cases member
 
+/-- With the mark for owed reports off no row has a report to pull. -/
+theorem reports_none (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (off : s.reports_owed = false)
+    (slot : SlotSome mem s at_ row) : row.reports.pending = false := by
+  obtain ⟨-, _, base, -⟩ := rel
+  exact base.toRel.host_queue.reports_owed_sound off at_ row slot
+
 /-- The row of a connection that is over in a reading of the log, where the record owes no reset. -/
 theorem row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (nothing : ¬ ∃ owed, owedState (project l) = some owed ∧ owed ≠ .empty) {cs : Nat → List (Inc Msg)}

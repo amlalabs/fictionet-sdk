@@ -61,13 +61,13 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
 /-- Neither Link's nor IP's log has a step in it. -/
 theorem tcpRanSeen_lower :
     linkSteps (tcpRanSeen (p := p) steps calls) = [] ∧ ipSteps (tcpRanSeen (p := p) steps calls) = [] :=
-  let ⟨link, _, ip, _⟩ := seen_others (p := p) steps calls
-  ⟨link, ip⟩
+  let ⟨noLink, _, noIp, _⟩ := seen_others (p := p) steps calls
+  ⟨noLink, noIp⟩
 
 /-- Nor does UDP's. -/
 theorem tcpRanSeen_udps : udps (tcpRanSeen (p := p) steps calls) = [] :=
-  let ⟨_, _, _, _, _, udp, _⟩ := seen_others (p := p) steps calls
-  udp
+  let ⟨_, _, _, _, _, noUdp, _⟩ := seen_others (p := p) steps calls
+  noUdp
 
 end Seen
 

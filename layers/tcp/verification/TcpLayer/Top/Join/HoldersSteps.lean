@@ -80,22 +80,8 @@ theorem HoldersKept.of_failed (laws : TcpStorageLaws mem) {now token : U64}
     exact (RowsRel.of_failed laws counted run).mono fun _ _ _ => And.left
 
 theorem HoldersKept.of_pull (laws : TcpStorageLaws mem) {now : U64} {up}
-    (run : (tcpTakes mem).pull before now = ok (up, after)) : HoldersKept mem before after := by
-  have spec := TcpLayerTopClosePull.takes_pull_spec mem before now
-  change (tcpTakes mem).pull before now = _ at spec
-  cases owed : before.reports_owed with
-  | false =>
-    rw [run, owed] at spec
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj spec
-    exact .refl _
-  | true =>
-    have counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n := by
-      rw [run, ite_eq_left owed, TcpEffect.Tcp.pull_report_eq] at spec
-      obtain ⟨count, counted, _⟩ := Library.bind_ok_inv spec.symm
-      refine ⟨count, ?_⟩
-      split at counted <;> exact counted
-    obtain ⟨_, counted⟩ := counted
-    exact ((RowsKept.refl before).of_pull laws counted run).holders
+    (run : (tcpTakes mem).pull before now = ok (up, after)) : HoldersKept mem before after :=
+  ((RowsKept.refl before).of_pull laws run).holders
 
 /-! ## The segment chosen last: sent, put off or refused -/
 
