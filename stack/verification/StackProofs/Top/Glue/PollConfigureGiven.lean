@@ -241,14 +241,18 @@ private theorem eraseDups_length_le (l : List U32) : l.eraseDups.length ≤ l.le
 termination_by l.length
 decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
 
+/-- Link is asked for each IPv4 address of the request once. -/
+theorem NativeStackConfigureStages.installs4_eq
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    installs4 v4 stages.len4 0#usize = ((v4.val.take n4.val).map Cidr4.address).eraseDups := by
+  simp [installs4, asked4, StackEffect.address_count_take v4 stages.length4]
+
 /-- Link holds the IPv4 addresses of a configuration, when it has the places. -/
 private theorem NativeStackConfigureStages.gives4
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) (ready : TablesReady before)
     (four : n4.val ≤ 4) : LinkAddress4.held4 out.link = ((v4.val.take n4.val).map Cidr4.address).eraseDups := by
-  have asked : installs4 v4 stages.len4 0#usize = ((v4.val.take n4.val).map Cidr4.address).eraseDups := by
-    simp [installs4, asked4, StackEffect.address_count_take v4 stages.length4]
-  rw [stages.holds_given ready.rows ready.distinct, asked]
-  rw [asked]
+  rw [stages.holds_given ready.rows ready.distinct, stages.installs4_eq]
+  rw [stages.installs4_eq]
   exact (eraseDups_length_le _).trans (by simp; omega)
 
 /-- **An accepted configuration gives Link what it asks for.** -/

@@ -53,25 +53,43 @@ theorem NativeStackConfigureStages.keeps {before after : Stack R MB} {v4 : Array
   cases Library.ok_inj (stages.keeps4.symm.trans keeps.run)
   exact ⟨few, keeps⟩
 
-/-- Every Link call of an accepted configuration, in order, from the Link before it to
-the returned one: each IPv4 address left out is withdrawn, each one asked for that is not in front of
-Link in its order is installed once, in the order asked, the broadcasts are set where Link does not hold them, the IPv6
-addresses left out are withdrawn, and the new ones are installed. -/
+/-- The Link calls of an accepted configuration, in order: IPv4 addresses are withdrawn and installed, the broadcasts
+are set where Link does not hold them, the IPv6 addresses left out are withdrawn, and the new ones are installed. -/
+def NativeStackConfigureStages.linkCallList {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 added4 : List U32)
+    (gone added : List U128) : List ConfigureLinkCall :=
+  (gone4.map fun address => .address4 (.Withdraw address)) ++
+  (added4.map fun address => .address4 (.Install address)) ++
+  (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
+  (gone.map fun address => .request (.Withdraw address)) ++
+  (added.map fun address => .request (.Install address false none none))
+
+/-- Which IPv4 addresses an accepted configuration withdraws, `gone4`, and installs, `added4`: the ones left out, and,
+once and in the order asked, each one asked for that is not in front of Link in its order. -/
+structure NativeStackConfigureStages.Calls4 {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 added4 : List U32) : Prop where
+  out : ∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize
+  none_out : (∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize) → gone4 = []
+  added : before.link.addresses_len.val ≤ 4 → added4 = (installs4 v4 stages.len4 0#usize).filter fun address =>
+    address ∉ (held4 stages.linkKept4).take stages.kept.val
+
+/-- `calls` are the Link calls an accepted configuration made. -/
+def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
+    (v6 : Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing)
+    (calls : List ConfigureLinkCall) : Prop :=
+  ∃ (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) (gone4 added4 : List U32)
+    (gone added : List U128), stages.Calls4 gone4 added4 ∧ stages.LinkCalls gone added ∧
+      calls = stages.linkCallList gone4 added4 gone added
+
+/-- Every Link call of an accepted configuration, from the Link before it to the returned one. -/
 theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
     (calls : stages.LinkCalls gone added) :
     ∃ steps, ∃ gone4 added4 : List U32, ConfigureLinkCourse before.last_now before.link steps after.link ∧
-      steps.map Prod.fst =
-        (gone4.map fun address => .address4 (.Withdraw address)) ++
-        (added4.map fun address => .address4 (.Install address)) ++
-        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
-        (gone.map fun address => .request (.Withdraw address)) ++
-        (added.map fun address => .request (.Install address false none none)) ∧
-      (∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize) ∧
-      ((∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize) → gone4 = []) ∧
-      (before.link.addresses_len.val ≤ 4 → added4 = (installs4 v4 stages.len4 0#usize).filter fun address =>
-        address ∉ (held4 stages.linkKept4).take stages.kept.val) := by
+      steps.map Prod.fst = stages.linkCallList gone4 added4 gone added ∧ stages.Calls4 gone4 added4 := by
   obtain ⟨_, clear, cleared⟩ := stages.withdraw4
   obtain ⟨steps0, gone4, course0, names0, out4, none4⟩ := configure_loop0_course before.last_now clear
   obtain ⟨steps1, added4, course1, names1, asked4⟩ := configure_loop1_course before.last_now stages.address4
@@ -85,26 +103,11 @@ theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : 
     · next same =>
       exact ⟨_, .call (call := .broadcasts stages.broadcastSlice) set (.done _), by rw [ite_eq_right same]; rfl⟩
   refine ⟨steps0 ++ steps1 ++ stepsB ++ steps2 ++ steps3, gone4, added4, ?_,
-    by simp only [List.map_append, names0, names1, namesB, names2, names3], out4, none4, fun rows =>
-      asked4 (stages.keeps rows).1 (stages.keeps rows).2.le⟩
+    by simp only [NativeStackConfigureStages.linkCallList, List.map_append, names0, names1, namesB, names2, names3],
+    out4, none4, fun rows => asked4 (stages.keeps rows).1 (stages.keeps rows).2.le⟩
   rw [cleared] at course1
   rw [stages.returned_layers.1]
   exact (((course0.append course1).append bc).append course2).append course3
-
-/-- The calls are from the native stages in order, and only IPv4 addresses left out
-of the request are withdrawn. -/
-def ConfigureLinkCallsOf (before after : Stack R MB) (v4 : Array Cidr4 8#usize) (n4 : Usize)
-    (v6 : Array Cidr6 8#usize) (n6 : Usize) (routing : fictionet_layer_ip.given.Routing)
-    (calls : List ConfigureLinkCall) : Prop :=
-  ∃ stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after,
-    ∃ gone4 : List U32, ∃ gone added : List U128,
-      stages.LinkCalls gone added ∧
-      calls = (gone4.map fun address => .address4 (.Withdraw address)) ++
-        ((installs4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
-        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
-        (gone.map fun address => .request (.Withdraw address)) ++
-        (added.map fun address => .request (.Install address false none none)) ∧
-      ∀ address ∈ gone4, address ∉ asked4 v4 stages.len4 0#usize
 
 /-- An accepted configuration on the actual stack and on the comparison one: one list
 of calls, with the comparison of the actual Link at each return. -/

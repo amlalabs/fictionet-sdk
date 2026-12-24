@@ -131,7 +131,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
       rwa [call] at le
     obtain ⟨stages⟩ := Stack_configure_native_stages ran.native
     obtain ⟨gone, added, made⟩ := stages.linkCalls
-    obtain ⟨steps, gone4, course, named, outside⟩ := stages.linkCourse made
+    obtain ⟨steps, gone4, added4, course, named, made4⟩ := stages.linkCourse made
     obtain ⟨link, stage, logged⟩ := link_configured (before := unlimitedStack before.stack)
       (out := unlimitedStack next.stack) staged.link at_.medium targetLe whole.1 course.unbounded.1
     have names : (steps.map fun step => (step.1, unboundedReceive step.2)).map Prod.fst = steps.map Prod.fst := by
@@ -153,7 +153,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
         exact linkCallClock_le at_.ready.linkClock
       · change (unboundedStack next.stack).ip.host.now.val ≤ Machines.callTime (unboundedStack next.stack).last_now
         rw [ipKept.2.2.2.2.1, clock]; exact staged.clock
-    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, gone, added, made, rfl, outside⟩, logged⟩, build _ link _ lower⟩
+    exact ⟨link, _, calls, ⟨rfl, _, ⟨stages, gone4, added4, gone, added, made4, made, rfl⟩, logged⟩, build _ link _ lower⟩
 
 /-- The same of the whole reached state. TCP and UDP are as they were. -/
 theorem PublicReached.configured {p : PublicProfile} {before : p.State} {m : PublicModel p}

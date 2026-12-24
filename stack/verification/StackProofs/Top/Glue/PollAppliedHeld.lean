@@ -99,17 +99,21 @@ private theorem of_accepted (ran : Stack.configure before.stack requested.v4 req
     taken := taken_again ran
     fits := ⟨fits.four, fits.six, by rw [stack_configure_device_mtu ran ready.called]; exact fits.on⟩ }
 
+/-- Link holds the addresses shown, and the tables have a place for each. -/
+theorem AppliedHeld.shown (held : AppliedHeld before a) : LinkGiven before.stack.link before.cx.addressing ∧
+    FitsTables before.stack.link before.cx.addressing := by
+  rw [held.addresses]
+  exact ⟨⟨held.link.addrs4, held.link.broadcasts, held.link.addrs6⟩, ⟨held.fits.four, held.fits.six, held.fits.on⟩⟩
+
 /-- **The configuration of a poll** is never refused, and applies what the interface shows. -/
 theorem AppliedHeld.routes_due (held : AppliedHeld before a) (ready : TablesReady before.stack) {accepted : Bool}
     (run : NativeInterfaceConfigureRun before after before.cx.addressing true accepted) :
     accepted = true ∧ AppliedHeld after before.cx.addressing := by
-  have fits : FitsTables before.stack.link before.cx.addressing := by
-    rw [held.addresses]; exact ⟨held.fits.four, held.fits.six, held.fits.on⟩
   have native := run.native
   rw [held.addresses] at native
   obtain rfl := held.taken native
   have same : after.cx = before.cx := congrArg (·.cx) run.returned
-  exact ⟨rfl, of_accepted run.native ready fits (by rw [same]) (by rw [same]; exact held.context)⟩
+  exact ⟨rfl, of_accepted run.native ready held.shown.2 (by rw [same]) (by rw [same]; exact held.context)⟩
 
 /-- **`set_ip_addrs`**: accepted, the layers hold the addresses given. Refused, nothing changed. -/
 theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesReady before.stack)

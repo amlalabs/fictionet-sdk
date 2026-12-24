@@ -1,6 +1,7 @@
 import IpLayer.Top.Runs.Addresses
 import LinkLayer.Top.Form.DeviceMtu
 import LinkLayer.Top.HeldKept
+import StackProofs.Top.Glue.PollLinkUncalled
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
@@ -10,7 +11,7 @@ import StackProofs.Top.Glue.PollWakeLinkBehind
 /-! # A step that sets nothing keeps what the layers were given
 
 Link's addresses change by a setting, and a setting among Link's own events is a call from IP. IP makes none
-(`uncalled`). IP's change by a commit. So a step that logs Link's own events, and no commit, leaves both
+(`link_uncalled`). IP's change by a commit. So a step that logs Link's own events, and no commit, leaves both
 (`AppliedHeld.quiet`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -19,15 +20,6 @@ open FictionetSpec.Ip.Host IpLayerTop LinkLayerForm Machines Machines.Calls
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- What IP hands Link is no call. -/
-private theorem uncalled {link : List PollLinkEv} {ip : List IpEv} (linked : LinkedRecords link ip) :
-    ∀ x ∈ link, ∀ q, x ≠ .above (.call q) := by
-  rintro _ here q rfl
-  have asked : Asked.call q ∈ aboves link := List.mem_filterMap.mpr ⟨_, here, rfl⟩
-  rw [linked.down] at asked
-  obtain ⟨item, _, same⟩ := List.mem_map.mp asked
-  cases item <;> cases same
 
 section Ip
 
@@ -102,7 +94,7 @@ theorem AppliedHeld.quiet {p : PublicProfile} {before after : p.Iface} {m : Publ
   obtain ⟨_, first⟩ := link_stands at_.lower
   obtain ⟨_, last⟩ := link_stands lower
   have plain := linkConfigKept_logs_no_setting (m.base.linkRfc ▸ at_.lower.kept.1) (m.base.linkRfc ▸ lower.kept.1)
-    normal (uncalled linked)
+    normal (link_uncalled linked)
   have ⟨given, mtu⟩ := link_given_kept first last plain
   have ⟨addrs4, gateway4⟩ := at_.lower.ip.given_kept lower.ip fun _ here => (quiet _ here).2 _ rfl
   exact at_.held.of_same given.addrs4 given.broadcasts given.addrs6 mtu addrs4 gateway4 (by rw [context]) changed

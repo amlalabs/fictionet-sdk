@@ -406,28 +406,31 @@ theorem NativeStackConfigureStages.holds_given (stages : NativeStackConfigureSta
   rw [held4, stages.addresses_after.1, stages.addresses_after.2]
   exact (stages.held4_given rows distinct).1.all few
 
-/-- **A configuration with the IPv4 addresses Link holds, in their order, makes no call that names one.** Its calls
-on Link are those for the broadcasts and the IPv6 addresses. -/
+/-- **A configuration with the IPv4 addresses Link holds, in their order, asks Link for none and withdraws none.** -/
+theorem NativeStackConfigureStages.Calls4.none_same
+    {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone4 added4 : List U32}
+    (calls : stages.Calls4 gone4 added4) (rows : before.link.addresses_len.val ≤ 4)
+    (same : held4 before.link = installs4 v4 stages.len4 0#usize) : gone4 = [] ∧ added4 = [] := by
+  have asked : ∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize := fun _ member =>
+    installs4_mem.mp (same ▸ member)
+  have size : (held4 before.link).length = before.link.addresses_len.val := by
+    rw [List.length_take, show before.link.addresses.val.length = 4 from before.link.addresses.property]; omega
+  have keeps := (stages.keeps rows).2
+  have wanted := calls.added rows
+  rw [stages.linkKept4_same rows asked] at keeps wanted
+  have all := keeps.all (by rw [given4_installs, ← same, List.take_of_length_le (by omega)])
+  rw [all, List.take_of_length_le (by omega), same, List.filter_eq_nil_iff.mpr (by simp)] at wanted
+  exact ⟨calls.none_out asked, wanted⟩
+
+/-- Its calls on Link are those for the broadcasts and the IPv6 addresses. -/
 theorem NativeStackConfigureStages.linkCourse_same
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) {gone added : List U128}
     (calls : stages.LinkCalls gone added) (rows : before.link.addresses_len.val ≤ 4)
     (same : held4 before.link = installs4 v4 stages.len4 0#usize) :
     ∃ steps, ConfigureLinkCourse before.last_now before.link steps out.link ∧
-      steps.map Prod.fst =
-        (if stages.sameBroadcasts then [] else [.broadcasts stages.broadcastSlice]) ++
-        (gone.map fun address => .request (.Withdraw address)) ++
-        (added.map fun address => .request (.Install address false none none)) := by
-  have asked : ∀ address ∈ held4 before.link, address ∈ asked4 v4 stages.len4 0#usize := fun _ member =>
-    installs4_mem.mp (same ▸ member)
-  obtain ⟨steps, gone4, added4, course, names, _, none4, wanted⟩ := stages.linkCourse calls
-  have size : (held4 before.link).length = before.link.addresses_len.val := by
-    rw [List.length_take, show before.link.addresses.val.length = 4 from before.link.addresses.property]; omega
-  have keeps := (stages.keeps rows).2
-  have wanted := wanted rows
-  rw [stages.linkKept4_same rows asked] at keeps wanted
-  have all := keeps.all (by rw [given4_installs, ← same, List.take_of_length_le (by omega)])
-  rw [all, List.take_of_length_le (by omega), same, List.filter_eq_nil_iff.mpr (by simp)] at wanted
-  rw [none4 asked, wanted] at names
+      steps.map Prod.fst = stages.linkCallList [] [] gone added := by
+  obtain ⟨steps, _, _, course, names, calls4⟩ := stages.linkCourse calls
+  obtain ⟨rfl, rfl⟩ := calls4.none_same rows same
   exact ⟨steps, course, names⟩
 
 #print axioms NativeStackConfigureStages.held4_given

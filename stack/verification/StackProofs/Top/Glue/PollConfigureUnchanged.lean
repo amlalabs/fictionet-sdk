@@ -168,7 +168,6 @@ theorem stack_configure_link_unchanged
   obtain ⟨again⟩ := Stack_configure_native_stages again
   have link4 := first.link4_unchanged again rows distinct room limits still
   obtain ⟨gone, added, calls⟩ := again.linkCalls
-  obtain ⟨_, goneEq, new⟩ := calls.returned_rows rows6 distinct6
   have asked : asked6 v6 again.len6 = asked6 v6 n6 := by
     have count := StackEffect.address_count_val again.length6
     have eight : v6.val.length = 8 := v6.property
@@ -176,14 +175,7 @@ theorem stack_configure_link_unchanged
     by_cases less : n6.val ≤ 8
     · rw [Nat.min_eq_left less]
     · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
-  have noneGone : gone = [] := by
-    rw [goneEq, List.map_eq_nil_iff, List.filter_eq_nil_iff]
-    intro own mem
-    have := (held6 own.address).mp (List.mem_map_of_mem mem)
-    simp [asked, this]
-  have noneAdded : added = [] := List.eq_nil_iff_forall_not_mem.mpr fun address mem =>
-    (new address mem).2 ((held6 address).mpr (asked ▸ (new address mem).1))
-  subst noneGone noneAdded
+  obtain ⟨rfl, rfl⟩ := calls.none_same rows6 distinct6 (by rw [asked]; exact held6)
   rw [again.returned_layers.1, calls.installs.none_added, calls.withdrawals.none_gone, link4]
 
 #print axioms NativeStackConfigureStages.link4_unchanged
