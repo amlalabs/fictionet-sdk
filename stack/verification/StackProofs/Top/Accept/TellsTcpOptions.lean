@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.Tells
-import StackProofs.Top.Accept.NamedLookup
+import StackProofs.Top.Accept.ProgramOf
 import StackProofs.Top.Accept.TcpRunsWith
 import StackProofs.Top.Glue.PollTcpTableRanSettings
 
@@ -37,18 +37,11 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
   obtain ⟨_, _, _, _, hHop, slot, es', new, hRow, _, _, hAck, hTs, hNag, hHL, hTos, hAlg, hTo, hKa,
     _, _, hCalls⟩ :=
     public_tcp_set_options_ok_entries p.storage.tcpEntries ran named read
-  obtain ⟨selectedSlot, entry, selected⟩ :=
-    match tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with
-    | .inl refused => by rw [hRow] at refused; cases Library.ok_inj refused
-    | .inr found => found
-  obtain rfl : slot = selectedSlot := core.result.Result.Ok.inj (Library.ok_inj (hRow.symm.trans selected.selected))
-  obtain ⟨_, read', hAt⟩ := selected.read
+  obtain ⟨_, entry, read', rfl, hAt, tag⟩ := tcpSockets_row_of_ok_iff.mp hRow
   obtain rfl := Library.ok_inj (read'.symm.trans read)
-  have hNamed : TcpNamed before.sockets handle entry := tcpNamed_of_selected minted selected
+  have hNamed : TcpNamed before.sockets handle entry := ⟨minted, ⟨_, read, hAt⟩, tag⟩
   have hHeld : handle ∈ g.tcps := (program.tcps handle).mpr ⟨entry, hNamed⟩
   have hSock := program.tcp handle entry hNamed
-  have hSlotEq : UScalar.cast .Usize handle.row = slot := 
-    UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
   have hNewSettings : SettingsOf asked new :=
     { ackDelay := hAck
       timestamps := hTs
@@ -67,31 +60,15 @@ theorem tellsTcp_options_ok (program : ProgramOf o s before g r) {handle : socke
       intro c hc; cases hc
     | some gen =>
       rw [hEo] at hCallsAt
-      have hNm : g.nm handle = some ⟨slot, gen⟩ := by rw [hSock.nm, hEo, hSlotEq]; rfl
       intro c hc
       rcases tcpGiveChangedCalls_userCalls hCallsAt.1 c hc with ⟨sv, rfl | rfl⟩
-      · exact .inl ⟨⟨slot, gen⟩, sv, rfl, hNm⟩
-      · exact .inr ⟨.Set ⟨slot, gen⟩ sv, .ConnectionDoesNotExist, rfl⟩
+      · exact .inl ⟨_, sv, rfl, by rw [hSock.nm, hEo]; rfl⟩
+      · exact .inr ⟨.Set _ sv, .ConnectionDoesNotExist, rfl⟩
   · intro nm hNm
-    have hEo : entry.opened = some nm.generation ∧ slot = nm.row := by
-      rw [hSock.nm] at hNm
-      cases hE : entry.opened with
-      | none => rw [hE] at hNm; cases hNm
-      | some gen =>
-        rw [hE] at hNm
-        simp only [Option.map_some, Option.some.injEq] at hNm
-        cases hNm
-        exact ⟨rfl, hSlotEq⟩
-    obtain ⟨hEo, hSlotNm⟩ := hEo
+    obtain ⟨gen, hEo, rfl⟩ := Option.map_eq_some_iff.mp (hSock.nm.symm.trans hNm)
     rw [hEo] at hCallsAt
-    have hNmEq : ({ row := slot, generation := nm.generation } : fictionet_interface_streams.tcp.TcpName) = nm := by
-      cases nm; simp only at hSlotNm; subst hSlotNm; rfl
-    rw [hNmEq] at hCallsAt
-    have hEvs : userCalls r'.tcpEvents = userCalls r.tcpEvents ++ userCalls (tcpHostEvents calls) := by
-      rw [hEvents]
-      exact userCalls_append_tcpHostEvents r.tcpEvents calls
-    rw [hEvs]
-    exact runsWith_of_give_changed hCallsAt.1 hSock.options hNewSettings (program.runs handle nm hNm)
+    rw [hEvents, userCalls_append_tcpHostEvents]
+    exact runsWith_of_give_changed hCallsAt.1 hSock.options hNewSettings (program.runs handle _ hNm)
 
 #print axioms tellsTcp_options_ok
 
