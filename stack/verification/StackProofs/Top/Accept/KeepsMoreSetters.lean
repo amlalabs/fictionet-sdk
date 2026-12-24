@@ -37,26 +37,33 @@ structure QuietTransports (seen : List (PublicObservation p)) : Prop where
   udps : PublicObservation.udps seen = []
   udpEnds : PublicObservation.udpEnds seen = []
 
+/-- A configuration shows events of Link and IP alone: `setIpAddrs` shows no other list. -/
+theorem quietTransports_configuration (link : List LinkLayerForm.LinkConfigEv)
+    (ip : List IpLayerTop.IpNativeRoutedEv) : QuietTransports (configurationSeen (p := p) link ip) := by
+  obtain ⟨_, _, _, _, tcpSteps, tcps, udpSteps, udps, udpEnds, _⟩ := configurationSeen_reads (p := p) link ip
+  exact ⟨tcpSteps, tcps, udpSteps, udps, udpEnds⟩
+
+/-- So does a list of Link events: what `learnNeighbour4` shows (`PublicCall.learnNeighbour4_shows`). -/
+theorem quietTransports_linkSteps (link : List LinkLayerForm.LinkConfigEv) :
+    QuietTransports (link.map (PublicObservation.linkStep (p := p))) := by
+  simpa [configurationSeen] using quietTransports_configuration (p := p) link []
+
 /-- A settings call shows nothing of TCP and UDP. -/
 theorem quietTransports_of_setting {before after : p.State} {call : PublicCall p before after}
     {m next : PublicModel p} {seen : List (PublicObservation p)} (named : call.SettingOf m next seen) :
     QuietTransports seen := by
-  have configured (ip : List IpLayerTop.IpNativeRoutedEv) :
-      QuietTransports (configurationSeen (p := p) [] ip) := by
-    obtain ⟨_, _, _, _, tcpSteps, tcps, udpSteps, udps, udpEnds, _⟩ := configurationSeen_reads (p := p) [] ip
-    exact ⟨tcpSteps, tcps, udpSteps, udps, udpEnds⟩
   cases call with
   | setReassemblyTimeout =>
     obtain ⟨_, rfl⟩ := named
     constructor <;> simp [lowerSeen, PublicObservation.tcpSteps, PublicObservation.tcps,
       PublicObservation.udpSteps, PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
   | setHardwareAddr =>
-    rcases named with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | _ =>
     first
       | exact (named : False).elim
       | (obtain ⟨_, rfl⟩ := named
-         exact configured _)
+         exact quietTransports_configuration _ _)
 
 /-- A call that is no poll and works on neither table, by the step its native code made. The three
 premises are about which call it is: each is closed by the definition for a settings call. -/
@@ -547,6 +554,8 @@ theorem programOf_syncSockets_unchanged (next : p.Sockets)
   · exact stands.program.given.after o s step _ _ g.tcpNow (by simp [Step.givesNothing, said, shownBy])
   · simp [Program.after, said, shownBy]
 
+#print axioms quietTransports_configuration
+#print axioms quietTransports_linkSteps
 #print axioms ProgramOf.frame_entries
 #print axioms keepsProgram_setAnyIp
 #print axioms keepsProgram_joinGroup4
