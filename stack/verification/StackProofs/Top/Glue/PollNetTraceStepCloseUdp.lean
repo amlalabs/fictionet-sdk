@@ -17,7 +17,6 @@ theorem udpCloseCalls_finish {U P : Type} (slot : Usize) (row : Option (fictione
     intro item here
     rcases List.mem_pair.mp here with rfl | rfl <;> rfl
 
-/-- `closeUdp` moves a reached state to a reached state. -/
 /-- A native close of a UDP row, for any call that made it: the step is the record of the close. -/
 theorem PublicCall.StepsSaw.udpClosed {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
