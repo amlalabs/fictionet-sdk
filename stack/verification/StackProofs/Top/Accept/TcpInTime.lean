@@ -70,8 +70,4 @@ theorem TcpInTime.host_clock (inTime : TcpInTime codeOffsets s g r) (program : P
   rw [ms, ← knew]
   exact (clock ▸ record).trans inTime.clock
 
-#print axioms TcpInTime.start
-#print axioms TcpInTime.step
-#print axioms TcpInTime.host_clock
-
 end StackAccept

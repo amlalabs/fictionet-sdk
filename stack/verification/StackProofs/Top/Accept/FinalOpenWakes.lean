@@ -27,7 +27,7 @@ theorem wakeLink (c : CallRan codeOffsets s n call m next seen entries calls ite
 
 theorem wakeLate (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due =>
-      ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) →
+      ∀ t, msOf from_ ≤ t →
         Late codeOffsets s (r.and (recordsSeen seen items)) (g.polledAt ++ [(msOf from_, (r.and (recordsSeen seen items)))]) False t → Before from_ due (t + 1) := sorry
 
 theorem wakeNow (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :

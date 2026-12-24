@@ -36,6 +36,4 @@ theorem left_of_refused {o : Offsets} {s : Settings} {r : Records} {step : Step}
     (refused : step.refused ≠ []) (g : Program) : NothingLeft o s r g step.noRoom step.addressing step.now :=
   .of_refused refused (linkNow_of_holds hold) hold.control
 
-#print axioms left_of_refused
-
 end StackAccept

@@ -126,8 +126,4 @@ theorem atRest_of_settled {o : Offsets} {s : Settings} {after : p.State} {g : Pr
   rw [at_, ← clock]
   exact ⟨Nat.le_refl _, past⟩
 
-#print axioms wakeAt_now_or_rest
-#print axioms wakeIn_now_or_rest
-#print axioms atRest_of_settled
-
 end StackAccept
