@@ -34,7 +34,7 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   intro r
   let ev : IpNativeRoutedEv := .evolved e
   have routed : IpNativeRoutedStep c₀ st ev st :=
@@ -61,9 +61,10 @@ theorem IpNativeUnifiedAt.record_header_never_quiet
       (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from down]; exact .nil) }
   have inv := atSt.inv.toRoutedInv
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc hquiet⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => inv.sound k a member)
+    fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit (fun k a member _ => inv.sound k a member)
       runsInit inv.heldNone
-      (fun frame member => by rw [← atSt.mtu_eq_base]; exact inv.owedWire frame member) timed⟩
+      (fun frame member => by rw [← atSt.mtu_eq_base]; exact inv.owedWire frame member) timed
+      rfl later⟩
 
 private theorem header_never_v6_event
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -153,7 +154,7 @@ theorem IpNativeUnifiedAt.header_never_v6_quiet
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
     header_never_v6_event atSt.inv.toRoutedInv atSt.sendView atSt.aged destination header
   exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
@@ -168,7 +169,7 @@ theorem IpNativeUnifiedAt.header_never_v6
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨es, hrel, hAt, hOn⟩ := atSt.header_never_v6_quiet .refl destination header now
   exact ⟨es, hrel.1, hAt, hOn⟩
 

@@ -29,7 +29,7 @@ theorem IpNativeUnifiedAt.header_never_v4_quiet
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
     ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq
       (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
@@ -45,7 +45,7 @@ theorem IpNativeUnifiedAt.header_never_v4
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+      r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨es, hrel, hAt, hOn⟩ := atSt.header_never_v4_quiet .refl destination header now
   exact ⟨es, hrel.1, hAt, hOn⟩
 
@@ -66,7 +66,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
       ∀ now : U64, ∃ es,
         IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+        r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
@@ -107,9 +107,10 @@ theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
   exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix six)⟩, timed,
-    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
-      reached.runsInit atSt.inv.shadowRouted.heldNone
-      (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
+    fun _ later => ipNativeRouted_onTime_from_of_runs atSt.runsInit
+      (fun k a member _ => atSt.inv.shadowRouted.sound k a member) reached.runsInit atSt.inv.shadowRouted.heldNone
+      (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed
+      rfl later⟩
 
 theorem IpNativeUnifiedAt.headerRefusal_v4
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -127,7 +128,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
       ∀ now : U64, ∃ es,
         IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+        r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨g, refused, reason, rest⟩ := atSt.headerRefusal_v4_quiet .refl destination header f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   obtain ⟨es, hrel, timed, onTime⟩ := rest now
