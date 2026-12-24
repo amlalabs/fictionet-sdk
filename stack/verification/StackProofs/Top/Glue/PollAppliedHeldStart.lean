@@ -42,14 +42,14 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
     AppliedHeld s iface.Addressing.NONE := by
   have facts := iface_new_initial_facts driver address sources ports dev dev' now s new
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, made, link, _⟩ := facts.readback
-  obtain ⟨_, _, _, _, broadcasts, _, _, own, _⟩ := link_new_initial_fields _ _ _ _ _ _ made
+  obtain ⟨_, _, _, addresses, broadcasts, _, _, own, _⟩ := link_new_initial_fields _ _ _ _ _ _ made
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ip, _⟩ :=
     ip_native_evolved_inv_of_iface_new driver address sources ports dev dev' now s new
   obtain ⟨_, whole, _, front⟩ := ip.addr4
   exact {
     link := by
       rw [link]
-      constructor <;> simp [LinkEffect.advancedLink, broadcasts, own, heldAddrs6, heldOwn, directedOf, requested4,
+      constructor <;> simp [LinkEffect.advancedLink, LinkAddress4.held4, addresses, broadcasts, own, heldAddrs6, heldOwn, directedOf, requested4,
         requested6, iface.Addressing.NONE]
     addrs4 := by
       rw [← Library.ok_inj whole] at front

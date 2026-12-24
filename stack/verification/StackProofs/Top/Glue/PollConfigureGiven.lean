@@ -3,7 +3,9 @@ import LinkLayer.Top.Address4
 import LinkLayer.Top.Broadcasts
 import LinkLayer.Top.HasIpv4Broadcasts
 import LinkLayer.Top.Install
+import StackProofs.Effect.AddressCount
 import StackProofs.Effect.ArrayPrefix
+import StackProofs.Top.Glue.PollConfigureHeld4
 import StackProofs.Top.Glue.PollConfigureLinkHeld
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollNativeConfigureInstalls4
@@ -11,7 +13,8 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 
 /-! # Link holds what the last accepted configuration gave it
 
-`LinkGiven link a`: Link holds the broadcasts of the IPv4 networks of `a`, and exactly the IPv6 addresses of `a`. An
+`LinkGiven link a`: Link holds the IPv4 addresses of `a`, the broadcasts of their networks, and exactly the IPv6 addresses
+of `a`. An
 accepted configuration makes it so (`gives`). It sets the broadcasts only where Link holds others (`broadcasts_new`). -/
 
 open Aeneas Aeneas.Std Result
@@ -26,8 +29,10 @@ namespace StackGlue.Poll
 /-- The addresses of the IPv6 rows Link holds. -/
 def heldAddrs6 (link : StackDriven.LinkState) : List U128 := (heldOwn link).map nd.Own.address
 
-/-- Link holds the broadcasts of the networks of `a`, in order, and the IPv6 addresses of `a` and no other. -/
+/-- Link holds the IPv4 addresses of `a`, each once, and the broadcasts of their networks, both in order, and the IPv6
+addresses of `a` and no other. -/
 structure LinkGiven (link : StackDriven.LinkState) (a : iface.Addressing) : Prop where
+  addrs4 : LinkAddress4.held4 link = ((requested4 a).map Cidr4.address).eraseDups
   broadcasts : (link.ipv4_broadcasts.val.take link.broadcasts_len.val).map (·.bv) = directedOf (requested4 a)
   addrs6 : ∀ x, x ∈ heldAddrs6 link ↔ x ∈ (requested6 a).map Cidr6.address
 
@@ -35,6 +40,8 @@ structure LinkGiven (link : StackDriven.LinkState) (a : iface.Addressing) : Prop
 IP owes. -/
 structure TablesReady {R MB : Usize} (s : Stack R MB) : Prop where
   called : LinkCalled s.link
+  rows : s.link.addresses_len.val ≤ 4
+  distinct : (LinkAddress4.held4 s.link).Nodup
   held : s.link.broadcasts_len.val ≤ 4
   places : 4 ≤ s.link.broadcasts_capacity.val
   bounds : IpLiveBounds s.ip 68
@@ -143,9 +150,7 @@ variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4
 theorem NativeStackConfigureStages.asked6_eq
     (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     asked6 v6 stages.len6 = (v6.val.take n6.val).map Cidr6.address := by
-  have eight : v6.val.length = 8 := v6.property
-  rw [asked6, StackEffect.address_count_val stages.length6, Nat.min_comm, ← List.take_take, List.take_of_length_le]
-  exact (List.length_take_le' _ _).trans eight.le
+  rw [asked6, StackEffect.address_count_take v6 stages.length6]
 
 private theorem NativeStackConfigureStages.good6 (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
     ∀ x ∈ asked6 v6 stages.len6, 1 < x.val ∧ x.val / 2 ^ 120 ≠ 0xff := by
@@ -182,7 +187,7 @@ theorem NativeStackConfigureStages.broadcasts_asked
     (ready : TablesReady before)
     (fits : FitsTables before.link ⟨v4, n4, v6, n6, routing⟩) :
     stages.broadcastSlice.val.map (·.bv) = directedOf (v4.val.take n4.val) := by
-  rw [(stages.installs4 ready.bounds).2,
+  rw [(stages.ip_holds4 ready.bounds).2,
     List.take_of_length_le ((List.length_take_le _ _).trans (fits.four.trans_eq ready.four.symm))]
 
 /-- Link's answer to whether it holds the broadcasts asked for already. -/
@@ -223,6 +228,25 @@ private theorem NativeStackConfigureStages.after_broadcasts
     · rw [List.getElem?_take_of_lt inside, front i inside]
     · rw [List.getElem?_take_eq_none (by omega), List.getElem?_eq_none (by omega)]
 
+private theorem eraseDups_length_le (l : List U32) : l.eraseDups.length ≤ l.length := by
+  match l with
+  | [] => simp
+  | a :: l =>
+    rw [List.eraseDups_cons]
+    exact Nat.succ_le_succ ((eraseDups_length_le _).trans (List.length_filter_le _ _))
+termination_by l.length
+decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
+
+/-- Link holds the IPv4 addresses of a configuration, when it has the places. -/
+private theorem NativeStackConfigureStages.gives4
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) (ready : TablesReady before)
+    (four : n4.val ≤ 4) : LinkAddress4.held4 out.link = ((v4.val.take n4.val).map Cidr4.address).eraseDups := by
+  have asked : installs4 v4 stages.len4 0#usize = ((v4.val.take n4.val).map Cidr4.address).eraseDups := by
+    simp [installs4, asked4, StackEffect.address_count_take v4 stages.length4]
+  rw [stages.holds_given ready.rows ready.distinct, asked]
+  rw [asked]
+  exact (eraseDups_length_le _).trans (by simp; omega)
+
 /-- **An accepted configuration gives Link what it asks for.** -/
 theorem NativeStackConfigureStages.gives (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out)
     (ready : TablesReady before)
@@ -237,8 +261,9 @@ theorem NativeStackConfigureStages.gives (stages : NativeStackConfigureStages be
     (P := fun link => LinkCalled link ∧ link.device_mtu = before.link.device_mtu)
     (fun left ran => ⟨left.1.request ran, (request_mtu left.1 ran).trans left.2⟩) ⟨called, mtu⟩
   obtain ⟨rows, -, -⟩ := calls.withdrawals.heldOwn_eq called.ready.1.own_len called.ready.1.own_distinct
-  rw [stages.returned_layers.1]
-  refine ⟨?_, fun x => (calls.installs.holds called' ?_ (fun x mem => ⟨?_, stages.good6 x mem⟩) ?_ (by simp) x).trans
+  have addrs4 := stages.gives4 ready fits.four
+  rw [stages.returned_layers.1] at addrs4 ⊢
+  refine ⟨addrs4, ?_, fun x => (calls.installs.holds called' ?_ (fun x mem => ⟨?_, stages.good6 x mem⟩) ?_ (by simp) x).trans
     (by rw [stages.asked6_eq]; rfl)⟩
   · rw [kept.2.2.2.1, kept.2.2.2.2.1, list]
     exact stages.broadcasts_asked ready fits

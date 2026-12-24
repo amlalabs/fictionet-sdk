@@ -52,6 +52,7 @@ variable {before after : iface.InterfaceOf R MB} {a requested : iface.Addressing
 
 /-- Frame lemma: a step that leaves what Link and IP were given, and what the interface shows, keeps it. -/
 theorem AppliedHeld.of_same (held : AppliedHeld before a)
+    (link4 : LinkAddress4.held4 after.stack.link = LinkAddress4.held4 before.stack.link)
     (broadcasts : after.stack.link.ipv4_broadcasts.val.take after.stack.link.broadcasts_len.val =
       before.stack.link.ipv4_broadcasts.val.take before.stack.link.broadcasts_len.val)
     (addrs6 : ∀ x, x ∈ heldAddrs6 after.stack.link ↔ x ∈ heldAddrs6 before.stack.link)
@@ -60,7 +61,7 @@ theorem AppliedHeld.of_same (held : AppliedHeld before a)
     (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip)
     (addressing : after.cx.addressing = before.cx.addressing) (changed : after.changed = before.changed) :
     AppliedHeld after a where
-  link := ⟨by rw [broadcasts]; exact held.link.broadcasts, fun x => (addrs6 x).trans (held.link.addrs6 x)⟩
+  link := ⟨link4.trans held.link.addrs4, by rw [broadcasts]; exact held.link.broadcasts, fun x => (addrs6 x).trans (held.link.addrs6 x)⟩
   addrs4 := addrs4.trans held.addrs4
   gateway4 := gateway4.trans held.gateway4
   addresses := by rw [addressing]; exact held.addresses
@@ -77,7 +78,7 @@ private theorem of_accepted {deferred : Bool}
   have shown : after.cx.addressing = requested := congrArg (·.cx.addressing) ran.returned
   exact {
     link := stages.gives ready fits
-    addrs4 := (stages.installs4 ready.bounds).1.trans
+    addrs4 := (stages.ip_holds4 ready.bounds).1.trans
       (List.take_of_length_le ((List.length_take_le _ _).trans (fits.four.trans_eq ready.four.symm)))
     gateway4 := (stack_configure_post_commit_native stages ready.bounds owes).1.gateway4Eq
     addresses := by rw [shown]

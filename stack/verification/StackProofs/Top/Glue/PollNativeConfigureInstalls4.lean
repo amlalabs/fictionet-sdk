@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Effect.Stack.ConfigureLoops
 import IpLayer.Top.HostAddresses
+import StackProofs.Effect.AddressCount
 import StackProofs.Effect.ArrayPrefix
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
@@ -168,21 +169,6 @@ private theorem configure_loop1_installs {addrs4 : Array Cidr4 8#usize} {len4 ke
     rw [roomNext] at rest
     exact rest
 
-private theorem address_count_val {n len : Usize} (run : address_count n = ok len) : len.val = min n.val 8 := by
-  unfold address_count at run
-  obtain ⟨most, mostRun, run⟩ := Library.bind_ok_inv run
-  have eight : most.val = 8 := by
-    unfold fictionet_layer_ip.given.IFACE_MAX_ADDR_COUNT at mostRun
-    have := Library.mul_val mostRun
-    rw [this]; simp [ADDRESSES]
-  by_cases less : n < most
-  · have : n.val < most.val := less
-    rw [ite_eq_left less] at run
-    rw [← Library.ok_inj run]; omega
-  · have : ¬ n.val < most.val := less
-    rw [ite_eq_right less] at run
-    rw [← Library.ok_inj run]; omega
-
 /-- Taking the learned Redirect out keeps the bounds of IP and its room for addresses. -/
 private theorem configure_taken_bounds {before : Stack R MB} {taken : StackHost R MB} {learned : Option Redirect4}
     {floor : Nat} (bounds : IpLiveBounds before.ip floor)
@@ -221,16 +207,6 @@ private theorem NativeStackConfigureStages.keeps_v4_after_install {before out : 
   exact ⟨six.trans (rechecked4.trans (kept.1.trans (configured.trans routed))),
     sixLen.trans (rechecked4Len.trans (kept.2.trans (configuredLen.trans routedLen)))⟩
 
-/-- The IPv4 addresses `Stack.configure` reads are the first `n4` of the list, at most all eight. -/
-private theorem configure_front4 {addrs4 : Array Cidr4 8#usize} {n4 len : Usize} (count : address_count n4 = ok len) :
-    len.val ≤ 8 ∧ addrs4.val.take len.val = addrs4.val.take n4.val := by
-  have size : addrs4.val.length = 8 := addrs4.property
-  have count := address_count_val count
-  refine ⟨by omega, ?_⟩
-  by_cases less : n4.val ≤ 8
-  · rw [count, Nat.min_eq_left less]
-  · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
-
 section Stages
 
 variable {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Array Cidr6 8#usize}
@@ -238,13 +214,11 @@ variable {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize} {
 
 private theorem NativeStackConfigureStages.good4 (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) :
     ∀ e ∈ addrs4.val.take n4.val, Addr4Ok (addrs4.val.take n4.val) e := by
-  have size : addrs4.val.length = 8 := addrs4.property
-  obtain ⟨small, front⟩ := configure_front4 (addrs4 := addrs4) stages.length4
   obtain ⟨answer, validRun, good⟩ :=
     Library.ok_of_spec (addrs_valid_spec (StackEffect.Tx.ipMem R MB) stages.valid4 stages.valid6)
   obtain rfl := Library.ok_inj (validRun.symm.trans stages.valid)
   have good := (good.mp rfl).1
-  rwa [StackEffect.prefix_val stages.prefix4, front] at good
+  rwa [StackEffect.prefix_val stages.prefix4, StackEffect.address_count_take addrs4 stages.length4] at good
 
 /-- `Stack.configure` accepts no IPv4 address a host may not hold. -/
 theorem native_configure_valid4 (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
@@ -260,12 +234,13 @@ theorem native_configure_held4
 
 /-- An accepted `Stack.configure` gives IP the first requested IPv4 addresses it has room for, and has their
 broadcasts for Link. -/
-theorem NativeStackConfigureStages.installs4 {floor : Nat}
+theorem NativeStackConfigureStages.ip_holds4 {floor : Nat}
     (stages : NativeStackConfigureStages before addrs4 n4 addrs6 n6 routing out) (bounds : IpLiveBounds before.ip floor) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) ∧
       stages.broadcastSlice.val.map (·.bv) = directedOf ((addrs4.val.take n4.val).take (room4 before.ip)) := by
   have good := stages.good4
-  obtain ⟨small, front⟩ := configure_front4 (addrs4 := addrs4) stages.length4
+  have small : stages.len4.val ≤ 8 := (StackEffect.address_count_val stages.length4).trans_le (Nat.min_le_right _ _)
+  have front := StackEffect.address_count_take addrs4 stages.length4
   rw [← front] at good
   have taken := configure_taken_bounds bounds stages.takeRedirect
   obtain ⟨_, _, _, _, _, _, _, _, _, clearedBounds⟩ := apply_clearAddrs4_exact taken.1
@@ -282,11 +257,11 @@ theorem native_configure_installs4 {floor : Nat} (bounds : IpLiveBounds before.i
     (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (true, out)) :
     liveAddrs4 out.ip = (addrs4.val.take n4.val).take (room4 before.ip) :=
   let ⟨stages⟩ := Stack_configure_native_stages ran
-  (stages.installs4 bounds).1
+  (stages.ip_holds4 bounds).1
 
 end Stages
 
-#print axioms NativeStackConfigureStages.installs4
+#print axioms NativeStackConfigureStages.ip_holds4
 #print axioms native_configure_valid4
 #print axioms native_configure_installs4
 
