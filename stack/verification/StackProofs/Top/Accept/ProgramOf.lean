@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.Refused
+import TcpLayer.Top.Join.NumbersKept
 import StackProofs.Top.Accept.ShownReceivable
 import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 import StackProofs.Top.Glue.PollPublicClockContextObservationsWake
@@ -48,6 +49,8 @@ and no clause compares it with an answer.
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv (SlotSome)
+open TcpLayerTopJoin (RowsHeldBut)
 
 set_option autoImplicit false
 
@@ -150,6 +153,18 @@ def TcpPlaces (s : Settings) (table : p.TcpTable) : Prop :=
       es.length = s.tcpPlaces) ∧
     s.tcpPlaces ≤ U32.max
 
+/-- The row a socket left still holds the connection the socket had. -/
+def LeftRow (table : p.TcpTable) (x : U32 × TcpName) : Prop :=
+  x.2.row = UScalar.cast .Usize x.1 ∧ ∀ row,
+    SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host x.2.row row → row.generation = x.2.generation
+
+theorem LeftRow.step {one two : p.TcpTable} {x : U32 × TcpName} {opens : Usize → Prop} (left : LeftRow one x)
+    (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host) (other : ¬ opens x.2.row) :
+    LeftRow two x :=
+  ⟨left.1, fun row slot => by
+    obtain ⟨old, was, same⟩ := held x.2.row row slot other
+    exact same.generation.trans (left.2 old was)⟩
+
 /-- What the log says of a connection the program knows the end of: it is over, or, after a CLOSE, its user ended
 it. An ABORT and a reset leave no connection (RFC 9293 3.10.5, 3.10.7.4). -/
 def OverAs (how : Ending) (log : List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage)) : Prop :=
@@ -163,9 +178,10 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   unheld : ∀ h, h ∉ g.tcps → g.nm h = none
   tcpPlaces : TcpPlaces s state.sockets.tcp
   tcp : ∀ h e, TcpNamed state.sockets h e → TcpSocketOf state.sockets g h e
-  /-- A row left by its socket is one the program knows of. The other way is false: `free_if_settled`
+  /-- A row left by its socket is one the program knows of, with its connection. The other way is false: `free_if_settled`
   frees a row that owes nothing in the call that left it, and the ledger drops it at the next poll. -/
-  leaving : ∀ row e, TcpEntryAt state.sockets row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row
+  leaving : ∀ row e, TcpEntryAt state.sockets row e → e.state = .Leaving →
+    ∃ x ∈ g.leaving, x.1 = row ∧ LeftRow state.sockets.tcp x
   /-- A row was given out as often as its entry counts. -/
   tcpRows : ∀ row e, TcpEntryAt state.sockets row e → e.generation.val = g.tcpRows.count row
   /-- A connection the program ended, or that the peer reset, is so on record. -/

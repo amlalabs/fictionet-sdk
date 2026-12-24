@@ -59,8 +59,8 @@ theorem ProgramOf.ending_unheld {state : p.State} {g : Program} {r : Records} (p
     simp only [Program.ending, put]
     split <;> simp_all
   refine program.frame_tcp rfl ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩⟩
-    program.tcpPlaces { Program.SameButTcpSockets.refl g with over } ?_ program.limit program.anyIp program.now program.addrs
-    (program.given.frame rfl rfl rfl) program.tcpNow program.settled
+    (.refl _) program.tcpPlaces { Program.SameButTcpSockets.refl g with over } ?_ program.limit program.anyIp program.now
+    program.addrs (program.given.frame rfl rfl rfl) program.tcpNow program.settled
   intro k e named
   have other : k ≠ h := fun is => unheld (is ▸ (program.tcps k).mpr ⟨e, named⟩)
   have was := program.tcp k e named

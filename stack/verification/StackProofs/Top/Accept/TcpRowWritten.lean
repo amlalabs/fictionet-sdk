@@ -12,7 +12,7 @@ ledger with the reports written in is true of the table (`TcpTableOf.written`).
 Nothing here is a clause of the whole-stack statement. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
+open TcpLayerTopJoin (RowsHeldBut TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
 
@@ -53,6 +53,10 @@ structure TcpRowWritten (set set' : p.Sockets) (h : sockets.TcpHandle)
     p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set'.tcp.entries = ok es' ∧ es'.length = es.length
   epoch : set'.tcp.epoch = set.tcp.epoch
 
+private theorem slot_apart {row other : U32} (ne : row ≠ other) :
+    (UScalar.cast .Usize row : Usize) ≠ UScalar.cast .Usize other := fun same =>
+  ne (UScalar.eq_of_val_eq (by rw [← handleRow_val row, same, handleRow_val]))
+
 /-- From what the native call leaves in the entries. -/
 theorem TcpRowWritten.of_entries {slot : Usize} {es es' : Slice sockets.TcpEntry} (minted : h.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp set.tcp h = ok (.Ok slot))
@@ -68,8 +72,7 @@ theorem TcpRowWritten.of_entries {slot : Usize} {es es' : Slice sockets.TcpEntry
   cases Library.ok_inj (read.symm.trans again)
   refine ⟨old, here, fun new here' generation => ⟨⟨minted, (tcpEntryAt_iff read).2 here, tag⟩,
     (tcpEntryAt_iff read').2 here', generation, fun row e ne => ?_, ⟨es, es', read, read', length⟩, epoch⟩⟩
-  have apart : (UScalar.cast .Usize row : Usize) ≠ UScalar.cast .Usize h.row := fun same =>
-    ne (UScalar.eq_of_val_eq (by rw [← handleRow_val row, same, handleRow_val]))
+  have apart := slot_apart ne
   rw [tcpEntryAt_iff read']
   constructor
   · intro at_
@@ -121,7 +124,8 @@ the socket up and the entry is of no handle. -/
 structure TcpHandleHeld (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program) (r : Records)
     (h : sockets.TcpHandle) (calls : List (TcpSettleCall × TcpSettleAnswer)) (e : sockets.TcpEntry) : Prop where
   kept : h ∈ g.tcps → e.tag = h.tag ∧ TcpSocketOf set g h e
-  gone : h ∉ g.tcps → e.tag = 0#u64 ∧ g.nm h = none ∧ (e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = h.row)
+  gone : h ∉ g.tcps → e.tag = 0#u64 ∧ g.nm h = none ∧
+    (e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = h.row ∧ LeftRow set.tcp x)
   unreported : ∀ nm, g.nm h = some nm → reportsOn nm (tcpHostEvents calls) = []
   over : ∀ {how nm}, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   shown : ShownWaits o s r (g.nm h) (g.shown h)
@@ -129,6 +133,8 @@ structure TcpHandleHeld (o : Offsets) (s : Settings) (set : p.Sockets) (g : Prog
 
 /-- The TCP table after a call on the handle `h`. `over` and `shown` are asked of the other handles. -/
 theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWritten set set' h calls old new)
+    (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (· = UScalar.cast .Usize h.row) set.tcp.host
+      set'.tcp.host)
     (places : TcpPlaces s set'.tcp) (same : Program.SameOthers h g g') (rows : g'.tcpRows = g.tcpRows)
     (once : g'.tcps.Nodup) (here : TcpHandleHeld o s set' g' r' h calls new)
     (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
@@ -137,7 +143,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       ConnectionNow o s r' nm fun _ log => OverAs how log)
     (shown : ∀ k, k ≠ h → ShownWaits o s r' (g'.nm k) (g'.shown k)) :
     TcpTableOf o s set' (g'.reported (tcpHostEvents calls)) r' := by
-  have held : h ∈ g.tcps := (table.tcps h).mpr ⟨_, written.was⟩
+  have isHeld : h ∈ g.tcps := (table.tcps h).mpr ⟨_, written.was⟩
   have keeps := fun (row : U32) e => tcpEntryAfterCalls_keeps (UScalar.cast .Usize row) e calls
   -- A handle that names an entry on the row of `h` is `h`.
   have on_row {k e} (named : TcpNamed set' k e) (row : k.row = h.row) : k = h ∧ h ∈ g'.tcps ∧ e = new := by
@@ -168,13 +174,13 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       tcpRows := fun row e at_ => ?_
       over := fun {how} k nm is has => ?_
       shown := fun k => ?_
-      runs := table.runs_after held events sets (fun k ne => ⟨same.nm k ne, same.options k ne⟩) here.runs }
+      runs := table.runs_after isHeld events sets (fun k ne => ⟨same.nm k ne, same.options k ne⟩) here.runs }
   · change k ∈ g'.tcps ↔ _
     by_cases row : k.row = h.row
     · refine ⟨fun in_ => ?_, fun ⟨_, named⟩ => (on_row named row).1 ▸ (on_row named row).2.1⟩
       obtain rfl : k = h := by
         by_contra ne
-        exact table.rows_apart held ((same.tcps k ne).1 in_) ne row
+        exact table.rows_apart isHeld ((same.tcps k ne).1 in_) ne row
       exact ⟨new, written.was.1, written.now, (here.kept in_).1⟩
     · rw [same.tcps k fun is => row (is ▸ rfl), table.tcps k]
       exact ⟨fun ⟨e, was⟩ => ⟨_, (off_row row).2 ⟨e, was, rfl⟩⟩, fun ⟨_, named⟩ =>
@@ -195,8 +201,8 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       · cases left.symm.trans (here.kept in_).2.named
       · exact (here.gone in_).2.2 left
     · obtain ⟨e₀, was, rfl⟩ := (written.others _ _ row_).1 at_
-      obtain ⟨x, mem, is⟩ := table.leaving row e₀ was ((keeps _ _).1.symm.trans left)
-      exact ⟨x, same.leaving x mem, is⟩
+      obtain ⟨x, mem, is, had⟩ := table.leaving row e₀ was ((keeps _ _).1.symm.trans left)
+      exact ⟨x, same.leaving x mem, is, had.step held (had.1 ▸ slot_apart (is ▸ row_))⟩
   · change e.generation.val = g'.tcpRows.count row
     rw [rows]
     by_cases row_ : row = h.row

@@ -200,10 +200,8 @@ theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r
       (tcpRel_of_reached stands.reached stands.records stands.holds) (within nm has) read)
     fun nm has who count data asked => ?_
   obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
-  rcases List.mem_pair.mp is with is | is
-  · cases is
-    exact none_ nm has who count data _ member
-  · cases is
+  rcases List.mem_pair.mp is with is | is <;> cases is
+  exact none_ nm has who count data _ member
 
 /-- Calls with no report of a connection. -/
 theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
