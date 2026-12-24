@@ -165,10 +165,11 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
       cases run with
       | nil =>
         obtain ⟨l, h, rel⟩ := p
+        obtain ⟨_, _, _, q₀, before⟩ := id rel
         obtain ⟨s₂, e, pl⟩ := re
         obtain ⟨-, rfl⟩ := pullNothing now pl
         obtain ⟨_, _, q, q1, ag, ds, es, P⟩ := post rel e
-        exact Or.inr (P.rank_lt_of_due rfl hw hle early)
+        exact Or.inr (P.rank_lt_of_due ⟨before.inv.routes4Empty, before.inv.routes6Empty⟩ rfl hw hle early)
       | taken e _ => cases (pullNothing now e).1
       | rest re2 hw2 hle2 _ _ => exact (noRest early p re2 hw2 hle2).elim
   -- The silent moves lower `silentMeasure`, which is at most `K + N + 1`.

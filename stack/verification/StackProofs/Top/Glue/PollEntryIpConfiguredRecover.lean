@@ -228,13 +228,10 @@ theorem wake_step
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (StackEffect.Tx.ipMem R MB) rCfg ip.reasm q.reasm hReasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem R MB) ip
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (StackEffect.Tx.ipMem R MB) ip (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩)
     (let ⟨o, read, _⟩ := front_spec (StackEffect.Tx.ipMem R MB) ip.host.icmp q.owed live.inv.owed; ⟨o, read⟩)
   have hnil_iff : q.owed = [] ↔ ip.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
-  have hmin : q.owed = [] →
-      w.val = min (IpEffect.identificationWake ip.host.ident4_wake) (min ip.host.want_wake.val ip.reasm.earliest.val) :=
-    fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w, {
     wake_eq := hw_ok, effect := hrun
     owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl
@@ -242,16 +239,9 @@ theorem wake_step
     want_zero := fun h0 => by
       have hw0 : ip.host.want_wake.val = 0 := by rw [h0]; rfl
       have := hrun.bounded; rw [hw0] at this; omega
-    le_earliest := hrun.le_earliest, min_eq := hmin
-    earliest_eq := fun hnil hmax hidmax => by
-      have hw := hmin hnil
-      have h1 : ip.host.want_wake.val = U64.max := by rw [hmax, hmax64]
-      have hid : IpEffect.identificationWake ip.host.ident4_wake = U64.max := by rw [hidmax]; rfl
-      have h2 : ip.reasm.earliest.val ≤ U64.max := by scalar_tac
-      have hwe : w = ip.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1, hid]; omega)
-      exact ⟨hwe, by rw [hwe]; exact hiff⟩
+    le_earliest := hrun.le_earliest
     max_idle := fun hnil hwmax => by
-      have hw := hmin hnil; rw [hw] at hwmax
+      have hw := hrun.bounded; rw [hwmax] at hw
       have h1 : ip.host.want_wake.val ≤ U64.max := by scalar_tac
       have h2 : ip.reasm.earliest.val ≤ U64.max := by scalar_tac
       exact ⟨hiff.mpr (by omega), UScalar.eq_of_val_eq (by rw [hmax64]; omega)⟩ }⟩

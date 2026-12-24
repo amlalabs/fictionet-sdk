@@ -3,6 +3,7 @@ import FictionetLayerIpCounted.Host_holds6_loop
 import FictionetLayerIpCounted.Host_testing6_loop
 import FictionetLayerIpCounted.multicast_has_group4_loop
 import FictionetLayerIpCounted.multicast_has_group6_loop
+import FictionetLayerIpCounted.routes_earliest_expiry4_loop
 import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
@@ -104,6 +105,23 @@ theorem multicast.has_group6_loop_rounds_le (groups : Slice U128) (n : Usize)
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
       have IH : ∀ found, Bounded (multicast.has_group6_loop groups n group nxt found)
           (n.val - nxt.val) := fun found => ih _ (by scalar_tac) nxt found rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem routes.earliest_expiry4_loop_rounds_le (table : Slice routes.Route4)
+    (now : U64) (n : Usize) (earliest : U64) (j : Usize) :
+    Bounded (routes.earliest_expiry4_loop table now n earliest j) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing earliest j with
+  | _ k ih =>
+    subst hk
+    rw [routes.earliest_expiry4_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ e, Bounded (routes.earliest_expiry4_loop table now n e nxt)
+          (n.val - nxt.val) := fun e => ih _ (by scalar_tac) e nxt rfl
       clear ih
       bound_done
     · bound_done

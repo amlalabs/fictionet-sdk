@@ -497,19 +497,20 @@ def stackWithWantWake : StdStack :=
   { baseStack with
     ip := { baseIp with host := { baseIp.host with want_wake := 1000#u64 } } }
 
-private theorem quiet_ip_wake_at (s : StdStack) (quiet : s.ip.host.icmp.len.val = 0)
+private theorem quiet_ip_wake_at (s : StdStack) (noRoutes : s.ip.host.routes4_len = 0#usize ∧ s.ip.host.routes6_len = 0#usize)
+    (quiet : s.ip.host.icmp.len.val = 0)
     (deadline : min (IpEffect.identificationWake s.ip.host.ident4_wake)
       (min s.ip.host.want_wake.val s.ip.reasm.earliest.val) = 1000) :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 6000#usize)
       s.ip = ok 1000#u64 := by
-  obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_quiet _ s.ip quiet
+  obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_quiet _ s.ip noRoutes quiet
   rw [run, Result.ok.injEq]
   exact UScalar.eq_of_val_eq (effect.trans deadline)
 
 example : tx.Stack.needs_ip_drain stackWithWantWake = ok true := by
   apply (StackDifftest.needs_ip_drain_complete_rfc stackWithWantWake).1 1000#u64
-  · apply quiet_ip_wake_at stackWithWantWake rfl
+  · apply quiet_ip_wake_at stackWithWantWake ⟨rfl, rfl⟩ rfl
     change min U64.max (min 1000 core.num.U64.MAX.val) = 1000
     have ceiling : core.num.U64.MAX.val = U64.max := by
       simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -526,7 +527,7 @@ private theorem identification_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 6000#usize)
       stackWithIdentificationWake.ip = ok 1000#u64 := by
-  apply quiet_ip_wake_at stackWithIdentificationWake rfl
+  apply quiet_ip_wake_at stackWithIdentificationWake ⟨rfl, rfl⟩ rfl
   change min (min 1000 (U64.max - 1)) (min core.num.U64.MAX.val core.num.U64.MAX.val) = 1000
   have ceiling : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl

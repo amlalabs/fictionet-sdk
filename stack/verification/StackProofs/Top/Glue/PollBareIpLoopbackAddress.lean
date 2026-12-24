@@ -149,14 +149,10 @@ theorem bare_ip_loopback_set_ip_addrs {R MB : Usize} {s mid : iface.InterfaceOf 
     ∃ a, iface.InterfaceOf.set_ip_addrs s bareIpLoopbackCidrs =
       ok (true, { mid with cx := { mid.cx with given_addrs := a } }) := by
   obtain ⟨a, of, split⟩ := bare_ip_loopback_cidrs_split
-  have routing : fictionet_layer_ip.given.GivenRoutes.routing s.cx.given_routes a =
-      ok fictionet_layer_ip.given.Routing.NONE := by
-    rw [IpGiven.given_routes_routing_spec _ a, given]
-    simp [fictionet_layer_ip.given.GivenRoutes.list, fictionet_layer_ip.given.GivenRoutes.NONE]
   have shape : iface.Addressing.mk bareIpLoopbackAddressing.v4 1#usize bareIpLoopbackAddressing.v6 0#usize
       fictionet_layer_ip.given.Routing.NONE = bareIpLoopbackAddressing := by
     unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
-  exact ⟨a, set_ip_addrs_of_configure of split ⟨by decide, by decide, by intro h; simp at h⟩ routing (shape.symm ▸ configured)⟩
+  exact ⟨a, set_ip_addrs_of_configure of split ⟨by decide, by decide, by intro h; simp at h⟩ (given ▸ IpGiven.routing_none a) (shape.symm ▸ configured)⟩
 
 /-- `InterfaceOf.new` gives no routes. -/
 theorem iface_new_given_routes {R MB : Usize} {D : Type} {driver : device.Device D}

@@ -519,7 +519,7 @@ theorem header_spec_v4
                   hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1) postponed)
                 exact ⟨.Later, {
                   header_eq := hhf, now := (fun _ h => by cases h),
-                  later := fun _ => header_spec_later mem s rq hhf hinv.owed, never := fun _ h => by cases h }⟩
+                  later := fun _ => header_spec_later mem s rq (Or.inl ⟨hinv.routes4Empty, hinv.routes6Empty⟩) hhf hinv.owed, never := fun _ h => by cases h }⟩
               refine ⟨.Now hd, {
                 header_eq := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                   (IpEffect.header4_now mem cap hheader ready)),

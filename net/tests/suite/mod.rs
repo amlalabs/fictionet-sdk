@@ -45,6 +45,7 @@ mod poll_answer;
 mod polling_and_wakers;
 mod put_off_segments;
 mod reassembly_poll_at;
+mod route_ends_while_a_lookup_runs;
 mod silent_neighbour;
 mod smoltcp_api;
 mod stack_stress;

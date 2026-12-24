@@ -72,14 +72,13 @@ theorem wake_after_prepare
     (retryWait : ∀ hd hop retry,
       icmp.Icmp.front mem s.host.icmp = ok (some hd) → s.retry = some (hop, retry) →
         addrOf hop = addrOf hd.requested.next_hop ∧ RetryPending s now retry)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w) :
+    (run : IpEffect.ipWake mem s = ok w) :
     w.val = min (IpEffect.identificationWake s.host.ident4_wake)
       (min s.host.want_wake.val (min s.reasm.earliest.val (frontDeadline s).val)) ∧
     max (Machines.callNow now).val s.host.now.val < (frontDeadline s).val := by
   have maxVal : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]
     rfl
-  rw [IpEffect.ip_wake_exact] at run
   unfold IpEffect.ipWake at run
   by_cases empty : s.host.icmp.len = 0#usize
   · obtain ⟨ident, gotIdent, value⟩ := IpEffect.identification_wake_effect mem s.host
@@ -318,8 +317,9 @@ theorem ip_progress_aux
       intro hne
       by_contra ready
       exact hne (hp.none_owed_nil rfl ready)
-    obtain ⟨wakeMin, deadlineFuture⟩ := wake_after_prepare mem s' q1 now w hinv1.owed
-      hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1) hp.retry_wait hwake
+    obtain ⟨wakeMin, deadlineFuture⟩ := wake_after_prepare mem s' q1 now w
+      hinv1.owed hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1) hp.retry_wait
+      ((IpEffect.ip_wake_exact mem s' ⟨hinv1.routes4Empty, hinv1.routes6Empty⟩).symm.trans hwake)
     rw [nudgeClock] at deadlineFuture
     have hid_gt := hp.id_wake_gt hclk_lt_m1 le_rfl
     rw [← hclk] at hid_gt

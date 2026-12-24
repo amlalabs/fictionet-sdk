@@ -22,7 +22,7 @@ theorem max_wake_reasm_empty
     (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)
     (never : w.val = U64.max) : q.reasm = [] := by
   obtain ⟨front, read, _, _⟩ := front_spec mem s.host.icmp q.owed inv.owed
-  obtain ⟨wake, woke, bound⟩ := IpEffect.ip_wake_readable mem s ⟨front, read⟩
+  obtain ⟨wake, woke, bound⟩ := IpEffect.ip_wake_readable mem s (Or.inl ⟨inv.routes4Empty, inv.routes6Empty⟩) ⟨front, read⟩
   have same := Library.ok_inj (woke.symm.trans run)
   subst wake
   cases entries : q.reasm with
@@ -35,7 +35,7 @@ theorem max_wake_reasm_empty
 theorem unblocked_wake_for_owed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (owed : Owes mem s.host.icmp q.owed) (pending : q.owed ≠ []) :
+    (noRoutes : IpEffect.NoRoutes s.host) (owed : Owes mem s.host.icmp q.owed) (pending : q.owed ≠ []) :
     ∃ released,
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem s =
         ok released ∧
@@ -49,7 +49,7 @@ theorem unblocked_wake_for_owed
     have size := owed.frames_len
     rw [empty] at size
     exact size.trans rfl
-  rw [IpEffect.ip_wake_exact]
+  rw [IpEffect.ip_wake_exact mem { s with deferred_at := core.num.U64.MAX, retry := none } noRoutes]
   change IpEffect.ipWake mem { s with deferred_at := core.num.U64.MAX, retry := none } = _
   unfold IpEffect.ipWake
   simp [nonempty]

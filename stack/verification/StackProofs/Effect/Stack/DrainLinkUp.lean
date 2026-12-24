@@ -22,6 +22,7 @@ import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Stack.DrainPull
 import IpLayer.Top.Rfc.IpRelCore
+import IpLayer.Top.Wake
 import StackProofs.Lemmas.LinkNotices
 import StackProofs.Effect.Stack.DrainNoticeKinds
 import FictionetStack.Groups.Stack_drain_link_up_loop
@@ -227,7 +228,8 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     `link_due = min(link.due, link.arp_due)`, preserves the host's RFC 4861
     §6.3.2 link parameters (`Link.Nd.Host.Variables.parameters`), and leaves
     `Stack.next_poll_ms` after `last_now` exactly when the independent IPv4
-    identification wake is after `last_now`, if a poll is scheduled. The
+    identification wake and each end of a static route that IP's clock has not
+    reached are after `last_now`, if a poll is scheduled. The
     upper layer is told after each notice, and its `unblocked` answers. 
 `six.len ≤ 8` is stated over the translated state, as the acceptance check
 requires; IP's relation proves it of every related state
@@ -273,7 +275,11 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
         (s'.last_now.val < w.val ↔
           s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
-            else min s.ip.host.ident4_wake.val (U64.max - 1)))) := by
+            else min s.ip.host.ident4_wake.val (U64.max - 1)) ∧
+          (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
+            s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧
+          ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,
+            s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val)) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper hfailed (pendingLinkDrain s.link) s.link s.ip upper s.last_now
       hicmp rfl (by omega) hlnow hnow hsix harp hnotices hnext
@@ -336,18 +342,10 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
         omega
       · simp only [hle, ↓reduceIte]
         exact ⟨_, rfl, hlast_due⟩
-  -- With no ICMP message owed, IP's wake is its three clocks.
-  have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val ipQuiet
-  obtain ⟨iw, iwRun, heq⟩ := IpEffect.ip_wake_quiet (StackEffect.stackMem R MB) s'.ip empty
-  have iwVal : iw.val = IpEffect.identificationWake s.ip.host.ident4_wake := by
-    have iwBound : IpEffect.identificationWake s.ip.host.ident4_wake ≤ U64.max := by
-      simp only [IpEffect.identificationWake]
-      split <;> omega
-    have hmax := LinkLayerState.u64_max_val
-    change iw.val = min (IpEffect.identificationWake ip'.host.ident4_wake)
-      (min ip'.host.want_wake.val ip'.reasm.earliest.val) at heq
-    rw [ident, want, reasm, hwant, hreasm, hmax, Nat.min_self, Nat.min_eq_left iwBound] at heq
-    exact heq
+  -- With no ICMP message owed, a time is before IP's wake when it is before the identification and the routes' ends.
+  obtain ⟨iw, iwRun, ends⟩ := IpLayerTop.before_wake_iff (StackEffect.stackMem R MB) (s := s'.ip) rfl rfl ipQuiet
+    (want.trans hwant) ((congrArg (·.earliest) reasm).trans hreasm)
+  simp only [show s'.ip.host.ident4_wake = s.ip.host.ident4_wake from ident, Slice.from_val] at ends
   let lower : U64 := if lw < iw then lw else iw
   have lowerVal : lower.val = min lw.val iw.val := by
     dsimp only [lower]
@@ -382,9 +380,7 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
   simp only [Std.bind_ok, hlower] at hnext
   rw [lowerMinMax] at hnext
   simp only [Std.bind_ok] at hnext
-  change s'.last_now.val < w.val ↔
-    s'.last_now.val < IpEffect.identificationWake s.ip.host.ident4_wake
-  rw [← iwVal]
+  refine Iff.trans ?_ (ends s'.last_now.val)
   by_cases hmax : lower = core.num.U64.MAX
   · simp [hmax] at hnext
   · by_cases elapsed : lower < s'.last_now
@@ -431,7 +427,11 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
         (s'.last_now.val < w.val ↔
           s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
-            else min s.ip.host.ident4_wake.val (U64.max - 1)))) :=
+            else min s.ip.host.ident4_wake.val (U64.max - 1)) ∧
+          (∀ route ∈ s'.ip.host.routes4.val.take s'.ip.host.routes4_len.val,
+            s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val) ∧
+          ∀ route ∈ s'.ip.host.routes6.val.take s'.ip.host.routes6_len.val,
+            s'.ip.host.now.val < route.expires_at.val → s'.last_now.val < route.expires_at.val)) :=
   drain_link_up_quiescent_rfc UpperInst upper hupper hfailed s hstart hlnow hnow harp howed hicmp hreasm hwant
     (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink)
     (router_next_lt_of_inv hlink)

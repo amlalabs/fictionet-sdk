@@ -126,13 +126,14 @@ theorem pull_spec
       mem s now = ok (.Nothing, s) := rfl
 
 /-- `Ip.wake` answers `w`: 0 while frames are owed and none is deferred at a clock IP's time has
-not passed, the earliest of the time after the deferral and the wake-ups while one is, else the earlier
-of the send's and the reassemblies' wake-ups, `u64::MAX` only when neither wants one. -/
+not passed, the earliest of the time after the deferral and the wake-ups while one is, else the earliest
+of the send's and the reassemblies' wake-ups and the first end of a static route, `u64::MAX` only
+when none wants one. -/
 structure WakePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64) : Prop where
   wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w
-  effect : IpEffect.IpWakeRun s w
+  effect : IpEffect.IpWakeRun mem s w
   owed_zero : q.owed ≠ [] → s.retry = none → ¬ IpEffect.DeferredLive s → w.val = 0
   /-- Owed and deferred with no retry: never after the time after the deferral, and not
   never. -/
@@ -141,13 +142,7 @@ structure WakePost
   want_zero : s.host.want_wake = 0#u64 → w.val = 0
   /-- Never after the reassemblies' wake-up. -/
   le_earliest : w.val ≤ s.reasm.earliest.val
-  min_eq : q.owed = [] →
-    w.val = min (IpEffect.identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val)
-  /-- With nothing owed and no send waiting, the reassemblies' wake-up, `u64::MAX` exactly when there are
-  none. -/
-  earliest_eq : q.owed = [] → s.host.want_wake = core.num.U64.MAX →
-    s.host.ident4_wake = 0#u64 →
-    w = s.reasm.earliest ∧ (q.reasm = [] ↔ w.val = U64.max)
+  /-- With nothing owed, `u64::MAX` only when no reassembly and no send waits. -/
   max_idle : q.owed = [] → w.val = U64.max →
     q.reasm = [] ∧ s.host.want_wake = core.num.U64.MAX
 
@@ -162,35 +157,23 @@ theorem wake_spec
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s (Or.inl ⟨hinv.routes4Empty, hinv.routes6Empty⟩)
     (let ⟨o, read, _⟩ := front_spec mem s.host.icmp q.owed hinv.owed; ⟨o, read⟩)
   have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
-  have hmin : q.owed = [] →
-      w.val = min (IpEffect.identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val) :=
-    fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w,
     { wake_eq := hw_ok, effect := hrun,
       owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl,
       owed_deferred := fun h none hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) none hl,
-      want_zero := ?_, le_earliest := hrun.le_earliest, min_eq := hmin,
-      earliest_eq := ?_, max_idle := ?_ }⟩
+      want_zero := ?_, le_earliest := hrun.le_earliest, max_idle := ?_ }⟩
   · intro h0
     have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
     have := hrun.bounded
     rw [hw0] at this
     omega
-  · intro hnil hmax hidmax
-    have hw := hmin hnil
-    have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]
-    have hid : IpEffect.identificationWake s.host.ident4_wake = U64.max := by
-      rw [hidmax]; rfl
-    have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
-    have hwe : w = s.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1, hid]; omega)
-    exact ⟨hwe, by rw [hwe]; exact hiff⟩
   · intro hnil hwmax
-    have hw := hmin hnil
-    rw [hw] at hwmax
+    have hw := hrun.bounded
+    rw [hwmax] at hw
     have h1 : s.host.want_wake.val ≤ U64.max := by scalar_tac
     have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
     have hww_max : s.host.want_wake.val = U64.max := by omega

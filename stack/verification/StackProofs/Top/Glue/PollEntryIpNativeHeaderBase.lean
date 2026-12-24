@@ -463,7 +463,7 @@ theorem ipNative_prepare_none_wake_finite_of_armed
             · simp only [hGe, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hPrep
               cases hPrep.2; exact ⟨rfl, some unit, hFront⟩
   obtain ⟨rfl, hFront⟩ := hTail
-  refine IpEffect.ip_wake_finite_when_armed (ipMem R MB) s3 hFront (eff := 0) ?_
+  refine IpEffect.ip_wake_finite_when_armed (ipMem R MB) s3 (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hFront (eff := 0) ?_
   rcases hArmed with hTimer | hIdArm
   · have hNeMax : ww1 ≠ core.num.U64.MAX := by
       apply hWWPost.ne_max
@@ -494,7 +494,7 @@ theorem ipNativeEvolvedInv_header_later_clause
   intro m now s'' hWant _
   have hWantLayer : (ipLayer R MB).want s now rq = ok s'' := hWant
   obtain ⟨hArmed, w0, hWake0, hw0Ne⟩ :=
-    header_spec_later (ipMem R MB) s rq hLater hinv.owed now s'' hWantLayer
+    header_spec_later (ipMem R MB) s rq (Or.inr ⟨⟨_, rfl⟩, _, rfl⟩) hLater hinv.owed now s'' hWantLayer
   obtain ⟨s'', hWantSpec, hShape⟩ :=
     ip_want_of_header_within now rq hinv.nowBelowMax hinv.ident4Clock hinv.ident4Deadline
       hinv.pmtu4 ⟨.Later, hLater⟩
