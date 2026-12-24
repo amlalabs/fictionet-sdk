@@ -234,7 +234,7 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (sends
   | .udpWritten h (.Ok ()) => calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
       ∃ data to_ sent, g.draft h = some (data, to_) ∧ sends = [sent] ∧ QueuedAs s r sent g addressing h data to_
   | .udpWritten h (.Err e) => sends = [] ∧ calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      WrittenRefused r g h e
+      WrittenRefused s r g addressing h e
   | .udpShown h most (.Ok (octets, from_)) => sends = [] ∧ calls = [] ∧ octets.length ≤ most ∧
       (∀ d, g.next h = some d → d = (octets, from_)) ∧
       (∃ slot port, g.port h = some (slot, port) ∧ ReceivableDatagram s r slot octets from_) ∧
