@@ -6,6 +6,7 @@ import StackProofs.Acceptance.WrongFirstHop
 import StackProofs.Acceptance.WrongSendRefused
 import StackProofs.Acceptance.WrongEcho
 import StackProofs.Acceptance.WrongListen
+import StackProofs.Acceptance.WrongJumboFragment
 import StackProofs.Acceptance.WrongOldRoute
 import StackProofs.Acceptance.WrongQuestions
 import StackProofs.Acceptance.WrongReads
@@ -37,6 +38,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.tookEverything_refuted
   StackAccept.queuedEvery_refuted
   StackAccept.closesEvery_refuted
+  StackAccept.jumbo_fragment_dropped_refuted
   StackAccept.refusesGroups_refuted
   StackAccept.alwaysNow_refuted
   StackAccept.aMicroLater_refuted
