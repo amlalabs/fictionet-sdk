@@ -7,6 +7,8 @@ import StackProofs.Top.Accept.AskedRun
 import StackProofs.Top.Accept.ClockedOfStands
 import StackProofs.Top.Accept.TcpClock
 import StackProofs.Top.Accept.SettingsRefused
+import StackProofs.Top.Accept.SettingsOnlyAsked
+import StackProofs.Top.Accept.RoutesRefused
 import StackProofs.Top.Accept.InForceCalls
 import StackProofs.Top.Accept.ReadsContext
 import StackProofs.Top.Accept.ReadsSource
@@ -17,7 +19,7 @@ import StackProofs.Top.Accept.TcpRulesOfCode
 
 What came on record in one call of a program is what the program, the device and the clock saw, from
 what stands before the call. Proved fields: `frames`, `carried`, `asked`, `clock`, `tcpClock`; of
-`settings` the fields `noTimeout`, `noStation` and `addresses`; `inForce` for every call but the polls (from
+`settings` every field but `commits`, `noAddresses`, `learns`, `link4`, `link6` and `broadcasts`; `inForce` for every call but the polls (from
 `RecordsHold` after the call); of `polled` the fields `tcp` and `ip` of `WakesFor`; of `reads` the
 readings `FinalOpen.readJoined` names. Every other field is an open lemma of a FinalOpen file, so this
 is NOT a proved clause. -/
@@ -38,18 +40,21 @@ namespace CallRan
 
 theorem settingsAsked (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     SettingsAsked s g r step (recordsSeen seen items) where
-  groups := FinalOpen.groups c
-  joined := FinalOpen.joined c
+  groups := (onlyAsked c.low c.ran.shown items).groups
+  joined :=
+    joined c.stood.with_.reached
+      (by rw [native_ip_mtu c.stood.with_.reached, ← c.stood.holds.ip]; exact c.stood.ipMtu)
+      c.stood.settings.groups c.stood.groups c.low c.ran.shown items
   commits := FinalOpen.commits c
-  anyIp := FinalOpen.anyIp c
-  timeout := FinalOpen.timeout c
+  anyIp := (onlyAsked c.low c.ran.shown items).anyIp
+  timeout := (onlyAsked c.low c.ran.shown items).timeout
   noTimeout := (refusedRight c.stood.with_.reached c.stood.holds.medium call c.ran.shown).noTimeout
   addresses := c.stood.addrs.shown c.ran.shown
   noAddresses := FinalOpen.noAddresses c
-  noRoutes := FinalOpen.noRoutes c
-  station := FinalOpen.station c
+  noRoutes := routesRefused call c.ran.shown
+  station := (onlyAsked c.low c.ran.shown items).station
   noStation := (refusedRight c.stood.with_.reached c.stood.holds.medium call c.ran.shown).noStation
-  learned := FinalOpen.learned c
+  learned := (onlyAsked c.low c.ran.shown items).learned
   learns := FinalOpen.learns c
   link4 := FinalOpen.link4 c
   link6 := FinalOpen.link6 c

@@ -60,11 +60,11 @@ theorem callReplays (s : Settings) (n : Nat) :
   intro iface iface' sockets sockets' D driver device left call g r stands
   obtain ⟨dev, m, stood⟩ := stands
   have stood' := stood.on driver device
-  obtain ⟨next, seen, entries, calls, saw, ordered, there⟩ := FinalOpen.call_saw stood'.with_.reached call
+  obtain ⟨next, seen, entries, calls, saw, ordered, low, there⟩ := FinalOpen.call_saw stood'.with_.reached call
   obtain ⟨⟨step, ran⟩, -⟩ := run_step call stood'.with_.reached
   obtain ⟨items, read⟩ := FinalOpen.call_items stood'.with_.reached saw ordered.valid there
   have c : CallRan codeOffsets s n call (modelOn m driver) next seen entries calls items g r step :=
-    ⟨stood', saw, ordered, there, ran, read⟩
+    ⟨stood', saw, ordered, low, there, ran, read⟩
   obtain ⟨told, tells, placed⟩ := FinalOpen.tells c
   have hold := c.recordsHold
   exact ⟨step, recordsSeen seen items, told, CallRan.tcpNow g step, ran.shown, hold, c.callShows hold, tells,
