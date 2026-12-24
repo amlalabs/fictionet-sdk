@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.Routed
 import StackProofs.Effect.HardwareAddress
 import StackProofs.Top.Accept.MadeAsAsked
 import StackProofs.Top.Accept.RecordsOf
@@ -109,8 +110,8 @@ theorem settings_read {state : p.State} {m : PublicModel p} {s : Settings} {st :
   obtain ⟨st', runs, anyIp, timeout⟩ := native
   have mine := controlRun_runs run
   rw [ip] at mine
-  have here := ipNativeRoutedRuns_settings mine
-  have there := ipNativeRoutedRuns_settings runs
+  have here := IpLayerTop.ipNativeRoutedRuns_settings mine
+  have there := IpLayerTop.ipNativeRoutedRuns_settings runs
   exact ⟨by rw [anyIp, here.1, there.1], by rw [timeout, here.2.2.2, there.2.2.2]⟩
 
 /-- Records that hold have a run of Link's rules. -/
