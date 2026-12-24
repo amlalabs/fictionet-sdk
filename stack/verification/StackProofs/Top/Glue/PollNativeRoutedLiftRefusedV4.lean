@@ -85,16 +85,18 @@ theorem native_v4_refused_routed
   have hnothing {after : icmp.Limit} (reason : Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _)
       (counted : ∀ past, ErrorsCounted s.host.limit4 now.val past → ErrorsCounted after now.val past) :
       RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 after [] :=
-    { silent := fun _ => reason, counted := counted, routed := fun _ no => by cases no, from_ := fun _ no => by cases no }
+    { silent := fun _ => reason, counted := counted, routed := fun _ no => (by cases no), from_ := fun _ no => (by cases no) }
   have hquiet (reason : Handed4 cfg (wire p.val) → ∀ past, ErrorsCounted s.host.limit4 now.val past → _) :
       RefusedMessage4 cfg r4 r6 q now.val (wire p.val) (castOf cast) s.host.limit4 s.host.limit4 [] :=
     hnothing reason fun _ counted => counted
   have ran := v4_refused_runs (ipMem R MB) s.host now cast p why
   generalize refusedIs : v4.refused (ipMem R MB) s.host now cast p why = refused at ran
   cases ran with
-  | unread no => exact hnone s.host refusedIs hinv rfl rfl fun _ _ =>
+  | unread no =>
+    exact hnone s.host refusedIs hinv rfl rfl fun _ _ =>
       hquiet fun handed _ _ => (no ⟨handed.well_formed, handed.clean⟩).elim
-  | icmp is_ => exact hnone s.host refusedIs hinv rfl rfl fun _ _ =>
+  | icmp is_ =>
+    exact hnone s.host refusedIs hinv rfl rfl fun _ _ =>
       hquiet fun handed _ _ => (handed.not_icmp is_).elim
   | @reported h dslice hinfo hp1 hdslice_w hdslice_len =>
     obtain ⟨ac, hac, _, _, hours, _, _⟩ := class4_hostTaking4 hinv hinfo cast

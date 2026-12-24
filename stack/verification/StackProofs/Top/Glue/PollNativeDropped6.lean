@@ -46,7 +46,7 @@ theorem native_v6_dropped (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (no
       .inr (.inr (.inl (.inl addressed)))⟩
   rcases kind with foreign | ⟨header, decode, tail⟩ | ⟨refusal, decode, which⟩
   · exact absurd addressed foreign
-  · obtain ⟨run, step⟩ := native_v6_arrive_no_delivery inv now p mc header decode addressed (tail.imp_right .inr)
+  · obtain ⟨run, step⟩ := native_v6_arrive_no_delivery inv now p mc header decode addressed tail
     refine ⟨run, step, ?_⟩
     obtain ⟨wf, limit, _, _, _, jumbo, walk⟩ := native_v6_decode_ok_readback p header decode
     rcases tail with ⟨at_, tail⟩ | ⟨pr, at_, tail, size⟩

@@ -458,7 +458,7 @@ theorem v6_reassembled_taking
           · obtain rfl : owe = none := reject6_unowed hrej_or
               (unknownOption6 (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hdec_ok (ipsec_of_problem hop_ok) named).2.1
               (stops6_of_decode named herr_host hrep_eq) silent)
-              fun _ _ same => by cases hrep_eq.symm.trans same; scalar_tac
+              fun _ _ same => by cases hrep_eq.symm.trans same; exact UScalar.hBounds _
             have idle : q' = { q with reasm := qrRest } := by rw [hq'_eq]; simp [Whole.State.owe]
             refine hcomp6_at (h' := h') (hostSameCore_pmtu hcore') hr4' hr6' hl6u' (idle ▸ hinv') ?_
               (.inl (.inr (.inr (.inr (.inl silent))))) hrun_par

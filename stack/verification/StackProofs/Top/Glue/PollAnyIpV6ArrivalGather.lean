@@ -57,7 +57,7 @@ theorem takenStep_end6_withRoutes {wide cfg : HostConfig} {q q' : Whole.State} {
     refine rejected.imp id fun ⟨empty, addr, suppressed⟩ => ⟨empty, addr, suppressed.imp id ?_⟩
     rintro ⟨frame, answer, noHop⟩
     refine ⟨frame, answer, fun ⟨hop, found⟩ => noHop ⟨hop, ?_⟩⟩
-    have := (firstHop_v6_filter_iff (st := { q.paths with routes := routes }) (k := key6 frame.bytes) rfl).mpr found
+    have := (firstHop_v6_filter_iff (st := { q.paths with routes := routes }) (k := Whole.key6 frame.bytes) rfl).mpr found
     simpa only [← only6] using this
 
 /-- Native gathering of a fragment whose destination is held, joined or is `address`, taken in at the
@@ -135,9 +135,7 @@ private theorem native_v6_gather_routed_alone {s : StackDriven.IpState R MB} {st
     · obtain ⟨lifted, kept⟩ := step_withRoutes rs step (by simp)
       have run := RoutedRun6.nil.snoc (H := H) host _ sg6 (by simp [Whole.Ev.Reconfig]) selected (fun _ => rfl)
         lifted (fun clean one => by
-          have noRedirect : redirOf (clearV4Host s.host) = none := by simp [redirOf, clearV4Host]
-          rw [noRedirect] at owed
-          have reason := owed.reason inv.paths clean
+          have reason := EndOwed6.reason owed inv.paths clean
           rw [← host] at reason
           have event : TimerEvent c₀ st (routedEv6 (.expireReasm6 now.val k owe) now.val sg6) := by
             cases sg6 with
@@ -149,7 +147,7 @@ private theorem native_v6_gather_routed_alone {s : StackDriven.IpState R MB} {st
   rcases rest with ⟨rfl, rfl, ⟨kept, entries1⟩, why, drop⟩ | ⟨rfl, time1, ⟨kept, entries1⟩, full⟩ | ⟨time1, q1, pos, field, step, whole, rest⟩
   · obtain ⟨lifted, _⟩ := step_withRoutes rs drop (by simp)
     have run1 := append (ev := .recv6 (wire p.val) (castOf cast != .unicast) .none) (y := q0) run0 aged0
-      (by simp [Whole.Ev.Reconfig]) lifted (kept.drop6_reason taken.fits accepted wf.1 why) rfl rfl rfl (Or.inl rfl)
+      (by simp [Whole.Ev.Reconfig]) lifted (kept.drop6_reason (mc := castOf cast != .unicast) taken.fits accepted wf.1 why) rfl rfl rfl (Or.inl rfl)
     refine ⟨.Done, _, _, _, actual, { run := run1, slot := slot, outcome := Or.inl ⟨rfl, restore kept, entries1, ?_⟩ }⟩
     rcases start with ⟨rfl, same, rfl⟩ | time1
     · refine Or.inl ⟨rfl, same, fun e mem => ?_⟩
@@ -247,7 +245,7 @@ theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEv
     exact ⟨.Done, s, _, st.q, dropped, {
       run := RoutedRun6.nil.snoc_taking (H := .fixed (hostOf c e4 e6 g4 g6)) host taken aged
         (.recv6 (wire p.val) (castOf cast != .unicast) .none) none (by simp [Whole.Ev.Reconfig]) (fun _ none => by cases none) (fun no => absurd rfl no)
-        (by rw [plain, plain]; exact step) (inv.drop6_reason taken.fits accepted wf.1
+        (by rw [plain, plain]; exact step) (inv.drop6_reason (mc := castOf cast != .unicast) taken.fits accepted wf.1
           ⟨_, _, walk, queueable_taking.2 ends.queueable, why⟩) rfl rfl rfl rfl (Or.inl rfl)
       slot := rfl
       outcome := Or.inl ⟨rfl, inv, entries, Or.inl ⟨rfl, rfl, fun e member => by

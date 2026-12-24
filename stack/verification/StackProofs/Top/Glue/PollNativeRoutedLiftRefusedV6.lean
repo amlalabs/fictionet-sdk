@@ -180,7 +180,7 @@ theorem native_v6_refused_routed_taking
       cases q
       simp [Whole.State.owe]
     refine ⟨s.host, none, none, same, (fun _ impossible => by cases impossible), ?_⟩
-    refine ⟨Whole.StepHandBack6Facts.step ⟨Or.inl quiet, rfl⟩, ?_, rfl, rfl, fun _ _ _ _ _ _ _ => ?_, fun _ none => by cases none⟩
+    refine ⟨Whole.StepHandBack6Facts.step ⟨Or.inl quiet, rfl⟩, ?_, rfl, rfl, fun _ _ _ _ _ => ?_, fun _ none => by cases none⟩
     · rw [sameModel]
       exact inv
     · subst empty

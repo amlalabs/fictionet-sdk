@@ -26,7 +26,7 @@ theorem ipNativeUnifiedRel_long_offer {R MB : Usize} {c₀ : fictionet_layer_ip.
     (∃ p, .below (.Packet p) ∈ h) ∨
       (∃ r, .above (.refusal r) ∈ h ∧ RefusesDatagram r) ∧ ∀ x, .up (.record x) ∉ h := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨_, _, _, st', ran, next, _⟩ := ipNativeUnifiedAt_prepare_spec now atSt clock
+  obtain ⟨_, _, _, st', ran, next, _⟩ := ipNativeUnifiedAt_prepare_spec_quiet now atSt clock
   cases Library.ok_inj (ran.symm.trans run)
   have front := ip_prepare_some_front run
   obtain ⟨_, read, none_, some_⟩ := front_spec (ipMem R MB) s'.host.icmp st'.q.owed next.inv.shadowRouted.owed

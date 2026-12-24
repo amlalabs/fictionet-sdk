@@ -590,7 +590,7 @@ theorem native_v4_redirect_taking
       icmpSizeMax := by show i22.size.val ≤ 65535; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMax
       owedWire := fun f' hf' => by obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hf'; exact ⟨by rw [rerouteFrame_bytes]; exact (hwire21 f hf).1, by rw [rerouteFrame_tos]; exact (hwire21 f hf).2⟩
       ringFrozen := by show q.ring = i22.count.val; rw [hr2.count_eq, hc21]; exact hinv.ringFrozen }
-  have hred_ok : Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
+  have hred_ok : Host.Redirected q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
     RedirectedFields.spec {
       route_set := routedRedirectPaths_route_hit q.paths kq gw
       routes_from := fun e he => by

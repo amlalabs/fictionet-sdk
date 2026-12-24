@@ -284,7 +284,7 @@ theorem IpNativeUnifiedAt.arrive_v6_done_quiet
     atSt.arrive_v6_observed_quiet now p mc monotone (fun _ u out => u = none ∧ out = .none) (by
       intro s1 q1 inv
       obtain ⟨received, step, silent⟩ := done inv
-      exact ⟨none, .none, ⟨rfl, rfl⟩, received, step, .nil, fun host _ => judgedStep_silent host silent⟩)
+      exact ⟨none, .none, ⟨rfl, rfl⟩, received, step, .nil, fun host => judgedStep_silent host silent⟩)
   subst u
   exact ⟨s', es, actual, six, limits, ⟨⟨c, e4, e6, r4, r6, { st with q := q' }, reached⟩, htail.append hq⟩, timed, onTime⟩
 
@@ -303,11 +303,11 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal_quiet
       (ctor := ctor) l₀ s l h now p mc :=
   atSt.arrive_v6_done_quiet htail now p mc monotone
     (fun {s1 _} inv => by
-      have dropped (kind) := (native_v6_dropped inv (callNow now) p mc kind).imp_right fun rest => rest.imp_right .inl
+      refine (native_v6_dropped inv (callNow now) p mc ?_).imp_right fun rest => rest.imp_right .inl
       by_cases accepted :
           Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
-      · exact dropped (.inr (.inl ⟨header, decode, terminal⟩))
-      · exact dropped (.inl accepted))
+      · exact .inr (.inl ⟨header, decode, terminal⟩)
+      · exact .inl accepted)
 
 /-- The actual no-next-header and oversized upper terminals
 return Done at native capacity, whether the host accepts them or not. -/

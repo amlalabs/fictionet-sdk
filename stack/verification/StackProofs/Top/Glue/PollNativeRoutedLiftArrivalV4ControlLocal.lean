@@ -260,7 +260,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (t := max (callTime now) s.host.now.val) routed (arrivalEv4_preservesSix ordinary _ _ _)
       (reads.2.2.2.2.trans (by rw [← atCall]; rfl))
       (arrivalRule4_answered trivial takenFor4_named.2.1 rfl (by rw [host_, base.routes4Eq, base.routes6Eq]; exact hops)))
-    obtain ⟨tail, q', closed, quiet, done⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
+    obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
       (by rw [clock]; exact after) inv settledReady.v6_entries fresh settledReady.clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl)
       (reads.2.2.2.1.trans rfl))).quiet quiet) done
@@ -298,8 +298,8 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
         simpa only [base.routes6Eq] using settledReady.clean6
       have after := ipNativeRoutedStep_preserves_routes6Clean step before fun _ no => by cases no
       simpa only [base.routes6Eq] using after
-    obtain ⟨tail, q', closed, quiet, done⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl fun _ _ no => nomatch no))
+    obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
+      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) step trivial rfl (.inr fun _ _ no => nomatch no)))
       inv settledReady.v6_entries noStale clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done
 
@@ -386,7 +386,7 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     arrivalEv4_step (st := st) (q := st.q) (base.config (q := st.q) ready.inv.six ready.inv.gateway4 ready.inv.loopback ready.inv.timeout4) ordinary (.inl ready.aged.symm) empty
       taking (fun _ no => by cases no) step
   have reads := arrivalEv4_reads (c₀ := c₀) ev s.host.now address none
-  obtain ⟨tail, q', closed, quiet, done⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) (q := st.q) base
+  obtain ⟨tail, q', closed, quiet, done, -⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) (q := st.q) base
     (by rw [clock]; exact .at_clock (n0 := s.host.now.val) routed (arrivalEv4_preservesSix ordinary _ _ _)
           (reads.2.2.2.2.trans rfl))
     inv ready.v6_entries (by rw [redirect]; exact ready.noStale) ready.clean6 (Or.inr clock)

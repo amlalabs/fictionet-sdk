@@ -109,10 +109,10 @@ theorem native_v6_wrong_header_controlled {c : Config} {e4 : List Cidr4} {e6 : L
   by_cases silent : OverPadded6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)
   · obtain rfl : owe = none := reject6_unowed reject.1 (unknownOption6
         (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) decode wrong named).2.1 stops silent)
-      fun _ _ same => by cases pointer.symm.trans same; scalar_tac
+      fun _ _ same => by cases pointer.symm.trans same; exact UScalar.hBounds _
     have idle : ({ qs.owe qs.paths none with
         errors6 := qs.errors6 ++ ((none : Option StackBoundary.Frame).map (fun _ => callTime now)).toList } : Whole.State) = qs := by
-      cases qs; simp [Whole.State.owe]
+      simp only [Whole.State.owe, Option.map_none, Option.toList_none, List.append_nil]
     dsimp only at reached
     rw [idle] at reached
     have unread := OverPadded6.not_read silent

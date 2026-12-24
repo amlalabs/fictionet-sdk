@@ -114,7 +114,6 @@ theorem completed6_judged {ev : Whole.Ev} {k : Key} {full : List UInt8} {group :
   · obtain ⟨_, _, _, read, answer, _⟩ := completedIcmp6_read (arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig]))
     refine (completeReasmIcmp6_not_echo_accounted past step (not_echo_of_toUpperLayer answer ?_)).2
     rw [← read.2.2, walked, ← walkFrom_withStatic (sg4 := none) (sg6 := none)]
-    rfl
 
 #print axioms GatherReason6.silent
 #print axioms not_echo_of_toUpperLayer

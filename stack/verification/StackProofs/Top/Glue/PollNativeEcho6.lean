@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeEchoAnswer6
 import StackProofs.Top.Glue.PollNativeIcmpMessage6
+import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6
 
 /-! # An Echo Request
 

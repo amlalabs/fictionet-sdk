@@ -772,7 +772,7 @@ theorem v4_reassembled_routed
                           by rw [start]; exact hfit_lim, hreasm_body, hecn_rfc, hfull_eq, hlg_eq.symm, hp1v, haccM, hri_none,
                           by rw [routes4]; exact selected, answer, by rw [start]; exact moved, by rw [start]; exact keeps6, ?_⟩
                         rw [start]; simp [qrRest, hinv.heldNone]
-                      rule := fun _ _ _ _ _ _ _ no => nomatch no
+                      rule := fun _ _ _ _ _ => .inr fun _ _ no => nomatch no
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                       time_ok := Or.inr rfl, keepsSix := trivial, inv := inv', no_stale := fun _ => stale
                       routes6 := keeps6

@@ -230,7 +230,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error_quiet
     exact .inr ⟨_, pre, actual, by rwa [prelude.ring] at full, prelude.ring,
       atSt.waiting_of_leftOwed now admitted leftOriginal, control,
       ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩, atTime, onTime⟩
-  · rw [callClock] at dropsRun inv' ended
+  · rw [callClock] at dropsRun ended
     have reads := arrivalEv6_reads (c₀ := c₀) (.recv6 (wire p.val) mc .none) s1.host.now named none
     refine .inl <| finish q2Eq dropsRun inv' ended redirect rfl rfl rfl ⟨reads.1.trans rfl, reads.2.1.trans rfl, reads.2.2.1.trans rfl,
       reads.2.2.2.1.trans rfl⟩ (fun time some_ => by cases reads.2.2.2.2.symm.trans some_)

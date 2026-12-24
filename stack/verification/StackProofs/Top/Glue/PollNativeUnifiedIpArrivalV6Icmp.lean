@@ -190,8 +190,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
         have aged3 : q3.aged = delivery.ticked.host.now.val := by
           change delivery.qAge.aged = _
           rw [delivery.ageShape, delivery.tickClock, delivery.clockTime]
-        have answered := echo6_accounted (st := st) (mc := mc) (t := callNow now) (st' := { st with q := q4 }) past
-          delivery.before post cfg3 atSt.routes4Eq atSt.routes6Eq aged3 clean3
+        have answered := echo6_accounted (st := st) (mc := mc) (t := callNow now) (st' := { st with q := q4 })
+          delivery.before past post cfg3 atSt.routes4Eq atSt.routes6Eq aged3 clean3
           takenHere.fits echo
         rw [timeEq] at answered
         exact answered checkedStep
