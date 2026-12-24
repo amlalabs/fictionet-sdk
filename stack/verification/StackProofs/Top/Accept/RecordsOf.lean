@@ -140,21 +140,41 @@ structure RecordsOf {p : PublicProfile} (n : Nat) (m : PublicModel p) (r : Recor
 
 /-! ## What the items show -/
 
-/-- What passed UDP's sides in the items is what the model says crossed. -/
-theorem UdpItemsOf.crossing {log : PublicUdpLog} {items : List UdpItem} (reads : UdpItemsOf log items) :
+/-- What passed UDP's sides in the items is what the model says crossed, for a log whose ordinary run
+holds no datagram IP gave and UDP left untaken (`PublicUdpCrossing.taken`: every log that crossed is
+one). -/
+theorem UdpItemsOf.crossing {log : PublicUdpLog} {items : List UdpItem} (reads : UdpItemsOf log items)
+    (taken : ∀ b : UdpLayerSim.Bl, .offered b ∉ log.model) :
     PublicUdpCrossing log (passedIn items) := by
   induction reads with
   | nil => exact .nil
-  | accepted sent _ ih => simpa [passedIn] using ih.inside (event := .send sent) trivial
-  | model item _ ih => simpa [passedIn] using ih.model item
-  | wrote reads asks length _ ih => simpa [passedIn] using ih.wrote reads asks length
-  | refused selects reads asks _ ih => simpa [passedIn] using ih.refused selects reads asks
-  | later _ ih => simpa [passedIn] using ih.later
-  | waits _ ih => simpa [passedIn] using ih.waits
-  | expired reads _ ih => exact ih.expired reads
-  | passedUp reads _ ih => simpa [passedIn] using ih.passedUp reads
+  | accepted sent _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).inside (event := .send sent) trivial
+  | model item _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).model item fun b is => taken b (by subst is; simp [PublicUdpLog.model])
+  | wrote reads asks length _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).wrote reads asks length
+  | refused selects reads asks _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).refused selects reads asks
+  | later _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).later
+  | waits _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).waits
+  | expired reads _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    exact (ih prior).expired reads
+  | passedUp reads _ ih =>
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    simpa [passedIn] using (ih prior).passedUp reads
   | @quiet _ _ event quiet _ ih =>
-    refine ih.inside (event := event) ?_
+    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
+    refine (ih prior).inside (event := event) ?_
     cases event with
     | send _ => exact quiet.elim
     | model _ => exact quiet.elim
@@ -188,7 +208,7 @@ theorem UdpItemsOf.of_crossing {log : PublicUdpLog} {crossed : List PublicUdpHis
     (crossing : PublicUdpCrossing log crossed) : ∃ items, UdpItemsOf log items ∧ passedIn items = crossed := by
   induction crossing with
   | nil => exact ⟨[], .nil, rfl⟩
-  | model item _ ih =>
+  | model item _ _ ih =>
     obtain ⟨items, before, rfl⟩ := ih
     exact ⟨_, before.model item, by simp [passedIn]⟩
   | wrote reads asks length _ ih =>

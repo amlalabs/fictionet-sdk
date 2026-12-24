@@ -42,7 +42,7 @@ theorem _root_.StackGlue.Poll.PublicUdpCrossing.last_event {log : PublicUdpLog} 
   generalize full : log ++ [x] = all at h
   cases h with
   | nil => simp at full
-  | model item before =>
+  | model item _ before =>
     obtain ⟨rfl, rfl⟩ := snoc_inj full
     exact .inl ⟨_, _, rfl, before, rfl⟩
   | wrote reads asks length before =>
@@ -75,7 +75,7 @@ theorem _root_.StackGlue.Poll.PublicUdpCrossing.unique {log : PublicUdpLog} {c�
     intro c₂ second
     generalize full : ([] : PublicUdpLog) = all at second
     cases second <;> first | rfl | simp at full
-  | model item _ ih =>
+  | model item _ _ ih =>
     intro c₂ second
     rcases second.last_event with ⟨_, _, same, before, rfl⟩ | ⟨_, _, _, _, _, _, same, _⟩ | ⟨_, _, _, _, _, _, _, _, _, same, _⟩ |
       ⟨_, _, _, _, same, _⟩ | ⟨_, _, _, _, same, _⟩ | ⟨_, _, _, _, _, same, _⟩ | ⟨_, _, _, same, _⟩ | ⟨quiet, _⟩

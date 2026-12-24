@@ -44,7 +44,7 @@ theorem crossed_upper {p : PublicProfile} {state : p.State} {m : PublicModel p} 
     ∃ H, LinkedRecords (unlesson isLesson isLessonAnswer r.ipEvents) H ∧
       Merge byProtocol 6#u8 17#u8 H r.tcpEvents (passedIn r.udpLog) := by
   obtain ⟨crossed, H, crossing, -, linked, merged⟩ := reached.crossed.upper
-  obtain rfl : passedIn r.udpLog = crossed := records.udpLog.crossing.unique crossing
+  obtain rfl : passedIn r.udpLog = crossed := (records.udpLog.crossing crossing.taken).unique crossing
   refine ⟨H, ?_, ?_⟩
   · rw [isLesson_eq, isLessonAnswer_eq, records.ipEvents]; exact linked
   · rw [byProtocol_eq, records.tcpEvents]
