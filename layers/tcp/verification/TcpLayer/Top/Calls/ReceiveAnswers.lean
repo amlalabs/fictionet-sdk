@@ -50,7 +50,7 @@ theorem received_is_event (before : Kept (tcpForm config key cookieKey deviceMtu
     exact received_event reads below above one
   | _ => cases told
 
-private theorem tcpOcts_injective {a b : List U8} (same : tcpOcts a <+: tcpOcts b) : a <+: b := by
+theorem tcpOcts_injective {a b : List U8} (same : tcpOcts a <+: tcpOcts b) : a <+: b := by
   rw [List.prefix_iff_eq_take] at same ⊢
   unfold tcpOcts at same
   rw [← List.map_take, List.length_map] at same

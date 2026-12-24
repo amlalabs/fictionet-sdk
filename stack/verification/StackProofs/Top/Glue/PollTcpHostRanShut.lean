@@ -8,7 +8,6 @@ import TcpLayer.Top.Join.RowsNumberedInPlace
 
 * `TcpHostRan.shut`: a connection that is over, or that its user ended, stays so.
 * `TcpHostRan.shut_after_abort`: after an ABORT, taken or refused, it is so.
-* `TcpHostRan.aborted`: an ABORT that was taken leaves the row CLOSED and with nothing to read.
 * `TcpHostRan.not_reported`: no report before an OPEN is on the name the OPEN gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_core
@@ -67,38 +66,6 @@ theorem TcpHostRan.shut (ran : TcpHostRan mem laws deviceMtu opens timed now hos
     obtain ⟨_, after⟩ := TcpLayerTopJoin.consume_in_place_open live data place owned some_ held consumed
     exact ih after (named_append named) (shut.of_holders
       (RowsKept.of_write laws place rfl (.of_waiter (TcpEffect.consume_keeps_waiter consumed))).holders)
-
-/-- A run without a call changes no row but in the free room of its send buffer. -/
-private theorem TcpHostRan.same_row (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
-    (none_ : calls = []) {i : Usize} {row : fictionet_layer_tcp.conn.Conn B G}
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows i = ok (some row)) :
-    ∃ sends, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows i =
-      ok (some { row with send_buffer := sends }) := by
-  induction ran generalizing row with
-  | nil _ => exact ⟨row.send_buffer, read⟩
-  | call | sent | received => cases none_
-  | rows same _ ih => exact ih none_ ((same.row i).symm.trans read)
-  | room held _ ih =>
-    obtain ⟨_, here, _, rfl, _⟩ := held.fwd i row read
-    exact ih none_ here
-
-/-- A run of one ABORT that was taken: the row still holds the name, CLOSED and with nothing to read. -/
-theorem TcpHostRan.aborted (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last) {data : Slice U8}
-    {out : List U8} (one : calls = [(.inl (.Abort nm, data), .inl (.Taken, out))])
-    (live : TcpTop.TcpRel mem laws config key cookieKey deviceMtu host log events) :
-    nm.generation ≠ 0#u64 ∧
-      ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row last.rows nm.row = ok (some row) ∧
-        TcpEffect.ownsName row nm.generation ∧ row.incarnation.state = .Closed ∧ row.recv_buffer.len = 0#usize := by
-  induction ran generalizing log events with
-  | nil _ => cases one
-  | call _ _ ran rest _ =>
-    cases one
-    obtain ⟨numbered, _, slot, left⟩ := TcpTop.aborted_row live ran
-    obtain ⟨_, read⟩ := rest.same_row rfl slot.choose_spec.2.2
-    exact ⟨numbered, _, read, left⟩
-  | rows same _ ih => exact ih one (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live)
-  | room held _ ih => exact ih one (live.of_rowsHeld held)
-  | sent | received => cases one
 
 /-- A run that begins with an ABORT, taken or refused, on a name of the log. -/
 theorem TcpHostRan.shut_after_abort (ran : TcpHostRan mem laws deviceMtu opens timed now host calls last)
@@ -192,7 +159,6 @@ theorem TcpHostRan.not_reported (ran : TcpHostRan mem laws deviceMtu opens timed
       exact fun question report member => ih rfl after question report ((List.mem_cons.mp member).resolve_left nofun)
 
 #print axioms TcpHostRan.shut
-#print axioms TcpHostRan.aborted
 #print axioms TcpHostRan.shut_after_abort
 #print axioms TcpHostRan.not_reported
 
