@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollTcpSetsNamed
 nothing was set on it before (`StandsWith.opened_unset`, TcpRecordAfter.lean). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open fictionet_interface_streams.tcp (TcpName TcpHostCall)
+open fictionet_interface_streams.tcp (TcpName)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
@@ -49,10 +49,10 @@ theorem SetsNamed.step {o : Offsets} {s : Settings} {n : Nat} {r : Records} {ste
     rw [records.tcpLog]
     exact reached.set_named kept reached' named asked
   | poll _ polls =>
-    refine (no_call_of_userCalls ?_ _ new).elim
+    refine (userCalls_ne_nil new ?_).elim
     cases call <;> first | exact told_ | cases polls
   | udp _ _ _ named | setting _ _ _ _ named | made _ _ _ _ named =>
-    refine (no_call_of_userCalls ?_ _ new).elim
+    refine (userCalls_ne_nil new ?_).elim
     cases call <;> first | exact told_ | exact (named : False).elim
 
 #print axioms SetsNamed.step

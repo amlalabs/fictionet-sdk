@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.TcpPlacesAtStart
@@ -39,9 +40,10 @@ private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : 
     (at_ : UdpEntryAt state.sockets row e) : e = sockets.UdpEntry.EMPTY := by
   obtain ⟨es, read, elem⟩ := at_
   have lt := (List.getElem?_eq_some_iff.mp elem).1
+  rw [← handleRow_val row] at elem lt
   have empty := (udpSocketTableInv_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew
-    start.socketsNew).2 es read (UScalar.cast .Usize row) (by rwa [u32_cast_usize_val])
-  exact Option.some.inj (elem.symm.trans (by simpa [u32_cast_usize_val] using empty))
+    start.socketsNew).2 es read _ lt
+  exact Option.some.inj (elem.symm.trans empty)
 
 /-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
 theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
@@ -54,15 +56,15 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
   have noTcpNamed : ∀ h e, ¬ TcpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_tcp_entries_empty start at_
-    rw [empty] at tag
-    exact minted (tag.symm.trans (by simp [sockets.TcpEntry.EMPTY]))
+    rw [empty, sockets.TcpEntry.EMPTY] at tag
+    exact minted tag.symm
   have noUdpNamed : ∀ h e, ¬ UdpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_udp_entries_empty start at_
-    rw [empty] at tag
-    exact minted (tag.symm.trans (by simp [sockets.UdpEntry.EMPTY]))
+    rw [empty, sockets.UdpEntry.EMPTY] at tag
+    exact minted tag.symm
   exact
-    { tcps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
+    { tcps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
       tcpOnce := List.nodup_nil
       unheld := fun _ _ => rfl
       tcpPlaces := tcpPlaces_at_start asked
@@ -76,7 +78,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       over := fun _ _ h => nomatch h
       shown := fun _ h => absurd rfl h
       runs := fun _ _ h => nomatch h
-      udps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
+      udps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
       udpOnce := List.nodup_nil
       udp := fun h e named => (noUdpNamed h e named).elim
       udpRows := fun row e at_ => by
@@ -93,7 +95,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       addrs := ⟨_, rfl, by
         rw [noAddress]
         funext v6
-        cases v6 <;> simp [heldBy, iface.Addressing.NONE]⟩
+        cases v6 <;> rfl⟩
       given := held.givenOf
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }
@@ -113,7 +115,6 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   listens := nofun
   lent := fun _ some_ => (some_ rfl).elim
   leaving := start.leaving_kept
-  counted := Nat.le_refl _
 
 #print axioms programOf_start
 #print axioms standsWith_start
