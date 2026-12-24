@@ -7,6 +7,8 @@ Lean's foundations alone (`RestsOnFoundations`). They are apart from `Required.S
 
 #rests_on_foundations
   StackAccept.ipsec_dropped_refuted
+  StackAccept.unrecognized_dropped_refuted
+  StackAccept.unrecognized_untold_refuted
   StackAccept.dropped_not_told
   StackAccept.interface_local_refuted
   StackAccept.padded_refuted
