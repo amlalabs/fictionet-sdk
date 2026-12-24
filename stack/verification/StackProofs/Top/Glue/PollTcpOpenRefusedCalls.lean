@@ -33,15 +33,15 @@ theorem TcpUnopened.of_before {slot : Usize} {c : TcpSettleCall × TcpSettleAnsw
     TcpUnopened slot c := by
   rcases before with ⟨_, rfl⟩ | again | ⟨_, _, said, rfl⟩
   · exact .pull _
-  · obtain ⟨_, _, opens, rfl⟩ := opens again
-    exact .refused opens _
+  · obtain ⟨_, _, isOpen, rfl⟩ := opens again
+    exact .refused isOpen _
   · exact .abort _ said
 
 theorem TcpUnopened.numbers {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer} (unopened : TcpUnopened slot c)
     {opens : Usize → Prop} : NumbersWithin opens c.1 c.2 := by
   cases unopened with
   | pull | refused => trivial
-  | abort => exact OpensWithin.numbers nofun _
+  | abort => exact OpensWithin.numbers (by exact nofun) _
 
 theorem TcpUnopened.not_set {slot : Usize} {c : TcpSettleCall × TcpSettleAnswer} (unopened : TcpUnopened slot c)
     (nm setting data) : c.1 ≠ .inl (.Set nm setting, data) := by
@@ -68,11 +68,11 @@ theorem public_tcp_listen_err_calls {endpoint : sockets.ListenEndpoint} {error}
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   rw [row, Std.bind_ok] at named
   cases found with
-  | Err _ => cases Library.ok_inj named; exact nofun
+  | Err _ => cases Library.ok_inj named; exact List.forall_mem_nil _
   | Ok slot =>
     dsimp only at run named
     split at run
-    next zero => rw [ite_eq_left zero] at named; cases Library.ok_inj named; exact nofun
+    next zero => rw [ite_eq_left zero] at named; cases Library.ok_inj named; exact List.forall_mem_nil _
     next port =>
       rw [ite_eq_right port] at named
       obtain ⟨bound, bound_, run⟩ := Library.bind_ok_inv run
@@ -122,7 +122,7 @@ theorem public_tcp_connect_err_calls {cx cx' : iface.context.Context} {remote : 
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   rw [row, Std.bind_ok] at named
   cases found with
-  | Err _ => cases Library.ok_inj named; exact nofun
+  | Err _ => cases Library.ok_inj named; exact List.forall_mem_nil _
   | Ok slot =>
     obtain ⟨state, stateRead, run⟩ := Library.bind_ok_inv run
     obtain ⟨b, flag, run⟩ := Library.bind_ok_inv run
@@ -130,14 +130,14 @@ theorem public_tcp_connect_err_calls {cx cx' : iface.context.Context} {remote : 
     subst b
     rw [stateRead, Std.bind_ok] at named
     split at run
-    next no => rw [ite_eq_right no] at named; cases Library.ok_inj named; exact nofun
+    next no => rw [ite_eq_right no] at named; cases Library.ok_inj named; exact List.forall_mem_nil _
     next yes =>
       rw [ite_eq_left yes] at named
       obtain ⟨ends, picked, run⟩ := Library.bind_ok_inv run
       obtain ⟨chosen, branch, run⟩ := Library.bind_ok_inv run
       rw [picked, Std.bind_ok, branch, Std.bind_ok] at named
       cases chosen with
-      | Break _ => cases Library.ok_inj named; exact nofun
+      | Break _ => cases Library.ok_inj named; exact List.forall_mem_nil _
       | Continue val =>
         obtain ⟨source, drawn⟩ := val
         obtain ⟨⟨cx1, port⟩, draw, run⟩ := Library.bind_ok_inv run
@@ -170,7 +170,7 @@ theorem public_tcp_connect_err_calls {cx cx' : iface.context.Context} {remote : 
             rw [ite_eq_right no] at firstNamed
             cases Library.ok_inj aborted
             cases Library.ok_inj firstNamed
-            exact ⟨rfl, nofun⟩
+            exact ⟨rfl, List.forall_mem_nil _⟩
         obtain ⟨width, reads, run⟩ := Library.bind_ok_inv run
         obtain ⟨host, sets, run⟩ := Library.bind_ok_inv run
         rw [reads, Std.bind_ok, sets, Std.bind_ok] at named
