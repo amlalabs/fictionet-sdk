@@ -9,7 +9,7 @@ Such a call leaves each row's tag, state and generation, and an arrival goes beh
 
 Nothing here is a clause of the whole-stack statement. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 
 set_option autoImplicit false
 
@@ -25,7 +25,18 @@ structure SameUdpRows (set set' : p.Sockets) : Prop where
     ∃ e, UdpEntryAt set row e ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
   forth : ∀ row e, UdpEntryAt set row e →
     ∃ e', UdpEntryAt set' row e' ∧ e'.tag = e.tag ∧ e'.state = e.state ∧ e'.generation = e.generation
-  queues : UdpRowsAged p.udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp.rows set'.udp.udp.rows
+  queues : ∀ slot row, (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row) →
+    ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧ UdpRxGrown (udpMemOf p.udp) row.rx row'.rx
+
+theorem SameUdpRows.refl (set : p.Sockets) : SameUdpRows set set :=
+  ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ row read => ⟨row, read, .refl _⟩⟩
+
+/-- Rows that aged have receive queues that only grew. -/
+theorem _root_.StackGlue.Poll.UdpRowsAged.queues {set set' : p.Sockets}
+    (aged : UdpRowsAged (udpMemOf p.udp) set.udp.udp.rows set'.udp.udp.rows) (slot : Usize) (row : Socket p.U p.P)
+    (read : (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row)) :
+    ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧ UdpRxGrown (udpMemOf p.udp) row.rx row'.rx :=
+  (aged.some_ slot row read).imp fun _ next => ⟨next.1, next.2.rx⟩
 
 /-- The first datagram of a socket stays the first one. -/
 theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
@@ -34,8 +45,8 @@ theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set')
   obtain ⟨place, es, e, read, here, -⟩ := udp_selected found.rowOf
   rw [place] at here
   obtain ⟨e', ⟨es', read', here'⟩, tag, -⟩ := rows.forth h.row e ⟨es, read, here⟩
-  obtain ⟨row', now, polled⟩ := rows.queues.some_ slot row found.read
-  obtain ⟨more, met, pay, view, octets⟩ := polled.rx _ _ _ found.view
+  obtain ⟨row', now, grown⟩ := rows.queues slot row found.read
+  obtain ⟨more, met, pay, view, octets⟩ := grown _ _ _ found.view
   obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 set'.udp.udp.rows slot
   obtain rfl := Library.ok_inj (again.symm.trans now)
   have named := found.rowOf

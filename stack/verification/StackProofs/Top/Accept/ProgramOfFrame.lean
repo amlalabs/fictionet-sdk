@@ -242,7 +242,7 @@ theorem SameEntries.refl (set : p.Sockets) : SameEntries set set := ⟨rfl, .ref
 theorem SameEntries.udpRows {set set' : p.Sockets} (same : SameEntries set set') : SameUdpRows set set' where
   back _ e at_ := ⟨e, by simpa only [UdpEntryAt, same.udp] using at_, rfl, rfl, rfl⟩
   forth _ e at_ := ⟨e, by simpa only [UdpEntryAt, same.udp] using at_, rfl, rfl, rfl⟩
-  queues := same.queues
+  queues := same.queues.queues
 
 /-- A call that leaves the entries of the sockets and the records as they were, with a ledger that says the
 same of the sockets, keeps `ProgramOf`, once the interface's parts hold of the new state. -/
