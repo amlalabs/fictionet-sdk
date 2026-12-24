@@ -686,7 +686,9 @@ theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U6
     ⟨_, by rw [List.append_nil] at body1; exact body1⟩,
     fun e he => by rw [hclk_eq]; simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
     (fun _ hc => by cases hc), (fun _ => ⟨bareConfig_onTime body1.runs body1.inv _ _, fun _ =>
-      ⟨fun _ _ _ => linkConfig_not_due_bareIp body1.runs body1.inv, ?_⟩⟩),
+      ⟨fun _ _ _ => linkConfig_not_due body1.runs (fun ⟨_, ⟨_, on, _⟩, _⟩ => by
+        rw [inv1.nd_enabled_none] at on
+        cases on), ?_⟩⟩),
     by simp⟩
   intro w hw hw_max _
   rw [bare_wake_eq inv1, ok.injEq] at hw
@@ -785,7 +787,7 @@ theorem bareIpLog_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Config}
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
   (bareIpLog_logsOwn c₀).meets_since deviceMtu (fun rel => rel.outgoing_mtus.2.2.1.symm.trans (rel.outgoing_mtus.2.1.trans hmtu)) l₀
 
-
+open Machines.Calls in
 theorem BareIpConfigRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
     (rel : BareIpConfigRel c₀ s l h) (request : fictionet_interface_packets.Frame U32) :
@@ -798,6 +800,7 @@ theorem BareIpConfigRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
 theorem bareIpConfig_logsOwn (c₀ : _root_.Link.Calls.Config) :
     LogsOwn c₀ _root_.Link.Calls.linkReading (BareIpConfigRel c₀) :=
   bareIpLog_logsOwn c₀
+
 theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize) :
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
