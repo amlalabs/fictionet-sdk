@@ -58,7 +58,7 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
     (run : sockets.tcp_data.TcpSockets.send_written tcp ts h count = ok (answer, ts')) :
     ∃ calls, tcpSendWrittenCalls tcp laws ts h count = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens timed ts calls ts' := by
-  have clock := (StackEffect.ClockKept.send_written_leaves rfl).of_run run
+  have clock := ((StackEffect.Kept.send_written_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock
   cases TcpSendWrittenCall.of_run entries run with
   | invalidHandle refused => exact ⟨[], by simp only [tcpSendWrittenCalls, refused, Std.bind_ok], .refl _⟩
   | zero selected none_ cleared =>

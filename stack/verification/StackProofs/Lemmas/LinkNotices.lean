@@ -19,7 +19,7 @@ namespace StackDifftest
 
 /-- The link's invariant, on Ethernet or on a bare IP link. -/
 def LinkInvOf (s : LinkLayerState.ArrayLink) : Prop :=
-  (∃ c q, LinkLayerState.StateInv c s q) ∨ (∃ c q, LinkLayerBareIp.BareIpInv True c s q)
+  (∃ c q, LinkLayerState.StateInv c s q) ∨ (∃ c q, LinkLayerBareIp.BareIpInv c s q)
 
 /-- Every state the link's invariant holds of keeps the notice limit the
 drain's router retry needs. -/

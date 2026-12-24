@@ -203,7 +203,7 @@ theorem public_tcp_send_slice_calls
       RingWf (bufLaw laws) row.send_buffer ∧ (user.Conn.send_refusal row = ok none → row.orphaned = false))
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ts h data = ok (result, ts')) :
     ∃ calls, tcpSendSliceCalls tcp ts h data = ok calls ∧ TcpTableRanCalls tcp laws mtu opens false ts calls ts' := by
-  have clock := (StackEffect.ClockKept.send_slice_leaves rfl).of_run run
+  have clock := ((StackEffect.Kept.send_slice_leaves (StackEffect.Kept.TableKept.refl _)).of_run run).clock
   unfold sockets.tcp_data.TcpSockets.send_slice at run
   obtain ⟨found, held, run⟩ := Library.bind_ok_inv run
   cases found with

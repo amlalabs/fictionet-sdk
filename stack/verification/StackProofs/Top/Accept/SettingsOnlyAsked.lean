@@ -62,7 +62,8 @@ theorem ip_setting_asked (low : call.LowerShown seen) (ev : IpSettingEv)
   all_goals first
     | (rw [low.2] at here; cases here)
     | (rw [low.1] at here; cases here)
-    | exact absurd rfl (low.noIpSetting _ here ev)
+    | obtain ⟨_, quiet⟩ := low
+      exact absurd rfl (quiet.noIpSetting _ here ev)
     | exact absurd rfl (low.1 _ here ev)
 
 /-- A station address or a neighbour among Link's events in what the call's law shows is the one the
@@ -98,8 +99,9 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
           exact ⟨fun _ => nofun, fun _ _ _ same => by cases same; rfl⟩
   all_goals first
     | (rw [low.1] at here; cases here)
-    | exact ⟨fun a same => absurd same ((low.linkQuiet e here).1 a),
-        fun a m clock same => absurd same ((low.linkQuiet e here).2 a m clock)⟩
+    | obtain ⟨_, quiet⟩ := low
+      exact ⟨fun a same => absurd same ((quiet.linkQuiet e here).1 a),
+        fun a m clock same => absurd same ((quiet.linkQuiet e here).2 a m clock)⟩
     | exact ⟨fun a same => absurd same ((low.2.1 e here).1 a),
         fun a m clock same => absurd same ((low.2.1 e here).2 a m clock)⟩
 

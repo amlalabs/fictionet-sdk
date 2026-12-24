@@ -37,14 +37,14 @@ structure BareTwins (a b : ArrayLink) : Prop where
 
 namespace BareTwins
 
-variable {ahead : Prop} {a b : ArrayLink}
+variable {a b : ArrayLink}
 
 theorem table (twins : BareTwins a b) :
     b = ArpTable.withTable b.neighbours b.neighbours_used b.neighbour_hint a := twins.same
 
 /-- The invariant of bare IP reads of the table only that no row is an open lookup. -/
 theorem inv {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (twins : BareTwins a b)
-    (inv : BareIpInv ahead c a q) : BareIpInv ahead c b q := by
+    (inv : BareIpInv c a q) : BareIpInv c b q := by
   rw [twins.table]
   exact { inv with nb_idle := twins.idleB }
 
@@ -217,7 +217,7 @@ theorem wrap {a' : ArrayLink} {now : U64} {request} {before octets : Slice U8} (
 
 /-- A bare IP Link has no frame of its own to send. -/
 theorem prepare {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {answer}
-    (twins : BareTwins a b) (inv : BareIpInv ahead c a q)
+    (twins : BareTwins a b) (inv : BareIpInv c a q)
     (ran : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem a now = ok (answer, a')) :
     answer = none ∧ ∃ b', Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem b now = ok (none, b') ∧ BareTwins a' b' := by
   have first := bare_prepare_none inv now
@@ -237,7 +237,7 @@ theorem prepare {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a'
   exact next
 
 theorem request {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {rq}
-    (twins : BareTwins a b) (inv : BareIpInv ahead c a q) (ran : discovery.Link.request Mem a now rq = ok a') :
+    (twins : BareTwins a b) (inv : BareIpInv c a q) (ran : discovery.Link.request Mem a now rq = ok a') :
     ∃ b', discovery.Link.request Mem b now rq = ok b' ∧ BareTwins a' b' :=
   twins.of_free (call := fun s => discovery.Link.request Mem s now rq)
     (callN := fun s => ArpTable.requestN Mem s now rq)
@@ -266,12 +266,12 @@ theorem address4 {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a
   exact next
 
 theorem confirm6 {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {confirm}
-    (twins : BareTwins a b) (inv : BareIpInv ahead c a q) (ran : discovery.Link.confirm6 Mem a now confirm = ok a') :
+    (twins : BareTwins a b) (inv : BareIpInv c a q) (ran : discovery.Link.confirm6 Mem a now confirm = ok a') :
     a' = a ∧ discovery.Link.confirm6 Mem b now confirm = ok b :=
   ⟨Library.ok_inj (ran.symm.trans (bare_confirm6_noop inv)), bare_confirm6_noop (twins.inv inv)⟩
 
 theorem call {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} {a' : ArrayLink} {now : U64} {rq answer}
-    (twins : BareTwins a b) (inv : BareIpInv ahead c a q) (ran : Link.call Mem a now rq = ok (answer, a')) :
+    (twins : BareTwins a b) (inv : BareIpInv c a q) (ran : Link.call Mem a now rq = ok (answer, a')) :
     ∃ b', Link.call Mem b now rq = ok (answer, b') ∧ BareTwins a' b' := by
   unfold Link.call at ran ⊢
   obtain ⟨a1, moved, ran⟩ := Library.bind_ok_inv ran
