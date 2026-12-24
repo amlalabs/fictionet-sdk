@@ -19,20 +19,20 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `Q` holds of the addresses of every segment the layers below put off at `t`: a row's, or the first
-reset TCP owes. None was put off later. -/
+reset TCP owes. -/
 structure PutOffOnly (t : Nat) (Q : fictionet_proto_tcp.segment.Network → Prop) (s : Tcp M Bf Rn Rw Ow) : Prop where
-  past : s.deferred_mask ≠ 0#u8 → s.deferred_at.val ≤ t
   rows : s.deferred_mask ≠ 0#u8 → s.deferred_at.val = t → ∀ {i row},
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       Marked row → Q row.incarnation.ends.network
   reset : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 → s.deferred_at.val = t →
     ∃ owed, FirstOwed mem s owed ∧ Q owed.ends.network
 
-/-- TCP offers a segment from and to the addresses `network` at `t`, and nothing is put off from
-before `t`. -/
-structure Offers (t : Nat) (network : fictionet_proto_tcp.segment.Network) (s : Tcp M Bf Rn Rw Ow) : Prop where
-  clock : s.clock.val ≤ t
-  fresh : s.deferred_mask ≠ 0#u8 → s.deferred_at.val = t
+/-- At `now` TCP offers a segment from and to the addresses `network`. What is put off was put off then. -/
+structure Offers (now : U64) (network : fictionet_proto_tcp.segment.Network) (s : Tcp M Bf Rn Rw Ow) : Prop where
+  clock : callTime now ≤ s.clock.val
+  fresh : s.deferred_mask ≠ 0#u8 → s.deferred_at = s.clock
+  known : ∀ {i row}, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
+    Marked row → s.deferred_mask ≠ 0#u8
   asks : match s.prepared with
     | .Nothing => False
     | .Reset => ∃ owed, FirstOwed mem s owed ∧ owed.ends.network = network
@@ -46,7 +46,6 @@ theorem mask_of_owed (on : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8) : s.def
 
 /-- Every call but `deferred` keeps it. -/
 theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') : PutOffOnly mem t Q s' where
-  past on := (kept.time on).2 ▸ put.past (kept.time on).1
   rows on now_ _ _ read marked := by
     obtain ⟨old, before, mark⟩ := kept.table.marks _ _ read
     obtain ⟨was, same⟩ := mark marked
@@ -58,19 +57,16 @@ theorem PutOffOnly.kept (put : PutOffOnly mem t Q s) (kept : HostKept mem s s') 
 
 theorem PutOffOnly.weaker (put : PutOffOnly mem t Q s) (weaker : ∀ network, Q network → Q' network) :
     PutOffOnly mem t Q' s where
-  past := put.past
   rows on now_ _ _ read marked := weaker _ (put.rows on now_ read marked)
   reset on now_ := (put.reset on now_).imp fun _ => And.imp_right (weaker _)
 
-/-- Nothing is put off yet at a later time. -/
-theorem PutOffOnly.later {t' : Nat} (put : PutOffOnly mem t Q s) (later : t < t') : PutOffOnly mem t' Q' s where
-  past on := (put.past on).trans later.le
-  rows on now_ := absurd (put.past on) (by omega)
-  reset on now_ := absurd (put.past (mask_of_owed on)) (by omega)
+/-- What was put off before `t` was not put off at `t`. -/
+theorem PutOffOnly.earlier (past : s.deferred_mask ≠ 0#u8 → s.deferred_at.val < t) : PutOffOnly mem t Q s where
+  rows on now_ := absurd now_ (past on).ne
+  reset on now_ := absurd now_ (past (mask_of_owed on)).ne
 
 /-- Nothing put off: a new TCP, and one told to go on. -/
 theorem PutOffOnly.none_ (free : s.deferred_mask = 0#u8) : PutOffOnly mem t Q s where
-  past on := (on free).elim
   rows on := (on free).elim
   reset on := (mask_of_owed on free).elim
 
