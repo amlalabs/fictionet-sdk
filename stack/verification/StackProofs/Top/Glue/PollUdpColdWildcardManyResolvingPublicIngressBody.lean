@@ -41,7 +41,7 @@ theorem ColdWildcardManyResolvingBody.toNonTx {mem : memory.Memory UM U P Rows A
         row := fun i sock hi hR => ⟨(b.fifo i sock hi hR).handle, (b.fifo i sock hi hR).rx⟩ }
     | some r =>
       exact { b with
-        config := { b.config with send_error := .inl rfl }
+        config := b.config
         errs := b.report.2.2.1
         emptyRow := fun i hi hN => (b.emptyRow i hi hN).2
         row := fun i sock hi hR => ⟨(b.fifo i sock hi hR).handle, (b.fifo i sock hi hR).rx⟩ }
@@ -69,7 +69,7 @@ private theorem ColdWildcardManyResolvingBody.with_nonTx_report {mem : memory.Me
     let ⟨sk, read', _⟩ := sameSendQueues_row_after sameTx read
     ⟨sk, read'⟩
   { b with
-    config := { t.config with send_error := by rw [sameError.1, sameError.2]; exact b.config.send_error }
+    config := t.config
     bootstrapMode := t.bootstrapMode, ephemeral := t.ephemeral
     count := t.count, slots := t.slots, ports := t.ports, nodup := t.nodup, apart := t.apart
     heldPorts := t.heldPorts, report := report, sentBound := t.sentBound
@@ -174,7 +174,6 @@ theorem ColdWildcardManyResolvingState.arrive {mem : memory.Memory UM U P Rows A
   exact ⟨ev, { q with res := { q.res with udp := udp' } }, result.below, result.above, native.not_held,
     native.hands, rxOnly, runs,
     kept_append_retained_arrival st.kept ⟨_, runs⟩ result.below result.above result.up result.down,
-    by rw [error.1, error.2]; exact st.notUnfit,
     body.with_nonTx table sameTx rfl (by rw [rxOnly.fields]) error,
     fun empty => (st.slotSound (error.1.symm.trans empty)).ordinary resStep result.noDelivery,
     fun empty => st.lookupSound (error.1.symm.trans empty)⟩
@@ -205,8 +204,7 @@ theorem ColdWildcardManyResolvingState.unblocked {mem : memory.Memory UM U P Row
   rw [← sameFields] at table
   have error : next.send_error = s.send_error ∧ next.send_error_at = s.send_error_at := by
     rw [read.fields]; exact ⟨rfl, rfl⟩
-  exact ⟨read, sameTx, error, st.run, st.kept, by rw [error.1, error.2]; exact st.notUnfit,
-    st.body.with_nonTx table sameTx rfl (by rw [read.fields]) error,
+  exact ⟨read, sameTx, error, st.run, st.kept, st.body.with_nonTx table sameTx rfl (by rw [read.fields]) error,
     fun empty => st.slotSound (error.1.symm.trans empty), fun empty => st.lookupSound (error.1.symm.trans empty)⟩
 
 end ResolvingArrive

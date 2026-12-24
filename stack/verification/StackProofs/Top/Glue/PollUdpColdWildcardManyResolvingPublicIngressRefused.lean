@@ -187,7 +187,7 @@ theorem coldWildcardResolving_socket_failed_v6_refuses
   obtain ⟨count, logged, q, st⟩ := initial
   obtain ⟨marked, native, drain, arrived, noted⟩ := socket_failed_v6_entries tcp udp entries run
   obtain ⟨failed, list, reports, gone⟩ :=
-    udp_failed_v6_reports_of_run rows st.body.count st.notUnfit native drain
+    udp_failed_v6_reports_of_run rows st.body.count native drain
   obtain ⟨_, list', q', state⟩ := failed_lookup_state storage st native drain (by rw [gone.fields])
   obtain rfl := list.unique list'
   have entriesNoted := noted _ reports
@@ -240,7 +240,7 @@ theorem coldWildcardResolving_socket_failed_v6_refuses
     matching := fun free => ⟨list.ordered, fun i => (list.mem_iff i).trans (and_congr_right fun inside => ?_)⟩
     ordinary := fun i hi top => ?_
     ordinaryKept := fun i hi => ?_
-    at_ := ⟨by rw [entriesNoted.fields]; exact count, fun i hop some_ => ?_, q', state⟩ }⟩
+    at_ := ⟨by rw [(entriesNoted (udpSizes after.udp.udp)).fields]; exact count, fun i hop some_ => ?_, q', state⟩ }⟩
   · exact ⟨fun ⟨sock, read, nonempty, lost⟩ =>
         ⟨sock, read, nonempty, lost.resolve_left (none_failed rows st free inside read)⟩,
       fun ⟨sock, read, nonempty, waits⟩ => ⟨sock, read, nonempty, .inr waits⟩⟩

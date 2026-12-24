@@ -174,7 +174,7 @@ theorem stack_configure_return_fields
         facade.has_aux_flag out.config_gen = ok false) := by
   cases applied with
   | false =>
-    exact ⟨fun _ => stack_configure_native_refused hcfg, fun impossible => by cases impossible⟩
+    exact ⟨fun _ => (stack_configure_native_refused hcfg).1, fun impossible => by cases impossible⟩
   | true =>
     obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
     obtain ⟨_, _, clockEq, turnEq⟩ := stages.returned_layers

@@ -38,8 +38,8 @@ structure VictimLoopSpecPost (n : ArrayNd) (most : U8) (best : Usize) (best_rank
     ∀ j, at'.val ≤ j → j < 8 → ∀ nb, n.cache.val[j]? = some nb →
       nd.Nd.is_router Mem n nb.address = ok true ∨ most.val < (LinkEffect.placeRankValue nb).val
 
-private theorem placeRankValue_lt_six (n : nd.Neighbour6) :
-    (LinkEffect.placeRankValue n).val < 6 := by
+private theorem placeRankValue_lt_five (n : nd.Neighbour6) :
+    (LinkEffect.placeRankValue n).val < 5 := by
   unfold LinkEffect.placeRankValue
   cases n.failed
   · cases n.entry.reach
@@ -53,7 +53,7 @@ private theorem placeRankValue_lt_six (n : nd.Neighbour6) :
 theorem victim_loop_spec (n : ArrayNd) (most : U8) :
     ∀ (k : Nat) (best : Usize) (best_rank : U8) (best_since : U64) (at' : Usize),
       8 - at'.val = k → at'.val ≤ 8 → best.val ≤ 8 →
-      (best.val = 8 → best_rank.val = 6) →
+      (best.val = 8 → best_rank.val = 5) →
       (best.val < 8 → ∃ nb, n.cache.val[best.val]? = some nb ∧
         nd.Nd.is_router Mem n nb.address = ok false ∧
         (LinkEffect.placeRankValue nb).val ≤ most.val) →
@@ -85,7 +85,7 @@ theorem victim_loop_spec (n : ArrayNd) (most : U8) :
       rw [hat1e]
       exact Nat.sub_eq_of_eq_add (by rw [h8eq, Nat.add_assoc, Nat.add_comm 1 at'.val])
     have hrank := LinkEffect.place_rank_eq nb
-    have hrank_lt6 := placeRankValue_lt_six nb
+    have hrank_lt := placeRankValue_lt_five nb
     set rank := LinkEffect.placeRankValue nb
     have hrouter_eq : nd.Nd.is_router Mem
         { own := n.own, own_len := n.own_len, cache := n.cache, routers := n.routers,
@@ -133,7 +133,7 @@ theorem victim_loop_spec (n : ArrayNd) (most : U8) :
       · by_cases hje : j = at'.val
         · subst hje
           rw [hget] at hnb'; cases hnb'
-          have hbr : best_rank.val = 6 := hbr6 (h8 heq).1
+          have hbr : best_rank.val = 5 := hbr6 (h8 heq).1
           have hr_lt_br : rank < best_rank := by scalar_tac
           cases hl : listed with
           | true => exact Or.inl (hl ▸ hlisted)
@@ -177,11 +177,11 @@ theorem victim_spec (n : ArrayNd) (claim : nd.Claim) :
       have : ¬ (emp.val < 8) := fun hc => he (by scalar_tac)
       have := hemp_post.idx_le
       omega
-    have hpr6 : nd.PLACE_RANKS.val = 6 := by
+    have hranks : nd.PLACE_RANKS.val = 5 := by
       unfold nd.PLACE_RANKS; rfl
     obtain ⟨idx, hpost⟩ := victim_loop_spec n (LinkEffect.claimMostValue claim) 8 8#usize
       nd.PLACE_RANKS core.num.U64.MAX 0#usize (by decide) (by decide) (by decide)
-      (fun _ => hpr6) (fun h => by scalar_tac)
+      (fun _ => hranks) (fun h => by scalar_tac)
     have h8 := hpost.all_miss
     refine ⟨idx, { run := ?_, idx_le := hpost.idx_le,
                    found := fun h => let ⟨nb, hget, hnr, hle⟩ := hpost.found h; ⟨nb, hget, Or.inr ⟨hnr, hle⟩⟩,

@@ -106,8 +106,7 @@ theorem sync_sockets_slow_eq_withTcpMtu
     (s : iface.InterfaceOf R MB) (ss : Socks) (m : U32) :
     iface.InterfaceOf.sync_sockets_slow tcp udp s ss =
       iface.InterfaceOf.sync_sockets_slow tcp udp s (withTcpMtu ss m) := by
-  unfold iface.InterfaceOf.sync_sockets_slow
-  simp only [withTcpMtu, withTcpSocksMtu, fictionet_layer_tcp.Tcp.set_device_mtu]
+  exact sync_sockets_slow_reads_no_mtu tcp udp s ss m
 
 private theorem result_bind_congr_eq {α β : Type} {x : Result α} {f g : α → Result β}
     (h : ∀ a, x = ok a → f a = g a) :
@@ -241,17 +240,14 @@ executes `advance_time`, optional deferred `routes_due` (native
 `synced.udp.udp.source6`, `synced.udp.udp.addresses`) BEFORE `receive_frames`,
 on BOTH the ordinary path and the bootstrap `acquisition_poll` path. -/
 theorem builder_first_poll_forces_sync_slow
-    (udpRows : RowsLawful (udpRowsOf udp))
     {s : iface.InterfaceOf R MB} {timestamp : time.Instant} {dev : D} {ss : Socks}
-    {answer : iface.PollResult} {out : State} {n : Usize}
+    {answer : iface.PollResult} {out : State}
     (hColdGen : ss.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (hMarked : StackConfigGenMarked s.stack.config_gen)
-    (hCount : (udpRowsOf udp).count ss.udp.udp.rows = ok n)
     (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev ss = ok (answer, out.toTuple)) :
     ∃ (eff : time.Instant) (s1 s2 : iface.InterfaceOf R MB) (synced : Socks)
-      (addrs' : Addr) (uPre uSized uDrained uChecked : Udp UM U P Rows Addr)
-      (tMtu : fictionet_layer_tcp.Tcp TM B G C O)
-      (preReports postReports : List Ab) (k : Nat) (ipReports : List Ab),
+      (addrs' : Addr) (uChecked : Udp UM U P Rows Addr)
+      (tMtu : fictionet_layer_tcp.Tcp TM B G C O),
       iface.InterfaceOf.advance_time s timestamp = ok (eff, s1) ∧
       (if s1.changed then iface.InterfaceOf.routes_due s1 else ok s1) = ok s2 ∧
       s2.cx.device_ip_mtu = s.cx.device_ip_mtu ∧
@@ -260,8 +256,7 @@ theorem builder_first_poll_forces_sync_slow
       facade.needs_config_sync ss.config_gen s2.stack.config_gen = ok true ∧
       iface.InterfaceOf.sync_sockets_slow tcp udp s2 (clockedSockets ss s1.stack.last_now) = ok synced ∧
       synced.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
-      UdpSyncDrainReceipt tcp udp s2 (clockedSockets ss s1.stack.last_now) synced n addrs' uPre uSized uDrained uChecked tMtu
-        preReports postReports k ipReports := by
+      SyncSocketsSlowSteps tcp udp s2 (clockedSockets ss s1.stack.last_now) synced addrs' uChecked tMtu := by
   unfold iface.InterfaceOf.poll at returned
   obtain ⟨isIp, _, returned⟩ := Library.bind_ok_inv returned
   have hPollMed : ∀ (flag : Bool),
@@ -314,13 +309,11 @@ theorem builder_first_poll_forces_sync_slow
     | true => exact hPollMed true returned
     | false => exact hPollMed false returned
   have hSyncInfo := cold_config_gen_needs_sync hColdGen hMarked2
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, preRep, postRep, k, ipRep, hRec⟩ :=
-    sync_sockets_slow_native_drain_and_payload_order udpRows
-      (show (udpRowsOf udp).count (clockedSockets ss s1.stack.last_now).udp.udp.rows = ok n from hCount) hSync
+  obtain ⟨addrs', uChecked, tMtu, steps⟩ := sync_sockets_slow_factor hSync
   have hMtuSync : synced.tcp.host.device_mtu = s.cx.device_ip_mtu := by
-    have hMtuStep := hRec.steps.setDeviceMtu
+    have hMtuStep := steps.setDeviceMtu
     have hEqMtu := tcp_set_device_mtu_eq.mp hMtuStep
-    have hPair := hRec.steps.unblocked s2.stack.turn .First
+    have hPair := steps.unblocked s2.stack.turn .First
     change (do
       let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
       let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
@@ -343,8 +336,7 @@ theorem builder_first_poll_forces_sync_slow
         · cases Library.ok_inj htU; rfl
       · cases Library.ok_inj htU; rfl
     rw [← hTUeq, hKeepMtu, hEqMtu, ← hCx2]
-  exact ⟨eff, s1, s2, synced, addrs', uPre, uSized, uDrained, uChecked, tMtu, preRep, postRep,
-    k, ipRep, hAdv, hRoutes, hCx2, hMarked2, hSyncInfo.1, hSyncInfo.2.2, hSync, hMtuSync, hRec⟩
+  exact ⟨eff, s1, s2, synced, addrs', uChecked, tMtu, hAdv, hRoutes, hCx2, hMarked2, hSyncInfo.1, hSyncInfo.2.2, hSync, hMtuSync, steps⟩
 
 end FirstSyncOrderAndEquality
 
@@ -583,8 +575,7 @@ theorem builder_cold_first_poll_then_routed_mixed_sequence_at_reached_clock
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
     (seed : AdmittedLayerStatesLive bundle (joinedView s (withTcpMtu ss s.cx.device_ip_mtu) initControl))
     (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, middle.toTuple))
-    (calls : PublicMixedDeferredSequence.WithPollAdmission driver tcp udp s.cx.device_ip_mtu
-      (fun _ _ => True) middle out) :
+    (calls : PublicMixedDeferredSequence driver tcp udp s.cx.device_ip_mtu middle out) :
     ∃ controlOut final appliedAfter,
       dev' = dev ∧
       PublicGrantPollStepObservation driver tcp udp ⟨s, dev', ss⟩ middle timestamp answer ∧
@@ -675,7 +666,7 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued)) ∧
+        ownedUdpSend s₄ st a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), queued)) ∧
       iface.InterfaceOf.sync_sockets_slow vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s
         (clockedSockets queued s.stack.last_now) = ok synced ∧
       m.local = .V4 (Array.repeat 4#usize 0#u8) ∧

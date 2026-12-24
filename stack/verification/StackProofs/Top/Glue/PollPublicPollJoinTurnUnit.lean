@@ -32,7 +32,7 @@ structure PublicModel.UpperAt (m : PublicModel p) (crossed : List PublicUdpHisto
       (layer.Either TcpLayerTopJoin.TcpSettleCall PublicUdpQuestion)
       (layer.Either TcpLayerTopJoin.TcpSettleAnswer PublicUdpAnswer) fictionet_interface_datagrams.SendRefusal)) :
     Prop where
-  crossing : PublicUdpCrossing m.udp.log crossed
+  crossing : PublicUdpCrossing [] m.udp.log crossed
   read : UdpEndsRead m.accepted m.ended crossed
   linked : LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) pair
   merged : Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL pair m.tcpEvents

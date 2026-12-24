@@ -51,14 +51,6 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem cold_payload_max_1480 :
-    sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize :=
-  payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH4_MAX; decide)
-
-private theorem cold_payload_max_1460 :
-    sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize :=
-  payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH6_MAX; decide)
-
 private theorem check_sources_single_outbound_unchecked
     (q : Queue (Slice Meta) (Slice U8)) (mPre : Meta) (met : Slice Meta) (pay : Slice U8)
     (portA : U16) (addrs : UdpAddresses)
@@ -182,14 +174,12 @@ theorem borrow_cold_sync_sockets_slow
          { concreteEmptySocket with port := portB, checked4 := .Unchecked, checked6 := .Unchecked }]
         (by simp))
     (hConfigGen0 : s₅.config_gen = 0#u64)
-    (hSendErr : s₅.udp.udp.send_error = none)
     (hDefAt : s₅.udp.udp.deferred_at = core.num.U64.MAX)
     (hTcpDef : s₅.tcp.host.deferred_mask = 0#u8)
     (view : UdpQueue.View bMetaRead bPayRead qTx [mPre] met pay)
     (hLoc : mPre.local = .V4 (Array.repeat 4#usize 0#u8))
     (hRem : mPre.remote = .V4 borrowedBareIpLoopbackOctets)
-    (hEnt : mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want)
-    (hLenFit : mPre.len.val ≤ 1452) :
+    (hEnt : mPre.entry = .Outbound portA .Unchecked 0#u8 none .Want) :
     let mSynced : Meta := { mPre with entry := .Outbound portA .Held 0#u8 none .Want }
     ∃ (qTx' : Queue (Slice Meta) (Slice U8)) (met' : Slice Meta) (sSync : AppBorrowSockets),
       iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s₅ = ok sSync ∧
@@ -228,81 +218,9 @@ theorem borrow_cold_sync_sockets_slow
   let u1 : AppBorrowUdpState := { s₅.udp.udp with
     source4 := bareIpLoopbackCidr.address, source6 := 0#u128, addresses := iface1.stack.addresses }
   let u2 : AppBorrowUdpState := { u1 with size4_max := 1480#usize, size6_max := 1460#usize }
-  -- 1. `Udp.set_sizes` (`drop_unfit` finds both rows fit).
   have hCount2 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count s₅.udp.udp.rows = ok 2#usize := by
     rw [hRows]; exact borrow_rows_count2 rowA rowB
-  have hRow0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₅.udp.udp.rows 0#usize =
-      ok (some rowA) := by
-    rw [hRows]; exact borrow_rows_get0 rowA rowB
-  have hRow1 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₅.udp.udp.rows 1#usize =
-      ok (some rowB) := by
-    rw [hRows]; exact borrow_rows_get1 rowA rowB
-  have hFrontA : Queue.front bMetaRead bMetaWrite bPayRead bPayWrite qTx = ok (some mPre) :=
-    UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view
-  have hFrontB : Queue.front bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue = ok none := rfl
-  have hFitsA : fits_family mPre.remote mPre.len 1480#usize 1460#usize = ok true := by
-    rw [hRem]; exact borrow_fits_family_v4_1480 mPre.len hLenFit
-  have hDropUnfit : Udp.drop_unfit borrowUdpMem u2 = ok u2 := by
-    have hLoop2 : Udp.drop_unfit_loop borrowUdpMem u2.rows u2.turn u2.chosen u2.source4 u2.source6
-        u2.addresses u2.size4_max u2.size6_max u2.send_error u2.send_error_at u2.ephemeral_key
-        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big u2.config 2#usize 2#usize =
-        ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
-            u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-            u2.deferred_at, u2.bootstrap, u2.too_big, u2.config) := by
-      rw [Udp.drop_unfit_loop]; simp
-    have hLoop1 : Udp.drop_unfit_loop borrowUdpMem u2.rows u2.turn u2.chosen u2.source4 u2.source6
-        u2.addresses u2.size4_max u2.size6_max u2.send_error u2.send_error_at u2.ephemeral_key
-        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big u2.config 2#usize 1#usize =
-        ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
-            u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-            u2.deferred_at, u2.bootstrap, u2.too_big, u2.config) := by
-      rw [Udp.drop_unfit_loop]
-      have hR1' : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u2.rows 1#usize = ok (some rowB) := hRow1
-      have hW1 : rowB.wait_v6 = .None := rfl
-      simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte]
-      apply thenOk hR1'; dsimp only
-      rw [hW1]; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-      change (do let o3 ← Queue.front bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue; _) = _
-      apply thenOk hFrontB; dsimp only
-      apply thenOk (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
-      exact hLoop2
-    have hLoop0 : Udp.drop_unfit_loop borrowUdpMem u2.rows u2.turn u2.chosen u2.source4 u2.source6
-        u2.addresses u2.size4_max u2.size6_max u2.send_error u2.send_error_at u2.ephemeral_key
-        u2.ephemeral_binds u2.deferred_at u2.bootstrap u2.too_big u2.config 2#usize 0#usize =
-        ok (u2.rows, u2.turn, u2.chosen, u2.source4, u2.source6, u2.addresses, u2.size4_max,
-            u2.size6_max, u2.send_error, u2.send_error_at, u2.ephemeral_key, u2.ephemeral_binds,
-            u2.deferred_at, u2.bootstrap, u2.too_big, u2.config) := by
-      rw [Udp.drop_unfit_loop]
-      have hR0' : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row u2.rows 0#usize = ok (some rowA) := hRow0
-      have hW0 : rowA.wait_v6 = .None := rfl
-      simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte]
-      apply thenOk hR0'; dsimp only
-      rw [hW0]; simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-      change (do let o3 ← Queue.front bMetaRead bMetaWrite bPayRead bPayWrite qTx; _) = _
-      apply thenOk hFrontA; dsimp only
-      have hFitsA' : fits_family mPre.remote mPre.len u2.size4_max u2.size6_max = ok true := hFitsA
-      apply thenOk hFitsA'
-      simp only [↓reduceIte]
-      apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
-      exact hLoop1
-    unfold Udp.drop_unfit
-    have hCnt' : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count u2.rows = ok 2#usize := hCount2
-    rw [hCnt', Std.bind_ok, hLoop0, Std.bind_ok]; rfl
-  have hUdpSetSizes : Udp.set_sizes borrowUdpMem u1 1480#usize 1460#usize = ok u2 := by
-    unfold Udp.set_sizes
-    have hIsNone : core.option.Option.is_none u1.send_error = true := by simp [u1, hSendErr]
-    simp only [hIsNone, ↓reduceIte]; exact hDropUnfit
-  have hSockSetSizes : sockets.udp.UdpSockets.set_sizes borrowUdpSockMem
-      { s₅.udp with udp := u1 } 1480#usize 1460#usize iface1.stack.last_now =
-      ok { s₅.udp with udp := u2, payload4_max := 1472#usize, payload6_max := 1452#usize } := by
-    unfold sockets.udp.UdpSockets.set_sizes
-    apply thenOk (set_sizes_loop0_none borrowUdpSockMem { s₅.udp with udp := u1 } _ hSendErr)
-    apply thenOk hUdpSetSizes
-    apply thenOk cold_payload_max_1480
-    apply thenOk cold_payload_max_1460
-    exact thenOk (set_sizes_loop1_none borrowUdpSockMem
-      { s₅.udp with udp := u2, payload4_max := 1472#usize, payload6_max := 1452#usize } _ hSendErr) rfl
-  -- 2. `Udp.check_sources` promotes `.Unchecked -> .Held` on both rows and row 0's queued entry.
+  -- 1. `Udp.check_sources` promotes `.Unchecked -> .Held` on both rows and row 0's queued entry.
   obtain ⟨qTx', met', hChkTx, hView', hOct'⟩ :=
     check_sources_single_outbound_unchecked qTx mPre met pay portA iface1.stack.addresses view hLoc hRem hEnt
   let rowA' : BorrowRow := { concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' }
@@ -363,7 +281,7 @@ theorem borrow_cold_sync_sockets_slow
     apply thenOk hSrc4
     apply thenOk hCnt'
     exact thenOk hL0 rfl
-  -- 3. `Tcp.set_device_mtu` writes `iface1.cx.device_ip_mtu = 1500#u32`; `unblocked_cold`.
+  -- 2. `Tcp.set_device_mtu` writes `iface1.cx.device_ip_mtu = 1500#u32`; `unblocked_cold`.
   let tcpHostSynced : AppBorrowTcpHost := { s₅.tcp.host with device_mtu := iface1.cx.device_ip_mtu }
   let sSync : AppBorrowSockets := { s₅ with
     tcp := { s₅.tcp with host := tcpHostSynced, due_at := 0#u64, input := true, touched := true }
@@ -371,25 +289,6 @@ theorem borrow_cold_sync_sockets_slow
     config_gen := iface1.stack.config_gen }
   have hSyncRun : iface.InterfaceOf.sync_sockets_slow borrowTcpSocketsMemory borrowUdpSockMem iface1 s₅ =
       ok sSync := by
-    unfold iface.InterfaceOf.sync_sockets_slow
-    have hSrc : Stack.impl.sources iface1.stack = ok (bareIpLoopbackCidr.address, 0#u128) := by
-      simp only [StackEffect.sources_eq]; rw [cfg.sourcesEq]
-    have hSz : Stack.impl.sizes iface1.stack = ok (1480#usize, 1460#usize) := by
-      simp only [StackEffect.sizes_eq]; rw [cfg.sizesEq]
-    have hNow : Stack.impl.last_now iface1.stack = ok iface1.stack.last_now := StackEffect.last_now_eq _
-    have hAddr : Stack.impl.addresses iface1.stack = ok iface1.stack.addresses := StackEffect.addresses_eq _
-    have hSetAddr : borrowUdpSockMem.set_addresses s₅.udp.udp.addresses iface1.stack.addresses =
-        ok iface1.stack.addresses := rfl
-    have hTcpMtuRun : fictionet_layer_tcp.Tcp.set_device_mtu borrowTcpMemory s₅.tcp.host
-        iface1.cx.device_ip_mtu = ok tcpHostSynced := rfl
-    have hNoBoot : sockets.upper.SocketSet.has_ipv4_bootstrap borrowTcpSocketsMemory borrowUdpSockMem
-        { s₅ with tcp := { s₅.tcp with host := tcpHostSynced },
-                  udp := { s₅.udp with udp := u3, payload4_max := 1472#usize, payload6_max := 1452#usize } } =
-        ok false := by
-      unfold sockets.upper.SocketSet.has_ipv4_bootstrap
-      change facade.has_aux_flag s₅.config_gen = ok false
-      rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
-    have hGenRead : Stack.impl.config_gen iface1.stack = ok iface1.stack.config_gen := StackEffect.config_gen_eq _
     have hTcpUnblk : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
         borrowTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst tcpHostSynced = ok tcpHostSynced := by
       unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
@@ -408,18 +307,14 @@ theorem borrow_cold_sync_sockets_slow
       unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
       simp only [Std.bind_ok, hTcpUnblk, hUdpUnblk]
       rfl
-    apply thenOk hSrc
-    apply thenOk hSz
-    apply thenOk hNow
-    apply thenOk hAddr
-    apply thenOk hSetAddr
-    apply thenOk hSockSetSizes
-    apply thenOk hChkSources
-    apply thenOk hTcpMtuRun
-    apply thenOk hNoBoot
-    apply thenOk hGenRead
-    apply thenOk cfg.configGenNoAux
-    exact hUnblkCold
+    exact sync_sockets_slow_iff.2 ⟨iface1.stack.addresses, u3, _, _, false, _,
+      { stored := rfl
+        longest4 := by rw [cfg.sizesEq]; exact loopback_payload_limits.1
+        longest6 := by rw [cfg.sizesEq]; exact loopback_payload_limits.2
+        checks := by unfold syncedUdp; rw [cfg.sourcesEq, cfg.sizesEq]; exact hChkSources
+        flag := by rw [hConfigGen0]; exact borrowed_has_aux_flag_zero
+        keeps := cfg.configGenNoAux
+        unblocked := hUnblkCold }⟩
   exact ⟨qTx', met', sSync, hSyncRun, rfl, rfl, rfl, rfl, cfg.deviceMtu, rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, hView', hLoc, hRem, rfl, rfl, hOct'⟩
 

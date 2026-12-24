@@ -187,7 +187,7 @@ private theorem ColdWildcardEgressHistory.At.related_or_owed {history : ColdWild
   obtain ⟨_, rel | ⟨q, tagged, st⟩⟩ := initial
   · exact .inl rel
   · by_cases free : set.udp.udp.send_error = none
-    · exact .inl ⟨q, tagged, st.run, st.kept, st.notUnfit, st.body, st.slotSound free⟩
+    · exact .inl ⟨q, tagged, st.run, st.kept, st.body, st.slotSound free⟩
     · exact .inr ⟨free, q, tagged, st⟩
 
 /-- Native `prepare` of the wildcard tracked at index 0, in either phase. -/

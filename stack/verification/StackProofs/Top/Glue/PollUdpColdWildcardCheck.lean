@@ -1,25 +1,13 @@
-import StackProofs.Top.Glue.PollUdpColdWildcardDrain
+import StackProofs.Top.Glue.PollUdpColdWildcardPendingSync
 import StackProofs.Top.Glue.PollUdpColdWildcardRowCheck
 import StackProofs.Top.Glue.PollUdpRetainedBundleSync
 
-/-! # Cold UDP wildcard `InterfaceOf.sync_sockets_slow` continuation and drop elimination
+/-! # `Udp.check_sources` with a cold wildcard queued
 
-Lifts whole-call `InterfaceOf.sync_sockets_slow` through a single tracked cold
-wildcard occurrence (`ColdWildcardAdmissionRel` in `.unchecked` or `.syncedHeld`),
-building `RetainedUdpSyncReportReceipt` directly from `sync_sockets_slow_factor`
-and both native send-error drain runs (`preDrain` and `postDrain`):
-- **Elimination (`droppedBeforePrepare`):** if `drop_unfit` pops the tracked
-  wildcard before `prepare`, lower `Udp.pull` emits the exact report
-  `.Sent (.Refused .DoesNotFit)` inside `preReports ++ postReports` (distinct
-  from public `send_slice`'s `TooLarge`), and `ss'.udp.udp` enters
-  `RetainedUdpBundleRel` directly;
-- **Survived outcomes (`promotedHeld`, `stayedUnchecked`, `lostFallbackToUnchecked`):**
-  every surviving ordinary row `j ≠ occ.slot` and ordinary entry on `occ.slot`
-  rechecks via `RetainedSendOf.recheck`, while the tracked wildcard rechecks
-  under the exact same-family check (nonzero & non-group fallback → `.Held`,
-  otherwise `.Unchecked`, including loss of a previously held fallback, never
-  classified as named `Withdrawn`) with unchanged family-zero `local`, `remote`,
-  `port`, `offset`, `len`, and payload bytes. -/
+Every ordinary entry is checked again as `RetainedSendOf.recheck` says. The
+tracked wildcard is `.Held` when the host's source of its family is not zero and
+not a group address, and `.Unchecked` otherwise, also when it was held before.
+Its local address stays the zero of its family. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -50,7 +38,6 @@ private theorem check_sources_loop_cold_wildcard_body {mem : memory.Memory UM U 
     (hSlots : cNew.slotCount = cOld.slotCount) (hBoot : cNew.boot = cOld.boot)
     (hS4 : base.source4 = cNew.s4) (hS6 : base.source6 = cNew.s6) (hZ4 : base.size4_max = cNew.z4)
     (hZ6 : base.size6_max = cNew.z6) (hReads : UdpEffect.ReadsAs mem.AddressListInst base.addresses cNew.addrs)
-    (hNotUnfit : base.send_error = none ∨ base.send_error_at ≠ UNFIT)
     (hSlotLt : occ.slot.val < n.val) :
     let scOld := match phase with | .unchecked => SourceCheck.Unchecked | _ => .Held
     let phaseNew := if coldWildcardFallbackOk occ.family cNew.s4 cNew.s6 then ColdWildcardPhase.syncedHeld else .unchecked
@@ -128,7 +115,7 @@ private theorem check_sources_loop_cold_wildcard_body {mem : memory.Memory UM U 
           ColdWildcardBody mem cNew { base with rows := t } q ups n tagged occ pos phase := by
         have someCheck : phase.queuedCheck.isSome = true := by rcases ordinaryPhase with rfl | rfl <;> rfl
         exact
-          { slotLt := hSlotLt, config := ⟨hS4, hS6, hZ4, hZ6, hReads, hNotUnfit, hOkNew⟩,
+          { slotLt := hSlotLt, config := ⟨hS4, hS6, hZ4, hZ6, hReads, hOkNew⟩,
             bootstrapMode := hBm.trans hBoot.symm, ephemeral := ⟨hEph'.1.trans hEph.symm, hEph'.2⟩,
             count := hC, slots := hS.trans hSlots.symm, ports := hP, nodup := hNodup, apart := hA,
             heldPorts := hHeld,
@@ -334,7 +321,7 @@ private theorem check_sources_loop_cold_wildcard_body {mem : memory.Memory UM U 
   exact hStep (n.val - i.val) t i rfl hloop hFifoOther hFifoSlot hEmpty hCnt hSl hPorts hApart
     hBt hHeadsOther hHeadSlot hTag hER
 
-/-- `Udp.check_sources` step on `ColdWildcardPendingSync` (with `s.send_error = none`). -/
+/-- `Udp.check_sources` after the settings were written. A SEND error owed stays owed. -/
 theorem ColdWildcardPendingSync.check_sources_step
     {mem : memory.Memory UM U P Rows Addr}
     (hM : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -345,7 +332,6 @@ theorem ColdWildcardPendingSync.check_sources_step
     {raw4 : U32} {raw6 : U128} {targetAddrs : UdpEffect.AddressLists}
     (hPhase : phase = .unchecked ∨ phase = .syncedHeld)
     (ps : ColdWildcardPendingSync mem c₀ facts₀ n s l h q tagged occ pos phase raw4 raw6 targetAddrs)
-    (hNoErr : s.send_error = none)
     (run : Udp.check_sources mem s = ok s') :
     let lvNew : UdpLiveCfg :=
       { s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs,
@@ -355,18 +341,11 @@ theorem ColdWildcardPendingSync.check_sources_step
     Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ [.refresh lvNew]) { q with live := some lvNew } ∧
     Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ [.refresh lvNew]) h ∧
     ColdWildcardBody mem (cfgWithLive c₀ (some lvNew)) s' q.res (ups (projectUdpHistory h)) n tagged occ pos phaseNew ∧
-    s'.send_error = none := by
+    s'.send_error = s.send_error := by
   intro lvNew phaseNew
-  obtain ⟨p, hR4, hR6, hTA, pendingMode⟩ := ps.pending
+  obtain ⟨p, hR4, hR6, hTA, body⟩ := ps.pending
   subst hR4 hR6 hTA
   have hM' := UdpLayerRfc.Lawful.of_chain hM
-  have body : ColdWildcardBody mem (cfgWithLive c₀ q.live)
-      { s with source4 := p.old4, source6 := p.old6, addresses := p.oldAddrs }
-      q.res (ups (projectUdpHistory h)) n tagged occ pos phase := by
-    cases pendingMode with
-    | normal _ b => exact b
-    | unfitOrdinary _ err _ _ _ _ _ => rw [hNoErr] at err; cases err
-    | unfitWildcard _ _ err _ _ _ => rw [hNoErr] at err; cases err
   unfold Udp.check_sources at run
   obtain ⟨s4', hs4', run⟩ := Library.bind_ok_inv run; obtain ⟨cnt, hcnt, run⟩ := Library.bind_ok_inv run
   obtain ⟨out, hloop, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run
@@ -383,7 +362,7 @@ theorem ColdWildcardPendingSync.check_sources_step
     (by rw [hCNewEq]) (by rw [hCNewEq]) (by rw [hCNewEq]) (by rw [hCNewEq])
     rfl (by dsimp only [base]; rw [p.src6Eq, hCNewEq]) (by dsimp only [base]; exact body.config.size4_max)
     (by dsimp only [base]; exact body.config.size6_max) (by dsimp only [base]; rw [p.addrsEq, hCNewEq]; exact p.readsTarget)
-    (Or.inl hNoErr) body.slotLt s.rows 0#usize out
+    body.slotLt s.rows 0#usize out
     (by dsimp only [base, cNew, lvNew]; rw [hCNewEq]; dsimp only; rw [← p.src6Eq]; exact hloop)
     (fun j sj hj hne hr => by
       have h0 : ¬ j.val < (0#usize).val := Nat.not_lt_zero _
@@ -411,7 +390,7 @@ theorem ColdWildcardPendingSync.check_sources_step
   have hPhEq : (if coldWildcardFallbackOk occ.family cNew.s4 cNew.s6 then ColdWildcardPhase.syncedHeld else .unchecked) = phaseNew := by
     rfl
   rw [hOutEq, hPhEq] at hBody'
-  exact ⟨hRun', hKept', hBody', hNoErr⟩
+  exact ⟨hRun', hKept', hBody', rfl⟩
 
 end ColdWildcardCheck
 

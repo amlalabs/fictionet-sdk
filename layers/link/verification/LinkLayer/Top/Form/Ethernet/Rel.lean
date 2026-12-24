@@ -91,14 +91,7 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
   have hstep := post.step
   have hinv' := post.inv
   have hframe := post.frame
-  have hqEq : q'.nd = cs.state.nd ∧ q'.arp = cs.state.arp := by
-    cases rq with
-    | Install a =>
-      simp [_root_.Link.Calls.Step, readAddress4Request] at hstep
-      subst hstep; split <;> exact ⟨rfl, rfl⟩
-    | Withdraw a =>
-      simp [_root_.Link.Calls.Step, readAddress4Request] at hstep
-      subst hstep; exact ⟨rfl, rfl⟩
+  obtain ⟨hNd, hTable, hClock⟩ := address4_step_keeps hstep
   let cs' : LinkConfigState := { cs with state := q' }
   have heff : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := rfl
   have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep, rfl, rfl⟩
@@ -115,19 +108,19 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
         have hcap := body.cap_fresh.1
         unfold ResolutionCapacity pendingArpCount pendingNdCount at hcap ⊢
         rwa [hOwedUpLenEq, hNbEq, hNdEq], by
-        simpa [cs', heff, hqEq.2] using body.cap_fresh.2⟩
+        simpa [cs', heff, hTable, hClock] using body.cap_fresh.2⟩
       quiet := by
         intro hsome hnm
-        have := body.quiet (by simpa [cs', hNowEq, hqEq.1] using hsome) (by simpa [cs', hqEq.1] using hnm)
-        simpa [cs', heff, hNowEq, hqEq.1] using this
+        have := body.quiet (by simpa [cs', hNowEq, hNd] using hsome) (by simpa [cs', hNd] using hnm)
+        simpa [cs', heff, hNowEq, hNd] using this
       ns_late := by
         intro hdef p hp
-        have := body.ns_late (by simpa [cs', hNowEq, hqEq.1] using hdef) p (by simpa [cs', hqEq.1] using hp)
-        simpa [cs', hNowEq, hqEq.1] using this
+        have := body.ns_late (by simpa [cs', hNowEq, hNd] using hdef) p (by simpa [cs', hNd] using hp)
+        simpa [cs', hNowEq, hNd] using this
       quiet_next := by
         intro hsome
-        have := body.quiet_next (by simpa [cs', hNowEq, hqEq.1] using hsome)
-        simpa [cs', heff, hNowEq, hqEq.1] using this }⟩
+        have := body.quiet_next (by simpa [cs', hNowEq, hNd] using hsome)
+        simpa [cs', heff, hNowEq, hNd] using this }⟩
 
 /-- Direct `Link.set_ipv4_broadcasts` under `LinkConfigRel` (any ARP table), made
 while the Link's own clock may still be at an earlier `clock`: a poll with nothing due
@@ -230,7 +223,25 @@ theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
       LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' s'.now.val := by
     intro hcl
     rw [hnow'] at hcl ⊢
-    obtain ⟨hnm', hnod'⟩ := step_request_preserves_not_overdue hstep hcl.1 hcl.2.1 (own_hosts body.inv)
+    have hown_valid : ∀ o ∈ cs.state.nd.own,
+        _root_.Link.Nd.isUnspecified o.address = false ∧
+        _root_.Link.Nd.isLoopback o.address = false ∧
+        _root_.Link.Nd.isMulticast o.address = false := by
+      intro o ho
+      have hwf := LinkLayerNdWire.sender_wellFormed body.inv
+      have hmem : (cs.state.nd.sender (effectiveConfig c₀ cs)).assigned o.address ∨
+          (cs.state.nd.sender (effectiveConfig c₀ cs)).dadInProgress o.address := by
+        unfold _root_.Link.Calls.NdState.sender _root_.Link.Calls.NdState.assigned
+        cases hst : o.status with
+        | assigned _ => left; exact List.any_eq_true.mpr ⟨o, ho, by simp [hst]⟩
+        | tentative d =>
+          right; dsimp only; unfold _root_.Link.Calls.NdState.tentative _root_.Link.Calls.NdState.test
+          rw [Option.isSome_iff_exists]
+          cases hf : cs.state.nd.own.findSome? _ with
+          | some d' => exact ⟨d', rfl⟩
+          | none => have := List.findSome?_eq_none_iff.mp hf o ho; simp [hst] at this
+      exact hwf.addresses_ok o.address (hmem.elim Or.inl (fun hm => Or.inr (Or.inr hm)))
+    obtain ⟨hnm', hnod'⟩ := step_request_preserves_not_overdue hstep hcl.1 hcl.2.1 hown_valid
     exact LinkLayerTop.cleanAt_of_not_overdue hinv' (le_of_eq hnow') hnm' hnod'
   have hquiet' : Quiet (effectiveConfig c₀ cs) s' q' :=
     Quiet.of_clean hrun_es body.inv body.quiet (le_of_eq hnow'.symm) hnodef hclean

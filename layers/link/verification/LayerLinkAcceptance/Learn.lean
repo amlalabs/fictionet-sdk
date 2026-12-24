@@ -66,7 +66,7 @@ theorem deaf_refused : ¬ LearnRule deaf := by
     rw [unused] at this
     simp [taught] at this
   | full _ _ none =>
-    refine none NO_NEIGHBOUR ?_ (.inl free)
+    refine (none NO_NEIGHBOUR ?_).1 (.inl free)
     unfold rows
     rw [start.neighbours]
     simp

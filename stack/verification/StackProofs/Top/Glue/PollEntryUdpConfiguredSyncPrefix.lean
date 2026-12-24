@@ -7,8 +7,7 @@ import StackProofs.Top.Glue.ClockedSockets
 Replays `InterfaceOf.sync_sockets_slow` and the entire native `pollBeforeEgress`
 prefix under `openPollGuardedConfigApi` and `ConfiguredUdpSyncAdmission`
 (matching `ConfiguredSyncAdmission`'s exact shape):
-- `.setSizes` and `.checkSources` are discharged unconditionally from
-  `SyncSocketsSlowSteps.preDrainEmpty` and `SyncSocketsSlowSteps.postDrainEmpty`.
+- `.setSizes` and `.checkSources` need nothing.
 - `.setSources` carries the explicit caller-supplied `setSourcesAdmit` guard
   (never asserting an unproved universal source guard for all native runs).
 - Concrete discharge theorems cover unchanged-source runs and empty-TX runs
@@ -37,8 +36,7 @@ local notation "TcpRows" =>
 
 /-- Guarded counterpart of `ConfiguredSyncAdmission`: at every native sync
 point, supplies TCP MTU admission (when `allowTcp = false`) and the explicit
-`.setSources` guard `setSourcesAdmit`. Both `.setSizes` and `.checkSources` are
-discharged unconditionally by `sync_sockets_slow`'s error drains. -/
+`.setSources` guard `setSourcesAdmit`. -/
 abbrev ConfiguredUdpSyncAdmission
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (deviceMtu : U32) (allowTcp : Bool)
@@ -53,13 +51,12 @@ abbrev ConfiguredUdpSyncAdmission
     (∀ addrs', udp.set_addresses ss.udp.udp.addresses s.stack.addresses = ok addrs' →
       setSourcesAdmit ss.udp.udp s.stack.sources.1 s.stack.sources.2 addrs')
 
-/-- Replay all 7 native `sync_sockets_slow` steps under the guarded sync API:
-`.setSizes` and `.checkSources` are admitted unconditionally from `preDrainEmpty`
-and `postDrainEmpty`, while `.setSources` consumes the explicit guard. -/
+/-- Replay the calls of `sync_sockets_slow` under the guarded sync API. `.setSources` uses the
+explicit guard. -/
 theorem sync_sockets_slow_steps_reach_with_guarded_sync_admission
     {deviceMtu : U32} {Q A : Type} {api : Api Layers Q A} {initial joined : Layers}
     {s : iface.InterfaceOf R MB} {ss ss' : Socks} {control : Control}
-    {addrs' uPre uSized uDrained uChecked tMtu} {allowTcp : Bool}
+    {addrs' uChecked tMtu} {allowTcp : Bool}
     {setSourcesAdmit : UdpState → U32 → U128 → Addr → Prop}
     (tcpAdmission : allowTcp = true ∨ s.cx.device_ip_mtu = ss.tcp.host.device_mtu)
     (udpSourceAdmission : setSourcesAdmit ss.udp.udp s.stack.sources.1 s.stack.sources.2 addrs')
@@ -68,36 +65,29 @@ theorem sync_sockets_slow_steps_reach_with_guarded_sync_admission
     (prior : PollReach tcp udp
       (chainGuardedSocketSyncApi tcp udp api allowTcp (UdpSyncCallAdmit setSourcesAdmit)) initial joined)
     (related : Related s ss control joined)
-    (steps : SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu) :
+    (steps : SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu) :
     PollReach tcp udp
       (chainGuardedSocketSyncApi tcp udp api allowTcp (UdpSyncCallAdmit setSourcesAdmit))
       initial (joinedView s ss' control) := by
   unfold Related at related; subst joined
-  rcases steps with ⟨_, hpre, hpreNone, hsizes, hpost, hpostNone, hchk, hmtu, hunb⟩
+  rcases steps with ⟨_, hchk, hmtu, hunb⟩
   let tick := s.stack.last_now
   let j0 : Layers := joinedView s ss control
   let j1 : Layers := { j0 with upper := { j0.upper with
     second := { ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' } } }
-  let j2 : Layers := { j1 with upper := { j1.upper with second := uPre } }
-  let j3 : Layers := { j2 with upper := { j2.upper with second := uSized } }
-  let j4 : Layers := { j3 with upper := { j3.upper with second := uDrained } }
-  let j5 : Layers := { j4 with upper := { j4.upper with second := uChecked } }
+  let j3 : Layers := { j1 with upper := { j1.upper with second := syncedUdp s ss.udp.udp addrs' } }
+  let j5 : Layers := { j3 with upper := { j3.upper with second := uChecked } }
   let j6 : Layers := { j5 with upper := { j5.upper with first := tMtu } }
   have r1 := prior.append (udp_set_sources_guarded_reaches_joined tick s.stack.sources.1 s.stack.sources.2 addrs'
     (allowTcp := allowTcp) (udpAdmit := UdpSyncCallAdmit setSourcesAdmit) udpSourceAdmission)
-  have r2 := r1.append ((embed ((udp_error_drain_reaches_joined
-    (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    (joined := j1) hpre).withScheduleCalls)).withGuardedSocketSyncCalls)
-  have r3 := r2.append (udp_set_sizes_guarded_reaches_joined (joined := j2) tick (Or.inl hpreNone) hsizes)
-  have r4 := r3.append ((embed ((udp_error_drain_reaches_joined
-    (tcpApi := TcpLayerTopJoin.tcpHostApiWithSettleOn tcp.fictionet_layer_tcpmemoryMemoryInst deviceMtu)
-    (joined := j3) hpost).withScheduleCalls)).withGuardedSocketSyncCalls)
-  have r5 := r4.append (udp_check_sources_guarded_reaches_joined (joined := j4) tick (Or.inl hpostNone) hchk)
+  have r3 := r1.append (udp_set_sizes_guarded_reaches_joined (joined := j1) tick trivial
+    (udp_set_sizes_run _ _ s.stack.sizes.1 s.stack.sizes.2))
+  have r5 := r3.append (udp_check_sources_guarded_reaches_joined (joined := j3) tick trivial hchk)
   have r6 : PollReach tcp udp
       (chainGuardedSocketSyncApi tcp udp api allowTcp (UdpSyncCallAdmit setSourcesAdmit)) initial j6 := by
     by_cases hsame : s.cx.device_ip_mtu = ss.tcp.host.device_mtu
     · have htEq := (Library.ok_inj ((TcpTop.set_device_mtu_same hsame.symm).symm.trans hmtu)).symm
-      have hj6 : j6 = j5 := by dsimp only [j6, j5, j4, j3, j2, j1, j0, joinedView]; rw [htEq]
+      have hj6 : j6 = j5 := by dsimp only [j6, j5, j3, j1, j0, joinedView]; rw [htEq]
       rw [hj6]; exact r5
     · exact r5.append (tcp_set_device_mtu_guarded_reaches_joined (joined := j5) tick
         (tcpAdmission.resolve_right hsame) hmtu)
@@ -123,7 +113,7 @@ theorem sync_sockets_slow_reaches_guarded_by_rows
       PollReach tcp udp (openPollGuardedConfigApi tcp udp deviceMtu allowTcp (UdpSyncCallAdmit setSourcesAdmit))
         initial final ∧
       RelatedByRows TcpRows s ss' control final := by
-  obtain ⟨addrs, pre, sized, drained, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨addrs, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
   have mtu := steps.setDeviceMtu; unfold fictionet_layer_tcp.Tcp.set_device_mtu at mtu
   have mtuEq := Library.ok_inj mtu
   have pair := steps.unblocked s.stack.turn control.holder
@@ -142,10 +132,9 @@ theorem sync_sockets_slow_reaches_guarded_by_rows
     tcp_unblocked_rows rows (by rw [← mtuEq]; exact related.1) tcpUnblocked
   let beforeView : Socks := { ss with tcp := { ss.tcp with host := { ss.tcp.host with rows := joined.upper.first.rows } } }
   let afterView : Socks := { ss' with tcp := { ss'.tcp with host := { ss'.tcp.host with rows := written } } }
-  have observed : SyncSocketsSlowSteps tcp udp s beforeView afterView addrs pre sized drained checked
+  have observed : SyncSocketsSlowSteps tcp udp s beforeView afterView addrs checked
       { mtuHost with rows := joined.upper.first.rows } := by
-    refine ⟨steps.setAddresses, steps.preDrain, steps.preDrainEmpty, steps.setSizes, steps.postDrain,
-      steps.postDrainEmpty, steps.checkSources, ?_, ?_⟩
+    refine ⟨steps.setAddresses, steps.checkSources, ?_, ?_⟩
     · unfold fictionet_layer_tcp.Tcp.set_device_mtu; rw [← mtuEq]
     · intro turn holder
       change (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked
@@ -317,10 +306,10 @@ theorem pull_phase_reaches_guarded_config_by_rows
       obtain ⟨final, finalReach, finalRows⟩ :=
         sync_sockets_slow_reaches_guarded_by_rows tcpRows phaseReach maintainedRows synced hTcp hUdp
       have readyMiddle := PrefixUdp.maintenance_ready udpRows (s := s) ready maintained
-      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
+      obtain ⟨_, _, _, error, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
         clock, turn, medium, due, syncReports.trans reports, syncTcp.trans tcpNotice,
-        syncUdp.trans udpNotice, fun quiet => ⟨empty, sync_preserves_waiting_false udpRows readyMiddle synced (udpQuiet quiet).2⟩⟩
+        syncUdp.trans udpNotice, fun quiet => ⟨error.trans (udpQuiet quiet).1, sync_preserves_waiting_false udpRows readyMiddle synced (udpQuiet quiet).2⟩⟩
 
 /-- Guarded replay of the ordinary ingress and pull phase before egress. -/
 theorem ordinary_before_egress_reaches_guarded_config_by_rows

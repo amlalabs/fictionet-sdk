@@ -73,7 +73,6 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
     (hSizes : ifc.stack.sizes = (1480#usize, 1460#usize))
     (hTcpDef : ss.tcp.host.deferred_mask = 0#u8)
     (hClear : (ss.config_gen &&& 9223372036854775808#u64) = 0#u64)
-    (hUdpErr : ss.udp.udp.send_error = none)
     (hUdpDef : ss.udp.udp.deferred_at = core.num.U64.MAX)
     (hRows : ss.udp.udp.rows.slice.val = [x, x]) (hxAddr : x.address = none) (hxTx : x.tx.len = 0#usize) :
     ∃ (rows : alloc.vec.Vec RoutedUdpRow) (gen : U64),
@@ -112,54 +111,6 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
   have hVal : uSized.rows.slice.val = [x, x] := hRows
   have hR0At : uSized.rows.slice.val[(0#usize : Usize).val]? = some x := by rw [hVal]; rfl
   have hR1At : uSized.rows.slice.val[(1#usize : Usize).val]? = some x := by rw [hVal]; rfl
-  have hDropUnfit : fictionet_layer_udp.Udp.drop_unfit udpMem uSized = ok uSized := by
-    unfold fictionet_layer_udp.Udp.drop_unfit
-    refine thenOk hRowCount ?_
-    have hRowAt : ∀ i (r : RoutedUdpRow), uSized.rows.slice.val[i.val]? = some r →
-        udpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row uSized.rows i = ok (some r) := by
-      intro i r hr
-      change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice RoutedUdpRow)
-        (alloc.vec.Vec.Insts.CoreConvertAsMutSlice RoutedUdpRow) uSized.rows i = _
-      unfold layer.Rows.Blanket.row
-      refine thenOk (a := uSized.rows.slice) rfl ?_
-      unfold core.slice.Slice.get; rw [← hr]; rfl
-    have hFront0 : fictionet_layer_udp.Queue.front metaRead metaWrite payRead payWrite x.tx = ok none := by
-      unfold fictionet_layer_udp.Queue.front; simp [hxTx]
-    have hFront1 : fictionet_layer_udp.Queue.front metaRead metaWrite payRead payWrite x.tx = ok none := by
-      unfold fictionet_layer_udp.Queue.front; simp [hxTx]
-    rw [fictionet_layer_udp.Udp.drop_unfit_loop]
-    simp only [show (0#usize : Usize) < 2#usize by decide, ↓reduceIte, hRowAt 0#usize x hR0At,
-      Std.bind_ok]
-    cases x.wait_v6 <;>
-    · simp only [Bool.false_eq_true, ↓reduceIte, hFront0, Std.bind_ok,
-        StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
-      rw [fictionet_layer_udp.Udp.drop_unfit_loop]
-      simp only [show (1#usize : Usize) < 2#usize by decide, ↓reduceIte, hRowAt 1#usize x hR1At,
-        Std.bind_ok]
-      cases x.wait_v6 <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte, hFront1, Std.bind_ok,
-          StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl]
-        rw [fictionet_layer_udp.Udp.drop_unfit_loop]
-        simp
-  have hSetSizes : sockets.udp.UdpSockets.set_sizes udpSockMem { ss.udp with udp := u0 }
-      1480#usize 1460#usize ifc.stack.last_now =
-      ok { ss.udp with udp := uSized, payload4_max := 1472#usize, payload6_max := 1452#usize } := by
-    unfold sockets.udp.UdpSockets.set_sizes
-    refine thenOk (set_sizes_loop0_none udpSockMem { ss.udp with udp := u0 } ifc.stack.last_now hUdpErr) ?_
-    have hUdpSizes : fictionet_layer_udp.Udp.set_sizes udpMem u0 1480#usize 1460#usize = ok uSized := by
-      unfold fictionet_layer_udp.Udp.set_sizes
-      have hNone : core.option.Option.is_none u0.send_error = true := by
-        rw [show u0.send_error = none from hUdpErr]; rfl
-      simp only [hNone, ↓reduceIte]
-      exact hDropUnfit
-    refine thenOk hUdpSizes ?_
-    have hP4 : sockets.udp.payload_max 1480#usize fictionet_layer_udp.LENGTH4_MAX = ok 1472#usize :=
-      payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH4_MAX; decide)
-    have hP6 : sockets.udp.payload_max 1460#usize fictionet_layer_udp.LENGTH6_MAX = ok 1452#usize :=
-      payload_max_eq_of_val (by unfold fictionet_layer_udp.LENGTH6_MAX; decide)
-    refine thenOk hP4 (thenOk hP6 ?_)
-    exact thenOk (set_sizes_loop1_none udpSockMem
-      { ss.udp with udp := uSized, payload4_max := 1472#usize, payload6_max := 1452#usize } ifc.stack.last_now hUdpErr) rfl
   let x' : RoutedUdpRow := { x with address := none, checked4 := .Held, checked6 := .Unchecked }
   let rows1 := alloc.vec.Vec.mk (uSized.rows.slice.set_opt 0#usize (some x'))
   let rows2 := alloc.vec.Vec.mk (rows1.slice.set_opt 1#usize (some x'))
@@ -224,29 +175,13 @@ theorem routed_sync_rows (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (
   let udpSynced := { ss.udp with udp := uChecked, payload4_max := 1472#usize, payload6_max := 1452#usize }
   obtain ⟨gen, genCall, _⟩ := has_aux_flag_aux_gen_set ifc.stack.config_gen false
   refine ⟨rows2, gen, ?_, genCall, hRows2⟩
-  unfold iface.InterfaceOf.sync_sockets_slow
-  apply thenOk (show Stack.impl.sources ifc.stack = ok (bareIpLoopbackCidr.address, 0#u128) from
-    congrArg ok hSources)
-  apply thenOk (show Stack.impl.sizes ifc.stack = ok (1480#usize, 1460#usize) from congrArg ok hSizes)
-  apply thenOk (a := ifc.stack.last_now) rfl
-  apply thenOk (a := ad) rfl
-  apply thenOk (a := ad) rfl
-  apply thenOk hSetSizes
-  apply thenOk hCheckSrc
-  have tcpCall : fictionet_layer_tcp.Tcp.set_device_mtu
-      vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host ifc.cx.device_ip_mtu =
-      ok { ss.tcp.host with device_mtu := ifc.cx.device_ip_mtu } := rfl
-  apply thenOk tcpCall
-  have hBoot : sockets.upper.SocketSet.has_ipv4_bootstrap vecTcpSocketsMemory udpSockMem
-      { ss with
-        tcp := { ss.tcp with host := { ss.tcp.host with device_mtu := ifc.cx.device_ip_mtu } }
-        udp := udpSynced } = ok false := by
-    unfold sockets.upper.SocketSet.has_ipv4_bootstrap
-    exact tcp_loopback_has_aux_flag_false_of_clear _ hClear
-  apply thenOk hBoot
-  apply thenOk (a := ifc.stack.config_gen) rfl
-  apply thenOk genCall
-  exact owned_unblocked_cold _ hTcpDef hUdpDef
+  exact sync_sockets_slow_iff.2 ⟨ad, uChecked, _, _, false, gen,
+    { stored := rfl
+      longest4 := by rw [hSizes]; exact loopback_payload_limits.1
+      longest6 := by rw [hSizes]; exact loopback_payload_limits.2
+      checks := by unfold syncedUdp; rw [hSources, hSizes]; exact hCheckSrc
+      flag := tcp_loopback_has_aux_flag_false_of_clear _ hClear, keeps := genCall
+      unblocked := owned_unblocked_cold _ hTcpDef hUdpDef }⟩
 
 /-- The frame cycle of the routed loopback's first poll: the drain moves the
 IP clock, the TCP turn finds nothing, and the poll reports a change only if an
@@ -302,7 +237,7 @@ theorem routed_finish (s : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     have owes : StackEffect.owesNow polled.stack = false :=
       StackEffect.owesNow_empty ready.icmpEmpty
-    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_eq, owes]
+    simp [readTime, dueAtClock, clocked, exactTurn, StackEffect.quiet_unasked, owes]
   have drain := routed_loopback_lower_drain s r0 r1 ready stamp ⟨[], none⟩ false
   simp [iface.InterfaceOf.finish_frame_cycle, iface.egress.InterfaceOf.egress_loop,
     iface.egress.InterfaceOf.egress_for_queues, iface.egress.InterfaceOf.egress_until_blocked,

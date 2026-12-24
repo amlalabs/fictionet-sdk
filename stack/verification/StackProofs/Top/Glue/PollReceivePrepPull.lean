@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.TransportReportDrain
 import FictionetStack.Groups.next_config_gen
 import StackProofs.Top.Glue.SocketUdpDrains
 import FictionetStack.Groups.sockets_upper_SocketSet_pull_transports
-import FictionetStack.Groups.sockets_udp_UdpSockets_set_sizes_loop0
 import FictionetLayerUdp.Groups.Udp_next_sender_deferred_loop
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
 import StackProofs.Effect.Stack.ConfigGen
@@ -519,7 +518,7 @@ section SendErrorDrain
 variable {UM UE Meta Payload UdpRows Addresses : Type}
 
 /-- UDP's own pulls, from a state that owes a SEND error until none is owed: what
-`UdpSockets.set_sizes_loop0` and `set_sizes_loop1` do to the UDP state. -/
+`report_failed_v6` does to the UDP state. -/
 inductive UdpSendErrorDrain
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses) (now : U64) :
     fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses →
@@ -534,34 +533,6 @@ inductive UdpSendErrorDrain
         mem).pull u now = ok (p, mid))
       (rest : UdpSendErrorDrain mem now mid out) :
       UdpSendErrorDrain mem now u out
-
-/-- When `send_error` is `none`, `set_sizes_loop0` stops immediately. -/
-theorem set_sizes_loop0_none
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses) (now : U64)
-    (noErr : s.udp.send_error = none) :
-    sockets.udp.UdpSockets.set_sizes_loop0 udp s now =
-      ok (s.set, s.udp.rows, s.udp.turn, s.udp.chosen,
-        s.udp.source4, s.udp.source6, s.udp.addresses,
-        s.udp.size4_max, s.udp.size6_max, s.udp.send_error,
-        s.udp.send_error_at, s.udp.ephemeral_key, s.udp.ephemeral_binds,
-        s.udp.deferred_at, s.udp.bootstrap, s.udp.too_big, s.udp.config, s.entries,
-        s.count, s.queue_entries, s.queue_bytes) := by
-  rw [sockets.udp.UdpSockets.set_sizes_loop0.eq_def]
-  simp [noErr, core.option.Option.is_some]
-
-/-- When `send_error` is `none`, `set_sizes_loop1` stops immediately. -/
-theorem set_sizes_loop1_none
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (s : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses) (now : U64)
-    (noErr : s.udp.send_error = none) :
-    sockets.udp.UdpSockets.set_sizes_loop1 udp s now =
-      ok (s.set, s.udp.rows, s.udp.turn, s.udp.chosen, s.udp.source4, s.udp.source6, s.udp.addresses,
-        s.udp.size4_max, s.udp.size6_max, s.udp.send_error, s.udp.send_error_at, s.udp.ephemeral_key,
-        s.udp.ephemeral_binds, s.udp.deferred_at, s.udp.bootstrap, s.udp.too_big, s.udp.config, s.entries,
-        s.count, s.queue_entries, s.queue_bytes, s.payload4_max, s.payload6_max) := by
-  rw [sockets.udp.UdpSockets.set_sizes_loop1.eq_def]
-  simp [noErr, core.option.Option.is_some]
 
 /-- The drain, without its reports. -/
 theorem _root_.StackGlue.UdpRefusalPulls.toDrain
@@ -580,39 +551,6 @@ theorem UdpSendErrorDrain.pulls
   induction run with
   | done noErr => exact ⟨[], .done noErr⟩
   | step someErr pull _ ih => exact ⟨_, .step someErr pull ih.choose_spec⟩
-
-/-- Every terminating `set_sizes_loop0` drains UDP's refusals, notes each to its socket, and keeps the
-rest of the set. -/
-theorem set_sizes_loop0_to_drain
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses) (now : U64)
-    (s : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses) (out)
-    (run : sockets.udp.UdpSockets.set_sizes_loop0 udp s now = ok out) :
-    let final := udpSetOf0 s out
-    UdpSendErrorDrain udp.fictionet_layer_udpmemoryMemoryInst now s.udp final.udp ∧
-      final.udp.send_error = none ∧ final.set = s.set ∧
-      (∃ reports, UdpRefusalPulls udp.fictionet_layer_udpmemoryMemoryInst now s.udp reports final.udp ∧
-        UdpSetAfter udp s final final.udp reports) ∧
-      final.count = s.count ∧ final.queue_entries = s.queue_entries ∧ final.queue_bytes = s.queue_bytes := by
-  obtain ⟨reports, pulls, after⟩ := set_sizes_loop0_drained run
-  exact ⟨pulls.toDrain, pulls.ends, after.set_eq, ⟨reports, pulls, after⟩, after.count_eq,
-    after.queue_entries_eq, after.queue_bytes_eq⟩
-
-/-- Every terminating `set_sizes_loop1` drains UDP's refusals, notes each to its socket, and keeps the
-rest of the set. -/
-theorem set_sizes_loop1_to_drain
-    (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses) (now : U64)
-    (s : sockets.udp.UdpSockets UM UE Meta Payload UdpRows Addresses) (out)
-    (run : sockets.udp.UdpSockets.set_sizes_loop1 udp s now = ok out) :
-    let final := udpSetOf out
-    UdpSendErrorDrain udp.fictionet_layer_udpmemoryMemoryInst now s.udp final.udp ∧
-      final.udp.send_error = none ∧ final.set = s.set ∧
-      (∃ reports, UdpRefusalPulls udp.fictionet_layer_udpmemoryMemoryInst now s.udp reports final.udp ∧
-        UdpSetAfter udp s final final.udp reports) ∧
-      final.count = s.count ∧ final.queue_entries = s.queue_entries ∧ final.queue_bytes = s.queue_bytes ∧
-      final.payload4_max = s.payload4_max ∧ final.payload6_max = s.payload6_max := by
-  obtain ⟨reports, pulls, after⟩ := set_sizes_loop1_drained run
-  exact ⟨pulls.toDrain, pulls.ends, after.set_eq, ⟨reports, pulls, after⟩, after.count_eq,
-    after.queue_entries_eq, after.queue_bytes_eq, after.payload4_max_eq, after.payload6_max_eq⟩
 
 end SendErrorDrain
 
@@ -728,8 +666,6 @@ end PullPhase
 #print axioms udp_prepare_no_frame_when_rows_empty
 #print axioms udp_quiet_pull_general
 #print axioms udp_quiet_pull_nothing
-#print axioms set_sizes_loop0_to_drain
-#print axioms set_sizes_loop1_to_drain
 #print axioms poll_maintenance_now_eq
 #print axioms pull_phase_eq
 #print axioms pull_phase_no_sync_related

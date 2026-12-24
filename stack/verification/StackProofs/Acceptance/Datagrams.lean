@@ -129,16 +129,16 @@ inductive Finishes (d : Datagram) : Outcome → UdpEv → Prop where
       (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
       Finishes d (.reported why) item
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) {report : Ab}
-      (is : report = .Sent (.Refused why)) (item : UdpEv)
+      (is : report = .Unsent d.slot why d.to_.remote.address) (item : UdpEv)
       (here : item = .up (.record report) ∨ item = .up (.answer (.inl (.inr (.Up report))))) :
       Finishes d (.refused why) item
 
 /-- The item ends a datagram. -/
 def ends : UdpEv → Bool
   | .down (.unit _ _) => true
-  | .up (.record (.IpResult (some _) (.Refused _))) | .up (.record (.Sent (.Refused _)))
+  | .up (.record (.IpResult (some _) (.Refused _))) | .up (.record (.Unsent _ _ _))
   | .up (.answer (.inl (.inr (.Up (.IpResult (some _) (.Refused _))))))
-  | .up (.answer (.inl (.inr (.Up (.Sent (.Refused _)))))) => true
+  | .up (.answer (.inl (.inr (.Up (.Unsent _ _ _))))) => true
   | _ => false
 
 /-- What may pass beside the ordinary items: the end of a datagram, the request for one that IP did
@@ -165,12 +165,13 @@ inductive UdpCall where
   | received (slot : Usize) (held : fictionet_interface_datagrams_with_ports.Held Usize) (octets : List U8)
   | closed (slot : Usize)
 
+/-- The socket is the one that the call names, as in `udpReading.above`, by which `rfc/udp` judges the answer. -/
 def udpCallOf (call : UdpLayerSim.Qy) (answer : UdpLayerSim.An) : Option UdpCall :=
   match call, answer with
   | (.Bind request, _), (some (.Bound (.Bound port) (some slot)), _) => some (.bound request port slot)
-  | (.Receive _, _), (some (.Received slot (some held)), out) =>
+  | (.Receive slot, _), (some (.Received _ (some held)), out) =>
     some (.received slot held (out.val.take held.datagram.data.val))
-  | (.Close _, _), (some (.Closed slot), _) => some (.closed slot)
+  | (.Close slot, _), (some (.Closed _), _) => some (.closed slot)
   | _, _ => none
 
 def udpCalls : List UdpEv → List UdpCall

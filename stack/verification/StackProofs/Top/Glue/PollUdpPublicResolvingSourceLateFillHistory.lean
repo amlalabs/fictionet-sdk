@@ -118,7 +118,7 @@ theorem PublicSourceState.filled {UM U P Rows Addr : Type} {mem : memory.Memory 
     PublicSourceState mem c₀ facts₀ n u' l h q tagged entries lookups refusal := by
   have error : u'.send_error = u.send_error := by rw [filled.fields]
   have at_ : u'.send_error_at = u.send_error_at := by rw [filled.fields]
-  refine ⟨st.run, st.kept, by rw [error, at_]; exact st.notUnfit, st.body.filled storage.rows filled,
+  refine ⟨st.run, st.kept, st.body.filled storage.rows filled,
     by rw [error]; exact st.slotSound, by rw [error]; exact st.lookupSound, fun i sock read => ?_⟩
   obtain ⟨o, _, was, _⟩ := storage.rows.1 u.rows i
   cases o with

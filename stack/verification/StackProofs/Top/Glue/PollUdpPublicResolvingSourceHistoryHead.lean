@@ -22,7 +22,6 @@ def PublicSourceEntry.settled : PublicSourceEntry → PublicSourceEntry
   | .wildcard t => .wildcard t.settled
   | .named t => .named t
   | .bootstrap t => .bootstrap t
-  | .late occ pos => .late occ pos
 
 /-- `e` with its index `pos`. -/
 def PublicSourceEntry.at_ (e : PublicSourceEntry) (pos : Nat) : PublicSourceEntry :=
@@ -30,7 +29,6 @@ def PublicSourceEntry.at_ (e : PublicSourceEntry) (pos : Nat) : PublicSourceEntr
   | .wildcard t => .wildcard { t with pos := pos }
   | .named t => .named { t with pos := pos }
   | .bootstrap t => .bootstrap { t with pos := pos }
-  | .late occ _ => .late occ pos
 
 /-- `g` on the entries of row `i`, and the others as they are. -/
 def PublicSourceEntry.onRow (i : Usize) (g : PublicSourceEntry → PublicSourceEntry) (e : PublicSourceEntry) :
@@ -55,7 +53,7 @@ theorem PublicSourceEntry.at_match {e : PublicSourceEntry} {p : Nat} {pay : List
 theorem PublicSourceEntry.settled_match {e : PublicSourceEntry} {pay : List U8} {m : Meta} :
     e.settled.Match pay m ↔ e.Match pay m := by
   cases e with
-  | named _ | bootstrap _ | late _ _ => rfl
+  | named _ | bootstrap _ => rfl
   | wildcard t => unfold Match settled; dsimp only; rw [t.settled_check]; rfl
 
 /-- A settled phase does not read the sender selection or the report slot. -/
@@ -63,7 +61,7 @@ theorem PublicSourceEntry.settled_phase {e : PublicSourceEntry} {c : Cfg} {chose
     {err err' : Option fictionet_interface_datagrams.SendRefusal} (h : e.QueuedPhase c chosen err) :
     e.settled.QueuedPhase c chosen' err' := by
   cases e with
-  | named _ | bootstrap _ | late _ _ => exact h
+  | named _ | bootstrap _ => exact h
   | wildcard t =>
     obtain ⟨occ, pos, phase⟩ := t
     cases phase with
@@ -72,7 +70,7 @@ theorem PublicSourceEntry.settled_phase {e : PublicSourceEntry} {c : Cfg} {chose
 
 @[simp] theorem PublicSourceEntry.settled_settled (e : PublicSourceEntry) : e.settled.settled = e.settled := by
   cases e with
-  | named _ | bootstrap _ | late _ _ => rfl
+  | named _ | bootstrap _ => rfl
   | wildcard t => obtain ⟨occ, pos, phase⟩ := t; cases phase <;> rfl
 
 theorem publicSourceAt_map {f : PublicSourceEntry → PublicSourceEntry}
@@ -244,7 +242,7 @@ theorem PublicSourceBody.with_selection {mem : memory.Memory UM U P Rows Addr} {
   · have old := b.queuedPhase t' ht'
     obtain ⟨e, _, rfl⟩ := List.mem_map.mp ht'
     cases e with
-    | named _ | bootstrap _ | late _ _ => exact old
+    | named _ | bootstrap _ => exact old
     | wildcard t => obtain ⟨occ, pos, phase⟩ := t; cases phase <;> exact old
   · obtain ⟨s0, _, h0, rfl⟩ := back hi h1
     exact b.heads i s0 hi h0 hLen
@@ -376,7 +374,7 @@ theorem PublicSourceBody.entry_left {mem : memory.Memory UM U P Rows Addr} {c : 
     rw [PublicSourceEntry.onRow_here at_]
     have old := b.queuedPhase o ho
     cases o with
-    | named _ | bootstrap _ | late _ _ => exact old
+    | named _ | bootstrap _ => exact old
     | wildcard t =>
       obtain ⟨occ, pos, phase⟩ := t
       cases phase with

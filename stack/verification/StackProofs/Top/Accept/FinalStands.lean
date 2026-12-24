@@ -1,0 +1,116 @@
+import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.ProgramTrace
+import StackProofs.Top.Accept.RunSteps
+import StackProofs.Top.Accept.StartsAtStation
+import StackProofs.Top.Accept.SettingsStand
+import StackProofs.Top.Accept.TcpStand
+
+/-! # What stands between two calls of a program
+
+`Stood o s n state m g r` is all that the clauses proved for one call read of the state before it, one
+field a group: the state is reached at the model `m`, with the records `r` and the ledger `g` true of it
+(`StandsWith`); the settings (`SettingsStand`); where the record of Link started (`StartsAtStation`); the
+clock and the dials of TCP (`TcpStand`).
+
+`Stands` is the same with the device and the model under an exists: it has the type `CallReplays` asks,
+since a program trace names no device between two calls.
+
+`CallRan` is one call from such a state with all that the join fixes for it: the step of the model its
+native code made (`Saw`), in the order of its device calls (`Ordered`), with what it put on the logs of IP
+and Link named (`LowerShown`), the step of the run
+(`RunStepOf`) and the items of what UDP logged. Every clause of the join is stated of these.
+
+Nothing here is a clause of the whole-stack statement. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll StackAcceptJoin
+
+variable {p : PublicProfile}
+
+/-- What stands at a state, with the model named. -/
+structure Stood (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m : PublicModel p) (g : Program)
+    (r : Records) : Prop where
+  with_ : StandsWith o s n state m g r
+  settings : SettingsStand s state m g
+  starts : StartsAtStation n m
+  tcp : TcpStand o s g r
+
+/-- The medium of the native Link is the one of the settings. -/
+theorem Stood.medium {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
+    {r : Records} (stood : Stood o s n state m g r) : state.ifaceState.stack.link.medium = s.medium :=
+  stood.with_.reached.lower.medium.trans stood.settings.model.medium.symm
+
+/-- What stands between two calls: on some device, at some model. -/
+def Stands (o : Offsets) (s : Settings) (n : Nat) (iface : p.Iface) (sockets : p.Sockets) (g : Program)
+    (r : Records) : Prop :=
+  ∃ (dev : p.D) (m : PublicModel p), Stood o s n ⟨iface, dev, sockets⟩ m g r
+
+/-- It does not read the device: it moves to any device of any type. -/
+theorem Stood.on {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p} {g : Program}
+    {r : Records} (stood : Stood o s n state m g r) {D : Type} (driver : device.Device D) (device : D) :
+    Stood (p := p.on driver) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelOn m driver) g r :=
+  { stood with
+    with_ :=
+      { reached := reached_on stood.with_.reached driver device
+        records := { stood.with_.records with }
+        program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
+        table := tcpTableKept_on stood.with_.table driver }
+    settings := stood.settings.on driver device
+    starts := { stood.starts with } }
+
+/-- And back to the device type of the profile. -/
+theorem Stood.back {o : Offsets} {s : Settings} {n : Nat} {D : Type} {driver : device.Device D}
+    {state : (p.on driver).State} {m : PublicModel (p.on driver)} {g : Program} {r : Records}
+    (stood : Stood o s n state m g r) (device : p.D) :
+    Stood (p := p) o s n ⟨state.ifaceState, device, state.sockets⟩ (modelBack m) g r :=
+  { stood with
+    with_ :=
+      { reached := reached_back stood.with_.reached device
+        records := { stood.with_.records with }
+        program := { stood.with_.program with tcp := fun h e named => { stood.with_.program.tcp h e named with } }
+        table := tcpTableKept_back (driver := driver) stood.with_.table }
+    settings := stood.settings.back device
+    starts := { stood.starts with } }
+
+/-- One call from a state that stands, with the step of the model its code made, the step of the run and
+the items of what UDP logged in it. -/
+structure CallRan (o : Offsets) (s : Settings) (n : Nat) {before after : p.State} (call : PublicCall p before after)
+    (m next : PublicModel p) (seen : List (PublicObservation p)) (entries : List (PublicDeviceEntry p.D))
+    (calls : List (PublicDeviceCall p.D)) (items : List UdpItem) (g : Program) (r : Records) (step : Step) : Prop where
+  stood : Stood o s n before m g r
+  saw : call.Saw m next seen
+  ordered : call.Ordered m next seen entries calls
+  low : call.LowerShown seen
+  there : PublicReached p after next
+  ran : RunStepOf call step
+  items : UdpItemsOf (PublicObservation.udps seen) items
+
+namespace CallRan
+
+variable {o : Offsets} {s : Settings} {n : Nat} {before after : p.State} {call : PublicCall p before after}
+  {m next : PublicModel p} {seen : List (PublicObservation p)} {entries : List (PublicDeviceEntry p.D)}
+  {calls : List (PublicDeviceCall p.D)} {items : List UdpItem} {g : Program} {r : Records} {step : Step}
+
+/-- The records after the call are the model's after it. -/
+theorem records (c : CallRan o s n call m next seen entries calls items g r step) :
+    RecordsOf n next (r.and (recordsSeen seen items)) :=
+  c.stood.with_.records.step c.ordered.valid c.items
+
+/-- The settings are those of the model after the call. -/
+theorem holds (c : CallRan o s n call m next seen entries calls items g r step) : HoldsSettings s next :=
+  c.stood.settings.model.follows c.ordered.valid.follows
+
+theorem starts (c : CallRan o s n call m next seen entries calls items g r step) : StartsAtStation n next :=
+  c.stood.starts.step c.ordered.valid.follows
+
+/-- The time TCP has after the call, as `TcpClock` fixes it. -/
+def tcpNow (g : Program) (step : Step) : Nat := if polls step.call then msOf step.now else g.tcpNow
+
+end CallRan
+
+end StackAccept

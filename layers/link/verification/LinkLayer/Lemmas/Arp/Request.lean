@@ -42,7 +42,7 @@ structure RequestHeaderSpecWithNdPost (c : _root_.Link.Calls.Config) (s : ArrayL
   none_header : (o = none →
       (s.now.val < U64.max / 2 → s.now.val < s'.arp_due.val ∨ ExhaustedArpRow s') ∧
       (s'.arp_due.val = U64.max → s'.addresses_len.val = 0 ∨
-        ∀ n ∈ s'.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes)))
+        ∀ n ∈ s'.neighbours.val, ¬ (isPending n.kept ∧ n.want = .Yes)))
   nd_stable : ArpPreservesNdAt c s.now q q'
 
 theorem request_header_spec_with_nd {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -115,7 +115,7 @@ structure RequestHeaderSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   none_header : (o = none →
       (s.now.val < U64.max / 2 → s.now.val < s'.arp_due.val ∨ ExhaustedArpRow s') ∧
       (s'.arp_due.val = U64.max → s'.addresses_len.val = 0 ∨
-        ∀ n ∈ s'.neighbours.val, ¬ (n.kept = .Unresolved ∧ n.want = .Yes)))
+        ∀ n ∈ s'.neighbours.val, ¬ (isPending n.kept ∧ n.want = .Yes)))
 
 theorem request_header_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :

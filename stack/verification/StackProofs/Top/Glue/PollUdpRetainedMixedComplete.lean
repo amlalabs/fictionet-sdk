@@ -1,11 +1,11 @@
 import StackProofs.Top.Glue.PollUdpRetainedMixedStable
-import StackProofs.Top.Glue.PollUdpRetainedSourceReplay
+import StackProofs.Top.Glue.PollUdpRetainedSourceCompletion
 
 /-! Selected-head completion over `RetainedUdpStable` using
 `retained_refresh_select_and_complete`:
 1. Defines the exact withdrawn-source native completion fact
    (`WithdrawnSourceNativePullFact`) matching `retained_withdrawn_outcomes_of_rechecked_entry`:
-   native `prepare = none`, native `pull = .Up (.Sent (.Refused .SourceNotLocal))`,
+   native `prepare = none`, native `pull = .Up (.Unsent at_ .SourceNotLocal m'.remote)`,
    exact `Udp.refuse`, `Rechecked`, and returned rows, with NO `DoesNotFit`
    alignment claim for a fitting withdrawal.
 2. Drives the same selected FIFO occurrence `(at_, ps)` of any refreshed
@@ -55,11 +55,11 @@ def WithdrawnSourceNativePullFact (mem : memory.Memory UM U P Rows Addr)
   (∃ ports boots, RetainedAcceptedEntry cNew ports boots m' ps) →
   udpPrepare mem s0 now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
   (∃ sPull sPop t',
-    udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+    udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
     Udp.refuse mem s1 at_ = ok sPop ∧
     Rechecked mem sPop at_ t' ∧
     sPull = { sPop with rows := t' }) ∧
-  udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
+  udpPullReading.up (.answer (.inr (.Up (.Unsent at_ .SourceNotLocal m'.remote))))
     (.inl (.result (.send (.refused .sourceNotLocal))))
 
 /-- **Unconditional discharge of `WithdrawnSourceNativePullFact` on the verified
@@ -97,14 +97,15 @@ theorem retainedUdpForm_retainedRefuse_step {facts₀ : Udp.Host.Facts} {c₀ : 
     {q qAfter : RunWithConfig} {fNow : Udp.Host.SendFacts}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address}
     {ended : Bool} {reason : Udp.Host.SendRefusal}
+    {at_ : Usize} {remote : fictionet_core.addresses.Address}
     {nativeWhy : fictionet_interface_datagrams_with_ports.SendRefusal}
     (hRun : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q)
     (hKept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
     (hStep : RetainedUdpEvent.step facts₀ c₀ q (.retainedRefuse fNow req rep ended reason) qAfter)
-    (hReadUp : udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused nativeWhy)))))
+    (hReadUp : udpPullReading.up (.answer (.inr (.Up (.Unsent at_ nativeWhy remote))))
       (.inl (.result (.send (.refused reason))))) :
     let ev := RetainedUdpEvent.retainedRefuse fNow req rep ended reason
-    let item : UdpPullHistoryItem := .up (.answer (.inr (.Up (.Sent (.Refused nativeWhy)))))
+    let item : UdpPullHistoryItem := .up (.answer (.inr (.Up (.Unsent at_ nativeWhy remote))))
     Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (l ++ [ev]) qAfter ∧
     Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ [ev]) (h ++ [item]) := by
   intro ev item
@@ -119,7 +120,7 @@ theorem retainedUdpForm_retainedRefuse_step {facts₀ : Udp.Host.Facts} {c₀ : 
   · change List.Forall₂ udpPullReading.up (ups (h ++ [item])) ((l ++ [ev]).flatMap _)
     rw [List.flatMap_append, List.flatMap_singleton,
       show (retainedUdpForm facts₀ c₀).up ev = [.inl (.result (.send (.refused reason)))] from rfl]
-    have hUps : ups (h ++ [item]) = ups h ++ [.answer (.inr (.Up (.Sent (.Refused nativeWhy))))] := by
+    have hUps : ups (h ++ [item]) = ups h ++ [.answer (.inr (.Up (.Unsent at_ nativeWhy remote)))] := by
       simp [ups, item]
     rw [hUps]
     have hApp : ∀ {α β : Type} {R : α → β → Prop} {xs1 xs2 ys1 ys2},
@@ -225,7 +226,7 @@ def RetainedSelectedCompletion
                     pending := (pre ++ post).map Prod.snd }
                 live := some lvNew }
             let ev := RetainedUdpEvent.retainedRefuse fNow ps.request ps.taken.source ps.taken.ended .doesNotFit
-            let item : UdpPullHistoryItem := .up (.answer (.inr (.Up (.Sent (.Refused .DoesNotFit)))))
+            let item : UdpPullHistoryItem := .up (.answer (.inr (.Up (.Unsent at_ .DoesNotFit m'.remote))))
             RetainedSendAllowed fNow ps.taken (.refused .doesNotFit) ∧
             RetainedUdpEvent.step facts₀ c₀ qNow ev qAfter ∧
             Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (lNow ++ [ev]) qAfter ∧
@@ -235,7 +236,7 @@ def RetainedSelectedCompletion
               (.pull (.base (.ordinary (refuseEv fNow ps.request ps.taken.source ps.taken.ended .doesNotFit)))) qAfter ∧
             udpPrepare mem u now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
             ∃ sPull sPop t',
-              udpPull mem u now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+              udpPull mem u now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), sPull) ∧
               Udp.refuse mem s1 at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
               sPull = { sPop with rows := t' }) ∧
           -- 2. Fitting withdrawn ordinary source (`fits = true`, absent nonzero source; NO `DoesNotFit` claim!)
@@ -250,7 +251,7 @@ def RetainedSelectedCompletion
                     pending := (pre ++ post).map Prod.snd }
                 live := some lvNew }
             let ev := RetainedUdpEvent.retainedRefuse fNow ps.request (some src) false .sourceNotLocal
-            let item : UdpPullHistoryItem := .up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
+            let item : UdpPullHistoryItem := .up (.answer (.inr (.Up (.Unsent at_ .SourceNotLocal m'.remote))))
             RetainedSendAllowed fNow ps.taken (.refused .sourceNotLocal) ∧
             RetainedUdpEvent.step facts₀ c₀ qNow ev qAfter ∧
             Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) (lNow ++ [ev]) qAfter ∧
@@ -259,7 +260,7 @@ def RetainedSelectedCompletion
             (∀ out, ¬ RetainedUdpEvent.step facts₀ c₀ qNow (.retainedSend fNow ps.request src out) qAfter) ∧
             udpPrepare mem u now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
             ∃ sPull sPop t',
-              udpPull mem u now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+              udpPull mem u now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
               Udp.refuse mem s1 at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
               sPull = { sPop with rows := t' }) ∧
           -- 3. Fitting still-local ordinary send (covering BOTH `ordinaryHeldCurrent` AND `ordinaryHeldImplicitDrift`)
@@ -445,7 +446,7 @@ theorem retainedUdpStable_select_and_complete
           same_family m'.local m'.remote = ok true ∧ CheckedSource cNew m' .Held := by
         rcases ent.status with
           ⟨_, _, hB, _⟩ | ⟨_, _, hR, _⟩ | ⟨o, hEnt, _, hFam, _, hChk, _, _⟩ |
-          ⟨o, hEnt, _, hFam, _, _, _, _, hChk, _, _⟩ | ⟨_, _, _, _, hAbs, _, _, _⟩
+          ⟨o, hEnt, _, hFam, _, _, _, hChk, _, _⟩ | ⟨_, _, _, _, hAbs, _, _, _⟩
         · rw [hB.zero] at hNz; cases hNz
         · rw [hR.boot.zero] at hNz; cases hNz
         · exact ⟨o, hEnt, hFam, hChk⟩

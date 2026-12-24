@@ -20,11 +20,6 @@ local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSoc
 local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
-/-- The unspecified address of the family of `to_`. -/
-def udpZeroLike : addresses.Address → addresses.Address
-  | .V4 _ => .V4 (Array.repeat 4#usize 0#u8)
-  | .V6 _ => .V6 (Array.repeat 16#usize 0#u8)
-
 /-- The check a row keeps for the family of `to_`. -/
 def udpKeptCheck (row : Socket U P) : addresses.Address → SourceCheck
   | .V4 _ => row.checked4
@@ -44,8 +39,8 @@ inductive UdpRoomSource (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Soc
         (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row loc = ok check)
   /-- The socket is bound to it. -/
   | bound (asked : to_.local = none) (at_ : row.address = some loc) (checked : check = udpKeptCheck row loc)
-  /-- The socket is bound to every address and the call names none: the interface picks
-  the source when the datagram goes. -/
+  /-- The socket is bound to every address and the send has none: the unspecified address
+  stands for it. -/
   | wildcard (asked : to_.local = none) (at_ : row.address = none) (zero : loc = udpZeroLike to_.remote.address)
       (checked : check = udpKeptCheck row loc)
 
@@ -77,15 +72,17 @@ theorem udpSource_of_ok {M P : Type} (refM : core.convert.AsRef M (Slice Meta)) 
       · simp only [lift, Std.bind_ok, ↓reduceIte, zero]; exact ⟨_, rfl⟩
       · simp only [lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, zero]; exact bound
 
-/-- Every datagram `send_room` and `send_slice` take is from a bound port to a port that
-is not zero, within the size for its family, and its source is one of three. -/
-theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {row : Socket U P}
+/-- `udpSplitEnds_source`, once the source is known. -/
+private theorem ends_of_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {row : Socket U P}
     {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address} {check : SourceCheck}
-    (found : udpSplitEnds udp table row to_ len = ok (.Ok (loc, rem, check))) :
+    (found : sockets.udp_calls.ends_of (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+      row to_ len (table.payload4_max, table.payload6_max) = ok (.Ok (loc, rem, check))) :
     row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧ udpSameFamily loc rem ∧
       len ≤ (match (generalizing := false) rem with | .V4 _ => table.payload4_max | .V6 _ => table.payload6_max) ∧
       UdpRoomSource udp row to_ loc check := by
-  unfold udpSplitEnds sockets.udp_calls.ends_of at found
+  unfold sockets.udp_calls.ends_of at found
   split at found
   · cases Library.ok_inj found
   rename_i ports
@@ -122,26 +119,49 @@ theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table
            exact ⟨rfl, trivial, by simpa using small, .inCall asked source⟩)
         | cases Library.ok_inj found
 
-/-- What native code finds for the same request later, at a row with the same port and
-address: the same addresses, with the check the row gives then, `TooLarge` when the
-sizes shrank, or `Unaddressable` when IPv6 is disabled (`payload6_max = 0`). The check
-is the same one while the row's checks and its bootstrap permission are. A datagram is
-queued with the check found at `send_room`. -/
-theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table now : UdpSocks}
+/-- Every datagram `send_room` and `send_slice` take is from a bound port to a port that
+is not zero, within the size for its family, and its source is one of three: the source of
+the send as `sourced` gives it back, which has the host's own when none was named. -/
+theorem udpSplitEnds_source {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {RS MS : Usize}
+    {st : fictionet_stack.Stack RS MS} {row : Socket U P}
+    {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address} {check : SourceCheck}
+    (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check))) :
+    row.port ≠ 0#u16 ∧ to_.remote.port ≠ 0#u16 ∧ rem = to_.remote.address ∧ udpSameFamily loc rem ∧
+      len ≤ (match (generalizing := false) rem with | .V4 _ => table.payload4_max | .V6 _ => table.payload6_max) ∧
+      ∃ given, UdpSourced st row.address to_ given ∧ UdpRoomSource udp row given loc check := by
+  obtain ⟨given, sourced, ends⟩ := udpEndsFrom_inv found
+  obtain ⟨port, remotePort, remote, family, size, source⟩ := ends_of_source ends
+  rw [sourced.remote] at remotePort remote
+  exact ⟨port, remotePort, remote, family, size, given, sourced, source⟩
+
+/-- `udpSplitEnds_again`, once the source is known. -/
+private theorem ends_of_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table now : UdpSocks}
     {row later : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address}
-    {check : SourceCheck} (found : udpSplitEnds udp table row to_ len = ok (.Ok (loc, rem, check)))
+    {check : SourceCheck} (found : sockets.udp_calls.ends_of (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+      row to_ len (table.payload4_max, table.payload6_max) = ok (.Ok (loc, rem, check)))
     (port : later.port = row.port) (address : later.address = row.address) :
-    (∃ check', udpSplitEnds udp now later to_ len = ok (.Ok (loc, rem, check')) ∧
+    (∃ check', sockets.udp_calls.ends_of (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+      later to_ len (now.payload4_max, now.payload6_max) = ok (.Ok (loc, rem, check')) ∧
       (later.checked4 = row.checked4 → later.checked6 = row.checked6 → later.bootstrap = row.bootstrap →
         check' = check)) ∨
-      udpSplitEnds udp now later to_ len = ok (.Err .TooLarge) ∨
+      sockets.udp_calls.ends_of (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+      later to_ len (now.payload4_max, now.payload6_max) = ok (.Err .TooLarge) ∨
       (∃ r, to_.remote.address = .V6 r ∧ now.payload6_max = 0#usize ∧
-        udpSplitEnds udp now later to_ len = ok (.Err .Unaddressable)) := by
-  obtain ⟨p1, p2, rfl, family, _, source⟩ := udpSplitEnds_source found
+        sockets.udp_calls.ends_of (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
+      later to_ len (now.payload4_max, now.payload6_max) = ok (.Err .Unaddressable)) := by
+  obtain ⟨p1, p2, rfl, family, _, source⟩ := ends_of_source found
   have ports : ¬ ((decide (later.port = 0#u16) || decide (to_.remote.port = 0#u16)) = true) := by
     rw [port]; simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]; exact ⟨p1, p2⟩
   have nonzero := found
-  unfold udpSplitEnds sockets.udp_calls.ends_of at nonzero ⊢
+  unfold sockets.udp_calls.ends_of at nonzero ⊢
   rw [ite_eq_right (by rw [← port]; exact ports)] at nonzero
   rw [ite_eq_right ports]
   cases remote : to_.remote.address with
@@ -226,5 +246,30 @@ theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table 
       refine ⟨udpKeptCheck later loc, ?_, fun c4 c6 _ => ?_⟩
       · rw [ite_eq_right big, asked, address, at_, zero, remote]; rfl
       · rw [checked]; cases loc <;> assumption
+
+/-- What native code finds for the same request later, at a row with the same port and
+address, while the host answers the same source for it: the same addresses, with the check
+the row gives then, `TooLarge` when the sizes shrank, or `Unaddressable` when IPv6 is
+disabled (`payload6_max = 0`). The check is the same one while the row's checks and its
+bootstrap permission are. A datagram is queued with the check found when it is committed. -/
+theorem udpSplitEnds_again {udp : sockets.UdpMemory UM UE U P Rows Addr} {table now : UdpSocks} {RS MS : Usize}
+    {st stNow : fictionet_stack.Stack RS MS}
+    {row later : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize} {loc rem : addresses.Address}
+    {check : SourceCheck} (found : udpSplitEnds udp table st row to_ len = ok (.Ok (loc, rem, check)))
+    (port : later.port = row.port) (address : later.address = row.address)
+    (answers : sockets.udp_calls.sourced stNow row.address to_ = sockets.udp_calls.sourced st row.address to_) :
+    (∃ check', udpSplitEnds udp now stNow later to_ len = ok (.Ok (loc, rem, check')) ∧
+      (later.checked4 = row.checked4 → later.checked6 = row.checked6 → later.bootstrap = row.bootstrap →
+        check' = check)) ∨
+      udpSplitEnds udp now stNow later to_ len = ok (.Err .TooLarge) ∨
+      (∃ r, to_.remote.address = .V6 r ∧ now.payload6_max = 0#usize ∧
+        udpSplitEnds udp now stNow later to_ len = ok (.Err .Unaddressable)) := by
+  obtain ⟨given, sourced, ends⟩ := Library.bind_ok_inv found
+  have remote := (sourced_spec sourced).remote
+  have again := ends_of_again (now := now) ends port address
+  rw [remote] at again
+  unfold udpSplitEnds udpEndsFrom
+  simp only [address, answers, sourced, Std.bind_ok]
+  exact again
 
 end StackGlue.Poll

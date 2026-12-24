@@ -33,6 +33,7 @@ import FictionetLayerIp.Groups.reasm_HEAD
 import FictionetLayerIp.Groups.reasm_SLOTS
 import FictionetLayerIp.Groups.v4_HEADER
 import FictionetLayerIp.Groups.v4_ICMP
+import FictionetLayerIp.Groups.v4_LINK_LOCAL_BROADCAST
 import FictionetLayerIp.Groups.v6_HEADER
 import FictionetLayerIp.Groups.v6_ICMP6
 import FictionetLayerIp.Groups.v6_MTU_MIN
@@ -127,6 +128,9 @@ theorem v4_HEADER_eq : v4.HEADER = 20#usize := by
   unfold v4.HEADER; exact ProtoIp.ipv4_HEADER_MIN_eq
 
 theorem v6_HEADER_eq : v6.HEADER = 40#usize := by unfold v6.HEADER; exact ProtoIp.ipv6_HEADER_eq
+
+/-- 169.254.255.255. -/
+theorem link_local_broadcast_eq : v4.LINK_LOCAL_BROADCAST = 2852061183#u32 := by unfold v4.LINK_LOCAL_BROADCAST; rfl
 
 theorem v6_ICMP6_eq : v6.ICMP6 = 58#u8 := by unfold v6.ICMP6; exact ProtoIp.ipv6_ICMPV6_eq
 

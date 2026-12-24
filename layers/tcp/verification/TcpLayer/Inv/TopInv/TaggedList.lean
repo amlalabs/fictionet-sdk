@@ -530,34 +530,43 @@ macro "reopen_seat " h:term : tactic => `(tactic| first
       (by first | rfl | simp_all)
       (fun hd => ⟨by first | exact hd | simp_all, by first | rfl | simp_all⟩))
 
-/-- A row keeping the keep-alive fields, SND.UNA, SND.MAX and the RTO, with a clock no earlier. -/
+/-- A row keeping the keep-alive fields, SND.UNA, SND.MAX and the RTO, with a clock no
+earlier, that stays ready. -/
 theorem KaOwedDue.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedDue row)
     (owed : row'.keep_alive_owed = row.keep_alive_owed) (max : row'.send.max = row.send.max)
     (una : row'.send.una = row.send.una) (kaf : row'.keep_alive_from = row.keep_alive_from)
     (ms : row'.keep_alive_ms = row.keep_alive_ms) (lka : row'.last_keep_alive = row.last_keep_alive)
     (rto : row'.rtt.rto = row.rtt.rto) (now : row.now.val ≤ row'.now.val)
-    (probes : row'.probes_unanswered = row.probes_unanswered := by rfl) : KaOwedDue row' := by
+    (probes : row'.probes_unanswered = row.probes_unanswered := by rfl)
+    (ready : (TcpEffect.KeepAliveEligible row.state → RowReadyOrDeferred row) →
+      TcpEffect.KeepAliveEligible row'.state → RowReadyOrDeferred row' := by exact id) :
+    KaOwedDue row' := by
   intro ho hm
   rw [owed] at ho
   rw [max, una] at hm
-  obtain ⟨k1, k3⟩ := h ho hm
+  obtain ⟨k1, k3, k4⟩ := h ho hm
   rw [probes, kaf, ms, lka, rto]
-  exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k3 hl; omega⟩
+  exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k3 hl; omega,
+    ready k4⟩
 
 /-- A row keeping the keep-alive fields and the RTO, with a clock no earlier, whose SND.MAX =
-SND.UNA was already so. -/
+SND.UNA was already so, and that stays ready. -/
 theorem KaOwedDue.frame_send {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedDue row)
     (owed : row'.keep_alive_owed = row.keep_alive_owed)
     (empty : row'.send.max = row'.send.una → row.send.max = row.send.una)
     (kaf : row'.keep_alive_from = row.keep_alive_from) (ms : row'.keep_alive_ms = row.keep_alive_ms)
     (lka : row'.last_keep_alive = row.last_keep_alive) (rto : row'.rtt.rto = row.rtt.rto)
     (now : row.now.val ≤ row'.now.val)
-    (probes : row'.probes_unanswered = row.probes_unanswered := by rfl) : KaOwedDue row' := by
+    (probes : row'.probes_unanswered = row.probes_unanswered := by rfl)
+    (ready : (TcpEffect.KeepAliveEligible row.state → RowReadyOrDeferred row) →
+      TcpEffect.KeepAliveEligible row'.state → RowReadyOrDeferred row' := by exact id) :
+    KaOwedDue row' := by
   intro ho hm
   rw [owed] at ho
-  obtain ⟨k1, k3⟩ := h ho (empty hm)
+  obtain ⟨k1, k3, k4⟩ := h ho (empty hm)
   rw [probes, kaf, ms, lka, rto]
-  exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k3 hl; omega⟩
+  exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k3 hl; omega,
+    ready k4⟩
 
 theorem QueuedTimerArmed.of_eqs {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     (prior : QueuedTimerArmed before)

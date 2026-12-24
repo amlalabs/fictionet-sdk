@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoProcRowOk.Urgent
+import TcpLayer.Lemmas.Data.General.OpenBranch.Forgotten
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -617,7 +618,12 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     fun hon => (r_on (k.idle.symm.trans hon)).2
   exact TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc (l := l) (l' := l') (nm := nm) (nm' := nm')
     hm.alive_sync hft (cwndOnly_proj hes) hact (by rw [hxseg]; exact hack) hxt o_lh o_kaf k.idle
-    hprobes hheard hzwp
+    hprobes hheard
+    (TcpLayerTopDataGeneralGo.go_forgets_past hseg hrst hack
+      (TcpLayerTopHandshakeSynRecvGoTail.go_past hseg past hverd hlo
+        ((w_four hft).next_le_edge.trans_lt
+          (Nat.lt_of_lt_of_le (w_four hft).edge_lt_limit (Nat.sub_le _ _))) hwnd) hgo hrun)
+    hzwp
 
 #print axioms synRecv_go_alive_sync
 

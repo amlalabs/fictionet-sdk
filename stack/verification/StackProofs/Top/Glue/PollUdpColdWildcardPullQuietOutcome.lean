@@ -51,6 +51,14 @@ def coldWildcardOrdinaryRefusal (c₀ : Cfg) (q : RunWithConfig) (packet : Udp.H
   .retainedRefuse (sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
     packet.request) packet.request packet.taken.source packet.ended why
 
+/-- The answer `p` of the pull that drops the ordinary `packet`, first on row `i`:
+the row, the native reason for `why`, and the packet's destination. -/
+def UdpRefusalAnswer (p : layer.Pulled Ab) (i : Usize) (packet : Udp.Host.PendingSend)
+    (why : Udp.Host.SendRefusal) : Prop :=
+  ∃ destination, toAddress destination = packet.request.destination ∧
+    ((p = .Up (.Unsent i .DoesNotFit destination) ∧ why = .doesNotFit) ∨
+      (p = .Up (.Unsent i .SourceNotLocal destination) ∧ why = .sourceNotLocal))
+
 /-- The result `(p, u')` of `Udp.pull` at `now` on `u`, whose queue at
 `occ.slot` holds the tracked wildcard at `pos`. -/
 inductive ColdWildcardPullQuietOutcome (mem : memory.Memory UM U P Rows Addr)
@@ -76,8 +84,7 @@ inductive ColdWildcardPullQuietOutcome (mem : memory.Memory UM U P Rows Addr)
   the wildcard was behind it, and native code checks its source again. -/
   | ordinaryRefused (i : Usize) (earlier later : List (Usize × Udp.Host.PendingSend))
       (packet : Udp.Host.PendingSend) (why : Udp.Host.SendRefusal) (q' : RunWithConfig)
-      (answer : (p = .Up (.Sent (.Refused .DoesNotFit)) ∧ why = .doesNotFit) ∨
-        (p = .Up (.Sent (.Refused .SourceNotLocal)) ∧ why = .sourceNotLocal))
+      (answer : UdpRefusalAnswer p i packet why)
       (frame : UdpPullFrame u u')
       (inside : i.val < n.val) (split : tagged = earlier ++ (i, packet) :: later)
       (first : pendingAtRow i earlier = []) (behind : i = occ.slot → 0 < pos)
@@ -89,7 +96,7 @@ inductive ColdWildcardPullQuietOutcome (mem : memory.Memory UM U P Rows Addr)
         (if i = occ.slot then occ.recheckedPhase (cfgWithLive c₀ q.live) else phase) wcLog)
   /-- The wildcard itself is dropped. The ordinary run and history never held it,
   so they stay, and `p` carries its refusal. -/
-  | wildcardRefused (answer : p = .Up (.Sent (.Refused .DoesNotFit))) (frame : UdpPullFrame u u')
+  | wildcardRefused (answer : p = .Up (.Unsent occ.slot .DoesNotFit occ.remote)) (frame : UdpPullFrame u u')
       (head : pos = 0)
       (unfit : ∀ len : Usize, len.val = occ.payload.length →
         fits_family occ.remote len u.size4_max u.size6_max = ok false)

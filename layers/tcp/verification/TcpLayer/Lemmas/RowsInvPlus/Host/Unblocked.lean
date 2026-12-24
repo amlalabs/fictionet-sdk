@@ -227,8 +227,12 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         rw [heq]; exact hNB.idle_positive_and_eligible i row hs
       idle_deadlines_exact := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
+        have ready := TcpLayerTopTimersDeferred.walkRow_ready b row
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hNB.idle_deadlines_exact i row hs
+        rw [heq] at ready ⊢
+        obtain ⟨d1, d2, d3, d4, d5⟩ := hNB.idle_deadlines_exact i row hs
+        exact ⟨d1, d2, d3, d4, d5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+          (ready := fun kept eligible => ready (kept eligible))⟩
       rtt_min_floor := fun i row' hs' => by
         obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row

@@ -1,5 +1,10 @@
-import StackProofs.Top.Glue.PollUdpRetainedSourceRefresh
-import StackProofs.Top.Glue.PollUdpRetainedSourceCompletion
+import StackProofs.Lemmas.StackStorageSliceVec
+import UdpLayer.Top.Form.RetainedLaws
+import StackProofs.Top.Glue.PollUdpConfiguredCheck
+import StackProofs.Top.Glue.PollUdpRetainedSourceModel
+import StackProofs.Top.Glue.PollUdpRetainedSourceNative
+import StackProofs.Top.Glue.PollUdpRetainedSourceNativeRow
+import StackProofs.Top.Glue.TcpPrepare
 
 /-! Accepted-source provenance for retained-event UDP queues on the verified
 `SourceCheck.Withdrawn` translation:
@@ -553,7 +558,6 @@ theorem retainedTableAccepted_of_checkSourcesReceipt
     {cOld cNew : Cfg} {uPre uPost : UdpState} {q : Udp.Host.RunWithResolution}
     {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
     (rec : RetainedCheckSourcesReceipt mem cOld cNew uPre uPost q ups n tagged)
-    (hOkOld : CfgOk cOld)
     (hSendAcc : RetainedSendingAccepted cOld q.udp.sending)
     (hPreTags : TableAcceptedTags mem n uPre) :
     RetainedTableAccepted mem cNew q n uPost tagged := by
@@ -588,14 +592,12 @@ theorem retainedTableAccepted_of_checkSourcesReceipt
     intro hNz
     obtain ⟨oOld, hoOld⟩ := ent.histSend.outbound
     rcases hoOld.source with hcs | hbs | hrv
-    · obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
-      rw [ent.localEq]
-      exact (accepted_named_source_check hOkOld hSF).1
+    · rw [ent.localEq]; exact hcs.named
     · rw [ent.localEq, hbs.zero] at hNz; cases hNz
     · rw [ent.localEq, hrv.boot.zero] at hNz; cases hNz
   rcases ent.status with
     ⟨o, hM'Ent, hBoot, _⟩ | ⟨o, hM'Ent, hRev, _⟩ | ⟨o, hM'Ent, hNz, _, hMem, _, _, hNE⟩ |
-    ⟨o, hM'Ent, hNz, _, _, _, hMem, _, _, _, hNE⟩ | ⟨o, hM'Ent, hNz, hFam, hAbs, hChk, _, hNE⟩
+    ⟨o, hM'Ent, hNz, _, _, hMem, _, _, _, hNE⟩ | ⟨o, hM'Ent, hNz, hFam, hAbs, hChk, _, hNE⟩
   · exact Or.inl ⟨o, Or.inl hM'Ent, hBoot.asked, hBoot.v4, hBoot.zero⟩
   · exact Or.inl ⟨o, Or.inr hM'Ent, hRev.boot.asked, hRev.boot.v4, hRev.boot.zero⟩
   · have hGrp : (toAddress m'.local).groupAddress = false := by

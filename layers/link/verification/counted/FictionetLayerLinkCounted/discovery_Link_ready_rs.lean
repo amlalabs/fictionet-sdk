@@ -34,11 +34,7 @@ def discovery.Link.ready_rs
   then _root_.Counted.C.pure false
   else
     if self.nd.solicitations = 0#u8
-    then
-      let b ← elapsed now self.nd.enabled_at self.nd.rs_delay
-      let i ← _root_.Counted.lift (nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64)
-      let b1 ← elapsed now self.nd.enabled_at i
-      _root_.Counted.C.pure (b && (¬ b1))
+    then elapsed now self.nd.enabled_at self.nd.rs_delay
     else when_elapsed self.nd.last_rs now nd.RTR_SOLICITATION_INTERVAL_MS
 
 theorem discovery.Link.ready_rs.up

@@ -1,3 +1,5 @@
+import LinkLayer.Top.Address4
+import StackProofs.Top.Glue.PollConfigureAsked4
 import StackProofs.Top.Glue.PollConfigureBareIpLink
 import StackProofs.Top.Glue.PollConfigureDisabledV6Link
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
@@ -39,49 +41,38 @@ structure LinkRequestsRun (now : U64) (Takes : StackDriven.LinkState → Prop) :
 
 variable {now : U64} {Takes : StackDriven.LinkState → Prop}
 
-/-- Withdrawing the address held at a place shortens the table. -/
-private theorem withdraw_at_shortens {link next : StackDriven.LinkState} {kept : Usize} {held : U32}
-    (fits : link.addresses_len.val ≤ 4) (inside : kept.val < link.addresses_len.val)
-    (read : Array.index_usize link.addresses kept = ok held)
-    (run : fictionet_layer_link.Link.address4 linkMem link (.Withdraw held) = ok next) :
-    next.addresses_len.val < link.addresses_len.val := by
-  obtain ⟨done, answer⟩ := LinkAddress4.withdraw_answers link held fits
-  obtain rfl := Library.ok_inj (run.symm.trans answer.run)
-  have member : held ∈ LinkAddress4.held4 link := by
-    unfold Array.index_usize at read
-    split at read
-    · simp at read
-    · next found =>
-      cases Library.ok_inj read
-      exact List.mem_of_getElem? ((List.getElem?_take_of_lt inside).trans found)
-  have four (l : StackDriven.LinkState) : l.addresses.val.length = 4 := l.addresses.property
-  have sizes := congrArg List.length answer.held
-  rw [List.length_erase_of_mem member, List.length_take, List.length_take, four, four,
-    Nat.min_eq_left answer.len, Nat.min_eq_left fits] at sizes
-  omega
-
-theorem LinkRequestsRun.clear4 (runs : LinkRequestsRun now Takes) (kept : Usize) :
-    ∀ (left : Nat) {link : StackDriven.LinkState}, link.addresses_len.val ≤ left →
-      Takes link → ∃ out, Stack.configure_loop0 link kept = ok out ∧ Takes (unpackLoop0 out) := by
+theorem LinkRequestsRun.withdraw4 (runs : LinkRequestsRun now Takes) (asked : Array Cidr4 8#usize) (limit : Usize) :
+    ∀ (left : Nat) {link : StackDriven.LinkState} (at_ : Usize), link.addresses_len.val - at_.val ≤ left →
+      Takes link → ∃ out, Stack.configure_loop0 asked limit link at_ = ok out ∧ Takes (unpackLoop0 out) := by
   intro left
   induction left with
   | zero =>
-    intro link bound takes
+    intro link at_ bound takes
     rw [Stack.configure_loop0.eq_def, ite_eq_right (by
-      intro more; change kept.val < link.addresses_len.val at more; omega)]
+      intro more; change at_.val < link.addresses_len.val at more; omega)]
     exact ⟨_, rfl, takes⟩
   | succ left ih =>
-    intro link bound takes
-    have fits := runs.rows4 takes
+    intro link at_ bound takes
     rw [Stack.configure_loop0.eq_def]
     split
     · rename_i more
-      have more : kept.val < link.addresses_len.val := more
-      obtain ⟨held, read, _⟩ := Library.ok_of_spec (Array.index_usize_spec link.addresses kept (by scalar_tac))
-      obtain ⟨next, withdraws, takes⟩ := runs.address4 (.Withdraw held) takes
-      have shorter := withdraw_at_shortens fits more read withdraws
-      obtain ⟨out, rest, after⟩ := ih (by omega) takes
-      exact ⟨out, by simp only [read, withdraws, rest, Std.bind_ok], after⟩
+      have more : at_.val < link.addresses_len.val := more
+      have small := runs.rows4 takes
+      obtain ⟨held, read, value⟩ := Library.ok_of_spec (Array.index_usize_spec link.addresses at_ (by scalar_tac))
+      obtain ⟨wanted, asks, -⟩ := contains_addr4_answers asked limit held
+      simp only [read, asks, Std.bind_ok]
+      split
+      · obtain ⟨next, adds, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+        obtain ⟨out, rest, after⟩ := ih next (by rw [sum]; change link.addresses_len.val - (at_.val + 1) ≤ left; omega) takes
+        exact ⟨out, by simp only [adds, rest, Std.bind_ok], after⟩
+      · obtain ⟨next, withdraws, after⟩ := runs.address4 (.Withdraw held) takes
+        have inside : held ∈ link.addresses.val.take link.addresses_len.val := by
+          refine List.mem_iff_getElem?.mpr ⟨at_.val, ?_⟩
+          rw [List.getElem?_take_of_lt more]
+          exact index_usize_read read
+        have shorter := (LinkAddress4.withdraw_shortens inside withdraws).1
+        obtain ⟨out, rest, last⟩ := ih at_ (by omega) after
+        exact ⟨out, by simp only [withdraws, rest, Std.bind_ok], last⟩
     · exact ⟨_, rfl, takes⟩
 
 /-- The broadcasts of a configuration are set, or Link holds them already. -/
@@ -208,8 +199,8 @@ theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
   address4 := fun {link} request takes => by
     obtain ⟨next, run, after⟩ := runs.address4 request takes
     exact ⟨ReceiveLimit.withLimit link.receive_limit next,
-      (ReceiveLimit.address4_kept linkMem request run).1 link.receive_limit, by
-        have same := (ReceiveLimit.address4_kept linkMem request run).2
+      (ReceiveLimit.address4_kept request run).1 link.receive_limit, by
+        have same := (ReceiveLimit.address4_kept request run).2
         rw [← same] at after; exact after⟩
   broadcasts := fun {link} addresses takes => by
     obtain ⟨next, run, after⟩ := runs.broadcasts addresses takes
@@ -256,8 +247,8 @@ theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
   rows4 := fun ⟨_, _, _, rel, _⟩ => let ⟨_, body⟩ := rel.at_target; body.inv.shadow.addrs4_len
   own := fun ⟨_, _, _, rel, _⟩ => rel.at_target.rows_fit
 
-theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
-    LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h where
+theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Config) (now : U64) :
+    LinkRequestsRun now fun link => ∃ l h, BareIpLogRel ahead c₀ link l h where
   address4 := fun request ⟨_, _, rel⟩ =>
     let ⟨next, run, after, _⟩ := rel.address4_step request
     ⟨next, run, _, _, after⟩
@@ -268,13 +259,17 @@ theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
     let ⟨next, _, _, run, after, _⟩ := rel.request6_step now request
     ⟨next, run, _, _, after⟩
   rows4 := fun ⟨_, _, _, body⟩ => body.inv.addrs4_len
-  own := fun ⟨_, _, rel⟩ => rel.rows_fit
+  own := fun ⟨_, _, _, body⟩ => ⟨body.inv.own_len_le, body.inv.own_nodup⟩
+
+theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
+    LinkRequestsRun now fun link => ∃ l h, BareIpConfigRel c₀ link l h :=
+  linkRequestsRun_bareIpLog c₀ now
 
 #print axioms LinkRequestsRun.any_receive_limit
 #print axioms linkRequestsRun_ethernet
 #print axioms linkRequestsRun_noIpv6
 #print axioms linkRequestsRun_bareIp
-#print axioms LinkRequestsRun.clear4
+#print axioms LinkRequestsRun.withdraw4
 #print axioms LinkRequestsRun.settle_broadcasts
 #print axioms LinkRequestsRun.withdraw6
 #print axioms LinkRequestsRun.install6

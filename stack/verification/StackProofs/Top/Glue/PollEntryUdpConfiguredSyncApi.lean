@@ -10,9 +10,8 @@ Provides:
    lifts preserving all proved IP and TCP admissions.
 2. Atomic whole-sync outer-chain bridge (`outerChainInv_of_native_socket_sync_atomic`,
    `layerStatesLive_of_native_socket_sync_atomic`) and common staged transition
-   law (`StagedUdpSyncStep`) keeping internal `.pendingCheck`/`.unfit` modes
-   strictly inside `sync_sockets_slow` and emitting exact `pullHistoryOfReports`
-   updates for staged outer-chain composition. -/
+   law (`StagedUdpSyncStep`) keeping the internal `.pendingCheck` mode
+   strictly inside `sync_sockets_slow`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop Machines Machines.Calls Machines.Storage
@@ -324,149 +323,16 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 
-/-- An event list is upper-call-only when every item is an upper API call or
-an upper API answer, with zero lower-boundary arrivals, downs, deferrals,
-losses, or resolution events. -/
-def UpperOnlyEvs {Bl Ab Rq Ur Rd Rf Q A N : Type}
-    (es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) : Prop :=
-  ∀ e ∈ es, (∃ q, e = .above (.call q)) ∨ (∃ x, e = .up (.answer x))
-
-/-- Every `pullHistoryOfReports reports` trace is upper-call-only. -/
-theorem pullHistoryOfReports_upperOnly (reports : List Ab) :
-    UpperOnlyEvs (pullHistoryOfReports reports) := by
-  intro e he; unfold pullHistoryOfReports at he
-  obtain ⟨r, _, hr⟩ := List.mem_flatMap.mp he
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl
-  · exact Or.inl ⟨.inr (), rfl⟩
-  · exact Or.inr ⟨.inr (.Up r), rfl⟩
-
-private theorem upperOnly_projections {Bl Ab Rq Ur Rd Rf Q A N : Type}
-    {es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (h : UpperOnlyEvs es) :
-    arrivals es = [] ∧ came es = [] ∧ downs es = [] ∧ faileds es = [] ∧
-    waitings es = [] ∧ belows es = [] ∧ losts es = [] ∧ deferreds es = [] ∧
-    resolvings es = [] ∧ failedUps es = [] ∧ outs es = ups es := by
-  induction es with
-  | nil => simp
-  | cons e rest ih =>
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ :=
-      ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
-    rcases h e List.mem_cons_self with ⟨q, rfl⟩ | ⟨x, rfl⟩ <;>
-      simp [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11]
-
-private theorem upperOnly_map_lift {Bl Ab Ab' Rq Rq' Ur Ur' Rd Rf Rf' Q Q' A A' N : Type}
-    (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf') (fq : Q → Q') (fx : A → A')
-    {es : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (h : UpperOnlyEvs es) :
-    UpperOnlyEvs (es.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) := by
-  intro e he; obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
-  rcases h e0 he0 with ⟨q, rfl⟩ | ⟨x, rfl⟩
-  · exact Or.inl ⟨fq q, rfl⟩
-  · exact Or.inr ⟨fx x, rfl⟩
-
-/-- Lift an upper-only second-layer state/history step atomically through
-`PairInv`, keeping the first layer and merged arrival/resolution links intact. -/
-theorem pair_upper_only_second_step
-    {A₀ B₀ Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₁ Q₂ X₁ X₂ N KA KB : Type}
-    {num : layer.Routed Bl}
-    {I₁ : A₀ → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → Prop}
-    {I₂ : B₀ → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop}
-    {pair : layer.Pair A₀ B₀ Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
-    {H} {b' : B₀}
-    (inv : PairInv num I₁ I₂ pair H)
-    (step : ∀ h₂, I₂ pair.second h₂ →
-      ∃ es : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N), UpperOnlyEvs es ∧ I₂ b' (h₂ ++ es)) :
-    ∃ es : List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N), UpperOnlyEvs es ∧
-      PairInv num I₁ I₂
-        ({ pair with second := b' } : layer.Pair A₀ B₀ Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂)
-        (H ++ es.map (Ev.lift (Bl := Bl) (Rd := Rd) (Ab' := layer.Either Ab₁ Ab₂)
-          (Rq' := layer.Either Rq₁ Rq₂) (Ur' := layer.Either Ur₁ Ur₂) (Rf' := layer.PairRefusal Bl Rf)
-          (Q' := layer.Either Q₁ Q₂) (A' := layer.Either X₁ X₂)
-          .Second .Second .Second .Refused .Second .Second)) := by
-  obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
-  obtain ⟨es, upper, i₂'⟩ := step h₂ i₂
-  obtain ⟨hArr, _, _, hFail, _⟩ := upperOnly_projections upper
-  exact ⟨es, upper, h₁, h₂ ++ es, i₁, i₂',
-    Merge.second es mg (fun b hb => by rw [hArr] at hb; cases hb) hFail⟩
-
-private theorem upperOnly_filterMap_sync
-    {Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q' A' N : Type}
-    (es : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)) (upper : UpperOnlyEvs es) :
-    let es' : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N) :=
-      es.filterMap fun
-        | .above w => some (.above w)
-        | .up t => some (.up t)
-        | _ => none
-    UpperOnlyEvs es' ∧ outs es' = ups es ∧ aboves es' = aboves es := by
-  induction es with
-  | nil =>
-    refine ⟨(fun _ h => by cases h), rfl, rfl⟩
-  | cons e rest ih =>
-    obtain ⟨hUp, hO, hA⟩ := ih (fun x hx => upper x (List.mem_cons_of_mem _ hx))
-    rcases upper e List.mem_cons_self with ⟨q, rfl⟩ | ⟨x, rfl⟩
-    · refine ⟨?_, by simp [hO], by simp [hA]⟩
-      intro y hy; simp only [List.filterMap_cons, List.mem_cons] at hy
-      rcases hy with rfl | hy
-      · exact Or.inl ⟨q, rfl⟩
-      · exact hUp y hy
-    · refine ⟨?_, by simp [hO], by simp [hA]⟩
-      intro y hy; simp only [List.filterMap_cons, List.mem_cons] at hy
-      rcases hy with rfl | hy
-      · exact Or.inr ⟨x, rfl⟩
-      · exact hUp y hy
-
-/-- Lift an upper-only upper-layer state/history step atomically through
-`ChainInv`, keeping the lower layer and every lower-side projection unchanged. -/
-theorem chain_upper_only_step
-    {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
-    {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
-    {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
-    {state : layer.Chain L U Rq' Rq N} {H} {u' : U}
-    (inv : ChainInv lo up I₁ I₂ state H)
-    (step : ∀ h₂, I₂ state.upper h₂ →
-      ∃ es : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N), UpperOnlyEvs es ∧ I₂ u' (h₂ ++ es)) :
-    ∃ H', ChainInv lo up I₁ I₂ { state with upper := u' } H' := by
-  obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ec, ed, eu, ea, el, dk⟩ := inv
-  obtain ⟨es, upper, i₂'⟩ := step h₂ i₂
-  let es' : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N) :=
-    es.filterMap fun
-      | .above w => some (.above w)
-      | .up t => some (.up t)
-      | _ => none
-  obtain ⟨hEs'Upper, hSyncO, hSyncA⟩ := upperOnly_filterMap_sync (Bl := Bl) (Rd := Rd) (Rf := Rf) es upper
-  obtain ⟨_, hC, hD, hF, hW, _, _, hDef, hRes, hFU, _⟩ := upperOnly_projections upper
-  obtain ⟨_, hC', hD', _, _, hB', hL', hDef', hRes', hFU', _⟩ := upperOnly_projections hEs'Upper
-  refine ⟨H ++ es', h₁, h₂ ++ es, i₁, i₂', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact ⟨by rw [came_append, hC, List.append_nil]; exact lk.up,
-           by rw [downs_append, hD, List.append_nil]; exact lk.down,
-           by rw [faileds_append, hF, List.append_nil]; exact lk.failed,
-           by rw [waitings_append, hW, List.append_nil]; exact lk.waiting⟩
-  · rw [belows_append, hB', List.append_nil]; exact eb
-  · rw [came_append, hC', List.append_nil]; exact ec
-  · rw [downs_append, hD', List.append_nil]; exact ed
-  · rw [outs_append, ups_append, eu, hSyncO]
-  · rw [aboves_append, aboves_append, ea, hSyncA]
-  · rw [losts_append, hL', List.append_nil]; exact el
-  · exact ⟨by rw [deferreds_append]; exact List.Subset.trans dk.lower (List.subset_append_left _ _),
-           by rw [deferreds_append, deferreds_append, hDef, List.append_nil]; exact List.Subset.trans dk.upper (List.subset_append_left _ _),
-           by rw [resolvings_append, hRes', List.append_nil, resolvings_append, hRes, List.append_nil]; exact dk.resolving,
-           by rw [failedUps_append, hFU', List.append_nil, failedUps_append, hFU, List.append_nil]; exact dk.failed⟩
-
-/-- Common staged whole-sync transition law for UDP:
-collapses `setSources → preDrain → setSizes → postDrain → checkSources` into
-one atomic transition of the outer UDP relation `Rel₄`, emitting the exact
-report history `pullHistoryOfReports (preReports ++ postReports)` while keeping
-intermediate `.pendingCheck` / `.unfit` modes strictly internal. -/
+/-- One sync's UDP calls keep the relation at the history it had. -/
 def StagedUdpSyncStep
     {E₄ : Type}
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (Rel₄ : UdpState → List E₄ → List UdpPullHistoryItem → Prop) : Prop :=
-  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {addrs' uPre uSized uDrained uChecked tMtu}
+  ∀ {s : iface.InterfaceOf R MB} {ss ss' : Socks} {addrs' uChecked tMtu}
     {h₄ : List UdpPullHistoryItem},
     (∃ log, Rel₄ ss.udp.udp log h₄) →
-    SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu →
-    ∃ reports : List Ab, ∃ log',
-      Rel₄ uChecked log' (h₄ ++ pullHistoryOfReports reports)
+    SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu →
+    ∃ log', Rel₄ uChecked log' h₄
 
 /-- Atomic whole-sync outer-chain bridge: lifts an entire native
 `InterfaceOf.sync_sockets_slow` call directly from `OuterChainInv bundle before`
@@ -514,10 +380,10 @@ theorem outerChainInv_of_native_socket_sync_atomic
     (tcpSync : s.cx.device_ip_mtu ≠ ss.tcp.host.device_mtu →
       TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
         (fun state history => ∃ log, Rel₃ state log history))
-    (udpStaged : ∀ {addrs' uPre uSized uDrained uChecked tMtu h₄},
+    (udpStaged : ∀ {addrs' uChecked tMtu h₄},
       (∃ log, Rel₄ ss.udp.udp log h₄) →
-      SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu →
-      ∃ reports : List Ab, ∃ log', Rel₄ uChecked log' (h₄ ++ pullHistoryOfReports reports))
+      SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu →
+      ∃ log', Rel₄ uChecked log' h₄)
     (live : OuterChainInv bundle before)
     (related : RelatedByRows
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -528,26 +394,21 @@ theorem outerChainInv_of_native_socket_sync_atomic
         tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         s ss' control after ∧
       OuterChainInv bundle after := by
-  obtain ⟨addrs, pre, sized, drained, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨addrs, checked, mtuHost, steps⟩ := sync_sockets_slow_factor run
   have hBefEq : before = joinedView s { ss with tcp := { ss.tcp with host := { ss.tcp.host with rows := before.upper.first.rows } } } control :=
     related.2
   have hUdpBef : before.upper.second = ss.udp.udp := by rw [hBefEq]; rfl
-  obtain ⟨H, chainInv⟩ := live
-  obtain ⟨H1, hChain1⟩ := chain_upper_only_step (u' := { before.upper with second := checked })
-    chainInv (fun _ upInv => by
-      obtain ⟨es, hUpper, hPair⟩ := pair_upper_only_second_step (b' := checked) upInv
-        (fun _ i₄ => by
-          rw [hUdpBef] at i₄
-          obtain ⟨reports, log', relChecked⟩ := udpStaged i₄ steps
-          exact ⟨pullHistoryOfReports reports, pullHistoryOfReports_upperOnly reports, log', relChecked⟩)
-      exact ⟨_, upperOnly_map_lift .Second .Second .Second .Refused .Second .Second hUpper, hPair⟩)
+  have hChain1 : OuterChainInv bundle { before with upper := { before.upper with second := checked } } := by
+    obtain ⟨H, hLo, hUp, loInv, ⟨h₃, h₄, i₃, i₄, mg⟩, frame⟩ := live
+    rw [hUdpBef] at i₄
+    exact ⟨H, hLo, hUp, loInv, ⟨h₃, h₄, i₃, udpStaged i₄ steps, mg⟩, frame⟩
   have hMtu := steps.setDeviceMtu; unfold fictionet_layer_tcp.Tcp.set_device_mtu at hMtu
   have hMtuEq := Library.ok_inj hMtu
   let tJoined : TcpState := { before.upper.first with device_mtu := s.cx.device_ip_mtu }
   have hMtuRunJoined : fictionet_layer_tcp.Tcp.set_device_mtu
       tcp.fictionet_layer_tcpmemoryMemoryInst before.upper.first s.cx.device_ip_mtu = ok tJoined := rfl
   have hChain2 : OuterChainInv bundle { before with upper := { before.upper with first := tJoined, second := checked } } := by
-    obtain ⟨hLo1, hUp1, loInv1, ⟨h₃', h₄', i₃', i₄', mg'⟩, frame1⟩ := hChain1
+    obtain ⟨H1, hLo1, hUp1, loInv1, ⟨h₃', h₄', i₃', i₄', mg'⟩, frame1⟩ := hChain1
     by_cases hsame : s.cx.device_ip_mtu = ss.tcp.host.device_mtu
     · have htSame : tJoined = before.upper.first := by
         have hdm : before.upper.first.device_mtu = ss.tcp.host.device_mtu := by rw [hBefEq]; rfl
@@ -648,10 +509,10 @@ theorem layerStatesLive_of_native_socket_sync_atomic
     (tcpSync : s.cx.device_ip_mtu ≠ ss.tcp.host.device_mtu →
       TcpSyncStep tcp.fictionet_layer_tcpmemoryMemoryInst
         (fun state history => ∃ log, Rel₃ state log history))
-    (udpStaged : ∀ {addrs' uPre uSized uDrained uChecked tMtu h₄},
+    (udpStaged : ∀ {addrs' uChecked tMtu h₄},
       (∃ log, Rel₄ ss.udp.udp log h₄) →
-      SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu →
-      ∃ reports : List Ab, ∃ log', Rel₄ uChecked log' (h₄ ++ pullHistoryOfReports reports))
+      SyncSocketsSlowSteps tcp udp s ss ss' addrs' uChecked tMtu →
+      ∃ log', Rel₄ uChecked log' h₄)
     (live : LayerStatesLive bundle before)
     (related : RelatedByRows
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -677,9 +538,6 @@ end AtomicWholeSyncBridge
 #print axioms tcp_set_device_mtu_guarded_reaches_joined
 #print axioms outerChainInv_of_guarded_socket_sync_from
 #print axioms layerStatesLive_of_reach_configured_transport_with_guarded_sync
-#print axioms pullHistoryOfReports_upperOnly
-#print axioms pair_upper_only_second_step
-#print axioms chain_upper_only_step
 #print axioms outerChainInv_of_native_socket_sync_atomic
 #print axioms layerStatesLive_of_native_socket_sync_atomic
 

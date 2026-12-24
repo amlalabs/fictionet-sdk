@@ -200,7 +200,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     idle_deadlines_exact := by
       obtain ⟨e1, e2, e3, e4, e5⟩ := hNB.idle_deadlines_exact at_ row hslot
       exact ⟨e1, e2, e3, e4, KaOwedDue.frame e5 rfl rfl rfl rfl rfl rfl rfl
-        (by show row.now.val ≤ eff.val; omega)⟩
+        (by show row.now.val ≤ eff.val; omega) (ready := fun _ _ => .inl rfl)⟩
     rtt_min_floor := hNB.rtt_min_floor at_ row hslot
     timers_wake_eq := hNB.timers_wake_eq at_ row hslot
     owed_conn_replies := fun _ => Or.inl (Or.inl rfl)

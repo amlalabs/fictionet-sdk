@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.OpenBranch.Forgotten
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -343,7 +344,11 @@ theorem est_proc_alive_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (l := l) (l' := l') (nm := slotRecordId at_ c) (nm' := slotRecordId at_ c')
     hmatch0.alive_sync hft
     (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes) hact_x hack_x hxt o_lh o_kaf k_idle
-    hprobes hheard hzwp
+    hprobes hheard
+    (TcpLayerTopDataGeneralGo.go_forgets_keep_alive hseg hrst hsyn hack
+      (TcpLayerTopDataGeneralGo.go_checks_any (bufLaw laws) (runsLaw laws) env hseg hsyn hverd).1
+        hgo hrun)
+    hzwp
 
 end EstablishedDischarges
 

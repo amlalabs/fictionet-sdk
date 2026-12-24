@@ -39,7 +39,6 @@ structure ColdWildcardManyOwingState (mem : memory.Memory UM U P Rows Addr)
     (refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h
-  notUnfit : u.send_error = none ∨ u.send_error_at ≠ UNFIT
   body : ColdWildcardManyBody mem (cfgWithLive c₀ q.live) u q.res (ups (projectUdpHistory h))
     n tagged tracked refusal
   slotSound : u.send_error = none → q.res.ReportSlotSound

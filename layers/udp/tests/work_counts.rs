@@ -268,7 +268,7 @@ fn wake_unblocked_prepare_pull_scan_the_rows_once() {
             })
         },
     );
-    check("set_sizes", set_sizes_bound, 1, |n| {
+    check("set_sizes", set_sizes_bound, 0, |n| {
         let t = Tally::default();
         let mut u = layer(&t, n);
         counted(&t, || u.set_sizes(1480, 1460))

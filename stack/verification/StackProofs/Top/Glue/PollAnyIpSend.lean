@@ -59,7 +59,7 @@ theorem IpAdmissionReads.header4_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re
     have taken := Library.ok_inj ((reads.takes4_run _).symm.trans ours)
     obtain ⟨addresses, readAddresses, fits, same'⟩ := reads.addresses4
     obtain ⟨wide, wideRun, wideIs⟩ := ok_of_spec
-      (broadcast_hop4_spec mem host addresses readAddresses fits (core.num.U32.from_be_bytes s))
+      (broadcast4_spec mem host addresses readAddresses fits (core.num.U32.from_be_bytes s))
     rw [← same'] at wideIs
     have run' := IpEffect.header_any_ip4_to_run mem header
     cases wide with

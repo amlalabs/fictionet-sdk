@@ -248,7 +248,7 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
         addrs4_ok := fun _ inside => nomatch inside }
     have oneOk : ConfigOk { cT with mtu := 1280#usize } [⟨d, 32#u8⟩] e6 g4 g6 :=
       configOk_withTaken4 (e4 := []) emptyOk unicast (by
-        unfold bcastHop4 at quiet ⊢
+        unfold bcast4 at quiet ⊢
         rw [Bool.or_eq_false_iff] at quiet ⊢
         exact ⟨quiet.1, rfl⟩)
     have nativeOne : NativeConfigOk cT [⟨d, 32#u8⟩] e6 g4 g6 := { inv.cfgOk with addrs4_ok := oneOk.addrs4_ok }

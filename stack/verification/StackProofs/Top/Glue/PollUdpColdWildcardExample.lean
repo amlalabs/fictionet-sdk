@@ -18,7 +18,7 @@ verified cold builder-order borrowed `&mut [T]` fixture
    (which refuses every optionless send with `DoesNotFit`) and refuting
    `RetainedTableAccepted`;
 3. Actual native `InterfaceOf.sync_sockets_slow` yields
-   `RetainedUdpSyncReportReceipt` and promotes the tracked wildcard to
+   `RetainedUdpSyncReceipt` and promotes the tracked wildcard to
    `.syncedHeld` at `(0, 0)` with unchanged family-zero `local` and payload
    bytes (still refuting `RetainedTableAccepted` and `CheckedSource`), while
    installing `device_mtu = 1500#u32 = iface1.cx.device_ip_mtu`;
@@ -78,7 +78,7 @@ private theorem borrow_iface1_sources_valid
 reached-source continuation on the verified cold borrowed `&mut [T]` bare-IP
 loopback fixture (`StandardBorrowedSocketStartBeforeSync`): witnesses facade
 enqueue, separate lower `Udp.call .Send` refusal (`DoesNotFit`), native
-`sync_sockets_slow` with `RetainedUdpSyncReportReceipt`, native `Udp.prepare`
+`sync_sockets_slow` with `RetainedUdpSyncReceipt`, native `Udp.prepare`
 selecting `192.0.2.1 ≠ 0.0.0.0`, native `Udp.emit` producing exact `Udp.Encodes`
 and payload bytes, and re-entry into `RetainedUdpBundleRel`. -/
 theorem borrowed_cold_wildcard_admission_continuation_example
@@ -94,8 +94,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       (hA hB : sockets.UdpHandle) (c₀ : Cfg) (facts₀ : Udp.Host.Facts)
       (l₄ lSync : List RetainedUdpEvent) (h₄ hSync : List UdpPullHistoryItem)
       (occ : ColdWildcardOccurrence)
-      (preRep postRep : List Ab) (addrs' : UdpAddresses)
-      (uPre uSized uDrained uChecked : AppBorrowUdpState) (tMtu : AppBorrowTcpHost)
+      (addrs' : UdpAddresses) (uChecked : AppBorrowUdpState) (tMtu : AppBorrowTcpHost)
       (len : Usize) (uAfterEmit : AppBorrowUdpState) (wireOut : Slice U8),
       -- 1. Cold builder construction (`device_mtu = 0`, `HostConfig.ZERO`, `NONE`).
       iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
@@ -114,20 +113,20 @@ theorem borrowed_cold_wildcard_admission_continuation_example
         Udp.call borrowUdpMemEx s₄.udp.udp now (.Send req) sendOut =
           ok (some (.Sent (.Refused .DoesNotFit)), s₄.udp.udp, sendOut)) ∧
       (∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
-        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), s₅)) ∧
+        borrowedUdpSend s₄ st hA data ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅)) ∧
       occ.slot = 0#usize ∧ occ.family = .v4 ∧ occ.srcPort = portA ∧ occ.dstPort = portB ∧
       occ.remote = .V4 borrowedBareIpLoopbackOctets ∧ occ.payload = data.val ∧
       ColdWildcardAdmissionRel borrowUdpMemEx c₀ facts₀ 2#usize s₅.udp.udp l₄ h₄
         occ 0 .unchecked [.enqueueUnchecked occ 0] ∧
       (∀ qAny taggedAny, ¬ RetainedTableAccepted borrowUdpMemEx (cfgWithLive c₀ none) qAny 2#usize s₅.udp.udp taggedAny) ∧
-      -- 3. Native `sync_sockets_slow` with `RetainedUdpSyncReportReceipt` promoting `.unchecked -> .syncedHeld`.
-      RetainedUdpSyncReportReceipt borrowTcpSocketsMemory borrowUdpSockMemEx iface1
-        (clockedSockets s₅ iface1.stack.last_now) sSync addrs' uPre uSized uDrained uChecked tMtu preRep postRep ∧
+      -- 3. Native `sync_sockets_slow` with `RetainedUdpSyncReceipt` promoting `.unchecked -> .syncedHeld`.
+      RetainedUdpSyncReceipt borrowTcpSocketsMemory borrowUdpSockMemEx iface1
+        (clockedSockets s₅ iface1.stack.last_now) sSync addrs' uChecked tMtu ∧
       sSync.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
       sSync.udp.udp.source4 = bareIpLoopbackCidr.address ∧
       ColdWildcardAdmissionRel borrowUdpMemEx c₀ facts₀ 2#usize sSync.udp.udp lSync hSync
         occ 0 .syncedHeld
-        [.enqueueUnchecked occ 0, .syncPromoteHeld occ 0 0
+        [.enqueueUnchecked occ 0, .syncPromoteHeld occ 0
           { s4 := bareIpLoopbackCidr.address, s6 := 0#u128,
             addrs := addressListsOf iface1.stack.addresses, z4 := 1480#usize, z6 := 1460#usize }] ∧
       -- 4. Native `Udp.prepare` selects `192.0.2.1 ≠ 0.0.0.0`, and native `Udp.emit` pops row 0,
@@ -187,7 +186,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
         core.convert.AsRefMut, core.convert.AsRefMut.as_ref,
         Slice.Insts.CoreConvertAsRefSlice, Slice.Insts.CoreConvertAsRefSlice.as_ref,
         concreteUdpArenas, mkSlice_len [concreteEmptySocket, concreteEmptySocket] (by decide) 2#usize rfl]
-    exact Library.ok_inj (st.body.sim.count.symm.trans hCnt2)
+    exact Library.ok_inj (st.body.count.symm.trans hCnt2)
   subst n
   -- Extract `UdpSockets.bind` calls from `borrowedUdpBind`.
   have hBind1Sock : sockets.udp_calls.UdpSockets.bind borrowUdpSockMemEx s₂.udp hA { address := none, port := portA } =
@@ -210,7 +209,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     exact hCall.trans (congrArg ok (Prod.ext hOk hU.symm))
   have hSendSock : ∀ (RS MS : Std.Usize) (st : fictionet_stack.Stack RS MS), st.sources.1 ≠ 0#u32 →
       sockets.udp_calls.UdpSockets.send_slice borrowUdpSockMemEx s₄.udp st hA data
-        ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), s₅.udp) := by
+        ⟨⟨.V4 borrowedBareIpLoopbackOctets, portB⟩, some (.V4 (Array.repeat 4#usize 0#u8))⟩ = ok (.Ok (), s₅.udp) := by
     intro RS MS st hSrc
     have hSend := hSend RS MS st hSrc
     unfold borrowedUdpSend at hSend
@@ -292,22 +291,12 @@ theorem borrowed_cold_wildcard_admission_continuation_example
   have hNextB : nextB = s₄.udp.udp :=
     congrArg (fun x => x.2.1) (Library.ok_inj (nativeB.symm.trans hCallBind2))
   subst nextB
-  have hAcc4 : RetainedTableAccepted borrowUdpMemEx (cfgWithLive c₀ q4.live) q4.res 2#usize s₄.udp.udp tagged4 := by
-    intro i sock hi hR
-    have hTx0 : sock.tx.len = 0#usize := by
-      rw [hS4Udp] at hR
-      rcases hRowLookup2 _ _ i sock hR with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
-    obtain ⟨es, met4, pay4, hTx4⟩ := (st4.body.fifo i sock hi hR).tx
-    have hEsLen : es.length = 0 := by have := hTx4.view.len; rw [hTx0] at this; exact this.symm
-    have hPendLen : (pendingAtRow i tagged4).length = 0 := by
-      simpa only [List.length_map, hEsLen] using (List.Forall₂.length_eq hTx4.sends).symm
-    exact ⟨es, met4, pay4, hTx4.view, by omega, fun k hk => by omega⟩
   let l₄ : List RetainedUdpEvent := (evA ++ evB).map RetainedUdpEvent.configured
   let h₄ : List UdpPullHistoryItem :=
     [.above (.call (.inl (.Bind reqA, out))), .up (.answer (.inl (ansA, out))),
      .above (.call (.inl (.Bind reqB, out))), .up (.answer (.inl (ansB, out)))]
   have hRet4 : RetainedUdpBundleRel borrowUdpMemEx c₀ facts₀ 2#usize s₄.udp.udp l₄ h₄ :=
-    ⟨q4, tagged4, RetainedUdpBundleState.of_configuredStable st4 hAcc4⟩
+    ⟨q4, tagged4, RetainedUdpBundleState.of_configuredStable st4⟩
   -- Step 2: Public `send_slice` enters `ColdWildcardAdmissionRel` at `(0, 0)` in `.unchecked`.
   have hRow40 : (udpRowsOf borrowUdpSockMemEx).row s₄.udp.udp.rows 0#usize = ok (some rowA0) := by
     rw [hS4Udp]
@@ -317,7 +306,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       core.slice.index.Usize.get, mkSlice_val]
     rfl
   obtain ⟨occ, pos, hOccSlot, hOccSrc, hOccDst, hOccRem, hOccPay, hWc5Raw, _⟩ :=
-    coldWildcardAdmission_of_send_slice storage hEntriesLaw hRet4 hRowOfA4 (by decide) hRow40 rfl rfl
+    coldWildcardAdmission_of_send_slice storage hEntriesLaw hRet4 hRowOfA4 (by decide) hRow40 rfl ⟨rfl, rfl⟩
       ⟨fun _ _ => rfl, fun _ _ => rfl⟩ (hSendSock _ _ iface1.stack (by rw [cfg.sourcesEq]; decide))
   have hOccFam : occ.family = .v4 := by
     cases hF : occ.family with
@@ -352,7 +341,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     have hw : WildcardPlaceholderEntry mPre :=
       ⟨by rw [hLoc5]; decide, ⟨⟨portA, .Unchecked, 0#u8, none, .Want⟩, hEnt5⟩⟩
     exact wildcard_placeholder_not_accepted hw h0
-  -- Step 3: Native `sync_sockets_slow` yields `RetainedUdpSyncReportReceipt` and promotes `.unchecked -> .syncedHeld`.
+  -- Step 3: Native `sync_sockets_slow` yields `RetainedUdpSyncReceipt` and promotes `.unchecked -> .syncedHeld`.
   have hMLen : mPre.len.val = data.length := by
     have hO : (UdpQueue.octetsOf pay.val mPre).length = data.val.length := congrArg List.length hOct5
     rcases hView5.layout with ⟨u', w', hs⟩
@@ -370,17 +359,17 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       omega
   obtain ⟨qTx', metSync, sSync, hSyncRun, _, _, _, _, _, hSyncMtuEq,
     _, _, _, _, _, hSyncUdp, hViewSync, hMSyncLoc, _, _, hMSyncEnt, _⟩ :=
-    borrow_cold_sync_sockets_slow (s₅ := (clockedSockets s₅ iface1.stack.last_now)) cfg
+    borrow_cold_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdp5]) (by rw [clockedSockets_config_gen, hGen0])
-      (by rw [clockedSockets_udp, hUdp5]; exact start.udpSendErr)
       (by rw [clockedSockets_udp, hUdp5]; exact start.udpDeferredAt)
       (by change s₅.tcp.host.deferred_mask = 0#u8; rw [hTcp5]; exact start.tcpDeferredMask)
-      hView5 hLoc5 hRem5 hEnt5 (by omega)
+      hView5 hLoc5 hRem5 hEnt5
   rw [clockedSockets_udp] at hSyncUdp
-  obtain ⟨preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
-    hReceipt, hOutcome, hSyncQuiet⟩ :=
-    coldWildcardAdmission_sync_sockets_slow storage borrow_udp_addresses_lawful hLf.send_facts
-      (borrow_iface1_sources_valid cfg) (Or.inl rfl) (ss := (clockedSockets s₅ iface1.stack.last_now)) hWc5Raw hSyncRun
+  obtain ⟨addrs', uChecked, tMtu, hReceipt, hOutcome, hSyncOwed⟩ :=
+    coldWildcardAdmission_sync_sockets_slow storage borrow_udp_addresses_lawful
+      (borrow_iface1_sources_valid cfg) (Or.inl rfl) (ss := clockedSockets s₅ iface1.stack.last_now) hWc5Raw hSyncRun
+  have hSyncQuiet : sSync.udp.udp.send_error = none :=
+    hSyncOwed.trans (by rw [hUdp5]; exact start.udpSendErr)
   have hLiveEq :
       ({ s4 := UdpEffect.source4Of iface1.stack.sources.1 (addressListsOf iface1.stack.addresses),
          s6 := iface1.stack.sources.2,
@@ -407,38 +396,17 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     simp [borrowUdpMemEx, borrowUdpMemory, layer.Rows.Blanket, layer.Rows.Blanket.row,
       core.convert.AsRefMut.as_ref, Slice.Insts.CoreConvertAsRefSlice.as_ref,
       core.slice.Slice.get, core.slice.index.Usize.get, mkSlice_val]
-  -- Eliminate `.droppedBeforePrepare`, `.stayedUnchecked`, and `.lostFallbackToUnchecked`.
+  -- Eliminate `.stayedUnchecked` and `.lostFallbackToUnchecked`.
   have hPromoted : ∃ es,
-      ColdWildcardAdmissionRel borrowUdpMemEx c₀ facts₀ 2#usize sSync.udp.udp (l₄ ++ es)
-        (h₄ ++ pullHistoryOfReports (preRep ++ postRep)) occ 0 .syncedHeld
-        [.enqueueUnchecked occ 0, .syncPromoteHeld occ 0 0
+      ColdWildcardAdmissionRel borrowUdpMemEx c₀ facts₀ 2#usize sSync.udp.udp (l₄ ++ es) h₄ occ 0 .syncedHeld
+        [.enqueueUnchecked occ 0, .syncPromoteHeld occ 0
           { s4 := bareIpLoopbackCidr.address, s6 := 0#u128,
             addrs := addressListsOf iface1.stack.addresses, z4 := 1480#usize, z6 := 1460#usize }] := by
     rw [hLiveEq] at hOutcome
     cases hOutcome with
-    | droppedBeforePrepare _ _ _ _ hEntered _ _ =>
-      exfalso
-      obtain ⟨qS, tagS, stS⟩ := hEntered
-      obtain ⟨es, _, _, hV, hLen, hEnt⟩ := stS.body.toTableAccepted 0#usize _ (by decide) hRowSync0
-      obtain ⟨rfl, rfl, rfl⟩ := view_det hViewSync hV
-      have h0 := hEnt 0 (by exact Nat.zero_lt_succ 0) (by rw [← hLen]; exact Nat.zero_lt_succ 0)
-      rcases h0.origin with ⟨o, hn | hn, _, _, _⟩ | ⟨_, _, _, hn, _, _⟩
-      · cases (Entry.Outbound.inj (hMSyncEnt.symm.trans hn)).2.1
-      · cases (Entry.Outbound.inj (hMSyncEnt.symm.trans hn)).2.1
-      · have hz : (toAddress ({ mPre with entry := .Outbound portA .Held 0#u8 none .Want }).local).zero = true := by
-          change (toAddress mPre.local).zero = true
-          rw [hLoc5]; decide
-        change (toAddress mPre.local).zero = false at hn
-        change (toAddress mPre.local).zero = true at hz
-        rw [hz] at hn
-        cases hn
-    | promotedHeld es pos' hPosLe _ hStill =>
-      have hP0 : pos' = 0 := Nat.eq_zero_of_le_zero hPosLe
-      subst hP0; exact ⟨es, hStill⟩
-    | stayedUnchecked _ _ _ _ hFbOff _ =>
-      rw [hFbTrue] at hFbOff; cases hFbOff
-    | lostFallbackToUnchecked _ _ hWasHeld _ _ _ =>
-      cases hWasHeld
+    | promotedHeld es _ hStill => exact ⟨es, hStill⟩
+    | stayedUnchecked _ _ hFbOff _ => rw [hFbTrue] at hFbOff; cases hFbOff
+    | lostFallbackToUnchecked _ hWasHeld _ _ => cases hWasHeld
   obtain ⟨esSync, hWcSync⟩ := hPromoted
   -- Step 4: Native `Udp.prepare` selects `192.0.2.1 ≠ 0.0.0.0`, and `Udp.emit` pops row 0 and re-enters `RetainedUdpBundleRel`.
   have hSyncS4 : sSync.udp.udp.source4 = bareIpLoopbackCidr.address := by rw [hSyncUdp]
@@ -532,8 +500,8 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     congrArg Prod.fst (Library.ok_inj (hActualEmit.symm.trans hNativeEmit))
   subst emitted
   refine ⟨iface0, iface1, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, s₅, sSync,
-    hA, hB, c₀, facts₀, l₄, l₄ ++ esSync, h₄, h₄ ++ pullHistoryOfReports (preRep ++ postRep),
-    occ, preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
+    hA, hB, c₀, facts₀, l₄, l₄ ++ esSync, h₄, h₄,
+    occ, addrs', uChecked, tMtu,
     len, uAfterEmit, wireOut,
     cfg.ifaceNew, cfg.ifaceSetIpAddrs, start,
     hAdd1, hAdd2, hBind1, hBind2, hRet4, hColdCallSend, hSend,

@@ -489,9 +489,29 @@ theorem rowMatchesInc_after_emit_part1
         unfold keepAliveForm
         rw [hsa, hsu, hsn, hack_t, hsyn_f, hfin_f, hno_rst, hurg_f, hseq, hlen0, hnx, hmu']
         simp [hiu']
+    have starts : row.idle = .On →
+        (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true →
+          row'.keep_alive_from = row.now) ∧
+        (keepAliveForm (sndState inc.agreed inc.proto) tx.seg = false →
+          row'.keep_alive_from = row.keep_alive_from) := by
+      intro hon
+      have hon' : row.incarnation.idle = .On := hon
+      refine ⟨fun hkf => ?_, fun hkf => ?_⟩
+      · show row'.incarnation.keep_alive_from = row.now
+        rw [hpost.keep_alive_from_eq, hon']
+        dsimp only
+        rw [ite_eq_left_of_eq_true _ _ (eq_true (hiff.mp hkf)), hnow]
+      · show row'.incarnation.keep_alive_from = row.incarnation.keep_alive_from
+        rw [hpost.keep_alive_from_eq, hon']
+        dsimp only
+        rw [ite_eq_right_of_eq_false _ _
+          (eq_false fun shape => by rw [hiff.mpr shape] at hkf; cases hkf)]
     refine TcpLayerTopTimersRowEmitActive.alive_sync_after_emit hft hrm0 hcore
       (by rw [hxt, hnow']) ⟨fun hkf => ?_, fun hkf => ?_⟩ hcore.last_heard_eq ?_
       (TcpLayerTopTimersRowEmitActive.adoptedZero_snoc_sent _ _ _) ?_ ⟨fun hkf => ?_, fun hkf => ?_⟩
+      starts ready.una_max (by
+        show row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
+        rw [hcur.max_val]; exact Nat.le_max_right _ _)
     · have hn := hiff.mp hkf
       refine ⟨?_, fun hon => ?_⟩
       · show row'.incarnation.probes_unanswered.val ≤ row.incarnation.probes_unanswered.val + 1

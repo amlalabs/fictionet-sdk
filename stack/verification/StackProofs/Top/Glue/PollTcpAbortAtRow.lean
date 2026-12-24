@@ -43,7 +43,7 @@ theorem tcpAbortCalls_first (named : tcpAbortCalls tcp ts h = ok calls)
   simp only [tcpAbortCalls, row, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch] at named
   obtain ⟨dropped, drop, named⟩ := Library.bind_ok_inv named
   obtain ⟨call, asked, named⟩ := Library.bind_ok_inv named
-  have clock : dropped.now = ts.now := ((StackEffect.ClockKept.drop_room_leaves (.refl _)).of_run drop).1
+  have clock : dropped.now = ts.now := ((StackEffect.Kept.drop_room_leaves (.refl _)).of_run drop).clock
   rw [tcp_drop_room_host drop, clock] at asked
   exact ⟨call, (Library.ok_inj named).symm, asked⟩
 

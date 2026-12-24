@@ -356,17 +356,17 @@ theorem size_refusal_send_lowered_step
       step hR hRows hR'' hClk'' rowChecks changedPairs
       selectedLive (fun _ => by rw [rowShape]) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
-  have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=
-    TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
-      by_cases timeWaitRow : row.state = .TimeWait
-      · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
-          (sizeNext_proto inc t limit.val current) rowShape
-      · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
-          timeWaitRow rowShape)
   have owesAfter : row.owes = true ∨ w.agreed.send_mss.val < row.agreed.send_mss.val → w.owes = true := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, keep, _, shape⟩ := id write
     rw [shape]
     exact keep
+  have hNB'' : NotBeforeInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=
+    TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
+      by_cases timeWaitRow : row.state = .TimeWait
+      · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
+          (sizeNext_proto inc t limit.val current) rowShape (fun old => owesAfter (Or.inl old))
+      · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
+          timeWaitRow rowShape (fun old => owesAfter (Or.inl old)))
   have hDue'' : DueInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=
     TcpLayerTopFrameHostDue.due_after step hRows hDue
       (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot

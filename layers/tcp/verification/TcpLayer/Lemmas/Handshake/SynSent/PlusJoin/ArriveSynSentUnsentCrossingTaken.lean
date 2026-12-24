@@ -625,7 +625,7 @@ theorem arrive_synSent_unsent_crossing_taken
     unaAfter maxAfter finAfter issAfter
   have hAlive := TcpLayerTopHandshakeSynSentCrossingSync.crossing_alive_sync
     (l' := (l ++ prelude) ++ es) (a' := a') (x := x) (m := m)
-    matchedSeat sb.state_eq noProc rfl unaSeat hidle hoffN
+    matchedSeat sb.state_eq stateAfter noProc rfl unaSeat hidle hoffN
     (fun hi => by
       obtain ⟨h1, h2, h3⟩ := honN hi
       exact ⟨h1, by show after.incarnation.last_heard.val = t; rw [h2, nativeAt],

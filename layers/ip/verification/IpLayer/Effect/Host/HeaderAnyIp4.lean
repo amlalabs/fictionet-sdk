@@ -43,7 +43,7 @@ inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   /-- A source that is a broadcast address of the host's networks: refused. -/
   | broadcast {first : U32} (destinationTop : destination >>> 24#i32 = ok first)
       (notZero : first ≠ 0#u32) (notLoopback : first ≠ 127#u32)
-      (sourceBroadcast : v4.broadcast_hop4 mem host source = ok true) :
+      (sourceBroadcast : v4.broadcast4 mem host source = ok true) :
       HeaderAnyIp4Run host send source destination (.Never .Arguments)
   /-- The header toward the next hop. -/
   | routed {first : U32} {hop : Option U32} {address : Option fictionet_core.addresses.Address}
@@ -54,7 +54,7 @@ inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (route : Host.next_hop4_for_at mem host source destination send.tos host.now = ok hop)
       (made : Address4 hop address)
       (header : Host.header4 mem host send source destination address = ok r)
-      (notBroadcast : v4.broadcast_hop4 mem host source = ok false) :
+      (notBroadcast : v4.broadcast4 mem host source = ok false) :
       HeaderAnyIp4Run host send source destination r
 
 theorem header_any_ip4_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

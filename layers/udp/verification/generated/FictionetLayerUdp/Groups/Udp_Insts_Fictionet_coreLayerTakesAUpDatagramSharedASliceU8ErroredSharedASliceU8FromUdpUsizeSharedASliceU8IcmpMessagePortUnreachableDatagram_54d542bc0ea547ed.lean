@@ -5,9 +5,6 @@ public import FictionetCore.Groups.layer_Pulled
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.SendResult
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
-public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
-public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
-public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_Config
 public import FictionetLayerUdp.Groups.unspecified_source
@@ -16,7 +13,6 @@ public import FictionetLayerUdp.Groups.Udp_next_sender_maybe_deferred
 public import FictionetLayerUdp.Groups.Udp_first
 public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
-public import FictionetLayerUdp.Groups.Udp_drop_unfit_loop
 public import FictionetLayerUdp.Groups.Udp_unsendable
 public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop
 public section
@@ -82,22 +78,11 @@ def
         then ok (fictionet_core.layer.Pulled.Nothing, self1)
         else Udp.unsendable memoryMemoryInst self1 at1 now
   | some why =>
-    if self.send_error_at = UNFIT
-    then
-      let self1 ←
-        Udp.drop_unfit memoryMemoryInst { self with send_error := none }
-      let self2 ← Udp.queue_failed_v6 memoryMemoryInst self1
-      ok (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-        fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-        self2)
-    else
-      let self1 ←
-        Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }
-      ok (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
-        self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
-        why)), self1)
+    let self1 ←
+      Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }
+    ok (fictionet_core.layer.Pulled.Up
+      (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
+      self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
+      why)), self1)
 
 end fictionet_layer_udp

@@ -16,7 +16,7 @@ def ColdWildcardOccurrencePullAnswer (answer : layer.Pulled Ab) (source : ColdWi
   | .silent | .ordinary => moves.filterMap ColdWildcardOccurrenceAction.terminalId = []
   | .queued occ => ∃ id : Nat,
       moves.filterMap ColdWildcardOccurrenceAction.terminalId = [id] ∧
-      answer = .Up (.Sent (.Refused .DoesNotFit)) ∧ next[id]? = some ⟨occ, .doesNotFit⟩
+      answer = .Up (.Unsent occ.slot .DoesNotFit occ.remote) ∧ next[id]? = some ⟨occ, .doesNotFit⟩
   | .unsent occ reason => ∃ id : Nat,
       let report : Ab := .IpResult (some occ.slot) (.Refused reason)
       moves.filterMap ColdWildcardOccurrenceAction.terminalId = [id] ∧

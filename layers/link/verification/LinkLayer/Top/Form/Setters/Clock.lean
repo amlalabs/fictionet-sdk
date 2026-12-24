@@ -1,6 +1,7 @@
 import LinkLayer.Effect.SetIpv4Broadcasts
 import LinkLayer.Lemmas.Arp.Cache
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Top.Address4
 
 /-! # The setters and the link's clock
 
@@ -31,30 +32,6 @@ private theorem bind_congr_ok {α β : Type} {x : Result α} {f g : α → Resul
     | fail e => simp only [bind_vis]; congr 1; funext o; exact nomatch o
   | div => simp only [bind_div]
 
-private theorem next_arp_with_now_ok {s : ArrayLink} {t d : U64}
-    (h : Link.next_arp Mem s = ok d) :
-    Link.next_arp Mem { s with now := t } = ok d := by
-  obtain ⟨r1, hr1, hz1, hp1⟩ := LinkLayerArp.next_arp_spec s
-  obtain ⟨r2, hr2, hz2, hp2⟩ := LinkLayerArp.next_arp_spec { s with now := t }
-  cases Library.ok_inj (h.symm.trans hr1)
-  have heq : r2 = d := by
-    apply UScalar.eq_of_val_eq
-    by_cases h0 : s.addresses_len.val = 0
-    · rw [hz1 h0, hz2 h0]
-    · have hpos : s.addresses_len.val > 0 := Nat.pos_of_ne_zero h0
-      have a1 := hp1 hpos
-      have a2 := hp2 hpos
-      have hle1 : d.val ≤ r2.val := by
-        rcases a2.reached with hmax | ⟨n, hn, hku, hwy, hr⟩
-        · rw [hmax, LinkLayerState.u64_max_nat]; have := d.hBounds; simp [UScalarTy.numBits] at this; omega
-        · rw [hr]; exact a1.below n hn hku hwy
-      have hle2 : r2.val ≤ d.val := by
-        rcases a1.reached with hmax | ⟨n, hn, hku, hwy, hr⟩
-        · rw [hmax, LinkLayerState.u64_max_nat]; have := r2.hBounds; simp [UScalarTy.numBits] at this; omega
-        · rw [hr]; exact a2.below n hn hku hwy
-      omega
-  rw [← heq]; exact hr2
-
 private theorem with_now_iff_of_dir
     (f : ArrayLink → Result ArrayLink)
     (hDir : ∀ a u out, f a = ok out → f { a with now := u } = ok { out with now := u })
@@ -80,46 +57,10 @@ theorem link_address4_with_now (s : ArrayLink) (t : U64)
     Link.address4 Mem { s with now := t } rq = ok s' ↔
       ∃ s0, Link.address4 Mem s rq = ok s0 ∧ s' = { s0 with now := t } := by
   refine with_now_iff_of_dir (fun a => Link.address4 Mem a rq) (fun a u out h => ?_) s t s'
-  unfold Link.address4 at h ⊢
-  cases rq with
-  | Install addr =>
-    dsimp only at h ⊢
-    have hours : Link.ours Mem { a with now := u } addr =
-        Link.ours Mem a addr := rfl
-    rw [hours]
-    obtain ⟨b, hb, h⟩ := Library.bind_ok_inv h; rw [hb, bind_ok]
-    cases b with
-    | true => simp only [↓reduceIte, ok.injEq] at h ⊢; subst h; rfl
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
-      obtain ⟨⟨places, back⟩, hmut, h⟩ := Library.bind_ok_inv h; rw [hmut, bind_ok]
-      simp only [uncurry_apply_pair] at h ⊢
-      by_cases hlt : a.addresses_len < Slice.len places
-      · simp only [hlt, ↓reduceIte] at h ⊢
-        obtain ⟨p1, hp1, h⟩ := Library.bind_ok_inv h; rw [hp1, bind_ok]
-        obtain ⟨i1, hi1, h⟩ := Library.bind_ok_inv h; rw [hi1, bind_ok]
-        obtain ⟨i2, hi2, h⟩ := Library.bind_ok_inv h
-        rw [next_arp_with_now_ok hi2, bind_ok]
-        simp only [ok.injEq] at h ⊢; subst h; rfl
-      · simp only [hlt, ↓reduceIte, ok.injEq] at h ⊢; subst h; rfl
-  | Withdraw addr =>
-    dsimp only at h ⊢
-    unfold Link.withdraw4 at h ⊢
-    have hpl : Link.place4 Mem { a with now := u } addr =
-        Link.place4 Mem a addr := rfl
-    rw [hpl]
-    obtain ⟨at_, hat, h⟩ := Library.bind_ok_inv h; rw [hat, bind_ok]
-    by_cases heq : at_ = a.addresses_len
-    · simp only [heq, ↓reduceIte, ok.injEq] at h ⊢; subst h; rfl
-    · simp only [heq, ↓reduceIte] at h ⊢
-      obtain ⟨⟨places, back⟩, hmut, h⟩ := Library.bind_ok_inv h; rw [hmut, bind_ok]
-      simp only [uncurry_apply_pair] at h ⊢
-      obtain ⟨p1, hp1, h⟩ := Library.bind_ok_inv h; rw [hp1, bind_ok]
-      obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h; rw [hi, bind_ok]
-      obtain ⟨p2, hp2, h⟩ := Library.bind_ok_inv h; rw [hp2, bind_ok]
-      obtain ⟨i1, hi1, h⟩ := Library.bind_ok_inv h
-      rw [next_arp_with_now_ok hi1, bind_ok]
-      simp only [ok.injEq] at h ⊢; subst h; rfl
+  obtain ⟨due, again, same⟩ := LinkAddress4.address4_reads (s := a) (t := { a with now := u }) rfl rfl rfl rfl rfl h
+  cases same rfl rfl
+  exact again.trans (congrArg (fun link : ArrayLink => ok { link with now := u })
+    (LinkAddress4.address4_frame Mem h).symm)
 
 private theorem pop_owed_with_now {s s' : ArrayLink} {off : Usize} {item : Owed}
     (u : U64) (h : Link.pop_owed Mem s off = ok (item, s')) :

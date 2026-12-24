@@ -31,7 +31,7 @@ def NhGround (s : ArrayLink) : Prop :=
 
 /-- The ARP rows still being resolved. -/
 def unresolvedCount (s : ArrayLink) : Nat :=
-  s.neighbours.val.countP fun n => match n.kept with | .Unresolved => true | _ => false
+  s.neighbours.val.countP fun n => LinkEffect.isPending n.kept
 
 /-- **The rank of `NoHangs.wakes`.** -/
 def nhRank (s : ArrayLink) : Nat :=

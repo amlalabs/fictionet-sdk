@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietSelect
 import StackProofs.Top.Glue.PollUdpColdWildcardManyMaintenanceFailedNative
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckRow
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
+import StackProofs.Top.Glue.PollUdpTableReturns
 
 /-! # The native UDP calls of a poll return
 
@@ -20,14 +21,6 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpLayer" mem => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal mem
 private abbrev rowsRt (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-/-- What the calls below read of a table. -/
-structure UdpTableReads (mem : memory.Memory UM U P Rows Addr) (n : Usize) (u : UdpState) : Prop where
-  count : (rowsRt mem).count u.rows = ok n
-  views : ∀ i sock, i.val < n.val → (rowsRt mem).row u.rows i = ok (some sock) → ∃ es met pay,
-    View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay
-  addresses : ∃ a, UdpEffect.ReadsAs mem.AddressListInst u.addresses a
-  bootstrap : ∃ b, mem.BOOTSTRAP = ok b ∧ u.bootstrap.mode = b
-
 theorem PublicSourceBody.reads {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry} {lookups : ColdWildcardLookups}
@@ -37,17 +30,6 @@ theorem PublicSourceBody.reads {mem : memory.Memory UM U P Rows Addr} {c : Cfg} 
   views i sock inside read := let ⟨es, met, pay, tx⟩ := (b.fifo i sock inside read).tx; ⟨es, met, pay, tx.view⟩
   addresses := ⟨_, b.config.addresses⟩
   bootstrap := ⟨_, b.boot.mode, b.bootstrapMode⟩
-
-theorem udp_unblocked_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsRt mem)) {n : Usize}
-    {u : UdpState} (count : (rowsRt mem).count u.rows = ok n) : ∃ u', (UdpLayer mem).unblocked u = ok u' := by
-  change ∃ u', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem u = ok u'
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-  split
-  · obtain ⟨after, cleared⟩ := clear_deferred_loop_spec mem rows n n.val 0#usize u.rows (by simp) (by simp) count
-    unfold Udp.clear_deferred
-    simp only [count, cleared.loop, Std.bind_ok]
-    exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
 
 theorem udp_wake_returns {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (rowsRt mem)) {n : Usize}
     {u : UdpState} (count : (rowsRt mem).count u.rows = ok n) : ∃ w, (UdpLayer mem).wake u = ok w := by
@@ -169,11 +151,11 @@ private theorem held_returns {mem : memory.Memory UM U P Rows Addr} {u : UdpStat
 /-- Native `pull` returns, from any table. -/
 theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
     (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    (rows : RowsOk (rowsRt mem)) {n : Usize} {u : UdpState} (table : UdpTableReads mem n u)
-    (fit : u.send_error = none ∨ u.send_error_at ≠ UNFIT) (now : U64) : ∃ p u', udpPull mem u now = ok (p, u') := by
+    (rows : RowsOk (rowsRt mem)) {n : Usize} {u : UdpState} (table : UdpTableReads mem n u) (now : U64) :
+    ∃ p u', udpPull mem u now = ok (p, u') := by
   cases owed : u.send_error with
   | some why =>
-    have run := pull_ip_refusal_effect mem u now owed (fit.resolve_left (by rw [owed]; simp))
+    have run := pull_ip_refusal_effect mem u now owed
     obtain ⟨u', failed⟩ := udp_queue_failed_returns (u := { u with send_error := none }) rows
       ⟨table.count, table.views, table.addresses, table.bootstrap⟩
     rw [failed, Std.bind_ok] at run
@@ -211,7 +193,7 @@ theorem udp_pull_returns {mem : memory.Memory UM U P Rows Addr}
     obtain ⟨fits, fit', _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
     -- Every verdict on the head runs to its end.
     have unsendable : ∃ p u', Udp.unsendable mem s1 i now = ok (p, u') := by
-      have ends : ∀ held notLocal, Verdict mem s1 i held false notLocal →
+      have ends : ∀ held notLocal, Verdict mem s1 i m held false notLocal →
           ∃ p u', Udp.unsendable mem s1 i now = ok (p, u') := by
         intro held notLocal verdict
         have recheck : ∀ s2 : UdpState, s2 = { s1 with rows := s2.rows } → ∀ sk es met pay,

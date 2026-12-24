@@ -95,7 +95,7 @@ theorem retained_ordinaryHeld_fit_outcomes (mem : memory.Memory UM U P Rows Addr
 
 /-- Exact native `prepare` and `pull` outcomes for an unfit ordinary held send
 (`fits_family = ok false`): `prepare` returns `none`, and `pull` drops the head,
-rechecks the socket, and returns `.Up (.Sent (.Refused .DoesNotFit))`. -/
+rechecks the socket, and returns `.Up (.Unsent at_ .DoesNotFit m'.remote)`. -/
 theorem retained_ordinaryHeld_unfit_outcomes (mem : memory.Memory UM U P Rows Addr)
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsOk (uRowsCont mem))
@@ -106,7 +106,7 @@ theorem retained_ordinaryHeld_unfit_outcomes (mem : memory.Memory UM U P Rows Ad
     {o : Outbound} (hEnt : m'.entry = .Outbound o.srcPort .Held o.tos o.ttl o.df)
     (hUnfit : fits_family m'.remote m'.len s.size4_max s.size6_max = ok false) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-    ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+    ∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -125,7 +125,7 @@ theorem retained_ordinaryHeld_unfit_outcomes (mem : memory.Memory UM U P Rows Ad
   have hwaits := awaits_source_false mem s m' hUnfit
   obtain ⟨back, back2, q', sock'', _, _, href, hrm2, hck⟩ := drop_and_recheck_head mem hM hRows h
   let sPop : UdpState := { s with rows := back (some { sock with tx := q', wait_v6 := .None }) }
-  have hun : Udp.unsendable mem s at_ now = ok (.Up (.Sent (.Refused .DoesNotFit)), { sPop with rows := back2 (some sock'') }) :=
+  have hun : Udp.unsendable mem s at_ now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), { sPop with rows := back2 (some sock'') }) :=
     (unsendable_effect mem _ _ _ _ _).mpr
       (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld hwaits hUnfit) (.dropped href) (.some hrm2 hck))
   refine ⟨?_, { sPop with rows := back2 (some sock'') }, ?_, sPop, back2 (some sock''), href, .some hrm2 hck, rfl⟩
@@ -153,7 +153,7 @@ theorem retained_unavailable_named_outcomes (mem : memory.Memory UM U P Rows Add
     (hSrcOk : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false)
     {fits : Bool} (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok fits) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-    ∃ sPull, udpPull mem s0 now = ok (answerOf false fits, sPull) ∧
+    ∃ sPull, udpPull mem s0 now = ok (answerOf at_ m' false fits, sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -176,9 +176,9 @@ theorem retained_unavailable_named_outcomes (mem : memory.Memory UM U P Rows Add
   obtain ⟨back, back2, q', sock'', _, _, href, hrm2, hck⟩ := drop_and_recheck_head mem hM hRows h
   let sPop : UdpState := { s with rows := back (some { sock with tx := q', wait_v6 := .None }) }
   have named := udp_namedOf_of_nonzero h.sameFamily hNz
-  have verdict : Verdict mem s at_ false false fits := by
+  have verdict : Verdict mem s at_ m' false false fits := by
     simpa [named] using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld hwaits hFits
-  have hun : Udp.unsendable mem s at_ now = ok (answerOf false fits, { sPop with rows := back2 (some sock'') }) :=
+  have hun : Udp.unsendable mem s at_ now = ok (answerOf at_ m' false fits, { sPop with rows := back2 (some sock'') }) :=
     (unsendable_effect mem _ _ _ _ _).mpr (.checked verdict (.dropped href) (.some hrm2 hck))
   refine ⟨?_, { sPop with rows := back2 (some sock'') }, ?_, sPop, back2 (some sock''), href, .some hrm2 hck, rfl⟩
   · unfold udpPrepare Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -202,7 +202,7 @@ theorem retained_ordinaryLost_outcomes (mem : memory.Memory UM U P Rows Addr)
     (hSrcOk : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
     ∃ fits sPull, fits_family m'.remote m'.len s.size4_max s.size6_max = ok fits ∧
-      udpPull mem s0 now = ok (answerOf false fits, sPull) ∧
+      udpPull mem s0 now = ok (answerOf at_ m' false fits, sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   obtain ⟨fits, hFits, _⟩ := fits_family_ok m'.remote m'.len s.size4_max s.size6_max
   obtain ⟨prepared, sPull, pull, popped, rows, drop, recheck, exactRows⟩ :=
@@ -223,7 +223,7 @@ theorem retained_withdrawn_outcomes (mem : memory.Memory UM U P Rows Addr)
     (hSrcOk : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false)
     (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok true) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-    ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+    ∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   simpa [answerOf] using
     retained_unavailable_named_outcomes mem hM hRows h hEnt (Or.inr rfl) hNz hCheck hSrcOk hFits
@@ -248,7 +248,7 @@ theorem retained_withdrawn_outcomes_of_rechecked_entry
     (hAbsent : toAddress m'.local ∉ hostAddressesOf cNew)
     (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok true) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-      ∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+      ∃ sPull, udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
         ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
           sPull = { sPop with rows := t' } := by
   have hCheck := (checkOf_unchecked_iff_not_mem_hostAddressesOf hCfg hNonzero).mpr hAbsent
@@ -297,7 +297,7 @@ theorem retained_bootstrapActive_outcomes (mem : memory.Memory UM U P Rows Addr)
         (∀ i, i ≠ at_ → (uRowsCont mem).row sDef.rows i = (uRowsCont mem).row s.rows i))) ∧
     (¬ (BootsNow (uRowsCont mem) s.rows n m' ∧ fits = true) →
       udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-      ∃ sPull, udpPull mem s0 now = ok (answerOf false fits, sPull) ∧
+      ∃ sPull, udpPull mem s0 now = ok (answerOf at_ m' false fits, sPull) ∧
         ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' }) := by
   have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -356,7 +356,7 @@ theorem retained_bootstrapActive_outcomes (mem : memory.Memory UM U P Rows Addr)
     subst hsuF
     obtain ⟨back, back2, q', sock'', _, _, href, hrm2, hck⟩ := drop_and_recheck_head mem hM hRows h
     let sPop : UdpState := { s with rows := back (some { sock with tx := q', wait_v6 := .None }) }
-    have hun : Udp.unsendable mem s at_ now = ok (answerOf false fits, { sPop with rows := back2 (some sock'') }) :=
+    have hun : Udp.unsendable mem s at_ now = ok (answerOf at_ m' false fits, { sPop with rows := back2 (some sock'') }) :=
       (unsendable_effect mem _ _ _ _ _).mpr
         (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hFits) (.dropped href) (.some hrm2 hck))
     refine ⟨?_, { sPop with rows := back2 (some sock'') }, ?_, sPop, back2 (some sock''), href, .some hrm2 hck, rfl⟩
@@ -382,7 +382,7 @@ theorem retained_bootstrapRevoked_outcomes (mem : memory.Memory UM U P Rows Addr
     (hRev : RevokedSource cNew m' ps.request .Revoked)
     {fits : Bool} (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok fits) :
     udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
-    ∃ sPull, udpPull mem s0 now = ok (answerOf false fits, sPull) ∧
+    ∃ sPull, udpPull mem s0 now = ok (answerOf at_ m' false fits, sPull) ∧
       ∃ sPop t', Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧ sPull = { sPop with rows := t' } := by
   have hfr := front_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -405,7 +405,7 @@ theorem retained_bootstrapRevoked_outcomes (mem : memory.Memory UM U P Rows Addr
   subst hsuF
   obtain ⟨back, back2, q', sock'', _, _, href, hrm2, hck⟩ := drop_and_recheck_head mem hM hRows h
   let sPop : UdpState := { s with rows := back (some { sock with tx := q', wait_v6 := .None }) }
-  have hun : Udp.unsendable mem s at_ now = ok (answerOf false fits, { sPop with rows := back2 (some sock'') }) :=
+  have hun : Udp.unsendable mem s at_ now = ok (answerOf at_ m' false fits, { sPop with rows := back2 (some sock'') }) :=
     (unsendable_effect mem _ _ _ _ _).mpr
       (.checked (.unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hFits) (.dropped href) (.some hrm2 hck))
   refine ⟨?_, { sPop with rows := back2 (some sock'') }, ?_, sPop, back2 (some sock''), href, .some hrm2 hck, rfl⟩
@@ -431,7 +431,7 @@ inductive RetainedNativeHeadOutcome (mem : memory.Memory UM U P Rows Addr)
       (hLen : hd.len.val = 8 + m'.len.val ∧ hd.len.val ≤ 65535)
   | refused (why : fictionet_interface_datagrams_with_ports.SendRefusal) (sPull sPop : UdpState) (t' : Rows)
       (hPrep : udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }))
-      (hPull : udpPull mem s0 now = ok (.Up (.Sent (.Refused why)), sPull))
+      (hPull : udpPull mem s0 now = ok (.Up (.Unsent at_ why m'.remote), sPull))
       (hDrop : Udp.refuse mem s at_ = ok sPop)
       (hRecheck : Rechecked mem sPop at_ t')
       (hPullEq : sPull = { sPop with rows := t' })
@@ -454,7 +454,7 @@ theorem retained_selectedHead_outcome (mem : memory.Memory UM U P Rows Addr)
   refine ⟨fits, hFits, ?_⟩
   rcases ent.status with
     ⟨o, hEnt, hBoot, _⟩ | ⟨o, hEnt, hRev, _⟩ | ⟨o, hEnt, _, hFam, _, hChk, _, _⟩ |
-    ⟨o, hEnt, _, hFam, _, _, _, _, hChk, _, _⟩ | ⟨o, hEnt, hNz, _, _, hChk, hSrcOk, _⟩
+    ⟨o, hEnt, _, hFam, _, _, _, hChk, _, _⟩ | ⟨o, hEnt, hNz, _, _, hChk, hSrcOk, _⟩
   · have hOut := retained_bootstrapActive_outcomes mem hM hRows h hEnt hBoot hFits
     by_cases hSend : BootsNow (uRowsCont mem) s.rows n m' ∧ fits = true
     · obtain ⟨hPull, ⟨hd, hPrep, hLen, hLe, hSrc, hDst, hInit⟩, _⟩ := hOut.1 hSend

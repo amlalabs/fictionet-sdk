@@ -4,6 +4,7 @@ import UdpLayer.Lemmas.Sim.Emit
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Effect.Unsendable
 import StackProofs.Top.Glue.UdpStackHolds
+import UdpLayer.Top.PullIdle
 
 /-! Standalone head-selection primitive, native source/wait predicates,
 downstream `emit`/`unsent`/`deferred` outcomes, and `RetainedCheckSourcesReceipt`
@@ -31,9 +32,6 @@ abbrev udpUnsent (mem : memory.Memory UM U P Rows Addr) :=
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem
 abbrev udpDeferred (mem : memory.Memory UM U P Rows Addr) :=
   Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem
-abbrev udpPull (mem : memory.Memory UM U P Rows Addr) :=
-  (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
-    mem).pull
 
 /-- Standalone head-selection primitive decoupled from the post-drain frame:
 a state `s0` with free report slot (`send_error = none`) whose native sender
@@ -46,7 +44,7 @@ structure RetainedSelectedHead (mem : memory.Memory UM U P Rows Addr)
   sendError0 : s0.send_error = none
   sendError : s.send_error = none
   config : SimConfig mem cNew s.source4 s.source6 s.size4_max s.size6_max
-    s.addresses s.send_error s.send_error_at
+    s.addresses
   bootMode : s.bootstrap.mode = cNew.boot
   memBoot : mem.BOOTSTRAP = ok cNew.boot
   count : (uRowsCont mem).count s.rows = ok n
@@ -166,11 +164,6 @@ private theorem sameIp_of_same_family {l r : fictionet_core.addresses.Address}
     | V6 d =>
       exact ⟨Udp.IpAddrs.v6 (octs s.val) (octs d.val)
         (by rw [octs_length]; exact s.property) (by rw [octs_length]; exact d.property), rfl, rfl⟩
-
-/-- Any active bootstrap send (`bootSendOf .Acquiring = true`) is same-family. -/
-theorem same_family_of_bootSend {l r : fictionet_core.addresses.Address}
-    (hb : bootSendOf .Acquiring l r = true) : same_family l r = ok true := by
-  cases l <;> cases r <;> simp [bootSendOf, same_family] at hb ⊢
 
 /-- A retained head keeps the address family established by its original admission. -/
 theorem RetainedSelectedHead.sameFamily {mem : memory.Memory UM U P Rows Addr}
@@ -450,7 +443,7 @@ theorem retainedCheckSourcesReceipt_select_head_position (mem : memory.Memory UM
                 ps.taken :: post.map (fun entry => entry.2.taken) := by
   have mkHead : ∀ (s1 : UdpState) (at_ : Usize) (sock1 : Socket U P),
       s1.send_error = none →
-      SimConfig mem cNew s1.source4 s1.source6 s1.size4_max s1.size6_max s1.addresses s1.send_error s1.send_error_at →
+      SimConfig mem cNew s1.source4 s1.source6 s1.size4_max s1.size6_max s1.addresses →
       s1.bootstrap.mode = cNew.boot → (uRowsCont mem).count s1.rows = ok n →
       at_.val < n.val → (uRowsCont mem).row s1.rows at_ = ok (some sock1) → sock1.tx.len ≠ 0#usize →
       (∃ sock', (uRowsCont mem).row s'.rows at_ = ok (some sock') ∧ sock1.tx = sock'.tx) →

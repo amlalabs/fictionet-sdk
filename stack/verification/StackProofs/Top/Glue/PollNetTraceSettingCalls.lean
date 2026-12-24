@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
@@ -24,12 +24,12 @@ layer the call left (`owed`).
 `learnNeighbour4` (the pair in Link's log, or nothing where the call changed no row; on Ethernet time passes in
 Link's log first), `setIpAddrs` (a refused list or a refused configuration logs nothing; an accepted one logs IP's
 one commit and, in Link's log, one event for each call the native loops made on Link, `ConfigurationAdds`) and
-`syncSockets` (nothing when the sockets hold the stack's generation, else what one slow sync logs, `SlowSyncRun`, and
-with no refusal owed when it starts, UDP's reports are of datagrams that no longer fit, `UdpUnfitLog`).
+`syncSockets` (nothing when the sockets hold the stack's generation, else what one slow sync logs, `SlowSyncRun`, with
+nothing past UDP's sides, `UdpSilentLog`).
 
 NOT FIXED: which ARP entries are dropped as time passes in Link's log (`learnNeighbour4` and `setIpAddrs` on
-Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync, which datagrams
-UDP reports and the model after it, but for the logs of Link, IP and TCP. So the step is one
+Ethernet), what Link's rules say an IPv6 request leaves (`setIpAddrs`), and, of a slow sync, which sources
+UDP checks and the model after it, but for the logs of Link, IP and TCP. So the step is one
 (`SettingOf.unique`) for the other seven only (`oneSetting`).
 
 For every call not named above it is `False`. -/
@@ -102,8 +102,7 @@ def PublicCall.SettingOf {before after : p.State} :
       PublicObservation.tcpSteps seen = [] ∧ PublicObservation.tcps seen = [] ∧
       SlowSyncRun before.ifaceState.stack before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
         (PublicObservation.udpSteps seen) ∧
-      (before.sockets.udp.udp.send_error = none → UdpUnfitLog (PublicObservation.udps seen)) ∧
-      ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed)
+      UdpSilentLog (PublicObservation.udps seen))
   | _, _, _, _ => False
 
 /-- The settings calls whose step is one. -/
@@ -148,9 +147,9 @@ theorem PublicCall.SettingOf.tcpLog (named : call.SettingOf m a seen) : a.tcpLog
 
 /-- What UDP logs in it reads as what crossed UDP's sides. All but a slow sync log nothing there. -/
 theorem PublicCall.SettingOf.udpCrossed (named : call.SettingOf m a seen) :
-    ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed := by
+    ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed := by
   have none_ (nothing : PublicObservation.udps seen = []) :
-      ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed := ⟨[], by rw [nothing]; exact .nil⟩
+      ∃ crossed, PublicUdpCrossing m.udp.log.sends (PublicObservation.udps seen) crossed := ⟨[], by rw [nothing]; exact .nil⟩
   cases call with
   | setHardwareAddr => exact none_ (by rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
   | learnNeighbour4 =>
@@ -161,9 +160,9 @@ theorem PublicCall.SettingOf.udpCrossed (named : call.SettingOf m a seen) :
     · exact none_ rfl
     · exact none_ (configurationSeen_reads _ _).2.2.2.2.2.2.2.1
   | syncSockets =>
-    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, crossed⟩
+    rcases named with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, silent⟩
     · exact none_ rfl
-    · exact crossed
+    · exact ⟨[], silent.crossed _⟩
   | _ => first
     | exact named.elim
     | (obtain ⟨_, rfl⟩ := named

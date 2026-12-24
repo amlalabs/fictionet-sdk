@@ -103,7 +103,7 @@ theorem Kind.reads (kind : Kind medium mtu c₀ Base Behind) :
   addresses4 := by
     intro limit s l h rel
     obtain ⟨cs, runs, held, _⟩ := kind.agrees rel.1.1
-    exact ⟨cs, runs, held⟩
+    exact ⟨cs, runs, held.1.map fun _ _ same => bytes4_inj (Prod.mk.inj same).2, fun _ => held.2.mem_iff.symm⟩
   ipv6_disabled := by
     intro limit s l h rel
     refine (LinkEffect.ipv6_disabled_eq Mem s).trans (congrArg ok ?_)

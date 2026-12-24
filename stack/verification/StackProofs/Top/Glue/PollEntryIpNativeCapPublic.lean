@@ -266,7 +266,7 @@ private theorem cap_seed_setup
       ipConfigureEmptySixFit := fun rel hEmpty _ _ hCfg =>
         ipNativeEmptyRoutesCapRel_configure_empty rel hEmpty hCfg
       linkLaws := by rw [linkRel]; exact configuredLinkStagedClockLaws R MB linkCfg _ _
-      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses udpFacts
+      udpSyncBatch := by rw [udpRel]; exact stagedUdpSyncBatchStep_of_zero_named udpLaws udpAddresses
       fixedTcp := by
         intro _ _ _ _ related; obtain ⟨_, _, top, _, _, _, _⟩ := related
         exact top.clock_inv.device_mtu_eq

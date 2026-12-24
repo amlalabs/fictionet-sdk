@@ -108,7 +108,11 @@ theorem coldWildcardMany_guarded_egress_round_of_native_calls
     simp only [Std.uncurry_apply_pair] at run
     have ⟨turnReady, reached⟩ := laws.turn turned clockReady initial
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj run
+      exact ⟨turnReady, reached⟩
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact ⟨turnReady, reached⟩
     | Retry =>
@@ -147,15 +151,14 @@ theorem coldWildcardMany_guarded_egress_round_of_native_calls
     cases Library.ok_inj run
     exact ⟨clockReady, ColdWildcardEgressHistory.reaches_self initial⟩
 
-theorem coldWildcardMany_guarded_pull_after_retry_of_native_calls
+theorem coldWildcardMany_guarded_pulled_of_native_calls
     (laws : ColdWildcardEgressGuardedNativeLaws driver now tcp udp isIp c₀ facts₀ n ready)
-    {start : State} {set : Sockets} (run : pullAfterRetry udp start = ok set)
+    {start : State} {set : Sockets} (run : udpPulled udp start = ok set)
     {history : ColdWildcardEgressHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := set } := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
-  · exact ⟨startReady, ColdWildcardEgressHistory.reaches_self initial⟩
-  · exact laws.pullAll clock pulled startReady initial
+  obtain ⟨_, _, _, clock, pulled, rfl⟩ := udpPulled_ran run
+  exact laws.pullAll clock pulled startReady initial
 
 /-- The actual local operations discharge the guarded scheduler assumptions. -/
 theorem ColdWildcardEgressGuardedNativeLaws.toIterationLaws
@@ -167,14 +170,14 @@ theorem ColdWildcardEgressGuardedNativeLaws.toIterationLaws
   round := by
     intro idle start before result history run startReady initial
     cases result <;> exact coldWildcardMany_guarded_egress_round_of_native_calls laws run startReady initial
-  retryPull := by
+  pull := by
     intro start set history run startReady initial
-    exact coldWildcardMany_guarded_pull_after_retry_of_native_calls laws run startReady initial
+    exact coldWildcardMany_guarded_pulled_of_native_calls laws run startReady initial
   finish := laws.finish
 
 #print axioms ColdWildcardEgressGuardedNativeLaws.lowerDrain
 #print axioms coldWildcardMany_guarded_egress_round_of_native_calls
-#print axioms coldWildcardMany_guarded_pull_after_retry_of_native_calls
+#print axioms coldWildcardMany_guarded_pulled_of_native_calls
 #print axioms ColdWildcardEgressGuardedNativeLaws.toIterationLaws
 
 end StackGlue.Poll

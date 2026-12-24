@@ -46,7 +46,6 @@ public import FictionetLayerUdp.Groups.EPHEMERAL_MIN
 public import FictionetLayerUdp.Groups.EPHEMERAL_MAX
 public import FictionetLayerUdp.Groups.EPHEMERAL_COUNT
 public import FictionetLayerUdp.Groups.MIN_RECEIVE_BUFFER
-public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.ephemeral_draw
 public import FictionetLayerUdp.Groups.Checksummed
 public import FictionetLayerUdp.Groups.Checksummed_Insts_CoreCmpPartialEqChecksummed_eq
@@ -58,6 +57,8 @@ public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_new
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.wrap_slot
+public import FictionetLayerUdp.Groups.Queue_move_octets_loop
+public import FictionetLayerUdp.Groups.Queue_wrap_runs_loop
 public import FictionetLayerUdp.Groups.Queue_reserve
 public import FictionetLayerUdp.Groups.Queue_push
 public import FictionetLayerUdp.Groups.Queue_shorten_last
@@ -157,11 +158,10 @@ public import FictionetLayerUdp.Groups.Udp_boots
 public import FictionetLayerUdp.Groups.Udp_sendable_unspecified
 public import FictionetLayerUdp.Groups.Udp_prepare_unspecified
 public import FictionetLayerUdp.Groups.Udp_first_boots
-public import FictionetLayerUdp.Groups.Udp_refuse
-public import FictionetLayerUdp.Groups.Udp_drop_unfit_loop
 public import FictionetLayerUdp.Groups.Udp_set_sizes
 public import FictionetLayerUdp.Groups.Udp_held_source
 public import FictionetLayerUdp.Groups.Udp_awaits_source
+public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_unsendable
 public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop
 public import FictionetLayerUdp.Groups.Udp_query

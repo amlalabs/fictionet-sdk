@@ -113,7 +113,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     Bool.eq_false_iff.mpr fun yes => noNet a ((broadcast4_hostOf_iff c1 one e6 g4 g6 a).mp yes)
   have noNetD : ¬ ∃ cidr ∈ e4, cidr.«prefix».val < 31 ∧ (directed cidr).toNat = d.val := by
     rintro ⟨cidr, inside, short, same⟩
-    unfold bcastHop4 at narrow
+    unfold bcast4 at narrow
     rw [Bool.or_eq_false_iff, List.any_eq_false] at narrow
     exact narrow.2 cidr inside (decide_eq_true ⟨short, same⟩)
   have destinationQuiet : cfg.broadcast4 (destination4 (wire p.val)) =

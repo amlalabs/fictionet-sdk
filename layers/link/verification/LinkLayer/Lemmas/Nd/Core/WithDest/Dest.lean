@@ -331,9 +331,9 @@ theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.St
     rfl
   · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
     cases cl with
-    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := h.body; rfl
+    | peer => rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (rfl)
     | send =>
-      rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
+      rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
     | router =>
       rcases h.body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next
@@ -359,12 +359,14 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, not_router := h.not_router, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
     cases cl with
     | peer =>
-      obtain ⟨en, hc, hr, h1, h2, rfl⟩ := h.body
-      exact ⟨en, hc, hr, h1, h2, rfl⟩
-    | send =>
-      rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨en, hc, hr, hcap, rfl⟩
+      rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨hc, hfu, rfl⟩
       · exact Or.inl ⟨en, hc, hr, h1, h2, rfl⟩
-      · exact Or.inr ⟨en, hc, hr, hcap, rfl⟩
+      · exact Or.inr ⟨hc, hfu, rfl⟩
+    | send =>
+      rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨en, hc, hr, hcap, rfl⟩ | ⟨hc, hfu, rfl⟩
+      · exact Or.inl ⟨en, hc, hr, h1, h2, rfl⟩
+      · exact Or.inr (Or.inl ⟨en, hc, hr, hcap, rfl⟩)
+      · exact Or.inr (Or.inr ⟨hc, hfu, rfl⟩)
     | router =>
       rcases h.body with ⟨en, hc, hr, hcap, rfl⟩ | ⟨en, hc, hr, rfl⟩ | ⟨hc, hfu, rfl⟩
       · exact Or.inl ⟨en, hc, hr, hcap, rfl⟩

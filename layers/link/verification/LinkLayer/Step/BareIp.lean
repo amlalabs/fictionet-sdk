@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Progress.FirstSolicit
 import LinkLayer.Effect.Unblocked
 import LinkLayer.Top.AtLimit
 import LinkLayer.Inv.State.Memory
@@ -49,12 +50,12 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
     exact ⟨s, [], hw, ⟨q, by simpa using hrun, by simpa using hkept, inv⟩,
       (fun _ hc => by cases hc), bare_onTime (es := []) (by simpa using hrun) inv _ _⟩
   prepare := fun {s l h} now ⟨q, hrun, hkept, inv⟩ => by
-    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick_own inv now
+    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     let q1 : _root_.Link.Calls.State := q.at now1.val
     change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-    change BareIpInv False c s1 q1 at inv1
+    change BareIpInv c s1 q1 at inv1
     have hclk_eq := bare_clock_eq_max hrun inv now
     have hrun1 := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hstep_t)
     have hkept1 := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hstep_t) hkept (xs := [])
@@ -64,7 +65,9 @@ theorem bare_ip_meets_rfc_but_arrive (c : _root_.Link.Calls.Config) :
       (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     refine ⟨none, s1, [.tick now1.val], bare_prepare_none inv now, ⟨q1, hrun1, by rw [List.append_nil] at hkept1; exact hkept1, inv1⟩,
       fun e he => by rw [hclk_eq]; simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
-      (fun _ hc => by cases hc), fun _ => ⟨bare_onTime hrun1 inv1 _ _, fun hpull => ⟨fun _ _ _ h => h, ?_⟩⟩⟩
+      (fun _ hc => by cases hc), fun _ => ⟨bare_onTime hrun1 inv1 _ _, fun hpull => ⟨fun _ _ _ ⟨_, runs', owed⟩ => (by
+        obtain ⟨-, ⟨_, on, -⟩, -⟩ := (LinkLayerProgress.runs_agree runs' hrun1).solicitationOwed owed
+        rw [inv1.nd_enabled_none] at on; cases on), ?_⟩⟩⟩
     intro w hw hw_max _
     rw [bare_wake_eq inv1, ok.injEq] at hw
     have hup0 : s1.owed_up_len = 0#usize := by
@@ -153,7 +156,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       arp_asked_nil := rfl
       addrs4_len := by rw [ha4l]; decide
       addrs4_nodup := by rw [ha4l]; simp
-      addrs4_eq := by rw [ha4l]; rfl
+      addrs4_perm := by rw [ha4l]; exact .refl []
       nb_idle := fun n hn => by simp [hnb n hn, LinkEffect.no_neighbour_eq]
       arp_due_max := harpd
       deferred_never := LinkEffect.link_new_deferred _ config arenas _ address sources deviceMtu s₀ hnew

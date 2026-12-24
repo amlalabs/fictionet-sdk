@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryUdpErrors
 import StackProofs.Top.Glue.PollLiveEgress
 import StackProofs.Top.Glue.PollEgressUdpCalls
+import UdpLayer.Top.UnsendableDropped
 
 /-! UDP report draining keeps the readable table and the scheduler's
 empty-queue and reservation guards. -/
@@ -152,18 +153,15 @@ private theorem select_maybe_deferred {before after : Udp} (law : RowsLawful ops
 private theorem unsendable {before after : Udp} (law : RowsLawful ops) (live : PrefixUdp mem named before)
     {i : Usize} {anchor tick : U64} {report : layer.Pulled UdpLayerSim.Ab}
     (deferral : before.deferred_at = anchor ∨ before.deferred_at = core.num.U64.MAX ∨ before.deferred_at = tick)
+    {packet : fictionet_layer_udp.Meta} (first : fictionet_layer_udp.Udp.first mem before i = ok (some packet))
     (run : fictionet_layer_udp.Udp.unsendable mem before i tick = ok (report, after)) :
     PrefixUdp mem named after ∧
       (after.deferred_at = anchor ∨ after.deferred_at = core.num.U64.MAX ∨ after.deferred_at = tick) ∧
       ChosenFrame before after := by
-  have seen : ∃ p, UdpLayerSim.UnsendableRun mem before i tick p after :=
-    ⟨report, UdpLayerSim.unsendable_to_run mem run⟩
-  clear run
-  obtain ⟨_, effect⟩ := seen
-  cases effect with
-  | deferred _ defer => exact defer_selected law live deferral defer
-  | checked _ drop checked =>
-    cases drop with
+  obtain ⟨_, _, _, _, defer⟩ | ⟨_, _, _, _, _, _, drop, checked, rfl⟩ :=
+    UdpLayerTop.udp_unsendable_head ((UdpLayerSim.first_copy_ok mem _ _ _).mpr first) run
+  · exact defer_selected law live deferral defer
+  · cases drop with
     | kept => exact ⟨recheck law live checked, deferral, Or.inl rfl⟩
     | dropped refused =>
       obtain ⟨kept, time, chosen⟩ := live.refuse law refused
@@ -198,7 +196,7 @@ private theorem pull_no_error {before after : Udp} (law : RowsLawful ops) (live 
     cases (Library.ok_pair_inj run).2
     exact kept
   | some slot =>
-    obtain ⟨head, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨head, first, run⟩ := Library.bind_ok_inv run
     cases head with
     | none =>
       cases (Library.ok_pair_inj run).2
@@ -209,7 +207,7 @@ private theorem pull_no_error {before after : Udp} (law : RowsLawful ops) (live 
       split at run
       · cases (Library.ok_pair_inj run).2
         exact kept
-      · obtain ⟨live, time, chosen⟩ := unsendable law kept.1 kept.2.1 run
+      · obtain ⟨live, time, chosen⟩ := unsendable law kept.1 kept.2.1 first run
         exact ⟨live, time, kept.2.2.trans chosen⟩
 
 private theorem pull_step {before after : Udp} {anchor tick : U64} {report : layer.Pulled UdpLayerSim.Ab}

@@ -645,7 +645,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.legacyMtu 2005195429581741163
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.limit4 210464567343253244
 spec Ip.Spec.Transport FictionetSpec.Ip.Host.limit6 1705498017336974025
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.limited4 7502504943803640701
-spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.linkBroadcastHop 12652011674100635750
+spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.linkBroadcastHop 16529288960403616472
 spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.linkBroadcastLegal 627058235097882706
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.linkLocal4 8374739494446877303
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.linkMtuAfter 16778337382092246510

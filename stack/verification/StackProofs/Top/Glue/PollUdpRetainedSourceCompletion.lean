@@ -92,15 +92,15 @@ private theorem accepted_payload_eq_computed
 
 /-- Exact `udpPullReading.up` alignment for a `SourceNotLocal` pull refusal
 with `.retainedRefuse ... .sourceNotLocal`. -/
-theorem udpPullReading_up_sourceNotLocal :
-    udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
+theorem udpPullReading_up_sourceNotLocal {at_ : Usize} {remote : fictionet_core.addresses.Address} :
+    udpPullReading.up (.answer (.inr (.Up (.Unsent at_ .SourceNotLocal remote))))
       (.inl (.result (.send (.refused .sourceNotLocal)))) :=
   rfl
 
 /-- Exact `udpPullReading.up` alignment for a `DoesNotFit` pull refusal with
 `.retainedRefuse ... .doesNotFit`. -/
-theorem udpPullReading_up_doesNotFit :
-    udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .DoesNotFit)))))
+theorem udpPullReading_up_doesNotFit {at_ : Usize} {remote : fictionet_core.addresses.Address} :
+    udpPullReading.up (.answer (.inr (.Up (.Unsent at_ .DoesNotFit remote))))
       (.inl (.result (.send (.refused .doesNotFit)))) :=
   rfl
 
@@ -389,10 +389,10 @@ theorem retained_completion_withdrawn_source
       ¬ RetainedSendAllowed fNow ps.taken (.refused .doesNotFit) ∧
       udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
       (∃ sPull sPop t',
-        udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
+        udpPull mem s0 now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull) ∧
         Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
         sPull = { sPop with rows := t' }) ∧
-      (udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
+      (udpPullReading.up (.answer (.inr (.Up (.Unsent at_ .SourceNotLocal m'.remote))))
           (.inl (.result (.send (.refused .sourceNotLocal))))) ∧
       (ps.request.source = some src →
         RetainedEventProjects (.retainedRefuse fNow ps.request (some src) false .sourceNotLocal) ∧
@@ -482,10 +482,10 @@ theorem retained_completion_size_failure
         (.pull (.base (.ordinary (refuseEv fNow ps.request ps.taken.source ps.taken.ended .doesNotFit)))) qAfter ∧
       udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
       (∃ sPull sPop t',
-        udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+        udpPull mem s0 now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), sPull) ∧
         Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
         sPull = { sPop with rows := t' }) ∧
-      udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .DoesNotFit)))))
+      udpPullReading.up (.answer (.inr (.Up (.Unsent at_ .DoesNotFit m'.remote))))
         (.inl (.result (.send (.refused .doesNotFit)))) := by
   intro cNew fNow qCfg
   obtain ⟨_, ent⟩ := h.entry
@@ -574,7 +574,7 @@ theorem retained_refresh_select_and_complete
               RetainedUdpEvent.step facts₀ c₀ { res := q.res, live := some lvNew }
                 (.retainedRefuse fNow ps.request ps.taken.source ps.taken.ended .doesNotFit) qAfter ∧
               udpPrepare mem s' now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
-              ∃ sPull, udpPull mem s' now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull)) ∧
+              ∃ sPull, udpPull mem s' now = ok (.Up (.Unsent at_ .DoesNotFit m'.remote), sPull)) ∧
             (fits = true → ps.resolution.isFailed = false →
               toAddress m'.local ∉ hostAddressesOf (cfgWithLive c₀ (some lvNew)) →
               (toAddress m'.local).zero = false →
@@ -589,8 +589,8 @@ theorem retained_refresh_select_and_complete
                 (.retainedRefuse fNow ps.request (some (toAddress m'.local)) false .sourceNotLocal) qAfter ∧
               (∀ out rep, ¬ RetainedSendAllowed fNow ps.taken (.sent out rep)) ∧
               udpPrepare mem s' now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
-              (∃ sPull, udpPull mem s' now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull)) ∧
-              (udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
+              (∃ sPull, udpPull mem s' now = ok (.Up (.Unsent at_ .SourceNotLocal m'.remote), sPull)) ∧
+              (udpPullReading.up (.answer (.inr (.Up (.Unsent at_ .SourceNotLocal m'.remote))))
                   (.inl (.result (.send (.refused .sourceNotLocal)))))) ∧
             (fits = true → ps.resolution.isFailed = false →
               toAddress m'.local ∈ hostAddressesOf (cfgWithLive c₀ (some lvNew)) →
@@ -634,7 +634,7 @@ theorem retained_refresh_select_and_complete
       obtain ⟨_, ent⟩ := hHead.entry
       rcases ent.status with
         ⟨_, _, hB, _⟩ | ⟨_, _, hR, _⟩ | ⟨_, _, _, _, hMem, _, _, _⟩ |
-        ⟨_, _, _, _, _, _, hMem, _, _, _, _⟩ | ⟨o, hEnt, _, _, _, hChk, hSrcOk, _⟩
+        ⟨_, _, _, _, _, hMem, _, _, _, _⟩ | ⟨o, hEnt, _, _, _, hChk, hSrcOk, _⟩
       · rw [hB.zero] at hNz; cases hNz
       · rw [hR.boot.zero] at hNz; cases hNz
       · exact (hAbs hMem).elim
@@ -652,7 +652,7 @@ theorem retained_refresh_select_and_complete
           CheckedSource (cfgWithLive c₀ (some lvNew)) m' .Held := by
         rcases ent.status with
           ⟨_, _, hB, _⟩ | ⟨_, _, hR, _⟩ | ⟨o, hEnt, _, hFam, _, hChk, _, _⟩ |
-          ⟨o, hEnt, _, hFam, _, _, _, _, hChk, _, _⟩ | ⟨_, _, _, _, hAbs, _, _, _⟩
+          ⟨o, hEnt, _, hFam, _, _, _, hChk, _, _⟩ | ⟨_, _, _, _, hAbs, _, _, _⟩
         · rw [hB.zero] at hNz; cases hNz
         · rw [hR.boot.zero] at hNz; cases hNz
         · exact ⟨o, hEnt, hFam, hChk⟩

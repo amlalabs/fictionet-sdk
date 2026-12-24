@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceProgram
+import StackProofs.Acceptance.ProgramTrace
 import StackProofs.Top.Glue.PollReturnsEvery
 
 /-! # Moving a reached state across devices, and one induction over `ProgramTrace`

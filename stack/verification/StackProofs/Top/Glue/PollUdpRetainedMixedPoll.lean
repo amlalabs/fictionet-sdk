@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.PollUdpRetainedMixedFactor
+import StackProofs.Top.Glue.PollUdpRetainedMixedComplete
+import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
 
 /-! Mixed public `InterfaceOf.poll` retained-event integration on the verified
 `SourceCheck.Withdrawn` translation:
 1. Ties BOTH native slow-sync locations (Location 1 pre-ingress generation
    mismatch and Location 2 post-ingress `pull_phase` maintenance) to the actual
    `InterfaceOf.poll` trace, deriving `RetainedUdpStable` + exact configure,
-   drain, and refresh observations + full selected-head completion via
+   and refresh observations + full selected-head completion via
    `retainedUdpStable_select_and_complete` with ZERO `QueueSourcesCompatible`,
    ZERO `NoDriftOrLostOnReceipt`, and ZERO `WithdrawnSourceNativePullFact`
    hypothesis.
@@ -44,7 +46,7 @@ unconditionally (ZERO `QueueSourcesCompatible`, ZERO `NoDriftOrLostOnReceipt`,
 ZERO withdrawn-pull hypothesis):
 1. `RetainedSyncSlowRefresh`, `RetainedUdpStable`, and `TableAcceptedTags` at
    `preSynced.udp.udp` (carrying original pending requests, accepted sources,
-   and exact configure/drain/refresh observations),
+   and exact configure and refresh observations),
 2. Selected-head completion via `retainedUdpStable_select_and_complete` at
    `cfg.stack.last_now` (exact emitted wire bytes for still-local/drifted sends,
    exact native `SourceNotLocal` + `Udp.refuse` + `Rechecked` for fitting
@@ -84,19 +86,20 @@ theorem mixed_poll_pre_ingress_slow_sync_retained
       mid.ifaceState = out.ifaceState ∧ mid.dev = out.dev ∧
       UdpSocketTableInv udp out.sockets.udp ∧
       iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg (clockedSockets start.sockets fac.timed.stack.last_now) = ok fac.preSynced ∧
-      RetainedSyncSlowRefresh tcp udp c₀ facts₀ n fac.cfg (clockedSockets start.sockets fac.timed.stack.last_now) fac.preSynced l h q0 d ∧
+      RetainedSyncSlowRefresh tcp udp c₀ facts₀ n fac.cfg (clockedSockets start.sockets fac.timed.stack.last_now) fac.preSynced l h q0 tagged0 d ∧
       RetainedUdpStable UdpMem c₀ facts₀ n fac.preSynced.udp.udp
-        (l.map RetainedUdpEvent.configured ++ d.addedRetainedEvents)
-        (h ++ pullHistoryOfReports d.reports)
-        { res := d.qDrained.res, live := some d.lvFinal } d.taggedDrained ∧
+        (l.map RetainedUdpEvent.configured ++ [.configured (.configure (udpSizedLive c₀ q0.live fac.cfg.stack)), .refresh d.lvFinal])
+        h
+        { res := q0.res, live := some d.lvFinal } tagged0 ∧
       TableAcceptedTags UdpMem n uPreOut ∧
       UdpSocketTableInv udp fac.preSynced.udp ∧
-      RetainedRefreshPreservation UdpMem c₀ facts₀ (cfgWithLive c₀ d.qDrained.live) d.lvFinal
-        uPreOut fac.preSynced.udp.udp ((l ++ d.drainEvents).map RetainedUdpEvent.configured)
-        (h ++ pullHistoryOfReports d.reports) d.qDrained n d.taggedDrained ∧
-      RetainedSelectedCompletion UdpMem c₀ (cfgWithLive c₀ d.qDrained.live) facts₀ d.lvFinal
-        fac.preSynced.udp.udp ((l ++ d.drainEvents).map RetainedUdpEvent.configured)
-        (h ++ pullHistoryOfReports d.reports) d.qDrained n d.taggedDrained fac.cfg.stack.last_now := by
+      RetainedRefreshPreservation UdpMem c₀ facts₀ (cfgWithLive c₀ (udpSizedRun c₀ q0 fac.cfg.stack).live) d.lvFinal
+        uPreOut fac.preSynced.udp.udp ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live fac.cfg.stack)]).map RetainedUdpEvent.configured)
+        h (udpSizedRun c₀ q0 fac.cfg.stack) n tagged0 ∧
+      (fac.preSynced.udp.udp.send_error = none →
+      RetainedSelectedCompletion UdpMem c₀ (cfgWithLive c₀ (udpSizedRun c₀ q0 fac.cfg.stack).live) facts₀ d.lvFinal
+        fac.preSynced.udp.udp ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live fac.cfg.stack)]).map RetainedUdpEvent.configured)
+        h (udpSizedRun c₀ q0 fac.cfg.stack) n tagged0 fac.cfg.stack.last_now) := by
   obtain ⟨input, mid, changed, swept, hPrep, hEgress, hSweep, hAns, hIfaceEq, hDevEq⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
   have hNoBoot : ∀ timed cfg now,
@@ -111,18 +114,18 @@ theorem mixed_poll_pre_ingress_slow_sync_retained
     rcases fac.location1 with ⟨hEq, _⟩ | ⟨_, _, hS⟩
     · exact (hNeGen hEq).elim
     · exact hS
-  obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, hTablePre, hQuietPre, _, _⟩ :=
-    retainedUdpStable_of_sync_sockets_slow (ss := (clockedSockets start.sockets fac.timed.stack.last_now)) storage entries addresses layerFacts hSrcValid
-      stable hAcc0 hTable hSync1
+  obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, hTablePre, _, _⟩ :=
+    retainedUdpStable_of_sync_sockets_slow (ss := clockedSockets start.sockets fac.timed.stack.last_now) storage addresses layerFacts
+      hSrcValid stable hAcc0 hTable hSync1
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries hTable hNoBoot returned
-  have hComp := retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
+  have hComp := fun quiet => retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
     (udpRowsOkOfLawful storage.rows)
     (by
-      have hLogEq : l.map RetainedUdpEvent.configured ++ d.addedRetainedEvents =
-          ((l ++ d.drainEvents).map RetainedUdpEvent.configured) ++ [.refresh d.lvFinal] := by
-        simp [RetainedSyncSlowData.addedRetainedEvents, List.map_append, List.append_assoc]
+      have hLogEq : l.map RetainedUdpEvent.configured ++ [.configured (.configure (udpSizedLive c₀ q0.live fac.cfg.stack)), .refresh d.lvFinal] =
+          ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live fac.cfg.stack)]).map RetainedUdpEvent.configured) ++ [.refresh d.lvFinal] := by
+        simp [List.map_append, List.append_assoc]
       rw [← hLogEq]; exact hStabOut)
-    presOut hQuietPre fac.cfg.stack.last_now
+    presOut quiet fac.cfg.stack.last_now
   exact ⟨input, mid, changed, swept, fac, d, uPreOut, hPrep, hEgress, hSweep, hAns, hIfaceEq, hDevEq,
     hTableOut, hSync1, ref, hStabOut, hPreTagsOut, hTablePre, presOut, hComp⟩
 
@@ -163,7 +166,8 @@ theorem mixed_poll_post_ingress_slow_sync_retained
     ∃ (input : Input) (mid : State) (changed swept : Bool)
       (fac : PollBothSlowSyncLocations driver tcp udp start timestamp input)
       (l : List UdpConfiguredEvent) (h : List UdpPullHistoryItem)
-      (q0 : RunWithConfig) (d : RetainedSyncSlowData TM UM B G C O U P Rows Addr)
+      (q0 : RunWithConfig) (tagged0 : List (Usize × Udp.Host.PendingSend))
+      (d : RetainedSyncSlowData TM UM B G C O U P Rows Addr)
       (uPreOut : fictionet_layer_udp.Udp UM U P Rows Addr),
       pollBeforeEgress driver tcp udp start timestamp = ok input ∧
       EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed ∧
@@ -174,18 +178,19 @@ theorem mixed_poll_post_ingress_slow_sync_retained
       iface.InterfaceOf.sync_sockets_slow tcp udp { fac.rxIface with stack := fac.maintStack } fac.maintSocks =
         ok input.state.sockets ∧
       RetainedSyncSlowRefresh tcp udp c₀ facts₀ n { fac.rxIface with stack := fac.maintStack }
-        fac.maintSocks input.state.sockets l h q0 d ∧
+        fac.maintSocks input.state.sockets l h q0 tagged0 d ∧
       RetainedUdpStable UdpMem c₀ facts₀ n input.state.sockets.udp.udp
-        (l.map RetainedUdpEvent.configured ++ d.addedRetainedEvents)
-        (h ++ pullHistoryOfReports d.reports)
-        { res := d.qDrained.res, live := some d.lvFinal } d.taggedDrained ∧
+        (l.map RetainedUdpEvent.configured ++ [.configured (.configure (udpSizedLive c₀ q0.live fac.maintStack)), .refresh d.lvFinal])
+        h
+        { res := q0.res, live := some d.lvFinal } tagged0 ∧
       TableAcceptedTags UdpMem n uPreOut ∧
-      RetainedRefreshPreservation UdpMem c₀ facts₀ (cfgWithLive c₀ d.qDrained.live) d.lvFinal
-        uPreOut input.state.sockets.udp.udp ((l ++ d.drainEvents).map RetainedUdpEvent.configured)
-        (h ++ pullHistoryOfReports d.reports) d.qDrained n d.taggedDrained ∧
-      RetainedSelectedCompletion UdpMem c₀ (cfgWithLive c₀ d.qDrained.live) facts₀ d.lvFinal
-        input.state.sockets.udp.udp ((l ++ d.drainEvents).map RetainedUdpEvent.configured)
-        (h ++ pullHistoryOfReports d.reports) d.qDrained n d.taggedDrained fac.maintStack.last_now := by
+      RetainedRefreshPreservation UdpMem c₀ facts₀ (cfgWithLive c₀ (udpSizedRun c₀ q0 fac.maintStack).live) d.lvFinal
+        uPreOut input.state.sockets.udp.udp ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live fac.maintStack)]).map RetainedUdpEvent.configured)
+        h (udpSizedRun c₀ q0 fac.maintStack) n tagged0 ∧
+      (input.state.sockets.udp.udp.send_error = none →
+      RetainedSelectedCompletion UdpMem c₀ (cfgWithLive c₀ (udpSizedRun c₀ q0 fac.maintStack).live) facts₀ d.lvFinal
+        input.state.sockets.udp.udp ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live fac.maintStack)]).map RetainedUdpEvent.configured)
+        h (udpSizedRun c₀ q0 fac.maintStack) n tagged0 fac.maintStack.last_now) := by
   obtain ⟨input, mid, changed, swept, hPrep, hEgress, hSweep, hAns, hIfaceEq, hDevEq⟩ :=
     (public_poll_run_iff driver tcp udp start out timestamp answer).1 returned
   obtain ⟨fac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
@@ -201,7 +206,7 @@ theorem mixed_poll_post_ingress_slow_sync_retained
   have hFr1 : UdpSocketsPollFrame udp start.sockets.udp fac.preSynced.udp := by
     rcases fac.location1 with ⟨_, hEq1⟩ | ⟨_, _, hS1⟩
     · rw [hEq1, clockedSockets_udp]; exact .refl _
-    · have frame := sync_sockets_slow_pollFrame storage.rows entries
+    · have frame := sync_sockets_slow_pollFrame storage.rows
         ⟨n0, by rw [clockedSockets_udp]; exact hCnt0⟩ hS1
       rw [clockedSockets_udp] at frame
       exact frame
@@ -219,18 +224,18 @@ theorem mixed_poll_post_ingress_slow_sync_retained
   obtain ⟨nRx, hCntRx, _⟩ := hTableRx.count
   have hTableMaint := PollFrameInvariant.of_tableInv udp hTableRx
     (poll_maintenance_now_pollFrame storage.rows entries ⟨nRx, hCntRx⟩ fac.maintained)
-  obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, _, hQuietOut, _, _⟩ :=
-    retainedUdpStable_of_sync_sockets_slow storage entries addresses layerFacts hSrcValid hStabM hAccM hTableMaint hSync2
+  obtain ⟨d, uPreOut, ref, presOut, hPreTagsOut, hStabOut, _, _, _⟩ :=
+    retainedUdpStable_of_sync_sockets_slow storage addresses layerFacts hSrcValid hStabM hAccM hTableMaint hSync2
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries hTable hNoBoot returned
-  have hComp := retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
+  have hComp := fun quiet => retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
     (udpRowsOkOfLawful storage.rows)
     (by
-      have hLogEq : l.map RetainedUdpEvent.configured ++ d.addedRetainedEvents =
-          ((l ++ d.drainEvents).map RetainedUdpEvent.configured) ++ [.refresh d.lvFinal] := by
-        simp [RetainedSyncSlowData.addedRetainedEvents, List.map_append, List.append_assoc]
+      have hLogEq : l.map RetainedUdpEvent.configured ++ [.configured (.configure (udpSizedLive c₀ q0.live fac.maintStack)), .refresh d.lvFinal] =
+          ((l ++ [UdpConfiguredEvent.configure (udpSizedLive c₀ q0.live fac.maintStack)]).map RetainedUdpEvent.configured) ++ [.refresh d.lvFinal] := by
+        simp [List.map_append, List.append_assoc]
       rw [← hLogEq]; exact hStabOut)
-    presOut hQuietOut fac.maintStack.last_now
-  exact ⟨input, mid, changed, swept, fac, l, h, q0, d, uPreOut,
+    presOut quiet fac.maintStack.last_now
+  exact ⟨input, mid, changed, swept, fac, l, h, q0, tagged0, d, uPreOut,
     hPrep, hEgress, hSweep, hAns, hIfaceEq, hDevEq, hTableOut, hSync2, ref, hStabOut,
     hPreTagsOut, presOut, hComp⟩
 
@@ -346,7 +351,6 @@ theorem mixed_poll_retained_configure_then_second_poll
       (lPre ++ [.refresh lv₁]) h { res := qPre.res, live := some lv₁ } tagged)
     (pres₁ : RetainedRefreshPreservation UdpMem c₀ facts₀ cOld lv₁ uPre₁ ss₁.udp.udp
       lPre h qPre n tagged)
-    (hQuiet₁ : ss₁.udp.udp.send_error = none)
     (hTable₁ : UdpSocketTableInv udp ss₁.udp)
     (_hConf : iface.InterfaceOf.configure s₁ addressing = ok (applied, s₂))
     (hPreMismatch₂ : ∀ (timed cfg : iface.InterfaceOf R MB) (now : time.Instant),
@@ -354,8 +358,7 @@ theorem mixed_poll_retained_configure_then_second_poll
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg →
       ss₁.config_gen ≠ cfg.stack.config_gen ∧
       sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp ss₁ = ok false ∧
-      StackUdpSourcesValid cfg.stack ∧
-      AllFrontsFitBelow UdpMem ss₁.udp.udp.rows cfg.stack.sizes.1 cfg.stack.sizes.2 n)
+      StackUdpSourcesValid cfg.stack)
     (returned₂ : iface.InterfaceOf.poll driver tcp udp s₂ timestamp dev₁ ss₁ =
       ok (answer, out.toTuple)) :
     ∃ (input : Input) (mid : State) (changed swept : Bool)
@@ -379,10 +382,11 @@ theorem mixed_poll_retained_configure_then_second_poll
         ((lPre ++ [.refresh lv₁]) ++ [.refresh lv₂]) h
         { res := qPre.res, live := some lv₂ } tagged ∧
       UdpSocketTableInv udp fac.preSynced.udp ∧
+      (fac.preSynced.udp.udp.send_error = none →
       RetainedSelectedCompletion UdpMem c₀
         { cOld with z4 := fac.cfg.stack.sizes.1, z6 := fac.cfg.stack.sizes.2 } facts₀ lv₂
         fac.preSynced.udp.udp (lPre ++ [.refresh lv₁]) h
-        { res := qPre.res, live := some lv₁ } n tagged fac.cfg.stack.last_now := by
+        { res := qPre.res, live := some lv₁ } n tagged fac.cfg.stack.last_now) := by
   obtain ⟨input, mid, changed, swept, hPrep, hEgress, hSweep, hAns, _, _⟩ :=
     (public_poll_run_iff driver tcp udp ⟨s₂, dev₁, ss₁⟩ out timestamp answer).1 returned₂
   have hNoBoot : ∀ timed cfg now,
@@ -392,18 +396,18 @@ theorem mixed_poll_retained_configure_then_second_poll
       sockets.upper.SocketSet.has_ipv4_bootstrap tcp udp ss₁ = ok false :=
     fun t c nw hA hC _ => (hPreMismatch₂ t c nw hA hC).2.1
   obtain ⟨fac⟩ := pollBeforeEgress_factor_both_slow_sync_locations hNoBoot hPrep
-  obtain ⟨hNeGen, _, hSrcValid, hFits⟩ := hPreMismatch₂ fac.timed fac.cfg input.now fac.advanced fac.routed
+  obtain ⟨hNeGen, _, hSrcValid⟩ := hPreMismatch₂ fac.timed fac.cfg input.now fac.advanced fac.routed
   have hSync2 : iface.InterfaceOf.sync_sockets_slow tcp udp fac.cfg (clockedSockets ss₁ fac.timed.stack.last_now) = ok fac.preSynced := by
     rcases fac.location1 with ⟨hEq, _⟩ | ⟨_, _, hS⟩
     · exact (hNeGen hEq).elim
     · exact hS
-  obtain ⟨uPre₂, pres₂, hPreTags₂, hStab₂, hTablePre₂, hQuiet₂, _⟩ :=
-    retainedUdpStable_of_retained_sync_sockets_slow (ss := (clockedSockets ss₁ fac.timed.stack.last_now)) storage entries addresses hSrcValid
-      hOkOld hCntPre₁ hPreTags₁ hCap0 hEph0 hSlots0 hBoot0 hStable₁ pres₁ hQuiet₁ hTable₁ hFits hSync2
+  obtain ⟨uPre₂, pres₂, hPreTags₂, hStab₂, hTablePre₂, _, _⟩ :=
+    retainedUdpStable_of_retained_sync_sockets_slow (ss := clockedSockets ss₁ fac.timed.stack.last_now) storage addresses hSrcValid
+      hOkOld hCntPre₁ hPreTags₁ hCap0 hEph0 hSlots0 hBoot0 hStable₁ pres₁ hTable₁ hSync2
   have hTableOut := poll_preserves_tableInv_nonbootstrap tcpRows storage.rows entries
     (start := ⟨s₂, dev₁, ss₁⟩) hTable₁ hNoBoot returned₂
-  have hComp₂ := retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
-    (udpRowsOkOfLawful storage.rows) (qPre := { res := qPre.res, live := some lv₁ }) hStab₂ pres₂ hQuiet₂ fac.cfg.stack.last_now
+  have hComp₂ := fun quiet => retainedUdpStable_select_and_complete UdpMem (UdpLayerRfc.Lawful.of_chain storage.metas)
+    (udpRowsOkOfLawful storage.rows) (qPre := { res := qPre.res, live := some lv₁ }) hStab₂ pres₂ quiet fac.cfg.stack.last_now
   exact ⟨input, mid, changed, swept, fac, uPre₂, hPrep, hEgress, hSweep, hAns, hTableOut,
     pres₂, hPreTags₂, hStab₂, hTablePre₂, hComp₂⟩
 

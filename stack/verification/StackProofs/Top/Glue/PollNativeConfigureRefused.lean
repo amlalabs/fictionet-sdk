@@ -15,7 +15,7 @@ theorem stack_configure_false_eq {R MB : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
     (h : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (false, out)) :
     out = before :=
-  stack_configure_native_refused h
+  (stack_configure_native_refused h).1
 
 /-- A rejected `InterfaceOf.configure` (`applied = false`) leaves the interface unchanged. -/
 theorem iface_configure_false_eq {R MB : Usize}

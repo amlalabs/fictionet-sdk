@@ -185,7 +185,11 @@ theorem egress_round_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     simp only [Std.uncurry_apply_pair] at hRound
     obtain ⟨ht1, hu1⟩ := turn_keeps_too_big hTurn
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj hRound
+      exact ⟨ht1, hu1⟩
+    | Nothing =>
+      obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
       cases Library.ok_inj hRound
       exact ⟨ht1, hu1⟩
     | Retry =>
@@ -251,12 +255,12 @@ theorem resume_run_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
     out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
   induction run with
   | @stop st _ ready _ pulled phase =>
-    obtain ⟨ht1, hu1⟩ := pullAfterRetry_keeps_too_big udp pulled
+    obtain ⟨ht1, hu1⟩ := udpPulled_keeps_too_big udp pulled
     obtain ⟨ht2, hu2⟩ := until_blocked_keeps_too_big
       (egress_phase_to_run (start := { st with sockets := ready }) phase)
     exact ⟨ht2.trans ht1, hu2.trans hu1⟩
   | @again st _ _ ready _ pulled phase _ ih =>
-    obtain ⟨ht1, hu1⟩ := pullAfterRetry_keeps_too_big udp pulled
+    obtain ⟨ht1, hu1⟩ := udpPulled_keeps_too_big udp pulled
     obtain ⟨ht2, hu2⟩ := until_blocked_keeps_too_big
       (egress_phase_to_run (start := { st with sockets := ready }) phase)
     obtain ⟨ht3, hu3⟩ := ih

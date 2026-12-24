@@ -390,10 +390,10 @@ theorem pull_phase_reaches_in_addressed_config_by_rows
         sync_sockets_slow_reaches_in_addressed_config_by_rows tcpRows phaseReach maintainedRows synced
           (admitSync contextMtu phaseReach maintainedRows)
       have readyMiddle := PrefixUdp.maintenance_ready udpRows (s := s) ready maintained
-      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
+      obtain ⟨_, _, _, error, syncUdp, syncTcp, syncReports, _⟩ := sync_socket_fields udpRows readyMiddle synced
       refine ⟨final, finalReach, finalRows, readyAfter, rfl, rfl, rfl,
         clock, turn, medium, due, syncReports.trans reports, syncTcp.trans tcpNotice,
-        syncUdp.trans udpNotice, fun quiet => ⟨empty, ?_⟩⟩
+        syncUdp.trans udpNotice, fun quiet => ⟨error.trans (udpQuiet quiet).1, ?_⟩⟩
       exact sync_preserves_waiting_false udpRows readyMiddle synced (udpQuiet quiet).2
 
 /-- Egress inputs established by the configured entry on row-agreeing views. -/

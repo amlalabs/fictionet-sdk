@@ -126,8 +126,9 @@ structure PrefixSteps
     ss'.tcp.host.too_big = ss.tcp.host.too_big ∧
     ss'.udp.udp.too_big = ss.udp.udp.too_big ∧
     (ss.tcp.host.reports_owed = false → ss'.tcp.host.reports_owed = false) ∧
+    ss'.udp.udp.send_error = ss.udp.udp.send_error ∧
     (sockets.udp.UdpSockets.waiting udp ss.udp = ok false →
-      ss'.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss'.udp = ok false) ∧
+      sockets.udp.UdpSockets.waiting udp ss'.udp = ok false) ∧
     Live s ss' control j'
   setAcquiring4 : ∀ (s : iface.InterfaceOf R MB) (s' : Stack R MB) (ss : Socks)
     (acquiring : Bool) (control : Control) (joined : Layers),
@@ -241,8 +242,8 @@ private theorem pull_phase_reaches_core
       ss2.tcp.host.too_big = ss1.tcp.host.too_big ∧
       ss2.udp.udp.too_big = ss1.udp.udp.too_big ∧
       (ss1.tcp.host.reports_owed = false → ss2.tcp.host.reports_owed = false) ∧
-      (sockets.udp.UdpSockets.waiting udp ss1.udp = ok false →
-        ss2.udp.udp.send_error = none ∧ sockets.udp.UdpSockets.waiting udp ss2.udp = ok false) ∧
+      ss2.udp.udp.send_error = ss1.udp.udp.send_error ∧
+      (sockets.udp.UdpSockets.waiting udp ss1.udp = ok false → sockets.udp.UdpSockets.waiting udp ss2.udp = ok false) ∧
       Live { self with stack := s1 } ss2 control j')
     (prior : PollReach tcp udp api initial joined)
     (related : Related self ss control joined)
@@ -294,11 +295,11 @@ private theorem pull_phase_reaches_core
       have hEq := Library.ok_inj hpull0
       simp only [Prod.mk.injEq] at hEq
       obtain ⟨rfl, rfl, rfl⟩ := hEq
-      obtain ⟨hreach2, htbT2, htbU2, hro2, hq2, hlive2⟩ :=
+      obtain ⟨hreach2, htbT2, htbU2, hro2, herr2, hq2, hlive2⟩ :=
         syncSocketsSlow s1 ss1 ss2 hmaint hneeds hreach1 hrel1 hlive1 hsync
       exact ⟨hreach2, rfl, relatedByRows_of_related tcp rfl,
         rfl, rfl, rfl, hnow1, hturn1, hmed1, hdue1, hro2 hro1,
-        htbT2.trans htbT1, htbU2.trans htbU1, fun quiet => hq2 (hq1 quiet).2, hlive2⟩
+        htbT2.trans htbT1, htbU2.trans htbU1, fun quiet => ⟨herr2.trans (hq1 quiet).1, hq2 (hq1 quiet).2⟩, hlive2⟩
 
 /-- Lift `InterfaceOf.pull_phase` across both the no-sync and `sync_sockets_slow`
 branches into `PollReach`, `Related`, and post-pull invariants. -/
@@ -593,7 +594,7 @@ theorem poll_before_egress_prefix
         hreachCfg hrelCfg hnowCfg hmaxCfg hmicCfg hchgCfg hdueCfg quiet1 hliveCfg hrun
     | false =>
       obtain ⟨ssSync, hsync, hrun⟩ := Library.bind_ok_inv hrun
-      obtain ⟨hreachS, htbTS, htbUS, _, _, hliveS⟩ :=
+      obtain ⟨hreachS, htbTS, htbUS, _, _, _, hliveS⟩ :=
         bridge.syncSocketsSlow stCfg ss1 ssSync control jCfg hreachCfg hrelCfg hliveCfg hsync
       exact ordinary_before_egress_prefix driver tcp udp Live bridge
         (isIp := isIp) (start := { start with ifaceState := stCfg, sockets := ssSync })

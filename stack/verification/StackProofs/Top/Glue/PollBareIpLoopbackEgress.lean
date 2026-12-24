@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollTurnDispatch
 import StackProofs.Top.Glue.PollUdpTcpFrame
 import StackProofs.Top.Glue.PollUdpSentOwes
 import StackProofs.Top.Glue.PollBareIpLoopbackMaintenance
+import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollConfiguredPublicApplications
 import StackProofs.Effect.Iface.PollResultOf
 import StackProofs.Effect.Stack.LastNow
@@ -20,6 +21,31 @@ private abbrev udpMemory := vecUdpSocketsMemory .Off
 private abbrev mem := vecUdpMemory .Off
 private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 
+private theorem two_rows_empty {u : AppVecUdpState} {a b : Row} (rows : u.rows.slice.val = [a, b])
+    (emptyA : a.tx.len = 0#usize) (emptyB : b.tx.len = 0#usize) (i : Usize) (row : Row) (bound : i < 2#usize)
+    (call : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows i = ok (some row)) : row.tx.len = 0#usize := by
+  have read : i.val = 0 ∨ i.val = 1 := by
+    have small : i.val < 2 := bound
+    omega
+  rcases read with zero | one
+  · have index : i = 0#usize := UScalar.eq_of_val_eq zero
+    have first := owned_udp_layer_row_at u 0#usize a (by rw [rows]; rfl)
+    rw [index, first] at call
+    obtain rfl := Option.some.inj (Result.ok_injective call.symm)
+    exact emptyA
+  · have index : i = 1#usize := UScalar.eq_of_val_eq one
+    have second := owned_udp_layer_row_at u 1#usize b (by rw [rows]; rfl)
+    rw [index, second] at call
+    obtain rfl := Option.some.inj (Result.ok_injective call.symm)
+    exact emptyB
+
+/-- With both send queues empty UDP asks for no poll. -/
+theorem bare_ip_loopback_empty_udp_wake {u : AppVecUdpState} {a b : Row} (rows : u.rows.slice.val = [a, b])
+    (emptyA : a.tx.len = 0#usize) (emptyB : b.tx.len = 0#usize) :
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem u = ok core.num.U64.MAX :=
+  udp_wake_max_of_empty_rows mem (vecUdpStorageLaws .Off).rows (owned_udp_layer_two_rows u a b rows)
+    (two_rows_empty rows emptyA emptyB)
+
 theorem bare_ip_loopback_empty_udp_step {R MB : Usize} (s : iface.InterfaceOf R MB)
     (ss : AppVecSockets) (stamp : time.Instant) (dev : BareIpLoopbackState) (a b : Row)
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (emptyA : a.tx.len = 0#usize)
@@ -29,21 +55,7 @@ theorem bare_ip_loopback_empty_udp_step {R MB : Usize} (s : iface.InterfaceOf R 
       s stamp dev ss = ok (.Nothing, s, dev, ss) := by
   have count := owned_udp_layer_two_rows ss.udp.udp a b rows
   have prepare := udp_empty_rows_prepare_none mem (vecUdpStorageLaws .Off).rows ss.udp.udp
-    s.stack.last_now 2#usize count (fun i row bound call => by
-      have read : i.val = 0 ∨ i.val = 1 := by
-        have small : i.val < 2 := bound
-        omega
-      rcases read with zero | one
-      · have index : i = 0#usize := UScalar.eq_of_val_eq zero
-        have first := owned_udp_layer_row_at ss.udp.udp 0#usize a (by rw [rows]; rfl)
-        rw [index, first] at call
-        obtain rfl := Option.some.inj (Result.ok_injective call.symm)
-        exact emptyA
-      · have index : i = 1#usize := UScalar.eq_of_val_eq one
-        have second := owned_udp_layer_row_at ss.udp.udp 1#usize b (by rw [rows]; rfl)
-        rw [index, second] at call
-        obtain rfl := Option.some.inj (Result.ok_injective call.symm)
-        exact emptyB) (Or.inl deferred)
+    s.stack.last_now 2#usize count (two_rows_empty rows emptyA emptyB) (Or.inl deferred)
   have same : ({ ss.udp.udp with chosen := core.num.Usize.MAX } : AppVecUdpState) = ss.udp.udp := by
     rw [← cleared]
   rw [same] at prepare
@@ -61,7 +73,9 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
     (send : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, sent))
     (empty : iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-      next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent)) :
+      next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent))
+    (rests : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake (vecUdpMemory .Off) sent.udp.udp =
+      ok core.num.U64.MAX) :
     iface.egress.InterfaceOf.egress_loop true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false false = ok (true, next, ⟨[frame], none⟩,
         { sent with tcp := { ss.tcp with now := s.stack.last_now, input := false, touched := true } }) := by
@@ -115,7 +129,7 @@ theorem bare_ip_loopback_egress_sends_one {R MB : Usize} (s next : iface.Interfa
         ok (.Nothing, next, ⟨[frame], none⟩, { sent with tcp := tcpAfter }, true) := turnRun
     rw [iface.egress.InterfaceOf.egress_until_blocked_loop.eq_def]
     simp [readTime, dueAtClock, clocked, noError, waiting, exactTurn, StackEffect.quiet_eq,
-      udp_step_sent_owes_nothing send lower.icmpEmpty]
+      StackEffect.goesOn_later (udp := udpMemory) (udp_step_sent_owes_nothing send lower.icmpEmpty) rests (by decide)]
   have readTime : Stack.impl.last_now s.stack = ok s.stack.last_now := StackEffect.last_now_eq _
   have drain := lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false
   simp [iface.egress.InterfaceOf.egress_loop, iface.egress.InterfaceOf.egress_with_udp,

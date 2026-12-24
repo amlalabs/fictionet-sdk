@@ -46,21 +46,25 @@ theorem direct_ip_route_call_reaches {current : Layers}
     (chainRoutesApiOf.call_ip write)
 
 private theorem configure_loop0_reaches_direct
-    {link : StackDriven.LinkState} {kept : Usize} {t : _} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop0 link kept = ok t)
+    {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {link : StackDriven.LinkState} {t : _} {ip : StackDriven.IpState R MB}
+    (run : Stack.configure_loop0 addrs4 len4 link at_ = ok t)
     (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
     DirReach ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩ := by
   revert prior run
-  refine Stack.configure_loop0.fixpoint_induct kept
-    (motive := fun f => ∀ link t, f link = ok t →
+  refine Stack.configure_loop0.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ link at_ t, f link at_ = ok t →
       DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
       DirReach ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩)
-    (Loop.answers_admissible1 _) ?_ link t
-  intro rec ih link t h hReach; dsimp only at h
-  by_cases hpos : link.addresses_len > kept
+    (Loop.answers_admissible2 _) ?_ link at_ t
+  intro rec ih link at_ t h hReach; dsimp only at h
+  by_cases hpos : at_ < link.addresses_len
   · simp only [hpos, ↓reduceIte] at h
-    obtain ⟨held, _, h⟩ := Library.bind_ok_inv h; obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-    exact ih link1 t h (direct_link_call_reaches (dc := .address4 (.Withdraw held)) hReach ha4)
+    obtain ⟨held, _, h⟩ := Library.bind_ok_inv h; obtain ⟨asked, _, h⟩ := Library.bind_ok_inv h
+    cases asked with
+    | true => obtain ⟨next, _, h⟩ := Library.bind_ok_inv h; exact ih link next t h hReach
+    | false =>
+      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
+      exact ih link1 at_ t h (direct_link_call_reaches (dc := .address4 (.Withdraw held)) hReach ha4)
   · simp only [hpos, ↓reduceIte, ok.injEq] at h; subst h; exact hReach
 
 private theorem configure_loop1_reaches_direct
@@ -103,12 +107,15 @@ private theorem configure_loop1_reaches_direct
               exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
             · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
           exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h; obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
       have hIpStep : applyIp ip (mkAdd4 cidr) = ok { ip with host := host1 } := by
         rw [hAdd4]; simp only [applyIpRoutesCall, hH, hadd, Std.bind_ok]; rfl
-      exact ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } hh2.symm
-        (direct_link_call_reaches (dc := .address4 (.Install cidr1.address))
-          (direct_ip_route_call_reaches (ic := mkAdd4 cidr) hReach hIpStep) ha4)
+      have added1 := direct_ip_route_call_reaches (ic := mkAdd4 cidr) hReach hIpStep
+      refine ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } hh2.symm ?_
+      split at ha4
+      · cases Library.ok_inj ha4; exact added1
+      · exact direct_link_call_reaches (dc := .address4 (.Install cidr1.address)) added1 ha4
     · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
       have hEq : { ip with host := host } = ip := by cases ip; simp only [← hH]
       simpa only [hEq] using hReach
@@ -170,10 +177,10 @@ theorem stack_configure_reaches_before_configure6_of
       next.link.medium = s.stack.link.medium ∧ next.turn = s.stack.turn := by
   obtain ⟨⟨stages⟩, linkStable, -, turn, -⟩ := stack_configure_factor hcfg
   obtain ⟨linkEq, ipEq, -, -⟩ := stages.returned_layers
-  obtain ⟨cleared, clearRun, clearEq⟩ := stages.clearV4
+  obtain ⟨cleared, clearRun, clearEq⟩ := stages.withdraw4
   obtain ⟨withdrawn, withdrawRun, withdrawEq⟩ := stages.withdraw6
   obtain ⟨gone, added, linkCalls⟩ := stages.linkCalls
-  have clearedEq : stages.linkCleared = unpackLoop0 cleared := clearEq
+  have clearedEq : stages.linkKept4 = unpackLoop0 cleared := clearEq
   have withdrawnEq : stages.linkWithdrawn = unpackLoop3 withdrawn := withdrawEq
   have stageClock : stages.linkWithdrawn.now = s.stack.link.now := by
     have c0 := (configure_loop0_keeps clearRun).1.2.1

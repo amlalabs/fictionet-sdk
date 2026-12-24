@@ -1,6 +1,7 @@
+import StackProofs.Top.Glue.PollBuilderFirstPoll
+import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicSequence
 import StackProofs.Top.Glue.PollUdpColdWildcardManySync
-import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressPhases
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls Machines.Storage
@@ -39,7 +40,6 @@ theorem public_cold_udp_sends_first_poll
     {timestamp : time.Instant} {answer : iface.PollResult}
     (native : PublicColdUdpSendRun udp start.sockets.udp calls queued)
     (udpLive : RetainedUdpBundleRel (udpMemOf udp) c₀ facts₀ n start.sockets.udp.udp l h)
-    (facts : LayerFactsOf c₀ facts₀)
     (cold : start.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64)
     (marked : StackConfigGenMarked start.ifaceState.stack.config_gen)
     (ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor start.ifaceState.stack.ip ipLog ipHistory)
@@ -47,7 +47,7 @@ theorem public_cold_udp_sends_first_poll
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       { start.sockets with udp := queued } = ok (answer, finish.toTuple)) :
     let after := { start with sockets := { start.sockets with udp := queued } }
-    ∃ observed eff timed cfg synced ipEvents pre post esPre esPost oldAddrs input mid changed swept,
+    ∃ observed eff timed cfg synced ipEvents oldAddrs input mid changed swept,
       PublicColdUdpSendObservations udp start.sockets.udp calls queued observed ∧ observed.length = calls.length ∧
       iface.InterfaceOf.advance_time start.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due timed else ok timed) = ok cfg ∧
@@ -55,7 +55,7 @@ theorem public_cold_udp_sends_first_poll
       iface.InterfaceOf.sync_sockets_slow tcp udp cfg (clockedSockets after.sockets timed.stack.last_now) = ok synced ∧
       ColdWildcardManySynced tcp udp cfg (clockedSockets after.sockets timed.stack.last_now) synced c₀ facts₀ n l h
         (observed.map fun item => ⟨item.1, item.2, .unchecked⟩) none
-        (observed.map fun item => .enqueueUnchecked item.1 item.2) pre post esPre esPost oldAddrs ∧
+        (observed.map fun item => .enqueueUnchecked item.1 item.2) oldAddrs ∧
       pollBeforeEgress driver tcp udp after timestamp = ok input ∧
       FirstSyncToEgress driver tcp udp cfg eff start.dev synced input ∧
       EgressLoopRun driver input.now tcp udp input.isIp input.udpEmpty input.state mid input.received changed ∧
@@ -64,25 +64,15 @@ theorem public_cold_udp_sends_first_poll
       mid.ifaceState = finish.ifaceState ∧ mid.dev = finish.dev := by
   intro after
   obtain ⟨observed, receipts, length, tracked⟩ := native.start_retained storage entries udpLive
-  have count : (udpRowsOf udp).count after.sockets.udp.udp.rows = ok n := by
-    obtain ⟨_, _, tracked⟩ := tracked
-    exact tracked.body.count
-  obtain ⟨eff, timed, cfg, synced, _, _, _, _, _, _, _, _, _, _, advance, routes, _,
-    _, mismatch, needs, sync, _, _⟩ :=
-    builder_first_poll_forces_sync_slow (ss := after.sockets) storage.rows cold marked count poll
+  obtain ⟨eff, timed, cfg, synced, _, _, _, advance, routes, _, _, mismatch, needs, sync, _, _⟩ :=
+    builder_first_poll_forces_sync_slow (ss := after.sockets) cold marked poll
   obtain ⟨sources, ipEvents, reached⟩ := ip.first_poll_sources valid advance routes
-  have phases : ∀ tr ∈ observed.map (fun item => (⟨item.1, item.2, .unchecked⟩ : ColdWildcardTracked)),
-      tr.phase = .unchecked ∨ tr.phase = .syncedHeld := by
-    intro tr mem
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp mem
-    exact Or.inl rfl
-  obtain ⟨pre, post, esPre, esPost, oldAddrs, syncReceipt⟩ :=
-    coldWildcardMany_sync_sockets_slow storage addresses facts.send_facts sources phases tracked sync
+  obtain ⟨oldAddrs, syncReceipt⟩ := coldWildcardMany_sync_sockets_slow storage addresses sources tracked sync
   obtain ⟨input, mid, changed, swept, actual, rest⟩ :=
     (public_poll_run_iff driver tcp udp after finish timestamp answer).mp poll
   have continuation :=
     pollBeforeEgress_after_first_sync driver tcp udp (start := after) advance routes mismatch needs sync actual
-  exact ⟨observed, eff, timed, cfg, synced, ipEvents, pre, post, esPre, esPost, oldAddrs,
+  exact ⟨observed, eff, timed, cfg, synced, ipEvents, oldAddrs,
     input, mid, changed, swept, receipts, length, advance, routes, reached, sync, syncReceipt,
     actual, continuation, rest⟩
 

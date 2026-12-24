@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
+import StackProofs.Top.Glue.PollPublicPollJoinRoutesExact
 import StackProofs.Top.Glue.PollNetTraceReplay
 
 /-! # What a configuration shows has no device call and no frame -/

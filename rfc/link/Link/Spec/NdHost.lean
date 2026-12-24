@@ -477,15 +477,27 @@ def passOver (places : List (Option Ip6)) (next : Nat) (r : Ip6) : Nat :=
 
 /-- The solicitation times `rs` after the interface is enabled at
 `enabled`, with `ra` the times a valid Router Advertisement with nonzero
-Router Lifetime is received: at most MAX_RTR_SOLICITATIONS, the first
-within MAX_RTR_SOLICITATION_DELAY of `enabled`, each at least
-RTR_SOLICITATION_INTERVAL after the one before, and none after such an
-advertisement received once a solicitation was sent. -/
+Router Lifetime is received: at most MAX_RTR_SOLICITATIONS, none before
+`enabled`, each at least RTR_SOLICITATION_INTERVAL after the one before, and
+none after such an advertisement received once a solicitation was sent.
+"Before a host sends an initial solicitation, it SHOULD delay the
+transmission for a random amount of time between 0 and
+MAX_RTR_SOLICITATION_DELAY" (RFC 4861 6.3.7): a host that is asked for a
+frame only after that sends the first one then, and `RsOwed` says from when
+on it is owed. -/
 def RsTimes (enabled : Nat) (rs ra : List Nat) : Prop :=
   rs.length ≤ maxRtrSolicitations
-  ∧ (∀ t ∈ rs.head?, enabled ≤ t ∧ t ≤ enabled + maxRtrSolicitationDelay)
+  ∧ (∀ t ∈ rs.head?, enabled ≤ t)
   ∧ rs.Pairwise (fun a b => a + rtrSolicitationInterval ≤ b)
   ∧ ∀ s ∈ rs, ∀ a ∈ ra, ∀ s' ∈ rs, s ≤ a → ¬ a < s'
+
+/-- The first solicitation is owed at `now` (RFC 4861 6.3.7): the delay before
+it, at most MAX_RTR_SOLICITATION_DELAY, is over, and neither it nor an
+advertisement came. A host asked for a frame at such a time may not stay
+silent; one that was not asked since the delay ended sends it when it is next
+asked, however late that is. -/
+def RsOwed (enabled : Nat) (rs ra : List Nat) (now : Nat) : Prop :=
+  rs = [] ∧ ra = [] ∧ enabled + maxRtrSolicitationDelay ≤ now
 
 /-- The host concludes there are no routers MAX_RTR_SOLICITATION_DELAY
 after the last of MAX_RTR_SOLICITATIONS solicitations when no advertisement

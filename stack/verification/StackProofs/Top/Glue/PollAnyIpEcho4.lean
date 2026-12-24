@@ -455,7 +455,7 @@ theorem takenFor4_later {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
         (takenFor4 s.host (wire p.val)).names4 (natBytes 4 h.destination.val)) = true := by rw [← octets]; exact own
       rw [heldLocal, holds, Bool.false_or] at both
       exact both
-    have guard0 : (!bcastHop4 (ipAdmissionView s.host).addresses4 h.destination &&
+    have guard0 : (!bcast4 (ipAdmissionView s.host).addresses4 h.destination &&
         ((ipAdmissionView s.host).config.loopback || !(ipAdmissionView s.host).holds4 h.source)) = true := by
       by_contra closed
       have empty : takenFor4 s.host (wire p.val) = {} := by

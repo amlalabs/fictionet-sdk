@@ -6,6 +6,7 @@ public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.wrap_slot
+public import FictionetLayerUdp.Groups.Queue_wrap_runs_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,17 +47,24 @@ def Queue.reserve
   match o with
   | none => ok (none, self)
   | some «at» =>
-    let s ← coreconvertAsRefMSliceMetaInst.as_ref self.meta
+    let self1 ←
+      if «at» < self.tail
+      then
+        Queue.wrap_runs coreconvertAsRefMSliceMetaInst
+          coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
+          coreconvertAsMutPSliceU8Inst self
+      else ok self
+    let s ← coreconvertAsRefMSliceMetaInst.as_ref self1.meta
     let entries := Slice.len s
-    let i ← self.start + self.len
+    let i ← self1.start + self1.len
     let slot ← wrap_slot i entries
-    let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut self.meta
+    let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut self1.meta
     let s2 ←
       Slice.update s1 slot
         ({ «local», remote, port, offset := «at», len, entry } : Meta)
-    let i1 ← self.len + 1#usize
+    let i1 ← self1.len + 1#usize
     let i2 ← «at» + len
     let t := as_mut_back s2
-    ok (o, { self with «meta» := t, len := i1, tail := i2 })
+    ok (o, { self1 with «meta» := t, len := i1, tail := i2 })
 
 end fictionet_layer_udp

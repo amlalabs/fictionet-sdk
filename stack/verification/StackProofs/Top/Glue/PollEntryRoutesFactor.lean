@@ -316,9 +316,9 @@ theorem stack_configure_factor {R MB : Usize}
     out.turn = self.turn ∧ out.last_now = self.last_now := by
   obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
   obtain ⟨linkEq, ipEq, clockEq, turnEq⟩ := stages.returned_layers
-  obtain ⟨cleared, clear, clearedEq⟩ := stages.clearV4
+  obtain ⟨cleared, clear, clearedEq⟩ := stages.withdraw4
   obtain ⟨withdrawn, withdraw, withdrawnEq⟩ := stages.withdraw6
-  have clearStable : LinkConfigStable self.link stages.linkCleared := by
+  have clearStable : LinkConfigStable self.link stages.linkKept4 := by
     rw [clearedEq]
     exact (configure_loop0_keeps clear).1
   have withdrawStable : LinkConfigStable stages.withBroadcasts stages.linkWithdrawn := by

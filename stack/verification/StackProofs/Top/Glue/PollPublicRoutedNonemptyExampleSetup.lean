@@ -1,5 +1,4 @@
 import LinkLayer.Top.HasIpv4Broadcasts
-import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Top.Glue.PollRoutedLoopbackFresh
@@ -155,12 +154,10 @@ structure RoutedRestackReady (s : Stack R0 MB0) : Prop where
   payload : s.ip.host.payload_max = (1480#u32, 1460#u32)
 
 /-- The stack and link-after-withdrawal readbacks one routed `Stack.configure`
-uses: `configure_loop0` has withdrawn the link IPv4 addresses that do not stay
-and left the link `link0`, which takes the loopback address; the host's other
-tables are empty or at their limits. -/
+uses: `configure_loop0` has withdrawn the link IPv4 addresses left out and left the
+link `link0`; the host's other tables are empty or at their limits. -/
 structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayLink) : Prop where
-  loop0 : ∃ kept, kept_addrs4 s.link bareIpLoopbackAddressing.v4 1#usize = ok kept ∧
-    Stack.configure_loop0 s.link kept = ok
+  loop0 : Stack.configure_loop0 bareIpLoopbackAddressing.v4 1#usize s.link 0#usize = ok
       (link0.medium, link0.receive_limit, link0.device_mtu, link0.address, link0.addresses,
        link0.addresses_len, link0.ipv4_broadcasts, link0.broadcasts_capacity, link0.broadcasts_len,
        link0.neighbours, link0.neighbours_used, link0.neighbour_hint, link0.keep_ms,
@@ -176,7 +173,7 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
   linkClock : Machines.callNow s.last_now ≤ link0.now
   ipClock : s.ip.host.now.val ≤ (Machines.callNow s.last_now).val
   idleLink : link0.due = core.num.U64.MAX
-  linkTakes : TakesLoopback link0
+  linkFits : LoopbackAddressFits link0
   noBroadcasts : link0.broadcasts_len = 0#usize
   neighbours : link0.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
   neighboursUsed : link0.neighbours_used = 0#usize
@@ -200,8 +197,8 @@ structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayL
   sixGateway : s.ip.host.six.gateway = 0#u128
   sixRouter : s.ip.host.six.router = 0#u128
 
-/-- One routed `Stack.configure` from any stack whose link then holds the loopback
-address alone: the configured readbacks, the readbacks a further configure reads,
+/-- One routed `Stack.configure` from any stack whose link `configure_loop0`
+leaves with no other address: the configured readbacks, the readbacks a further configure reads,
 and the parts it leaves: the link apart from its IPv4 addresses and ARP
 deadline, the clock, the reassembly state and the IP clock. -/
 theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack R0 MB0)
@@ -225,7 +222,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, linkHead⟩ :=
     bare_ip_loopback_install_address { s.ip.host with v4_len := 0#usize } link0 broadcasts rfl
       (by change 0#usize < s.ip.host.address_limits.1; rw [input.addressLimit]; decide)
-      input.linkTakes
+      input.linkFits input.neighbours
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
   let link : LinkLayerState.ArrayLink := { link0 with
     addresses := linkPlaces
@@ -416,8 +413,7 @@ theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack 
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
     refine thenOk (take_redirect4_unset s.ip s.last_now input.noRedirect) ?_
-    obtain ⟨_, keeps, loop0⟩ := input.loop0
-    refine thenOk keeps (thenOk loop0 ?_)
+    refine thenOk input.loop0 ?_
     refine thenOk installed ?_
     refine thenOk (empty_prefix broadcasts) (thenOk (LinkLayerTop.has_no_ipv4_broadcasts link input.noBroadcasts _ rfl)
       (thenOk (a := link) rfl (thenOk hc2 (thenOk hc3 ?_))))
@@ -499,7 +495,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
       (routedLoopbackAddressing r0 r1).v6 (routedLoopbackAddressing r0 r1).n6
       (routedLoopbackAddressing r0 r1).routing = ok (true, next) ∧
       RoutedLoopbackReady r0 r1 next ∧ RoutedRestackReady next := by
-  have loop0 : Stack.configure_loop0 s.link 0#usize = ok
+  have loop0 : Stack.configure_loop0 bareIpLoopbackAddressing.v4 1#usize s.link 0#usize = ok
       (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
        s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
        s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
@@ -509,7 +505,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
        s.link.last_deferral, s.link.prior_deferral) := by
     rw [StackEffect.configure_loop0_eq]; simp [fresh.linkEmpty]
   have input : RoutedConfigureInput s s.link := {
-    loop0 := ⟨0#usize, StackEffect.kept_addrs4_none fresh.linkEmpty _ _, loop0⟩
+    loop0 := loop0
     medium := fresh.medium
     deviceMtu := fresh.deviceMtu
     noNotices := fresh.noNotices
@@ -518,7 +514,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     linkClock := fresh.linkClock
     ipClock := by rw [fresh.ipNow]; exact Nat.zero_le _
     idleLink := fresh.idleLink
-    linkTakes := takes_loopback_empty _ fresh.linkEmpty fresh.neighbours
+    linkFits := .inl fresh.linkEmpty
     noBroadcasts := fresh.noBroadcasts
     neighbours := fresh.neighbours
     neighboursUsed := fresh.neighboursUsed

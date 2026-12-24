@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Pending
 import CoreProofs.Lemmas.Loop.For
 import Library
 import LinkLayer.Effect.WhenReadyAt
@@ -50,7 +51,7 @@ failed resolution's at `heldUntil n`, a held one once spaced. -/
 inductive FreedAtStep (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice Neighbour) :
     Usize → U64 → U64 → Prop
   | unresolved {at_ : Usize} {earliest ready retries : U64} {n : Neighbour}
-      (read : Slice.index_usize rows at_ = ok n) (kept : n.kept = .Unresolved)
+      (read : Slice.index_usize rows at_ = ok n) (kept : isPending n.kept)
       (readyAt : Link.ready_at mem s at_ = ok ready)
       (retry : attemptsLeft n * RETRY_MS = ok retries) :
       FreedAtStep s rows at_ earliest (lower (core.num.U64.saturating_add
@@ -111,28 +112,28 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice 
     obtain ⟨n, read, h⟩ := Library.bind_ok_inv h
     rw [LinkLayerArp.spaced_from_eq, Std.bind_ok] at h
     cases kept : n.kept with
-    | Unresolved =>
-      simp only [kept, Std.bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+    | Wanted | Unresolved =>
+      simp only [pending_eq, kept, isPending, Std.bind_ok, ↓reduceIte] at h
       obtain ⟨free, timed, h⟩ := Library.bind_ok_inv h
       simp only [lift, Std.bind_ok] at timed
       obtain ⟨retries, retry, timed⟩ := Library.bind_ok_inv timed
       obtain ⟨ready, readyAt, timed⟩ := Library.bind_ok_inv timed
       cases Result.ok_injective timed
       rw [lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
-      exact ⟨_, .unresolved read kept readyAt retry, h⟩
+      exact ⟨_, .unresolved read (by rw [kept]; rfl) readyAt retry, h⟩
     | Empty =>
-      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [pending_eq, kept, isPending, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       rw [held_eq, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
       exact ⟨_, .empty read kept, h⟩
     | Resolved =>
-      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      simp only [pending_eq, kept, isPending, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] at h
       rw [spaced_ite, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok] at h
       exact ⟨_, .resolved read kept, h⟩
   · rintro ⟨earliest', step, rest⟩
     cases step with
     | unresolved read kept readyAt retry =>
       rw [read, Std.bind_ok, LinkLayerArp.spaced_from_eq, Std.bind_ok]
-      simp only [kept, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
+      simp only [pending_eq, kept, Std.bind_ok, ↓reduceIte]
       simp only [lift, Std.bind_ok]
       unfold attemptsLeft at retry
       rw [retry, Std.bind_ok]
@@ -141,12 +142,12 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice 
       exact rest
     | empty read kept =>
       rw [read, Std.bind_ok, LinkLayerArp.spaced_from_eq, Std.bind_ok]
-      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      simp only [pending_eq, kept, isPending, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
       rw [held_eq, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok]
       exact rest
     | resolved read kept =>
       rw [read, Std.bind_ok, LinkLayerArp.spaced_from_eq, Std.bind_ok]
-      simp only [kept, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      simp only [pending_eq, kept, isPending, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
       rw [spaced_ite, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok]
       exact rest
 

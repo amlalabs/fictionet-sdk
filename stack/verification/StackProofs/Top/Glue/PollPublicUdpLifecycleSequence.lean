@@ -2,7 +2,6 @@ import StackProofs.Top.Glue.PollPublicUdpLifecycleBootstrap
 import StackProofs.Top.Glue.PollPublicUdpLifecycleLayerMatch
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 import StackProofs.Top.Glue.PollPublicUdpLifecycleAddRows
-import StackProofs.Top.Glue.PollPublicUdpLifecycleReach
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveSequence
 
 /-! # Interleaved public UDP lifecycle, empty-route `configure`, and `InterfaceOf.poll` sequences

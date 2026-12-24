@@ -19,7 +19,7 @@ theorem _root_.IpLayerTop.IpAdmissionView.sends4_iff (view : IpAdmissionView) (s
     view.sends4 source = true ↔ view.holds4 source = true ∨
       (view.config.any_ip = true ∧ unicastSource4 source = true ∧
         (∃ gateway, selectRoute4 view.routes4 source view.stored = some gateway ∧
-          view.holds4 gateway = true) ∧ bcastHop4 view.addresses4 source = false) := by
+          view.holds4 gateway = true) ∧ bcast4 view.addresses4 source = false) := by
   simp only [sends4, takes4, Bool.or_eq_true, Bool.and_eq_true, Option.any_eq_true, and_assoc,
     Bool.not_eq_true']
 

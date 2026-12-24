@@ -29,6 +29,7 @@ def Link.oldest_of_loop
     let b ←
       match n.kept with
       | Kept.Empty => _root_.Counted.C.pure false
+      | Kept.Wanted => _root_.Counted.C.pure false
       | Kept.Unresolved => _root_.Counted.C.pure false
       | Kept.Resolved => _root_.Counted.C.pure true
     let b1 ← same_origin n.origin origin

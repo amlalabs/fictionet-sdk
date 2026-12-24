@@ -88,12 +88,20 @@ theorem egress_round_walked {start : p.State} {prior : Bool} {result : EgressAdv
       have turned := turn_walked turn medium made
       simp only [uncurry_apply_pair] at returned
       cases went with
-      | Nothing | Sent | Full =>
+      | Sent | Full =>
         have none_ := waited.2 (by simp)
         subst none_
         rw [List.append_nil]
         cases Library.ok_inj returned
         exact ⟨turned.1.imp fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair], turned.2⟩
+      | Nothing =>
+        have none_ := waited.2 (by simp)
+        subst none_
+        rw [List.append_nil]
+        obtain ⟨_, goes, returned⟩ := Library.bind_ok_inv returned
+        cases Library.ok_inj returned
+        exact ⟨turned.1.imp fun _ _ again => by
+          simp only [again, goes, Std.bind_ok, uncurry_apply_pair], turned.2⟩
       | Retry =>
         obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
         obtain ⟨one, rest, rfl, first, ends, goes⟩ := lower_steps_first step (waited.1 rfl)
@@ -207,7 +215,7 @@ theorem resume_walked {start out : p.State}
     | stop pulled' _ made =>
       cases Library.ok_inj (pulled.symm.trans pulled')
       have one := phased phase medium made
-      exact ⟨one.1.imp fun a _ again => .stop (pulled : pullAfterRetry p.udp _ = _) (egress_phase_of_run again), one.2⟩
+      exact ⟨one.1.imp fun a _ again => .stop (pulled : udpPulled p.udp _ = _) (egress_phase_of_run again), one.2⟩
     | again pulled' phase' =>
       cases Library.ok_inj (pulled.symm.trans pulled')
       exact nomatch (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (phase.symm.trans phase'))).1).2
@@ -221,7 +229,7 @@ theorem resume_walked {start out : p.State}
       obtain rfl := EgressState.toTuple_inj (Prod.mk.inj (Library.ok_inj (phase.symm.trans phase'))).2
       have one := phased phase medium made
       have rest := ih one.2 then_
-      exact ⟨one.1.then rest.1 fun a _ _ again more => .again (pulled : pullAfterRetry p.udp _ = _)
+      exact ⟨one.1.then rest.1 fun a _ _ again more => .again (pulled : udpPulled p.udp _ = _)
         (egress_phase_of_run again) more, rest.2⟩
 
 /-- The whole egress loop, with the drain it starts with and the phases it resumes. -/

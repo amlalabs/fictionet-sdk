@@ -19,9 +19,9 @@ variable {UM U P Rows Addr : Type}
 
 /-- The refusal of an ordinary head `m`: its report, its reason, and the native verdict. -/
 structure UdpHeadRefusal (mem : memory.Memory UM U P Rows Addr) (s : Udp UM U P Rows Addr) (i : Usize)
-    (f : Udp.Host.SendFacts) (packet : Udp.Host.PendingSend)
+    (m : Meta) (f : Udp.Host.SendFacts) (packet : Udp.Host.PendingSend)
     (notLocal : Bool) (why : Udp.Host.SendRefusal) : Prop where
-  verdict : Verdict mem s i false false notLocal
+  verdict : Verdict mem s i m false false notLocal
   reason : (notLocal = false ∧ why = .doesNotFit) ∨ (notLocal = true ∧ why = .sourceNotLocal)
   allowed : RetainedSendAllowed f packet.taken (.refused why)
 
@@ -29,7 +29,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
       mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg}
     {s : Udp UM U P Rows Addr} {ports boots : List Udp.Host.ReceivePort} {n i : Usize} {m : Meta}
     {pay : List U8} {packet : Udp.Host.PendingSend}
-    (config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at)
+    (config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses)
     (mode : s.bootstrap.mode = c.boot) (boot : BootOk mem c s.rows boots n)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n)
     (first : Udp.first mem s i = ok (some m))
@@ -37,7 +37,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
     (bound : m.offset.val + m.len.val ≤ pay.length) :
     ∃ b, udpHeadSendable mem s m = ok b ∧
       (b = false → ∃ notLocal why,
-        UdpHeadRefusal mem s i (sendFactsOf c ports boots packet.request) packet notLocal why) := by
+        UdpHeadRefusal mem s i m (sendFactsOf c ports boots packet.request) packet notLocal why) := by
   have copied := (first_copy_ok mem _ _ _).mpr first
   have reads : ∀ i, ∃ o, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok o := fun i =>
     let ⟨o, _, acc⟩ := laws.law.agree s.rows i; ⟨o, acc.row⟩
@@ -66,7 +66,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
       exact sendable_unspecified_spec mem c.boot s mode m n count reads
     refine ⟨b, by simp [udpHeadSendable, hus, hb], ?_⟩
     rintro rfl
-    have verdict : Verdict mem s i false false fit := .unspecified copied hus hFit
+    have verdict : Verdict mem s i m false false fit := .unspecified copied hus hFit
     cases fit with
     | false => exact ⟨_, _, verdict, Or.inl ⟨rfl, rfl⟩, unfitAllowed rfl⟩
     | true =>
@@ -111,7 +111,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
     cases fit with
     | false =>
       have held := held_source_false_of_unfit mem s m c.addrs config.addresses hFit
-      have verdict : Verdict mem s i false false false := by
+      have verdict : Verdict mem s i m false false false := by
         simpa using Verdict.specified copied hus held awaits hFit
       exact ⟨false, _, verdict, Or.inl ⟨rfl, rfl⟩, unfitAllowed rfl⟩
     | true =>
@@ -127,7 +127,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
         rw [send.sameFamily, bind_ok, config.source4, config.source6,
           UdpEffect.check_eq config.addresses, hChk, bind_ok, bind_ok, hFit, bind_ok]; rfl
       have named := udp_namedOf_of_nonzero send.sameFamily hNz
-      have verdict : Verdict mem s i false false true := by
+      have verdict : Verdict mem s i m false false true := by
         simpa [named] using Verdict.specified copied hus held awaits hFit
       exact ⟨true, _, verdict, Or.inr ⟨rfl, rfl⟩,
         retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal send.reported hNz hAbs⟩

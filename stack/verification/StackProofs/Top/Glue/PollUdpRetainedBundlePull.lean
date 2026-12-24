@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollUdpRetainedSourceHead
 import StackProofs.Top.Glue.PollUdpRetainedBundleSelect
 
 /-! Raw `Takes.pull` (`MeetsRfc.pull`) and addressed report pull (`.inr ()` of
@@ -21,6 +22,22 @@ local notation "UdpTakes" mem =>
 private abbrev uRowsPl (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
+/-- What a pull tells of an event: the size is refused first, and the configured run reads the event as
+one of `rfc/udp`. -/
+def PulledEvent (e : RetainedUdpEvent) : Prop :=
+  e.SizeFirst ∧ ∃ base, e.toConfigured = .pull (.base base)
+
+/-- The configured run reads the events of a pull as events of `rfc/udp`. -/
+theorem PulledEvent.base {es : List RetainedUdpEvent} (all : ∀ e ∈ es, PulledEvent e) :
+    ∃ base : List (Udp.Host.ResolutionEvent Msg),
+      es.map RetainedUdpEvent.toConfigured = (base.map UdpPullEvent.base).map UdpConfiguredEvent.pull := by
+  induction es with
+  | nil => exact ⟨[], rfl⟩
+  | cons e es ih =>
+    obtain ⟨one, read⟩ := (all e List.mem_cons_self).2
+    obtain ⟨rest, reads⟩ := ih fun e' inside => all e' (List.mem_cons_of_mem _ inside)
+    exact ⟨one :: rest, by rw [List.map_cons, read, reads]; rfl⟩
+
 /-- Complete raw `Takes.pull` step on `RetainedUdpBundleState` over
 `retainedUdpForm`. Handles pending IP/resolution refusals (with refill),
 idle/sendable `.Nothing`, and unsendable bootstrap or withdrawn/unfit ordinary
@@ -35,18 +52,15 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
     ∃ p s' es q' tagged',
       (UdpTakes mem).pull s now = ok (p, s') ∧
       p ≠ .Taken ∧
-      (p = .Nothing → es = []) ∧
+      (p = .Nothing → es = [] ∧ q' = q ∧ tagged' = tagged) ∧
       RetainedUdpBundleState mem c₀ facts₀ n s' (l ++ es) (h ++ pulled p) q' tagged' ∧
-      q'.live = q.live := by
+      q'.live = q.live ∧
+      Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es q' ∧ ∀ e ∈ es, PulledEvent e := by
   let c := cfgWithLive c₀ q.live
   let fLive := effectiveConfigFacts facts₀ c₀ q.live
   have hSf : fLive.sendFacts = sendFactsOf c := effectiveConfigFacts_sendFacts q.live hSendFacts
   cases hse : s.send_error with
   | some reason =>
-    have hNotU : s.send_error_at ≠ UNFIT := by
-      rcases st.notUnfit with h0 | hne
-      · rw [hse] at h0; cases h0
-      · exact hne
     let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
     have hErrors : q.res.udp.errors = [ipSendRefusalOf reason] := by rw [st.body.errs, hse]
     have hSentPos : 0 < q.res.udp.host.sent := by
@@ -60,9 +74,11 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
     let qMid : RunWithConfig := { res := cleared, live := q.live }
     let evDel : Udp.Host.ResolutionEvent Msg := .ordinary (.deliverError (ipSendRefusalOf reason))
     let h' : List UdpPullHistoryItem := h ++ [.up (.record report)]
+    have stepped : RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.base evDel))) qMid :=
+      ⟨rfl, st.body.agrees, st.body.agrees, trivial, delivered, rfl⟩
     have hRun1 : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
         (l ++ [.configured (.pull (.base evDel))]) qMid :=
-      Rfc.Runs.snoc st.run ⟨rfl, st.body.agrees, st.body.agrees, trivial, delivered, rfl⟩
+      Rfc.Runs.snoc st.run stepped
     have hRead : udpPullReading.up (.record report) (.inl (.result (.sendError (.passedUp (ipSendRefusalOf reason))))) := by
       cases reason <;> rfl
     have hKept1 : Kept (retainedUdpForm facts₀ c₀) udpPullReading
@@ -72,7 +88,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
       simp only [h', projectUdpHistory_append, ups_append]; rfl
     have bodyCleared0 : RetainedUdpNormalBody mem c { s with send_error := none } cleared
         (ups (projectUdpHistory h)) n tagged :=
-      { config := { st.body.config with send_error := Or.inl rfl },
+      { config := st.body.config,
         bootstrapMode := st.body.bootstrapMode, ephemeral := st.body.ephemeral, count := st.body.count,
         slots := st.body.slots, ports := st.body.ports, nodup := st.body.nodup, apart := st.body.apart,
         heldPorts := st.body.heldPorts, errs := rfl, sentBound := Nat.zero_le _, perm := st.body.perm,
@@ -85,32 +101,28 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
       bodyCleared0.with_ups (fun hd => by rw [hUpsEq, handlePort_append])
     obtain ⟨sPost, hqf⟩ := bodyCleared.queue_failed_v6_returns rows rfl
     have hPull : (UdpTakes mem).pull s now = ok (.Up report, sPost) := by
-      rw [pull_ip_refusal_effect mem s now hse hNotU, hqf, bind_ok]
-    obtain ⟨es2, qFinal, taggedFinal, hLvEq, hDelta, hRunF, hKeptF, modeF, hSlotF⟩ :=
+      rw [pull_ip_refusal_effect mem s now hse, hqf, bind_ok]
+    obtain ⟨es2, qFinal, taggedFinal, hLvEq, hDelta, hRunF, hKeptF, bodyF, hSlotF, wentF⟩ :=
       bodyCleared.queue_failed_v6_step rows hRun1 hKept1 rfl hqf
-    cases modeF with
-    | unfit _ err _ noIpErr _ _ _ =>
-      rcases hDelta with ⟨hEq, _, _⟩ | ⟨_, hErrSome⟩
-      · rw [hEq] at err; cases err
-      · rw [hErrSome] at noIpErr; cases noIpErr
-    | normal hNotUnfitF bodyF =>
-      have hSoundF : qFinal.res.ReportSlotSound := by
-        cases hErr' : sPost.send_error with
-        | none => exact hSlotF hErr'
-        | some _ =>
-          intro hEmp
-          have hEq := bodyF.errs; rw [hErr'] at hEq; rw [hEq] at hEmp; cases hEmp
-      refine ⟨.Up report, sPost, .configured (.pull (.base evDel)) :: es2, qFinal, taggedFinal,
-        hPull, (fun h => by cases h), (fun h => by cases h), ?_, hLvEq⟩
-      simpa only [List.append_assoc, List.singleton_append, pulled] using
-        RetainedUdpBundleState.mk hRunF hKeptF hNotUnfitF bodyF hSoundF
+    have hSoundF : qFinal.res.ReportSlotSound := by
+      cases hErr' : sPost.send_error with
+      | none => exact hSlotF hErr'
+      | some _ =>
+        intro hEmp
+        have hEq := bodyF.errs; rw [hErr'] at hEq; rw [hEq] at hEmp; cases hEmp
+    refine ⟨.Up report, sPost, .configured (.pull (.base evDel)) :: es2, qFinal, taggedFinal,
+      hPull, (fun h => by cases h), (fun h => by cases h), ?_, hLvEq,
+      RetainedUdpEvent.went_append (RetainedUdpEvent.went_one stepped ⟨trivial, _, rfl⟩)
+        (wentF.imp_right fun refills e inside => by obtain rfl := refills e inside; exact ⟨trivial, _, rfl⟩)⟩
+    simpa only [List.append_assoc, List.singleton_append, pulled] using
+      RetainedUdpBundleState.mk hRunF hKeptF bodyF hSoundF
   | none =>
     obtain ⟨s1, r, hss⟩ := select_sender_retained rows st.body now
     have hse1 : s1.send_error = none := hss.send_error.trans hse
     rcases r with _ | at'
-    · refine ⟨.Nothing, s1, [], q, tagged, ?_, (fun h => by cases h), (fun _ => rfl),
-        ⟨by simpa using st.run, by simpa only [List.append_nil, pulled] using st.kept, Or.inl hse1,
-         by simpa only [List.append_nil, pulled] using hss.body, st.slotSound⟩, rfl⟩
+    · refine ⟨.Nothing, s1, [], q, tagged, ?_, (fun h => by cases h), (fun _ => ⟨rfl, rfl, rfl⟩),
+        ⟨by simpa using st.run, by simpa only [List.append_nil, pulled] using st.kept,
+         by simpa only [List.append_nil, pulled] using hss.body, st.slotSound⟩, rfl, RetainedUdpEvent.went_none q⟩
       simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
       rw [hss.sel]; simp
     · obtain ⟨hatn, sock, hsock, hne⟩ := hss.found
@@ -130,8 +142,12 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
         have dropAndRecheck : ∀ (reason : Udp.Host.SendRefusal) (ab : Ab)
             (hReadAb : udpPullReading.up (.record ab) (.inl (.result (.send (.refused reason)))))
             (hNotLocal : Bool)
-            (hAns : answerOf false hNotLocal = .Up ab)
-            (hVerdict : Verdict mem s1 at' false false hNotLocal)
+            (hAns : answerOf at' m false hNotLocal = .Up ab)
+            (hVerdict : Verdict mem s1 at' m false false hNotLocal)
+            (hFirst : ∀ pay2 packet, m.offset.val + m.len.val ≤ pay2.length →
+              RetainedSendOf c q.res.udp.host.ports q.res.udp.host.bootstrap pay2 m packet →
+              reason = .doesNotFit ∨ Udp.Host.SendFits
+                (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap packet.request) packet.request)
             (hAllow : ∀ pay2 packet, m.offset.val + m.len.val ≤ pay2.length →
               RetainedSendOf c q.res.udp.host.ports q.res.udp.host.bootstrap pay2 m packet →
               RetainedSendAllowed (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap packet.request)
@@ -139,8 +155,9 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
             ∃ s2 es' q' tagged',
               Udp.unsendable mem s1 at' now = ok (.Up ab, s2) ∧
               RetainedUdpBundleState mem c₀ facts₀ n s2 (l ++ es') (h ++ [.up (.record ab)]) q' tagged' ∧
-              q'.live = q.live := by
-          intro reason ab hReadAb hNotLocal hAns hVerdict hAllow
+              q'.live = q.live ∧
+              Rfc.Runs (· = q) (RetainedUdpEvent.step facts₀ c₀) es' q' ∧ ∀ e ∈ es', PulledEvent e := by
+          intro reason ab hReadAb hNotLocal hAns hVerdict hFirst hAllow
           obtain ⟨o1, back1, acc1⟩ := rows.law.agree s1.rows at'
           obtain rfl := Library.ok_inj (acc1.row.symm.trans hsock)
           obtain ⟨qPop, hPop, _⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -150,7 +167,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
           let uRef : UdpState := { s1 with rows := back1 (some { sock with tx := qPop, wait_v6 := .None }) }
           obtain ⟨earlier, packet, later, m2, pay2, hSplit, hNoEarlier, _, hFront2, hSend2, hBnd2, bodyRef, _⟩ :=
             hss.body.pop_at_row rows hatn hsock hne href none s1.send_error_at q.res.udp.host.sent [] rfl
-              (Nat.zero_le _) (Or.inl rfl)
+              (Nat.zero_le _)
           rw [hfr] at hFront2; obtain rfl := Option.some.inj (Library.ok_inj hFront2)
           have hURefEq : { uRef with send_error := none, send_error_at := s1.send_error_at } = uRef := by
             cases s1; simp only [uRef] at *; cases hse1; rfl
@@ -204,7 +221,8 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
               · exact List.mem_append_right _ (List.mem_cons_of_mem _ hR)
             exact st.slotSound hErrsNil p hIn
           exact ⟨{ uRef with rows := back2 (some sock') }, [ev], q', tagged', hUn,
-            ⟨hRun', hKept', Or.inl hse1, bodyFinal, hSound'⟩, rfl⟩
+            ⟨hRun', hKept', bodyFinal, hSound'⟩, rfl,
+            RetainedUdpEvent.went_one hStep ⟨hFirst pay2.val packet hBnd2 hSend2, _, rfl⟩⟩
         by_cases hU : (unspecOf m.entry && acquiringOf c.boot) = true
         · have hus : unspecified_source mem m s1.bootstrap = ok true := by rw [hunsp, hU]
           obtain ⟨b, hb, hbv⟩ : ∃ b, Udp.sendable_unspecified mem s1 m = ok b ∧
@@ -214,19 +232,19 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
             exact sendable_unspecified_spec mem c.boot s1 hss.body.bootstrapMode m n hss.body.count hrow1
           cases b with
           | true =>
-            refine ⟨.Nothing, s1, [], q, tagged, ?_, (fun h => by cases h), (fun _ => rfl),
-              ⟨by simpa using st.run, by simpa only [List.append_nil, pulled] using st.kept, Or.inl hse1,
-               by simpa only [List.append_nil, pulled] using hss.body, st.slotSound⟩, rfl⟩
+            refine ⟨.Nothing, s1, [], q, tagged, ?_, (fun h => by cases h), (fun _ => ⟨rfl, rfl, rfl⟩),
+              ⟨by simpa using st.run, by simpa only [List.append_nil, pulled] using st.kept,
+               by simpa only [List.append_nil, pulled] using hss.body, st.slotSound⟩, rfl, RetainedUdpEvent.went_none q⟩
             simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
             rw [hss.sel]; simp [hfirst, hus, hb]
           | false =>
             obtain ⟨fit, hfit, _⟩ := fits_family_ok m.remote m.len s1.size4_max s1.size6_max
-            have hVer : Verdict mem s1 at' false false fit :=
+            have hVer : Verdict mem s1 at' m false false fit :=
               .unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit
             cases fit with
             | false =>
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .doesNotFit
-                (.Sent (.Refused .DoesNotFit)) rfl false rfl hVer fun pay2 packet hBnd2 hSend2 => by
+                (.Unsent at' .DoesNotFit m.remote) rfl false rfl hVer (fun _ _ _ _ => .inl rfl) fun pay2 packet hBnd2 hSend2 => by
                   have hNotFit : ¬ Udp.Host.SendFits (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap packet.request) packet.request := by
                     intro hF
                     have hT := (hSend2.fits_family_iff hBnd2).mpr hF
@@ -234,13 +252,15 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
                     rw [hT] at hfit; cases Library.ok_inj hfit
                   exact (retainedSendAllowed_agrees_with_existing_on_compatible hSend2.reported).1.mpr
                     (current_rfc_replay_unfit_doesNotFit hNotFit).1
-              refine ⟨.Up (.Sent (.Refused .DoesNotFit)), s2, es', q', tagged', ?_, (fun h => by cases h),
+              refine ⟨.Up (.Unsent at' .DoesNotFit m.remote), s2, es', q', tagged', ?_, (fun h => by cases h),
                 (fun h => by cases h), st', hLv⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
               rw [hss.sel]; simp [hfirst, hus, hb, hUn]
             | true =>
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .sourceNotLocal
-                (.Sent (.Refused .SourceNotLocal)) rfl true rfl hVer fun pay2 packet hBnd2 hSend2 => by
+                (.Unsent at' .SourceNotLocal m.remote) rfl true rfl hVer
+                (fun _ _ hBnd2 hSend2 => .inr ((hSend2.fits_family_iff hBnd2).mp
+                  (by rw [← hss.body.config.size4_max, ← hss.body.config.size6_max]; exact hfit))) fun pay2 packet hBnd2 hSend2 => by
                   obtain ⟨o, hEnt, hSp, _, _, _, hKind⟩ := hSend2.outbound
                   have hAcq : c.boot = .Acquiring := by
                     cases hc : c.boot <;> simp [hc, acquiringOf] at hU; rfl
@@ -269,7 +289,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
                       (current_rfc_replay_bootstrapRevoked_refuse hSend2.reported hrv.boot.asked hrv.boot.zero (Or.inl hEndT)).1
                   · exfalso; simp [hEnt, hH, unspecOf] at hU
                   · exfalso; simp [hEnt, hW, unspecOf] at hU
-              refine ⟨.Up (.Sent (.Refused .SourceNotLocal)), s2, es', q', tagged', ?_, (fun h => by cases h),
+              refine ⟨.Up (.Unsent at' .SourceNotLocal m.remote), s2, es', q', tagged', ?_, (fun h => by cases h),
                 (fun h => by cases h), st', hLv⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
               rw [hss.sel]; simp [hfirst, hus, hb, hUn]
@@ -277,9 +297,9 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
           obtain ⟨b, hb, hbv⟩ := sendable_spec mem s1 m
           cases b with
           | true =>
-            refine ⟨.Nothing, s1, [], q, tagged, ?_, (fun h => by cases h), (fun _ => rfl),
-              ⟨by simpa using st.run, by simpa only [List.append_nil, pulled] using st.kept, Or.inl hse1,
-               by simpa only [List.append_nil, pulled] using hss.body, st.slotSound⟩, rfl⟩
+            refine ⟨.Nothing, s1, [], q, tagged, ?_, (fun h => by cases h), (fun _ => ⟨rfl, rfl, rfl⟩),
+              ⟨by simpa using st.run, by simpa only [List.append_nil, pulled] using st.kept,
+               by simpa only [List.append_nil, pulled] using hss.body, st.slotSound⟩, rfl, RetainedUdpEvent.went_none q⟩
             simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
             rw [hss.sel]; simp [hfirst, hus, hb]
           | false =>
@@ -302,10 +322,10 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
             | false =>
               have hHeldF : Udp.held_source mem s1 m = ok false :=
                 held_source_false_of_unfit mem s1 m c.addrs hss.body.config.addresses hfit
-              have hVer : Verdict mem s1 at' false false false := by
+              have hVer : Verdict mem s1 at' m false false false := by
                 simpa using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .doesNotFit
-                (.Sent (.Refused .DoesNotFit)) rfl false rfl hVer fun pay2 packet hBnd2 hSend2 => by
+                (.Unsent at' .DoesNotFit m.remote) rfl false rfl hVer (fun _ _ _ _ => .inl rfl) fun pay2 packet hBnd2 hSend2 => by
                   have hNotFit : ¬ Udp.Host.SendFits (sendFactsOf c q.res.udp.host.ports q.res.udp.host.bootstrap packet.request) packet.request := by
                     intro hF
                     have hT := (hSend2.fits_family_iff hBnd2).mpr hF
@@ -313,7 +333,7 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
                     rw [hT] at hfit; cases Library.ok_inj hfit
                   exact (retainedSendAllowed_agrees_with_existing_on_compatible hSend2.reported).1.mpr
                     (current_rfc_replay_unfit_doesNotFit hNotFit).1
-              refine ⟨.Up (.Sent (.Refused .DoesNotFit)), s2, es', q', tagged', ?_, (fun h => by cases h),
+              refine ⟨.Up (.Unsent at' .DoesNotFit m.remote), s2, es', q', tagged', ?_, (fun h => by cases h),
                 (fun h => by cases h), st', hLv⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
               rw [hss.sel]; simp [hfirst, hus, hb, hUn]
@@ -333,12 +353,14 @@ theorem RetainedUdpBundleState.pull {mem : memory.Memory UM U P Rows Addr}
                   UdpEffect.check_eq hss.body.config.addresses, hChkU0, bind_ok,
                   bind_ok, hfit, bind_ok]; rfl
               have hNamed := udp_namedOf_of_nonzero hSend0.sameFamily hNz0
-              have hVer : Verdict mem s1 at' false false true := by
+              have hVer : Verdict mem s1 at' m false false true := by
                 simpa [hNamed] using Verdict.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
               obtain ⟨s2, es', q', tagged', hUn, st', hLv⟩ := dropAndRecheck .sourceNotLocal
-                (.Sent (.Refused .SourceNotLocal)) rfl true rfl hVer fun pay2 packet hBnd2 hSend2 =>
+                (.Unsent at' .SourceNotLocal m.remote) rfl true rfl hVer
+                (fun _ _ hBnd2 hSend2 => .inr ((hSend2.fits_family_iff hBnd2).mp
+                  (by rw [← hss.body.config.size4_max, ← hss.body.config.size6_max]; exact hfit))) fun pay2 packet hBnd2 hSend2 =>
                   retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal hSend2.reported hNz0 hAbs0
-              refine ⟨.Up (.Sent (.Refused .SourceNotLocal)), s2, es', q', tagged', ?_, (fun h => by cases h),
+              refine ⟨.Up (.Unsent at' .SourceNotLocal m.remote), s2, es', q', tagged', ?_, (fun h => by cases h),
                 (fun h => by cases h), st', hLv⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse]
               rw [hss.sel]; simp [hfirst, hus, hb, hUn]
@@ -366,7 +388,7 @@ theorem retainedUdpBundleRel_pull {mem : memory.Memory UM U P Rows Addr}
   refine ⟨p, s', es, hPull, ⟨q', tagged', st'⟩, retainedUdpForm_at _ _ _ _,
     st'.onTime hSendFacts _ _, fun x hp why _ => ?_⟩
   subst hp
-  have refused := st'.upper_refusal why
+  have refused := (st'.upper_refusal why).1
   exact ⟨s', [.configured (.pull (.base (.ordinary .upperRefusal)))], rfl,
     ⟨q', tagged', by simpa only [List.append_assoc, pulled, List.singleton_append] using refused⟩,
     retainedUdpForm_at _ _ _ _, refused.onTime hSendFacts _ _⟩

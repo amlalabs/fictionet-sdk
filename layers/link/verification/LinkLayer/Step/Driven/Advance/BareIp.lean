@@ -31,7 +31,7 @@ theorem advance_keeps_bare {c : _root_.Link.Calls.Config} {s : ArrayLink}
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  obtain ⟨-, hnow1, hstep_t, inv1⟩ := bare_tick_own inv now
+  obtain ⟨-, hnow1, hstep_t, inv1⟩ := bare_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   have hs1 : LinkEffect.advancedLink s now = { s with now := now1 } := rfl
   change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1

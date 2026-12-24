@@ -28,7 +28,7 @@ theorem Link.freed_at_loop_rounds_le
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When) (w2 : When)
   (neighbours : Slice Neighbour) (earliest : Std.U64) («at» : Std.Usize) :
     Bounded (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest «at»)
-      (((Slice.len neighbours).val - «at».val) * (1 + spaced_from.cost + Link.ready_at.cost)) := by
+      (((Slice.len neighbours).val - «at».val) * (1 + pending.cost + spaced_from.cost + Link.ready_at.cost)) := by
   generalize hk : (Slice.len neighbours).val - «at».val = k
   induction k using Nat.strong_induction_on generalizing earliest «at» with
   | _ k ih =>
@@ -38,7 +38,7 @@ theorem Link.freed_at_loop_rounds_le
     · rename_i h
       obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next «at» (Slice.len neighbours) (by scalar_tac)
       have IH : ∀ earliest, Bounded (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 serial n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest next)
-          (((Slice.len neighbours).val - next.val) * (1 + spaced_from.cost + Link.ready_at.cost)) := fun earliest => ih _ (by scalar_tac) earliest next rfl
+          (((Slice.len neighbours).val - next.val) * (1 + pending.cost + spaced_from.cost + Link.ready_at.cost)) := fun earliest => ih _ (by scalar_tac) earliest next rfl
       clear ih
       bound_done
     · bound_done

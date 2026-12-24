@@ -1,8 +1,7 @@
 import StackProofs.Top.Glue.PollUdpRetainedSourceNativeRow
 
-/-! Whole-table native retained-source readback for `Udp.check_sources` at the
-drained configured relation and at the drained `InterfaceOf.sync_sockets_slow`
-boundary, without assuming `QueueSourcesCompatible` at the target. -/
+/-! Whole-table native retained-source readback for `Udp.check_sources`, without
+assuming `QueueSourcesCompatible` at the target. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -31,7 +30,7 @@ structure RetainedCheckSourcesReceipt (mem : memory.Memory UM U P Rows Addr)
   cNewZ4 : cNew.z4 = cOld.z4
   cNewZ6 : cNew.z6 = cOld.z6
   config : SimConfig mem cNew s'.source4 s'.source6 s'.size4_max s'.size6_max
-    s'.addresses s'.send_error s'.send_error_at
+    s'.addresses
   turnEq : s'.turn = s.turn
   chosenEq : s'.chosen = s.chosen
   deferredAtEq : s'.deferred_at = s.deferred_at
@@ -81,7 +80,6 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
     (hS4 : base.source4 = cNew.s4) (hS6 : base.source6 = cNew.s6)
     (hZ4 : base.size4_max = cNew.z4) (hZ6 : base.size6_max = cNew.z6)
     (hReads : UdpEffect.ReadsAs mem.AddressListInst base.addresses cNew.addrs)
-    (hNotUnfit : base.send_error = none ∨ base.send_error_at ≠ UNFIT)
     (rows0 : Rows) :
     ∀ t i out, Udp.check_sources_loop mem t cNew.s4 cNew.s6 base.addresses n i = ok out →
       (∀ j, j.val < n.val → i.val ≤ j.val → (uRowsRet mem).row t j = (uRowsRet mem).row rows0 j) →
@@ -91,8 +89,7 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
         ∃ sock, (uRowsRet mem).row rows0 j = ok (some sock) ∧
           RetainedRowReceipt mem cOld cNew q.udp ups j sock sock' (pendingAtRow j tagged)) →
       (∀ j sock, j.val < n.val → i.val ≤ j.val → (uRowsRet mem).row t j = ok (some sock) →
-        Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-          cOld q.udp ups j sock ((pendingAtRow j tagged).map Udp.Host.PendingSend.taken)) →
+        QueuedRow mem cOld q.udp ups j sock (pendingAtRow j tagged)) →
       (∀ j, j.val < n.val → i.val ≤ j.val → (uRowsRet mem).row t j = ok none →
         pendingAtRow j tagged = [] ∧ handlePort ups j = nullPort) →
       (uRowsRet mem).count t = ok n → Udp.Host.udpSlotCount (uRowsRet mem) t = cOld.slotCount →
@@ -124,8 +121,7 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
         ∃ sock, (uRowsRet mem).row rows0 j = ok (some sock) ∧
           RetainedRowReceipt mem cOld cNew q.udp ups j sock sock' (pendingAtRow j tagged)) →
       (∀ j sock, j.val < n.val → i.val ≤ j.val → (uRowsRet mem).row t j = ok (some sock) →
-        Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-          cOld q.udp ups j sock ((pendingAtRow j tagged).map Udp.Host.PendingSend.taken)) →
+        QueuedRow mem cOld q.udp ups j sock (pendingAtRow j tagged)) →
       (∀ j, j.val < n.val → i.val ≤ j.val → (uRowsRet mem).row t j = ok none →
         pendingAtRow j tagged = [] ∧ handlePort ups j = nullPort) →
       (uRowsRet mem).count t = ok n → Udp.Host.udpSlotCount (uRowsRet mem) t = cOld.slotCount →
@@ -248,7 +244,7 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
       exact {
         cNewCap := hCap, cNewEph := hEph, cNewSlots := hSlots, cNewBoot := hBoot,
         cNewZ4 := hZ4Eq, cNewZ6 := hZ6Eq,
-        config := ⟨hS4, hS6, hZ4, hZ6, hReads, hNotUnfit, hOkNew⟩,
+        config := ⟨hS4, hS6, hZ4, hZ6, hReads, hOkNew⟩,
         turnEq := rfl, chosenEq := rfl, deferredAtEq := rfl,
         sendErrorEq := rfl, sendErrorAtEq := rfl, bootstrapEq := rfl,
         bootstrapMode := hBoot ▸ hBootM, tooBigEq := rfl,
@@ -266,76 +262,115 @@ private theorem check_sources_loop_retained_receipt {mem : memory.Memory UM U P 
         rowNone := fun j hj hr => hDoneNone j hj (by scalar_tac) hr,
         rowSome := fun j sj hj hr => hDoneSome j sj hj (by scalar_tac) hr }
 
-/-- Unconditional retained-source readback for `Udp.check_sources` at the
-drained configured relation, without taking `QueueSourcesCompatible` at the
-target configuration. -/
-theorem udp_check_sources_retained_readback
+/-- What `Udp.check_sources` finds: the table and its run, with every queued send at its reported source. -/
+structure QueuedUdpBody (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (s : UdpState)
+    (q : Udp.Host.RunWithResolution) (ups : List Up') (n : Usize)
+    (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
+  bootstrapMode : s.bootstrap.mode = c.boot
+  ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.udp.ephemeralBinds % 2 ^ 64
+  count : (uRowsRet mem).count s.rows = ok n
+  slots : Udp.Host.udpSlotCount (uRowsRet mem) s.rows = c.slotCount
+  ports : ∀ p, p ∈ q.udp.host.ports ↔ ∃ i s', BoundAt mem s.rows n i s' ∧ p = portOfSock s'
+  nodup : q.udp.host.ports.Nodup
+  apart : ∀ i j s' s'', i.val < n.val → j.val < n.val →
+    (uRowsRet mem).row s.rows i = ok (some s') → (uRowsRet mem).row s.rows j = ok (some s'') →
+    s'.port ≠ 0#u16 → s''.port ≠ 0#u16 → i ≠ j → ¬ (portOfSock s').Overlaps (portOfSock s'')
+  heldPorts : ∀ d ∈ q.udp.host.held, d.port ∈ q.udp.host.ports
+  errs : q.udp.errors = match s.send_error with | none => [] | some f => [ipSendRefusalOf f]
+  sentBound : q.udp.errors.length ≤ q.udp.host.sent
+  perm : ((List.range n.val).flatMap (fun i =>
+    tagged.filterMap fun e => if e.1.val = i then some e.2.taken else none)).Perm q.udp.sending
+  far : ∀ i : Usize, n.val ≤ i.val → handlePort ups i = nullPort
+  boot : BootOk mem c s.rows q.udp.host.bootstrap n
+  agrees : q.agrees
+  queueMap : tagged.map Prod.snd = q.pending
+  heads : ResolutionHeads mem s.rows n (fun i => (pendingAtRow i tagged).head?)
+  emptyRow : ∀ i, i.val < n.val → (uRowsRet mem).row s.rows i = ok none →
+    pendingAtRow i tagged = [] ∧ handlePort ups i = nullPort
+  fifo : ∀ i sock, i.val < n.val → (uRowsRet mem).row s.rows i = ok (some sock) →
+    QueuedRow mem c q.udp ups i sock (pendingAtRow i tagged)
+  tailsReady : ∀ i packet, packet ∈ (pendingAtRow i tagged).drop 1 → packet.resolution = .ready
+  tagPresent : ∀ entry ∈ tagged, entry.1.val < n.val ∧
+    ∃ sock, (uRowsRet mem).row s.rows entry.1 = ok (some sock)
+  emptyReady : ∀ i sock, i.val < n.val → (uRowsRet mem).row s.rows i = ok (some sock) →
+    sock.tx.len = 0#usize → sock.wait_v6 = .None
+
+/-- A state whose queued sends have the source the settings give is one. -/
+theorem QueuedUdpBody.of_sizeNormalBody {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
+    {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
+    {tagged : List (Usize × Udp.Host.PendingSend)} (body : UdpSizeNormalBody mem c s q ups n tagged) :
+    QueuedUdpBody mem c s q ups n tagged := by
+  obtain ⟨g, hCan, rowView⟩ := body.row_witness
+  have perm : ((List.range n.val).flatMap (fun k =>
+      tagged.filterMap fun e => if e.1.val = k then some e.2.taken else none)).Perm q.udp.sending := by
+    have hEqList : (List.range n.val).flatMap (fun k =>
+        tagged.filterMap fun e => if e.1.val = k then some e.2.taken else none) =
+        (List.range n.val).flatMap g := by
+      simp only [List.flatMap]
+      exact congrArg List.flatten (List.map_congr_left fun k hk => by
+        rw [List.mem_range] at hk
+        let j : Usize := UScalar.ofNatCore k (Nat.lt_trans hk n.hBounds)
+        have hjv : j.val = k := UScalar.ofNatCore_val_eq _
+        rw [← hjv, filterMap_row_eq_pendingAtRow, hCan j])
+    rw [hEqList]; exact rowView.2.2
+  exact {
+    config := body.sim.config, bootstrapMode := body.sim.bootstrapMode, ephemeral := body.sim.ephemeral
+    count := body.sim.count, slots := body.sim.slots, ports := body.sim.ports, nodup := body.sim.nodup
+    apart := body.sim.apart, heldPorts := body.sim.heldPorts, errs := body.sim.errs
+    sentBound := body.sim.sentBound, perm := perm, far := body.sim.far, boot := body.sim.boot
+    agrees := body.agrees, queueMap := body.queueMap, heads := body.heads
+    emptyRow := fun j inside at_ => by
+      have found := rowView.2.1 j inside at_; rw [hCan j] at found
+      exact ⟨by simpa only [List.map_eq_nil_iff] using found.1, found.2⟩
+    fifo := fun j sock inside at_ => .of_row body.sim.config.cfg_ok (body.fifo j sock inside at_)
+    tailsReady := body.tailsReady, tagPresent := body.tagPresent, emptyReady := body.emptyReady }
+
+/-- `Udp.check_sources` against new sources `p`, from the state at the old ones: what it reads and
+writes, whatever the new sources are. -/
+theorem QueuedUdpBody.check_sources
     {mem : memory.Memory UM U P Rows Addr}
     (hM : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
-    (hRows : RowsLawful (uRowsRet mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
-    {s s' : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
-    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
-    {raw4 : U32} {raw6 : U128} {targetAddrs : UdpEffect.AddressLists}
-    (_rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
-    (hPend : HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 targetAddrs)
-    (notUnfit : s.send_error = none ∨ s.send_error_at ≠ UNFIT)
+    (hRows : RowsLawful (uRowsRet mem)) {c₀ : Cfg} {n : Usize} {s s' : UdpState}
+    {q : RunWithConfig} {ups : List Up'} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (p : PendingSourceCheck mem c₀ s q)
+    (body : QueuedUdpBody mem (cfgWithLive c₀ q.live)
+      { s with source4 := p.old4, source6 := p.old6, addresses := p.oldAddrs } q.res ups n tagged)
     (run : Udp.check_sources mem s = ok s') :
     let cOld := cfgWithLive c₀ q.live
     let lvNew : UdpLiveCfg :=
-      { s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs,
+      { s4 := UdpEffect.source4Of p.raw4 p.targetAddrs, s6 := p.raw6, addrs := p.targetAddrs,
         z4 := cOld.z4, z6 := cOld.z6 }
-    RetainedCheckSourcesReceipt mem cOld (cfgWithLive c₀ (some lvNew)) s s' q.res
-      (ups (projectUdpHistory h)) n tagged := by
+    RetainedCheckSourcesReceipt mem cOld (cfgWithLive c₀ (some lvNew)) s s' q.res ups n tagged := by
   intro cOld lvNew
-  obtain ⟨p, rfl, rfl, rfl, sm⟩ := hPend
   have rows := udpRowsOkOfLawful hRows; have hM' := UdpLayerRfc.Lawful.of_chain hM
-  let sOld : UdpState := { s with source4 := p.old4, source6 := p.old6, addresses := p.oldAddrs }
-  have body : UdpSizeNormalBody mem cOld sOld q.res (ups (projectUdpHistory h)) n tagged := by
-    cases sm with
-    | normal _ b => exact b
-    | unfit _ err atU _ _ _ _ => cases notUnfit with | inl h0 => rw [err] at h0; cases h0 | inr hne => exact (hne atU).elim
   unfold Udp.check_sources at run
   obtain ⟨s4', hs4', run⟩ := Library.bind_ok_inv run; obtain ⟨cnt, hcnt, run⟩ := Library.bind_ok_inv run
   obtain ⟨out, hloop, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run
   have hs4eq : s4' = UdpEffect.source4Of p.raw4 p.targetAddrs := by
     rw [p.src4Eq, p.addrsEq, UdpEffect.source4_of_eq p.readsTarget] at hs4'; exact (Library.ok_inj hs4').symm
-  obtain rfl := Library.ok_inj (hcnt.symm.trans body.sim.count); subst s4'
+  obtain rfl := Library.ok_inj (hcnt.symm.trans body.count); subst s4'
   have hCNewEq : cfgWithLive c₀ (some lvNew) =
       { cOld with s4 := UdpEffect.source4Of p.raw4 p.targetAddrs, s6 := p.raw6, addrs := p.targetAddrs } := by
     cases hql : q.live <;> simp only [cOld, lvNew, hql, cfgWithLive]
   let cNew := cfgWithLive c₀ (some lvNew)
   let base : UdpState := { s with source4 := cNew.s4 }
-  obtain ⟨g, hCan, rowView⟩ := body.row_witness
-  have hPerm' : ((List.range cnt.val).flatMap (fun k =>
-      tagged.filterMap fun e => if e.1.val = k then some e.2.taken else none)).Perm q.res.udp.sending := by
-    have hEqList : (List.range cnt.val).flatMap (fun k =>
-        tagged.filterMap fun e => if e.1.val = k then some e.2.taken else none) =
-        (List.range cnt.val).flatMap g := by
-      simp only [List.flatMap]
-      exact congrArg List.flatten (List.map_congr_left fun k hk => by
-        rw [List.mem_range] at hk
-        let j : Usize := UScalar.ofNatCore k (Nat.lt_trans hk cnt.hBounds)
-        have hjv : j.val = k := UScalar.ofNatCore_val_eq _
-        rw [← hjv, filterMap_row_eq_pendingAtRow, hCan j])
-    rw [hEqList]; exact rowView.2.2
   have hLoopRec := check_sources_loop_retained_receipt hM' hRows rows base
     (hCNewEq ▸ p.targetOk)
     (by rw [hCNewEq]) (by rw [hCNewEq]) (by rw [hCNewEq]) (by rw [hCNewEq])
     (by rw [hCNewEq]) (by rw [hCNewEq])
     rfl (by dsimp only [base]; rw [p.src6Eq, hCNewEq])
-    (by dsimp only [base]; rw [hCNewEq]; exact body.sim.config.size4_max)
-    (by dsimp only [base]; rw [hCNewEq]; exact body.sim.config.size6_max)
+    (by dsimp only [base]; rw [hCNewEq]; exact body.config.size4_max)
+    (by dsimp only [base]; rw [hCNewEq]; exact body.config.size6_max)
     (by dsimp only [base]; rw [p.addrsEq, hCNewEq]; exact p.readsTarget)
-    notUnfit s.rows s.rows 0#usize out
+    s.rows s.rows 0#usize out
     (by dsimp only [base, cNew, lvNew]; rw [hCNewEq]; dsimp only; rw [← p.src6Eq]; exact hloop)
     (fun _ _ _ => rfl) (fun _ _ h0 _ => by scalar_tac) (fun _ _ _ h0 _ => by scalar_tac)
     (fun j sj hj _ hr => body.fifo j sj hj hr)
-    (fun j hj _ hr => by
-      have h0 := rowView.2.1 j hj hr; rw [hCan j] at h0
-      exact ⟨by simpa only [List.map_eq_nil_iff] using h0.1, h0.2⟩)
-    body.sim.count body.sim.slots body.sim.ports body.sim.nodup body.sim.apart body.sim.heldPorts
-    body.sim.errs body.sim.sentBound hPerm' body.sim.far body.sim.boot body.sim.bootstrapMode
-    body.sim.ephemeral body.agrees body.queueMap body.heads body.tailsReady body.tagPresent body.emptyReady
+    (fun j hj _ hr => body.emptyRow j hj hr)
+    body.count body.slots body.ports body.nodup body.apart body.heldPorts
+    body.errs body.sentBound body.perm body.far body.boot body.bootstrapMode
+    body.ephemeral body.agrees body.queueMap body.heads body.tailsReady body.tagPresent body.emptyReady
   have hInEq : ({ base with rows := s.rows } : UdpState) = { s with source4 := cNew.s4 } := rfl
   have hOutEq : ({ base with rows := out } : UdpState) =
       { s with rows := out, source4 := UdpEffect.source4Of p.raw4 p.targetAddrs } := by
@@ -357,6 +392,41 @@ theorem udp_check_sources_retained_readback
     agrees := hLoopRec.agrees, queueMap := hLoopRec.queueMap, heads := hLoopRec.heads,
     tailsReady := hLoopRec.tailsReady, tagPresent := hLoopRec.tagPresent,
     emptyReady := hLoopRec.emptyReady, rowNone := hLoopRec.rowNone, rowSome := hLoopRec.rowSome }
+
+/-- Unconditional retained-source readback for `Udp.check_sources` at a
+configured relation, without taking `QueueSourcesCompatible` at the
+target configuration. -/
+theorem udp_check_sources_retained_readback
+    {mem : memory.Memory UM U P Rows Addr}
+    (hM : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsLawful (uRowsRet mem)) {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+    {s s' : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
+    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    {raw4 : U32} {raw6 : U128} {targetAddrs : UdpEffect.AddressLists}
+    (_rel : UdpConfiguredRel mem c₀ facts₀ n s l h q tagged)
+    (hPend : HasPendingSources mem c₀ s q (ups (projectUdpHistory h)) n tagged raw4 raw6 targetAddrs)
+    (run : Udp.check_sources mem s = ok s') :
+    let cOld := cfgWithLive c₀ q.live
+    let lvNew : UdpLiveCfg :=
+      { s4 := UdpEffect.source4Of raw4 targetAddrs, s6 := raw6, addrs := targetAddrs,
+        z4 := cOld.z4, z6 := cOld.z6 }
+    RetainedCheckSourcesReceipt mem cOld (cfgWithLive c₀ (some lvNew)) s s' q.res
+      (ups (projectUdpHistory h)) n tagged := by
+  intro cOld lvNew
+  obtain ⟨p, rfl, rfl, rfl, body⟩ := hPend
+  exact (QueuedUdpBody.of_sizeNormalBody body).check_sources hM hRows p run
+
+/-- Every occupied non-`Failed` row `j < hi` with a front transmit datagram
+satisfies `fits_family` at `(z4, z6)`. -/
+def AllFrontsFitBelow (mem : memory.Memory UM U P Rows Addr)
+    (rows : Rows) (z4 z6 hi : Usize) : Prop :=
+  ∀ j sock m, j.val < hi.val →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows j = ok (some sock) →
+    sock.wait_v6 ≠ .Failed →
+    Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx = ok (some m) →
+    fits_family m.remote m.len z4 z6 = ok true
 
 /-- `AllFrontsFitBelow` is preserved verbatim across `Udp.check_sources`. -/
 theorem RetainedCheckSourcesReceipt.allFrontsFitBelow
@@ -408,7 +478,7 @@ theorem RetainedSendEntry.toSendOf_of_compatible {cOld cNew : Cfg} {pay : List U
   obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf⟩ := ent.outbound
   rcases ent.status with
     ⟨o', hE, hB, _⟩ | ⟨o', hE, hR, _⟩ | ⟨o', hE, _, _, _, hChk, hSrc, _⟩ |
-    ⟨o', hE, hNz, _, hNone, _, _, hDrift, _, _, _⟩ | ⟨o', hE, hNz, _, hAbs, _, _, _⟩
+    ⟨o', hE, hNz, _, hNone, _, hDrift, _, _, _⟩ | ⟨o', hE, hNz, _, hAbs, _, _, _⟩
   · have hEq := Entry.Outbound.inj (hEnt.symm.trans hE)
     refine ⟨⟨{ o with check := .Unspecified }, by rw [hEnt, hEq.2.1], hSp, hTos, hTtl, hDf,
       Or.inr (Or.inl hB)⟩, ent.destination, ent.dst_port, ent.data, ent.no_options, ent.reported,
@@ -477,103 +547,12 @@ theorem RetainedCheckSourcesReceipt.toNormalBody_of_compatible
     far := rec.far, boot := rec.boot, bootstrapMode := rec.bootstrapMode },
     rec.agrees, rec.queueMap, rec.heads, hAllNew, rec.tailsReady, rec.tagPresent, rec.emptyReady⟩
 
-/-- Whole-call `InterfaceOf.sync_sockets_slow` readback at the drained
-`Udp.check_sources` boundary, producing exact survivor inclusion and
-`RetainedCheckSourcesReceipt` without taking `QueueSourcesCompatible`. -/
-theorem sync_sockets_slow_retained_check_sources_readback
-    {R MB : Usize} {TM TE UE B G C O : Type}
-    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s : iface.InterfaceOf R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    {addrs' : Addr} {uPre uSized uDrained uChecked : UdpState}
-    {tMtu : fictionet_layer_tcp.Tcp TM B G C O}
-    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {l : List UdpConfiguredEvent}
-    {h : List UdpPullHistoryItem} {q0 : RunWithConfig}
-    {tagged0 : List (Usize × Udp.Host.PendingSend)} {targetAddrs : UdpEffect.AddressLists}
-    (hM : SliceLawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-      udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
-    (hRows : RowsLawful (uRowsRet udp.fictionet_layer_udpmemoryMemoryInst))
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    (rel0 : UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h q0 tagged0)
-    (sm0 : UdpSizeMode udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive c₀ q0.live)
-      ss.udp.udp q0.res (ups (projectUdpHistory h)) n tagged0)
-    (hSlot0 : q0.res.ReportSlotSound)
-    (hReads : UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs' targetAddrs)
-    (hOk : CfgOk { cfgWithLive c₀ q0.live with
-      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2, addrs := targetAddrs })
-    (steps : SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu) :
-    let lvFinal : UdpLiveCfg :=
-      { s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2,
-        addrs := targetAddrs, z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 }
-    ∃ es qDrained taggedDrained preReports postReports k ipReports,
-      let history := h ++ pullHistoryOfReports (preReports ++ postReports)
-      UdpConfiguredRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uDrained
-        (l ++ es) history qDrained taggedDrained ∧
-      HasPendingSources udp.fictionet_layer_udpmemoryMemoryInst c₀ uDrained qDrained
-        (ups (projectUdpHistory history)) n taggedDrained
-        s.stack.sources.1 s.stack.sources.2 targetAddrs ∧
-      RetainedCheckSourcesReceipt udp.fictionet_layer_udpmemoryMemoryInst
-        (cfgWithLive c₀ qDrained.live) (cfgWithLive c₀ (some lvFinal))
-        uDrained uChecked qDrained.res (ups (projectUdpHistory history)) n taggedDrained ∧
-      uDrained.send_error = none ∧ uChecked.send_error = none ∧ qDrained.res.ReportSlotSound ∧
-      (∀ p ∈ qDrained.res.udp.sending, p ∈ q0.res.udp.sending) ∧
-      postReports = List.replicate k (.Sent (.Refused .DoesNotFit)) ++ ipReports ∧
-      (∀ r ∈ ipReports, ∃ hd why, r = .IpResult (some hd) (.Refused why)) := by
-  intro lvFinal
-  obtain ⟨_, hpre, hpreNone, hset, hpost, hpostNone, hchk, _, _⟩ := steps
-  have relSrc := rel0.set_sources_pending sm0 hReads hOk
-  have hPendSrc : HasPendingSources udp.fictionet_layer_udpmemoryMemoryInst c₀
-      { ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' }
-      q0 (ups (projectUdpHistory h)) n tagged0
-      s.stack.sources.1 s.stack.sources.2 targetAddrs :=
-    ⟨⟨s.stack.sources.1, s.stack.sources.2, addrs', ss.udp.udp.source4, ss.udp.udp.source6, ss.udp.udp.addresses,
-      targetAddrs, rfl, rfl, rfl, hReads, hOk⟩, rfl, rfl, rfl,
-      by
-        have hsId : ({ ({ ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' } : UdpState) with
-            source4 := ss.udp.udp.source4, source6 := ss.udp.udp.source6, addresses := ss.udp.udp.addresses } : UdpState) = ss.udp.udp := by
-          cases ss.udp.udp; rfl
-        rw [hsId]; exact sm0⟩
-  obtain ⟨esPre, qPre, taggedPre, preRep, relPre, hPendPreFn, _, _, hIdlePre, hSlotPreFn, _, _, _, _, _, subsetPre⟩ :=
-    udp_send_error_drain_preserves_configured_rel hRows hSendFacts relSrc hpre
-  have hPendPre := hPendPreFn _ _ _ hPendSrc
-  have hSlotPre : qPre.res.ReportSlotSound := by
-    cases hErr0 : ss.udp.udp.send_error with
-    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePre hErr0; rw [hQEq]; exact hSlot0
-    | some _ => exact hSlotPreFn (by rw [hErr0]; simp)
-  obtain ⟨relSized, hPendSizedFn, _⟩ :=
-    relPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful hRows) (Or.inl hpreNone) hset
-  have hPendSized := hPendSizedFn _ _ _ hPendPre
-  obtain ⟨esPost, qDrained, taggedDrained, postRep, relDrained, hPendDrainedFn, _, hLvDrained, hIdlePost,
-    hSlotDrainedFn, k, ipR, hPostEq, hIpAll, _, subsetPost⟩ :=
-    udp_send_error_drain_preserves_configured_rel hRows hSendFacts relSized hpost
-  have hPendDrained := hPendDrainedFn _ _ _ hPendSized
-  have hSlotDrained : qDrained.res.ReportSlotSound := by
-    cases hErrS : uSized.send_error with
-    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePost hErrS; rw [hQEq]; exact hSlotPre
-    | some _ => exact hSlotDrainedFn (by rw [hErrS]; simp)
-  have hRec := udp_check_sources_retained_readback hM hRows relDrained hPendDrained (Or.inl hpostNone) hchk
-  have hZ4 : (cfgWithLive c₀ qDrained.live).z4 = s.stack.sizes.1 := by rw [hLvDrained]; rfl
-  have hZ6 : (cfgWithLive c₀ qDrained.live).z6 = s.stack.sizes.2 := by rw [hLvDrained]; rfl
-  have hLvEq : ({
-      s4 := UdpEffect.source4Of s.stack.sources.1 targetAddrs, s6 := s.stack.sources.2,
-      addrs := targetAddrs, z4 := (cfgWithLive c₀ qDrained.live).z4,
-      z6 := (cfgWithLive c₀ qDrained.live).z6 } : UdpLiveCfg) = lvFinal := by
-    rw [hZ4, hZ6]
-  dsimp only at hRec
-  rw [hLvEq] at hRec
-  have hChkNone : uChecked.send_error = none := hRec.sendErrorEq.trans hpostNone
-  refine ⟨esPre ++ .configure ((UdpLiveCfg.ofCfg (cfgWithLive c₀ qPre.live)).withSizes s.stack.sizes.1 s.stack.sizes.2) :: esPost,
-    qDrained, taggedDrained, preRep, postRep, k, ipR, ?_, ?_, ?_,
-    hpostNone, hChkNone, hSlotDrained, fun p hp => subsetPre p (subsetPost p hp), hPostEq, hIpAll⟩
-  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using relDrained
-  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc] using hPendDrained
-  · simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc] using hRec
-
 end RetainedSourceTableReadback
 
 #print axioms RetainedSendEntry.toSendOf_of_compatible
-#print axioms udp_check_sources_retained_readback
 #print axioms RetainedCheckSourcesReceipt.allFrontsFitBelow
+#print axioms QueuedUdpBody.check_sources
+#print axioms udp_check_sources_retained_readback
 #print axioms RetainedCheckSourcesReceipt.toNormalBody_of_compatible
-#print axioms sync_sockets_slow_retained_check_sources_readback
 
 end StackGlue.Poll

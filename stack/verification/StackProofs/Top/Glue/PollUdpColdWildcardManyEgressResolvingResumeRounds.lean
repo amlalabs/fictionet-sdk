@@ -33,7 +33,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.toResumeLaws
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) :
     ColdWildcardResolvingResumeLaws driver now tcp udp isIp udpEmpty c₀ facts₀ n ready ready
       (fun idle => ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty idle c₀ facts₀ n ready)
-      (ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready) := by
+      (ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready) := by
   refine ⟨fun run start => ?_, fun idle start before result history run start_ _ at_ => ?_, fun run start at_ => ?_,
     laws.finish⟩
   · have next := (laws.lowerDrain run start).run.2
@@ -43,7 +43,7 @@ theorem ColdWildcardResolvingGuardedNativeLaws.toResumeLaws
     obtain ⟨ready, atOut, extend⟩ := round.reached
     exact ⟨final, reports, round, (by cases result <;> first | exact ⟨ready, ready, atOut⟩ | exact ⟨ready, atOut⟩), extend⟩
   · obtain ⟨final, reports, pull⟩ :=
-      coldWildcardResolving_guarded_pull_after_retry laws storage sendFacts run start at_
+      coldWildcardResolving_guarded_reports laws storage sendFacts run start at_
     obtain ⟨ready, atOut, extend⟩ := pull.reached
     exact ⟨final, reports, pull, ready, atOut, extend⟩
 
@@ -69,7 +69,7 @@ theorem ColdWildcardResolvingResumeLaws.of_guarded_rounds
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) :
     ColdWildcardResolvingResumeLaws driver now tcp udp isIp udpEmpty c₀ facts₀ n ready turnReady
       (fun idle => ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty idle c₀ facts₀ n turnReady)
-      (ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready) := by
+      (ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready) := by
   have plain : ColdWildcardResolvingGuardedNativeLaws driver now tcp udp isIp c₀ facts₀ n fun _ : State => True :=
     { clock := fun _ _ => trivial
       lowerStep := fun _ _ => trivial
@@ -86,12 +86,8 @@ theorem ColdWildcardResolvingResumeLaws.of_guarded_rounds
     exact ⟨final, reports, round,
       (by cases result <;> first | exact ⟨weaken turn, turn, atOut⟩ | exact ⟨weaken turn, atOut⟩), extend⟩
   · obtain ⟨final, reports, pull⟩ :=
-      coldWildcardResolving_guarded_pull_after_retry plain storage sendFacts run trivial at_
-    have pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready start history set final reports := by
-      cases pull with
-      | skipped udpNext _ at_ => exact .skipped udpNext start_ at_
-      | pulled tcpNext clock drained frame done _ atOut =>
-        exact .pulled tcpNext clock drained frame done (pulls clock drained start_ at_) atOut
+      coldWildcardResolving_guarded_reports plain storage sendFacts run trivial at_
+    have pull := pull.with_ready (ready := ready) fun clock drained => pulls clock drained start_ at_
     obtain ⟨ready, atOut, extend⟩ := pull.reached
     exact ⟨final, reports, pull, ready, atOut, extend⟩
 

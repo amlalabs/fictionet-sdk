@@ -165,7 +165,7 @@ private theorem borrow_poll2_finish_cycle {R MB : Usize}
     rw [ite_eq_left (by decide)]
     have owes : StackEffect.owesNow iface3.stack = false :=
       StackEffect.owesNow_empty hIcmp
-    exact thenOk hTurn (by simp only [Std.uncurry_apply_pair, owes, Bool.or_false])
+    exact thenOk hTurn (by simp [StackEffect.goesOn, owes])
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface2.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := true) (tcpIdle := false)

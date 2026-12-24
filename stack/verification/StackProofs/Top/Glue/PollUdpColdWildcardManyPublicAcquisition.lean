@@ -34,7 +34,6 @@ refreshes the flag on that same returned table. -/
 theorem coldWildcardMany_prepare_sockets_bootstrap_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (addresses : UdpAddressesLawful udp) {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
-    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {n : Usize} {at_ : iface.InterfaceOf R MB} {before after : Socks} {active : Bool}
     {history : ColdWildcardEgressHistory}
     (valid : StackUdpSourcesValid at_.stack)
@@ -48,7 +47,7 @@ theorem coldWildcardMany_prepare_sockets_bootstrap_of_run
   have udpEq := refresh_ipv4_bootstrap_udp_frame refresh
   have prepared : history.Reaches udp c₀ facts₀ n synced := by
     split at prepare
-    · exact coldWildcardMany_sync_sockets_of_run storage addresses hSendFacts valid initial prepare
+    · exact coldWildcardMany_sync_sockets_of_run storage addresses valid initial prepare
     · cases Library.ok_inj prepare
       exact ColdWildcardEgressHistory.reaches_self initial
   obtain ⟨reached, added, live, addedEq⟩ := prepared

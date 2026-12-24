@@ -431,6 +431,8 @@ structure SynAckRowFacts {B E : Type}
   wake : row.incarnation.timers.wake.val = min seq.FAR.val (min row.incarnation.timers.persist.val
     (min row.incarnation.timers.time_wait.val
       (min row.incarnation.timers.ack.val row.incarnation.timers.idle.val)))
+  /-- `heard` forgot the last keep-alive. -/
+  last_keep_alive : row.incarnation.last_keep_alive = seq.FAR
   idle_off : c.incarnation.idle = .Off →
     row.incarnation.last_heard = c.incarnation.last_heard ∧
     row.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
@@ -839,6 +841,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         resend := rfl
         last_send := rfl
         idle := hi.symm
+        last_keep_alive := rfl
         wake := hw
         idle_off := fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         idle_on := fun h => by rw [hi] at h; cases h
@@ -922,6 +925,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         resend := rfl
         last_send := rfl
         idle := hi.symm
+        last_keep_alive := rfl
         wake := hw1
         idle_off := fun h => by rw [hi] at h; cases h
         idle_on := fun _ => ⟨rfl, rfl, rfl, rfl, hidle1, hka, hut⟩

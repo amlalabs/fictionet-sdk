@@ -3,71 +3,17 @@
 //! 3.2.1.3: the source "MUST be one of its own IP addresses"; section
 //! 3.3.4.2). A send naming a source the host does not hold now is refused
 //! with `Unaddressable` and queues nothing, as Linux refuses it (EINVAL,
-//! ENETUNREACH); the controls show held sources still go.
-#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+//! ENETUNREACH); the controls show held sources still go. A datagram taken
+//! at the call that UDP can no longer send at the poll is dropped, and its
+//! socket reads why at `take_error` (RFC 1122 section 4.1.4).
 
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::rc::Rc;
-
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::phy::{Device, Medium};
+use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address};
-use fictionet_net::{Error, Limits, Net, UdpMetadata};
+use fictionet_net::{Error, Limits, Net, OwnedNet, UdpMetadata};
 
-type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
-
-struct Wire {
-    rx: Shared,
-    tx: Shared,
-    frame: Vec<u8>,
-    medium: Medium,
-}
-
-impl Wire {
-    fn new() -> (Self, Shared, Shared) {
-        let rx: Shared = Rc::new(RefCell::new(VecDeque::new()));
-        let tx: Shared = Rc::new(RefCell::new(VecDeque::new()));
-        let wire = Self {
-            rx: rx.clone(),
-            tx: tx.clone(),
-            frame: Vec::new(),
-            medium: Medium::Ip,
-        };
-        (wire, rx, tx)
-    }
-
-    /// The same over Ethernet, where an IPv6 address is tested before it
-    /// is assigned (RFC 4862 section 5.4).
-    fn ethernet() -> Self {
-        let (mut wire, _, _) = Self::new();
-        wire.medium = Medium::Ethernet;
-        wire
-    }
-}
-
-impl Device for Wire {
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
-        self.frame = self.rx.borrow_mut().pop_front()?;
-        Some(&self.frame)
-    }
-    fn release(&mut self) {}
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
-        self.frame = vec![0; len];
-        Some(&mut self.frame)
-    }
-    fn send(&mut self) {
-        let packet = core::mem::take(&mut self.frame);
-        self.tx.borrow_mut().push_back(packet);
-    }
-    fn capabilities(&self) -> DeviceCapabilities {
-        DeviceCapabilities {
-            medium: self.medium,
-            max_transmission_unit: 1500,
-            ..DeviceCapabilities::default()
-        }
-    }
-}
+use super::memory::{Link, links};
 
 const LOCAL: Ipv4Address = Ipv4Address::new(192, 168, 1, 1);
 const SECOND: Ipv4Address = Ipv4Address::new(192, 168, 1, 3);
@@ -80,6 +26,10 @@ const DATA: &[u8] = b"silent-drop-probe";
 /// Two UDP sockets of four datagrams and 4096 octets a queue, no TCP.
 const LIMITS: Limits = Limits::new().udp(2, 4, 4096);
 
+/// What a socket reads when the host gave up the source of a datagram it
+/// queued.
+const NOT_LOCAL: Option<UdpError> = Some(UdpError::Refused(SendRefusal::Arguments));
+
 fn cidr(a: Ipv4Address) -> IpCidr {
     IpCidr::new(IpAddress::Ipv4(a), 24).unwrap()
 }
@@ -88,10 +38,14 @@ fn to_remote() -> IpEndpoint {
     IpEndpoint::new(REMOTE.into(), REMOTE_PORT)
 }
 
+/// The packets that came to `peer`.
+fn packets(peer: &mut Link) -> impl Iterator<Item = Vec<u8>> {
+    core::iter::from_fn(|| peer.receive(Instant::ZERO).map(<[u8]>::to_vec))
+}
+
 /// The UDP datagrams among the IPv4 packets that left: (source, data).
-fn udp_sent(tx: &Shared) -> Vec<([u8; 4], Vec<u8>)> {
-    tx.borrow_mut()
-        .drain(..)
+fn udp_sent(peer: &mut Link) -> Vec<([u8; 4], Vec<u8>)> {
+    packets(peer)
         .filter(|p| p.len() >= 28 && p[0] >> 4 == 4 && p[9] == 17)
         .map(|p| {
             let ihl = usize::from(p[0] & 0xf) * 4;
@@ -113,7 +67,7 @@ fn sum(octets: &[u8], mut acc: u32) -> u32 {
     acc
 }
 
-fn fold(mut acc: u32) -> u16 {
+const fn fold(mut acc: u32) -> u16 {
     while acc > 0xffff {
         acc = (acc & 0xffff) + (acc >> 16);
     }
@@ -144,7 +98,7 @@ fn udp4(source: [u8; 4], destination: [u8; 4], sport: u16, dport: u16, data: &[u
 /// Control: a datagram from a second address the host holds goes from it.
 #[test]
 fn control_a_datagram_from_a_held_second_address_goes() {
-    let (mut wire, _rx, tx) = Wire::new();
+    let (mut wire, mut peer) = links();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
         .build(&mut wire, Instant::ZERO)
@@ -154,7 +108,7 @@ fn control_a_datagram_from_a_held_second_address_goes() {
     let from = UdpMetadata::new(to_remote(), Some(SECOND.into()));
     net.udp_mut(&s).send_to(DATA, from).unwrap();
     net.poll(Instant::ZERO, &mut wire);
-    assert_eq!(udp_sent(&tx), vec![(SECOND.octets(), DATA.to_vec())]);
+    assert_eq!(udp_sent(&mut peer), vec![(SECOND.octets(), DATA.to_vec())]);
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), None);
 }
 
@@ -162,7 +116,7 @@ fn control_a_datagram_from_a_held_second_address_goes() {
 /// call, as Linux refuses it (EINVAL, ENETUNREACH), and nothing is queued.
 #[test]
 fn a_send_naming_a_source_the_host_never_held_is_refused_at_the_call() {
-    let (mut wire, _rx, tx) = Wire::new();
+    let (mut wire, mut peer) = links();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
         .build(&mut wire, Instant::ZERO)
@@ -181,7 +135,7 @@ fn a_send_naming_a_source_the_host_never_held_is_refused_at_the_call() {
         "nothing queued"
     );
     net.poll(Instant::ZERO, &mut wire);
-    assert_eq!(udp_sent(&tx), vec![], "nothing went");
+    assert_eq!(udp_sent(&mut peer), vec![], "nothing went");
     assert_eq!(net.udp_mut(&s).take_error().unwrap(), None);
 }
 
@@ -189,7 +143,7 @@ fn a_send_naming_a_source_the_host_never_held_is_refused_at_the_call() {
 /// send is refused at the call, as Linux refuses it (ENETUNREACH).
 #[test]
 fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
-    let (mut wire, _rx, tx) = Wire::new();
+    let (mut wire, mut peer) = links();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
         .build(&mut wire, Instant::ZERO)
@@ -209,7 +163,7 @@ fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
         "nothing queued"
     );
     net.poll(Instant::ZERO, &mut wire);
-    assert_eq!(udp_sent(&tx), vec![], "nothing went");
+    assert_eq!(udp_sent(&mut peer), vec![], "nothing went");
 }
 
 /// D1d: a reply to a datagram that came to the limited broadcast address,
@@ -217,7 +171,7 @@ fn a_send_from_a_bound_address_already_removed_is_refused_at_the_call() {
 /// broadcast address), is refused at the call: no host sends from it.
 #[test]
 fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
-    let (mut wire, rx, tx) = Wire::new();
+    let (mut wire, mut peer) = links();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
         .build(&mut wire, Instant::ZERO)
@@ -225,13 +179,16 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
     net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
     let s = net.bind_udp(PORT).unwrap();
     net.poll(Instant::ZERO, &mut wire);
-    rx.borrow_mut().push_back(udp4(
+    let packet = udp4(
         REMOTE.octets(),
         [255; 4],
         REMOTE_PORT,
         PORT,
         b"who is there",
-    ));
+    );
+    let room = peer.transmit(Instant::ZERO, packet.len()).unwrap();
+    room.copy_from_slice(&packet);
+    peer.send();
     net.poll(Instant::ZERO, &mut wire);
     let mut buf = [0u8; 64];
     let (n, meta) = net.udp_mut(&s).recv_from(&mut buf).unwrap();
@@ -251,14 +208,14 @@ fn a_reply_with_the_metadata_of_a_received_broadcast_is_refused_at_the_call() {
         "nothing queued"
     );
     net.poll(Instant::ZERO, &mut wire);
-    assert_eq!(udp_sent(&tx), vec![], "nothing went");
+    assert_eq!(udp_sent(&mut peer), vec![], "nothing went");
 }
 
 /// Control for D1b: a broadcast queued under the bootstrap permission goes
 /// from 0.0.0.0 at the next poll.
 #[test]
 fn control_a_bootstrap_broadcast_goes_from_zero() {
-    let (mut wire, _rx, tx) = Wire::new();
+    let (mut wire, mut peer) = links();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
         .acquiring()
@@ -268,13 +225,12 @@ fn control_a_bootstrap_broadcast_goes_from_zero() {
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, DATA).unwrap();
     net.poll(Instant::ZERO, &mut wire);
-    assert_eq!(udp_sent(&tx), vec![([0; 4], DATA.to_vec())]);
+    assert_eq!(udp_sent(&mut peer), vec![([0; 4], DATA.to_vec())]);
 }
 
 /// The IPv6 UDP datagrams among the packets that left: (source, data).
-fn udp6_sent(tx: &Shared) -> Vec<([u8; 16], Vec<u8>)> {
-    tx.borrow_mut()
-        .drain(..)
+fn udp6_sent(peer: &mut Link) -> Vec<([u8; 16], Vec<u8>)> {
+    packets(peer)
         .filter(|p| p.len() >= 48 && p[0] >> 4 == 6 && p[6] == 17)
         .map(|p| {
             let mut source = [0u8; 16];
@@ -290,7 +246,7 @@ fn udp6_sent(tx: &Shared) -> Vec<([u8; 16], Vec<u8>)> {
 /// naming it as source queues at once and goes on the next poll.
 #[test]
 fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
-    let (mut wire, _rx, tx) = Wire::new();
+    let (mut wire, mut peer) = links();
     let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
         .limits(LIMITS)
         .build(&mut wire, Instant::ZERO)
@@ -313,7 +269,7 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
     let IpAddress::Ipv6(o) = own else {
         unreachable!()
     };
-    assert_eq!(udp6_sent(&tx), vec![(o.octets(), DATA.to_vec())]);
+    assert_eq!(udp6_sent(&mut peer), vec![(o.octets(), DATA.to_vec())]);
 }
 
 /// D1c control over Ethernet: an IPv6 address under its uniqueness test is
@@ -322,7 +278,8 @@ fn a_send_naming_an_untested_ipv6_address_goes_from_the_moment_it_is_set() {
 /// at the call, as Linux refuses it (EINVAL); once the test ends it goes.
 #[test]
 fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
-    let mut wire = Wire::ethernet();
+    let (mut wire, _peer) = links();
+    wire.medium = Medium::Ethernet;
     let mut net = Net::builder(super::net_config_of(
         HardwareAddress::Ethernet(fictionet_net::wire::EthernetAddress([2, 0, 0, 0, 0, 1])),
         1,
@@ -357,7 +314,7 @@ fn a_send_naming_a_tentative_ipv6_address_is_refused_until_its_test_ends() {
     );
 }
 
-/// 127.0.0.1 and ::1 are not addresses of this host, so no socket is bound
+/// `127.0.0.1` and `::1` are not addresses of this host, so no socket is bound
 /// to one and no send names one: each call is refused, where Linux refuses
 /// the send to another host (net/ipv4/route.c,
 /// `ip_route_output_key_hash_rcu`: EINVAL). Nothing goes on the link (RFC
@@ -369,7 +326,7 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
     let lo4 = IpAddress::v4(127, 0, 0, 1);
     let lo6 = IpAddress::v6(0, 0, 0, 0, 0, 0, 0, 1);
     for (lo, peer) in [(lo4, to_remote()), (lo6, peer6)] {
-        let (mut wire, _rx, tx) = Wire::new();
+        let (mut wire, mut peer_link) = links();
         let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
             .limits(LIMITS)
             .build(&mut wire, Instant::ZERO)
@@ -377,7 +334,7 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
         net.set_ip_addrs(&[cidr(LOCAL), IpCidr::new(own6, 64).unwrap()])
             .unwrap();
         net.poll(Instant::ZERO, &mut wire);
-        tx.borrow_mut().clear();
+        packets(&mut peer_link).for_each(drop);
         assert_eq!(
             net.bind_udp((lo, PORT)).err(),
             Some(Error::NotLocal),
@@ -391,20 +348,152 @@ fn a_loopback_source_is_refused_at_the_bind_and_at_the_send() {
             "a send naming {lo}"
         );
         net.poll(Instant::from_millis(1), &mut wire);
-        assert!(tx.borrow().is_empty(), "nothing goes on the link");
+        assert_eq!(
+            packets(&mut peer_link).count(),
+            0,
+            "nothing goes on the link"
+        );
         net.udp_mut(&any).send_to(DATA, peer).unwrap();
         net.poll(Instant::from_millis(2), &mut wire);
-        assert_eq!(tx.borrow().len(), 1, "control: the peer can be reached");
+        assert_eq!(
+            packets(&mut peer_link).count(),
+            1,
+            "control: the peer can be reached"
+        );
+    }
+}
+
+/// D1a: a datagram queued from an address the host held at the send, the
+/// address removed before the poll that would send it.
+#[test]
+fn a_datagram_whose_named_source_is_removed_before_the_poll_tells_its_socket() {
+    let (mut wire, mut peer) = links();
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(LIMITS)
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
+    let s = net.bind_udp(PORT).unwrap();
+    net.poll(Instant::ZERO, &mut wire);
+    let from = UdpMetadata::new(to_remote(), Some(SECOND.into()));
+    assert_eq!(net.udp_mut(&s).send_to(DATA, from), Ok(()));
+    net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
+    net.poll(Instant::ZERO, &mut wire);
+    assert_eq!(udp_sent(&mut peer), vec![], "nothing went for it");
+    assert_eq!(net.udp(&s).status().unwrap().send_queue, 0, "it is gone");
+    assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
+}
+
+/// D1b: a broadcast queued from 0.0.0.0 under the bootstrap permission,
+/// the permission ended (`end_bootstrap`) before the poll that would send
+/// it.
+#[test]
+fn a_bootstrap_broadcast_whose_permission_ends_before_the_poll_tells_its_socket() {
+    let (mut wire, mut peer) = links();
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(LIMITS)
+        .acquiring()
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
+    let s = net.bind_udp(68).unwrap();
+    let s = net.start_bootstrap(s).unwrap();
+    assert_eq!(net.send_broadcast(&s, 67, DATA), Ok(()));
+    let s = net.end_bootstrap(s).unwrap();
+    net.poll(Instant::ZERO, &mut wire);
+    assert_eq!(udp_sent(&mut peer), vec![], "nothing went for it");
+    assert_eq!(net.udp(&s).status().unwrap().send_queue, 0, "it is gone");
+    assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
+}
+
+/// D1a through the split send: the place is reserved and committed from an
+/// address the host holds, and the address is removed; the poll that would
+/// send the datagram tells the socket. (Removed before the commit, the
+/// commit is refused: `udp_reserve_change`.)
+#[test]
+fn a_split_send_whose_source_is_removed_after_the_commit_tells_its_socket() {
+    let (mut wire, mut peer) = links();
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(LIMITS)
+        .build(&mut wire, Instant::ZERO)
+        .unwrap();
+    net.set_ip_addrs(&[cidr(LOCAL), cidr(SECOND)]).unwrap();
+    let s = net.bind_udp(PORT).unwrap();
+    net.poll(Instant::ZERO, &mut wire);
+    let from = UdpMetadata::new(to_remote(), Some(SECOND.into()));
+    net.udp_mut(&s)
+        .reserve(DATA.len(), from)
+        .unwrap()
+        .copy_from_slice(DATA);
+    assert_eq!(net.udp_mut(&s).commit(), Ok(()));
+    net.set_ip_addrs(&[cidr(LOCAL)]).unwrap();
+    net.poll(Instant::ZERO, &mut wire);
+    assert_eq!(udp_sent(&mut peer), vec![], "nothing went for it");
+    assert_eq!(net.udp(&s).status().unwrap().send_queue, 0, "it is gone");
+    assert_eq!(net.udp_mut(&s).take_error().unwrap(), NOT_LOCAL);
+}
+
+fn address(v6: bool, last: u8) -> IpAddress {
+    if v6 {
+        IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, u16::from(last))
+    } else {
+        IpAddress::v4(10, 0, 0, last)
+    }
+}
+
+fn hold(net: &mut OwnedNet, v6: bool, last: u8) {
+    let prefix = if v6 { 64 } else { 24 };
+    net.set_ip_addrs(&[IpCidr::new(address(v6, last), prefix).unwrap()])
+        .unwrap();
+}
+
+fn run(net: &mut OwnedNet, link: &mut Link, now: &mut i64, polls: usize) {
+    for _ in 0..polls {
+        net.poll(Instant::from_millis(*now), link);
+        *now += 1;
+    }
+}
+
+/// A socket bound to the host's only address of its family queues a
+/// datagram and the host gives the address up: nothing leaves, and the
+/// program reads why, over IPv4 and IPv6.
+#[test]
+fn a_datagram_whose_source_is_given_up_is_reported() {
+    for v6 in [false, true] {
+        let (mut link, mut peer) = links();
+        let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+            .limits(Limits::new().udp(2, 4, 4096))
+            .build(&mut link, Instant::ZERO)
+            .unwrap();
+        let mut now = 0;
+        hold(&mut net, v6, 1);
+        run(&mut net, &mut link, &mut now, 10);
+        packets(&mut peer).for_each(drop);
+        let s = net.bind_udp((address(v6, 1), 1000)).unwrap();
+        let to = IpEndpoint::new(address(v6, 2), 2000);
+        let queued = net.udp_mut(&s).send_to_with(6, to, |room| {
+            room.copy_from_slice(b"queued");
+            Some(())
+        });
+        assert_eq!(queued, Ok(Some(())));
+        hold(&mut net, v6, 9);
+        run(&mut net, &mut link, &mut now, 50);
+        let left = net.udp(&s).status().unwrap().send_queue;
+        let sent = packets(&mut peer).count();
+        let error = net.udp_mut(&s).take_error().unwrap();
+        assert_eq!(
+            (sent, left, error),
+            (0, 0, NOT_LOCAL),
+            "IPv6 {v6}: nothing leaves from the address given up, and the program reads why"
+        );
     }
 }
 
 /// The UDP datagrams among the Ethernet IPv4 frames that left: (source, data).
-fn udp_sent_on(medium: Medium, tx: &Shared) -> Vec<([u8; 4], Vec<u8>)> {
+fn udp_sent_on(medium: Medium, peer: &mut Link) -> Vec<([u8; 4], Vec<u8>)> {
     if matches!(medium, Medium::Ip) {
-        return udp_sent(tx);
+        return udp_sent(peer);
     }
-    tx.borrow_mut()
-        .drain(..)
+    packets(peer)
         .filter(|f| {
             f.len() >= 14 + 28
                 && f[12] == 0x08
@@ -420,6 +509,50 @@ fn udp_sent_on(medium: Medium, tx: &Shared) -> Vec<([u8; 4], Vec<u8>)> {
             (source, p[ihl + 8..ihl + udp_len].to_vec())
         })
         .collect()
+}
+
+/// Each way to send over IPv4 is refused at the call, queues nothing and
+/// leaves no error to read.
+fn refuses_each_ipv4_send(
+    net: &mut OwnedNet,
+    s: &fictionet_net::UdpSocket,
+    medium: Medium,
+    broadcast: IpEndpoint,
+    unicast: IpEndpoint,
+) {
+    assert_eq!(
+        net.udp_mut(s).send_to(b"DISCOVER", broadcast),
+        Err(Error::Unaddressable),
+        "{medium:?}: broadcast without IPv4 address"
+    );
+    assert_eq!(
+        net.udp_mut(s).send_to_with(8, broadcast, |room| {
+            room.copy_from_slice(b"DISCOVER");
+            Some(())
+        }),
+        Err(Error::Unaddressable),
+        "{medium:?}: send_to_with broadcast without IPv4 address"
+    );
+    assert_eq!(
+        net.udp_mut(s).reserve(8, broadcast).map(|_| ()),
+        Err(Error::Unaddressable),
+        "{medium:?}: reserve broadcast without IPv4 address"
+    );
+    assert_eq!(
+        net.udp_mut(s).send_to(b"UNICAST", unicast),
+        Err(Error::Unaddressable),
+        "{medium:?}: unicast without IPv4 address"
+    );
+    assert_eq!(
+        net.udp(s).status().unwrap().send_queue,
+        0,
+        "{medium:?}: nothing queued"
+    );
+    assert_eq!(
+        net.udp_mut(s).take_error().unwrap(),
+        None,
+        "{medium:?}: no async error"
+    );
 }
 
 /// With no IPv4 address on the interface, a plain UDP socket's send to the
@@ -439,70 +572,38 @@ fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
             HardwareAddress::Ethernet(fictionet_net::wire::EthernetAddress([2, 0, 0, 0, 0, 1])),
         ),
     ] {
-        let (mut wire, _rx, tx) = Wire::new();
-        wire.medium = medium;
+        let (mut link, mut peer) = links();
+        link.medium = medium;
         let mut net = Net::builder(super::net_config_of(hw, 1, 1))
             .limits(LIMITS)
-            .build(&mut wire, Instant::ZERO)
+            .build(&mut link, Instant::ZERO)
             .unwrap();
         let s = net.bind_udp(68).unwrap();
 
-        assert_eq!(
-            net.udp_mut(&s).send_to(b"DISCOVER", broadcast),
-            Err(Error::Unaddressable),
-            "{medium:?}: broadcast without IPv4 address"
-        );
-        assert_eq!(
-            net.udp_mut(&s).send_to_with(8, broadcast, |room| {
-                room.copy_from_slice(b"DISCOVER");
-                Some(())
-            }),
-            Err(Error::Unaddressable),
-            "{medium:?}: send_to_with broadcast without IPv4 address"
-        );
-        assert_eq!(
-            net.udp_mut(&s).reserve(8, broadcast).map(|_| ()),
-            Err(Error::Unaddressable),
-            "{medium:?}: reserve broadcast without IPv4 address"
-        );
-        assert_eq!(
-            net.udp_mut(&s).send_to(b"UNICAST", unicast),
-            Err(Error::Unaddressable),
-            "{medium:?}: unicast without IPv4 address"
-        );
-        assert_eq!(
-            net.udp(&s).status().unwrap().send_queue,
-            0,
-            "{medium:?}: nothing queued"
-        );
-        assert_eq!(
-            net.udp_mut(&s).take_error().unwrap(),
-            None,
-            "{medium:?}: no async error"
-        );
+        refuses_each_ipv4_send(&mut net, &s, medium, broadcast, unicast);
 
-        net.poll(Instant::ZERO, &mut wire);
+        net.poll(Instant::ZERO, &mut link);
         assert_eq!(
             net.poll_delay(Instant::ZERO),
             None,
             "{medium:?}: no deferred wake"
         );
-        net.poll(Instant::from_millis(300_000), &mut wire);
+        net.poll(Instant::from_millis(300_000), &mut link);
         assert_eq!(
             net.poll_delay(Instant::from_millis(300_000)),
             None,
             "{medium:?}: still no deferred wake after 5 minutes"
         );
         assert_eq!(
-            udp_sent_on(medium, &tx),
+            udp_sent_on(medium, &mut peer),
             vec![],
             "{medium:?}: nothing went during 5 minutes"
         );
 
         net.set_ip_addrs(&[cidr(own)]).unwrap();
-        net.poll(Instant::from_millis(300_001), &mut wire);
+        net.poll(Instant::from_millis(300_001), &mut link);
         assert_eq!(
-            udp_sent_on(medium, &tx),
+            udp_sent_on(medium, &mut peer),
             vec![],
             "{medium:?}: no stale datagram leaves after setting an IPv4 address"
         );
@@ -512,9 +613,9 @@ fn an_ipv4_send_with_no_ipv4_address_is_refused_at_the_call() {
             Ok(()),
             "{medium:?}: control: broadcast succeeds once IPv4 address is set"
         );
-        net.poll(Instant::from_millis(300_002), &mut wire);
+        net.poll(Instant::from_millis(300_002), &mut link);
         assert_eq!(
-            udp_sent_on(medium, &tx),
+            udp_sent_on(medium, &mut peer),
             vec![(own.octets(), b"DISCOVER".to_vec())],
             "{medium:?}: control: broadcast leaves from the configured IPv4 address"
         );

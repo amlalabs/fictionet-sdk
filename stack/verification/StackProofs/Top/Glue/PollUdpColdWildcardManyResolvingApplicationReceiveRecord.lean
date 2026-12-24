@@ -72,7 +72,7 @@ theorem ColdWildcardResolvingHistory.At.datagram_taken {udp : sockets.UdpMemory 
   · change ColdWildcardLookupsLogged history.base.tracked history.lookups (history.log ++ [])
     rw [List.append_nil]; exact logged
   · exact ColdWildcardManyOwingState.of_ready rows
-      ⟨runs, kept, body.config.send_error, body, fun free => sound (stP.slotSound (errorP.symm.trans free))⟩
+      ⟨runs, kept, body, fun free => sound (stP.slotSound (errorP.symm.trans free))⟩
       cleared' st.body.lookupHead fun free => st.lookupSound (error.symm.trans free)
 
 #print axioms ColdWildcardResolvingHistory.At.datagram_taken

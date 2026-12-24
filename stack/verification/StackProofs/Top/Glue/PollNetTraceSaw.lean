@@ -100,7 +100,7 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
   /-- A poll is quiet for Link and IP, and TCP's events are on the clock the stack has after it. -/
   | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
-      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen)
+      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen model.udp.log.sends)
       (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
       PublicCall.Saw call model next seen
   /-- A call on the UDP table added the record its native reads name, and no other. -/

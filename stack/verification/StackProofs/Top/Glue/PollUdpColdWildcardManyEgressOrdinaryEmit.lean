@@ -128,7 +128,7 @@ theorem coldWildcardMany_emit_ordinary_state {mem : memory.Memory UM U P Rows Ad
     ⟨rfl, view', emitted.count, hAt, emitted.other⟩
   obtain ⟨earlier', packet', behind', split', first', _, _, taken⟩ :=
     b.pop_ordinary lt hRow tx ordinary left none s.send_error_at (q.res.udp.host.sent + 1) [] rfl
-      (Nat.zero_le _) (Or.inl rfl) (Or.inl noError.symm)
+      (Nat.zero_le _) (Or.inl noError.symm)
   obtain ⟨rfl, rfl, rfl⟩ := first_at_row_unique (split'.symm.trans sel.split) first' sel.first
   rw [coldWildcardAfterDrops_ordinary behindHead] at taken
   have sameState : ({ s with rows := s'.rows, send_error := none } : Udp UM U P Rows Addr) =
@@ -166,8 +166,7 @@ theorem coldWildcardMany_emit_ordinary_state {mem : memory.Memory UM U P Rows Ad
       by simp [noErrors]⟩
   have run' := Rfc.Runs.snoc st.run step
   refine ⟨run', kept_append_retained_events st.kept ⟨_, run'⟩ rfl rfl .nil
-    (.cons ((udpReading_down_iff (.unit header.requested wire.val) (.send sent)).2 down) .nil), ?_, ?_, ?_⟩
-  · rw [emitted.frame]; exact Or.inl noError
+    (.cons ((udpReading_down_iff (.unit header.requested wire.val) (.send sent)).2 down) .nil), ?_, ?_⟩
   · rw [emitted.frame]
     refine (taken.with_selection (same_ _) phases).with_ups fun i => ?_
     rw [projectUdpHistory_append, ups_append]

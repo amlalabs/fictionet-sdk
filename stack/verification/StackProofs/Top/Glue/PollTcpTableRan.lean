@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 import StackProofs.Top.Glue.PollClosingSweepRows
-import StackProofs.Effect.Sockets.TcpTableClockKept
+import StackProofs.Effect.Sockets.TcpTableKept
 
 /-! # One table call as its host calls
 

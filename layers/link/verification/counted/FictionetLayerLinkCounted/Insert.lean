@@ -7,6 +7,7 @@ public import FictionetLayerLinkCounted.Link_held
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_place_for
 public import FictionetLayerLinkCounted.Link_place_of_loop0
+public import FictionetLayerLinkCounted.Link_place_to_teach
 public import FictionetLayerLinkCounted.Link_remember_neighbour
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -73,6 +74,7 @@ def Link.learn
       let b2 ←
         match insert with
         | Insert.No => _root_.Counted.C.pure true
+        | Insert.Peer => _root_.Counted.C.pure false
         | Insert.Yes => _root_.Counted.C.pure false
       if b2
       then _root_.Counted.C.pure (false, self)
@@ -89,7 +91,12 @@ def Link.learn
           else _root_.Counted.C.pure (When.Never, Origin.Peer)
         let at1 ←
           if «at» = count
-          then Link.place_for memoryMemoryInst self now Origin.Peer
+          then
+            match insert with
+            | Insert.No => Link.place_for memoryMemoryInst self now Origin.Peer
+            | Insert.Peer =>
+              Link.place_for memoryMemoryInst self now Origin.Peer
+            | Insert.Yes => Link.place_to_teach memoryMemoryInst self now
           else _root_.Counted.C.pure «at»
         if at1 = count
         then _root_.Counted.C.pure (false, self)
@@ -139,6 +146,7 @@ theorem Link.learn.up
   have := @fictionet_layer_link.Counted.Link.held.up
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
   have := @fictionet_layer_link.Counted.Link.place_for.up
+  have := @fictionet_layer_link.Counted.Link.place_to_teach.up
   unfold fictionet_layer_link.Link.learn Link.learn
   count_walk
 
@@ -160,6 +168,7 @@ theorem Link.learn.down
   have := @fictionet_layer_link.Counted.Link.held.down
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
   have := @fictionet_layer_link.Counted.Link.place_for.down
+  have := @fictionet_layer_link.Counted.Link.place_to_teach.down
   unfold fictionet_layer_link.Link.learn Link.learn
   count_walk
 

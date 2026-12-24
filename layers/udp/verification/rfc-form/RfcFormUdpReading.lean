@@ -314,6 +314,8 @@ def udpReading :
         u = .result (.sendError (.passedUp (udpIpRefusalOf f)))
     | .record (.Sent (.Refused r)) =>
         u = .result (.send (.refused (udpSendRefusalOf r)))
+    | .record (.Unsent _ r _) =>
+        u = .result (.send (.refused (udpSendRefusalOf r)))
     | .answer (some (.Bound (.Bound p) _), _) => u = .result (.bind (.bound (udpPortOfRec p)))
     | .answer (some (.Bound (.Refused r) _), _) =>
         u = .result (.bind (.refused (udpBindRefusalOf r)))

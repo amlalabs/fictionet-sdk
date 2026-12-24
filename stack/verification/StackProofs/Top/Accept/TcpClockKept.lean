@@ -1,30 +1,30 @@
 import StackProofs.Acceptance.WholeStack
-import StackProofs.Effect.Sockets.SocketSetClockKept
+import StackProofs.Effect.Sockets.SocketSetKept
 
 /-! # No call but a poll moves TCP's clock or takes a mark back
 
 `sockets.tcp.now` is the time the TCP table gives the TCP layer in every socket call
 (`stack/src/sockets/tcp.rs`). The four polls write it (`TcpClock.lean`). Here: every other public call
-gives back a state whose TCP table has the clock it had, and the marks `touched` and `pending` where it had them.
+gives back a state whose TCP table keeps the one it had (`TableKept`), its clock with it.
 
-The calls that give back the sockets, or the TCP table, are read from `SocketSetClockKept` and
-`TcpTableClockKept`. Every other call gives back the interface, the stack, the UDP table or nothing: the
+The calls that give back the sockets, or the TCP table, are read from `SocketSetKept` and
+`TcpTableKept`. Every other call gives back the interface, the stack, the UDP table or nothing: the
 state after holds the TCP table of the state before. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackGlue.Poll StackAccept StackEffect.ClockKept
+open StackGlue.Poll StackAccept StackEffect.Kept
 
 set_option autoImplicit false
 
 namespace StackAcceptJoin
 
-/-- A public call that is not a poll leaves the clock of the TCP table where it was, and takes no mark back. -/
-theorem tcpMarks_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    (other : polls (shownBy call) = false) : MarksKept before.sockets.tcp after.sockets.tcp := by
+/-- What a public call that is not a poll keeps of the TCP table. -/
+theorem tcpTable_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
+    (other : polls (shownBy call) = false) : TableKept p.tcp before.sockets.tcp after.sockets.tcp := by
   cases call with
   | poll | pollIngressSingle | pollEgress | pollMaintenance => simp [polls, shownBy] at other
   | syncSockets _ ran => exact (sync_sockets_leaves (.refl _)).of_run ran
-  | learnNeighbour4 _ _ _ _ ran => exact learn_neighbour4_kept ran
+  | learnNeighbour4 _ _ _ _ ran => exact learn_neighbour4_leaves ran
   | addTcp _ _ ran => exact (add_tcp_leaves (.refl _)).of_run ran
   | removeTcp _ _ _ _ ran => exact (remove_tcp_leaves (.refl _)).of_run ran
   | releaseTcp _ _ _ _ ran => exact (release_tcp_leaves (.refl _)).of_run ran
@@ -52,5 +52,10 @@ theorem tcpMarks_kept {p : PublicProfile} {before after : p.State} (call : Publi
   | tcpStatus | tcpOptions | tcpReadable | tcpPeek | tcpPeekSlice | closeUdp | bindUdp | setUdpOptions
   | takeUdpError | udpSendSlice | udpSendRoom | udpSendWritten | udpRecv | udpRecvSlice | udpStatus
   | udpOptions | udpPeek | udpPeekSlice => exact .refl _
+
+/-- A public call that is not a poll leaves the clock of the TCP table where it was. -/
+theorem tcpClock_kept {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
+    (other : polls (shownBy call) = false) : after.sockets.tcp.now = before.sockets.tcp.now :=
+  (tcpTable_kept call other).clock
 
 end StackAcceptJoin

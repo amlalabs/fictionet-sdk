@@ -177,6 +177,7 @@ theorem configure_loop1_kept {v4 : Std.Array Cidr4 8#usize} {n : Usize} {h : Sta
             cases Library.ok_inj hsub; rfl
           · cases Library.ok_inj hsub; rfl
       rw [h2eq] at hl
+      obtain ⟨_, _, hl⟩ := Library.bind_ok_inv hl
       obtain ⟨l1, -, hl⟩ := Library.bind_ok_inv hl
       obtain ⟨i1, -, hl⟩ := Library.bind_ok_inv hl
       exact (host_add4_kept hadd).trans (ih h1 l1 bc1 bcN1 i1 res hl)
@@ -201,7 +202,7 @@ theorem stack_configure_timed {before out : Stack R MB} {v4 : Std.Array Cidr4 8#
     {v6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, out)) : StackTimed before out := by
   cases accepted with
-  | false => rw [stack_configure_native_refused ran]; exact .refl _
+  | false => rw [(stack_configure_native_refused ran).1]; exact .refl _
   | true =>
     obtain ⟨s⟩ := Stack_configure_native_stages ran
     have copied := copied_preserves_layers s.copy

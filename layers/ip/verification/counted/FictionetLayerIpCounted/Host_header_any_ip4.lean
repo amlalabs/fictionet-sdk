@@ -5,7 +5,7 @@ import all FictionetLayerIp.Groups.Host_header_any_ip4
 public import FictionetCoreCounted.addresses_Address_v4
 public import FictionetLayerIpCounted.Host_header4
 public import FictionetLayerIpCounted.Host_next_hop4_for_at
-public import FictionetLayerIpCounted.v4_broadcast_hop4_loop
+public import FictionetLayerIpCounted.v4_broadcast4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,7 +42,7 @@ def Host.header_any_ip4
     _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.Arguments)
   else
-    let b ← v4.broadcast_hop4 memoryMemoryInst self source
+    let b ← v4.broadcast4 memoryMemoryInst self source
     if b
     then
       _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
@@ -76,7 +76,7 @@ theorem Host.header_any_ip4.up
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32)  :
     Up (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) := by
-  have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.up
+  have := @fictionet_layer_ip.Counted.v4.broadcast4.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
   have := @fictionet_core.Counted.addresses.Address.v4.up
   have := @fictionet_layer_ip.Counted.Host.header4.up
@@ -98,7 +98,7 @@ theorem Host.header_any_ip4.down
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32)  :
     Down (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) := by
-  have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.down
+  have := @fictionet_layer_ip.Counted.v4.broadcast4.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
   have := @fictionet_core.Counted.addresses.Address.v4.down
   have := @fictionet_layer_ip.Counted.Host.header4.down

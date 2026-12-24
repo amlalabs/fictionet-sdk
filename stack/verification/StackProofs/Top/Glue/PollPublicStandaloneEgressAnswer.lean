@@ -79,10 +79,11 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
       (turn : iface.egress.InterfaceOf.turn isIp driver tcp udp { start.ifaceState with stack } now dev
         { start.sockets with tcp := { start.sockets.tcp with now := stack.last_now } } (due, waits) false =
           ok (turned, mid.ifaceState, mid.dev, mid.sockets, false))
-      (ended : turned = .Nothing ∧ StackEffect.owesNow mid.ifaceState.stack = false ∨ turned = .Full) :
+      (ended : turned = .Nothing ∧
+        StackEffect.goesOn udp mid.ifaceState.stack mid.sockets.udp.udp waits = ok false ∨ turned = .Full) :
       StandaloneEgressLoop driver now tcp udp isIp start mid false
   /-- A transport sent a frame, or refused or put off a unit (`Retry`), or had nothing to send while
-  IP has a message to send now. -/
+  IP has a message to send now or UDP still wants a poll now. -/
   | turnWorked {went turned : iface.Went} {stack : Stack R MB} {dev : D} {due waits marked : Bool}
       {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Socks} {mid : State}
       (step : iface.egress.InterfaceOf.lower_step driver start.ifaceState.stack now start.dev = ok (went, stack, dev))
@@ -91,7 +92,8 @@ inductive StandaloneEgressLoop (driver : device.Device D) (now : time.Instant)
       (turn : iface.egress.InterfaceOf.turn isIp driver tcp udp { start.ifaceState with stack } now dev
         { start.sockets with tcp := { start.sockets.tcp with now := stack.last_now } } (due, waits) false =
           ok (turned, s', dev', set', marked))
-      (worked : marked = true ∨ turned = .Retry ∨ turned = .Nothing ∧ StackEffect.owesNow s'.stack = true) :
+      (worked : marked = true ∨ turned = .Retry ∨
+        turned = .Nothing ∧ StackEffect.goesOn udp s'.stack set'.udp.udp waits = ok true) :
       StandaloneEgressLoop driver now tcp udp isIp start mid true
 
 variable {driver : device.Device D} {now : time.Instant}
@@ -188,7 +190,8 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
           iface.egress.InterfaceOf.turn isIp driver tcp udp s.ifaceState now s.dev
             { s.sockets with tcp := { s.sockets.tcp with now := s.ifaceState.stack.last_now } } (due, waits) before =
               ok (went, s', dev', set', marked) ∧
-          ((∃ goesOn, (went = .Nothing ∧ StackEffect.owesNow s'.stack = goesOn ∨ went = .Full ∧ goesOn = false) ∧
+          ((∃ goesOn, (went = .Nothing ∧ StackEffect.goesOn udp s'.stack set'.udp.udp waits = ok goesOn ∨
+                went = .Full ∧ goesOn = false) ∧
               result = .stop ⟨s', dev', set'⟩ (marked || goesOn) goesOn) ∨
             ((went = .Sent ∨ went = .Retry) ∧
               ((∃ out, result = .next out true) ∨ ∃ out resume, result = .stop out true resume))))) := by
@@ -207,7 +210,9 @@ private theorem round_cases {tcpIdle before : Bool} {s : State} {result : Egress
     simp only [uncurry_apply_pair] at run
     refine .inr ⟨some_, went, s', dev', set', marked, turn, ?_⟩
     cases went with
-    | Nothing => exact .inl ⟨_, .inl ⟨rfl, rfl⟩, (Library.ok_inj run).symm⟩
+    | Nothing =>
+      obtain ⟨_, goes, run⟩ := Library.bind_ok_inv run
+      exact .inl ⟨_, .inl ⟨rfl, goes⟩, (Library.ok_inj run).symm⟩
     | Full => exact .inl ⟨false, .inr ⟨rfl, rfl⟩, by rw [Bool.or_false]; exact (Library.ok_inj run).symm⟩
     | Sent => exact .inr ⟨.inl rfl, .inl ⟨_, (Library.ok_inj run).symm⟩⟩
     | Retry =>

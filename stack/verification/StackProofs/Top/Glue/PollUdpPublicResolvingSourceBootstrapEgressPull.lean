@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEgressCheck
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapRefusal
 
 /-! # `pull` with no report owed, on a table that holds datagrams queued from 0.0.0.0 -/
 
@@ -32,15 +33,16 @@ inductive BootstrapUdpPulled (mem : memory.Memory UM U P Rows Addr) (entries : L
       (size : ∀ len : Usize, len.val = t.occ.payload.length →
         fits_family (.V4 t.occ.remote) len u.size4_max u.size6_max = ok fits) :
       BootstrapUdpPulled mem entries u (some t.occ.slot)
-        (.Up (.Sent (.Refused (if fits then .SourceNotLocal else .DoesNotFit))))
+        (.Up (.Unsent t.occ.slot (if fits then .SourceNotLocal else .DoesNotFit) (.V4 t.occ.remote)))
         (bootstrapUdpPopped t.occ.slot entries)
   /-- The row's first datagram is no record, and stays. -/
   | otherStays {i : Usize} (other : ∀ t ∈ entries, t.occ.slot = i → t.pos ≠ 0) :
       BootstrapUdpPulled mem entries u (some i) .Nothing entries
   /-- The row's first datagram is no record, and left with its report. -/
   | otherLeft {i : Usize} {why : fictionet_interface_datagrams_with_ports.SendRefusal}
+      {destination : addresses.Address}
       (other : ∀ t ∈ entries, t.occ.slot = i → t.pos ≠ 0) :
-      BootstrapUdpPulled mem entries u (some i) (.Up (.Sent (.Refused why))) (bootstrapUdpPopped i entries)
+      BootstrapUdpPulled mem entries u (some i) (.Up (.Unsent i why destination)) (bootstrapUdpPopped i entries)
 
 theorem bootstrapUdp_pull {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem) {n : Usize}
     {u u' : UdpState} {entries : List BootstrapUdpTracked} {now : U64} {p : Answer}

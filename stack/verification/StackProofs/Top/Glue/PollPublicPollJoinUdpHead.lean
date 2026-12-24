@@ -66,15 +66,15 @@ theorem PublicSourceEntry.Asked.asks {e : PublicSourceEntry} {c : Cfg} {u : UdpS
     asked.initializing⟩
 
 theorem PublicSourceEntry.select_selects (e : PublicSourceEntry) (u : UdpState) :
-    (e.selectEvent (e.sendSource u)).selects = some (e.occ, e.sendSource u) := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
+    (e.selectEvent (e.sendSource u)).selects = some (e.occ, e.sendSource u) := by rcases e with _ | _ | _ <;> rfl
 
 theorem PublicSourceEntry.emit_wrote (e : PublicSourceEntry) (u : UdpState) (wire : List U8) :
-    (e.emitEvent (e.sendSource u) wire).wrote = some (e.occ, e.sendSource u, wire) := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
+    (e.emitEvent (e.sendSource u) wire).wrote = some (e.occ, e.sendSource u, wire) := by rcases e with _ | _ | _ <;> rfl
 
 end Asks
 
 theorem PublicSourceEntry.unsent_refused (e : PublicSourceEntry) (why : fictionet_interface_datagrams.SendRefusal) :
-    (e.unsentEvent why).refusedBelow = some (e.occ, why) := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
+    (e.unsentEvent why).refusedBelow = some (e.occ, why) := by rcases e with _ | _ | _ <;> rfl
 
 section Head
 
@@ -116,7 +116,7 @@ theorem UdpCarried.head {u : UdpState} (carried : UdpCarried mem c₀ facts₀ n
     cases owing with
     | none => rfl
     | some _ => cases this
-  have settled := st.moved st.body.settled rfl rfl (fun _ _ h => h) st.checks
+  have settled := st.moved st.body.settled rfl (fun _ _ h => h) st.checks
   rw [clear] at settled
   refine ⟨none_, q, tagged, inside, free, clear, aligned, st.body.ordered, settled, ?_⟩
   cases front : publicSourceAt next.entries u.chosen 0 with

@@ -893,7 +893,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
          fun _ => by dsimp only [inc']; rw [hproto', h2_pa]; simp [probesAnswered, withPrefix, withPrefixAux],
          fun _ t0 ht0 => by
            dsimp only [inc'] at ht0; rw [hproto'] at ht0
-           simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0⟩
+           simp [lastKeepAliveTime, withPrefix, withPrefixAux] at ht0,
+         .of_ineligible (by rw [h1_st]; rfl)⟩
   case ack_owed_read =>
     exact fun _ _ h => by rw [h1_ack_ow] at h; cases h
   case ack_allowance_sync =>

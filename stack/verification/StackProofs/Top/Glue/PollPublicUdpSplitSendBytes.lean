@@ -1,4 +1,5 @@
 import StackProofs.Lemmas.StackStorageSliceVec
+import UdpLayer.Top.SendQueue
 
 /-! # The octets of a UDP datagram sent in two calls, and its place in the queue
 
@@ -25,15 +26,14 @@ structure UdpRoomFilled (refP : core.convert.AsRef P (Slice U8)) (before after :
   bytes : ∃ old new : Slice U8, refP.as_ref before.payload = ok old ∧ refP.as_ref after.payload = ok new ∧
     place.val + written.length ≤ old.length ∧ new.val = old.val.setSlice! place.val written.val
 
-/-- `after` is `before` with the entry `m` put behind the ones it holds. The octets
-are not touched. -/
-structure UdpQueueAppended (refM : core.convert.AsRef M (Slice Meta)) (before after : Queue M P) (m : Meta) :
-    Prop where
-  queue : after = { before with «meta» := after.meta, len := after.len, tail := after.tail }
-  len : after.len.val = before.len.val + 1
-  tail : after.tail.val = m.offset.val + m.len.val
-  entries : ∃ old new : Slice Meta, refM.as_ref before.meta = ok old ∧ refM.as_ref after.meta = ok new ∧
-    0 < old.length ∧ new.val = old.val.set ((before.start.val + before.len.val) % old.length) m
+/-- `after` is `before` with the entry `m` put behind the datagrams it holds, `es`
+(now `waited`), and the run of `m` has the octets that lay there. -/
+structure UdpQueueAppended (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8))
+    (before after : Queue M P) (m : Meta) : Prop where
+  view : ∀ {es : List Meta} {met : Slice Meta} {pay : Slice U8}, UdpQueue.View refM refP before es met pay →
+    ∃ waited met' pay', UdpQueue.View refM refP after (waited ++ [m]) met' pay' ∧ pay'.length = pay.length ∧
+      waited.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val) ∧
+      UdpQueue.octetsOf pay'.val m = UdpQueue.octetsOf pay.val m
 
 /-- The run holds what the caller left there. -/
 theorem UdpRoomFilled.inside {refP : core.convert.AsRef P (Slice U8)} {before after : Queue M P} {place : Usize}
@@ -147,161 +147,46 @@ theorem UdpRoomFilled.place {refM : core.convert.AsRef M (Slice Meta)} {mutM : c
 /-- `reserve` returns wherever `Queue.place` found a run on a queue that holds `es`. -/
 theorem udpQueue_reserve_of_view {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) {q : Queue M P} {len place : Usize}
+    {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) (payload : SliceLawful refP mutP)
+    {q : Queue M P} {len place : Usize}
     {es : List Meta} {met : Slice Meta} {pay : Slice U8} (view : UdpQueue.View refM refP q es met pay)
     (found : Queue.place refM mutM refP mutP q len = ok (some place)) (loc rem : addresses.Address) (port : U16)
     (entry : Entry) :
     ∃ after, Queue.reserve refM mutM refP mutP q loc rem port entry len = ok (some place, after) := by
-  have placed := udpPlace_placement view found
-  have room := placed.room
-  have fits := placed.fits
-  have start := view.start
-  have m2 := view.fitsM
-  have p2 := view.fitsP
-  obtain ⟨old, back, read, mutable, _⟩ := metas q.meta
-  obtain rfl := Library.ok_inj (view.hmeta.symm.trans read)
-  obtain ⟨i, hi, _⟩ := Library.ok_of_spec (Usize.add_spec (x := q.start) (y := q.len) (by omega))
-  obtain ⟨slot, hslot, valSlot⟩ := UdpLayerRfc.wrap_slot_spec i (Slice.len met)
-    (by rw [UdpLayerRfc.slice_len_val]; exact view.entries)
-  have inside : slot.val < met.length := by
-    rw [valSlot, UdpLayerRfc.slice_len_val]; exact Nat.mod_lt _ view.entries
-  obtain ⟨new, hnew, _⟩ := Library.ok_of_spec (Slice.update_spec met slot
-    ({ «local» := loc, remote := rem, port := port, offset := place, len := len, entry := entry } : Meta) inside)
-  obtain ⟨count, hcount, _⟩ := Library.ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize)
-    (by show q.len.val + 1 ≤ Usize.max; omega))
-  obtain ⟨tail, htail, _⟩ := Library.ok_of_spec (Usize.add_spec (x := place) (y := len) (by omega))
-  unfold Queue.reserve
-  simp only [found, Std.bind_ok, view.hmeta, hi, hslot, mutable, uncurry_apply_pair, hnew, hcount, htail]
-  exact ⟨_, rfl⟩
+  obtain ⟨taken, after, call, _⟩ := UdpLayerTop.reserve_joins refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
+    (UdpLayerRfc.Lawful.of_chain payload) view loc rem port entry len
+  obtain rfl := UdpLayerTop.reserve_place _ _ _ _ found call
+  exact ⟨after, call⟩
 
 /-- The entry `reserve` appends. -/
 theorem udpQueue_reserve_appended {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) {before after : Queue M P}
-    {loc rem : addresses.Address} {port : U16} {entry : Entry} {len place : Usize}
+    {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) (payload : SliceLawful refP mutP)
+    {before after : Queue M P} {loc rem : addresses.Address} {port : U16} {entry : Entry} {len place : Usize}
     (ran : Queue.reserve refM mutM refP mutP before loc rem port entry len = ok (some place, after)) :
-    UdpQueueAppended refM before after (UdpBuild.queueMeta loc rem port place len entry) := by
-  unfold Queue.reserve at ran
-  obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | none => cases (Prod.mk.inj (Library.ok_inj ran)).1
-  | some found =>
-    obtain ⟨old, back, readOld, mutable, keep⟩ := metas before.meta
-    obtain ⟨s, hs, ran⟩ := Library.bind_ok_inv ran
-    obtain rfl := Library.ok_inj (readOld.symm.trans hs)
-    obtain ⟨i, hi, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨slot, hslot, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨s1, back1⟩, hm, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (mutable.symm.trans hm))
-    obtain ⟨new, hupdate, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨count, hcount, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨tail, htail, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨h1, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-    obtain rfl := Option.some.inj h1
-    have inside : slot.val < old.length := by
-      by_contra past
-      unfold Slice.update at hupdate
-      have none_ : old.val[slot.val]? = none := List.getElem?_eq_none_iff.2 (Nat.le_of_not_lt past)
-      rw [none_] at hupdate
-      simp at hupdate
-    obtain ⟨new', hnew, valNew⟩ := Library.ok_of_spec (Slice.update_spec old slot
-      (UdpBuild.queueMeta loc rem port found len entry) inside)
-    obtain rfl := Library.ok_inj (hnew.symm.trans hupdate)
-    have positive : 0 < old.length := by omega
-    obtain ⟨slot', hslot', valSlot⟩ := UdpLayerRfc.wrap_slot_spec i (Slice.len old)
-      (by rw [UdpLayerRfc.slice_len_val]; exact positive)
-    obtain rfl := Library.ok_inj (hslot'.symm.trans hslot)
-    rw [UdpLayerRfc.slice_len_val, Library.add_val hi] at valSlot
-    have written : new'.val = old.val.set slot'.val (UdpBuild.queueMeta loc rem port found len entry) := by
-      rw [valNew, Slice.set_val_eq]
-    exact ⟨rfl, Library.add_val hcount, Library.add_val htail, old, new', readOld,
-      keep new' (by simp only [Slice.length, written, List.length_set]), positive, by rw [written, valSlot]⟩
+    UdpQueueAppended refM refP before after (UdpBuild.queueMeta loc rem port place len entry) := by
+  refine ⟨fun view => ?_⟩
+  obtain ⟨_, _, call, _, joined⟩ := UdpLayerTop.reserve_joins refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
+    (UdpLayerRfc.Lawful.of_chain payload) view loc rem port entry len
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (call.symm.trans ran))
+  obtain ⟨waited, met', pay', queued⟩ := joined place rfl
+  exact ⟨waited, met', pay', queued.view, queued.pay_len, queued.older, queued.newest⟩
 
 /-- Appending an entry whose octets are already in its run is the same as `push` of
 those octets. Where storage written back as it was is the same storage, as it is for
 owned and borrowed memory, the queues are equal. -/
 theorem udpQueue_push_of_reserve {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
-    {mutP : core.convert.AsMut P (Slice U8)} (payload : SliceLawful refP mutP) {before after : Queue M P}
+    {mutP : core.convert.AsMut P (Slice U8)} (metas : SliceLawful refM mutM) (payload : SliceLawful refP mutP)
+    (keeps : SliceKeeps mutP) {before after : Queue M P} {es : List Meta} {met : Slice Meta}
     {loc rem : addresses.Address} {port : U16} {entry : Entry} {place : Usize} {data pay : Slice U8}
+    (view : UdpQueue.View refM refP before es met pay)
     (ran : Queue.reserve refM mutM refP mutP before loc rem port entry (Slice.len data) = ok (some place, after))
-    (read : refP.as_ref before.payload = ok pay) (fits : place.val + data.length ≤ pay.length)
     (there : udpRunAt pay.val place.val data.length = data.val) :
-    ∃ pushed, Queue.push refM mutM refP mutP before loc rem port entry data = ok (true, pushed) ∧
-      pushed = { after with payload := pushed.payload } ∧ refP.as_ref pushed.payload = ok pay ∧
-      (SliceKeeps mutP → pushed = after) := by
-  obtain ⟨pay0, back, hread, hmut, keep⟩ := payload before.payload
-  obtain rfl := Library.ok_inj (read.symm.trans hread)
-  have same_ : after.payload = before.payload := by
-    unfold Queue.reserve at ran
-    obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
-    cases found with
-    | none => cases (Prod.mk.inj (Library.ok_inj ran)).1
-    | some found =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-      rfl
-  have len : (Slice.len data).val = data.length := UdpLayerRfc.slice_len_val data
-  obtain ⟨last, hlast, valLast⟩ := Library.ok_of_spec (Usize.add_spec (x := place) (y := Slice.len data)
-    (by have := pay.property; scalar_tac))
-  obtain ⟨window, put_, hwindow, shape⟩ := UdpLayerRfc.range_mut_spec
-    ({ start := place, «end» := last } : core.ops.range.Range Usize) pay
-    (by show place.val ≤ last.val; omega) (by show last.val ≤ pay.length; omega)
-  have windowLen : window.length = data.length := by rw [shape.length]; show last.val - place.val = _; omega
-  obtain ⟨copied, hcopied, isData⟩ := Library.ok_of_spec
-    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 window data windowLen)
-  have unchanged : put_ data = pay := by
-    apply Slice.ext
-    rw [shape.write, Slice.setSlice!_val]
-    have fits' : place.val + data.val.length ≤ pay.val.length := fits
-    show pay.val.setSlice! place.val data.val = pay.val
-    rw [UdpLayerRfc.setSlice_eq _ _ _ fits']
-    have there' : (pay.val.drop place.val).take data.val.length = data.val := there
-    conv_rhs => rw [← List.take_append_drop place.val pay.val,
-      ← List.take_append_drop data.val.length (pay.val.drop place.val), there', List.drop_drop]
-    rw [List.append_assoc]
-  refine ⟨{ after with payload := back pay }, ?_, rfl, keep pay rfl, fun same => ?_⟩
-  · unfold Queue.push
-    simp only [ran, Std.bind_ok, uncurry_apply_pair, same_, hmut, hlast]
-    rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hwindow]
-    simp only [Std.bind_ok, uncurry_apply_pair, hcopied, isData, unchanged]
-  · rw [same _ _ _ hmut, ← same_]
-
-/-- The queue that held `es` holds `es ++ [m]`: the new entry is last. No octet of
-storage changes. -/
-theorem UdpQueueAppended.view {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
-    {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
-    {before after : Queue M P} {m : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
-    (appended : UdpQueueAppended refM before after m) (view : UdpQueue.View refM refP before es met pay)
-    (found : Queue.place refM mutM refP mutP before m.len = ok (some m.offset)) :
-    ∃ met', UdpQueue.View refM refP after (es ++ [m]) met' pay := by
-  obtain ⟨old, new, ho, hn, positive, written⟩ := appended.entries
-  obtain rfl := Library.ok_inj (view.hmeta.symm.trans ho)
-  obtain ⟨_, layout⟩ := udpPlace_layout view found
-  have size : new.length = met.length := by simp only [Slice.length, written, List.length_set]
-  have free := (udpPlace_placement view found).room
-  have held := view.len
-  rw [appended.queue]
-  refine ⟨new, hn, view.hpay, by rw [size]; exact positive, by rw [List.length_append]; simp [appended.len, held],
-    by rw [size, appended.len]; omega, by rw [size]; exact view.start, fun k hk => ?_, ?_, view.fitsP,
-    by rw [size]; exact view.fitsM⟩
-  · simp only [List.length_append, List.length_singleton] at hk
-    rw [size, written, held]
-    by_cases last : k = es.length
-    · subst last
-      rw [List.getElem?_set_self (Nat.mod_lt _ positive)]
-      simp
-    · have lt : k < es.length := by omega
-      rw [List.getElem?_set_ne (fun e => UdpQueue.mod_ne lt (by omega) e.symm), view.slots k lt,
-        List.getElem_append_left lt]
-  · show UdpRing.Layout pay.length after.tail.val ((es ++ [m]).map UdpQueue.run)
-    rw [appended.tail, List.map_append]
-    exact layout
+    Queue.push refM mutM refP mutP before loc rem port entry data = ok (true, after) := by
+  obtain ⟨_, _, mutable, push⟩ := UdpLayerTop.push_of_reserve refM mutM refP mutP (UdpLayerRfc.Lawful.of_chain metas)
+    (UdpLayerRfc.Lawful.of_chain payload) view ran there
+  rw [keeps _ _ _ mutable] at push
+  exact push
 
 end StackGlue.Poll

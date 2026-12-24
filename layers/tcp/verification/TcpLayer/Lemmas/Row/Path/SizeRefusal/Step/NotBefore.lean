@@ -56,6 +56,7 @@ theorem size_not_before_checks_tw
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
       flight := stored })
+    (keepsOwes : row.owes = true → row1.owes = true)
     (L' : List (CallsEv Msg) := clockLog ++ batch) :
     TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws final csNext
       L' at_ row1 next := by
@@ -88,7 +89,15 @@ theorem size_not_before_checks_tw
   · rw [rowShape]; exact pathNotBefore.time_wait_only at_ row selectedPath
   · rw [rowShape]; exact pathNotBefore.user_timeout_valid at_ row selectedPath
   · rw [rowShape]; exact pathNotBefore.idle_positive_and_eligible at_ row selectedPath
-  · rw [rowShape]; exact pathNotBefore.idle_deadlines_exact at_ row selectedPath
+  · have mask : row1.cold_mask = row.cold_mask := by rw [rowShape]
+    have old := pathNotBefore.idle_deadlines_exact at_ row selectedPath
+    refine ⟨by rw [rowShape]; exact old.1, by rw [rowShape]; exact old.2.1,
+      by rw [rowShape]; exact old.2.2.1, by rw [rowShape]; exact old.2.2.2.1, ?_⟩
+    exact old.2.2.2.2.frame (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+      (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+      (by rw [rowShape]) (by rw [rowShape])
+      (fun ready eligible => (ready (by rw [rowShape] at eligible; exact eligible)).imp keepsOwes
+        (fun put => by rw [mask]; exact put))
   · rw [rowShape]; exact pathNotBefore.rtt_min_floor at_ row selectedPath
   · rw [rowShape]; exact pathNotBefore.timers_wake_eq at_ row selectedPath
 

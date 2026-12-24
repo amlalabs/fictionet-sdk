@@ -1,6 +1,8 @@
 import LinkLayer.Effect.Prepare
 import RfcAcceptance
 import TcpLayer.Effect.Conn.Constants
+import StackProofs.Top.GivenTime.IpClockShipped
+import StackProofs.Top.GivenTime.IpClockWrong
 import StackProofs.Effect.Stack.DrainLinkUp
 import StackProofs.Effect.Tx.NeedsLinkDrain
 import StackProofs.Effect.Tx.HasLinkOwed

@@ -90,7 +90,7 @@ theorem ColdWildcardManyPullMove.totals {mem : memory.Memory UM U P Rows Addr} {
             log := by simp [ColdWildcardPullSource.logItems]
             answers := by
               simp only [List.mem_singleton, forall_eq, ColdWildcardPullSource.Answers]
-              rcases answer with ⟨h, _⟩ | ⟨h, _⟩ <;> exact ⟨_, h⟩
+              obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> exact ⟨_, h⟩
             wildcards := by simp [ColdWildcardPullSource.leaves, Function.comp_def]
             order := by simp [Function.comp_def], owed := by simp [noRefusal] }
   | wildcardRefused u' s1 t before after free noRefusal answer select split =>

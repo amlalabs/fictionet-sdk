@@ -20,16 +20,14 @@ def publicSourceRechecks (c : Cfg) (back : Nat) (entries : List PublicSourceEntr
   entries.filterMap fun
     | .named t => some (.source (.named (.recheck t.occ t.pos (t.pos - back) t.check
         (t.rechecked c.s4 c.s6 c.addrs).check)))
-    | .late (.named occ) pos => some (.source (.named (.recheck occ pos (pos - back) .Held
-        (ExplicitUdpTracked.rechecked c.s4 c.s6 c.addrs ⟨occ, pos, .Held⟩).check)))
-    | .wildcard _ | .bootstrap _ | .late .. => none
+    | .wildcard _ | .bootstrap _ => none
 
 theorem publicSourceRechecks_quiet (c : Cfg) (back : Nat) (entries : List PublicSourceEntry) :
     (publicSourceRechecks c back entries).model = [] ∧ (publicSourceRechecks c back entries).lookups = [] := by
   constructor <;>
   · induction entries with
     | nil => rfl
-    | cons e rest ih => rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
+    | cons e rest ih => rcases e with _ | _ | _ <;> exact ih
 
 /-- The entries of row `i`, and those behind its first. -/
 def publicSourceOn (entries : List PublicSourceEntry) (i : Usize) : List PublicSourceEntry :=
@@ -54,7 +52,7 @@ inductive PublicNamedPull (c : Cfg) (history : PublicSourceHistory) (t : Explici
           history.refusal history.lookups)
   | refused (m : Meta) (why : fictionet_interface_datagrams_with_ports.SendRefusal)
       (reason : ExplicitUdpRefusal c t.occ t.check m why) :
-      PublicNamedPull c history t (.Up (.Sent (.Refused why)))
+      PublicNamedPull c history t (.Up (.Unsent t.occ.slot why t.occ.remote))
         (history.next [] (.source (.named (.refuse t.occ why)) ::
             publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot))
           (publicSourceDropped c history.entries t.occ.slot) history.refusal
@@ -134,7 +132,7 @@ theorem publicSource_pull_named_on_rows {udp : sockets.UdpMemory UM UE U P Rows 
     (select : UdpSelectRun (udpMemOf udp) n set.udp.udp now s1 (some t.occ.slot))
     (run : udpPull (udpMemOf udp) set.udp.udp now = ok (p, u')) :
     ∃ c after, SimConfig (udpMemOf udp) c set.udp.udp.source4 set.udp.udp.source6 set.udp.udp.size4_max
-        set.udp.udp.size6_max set.udp.udp.addresses set.udp.udp.send_error set.udp.udp.send_error_at ∧
+        set.udp.udp.size6_max set.udp.udp.addresses ∧
       PublicNamedPull c history t p after ∧
       after.OnRows udp c₀ facts₀ n { set with udp := { set.udp with udp := u' } } := by
   obtain ⟨logged, q, tagged, st⟩ := initial

@@ -594,10 +594,10 @@ theorem sync_sockets_slow_tcp_event_mtu_reaches_and_live
       TcpEventMtuOpenRel tcp.fictionet_layer_tcpmemoryMemoryInst
         laws config key cookieKey initMtu tMtu
         (dynLog ++ [.setDeviceMtu s.cx.device_ip_mtu]) h := by
-  obtain ⟨hReach, -, -, -, -, hLive'⟩ :=
+  obtain ⟨hReach, -, -, -, -, -, hLive'⟩ :=
     sync_sockets_slow_prefix_step udpRows prior related live run
   have hMtu := (sync_sockets_slow_tcp_mtu_frame tcpRows run).1
-  obtain ⟨_, _, _, _, _, tMtu, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨_, _, tMtu, steps⟩ := sync_sockets_slow_factor run
   exact ⟨hReach, hLive', hMtu, tMtu, steps.setDeviceMtu,
     rel.set_device_mtu hValid steps.setDeviceMtu⟩
 
@@ -652,7 +652,7 @@ theorem sync_sockets_slow_then_active_open_event_rel
         (dynLog ++ [.setDeviceMtu s.cx.device_ip_mtu, .settle (.base ev)])
         (h ++ [.above (.call (.inl (.OpenActive at_ la lp ra rp, data))),
                .up (.answer (.inl (.Named { row := at_, generation := g }, [])))]) := by
-  obtain ⟨_, _, _, _, _, tMtu, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨_, _, tMtu, steps⟩ := sync_sockets_slow_factor run
   have htMtu_eq : tMtu = { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } :=
     tcp_set_device_mtu_eq.mp steps.setDeviceMtu
   have rel1 := rel.set_device_mtu hValid steps.setDeviceMtu

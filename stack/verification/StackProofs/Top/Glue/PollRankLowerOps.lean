@@ -1,4 +1,5 @@
 import LinkLayer.Effect.DestinationForSend
+import LinkLayer.Top.LookupRows
 import StackProofs.Top.Glue.PollRankLowerTimers
 
 /-! Same-clock Link emission budget across ARP/ND resolution retries,
@@ -19,109 +20,35 @@ theorem link_neighbours_len_eq (s : ArrayLink) : Link.neighbours_len Mem s = ok 
   apply UScalar.eq_of_val_eq
   simp [Slice.len, Array.val_to_slice, s.neighbours.property]
 
+/-- A row can ask again when it was never used or its last request is a second old. -/
+private theorem arpSlotCanAsk_iff {t : U64} {n : Neighbour} :
+    arpSlotCanAsk t n = true ↔ n.kept = .Empty ∧ n.until.val = 0 ∨ LinkLearn.Spaced n t := by
+  have zero : n.until = 0#u64 ↔ n.until.val = 0 := UScalar.eq_equiv ..
+  unfold arpSlotCanAsk whenSpaced LinkLearn.Spaced
+  rw [← zero]
+  cases n.kept <;> cases n.asked <;> simp
+
+private theorem countP_le_of_forall₂ {α : Type} {R : α → α → Prop} {p : α → Bool}
+    (back : ∀ {x y}, R x y → p y = true → p x = true) {xs ys : List α} (all : List.Forall₂ R xs ys) :
+    ys.countP p ≤ xs.countP p := by
+  induction all with
+  | nil => exact Nat.le_refl _
+  | cons first _ ih =>
+    have := back first
+    simp only [List.countP_cons]
+    split <;> split <;> simp_all
+    omega
+
+/-- A failed lookup leaves a free place, and its request was a second old. -/
 theorem fail_due_arp_work_le (eff : U64) {s s' : ArrayLink}
     (h : Link.fail_due_arp Mem s eff = ok s') : LinkWorkLe eff s s' := by
-  have hloop : ∀ (fuel : Nat) (st st' : ArrayLink) (at_ : Usize),
-      8 - at_.val ≤ fuel →
-      Link.fail_due_arp_loop Mem st eff at_ = ok st' → LinkWorkLe eff st st' := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro st st' at_ hfuel hl
-      rw [Link.fail_due_arp_loop] at hl
-      rw [link_neighbours_len_eq, Std.bind_ok] at hl
-      have hge : ¬ (at_ < 8#usize) := by scalar_tac
-      rw [ite_eq_right hge, ok.injEq] at hl
-      subst hl
-      exact LinkWorkLe.refl eff st
-    | succ k ih =>
-      intro st st' at_ hfuel hl
-      rw [Link.fail_due_arp_loop] at hl
-      rw [link_neighbours_len_eq, Std.bind_ok] at hl
-      by_cases hlt : at_ < 8#usize
-      · rw [ite_eq_left hlt, LinkLayerState.mem_nb_ref, Std.bind_ok] at hl
-        obtain ⟨n, hread, hl⟩ := Library.bind_ok_inv hl
-        have hget : st.neighbours.val[at_.val]? = some n :=
-          (LinkLayerResCap.slice_index_ok_bounds st.neighbours at_ n hread).2
-        obtain ⟨b, hb, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨st1, hst1, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨at1, hat1, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨v, hv, hvv⟩ := LinkStationSend.ok_of_spec
-          (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-        rw [hv, ok.injEq] at hat1; subst hat1
-        have h1v : (1#usize : Usize).val = 1 := rfl
-        have h1 : LinkWorkLe eff st st1 := by
-          cases hb_val : b with
-          | false =>
-            rw [hb_val, ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
-            subst hst1; exact LinkWorkLe.refl eff st
-          | true =>
-            have hunres : n.kept = .Unresolved := by
-              cases hk : n.kept <;> rw [hk, ok.injEq] at hb <;> simp [hb_val] at hb ⊢
-            rw [hb_val, ite_eq_left rfl] at hst1
-            by_cases hsent : n.sent = ARP_ATTEMPTS
-            · rw [ite_eq_left hsent] at hst1
-              obtain ⟨b1, hsp, hst1⟩ := Library.bind_ok_inv hst1
-              cases b1 with
-              | false =>
-                rw [ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
-                subst hst1; exact LinkWorkLe.refl eff st
-              | true =>
-                rw [ite_eq_left rfl] at hst1
-                have hSpaced : whenSpaced eff 1000 n.asked = true := by
-                  rw [LinkEffect.spaced_eq, ok.injEq] at hsp
-                  have hiff := (LinkEffect.spacedNow_iff n.asked eff).mp hsp
-                  cases hw : n.asked with
-                  | Never => rfl
-                  | At t =>
-                    rw [hw] at hiff
-                    simp only [whenSpaced, decide_eq_true_eq]
-                    have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
-                    omega
-                obtain ⟨_, -, hst1⟩ := Library.bind_ok_inv hst1
-                obtain ⟨⟨b2, st2⟩, hqu, hst1⟩ := Library.bind_ok_inv hst1
-                simp only [Std.uncurry_apply_pair] at hst1
-                have hqLe := queue_up_work_le eff hqu
-                have hqKeep := LinkEffect.queue_up_keeps_parts Mem hqu
-                cases b2 with
-                | false =>
-                  rw [ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
-                  subst hst1; exact hqLe
-                | true =>
-                  rw [ite_eq_left rfl] at hst1
-                  simp only [array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hst1
-                  obtain ⟨⟨n2, put⟩, hidx, hst1⟩ := Library.bind_ok_inv hst1
-                  simp only [Std.uncurry_apply_pair, lift, Std.bind_ok] at hst1
-                  cases Library.ok_inj hst1
-                  have hnbEq : st2.neighbours = st.neighbours := by
-                    have hsame := hqKeep .neighbours (by decide)
-                    simpa [LinkRecord.Part.Same] using hsame
-                  have hb2 := LinkLayerResCap.slice_index_mut_ok_bounds st2.neighbours at_ n2 put hidx
-                  have hn2 : n2 = n := by
-                    have hg2 := hb2.2.1
-                    rw [hnbEq, hget, Option.some.injEq] at hg2
-                    exact hg2.symm
-                  have harp : arpAtCount eff { st2 with
-                      neighbours := arrayMutBack st2.neighbours
-                        (put { n2 with «until» := core.num.U64.saturating_add eff st2.unreachable_ms,
-                                       kept := .Empty, want := .No }) } ≤ arpAtCount eff st2 := by
-                    unfold arpAtCount
-                    change (arrayMutBack st2.neighbours (put _)).val.countP (arpSlotCanAsk eff) ≤
-                      st2.neighbours.val.countP (arpSlotCanAsk eff)
-                    rw [hb2.2.2]
-                    refine countP_set_le st2.neighbours.val at_.val hb2.2.1 (fun _ => ?_)
-                    rw [hn2]
-                    unfold arpSlotCanAsk
-                    rw [hunres]
-                    exact hSpaced
-                  exact hqLe.trans ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, harp, rfl, rfl⟩
-            · rw [ite_eq_right hsent, ok.injEq] at hst1
-              subst hst1; exact LinkWorkLe.refl eff st
-        exact h1.trans (ih st1 st' v (by omega) hl)
-      · rw [ite_eq_right hlt, ok.injEq] at hl
-        subst hl; exact LinkWorkLe.refl eff st
-  unfold Link.fail_due_arp at h
-  exact hloop 8 s s' 0#usize (by decide) h
+  obtain ⟨frame, ended⟩ := LinkLayerTop.fail_due_arp_table h
+  have arp : arpAtCount eff s' ≤ arpAtCount eff s := countP_le_of_forall₂ (fun {n new} row can => by
+    rcases row with rfl | ⟨_, spaced, _⟩
+    · exact can
+    · exact arpSlotCanAsk_iff.mpr (.inr spaced)) ended
+  rw [frame] at arp ⊢
+  exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, arp, rfl, rfl⟩
 
 theorem request_header_work_le (eff : U64) {s s' : ArrayLink}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
@@ -150,204 +77,24 @@ theorem request_header_work_le (eff : U64) {s s' : ArrayLink}
 
 /-! ## `resolve4`, `resolve6`, `want`, `want_retry` -/
 
-private theorem oldest_of_gives_way {s : ArrayLink} {now : U64} {origin : Origin} {p : Usize}
-    (h : Link.oldest_of Mem s now origin = ok p) (hlt : p.val < 8) :
-    ∃ row, s.neighbours.val[p.val]? = some row ∧ whenSpaced now 1000 row.asked = true := by
-  cases (LinkEffect.oldest_of_effect Mem s now origin p).mp h with
-  | @scan rows last hasRef hfold =>
-    simp only [array_as_ref_eq, ok.injEq] at hasRef
-    subst hasRef
-    have hlen : Slice.len s.neighbours.to_slice = 8#usize := by
-      apply UScalar.eq_of_val_eq
-      simp [Slice.len, Array.val_to_slice, s.neighbours.property]
-    -- Induct on `LoopFold`: either best stays `8` or is replaced by a row with `givesWay` (hence `spacedNow = true`)
-    have hinv : ∀ {i : Usize} {acc acc' : Usize × U64},
-        Loop.LoopFold (Slice.len s.neighbours.to_slice)
-          (LinkEffect.OldestStep s.neighbours.to_slice now origin (Slice.len s.neighbours.to_slice))
-          i acc acc' →
-        (acc.1.val < 8 → ∃ row, s.neighbours.val[acc.1.val]? = some row ∧ whenSpaced now 1000 row.asked = true) →
-        (acc'.1.val < 8 → ∃ row, s.neighbours.val[acc'.1.val]? = some row ∧ whenSpaced now 1000 row.asked = true) := by
-      intro i acc acc' fold
-      induction fold with
-      | done => exact id
-      | step _ hstep _ _ ih =>
-        intro hpre
-        apply ih
-        cases hstep with
-        | keep _ _ => exact hpre
-        | @take _ _ n hread hrep =>
-          intro _
-          have hget : s.neighbours.val[_]? = some n :=
-            (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ n hread).2
-          have hgw : LinkEffect.givesWay n origin now = true := by
-            unfold LinkEffect.replacesBest at hrep
-            simp only [Bool.and_eq_true] at hrep
-            exact hrep.1
-          have hsp := (LinkEffect.givesWay_true hgw).spaced
-          have hiff := (LinkEffect.spacedNow_iff n.asked now).mp hsp
-          refine ⟨n, hget, ?_⟩
-          cases hw : n.asked with
-          | Never => rfl
-          | At t =>
-            rw [hw] at hiff
-            simp only [whenSpaced, decide_eq_true_eq]
-            have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
-            omega
-    exact hinv hfold (fun hbad => by dsimp only at hbad; rw [hlen] at hbad; exact absurd hbad (by decide)) hlt
-
-private theorem oldest_of_le_eight {s : ArrayLink} {now : U64} {origin : Origin} {p : Usize}
-    (h : Link.oldest_of Mem s now origin = ok p) : p.val ≤ 8 := by
-  cases (LinkEffect.oldest_of_effect Mem s now origin p).mp h with
-  | @scan rows last hasRef hfold =>
-    simp only [array_as_ref_eq, ok.injEq] at hasRef
-    subst hasRef
-    have hlen : (Slice.len s.neighbours.to_slice).val = 8 := by
-      simp [Slice.len, Array.val_to_slice, s.neighbours.property]
-    have hinv : ∀ {i : Usize} {acc acc' : Usize × U64},
-        Loop.LoopFold (Slice.len s.neighbours.to_slice)
-          (LinkEffect.OldestStep s.neighbours.to_slice now origin (Slice.len s.neighbours.to_slice))
-          i acc acc' →
-        acc.1.val ≤ 8 → acc'.1.val ≤ 8 := by
-      intro i acc acc' fold
-      induction fold with
-      | done => exact id
-      | step _ hstep _ _ ih =>
-        intro hle
-        apply ih
-        cases hstep with
-        | keep _ _ => exact hle
-        | take hread _ =>
-          have hb := (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ _ hread).1
-          have h8 : s.neighbours.val.length = 8 := s.neighbours.property
-          dsimp only; omega
-    exact hinv hfold (by dsimp only; omega)
-
-private theorem place_for_can_ask {s : ArrayLink} {now : U64} {origin : Origin} {p : Usize}
-    (h : Link.place_for Mem s now origin = ok p) (hne : p ≠ 8#usize) :
-    ∃ row, s.neighbours.val[p.val]? = some row ∧ arpSlotCanAsk now row = true := by
-  cases (LinkEffect.place_for_effect Mem s now origin p).mp h with
-  | free hlen hfree hins =>
-    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
-    obtain ⟨idx, hpost⟩ := LinkLayerState.free_arp_place_read s now
-    have heq : idx = p := Library.ok_inj (hpost.run.symm.trans hfree)
-    subst heq
-    obtain ⟨row, hget, hcase⟩ := hpost.found hins
-    refine ⟨row, hget, ?_⟩
-    rcases hcase with ⟨hEmpty, hZero⟩ | hReuse
-    · unfold arpSlotCanAsk; rw [hEmpty, hZero]; simp
-    · unfold LinkLayerState.ArpSlotReusable at hReuse
-      have hsp : whenSpaced now 1000 row.asked = true := by
-        cases hw : row.asked with
-        | Never => rfl
-        | At t =>
-          rw [hw] at hReuse
-          simp only [whenSpaced, decide_eq_true_eq]
-          have h1000 : RETRY_MS.val = 1000 := by simp [RETRY_MS]
-          cases hk : row.kept <;> rw [hk] at hReuse
-          · have hle := hReuse.2.2; dsimp only at hle; omega
-          · exact False.elim (hReuse.1 rfl)
-          · have hle := hReuse.2.2; dsimp only at hle; omega
-      unfold arpSlotCanAsk
-      cases row.kept <;> simp [hsp]
-  | peer hlen _ _ holdest _ =>
-    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
-    have hle := oldest_of_le_eight holdest
-    have hneVal : p.val ≠ 8 := fun heq => hne (UScalar.eq_of_val_eq heq)
-    obtain ⟨row, hget, hsp⟩ := oldest_of_gives_way holdest (by omega)
-    exact ⟨row, hget, by unfold arpSlotCanAsk; cases row.kept <;> simp [hsp]⟩
-  | ours hlen _ _ _ _ _ howned =>
-    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
-    have hle := oldest_of_le_eight howned
-    have hneVal : p.val ≠ 8 := fun heq => hne (UScalar.eq_of_val_eq heq)
-    obtain ⟨row, hget, hsp⟩ := oldest_of_gives_way howned (by omega)
-    exact ⟨row, hget, by unfold arpSlotCanAsk; cases row.kept <;> simp [hsp]⟩
-
+/-- A lookup's row can ask again no sooner than the row it was written over. -/
 theorem resolve4_work_le (eff : U64) {s s' : ArrayLink} {address : U32}
     (h : Link.resolve4 Mem s eff address = ok s') : LinkWorkLe eff s s' := by
-  cases (LinkEffect.resolve4_effect Mem s eff address s').mp h with
-  | group _ | failed _ _ | unaddressed _ _ _ | held _ _ _ _ _ _ _ =>
-    exact LinkWorkLe.refl eff s
-  | full _ _ _ _ _ _ _ _ _ hask =>
-    have hf := LinkLayerResCap.ask_at_fields hask
-    have hnow : s'.now = s.now := by
-      unfold Link.ask_at at hask
-      split_ifs at hask
-      · obtain ⟨_, -, hask⟩ := Library.bind_ok_inv hask
-        split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
-      · rw [Std.bind_ok] at hask
-        split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
-    exact LinkWorkLe.of_same_parts
-      (by
-        unfold Link.ask_at at hask
-        split_ifs at hask
-        · obtain ⟨_, -, hask⟩ := Library.bind_ok_inv hask
-          split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
-        · rw [Std.bind_ok] at hask
-          split_ifs at hask <;> (cases Library.ok_inj hask; rfl))
-      (by rw [hf.2.1]) (by rw [hf.2.1]) (by rw [hf.2.1]) (by rw [hf.2.1])
-      (by rw [hf.2.1]) (by rw [hf.2.1]) hf.1 hnow (by rw [hf.2.1])
-  | @taken _ at_ _ _ _ _ _ hlen _ hspot htail =>
-    rw [link_neighbours_len_eq, ok.injEq] at hlen; subst hlen
-    cases htail with
-    | noCredit _ _ _ _ => exact LinkWorkLe.refl eff s
-    | @write rows rowsMut before n back put used1 ready s1 _
-        hasRef hread _ _ hforget hasMut hwrite _ hask =>
-      simp only [array_as_ref_eq, ok.injEq] at hasRef; subst hasRef
-      have hforgetEq : s1 = { s with
-          neighbours_used := LinkEffect.grownUsed s.neighbours_used used1,
-          neighbour_hint := s1.neighbour_hint } := by
-        unfold Link.forget_neighbour_hint at hforget
-        split_ifs at hforget <;> (cases Library.ok_inj hforget; rfl)
-      have hnb1 : s1.neighbours = s.neighbours := by rw [hforgetEq]
-      rw [hnb1] at hasMut
-      simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hasMut
-      obtain ⟨rfl, rfl⟩ := hasMut
-      have hb := LinkLayerResCap.slice_index_mut_ok_bounds s.neighbours _ n put hwrite
-      have hget : s.neighbours.val[_]? = some before :=
-        (LinkLayerResCap.slice_index_ok_bounds s.neighbours _ before hread).2
-      have hnbEq : n = before := by
-        have hg := hb.2.1
-        rw [hget, Option.some.injEq] at hg
-        exact hg.symm
-      have haskKeep : s' = { s1 with
-          neighbours := arrayMutBack s.neighbours
-            (put (LinkEffect.lookupRow at_ 8#usize (LinkEffect.pendingAt at_ 8#usize before) address n)),
-          arp_due := s'.arp_due } := by
-        unfold Link.ask_at at hask
-        split_ifs at hask
-        · obtain ⟨_, -, hask⟩ := Library.bind_ok_inv hask
-          split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
-        · rw [Std.bind_ok] at hask
-          split_ifs at hask <;> (cases Library.ok_inj hask; rfl)
-      have harp : arpAtCount eff s' ≤ arpAtCount eff s := by
-        rw [haskKeep]
-        unfold arpAtCount
-        change (arrayMutBack s.neighbours (put _)).val.countP (arpSlotCanAsk eff) ≤
-          s.neighbours.val.countP (arpSlotCanAsk eff)
-        rw [hb.2.2]
-        refine countP_set_le s.neighbours.val _ hb.2.1 (fun hnew => ?_)
-        cases hspot with
-        | fresh hlacks hplace hroom =>
-          obtain ⟨row, hrowGet, hcan⟩ := place_for_can_ask hplace hroom
-          rw [hb.2.1, Option.some.injEq] at hrowGet
-          rw [hrowGet]
-          exact hcan
-        | own hhas _ =>
-          unfold LinkEffect.lookupRow LinkEffect.startRow at hnew
-          rw [ite_eq_right hhas] at hnew
-          have hasked : (if LinkEffect.pendingAt at_ 8#usize before = true then n else { n with sent := 0#u8 }).asked = n.asked := by
-            split <;> rfl
-          unfold arpSlotCanAsk at hnew ⊢
-          dsimp only at hnew
-          rw [hasked] at hnew
-          cases n.kept <;> simp [hnew]
-      exact ⟨by rw [haskKeep, hforgetEq],
-        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
-        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
-        by rw [haskKeep, hforgetEq]; exact Nat.le_refl _,
-        harp,
-        by rw [haskKeep, hforgetEq],
-        by rw [haskKeep, hforgetEq]⟩
+  obtain ⟨frame, table⟩ := LinkLayerTop.resolve4_table h
+  have arp : arpAtCount eff s' ≤ arpAtCount eff s := by
+    change (LinkLearn.rows s').countP _ ≤ (LinkLearn.rows s).countP _
+    rcases table with same | ⟨i, n, new, here, rows, waits, asked⟩
+    · rw [same]
+    · rw [rows]
+      refine countP_set_le _ _ here fun can => arpSlotCanAsk_iff.mpr ?_
+      rcases arpSlotCanAsk_iff.mp can with ⟨empty, _⟩ | spaced
+      · simp [LinkLearn.Waiting, empty] at waits
+      · rcases asked with kept | (unused | ⟨late, _⟩) | late
+        · exact .inr (by unfold LinkLearn.Spaced at spaced ⊢; rwa [kept] at spaced)
+        · exact .inl unused
+        all_goals exact .inr late
+  rw [frame] at arp ⊢
+  exact ⟨Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, arp, rfl, rfl⟩
 
 theorem resolve6_now_work_le (eff : U64) {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : LinkWorkLe eff s s' := by

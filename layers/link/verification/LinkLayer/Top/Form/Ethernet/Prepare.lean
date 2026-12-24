@@ -1,5 +1,6 @@
 import LinkLayer.Top.Form.EventSetting
 import LinkLayer.Top.Form.Ethernet.Emit
+import LinkLayer.Top.Form.FirstSolicit
 
 /-! # `prepare` on Ethernet with IPv6 -/
 
@@ -263,7 +264,7 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
         times inv' hsol' (LinkLayerWakeProgress.prepare_preserves_resolution_capacity inv hcap hprep_eq)
         hclk' hclean'
     refine ⟨none, s', es_all.map LinkConfigEv.normal, hprep_eq, by simpa using fpost.rel, fpost.at_time,
-      (fun _ hc => by cases hc), (fun _ => ⟨?_, fun _ => ⟨fun _ _ _ hd => hd, ?_⟩⟩), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
+      (fun _ hc => by cases hc), (fun _ => ⟨?_, fun _ => ⟨fun w hw later => ?_, ?_⟩⟩), linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp)⟩
     · rw [hclk]
       apply linkConfig_onTime_of_cleanAt body.runs fpost.runs inv fpost.inv hquiet (le_max_left _ _)
         (by rw [fpost.inv.clock_eq, hs'_now, hnow1_val]; omega)
@@ -271,6 +272,9 @@ theorem linkConfigRel_prepare_spec {c₀ : _root_.Link.Calls.Config}
       have hcl_now := fpost.clean hcl
       rw [← hnow1_val, ← hs'_now] at hcl_now ⊢
       exact deps.prepare_none_not_overdue now inv hcap fpost.inv hprep_eq fpost.late hcl_now
+    · have clock : (linkConfigRfc c₀).clock l now = s'.now.val := by rw [hclk, hs'_now, hnow1_val]
+      rw [clock] at later ⊢
+      exact linkConfig_not_due_before_wake (linkConfigRuns_append_normal body.runs fpost.runs) fpost.inv hsol' hw later
     · intro w hw hw_max hrec
       exact linkConfigRel_quiescent_finished fpost.inv (linkConfigRuns_append_normal body.runs fpost.runs)
         hw hw_max fpost.table_fresh hrec

@@ -87,7 +87,7 @@ structure PublicCrossed (p : PublicProfile) (m : PublicModel p) : Prop where
   tcp : Kept (TcpLayerTopJoin.openResolutionFormWithSettle m.base.tcpCfg m.base.mtu m.base.tcpKey m.base.cookieKey)
     TcpLayerTopJoin.tcpReadingWithSettle m.tcpLog m.tcpEvents
   udp : Kept (retainedUdpForm m.base.udpFacts m.base.udpCfg) publicUdpReading m.udp.ordinary m.udp.log.model
-  upper : ∃ crossed H, PublicUdpCrossing m.udp.log crossed ∧ UdpEndsRead m.accepted m.ended crossed ∧
+  upper : ∃ crossed H, PublicUdpCrossing [] m.udp.log crossed ∧ UdpEndsRead m.accepted m.ended crossed ∧
     LinkedRecords (unlesson ipLessonCall ipLessonAnswer m.ipEvents) H ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL H m.tcpEvents crossed
 

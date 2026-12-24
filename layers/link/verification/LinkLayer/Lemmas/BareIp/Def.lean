@@ -18,7 +18,7 @@ namespace LinkLayerBareIp
 
 /-- With no open lookup, the ARP failure pass changes nothing. -/
 theorem fail_due_arp_idle (s : ArrayLink) (t : U64)
-    (idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved) : Link.fail_due_arp Mem s t = ok s :=
+    (idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept) : Link.fail_due_arp Mem s t = ok s :=
   fail_due_arp_stalled s t (.inr fun n member due => idle n member due.1)
 
 /-- What `BareIpInv` says of each own address `o`, by name. -/
@@ -31,8 +31,8 @@ structure OwnAssignedFacts (o : nd.Own) : Prop where
 
 /-- State invariant for a `Link<Arrays>` running on `Medium.Ip` (`c.bareIp = true`). With `ahead` the rules'
 clock may be ahead of the link's: time passed and the link was not told. -/
-structure BareIpInv (ahead : Prop) (c : _root_.Link.Calls.Config) (s : ArrayLink)
-    (q : _root_.Link.Calls.State) : Prop where
+structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (ahead : Prop := False) : Prop where
   bareIp_true : c.bareIp = true
   transmits_zero : c.transmits = 0
   maxAddrs4_eq : c.maxAddrs4 = some 4
@@ -49,10 +49,10 @@ structure BareIpInv (ahead : Prop) (c : _root_.Link.Calls.Config) (s : ArrayLink
   arp_asked_nil : q.arp.asked = []
   addrs4_len : s.addresses_len.val ≤ 4
   addrs4_nodup : (s.addresses.val.take s.addresses_len.val).Nodup
-  addrs4_eq : q.addrs4 = (s.addresses.val.take s.addresses_len.val).map
-    fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)
+  addrs4_perm : q.addrs4.Perm ((s.addresses.val.take s.addresses_len.val).map
+    fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a))
   /-- No row is an open lookup: it is empty, or the user taught it. -/
-  nb_idle : ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
+  nb_idle : ∀ n ∈ s.neighbours.val, ¬ LinkEffect.isPending n.kept ∧ n.want = .No ∧ n.asked = .Never
   arp_due_max : s.arp_due = core.num.U64.MAX
   deferred_never : s.deferred = .Never
   keep_ms_pos : 0 < s.keep_ms.val
@@ -91,10 +91,10 @@ structure BareIpInv (ahead : Prop) (c : _root_.Link.Calls.Config) (s : ArrayLink
 
 variable {ahead : Prop} {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
 
-theorem BareIpInv.clock_eq (inv : BareIpInv False c s q) : q.arp.clock = s.now.val :=
+theorem BareIpInv.clock_eq (inv : BareIpInv c s q) : q.arp.clock = s.now.val :=
   inv.clock.2.resolve_left id
 
-theorem BareIpInv.to_ahead (inv : BareIpInv ahead c s q) : BareIpInv True c s q :=
+theorem BareIpInv.to_ahead (inv : BareIpInv (ahead := ahead) c s q) : BareIpInv (ahead := True) c s q :=
   { inv with clock := ⟨inv.clock.1, .inl trivial⟩ }
 
 /-- Top-level relation for `Medium.Ip`: `Runs` + `Kept` + `BareIpInv`, with the link told of all time that passed. -/
@@ -113,6 +113,6 @@ def BareIpRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
     Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q ∧
     Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h ∧
-    BareIpInv False c s q
+    BareIpInv c s q
 
 end LinkLayerBareIp

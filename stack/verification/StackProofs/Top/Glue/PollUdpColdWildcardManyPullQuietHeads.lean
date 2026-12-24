@@ -35,9 +35,8 @@ theorem ColdWildcardManyTableState.with_deferrals {mem : memory.Memory UM U P Ro
     ColdWildcardManyTableState mem c₀ facts₀ n u' l h q tagged (tracked.map (·.settled)) none wcLog := by
   have body := st.body.settled.with_deferrals (deferredAt := u'.deferred_at) (turn := u'.turn)
     (chosen := u'.chosen) laws count rows
-  have notUnfit := st.notUnfit
   rw [frame]
-  exact ⟨st.run, st.kept, notUnfit, body, st.slotSound⟩
+  exact ⟨st.run, st.kept, body, st.slotSound⟩
 
 /-- The drop of a chosen head, read from the state before the selection. -/
 theorem UdpHeadTaken.dropped {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsMh mem))
@@ -127,13 +126,15 @@ theorem ColdWildcardManyTableState.pull_ordinary_head {mem : memory.Memory UM U 
       (by simp [q', tagged']), ?_⟩
     dsimp only [q', tagged']
     rw [← noErrors, List.map_append]
-  obtain ⟨ab, answerEq, reading, answer⟩ : ∃ ab, answerOf false notLocal = .Up ab ∧
-      udpPullReading.up (.record ab) (.inl (.result (.send (.refused why)))) ∧
-      ((.Up ab = (.Up (.Sent (.Refused .DoesNotFit)) : layer.Pulled Ab) ∧ why = .doesNotFit) ∨
-       (.Up ab = (.Up (.Sent (.Refused .SourceNotLocal)) : layer.Pulled Ab) ∧ why = .sourceNotLocal)) := by
+  have answer : UdpRefusalAnswer (answerOf i m false notLocal) i packet why := by
+    refine ⟨m.remote, send.destination, ?_⟩
     rcases reason with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact ⟨_, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
-    · exact ⟨_, rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
+    · exact .inl ⟨rfl, rfl⟩
+    · exact .inr ⟨rfl, rfl⟩
+  obtain ⟨ab, answerEq, reading⟩ : ∃ ab, answerOf i m false notLocal = .Up ab ∧
+      udpPullReading.up (.record ab) (.inl (.result (.send (.refused why)))) := by
+    rcases reason with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨_, rfl, rfl⟩
+  rw [answerEq] at answer
   have run' := Rfc.Runs.snoc st.run step
   have kept' : Kept (retainedUdpForm facts₀ c₀) udpPullReading
       (l ++ [coldWildcardOrdinaryRefusal c₀ q packet why]) (h ++ pulled (.Up ab)) :=
@@ -152,11 +153,10 @@ theorem ColdWildcardManyTableState.pull_ordinary_head {mem : memory.Memory UM U 
       · subst e; rfl
       · rw [ite_eq_right e, ite_eq_right e])
     (fun j => by rw [projectUdpHistory_append, ups_append]; exact handlePort_append _ _ _)
-  refine ⟨.Up ab, u', answerEq ▸ taken.refused _ now verdict,
+  refine ⟨.Up ab, u', answerEq ▸ taken.refused m _ now verdict,
     .ordinaryRefused i s1 earlier later packet why q' answer select split noEarlier behind
       (taken.dropped laws select inside row queue.view send) rfl rfl
-      ⟨run', kept', Or.inl ?_, body, fun _ p hp => st.slotSound noErrors p ?_⟩⟩
-  · rw [taken.frame]; exact noError
+      ⟨run', kept', body, fun _ p hp => st.slotSound noErrors p ?_⟩⟩
   · rw [allPending]
     rw [show q'.res.pending = earlier.map Prod.snd ++ later.map Prod.snd by simp [q', tagged']] at hp
     rcases List.mem_append.mp hp with hl | hr
@@ -169,13 +169,13 @@ theorem ColdWildcardEntryMatch.head_verdict {mem : memory.Memory UM U P Rows Add
     {s : UdpState} {i : Usize} {m : Meta} {occ : ColdWildcardOccurrence} {check : SourceCheck}
     {pay : List U8} (entry : ColdWildcardEntryMatch occ check pay m)
     (hCheck : check = .Unchecked ∨ check = .Held)
-    (config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at)
+    (config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses)
     (first : Udp.first mem s i = ok (some m)) :
     ∃ b, udpHeadSendable mem s m = ok b ∧ (b = false →
       (check = .Unchecked ∧ coldWildcardNoSource occ.family s.source4 s.source6 ∧
-        ∃ notLocal, Verdict mem s i false true notLocal) ∨
+        ∃ notLocal, Verdict mem s i m false true notLocal) ∨
       (fits_family m.remote m.len s.size4_max s.size6_max = ok false ∧
-        Verdict mem s i false false false)) := by
+        Verdict mem s i m false false false)) := by
   have copied := (first_copy_ok mem _ _ _).mpr first
   have named := coldWildcard_not_bootstrap_unspecified (mem := mem) s.bootstrap entry hCheck
   have family : coldWildcardFamilyMatches occ.family m.remote := entry.remoteEq ▸ occ.remoteOk
@@ -298,14 +298,13 @@ theorem ColdWildcardManyTableState.pull_tracked_head {mem : memory.Memory UM U P
       dsimp only [udp, sending]
       rw [st.body.queueMap, agrees, ← errs]
     rw [sameRun] at body
-    refine ⟨.Up (.Sent (.Refused .DoesNotFit)), u', taken.refused _ now verdict,
+    refine ⟨.Up (.Unsent t.occ.slot .DoesNotFit t.occ.remote), u', entry.remoteEq ▸ taken.refused m _ now verdict,
       .wildcardRefused t s1 before after rfl select split head others behind (fun len lenEq => ?_)
         (taken.dropped laws select inside row queue.view ⟨check, hCheck, entry⟩)
-        ⟨st.run, st.kept, Or.inl ?_, body, st.slotSound⟩⟩
-    · rw [← z4, ← z6, ← entry.remoteEq,
-        show len = m.len from UScalar.eq_of_val_eq (lenEq.trans entry.lenEq.symm)]
-      exact unfit
-    · rw [taken.frame]; exact noError
+        ⟨st.run, st.kept, body, st.slotSound⟩⟩
+    rw [← z4, ← z6, ← entry.remoteEq,
+      show len = m.len from UScalar.eq_of_val_eq (lenEq.trans entry.lenEq.symm)]
+    exact unfit
 
 end ColdWildcardManyPullHeads
 

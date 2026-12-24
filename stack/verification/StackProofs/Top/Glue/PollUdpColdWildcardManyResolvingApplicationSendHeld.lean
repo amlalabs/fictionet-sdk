@@ -83,49 +83,50 @@ theorem coldWildcardResolving_send_held_of_run {udp : sockets.UdpMemory UM UE U 
     (table : UdpSocketTableInv udp set.udp) (tag : handle.tag ≠ 0#u64)
     (rowOf : sockets.udp.UdpSockets.row_of udp set.udp handle = ok (.Ok slot))
     (rowAt : (udpRowsOf udp).row set.udp.udp.rows slot = ok (some row))
-    (everyAddress : row.address = none) (noSource : to_.local = none)
+    (everyAddress : row.address = none) (noSource : UdpNamesEvery row to_)
     (checked : (∀ o, to_.remote.address = .V4 o → row.checked4 = .Held ∧
         coldWildcardFallbackOk .v4 set.udp.udp.source4 set.udp.udp.source6 = true) ∧
       (∀ o, to_.remote.address = .V6 o → row.checked6 = .Held ∧
         coldWildcardFallbackOk .v6 set.udp.udp.source4 set.udp.udp.source6 = true))
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Ok (), us')) :
-    ∃ entry occ tx' es met at' met', ∃ pay pay' : Slice U8, occ.SentFrom slot row entry to_ data ∧
+    ∃ entry occ tx' es met at' waited met', ∃ pay pay' : Slice U8, occ.SentFrom slot row entry to_ data ∧
       UdpReadySendWriteback udp set.udp us' data to_ slot row entry (coldWildcardZeroAddr occ.family) .Held tx' ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay ∧
       View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
         (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx'
-        (es ++ [udpReadySendMeta row to_ entry (coldWildcardZeroAddr occ.family) .Held data at']) met' pay' ∧
-      (∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e) ∧
+        (waited ++ [udpReadySendMeta row to_ entry (coldWildcardZeroAddr occ.family) .Held data at']) met' pay' ∧
+      (waited.map (waitingOf pay'.val) = es.map (waitingOf pay.val)) ∧
       (∀ t ∈ history.base.tracked, t.KeptAhead (udpMemOf udp) set.udp.udp.rows us'.udp.rows) ∧
       (∀ t ∈ history.base.tracked, t.occ.slot = slot → t.pos < es.length) ∧
       ∀ noted : List ColdWildcardEvent, (history.next ⟨[], [], noted⟩
         (history.base.tracked ++ [⟨occ, es.length, .syncedHeld⟩]) history.base.refusal history.lookups []).At
         udp c₀ facts₀ n { set with udp := us' } := by
-  -- The endpoints native `ends_of` gave the push.
+  -- The endpoints native code gave the push.
   obtain ⟨slot₁, row₁, entry, loc, check, input⟩ := udpReadySendInput_of_send_slice storage entriesLaw ran
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (input.rowOf.symm.trans rowOf))
   obtain rfl := Option.some.inj (Library.ok_inj (input.rowAt.symm.trans rowAt))
-  obtain ⟨srcPort, dstPort, _, _⟩ := ends_of_classify input.source
-  obtain ⟨family, match_, rfl, rfl, fallback⟩ := ends_of_wildcard_held input.source everyAddress noSource checked
+  obtain ⟨srcPort, dstPort, _, _⟩ := udpEndsFrom_classify input.source
+  obtain ⟨family, match_, rfl, rfl, fallback⟩ := ends_of_wildcard_held
+    ((udpEndsFrom_every everyAddress noSource).symm.trans input.source) everyAddress rfl checked
   obtain ⟨tx', wrote⟩ := udpSockets_send_slice_ready_writeback storage entriesLaw table tag input ran
   let occ : ColdWildcardOccurrence :=
     { slot := slot₁, family := family, srcPort := row₁.port, dstPort := to_.remote.port
       remote := to_.remote.address, hop := entry.hop_limit, df := entry.df_mode, payload := data.val
       remoteOk := match_, srcPortNz := srcPort, dstPortNz := dstPort }
   obtain ⟨es, met, pay, view⟩ := initial.send_reads storage rowAt
-  obtain ⟨taken, tx₁, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
+  obtain ⟨taken, tx₁, outRan, out⟩ := UdpLayerTop.push_joins _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) view (coldWildcardZeroAddr family) to_.remote.address to_.remote.port
     (.Outbound row₁.port .Held 0#u8 entry.hop_limit entry.df_mode) data
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans wrote.push))
-  obtain ⟨at', met', pay', queued⟩ := out.queued rfl
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (outRan.symm.trans wrote.push))
+  obtain ⟨at', waited, met', pay', queued⟩ := out.joined rfl
   have step := initial.wildcard_appended storage (t := ⟨occ, es.length, .syncedHeld⟩) wrote.socketCount
     ⟨wrote.udpFrame, wrote.rowCount, rowAt, wrote.rowAt, wrote.rowOther⟩ view queued.view queued.pay_len
-    queued.keeps rfl (.inr ⟨rfl, fallback⟩) rfl
-    ⟨rfl, rfl, rfl, rfl, queued.reads, by simp [occ]⟩
-  exact ⟨entry, occ, tx₁, es, met, at', met', pay, pay', ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, wrote, view,
-    queued.view, queued.keeps, (step []).1, (step []).2.1, fun noted => (step noted).2.2⟩
+    queued.older rfl (.inr ⟨rfl, fallback⟩) rfl
+    ⟨rfl, rfl, rfl, rfl, queued.newest, by simp [occ]⟩
+  exact ⟨entry, occ, tx₁, es, met, at', waited, met', pay, pay', ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, wrote, view,
+    queued.view, queued.older, (step []).1, (step []).2.1, fun noted => (step noted).2.2⟩
 
 #print axioms coldWildcardResolving_send_held_of_run
 

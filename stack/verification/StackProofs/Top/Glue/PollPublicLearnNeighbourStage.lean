@@ -76,12 +76,12 @@ theorem LearnShown.of_taught {events : List LinkConfigEv} {own : List _root_.Lin
 
 /-- The call moves the Link's history by the events `LearnShown` names, which cross no side. -/
 theorem stack_learn_neighbour4_stage {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : Medium} {target : U64}
-    {l : List LinkConfigEv} {h : LinkCrossed}
-    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage before.link target l h)
+    {l : List LinkConfigEv} {h : LinkCrossed} {ahead : Prop}
+    (stage : (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage before.link target l h)
     (on : before.link.medium = medium) (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
     (ran : Stack.learn_neighbour4 above before u address mac = ok (after, u')) :
     ∃ events, LearnShown medium before after address mac events ∧
-      (configuredLinkStagedClockLaws R MB cfg mtu medium).Stage after.link (linkCallClock before) (l ++ events) h := by
+      (configuredLinkStagedClockLaws R MB cfg mtu medium ahead).Stage after.link (linkCallClock before) (l ++ events) h := by
   have limit : after.link.receive_limit = before.link.receive_limit :=
     let ⟨_, _, _, learned, _, _, same⟩ := StackEffect.learn_neighbour4_ran ran
     same ▸ LinkLayerTop.learn_keeps_receive_limit learned

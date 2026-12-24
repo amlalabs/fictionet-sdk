@@ -91,8 +91,8 @@ the row's sources again: `sock` became `sock'` and the entries `rest` became `re
 structure UdpHeadTaken (mem : memory.Memory UM U P Rows Addr) (s4 : U32) (s6 : U128)
     (addrs : UdpEffect.AddressLists) (u u' : UdpState) (i : Usize) (sock sock' : Socket U P)
     (rest rest' : List Meta) (met' : Slice Meta) (pay : Slice U8) : Prop where
-  refused : ∀ notLocal now, Verdict mem u i false false notLocal →
-    Udp.unsendable mem u i now = ok (answerOf false notLocal, u')
+  refused : ∀ m notLocal now, Verdict mem u i m false false notLocal →
+    Udp.unsendable mem u i now = ok (answerOf i m false notLocal, u')
   frame : u' = { u with rows := u'.rows }
   count : (uRowsTk mem).count u'.rows = (uRowsTk mem).count u.rows
   other : ∀ j, j ≠ i → (uRowsTk mem).row u'.rows j = (uRowsTk mem).row u.rows j
@@ -130,7 +130,7 @@ theorem udp_head_taken {mem : memory.Memory UM U P Rows Addr}
     socket_check_source_view hM u.source4 u.source6 reads (sock := popped) view1
   have write2 := laws.law.write uRef.rows i popped back2 acc2.row_mut sock'
   exact ⟨{ uRef with rows := back2 (some sock') }, sock', rest', met',
-    { refused := fun _ _ verdict =>
+    { refused := fun _ _ _ verdict =>
         unsendable_of_run mem (.checked verdict (.dropped refuse) (.some acc2.row_mut recheck))
       frame := rfl
       count := write2.count.trans write.count

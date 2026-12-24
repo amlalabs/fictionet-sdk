@@ -2,7 +2,7 @@
 module
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 import all FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
-public import FictionetLayerLinkCounted.Link_broadcast4_loop
+public import FictionetLayerLinkCounted.Link_broadcast_hop4
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
 public import FictionetLayerLinkCounted.Link_next_arp_loop
 public import FictionetLayerLinkCounted.Link_trim_neighbours_loop
@@ -71,7 +71,7 @@ def Link.set_ipv4_broadcasts_loop1
         t2)
     let n1 ← _root_.Counted.lift (Slice.index_usize s at1)
     let b ←
-      Link.broadcast4 memoryMemoryInst
+      Link.broadcast_hop4 memoryMemoryInst
         {
           medium := m,
           receive_limit := i,
@@ -304,7 +304,7 @@ theorem Link.set_ipv4_broadcasts_loop1.up
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (at1 : Std.Usize)  :
     Up (fictionet_layer_link.Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1) (Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1) := by
-  have := @fictionet_layer_link.Counted.Link.broadcast4.up
+  have := @fictionet_layer_link.Counted.Link.broadcast_hop4.up
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.up
   have := @fictionet_layer_link.Counted.spaced.up
   apply (up_iff_okThen _ _).mpr
@@ -340,7 +340,7 @@ theorem Link.set_ipv4_broadcasts_loop1.down
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
   (w2 : When) (at1 : Std.Usize)  :
     Down (fictionet_layer_link.Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1) (Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 i7 n t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 at1) := by
-  have := @fictionet_layer_link.Counted.Link.broadcast4.down
+  have := @fictionet_layer_link.Counted.Link.broadcast_hop4.down
   have := @fictionet_layer_link.Counted.Link.forget_neighbour_hint.down
   have := @fictionet_layer_link.Counted.spaced.down
   apply (down_iff_okThen _ _).mpr
