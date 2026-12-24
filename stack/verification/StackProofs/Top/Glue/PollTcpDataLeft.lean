@@ -1,5 +1,5 @@
 import StackProofs.Effect.Sockets.TcpAbort
-import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
+import StackProofs.Top.Glue.PollPublicTcpReportReadsState
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
@@ -117,14 +117,14 @@ theorem tcp_send_slice_left
     (law : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {data : Slice U8} {answer : core.result.Result Usize sockets.tcp.SendError} {es : Slice sockets.TcpEntry}
-    (row : sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok at_))
+    {entry : sockets.TcpEntry} (selected : TcpEntryAt tcp ts h at_ entry)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es)
     (run : sockets.tcp_data.TcpSockets.send_slice tcp ts h data = ok (answer, ts')) :
     ts'.epoch = ts.epoch ∧ ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧ (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
       ∀ e, es[at_]? = some e → es'[at_]? = some { e with room := if ts.room_given then 0#usize else e.room } := by
   unfold sockets.tcp_data.TcpSockets.send_slice at run
-  rw [row, Std.bind_ok] at run
+  rw [selected.selected, Std.bind_ok] at run
   obtain ⟨ts1, drop, run⟩ := Library.bind_ok_inv run
   have left : ts'.entries = ts1.entries ∧ ts'.epoch = ts1.epoch := by
     obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -149,7 +149,7 @@ theorem tcp_send_slice_left
     obtain ⟨_, _, read', write', kept⟩ := law ts.entries
     obtain rfl := Library.ok_inj (read.symm.trans read')
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (write'.symm.trans write)
-    obtain ⟨_, e, again, -, here, -⟩ := tcpSockets_row_of_ok_iff.mp row
+    obtain ⟨_, again, here⟩ := selected.read
     obtain rfl := Library.ok_inj (read.symm.trans again)
     rw [here, Option.map_some, ite_eq_left given]
     refine ⟨rfl, _, kept _ (by simp [Slice.length]), by simp [Slice.length],
@@ -158,7 +158,7 @@ theorem tcp_send_slice_left
     exact slice_set_opt_some_getElem?_self es at_ _
       (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val es at_).symm.trans here)).1
   · next none_ =>
-    obtain rfl := Library.ok_inj drop
+    cases Library.ok_inj drop
     rw [ite_eq_right none_]
     exact ⟨rfl, es, read, rfl, fun _ _ => rfl, fun _ here => here⟩
 

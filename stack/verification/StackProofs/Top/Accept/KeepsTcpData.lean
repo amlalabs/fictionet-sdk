@@ -183,8 +183,8 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
     | Err _ => exact ⟨_, told_.2.1⟩
   obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
   refine keeps_data stands saw reached shown read tells clock made went minted selected.selected
-    (tcp_send_slice_left p.storage.tcpEntries selected.selected entries ran).1
-    (fun es read => (tcp_send_slice_left p.storage.tcpEntries selected.selected read ran).2)
+    (tcp_send_slice_left p.storage.tcpEntries selected entries ran).1
+    (fun es read => (tcp_send_slice_left p.storage.tcpEntries selected read ran).2)
     (one.imp_right fun ⟨_, _, _, is⟩ => ⟨_, _, _, is, fun _ _ => nofun⟩)
     (fun c mem who count data is => (asked c mem who count data is).elim) (taken := [])
     (fun _ _ => gave_nothing fun who count data _ mem => (asked _ mem who count data rfl).elim) is
