@@ -1,10 +1,15 @@
+import StackProofs.Effect.AddTcp
+import StackProofs.Effect.Sockets.TcpAdd
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Accept.PolledTcp
 import StackProofs.Top.Accept.TcpClockKept
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
+import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PollTcpLeavingKept
+import StackProofs.Top.Glue.PollTcpRowsNumberedCalls
 
 /-! # Every public call keeps what stands of the rows that sockets left
 
@@ -178,7 +183,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
   have moved {reads : U64} (moved : TcpTablePolled p.tcp p.udp reads before.sockets.tcp after.sockets) :
       TcpLeavingKept p.tcp after.sockets.tcp :=
     moved.leaving_kept entries laws (reached.tcpTableKept table call).seated
-      (fun off _ _ => TcpTop.reports_none later.tcp off) kept
+      (fun off _ _ slot => TcpTop.reports_none later.tcp off slot) kept
   cases isPoll : polls (shownBy call) with
   | true => exact moved (reached.tcp_polled call isPoll).choose_spec
   | false =>
