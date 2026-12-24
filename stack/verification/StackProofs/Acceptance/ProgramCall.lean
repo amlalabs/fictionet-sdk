@@ -271,6 +271,8 @@ inductive UserCall where
   | refused (call : TcpHostCall) (why : TcpError)
   /-- A status, or an answer that is not one of the call. -/
   | else_ (call : TcpHostCall) (answer : TcpHostAnswer)
+  /-- A call without its answer right after it. TCP answers a call before anything else passes. -/
+  | unanswered (call : TcpHostCall)
 
 def userCallOf (call : TcpHostCall) (data : Slice U8) (answer : TcpHostAnswer) (out : List U8) : UserCall :=
   match call, answer with
@@ -288,6 +290,7 @@ def userCallOf (call : TcpHostCall) (data : Slice U8) (answer : TcpHostAnswer) (
 def userCalls : List TcpLayerTopJoin.LayerEvSettle → List UserCall
   | .above (.call (.inl (call, data))) :: .up (.answer (.inl (answer, out))) :: rest =>
     userCallOf call data answer out :: userCalls rest
+  | .above (.call (.inl (call, _))) :: rest => .unanswered call :: userCalls rest
   | _ :: rest => userCalls rest
   | [] => []
 
