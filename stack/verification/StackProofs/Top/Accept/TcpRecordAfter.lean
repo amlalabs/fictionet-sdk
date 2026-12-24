@@ -162,18 +162,17 @@ theorem StandsWith.shown_after (stands : StandsWith codeOffsets s n before m g r
     · obtain ⟨-, cs, c, clog, -, reads, now, -, over⟩ := ended_
       rw [tcpHost_code, codeOffsets_cookie] at reads
       exact nomatch (going cs reads c clog now).symm.trans over
+  have none_ : ∀ who count data, .above (.call (.inl (.ReceiveRead who count, data))) ∈ tcpHostEvents calls → who ≠ nm := by
+    intro who count data asked
+    obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
+    rcases List.mem_pair.mp is with is | is <;> cases is
+    exact none_ nm has who count data _ member
   refine ⟨nm, has, ?_⟩
-  rcases TcpTop.waits_stay rel appended read read' owned numbered held (fun who count data asked => ?_) runs runs'
-    waited with front | ⟨nothing, over⟩
+  rcases TcpTop.waits_stay rel appended read read' owned numbered held none_ runs runs' waited with front | ⟨nothing, over⟩
   · exact .inl (receivable_of_readable rel' runs' front some_)
   · rw [← log] at over
     exact .inr ⟨noneWaits_of_empty_readable rel' ⟨numbered, row', read', held.generation.trans owned.1,
       held.orphaned.trans owned.2⟩ runs' (List.append_eq_nil_iff.mp nothing), connectionNow_of_log over⟩
-  · obtain ⟨⟨_, _⟩, member, is⟩ := List.mem_flatMap.mp asked
-    rcases List.mem_pair.mp is with is | is
-    · cases is
-      exact none_ nm has who count data _ member
-    · cases is
 
 /-- Calls with no report of a connection. -/
 theorem reportsOn_nil {calls : List (TcpSettleCall × TcpSettleAnswer)}
@@ -246,7 +245,8 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r)
       rw [closed] at waits
       rcases waits with is | is <;> cases is
     · unfold TcpTop.BeforeEstablished
-      cases state : row.incarnation.state <;> simp_all [tcpSocketState]
+      revert waits
+      cases row.incarnation.state <;> simp [tcpSocketState]
   · intro notListen notSent notReceived notClosed
     refine connectionNow_of_log ((TcpTop.open_row_handshake rel read same ?_).mono fun _ _ said => said.2 ?_)
     · intro closed
