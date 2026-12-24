@@ -86,7 +86,8 @@ theorem tcp_set_options_sets_kept (counted : TcpEntriesCounted tcp one) (tag : h
       intro c mem nm setting data is
       obtain ⟨_, _, rfl⟩ := sets.2 c mem
       cases is
-      exact ⟨_, _, read', wrote e here, counted.named tag row read here, opened⟩
+      have inUse := counted.named tag row read here
+      exact ⟨_, _, read', wrote e here, inUse, opened⟩
 
 /-- The entry `add_tcp` gives keeps no connection, so its first options make no host call. -/
 theorem tcpSetOptionsCalls_added {options answer}
