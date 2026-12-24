@@ -40,8 +40,8 @@ private theorem start_udp_entries_empty (start : PublicNetStart p state) {row : 
   obtain ⟨es, read, elem⟩ := at_
   have lt := (List.getElem?_eq_some_iff.mp elem).1
   have empty := (udpSocketTableInv_of_new p.storage.udpLayer.rows p.storage.udpEntries start.udpNew
-    start.socketsNew).2 es read row.val lt
-  exact Option.some.inj (elem.symm.trans empty)
+    start.socketsNew).2 es read (UScalar.cast .Usize row) (by rwa [handleRow_val])
+  exact Option.some.inj (elem.symm.trans (handleRow_val row ▸ empty))
 
 /-- **The first ledger is true of a fresh network**, for all settings that are as asked. -/
 theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Settings} (asked : MadeAsAsked o start s)
@@ -54,15 +54,13 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
   have noTcpNamed : ∀ h e, ¬ TcpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_tcp_entries_empty start at_
-    rw [empty] at tag
-    exact minted tag.symm
+    exact minted (by simpa [empty, sockets.TcpEntry.EMPTY] using tag.symm)
   have noUdpNamed : ∀ h e, ¬ UdpNamed state.sockets h e := by
     intro h e ⟨minted, at_, tag⟩
     have empty := start_udp_entries_empty start at_
-    rw [empty] at tag
-    exact minted tag.symm
+    exact minted (by simpa [empty, sockets.UdpEntry.EMPTY] using tag.symm)
   exact
-    { tcps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
+    { tcps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noTcpNamed h e named).elim⟩
       tcpOnce := List.nodup_nil
       unheld := fun _ _ => rfl
       tcpPlaces := tcpPlaces_at_start asked
@@ -76,7 +74,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       over := fun _ _ h => nomatch h
       shown := fun _ h => absurd rfl h
       runs := fun _ _ h => nomatch h
-      udps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
+      udps := fun h => ⟨fun mem => (nomatch mem), fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩
       udpOnce := List.nodup_nil
       udp := fun h e named => (noUdpNamed h e named).elim
       udpRows := fun row e at_ => by
@@ -93,7 +91,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       addrs := ⟨_, rfl, by
         rw [noAddress]
         funext v6
-        cases v6 <;> rfl⟩
+        cases v6 <;> simp [heldBy, iface.Addressing.NONE]⟩
       given := held.givenOf
       tcpNow := by rw [fields.tcpNow]; rfl
       settled := fun _ h => nomatch h }

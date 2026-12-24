@@ -146,7 +146,7 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     intro k d is
     by_cases here : k = h
     · subst here
-      have here := head m stands.reached d (congrArg _ (by simpa [put] using is))
+      have here := head _ stands.reached d (congrArg _ (by simpa [put] using is))
       exact ⟨stands.program.udp_head_held minted here, here⟩
     · exact stands.program.next k d (by simpa [put, here] using is)
 
