@@ -107,7 +107,8 @@ theorem StandsWith.step {o : Offsets} {s : Settings} {n : Nat} {before after : p
     unowed := stands.reached.udpUnowed stands.unowed call
     sets := stands.sets.step stands.reached stands.table saw reached (stands.records.step valid read) ran.shown tells
     listens := stands.listens.step stands.reached stands.records stands.program stands.table saw
-      valid.follows reached (stands.records.step valid read) ran.shown tells
+      valid.follows.base reached
+      (stands.records.step valid read) ran.shown tells
     lent := stands.lent.step stands.reached stands.program ran.shown tells program
     leaving := stands.reached.leaving_kept reached stands.table stands.leaving call
     counted := stands.counted.step stands.reached stands.records saw valid.follows reached
