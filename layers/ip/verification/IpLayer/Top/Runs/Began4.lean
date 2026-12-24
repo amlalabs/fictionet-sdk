@@ -3,8 +3,8 @@ import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Top.Runs.Routed
 import IpLayer.Top.Runs.Setting
 
-/-! The first fragment of an open IPv4 reassembly is a packet that came, in every run of IP's rules, and the
-datagram put together has that packet's sender, Identification and options (RFC 791 3.2). -/
+/-! The fragments of an open IPv4 reassembly are packets that came, in every run of IP's rules, and the datagram
+put together has their sender and Identification, and the options of the first (RFC 791 3.2). -/
 
 open Aeneas.Std
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
@@ -13,21 +13,30 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
+/-- `p` is an IPv4 packet that came: one of `came`, the packets from the link. -/
+def Came4 (came : List Whole.Below) (p : List UInt8) : Prop := ∃ link, .input (.ipv4 p link) ∈ came
+
 /-- `z` is the first fragment of a packet that came, `came` being the inputs so far: a packet with the key `k`,
 that the host took and that asks for no route of its own. -/
 def FirstCame4 (came : List Whole.Below) (k : Key) (z : Zero) : Prop :=
   ∃ cfg p link, .input (.ipv4 p link) ∈ came ∧ Host.key4 p = k ∧ z = zero4of cfg p link ∧
     WellFormed4 p ∧ SourceRouteAllowed4 IpLayerHost.ipChoices p
 
-/-- Each open IPv4 reassembly that has its first fragment has it from a packet that came. -/
+/-- The header and the fragments of each open IPv4 reassembly are of packets that came with its key. -/
 def Began4 (came : List Whole.Below) (q : Whole.State) : Prop :=
-  ∀ k r z, (k, r) ∈ q.reasm → (∃ s d pr i, k = .v4 s d pr i) → r.zero = some z → FirstCame4 came k z
+  ∀ k r, (k, r) ∈ q.reasm → (∃ s d pr i, k = .v4 s d pr i) →
+    (∀ z, r.zero = some z → FirstCame4 came k z) ∧
+      ∀ f ∈ r.fragments, ∃ p link, .input (.ipv4 p link) ∈ came ∧ Host.key4 p = k ∧ piece4 p = f
 
 theorem Began4.kept {came more : List Whole.Below} {q q' : Whole.State} (h : Began4 came q)
     (sub : ∀ e ∈ q'.reasm, e ∈ q.reasm) : Began4 (came ++ more) q' := by
-  intro k r z held v4 zero
-  obtain ⟨cfg, p, link, input, rest⟩ := h k r z (sub _ held) v4 zero
-  exact ⟨cfg, p, link, List.mem_append_left _ input, rest⟩
+  intro k r held v4
+  obtain ⟨first, all⟩ := h k r (sub _ held) v4
+  refine ⟨fun z zero => ?_, fun f member => ?_⟩
+  · obtain ⟨cfg, p, link, input, rest⟩ := first z zero
+    exact ⟨cfg, p, link, List.mem_append_left _ input, rest⟩
+  · obtain ⟨p, link, input, rest⟩ := all f member
+    exact ⟨p, link, List.mem_append_left _ input, rest⟩
 
 theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Whole.State} {e : Whole.Ev}
     (h : Began4 came q) (step : Whole.Step cfg IpLayerHost.ipChoices q e q') (c₀ : fictionet_layer_ip.Config) :
@@ -39,36 +48,40 @@ theorem wholeStep_began4 {cfg : HostConfig} {came : List Whole.Below} {q q' : Wh
     · obtain ⟨r', facts⟩ := Whole.step_frag4_facts step
       have table : q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ Host.key4 p)) ++ [(Host.key4 p, r')] := by
         rcases facts.next_state with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
-      intro k r z held v4 zero
+      have before := h.kept (more := ipEvolvedBelow c₀ (.normal (.frag4 now p link))) (q' := q) fun _ same => same
+      intro k r held v4
       rw [table] at held
       rcases List.mem_append.mp held with old | new
-      · exact h.kept (q' := q) (fun _ same => same) k r z (List.mem_filter.mp old).1 v4 zero
+      · exact before k r (List.mem_filter.mp old).1 v4
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp new)
-        have fresh : zeroIf4 cfg p link (piece4 p) = some z →
+        have input : .input (.ipv4 p link) ∈ came ++ ipEvolvedBelow c₀ (.normal (.frag4 now p link)) :=
+          List.mem_append_right _ (List.mem_singleton.mpr rfl)
+        have fresh : ∀ z, zeroIf4 cfg p link (piece4 p) = some z →
             FirstCame4 (came ++ ipEvolvedBelow c₀ (.normal (.frag4 now p link))) (Host.key4 p) z := by
-          intro made
+          intro z made
           unfold zeroIf4 at made
           split at made
-          · exact ⟨cfg, p, link, List.mem_append_right _ (List.mem_singleton.mpr rfl), rfl,
+          · exact ⟨cfg, p, link, input, rfl,
               (Option.some.inj made).symm, facts.well_formed, facts.clean.2⟩
           · cases made
         rcases facts.entry with ⟨_, rfl⟩ | ⟨r0, there, _, _, rfl⟩
-        · exact fresh zero
-        · cases before : r0.zero with
-          | none => rw [before] at zero; exact fresh zero
-          | some z0 =>
-            rw [before] at zero
-            obtain rfl := Option.some.inj zero
-            exact h.kept (q' := q) (fun _ same => same) _ r0 z0 there v4 before
+        · exact ⟨fun z zero => fresh _ zero, fun f member =>
+            ⟨p, link, input, rfl, (List.mem_singleton.mp member).symm⟩⟩
+        · obtain ⟨first, all⟩ := before _ r0 there v4
+          refine ⟨fun z zero => ?_, fun f member => (List.mem_append.mp member).elim (all f) fun last =>
+            ⟨p, link, input, rfl, (List.mem_singleton.mp last).symm⟩⟩
+          cases had : r0.zero with
+          | none => rw [had] at zero; exact fresh _ zero
+          | some z0 => rw [had] at zero; exact first z (had.trans zero)
     · obtain ⟨r', facts⟩ := Whole.step_frag6_facts step
       have table : q'.reasm =
           q.reasm.filter (fun e => decide (e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p at_))) ++
           [(.v6 (source6 p) (destination6 p) (fragId p at_), r')] := by
         rcases facts.next_state with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
-      intro k r z held v4 zero
+      intro k r held v4
       rw [table] at held
       rcases List.mem_append.mp held with old | new
-      · exact h.kept (q' := q) (fun _ same => same) k r z (List.mem_filter.mp old).1 v4 zero
+      · exact h.kept (q' := q) (fun _ same => same) k r (List.mem_filter.mp old).1 v4
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp new)
         obtain ⟨_, _, _, _, other⟩ := v4; cases other
   · exact h.kept fun e held => by rwa [(IpLayerRuns.step_frame step touches).1] at held
@@ -113,19 +126,19 @@ theorem ipNativeRoutedStep_began4 {c₀ : fictionet_layer_ip.Config} {came : Lis
       obtain ⟨_, _, _, cases⟩ := step
       rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact h.kept fun _ held => held
 
-/-- In every run the first fragment of an open IPv4 reassembly is a packet that came. -/
+/-- In every run the fragments of an open IPv4 reassembly are packets that came. -/
 theorem ipNativeRoutedRuns_began4 {c₀ : fictionet_layer_ip.Config} {e4₀ : List fictionet_layer_ip.Cidr4}
     {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {log : List IpNativeRoutedEv} {st : IpEvolvedState}
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st) : Began4 (log.flatMap (ipNativeRoutedBelow c₀)) st.q := by
   induction runs with
-  | nil start => intro k r z held; rw [start.2.2.2.2.1.fields.reasm_nil] at held; cases held
+  | nil start => intro k r held; rw [start.2.2.2.2.1.fields.reasm_nil] at held; cases held
   | snoc _ step ih => simpa using ipNativeRoutedStep_began4 ih step
 
 /-- The header of a datagram put together keeps the octets of the first fragment's header that rejoining does
-not write: the version and header length, the Identification, the addresses and the options. -/
+not write: the version and header length, the Identification, the protocol, the addresses and the options. -/
 theorem reassembledEcn4_octets {h : List UInt8} (long : 20 ≤ h.length) (n code : Nat) :
     (reassembledEcn4 h n code).length = h.length ∧
-      ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ 12 ≤ i → (reassembledEcn4 h n code)[i]? = h[i]? := by
+      ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → (reassembledEcn4 h n code)[i]? = h[i]? := by
   have sums : ∀ (b v : List UInt8), 20 ≤ b.length → v.length = 2 →
       (overwrite b 10 v).length = b.length ∧ ∀ i, i < 10 ∨ 12 ≤ i → (overwrite b 10 v)[i]? = b[i]? := by
     intro b v fits two
@@ -143,9 +156,9 @@ theorem reassembledEcn4_octets {h : List UInt8} (long : 20 ≤ h.length) (n code
       (natBytes 2 (Wire.internetChecksum (toWire (overwrite b 10 [0, 0])))) (by omega) (by simp [natBytes])
     exact ⟨size'.trans size, fun i away => (same' i away).trans (same i away)⟩
   have edited : ∀ (raw : List UInt8) (tos : UInt8), raw.length = h.length →
-      (∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ 12 ≤ i → raw[i]? = h[i]?) →
+      (∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → raw[i]? = h[i]?) →
       (withChecksum ((withChecksum raw 10).set 1 tos) 10).length = h.length ∧
-        ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ 12 ≤ i → (withChecksum ((withChecksum raw 10).set 1 tos) 10)[i]? = h[i]? := by
+        ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → (withChecksum ((withChecksum raw 10).set 1 tos) 10)[i]? = h[i]? := by
     intro raw tos size octets
     obtain ⟨size1, same1⟩ := summed raw (by omega)
     obtain ⟨size2, same2⟩ := summed ((withChecksum raw 10).set 1 tos) (by rw [List.length_set]; omega)
@@ -156,13 +169,14 @@ theorem reassembledEcn4_octets {h : List UInt8} (long : 20 ≤ h.length) (n code
     List.getElem?_set_ne (by omega)]
 
 /-- Two packets with the same header, up to the fields that rejoining writes, have the same sender, the same
-Identification and the same options. -/
+Identification, the same protocol and the same options. -/
 theorem header4_reads {b p : List UInt8} (long : 5 ≤ v4Ihl p)
-    (same : ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ 12 ≤ i → i < v4Ihl p * 4 → b[i]? = p[i]?) :
-    source4 b = source4 p ∧ v4Identification b = v4Identification p ∧ options4 b = options4 p := by
+    (same : ∀ i, i = 0 ∨ i = 4 ∨ i = 5 ∨ i = 9 ∨ 12 ≤ i → i < v4Ihl p * 4 → b[i]? = p[i]?) :
+    source4 b = source4 p ∧ v4Identification b = v4Identification p ∧
+      FictionetSpec.Ip.v4Protocol b = FictionetSpec.Ip.v4Protocol p ∧ options4 b = options4 p := by
   have words : v4Ihl b = v4Ihl p := by
     unfold v4Ihl byteAt; rw [same 0 (by omega) (by omega)]
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, by unfold FictionetSpec.Ip.v4Protocol byteAt; rw [same 9 (by omega) (by omega)], ?_⟩
   · apply List.ext_getElem?
     intro i
     unfold source4 slice
@@ -185,23 +199,26 @@ theorem header4_reads {b p : List UInt8} (long : 5 ≤ v4Ihl p)
     unfold options4
     rw [words, rest]
 
-/-- A datagram put together has the sender and the Identification of the packet that brought its first
-fragment, and asks for no route of its own. -/
+/-- A datagram put together has the sender, the Identification and the protocol of the packets with its key, and
+asks for no route of its own. -/
 theorem Began4.reassembled {came : List Whole.Below} {q : Whole.State} (h : Began4 came q) {k : Key}
     {r : Reassembly} {z : Zero} (held : (k, r) ∈ q.reasm) (v4 : ∃ s d pr i, k = .v4 s d pr i)
     (zero : r.zero = some z) (n code : Nat) (body : List UInt8) :
-    (∃ p link, .input (.ipv4 p link) ∈ came ∧ source4 (reassembledEcn4 z.header n code ++ body) = source4 p ∧
-      v4Identification (reassembledEcn4 z.header n code ++ body) = v4Identification p) ∧
+    (∀ p, Host.key4 p = k → source4 (reassembledEcn4 z.header n code ++ body) = source4 p ∧
+      v4Identification (reassembledEcn4 z.header n code ++ body) = v4Identification p ∧
+      FictionetSpec.Ip.v4Protocol (reassembledEcn4 z.header n code ++ body) = FictionetSpec.Ip.v4Protocol p) ∧
       SourceRouteAllowed4 IpLayerHost.ipChoices (reassembledEcn4 z.header n code ++ body) := by
-  obtain ⟨_, p, link, input, _, rfl, formed, allowed⟩ := h k r z held v4 zero
+  obtain ⟨_, p, link, _, key, rfl, formed, allowed⟩ := (h k r held v4).1 z zero
   obtain ⟨_, _, ihl, total, whole, _⟩ := formed
   have width : (header4 p).length = v4Ihl p * 4 := by
     unfold header4; rw [List.length_take]; omega
   obtain ⟨long, kept⟩ := reassembledEcn4_octets (h := header4 p) (by omega) n code
-  obtain ⟨source, identification, options⟩ := header4_reads (b := reassembledEcn4 (header4 p) n code ++ body) ihl (by
+  obtain ⟨source, identification, protocol, options⟩ := header4_reads (b := reassembledEcn4 (header4 p) n code ++ body) ihl (by
     intro i field inside
     rw [List.getElem?_append_left (by omega), kept i field, header4, List.getElem?_take_of_lt inside])
-  refine ⟨⟨p, link, input, source, identification⟩, ?_⟩
+  refine ⟨fun p' key' => ?_, ?_⟩
+  · obtain ⟨from_, _, kind, number⟩ := Key.v4.inj (key.trans key'.symm)
+    exact ⟨source.trans from_, identification.trans number, protocol.trans kind⟩
   change (options4 (reassembledEcn4 (header4 p) n code ++ body)).any sourceRoute = false
   rw [options]
   exact allowed

@@ -22,6 +22,10 @@ def Answers4 (p f : List UInt8) : Prop :=
       if byteAt f (v4HeaderLen f) = 0 then be32 f (v4HeaderLen f + 4) = be32 p (v4HeaderLen p + 4)
       else 14 ≤ (payload4 f).length → be16 f (v4HeaderLen f + 12) = v4Identification p)
 
+/-- `f` is an Information Reply, and `p` the Information Request it answers (RFC 792). -/
+def InformationReply4 (p f : List UInt8) : Prop :=
+  (v4Protocol p = 1 ∧ byteAt p (v4HeaderLen p) = 15) ∧ v4FragmentOffset f = 0 ∧ byteAt f (v4HeaderLen f) = 16
+
 /-- A number read from data that `b` starts with stands in `b` after its header. -/
 theorem payload4_reads {b data : List UInt8} (starts : payload4 b <+: data) {i m : Nat}
     (inside : i + m ≤ (payload4 b).length) : beNat b (v4HeaderLen b + i) m = beNat data i m := by
@@ -111,6 +115,39 @@ theorem carries4Reply_reads {limit : Nat} {out : Ipv4Datagram} {owe : List Stack
       have held : 0 < d.payload.length := List.length_pos_iff.mpr (some_ (by simp))
       have eighths : d.payload.length % 8 = 0 := (more (by simp)).2
       exact ⟨List.prefix_append _ _, by simp only [List.getElem_cons_zero]; omega⟩
+
+/-- An answer of 8 octets of data or less is not cut. -/
+theorem carries4Reply_whole {limit : Nat} {out : Ipv4Datagram} {owe : List StackBoundary.Frame}
+    (carries : Carries4Reply limit out owe) (whole : Ipv4Whole out) (short : out.payload.length ≤ 8)
+    {f : StackBoundary.Frame} (member : f ∈ owe) : v4FragmentOffset f.bytes = 0 := by
+  rcases carries with ⟨g, rfl, ⟨encodes, _⟩, _⟩ | ⟨_, dgs, ⟨_, _, _, _, joined, all⟩, same, each⟩
+  · rw [List.mem_singleton.mp member, ← (meaning4_reads encodes.2.2.2.2).2.2.2.2.1]
+    exact whole.1
+  · obtain ⟨i, inside, rfl⟩ := List.getElem_of_mem member
+    have insideD : i < dgs.length := by omega
+    have encodes := (each (dgs[i], owe[i]) (List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩)).1.1
+    rw [← (meaning4_reads encodes.2.2.2.2).2.2.2.2.1]
+    obtain ⟨_, some_, _, place, _⟩ := all i dgs[i] (List.getElem?_eq_getElem insideD)
+    cases i with
+    | zero =>
+      have := whole.1
+      simp only [List.take_zero, List.map_nil, List.foldl_nil] at place
+      dsimp only
+      omega
+    | succ i =>
+      obtain ⟨d, rest, rfl⟩ := List.exists_cons_of_length_pos (Nat.zero_lt_of_lt insideD)
+      obtain ⟨_, first, _, _, eighths, _⟩ := all 0 d rfl
+      have first := List.length_pos_iff.mpr (first (by omega))
+      have eighths := (eighths (by omega)).2
+      have later := List.length_pos_iff.mpr (some_ (by omega))
+      have joined : ((d :: rest).map Ipv4Datagram.payload).flatten = out.payload := by
+        rw [← joined, List.foldr_map, List.foldr_append_eq_append, List.append_nil]
+      have total := congrArg List.length joined
+      have part := (List.sublist_flatten_of_mem (List.mem_map_of_mem (f := Ipv4Datagram.payload)
+        (List.getElem_mem (l := rest) (n := i) (by simpa using insideD)))).length_le
+      simp only [List.map_cons, List.flatten_cons, List.length_append] at total
+      rw [List.getElem_cons_succ] at later
+      omega
 
 /-- The message `f` is an error that quotes the packet `o`, and goes to its sender. -/
 def Reports4 (o f : List UInt8) : Prop :=
@@ -247,73 +284,90 @@ theorem echo4_answers {specific : BitVec 32} {room : Option Nat} {request out : 
   change be32 out.payload 4 = be32 (payload4 p) 4
   rw [be32_halves, be32_halves, idA, sqA, idB, sqB]
 
-/-- Each message that the answer to an ICMP message makes answers that message. Of an Information Request it says
-nothing: RFC 1122 3.2.2.7 lets a host answer one. -/
+/-- Only an ICMPv4 message that the host accepts is answered. -/
+theorem _root_.FictionetSpec.Ip.Host.Whole.Answer4.accepted {cfg : HostConfig} {ch : Choices} {now : Nat}
+    {paths paths' : HostPaths} {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action}
+    {owe : List StackBoundary.Frame} (answer : Answer4 cfg ch now paths p link act owe paths') (some : owe ≠ []) :
+    IcmpAccepted4 cfg p link ch.timestampOption :=
+  by_contra fun no => some (answer.2 no).2.1
+
+/-- Each message that the answer to an ICMP message makes answers that message, or is the Information Reply that
+RFC 1122 3.2.2.7 lets a host send. -/
 theorem answer4_answers {cfg : HostConfig} {ch : Choices} {now : Nat} {paths paths' : HostPaths} {p : List UInt8}
     {link : StackBoundary.LinkCast} {act : Icmp4Action} {owe : List StackBoundary.Frame} {f : StackBoundary.Frame}
     (answer : Answer4 cfg ch now paths p link act owe paths') (clean : Clean4 p)
     (straight : (options4 p).any sourceRoute = false) (stamped : ch.timestampOption = true)
     (stamps : ch.timestamps = false)
-    (known : byteAt p (v4HeaderLen p) ≠ 15) (member : f ∈ owe) : Answers4 p f.bytes := by
+    (protocol : v4Protocol p = 1) (member : f ∈ owe) : Answers4 p f.bytes ∨ InformationReply4 p f.bytes := by
   have nothing : owe ≠ [] := by rintro rfl; cases member
-  by_cases accepted : IcmpAccepted4 cfg p link ch.timestampOption
-  · obtain ⟨d, meaning, sound, bad⟩ := answer.1 accepted
-    by_cases wrong : ∃ e, Icmp4HasError d.payload e
-    · exact absurd (bad wrong).2.1 nothing
-    · obtain ⟨x, spec, asked, _, _, _, _, _, _, allowed, owes⟩ := sound (not_exists.mp wrong)
-      cases act with
-      | reply out =>
-        rcases owes.1 with ⟨carries, _⟩ | ⟨silent, _⟩
-        · obtain ⟨_, _, _, action⟩ := allowed
-          cases x with
-          | echo =>
-            rcases action with ⟨_, same, _, _, reply⟩ | ⟨silent, _⟩
-            · cases same
-              rw [stamped] at meaning
-              exact echo4_answers reply meaning
-                (IpLayerV4.ipv4Meaning_no_source_route p d clean meaning straight) carries member
-            · cases silent
-          | timestamp =>
-            rcases action with ⟨on, _⟩ | ⟨silent, _⟩
-            · rw [stamps] at on; cases on
-            · cases silent
-          | informationRequest =>
-            have type := (IpLayerV4.icmp4Meaning_cases _ _ asked).2
-            obtain ⟨_, _, _, _, _, payload⟩ := meaning4_reads meaning
-            have octet : 8 ≤ (payload4 p).length ∧ byteAt (payload4 p) 0 = 15 := by rw [← payload]; exact type
-            exact absurd ((payload4_byte List.prefix_rfl (by omega)).trans octet.2) known
-          | redirect => rcases action with ⟨_, _, other⟩ | ⟨_, other⟩ | ⟨_, other⟩ <;> cases other
-          | sourceQuench => rcases action with other | ⟨_, _, other⟩ <;> cases other
-          | echoReply => rcases action with other | ⟨_, other⟩ <;> cases other
-          | informationReply => rcases action with other | other <;> cases other
-          | timestampReply => cases action
-          | unknown => cases action
-          | _ => dsimp only at action; split at action <;> cases action
-        · exact absurd silent nothing
-      | updateRoute _ _ _ => exact absurd owes.1 nothing
-      | toTransport _ y => cases y <;> exact absurd owes.1 nothing
-      | _ => exact absurd owes.1 nothing
-  · exact absurd (answer.2 accepted).2.1 nothing
+  obtain ⟨d, meaning, sound, bad⟩ := answer.1 (answer.accepted nothing)
+  by_cases wrong : ∃ e, Icmp4HasError d.payload e
+  · exact absurd (bad wrong).2.1 nothing
+  · obtain ⟨x, spec, asked, _, _, _, _, _, _, allowed, owes⟩ := sound (not_exists.mp wrong)
+    cases act with
+    | reply out =>
+      rcases owes.1 with ⟨carries, _⟩ | ⟨silent, _⟩
+      · obtain ⟨_, _, _, action⟩ := allowed
+        cases x with
+        | echo =>
+          rcases action with ⟨_, same, _, _, reply⟩ | ⟨silent, _⟩
+          · cases same
+            rw [stamped] at meaning
+            exact .inl (echo4_answers reply meaning
+              (IpLayerV4.ipv4Meaning_no_source_route p d clean meaning straight) carries member)
+          · cases silent
+        | timestamp =>
+          rcases action with ⟨on, _⟩ | ⟨silent, _⟩
+          · rw [stamps] at on; cases on
+          · cases silent
+        | informationRequest =>
+          have type := (IpLayerV4.icmp4Meaning_cases _ _ asked).2
+          obtain ⟨_, _, _, _, _, payload⟩ := meaning4_reads meaning
+          have octet : 8 ≤ (payload4 p).length ∧ byteAt (payload4 p) 0 = 15 := by rw [← payload]; exact type
+          rcases action with silent | ⟨_, _, same, _, _, _, _, whole, _, encodes⟩
+          · cases silent
+          · cases same
+            obtain ⟨long, kind⟩ : 8 ≤ out.payload.length ∧ icmpType out.payload = 16 :=
+              (IpLayerV4.icmp4Meaning_cases _ _ encodes.2.1).2
+            have short : out.payload.length ≤ 8 := by
+              simpa [Icmp4HasError, kind, icmp4FixedLength, icmp4MinLength] using encodes.1 .trailingOctets
+            have first := carries4Reply_whole carries whole short member
+            obtain ⟨starts, enough⟩ := (carries4Reply_reads carries member).2 first
+            exact .inr ⟨⟨protocol, (payload4_byte List.prefix_rfl (by omega)).trans octet.2⟩, first,
+              (payload4_byte starts (by omega)).trans kind⟩
+        | redirect => rcases action with ⟨_, _, other⟩ | ⟨_, other⟩ | ⟨_, other⟩ <;> cases other
+        | sourceQuench => rcases action with other | ⟨_, _, other⟩ <;> cases other
+        | echoReply => rcases action with other | ⟨_, other⟩ <;> cases other
+        | informationReply => rcases action with other | other <;> cases other
+        | timestampReply => cases action
+        | unknown => cases action
+        | _ => dsimp only at action; split at action <;> cases action
+      · exact absurd silent nothing
+    | updateRoute _ _ _ => exact absurd owes.1 nothing
+    | toTransport _ y => cases y <;> exact absurd owes.1 nothing
+    | _ => exact absurd owes.1 nothing
 
 /-- An error quotes a packet up to its Total Length, and so has its sender and its Identification. -/
 theorem Reports4.of_datagram {p f : List UInt8} (h : Reports4 (datagram4 p) f)
-    (long : 20 ≤ (datagram4 p).length) : Answers4 p f := by
+    (long : 20 ≤ (datagram4 p).length) : Reports4 p f := by
   have total : 20 ≤ v4TotalLength p := by simp only [datagram4, List.length_take] at long; omega
-  refine h.answers ?_ ?_
-  · simp only [source4, slice, datagram4, List.drop_take, List.take_take]
+  have source : source4 (datagram4 p) = source4 p := by
+    simp only [source4, slice, datagram4, List.drop_take, List.take_take]
     congr 1; omega
-  · unfold v4Identification be16 beNat
+  have identification : v4Identification (datagram4 p) = v4Identification p := by
+    unfold v4Identification be16 beNat
     apply List.foldl_ext
     intro acc k inside
     have small : k < 2 := List.mem_range.mp inside
     unfold byteAt datagram4
     rw [List.getElem?_take_of_lt (by omega)]
+  rwa [Reports4, source, identification] at h
 
-theorem error4_answers {ctx : Icmp4ErrorContext} {p : List UInt8} {link : StackBoundary.LinkCast} {b : Bool}
+theorem error4_reports_packet {ctx : Icmp4ErrorContext} {p : List UInt8} {link : StackBoundary.LinkCast} {b : Bool}
     {cause : Icmp4Cause} {full out : Ipv4Datagram} {x : Icmp4Message} {limit : Nat} {owe : List StackBoundary.Frame}
     {f : StackBoundary.Frame} (error : Icmp4ErrorResponse ctx ⟨datagram4 p, link, b⟩ cause full x)
     (sound : ∀ e, cause ≠ .headerError e) (cut : out = full ∨ QuoteCut limit (datagram4 p) full out)
-    (floor : 34 ≤ limit) (carries : Carries4Reply limit out owe) (member : f ∈ owe) : Answers4 p f.bytes :=
+    (floor : 34 ≤ limit) (carries : Carries4Reply limit out owe) (member : f ∈ owe) : Reports4 p f.bytes :=
   (error4_reports error sound cut floor carries member).of_datagram
     (error.1.resolve_right fun bad => sound _ bad.1).1
 

@@ -10,6 +10,7 @@ import StackProofs.Top.Glue.PollNativeRoutedReassembledV4Redirect
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedArriveV4
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
 import IpLayer.Lemmas.Redirect
+import IpLayer.Top.Runs.Began4
 
 /-! Native completion of an IPv4 reassembly on the routed native IP invariant:
 the datagram is held for the transport layer, or one silent routed event
@@ -44,6 +45,7 @@ structure V4ReassembledWholeRouted
   address_ok : address = {} ∨ ∃ w, address = asTaken4 s.host w ∨ address = takenFor4 s.host w
   quiet : arrivingDatagram ev = none
   other : endsReasm4 ev = false
+  first : FirstBlock4 q ev := by exact trivial
   kind : ev.AtArrival4 := by exact trivial
   /-- Its answer goes to a first hop of its own path. -/
   routed : RoutedOwe4 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) r4 r6 q.paths s.host.now.val (answer4 ev) := by exact .nil
@@ -130,7 +132,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
   · rcases post.time_ok with ⟨untimed, -⟩ | timed
     · exact answerRule4_quiet post.kind (by cases ev <;> first | rfl | cases untimed)
     · exact answerRule4_answered (now := s.host.now.val) post.kind nothing (timed.trans (by rw [atTime])) (by
-        rw [host, routes4, routes6, start]; exact post.routed)
+        rw [host, routes4, routes6, start]; exact post.routed) (by rw [start]; exact post.first)
   have step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
       (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k, owed := left } ev q' :=
     post.step
@@ -255,10 +257,11 @@ theorem v4_reassembled_routed
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
-    (hreasm_body : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
+    (inOrder : ReassemblesFirst r.fragments (ss.val[atIdx.val]'hvl).total.val
       (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
     ∃ a s', V4ReassembledRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := by
   let mem := ipMem R MB
+  have hreasm_body := inOrder.reassembles
   have doneOf : ∀ {s' : StackDriven.IpState R MB} {ev : Whole.Ev} {address : TakenAddress} {sg4 : Option U32}
       {q' : Whole.State} {drops left : List StackBoundary.Frame},
       V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s s' { q with owed := left } t k ev address sg4 q' →
@@ -361,6 +364,17 @@ theorem v4_reassembled_routed
   obtain ⟨unit1, hrejoin⟩ := ipv4_rejoin_eq_reassembledEcn4 unit sl.head ecn z.header body
     hunit_app hzh_len h20 h60 (by omega) hecn_rfc.1
   have hfull_eq := hrejoin.bytes; rw [hbody_len] at hfull_eq
+  have hdata : payload4 (wire unit1.val) = body := by
+    obtain ⟨size, octets⟩ := reassembledEcn4_octets (h := z.header) (by omega) body.length ecn.val
+    have ihl : v4Ihl (wire unit1.val) * 4 = z.header.length := by
+      rw [← (hG.zero_source_route hv4 z hfin.2.2).1]
+      unfold v4HeaderLen v4Ihl byteAt
+      rw [hrejoin.bytes, List.getElem?_append_left (by omega), octets 0 (.inl rfl)]
+    have total := congrArg List.length hrejoin.bytes
+    rw [wire_length, List.length_append, size] at total
+    change unit1.length = _ at total
+    unfold payload4 slice
+    rw [ihl, hrejoin.total_len, hrejoin.bytes, List.drop_left' size, List.take_of_length_le (by omega)]
   have hfit_lim : FitsReassembly4 (hostOf c e4 e6 g4 g6) q.reassembly_data4 z.header.length sl.total.val := by
     unfold FitsReassembly4; rw [hinv.reassemblyData4]; exact ⟨htot_le, hwire_len⟩
   let r_mut := backU unit1
@@ -568,7 +582,7 @@ theorem v4_reassembled_routed
                   hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc, r_mut, hfree])
           · have hok_mc_t : ((Slice.len msg >= 8#usize) && (csum = 0#u16)) = true := Bool.eq_true_of_not_eq_false hok_mc
             have hok_p := hok_mc_t; simp only [Bool.and_eq_true, decide_eq_true_eq] at hok_p
-            have h8m : 8 ≤ msg.length := by scalar_tac
+            have h8m : 8 ≤ msg.length := hok_p.1
             have h8 : 8 ≤ (payload4 (wire unit1.val)).length := by omega
             have hcv : ChecksumVerifies (payload4 (wire unit1.val)) := hcsum_cv.mp (by rw [hok_p.2]; rfl)
             obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
@@ -719,6 +733,13 @@ theorem v4_reassembled_routed
                   outcome := Or.inr (doneOf ({
                       not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := hrok
                       address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl, routed := hops
+                      first := match owe with
+                        | [] => trivial
+                        | _ :: _ => ⟨r, hmem, by
+                            rw [hdata]
+                            refine inOrder.first_block (by rw [← hbody_len, ← hdata]; exact h8) fun f mem => ?_
+                            obtain ⟨aligned, start, _, _, last⟩ := hG.fragments_ok f mem
+                            exact ⟨aligned, start, fun final => Option.some.inj ((last final).symm.trans hfin.1)⟩⟩
                       step := by exact IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
                       inv := hinv', no_stale := fun h => by rw [hred_h']; exact h

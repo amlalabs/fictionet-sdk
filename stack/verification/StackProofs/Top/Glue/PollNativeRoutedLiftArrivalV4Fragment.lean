@@ -78,7 +78,8 @@ theorem routed_v4_fragment_arrival
   refine ⟨a, s', arrived, ?_⟩
   obtain ⟨s1, q0, pre, ends, timer, inv1, v61, _, aged0, paths0, redirect1, body⟩ := post.after_pre
   have before := ends.run
-  have ruled : RunsAnswered4 c₀ st pre { st with q := q0 } := runs_step_imp (fun one => ⟨one.1, .inl one.2⟩) timer
+  have ruled : RunsAnswered4 c₀ st pre { st with q := q0 } :=
+    runs_step_mem timer fun e inside _ _ one => ⟨one.1, .inl ⟨ends.each_named e inside, one.2⟩⟩
   have noStale1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) q0.paths := by rw [redirect1, paths0]; exact ready.noStale
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
   have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧

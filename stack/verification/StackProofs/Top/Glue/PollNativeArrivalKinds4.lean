@@ -1,3 +1,4 @@
+import IpLayer.Top.Runs.FirstBlock4
 import StackProofs.Top.Glue.PollControlRunSteps
 import StackProofs.Top.Glue.PollNativeRouter4Hop
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalHost
@@ -6,7 +7,8 @@ import StackProofs.Top.Glue.PollNativeReasmSweep
 /-! # The events of an IPv4 packet that arrives, and the path of its answer
 
 An event carries its answer to an ICMPv4 message, but the rules leave open where that answer goes.
-`AnswerRule4` says it: to a first hop of the answer's own path. Nothing is said here of the message
+`AnswerRule4` says it: to a first hop of the answer's own path; and that a message put together has its
+first octets from one fragment (`FirstBlock4`). Nothing is said here of the message
 about a datagram the transport refused, or about a reassembly whose time is over. -/
 
 open Aeneas Aeneas.Std Result
@@ -29,10 +31,10 @@ def answer4 : Whole.Ev → List StackBoundary.Frame
   | .icmp4 _ _ _ _ _ owe | .completeReasmIcmp4 _ _ _ _ _ _ owe => owe
   | _ => []
 
-/-- The event is one an IPv4 packet makes, and its answer goes to a first hop of its own path, at the
-time of the event or of the last step. -/
+/-- The event is one an IPv4 packet makes. A message put together that it answers has its first octets from one
+fragment, and the answer goes to a first hop of its own path, at the time of the event or of the last step. -/
 def AnswerRule4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) : Prop :=
-  ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧
+  ∀ ev address, e.rule = some (ev, address) → ev.AtArrival4 ∧ FirstBlock4 st.q ev ∧
     ∃ now, (now = st.q.aged ∨ ipNativeRoutedTime c₀ e = some now) ∧
       RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now (answer4 ev)
 
@@ -46,7 +48,10 @@ theorem answerRule4_quiet {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg
     unfold arrivalEv4 at is
     cases named : address.v4 <;> cases sg4 <;> rw [named] at is <;> exact (congrArg Prod.fst (Option.some.inj is)).symm
   subst same
-  exact ⟨kind, _, .inl rfl, none_ ▸ .nil⟩
+  refine ⟨kind, ?_, _, .inl rfl, none_ ▸ .nil⟩
+  cases ev' with
+  | completeReasmIcmp4 => cases none_; trivial
+  | _ => trivial
 
 theorem answerRule4_normal {ev : Whole.Ev} (kind : ev.AtArrival4) (none_ : answer4 ev = []) :
     AnswerRule4 c₀ st (.evolved (.normal ev)) :=
@@ -57,7 +62,8 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     (kind : ev.AtArrival4) (empty : address.v4 = none → address = {})
     (clock : ipNativeRoutedTime c₀ (.evolved (.normal ev)) = some now)
     (routed : RoutedOwe4 (hostConfigTaking (st.hostConfig c₀) address) st.routes4 st.routes6 st.q.paths now
-      (answer4 ev)) : AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) := by
+      (answer4 ev)) (first : FirstBlock4 st.q ev := by exact trivial) :
+    AnswerRule4 c₀ st (arrivalEv4 ev t address sg4) := by
   intro ev' address' is
   have same : (ev', address') = (ev, address) := by
     unfold arrivalEv4 at is
@@ -65,12 +71,18 @@ theorem answerRule4_answered {ev : Whole.Ev} {t : U64} {address : TakenAddress} 
     | some d => rw [named] at is; exact (Option.some.inj is).symm
     | none => rw [named] at is; rw [empty named]; cases sg4 <;> exact (Option.some.inj is).symm
   cases same
-  exact ⟨kind, now, .inr ((arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock), routed⟩
+  exact ⟨kind, first, now, .inr ((arrivalEv4_reads _ _ _ _).2.2.2.2.trans clock), routed⟩
 
-/-- A step of an IPv4 arrival: one with all that the text asks, as the end of a reassembly whose time is over, or
-one the packet makes, its answer on its own path. -/
+/-- A step of an IPv4 arrival: the end of a reassembly whose time is over, with all that the text asks, or one the
+packet makes, with `AnswerRule4`. -/
 def AnsweredStep4 (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
-  IpNativeRoutedStep c₀ st e st' ∧ ((∀ past, Accounted c₀ past st e st') ∨ AnswerRule4 c₀ st e)
+  IpNativeRoutedStep c₀ st e st' ∧
+    ((∃ ended, e.reasmEnd = some ended) ∧ (∀ past, Accounted c₀ past st e st') ∨ AnswerRule4 c₀ st e)
+
+theorem AnsweredStep4.first {e : IpNativeRoutedEv} {st' : IpEvolvedState} (step : AnsweredStep4 c₀ st e st') :
+    e.FirstBlock4 st :=
+  step.2.elim (fun ends => ends.1.elim fun _ named => IpNativeRoutedEv.firstBlock4_of_end named)
+    fun rule ev address is_ => (rule ev address is_).2.1
 
 /-- A run of such steps. -/
 abbrev RunsAnswered4 (c₀ : Config) (st : IpEvolvedState) (es : List IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
@@ -82,5 +94,6 @@ def HandsNoneBack (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
 
 #print axioms answerRule4_quiet
 #print axioms answerRule4_answered
+#print axioms AnsweredStep4.first
 
 end StackGlue.Poll

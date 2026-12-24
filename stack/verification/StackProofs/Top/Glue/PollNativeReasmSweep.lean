@@ -162,6 +162,15 @@ theorem FragmentEnds.run {dropped : Prop} (ends : FragmentEnds step quiet named 
   · exact .nil
   · exact ends.toSilentRun
 
+/-- Each event before the fragment ends a reassembly. -/
+theorem FragmentEnds.each_named {dropped : Prop} (ends : FragmentEnds step quiet named dropped k t s st s1 q0 pre) :
+    ∀ e ∈ pre, ∃ ended, named e = some ended := by
+  rcases ends with ⟨_, rfl, _⟩ | ends
+  · exact fun _ no => nomatch no
+  · intro e inside
+    obtain ⟨_, _, same, _⟩ := ends.ended _ (List.mem_map_of_mem inside)
+    exact ⟨_, same⟩
+
 /-- The expiry never sets the clock back, nor past `t`. -/
 theorem KeyEnds.clock (ends : KeyEnds step quiet named k t s st s1 q0 pre) (le : s.host.now.val ≤ t) :
     s.host.now.val ≤ s1.host.now.val ∧ s1.host.now.val ≤ t := by

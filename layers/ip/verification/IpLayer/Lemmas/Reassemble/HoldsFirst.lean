@@ -40,7 +40,7 @@ came in one fragment, however often fragments at offset 0 came: data is cut "on 
 theorem ReassemblesFirst.first_block {fragments : List Fragment} {n : Nat} {output : List UInt8}
     (whole : ReassemblesFirst fragments n output) (long : 8 ≤ n)
     (cut : ∀ f ∈ fragments, Aligned f ∧ f.start % 8 = 0 ∧ (f.more = false → f.finish = n)) :
-    ∃ f ∈ fragments, f.start = 0 ∧ ∀ i < 8, output[i]? = f.bytes[i]? := by
+    ∃ f ∈ fragments, f.start = 0 ∧ output.take 8 = f.bytes.take 8 := by
   have same : ∀ i < 8, firstAt fragments i = firstAt fragments 0 := fun i small => by
     refine List.find?_congr fun f mem => decide_eq_decide.mpr ?_
     obtain ⟨aligned, start, ends⟩ := cut f mem
@@ -55,7 +55,11 @@ theorem ReassemblesFirst.first_block {fragments : List Fragment} {n : Nat} {outp
       exact ⟨f, _, List.getElem?_eq_getElem inside, (same i small).symm.trans first, holds⟩
   obtain ⟨f, _, _, first, _⟩ := octet 0 (by omega)
   obtain ⟨mem, start, _⟩ := firstAt_some first
-  refine ⟨f, mem, by omega, fun i small => ?_⟩
+  refine ⟨f, mem, by omega, List.ext_getElem? fun i => ?_⟩
+  by_cases small : i < 8
+  swap
+  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
+  rw [List.getElem?_take_of_lt small, List.getElem?_take_of_lt small]
   obtain ⟨f', byte, holds, first', reads⟩ := octet i small
   cases first.symm.trans first'
   rw [holds, ← reads, Fragment.byteAt, ite_eq_left (by omega), Nat.le_zero.mp start, Nat.sub_zero]

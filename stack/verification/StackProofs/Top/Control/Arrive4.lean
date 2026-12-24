@@ -83,7 +83,7 @@ theorem RunsAnswered4.control (run : RunsAnswered4 c₀ st es last) (keeps : ∀
     have router' := router.trans (congrArg Whole.Six.defaultRouter same.symm)
     obtain ⟨next, step⟩ := ipNativeRoutedStep_lift_six (keeps e here) held' router' one.1
     obtain ⟨explained, routed, arrived⟩ := one.2.elim
-      (fun all => (all (errors4 (l0 ++ log))).withSix real held' router')
+      (fun ends => (ends.2 (errors4 (l0 ++ log))).withSix real held' router')
       fun rule => answerRule4_explained _ step (answerRule4_with_six rule real held' router') (none_ e here)
     rw [← List.append_assoc]
     exact ⟨next.trans same, .next runs step explained routed arrived⟩

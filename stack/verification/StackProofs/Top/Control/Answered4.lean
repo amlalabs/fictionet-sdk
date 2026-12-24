@@ -69,7 +69,7 @@ theorem arrival4_explained (past : List Nat) {ev : Whole.Ev} (step : IpNativeRou
   refine ⟨?_, fun _ more added f inside => ?_, ?_⟩
   · cases ev <;> first | exact absurd rfl answers | simp only [Explained, is_]
   · rw [step_answer step is_ answers added] at inside
-    obtain ⟨-, now, clock, routed⟩ := rule ev _ (rule_of_wholeEvent is_)
+    obtain ⟨-, -, now, clock, routed⟩ := rule ev _ (rule_of_wholeEvent is_)
     obtain ⟨four, first⟩ := routed f inside
     refine ⟨now, clock, ?_⟩
     rw [ite_eq_right (by unfold version; omega)]
