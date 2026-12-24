@@ -156,8 +156,8 @@ theorem keepsProgram_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.
     rw [sockets.tcp_data.TcpSockets.send_slice, refused, Std.bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact keepsProgram_no_call rfl
-      (by simp only [PublicCall.TcpCallsOf, tcpSendSliceCalls, refused, Std.bind_ok]) fun stands tells =>
-        tells.2.1 ▸ stands.program.no_room fun held => (stands.program.tcp_not_refused held refused).elim
+      (by simp only [PublicCall.TcpCallsOf, tcpSendSliceCalls, refused, Std.bind_ok]) fun program tells =>
+        tells.2.1 ▸ program.no_room fun held => (program.tcp_not_refused held refused).elim
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_send_slice_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) p.storage.tcpBuffers
@@ -210,8 +210,8 @@ theorem keepsProgram_tcpRecvSlice (handle : sockets.TcpHandle) (minted : handle.
     rw [sockets.tcp_data.TcpSockets.recv_slice, refused, Std.bind_ok] at run
     obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj run
     exact keepsProgram_no_call rfl
-      (by simp only [PublicCall.TcpCallsOf, tcpRecvSliceCalls, refused, Std.bind_ok]) fun stands tells =>
-        tells.2.1 ▸ stands.program
+      (by simp only [PublicCall.TcpCallsOf, tcpRecvSliceCalls, refused, Std.bind_ok]) fun program tells =>
+        tells.2.1 ▸ program
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_recv_slice_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp place).2) ran
@@ -240,8 +240,8 @@ theorem keepsProgram_tcpConsume (handle : sockets.TcpHandle) (minted : handle.ta
     rw [sockets.tcp_data.TcpSockets.consume, refused, Std.bind_ok] at run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact keepsProgram_no_call rfl
-      (by simp only [PublicCall.TcpCallsOf, tcpConsumeCalls, refused, Std.bind_ok]) fun stands tells =>
-        tells.2.1 ▸ stands.program
+      (by simp only [PublicCall.TcpCallsOf, tcpConsumeCalls, refused, Std.bind_ok]) fun program tells =>
+        tells.2.1 ▸ program
   intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, made, went⟩ := public_tcp_consume_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := false) ran

@@ -33,15 +33,14 @@ private theorem tcp_call_shown {before after : p.State} {call : PublicCall p bef
 /-- `keeps`: whatever the call told, the ledger it told is true of the state. -/
 theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p before after} (same : after = before)
     (none_ : call.TcpCallsOf [])
-    (keeps : ∀ {n : Nat} {m : PublicModel p} {g told : Program} {r r' : Records} {step : Step},
-      StandsWith o s n before m g r → TellsTcp o s r' step [] g told (shownBy call) → ProgramOf o s before told r) :
-    KeepsProgram o s call := by
+    (keeps : ∀ {g told : Program} {r r' : Records} {step : Step}, ProgramOf o s before g r →
+      TellsTcp o s r' step [] g told (shownBy call) → ProgramOf o s before told r) : KeepsProgram o s call := by
   subst same
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call none_
   obtain rfl := no_items read rfl
   obtain ⟨noPoll, limit, anyIp, nothing, noClock, device⟩ := tcp_call_shown none_ shown
-  have program := keeps stands (shown.said ▸ tells.1)
+  have program := keeps stands.program (shown.said ▸ tells.1)
   obtain rfl : tcpNow = told.tcpNow := by
     rw [TcpClock, noClock] at clock
     exact clock.trans (stands.program.tcpNow.trans program.tcpNow.symm)

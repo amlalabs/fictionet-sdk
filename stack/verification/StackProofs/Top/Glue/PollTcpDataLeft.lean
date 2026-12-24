@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.TcpAbort
+import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollTcpRecvNone
 import StackProofs.Top.Glue.PollTcpTableRanRecvSlice
@@ -10,6 +11,7 @@ import StackProofs.Top.Glue.PollTcpTableRanSendSlice
 the room its socket was given, when the table has given one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open Machines.Storage (SliceLawful)
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -46,7 +48,8 @@ private theorem read_into_left {out written : Slice U8} {answer : core.result.Re
     split at run
     · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
       obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
-      exact mark_input_left mark
+      have left := mark_input_left mark
+      exact left
     · obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_pair_inj run).2
       exact ⟨rfl, rfl⟩
 
@@ -87,12 +90,15 @@ theorem tcp_consume_left {count : Usize} {answer : core.result.Result Unit socke
     obtain ⟨looked, _, run⟩ := Library.bind_ok_inv run
     cases looked with
     | Err _ =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from] at run
+      obtain ⟨_, stop, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj stop
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
       exact ⟨rfl, rfl⟩
     | Ok _ =>
-      simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
+      obtain ⟨_, goes, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj goes
+      dsimp only at run
       split at run
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         exact ⟨rfl, rfl⟩
@@ -132,7 +138,8 @@ theorem tcp_send_slice_left
       split at run
       · obtain ⟨_, mark, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact mark_input_left mark
+        have left := mark_input_left mark
+        exact left
       · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
         exact ⟨rfl, rfl⟩
   rw [left.1, left.2]
@@ -144,7 +151,7 @@ theorem tcp_send_slice_left
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (write'.symm.trans write)
     obtain ⟨_, e, again, -, here, -⟩ := tcpSockets_row_of_ok_iff.mp row
     obtain rfl := Library.ok_inj (read.symm.trans again)
-    rw [here, Option.map_some, if_pos given]
+    rw [here, Option.map_some, ite_eq_left given]
     refine ⟨rfl, _, kept _ (by simp [Slice.length]), by simp [Slice.length],
       fun j ne => slice_set_opt_some_getElem?_ne es at_ j _ ne.symm, fun _ is => ?_⟩
     cases is
@@ -152,7 +159,7 @@ theorem tcp_send_slice_left
       (List.getElem?_eq_some_iff.mp ((slice_getElem?_eq_val es at_).symm.trans here)).1
   · next none_ =>
     obtain rfl := Library.ok_inj drop
-    rw [if_neg none_]
+    rw [ite_eq_right none_]
     exact ⟨rfl, es, read, rfl, fun _ _ => rfl, fun _ here => here⟩
 
 /-! ## The host call -/
