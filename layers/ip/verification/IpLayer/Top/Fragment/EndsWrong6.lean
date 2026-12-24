@@ -34,7 +34,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
   obtain ⟨answer, again, said⟩ := ok_of_spec
     (problemOf_report h.config h.addresses4 h.addresses6 h.groups4 h.groups6 made decoded decode)
   cases Library.ok_inj (posed.symm.trans again)
-  obtain ⟨err, has, code, report, groups, named⟩ := said
+  obtain ⟨err, has, code, report, groups, named, -⟩ := said
   have stops := stops6_of_decode (cfg := hostConfigTaking h.host (sty.takenFor6 c₀ now (wire made.val)))
     named has report
   rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ sty.q now cast made problem err at_.inv at_.entries6
