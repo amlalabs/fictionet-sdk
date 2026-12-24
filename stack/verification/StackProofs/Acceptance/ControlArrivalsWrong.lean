@@ -1,11 +1,10 @@
 import StackProofs.Acceptance.ControlOwed
 import StackAcceptance.IpPackets6
 
-/-! # Hosts with five IP bugs are refused
+/-! # Hosts with four IP bugs are refused
 
 No run of `ControlRun` has the step of a host that
 
-* gives up a live reassembly for a new datagram (`given_up_refuted`);
 * drops a packet with an AH or ESP header in silence, whole or malformed (`ipsec_dropped_refuted`);
 * hands up a packet to an interface-local group from another node (`interface_local_refuted`), or one with too much padding (`padded_refuted`);
 * leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`).
@@ -33,13 +32,6 @@ theorem last_arrived (run : ControlRun c₀ start (log ++ [e]) st) : ∃ before,
     obtain ⟨rfl, h⟩ := List.append_inj' is rfl
     cases h
     exact ⟨_, run, arrived⟩
-
-theorem given_up_refuted {ev : Whole.Ev} (known : wholeEvent e = some ev)
-    (gives : (∃ now p link old, ev = .evictReasm4 now p link old) ∨ ∃ now p group at_ field old, ev = .evictReasm6 now p group at_ field old) :
-    ¬ ControlRun c₀ start (log ++ [e]) st := by
-  intro run
-  obtain ⟨_, _, arrived⟩ := last_arrived run
-  rcases gives with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> simp only [Arrived, known] at arrived
 
 /-- The host in force at `e` walks a packet's headers as every host of the stack does. -/
 theorem walks (st : IpEvolvedState) (e : IpNativeRoutedEv) : Walks (hostConfigTaking (st.hostConfig c₀) (takenIn e)) :=

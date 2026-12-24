@@ -6,7 +6,6 @@ import StackProofs.Acceptance.ControlFramesWrong
 Lean's foundations alone (`RestsOnFoundations`). They are apart from `Required.StackWrong`, as the two have names in common. -/
 
 #rests_on_foundations
-  StackAccept.given_up_refuted
   StackAccept.ipsec_dropped_refuted
   StackAccept.dropped_not_told
   StackAccept.interface_local_refuted

@@ -95,10 +95,12 @@ def ReasmDrop6 (cfg : HostConfig) (q : State) (r : Reassembly) : Prop :=
     (∃ n z, Finished r n z ∧ (65535 < z.header.length - 40 + n ∨
       ∃ body code, Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧ Unroomed6 cfg q (rebuildEcn6 z body code)))
 
-/-- What an event that is not silent says of the packet that arrived, or of the reassembly that came to its end, holds of it. `hop`,
+/-- What the event says of the packet that arrived, or of the reassembly that came to its end, holds of it. Silence is for `Mended6`,
+but for a fragment dropped for a full table: that needs a reason of `Silent6`. `hop`,
 `most`: of the path of an Echo Reply, as in `EchoDrop6`. -/
 def Told6 (cfg : HostConfig) (q : State) (now : Nat) (hop : Prop) (most : Nat) : Ev → Prop
-  | .recv6 _ _ .none | .completeReasm6 _ _ _ .none | .evictReasm6 .. => False
+  | .recv6 _ _ .none | .completeReasm6 _ _ _ .none => False
+  | .dropFull6 _ p _ => Silent6 cfg q now p
   | .recv6 p _ _ | .completeReasm6 _ p _ _ => ¬ Dropped6 cfg q.loopback p
   | .reject6 _ p _ e _ | .completeReasmReject6 _ _ p _ e _ => ¬ Dropped6 cfg q.loopback p ∧ Stops6 cfg p e
   | .icmp6 _ p _ _ _ owe | .completeReasmIcmp6 _ _ p _ _ _ owe =>
