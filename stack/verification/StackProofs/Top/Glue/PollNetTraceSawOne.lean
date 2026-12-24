@@ -101,6 +101,18 @@ theorem PublicCall.Saw.cases (noPoll : call.isPoll = false) (saw : call.Saw m a 
   | made _ _ _ _ named => exact .inr (.inr (.inr (.inr named)))
   | poll _ polls => rw [noPoll] at polls; cases polls
 
+/-- The step of a poll is quiet for Link and IP. -/
+theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
+    PublicPollQuiet before after seen := by
+  cases saw with
+  | poll _ _ _ _ _ quiet => exact quiet
+  | nothing _ free => rw [PublicCall.layerFree_no_poll free] at polls; cases polls
+  | receiveLimit => cases polls
+  | tcp _ _ named => rw [named.no_poll] at polls; cases polls
+  | udp _ _ _ named => rw [named.no_poll] at polls; cases polls
+  | made _ _ _ _ named => rw [named.no_poll] at polls; cases polls
+  | setting _ _ _ _ named => rw [named.no_poll] at polls; cases polls
+
 /-- A call that calls no layer saw nothing and left the model. -/
 theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
   rcases saw.cases (PublicCall.layerFree_no_poll free) with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩ | ⟨record, named, _⟩

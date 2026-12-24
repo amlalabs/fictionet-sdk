@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceStepQuietLower
+import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollConfigureLinkConfigRel

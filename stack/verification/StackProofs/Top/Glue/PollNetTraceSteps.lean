@@ -87,6 +87,19 @@ def PublicCall.sawUncased {p : PublicProfile} {before after : p.State} : PublicC
   | .syncSockets .. | .setIpAddrs .. | .learnNeighbour4 .. => true
   | _ => false
 
+/-- A call that `Saw` holds of has a case. -/
+theorem PublicCall.Saw.cased {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
+    {m next : PublicModel p} {seen : List (PublicObservation p)} (saw : call.Saw m next seen) :
+    call.sawUncased = false := by
+  cases saw with
+  | nothing _ free => cases call <;> first | rfl | exact nomatch free
+  | receiveLimit => rfl
+  | tcp _ _ named => cases call <;> first | rfl | exact (named : False).elim
+  | poll _ polls => cases call <;> first | rfl | exact nomatch polls
+  | udp _ _ _ named => cases call <;> first | rfl | exact (named : False).elim
+  | made _ _ _ _ named => cases call <;> first | rfl | exact (named : False).elim
+  | setting _ _ _ _ named => cases call <;> first | rfl | exact (named : False).elim
+
 /-- Every call that `Saw` has a case for made a step that its native code names. -/
 theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
     {model : PublicModel p} (reached : PublicReached p before model) (cased : call.sawUncased = false) :

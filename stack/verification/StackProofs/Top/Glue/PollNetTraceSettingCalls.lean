@@ -56,9 +56,9 @@ def PublicCall.SettingOf {before after : p.State} :
         (timeoutCalls (StackEffect.millis timeout) answer) ⟨next.ip⟩ ∧
       seen = lowerSeen p [] [] [.evolved (.setting (.timeout (StackEffect.millis timeout) answer))]
         (timeoutCalls (StackEffect.millis timeout) answer)
-  | .setHardwareAddr address _ _ _, m, n, seen =>
+  | .setHardwareAddr address answer _ _, m, n, seen =>
     (∃ (station : Std.Array U8 6#usize) (valid : LinkEffect.isInvalidEthAddress .Ethernet station = false),
-      address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧
+      address = some station ∧ before.ifaceState.stack.link.medium = .Ethernet ∧ answer = true ∧
       n = { m with linkLog := m.linkLog ++ [setAddressEv station (station_individual valid)] } ∧
       seen = [.linkStep (setAddressEv station (station_individual valid))]) ∨
     ((∀ station, address = some station → before.ifaceState.stack.link.medium = .Ethernet →
@@ -73,8 +73,8 @@ theorem PublicCall.SettingOf.unique (x : call.SettingOf m a seen) (y : call.Sett
     seen = seen' ∧ a = b := by
   cases call with
   | setHardwareAddr address _ _ _ =>
-    rcases x with ⟨station, valid, given, medium, rfl, rfl⟩ | ⟨refused, rfl, rfl⟩ <;>
-      rcases y with ⟨station', valid', given', medium', rfl, rfl⟩ | ⟨refused', rfl, rfl⟩
+    rcases x with ⟨station, valid, given, medium, _, rfl, rfl⟩ | ⟨refused, rfl, rfl⟩ <;>
+      rcases y with ⟨station', valid', given', medium', _, rfl, rfl⟩ | ⟨refused', rfl, rfl⟩
     · obtain rfl : station = station' := Option.some.inj (given.symm.trans given')
       exact ⟨rfl, rfl⟩
     · exact (Bool.false_ne_true (valid.symm.trans (refused' station given medium))).elim
@@ -92,7 +92,17 @@ theorem PublicCall.SettingOf.tcpLog (named : call.SettingOf m a seen) : a.tcpLog
   cases call <;> first
     | exact named.elim
     | (obtain ⟨rfl, _⟩ := named; rfl)
-    | (rcases named with ⟨_, _, _, _, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
+    | (rcases named with ⟨_, _, _, _, _, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)
+
+/-- UDP logs nothing in it. -/
+theorem PublicCall.SettingOf.udps (named : call.SettingOf m a seen) : PublicObservation.udps seen = [] := by
+  cases call <;> first
+    | exact named.elim
+    | (obtain ⟨_, rfl⟩ := named
+       first
+         | exact (configurationSeen_reads _ _).2.2.2.2.2.2.2.1
+         | simp [lowerSeen, PublicObservation.udps, List.filterMap_map])
+    | (rcases named with ⟨_, _, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl)
 
 #print axioms PublicCall.SettingOf.unique
 

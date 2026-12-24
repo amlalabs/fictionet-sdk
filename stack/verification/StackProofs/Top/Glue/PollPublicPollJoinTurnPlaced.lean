@@ -260,7 +260,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     publicStepSeen_follows dev nextRun nextLog, ?_, ?_, ?_, ?_, ?_, frame.limit,
     PublicPollQuiet.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
-      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract),
+      (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
+      (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩),
     ⟨sameClock, time ▸ tcpStamped⟩, ?_, frame.synced, ?_, ?_, sentNone, ends, rfl, holds⟩
   · rw [publicStepSeen_device]
     simpa [shown, PublicObservation.device, List.filterMap_map] using native
