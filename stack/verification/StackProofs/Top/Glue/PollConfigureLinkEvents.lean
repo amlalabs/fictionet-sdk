@@ -68,7 +68,8 @@ theorem ConfigureLinkCall.keeps_places {now : U64} {link next : StackDriven.Link
   | .request _, run => (request6_keeps run).2.2.2.2.2.2
 
 /-- A relation that follows each call by one event follows the whole course. -/
-theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+theorem ConfigureLinkCourse.logged {now : U64} {places time : Nat}
+    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
     (one : ∀ {link events} (call : ConfigureLinkCall), Rel link events → ∃ next event, call.run now link = ok next ∧
       Rel next (events ++ [event]) ∧ call.Logs places time event)
     {link out : StackDriven.LinkState} {steps : List (ConfigureLinkCall × StackDriven.LinkState)}
@@ -111,7 +112,8 @@ private theorem ethernet_logs (call : ConfigureLinkCall)
 private theorem disabledV6_logs (call : ConfigureLinkCall)
     (rel : DisabledV6EthClockRel c₀ link now events lh ∧ EmptySpaced link ∧ link.broadcasts_capacity = places) :
     ∃ next event, call.run now link = ok next ∧
-      (DisabledV6EthClockRel c₀ next now (events ++ [event]) lh ∧ EmptySpaced next ∧ next.broadcasts_capacity = places) ∧
+      (DisabledV6EthClockRel c₀ next now (events ++ [event]) lh ∧ EmptySpaced next ∧
+        next.broadcasts_capacity = places) ∧
       call.Logs places.val now.val event := by
   obtain ⟨rel, spaced, rfl⟩ := rel
   cases call with

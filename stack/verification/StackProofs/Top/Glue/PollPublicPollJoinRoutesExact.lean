@@ -71,7 +71,8 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next : p.Iface
   have build : ∀ target link ip,
       ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         (unlimitedStack next.stack) target (m.linkLog ++ link) m.linkEvents (m.ipLog ++ ip) m.ipEvents →
-      PublicLowerReached p next (m.configured (if accepted then requested else m.applied) target link ip ⟨next.stack.ip⟩) :=
+      PublicLowerReached p next
+        (m.configured (if accepted then requested else m.applied) target link ip ⟨next.stack.ip⟩) :=
     fun target link ip lower => {
       lower, marked := stack_configure_preserves_config_gen_marked at_.marked ran.native, ready := fields.ready
       sources := sources

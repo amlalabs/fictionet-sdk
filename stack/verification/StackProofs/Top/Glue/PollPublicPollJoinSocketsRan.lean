@@ -92,7 +92,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
       (model.tcpEvents ++ items))
     (stamped : Stamped model.tcpRules model.tcpLog before.ifaceState.stack.last_now (model.tcpLog ++ steps)) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧ PublicTransportsLogged model last steps items []) := by
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last ∧
+        PublicTransportsLogged model last steps items []) := by
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     .of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])

@@ -25,8 +25,8 @@ WHAT IS FIXED. For the calls that call no layer (the reads, the peeks, the wake 
 nothing to any of the nine histories, and a settlement the code never ran is not it
 (`addTcp_not_settled`). For `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`,
 `tcpRecvSlice`, `tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept` and
-`tcpSendWritten`: the host calls on TCP and their answers are the ones the code made, one list (`PublicCall.TcpCallsOf.unique`,
-Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
+`tcpSendWritten`: the host calls on TCP and their answers are the ones the code made, one list
+(`PublicCall.TcpCallsOf.unique`, Glue/PollNetTraceTcpCalls.lean), so what the step adds to `tcpEvents` is one; with no host call the
 step is one outright (`PublicCall.Saw.of_no_call`). For `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`,
 `permitBootstrap`, `udpSendRoom`, `udpRecv` and `udpRecvSlice`: what the call adds to UDP's model and at
 UDP's upper side is one record, read off the native reads of the call (`PublicCall.UdpCallsOf.unique`,
@@ -45,7 +45,8 @@ WHAT IS NOT FIXED YET.
   ABORT or CLOSE of a name fixed by one definition (`tcpPlaceName`), not by the run.
 * Three settings: `learnNeighbour4` and `setIpAddrs` (on Ethernet, which ARP entries Link drops as time
   passes; for `setIpAddrs` also what Link's rules say an IPv6 request leaves) and `syncSockets` (the
-  reports UDP hands up, and the model after it but for the logs of Link, IP and TCP).
+  reports UDP hands up, and the model after it but for the logs of Link, IP and TCP). That the events
+  `learnNeighbour4` and `setIpAddrs` log at Link and IP are on the stack's clock is NOT PROVED.
 * UDP's own events of a bind the layer heard and of a datagram that was queued (`bindUdp`,
   `udpSendSlice`, `udpSendWritten`): they are under an exists (`PublicCall.UdpMadeOf`).
 * The four polls: `Saw` says the step is quiet for Link and IP and that TCP's events are on the stack's

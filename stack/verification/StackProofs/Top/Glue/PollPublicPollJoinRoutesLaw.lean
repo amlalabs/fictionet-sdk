@@ -42,7 +42,8 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
         obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
         exact ⟨pending, before.ifaceState, next, ran, rfl, rfl⟩
     udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
-  refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
+  refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩),
+    ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
     (stack_configure_unbounded run.native).2, quiet, .same (routes_due_clock (by simp only [pending, ↓reduceIte];
