@@ -1,6 +1,6 @@
 import StackProofs.Top.Accept.ProgramOfRecords
+import StackProofs.Top.Accept.ReceiveWaits
 import StackProofs.Top.Accept.UdpUnfitItems
-import UdpLayer.Top.ReceiveStays
 
 /-! # The ledger over records that grew by reports of datagrams that no longer fit
 
@@ -82,18 +82,8 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
       (ordinaryIn r.udpLog ++ ordinaryIn more.udpLog) := by rw [← both]; exact grown
   obtain ⟨silent, asked, given, _⟩ := past.step kept
   obtain ⟨_, reports, _, _⟩ := past.step grown
-  -- What the events of the RECEIVE hand up is the datagram.
-  obtain ⟨d, gives⟩ : ∃ d, steps.flatMap (udpRules s).up = [.inl (.result (.received (some d)))] := by
-    generalize steps.flatMap (udpRules s).up = made at given
-    change List.Forall₂ udpReading.up [.answer (.inl (.inl (some (.Received slot (some held)), out')))] made at given
-    cases given with
-    | @cons _ up _ _ is none_ =>
-      cases none_
-      cases up with
-      | inl up => exact ⟨_, congrArg (fun up => [Sum.inl up]) ((udpReading_up_iff _ _).mp is)⟩
-      | inr _ => exact (show False from is).elim
-  rw [gives] at given
-  have again := receive_stays kept.allowed asked gives silent grown.allowed fun call here =>
+  rw [receive_given past kept] at given
+  have again := receive_stays kept.allowed asked (receive_given past kept) silent grown.allowed fun call here =>
     unfit_asks unfit.ordinary _ call (Eq.mp (congrArg (call ∈ ·) reports) here)
   refine ⟨[_], _, held, calls, two, src, port, dst, length, ?_⟩
   rw [both]

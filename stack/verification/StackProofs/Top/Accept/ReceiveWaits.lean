@@ -4,7 +4,8 @@ import UdpLayer.Top.ReceiveStays
 
 /-! # A datagram that a RECEIVE may give waits on the port of the slot asked
 
-`receive_waits` reads this off UDP's run on record, by the layer's `receive_stays` and `receive_allowed_iff`.
+`receive_given` reads the datagram off the events of the RECEIVE, and `receive_waits` its place off UDP's run on
+record, by the layer's `receive_stays` and `receive_allowed_iff`.
 
 Nothing here is a clause of the whole-stack statement. -/
 
@@ -17,6 +18,25 @@ namespace StackAccept
 
 open StackGlue.Poll
 
+/-- What the events of a RECEIVE that gave a datagram hand up is that datagram. -/
+theorem receive_given {s : Settings} {run steps : List RetainedUdpEvent} {log : List UdpEv} {asked slot : Usize}
+    {out out' : Slice U8} {held : fictionet_interface_datagrams_with_ports.Held Usize}
+    (past : Kept (udpRules s) udpReading run log)
+    (kept : Kept (udpRules s) udpReading (run ++ steps) (log ++ [.above (.call (.inl (.inl (.Receive asked, out)))),
+      .up (.answer (.inl (.inl (some (.Received slot (some held)), out'))))])) :
+    steps.flatMap (udpRules s).up = [.inl (.result (.received (some (heldOf held out'.val))))] := by
+  obtain ⟨_, _, answer, _⟩ := past.step kept
+  generalize steps.flatMap (udpRules s).up = made at answer
+  change List.Forall₂ udpReading.up [.answer (.inl (.inl (some (.Received slot (some held)), out')))] made at answer
+  cases answer with
+  | @cons _ up _ _ is none_ =>
+    cases none_
+    cases up with
+    | inl up =>
+      have is := (udpReading_up_iff (.answer (some (.Received slot (some held)), out')) up).mp is
+      exact congrArg (fun up => [Sum.inl up]) is
+    | inr _ => exact (show False from is).elim
+
 theorem receive_waits {s : Settings} {run steps : List RetainedUdpEvent} {log : List UdpEv} {q : RunWithConfig}
     {asked slot : Usize} {out out' : Slice U8} {held : fictionet_interface_datagrams_with_ports.Held Usize}
     (ran : Rfc.Runs (udpConfiguredInit s.udpFacts) (RetainedUdpEvent.step s.udpFacts s.udpStart) run q)
@@ -24,26 +44,19 @@ theorem receive_waits {s : Settings} {run steps : List RetainedUdpEvent} {log : 
     (kept : Kept (udpRules s) udpReading (run ++ steps) (log ++ [.above (.call (.inl (.inl (.Receive asked, out)))),
       .up (.answer (.inl (.inl (some (.Received slot (some held)), out'))))])) :
     heldOf held out'.val ∈ waitingOn q.res.udp.host (handlePort (publicUdpPortHistory log) asked) := by
-  obtain ⟨silent, call, answer, _⟩ := past.step kept
+  obtain ⟨silent, call, _, _⟩ := past.step kept
   have call : steps.flatMap (udpRules s).above =
       [.inl (.receive (handlePort (publicUdpPortHistory log) asked) (some out.length))] := by
     refine call.trans ((publicUdpReading_above_layer log [.above (.call (.inl (.Receive asked, out)))]).trans ?_)
     change [udpPullReading.above (ups (publicUdpLayerItems log)) (.call (.inl (.Receive asked, out)))] = _
     rw [udpPullReading_above_call_inl, publicUdpPortHistory_eq]
     rfl
-  have given : steps.flatMap (udpRules s).up = [.inl (.result (.received (some (heldOf held out'.val))))] := by
-    generalize steps.flatMap (udpRules s).up = made at answer
-    change List.Forall₂ udpReading.up [.answer (.inl (.inl (some (.Received slot (some held)), out')))] made at answer
-    cases answer with
-    | @cons _ up _ _ is none_ =>
-      cases none_
-      cases up with
-      | inl up => exact congrArg (fun up => [Sum.inl up]) ((udpReading_up_iff (.answer (some (.Received slot (some held)), out')) up).mp is)
-      | inr _ => exact (show False from is).elim
-  have may := receive_stays (more := []) kept.allowed call given silent (by simpa using past.allowed) (by simp)
+  have may := receive_stays (more := []) kept.allowed call (receive_given past kept) silent
+    (by simpa using past.allowed) (by simp)
   rw [List.append_nil] at may
   exact (receive_allowed_iff ran).mp may
 
+#print axioms receive_given
 #print axioms receive_waits
 
 end StackAccept
