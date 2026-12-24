@@ -38,7 +38,7 @@ theorem replies_across : Answers4 asksAcross repliesAcross := by
   rw [ite_eq_left (by decide)]
   unfold AnswersEcho Returns4; decide
 
-theorem not_straight : ¬ Straight twoNets (long asksAcross 16) (long asksAcross 12) := by unfold Straight Shares; decide
+theorem asksAcross_not_straight : ¬ Straight twoNets (long asksAcross 16) (long asksAcross 12) := by unfold Straight Shares; decide
 
 theorem wayBack_best (last : U8) (one : last = 254#u8 ∨ last = 255#u8) (clock : Int) :
     BestRoute [wayBack last] clock (long asksAcross 12) (wayBack last) := by
@@ -85,7 +85,7 @@ theorem by_broadcast_refuted {s : Settings} {g : Program} {step : Step} (at_ : A
     unfold MayHaveHop
     rw [at_.routes]
     rintro (near | ⟨f, mem, -⟩ | ⟨r, best, not_⟩)
-    · exact not_straight near
+    · exact asksAcross_not_straight near
     · rw [at_.got] at mem; cases mem
     · rw [List.mem_singleton.mp best.1] at not_
       exact not_ (.inr ⟨(0xc0000201, 24), by simp [twoNets], by decide, by unfold Shares; decide, by decide⟩)),
