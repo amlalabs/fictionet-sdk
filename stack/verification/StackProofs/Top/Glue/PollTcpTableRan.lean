@@ -12,7 +12,7 @@ the host's own, and that one writes the interface's first. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines Machines.Calls Machines.Storage
-open TcpLayerTopJoin (OpensWithin TcpSettleCall TcpSettleAnswer openedRow tcpHostApiWithSettleOn)
+open TcpLayerTopJoin (OpensWithin TcpSettleCall TcpSettleAnswer holderRow tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
 
@@ -138,7 +138,7 @@ private theorem inPlace_plain {host next : Tcp TM B G C O} {now : U64}
 theorem TcpTableRanCalls.of_host_call {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (plain : TcpCallPlain call)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote)
-    (within : ∀ row, openedRow call = some row → opens row)
+    (within : ∀ row, holderRow call = some row → opens row)
     (ran : Tcp.host_call TcpMem one.host one.now call = ok (answer, two.host))
     (clock : two.now = one.now := by rfl) :
     TcpTableRanCalls tcp laws mtu opens timed one [(.inl (call, tcpNoOctets), .inl (answer, []))] two := by
@@ -152,7 +152,7 @@ theorem TcpTableRanCalls.of_host_call {call : fictionet_interface_streams.tcp.Tc
 theorem TcpTableRan.of_host_call {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (plain : TcpCallPlain call)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote)
-    (within : ∀ row, openedRow call = some row → opens row)
+    (within : ∀ row, holderRow call = some row → opens row)
     (ran : Tcp.host_call TcpMem one.host one.now call = ok (answer, two.host))
     (clock : two.now = one.now := by rfl) : TcpTableRan tcp laws mtu opens timed one two :=
   (TcpTableRanCalls.of_host_call plain passive within ran clock).ran
@@ -203,7 +203,7 @@ theorem TcpTableRan.of_settle {at_ : Usize} {settled : Bool} (asked : opens at_)
 private theorem ran_of_replay {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} {rows : C} (plain : TcpCallPlain call)
     (admitted : TcpProtoSpec.HostCalls.tcpAdmits mtu (call, tcpNoOctets))
-    (within : ∀ row, openedRow call = some row → opens row)
+    (within : ∀ row, holderRow call = some row → opens row)
     (ran : Tcp.host_call TcpMem (tcpAtMtu one.host mtu) one.now call = ok (answer, { tcpAtMtu two.host mtu with rows }))
     (agree : RowsAgree TcpRows two.host.rows rows) (kept : two.host.device_mtu = one.host.device_mtu)
     (clock : two.now = one.now) :

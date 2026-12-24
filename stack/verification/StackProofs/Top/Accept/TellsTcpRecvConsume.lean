@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollTcpReadInPlaceCall
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -14,8 +15,6 @@ NOT PROVED here: `.tcpConsume _ _ (.Err .InvalidCount)` where the unread octets 
 `first.len < count ≤ first.len + second.len`, which `overAll` leaves out.
 
 Premises that are open facts:
-* `owns`: the connection the program knows for the handle still has its row, numbered with its name and not
-  released. No fact about a reached state says so yet, so an arm that takes it is not proved of a run.
 * `unowned`: the row of a socket that opened no connection holds none that is not released.
 * `hCalls`, `hSameBefore`: which host calls a `recv_slice` that answered `Ok` made. The record of the call must
   name them.
@@ -42,7 +41,7 @@ theorem tellsTcp_recvSlice_ok (reached : PublicReached p before m) (records : Re
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8}
     {count : Usize} {next : p.TcpTable} {nm : TcpName} {first second : Slice U8}
     (hasNm : g.nm handle = some nm)
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (runs : fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
       before.sockets.tcp.host nm = ok (first, second))
     (ran : sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (.Ok count, next, filled))
@@ -55,6 +54,7 @@ theorem tellsTcp_recvSlice_ok (reached : PublicReached p before m) (records : Re
     TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g
       { g with shown := put g.shown handle ((g.shown handle).drop (filled.val.take count.val).length) }
       (.tcpTaken handle out.length (.Ok (filled.val.take count.val))) := by
+  have owns := program.row_owns table hasNm
   unfold sockets.tcp_data.TcpSockets.recv_slice at ran
   obtain ⟨found, hRow, ran⟩ := Library.bind_ok_inv ran
   cases found with
@@ -144,8 +144,7 @@ theorem tellsTcp_recvSlice_refused (reached : PublicReached p before m) (records
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8}
     {e : sockets.tcp.RecvError} {next : p.TcpTable}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (unowned : g.nm handle = none →
       TcpTop.RowUnowned p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host (UScalar.cast .Usize handle.row))
     (ran : sockets.tcp_data.TcpSockets.recv_slice p.tcp before.sockets.tcp handle out = ok (.Err e, next, filled))
@@ -202,9 +201,9 @@ theorem tellsTcp_recvSlice_refused (reached : PublicReached p before m) (records
               rw [hOp] at hNm; obtain ⟨rfl⟩ := Option.some.inj hNm; exact hSlotEq
           subst hNmRow
           obtain ⟨hRef, hEmpty⟩ := (TcpTop.read_recv_at_outcome_top (tcpRel_of_reached reached records base)
-            (owns nm hNm) hRecvAt).1 err rfl
+            (program.row_owns table hNm) hRecvAt).1 err rfl
           obtain ⟨first, second, hRuns⟩ := readable_ok reached records base nm
-          exact receiveRefused_of_read_refusal reached records base hNm (owns nm hNm) hRuns
+          exact receiveRefused_of_read_refusal reached records base hNm (program.row_owns table hNm) hRuns
             (hEmpty first second hRuns) hRef hMapped none
     obtain ⟨ready, _, ran⟩ := Library.bind_ok_inv ran
     cases ready with
@@ -233,7 +232,7 @@ theorem tellsTcp_recvSlice_refused (reached : PublicReached p before m) (records
                 rw [hOp] at hNm; obtain ⟨rfl⟩ := Option.some.inj hNm; exact hSlotEq
             subst hNmRow
             obtain ⟨first, second, hRuns⟩ := readable_ok reached records base nm
-            exact receiveRefused_of_listen reached records base hNm (owns nm hNm) hRuns hLis none
+            exact receiveRefused_of_listen reached records base hNm (program.row_owns table hNm) hRuns hLis none
         · exact hReadInto hInto
 
 /-- The `Ok ()` arm of `TellsTcp` for `tcpConsume`, for the exact host calls named by
@@ -370,8 +369,7 @@ unread octets (both runs of `Tcp::readable`), excluding the ring-wraparound case
 theorem tellsTcp_consume_refused_over_unread (reached : PublicReached p before m)
     (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {count : Usize} {next : p.TcpTable}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (overAll : ∀ nm first second, g.nm handle = some nm →
       fictionet_layer_tcp.stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst
         before.sockets.tcp.host nm = ok (first, second) →
@@ -381,7 +379,7 @@ theorem tellsTcp_consume_refused_over_unread (reached : PublicReached p before m
     TellsTcp codeOffsets s r step [] g g (.tcpConsume handle count (.Err .InvalidCount)) := by
   refine ⟨fun _ hc => nomatch hc, rfl, .count count rfl fun nm hasNm octets hLen => .inl fun may => ?_⟩
   obtain ⟨first, second, hRuns⟩ := readable_ok reached records base nm
-  have hPref := readable_prefix_of_receivable reached records base (owns nm hasNm) hRuns may
+  have hPref := readable_prefix_of_receivable reached records base (program.row_owns table hasNm) hRuns may
   have hLe := hPref.length_le
   have hLt := overAll nm first second hasNm hRuns
   omega

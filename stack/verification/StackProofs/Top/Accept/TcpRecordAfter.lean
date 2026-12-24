@@ -1,5 +1,6 @@
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.TcpCallsBridge
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
 import StackProofs.Top.Glue.PollTcpHostRanShut
@@ -10,7 +11,7 @@ import TcpLayer.Top.Calls.ReceiveAnswers
 
 * `StandsWith.over_after`: the clause `over` of `ProgramOf`, for a connection the program had said over before.
 * `StandsWith.over_aborted`: after an ABORT that was taken the connection is over, and no RECEIVE gives octets.
-* `StandsWith.over_abort_asked`: an ABORT on the connection of a row, whatever it was answered.
+* `StandsWith.over_abort_asked`: an ABORT on the connection of a socket, whatever it was answered.
 * `StandsWith.not_reported`: no report of the calls is on the connection they opened.
 * `handshake_of_status`: the handshake, from the STATUS the program is given.
 
@@ -87,18 +88,18 @@ theorem StandsWith.over_aborted (stands : StandsWith codeOffsets s n before m g 
   rw [empty] at none_
   exact some_ (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (none_ ▸ first.length_le)))
 
-/-- An ABORT on the connection a row holds. A refused one too: a row that holds the connection refuses it only in
+/-- An ABORT on the connection of a socket. A refused one too: the row of the connection refuses it only in
 CLOSED, where the connection is over (RFC 9293 3.10.5). -/
 theorem StandsWith.over_abort_asked (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
     (reached : PublicReached p after (m.tcpRan steps calls))
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp calls after.sockets.tcp)
     (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    {h : sockets.TcpHandle} (has : g.nm h = some nm)
     {data : Slice U8} {answer : TcpSettleAnswer} {rest : List (TcpSettleCall × TcpSettleAnswer)}
     (first : calls = (.inl (.Abort nm, data), answer) :: rest) :
     ConnectionNow codeOffsets s r' nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true := by
   have rel := tcpRel_of_reached stands.reached stands.records base
-  obtain ⟨numbered, row, read, same, -⟩ := owns
+  obtain ⟨numbered, row, read, same, -⟩ := stands.program.row_owns stands.table has
   have named := TcpTop.row_named rel read same numbered
   exact connectionNow_of_log (((ran_at base ran).shut_after_abort first rel named).log
     (rel_after stands.records base reached log events) (named_after log named))
@@ -143,7 +144,6 @@ theorem StandsWith.not_reported (stands : StandsWith o s n before m g r) {table 
 connection. SYN-SENT and CLOSED are not here. -/
 theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r) (base : BaseAsAsked s m)
     {h : sockets.TcpHandle} (minted : h.tag ≠ 0#u64) (has : g.nm h = some nm)
-    (owns : TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
     {st : sockets.tcp.TcpStatus}
     (status : sockets.tcp.TcpSockets.status p.tcp before.sockets.tcp h = ok (.Ok st)) :
     (st.state = .Listen ∨ st.state = .SynReceived →
@@ -151,7 +151,7 @@ theorem handshake_of_status (stands : StandsWith codeOffsets s n before m g r) (
     (st.state ≠ .Listen → st.state ≠ .SynSent → st.state ≠ .SynReceived → st.state ≠ .Closed →
       ConnectionNow codeOffsets s r nm fun c log => handshakeDone c.agreed log = true ∨ userEnded log = true) := by
   have rel := tcpRel_of_reached stands.reached stands.records base
-  obtain ⟨-, row, read, same, held⟩ := owns
+  obtain ⟨-, row, read, same, held⟩ := stands.program.row_owns stands.table has
   obtain ⟨held_, row_⟩ := stands.program.tcpTable.name_row has
   obtain ⟨slot, entry, selected⟩ :=
     match tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp h with

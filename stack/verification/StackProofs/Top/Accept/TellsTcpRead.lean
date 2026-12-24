@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TellsTcpIoCore
 import StackProofs.Top.Glue.PollCopyRuns
 import StackProofs.Top.Glue.PollTcpRecvNone
@@ -6,10 +7,6 @@ import StackProofs.Top.Glue.PollTcpRecvNone
 
 All six arms (`Ok` and `Err`) of `TellsTcp` for `.tcpShown`: `tcpReadable`, `tcpPeek` and
 `tcpPeekSlice`. Each call is layer-free (`calls = []`).
-
-Premise that is an open fact, in every arm but `tellsTcp_readable_ok`:
-* `owns`: the connection the program knows for the handle still has its row, numbered with its name and not
-  released. No fact about a reached state says so yet, so an arm that takes it is not proved of a run.
 
 Arms of the clause, not the clause. -/
 
@@ -131,8 +128,7 @@ theorem tellsTcp_readable_ok (reached : PublicReached p before m) (records : Rec
 theorem tellsTcp_readable_refused (reached : PublicReached p before m) (records : RecordsOf n m r)
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {e : sockets.tcp.RecvError}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.readable p.tcp before.sockets.tcp handle = ok (.Err e))
     (step : Step) :
     TellsTcp codeOffsets s r step [] g g (.tcpShown handle Usize.max (.Err e)) := by
@@ -170,7 +166,7 @@ theorem tellsTcp_readable_refused (reached : PublicReached p before m) (records 
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, Std.bind_ok] at ran
           obtain rfl := core.result.Result.Err.inj (Library.ok_inj ran)
-          exact recv_empty_err_refused reached records base hasNm (owns nm hasNm) hRuns ⟨hFirstNil, hSecNil⟩ hEmp
+          exact recv_empty_err_refused reached records base hasNm (program.row_owns table hasNm) hRuns ⟨hFirstNil, hSecNil⟩ hEmp
         | Ok _ =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
           obtain rfl := core.result.Result.Err.inj (Library.ok_inj ran)
@@ -182,8 +178,7 @@ theorem tellsTcp_readable_refused (reached : PublicReached p before m) (records 
 theorem tellsTcp_peek_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {most : Usize} {lent : Slice U8}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle most = ok (.Ok lent))
     (step : Step) :
     TellsTcp codeOffsets s r step [] g
@@ -222,7 +217,7 @@ theorem tellsTcp_peek_ok (reached : PublicReached p before m) (records : Records
           exact .inr (recv_empty_ok_noneYet reached records base program hasNm hRuns ⟨hFirstNil, hSecNil⟩ hEmp)
       · rw [ite_eq_right hEmpty] at ran
         have hNe : first.val ≠ [] := fun h0 => hEmpty (by simp [Slice.length, h0])
-        have hOwns := owns nm hasNm
+        have hOwns := program.row_owns table hasNm
         by_cases hLt : most < Slice.len first
         · rw [ite_eq_left hLt] at ran
           have hLe : most.val ≤ first.length := by
@@ -254,8 +249,7 @@ theorem tellsTcp_peek_ok (reached : PublicReached p before m) (records : Records
 theorem tellsTcp_peek_refused (reached : PublicReached p before m) (records : RecordsOf n m r)
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {most : Usize} {e : sockets.tcp.RecvError}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle most = ok (.Err e))
     (step : Step) :
     TellsTcp codeOffsets s r step [] g g (.tcpShown handle most.val (.Err e)) := by
@@ -293,7 +287,7 @@ theorem tellsTcp_peek_refused (reached : PublicReached p before m) (records : Re
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, Std.bind_ok] at ran
           obtain rfl := core.result.Result.Err.inj (Library.ok_inj ran)
-          exact recv_empty_err_refused reached records base hasNm (owns nm hasNm) hRuns ⟨hFirstNil, hSecNil⟩ hEmp
+          exact recv_empty_err_refused reached records base hasNm (program.row_owns table hasNm) hRuns ⟨hFirstNil, hSecNil⟩ hEmp
         | Ok _ =>
           simp [core.result.Result.Insts.CoreOpsTry.branch] at ran
       · rw [ite_eq_right hEmpty] at ran
@@ -308,8 +302,7 @@ theorem tellsTcp_peek_refused (reached : PublicReached p before m) (records : Re
 theorem tellsTcp_peekSlice_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8} {count : Usize}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (.Ok count, filled))
     (step : Step) :
     TellsTcp codeOffsets s r step [] g
@@ -360,7 +353,7 @@ theorem tellsTcp_peekSlice_ok (reached : PublicReached p before m) (records : Re
             List.take_take, Nat.min_self]
         have hPref : w0.val.take c0.val <+: first.val ++ second.val := by
           rw [hTaken]; exact List.take_prefix _ _
-        have hOwns := owns nm hasNm
+        have hOwns := program.row_owns table hasNm
         refine ⟨rfl, by rw [List.length_take]; omega, nm, hasNm,
           agree_with_shown reached records base program hasNm hOwns hRuns hPref, ?_, rfl⟩
         by_cases hOut0 : w0.val.take c0.val = []
@@ -377,8 +370,7 @@ theorem tellsTcp_peekSlice_refused (reached : PublicReached p before m) (records
     (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {out filled : Slice U8}
     {e : sockets.tcp.RecvError}
-    (owns : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm)
+    (table : PublicTcpTableKept p before.sockets.tcp)
     (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (.Err e, filled))
     (step : Step) :
     TellsTcp codeOffsets s r step [] g g (.tcpShown handle out.length (.Err e)) := by
@@ -419,7 +411,7 @@ theorem tellsTcp_peekSlice_refused (reached : PublicReached p before m) (records
             core.convert.FromSame.from, Std.bind_ok] at ran
           obtain ⟨hErr, -⟩ := Library.ok_pair_inj ran
           obtain rfl := core.result.Result.Err.inj hErr
-          exact recv_empty_err_refused reached records base hasNm (owns nm hasNm) hRuns ⟨hFirstNil, hSecNil⟩ hEmp
+          exact recv_empty_err_refused reached records base hasNm (program.row_owns table hasNm) hRuns ⟨hFirstNil, hSecNil⟩ hEmp
         | Ok _ =>
           simp [core.result.Result.Insts.CoreOpsTry.branch] at ran
       · rw [ite_eq_right hEmpty] at ran
