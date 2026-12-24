@@ -135,10 +135,9 @@ theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets
     have held := @source_for_holdsNow cx
     simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
     repeat' first
-      | simp only [Result.ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq, reduceCtorEq] at run
+      | (simp only [Result.ok.injEq] at run; grind [isV6])
       | split at run
       | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    all_goals grind [isV6]
   obtain ⟨address, family, rfl⟩ := ends
   refine ⟨slot, source, port, rfl, address, family, ?_, fun asked => fixed (decide_eq_false asked)⟩
   by_cases zero : from_.port = 0#u16
