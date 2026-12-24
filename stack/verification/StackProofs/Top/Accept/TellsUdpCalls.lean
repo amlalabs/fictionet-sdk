@@ -39,23 +39,28 @@ theorem tellsCall_udp {call : PublicCall p before after} (on : onUdpRecord (show
         (shownBy call)) : TellsCall o s call := by
   intro n m next seen g r step items stands saw valid reached shown read
   obtain ⟨told, onUdp⟩ := tells step.addressing stands saw valid reached read
-  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch on
+  have socket : onUdpSocket (shownBy call) = true := by
+    generalize shownBy call = c at on ⊢
+    cases c <;> first | rfl | exact nomatch on
+  have noPoll : call.isPoll = false := by cases call <;> first | rfl | exact nomatch socket
   obtain ⟨run, passed, rfl⟩ : ∃ run passed, seen = udpRanSeen run passed := by
     rcases saw.udp_record noPoll on with ⟨record, _, rfl⟩ | made
     · cases record <;> exact ⟨_, _, rfl⟩
     · cases call <;> first
-        | exact nomatch on
         | exact (made : False).elim
+        | (cases on; done)
         | obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := made; exact ⟨_, _, rfl⟩
   have none_ : acceptedIn items = [] := by rw [items_of_ran read]; simp [acceptedIn]
   have noTcp : PublicObservation.tcps (udpRanSeen (p := p) run passed) = [] :=
     (udpRan_seen_others run passed).2.2.2.2.2.1
   refine ⟨told, ⟨?_, ?_, ?_⟩, ?_⟩ <;> rw [shown.said]
   · simp only [recordsSeen, noTcp]
-    cases call <;> first | exact rfl | exact nomatch on
+    generalize shownBy call = c at on ⊢
+    cases c <;> first | exact rfl | cases on
   · simpa only [recordsSeen, none_] using onUdp
-  · cases call <;> first | exact nofun | exact nomatch on
-  · cases call <;> first | exact trivial | exact nomatch on
+  all_goals
+    generalize shownBy call = c at on ⊢
+    cases c <;> first | exact trivial | (cases on; done) | exact nofun
 
 /-- The program holds the socket of an entry its handle selected. -/
 private theorem held_of_selected (program : ProgramOf o s before g r) (minted : handle.tag ≠ 0#u64) {slot : Usize}
@@ -95,9 +100,9 @@ private theorem tellsUdp_close {answer : core.result.Result Unit sockets.Invalid
       cases bound : g.port handle with
       | none => exact nofun
       | some at_ =>
-        have name := stands.names.held handle held slot place
-        simp only [udpNames, udpNameAt, there, bound, Std.bind_ok, Option.elim, ok.injEq, Prod.mk.injEq] at name
-        exact (stands.names.nonzero handle _ _ bound name.2.symm).elim
+        have known := stands.names.held handle held slot place
+        simp only [udpNames, udpNameAt, there, bound, Std.bind_ok, Option.elim, ok.injEq, Prod.mk.injEq] at known
+        exact (stands.names.nonzero handle _ _ bound known.2.symm).elim
 
 theorem tellsCall_closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
     (answer : core.result.Result Unit sockets.InvalidHandle) (now : p.UdpTable)
@@ -147,11 +152,11 @@ theorem tellsCall_permitBootstrap (handle : sockets.UdpHandle) (minted : handle.
       (may : UdpMayPermit (udpMemOf p.udp) before.sockets.udp.udp slot row) :
       handle ∈ g.udps ∧ (true = true → (g.port handle).isSome ∧ g.bound handle = none) := by
     obtain ⟨held, place⟩ := held_of_selected stands.program minted selected
-    have name := stands.names.held handle held slot place
-    simp only [udpNames, udpNameAt, may.read, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq] at name
-    refine ⟨held, fun _ => ⟨?_, name.1.symm.trans may.every.1⟩⟩
+    have known := stands.names.held handle held slot place
+    simp only [udpNames, udpNameAt, may.read, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq] at known
+    refine ⟨held, fun _ => ⟨?_, known.1.symm.trans may.every.1⟩⟩
     cases bound : g.port handle with
-    | none => rw [bound] at name; exact (may.port name.2).elim
+    | none => rw [bound] at known; exact (may.port known.2).elim
     | some _ => rfl
   cases socketSet_permit_ipv4_bootstrap_call p.storage.udpLayer.rows ran with
   | invalidHandle | refused => exact ⟨g, rfl, rfl, rfl, nofun⟩
@@ -188,12 +193,12 @@ theorem tellsCall_bindUdp_taken (handle : sockets.UdpHandle) (minted : handle.ta
   obtain ⟨nonzero, asked, address⟩ := bind_at_port _ bound
   obtain ⟨_, _, _, selected, there, free, _⟩ := (udpSockets_checked_bind_of_run ran).bound_at
   obtain ⟨held, here⟩ := held_of_selected stands.program minted selected
-  have name := stands.names.held handle held _ here
-  simp only [udpNames, udpNameAt, there, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq, free] at name
+  have known := stands.names.held handle held _ here
+  simp only [udpNames, udpNameAt, there, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq, free] at known
   have unbound : g.port handle = none := by
-    cases known : g.port handle with
+    cases bound : g.port handle with
     | none => rfl
-    | some at_ => rw [known] at name; exact (stands.names.nonzero handle _ _ known name.2.symm).elim
+    | some at_ => rw [bound] at known; exact (stands.names.nonzero handle _ _ bound known.2.symm).elim
   exact ⟨_, rfl, held, unbound, port, slot, place, calls, nonzero, address, asked, rfl⟩
 
 #print axioms tellsCall_closeUdp

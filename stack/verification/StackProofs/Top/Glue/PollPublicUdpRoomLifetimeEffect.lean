@@ -249,9 +249,9 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
 
 /-- A new permission revokes queued datagrams, and takes no reservation, not even one
 from 0.0.0.0. -/
-theorem udpPermit_steady (storage : UdpStorageLaws (memOf udp)) {before after : Socks}
+theorem udpPermit_aged (storage : UdpStorageLaws (memOf udp)) {before after : Socks}
     {handle : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.BootstrapError}
-    (call : UdpPermitCall udp before handle answer after) : UdpTableSteady udp before.udp after.udp := by
+    (call : UdpPermitCall udp before handle answer after) : UdpTableAged udp before.udp after.udp := by
   cases call with
   | invalidHandle | refused => exact .refl _
   | again _ _ _ rows _ frame =>
@@ -330,7 +330,7 @@ theorem NativeUdpRoomCall.effect (storage : UdpStorageLaws (memOf udp)) (entries
     have same_ : after.sockets.udp = before.sockets.udp := by rw [same_]
     rw [same_]; exact quiet (.refl _)
   | permit handle answer ran rest =>
-    exact quiet (udpPermit_steady storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran))
+    exact quiet (udpPermit_aged storage (socketSet_permit_ipv4_bootstrap_call storage.rows ran)).steady
   | endPermit handle answer ran rest =>
     have effect := udpEnd_effect (socketSet_end_ipv4_bootstrap_call storage.rows entriesLaw ran) table (minted _ rfl)
     rw [← never] at effect
