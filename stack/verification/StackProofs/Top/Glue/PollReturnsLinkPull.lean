@@ -50,7 +50,7 @@ noncomputable def linkNoticesLeft (mtu : U32) (medium : Medium) (now : U64) (s :
 
 theorem configuredLink_pull_lowers {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : Medium}
     {s s' : StackDriven.LinkState} {l h} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (rel : configuredLinkRelForMedium cfg mtu medium s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
+    (rel : configuredLinkRelForMedium cfg mtu medium ahead s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
     linkNoticesLeft mtu medium now s' < linkNoticesLeft mtu medium now s := by
   unfold configuredLinkRelForMedium at rel
   unfold linkNoticesLeft
