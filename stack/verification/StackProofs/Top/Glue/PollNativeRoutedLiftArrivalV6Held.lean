@@ -37,7 +37,7 @@ theorem RoutedV6Held.completes
           (.toUpperLayer pr x) []) ∧
       ∀ pr dg, held.u = .Upward (.Transport pr dg) →
         wire dg.packet.val = wire held.unit.val ∧ dg.link = held.cast ∧
-        (∃ pr pos, Accepted6 wide (wire held.unit.val) pr pos ∧ pr ≠ 50 ∧ pr ≠ 51 ∧ pr ≠ 58) ∧ limit6 (wire held.unit.val) ≤ U32.max := by
+        (∃ pr pos, Accepted6 wide (wire held.unit.val) pr pos ∧ pr ≠ 58) ∧ limit6 (wire held.unit.val) ≤ U32.max := by
   rcases held.outcome with ⟨pr, record, recv, other, read, transport⟩ | ⟨pos, out, pr, x, accepted, recv, read, answer, _⟩
   · refine ⟨.completeReasm6 held.k (wire held.unit.val) (castOf held.cast != .unicast) (.transport pr record),
       .upward (.transport pr record),
@@ -45,8 +45,8 @@ theorem RoutedV6Held.completes
         held.finished, held.reasmBody, held.reasmEcn, held.fullEq, held.linkEq, recv, other, by simp [held.heldEq]⟩,
       rfl, rfl, rfl, rfl, Or.inl rfl, read, .inl ⟨pr, record, rfl⟩, fun pr' dg up => ?_⟩
     obtain ⟨packet, link, limit⟩ := transport pr' dg up
-    obtain ⟨pos, accepted, icmp, esp, ah, _⟩ := recv
-    exact ⟨packet, link, ⟨pr, pos, accepted, esp, ah, icmp⟩, limit⟩
+    obtain ⟨pos, accepted, icmp, _⟩ := recv
+    exact ⟨packet, link, ⟨pr, pos, accepted, icmp⟩, limit⟩
   · have shown : out ≠ .none := by
       rintro rfl
       cases up : held.u with

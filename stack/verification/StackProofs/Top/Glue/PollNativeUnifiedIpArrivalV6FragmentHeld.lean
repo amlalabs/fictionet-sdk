@@ -265,14 +265,14 @@ theorem routed_v6_fragment_heldThen
           · intro gw chosen
             rw [routes6]; exact selected gw chosen
           · cases which <;> exact handBack
-        obtain ⟨prA, posA, acceptedA, esp, ah, icmp⟩ := accepted
+        obtain ⟨prA, posA, acceptedA, icmp⟩ := accepted
         have runs2 : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [done, next] { st with q := q2 } := by
           refine runs1.snoc ⟨back, fun _ past => controlled_handBack6 back acceptedA.1.2.1 (fun none => ?_)
             fun f owed => ⟨(routed f owed).version, ?_⟩⟩
           · rw [config (x := q1) rfl]
             change QuietError6 _ st.routes4 st.routes6 _ _ _ _
             rw [routes4, routes6]
-            exact silent none prA posA acceptedA esp ah icmp
+            exact silent none prA posA acceptedA icmp
           · rw [config (x := q1) rfl]
             change OrderedFirstHopWithStatic _ st.routes4 st.routes6 _ _ _ _
             rw [routes4, routes6]

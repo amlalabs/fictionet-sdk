@@ -51,7 +51,7 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
     (sameClock : address.isSome = true → callTime now ≤ s.host.now.val)
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 6)
     (accepted : ∃ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address })
-      (wire dg.packet.val) pr pos ∧ pr ≠ 50 ∧ pr ≠ 51 ∧ pr ≠ 58)
+      (wire dg.packet.val) pr pos ∧ pr ≠ 58)
     (limit : limit6 (wire dg.packet.val) ≤ U32.max)
     (hrefOf : refusal_of why = ok (some (dg, which)))
     (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
@@ -127,11 +127,11 @@ theorem IpNativeUnifiedAt.refused_v6_datagram_quiet
       (judgedStep_plain ⟨(IpEvolvedStep.normal id qa (by simp [Whole.Ev.Reconfig]) (by
         change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
         rw [hHost0]; exact hStepA)), IpEvolvedEv.noEnd4 rfl⟩ (by rintro _ ⟨⟩; rfl))
-    · obtain ⟨pr, pos, held, esp, ah, other⟩ := accepted
+    · obtain ⟨pr, pos, held, other⟩ := accepted
       rw [hHostSh]
       change QuietError6 _ st.routes4 st.routes6 _ _ _ _
       rw [atSt.routes4Eq, atSt.routes6Eq]
-      exact silent none pr pos held esp ah other
+      exact silent none pr pos held other
     · rw [hHostSh]
       change OrderedFirstHopWithStatic _ st.routes4 st.routes6 _ _ _ _
       rw [atSt.routes4Eq, atSt.routes6Eq]

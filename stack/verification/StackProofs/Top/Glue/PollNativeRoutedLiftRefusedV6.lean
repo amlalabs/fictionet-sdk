@@ -88,7 +88,7 @@ theorem native_v6_refused_routed_taking
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host ∧
       (owe = none → ∀ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) pr pos →
-        pr ≠ 50 → pr ≠ 51 → pr ≠ 58 →
+        pr ≠ 58 →
         QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (castOf cast != .unicast)) ∧
       (∀ f, owe = some f → RoutedFrame6 c e4 e6 r6 g4 g6 none now.val sg6 f) := by
   intro handback
@@ -141,8 +141,8 @@ theorem native_v6_refused_routed_taking
       rw [clock]; exact post.routed f some_⟩
     · intro gw selected
       simpa only [clock, sV6, clearV4Host] using post.route_ok gw selected
-    · intro empty pr pos accepted esp ah other
-      rcases post.silent empty pr pos accepted esp ah other with h | h | h | h | h
+    · intro empty pr pos accepted other
+      rcases post.silent empty pr pos accepted other with h | h | h | h | h
       · exact .inl h
       · exact .inr (.inl h)
       · exact .inr (.inr (.inl h))

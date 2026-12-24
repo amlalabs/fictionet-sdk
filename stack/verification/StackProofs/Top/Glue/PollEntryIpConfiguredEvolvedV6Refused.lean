@@ -48,7 +48,7 @@ structure V6RefusedEvolvedPost
   reasm_eq : q'.reasm = q.reasm
   aged_eq : q'.aged = q.aged
   /-- With no message owed about a datagram of a transport, one of the five reasons holds. -/
-  silent : owe = none → ∀ pr pos, Accepted6 wide (wire p.val) pr pos → pr ≠ 50 → pr ≠ 51 → pr ≠ 58 →
+  silent : owe = none → ∀ pr pos, Accepted6 wide (wire p.val) pr pos → pr ≠ 58 →
     QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)
   /-- The message owed goes over the longest static route to its destination. -/
   routed : ∀ f, owe = some f →
@@ -97,7 +97,7 @@ theorem v6_refused_taking
       (howes' : Owes mem h'.icmp q.owed) (hcnt' : h'.icmp.count = s.host.icmp.count)
       (hsz' : h'.icmp.size = s.host.icmp.size) (hlim' : LimitInv h'.limit q.errors6)
       (hquiet : ∀ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr pos →
-        pr ≠ 50 → pr ≠ 51 → pr ≠ 58 →
+        pr ≠ 58 →
         QuietError6 (hostOf c e4 e6 g4 g6) r4 r6 q now.val (wire p.val) (IpLayerV4.castOf cast != .unicast)),
       ∃ h'_ owe sg6 q', V6RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h'_ owe sg6 q'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
@@ -252,7 +252,7 @@ theorem v6_refused_taking
         cases owe with
         | none =>
           exact hnone_ok h' href_eq hcore' hr4' hr6' hl6u' hlast (by simpa using howes') hcnt' hsz' (by simpa using hlim')
-            (fun _ _ _ _ _ _ => .of_report hinv hnow_eq hcond.1 (cast := cast) (by
+            (fun _ _ _ _ => .of_report hinv hnow_eq hcond.1 (cast := cast) (by
               rw [hinv_src, hinv_dst] at hpost
               rcases hpost with h | h | h | ⟨h, -⟩ | ⟨h, -⟩ | ⟨src_, value, none, -⟩ | ⟨h, -⟩ | h
               · exact .inl h

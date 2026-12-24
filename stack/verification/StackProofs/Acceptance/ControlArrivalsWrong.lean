@@ -6,12 +6,13 @@ import Ip.Facts.HeaderWalk
 
 No run of `ControlRun` has the step of a host that
 
-* drops a packet with an AH or ESP header in silence, whole or malformed (`ipsec_dropped_refuted`);
+* drops a packet whose headers end at an upper layer in silence (`ipsec_dropped_refuted`). AH and ESP are no upper layer of a host
+  without IPsec, so it says nothing of them;
 * hands up a packet to an interface-local group from another node (`interface_local_refuted`), or one with too much padding (`padded_refuted`);
 * leaves an Echo Request to a group unanswered with no reason (`group_echo_refuted`);
 * gives up a reassembly whose deadline is still to come, for a fragment of another datagram (`fragment_keeps_live_reassemblies`).
 
-`ah_packet`, `ah_malformed`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
+`echo_sound`, `local_packet`, `padded_packet` and `echo_packet` are packets these speak of. -/
 
 open Aeneas Aeneas.Std
 open IpLayerHost IpLayerTop IpLayerAcceptance.Runs StackAcceptance.IpRuns
@@ -50,7 +51,7 @@ structure Sound6 (p : List UInt8) : Prop where
   source : multicast6 (source6 p) = false ∧ loopback6 (source6 p) = false
   destination : interfaceLocal6 (destination6 p) = false ∧ loopback6 (destination6 p) = false ∧ scopeZero6 (destination6 p) = false
 
-/-- No error ends the processing of such a packet when its headers end at an upper layer, AH and ESP among them. -/
+/-- No error ends the processing of such a packet when its headers end at an upper layer. -/
 theorem Sound6.not_stops {cfg : HostConfig} {p : List UInt8} (same : Walks cfg) (sound : Sound6 p) {protocol position : Nat}
     (ends : walked bare p = .upper protocol position) (e : Ipv6Error) :
     ¬ Stops6 cfg p e := by
@@ -72,7 +73,7 @@ theorem Sound6.not_stops {cfg : HostConfig} {p : List UInt8} (same : Walks cfg) 
   · obtain ⟨at_, rfl⟩ := upper_error sound.long.2.2 ends result
     exact ipsec at_ (List.mem_singleton.mp member)
 
-/-- A packet to the host whose headers end at an AH or ESP header is not dropped in silence. -/
+/-- A packet to the host whose headers end at an upper layer is not dropped in silence. -/
 theorem ipsec_dropped_refuted {p : List UInt8} {group : Bool} {protocol position : Nat} (known : wholeEvent e = some (.recv6 p group .none))
     (sound : Sound6 p) (ipsec : walked bare p = .upper protocol position)
     (here : ∀ st : IpEvolvedState, ControlRun c₀ start log st → ToHost (hostConfigTaking (st.hostConfig c₀) (takenIn e)) p) :
@@ -187,19 +188,12 @@ private def packet (next : UInt8) (source destination body : List UInt8) : List 
   [0x60, 0, 0, 0, 0, UInt8.ofNat body.length, next, 64] ++ source ++ destination ++ body
 private def udp : List UInt8 := [0x30, 0x39, 0x27, 0x0f, 0, 8, 0, 0]
 
-/-- An Authentication Header of 24 octets, and UDP. -/
-private def ah : List UInt8 := packet 51 far allNodes ([17, 4, 0, 0, 0, 0, 1, 0] ++ List.replicate 16 0 ++ udp)
-/-- One that says 704 octets where 24 are left. -/
-private def ahLong : List UInt8 := packet 51 far allNodes ([0, 174, 0, 0, 0x2b, 0x0c, 0x78, 0x53] ++ List.replicate 16 0)
 private def nodeLocal : List UInt8 := packet 17 far ([0xff, 1] ++ List.replicate 13 0 ++ [1]) udp
 /-- A Hop-by-Hop header with one PadN of ten octets. -/
 private def padded : List UInt8 := packet 0 far allNodes ([17, 1, 1, 8] ++ List.replicate 8 0 ++ [1, 2, 0, 0] ++ udp)
 private def echo : List UInt8 := packet 58 far allNodes [128, 0, 130, 52, 0, 1, 0, 1]
 
-theorem ah_packet : Sound6 ah ∧ walked bare ah = .upper 51 40 := by
-  refine ⟨?_, by decide +kernel⟩
-  constructor <;> decide +kernel
-theorem ah_malformed : Sound6 ahLong ∧ walked bare ahLong = .upper 51 40 := by
+theorem echo_sound : Sound6 echo ∧ walked bare echo = .upper 58 40 := by
   refine ⟨?_, by decide +kernel⟩
   constructor <;> decide +kernel
 theorem local_packet : interfaceLocal6 (destination6 nodeLocal) = true := by decide +kernel
