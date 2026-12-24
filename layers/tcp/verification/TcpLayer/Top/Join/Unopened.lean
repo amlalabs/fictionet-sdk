@@ -3,9 +3,9 @@ import TcpLayer.Top.Join.SettleRel
 
 /-! # A row that no OPEN named holds nothing
 
-A row with no generation is CLOSED, owes no reset and has no report to pull. It follows from what the
-host's relation says already: a row in any other state holds a name an OPEN gave, and a reset or a report is
-that of a connection of the log, whose name has a generation. -/
+A row with no generation is CLOSED, owes no reset, and has no report to pull and nothing unread. It follows from
+what the host's relation says already: a row in any other state holds a name an OPEN gave, and a reset or a report
+is that of a connection of the log, whose name has a generation. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -16,12 +16,13 @@ set_option autoImplicit false
 namespace TcpEffect
 
 /-- No OPEN has named the row since it was made or settled: it has no generation, and it is CLOSED,
-owes no reset and has no report to pull. -/
+owes no reset, and has no report to pull and nothing unread. -/
 structure Unopened {B E : Type} (row : conn.Conn B E) : Prop where
   generation : row.generation = 0#u64
   closed : row.incarnation.state = .Closed
   reset : row.reset = .None
   reports : row.reports.pending = false
+  unread : row.recv_buffer.len = 0#usize
 
 end TcpEffect
 
@@ -47,8 +48,8 @@ theorem unopened_of_inv {l : List (CallsEv Msg)} {h : List LayerEv} {waits : Nat
     have positive := (rows.1.gen_mono i row.generation member).1
     rw [unnamed] at positive
     exact absurd positive (by decide)
-  refine ⟨unnamed, ?_, ?_, ?_⟩
-  · by_contra live
+  have closed : row.incarnation.state = .Closed := by
+    by_contra live
     have wf := rows.1.slot_wf i row slot
     have numbered : 0 < row.generation.val := by
       by_cases listens : row.state = .Listen
@@ -60,6 +61,7 @@ theorem unopened_of_inv {l : List (CallsEv Msg)} {h : List LayerEv} {waits : Nat
         exact numbered
     rw [unnamed] at numbered
     exact absurd numbered (by decide)
+  refine ⟨unnamed, closed, ?_, ?_, ((rows.2.ends i row slot).fresh closed unnamed).1⟩
   · obtain ⟨_, read, _, _, _, _, holds⟩ := inv.host_queue.owed_match
     cases reset : row.reset with
     | None => rfl

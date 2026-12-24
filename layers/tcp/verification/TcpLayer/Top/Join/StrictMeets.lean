@@ -148,7 +148,7 @@ theorem meets_strict
       · intro out len
         obtain ⟨s'', out', es', run, sameLen, after', atTime', onTime'⟩ := emit out len
         have next' := quiet next after' (by simp [tookAbove])
-          ((RowsKept.refl prepared).of_emit (laws := laws) (toRel rel.1) read (toRel after) len run).holders atTime'
+          ((RowsKept.refl prepared).of_emit (laws := laws) (toRel rel.1) read len run).holders atTime'
         exact ⟨s'', out', es', run, sameLen, next', atTime', time next' onTime'⟩
       · intro why
         obtain ⟨s'', es', run, after', atTime', onTime'⟩ := unsent why

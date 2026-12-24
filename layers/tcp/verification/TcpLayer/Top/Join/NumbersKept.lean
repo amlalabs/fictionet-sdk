@@ -1,7 +1,7 @@
+import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Join.NamesSettle
 import TcpLayer.Top.Join.OpensWithin
 import TcpLayer.Top.Join.ResolutionHost
-import TcpLayer.Top.Join.RowsNumbered
 import TcpLayer.Top.Join.SettleRel
 
 /-! # A host call numbers no row but the one it opens
@@ -25,8 +25,12 @@ def NumbersKept (mem : memory.Memory M Bf Rn Rw Ow) (opens : Usize → Prop) (be
   ∀ i row, SlotSome mem after i row → ¬ opens i →
     row.generation = 0#u64 ∨ ∃ old, SlotSome mem before i old ∧ row.generation = old.generation
 
-theorem RowsNumbered.kept (step : RowsNumbered mem before after) : NumbersKept mem opens before after :=
+theorem NumbersKept.of_rows (step : RowsRel mem (fun _ old row => row.generation = old.generation) before after) :
+    NumbersKept mem opens before after :=
   fun i row slot _ => .inr (step.back i row slot)
+
+theorem HoldersKept.numbers (step : HoldersKept mem before after) : NumbersKept mem opens before after :=
+  .of_rows (step.mono fun _ _ _ => HeldAs.generation)
 
 theorem NumbersKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : NumbersKept mem opens a b)
     (second : NumbersKept mem opens b c) : NumbersKept mem opens a c := fun i row slot other => by
@@ -116,7 +120,7 @@ private theorem NumbersKept.of_callRows {at_ : Usize} {call answer} (rows : Call
     (opening : ∀ who, call ≠ .Release who) (named : ∀ who, answer = .Named who → who.row = at_) (asked : opens at_) :
     NumbersKept mem opens before after := by
   cases rows with
-  | kept rows => exact rows.numbered.kept
+  | kept rows => exact rows.holders.numbers
   | opened answered _ others =>
     intro i row slot other
     obtain rfl := named _ answered
@@ -154,7 +158,7 @@ theorem NumbersKept.of_host_call (laws : TcpStorageLaws mem)
   simp only [uncurry_apply_pair] at run
   have counted' : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok n := by
     rw [(step_clock_rows clock).1]; exact counted
-  refine (RowsNumbered.of_step_clock clock).kept.trans ?_
+  refine (HoldersKept.of_step_clock clock).numbers.trans ?_
   cases call with
   | OpenActive row here port there remote =>
     dsimp only at run
@@ -164,16 +168,16 @@ theorem NumbersKept.of_host_call (laws : TcpStorageLaws mem)
     dsimp only at run
     exact .of_callRows (call := .OpenPassive row port bound) (callRows_host_open_passive laws counted' run)
       nofun (open_passive_named run) (asked row rfl)
-  | SendWritten => dsimp only at run; exact (rowsKept_host_send laws run).numbered.kept
-  | ReceiveRead => dsimp only at run; exact (rowsKept_host_receive laws run).numbered.kept
-  | Close => dsimp only at run; exact (rowsKept_host_close laws run).numbered.kept
-  | Abort => dsimp only at run; exact (rowsKept_host_abort laws run).1.numbered.kept
-  | Set => dsimp only at run; exact (rowsKept_host_set laws run).numbered.kept
+  | SendWritten => dsimp only at run; exact (rowsKept_host_send laws run).holders.numbers
+  | ReceiveRead => dsimp only at run; exact (rowsKept_host_receive laws run).holders.numbers
+  | Close => dsimp only at run; exact (rowsKept_host_close laws run).holders.numbers
+  | Abort => dsimp only at run; exact (rowsKept_host_abort laws run).1.holders.numbers
+  | Set => dsimp only at run; exact (rowsKept_host_set laws run).holders.numbers
   | Status =>
     dsimp only at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (RowsNumbered.refl _).kept
+    exact (HoldersKept.refl _).numbers
   | Release who =>
     dsimp only at run
     rw [TcpEffect.Tcp.host_release_eq] at run
@@ -182,15 +186,15 @@ theorem NumbersKept.of_host_call (laws : TcpStorageLaws mem)
     cases (TcpEffect.named_mut_effect mem clocked who o restore).mp named with
     | missing select =>
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact (RowsKept.of_vacant laws select rfl).numbered.kept
+      exact (RowsKept.of_vacant laws select rfl).holders.numbers
     | stale select _ =>
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact (RowsKept.of_same_back laws select rfl).numbered.kept
+      exact (RowsKept.of_same_back laws select rfl).holders.numbers
     | live select _ =>
       obtain ⟨closed, released, run⟩ := Library.bind_ok_inv run
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact (RowsNumbered.of_write laws (row := closed) select rfl
-        (UScalar.eq_of_val_eq (TcpEffect.release_application_waiter released).2.generation)).kept
+      exact .of_rows (.of_write laws (row := closed) select rfl (fun _ _ => rfl)
+        (UScalar.eq_of_val_eq (TcpEffect.release_application_waiter released).2.generation))
 
 /-- A SEND numbers no row, whether the table has a count or not. -/
 private theorem sent_numbers (laws : TcpStorageLaws mem) {now : U64} {who count urgent answer}
@@ -199,7 +203,7 @@ private theorem sent_numbers (laws : TcpStorageLaws mem) {now : U64} {who count 
   rw [TcpEffect.Tcp.host_call_eq] at run
   obtain ⟨⟨_, _⟩, clock, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  exact (RowsNumbered.of_step_clock clock).kept.trans (rowsKept_host_send laws run).numbered.kept
+  exact (HoldersKept.of_step_clock clock).numbers.trans (rowsKept_host_send laws run).holders.numbers
 
 theorem NumbersKept.of_call (laws : TcpStorageLaws mem) {mtu : U32}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
@@ -214,7 +218,7 @@ theorem NumbersKept.of_call (laws : TcpStorageLaws mem) {mtu : U32}
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact (RowsNumbered.of_pull laws pull).kept
+    exact (HoldersKept.of_pull laws pull).numbers
   | .inl (call, data) =>
     obtain ⟨⟨_, _⟩, inner, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
@@ -226,7 +230,7 @@ theorem NumbersKept.of_call (laws : TcpStorageLaws mem) {mtu : U32}
       obtain ⟨⟨_, _⟩, host, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
       have written := rowsKept_send_room laws roomRun
-      refine NumbersKept.trans (RowsKept.numbered ?_).kept (sent_numbers laws host)
+      refine NumbersKept.trans (RowsKept.holders ?_).numbers (sent_numbers laws host)
       split <;> exact written _
     case ReceiveRead =>
       obtain ⟨_, _, inner⟩ := Library.bind_ok_inv inner
