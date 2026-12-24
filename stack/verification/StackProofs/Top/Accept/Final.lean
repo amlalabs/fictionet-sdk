@@ -18,9 +18,11 @@ them. `RunStepOf` fixes them to the device calls of the run, and no reader has t
 It is NOT PROVED: `callReplays` rests on the open lemmas of the FinalOpen files, each of which is a
 `sorry`. The list of them is what the final theorem still lacks.
 
-A loose place: for a poll, `Saw` does not say which events Link, IP and TCP logged; the open lemmas over
-a poll must get that from `Valid` and `PublicReached`, or `Saw`'s poll arm must be made to say it and
-`public_call_saw` proved again. -/
+COUNTED OPEN beside them: `public_call_saw`. It is proved as typed, but for a poll `Saw` does not say which
+events Link, IP and TCP logged, nor that no call of the user is among them; for a call on TCP it does not
+say that TCP named an OPEN alone; for `sync_sockets` it does not say that nothing passed UDP's sides. The
+open lemmas `tells` and `keepsProgram` need these. They go into `Saw` and are proved there; until then the
+count of what is open is the `sorry` lemmas and this one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
