@@ -22,11 +22,11 @@ theorem LearnShown.settingAt {R MB : Usize} {medium : Medium} {before after : St
   | Ip => obtain rfl := shown; exact fun _ no => nomatch no
   | Ethernet =>
     rw [clock rfl]
-    obtain ⟨own, only, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := shown
-    · exact onlyTime_settings only
+    obtain ⟨own, just, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := shown
+    · exact onlyTime_settings just
     · intro e here
       rcases List.mem_append.mp here with here | here
-      · exact onlyTime_settings only e here
+      · exact onlyTime_settings just e here
       · exact List.mem_singleton.mp here ▸ trivial
 
 /-- Link's events are settings at the clock of the call, and IP's have no time of their own. -/

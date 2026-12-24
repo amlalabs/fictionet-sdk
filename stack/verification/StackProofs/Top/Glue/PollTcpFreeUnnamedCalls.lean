@@ -156,20 +156,20 @@ theorem TcpTableLive.free_listen_fresh (live : TcpTableLive p m ss.tcp) (ready :
   | full add => exact free.add_tcp add
   | listening add set listen =>
     have tag := StackEffect.add_tcp_tagged entries add
-    have live := live.ran (public_tcp_add_ran add)
+    have live := live.ran (public_tcp_add_calls add).ran
     exact (live.ran (public_tcp_set_options_ran set)).free_listen
       ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries
       (live.free_set_options (free.add_tcp add) set) tag listen
   | listenRefused add set listen _ remove =>
     have tag := StackEffect.add_tcp_tagged entries add
-    have live := live.ran (public_tcp_add_ran add)
+    have live := live.ran (public_tcp_add_calls add).ran
     have free := live.free_set_options (free.add_tcp add) set
     have live := live.ran (public_tcp_set_options_ran set)
     have free := live.free_listen
       ((ready.add_tcp entries add).call tag (tcp_set_options_kept entries set)).entries free tag listen
     exact (live.ran (public_tcp_listen_ran rows (fun _ _ => trivial) listen)).free_remove_tcp free remove
   | optionsRefused add set _ remove =>
-    have live := live.ran (public_tcp_add_ran add)
+    have live := live.ran (public_tcp_add_calls add).ran
     exact (live.ran (public_tcp_set_options_ran set)).free_remove_tcp
       (live.free_set_options (free.add_tcp add) set) remove
 
