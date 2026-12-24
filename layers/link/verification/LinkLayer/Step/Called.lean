@@ -73,7 +73,7 @@ theorem LinkCalled.ready {places : Usize} {defers : Prop} {s : ArrayLink} (calle
     exact ⟨learn_ready ih.1 ran, learn_table ih.2.1 ran, EmptySpacedAt.learn ih.2.2.1 ran,
       clock_of_clockParts (learn_clockParts ran) ▸ ih.2.2.2.1, .held (held_of_clockParts (learn_clockParts ran)) ih.2.2.2.2⟩
   | call _ ran ih => exact call_preserves K ih ran
-  | address4 _ ran ih => exact K.step ih (address4_step_kept ran)
+  | address4 _ ran ih => exact K.step ih (address4_step_kept ran) id
   | request _ ran ih => exact K.step ih (request_step_kept ran)
   | set_ipv4_broadcasts _ ran ih =>
     exact ⟨ih.1.set_ipv4_broadcasts ran, set_ipv4_broadcasts_table ih.2.1 ih.2.2.1 ran,
@@ -90,7 +90,8 @@ theorem LinkCalled.ready {places : Usize} {defers : Prop} {s : ArrayLink} (calle
   | set_receive_limit _ ran ih =>
     have keep := set_receive_limit_keeps_parts Mem ran
     refine K.step ih (.kept ?_)
-    simp only [keptParts, heldParts, settingParts, broadcastParts, readyParts, keep.device_mtu,
+    simp only [keptParts, heldParts, settingParts, broadcastParts, addressParts, readyParts, keep.device_mtu,
+      keep.addresses, keep.addresses_len,
       keep.broadcasts_capacity, keep.ipv4_broadcasts, keep.broadcasts_len, keep.neighbours,
       keep.neighbours_used, keep.neighbour_hint, keep.now, keep.nd,
       keep.owed_start, keep.owed_len, keep.owed_up_start, keep.owed_up_len, keep.upward_notices]

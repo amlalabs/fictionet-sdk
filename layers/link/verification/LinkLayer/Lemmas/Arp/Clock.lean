@@ -2,11 +2,12 @@ import LinkLayer.Effect.Entry
 import LinkLayer.Lemmas.Arp.EmptySpaced
 import LinkLayer.Top.Broadcasts
 
-/-! # The calls that write the ARP table leave the link's clock, settings and directed broadcasts
+/-! # The calls that write the ARP table leave the link's clock, settings, directed broadcasts and IPv4 addresses
 
 Together with `StepKept`, whose steps move the clock as `ClockOn` says and keep the settings, this makes
 any fact of the clock that `ClockOn` keeps, and any fact of the settings and the directed broadcasts, one that
-every step keeps (`clockKeeper`, `heldKeeper`). -/
+every step keeps (`clockKeeper`, `heldKeeper`), and any fact of the IPv4 addresses one that every step but
+`Link::address4` keeps (`addressKeeper`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkEffect LinkLayerState
@@ -17,23 +18,29 @@ namespace LinkLayerArp
 
 variable {a b : ArrayLink}
 
-/-- The link's clock, its settings and its directed broadcasts. -/
-def clockParts (s : ArrayLink) := (s.now, heldParts s)
+/-- The link's clock, its settings, its directed broadcasts and its IPv4 addresses. -/
+def clockParts (s : ArrayLink) := (s.now, heldParts s, addressParts s)
 
 private theorem clockParts_kept {changed : List LinkRecord.Part} (keep : LinkRecord.Keeps changed a b)
     (now : LinkRecord.Part.now ∉ changed := by decide) (mtu : LinkRecord.Part.deviceMtu ∉ changed := by decide)
     (room : LinkRecord.Part.broadcastsCapacity ∉ changed := by decide)
     (list : LinkRecord.Part.ipv4Broadcasts ∉ changed := by decide)
-    (count : LinkRecord.Part.broadcastsLen ∉ changed := by decide) : clockParts b = clockParts a := by
-  simp only [clockParts, heldParts, settingParts, broadcastParts, keep.now now, keep.device_mtu mtu,
-    keep.broadcasts_capacity room, keep.ipv4_broadcasts list, keep.broadcasts_len count]
+    (count : LinkRecord.Part.broadcastsLen ∉ changed := by decide)
+    (own : LinkRecord.Part.addresses ∉ changed := by decide)
+    (used : LinkRecord.Part.addressesLen ∉ changed := by decide) : clockParts b = clockParts a := by
+  simp only [clockParts, heldParts, settingParts, broadcastParts, addressParts, keep.now now, keep.device_mtu mtu,
+    keep.broadcasts_capacity room, keep.ipv4_broadcasts list, keep.broadcasts_len count,
+    keep.addresses own, keep.addresses_len used]
 
 theorem clock_of_clockParts (same : clockParts b = clockParts a) : b.now = a.now := congrArg (·.1) same
 
-theorem held_of_clockParts (same : clockParts b = clockParts a) : heldParts b = heldParts a := congrArg (·.2) same
+theorem held_of_clockParts (same : clockParts b = clockParts a) : heldParts b = heldParts a := congrArg (·.2.1) same
+
+theorem addresses_of_clockParts (same : clockParts b = clockParts a) : addressParts b = addressParts a :=
+  congrArg (·.2.2) same
 
 theorem broadcasts_of_clockParts (same : clockParts b = clockParts a) : broadcastParts b = broadcastParts a :=
-  congrArg (·.2.2) same
+  congrArg (·.2.1.2) same
 
 private theorem remember_clockParts {i : Usize} (ran : Link.remember_neighbour Mem a i = ok b) : clockParts b = clockParts a := by
   cases (remember_neighbour_effect Mem a b i).mp ran
@@ -126,6 +133,18 @@ theorem heldKeeper {R : ArrayLink → Prop}
   writeRequest old run := reads (held_of_clockParts (write_request_clockParts run)) old
   failDueArp old _ run := reads (held_of_clockParts (fail_due_arp_clockParts run)) old
   arp _ old run := reads (held_of_clockParts (arp_clockParts run)) old
+  notice {a _} _ _ old := reads (a := a) rfl old
+
+/-- Every step but `Link::address4` keeps a fact of the IPv4 addresses. -/
+theorem addressKeeper {R : ArrayLink → Prop}
+    (reads : ∀ {a b : ArrayLink}, addressParts b = addressParts a → R a → R b) : Keeper R (moved := False) where
+  unch old _ step := reads step.own old
+  dfs old run := reads (addresses_of_clockParts (destination_for_send_clockParts run)) old
+  resolve4 old _ run := reads (addresses_of_clockParts (resolve4_clockParts run)) old
+  requestHeader old run := reads (addresses_of_clockParts (request_header_clockParts run)) old
+  writeRequest old run := reads (addresses_of_clockParts (write_request_clockParts run)) old
+  failDueArp old _ run := reads (addresses_of_clockParts (fail_due_arp_clockParts run)) old
+  arp _ old run := reads (addresses_of_clockParts (arp_clockParts run)) old
   notice {a _} _ _ old := reads (a := a) rfl old
 
 end LinkLayerArp

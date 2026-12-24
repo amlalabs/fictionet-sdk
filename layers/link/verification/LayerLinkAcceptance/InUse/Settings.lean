@@ -61,7 +61,7 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     obtain ⟨x, ran, clock, after⟩ := kind.address4 request rel.1
     obtain ⟨s', own, rfl, keeps⟩ := lift_link (call := (Link.address4 Mem · request)) (address4_kept Mem request) ran
     exact ⟨s', own, clock, after, keeps.trans rel.2.1,
-      rel.2.2.after (.address4 · own) fun K old => K.step old (address4_step_kept own)⟩
+      rel.2.2.after (.address4 · own) fun K old => K.step old (address4_step_kept own) id⟩
   set_ipv4_broadcasts := by
     intro limit s t l h broadcasts rel
     obtain ⟨x, ran, clock, after⟩ := kind.broadcasts broadcasts rel.1 rel.2.2.unlimited

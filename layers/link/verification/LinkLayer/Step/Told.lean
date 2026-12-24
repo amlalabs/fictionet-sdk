@@ -106,7 +106,7 @@ private theorem other_told {told : List (Nat × List U8)} {places : Usize} {defe
   | send_to ran => exact hintOnly (header_of_send_to Mem _ _ _ _ ran).choose_spec
   | wrap_resolved ran => exact (wrap_resolved_preserves K both ran).2
   | call ran => exact (call_preserves K both ran).2
-  | address4 ran => exact (K.step both (address4_step_kept ran)).2
+  | address4 ran => exact (K.step both (address4_step_kept ran) id).2
   | request ran => exact (K.step both (request_step_kept ran)).2
   | set_ipv4_broadcasts ran => exact h.set_ipv4_broadcasts both.1.1 ran
   | set_hardware_addr ran =>
