@@ -250,7 +250,7 @@ private theorem PublicReached.free_kept (reached : PublicReached p before m)
       ⟨(open_resolution_rows_ringWf reached.tcp place).1, reached.tcp.owned_of_send place⟩) ran)
       (tcp_send_slice_kept entries ran).kept
   | tcpSendRoom _ _ answer _ _ ran length =>
-    refine live.free_kept free (reached.tcp_send_room_ran ran length) ?_
+    refine live.free_kept free (reached.tcp_send_room_calls ran length).ran ?_
     cases answer with
     | Ok _ => exact (tcp_send_room_kept entries ran _).kept
     | Err _ => exact (no_room_kept ran _).kept

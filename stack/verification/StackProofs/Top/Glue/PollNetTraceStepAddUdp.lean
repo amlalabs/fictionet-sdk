@@ -54,8 +54,8 @@ theorem PublicCall.addUdp_steps {p : PublicProfile} {before : p.State} {model : 
     exact (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1.rooms_made
       p.storage.udpEntries reached.udp.rooms
   obtain ⟨valid, there⟩ := PublicReached.udpRan reached (run := []) (items := [])
-    (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl⟩) fun q tagged st => ⟨q, by simpa
-      using frame.source_state rows st⟩
+    (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl⟩) fun q tagged st =>
+      ⟨q, by simpa using frame.source_state rows st⟩
   exact ⟨_, _, .udp _ model (.ran [] []) rfl, valid _ rfl rfl, there⟩
 
 #print axioms PublicCall.addUdp_steps

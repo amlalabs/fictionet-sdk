@@ -30,7 +30,7 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
   have ran (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem) :
       ∃ read, UdpItemsOf (PublicObservation.udps (udpRanSeen (p := p) run items)) read := by
     rw [(udpRan_seen_udp (p := p) run items).2]
-    exact ⟨_, by simpa using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
+    exact ⟨_, by simpa [Function.comp_def] using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
   cases saw with
   | nothing | receiveLimit => exact ⟨[], .nil⟩
   | tcp => exact ⟨[], by rw [tcpRanSeen_udps]; exact .nil⟩
@@ -42,7 +42,7 @@ theorem call_items {p : PublicProfile} {before after : p.State} {call : PublicCa
   | made _ _ _ _ named =>
     rcases named.udps with ⟨items, logged⟩ | ⟨_, events⟩
     · rw [logged]
-      exact ⟨_, by simpa using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
+      exact ⟨_, by simpa [Function.comp_def] using UdpItemsOf.of_items (items.map PublicUdpHistoryItem.layerEvent)⟩
     · obtain ⟨items, read, _⟩ := UdpItemsOf.of_crossing (events.crossed .nil)
       exact ⟨items, by simpa using read⟩
   | setting _ _ _ _ named =>

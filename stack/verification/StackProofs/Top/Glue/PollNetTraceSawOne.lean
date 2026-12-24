@@ -106,12 +106,12 @@ theorem PublicCall.Saw.of_setting (several : call.oneSetting = false) (saw : cal
     call.SettingOf m a seen := by
   cases saw with
   | setting _ _ _ _ named => exact named
-  | nothing _ free => cases call <;> first | exact nomatch free | exact nomatch several
-  | receiveLimit => exact nomatch several
-  | poll _ polls => cases call <;> first | exact nomatch polls | exact nomatch several
-  | tcp _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
-  | udp _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
-  | made _ _ _ _ named => cases call <;> first | exact (named : False).elim | exact nomatch several
+  | nothing _ free => cases call <;> cases several <;> cases free
+  | receiveLimit => cases several
+  | poll _ polls => cases call <;> cases several <;> cases polls
+  | tcp _ _ named => cases call <;> cases several <;> exact (named : False).elim
+  | udp _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
+  | made _ _ _ _ named => cases call <;> cases several <;> exact (named : False).elim
 
 /-- The step of a poll is quiet for Link and IP, and on the clock the stack has after it. -/
 theorem PublicCall.Saw.of_poll (polls : call.isPoll = true) (saw : call.Saw m a seen) :
