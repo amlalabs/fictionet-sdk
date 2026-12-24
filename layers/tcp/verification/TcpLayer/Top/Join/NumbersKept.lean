@@ -267,11 +267,11 @@ theorem call_keeps_generation (laws : TcpStorageLaws mem) {mtu : U32}
     | kept rows => exact (rows.holders.back i row slot).imp fun _ found => ⟨found.1, found.2.generation⟩
     | opened answered => cases answered; exact none_.elim
     | released _ _ others prior _ there holder =>
-      by_cases here : i = _
-      · subst here
-        obtain rfl := SlotSome.unique slot there
-        exact ⟨_, prior, (SameHolder.of_waiter holder.2).generation⟩
-      · exact (others.back i row here slot).imp fun _ found => ⟨found.1, found.2.generation⟩
+      refine Classical.byCases (fun here => ?_) fun here =>
+        (others.back i row here slot).imp fun _ found => ⟨found.1, found.2.generation⟩
+      subst here
+      obtain rfl := SlotSome.unique slot there
+      exact ⟨_, prior, (SameHolder.of_waiter holder.2).generation⟩
 
 #print axioms call_keeps_generation
 
