@@ -2,6 +2,7 @@ import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.GivenOfHeld
 import StackProofs.Top.Accept.TcpPlacesAtStart
+import StackProofs.Top.Accept.UdpNamesStart
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Now
 
@@ -85,9 +86,10 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
         rw [start_udp_entries_empty start at_]
         simp [sockets.UdpEntry.EMPTY]
       bound := fun _ mem => nomatch mem
-      unbound := fun _ _ => rfl
+      unbound := fun _ _ => ⟨rfl, rfl⟩
+      vacant := fun _ _ => ⟨rfl, rfl⟩
       permitted := fun _ mem => nomatch mem
-      next := fun _ _ _ h => nomatch h
+      next := fun _ _ h => nomatch h
       drafted := fun _ => Nat.zero_le _
       limit := held.limit
       anyIp := held.anyIp
@@ -116,6 +118,7 @@ theorem standsWith_start {start : PublicNetStart p state} {s : Settings} (run : 
   lent := fun _ some_ => (some_ rfl).elim
   leaving := start.leaving_kept
   counted := Nat.le_refl _
+  names := .start start rfl fun _ => rfl
 
 #print axioms programOf_start
 #print axioms standsWith_start
