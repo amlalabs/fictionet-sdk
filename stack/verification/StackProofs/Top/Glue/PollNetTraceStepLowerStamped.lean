@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem LearnShown.settingAt {R MB : Usize} {medium : Medium} {before after : Stack R MB} {address : U32}
+theorem LearnShown.settingAt {R MB : Usize} {medium : fictionet_layer_link.Medium} {before after : Stack R MB} {address : U32}
     {mac : Std.Array U8 6#usize} {events : List LinkConfigEv} {time : Nat}
     (shown : LearnShown medium before after address mac events)
     (clock : medium = .Ethernet → time = before.last_now.val) : ∀ e ∈ events, SettingAt time e := by
