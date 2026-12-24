@@ -116,9 +116,10 @@ variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {cx : iface.co
 private theorem refused_of_test {source : addresses.Address} {same bad : Bool}
     (named : from_.address = some source ∨ same = true) (family : same = false → isV6 source ≠ isV6 remote.address)
     (badRun : sockets.tcp_calls.bad_remote remote.address = ok bad)
-    (why : same = false ∨ remote.port = 0#u16 ∨ bad = true) :
+    (why : (decide ¬same = true || decide (remote.port = 0#u16) || bad) = true) :
     ConnectRefused o s r g cx.addressing handle remote from_ .Unaddressable := by
-  rcases why with other | zero | rfl
+  simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true] at why
+  rcases why with (other | zero) | rfl
   · rcases named with named | same_
     · exact .source ⟨source, named, .inr (family other)⟩
     · exact nomatch other.symm.trans same_
@@ -161,8 +162,7 @@ theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = c
         split at run
         next why =>
           cases Library.ok_inj run
-          exact refused_of_test (source := a) (.inr same_) (fun no => nomatch no.symm.trans same_) (there ▸ badRun)
-            (by cases same <;> cases bad <;> simp_all)
+          exact refused_of_test (source := a) (.inr same_) (fun no => nomatch no.symm.trans same_) (there ▸ badRun) why
         next => cases Library.ok_inj run
     | some a =>
       rw [asked] at run
@@ -178,7 +178,7 @@ theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = c
       split at run
       next why =>
         cases Library.ok_inj run
-        refine refused_of_test (.inl asked) (fun no => ?_) (there ▸ badRun) (by cases same <;> cases bad <;> simp_all)
+        refine refused_of_test (.inl asked) (fun no => ?_) (there ▸ badRun) why
         rw [there]
         cases a with
         | V4 _ => exact nomatch no.symm.trans (Library.ok_inj sameRun).symm
@@ -216,8 +216,7 @@ theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = c
         split at run
         next why =>
           cases Library.ok_inj run
-          exact refused_of_test (source := a) (.inr same_) (fun no => nomatch no.symm.trans same_) (there ▸ badRun)
-            (by cases same <;> cases bad <;> simp_all)
+          exact refused_of_test (source := a) (.inr same_) (fun no => nomatch no.symm.trans same_) (there ▸ badRun) why
         next => cases Library.ok_inj run
     | some a =>
       rw [asked] at run
@@ -233,7 +232,7 @@ theorem connectRefused_of_active_ends (held : AddressesHeld cx) (mtu : s.mtu = c
       split at run
       next why =>
         cases Library.ok_inj run
-        refine refused_of_test (.inl asked) (fun no => ?_) (there ▸ badRun) (by cases same <;> cases bad <;> simp_all)
+        refine refused_of_test (.inl asked) (fun no => ?_) (there ▸ badRun) why
         rw [there]
         cases a with
         | V4 _ => exact Bool.noConfusion
