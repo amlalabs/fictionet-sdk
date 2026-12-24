@@ -160,7 +160,7 @@ theorem coldWildcardAdmission_prepare_select_source
       fifoAtSlot := ⟨sock, hRow, rfl, rfl, hNoErr, hFbOk,
         by dsimp only [resolvedAddr]; rw [b0.config.source4, b0.config.source6], hWRow⟩,
       tailsReady := b0.tailsReady, tagPresent := b0.tagPresent, emptyReady := b0.emptyReady }
-  exact ⟨hNeZero, len, hLenVal, hPrep, ⟨q0, tagged0, ⟨st0.run, st0.kept, Or.inl hNoErr, hBodyPrep, st0.slotSound⟩⟩⟩
+  exact ⟨hNeZero, len, hLenVal, hPrep, ⟨q0, tagged0, ⟨st0.run, st0.kept, hBodyPrep, st0.slotSound⟩⟩⟩
 
 /-- The actual native `Udp.emit` from `.prepared resolvedAddr`
 pops the tracked cold wildcard (IPv4 or IPv6), emits exact `Udp.Encodes` at the
@@ -336,12 +336,12 @@ theorem coldWildcardAdmission_emit_enters_retained
   have hRetBody : RetainedUdpNormalBody mem (cfgWithLive c₀ q0.live) u' q0.res
       (ups (projectUdpHistory h)) n tagged0 :=
     { hRetBody0 with
-      config := { hRetBody0.config with send_error := Or.inl hNoErr },
+      config := hRetBody0.config,
       errs := by rw [hNoErr]; exact hRetBody0.errs }
   have hOtherRows : ∀ j, j ≠ occ.slot → (uRowsWcE mem).row u'.rows j = (uRowsWcE mem).row u.rows j :=
     fun j hj => by simpa [u', hj] using (hRows.2.1 u.rows occ.slot sock rowBack hRowMut newSock).2 j
   exact ⟨u', wireOut, hEmit, hWLen, hWDrop, hEnc, rfl, hTurnVal, hOtherRows,
-    ⟨q0, tagged0, ⟨st0.run, st0.kept, Or.inl hNoErr, hRetBody, st0.slotSound⟩⟩⟩
+    ⟨q0, tagged0, ⟨st0.run, st0.kept, hRetBody, st0.slotSound⟩⟩⟩
 
 /-- From `.prepared resolvedAddr`, actual native
 `Udp.unsent` pops the tracked cold wildcard, sets `send_error = some why` at
@@ -424,7 +424,7 @@ theorem coldWildcardAdmission_unsent_to_pending
       { uRef with turn := t1, send_error := some why, send_error_at := occ.slot }
       q0.res (ups (projectUdpHistory h)) n tagged0 occ 0 (.pendingUnsentRefusal why) :=
     { slotLt := b0.slotLt,
-      config := { hRet.config with send_error := Or.inr (ne_unfit b0.slotLt) },
+      config := hRet.config,
       bootstrapMode := hRet.bootstrapMode, ephemeral := hRet.ephemeral,
       count := hRet.count, slots := hRet.slots, ports := hRet.ports, nodup := hRet.nodup,
       apart := hRet.apart, heldPorts := hRet.heldPorts,
@@ -437,7 +437,7 @@ theorem coldWildcardAdmission_unsent_to_pending
       fifoAtSlot := ⟨skAt, hSkAt, hRet.fifo occ.slot skAt b0.slotLt hSkAt⟩,
       tailsReady := fun i pk hp => hRet.tailsReady i pk (by simpa [ColdWildcardPhase.queuedCheck] using hp),
       tagPresent := hRet.tagPresent, emptyReady := hRet.emptyReady }
-  exact ⟨hChosenRef, rfl, rfl, ⟨q0, tagged0, ⟨st0.run, st0.kept, Or.inr (ne_unfit b0.slotLt), hBodyPend, st0.slotSound⟩⟩⟩
+  exact ⟨hChosenRef, rfl, rfl, ⟨q0, tagged0, ⟨st0.run, st0.kept, hBodyPend, st0.slotSound⟩⟩⟩
 
 /-- From `.pendingUnsentRefusal why`, actual native
 `Udp.pull` drains `send_error`, reports exact `.IpResult (some occ.slot) (.Refused why)`,
@@ -460,13 +460,12 @@ theorem coldWildcardAdmission_drain_unsent_enters_retained
   obtain ⟨q0, tagged0, st0⟩ := rel
   have b0 := st0.body
   obtain ⟨hErr, hAt, hErrsNil⟩ := b0.errs
-  have hNotUnfit : u.send_error_at ≠ UNFIT := by rw [hAt]; exact ne_unfit b0.slotLt
-  rw [pull_ip_refusal_effect mem u now hErr hNotUnfit] at hPull
+  rw [pull_ip_refusal_effect mem u now hErr] at hPull
   obtain ⟨uPost, hqf, hok⟩ := Library.bind_ok_inv hPull
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
   have hBodyCleared : RetainedUdpNormalBody mem (cfgWithLive c₀ q0.live)
       { u with send_error := none } q0.res (ups (projectUdpHistory h)) n tagged0 :=
-    { config := { b0.config with send_error := Or.inl rfl },
+    { config := b0.config,
       bootstrapMode := b0.bootstrapMode, ephemeral := b0.ephemeral,
       count := b0.count, slots := b0.slots, ports := b0.ports, nodup := b0.nodup,
       apart := b0.apart, heldPorts := b0.heldPorts, errs := hErrsNil,
@@ -486,12 +485,10 @@ theorem coldWildcardAdmission_drain_unsent_enters_retained
         · exact b0.fifoOther i sk hi hEq hRi,
       tailsReady := fun i pk hp => b0.tailsReady i pk (by simpa [ColdWildcardPhase.queuedCheck] using hp),
       tagPresent := b0.tagPresent, emptyReady := b0.emptyReady }
-  obtain ⟨es, q', tagged', _, _, hRun', hKept', mode', hSl'⟩ :=
+  obtain ⟨es, q', tagged', _, _, hRun', hKept', mode', hSl', _, _⟩ :=
     hBodyCleared.queue_failed_v6_step rows st0.run st0.kept rfl hqf
-  refine ⟨by rw [hAt], es, q', tagged', ⟨hRun', hKept', .synced mode'⟩, fun h0 => ?_⟩
-  cases mode' with
-  | normal hNU b' => exact ⟨q', tagged', ⟨hRun', hKept', hNU, b', hSl' h0⟩⟩
-  | unfit _ err _ _ _ _ _ => rw [h0] at err; cases err
+  exact ⟨by rw [hAt], es, q', tagged', ⟨hRun', hKept', .synced mode'⟩,
+    fun h0 => ⟨q', tagged', ⟨hRun', hKept', mode', hSl' h0⟩⟩⟩
 
 end ColdWildcardElim
 

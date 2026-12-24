@@ -39,8 +39,8 @@ theorem PublicCall.addUdp_shows_quiet (reached : PublicReached p before model)
   obtain ⟨inner, same_⟩ := StackEffect.add_udp_inner ran
   obtain ⟨us, rfl⟩ : ∃ us, next = { before.sockets with udp := us } := ⟨next.udp, same_⟩
   have rooms : UdpRoomsMade p.udp us :=
-    (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1.rooms_made
-      p.storage.udpEntries reached.udp.rooms
+    reached.udp.rooms.added p.storage.udpEntries
+      (udpSockets_add_added p.storage.udpLayer p.storage.udpEntries reached.udp.carrier.table inner).1
   obtain ⟨after, seen, valid, there, noLink, noIp⟩ := PublicReached.udpRan_quiet reached (run := []) (items := [])
     (fun _ here => nomatch here) table rooms (by rw [frame.fields]; exact ⟨rfl, rfl⟩)
     fun q tagged st => ⟨q, by simpa using frame.source_state rows st⟩
@@ -327,6 +327,17 @@ theorem PublicCall.endBootstrap_shows_quiet (reached : PublicReached p before mo
     refine ⟨after, seen, valid _ rfl rfl, ?_, noLink, noIp⟩
     rw [same_]; exact there
 
+/-- A call that pushed leaves Link's and IP's logs untouched. -/
+theorem PublicCall.ShowsNoLower.udpPushed {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
+    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next)
+    (push : UdpPushingCall before next) (ip : call.IpSteps [] := by exact rfl) : call.ShowsNoLower model := by
+  obtain ⟨s, push⟩ := reached.push push
+  obtain ⟨row, tx, es, waited, met, met', pay, pay', m, wrote, pushed, is_⟩ := push.queued
+  exact .udpAccepted (ip := ip) device reached table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length
+    fun q tagged st => st.pushed model.base.udpLayer.send_facts push.inside wrote pushed is_ push.shape
+      (push.checked q tagged st)
+
 theorem PublicCall.udpSendSlice_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {next : p.UdpTable}
@@ -344,27 +355,7 @@ theorem PublicCall.udpSendSlice_shows_quiet (reached : PublicReached p before mo
     exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table rooms
       (by rw [same_.sameFields]; exact ⟨rfl, rfl⟩) fun q tagged st =>
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
-  | Ok _ =>
-    obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
-      udpSockets_send_slice_pushed storage p.storage.udpEntries ran
-    have inside : slot.val < model.base.udpRows.val := by
-      by_contra past
-      cases Library.ok_inj (input.rowAt.symm.trans
-        (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
-    obtain ⟨_, q₀, tagged₀, st₀⟩ := reached.udp.carrier.rows
-    obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside input.rowAt).tx
-    obtain ⟨at', met', pay', pushed, reads⟩ := udpQueue_push_pushed storage queue.view push
-    let s := publicUdpSendOf slot row entry to_ data loc sc
-    refine .udpAccepted rfl reached table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length fun q tagged st => ?_
-    have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
-    refine st.pushed (s := s) (UdpLayerTop.layerFacts_send_facts model.base.udpLayer) inside wrote pushed
-      ⟨rfl, rfl, rfl, rfl, reads, by simp [s, publicUdpSendOf]⟩
-      ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩ ?_
-    rcases ends.check with ⟨boot, permitted, _, zero⟩ | unchecked | ⟨held, _⟩
-    · refine .inr (.inr ⟨boot, ⟨_, zero, ?_⟩, (st.checks slot row input.rowAt).1 permitted⟩)
-      apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
-    · exact .inl unchecked
-    · exact .inr (.inl held)
+  | Ok _ => exact .udpPushed rfl reached table rooms (.slice ran)
 
 theorem PublicCall.udpSendRoom_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {len : Usize} {to_ : sockets.udp.UdpTo}
@@ -380,57 +371,29 @@ theorem PublicCall.udpSendRoom_shows_quiet (reached : PublicReached p before mod
   rw [← same_] at call
   exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here)
     (call.occupied p.storage.udpLayer.rows reached.udp.carrier.table minted)
-    (call.rooms_made p.storage.udpEntries reached.udpRowsPlain reached.udp.rooms)
+    (call.rooms_made p.storage.udpEntries (fun i row read => (reached.udpRowsPlain i row read).1) reached.udp.rooms)
     (by rw [(call.filled length).fields]; exact ⟨rfl, rfl⟩)
     fun q tagged st => ⟨q, by simpa using st.filled p.storage.udpLayer (call.filled length)⟩
 
 theorem PublicCall.udpSendWritten_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {next : p.UdpTable}
-    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, next)) :
+    (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp before.ifaceState.stack handle = ok
+      (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran :
       PublicCall p before (before.withUdp next)).ShowsNoLower model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have call := udpSockets_send_written_call storage p.storage.udpEntries ran
   have table := call.occupied reached.udp.carrier.table minted
-  have rooms := reached.udp.rooms
-  have roomsNext := call.rooms_made rooms
-  have slot_ := call.report_slot
+  have rooms := call.rooms_made reached.udp.rooms
   cases answer with
   | Err why =>
-    have same_ := call.refused
-    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table
-      roomsNext slot_ fun q tagged st =>
+    have same_ := call.refusal_rows
+    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table rooms
+      call.report_slot fun q tagged st =>
       ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
-  | Ok _ =>
-    cases call with
-    | @queued _ slot entry row tx selected reserved placed _ appended rows entries frame =>
-    obtain ⟨old, read, here⟩ := selected.read
-    obtain ⟨row', at_, made, boots⟩ := rooms old slot entry read here reserved
-    obtain rfl := Option.some.inj (Library.ok_inj (at_.symm.trans rows.read))
-    obtain ⟨_, q₀, tagged₀, st₀⟩ := reached.udp.carrier.rows
-    have inside : slot.val < model.base.udpRows.val := by
-      by_contra past
-      cases Library.ok_inj (rows.read.symm.trans
-        (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount (Nat.le_of_not_lt past)))
-    obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row' inside rows.read).tx
-    obtain ⟨met', view⟩ := appended.view (m := udpSplitMeta row' entry) queue.view placed
-    have fits := UdpLayerTop.placement_fits (udpPlace_placement queue.view placed)
-    have wrote : UdpSendRowWritten (udpMemOf p.udp) before.sockets.udp.udp next.udp slot row' { row' with tx := tx } :=
-      ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩
-    let octets := (pay.val.drop (udpSplitMeta row' entry).offset.val).take (udpSplitMeta row' entry).len.val
-    let s := udpWrittenSend slot row' entry octets
-    refine .udpAccepted rfl reached table roomsNext slot_ s es.length fun q tagged st => ?_
-    refine st.pushed (s := s) (UdpLayerTop.layerFacts_send_facts model.base.udpLayer) inside wrote
-      ⟨queue.view, view, rfl, fun _ _ => rfl⟩
-      ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩ (made.shape slot) ?_
-    · show entry.pending.len.val = octets.length
-      have : pay.val.length = pay.length := rfl
-      simp only [octets, udpSplitMeta, List.length_take, List.length_drop]
-      omega
-    · refine made.check.imp id (Or.imp id fun ⟨boot, zero⟩ => ⟨boot, zero, ?_⟩)
-      exact Library.ok_inj ((UdpLayerTop.bootOk_mode st.body.boot).symm.trans (boots boot))
+  | Ok _ => exact .udpPushed rfl reached table rooms (.written ran)
 
 theorem PublicCall.udpRecv_shows_quiet (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64}

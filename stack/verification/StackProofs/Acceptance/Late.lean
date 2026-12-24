@@ -15,7 +15,8 @@ Neighbor Discovery's timers run out (RFC 4861 10, RFC 4862 5.4), and the first R
 
 * an ACK is owed for less than half a second (RFC 9293 3.8.6.3, MUST-40);
 * the first segment not acknowledged goes again when the retransmission timer runs out, which runs
-  from the last time it was sent or put off, or the last ACK of new data (RFC 6298 5);
+  from the last time it was sent or put off, or the last ACK of new data (RFC 6298 5), unless R2 was reached before
+  it could (RFC 9293 3.8.3 (c));
 * a zero window is probed when it has stood for the retransmission timeout (RFC 9293 3.8.6.1,
   SHLD-29), and data that waits for a larger window goes when the override timeout, a second at
   most, has passed since a segment came or a poll left it waiting (3.8.6.2.1);
@@ -49,10 +50,12 @@ def AckAtZeroWindow (a : Agreed) (before : TcpEntries) (x : Rx) (more : RecvMore
   x.seg.header.flags.ack = true ∧ x.d.action = .process ∧ earliestOutstanding a (proj before) = none ∧
     (zeroWindowRegime a (proj before) = true ∨ zeroWindowRegime a (proj (before ++ [.received x more])) = true)
 
-/-- The entry starts, or starts again, the retransmission timer of the segment at `y`. -/
+/-- The entry starts, or starts again, the retransmission timer of the segment at `y`. A segment that the layer below put off
+starts it only if no timer ran ("if the timer is not running, start it running", RFC 6298 5.1), as in `TimerManagedOk` of
+`rfc/tcp`. -/
 def startsTimer (a : Agreed) (before : TcpEntries) (y : UInt32) : Entry fictionet_interface_datagrams.IcmpMessage → Prop
   | .sent x _ => occupies x.seg y = true
-  | .lowerDeferred _ seq _ => seq = y
+  | .lowerDeferred _ seq _ => seq = y ∧ earliestRtoPosition a before = none
   | .received x more => acksNew a (proj before) x = true ∨ EchoAtOneSegment a before x ∨ AckAtZeroWindow a before x more
   | .timerExpired _ => True
   | _ => False
@@ -86,6 +89,16 @@ def lastMoved (log : TcpEntries) : Nat :=
     | .user t _ => some t
     | _ => none).foldl max 0
 
+/-- At `now` R2 is reached for the segment at `y`, and no answer came to a window probe. Then `R2Ok` of `rfc/tcp` lets nothing
+with `y` go again, and the connection closes when the timer next expires: "When the number of transmissions of the same segment
+reaches a threshold R2 greater than R1, close the connection" (RFC 9293 3.8.3 (c)). An expiry that should have closed it is no
+such reason. Nor is R2 one for the first SYN,ACK after a SYN that crossed ours, which `R2Ok` always lets go. -/
+def StoppedByR2 (a : Agreed) (log : TcpEntries) (y : UInt32) (now : Nat) : Prop :=
+  outstanding (sndState a (proj log)) y = true ∧ probesAnswered a (proj log) = false ∧
+    ¬ (phase a (proj log) = .synReceived ∧ (sndState a (proj log)).iss = some y ∧ (ourSyns (proj log)).any (·.isSynAck) = false) ∧
+    (∃ r2, (thresholds tcpEndpointConfig a log y).2 = some r2 ∧ reached a log y now r2 = true) ∧
+    NoPendingR2Timeout tcpEndpointConfig a log
+
 /-- What the connection `c` with this record has not done by `now`, and could. `seen t past`: a poll that sends, at
 `t`, left the record at `past`. -/
 inductive TcpLate (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interface_datagrams.IcmpMessage)
@@ -98,8 +111,8 @@ inductive TcpLate (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interf
       (over : ∀ k e, log[k]? = some e → startsTimer c.agreed (log.take k) y e →
         (e.time : Rat) + wholeRto tcpEndpointConfig.rto c.agreed (log.take (reactionEnd log k)) + 2 ≤ now) :
       TcpLate seen c log now
-  | expired (not_ : ¬ RetransmittedOnExpiry c.agreed log) (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y) :
-      TcpLate seen c log now
+  | expired (not_ : ¬ RetransmittedOnExpiry c.agreed log) (y : UInt32) (waits : earliestRtoPosition c.agreed log = some y)
+      (may : ¬ StoppedByR2 c.agreed log y now) : TcpLate seen c log now
   | probe (since : Nat) (stood : HeldSince log since fun past => Waits c.agreed past ∧ zeroWindowRegime c.agreed (proj past) = true)
       (over : (since : Rat) + wholeRto tcpEndpointConfig.rto c.agreed log + 2 ≤ now)
       (spaced : spacedProbe c.agreed log + 2 ≤ now)

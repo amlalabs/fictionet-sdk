@@ -23,27 +23,19 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
-/-- What the next `send_written` of `handle` answers. With a room: `InvalidCount` when the
-row's queue was emptied since and the room does not start at octet 0, else it is taken,
-and the last datagram of the row carries the caller's octets and the source check of
-`send_room`. With none: `InvalidHandle` or `InvalidCount`. -/
+/-- What the next `send_written` of `handle` answers, whatever the stack is then. With a
+room: what `UdpRoomCommits` says of the row as it is then. With none: `InvalidHandle` or
+`InvalidCount`. -/
 def UdpRoomAnswer (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : sockets.udp.UdpSockets UM UE U P Rows Addr)
-    (handle : sockets.UdpHandle) : Option (Usize × sockets.udp.Pending × Slice U8) → Prop
-  | some (slot, pending, written) => ∃ row after, (rowsOf udp).row table.udp.rows slot = ok (some row) ∧
-      if row.tx.len = 0#usize ∧ pending.place ≠ 0#usize then
-        sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Err .InvalidCount, after) ∧
-        UdpSplitRowsSame udp table.udp.rows after.udp.rows
-      else
-        sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Ok (), after) ∧
-        ∃ entry tx octets, UdpSplitEntryAt udp table handle slot entry ∧ entry.pending = pending ∧
-          UdpSplitRowWritten udp table.udp.rows after.udp.rows slot row { row with tx := tx } ∧
-          UdpQueueAppended (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst row.tx tx (udpSplitMeta row entry) ∧
-          (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref tx.payload = ok octets ∧
-          UdpQueue.octetsOf octets.val (udpSplitMeta row entry) = written.val
+    (handle : sockets.UdpHandle) (room : Option (Usize × sockets.udp.Pending × Slice U8)) : Prop :=
+  ∀ {RS MS : Std.Usize} (st : fictionet_stack.Stack RS MS), match room with
+  | some (slot, pending, written) => ∃ row entry, (rowsOf udp).row table.udp.rows slot = ok (some row) ∧
+      UdpSplitEntryAt udp table handle slot entry ∧ entry.pending = pending ∧
+      UdpRoomCommits udp table st handle slot row entry written
   | none => ∃ after, after.udp = table.udp ∧
       (sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ()) ∧ after = table ∧
-          sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Err .InvalidHandle, after) ∨
-        sockets.udp_calls.UdpSockets.send_written udp table handle = ok (.Err .InvalidCount, after))
+          sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidHandle, after) ∨
+        sockets.udp_calls.UdpSockets.send_written udp table st handle = ok (.Err .InvalidCount, after))
 
 /-- After any history of public calls, the next `send_written` answers as the ledger says. -/
 theorem udp_room_ledger_answer (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {start last : State}
@@ -52,14 +44,14 @@ theorem udp_room_ledger_answer (storage : UdpStorageLaws (memOf udp)) (entriesLa
     {handle : sockets.UdpHandle} (named : handle.tag ≠ 0#u64) (fresh : UdpRoomOver udp start.sockets.udp handle) :
     ∃ room, UdpRoomLedger handle calls room ∧ UdpRoomAnswer udp last.sockets.udp handle room := by
   obtain ⟨_, _, room, ledger, holds⟩ := udp_room_ledger storage entriesLaw calls minted queues table named fresh
-  refine ⟨room, ledger, ?_⟩
+  refine ⟨room, ledger, fun st => ?_⟩
   cases room with
-  | none => exact UdpRoomOver.written storage entriesLaw holds
+  | none => exact UdpRoomOver.written storage entriesLaw holds st
   | some loan =>
     obtain ⟨slot, pending, written⟩ := loan
     obtain ⟨row, live⟩ := holds
-    obtain ⟨after, answer⟩ := live.commit storage entriesLaw
-    exact ⟨row, after, live.stands.read, answer⟩
+    obtain ⟨entry, answer⟩ := live.commit storage entriesLaw st
+    exact ⟨row, entry, live.stands.read, answer⟩
 
 end Answer
 

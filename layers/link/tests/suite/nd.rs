@@ -15,7 +15,7 @@ use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
 use fictionet_layer_link::{
-    Arenas, Arrays, Config, HEADER, Link, Medium, Memory, Owed, OwedUp, OwnState,
+    Arenas, Arrays, Config, HEADER, Link, Medium, Memory, Owed, OwedUp, OwnState, SendTo,
 };
 
 /// A link on arrays of the default sizes.
@@ -3248,4 +3248,78 @@ fn a_failed_router_resolution_queues_parameters_only_when_the_default_changes() 
         "the first failed: the second is the default, handed up after the unreachable notice"
     );
     assert_eq!(l.nd.default_router(), second);
+}
+
+/// Takes every frame and every report the link owes at `now`, as the stack
+/// does, and answers the frames.
+fn settle<M: Memory>(l: &mut Link<M>, now: u64) -> Vec<Vec<u8>> {
+    let mut frames = drain(l, now);
+    while !matches!(l.pull(now), Pulled::Nothing) {
+        frames.extend(drain(l, now));
+    }
+    frames
+}
+
+/// A link of the default sizes sends to X every 100 ms from 3.1 s to 120 s.
+/// X was learned STALE at `PEER` and has moved to `OTHER`, from where it
+/// answers a multicast solicitation. The host also wants, every `dead`
+/// milliseconds, one more address that never answers. How many sends went to
+/// X's new link address.
+fn sends_to_a_moved_neighbour(dead: Option<u64>) -> usize {
+    let x = 0xfe80_0000_0000_0000_0000_0000_0000_0500;
+    let mut l = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
+    )
+    .expect("the default layout");
+    install(&mut l, ME);
+    for t in [0, 1000, 2000] {
+        settle(&mut l, t);
+    }
+    let f = icmp6(OURS, PEER, x, ME, 255, &ns(ME, Some(PEER)));
+    l.arrive(3000, Wire { bytes: &f });
+    settle(&mut l, 3000);
+    let mut arrived = 0;
+    for t in (3100..120_000).step_by(10) {
+        if dead.is_some_and(|every| t % every == 0) {
+            l.want(t, &hop(x + u128::from(t)));
+        }
+        if t % 100 == 0 {
+            match l.send_to(&hop(x)) {
+                SendTo::Now(to) => {
+                    l.wrap(t, &hop(x), &mut [0; HEADER + 40]);
+                    arrived += usize::from(to == OTHER);
+                }
+                SendTo::Later => l.want(t, &hop(x)),
+                SendTo::Never(why) => panic!("refused: {why:?}"),
+            }
+        }
+        for f in settle(&mut l, t) {
+            let sent = read(&f);
+            if (sent.kind == 135) & (sent.target == Some(x)) & (f[0] == 0x33) {
+                let answer = na(false, true, true, x, Some(OTHER));
+                let f = icmp6(OURS, OTHER, x, ME, 255, &answer);
+                l.arrive(t, Wire { bytes: &f });
+            }
+        }
+    }
+    arrived
+}
+
+/// Sends to addresses that never answer do not keep a neighbour that moved
+/// from being resolved again (RFC 4861 section 7.3.3): an address whose
+/// resolution failed gives up its place at once.
+#[test]
+fn sends_to_dead_addresses_do_not_starve_a_moved_neighbour() {
+    let alone = sends_to_a_moved_neighbour(None);
+    assert!(alone > 1000, "control: {alone} sends of 1169 arrived");
+    let beside = sends_to_a_moved_neighbour(Some(500));
+    assert!(
+        beside >= alone,
+        "a dead address each 500 ms: {beside} sends arrived, {alone} without"
+    );
 }

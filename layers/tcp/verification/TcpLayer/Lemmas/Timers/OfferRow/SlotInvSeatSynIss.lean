@@ -268,7 +268,8 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inr hka
   · obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
     refine ⟨i1, i2, i3, fun hon => ?_,
-      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl hNow⟩
+      KaOwedDue.frame_send i5 rfl (fun _ => by rw [hMaxIss, hUnaIss]) rfl rfl rfl rfl hNow
+        (ready := fun _ _ => rd)⟩
     obtain ⟨ika, iut⟩ := i4 hon
     refine ⟨?_, ?_⟩
     · rw [ika]; unfold keepAliveDeadline
@@ -414,7 +415,10 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       time_wait_only := h.time_wait_only
       user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := by
+        obtain ⟨i1, i2, i3, i4, _⟩ := h.idle_deadlines_exact
+        exact ⟨i1, i2, i3, i4, fun _ none =>
+          (Nat.ne_of_lt unaLtMax (congrArg UScalar.val none).symm).elim⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun inc ha owed => by

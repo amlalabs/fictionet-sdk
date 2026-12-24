@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLoop
 
 /-! # `poll_ingress_single` from sockets whose cold wildcards wait for lookups
 
-The socket history is `ColdWildcardResolvingHistory`. A call that syncs, pulls or
+The socket history is `ColdWildcardResolvingHistory`. A call that pulls or
 drains notices can refuse packets, also when the device then has no frame. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
@@ -27,23 +27,14 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 inductive IngressSingleResolvingDid (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) :
     IngressSingleCall → ColdWildcardResolvingHistory → State → ColdWildcardResolvingHistory → State → Prop
-  /-- Both report lists of the sync, with the packets that left. -/
-  | sync {history final : ColdWildcardResolvingHistory} {a b : State} {pre post : List ColdWildcardManyDrop}
-      {esPre esPost : List RetainedUdpEvent} {oldAddrs : UdpEffect.AddressLists}
-      (synced : ColdWildcardResolvingSynced tcp udp a.ifaceState a.sockets b.sockets c₀ facts₀ n history pre post
-        esPre esPost oldAddrs)
+  /-- The settings written and every queued source checked. Nothing is pulled. -/
+  | sync {history final : ColdWildcardResolvingHistory} {a b : State} {oldAddrs : UdpEffect.AddressLists}
+      (synced : ColdWildcardResolvingSynced tcp udp a.ifaceState a.sockets b.sockets c₀ facts₀ n history oldAddrs)
       (after : final = history.next
-        ⟨esPre ++ [.configured (.configure
-            { s4 := a.sockets.udp.udp.source4, s6 := a.sockets.udp.udp.source6, addrs := oldAddrs
-              z4 := a.ifaceState.stack.sizes.1, z6 := a.ifaceState.stack.sizes.2 })] ++
-          esPost ++ [.refresh (udpSyncLive a.ifaceState.stack)],
-          pullHistoryOfReports (coldWildcardOrdinaryReports
-            (coldWildcardOwed a.sockets.udp.udp history.base.refusal ++ coldWildcardDropReports (pre ++ post))),
-          coldWildcardResolvingSyncEvents (udpSyncLive a.ifaceState.stack) a.sockets.udp.udp history.base.refusal
-            pre post history.base.tracked⟩
-        (coldWildcardSynced (udpSyncLive a.ifaceState.stack) (pre ++ post) history.base.tracked) none
-        (history.lookups.left (coldWildcardGone (pre ++ post)))
-        (coldWildcardFailedLog history.lookups pre)) :
+        ⟨udpSyncEvents a.ifaceState.stack a.sockets.udp.udp oldAddrs, [],
+          coldWildcardSyncEvents (udpSyncLive a.ifaceState.stack) history.base.tracked⟩
+        (coldWildcardSynced (udpSyncLive a.ifaceState.stack) history.base.tracked) history.base.refusal
+        history.lookups []) :
       IngressSingleResolvingDid tcp udp c₀ facts₀ n .sync history a final b
   /-- The TCP table's clock is the stack's, and the rest of the set is as it was. -/
   | clock {history : ColdWildcardResolvingHistory} {a b : State} {timestamp eff : time.Instant}
@@ -57,7 +48,7 @@ inductive IngressSingleResolvingDid (tcp : sockets.TcpMemory TM TE B G C O)
       {tagged tagged' : List (Usize × Udp.Host.PendingSend)} {reports : List Ab}
       (phase : ColdWildcardResolvingNoticePhase tcp udp c₀ facts₀ n a.ifaceState.stack history tagged a.sockets
         b.ifaceState.stack final tagged' b.sockets reports)
-      (entries : UdpEntriesNoted udp a.sockets.udp b.sockets.udp (udpReportNotes reports)) :
+      (entries : ∀ sizes, UdpEntriesNoted udp a.sockets.udp b.sockets.udp (udpReportNotes sizes reports)) :
       IngressSingleResolvingDid tcp udp c₀ facts₀ n .notices history a final b
   /-- TCP's reports, then UDP's if it was asked. -/
   | transports {history final : ColdWildcardResolvingHistory} {a b : State}
@@ -118,8 +109,7 @@ theorem ingress_single_resolving_socket_laws
   | clock =>
     exact ⟨history, .clock rfl, by unfold ColdWildcardResolvingHistory.At at at_ ⊢; exact at_⟩
   | sync run =>
-    obtain ⟨pre, post, esPre, esPost, oldAddrs, synced⟩ :=
-      coldWildcardResolving_sync_sockets_slow storage addresses layerFacts.send_facts live.sources at_ run
+    obtain ⟨_, synced⟩ := coldWildcardResolving_sync_sockets_slow storage addresses live.sources at_ run
     exact ⟨_, .sync synced rfl, synced.at_⟩
   | mark run =>
     have same_ := refresh_ipv4_bootstrap_udp_frame run
@@ -185,22 +175,13 @@ private theorem IngressSingleResolvingDid.log {call : IngressSingleCall} {histor
     · obtain ⟨_, _, _, _, _, totals⟩ := done.trace
       exact ⟨_, totals.log⟩
 
-/-- After a sync no SEND error is owed. -/
-private theorem ColdWildcardResolvingSynced.free {s : iface.InterfaceOf R MB} {before after : Socks}
-    {history : ColdWildcardResolvingHistory} {pre post : List ColdWildcardManyDrop} {esPre esPost oldAddrs}
-    (synced : ColdWildcardResolvingSynced tcp udp s before after c₀ facts₀ n history pre post esPre esPost oldAddrs) :
-    after.udp.udp.send_error = none := by
-  obtain ⟨_, _, _, uDrained, uChecked, _, _, _, receipt, _, _, _, _, _, checked, unblocked⟩ := synced.stages
-  rw [unblocked.fields, checked.fields]
-  exact receipt.steps.postDrainEmpty
-
 private theorem IngressSingleResolvingDid.free {call : IngressSingleCall}
     {history final : ColdWildcardResolvingHistory} {a b : State}
     (did : IngressSingleResolvingDid tcp udp c₀ facts₀ n call history a final b)
     (quiet : call ≠ .notices ∧ ∀ frame, call ≠ .deliver frame)
     (before : call = .transports ∨ a.sockets.udp.udp.send_error = none) : b.sockets.udp.udp.send_error = none := by
   cases did with
-  | sync synced => exact synced.free
+  | sync synced => rw [synced.table.fields]; exact before.resolve_left nofun
   | clock same_ | mark same_ | finish same_ => rw [same_]; exact before.resolve_left nofun
   | notices => exact (quiet.1 rfl).elim
   | transports _ _ _ free => exact free

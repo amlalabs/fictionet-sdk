@@ -12,7 +12,7 @@ public import FictionetLayerLink.Groups.spaced
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_trim_neighbours_loop
 public import FictionetLayerLink.Groups.Link_forget_neighbour_hint
-public import FictionetLayerLink.Groups.Link_broadcast4_loop
+public import FictionetLayerLink.Groups.Link_broadcast_hop4
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,7 +88,7 @@ def Link.set_ipv4_broadcasts_loop1
         t2
     let n1 ← Slice.index_usize s at1
     let b ←
-      Link.broadcast4 memoryMemoryInst
+      Link.broadcast_hop4 memoryMemoryInst
         {
           medium := m,
           receive_limit := i,

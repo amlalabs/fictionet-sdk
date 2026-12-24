@@ -26,6 +26,18 @@ def refusesListen : ProgramCall → ProgramCall
   | .tcpListen h at_ _ => .tcpListen h at_ (.Err .InvalidState)
   | call => call
 
+/-- A piece of the record without a call adds none to what follows. -/
+theorem userCalls_append : ∀ {l : List TcpLayerTopJoin.LayerEvSettle} {m}, userCalls l = [] → userCalls (l ++ m) = userCalls m := by
+  intro l
+  induction l using userCalls.induct with
+  | case1 | case2 => intro _ none_; simp [userCalls] at none_
+  | case3 e rest no no' ih => intro _ none_; rw [userCalls] at none_ <;> simp_all [userCalls]
+  | case4 => intros; rfl
+
+/-- While no OPEN got a name, "invalid state" for want of one has no reason. -/
+theorem names_no_reason {r : Records} (none_ : ∀ c ∈ userCalls r.tcpEvents, c.gotName = false) : ¬ NamesUsed r := by
+  rw [NamesUsed, List.countP_eq_zero.mpr (by simpa using none_), U64.max_eq]; decide
+
 theorem room_no_reason {s : Settings} {r : Records} {g : Program} {st : OwedState}
     (owes : owedState (TcpLayerTopJoin.project r.tcpLog) = some st) (room : st.replies.length < s.tcp.resets.val)
     (h : sockets.TcpHandle) : ¬ NoRoomForReset s r g h := by
@@ -46,10 +58,10 @@ theorem aborted_no_reason {o : Offsets} {s : Settings} {r : Records} {g : Progra
   · rw [noAbort] at aborted; cases aborted
   · rw [live] at over; cases over
 
-/-- With a place left for a reset, a socket whose connection was aborted listens: "invalid state" has no reason. -/
+/-- With a place left for a reset and a name left, a socket whose connection was aborted listens: "invalid state" has no reason. -/
 theorem aborted_refused_wrongly {o : Offsets} {s : Settings} {r : Records} {g : Program} {h : sockets.TcpHandle}
     {at_ : sockets.ListenEndpoint} {st : OwedState} (owes : owedState (TcpLayerTopJoin.project r.tcpLog) = some st)
-    (room : st.replies.length < s.tcp.resets.val)
+    (room : st.replies.length < s.tcp.resets.val) (left : ¬ NamesUsed r)
     {nm : fictionet_interface_streams.tcp.TcpName} (named : g.nm h = some nm)
     {before after : List (Tagged fictionet_interface_datagrams.IcmpMessage)} {x : Tagged fictionet_interface_datagrams.IcmpMessage}
     (split : subLog (tcpNameId nm) (toHostLog (TcpLayerTopJoin.project r.tcpLog)) = before ++ x :: after) {t : Nat}
@@ -59,13 +71,14 @@ theorem aborted_refused_wrongly {o : Offsets} {s : Settings} {r : Records} {g : 
   cases why with
   | busy has => exact aborted_no_reason named split abort none_ has
   | reset full => exact room_no_reason owes room h full
+  | names used => exact left used
 
 theorem refusesListen_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
     ¬ MeetsRfc (saying refusesListen) := by
   intro meets
   obtain ⟨_, _, start, h, minted, add, is⟩ := add_run sources ports
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start (.cons add (.nil _)) (.listen h minted ⟨none, 80#u16⟩) trivial
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, _, tellsY⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, callX, callY, _, tells, _, tellsY⟩ :=
     two_calls meets start add (.listen h minted ⟨none, 80#u16⟩ answer next ran)
   rw [is] at callX
   obtain ⟨has, none_, _⟩ := added_knows tells callX
@@ -74,6 +87,12 @@ theorem refusesListen_refuted (sources : fictionet_layer_link.Sources) (ports : 
   cases tcp.2.1 with
   | busy has => obtain ⟨_, named, _⟩ := has; cases named.symm.trans none_
   | reset full => obtain ⟨_, _, named, _⟩ := full; cases named.symm.trans none_
+  | names used =>
+    have quiet := tells.1
+    rw [callX] at quiet
+    refine names_no_reason (fun c mem => ?_) used
+    have around := tcp.1 c (userCalls_append quiet.1 ▸ mem)
+    cases c <;> first | rfl | exact around.elim
 
 end
 

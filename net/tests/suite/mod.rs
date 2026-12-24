@@ -26,6 +26,9 @@ mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;
 mod interface_input;
+mod late_first_solicitation;
+mod learn_without_a_free_place;
+mod link_local_broadcast_gateway;
 mod link_mss;
 mod malformed_packets;
 mod memory;
@@ -47,12 +50,18 @@ mod tcp_endpoint_boundaries;
 mod tcp_read_after_end;
 mod typed_set;
 mod udp_any_ip_source_not_held;
+mod udp_link_local_broadcast;
+mod udp_no_source_address;
 mod udp_path_mtu;
+mod udp_reserve_change;
 mod udp_send_length;
+mod udp_send_room;
 mod udp_services;
 mod udp_silent_drops;
 mod udp_smoltcp;
+mod udp_source_given_back;
 mod udp_v6_small_link;
+mod udp_wildcard_source;
 mod v6;
 mod v6_small_link;
 

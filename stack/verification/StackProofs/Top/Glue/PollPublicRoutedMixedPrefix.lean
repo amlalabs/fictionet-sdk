@@ -1,5 +1,5 @@
+import StackProofs.Top.Glue.PollPublicMixedLifecycleReceipts
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePrefix
-import StackProofs.Top.Glue.PollPublicMixedLifecycleStep
 import StackProofs.Top.Glue.PollCursorFreshTransportTurn
 import StackProofs.Effect.Stack.ConfigGen
 
@@ -196,7 +196,7 @@ theorem routedMixed_poll_before_egress_with_sync
         routeLifecycle_staged_outer_prepare_bootstrap laws tcpRows udpRows reached cfgRows
           cfgReady hSock1 cfgMtu cfgSt initBoot
       have hPred1 : socketPred _ :=
-        hInvPred hSock1 (prepare_sockets_bootstrap_pollFrame udpRows entries cfgReady.socketsReady.readable initBoot)
+        hInvPred hSock1 (prepare_sockets_bootstrap_pollFrame udpRows cfgReady.socketsReady.readable initBoot)
       obtain ⟨_, r2, rel2, ready2, pred2, pNow, pCtx, _, pClk, _, _, _, _, t2, u2, _, st2⟩ :=
         mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries r1 rel1
           { cfgReady with socketsReady := uRdy1 } hPred1 st1 copyValid
@@ -207,7 +207,7 @@ theorem routedMixed_poll_before_egress_with_sync
         routeLifecycle_staged_outer_prepare_bootstrap laws tcpRows udpRows r2 rel2 ready2 pred2
           (fun d => by rw [pCtx]; exact cfgMtu d) st2 refBoot
       have hPred3 : socketPred _ :=
-        hInvPred pred2 (prepare_sockets_bootstrap_pollFrame udpRows entries ready2.socketsReady.readable refBoot)
+        hInvPred pred2 (prepare_sockets_bootstrap_pollFrame udpRows ready2.socketsReady.readable refBoot)
       have acqStep : ∀ {s0 : iface.InterfaceOf R MB} {ss0 : Socks} {ctrl : Control} {j0 : Layers} {act : Bool} {nxt : Stack R MB},
           PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial j0 →
           RelatedByRows TcpRows s0 ss0 ctrl j0 →
@@ -262,105 +262,13 @@ theorem routedMixed_poll_before_egress_with_sync
       have hSyncReady : PrefixUdp.socketReady udp synced := by
         unfold PrefixUdp.socketReady; rw [count]; exact syncReady
       have hSyncPred : socketPred synced :=
-        hInvPred hSock1 (sync_sockets_slow_pollFrame udpRows entries cfgReady.socketsReady.readable sync)
+        hInvPred hSock1 (sync_sockets_slow_pollFrame udpRows cfgReady.socketsReady.readable sync)
       exact runOrd (st0 := { start with ifaceState := cfg, sockets := synced }) syncReach syncRows
         { cfgReady with socketsReady := hSyncReady } hSyncPred
         cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv
         ⟨tcpNot.trans quiet1.1, udpNot.trans quiet1.2⟩ cfgMtu syncSt rfl run
   · exact runOrd (st0 := { start with ifaceState := cfg, sockets := ss1 }) reached cfgRows cfgReady hSock1
       cfgMedIp cfgMedEth cfgNow cfgChanged cfgInv quiet1 cfgMtu cfgSt rfl run
-
-/-- Route-capable `pollBeforeEgress` preservation for the `noSyncTriggered`
-branch using `PollNoSlowSyncReceipt` with zero `udpSyncBatch` assumption. -/
-theorem routedMixed_poll_before_egress_no_sync
-    {bundleInitial initial joined : Layers} {deviceMtu : U32} {allowTcp : Bool}
-    {socketPred : Socks → Prop}
-    {bundle : RMixedBundle deviceMtu bundleInitial}
-    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu allowTcp Rel₁ Rel₂ Rel₃ Rel₄ (fun _ => False))
-    (hInvPred : PollFrameInvariant udp socketPred)
-    (tcpRows : RowsLawful TcpRows) (udpRows : RowsLawful UdpRows)
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {start : State} {timestamp : time.Instant} {control : Control} {input : Input}
-    (prior : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial joined)
-    (related : RelatedByRows TcpRows start.ifaceState start.sockets control joined)
-    (ready : AdmittedNativePollReady udp start.ifaceState start.sockets)
-    (inv : PollIfaceInvariants start.ifaceState)
-    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none)
-    (hSock : socketPred start.sockets)
-    (stagedIn : AdmittedStagedOuter bundle laws.linkLaws start.ifaceState.stack joined)
-    (copyValid : ∀ {source copied : Stack R MB} {log history},
-      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
-    (hNoSync : PollNoSlowSyncReceipt driver tcp udp start timestamp)
-    (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    ∃ control' final,
-      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu allowTcp) initial final ∧
-      RelatedByRows TcpRows input.state.ifaceState input.state.sockets control' final ∧
-      PollIfaceInvariants input.state.ifaceState ∧
-      AdmittedNativePollReady udp input.state.ifaceState input.state.sockets ∧
-      socketPred input.state.sockets ∧
-      AdmittedStagedOuter bundle laws.linkLaws input.state.ifaceState.stack final ∧
-      input.state.sockets.tcp.host.too_big = none ∧ input.state.sockets.udp.udp.too_big = none := by
-  have tcpArrival : TcpArrivalRows tcp := tcp_arrival_rows_with_storage tcpRows
-  unfold pollBeforeEgress at run
-  obtain ⟨isIp, mediumRead, run⟩ := Library.bind_ok_inv run
-  have medium := is_ip_medium_spec mediumRead
-  obtain ⟨⟨now, timed, ss1⟩, clocked, run⟩ := Library.bind_ok_inv run
-  obtain ⟨advance, hss1⟩ := advance_clocks_inv clocked
-  have related1 : RelatedByRows TcpRows start.ifaceState ss1 control joined := by rw [hss1]; exact related
-  have ready1 : AdmittedNativePollReady udp start.ifaceState ss1 := by
-    rw [hss1]; exact ⟨ready.socketsReady, ready.lowerReady, ready.lastNowLeMax, ready.udpSources⟩
-  have quiet1 : ss1.tcp.host.too_big = none ∧ ss1.udp.udp.too_big = none := by rw [hss1]; exact quiet
-  have hSock1 : socketPred ss1 := hInvPred hSock (by rw [hss1]; exact UdpSocketsPollFrame.refl _)
-  obtain ⟨cfg, config, run⟩ := Library.bind_ok_inv run
-  obtain ⟨hGenEq, hPreMaintNoSync, hMaintNoSync⟩ := hNoSync isIp now timed cfg mediumRead advance config
-  rw [← hss1] at hPreMaintNoSync hMaintNoSync
-  obtain ⟨current, reached, cfgRows, cfgInv, cfgReady, _, _, _, cfgMedium, cfgSt⟩ :=
-    routeLifecycle_prefix_advance_and_routes laws prior related1 ready1 inv stagedIn copyValid advance config
-  have cfgMedIp : isIp = true → cfg.stack.link.medium = .Ip := fun ip => cfgMedium.trans (medium.1 ip)
-  have cfgMedEth : isIp = false → cfg.stack.link.medium = .Ethernet := fun eth => cfgMedium.trans (medium.2 eth)
-  obtain ⟨generation, hGenRead, run⟩ := Library.bind_ok_inv run
-  simp only [StackEffect.config_gen_eq] at hGenRead
-  cases Library.ok_inj hGenRead
-  subst hss1
-  have hNoPre : ((clockedSockets start.sockets timed.stack.last_now).config_gen != cfg.stack.config_gen) = false := by
-    rw [clockedSockets_config_gen, hGenEq]; simp
-  rw [hNoPre] at run
-  simp only [Bool.false_eq_true, ↓reduceIte] at run
-  obtain ⟨⟨_, _, _⟩, prePulled, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _, _⟩, received, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨_, _, _⟩, pulled, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  obtain ⟨_, preReach, preRows, preReady, prePred, preNow, _, _, preClk, _, preMed,
-    _, _, preTcp, preUdp, _, preSt⟩ :=
-    mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries reached cfgRows cfgReady
-      hSock1 cfgSt copyValid
-      (fun hMaint hChg hNeeds _ _ _ _ _ _ => by
-        rcases hPreMaintNoSync _ _ _ hMaint with hFalse | hNo
-        · cases hChg.symm.trans hFalse
-        · cases Library.ok_inj (hNeeds.symm.trans hNo))
-      prePulled
-  have rxPred : socketPred _ :=
-    hInvPred prePred (receive_frames_pollFrame udpRows entries preReady.socketsReady.readable
-      (fun _ => ⟨fun ip => preMed.trans (cfgMedIp ip), fun eth => preMed.trans (cfgMedEth eth)⟩) received)
-  obtain ⟨_, control', midJ, _, _, rxReach, rxRows, rxTcp, rxUdp, _, _,
-    rxNow, _, _, rxClk, _, _, rxReady, rxSt⟩ :=
-    emptyRoutes_staged_outer_receive_frames laws.linkLaws tcpRows tcpArrival udpRows entries preReach
-      (fun _ => ⟨fun ip => preMed.trans (cfgMedIp ip), fun eth => preMed.trans (cfgMedEth eth)⟩) preRows
-      ⟨preTcp.trans quiet1.1, preUdp.trans quiet1.2⟩ preReady preSt received
-  obtain ⟨final, pullReach, keptRows, pullReady, pullPred, pullNow, _, _, pullClk, _, _,
-    due, _, tcpNot, udpNot, _, pullSt⟩ :=
-    mixed_staged_outer_pull_phase laws.linkLaws hInvPred tcpRows udpRows entries rxReach rxRows rxReady
-      rxPred rxSt copyValid
-      (fun hMaint hChg hNeeds _ _ _ _ _ _ => by
-        rcases hMaintNoSync _ _ _ _ _ _ _ _ _ _ prePulled received hMaint with hFalse | hNo
-        · cases hChg.symm.trans hFalse
-        · cases Library.ok_inj (hNeeds.symm.trans hNo))
-      pulled
-  exact ⟨control', final, pullReach, keptRows,
-    ⟨by rw [pullClk, rxClk, preClk]; exact cfgInv.lastNowLeMax,
-     by rw [pullNow, rxNow, preNow, pullClk, rxClk, preClk]; exact cfgInv.clockMicros, due⟩,
-    pullReady, pullPred, pullSt, tcpNot.trans rxTcp, udpNot.trans rxUdp⟩
 
 /-- Unified single-poll step theorem over `AdmittedRouteLifecycleStagedLive`
 and `PollFrameInvariant udp socketPred`, combining any prefix proof with
@@ -542,7 +450,6 @@ theorem admitted_routedMixed_poll_step_at_reached_clock
 end RoutedMixedPrefix
 
 #print axioms routedMixed_poll_before_egress_with_sync
-#print axioms routedMixed_poll_before_egress_no_sync
 #print axioms admitted_routedMixed_poll_step_from_prefix
 #print axioms admitted_routedMixed_poll_step_at_reached_clock
 

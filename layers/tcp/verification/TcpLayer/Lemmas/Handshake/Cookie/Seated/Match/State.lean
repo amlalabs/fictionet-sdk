@@ -87,7 +87,8 @@ theorem seat_alive_sync (h : SEAT) :
     rw [h.op.proto]
     simp [probesAnswered, TcpLayerCookieTrace.withPrefix_rs, isEffProbe, h.op.shape.s_data]
   have hrt : r.t = eff.val := h.op.synAt.trans h.op.ackAt
-  refine ⟨?_, fun _ => ⟨?_, ?_, ?_⟩, fun _ => ?_, fun _ t0 ht0 => ?_⟩
+  refine ⟨?_, fun _ => ⟨?_, ?_, ?_⟩, fun _ => ?_, fun _ t0 ht0 => ?_,
+    .of_ineligible (by rw [h.state]; rfl)⟩
   · show accepted.probes_unanswered.val ≤ _
     rw [h.acc.probes]; exact Nat.zero_le _
   · intro x hx

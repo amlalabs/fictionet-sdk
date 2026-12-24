@@ -41,7 +41,7 @@ theorem bare_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀.sta
   medium_eq rel := rel.medium_eq
   agrees := by
     rintro s l h ⟨cs, body⟩
-    exact ⟨cs, body.runs, body.inv.addrs4_eq, nofun,
+    exact ⟨cs, body.runs, ⟨body.inv.addrs4_nodup, body.inv.addrs4_perm⟩, nofun,
       fun ran => resolving_none body.inv.cache_empty body.inv.nd_cache_none ran⟩
   resolving request rel := rel.resolving_v6 request
   offered := fun frame ⟨cs, body⟩ => ⟨cs, { body with kept := kept_offered body.kept frame }⟩

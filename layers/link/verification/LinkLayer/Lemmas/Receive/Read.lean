@@ -153,9 +153,9 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       rcases List.mem_cons.mp member with head | tail
       · exact False.elim (different (congrArg Prod.fst head))
       · exact previousAt expiry (List.mem_of_mem_filter tail)
-  have otherWaiting (n : Neighbour) (member : n ∈ after.neighbours.val) (unresolved : n.kept = .Unresolved) :
+  have otherWaiting (n : Neighbour) (member : n ∈ after.neighbours.val) (unresolved : LinkEffect.isPending n.kept) :
       n ∈ before.neighbours.val ∧ bytes4 n.address ≠ target := by
-    have kept : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+    have kept : n.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
     obtain ⟨index', within, found⟩ := List.getElem_of_mem member
     have read : after.neighbours.val[index']? = some n := List.getElem?_eq_some_iff.mpr ⟨within, found⟩
     have otherIndex : index' ≠ index := by
@@ -171,7 +171,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     have indexWithin : index < 8 := by
       rwa [show before.neighbours.val.length = 8 from before.neighbours.property] at inside
     have distinct := inv.nb_nodup index' index within' indexWithin otherIndex n row
-      (keptAt index' n read kept) run.entry kept (by rw [run.due.1]; intro same; cases same)
+      (keptAt index' n read kept) run.entry kept (LinkEffect.isPending_ne_empty run.due.1)
     exact ⟨oldMember n member kept, fun h => distinct (bytes4_inj h)⟩
   have preserved : StateInv c after q' := by
     rw [run.fields]
@@ -195,8 +195,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
         intro eq
         subst eq
         have hempty := (inv.nb_used_bound.2 index hge hlt8 row run.entry).1
-        rw [run.due.1] at hempty
-        cases hempty
+        exact LinkEffect.isPending_ne_empty run.due.1 hempty
       rw [run.neighbours, List.getElem?_set_ne hne_idx] at hn
       exact inv.nb_used_bound.2 j hge hlt8 n hn
     case nbHintValid =>
@@ -206,8 +205,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
         intro eq
         rw [← eq, run.entry, Option.some.injEq] at hget
         subst hget
-        rw [run.due.1] at hres
-        cases hres
+        exact LinkEffect.isPending_ne_resolved run.due.1 hres
       refine ⟨hat_lt, n, ?_, hres, hna, hnl, hnu⟩
       rw [run.neighbours, List.getElem?_set_ne hne_idx]
       exact hget
@@ -237,10 +235,10 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       · exact inv.nb_asked_le n old askedAt readTime
       · exact inv.nb_asked_le row (List.mem_of_getElem? run.entry) askedAt readTime
     · intro nonempty n mem unresolved want
-      have keeps : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+      have keeps : n.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
       exact inv.arp_due_bound nonempty n (oldMember n mem keeps) unresolved want
     · intro n mem unresolved want
-      have keeps : n.kept ≠ .Empty := by rw [unresolved]; intro same; cases same
+      have keeps : n.kept ≠ .Empty := LinkEffect.isPending_ne_empty unresolved
       exact inv.nb_want_unicast n (oldMember n mem keeps) unresolved want
     · intro n member unresolved
       obtain ⟨prior, different⟩ := otherWaiting n member unresolved
@@ -268,8 +266,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
             (inv.nb_arp_cooldown address expiry active).mp (List.mem_of_mem_filter tail)
           have distinct : old ≠ row := by
             intro same
-            rw [same, run.due.1] at empty
-            cases empty
+            exact LinkEffect.isPending_ne_empty run.due.1 (same ▸ empty)
           exact ⟨old, newMember old oldMember distinct, empty, same, date⟩
       · rintro ⟨new, member, empty, same, date⟩
         change (bytes4 address, expiry) ∈ (target, cooldown) :: q.failed4.filter _

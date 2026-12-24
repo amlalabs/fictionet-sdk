@@ -97,6 +97,88 @@ theorem accepted_named_source_check {c : Cfg} {loc dst : fictionet_core.addresse
     simp only [lift, bind_ok, UdpEffect.group6_eq, Result.ok.injEq] at hRun
     simp [namedSource, hn, hRun]
 
+/-- Any active bootstrap send (`bootSendOf .Acquiring = true`) is same-family. -/
+theorem same_family_of_bootSend {l r : fictionet_core.addresses.Address}
+    (hb : bootSendOf .Acquiring l r = true) : same_family l r = ok true := by
+  cases l <;> cases r <;> simp [bootSendOf, same_family] at hb ⊢
+
+/-- The entry `m` of a send queue names a source the layer checked when it took the send. The settings
+of now may no longer pick or hold it. -/
+structure NamedQueued (m : Meta) (check : SourceCheck) : Prop where
+  specified : check ≠ .Unspecified
+  not_revoked : check ≠ .Revoked
+  family : same_family m.local m.remote = ok true
+  not_zero : (toAddress m.local).zero = false
+  named : namedSource m.local = true
+
+/-- `OutboundOk` without what the settings of now say of the source. -/
+structure QueuedOutbound (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outbound) : Prop where
+  entry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
+  src_port : o.srcPort.val = req.srcPort
+  tos : o.tos.val = Udp.Host.sendTos req.tos
+  ttl : o.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = req.ttl
+  df : Udp.Host.udpDfMode o.df = req.dfMode
+  source : NamedQueued m o.check ∨ BootSource c m req o.check ∨ RevokedSource c m req o.check
+
+/-- `SendOf` without what the settings of now say of the source: the entry `m` stands for the taken send
+`p` at the source reported for it, which the request names if it names one. -/
+structure QueuedSendOf (c : Cfg) (pay : List U8) (m : Meta) (p : Udp.Host.Taken) : Prop where
+  outbound : ∃ o : Outbound, QueuedOutbound c m p.req o
+  destination : toAddress m.remote = p.req.destination
+  dst_port : m.port.val = p.req.dstPort
+  data : octs (octetsOf pay m) = p.req.data
+  no_options : p.req.options = [] ∧ p.req.receiverLimit = none
+  reported : p.source = some (toAddress m.local)
+  asked : ∀ a, p.req.source = some a → a = toAddress m.local
+  fits : m.len.val + 8 ≤ Udp.maxLength
+  ended : p.ended = revokedEntry m
+
+/-- A send at the source the settings give is a queued one. -/
+theorem QueuedSendOf.of_sendOf {c : Cfg} {pay : List U8} {m : Meta} {p : Udp.Host.Taken}
+    (valid : CfgOk c) (send : SendOf c pay m p) : QueuedSendOf c pay m p := by
+  obtain ⟨o, ho⟩ := send.outbound
+  refine ⟨⟨o, ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, ho.source.imp_left fun checked => ?_⟩,
+    send.destination, send.dst_port, send.data, send.no_options, send.reported, fun a named => ?_,
+    send.fits, send.ended⟩
+  · obtain ⟨_, facts⟩ := src_facts (checked.held.imp id And.left) checked.resolved
+    refine ⟨checked.specified, checked.not_revoked, ?_, facts.not_zero,
+      (accepted_named_source_check valid facts).1⟩
+    rcases checked.held with held | ⟨other, -⟩
+    · revert held; unfold source_ok
+      rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
+    · exact (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote other).2
+  · have picked := send.source
+    simpa [Udp.Host.sendSource, named] using picked
+
+/-- Only the bootstrap permission of the settings matters. -/
+theorem QueuedSendOf.with_settings {c c' : Cfg} {pay : List U8} {m : Meta} {p : Udp.Host.Taken}
+    (boot : c'.boot = c.boot) (send : QueuedSendOf c pay m p) : QueuedSendOf c' pay m p := by
+  obtain ⟨o, ho⟩ := send.outbound
+  refine { send with outbound := ⟨o, { ho with source := ?_ }⟩ }
+  rcases ho.source with named | active | revoked
+  · exact .inl named
+  · exact .inr (.inl { active with acquiring := boot.trans active.acquiring })
+  · exact .inr (.inr { revoked with boot := { revoked.boot with acquiring := boot.trans revoked.boot.acquiring } })
+
+/-- A row of the table with the sends `pending` queued on it, each at its reported source. -/
+structure QueuedRow (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (q : Udp.Host.Run) (ups : List Up')
+    (j : Usize) (sock : Socket U P) (pending : List Udp.Host.PendingSend) : Prop where
+  handle : handlePort ups j = if sock.port = 0#u16 then nullPort else portOfSock sock
+  rx : ∃ es met pay, RxQueue mem.coreconvertAsRefSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst c q.host.held sock es met pay
+  tx : ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧ c.cap ≤ pay.length ∧
+    List.Forall₂ (fun m ps => QueuedSendOf c pay.val m ps.taken) es pending
+
+/-- A row whose sends have the source the settings give is a queued one. -/
+theorem QueuedRow.of_row {mem : memory.Memory UM U P Rows Addr} {c : Cfg} (valid : CfgOk c)
+    {q : Udp.Host.Run} {ups : List Up'} {j : Usize} {sock : Socket U P} {pending : List Udp.Host.PendingSend}
+    (row : Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      c q ups j sock (pending.map Udp.Host.PendingSend.taken)) : QueuedRow mem c q ups j sock pending :=
+  let ⟨es, met, pay, tx⟩ := row.tx
+  ⟨row.handle, row.rx, es, met, pay, tx.view, tx.cap,
+    (List.forall₂_map_right_iff.mp tx.sends).imp fun _ _ send => .of_sendOf valid send⟩
+
 /-- Pointwise current-source classification of a queued send entry `m'` after
 `Udp.check_sources` against target configuration `cNew`, keeping both bootstrap
 modes explicit and preserving historical addresses for implicit-source requests
@@ -123,7 +205,6 @@ inductive RetainedSendStatus (cOld cNew : Cfg) (m' : Meta) (ps : Udp.Host.Pendin
       (hNonzero : (toAddress m'.local).zero = false)
       (hFam : same_family m'.local m'.remote = ok true)
       (hReqNone : ps.request.source = none)
-      (hHistSrc : Udp.Host.sendSource (sendFactsOf cOld [] [] ps.request) ps.request = some (toAddress m'.local))
       (hMem : toAddress m'.local ∈ hostAddressesOf cNew)
       (hDrift : (sendFactsOf cNew [] [] ps.request).chosenSource ≠ some (toAddress m'.local))
       (hChecked : CheckedSource cNew m' .Held)
@@ -146,7 +227,7 @@ structure RetainedSendEntry (cOld cNew : Cfg) (pay : List U8) (m m' : Meta)
     (ps : Udp.Host.PendingSend) : Prop where
   sameBut : UdpQueue.SameBut cNew.s4 cNew.s6 cNew.addrs m m'
   strict : StrictRechecked cNew.s4 cNew.s6 cNew.addrs m m'
-  histSend : SendOf cOld pay m ps.taken
+  histSend : QueuedSendOf cOld pay m ps.taken
   localEq : m'.local = m.local
   remoteEq : m'.remote = m.remote
   portEq : m'.port = m.port
@@ -223,13 +304,13 @@ structure RetainedRowReceipt (mem : memory.Memory UM U P Rows Addr)
     ∀ k (hk1 : k < es.length) (hk2 : k < es'.length) (hkp : k < pending.length),
       RetainedSendEntry cOld cNew pay.val es[k] es'[k] pending[k]
 
-/-- Build a complete `RetainedSendEntry` from `StrictRechecked` and historical
-`SendOf cOld` without assuming `QueueSourcesCompatible` at `cNew`. -/
+/-- Build a complete `RetainedSendEntry` from `StrictRechecked` and the queued send
+without assuming `QueueSourcesCompatible` at `cNew`. -/
 theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
     {m m' : Meta} {ps : Udp.Host.PendingSend}
     (hOkNew : CfgOk cNew) (hBoot : cNew.boot = cOld.boot)
     (hRec : StrictRechecked cNew.s4 cNew.s6 cNew.addrs m m')
-    (hSend : SendOf cOld pay m ps.taken) :
+    (hSend : QueuedSendOf cOld pay m ps.taken) :
     RetainedSendEntry cOld cNew pay m m' ps := by
   have hSame := hRec.sameBut
   have hRec' := hRec
@@ -252,13 +333,8 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
       | Revoked => exact absurd hsc hcs.not_revoked
       | Unchecked | Held | Withdrawn => simpa [hsc] using hEnt
     obtain ⟨sc', hM'Ent, hChk⟩ := hEnt'
-    have hsf : same_family m.local m.remote = ok true := by
-      rcases hcs.held with h5 | ⟨hoth, -⟩
-      · revert h5; unfold source_ok
-        rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
-      · exact (check_held_of_other cOld.s4 cOld.s6 cOld.addrs m.local m.remote hoth).2
-    obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
-    have hNotZero : (toAddress m.local).zero = false := hSF.not_zero
+    have hsf : same_family m.local m.remote = ok true := hcs.family
+    have hNotZero : (toAddress m.local).zero = false := hcs.not_zero
     have hNotEnded : ps.taken.ended = false := by
       rw [hSend.ended]; exact (revokedEntry_false ho.entry hcs.not_revoked).symm
     have hScEq : sc' =
@@ -279,8 +355,7 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
             by rw [hLoc, hRem]; exact hSrcOrOth.imp id (fun hoth => ⟨hoth, rfl⟩)⟩
         cases hReqSrc : ps.taken.req.source with
         | some reqA =>
-          have hEqA : reqA = toAddress m.local := by
-            have hs := hSend.source; simp [Udp.Host.sendSource, hReqSrc] at hs; exact hs
+          have hEqA : reqA = toAddress m.local := hSend.asked _ hReqSrc
           have hSendSrcNew : Udp.Host.sendSource (sendFactsOf cNew [] [] ps.request) ps.request =
               some (toAddress m'.local) := by
             show Udp.Host.sendSource (sendFactsOf cNew [] [] ps.taken.req) ps.taken.req = _
@@ -298,7 +373,7 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
                 simp [Udp.Host.sendSource, hReqSrc]; rw [hLoc]; exact hDef) hNotEnded
           · exact .ordinaryHeldImplicitDrift { o with check := .Held } hM'Held
               (by rw [hLoc]; exact hNotZero) (by rw [hLoc, hRem]; exact hsf)
-              hReqSrc (by rw [hLoc]; exact hSend.source) (by rw [hLoc]; exact hMem)
+              hReqSrc (by rw [hLoc]; exact hMem)
               (by rw [hLoc]; exact hDef) hChkNew (by rw [hLoc]; exact hResNew) hNotEnded
       · have hUnchk : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local = .Unchecked :=
           (checkOf_unchecked_iff_not_mem_hostAddressesOf hOkNew hNotZero).mpr hMem
@@ -349,21 +424,20 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
     (hCap : cNew.cap = cOld.cap) (hBoot : cNew.boot = cOld.boot)
     {q : Udp.Host.Run} {ups : List Up'} {j : Usize}
     {sock : Socket U P} {pending : List Udp.Host.PendingSend}
-    (hRow : Row mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      cOld q ups j sock (pending.map Udp.Host.PendingSend.taken))
+    (hRow : QueuedRow mem cOld q ups j sock pending)
     (ad : Addr) (reads : UdpEffect.ReadsAs mem.AddressListInst ad cNew.addrs) :
     ∃ sock', Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
         mem.AddressListInst sock cNew.s4 cNew.s6 ad = ok sock' ∧
       RetainedRowReceipt mem cOld cNew q ups j sock sock' pending := by
-  obtain ⟨es, met, pay, ht⟩ := hRow.tx
+  obtain ⟨es, met, pay, hView, hCapOld, hSends⟩ := hRow.tx
   obtain ⟨t', met', hCheck⟩ :=
     check_sources_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.AddressListInst hM cNew.s4 cNew.s6 ad cNew.addrs reads sock.tx.start sock.tx.len (Slice.len met)
-      (by rw [slice_len_val]; exact ht.view.entries) (by rw [slice_len_val]; exact ht.view.room)
-      (by rw [slice_len_val]; exact ht.view.start) (by rw [slice_len_val]; exact ht.view.fitsM)
-      es ht.view.len.symm sock.tx.len.val 0#usize sock.tx.meta met (by simp) (by scalar_tac) ht.view.hmeta
-      (by rw [slice_len_val]) (fun k hk _ => by rw [slice_len_val]; exact ht.view.slots k hk)
+      (by rw [slice_len_val]; exact hView.entries) (by rw [slice_len_val]; exact hView.room)
+      (by rw [slice_len_val]; exact hView.start) (by rw [slice_len_val]; exact hView.fitsM)
+      es hView.len.symm sock.tx.len.val 0#usize sock.tx.meta met (by simp) (by scalar_tac) hView.hmeta
+      (by rw [slice_len_val]) (fun k hk _ => by rw [slice_len_val]; exact hView.slots k hk)
   have hloop := hCheck.call
   have hmt' := hCheck.metas
   have hml' := hCheck.length
@@ -374,8 +448,7 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
   choose gM hgSlot hgRec using hex
   let es' := List.ofFn (fun i : Fin es.length => gM i.val i.isLt)
   have hEsLen : es'.length = es.length := by simp [es']
-  have hLenPend : es.length = pending.length := by
-    have h1 := List.Forall₂.length_eq ht.sends; simp at h1; exact h1
+  have hLenPend : es.length = pending.length := hSends.length_eq
   have hStrict : List.Forall₂ (StrictRechecked cNew.s4 cNew.s6 cNew.addrs) es es' := by
     rw [List.forall₂_iff_get]
     refine ⟨hEsLen.symm, fun k hk1 _ => ?_⟩
@@ -387,23 +460,22 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
       apply List.ext_getElem (by simp [hEsLen])
       intro k hk1 _; simp only [List.getElem_map, es', List.getElem_ofFn]
       have ⟨hR, _⟩ := hgRec k (by simpa [hEsLen] using hk1); unfold UdpQueue.run; rw [hR]
-    rw [hRuns]; exact ht.view.layout
+    rw [hRuns]; exact hView.layout
   have hView' : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       { sock.tx with «meta» := t' } es' met' pay :=
-    ⟨hmt', ht.view.hpay, hml' ▸ ht.view.entries, (by rw [hEsLen]; exact ht.view.len),
-      hml' ▸ ht.view.room, hml' ▸ ht.view.start,
+    ⟨hmt', hView.hpay, hml' ▸ hView.entries, (by rw [hEsLen]; exact hView.len),
+      hml' ▸ hView.room, hml' ▸ hView.start,
       (fun k hk => by rw [hml']; simp only [es', List.getElem_ofFn]; exact hgSlot k (hEsLen ▸ hk)),
-      hLayout, ht.view.fitsP, hml' ▸ ht.view.fitsM⟩
+      hLayout, hView.fitsP, hml' ▸ hView.fitsM⟩
   have hQCall : Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
       mem.AddressListInst sock.tx cNew.s4 cNew.s6 ad = ok { sock.tx with «meta» := t' } := by
-    unfold Queue.check_sources; simp only [ht.view.hmeta, bind_ok, hloop]
+    unfold Queue.check_sources; simp only [hView.hmeta, bind_ok, hloop]
   have hPosEntry : ∀ k (hk1 : k < es.length) (hk2 : k < es'.length) (hkp : k < pending.length),
       RetainedSendEntry cOld cNew pay.val es[k] es'[k] pending[k] := by
     intro k hk1 hk2 hkp
-    have hSendK : SendOf cOld pay.val es[k] pending[k].taken := by
-      have hGet := (List.forall₂_iff_get.mp ht.sends).2 k hk1 (by simpa using hkp)
-      simpa using hGet
+    have hSendK : QueuedSendOf cOld pay.val es[k] pending[k].taken :=
+      (List.forall₂_iff_get.mp hSends).2 k hk1 hkp
     have hRecK : StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] es'[k] := by
       simpa only [es', List.getElem_ofFn] using hgRec k hk1
     exact retainedSendEntry_of_strictRechecked hOkNew hBoot hRecK hSendK
@@ -432,7 +504,7 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
       ⟨esR, metR, payR, ⟨by rw [hrx]; exact hrq.view, hCap ▸ hrq.cap, hrq.datagrams,
         fun e => hrq.unbound (by rw [← hp]; exact e),
         fun e => by rw [hent, hpo]; exact hrq.held (by rw [← hp]; exact e)⟩⟩,
-      ⟨es, es', met, met', pay, ht.view, by rw [htxEq]; exact hView', hCap ▸ ht.cap,
+      ⟨es, es', met, met', pay, hView, by rw [htxEq]; exact hView', hCap ▸ hCapOld,
         hLenPend, hEsLen.trans hLenPend, hSameBut, hStrict, hPosEntry⟩⟩
   rcases ha : sock.address with _ | a'
   · let sOut : Socket U P :=
@@ -466,6 +538,8 @@ end RetainedSourceRowReadback
 #print axioms checkOf_held_iff_mem_hostAddressesOf
 #print axioms checkOf_unchecked_iff_not_mem_hostAddressesOf
 #print axioms source_ok_false_of_not_mem_hostAddressesOf
+#print axioms QueuedSendOf.of_sendOf
+#print axioms QueuedRow.of_row
 #print axioms retainedSendEntry_of_strictRechecked
 #print axioms socket_check_source_retained_row
 

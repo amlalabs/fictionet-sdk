@@ -56,7 +56,29 @@ private theorem cursor_setTcpNow
     exact .afterLowerIdle (pre := pre') (post := post') hReach hTx
       (LowerCall.withSockets hIdle newSock) rfl hIface hPreInv hPostInv
 
-/-- Lift `pullAfterRetry` (which only mutates UDP reports when `tcp_first`) into
+/-- Lift UDP's pull into `PollReach` without adding any device operations. -/
+theorem udp_pulled_history
+    {phase : Option (State → Prop)}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {isIp udpEmpty tcpIdle : Bool}
+    {Q A : Type} {api : Machines.Calls.Api Layers Q A} {initial : Layers}
+    {inv : Point → Prop} {pt : Point} {ready : Sockets}
+    (spec : EgressHistorySpec driver now tcp udp isIp udpEmpty tcpIdle api initial inv phase)
+    (hReach : PollReach tcp udp api initial pt.joined)
+    (hInv : inv pt)
+    (pulled : udpPulled udp pt.concrete = ok ready) :
+    ∃ next : Point,
+      next.concrete = { pt.concrete with sockets := ready } ∧
+      PollReach tcp udp api initial next.joined ∧
+      inv next := by
+  obtain ⟨_, _, us', clock, hPull, rfl⟩ := udpPulled_ran pulled
+  obtain rfl := Library.ok_inj ((StackEffect.last_now_eq _).symm.trans clock)
+  obtain ⟨control', joined', hPullReach, hInv'⟩ := spec.udpPullAll pt us' hInv hPull
+  exact ⟨⟨{ pt.concrete with sockets := { pt.concrete.sockets with udp := us' } },
+    control', joined'⟩, rfl, PollReach.append hReach hPullReach, hInv'⟩
+
+/-- Lift `pullAfterRetry` (a pull of UDP, or none) into
 `PollReach` without adding any device operations. -/
 theorem pull_after_retry_history
     {phase : Option (State → Prop)}
@@ -73,21 +95,9 @@ theorem pull_after_retry_history
       next.concrete = { pt.concrete with sockets := ready } ∧
       PollReach tcp udp api initial next.joined ∧
       inv next := by
-  unfold pullAfterRetry at pulled
-  simp only [StackEffect.Tx.tcp_first_eq, StackEffect.last_now_eq] at pulled
-  cases hTurn : pt.concrete.ifaceState.stack.turn with
-  | First =>
-    simp only [hTurn, Std.bind_ok, ↓reduceIte] at pulled
-    obtain ⟨⟨_, us'⟩, hPull, hEq⟩ := Library.bind_ok_inv pulled
-    have hSame := Library.ok_inj hEq
-    subst ready
-    obtain ⟨control', joined', hPullReach, hInv'⟩ := spec.udpPullAll pt us' hInv hPull
-    exact ⟨⟨{ pt.concrete with sockets := { pt.concrete.sockets with udp := us' } },
-      control', joined'⟩, rfl, PollReach.append hReach hPullReach, hInv'⟩
-  | Second =>
-    simp only [hTurn, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at pulled
-    subst ready
-    exact ⟨pt, rfl, hReach, hInv⟩
+  obtain ⟨_, rfl⟩ | ⟨_, pulled⟩ := pullAfterRetry_pulled pulled
+  · exact ⟨pt, rfl, hReach, hInv⟩
+  · exact udp_pulled_history spec hReach hInv pulled
 
 /-- Fold one `egressRound` from an `EgressCursor`:
 - continuing rounds produce the next `EgressCursor` (reusing the same joined
@@ -162,6 +172,7 @@ theorem egress_round_history
         rw [hSt]
         exact EgressCursor.exact hReach hTx hInv
       | Nothing =>
+        obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         have hEq := Library.ok_inj ran
         subst adv
         exact ⟨pt, ops, hAfter.symm, hReach, hDevEq.symm ▸ hTx, hInv⟩
@@ -335,7 +346,7 @@ theorem until_blocked_history
         exact EgressCursor.afterLowerIdle hR hT hIdle hSock hIface hPre hPost
       exact until_run_history spec turns hCur (spec.readyAfterLowerDrain startPt hInv lower)
 
-/-- Fold every resume iteration (`ResumeRun`: `pullAfterRetry` + `UntilBlockedRun`)
+/-- Fold every resume iteration (`ResumeRun`: `udpPulled` + `UntilBlockedRun`)
 into one `PollReach` and ordered `TxDeviceTrace`. -/
 theorem resume_run_history
     {phase : Option (State → Prop)}
@@ -362,7 +373,7 @@ theorem resume_run_history
     intro startPt ops0 hConc hReach hTx hInv
     subst hConc
     obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
-      pull_after_retry_history spec hReach hInv pulled
+      udp_pulled_history spec hReach hInv pulled
     have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
     have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
         readyPt.concrete true finish changed false := by
@@ -375,7 +386,7 @@ theorem resume_run_history
     intro startPt ops0 hConc hReach hTx hInv
     subst hConc
     obtain ⟨readyPt, hReadyConc, hReadyReach, hReadyInv⟩ :=
-      pull_after_retry_history spec hReach hInv pulled
+      udp_pulled_history spec hReach hInv pulled
     have hPhase := egress_phase_to_run (start := { startPt.concrete with sockets := ready }) nativePhase
     have hPhase' : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle
         readyPt.concrete true mid changed true := by

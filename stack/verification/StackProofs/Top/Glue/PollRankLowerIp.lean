@@ -3,12 +3,12 @@ import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.LowerDrain
-import StackProofs.Top.Glue.PollEgressProgress
+import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollLowerRun
 import StackProofs.Top.Glue.PollRankIpBurst
 import StackProofs.Top.Glue.PollRankLowerEmit
 
-/-! Concrete lower-drain rank and `EgressCalls.lower` discharge across Link
+/-! Concrete lower-drain rank across Link
 emits, ARP/ND resolution retries, `emit_link -> Ip.lower_progress`, and IP
 emits. -/
 

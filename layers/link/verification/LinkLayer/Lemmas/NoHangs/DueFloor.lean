@@ -35,9 +35,7 @@ theorem floor_le_pureNextDue {c : _root_.Link.Calls.Config} {s : ArrayLink}
         s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val))
     (hfail : FailedFloor (min s.now.val (U64.max - 1)) s)
     (hrtr : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 →
-      s.now.val < r.since.val + r.lifetime_ms.val)
-    (hrs : s.nd.solicit_at ≠ core.num.U64.MAX → s.nd.solicitations = 0#u8 →
-      s.nd.solicit_at.val ≤ s.now.val → s.now.val < s.nd.enabled_at.val + 1001) :
+      s.now.val < r.since.val + r.lifetime_ms.val) :
     min s.now.val (U64.max - 1) ≤ pureNextDue s := by
   have hmax_nat := u64_max_nat
   obtain ⟨len, dad, ns, src, rs, nd_ready_len_post⟩ :=
@@ -76,9 +74,8 @@ theorem floor_le_pureNextDue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have hpred : LinkLayerNdWire.rsReadyPred s s.now := by
         rcases hsol hmax with ⟨hs0, hsa⟩ | ⟨hpos, hlt3, l, hl, hsa⟩
         · have hs0_val : s.nd.solicitations.val = 0 := by rw [hs0]; rfl
-          have hlt1001 := hrs hmax hs0 hle'
           unfold activeAt at hsa
-          exact ⟨hmax, by omega, Or.inl ⟨hs0, by omega, by omega⟩⟩
+          exact ⟨hmax, by omega, Or.inl ⟨hs0, by omega⟩⟩
         · have hsne : s.nd.solicitations ≠ 0#u8 := fun h0 => by
             have : s.nd.solicitations.val = 0 := by rw [h0]; rfl
             omega

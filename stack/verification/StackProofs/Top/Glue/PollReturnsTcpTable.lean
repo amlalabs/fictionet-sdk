@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicReachedSettings
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendLive
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollReturnsTcpTableAccept
 import StackProofs.Top.Glue.PollTcpFreeUnnamedCalls

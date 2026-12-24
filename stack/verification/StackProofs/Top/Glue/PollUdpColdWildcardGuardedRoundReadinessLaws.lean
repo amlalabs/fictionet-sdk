@@ -52,7 +52,7 @@ theorem ColdWildcardResolvingResumeLaws.of_turn_laws
       (fun s => EgressLinkDeviceReached driver now
         (fun s h => live s h ∧ turnReady s.ifaceState.stack h) origin s links)
       (ColdWildcardGuardedRoundFrom driver now tcp udp isIp udpEmpty c₀ facts₀ n live turnReady origin links)
-      (ColdWildcardResolvingGuardedPull udp c₀ facts₀ n
+      (ColdWildcardResolvingGuardedReports udp c₀ facts₀ n
         fun s => EgressLinkDeviceReached driver now live origin s links) := by
   refine .of_link_device (fun run => laws.drain run) laws.sweep ?_ ?_
   · intro idle start before result history run _ strong at_
@@ -68,9 +68,9 @@ theorem ColdWildcardResolvingResumeLaws.of_turn_laws
       exact ⟨⟨_, _, atOut.1, writes⟩, ⟨_, _, ⟨atOut.1, atOut.2 _ _ rfl⟩, writes⟩, atFinal⟩
     | stop => exact ⟨⟨_, _, atOut.1, writes⟩, atFinal⟩
   · intro start set history run reached at_
-    obtain ⟨final, reports, pull⟩ := coldWildcardResolving_guarded_pull_after_retry
+    obtain ⟨final, reports, pull⟩ := coldWildcardResolving_guarded_reports
       (driver := driver) (now := now) (tcp := tcp) (isIp := isIp) (.unconditional storage sendFacts) storage sendFacts run trivial at_
-    have pull := pull.with_ready (ready := fun s => EgressLinkDeviceReached driver now live origin s links) reached
+    have pull := pull.with_ready (ready := fun s => EgressLinkDeviceReached driver now live origin s links)
       fun clock run => reached.then fun _ atStart =>
         EgressLinkDeviceReached.withoutFrames rfl (laws.pull clock run atStart)
     obtain ⟨atOut, atFinal, extend⟩ := pull.reached

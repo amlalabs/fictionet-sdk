@@ -107,7 +107,7 @@ theorem PublicSourceCarrier.framed {history : PublicSourceHistory} {set set' : S
     rw [host, e.settled_occ]
     refine carrier.eligible e he sc (carried.symm.trans ?_).symm
     cases e with
-    | named _ | bootstrap _ | late _ _ => rfl
+    | named _ | bootstrap _ => rfl
     | wildcard t => exact t.settled_check
   · rw [history.settled_queued]; exact carrier.aligned
 

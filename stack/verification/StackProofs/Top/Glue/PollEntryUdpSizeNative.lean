@@ -1,25 +1,14 @@
 import StackProofs.Top.Glue.PollEntrySocketSyncSpec
+import UdpLayer.Effect.Unsendable
 import UdpLayer.Top.ResolutionRemove
 import UdpLayer.Top.ResolutionFailed
 
-/-! # Dynamic UDP size-limit transition and internal `UNFIT` tracking
+/-! # UDP with sizes that change
 
-Proves:
-1. Exact minimal counterexamples showing why existing static `Udp.Host.Facts`
-   and `UdpLayerSim.Sim` (which forbids `send_error_at = UNFIT`) cannot directly
-   represent a dynamic `Udp.set_sizes` transition with queued datagrams.
-2. Independent native whole-call characterizations of `Udp.drop_unfit`,
-   `Udp.set_sizes`, and the `UNFIT` branch of `Udp.pull`.
-3. A narrow dynamic-sizes RFC form (`udpSizeForm`) keeping addresses, boot mode,
-   and `udpPullReading` fixed while recording applied `(size4_max, size6_max)`
-   limits and preserving pre-sync logs verbatim under the facts effective when
-   each event occurred.
-4. An internal `UNFIT`-tracking state relation (`UdpSizeStateRel`) with exact
-   step transitions for `Udp.set_sizes`, `UNFIT` `Udp.pull` (emitting
-   `FromUdp.Sent (.Refused .DoesNotFit)`), and pending IP refusal
-   `Udp.pull` (emitting `FromUdp.IpResult` / `.deliverError`), for
-   `PollEntryUdpSizeReplay.lean` to drive the `set_sizes_loop1` drain and
-   discharge the `setSizes` branch of `LayerSyncStep`. -/
+A sync gives UDP new sizes while datagrams wait. The static `Udp.Host.Facts` fix one size, so
+`udpSizeForm` records each new pair of sizes as an event of its own, with no boundary I/O, and
+checks every other event under the facts in force when it happened. `UdpSizeNormalBody` is what
+the native state means at the sizes in force; new sizes keep it, whatever is queued. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls
@@ -50,244 +39,7 @@ theorem static_facts_blocks_size_change
   have hEq : fPost.mmsS = fPre.mmsS := congrArg Udp.Host.SendFacts.mmsS hFail
   omega
 
-/-- Minimal counterexample to `UdpLayerSim.Sim` at the intermediate state
-between `Udp.set_sizes` (`drop_unfit`) and `set_sizes_loop1`: any state with
-`s.send_error = some refusal ∧ s.send_error_at = UNFIT` violates
-`SimConfig.send_error` (and also violates `Sim.errs` + `Sim.sentBound` whenever
-`q.host.sent = 0`). -/
-theorem sim_blocks_intermediate_unfit
-    {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-    {c : Cfg} {s : Udp UM U P Rows Addr} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
-    {refusal : Nr}
-    (hErr : s.send_error = some refusal)
-    (hUnfit : s.send_error_at = fictionet_layer_udp.UNFIT)
-    (hSim : Sim mem c s q ups n) : False := by
-  rcases hSim.config.send_error with hNone | hNe
-  · rw [hErr] at hNone; cases hNone
-  · exact hNe hUnfit
-
 end MinimalCounterexamples
-
-section NativeWholeCall
-
-variable {UM U P Rows Addr : Type}
-
-local notation "UdpState" => Udp UM U P Rows Addr
-local notation "UdpTakes" mem =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
-
-/-- Row `i` holds an occupied socket with `wait_v6 ≠ .Failed` whose front
-transmit datagram `m` fails `fits_family` at `(z4, z6)`. -/
-structure UnfitFrontAt (mem : memory.Memory UM U P Rows Addr)
-    (rows : Rows) (z4 z6 i : Usize) (sock : Socket U P) (m : Meta) : Prop where
-  row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock)
-  notFailed : sock.wait_v6 ≠ .Failed
-  front : Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx = ok (some m)
-  unfit : fits_family m.remote m.len z4 z6 = ok false
-
-/-- Every occupied non-`Failed` row `j < hi` with a front transmit datagram
-satisfies `fits_family` at `(z4, z6)`. -/
-def AllFrontsFitBelow (mem : memory.Memory UM U P Rows Addr)
-    (rows : Rows) (z4 z6 hi : Usize) : Prop :=
-  ∀ j sock m, j.val < hi.val →
-    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows j = ok (some sock) →
-    sock.wait_v6 ≠ .Failed →
-    Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst
-      mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx = ok (some m) →
-    fits_family m.remote m.len z4 z6 = ok true
-
-/-- Exact native outcome of one `Udp.drop_unfit` pass over `n` rows. -/
-inductive DropUnfitOutcome (mem : memory.Memory UM U P Rows Addr)
-    (u u' : UdpState) (n : Usize) : Prop where
-  | none
-      (allFit : AllFrontsFitBelow mem u.rows u.size4_max u.size6_max n)
-      (eq : u' = u)
-  | dropped (at_ : Usize) (sock : Socket U P) (m : Meta) (uRef : UdpState)
-      (lim : Usize) (lenLim : U32)
-      (within : at_.val < n.val)
-      (earlierFit : AllFrontsFitBelow mem u.rows u.size4_max u.size6_max at_)
-      (unfit : UnfitFrontAt mem u.rows u.size4_max u.size6_max at_ sock m)
-      (refuse : Udp.refuse mem u at_ = ok uRef)
-      (limEq : lim = match m.remote with | .V4 _ => u.size4_max | .V6 _ => u.size6_max)
-      (lenEq : fictionet_interface_datagrams.length lim = ok lenLim)
-      (nextEq : u' = { uRef with send_error := some (.TooLarge lenLim), send_error_at := UNFIT })
-
-private theorem step_allFrontsFitBelow
-    {mem : memory.Memory UM U P Rows Addr} {rows : Rows} {z4 z6 n at_ at1 : Usize}
-    (hlt : at_.val < n.val)
-    (hprev : AllFrontsFitBelow mem rows z4 z6 at_)
-    (hadd : at_ + 1#usize = ok at1)
-    (hcur : ∀ sock m, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows at_ = ok (some sock) →
-      sock.wait_v6 ≠ .Failed →
-      Queue.front mem.coreconvertAsRefSelf_MetaSliceMetaInst
-        mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-        mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx = ok (some m) →
-      fits_family m.remote m.len z4 z6 = ok true) :
-    AllFrontsFitBelow mem rows z4 z6 at1 := by
-  have _ := hlt
-  obtain ⟨v, hv, hval⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-  cases Library.ok_inj (hv.symm.trans hadd)
-  intro j sock m hj hrow hnf hfr
-  by_cases hlt' : j.val < at_.val
-  · exact hprev j sock m hlt' hrow hnf hfr
-  · have heq : j = at_ := UScalar.eq_of_val_eq (by scalar_tac)
-    subst heq
-    exact hcur sock m hrow hnf hfr
-
-/-- Independent native characterization of `Udp.drop_unfit`: either every
-non-`Failed` front datagram fits and `u' = u`, or the lowest-index unfit
-non-`Failed` front is refused and staged with `send_error_at = UNFIT`. -/
-theorem drop_unfit_exact
-    (mem : memory.Memory UM U P Rows Addr) {u u' : UdpState} {n : Usize}
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
-    (run : Udp.drop_unfit mem u = ok u') :
-    DropUnfitOutcome mem u u' n := by
-  unfold Udp.drop_unfit at run
-  rw [hcount, Std.bind_ok] at run
-  obtain ⟨res, hloop, hok⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj hok
-  let mkUdp (r : Rows × Usize × Usize × U32 × U128 × Addr × Usize × Usize ×
-      Option Nr × Usize × Std.Array U8 32#usize × U64 × U64 × BootstrapMode UM ×
-      Option fictionet_interface_datagrams.TooBig ×
-        fictionet_layer_udp.memory.Config) : UdpState :=
-    { rows := r.1, turn := r.2.1, chosen := r.2.2.1, source4 := r.2.2.2.1,
-      source6 := r.2.2.2.2.1, addresses := r.2.2.2.2.2.1, size4_max := r.2.2.2.2.2.2.1,
-      size6_max := r.2.2.2.2.2.2.2.1, send_error := r.2.2.2.2.2.2.2.2.1,
-      send_error_at := r.2.2.2.2.2.2.2.2.2.1, ephemeral_key := r.2.2.2.2.2.2.2.2.2.2.1,
-      ephemeral_binds := r.2.2.2.2.2.2.2.2.2.2.2.1, deferred_at := r.2.2.2.2.2.2.2.2.2.2.2.2.1,
-      bootstrap := r.2.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, config :=
-      r.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 }
-  have hmain : ∀ at_ res,
-      Udp.drop_unfit_loop mem u.rows u.turn u.chosen u.source4 u.source6 u.addresses
-        u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-        u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config n at_ = ok res →
-      AllFrontsFitBelow mem u.rows u.size4_max u.size6_max at_ →
-      DropUnfitOutcome mem u (mkUdp res) n := by
-    apply Udp.drop_unfit_loop.fixpoint_induct mem u.rows u.turn u.chosen u.source4 u.source6
-      u.addresses u.size4_max u.size6_max u.send_error u.send_error_at u.ephemeral_key
-      u.ephemeral_binds u.deferred_at u.bootstrap u.too_big u.config n
-      (motive := fun loop => ∀ at_ res, loop at_ = ok res →
-        AllFrontsFitBelow mem u.rows u.size4_max u.size6_max at_ →
-        DropUnfitOutcome mem u (mkUdp res) n)
-    · exact Loop.answers_admissible1 _
-    · intro loop ih at_ res hstep hprev
-      dsimp only at hstep
-      split at hstep
-      · rename_i hlt
-        obtain ⟨o2, hrow, hstep⟩ := Library.bind_ok_inv hstep
-        cases o2 with
-        | none =>
-          obtain ⟨at1, hadd, hstep⟩ := Library.bind_ok_inv hstep
-          refine ih at1 res hstep (step_allFrontsFitBelow hlt hprev hadd ?_)
-          intro sock _ hrow'; rw [hrow] at hrow'; cases Library.ok_inj hrow'
-        | some s =>
-          obtain ⟨b, hb, hstep⟩ := Library.bind_ok_inv hstep
-          split at hstep
-          · rename_i hfail
-            obtain ⟨at1, hadd, hstep⟩ := Library.bind_ok_inv hstep
-            refine ih at1 res hstep (step_allFrontsFitBelow hlt hprev hadd ?_)
-            intro sock _ hrow' hnf
-            rw [hrow] at hrow'; cases Option.some.inj (Library.ok_inj hrow')
-            cases hw : s.wait_v6 with
-            | Failed => exact absurd hw hnf
-            | None => rw [hw] at hb; cases Library.ok_inj hb; cases hfail
-            | Resolving _ => rw [hw] at hb; cases Library.ok_inj hb; cases hfail
-          · rename_i hnotfail
-            have hnf : s.wait_v6 ≠ .Failed := by
-              intro hw; rw [hw] at hb; cases Library.ok_inj hb; exact hnotfail rfl
-            obtain ⟨o3, hfr, hstep⟩ := Library.bind_ok_inv hstep
-            cases o3 with
-            | none =>
-              obtain ⟨at1, hadd, hstep⟩ := Library.bind_ok_inv hstep
-              refine ih at1 res hstep (step_allFrontsFitBelow hlt hprev hadd ?_)
-              intro sock m hrow' _ hfr'
-              rw [hrow] at hrow'; cases Option.some.inj (Library.ok_inj hrow')
-              rw [hfr] at hfr'; cases Library.ok_inj hfr'
-            | some m =>
-              obtain ⟨b1, hfit, hstep⟩ := Library.bind_ok_inv hstep
-              split at hstep
-              · rename_i hfits
-                obtain ⟨at1, hadd, hstep⟩ := Library.bind_ok_inv hstep
-                refine ih at1 res hstep (step_allFrontsFitBelow hlt hprev hadd ?_)
-                intro sock m' hrow' _ hfr'
-                rw [hrow] at hrow'; cases Option.some.inj (Library.ok_inj hrow')
-                rw [hfr] at hfr'; cases Option.some.inj (Library.ok_inj hfr')
-                rw [hfits] at hfit; exact hfit
-              · rename_i hnotfits
-                have hfitFalse : fits_family m.remote m.len u.size4_max u.size6_max = ok false := by
-                  cases b1 with
-                  | true => exact absurd rfl hnotfits
-                  | false => exact hfit
-                obtain ⟨lim, hlim, hstep⟩ := Library.bind_ok_inv hstep
-                obtain ⟨uRef, href, hstep⟩ := Library.bind_ok_inv hstep
-                obtain ⟨lenLim, hlen, hstep⟩ := Library.bind_ok_inv hstep
-                cases Library.ok_inj hstep
-                have hlimEq : lim = match m.remote with | .V4 _ => u.size4_max | .V6 _ => u.size6_max := by
-                  cases hr : m.remote <;> (rw [hr] at hlim; exact (Library.ok_inj hlim).symm)
-                exact .dropped at_ s m uRef lim lenLim hlt hprev ⟨hrow, hnf, hfr, hfitFalse⟩
-                  href hlimEq hlen rfl
-      · rename_i hge
-        cases Library.ok_inj hstep
-        refine .none (fun j sock m hj => hprev j sock m (by scalar_tac)) ?_
-        cases u; rfl
-  exact hmain 0#usize res hloop (fun j _ _ hj => by scalar_tac)
-
-/-- Independent native characterization of `Udp.set_sizes`: when `send_error = none`
-it writes `(z4, z6)` and runs one `drop_unfit` pass; when `send_error ≠ none`
-it writes only `(z4, z6)`. -/
-theorem set_sizes_exact
-    (mem : memory.Memory UM U P Rows Addr) {u u' : UdpState} {z4 z6 n : Usize}
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
-    (run : Udp.set_sizes mem u z4 z6 = ok u') :
-    (u.send_error = none → DropUnfitOutcome mem { u with size4_max := z4, size6_max := z6 } u' n) ∧
-    (u.send_error ≠ none → u' = { u with size4_max := z4, size6_max := z6 }) := by
-  unfold Udp.set_sizes at run
-  cases hse : u.send_error with
-  | none =>
-    simp only [hse, core.option.Option.is_none, Option.isNone_none, ↓reduceIte] at run
-    exact ⟨fun _ => drop_unfit_exact mem hcount run, fun h => (h rfl).elim⟩
-  | some why =>
-    simp only [hse, core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at run
-    cases Library.ok_inj run
-    exact ⟨(fun h => by cases h), fun _ => rfl⟩
-
-/-- Independent native characterization of `Udp.pull` on a staged `UNFIT` slot:
-emits `Pulled.Up (.Sent (.Refused .DoesNotFit))`, runs `drop_unfit` on
-`{ u with send_error := none }`, and then runs `queue_failed_v6` (which is a
-literal no-op whenever `drop_unfit` staged another `UNFIT` datagram). -/
-theorem pull_unfit_exact
-    (mem : memory.Memory UM U P Rows Addr) {u u' : UdpState}
-    {why : Nr} {p : layer.Pulled Ab} {cnt : Usize} {t : U64}
-    (hErr : u.send_error = some why)
-    (hUnfit : u.send_error_at = UNFIT)
-    (hcount : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok cnt)
-    (run : (UdpTakes mem).pull u t = ok (p, u')) :
-    p = .Up (.Sent (.Refused .DoesNotFit)) ∧
-    ∃ uMid, Udp.drop_unfit mem { u with send_error := none } = ok uMid ∧
-      DropUnfitOutcome mem { u with send_error := none } uMid cnt ∧
-      Udp.queue_failed_v6 mem uMid = ok u' ∧
-      (uMid.send_error ≠ none → u' = uMid) := by
-  dsimp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at run
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
-  rw [hErr] at run
-  dsimp only at run
-  rw [ite_eq_left hUnfit] at run
-  obtain ⟨uMid, hdrop, run⟩ := Library.bind_ok_inv run
-  obtain ⟨uPost, hqf, hok⟩ := Library.bind_ok_inv run
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
-  refine ⟨rfl, uMid, hdrop, drop_unfit_exact mem hcount hdrop, hqf, ?_⟩
-  intro hne
-  unfold Udp.queue_failed_v6 at hqf
-  cases hse : uMid.send_error with
-  | none => exact (hne hse).elim
-  | some _ =>
-    simp only [hse, core.option.Option.is_some, Option.isSome_some, ↓reduceIte] at hqf
-    exact (Library.ok_inj hqf).symm
-
-end NativeWholeCall
 
 section DynamicSizesForm
 
@@ -382,7 +134,7 @@ theorem sim_with_sizes {UM U P Rows Addr : Type}
   refine
     { config := { source4 := hSim.config.source4, source6 := hSim.config.source6,
                   size4_max := rfl, size6_max := rfl, addresses := hSim.config.addresses,
-                  send_error := hSim.config.send_error, cfg_ok := hCfgOk }
+                  cfg_ok := hCfgOk }
       ephemeral := hSim.ephemeral, count := hSim.count, slots := hSim.slots,
       ports := hSim.ports, nodup := hSim.nodup, apart := hSim.apart,
       heldPorts := hSim.heldPorts, errs := hSim.errs, sentBound := hSim.sentBound,
@@ -662,10 +414,6 @@ theorem UdpSizeNormalBody.no_debt {mem : memory.Memory UM U P Rows Addr}
 end NormalBody
 
 #print axioms static_facts_blocks_size_change
-#print axioms sim_blocks_intermediate_unfit
-#print axioms drop_unfit_exact
-#print axioms set_sizes_exact
-#print axioms pull_unfit_exact
 #print axioms factsWithSizes_coherent
 #print axioms factsWithSizes_sendFacts
 #print axioms effectiveFacts_coherent

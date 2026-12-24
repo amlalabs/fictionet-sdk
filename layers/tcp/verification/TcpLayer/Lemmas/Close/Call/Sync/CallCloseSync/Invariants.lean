@@ -488,7 +488,8 @@ theorem close_sync_invariants
                 rw [TcpLayerTopCloseSpec.queuedIdle_of_off { r with now := X } hi] at hr1_s
                 rw [hr1_s]
                 exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, (fun h => by rw [hi] at h; cases h),
-                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
+                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
+                  (ready := fun _ _ => .inl rfl)⟩
               | On =>
                 obtain ⟨hmin1, hka1, hut1, _⟩ := TcpLayerTopCloseSpec.queued_synReceived_on
                   (c := { r with now := X }) hst hi hr1_s b2_iss_le
@@ -496,13 +497,17 @@ theorem close_sync_invariants
                 refine ⟨hmin1, (by rw [hr1_s]; exact hka_far0),
                   (fun h => by rw [hr1_s] at h; change r.idle = .Off at h; rw [hi] at h; cases h),
                   fun _ => ⟨hka1, hut1⟩,
-                  (by rw [hr1_s]; exact KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1)⟩
+                  (by
+                    rw [hr1_s]
+                    exact KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
+                      (ready := fun _ _ => .inl rfl))⟩
             · cases hi : r.idle with
               | Off =>
                 have hr1_s := (hest_sp hfin_none hst).2.1 hi
                 rw [hr1_s]
                 exact ⟨hmin0, hka_far0, fun _ => hoff0 hi, (fun h => by rw [hi] at h; cases h),
-                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
+                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
+                  (ready := fun _ _ => .inl rfl)⟩
               | On =>
                 obtain ⟨w, _, hr1_s⟩ := (hest_sp hfin_none hst).2.2 hi
                 have hfut_eq : TcpLayerTopCloseSpec.finWait1UserTimeout { r with now := X } =
@@ -516,7 +521,8 @@ theorem close_sync_invariants
                   change _ < 2 ^ 64 at hb; omega
                 refine ⟨by dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at]; omega,
                   hka_far0, (fun h => by rw [hi] at h; cases h), (fun _ => ⟨?_, ?_⟩),
-                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
+                  KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
+                  (ready := fun _ _ => .inl rfl)⟩
                 · unfold keepAliveDeadline; simp
                 · exact finWait1UserTimeout_val_eq_userTimeoutDeadline r _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl b2_iss_le
             · have hr1_s := (hsr_cw_sp hfin_none (Or.inr hst)).2
@@ -536,7 +542,8 @@ theorem close_sync_invariants
                   conn.Conn.probe_answered, conn.Conn.outstanding_since, conn.Conn.keep_alive_ms,
                   conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from,
                   conn.Conn.rtt, conn.Conn.timers, hst, hho_r, hho_cw _ hst, Bool.false_eq_true, ↓reduceIte]; rfl),
-                KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1⟩
+                KaOwedDue.frame hdue0 rfl rfl rfl rfl rfl rfl rfl hX.1
+                  (ready := fun _ _ => .inl rfl)⟩
           · exact hnb.idle_deadlines_exact j r' hsl0
         rtt_min_floor := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

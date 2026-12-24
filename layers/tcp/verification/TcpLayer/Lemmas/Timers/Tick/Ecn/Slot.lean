@@ -204,7 +204,8 @@ theorem slotInv_ecn_release
       idle_positive_and_eligible := h.idle_positive_and_eligible
       idle_deadlines_exact := by
         obtain ⟨h1, h2, h3, h4, h5⟩ := h.idle_deadlines_exact
-        refine ⟨h1, h2, h3, fun hon => ?_, h5⟩
+        refine ⟨h1, h2, h3, fun hon => ?_, h5.frame rfl rfl rfl rfl rfl rfl rfl (Nat.le_refl _)
+          (ready := fun kept eligible => hrd (kept eligible))⟩
         obtain ⟨hka, hut⟩ := h4 hon
         refine ⟨hka, ?_⟩
         rw [hut]

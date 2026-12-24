@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollPublicUdpSplitSendPublic
 import StackProofs.Top.Glue.PollPublicUdpSplitSendOthers
 import StackProofs.Top.Glue.PollPublicSocketObservationsUdp
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEntry
 import FictionetStack.Groups.sockets_udp_BootstrapError
 import FictionetStack.Groups.sockets_SocketSet_end_ipv4_bootstrap
 import FictionetStack.Groups.sockets_udp_calls_UdpSockets_bind
@@ -151,14 +152,14 @@ def NativeUdpRoomCall.Gives {before after : State} (call : NativeUdpRoomCall dri
 
 /-- The call ended the room `pending` of `handle`, read from its own arguments:
 `send_written` and `send_slice` whatever they answered, a close, and the end of the
-IPv4 permission when the room's source is 0.0.0.0 under it. No poll, sync, bind, read,
+IPv4 permission when the room was given for a datagram from 0.0.0.0 under it. No poll, sync, bind, read,
 added socket or new permission does, and neither does a call with another handle. -/
 def NativeUdpRoomCall.Ends {before after : State} (call : NativeUdpRoomCall driver tcp udp before after) (handle : sockets.UdpHandle)
     (pending : sockets.udp.Pending) : Prop :=
   match call with
   | .splitSend call => UdpSplitSendEnds call handle
   | .table call _ => call.Ends handle
-  | .endPermit h _ _ _ => h = handle ∧ pending.source = .Unspecified
+  | .endPermit h _ _ _ => h = handle ∧ pending.bootstrap = true
   | .permit .. | .read .. | .poll .. | .pollEgress .. | .pollIngress .. | .sync .. | .maintenance .. | .beside .. => False
 
 /-- The handle was one `add` gave: its tag is not zero. Rust callers have no other. -/

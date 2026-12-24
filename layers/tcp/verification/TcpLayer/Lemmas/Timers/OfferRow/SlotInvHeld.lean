@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Timers.Plan.PlanKeepAlive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -170,6 +171,12 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     exact (hm.ka_owed_rxs_due four owed (hMaxIss.trans hUnaIss.symm) probes r hr).trans hNow
   case snd_sync =>
     intro _ hlt; exact (Nat.lt_irrefl _ hlt).elim
+  case alive_sync =>
+    intro hft
+    obtain ⟨a1, a2, a3, a4, _⟩ := hm.alive_sync hft
+    refine ⟨a1, a2, a3, a4, .of_ineligible ?_⟩
+    change TcpEffect.eligibleFlag row.state = false
+    rcases hState with hs | hs <;> rw [hs] <;> rfl
   case unsent_syn_no_syns =>
     -- The seat sets SND.WL2 = ISS = start; the peer's SYN, if any, is passive
     -- (`IsnDuePassive`; none in SYN-SENT), so its initial WL2 is the new ISS.
@@ -577,7 +584,11 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       time_wait_only := h.time_wait_only
       user_timeout_valid := h.user_timeout_valid
       idle_positive_and_eligible := h.idle_positive_and_eligible
-      idle_deadlines_exact := h.idle_deadlines_exact
+      idle_deadlines_exact := by
+        obtain ⟨i1, i2, i3, i4, i5⟩ := h.idle_deadlines_exact
+        exact ⟨i1, i2, i3, i4, fun owed none => ⟨(i5 owed none).1, (i5 owed none).2.1, fun state =>
+          (TcpLayerTopTimersPlan.keep_alive_owed_plan_not_held mem laws row h.slot_wf.sack_board
+            h.slot_wf.flight.bounds.retry_end_le state owed none held).elim⟩⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun inc ha owed =>

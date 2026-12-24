@@ -109,7 +109,7 @@ theorem ColdWildcardManyBody.checked {mem : memory.Memory UM U P Rows Addr}
   · rw [fields]
     have old := b.config
     rw [installed] at old
-    exact ⟨rfl, rfl, old.size4_max, old.size6_max, reads, old.send_error, hOk⟩
+    exact ⟨rfl, rfl, old.size4_max, old.size6_max, reads, hOk⟩
   · rw [fields]; have old := b.bootstrapMode; rw [installed] at old; exact old
   · rw [fields]; have old := b.ephemeral; rw [installed] at old; exact old
   · rw [b.ports p, hRows]
@@ -158,6 +158,43 @@ theorem ColdWildcardManyBody.checked {mem : memory.Memory UM U P Rows Addr}
     have hTx : sock'.tx.len = sock.tx.len := by rw [hc.fields]
     rw [hWait]; exact b.emptyReady i sock hi (hRows.symm ▸ hRow0) (hTx ▸ hLen)
 
+/-- The run, the pull history and the table after a source check that read `table`.
+`old4`, `old6` and `oldAddrs` are the sources the body was last true at; `s` holds
+the installed ones. -/
+theorem ColdWildcardManyBody.refreshed {mem : memory.Memory UM U P Rows Addr}
+    (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+    {s s' : UdpState} {old4 : U32} {old6 : U128} {oldAddrs : Addr}
+    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
+    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    {tracked : List ColdWildcardTracked}
+    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    {a : UdpEffect.AddressLists}
+    (run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q)
+    (kept : Kept (retainedUdpForm facts₀ c₀) udpPullReading l h)
+    (body : ColdWildcardManyBody mem (cfgWithLive c₀ q.live)
+      { s with source4 := old4, source6 := old6, addresses := oldAddrs }
+      q.res (ups (projectUdpHistory h)) n tagged tracked refusal)
+    (reads : UdpEffect.ReadsAs mem.AddressListInst s.addresses a)
+    (installedOk : CfgOk (cfgWithLive c₀ (some (udpCheckedLive s a))))
+    (table : UdpTableChecked mem a s s') :
+    Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
+      (l ++ [.refresh (udpCheckedLive s a)]) { q with live := some (udpCheckedLive s a) } ∧
+    Kept (retainedUdpForm facts₀ c₀) udpPullReading (l ++ [.refresh (udpCheckedLive s a)]) h ∧
+    ColdWildcardManyBody mem (cfgWithLive c₀ (some (udpCheckedLive s a))) s' q.res
+      (ups (projectUdpHistory h)) n tagged
+      (tracked.map (·.rechecked (udpCheckedLive s a).s4 (udpCheckedLive s a).s6)) refusal := by
+  obtain ⟨run', kept'⟩ := retainedUdpForm_refresh_step (udpCheckedLive s a) run kept
+  have hCfg : cfgWithLive c₀ (some (udpCheckedLive s a)) = { cfgWithLive c₀ q.live with
+      s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a } := by
+    have z4 : s.size4_max = (cfgWithLive c₀ q.live).z4 := body.config.size4_max
+    have z6 : s.size6_max = (cfgWithLive c₀ q.live).z6 := body.config.size6_max
+    cases hLive : q.live <;> rw [hLive] at z4 z6 <;>
+      simp only [cfgWithLive] at z4 z6 ⊢ <;> simp only [udpCheckedLive, z4, z6]
+  refine ⟨run', kept', ?_⟩
+  rw [hCfg]
+  exact body.checked law rfl reads (hCfg ▸ installedOk) table
+
 /-- Native `check_sources` on a table with any number of tracked wildcards, with
 the retained run and its tagged packets named. `old4`, `old6` and `oldAddrs` are
 the sources the relation was last true at; `s` holds the installed ones. -/
@@ -178,18 +215,9 @@ theorem ColdWildcardManyTableState.check_sources {mem : memory.Memory UM U P Row
     ColdWildcardManyTableState mem c₀ facts₀ n s' (l ++ [.refresh (udpCheckedLive s a)]) h
       { q with live := some (udpCheckedLive s a) } tagged
       (tracked.map (·.rechecked (udpCheckedLive s a).s4 (udpCheckedLive s a).s6)) refusal wcLog := by
-  obtain ⟨run', kept'⟩ := retainedUdpForm_refresh_step (udpCheckedLive s a) st.run st.kept
-  have hCfg : cfgWithLive c₀ (some (udpCheckedLive s a)) = { cfgWithLive c₀ q.live with
-      s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a } := by
-    have z4 : s.size4_max = (cfgWithLive c₀ q.live).z4 := st.body.config.size4_max
-    have z6 : s.size6_max = (cfgWithLive c₀ q.live).z6 := st.body.config.size6_max
-    cases hLive : q.live <;> rw [hLive] at z4 z6 <;>
-      simp only [cfgWithLive] at z4 z6 ⊢ <;> simp only [udpCheckedLive, z4, z6]
-  have table := udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads run
-  refine ⟨run', kept', ?_, ?_, st.slotSound⟩
-  · rw [table.fields]; exact st.notUnfit
-  · rw [hCfg]
-    exact st.body.checked storage.rows rfl reads (hCfg ▸ installedOk) table
+  obtain ⟨run', kept', body⟩ := st.body.refreshed storage.rows st.run st.kept reads installedOk
+    (udpCheckSources_table (Lawful.of_chain storage.metas) storage.rows reads run)
+  exact ⟨run', kept', body, st.slotSound⟩
 
 /-- Native `Udp::check_sources` after the host's addresses were installed, with
 any number of queued cold wildcards. The returned table is in the many-wildcard
@@ -267,6 +295,7 @@ theorem coldWildcardMany_check_sources_repeated {mem : memory.Memory UM U P Rows
 end ColdWildcardManyCheck
 
 #print axioms ColdWildcardManyBody.checked
+#print axioms ColdWildcardManyBody.refreshed
 #print axioms ColdWildcardManyTableState.check_sources
 #print axioms coldWildcardMany_check_sources
 #print axioms coldWildcardMany_check_sources_none

@@ -65,7 +65,7 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
   have nb8 : s.neighbours.val.length = 8 := nb_len_8 s
   have hi : idx.val < s.neighbours.val.length := by omega
   obtain ⟨set, entry⟩ := array_index_mut_set s.neighbours idx hi hmut
-    { n1 with sent := sent, asked := .At s.now }
+    { n1 with kept := .Unresolved, sent := sent, asked := .At s.now }
   have hget : s.neighbours.val[idx.val]'hi = n1 := by
     rw [List.getElem?_eq_getElem hi] at entry; exact Option.some.inj entry
   have unres : unresolvedCount s' = unresolvedCount s := by
@@ -74,9 +74,12 @@ theorem write_request_rank {s s' : ArrayLink} {out out' : Slice U8}
     dsimp only
     rw [set]
     have h := countP_set_nh isUnresolved s.neighbours.val idx.val
-      { n1 with sent := sent, asked := .At s.now } hi
+      { n1 with kept := .Unresolved, sent := sent, asked := .At s.now } hi
     rw [hget] at h
-    have p : isUnresolved { n1 with sent := sent, asked := .At s.now } = isUnresolved n1 := rfl
+    have p : isUnresolved { n1 with kept := .Unresolved, sent := sent, asked := .At s.now } = isUnresolved n1 := by
+      obtain ⟨_, n, at_n, pending, _⟩ := wpost.found hlt
+      obtain rfl := Option.some.inj (entry.symm.trans at_n)
+      simp [isUnresolved, pending]
     rw [p] at h
     omega
   have arp : arpFlag s' = 0 :=

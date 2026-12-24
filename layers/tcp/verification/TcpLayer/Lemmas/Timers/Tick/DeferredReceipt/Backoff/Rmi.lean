@@ -116,7 +116,9 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hrtoVal : rtt'.rto.val = min 60000 (2 * row.rtt.rto.val))
     (hssVal : rtt'.short_syn_timeout = (row.rtt.short_syn_timeout || decide (row.send.una = row.send.iss)))
-    (hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val) :
+    (hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val)
+    (keepFrom : TcpEffect.KeepAliveEligible row.state → row.send.max = row.send.una →
+      row1.keep_alive_from = row.keep_alive_from) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ (waitingBackoffEntries row now).map (closeEv nm p)) nm row1
       (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)) := by
   let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
@@ -309,8 +311,14 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     intro four
     have hprotoEq : inc'.proto = inc.proto := hproto'
     rw [hprotoEq]
-    obtain ⟨c1, c2, c3, c4⟩ := hm.alive_sync four
-    refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4⟩
+    obtain ⟨c1, c2, c3, c4, c5⟩ := hm.alive_sync four
+    refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4, fun eligible empty => ?_⟩
+    rotate_left 1
+    · rw [keepFrom eligible empty, hwf.last_keep_alive]
+      refine c5.append (more := entriesB) ?_ (congrArg (lastKeepAliveTime inc.agreed) hprotoEq)
+        eligible empty
+      show entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
+      rw [appendOwn_entries, entries_map_entry]
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
   case ka_owed_rxs_due =>

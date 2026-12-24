@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_place_for
+public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Announced
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,6 +38,7 @@ namespace fictionet_layer_link
 @[discriminant isize]
 inductive Insert where
 | No : Insert
+| Peer : Insert
 | Yes : Insert
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::learn]:
@@ -94,6 +96,7 @@ def Link.learn
       let b2 ←
         match insert with
         | Insert.No => ok true
+        | Insert.Peer => ok false
         | Insert.Yes => ok false
       if b2
       then ok (false, self)
@@ -110,7 +113,12 @@ def Link.learn
           else ok (When.Never, Origin.Peer)
         let at1 ←
           if «at» = count
-          then Link.place_for memoryMemoryInst self now Origin.Peer
+          then
+            match insert with
+            | Insert.No => Link.place_for memoryMemoryInst self now Origin.Peer
+            | Insert.Peer =>
+              Link.place_for memoryMemoryInst self now Origin.Peer
+            | Insert.Yes => Link.place_to_teach memoryMemoryInst self now
           else ok «at»
         if at1 = count
         then ok (false, self)

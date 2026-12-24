@@ -263,7 +263,7 @@ theorem PublicLowerReached.configured_exact {p : PublicProfile} {before next : p
       owed := ⟨rfl⟩ }
   cases accepted with
   | false =>
-    have same := stack_configure_native_refused ran.native
+    have ⟨same, _⟩ := stack_configure_native_refused ran.native
     refine ⟨m.linkTarget, [], [], ⟨next.stack.ip⟩,
       by rw [at_.owed.layer]; exact .one (.configure ran.native),
       build m.linkTarget [] [] (by rw [same]; simpa using at_.lower),

@@ -696,8 +696,7 @@ def rsReadyPred (s : ArrayLink) (now : U64) : Prop :=
   s.nd.solicit_at ≠ core.num.U64.MAX ∧
   s.nd.solicitations.val < 3 ∧
   ((s.nd.solicitations = 0#u8 ∧
-    s.nd.enabled_at.val + s.nd.rs_delay.val ≤ now.val ∧
-    now.val ≤ s.nd.enabled_at.val + 1000) ∨
+    s.nd.enabled_at.val + s.nd.rs_delay.val ≤ now.val) ∨
    (s.nd.solicitations ≠ 0#u8 ∧
     match s.nd.last_rs with
     | .Never => True
@@ -708,8 +707,6 @@ theorem ready_rs_spec (s : ArrayLink) (now : U64) :
       (b = true ↔ rsReadyPred s now) := by
   unfold discovery.Link.ready_rs
   have hmax3 : nd.MAX_RTR_SOLICITATIONS = 3#u8 := by simp [LinkEffect.max_rtr_solicitations_eq]
-  have hdel1000 : nd.MAX_RTR_SOLICITATION_DELAY_MS = 1000#u64 := by
-    simp [LinkEffect.max_rtr_solicitation_delay_ms_eq]
   have hint4000 : nd.RTR_SOLICITATION_INTERVAL_MS = 4000#u64 := by
     simp [LinkEffect.rtr_solicitation_interval_ms_eq]
   by_cases hstop : (s.nd.solicit_at = core.num.U64.MAX) ∨ (s.nd.solicitations ≥ nd.MAX_RTR_SOLICITATIONS)
@@ -734,18 +731,9 @@ theorem ready_rs_spec (s : ArrayLink) (now : U64) :
       rw [hmax3] at hstop2; by_contra h; apply hstop2; scalar_tac
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     by_cases hs0 : s.nd.solicitations = 0#u8
-    · simp only [hs0, ↓reduceIte]
-      obtain ⟨i1001, hi1001, hi1001v⟩ := LinkStationSend.ok_of_spec
-        (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64) (by rw [hdel1000]; scalar_tac))
-      rw [elapsed_spec, Std.bind_ok, hi1001, Std.bind_ok, elapsed_spec, Std.bind_ok]
-      have hi1001_nat : i1001.val = 1001 := by rw [hdel1000] at hi1001v; simp at hi1001v; omega
-      refine ⟨decide (s.nd.enabled_at.val + s.nd.rs_delay.val ≤ now.val) &&
-          decide (¬ decide (s.nd.enabled_at.val + i1001.val ≤ now.val) = true), rfl, ?_⟩
-      simp only [rsReadyPred, Bool.and_eq_true, decide_eq_true_eq,
-        hs0, true_and, ne_eq, not_true_eq_false, false_and, or_false]
-      constructor
-      · rintro ⟨h1, h2⟩; exact ⟨hstop1, by decide, h1, by omega⟩
-      · rintro ⟨-, -, h1, h2⟩; exact ⟨h1, by omega⟩
+    · simp only [hs0, ↓reduceIte, elapsed_spec]
+      refine ⟨_, rfl, ?_⟩
+      simp [rsReadyPred, hs0, hstop1]
     · simp only [hs0, ↓reduceIte, when_elapsed_spec]
       refine ⟨match s.nd.last_rs with
           | .Never => true

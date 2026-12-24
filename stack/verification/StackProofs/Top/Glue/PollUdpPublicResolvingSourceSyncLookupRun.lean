@@ -1,8 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceSyncLookupState
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressAsked
-import StackProofs.Top.Glue.PollUdpRetainedSizeReport
 
-/-! # The ordinary run when a report is handed up, a lookup fails, or a size changes
+/-! # The ordinary run when a report is handed up, a lookup fails, or the settings change
 
 Each lemma adds the events of one native step to the run and the public history.
 No table is used. -/
@@ -19,20 +18,6 @@ structure PublicSourceRunKept (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (l : List
     (h : List PublicUdpHistoryItem) (q : RunWithConfig) : Prop where
   run : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀) l q
   kept : PublicUdpKept facts₀ c₀ l h
-
-/-- The run with the ordinary packets `rest` still queued. -/
-abbrev publicSourceRunLeft (q : RunWithConfig) (rest : List (Usize × Udp.Host.PendingSend)) : RunWithConfig :=
-  { q with res :=
-    { udp := { q.res.udp with sending := (rest.map Prod.snd).map Udp.Host.PendingSend.taken }
-      pending := rest.map Prod.snd } }
-
-/-- A packet whose lookup had failed left, and its report was handed up. -/
-theorem publicSourceRunLeft_of_lookup {q : RunWithConfig} (errors : q.res.udp.errors = [])
-    (rest : List (Usize × Udp.Host.PendingSend)) :
-    coldWildcardDelivered (coldWildcardLookupRefused q rest) = publicSourceRunLeft q rest := by
-  obtain ⟨⟨⟨host, sending, errs, binds⟩, pending⟩, live⟩ := q
-  obtain rfl : errs = [] := errors
-  rfl
 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem}
 variable {q : RunWithConfig}
@@ -90,40 +75,6 @@ theorem PublicSourceRunKept.refill (old : PublicSourceRunKept c₀ facts₀ l h 
   refine ⟨ran, ?_⟩
   simpa only [List.map_nil, List.append_nil] using
     publicUdpReading_append_layer (step := []) old.kept ⟨_, ran⟩ rfl rfl .nil .nil
-
-/-- `packet`, which no longer fits, leaves the run by the pull that reports it. -/
-theorem PublicSourceRunKept.unfit (old : PublicSourceRunKept c₀ facts₀ l h q) (agrees : q.res.agrees)
-    (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
-    {earlier later : List (Usize × Udp.Host.PendingSend)} {packet : Udp.Host.PendingSend} {i : Usize}
-    (pending : (earlier ++ (i, packet) :: later).map Prod.snd = q.res.pending)
-    (notFailed : packet.resolution.isFailed = false)
-    (over : ¬ Udp.Host.SendFits (sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports
-      q.res.udp.host.bootstrap packet.request) packet.request) :
-    PublicSourceRunKept c₀ facts₀
-      (l ++ [.configured (.pull (.reportPull none)), coldWildcardOrdinaryRefusal c₀ q packet .doesNotFit])
-      (h ++ (pullHistoryOfReports [.Sent (.Refused .DoesNotFit)]).map PublicUdpHistoryItem.layerEvent)
-      (publicSourceRunLeft q (earlier ++ later)) := by
-  rw [List.map_append, List.map_cons] at pending
-  have allowed : RetainedSendAllowed (sendFactsOf (cfgWithLive c₀ q.live) q.res.udp.host.ports
-      q.res.udp.host.bootstrap packet.request) packet.taken (.refused .doesNotFit) := by
-    unfold RetainedSendAllowed
-    change ¬ Udp.Host.SendFits (heldFacts _ packet.taken.ended) (committedReq packet.taken.req packet.taken.source)
-    rw [sendFits_committedReq]
-    cases packet.taken.ended <;> exact over
-  have step : RetainedUdpEvent.step facts₀ c₀ q (coldWildcardOrdinaryRefusal c₀ q packet .doesNotFit)
-      (publicSourceRunLeft q (earlier ++ later)) := by
-    refine ⟨rfl, agrees, rfl, ?_, earlier.map Prod.snd, packet, later.map Prod.snd, pending.symm, rfl, rfl,
-      notFailed, allowed, ?_, ?_⟩
-    · rw [effectiveConfigFacts_sendFacts q.live sendFacts]
-    · simp
-    · simp
-  have ran : Rfc.Runs (udpConfiguredInit facts₀) (RetainedUdpEvent.step facts₀ c₀)
-      (l ++ [.configured (.pull (.reportPull none)), coldWildcardOrdinaryRefusal c₀ q packet .doesNotFit])
-      (publicSourceRunLeft q (earlier ++ later)) := by
-    simpa only [List.append_assoc, List.singleton_append] using Rfc.Runs.snoc (Rfc.Runs.snoc old.run
-      (show RetainedUdpEvent.step facts₀ c₀ q (.configured (.pull (.reportPull none))) q from rfl)) step
-  exact ⟨ran, publicUdpReading_append_layer old.kept ⟨_, ran⟩ rfl rfl
-    (.cons udpPullReading_up_doesNotFit .nil) .nil⟩
 
 /-- The notice that a lookup failed. -/
 theorem PublicSourceRunKept.lookupFailed (old : PublicSourceRunKept c₀ facts₀ l h q) (agrees : q.res.agrees)

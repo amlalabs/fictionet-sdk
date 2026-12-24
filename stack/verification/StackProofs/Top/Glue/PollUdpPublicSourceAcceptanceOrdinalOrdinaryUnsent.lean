@@ -20,7 +20,6 @@ structure PublicUdpOrdinaryOwedOrdinal (native : UdpState) (q : RunWithConfig)
   wasOrdinary : entry.ordinaryAt slot = some packet
   pending : native.send_error = some why
   reportRow : native.send_error_at = slot
-  noUnfit : native.send_error_at ≠ UNFIT
   errors : q.res.udp.errors = [ipSendRefusalOf why]
 
 /-- A literal prepare and native unsent settle the head queue entry while
@@ -66,8 +65,7 @@ theorem publicSource_prepare_unsent_ordinary_owes_ordinal
   unfold PublicSourceReport at errors
   rw [pending] at errors
   refine ⟨earlier, packet, later, src, addrs, sent, chosen, write, ?_,
-    id, entry, next, beforeId, first, ⟨afterId, tag, pending, slot, nextState.notUnfit.resolve_left (by rw [pending]; simp), errors⟩,
-    nextAlignment, length, others⟩
+    id, entry, next, beforeId, first, ⟨afterId, tag, pending, slot, errors⟩, nextAlignment, length, others⟩
   · simpa only [PublicSourceHistory.ordinaryRetried, PublicSourceHistory.next, udpRetriedEvents, udpRetriedItems,
       publicSourceRetried, PublicUdpLog.model_append, (publicLayerLog_model _).1] using nextState
 
@@ -82,7 +80,7 @@ theorem PublicUdpOrdinaryOwedOrdinal.pull {mem : memory.Memory UM U P Rows Addr}
     report = .Up (.IpResult (some slot) (.Refused why)) ∧
     Udp.queue_failed_v6 mem { before with send_error := none } = ok after ∧
     ledger[id]? = some { entry with queued := none } := by
-  rw [pull_ip_refusal_effect mem before now owed.pending owed.noUnfit] at run
+  rw [pull_ip_refusal_effect mem before now owed.pending] at run
   obtain ⟨_, scan, ran⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
   exact ⟨by rw [owed.reportRow], scan, owed.atId⟩

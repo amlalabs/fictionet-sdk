@@ -1,5 +1,7 @@
-import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 import StackProofs.Top.Glue.PollUdpSendLimits
+import StackProofs.Top.Glue.UdpSendSliceCall
+import StackProofs.Top.Glue.PollPublicUdpSplitSendRoom
+import StackProofs.Top.Glue.PollPublicUdpSplitSendWritten
 import StackProofs.Lemmas.StackMemory
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.HeaderTo
@@ -11,7 +13,8 @@ import FictionetStack.Groups.sockets_udp_calls_UdpSockets_send_slice
 /-! # Under DF Do, a UDP send the path is known not to take is refused by the call
 
 `send_slice` and `send_room` answer `TooLarge` exactly when the length is over the remote family's
-part of the limits `path_limits` finds; `send_written` reads no limit and never answers `TooLarge`.
+part of the limits `path_limits` finds. So does `send_written`, under the limits of its own moment,
+while the queue still puts its reservation where it lies.
 And that part is IP's own: with the table's limits left out, a request of `8 + len` octets to that
 remote, from a source IP has and on a route it has, is one IP's `header_for` refuses with
 `TooLarge` exactly when `len` is over the path's part. -/
@@ -110,6 +113,43 @@ local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryI
 local notation "rowsOf" udp => memory.Memory.fictionet_corelayerRowsSelf_RowsSocketInst (sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp)
 local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp) (sockets.UdpMemory.coreconvertAsMutSelf_EntriesSliceUdpEntryInst udp)
 
+/-- Under DF Do, what native code finds for a datagram is `TooLarge` exactly when the remote family is
+enabled and the length is over its part of the limits `path_limits` finds. -/
+private theorem sendEnds_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+    (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
+    (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
+    (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
+    {len : Usize}
+    {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
+    (run : udpSendEnds udp us st .Do row to_ len = ok answer) :
+    answer = .Err .TooLarge ↔
+      familyEnabled to_.remote.address limits ∧ len.val > (familyPart to_.remote.address limits).val := by
+  obtain ⟨limits', lim, ends⟩ := Library.bind_ok_inv run
+  rw [limits_to_do] at lim
+  obtain rfl := Library.ok_inj (found.symm.trans lim)
+  obtain ⟨asked, sourced, ends⟩ := udpEndsFrom_inv ends
+  rw [← sourced.remote] at remotePort given ⊢
+  exact ends_of_too_large port remotePort given ends
+
+/-- So a refusal of `ends_now` is `TooLarge` exactly then. -/
+private theorem endsNow_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+    {slot : Usize} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
+    (port : row.port ≠ 0#u16) {to_ : sockets.udp.UdpTo} (remotePort : to_.remote.port ≠ 0#u16)
+    (given : remoteGiven to_.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
+    (found : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) = ok limits)
+    {len : Usize} {why : sockets.udp.UdpSendError} (now : UdpEndsNow udp us st slot .Do to_ len (.Err why)) :
+    why = .TooLarge ↔
+      familyEnabled to_.remote.address limits ∧ len.val > (familyPart to_.remote.address limits).val := by
+  cases now with
+  | noRow _ missing => rw [rowAt] at missing; cases Library.ok_inj missing
+  | ends read refused =>
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
+    simpa only [core.result.Result.Err.injEq] using sendEnds_too_large port remotePort given found refused
+  | unheld read taken =>
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
+    refine iff_of_false (by simp) fun over => ?_
+    cases (sendEnds_too_large port remotePort given found taken).2 over
+
 /-- **Under DF Do, `send_slice` answers `TooLarge` exactly when the datagram is over the remote family's
 part of the limits `path_limits` finds** from the table's own, for a handle that names a socket whose
 entry asks for `Do`, whose row is there with a port, to a remote given with a port. -/
@@ -124,43 +164,25 @@ theorem udpSockets_send_slice_too_large {udp : sockets.UdpMemory UM UE U P Rows 
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (answer, us')) :
     answer = .Err .TooLarge ↔
       familyEnabled to_.remote.address limits ∧ data.length > (familyPart to_.remote.address limits).val := by
-  unfold sockets.udp_calls.UdpSockets.send_slice at ran
-  rw [selected.selected, Std.bind_ok] at ran
-  dsimp only at ran
-  obtain ⟨es, entriesBack, readEs, mutEs, keepEs⟩ := entriesLaw us.entries
-  obtain ⟨_, readEs', at_⟩ := selected.read
-  obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
-  have here : es[slot]? = some entry := at_
-  simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
-  obtain ⟨limits', lim, ran⟩ := Library.bind_ok_inv ran
-  rw [mode] at lim
-  have lim' : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) =
-      ok limits' := lim
-  obtain rfl := Library.ok_inj (found.symm.trans lim')
-  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 us.udp.rows slot
-  obtain rfl := Library.ok_inj (readRow.symm.trans rowAt)
-  rw [mutRow, Std.bind_ok] at ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨r1, ends, ran⟩ := Library.bind_ok_inv ran
-  have key := ends_of_too_large port remotePort given ends
-  rw [← Slice.len_val, ← key]
-  cases r1 with
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      Std.bind_tc_ok] at ran
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ran)
-    simp only [core.result.Result.Err.injEq]
-  | Ok ends' =>
-    refine iff_of_false ?_ (by intro e; cases e)
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at ran
-    obtain ⟨loc, rem, check⟩ := ends'
-    simp only [uncurry_apply_pair] at ran
-    repeat' (first
-      | (simp only [ok.injEq, Prod.mk.injEq] at ran; obtain ⟨rfl, -⟩ := ran; simp)
-      | (rw [Library.bind_eq_ok] at ran; obtain ⟨⟨_, _⟩, _, ran⟩ := ran)
-      | (simp only [uncurry_apply_pair] at ran)
-      | split at ran)
+  rw [← Slice.len_val]
+  cases udpSockets_send_slice_call storage.rows entriesLaw ran with
+  | invalidHandle refused => rw [selected.selected] at refused; cases Library.ok_inj refused
+  | refused sel now =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    rw [mode] at now
+    simpa only [core.result.Result.Err.injEq] using endsNow_too_large rowAt port remotePort given found now
+  | full sel read taken =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
+    rw [mode] at taken
+    refine iff_of_false (by simp) fun over => ?_
+    cases (sendEnds_too_large port remotePort given found taken).2 over
+  | queued sel taken _ _ rows =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans rows.read))
+    rw [mode] at taken
+    refine iff_of_false (by simp) fun over => ?_
+    cases (sendEnds_too_large port remotePort given found taken).2 over
 
 /-- **Under DF Do, `send_room` answers `TooLarge` exactly when the length is over the remote family's
 part of the limits `path_limits` finds**, as `send_slice` does. -/
@@ -176,51 +198,91 @@ theorem udpSockets_send_room_too_large {udp : sockets.UdpMemory UM UE U P Rows A
     (ran : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (answer, back)) :
     answer = .Err .TooLarge ↔
       familyEnabled to_.remote.address limits ∧ len.val > (familyPart to_.remote.address limits).val := by
-  unfold sockets.udp_calls.UdpSockets.send_room at ran
-  rw [selected.selected, Std.bind_ok] at ran
-  dsimp only at ran
-  obtain ⟨es, entriesBack, readEs, mutEs, keepEs⟩ := entriesLaw us.entries
-  obtain ⟨_, readEs', at_⟩ := selected.read
-  obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
-  have here : es[slot]? = some entry := at_
-  simp only [readEs, Std.bind_ok, core.slice.Slice.get, here] at ran
-  obtain ⟨limits', lim, ran⟩ := Library.bind_ok_inv ran
-  rw [mode] at lim
-  have lim' : sockets.udp_calls.path_limits st to_.remote.address (us.payload4_max, us.payload6_max) =
-      ok limits' := lim
-  obtain rfl := Library.ok_inj (found.symm.trans lim')
-  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 us.udp.rows slot
-  obtain rfl := Library.ok_inj (readRow.symm.trans rowAt)
-  rw [mutRow, Std.bind_ok] at ran
-  simp only [uncurry_apply_pair] at ran
-  obtain ⟨r1, ends, ran⟩ := Library.bind_ok_inv ran
-  rw [← ends_of_too_large port remotePort given ends]
-  cases r1 with
-  | Err e =>
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj ran)
-    simp only [core.result.Result.Err.injEq]
-  | Ok ends' =>
-    refine iff_of_false ?_ (by intro e; cases e)
-    obtain ⟨loc, rem, check⟩ := ends'
-    dsimp only at ran
-    repeat' (first
-      | (simp only [ok.injEq, Prod.mk.injEq] at ran; obtain ⟨rfl, -⟩ := ran; simp)
-      | (rw [Library.bind_eq_ok] at ran; obtain ⟨⟨_, _⟩, _, ran⟩ := ran)
-      | (rw [Library.bind_eq_ok] at ran; obtain ⟨_, _, ran⟩ := ran)
-      | (simp only [uncurry_apply_pair] at ran)
-      | split at ran)
+  obtain ⟨written, fits⟩ : ∃ written : Slice U8, ∀ first, answer = .Ok first → written.length = first.length := by
+    cases answer with
+    | Ok first => exact ⟨first, fun _ is => by cases is; rfl⟩
+    | Err _ => exact ⟨Slice.new U8, fun _ is => nomatch is⟩
+  have call := udpSockets_send_room_call storage entriesLaw ran written fits
+  generalize back (udpRoomReturned answer written) = after at call
+  cases call with
+  | invalidHandle refused => rw [selected.selected] at refused; cases Library.ok_inj refused
+  | noRow sel missing =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    rw [rowAt] at missing; cases Library.ok_inj missing
+  | ends sel read refused =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
+    rw [mode] at refused
+    simpa only [core.result.Result.Err.injEq] using sendEnds_too_large port remotePort given found refused
+  | unheld sel read taken | full sel read taken =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
+    rw [mode] at taken
+    refine iff_of_false (by simp) fun over => ?_
+    cases (sendEnds_too_large port remotePort given found taken).2 over
+  | room sel taken _ _ _ _ rows =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans rows.read))
+    rw [mode] at taken
+    refine iff_of_false (by simp) fun over => ?_
+    cases (sendEnds_too_large port remotePort given found taken).2 over
 
-/-- `send_written` reads no limit: it never answers `TooLarge`. -/
-theorem udpSockets_send_written_not_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}
-    {h : sockets.UdpHandle} {answer : core.result.Result Unit sockets.udp.UdpSendError}
-    (ran : sockets.udp_calls.UdpSockets.send_written udp us h = ok (answer, us')) :
-    answer ≠ .Err .TooLarge := by
-  unfold sockets.udp_calls.UdpSockets.send_written at ran
-  repeat' (first
-    | (simp only [ok.injEq, Prod.mk.injEq] at ran; obtain ⟨rfl, -⟩ := ran; simp)
-    | (rw [Library.bind_eq_ok] at ran; obtain ⟨⟨_, _⟩, _, ran⟩ := ran)
-    | (simp only [uncurry_apply_pair] at ran)
-    | split at ran)
+/-- **Under DF Do, `send_written` answers `TooLarge` exactly when the remote family is enabled and
+the reserved length is over its part of the limits `path_limits` finds now**, whatever they were at `send_room`, for a
+reservation the queue still puts where it lies. -/
+theorem udpSockets_send_written_too_large {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {us us' : UdpSocks}
+    {h : sockets.UdpHandle} {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp us h slot entry)
+    (mode : entry.df_mode = .Do) {row : Socket U P} (rowAt : (rowsOf udp).row us.udp.rows slot = ok (some row))
+    (reserved : entry.pending.len ≠ core.num.Usize.MAX)
+    (placed : udpSplitPlace udp row entry.pending.len = ok (some entry.pending.place))
+    (port : row.port ≠ 0#u16) (remotePort : entry.pending.to.remote.port ≠ 0#u16)
+    (given : remoteGiven entry.pending.to.remote.address) {RS MS : Usize} {st : Stack RS MS} {limits : Usize × Usize}
+    (found : sockets.udp_calls.path_limits st entry.pending.to.remote.address (us.payload4_max, us.payload6_max) =
+      ok limits)
+    {answer : core.result.Result Unit sockets.udp.UdpSendError}
+    (ran : sockets.udp_calls.UdpSockets.send_written udp us st h = ok (answer, us')) :
+    answer = .Err .TooLarge ↔
+      familyEnabled entry.pending.to.remote.address limits ∧
+        entry.pending.len.val > (familyPart entry.pending.to.remote.address limits).val := by
+  cases udpSockets_send_written_call storage entriesLaw ran with
+  | invalidHandle refused => rw [selected.selected] at refused; cases Library.ok_inj refused
+  | noRoom sel none_ =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    exact absurd none_ reserved
+  | noRow sel _ missing =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    rw [rowAt] at missing; cases Library.ok_inj missing
+  | moved sel _ read placed' elsewhere =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans read))
+    exact absurd (Library.ok_inj (placed'.symm.trans placed)) elsewhere
+  | refused sel _ _ _ now =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    rw [mode] at now
+    simpa only [core.result.Result.Err.injEq] using endsNow_too_large rowAt port remotePort given found now
+  | queued sel _ _ _ _ rows _ _ taken =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    obtain rfl := Option.some.inj (Library.ok_inj (rowAt.symm.trans rows.read))
+    rw [mode] at taken
+    refine iff_of_false (by simp) fun over => ?_
+    cases (sendEnds_too_large port remotePort given found taken).2 over
+
+/-- When IPv6 is disabled, what native code finds for a datagram to an IPv6 destination is `Unaddressable`. -/
+private theorem sendEnds_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks} {row : Socket U P}
+    {to_ : sockets.udp.UdpTo} {r : Std.Array U8 16#usize} (v6 : to_.remote.address = .V6 r)
+    (disabled : us.payload6_max = 0#usize) {RS MS : Usize} {st : Stack RS MS}
+    {mode : fictionet_interface_datagrams.DfMode} {len : Usize}
+    {answer : core.result.Result (addresses.Address × addresses.Address × SourceCheck) sockets.udp.UdpSendError}
+    (run : udpSendEnds udp us st mode row to_ len = ok answer) : answer = .Err .Unaddressable := by
+  obtain ⟨limits, lim, ends⟩ := Library.bind_ok_inv run
+  have off : limits.2 = 0#usize := by
+    have small : limits.2.val ≤ us.payload6_max.val := (limits_to_le lim).2
+    rw [disabled] at small
+    exact UScalar.eq_of_val_eq (by scalar_tac)
+  obtain ⟨asked, sourced, ends⟩ := udpEndsFrom_inv ends
+  rw [← sourced.remote] at v6
+  exact (Library.ok_inj ((ends_of_v6_disabled v6 off).symm.trans ends)).symm
 
 /-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_slice` to any IPv6 destination
 answers `Err Unaddressable` regardless of DF mode or payload length (RFC 8200 section 5). -/
@@ -234,29 +296,16 @@ theorem udpSockets_send_slice_v6_disabled {udp : sockets.UdpMemory UM UE U P Row
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {us' : UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st h data to_ = ok (answer, us')) :
     answer = .Err .Unaddressable := by
-  unfold sockets.udp_calls.UdpSockets.send_slice at ran
-  rw [selected.selected, Std.bind_ok] at ran
-  dsimp only at ran
-  obtain ⟨es, entriesBack, readEs, mutEs, _⟩ := entriesLaw us.entries
-  obtain ⟨_, readEs', at_⟩ := selected.read
-  obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
-  have here : es[slot]? = some entry := at_
-  simp only [mutEs, core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, here] at ran
-  obtain ⟨limits', lim, ran⟩ := Library.bind_ok_inv ran
-  have hLe := limits_to_le lim
-  have hZero6 : limits'.2 = 0#usize := by
-    have : limits'.2.val ≤ us.payload6_max.val := hLe.2
-    rw [disabled] at this
-    exact UScalar.eq_of_val_eq (by scalar_tac)
-  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 us.udp.rows slot
-  obtain rfl := Library.ok_inj (readRow.symm.trans rowAt)
-  rw [mutRow, Std.bind_ok] at ran
-  simp only [uncurry_apply_pair] at ran
-  rw [ends_of_v6_disabled v6 hZero6, Std.bind_ok] at ran
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-    Std.bind_tc_ok] at ran
-  exact (Prod.mk.inj (Library.ok_inj ran)).1.symm
+  cases udpSockets_send_slice_call storage.rows entriesLaw ran with
+  | invalidHandle refused => rw [selected.selected] at refused; cases Library.ok_inj refused
+  | refused sel now =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    cases now with
+    | noRow _ missing => rw [rowAt] at missing; cases Library.ok_inj missing
+    | ends _ refused => cases sendEnds_v6_disabled v6 disabled refused; rfl
+    | unheld => rfl
+  | full _ _ taken => cases sendEnds_v6_disabled v6 disabled taken
+  | queued _ taken => cases sendEnds_v6_disabled v6 disabled taken
 
 /-- When IPv6 is disabled (`us.payload6_max = 0#usize`), `send_room` to any IPv6 destination
 answers `Err Unaddressable` regardless of DF mode or requested length (RFC 8200 section 5). -/
@@ -271,26 +320,21 @@ theorem udpSockets_send_room_v6_disabled {udp : sockets.UdpMemory UM UE U P Rows
     {back : core.result.Result (Slice U8) sockets.udp.UdpSendError → UdpSocks}
     (ran : sockets.udp_calls.UdpSockets.send_room udp us st h len to_ = ok (answer, back)) :
     answer = .Err .Unaddressable := by
-  unfold sockets.udp_calls.UdpSockets.send_room at ran
-  rw [selected.selected, Std.bind_ok] at ran
-  dsimp only at ran
-  obtain ⟨es, entriesBack, readEs, mutEs, _⟩ := entriesLaw us.entries
-  obtain ⟨_, readEs', at_⟩ := selected.read
-  obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
-  have here : es[slot]? = some entry := at_
-  simp only [readEs, Std.bind_ok, core.slice.Slice.get, here] at ran
-  obtain ⟨limits', lim, ran⟩ := Library.bind_ok_inv ran
-  have hLe := limits_to_le lim
-  have hZero6 : limits'.2 = 0#usize := by
-    have : limits'.2.val ≤ us.payload6_max.val := hLe.2
-    rw [disabled] at this
-    exact UScalar.eq_of_val_eq (by scalar_tac)
-  obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 us.udp.rows slot
-  obtain rfl := Library.ok_inj (readRow.symm.trans rowAt)
-  rw [mutRow, Std.bind_ok] at ran
-  simp only [uncurry_apply_pair] at ran
-  rw [ends_of_v6_disabled v6 hZero6, Std.bind_ok] at ran
-  exact (Prod.mk.inj (Library.ok_inj ran)).1.symm
+  obtain ⟨written, fits⟩ : ∃ written : Slice U8, ∀ first, answer = .Ok first → written.length = first.length := by
+    cases answer with
+    | Ok first => exact ⟨first, fun _ is => by cases is; rfl⟩
+    | Err _ => exact ⟨Slice.new U8, fun _ is => nomatch is⟩
+  have call := udpSockets_send_room_call storage entriesLaw ran written fits
+  generalize back (udpRoomReturned answer written) = after at call
+  cases call with
+  | invalidHandle refused => rw [selected.selected] at refused; cases Library.ok_inj refused
+  | noRow sel missing =>
+    obtain ⟨rfl, rfl⟩ := selected.unique sel
+    rw [rowAt] at missing; cases Library.ok_inj missing
+  | ends _ _ refused => cases sendEnds_v6_disabled v6 disabled refused; rfl
+  | unheld => rfl
+  | full _ _ taken => cases sendEnds_v6_disabled v6 disabled taken
+  | room _ taken => cases sendEnds_v6_disabled v6 disabled taken
 
 end Sockets
 

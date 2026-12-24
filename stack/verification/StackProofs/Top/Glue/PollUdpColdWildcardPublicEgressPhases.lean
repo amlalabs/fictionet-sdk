@@ -23,12 +23,10 @@ theorem ColdWildcardFirstPollReached.egress_phases
     {c : Cfg} {facts : Udp.Host.Facts} {n : Usize} {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
     {start finish : State} {s1 s2 : iface.InterfaceOf R MB} {timestamp eff : time.Instant} {synced : Socks}
     {slot : Usize} {srcPort : U16} {data : Slice U8} {to_ : sockets.udp.UdpTo}
-    {occ : ColdWildcardOccurrence} {pos : Nat} {addrs' : Addr} {uPre uSized uDrained uChecked : UdpState}
-    {tMtu : fictionet_layer_tcp.Tcp TM B G C O} {preReports postReports : List Ab}
-    {k : Nat} {ipReports : List Ab} {answer : iface.PollResult}
+    {occ : ColdWildcardOccurrence} {pos : Nat} {addrs' : Addr} {uChecked : UdpState}
+    {tMtu : fictionet_layer_tcp.Tcp TM B G C O} {answer : iface.PollResult}
     (reached : ColdWildcardFirstPollReached tcp udp c facts n l h start.ifaceState s1 s2
-      timestamp eff start.sockets synced slot srcPort data to_ occ pos addrs' uPre uSized
-      uDrained uChecked tMtu preReports postReports k ipReports)
+      timestamp eff start.sockets synced slot srcPort data to_ occ pos addrs' uChecked tMtu)
     (poll : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, finish.toTuple)) :
     ∃ input mid changed swept,

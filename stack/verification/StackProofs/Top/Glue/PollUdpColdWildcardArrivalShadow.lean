@@ -48,7 +48,7 @@ theorem UdpNonTxRow.congr {mem : memory.Memory UM U P Rows Addr} {c : Cfg}
 /-- A UDP table outside its send queues. -/
 structure UdpNonTxBody (mem : memory.Memory UM U P Rows Addr)
     (c : Cfg) (s : UdpState) (q : Udp.Host.Run) (ups : List Up') (n : Usize) : Prop where
-  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses s.send_error s.send_error_at
+  config : SimConfig mem c s.source4 s.source6 s.size4_max s.size6_max s.addresses
   bootstrapMode : s.bootstrap.mode = c.boot
   ephemeral : s.ephemeral_key = c.ephemeralKey ∧ s.ephemeral_binds.val = q.ephemeralBinds % 2 ^ 64
   count : (uRowsNt mem).count s.rows = ok n
@@ -84,7 +84,7 @@ theorem UdpNonTxBody.with_state {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨source4, source6, size4, size6, addresses, error, errorAt, bootstrap, key, binds⟩ := fields
   exact
   { b with
-    config := by rw [source4, source6, size4, size6, addresses, error, errorAt]; exact b.config
+    config := by rw [source4, source6, size4, size6, addresses]; exact b.config
     bootstrapMode := by rw [bootstrap]; exact b.bootstrapMode
     ephemeral := by rw [key, binds]; exact b.ephemeral
     errs := by rw [error]; exact b.errs

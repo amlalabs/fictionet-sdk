@@ -349,7 +349,7 @@ theorem keep_alive_abort_due_true_rfc {Bf Rn : Type}
   have hrto_elapsed : ∀ tk, lastKeepAliveTime inc.agreed (proj q) = some tk →
       (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed q).rto ≤ (now.val : Rat) := by
     intro tk htk
-    have htk_eq := ((hrm.alive_sync hft).2.2.2 hntw) tk htk
+    have htk_eq := ((hrm.alive_sync hft).2.2.2.1 hntw) tk htk
     have htk_le : tk ≤ row.incarnation.keep_alive_from.val :=
       ((hrm.alive_sync hft).2.1 hidle_on).2.2 tk htk
     have hrto_le : (rtoAfter tcpEndpointConfig.rto inc.agreed q).rto ≤

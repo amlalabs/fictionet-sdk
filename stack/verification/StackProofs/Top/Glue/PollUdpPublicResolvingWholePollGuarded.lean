@@ -33,7 +33,7 @@ abbrev guardedEgressPull (driver : device.Device D) (udp : sockets.UdpMemory UM 
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) :
     EgressPullKind R MB D TM UM TE UE B G C O U P Rows Addr :=
   fun now _ _ live _ origin links =>
-    ColdWildcardResolvingGuardedPull udp c₀ facts₀ n fun s => EgressLinkDeviceReached driver now live origin s links
+    ColdWildcardResolvingGuardedReports udp c₀ facts₀ n fun s => EgressLinkDeviceReached driver now live origin s links
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {driver : device.Device D}

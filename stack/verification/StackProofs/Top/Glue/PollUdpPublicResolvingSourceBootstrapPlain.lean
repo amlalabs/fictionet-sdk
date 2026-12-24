@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 
 /-! # The records across a native step that keeps or takes a first datagram
 
@@ -302,12 +303,13 @@ theorem UdpTxPlain.recheck (laws : RowsLawful (uRowsBs mem)) {u u' : UdpState} (
 
 /-- Row `slot` gained an outbound entry last. -/
 theorem UdpTxPlain.push {slot : Usize} {u u' : UdpState} (plain : UdpTxPlain mem u) {row : Socket U P}
-    {tx : Queue U P} {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {m : Meta}
+    {tx : Queue U P} {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {waited : List Meta} {m : Meta}
     (read : (uRowsBs mem).row u.rows slot = ok (some row))
     (wrote : (uRowsBs mem).row u'.rows slot = ok (some { row with tx := tx }))
     (other : ∀ j, j ≠ slot → (uRowsBs mem).row u'.rows j = (uRowsBs mem).row u.rows j)
     (boot : u'.bootstrap = u.bootstrap) (was : UdpTxView mem row.tx es met pay)
-    (now : UdpTxView mem tx (es ++ [m]) met' pay')
+    (now : UdpTxView mem tx (waited ++ [m]) met' pay')
+    (older : waited.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val))
     (outbound : ∃ port check tos hop df, m.entry = .Outbound port check tos hop df) : UdpTxPlain mem u' := by
   refine ⟨fun i r es₁ met₁ pay₁ h v x there => ?_, fun i r es₁ met₁ pay₁ h v some_ => ?_, by rw [boot]; exact plain.mode⟩
   · by_cases here : i = slot
@@ -315,7 +317,9 @@ theorem UdpTxPlain.push {slot : Usize} {u u' : UdpState} (plain : UdpTxPlain mem
       obtain rfl := Option.some.inj (Library.ok_inj (wrote.symm.trans h))
       obtain ⟨rfl, rfl⟩ := udpTxView_unique now v
       rcases List.mem_append.mp there with there | there
-      · exact plain.outbound i row es met pay read was x there
+      · obtain ⟨m₀, old, same_⟩ := UdpLayerTop.older_mem older there
+        rw [(UdpLayerTop.Waiting.mk.inj same_).2.2.2.2.1]
+        exact plain.outbound i row es met pay read was m₀ old
       · obtain rfl := List.mem_singleton.mp there; exact outbound
     · exact plain.outbound i r es₁ met₁ pay₁ ((other i here).symm.trans h) v x there
   · by_cases here : i = slot
@@ -323,7 +327,9 @@ theorem UdpTxPlain.push {slot : Usize} {u u' : UdpState} (plain : UdpTxPlain mem
       obtain rfl := Option.some.inj (Library.ok_inj (wrote.symm.trans h))
       obtain ⟨rfl, rfl⟩ := udpTxView_unique now v
       obtain ⟨x, o, at_, v6⟩ := plain.waits i row es met pay read was some_
-      exact ⟨x, o, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp at_).1]; exact at_, v6⟩
+      obtain ⟨x', now_, same_⟩ := UdpLayerTop.older_get older at_
+      exact ⟨x', o, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp now_).1]; exact now_,
+        (UdpLayerTop.Waiting.mk.inj same_).2.1.trans v6⟩
     · exact plain.waits i r es₁ met₁ pay₁ ((other i here).symm.trans h) v some_
 
 /-- The free octets of row `slot`'s send queue were written: each queued datagram is the

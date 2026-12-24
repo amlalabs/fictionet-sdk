@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceUdpRan
 import StackProofs.Top.Glue.PollNetTraceConfigGen
-import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
+import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeEffect
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLeave
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourcePermissionPermit
 
@@ -121,42 +122,6 @@ theorem udpPermissionItems_host (slot : Usize) (out : Slice U8)
     | rfl
     | (obtain rfl := List.mem_singleton.mp here; first | exact .inr ⟨_, rfl⟩ | rfl)
 
-/-- No entry's reservation stands after the end that did not stand before with the same
-text, and no row lost its port. -/
-theorem UdpEndCall.rooms_made {TM UM TE UE B G C O U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.UdpHandle}
-    {answer : core.result.Result Unit sockets.InvalidHandle} (call : UdpEndCall udp before handle answer after)
-    (rooms : UdpRoomsMade udp before.udp) : UdpRoomsMade udp after.udp := by
-  have each : ∀ {slot entry}, UdpSplitEntryWritten udp before.udp.entries after.udp.entries slot entry
-        (udpEntryEnded entry) →
-      (∀ j row, (udpRowsOf udp).row before.udp.udp.rows j = ok (some row) →
-        ∃ next, (udpRowsOf udp).row after.udp.udp.rows j = ok (some next) ∧ next.port = row.port) →
-      UdpRoomsMade udp after.udp := by
-    intro slot entry wrote rows
-    obtain ⟨old, new, readOld, readNew, was, is_⟩ := wrote
-    refine rooms.carried fun new' j here read at_ stands => ?_
-    obtain rfl := Library.ok_inj (readNew.symm.trans read)
-    rw [is_] at at_
-    by_cases same_ : slot.val = j.val
-    · rw [← same_, List.getElem?_set_self (List.getElem?_eq_some_iff.mp was).1] at at_
-      obtain rfl := Option.some.inj at_
-      refine ⟨old, entry, readOld, by rw [← same_]; exact was, ?_, rows j⟩
-      unfold udpEntryEnded at stands ⊢
-      cases source : entry.pending.source <;> simp only [source] at stands ⊢
-      exact (stands rfl).elim
-    · rw [List.getElem?_set_ne same_] at at_
-      exact ⟨old, here, readOld, at_, rfl, rows j⟩
-  cases call with
-  | invalidHandle => exact rooms
-  | noRow _ _ wrote frame => exact each wrote fun j row read => ⟨row, by rw [frame]; exact read, rfl⟩
-  | @ended _ slot entry row _ rows wrote frame =>
-    refine each wrote fun j old read => ?_
-    by_cases here : j = slot
-    · subst here
-      obtain rfl := Option.some.inj (Library.ok_inj (rows.read.symm.trans read))
-      exact ⟨_, rows.wrote, rfl⟩
-    · exact ⟨old, (rows.other j here).trans read, rfl⟩
-
 theorem UdpEndCall.occupied {TM UM TE UE B G C O U P Rows Addr : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {before after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {handle : sockets.UdpHandle}
     {answer : core.result.Result Unit sockets.InvalidHandle} {capacity : Usize}
@@ -188,33 +153,29 @@ theorem UdpPermitCall.facade {TM UM TE UE B G C O U P Rows Addr : Type} {udp : s
       (after.udp.udp.send_error = before.udp.udp.send_error ∧
         after.udp.udp.send_error_at = before.udp.udp.send_error_at) := by
   have laws := storage.rows
+  have rooms : UdpRoomsMade udp after.udp := rooms.steady_same (udpPermit_steady storage call) call.entries
   have rewritten : ∀ {f}, UdpRowsRechecked udp.fictionet_layer_udpmemoryMemoryInst f before.udp.udp.rows
         after.udp.udp.rows → after.udp = { before.udp with udp := after.udp.udp } →
-      UdpSocketOccupiedTable udp after.udp capacity ∧ UdpRoomsMade udp after.udp := by
+      UdpSocketOccupiedTable udp after.udp capacity := by
     intro f kept facade
-    refine ⟨table.rewritten ⟨by rw [facade], by rw [facade], by rw [facade]⟩ kept.count fun i new now => ?_,
-      rooms.sameEntries (by rw [facade]) fun i row read => ?_⟩
-    · obtain ⟨o, _, was, _⟩ := laws.1 before.udp.udp.rows i
-      cases o with
-      | none => cases Library.ok_inj ((kept.none_ i was).symm.trans now)
-      | some old =>
-        obtain ⟨new', now', _, viewed⟩ := kept.row i old was
-        obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans now'))
-        obtain ⟨es, met, pay, view⟩ := views i old was
-        obtain ⟨met', view'⟩ := viewed es met pay view
-        exact ⟨old, was, UScalar.eq_of_val_eq (by rw [view'.len, view.len, List.length_map])⟩
-    · obtain ⟨new, now, same_, _⟩ := kept.row i row read
-      exact ⟨new, now, by rw [same_]⟩
+    refine table.rewritten ⟨by rw [facade], by rw [facade], by rw [facade]⟩ kept.count fun i new now => ?_
+    obtain ⟨o, _, was, _⟩ := laws.1 before.udp.udp.rows i
+    cases o with
+    | none => cases Library.ok_inj ((kept.none_ i was).symm.trans now)
+    | some old =>
+      obtain ⟨new', now', _, viewed⟩ := kept.row i old was
+      obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans now'))
+      obtain ⟨es, met, pay, view⟩ := views i old was
+      obtain ⟨met', view'⟩ := viewed es met pay view
+      exact ⟨old, was, UScalar.eq_of_val_eq (by rw [view'.len, view.len, List.length_map])⟩
   cases call with
   | invalidHandle | refused => exact ⟨table, rooms, rfl, rfl, rfl⟩
   | again _ _ _ rows _ frame =>
     have facade : after.udp = { before.udp with udp := after.udp.udp } := by rw [frame]
-    obtain ⟨one, two⟩ := rewritten (f := id) (.of_same rows.count rows.rows) facade
-    exact ⟨one, two, facade, by rw [frame], by rw [frame]⟩
+    exact ⟨rewritten (f := id) (.of_same rows.count rows.rows) facade, rooms, facade, by rw [frame], by rw [frame]⟩
   | fresh _ _ _ count revoke rows _ frame =>
     have facade : after.udp = { before.udp with udp := after.udp.udp } := by rw [frame]
-    obtain ⟨one, two⟩ := rewritten (udpRowsRechecked_of_fresh storage count revoke rows).1 facade
-    exact ⟨one, two, facade, by rw [frame], by rw [frame]⟩
+    exact ⟨rewritten (udpRowsRechecked_of_fresh storage count revoke rows).1 facade, rooms, facade, by rw [frame], by rw [frame]⟩
 
 /-- What a permitted call writes beside the UDP rows. -/
 theorem UdpPermitCall.generation {TM UM TE UE B G C O U P Rows Addr : Type}

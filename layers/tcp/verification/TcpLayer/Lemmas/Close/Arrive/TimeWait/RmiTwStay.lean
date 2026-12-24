@@ -531,7 +531,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     · obtain ⟨hk0, hl0⟩ := keepAlive_snoc_process inc.agreed inc.proto x hp
       rw [hk0, hl0, TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
       refine ⟨?_, fun hon => ?_, fun active => (active hstay.state).elim,
-        fun active => (active hstay.state).elim⟩
+        fun active => (active hstay.state).elim, .of_ineligible (by rw [hstay.state]; rfl)⟩
       · rcases hstay.alive with ⟨-, -, h0, -⟩ | ⟨hoff, h0, -⟩
         · rw [h0]; simp
         · rw [h0, hopen.probes_idle_off hp (hoff hp)]; simp
@@ -553,7 +553,8 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       rcases hstay.alive with ⟨h, -⟩ | ⟨-, hpr, hlh, hkf, -⟩
       · exact absurd h hp
       · rw [hpr, hlh, hkf, hstay.idle]
-        exact ⟨al1, al2, fun active => (active hstay.state).elim, fun active => (active hstay.state).elim⟩
+        exact ⟨al1, al2, fun active => (active hstay.state).elim,
+          fun active => (active hstay.state).elim, .of_ineligible (by rw [hstay.state]; rfl)⟩
   case ack_allowance_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ack_allowance_sync
     exact fun _ _ => by

@@ -21,11 +21,11 @@ variable {s s' : ArrayLink} {broadcasts : Slice U32}
 theorem set_ipv4_broadcasts_row (ran : Link.set_ipv4_broadcasts Mem s broadcasts = ok s')
     (place : Nat) (row new : Neighbour) (old : s.neighbours.val[place]? = some row)
     (now_ : s'.neighbours.val[place]? = some new) :
-    (place < s.neighbours_used.val → Link.broadcast4 Mem s' row.address = ok true →
+    (place < s.neighbours_used.val → Link.broadcast_hop4 Mem s' row.address = ok true →
       new = NO_NEIGHBOUR ∧ (∀ asked : U64, row.asked = .At asked → asked.val + 1000 ≤ s.now.val) ∨
       new = { row with kept := .Resolved, «until» := s.now, want := .No } ∧
         ∃ asked : U64, row.asked = .At asked ∧ s.now.val < asked.val + 1000) ∧
-    (¬ (place < s.neighbours_used.val ∧ Link.broadcast4 Mem s' row.address = ok true) → new = row) := by
+    (¬ (place < s.neighbours_used.val ∧ Link.broadcast_hop4 Mem s' row.address = ok true) → new = row) := by
   classical
   obtain ⟨w, steps⟩ := (set_ipv4_broadcasts_effect Mem s broadcasts s').mp ran
   obtain ⟨list, count, rows⟩ := LinkLayerBroadcasts.loop_rows steps.loopRun
@@ -33,13 +33,13 @@ theorem set_ipv4_broadcasts_row (ran : Link.set_ipv4_broadcasts Mem s broadcasts
   have out := steps.outEq
   generalize w.afterTrim = afterTrim at trimmed out
   cases trimmed
-  have test : Link.broadcast4 Mem s' row.address = Link.broadcast4 Mem
+  have test : Link.broadcast_hop4 Mem s' row.address = Link.broadcast_hop4 Mem
       { s with ipv4_broadcasts := w.placesBack w.places1, broadcasts_len := w.broadcastsLen } row.address := by
     rw [out]
-    unfold Link.broadcast4
+    unfold Link.broadcast_hop4 Link.broadcast4
     dsimp only
     rw [list, count]
-  have is : new = if place < s.neighbours_used.val ∧ Link.broadcast4 Mem s' row.address = ok true
+  have is : new = if place < s.neighbours_used.val ∧ Link.broadcast_hop4 Mem s' row.address = ok true
       then clearedRow row s.now else row := by
     refine Option.some.inj (now_.symm.trans ?_)
     rw [test, out]

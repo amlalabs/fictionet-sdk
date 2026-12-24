@@ -75,7 +75,7 @@ theorem ColdWildcardTableState.pull_ordinary_head {mem : memory.Memory UM U P Ro
     let uRef : UdpState := { u with rows := back (some popped) }
     obtain ⟨earlier, packet, later, m2, pay2, split, noEarlier, _, front2, send, bound, bodyRef⟩ :=
       st.body.pop_ordinary_at_row laws hPhase inside ordinary row queued refuse none u.send_error_at
-        q.res.udp.host.sent [] rfl (Nat.zero_le _) (Or.inl rfl)
+        q.res.udp.host.sent [] rfl (Nat.zero_le _)
     obtain rfl := Option.some.inj (Library.ok_inj (front.symm.trans front2))
     have refEq : ({ uRef with send_error := none, send_error_at := u.send_error_at } : UdpState) = uRef := by
       cases u; simp only [uRef] at *; cases noError; rfl
@@ -106,21 +106,22 @@ theorem ColdWildcardTableState.pull_ordinary_head {mem : memory.Memory UM U P Ro
         (by simp [q', tagged']), ?_⟩
       dsimp only [q', tagged']
       rw [← noErrors, List.map_append]
-    have answer : ∃ ab, answerOf false notLocal = .Up ab ∧
-        udpPullReading.up (.record ab) (.inl (.result (.send (.refused why)))) ∧
-        ((.Up ab = (.Up (.Sent (.Refused .DoesNotFit)) : layer.Pulled Ab) ∧ why = .doesNotFit) ∨
-         (.Up ab = (.Up (.Sent (.Refused .SourceNotLocal)) : layer.Pulled Ab) ∧ why = .sourceNotLocal)) := by
+    have answer : UdpRefusalAnswer (answerOf i m false notLocal) i packet why := by
+      refine ⟨m.remote, send.destination, ?_⟩
       rcases reason with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact ⟨_, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
-      · exact ⟨_, rfl, rfl, Or.inr ⟨rfl, rfl⟩⟩
-    obtain ⟨ab, answerEq, reading, answer⟩ := answer
+      · exact .inl ⟨rfl, rfl⟩
+      · exact .inr ⟨rfl, rfl⟩
+    obtain ⟨ab, answerEq, reading⟩ : ∃ ab, answerOf i m false notLocal = .Up ab ∧
+        udpPullReading.up (.record ab) (.inl (.result (.send (.refused why)))) := by
+      rcases reason with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨_, rfl, rfl⟩
+    rw [answerEq] at answer
     have run' := Rfc.Runs.snoc st.run step
     have kept' : Kept (retainedUdpForm facts₀ c₀) udpPullReading
         (l ++ [coldWildcardOrdinaryRefusal c₀ q packet why]) (h ++ pulled (.Up ab)) :=
       kept_append_retained_events st.kept ⟨q', run'⟩ rfl rfl (.cons reading .nil) .nil
     refine ⟨.Up ab, u', ?_, .ordinaryRefused i earlier later packet why q' answer rfl inside split
       noEarlier (fun e => ordinary.resolve_left (fun hne => hne e)) rfl rfl (fun j _ hne => ?_)
-      ⟨run', kept', Or.inl noError, ?_, fun _ p hp => ?_⟩⟩
+      ⟨run', kept', ?_, fun _ p hp => ?_⟩⟩
     · rw [← answerEq]
       exact unsendable_of_run mem (.checked verdict (.dropped refuse) (.some acc2.row_mut recheck))
     · have keep : (uRowsPo mem).row u'.rows j = (uRowsPo mem).row u.rows j :=

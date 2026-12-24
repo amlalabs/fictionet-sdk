@@ -37,8 +37,7 @@ theorem coldWildcardMany_restrict_refusal {mem : memory.Memory UM U P Rows Addr}
       RetainedRow mem (cfgWithLive c₀ q.live) q.res.udp (ups (projectUdpHistory h)) i sk
         (pendingAtRow i tagged) := fun i sk hi hR =>
     (coldWildcardManyRow_untracked_iff (by simp)).mp (b.fifo i sk hi hR)
-  exact ⟨q, tagged, st.run, st.kept, st.notUnfit,
-    { b with
+  exact ⟨q, tagged, st.run, st.kept, { b with
       slotLt := inside
       errs := ⟨err, at_, noErrors⟩
       headsOther := fun i sk hi _ hR hLen => b.heads i sk hi hR hLen

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
-import UdpLayer.Effect.Unsendable
+import UdpLayer.Top.Pull
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -92,8 +92,8 @@ private theorem kept_by_udp_pull (ss : AppVecSockets) (a b : Row) (m : Meta) (no
   obtain ⟨port, tos, hop, df, held⟩ := entry
   have layerPull : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       mem ss.udp.udp now = ok (.Nothing, ss.udp.udp) := by
-    simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
-      noError, idle, chosen, head, unspecified_source, Udp.sendable, held, fit]
+    exact UdpLayerTop.udp_pull_sendable mem now noError idle chosen head
+      (by simp [unspecified_source, held]) (by simp [Udp.sendable, held, fit])
   have pull : sockets.udp.UdpSockets.pull_once udpMemory ss.udp now = ok (false, ss.udp) :=
     (pull_once_unnoted (udp := udpMemory) (p := .Nothing) (out := ss.udp.udp) ss.udp layerPull rfl).trans rfl
   exact (StackEffect.udpSockets_pull_all_several rowCount (by decide)).mpr (.last pull (.inr rfl))

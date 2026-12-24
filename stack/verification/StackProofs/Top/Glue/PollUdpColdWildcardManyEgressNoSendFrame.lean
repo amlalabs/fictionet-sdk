@@ -99,8 +99,7 @@ theorem ColdWildcardManyOwingState.prepare_owed {mem : memory.Memory UM U P Rows
     ColdWildcardManyOwingState mem c₀ facts₀ n s' l h q tagged tracked refusal := by
   obtain ⟨rfl, rfl⟩ := prepare_of_owed owed run
   have phases := st.phases_of_owed owed
-  refine ⟨rfl, rfl, (List.map_congr_left fun t ht => ?_).trans (List.map_id _), st.run, st.kept, st.notUnfit,
-    st.body.with_selection (turn := s.turn) ?_ fun t ht => ?_, fun free => (owed free).elim⟩
+  refine ⟨rfl, rfl, (List.map_congr_left fun t ht => ?_).trans (List.map_id _), st.run, st.kept, st.body.with_selection (turn := s.turn) ?_ fun t ht => ?_, fun free => (owed free).elim⟩
   · obtain ⟨o, p, phase⟩ := t
     rcases phases _ ht with h | h <;> dsimp only at h <;> subst h <;> rfl
   · induction tracked with
@@ -130,9 +129,9 @@ theorem coldWildcardMany_prepare_none_of_run {mem : memory.Memory UM U P Rows Ad
     unfold UdpPullFrame at frame ⊢
     conv_lhs => rw [frame]
   · obtain ⟨-, rfl, same_, next⟩ := ColdWildcardManyOwingState.prepare_owed
-      ⟨st.run, st.kept, st.notUnfit, st.body, fun _ => st.slotSound⟩ free run
+      ⟨st.run, st.kept, st.body, fun _ => st.slotSound⟩ free run
     rw [same_]
-    exact ⟨q, tagged, next.run, next.kept, next.notUnfit, next.body, st.slotSound⟩
+    exact ⟨q, tagged, next.run, next.kept, next.body, st.slotSound⟩
 
 /-- Native `prepare` at `now` took the row `i`, whose first entry is an ordinary packet. -/
 structure OrdinaryHeadPrepared (mem : memory.Memory UM U P Rows Addr) (n : Usize)
@@ -219,7 +218,7 @@ theorem coldWildcardMany_deferred_ordinary_of_run {mem : memory.Memory UM U P Ro
   have next := st.with_deferrals laws frame row.count rows
   have allowed : (retainedUdpForm facts₀ c₀).Allowed (l ++ []) := by
     simpa only [List.append_nil] using st.kept.allowed
-  refine ⟨row, q, tagged, next.run, ?_, next.notUnfit, next.body.with_ups fun i => ?_, next.slotSound⟩
+  refine ⟨row, q, tagged, next.run, ?_, next.body.with_ups fun i => ?_, next.slotSound⟩
   · simpa only [List.append_nil] using
       kept_append_retained_events (step := [.deferred (callTime now)]) (events := []) st.kept allowed rfl rfl .nil .nil
   · rw [projectUdpHistory_append, ups_append]

@@ -1,5 +1,6 @@
 import LinkWork.AddressCalls
-import LinkLayer.Effect.Address4
+import LinkWork.Loops.DropOwedArp
+import LinkLayer.Top.Address4
 
 /-! # Work and length preservation for configured address withdrawal -/
 
@@ -9,98 +10,71 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-private theorem update_length (places : Slice U32) (at_ : Usize) (value : U32)
-    (out : Slice U32) (run : Slice.update places at_ value = ok out) :
-    out.length = places.length := by
-  unfold Slice.update at run
-  split at run <;> simp_all [Slice.length]
-  subst out
-  simp only [Slice.from_val, List.length_set]
+theorem Link.drop_owed_arp_configured_work (self : ArrayLink) (address : U32)
+    (N : Nat) (held : self.owed_len.val ≤ N) :
+    Bounded (Link.drop_owed_arp Mem self address) (2 + N * (9 + 3 * N)) := by
+  unfold Link.drop_owed_arp
+  rw [show 2 + N * (9 + 3 * N) = 1 + (1 + N * (9 + 3 * N)) by omega]
+  apply Bounded.bind_tick
+  apply Bounded.bind_storage
+  intro rows _
+  have loop := (Link.drop_owed_arp_loop_rounds_le Mem self address (Slice.len rows)
+    0#usize held).mono (show (self.owed_len.val - (0#usize).val) * (9 + 3 * N) ≤ N * (9 + 3 * N) by
+      exact Nat.mul_le_mul_right _ (by omega))
+  apply Bounded.bind (K₂ := 0) loop
+  intro result
+  exact Bounded.pure_le _ _
 
-theorem Link.withdraw4_loop_storage_rounds_le (limit at_ : Usize) (places : Slice U32) :
-    Bounded (Link.withdraw4_loop limit at_ places) ((Slice.len places).val - at_.val) := by
-  generalize hk : (Slice.len places).val - at_.val = k
-  induction k using Nat.strong_induction_on generalizing at_ places with
-  | _ k ih =>
-    subst hk
-    rw [Link.withdraw4_loop]
-    apply Bounded.bind_lift
-    intro nxt hnxt
-    have nv := Counted.uscalar_add_ok hnxt
-    bound_ite
-    · by_cases inRows : nxt.val < (Slice.len places).val
-      · have IH : ∀ out, out.length = places.length →
-            Bounded (Link.withdraw4_loop limit nxt out) ((Slice.len places).val - nxt.val) := by
-          intro out same
-          have lenEq : (Slice.len out).val = (Slice.len places).val := by
-            simpa only [Slice.len_val] using same
-          rw [← lenEq]
-          apply ih _ (by rw [lenEq]; scalar_tac) nxt out rfl
-        clear ih
-        have budget : (Slice.len places).val - at_.val =
-            1 + ((Slice.len places).val - nxt.val) := by scalar_tac
-        rw [budget]
-        apply Bounded.bind_tick
-        apply Bounded.bind_lift
-        intro value _
-        apply Bounded.bind_lift
-        intro out changed
-        exact IH out (update_length places at_ value out changed)
-      · unfold Bounded
-        intro answer cost run
-        obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
-        obtain ⟨_, _, _, read, _, _⟩ := Counted.run_bind_inv_explicit run
-        have native := Counted.run_lift_ok read
-        have outside : places.val[nxt.val]? = none := by
-          apply List.getElem?_eq_none
-          simpa only [Slice.len_val, Slice.length] using Nat.le_of_not_lt inRows
-        unfold Slice.index_usize at native
-        simp [outside] at native
-    · bound_done
+/-- The work of withdrawing an IPv4 address with at most `N` frames owed: the frames are looked at for the replies
+that claim it, the addresses behind it move up, and the ARP timer is found again. -/
+noncomputable def Link.withdraw4Work (N : Nat) : Nat :=
+  1 + (1 + ((2 + N * (9 + 3 * N)) + (6 + (1 + (5 +
+    (1 + (Link.neighbours_len.cost + 8 * (2 + pending.cost + spaced_from.cost + Link.ready_at.cost))))))))
 
-theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) :
-    Bounded (Link.address4 Mem self (.Withdraw address))
-      (13 + (1 + (Link.neighbours_len.cost + 8 * (2 + spaced_from.cost + Link.ready_at.cost)))) := by
-  let D := 1 + (Link.neighbours_len.cost + 8 * (2 + spaced_from.cost + Link.ready_at.cost))
-  change Bounded (Link.address4 Mem self (.Withdraw address)) (1 + (1 + (6 + (1 + (4 + D)))))
-  unfold Link.address4
+theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) (N : Nat) (held : self.owed_len.val ≤ N) :
+    Bounded (Link.address4 Mem self (.Withdraw address)) (Link.withdraw4Work N) := by
+  unfold Link.withdraw4Work Link.address4
   apply Bounded.bind_tick
   unfold Link.withdraw4
   apply Bounded.bind_tick
-  apply (Bounded.bind (K₂ := 1 + (4 + D)) (Link.place4_configured_work self address))
+  apply (Bounded.bind (Link.drop_owed_arp_configured_work self address N held))
+  intro left
+  apply (Bounded.bind (Link.place4_configured_work left address))
   intro at_
   bound_ite
   · exact Bounded.pure_le _ _
   · apply Bounded.bind_storage
     intro pair read
     rcases pair with ⟨places, back⟩
-    change Array.Insts.CoreConvertAsMutSlice.as_mut self.addresses = ok (places, back) at read
+    change Array.Insts.CoreConvertAsMutSlice.as_mut left.addresses = ok (places, back) at read
     rw [array_as_mut_eq] at read
     have eq := (Library.ok_pair_inj read).1
     subst places
     dsimp only
-    have shiftCost : Bounded (Link.withdraw4_loop self.addresses_len at_ self.addresses.to_slice) 4 := by
-      apply (Link.withdraw4_loop_storage_rounds_le self.addresses_len at_ self.addresses.to_slice).mono
-      simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.addresses.property]
-      scalar_tac
-    apply (Bounded.bind (K₂ := D) shiftCost)
+    apply (Bounded.bind (close_up_configured_work left.addresses at_ left.addresses_len))
     intro shifted
     apply Bounded.bind_lift
     intro len _
     apply Bounded.bind_lift
-    intro places' _
+    intro places _
     apply (Bounded.bind (K₂ := 0) (Link.next_arp_configured_work
-      { self with addresses := back places', addresses_len := len }))
+      { left with addresses := back places, addresses_len := len }))
     intro deadline
     exact Bounded.pure_le _ _
 
-theorem Link.withdraw_held_address_decreases (self : ArrayLink) (address : U32) (at_ : Usize)
-    (next : ArrayLink) (cost : Nat) (inside : at_.val < self.addresses_len.val)
+/-- Withdrawing a held address leaves the link one address fewer, and no more frames owed. -/
+theorem Link.withdraw_address_decreases (self : ArrayLink) (at_ : Usize) (address : U32)
+    (next : ArrayLink) (cost : Nat) (active : at_.val < self.addresses_len.val)
     (held : Array.index_usize self.addresses at_ = ok address)
     (run : (Link.address4 Mem self (.Withdraw address)).run = ok (next, cost)) :
-    next.addresses_len.val < self.addresses_len.val := by
-  have down := Link.address4.down Mem self (.Withdraw address)
-  unfold Counted.Down at down
-  exact LinkEffect.withdraw_held_shortens inside held (down next cost run)
+    next.addresses_len.val < self.addresses_len.val ∧ next.owed_len.val ≤ self.owed_len.val := by
+  refine LinkAddress4.withdraw_shortens (List.mem_iff_getElem?.mpr ⟨at_.val, ?_⟩)
+    ((Link.address4.erase Mem self (.Withdraw address) next).mpr ⟨cost, run⟩)
+  rw [List.getElem?_take_of_lt active]
+  unfold Array.index_usize at held
+  split at held
+  · simp at held
+  · rename_i read
+    exact read.trans (congrArg some (Library.ok_inj held))
 
 end fictionet_layer_link.Counted

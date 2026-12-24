@@ -360,7 +360,7 @@ theorem changedNotBefore_after_emit
         change row.incarnation.send.una.val ≤ row.incarnation.send.max.val at h3
         omega
       obtain ⟨_, _, _, _, d5⟩ := hNB.idle_deadlines_exact at_ row hslot
-      obtain ⟨k1, k3⟩ := d5 hcO hmax
+      obtain ⟨k1, k3, k4⟩ := d5 hcO hmax
       have hpu : row'.incarnation.probes_unanswered = row.incarnation.probes_unanswered := by
         rw [hpost.probes_unanswered_eq]
         cases hi : row.incarnation.idle
@@ -379,9 +379,20 @@ theorem changedNotBefore_after_emit
           row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val ≤ row'.now.val ∧
           row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val < seq.FAR.val) ∧
         (row'.incarnation.last_keep_alive ≠ seq.FAR →
-          row'.incarnation.last_keep_alive.val + row'.rtt.rto.val ≤ row'.now.val)
+          row'.incarnation.last_keep_alive.val + row'.rtt.rto.val ≤ row'.now.val) ∧
+        (TcpEffect.KeepAliveEligible row'.state → RowReadyOrDeferred row')
       rw [hpu, hkaf, hms, hrtt, hnow', hlka]
-      exact ⟨k1, k3⟩
+      refine ⟨k1, k3, fun eligible => ?_⟩
+      have how : row'.owes = row.owes := hpost.owes_kept (.inr (.inr (.inr (.inl ho))))
+      have stateKept : row.state = row'.state := by
+        rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+        · exact e.symm
+        all_goals
+          have e : row'.state = _ := e
+          rw [e] at eligible; rcases eligible with h | h | h <;> cases h
+      rcases k4 (stateKept ▸ eligible) with ready | deferred
+      · exact .inl (how.trans ready)
+      · exact .inr (by dsimp only [conn.Conn.cold_mask] at deferred ⊢; rw [hcore.deferred_bit_eq]; exact deferred)
     dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,
       conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle]
     cases hi : row.incarnation.idle with

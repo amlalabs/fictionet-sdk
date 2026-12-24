@@ -358,24 +358,35 @@ theorem rmi_snoc_status_or_setting
   case alive_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .alive_sync
     exact fun hft => by
-        obtain ⟨a1, a2, a3, a4⟩ := hrm.alive_sync (hst ▸ hft)
+        obtain ⟨a1, a2, a3, a4, a5⟩ := hrm.alive_sync (hst ▸ hft)
         rw [hproto]
         refine ⟨Nat.le_trans hstep.probes_le a1, fun hon => ⟨?_, ?_, ?_⟩,
           fun live => by rw [hpres.send, hstep.probe_ans_eq]; exact a3 (hst ▸ live),
           fun live t0 ht0 => (congrArg UScalar.val hpres.last_keep_alive).trans
-            (a4 (hst ▸ live) t0 ht0)⟩
+            (a4 (hst ▸ live) t0 ht0),
+          fun eligible empty => ?_⟩
+        rotate_left 3
+        · obtain ⟨forgotten, moved⟩ := a5 (hst ▸ eligible) (hpres.send ▸ empty)
+          refine ⟨fun quiet => hpres.last_keep_alive.trans (forgotten ?_), fun hon => ?_⟩
+          · change lastKeepAliveTime inc.agreed inc'.proto = none at quiet
+            rw [hproto] at quiet
+            exact quiet
+          rw [hent]
+          rcases hstep.ka_from_ok hon with now | ⟨hon0, heq⟩
+          · exact ⟨.user t uc, List.mem_append_right _ List.mem_cons_self, trivial, now.le⟩
+          · rw [heq]; exact (moved hon0).append _
         · intro r hr
           rcases hstep.last_heard_ok hon with hle | ⟨hon0, heq⟩
           · exact Nat.le_trans (hmem_proto_time (.received r) (TcpLayerTopHandshakeStatusSet.mem_rxs_event (List.mem_filter.mp hr).1)) hle
           · rw [heq]; exact (a2 hon0).1 r hr
         · intro r hr
           rcases hstep.ka_from_ok hon with hle | ⟨hon0, heq⟩
-          · exact Nat.le_trans (hmem_proto_time (.received r) (TcpLayerTopHandshakeStatusSet.mem_rxs_event (List.mem_filter.mp hr).1)) hle
+          · exact Nat.le_trans (hmem_proto_time (.received r) (TcpLayerTopHandshakeStatusSet.mem_rxs_event (List.mem_filter.mp hr).1)) hle.ge
           · rw [heq]; exact (a2 hon0).2.1 r hr
         · intro t0 ht0
           rcases hstep.ka_from_ok hon with hle | ⟨hon0, heq⟩
           · obtain ⟨x, hx, hxt⟩ := TcpLayerTopHandshakeStatusSet.lastKeepAliveTime_mem ht0
-            rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle
+            rw [← hxt]; exact Nat.le_trans (hmem_proto_time (.sent x) hx) hle.ge
           · rw [heq]; exact (a2 hon0).2.2 t0 ht0
   case tw_una_max =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .tw_una_max

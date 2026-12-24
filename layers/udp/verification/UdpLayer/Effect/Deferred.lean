@@ -41,4 +41,26 @@ theorem deferred_idle {now : U64} {n : Usize}
     simpa only [Bool.and_eq_false_iff, decide_eq_false_iff_not, not_and_or] using idle
   simp only [count, bind_ok, off, Bool.false_eq_true, ↓reduceIte]
 
+/-- Every run of `deferred_chosen`: the chosen row is marked and the turn moves on, or only the
+choice is cleared. -/
+theorem deferred_chosen_run {s' : Udp X M P R AD} {now : U64} (run : Udp.deferred_chosen mem s now = ok s') :
+    (∃ slot put turn, now ≠ core.num.U64.MAX ∧
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows s.chosen = ok (slot, put) ∧
+      s' = { s with rows := put (slot.map fun sock => { sock with deferred := true })
+                    turn, chosen := core.num.Usize.MAX, deferred_at := now }) ∨
+    s' = { s with chosen := core.num.Usize.MAX } := by
+  unfold Udp.deferred_chosen at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  split at run
+  · rename_i active
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at active
+    obtain ⟨⟨slot, put⟩, row, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨t, marked, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain rfl : put (slot.map fun sock => { sock with deferred := true }) = t := by
+      cases slot <;> exact Library.ok_inj marked
+    split at run <;> exact .inl ⟨slot, put, _, ne_of_lt active.2, row, (Library.ok_inj run).symm⟩
+  · exact .inr (Library.ok_inj run).symm
+
 end UdpEffect

@@ -79,7 +79,7 @@ theorem NativeUdpFacadeCall.udp_eq
     exact (nativeUdpFacadeRefusal_send_slice (after := returned) laws.rows same entries tag ran
       rfl rfl rfl).udpEq
   | sendWrittenRefused _ _ ran =>
-    exact (nativeUdpFacadeRefusal_send_written (after := returned) laws.rows same entries tag ran
+    exact (nativeUdpFacadeRefusal_send_written (after := returned) laws.rows entries tag ran
       rfl rfl rfl).udpEq
 
 /-- Record the actual facade call as one routed step. UDP equality and the

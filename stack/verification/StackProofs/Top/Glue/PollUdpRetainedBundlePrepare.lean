@@ -56,6 +56,8 @@ structure RetainedPrepareOut (mem : memory.Memory UM U P Rows Addr)
   fresh : ∀ hd, o = some hd → ∀ sock,
     (uRowsPr mem).row s1.rows s1.chosen = ok (some sock) →
     sock.deferred = true → s1.deferred_at = core.num.U64.MAX
+  /-- The rows and `deferred_at` as they were, or cleared when `now` moved on. -/
+  kept : SelectKept mem s s1 n now
 
 theorem RetainedUdpNormalBody.with_turn_chosen {mem : memory.Memory UM U P Rows Addr}
     {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {ups : List Up'}
@@ -101,19 +103,14 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
   let c := cfgWithLive c₀ q.live
   cases hse : s.send_error with
   | some f =>
-    have hNotU : s.send_error_at ≠ UNFIT := by
-      rcases st.notUnfit with h0 | hne
-      · rw [hse] at h0; cases h0
-      · exact hne
     let stopped : UdpState := { s with chosen := core.num.Usize.MAX }
     have hStopped : stopped.send_error = some f := hse
-    have hAt : stopped.send_error_at ≠ UNFIT := hNotU
-    refine ⟨none, stopped, ⟨?_, ⟨st.run, st.kept, st.notUnfit, st.body.with_chosen, st.slotSound⟩,
-      ?_, ?_, (fun _ h => (by cases h)), rfl, ?_, (fun _ h => (by cases h))⟩⟩
+    refine ⟨none, stopped, ⟨?_, ⟨st.run, st.kept, st.body.with_chosen, st.slotSound⟩,
+      ?_, ?_, (fun _ h => (by cases h)), rfl, ?_, (fun _ h => (by cases h)), .inl ⟨rfl, rfl⟩⟩⟩
     · simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse, stopped]
     · intro h; rw [hse] at h; cases h
     · intro _ s'' hpull
-      rw [pull_ip_refusal_effect mem stopped now hStopped hAt] at hpull
+      rw [pull_ip_refusal_effect mem stopped now hStopped] at hpull
       obtain ⟨_, _, hrep⟩ := Library.bind_ok_inv hpull
       cases (Prod.mk.inj (Library.ok_inj hrep)).1
     · intro h; rw [hse] at h; cases h
@@ -124,10 +121,10 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
     rcases r with _ | at'
     · refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
         ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp,
-         ⟨st.run, st.kept, Or.inl hse0, hss.body.with_chosen, st.slotSound⟩,
+         ⟨st.run, st.kept, hss.body.with_chosen, st.slotSound⟩,
          fun _ h1 h2 => hss.cleared h1 h2,
          fun _ _ _ => ⟨hse0, herrs, hss.found⟩,
-         fun _ h => (by cases h), hss.send_error, fun _ => hss.deferred_at, fun _ h => (by cases h)⟩⟩
+         fun _ h => (by cases h), hss.send_error, fun _ => hss.deferred_at, (fun _ h => (by cases h)), hss.kept⟩⟩
     · obtain ⟨hatn, sock, hsock, hne⟩ := hss.found
       obtain ⟨es, met, pay, hTx⟩ := (hss.body.fifo at' sock hatn hsock).tx
       cases es with
@@ -146,7 +143,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
         have hunsp : unspecified_source mem m s0.bootstrap = ok (unspecOf m.entry && acquiringOf c.boot) := by
           rw [← UdpLayerMemory.with_boot mem hB]
           exact unspecified_source_spec mem c.boot m s0.bootstrap hss.body.bootstrapMode
-        have refutePullUnsendable : ∀ (hNotLocal : Bool) (hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' false false hNotLocal)
+        have refutePullUnsendable : ∀ (hNotLocal : Bool) (hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false false hNotLocal)
             (hStep : (UdpTakes mem).pull { s0 with chosen := core.num.Usize.MAX } now =
               Udp.unsendable mem { s0 with chosen := core.num.Usize.MAX } at' now),
             ∀ s'', (UdpTakes mem).pull { s0 with chosen := core.num.Usize.MAX } now = ok (.Nothing, s'') → False := by
@@ -160,7 +157,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
           have href := refuse_spec mem s0c at' sock back1 acc1.row_mut qPop hPop
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, bodyRef, _⟩ :=
             (hss.body.with_chosen (chosen' := core.num.Usize.MAX)).pop_at_row rows hatn hsock hne href none s0c.send_error_at
-              q.res.udp.host.sent [] rfl (Nat.zero_le _) (Or.inl rfl)
+              q.res.udp.host.sent [] rfl (Nat.zero_le _)
           let uRef : UdpState := { s0c with rows := back1 (some { sock with tx := qPop, wait_v6 := .None }) }
           have hURefEq : { uRef with send_error := none, send_error_at := s0c.send_error_at } = uRef := by
             cases s0; simp only [uRef, s0c] at *; cases hse0; rfl
@@ -184,11 +181,11 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
           cases b with
           | false =>
             obtain ⟨fit, hfit, _⟩ := fits_family_ok m.remote m.len s0.size4_max s0.size6_max
-            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' false false fit :=
+            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false false fit :=
               .unspecified ((first_copy_ok mem _ _ _).mpr hfirst) hus hfit
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp [hfirst, hus, Udp.prepare_unspecified, hb],
-               ⟨st.run, st.kept, Or.inl hse0, hss.body.with_chosen, st.slotSound⟩,
+               ⟨st.run, st.kept, hss.body.with_chosen, st.slotSound⟩,
                fun _ h1 h2 => hss.cleared h1 h2,
                fun _ s'' hpull => (refutePullUnsendable fit hVer (by
                  simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse0]
@@ -198,7 +195,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                  have sendableStopped : Udp.sendable_unspecified mem stopped m = ok false := hb
                  simp only [stopped] at firstStopped sendableStopped
                  simp [firstStopped, hus, sendableStopped]) s'' hpull).elim,
-               fun _ h => (by cases h), hss.send_error, fun _ => hss.deferred_at, fun _ h => (by cases h)⟩⟩
+               fun _ h => (by cases h), hss.send_error, fun _ => hss.deferred_at, (fun _ h => (by cases h)), hss.kept⟩⟩
           | true =>
             obtain ⟨hUb, hbn, hfam⟩ := hbv.1 rfl
             have hsmall : m.len.val + 8 ≤ Udp.maxLength := by
@@ -219,10 +216,10 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
             refine ⟨some (UdpBuild.header i rq), { s0 with chosen := at' },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]
                   simp [hfirst, hus, Udp.prepare_unspecified, hb, hi, hrq],
-               ⟨st.run, st.kept, Or.inl hse0, hss.body.with_chosen, st.slotSound⟩,
+               ⟨st.run, st.kept, hss.body.with_chosen, st.slotSound⟩,
                fun _ h1 h2 => hss.cleared h1 h2, fun h => (by cases h),
                fun hd hhd => ?_, hss.send_error, fun _ => hss.deferred_at,
-               fun _ _ sk hsk hd => hss.fresh at' rfl sk hsk hd⟩⟩
+               (fun _ _ sk hsk hd => hss.fresh at' rfl sk hsk hd), hss.kept⟩⟩
             rw [Option.some.injEq] at hhd; subst hhd
             refine ⟨hile,
               ⟨hse0, at', sock, met, pay, m, rest, m.local, true, rfl, hatn, hsock, hTx.view,
@@ -263,11 +260,11 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                   rw [hSend0.sameFamily, bind_ok, hss.body.config.source4, hss.body.config.source6,
                     UdpEffect.check_eq hss.body.config.addresses, hChkU, bind_ok,
                     bind_ok, hfit, bind_ok]; rfl
-            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' false false (fit && namedOf m) :=
+            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' m false false (fit && namedOf m) :=
               .specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp [hfirst, hus, hb],
-               ⟨st.run, st.kept, Or.inl hse0, hss.body.with_chosen, st.slotSound⟩,
+               ⟨st.run, st.kept, hss.body.with_chosen, st.slotSound⟩,
                fun _ h1 h2 => hss.cleared h1 h2,
                fun _ s'' hpull => (refutePullUnsendable (fit && namedOf m) hVer (by
                  simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse0]
@@ -277,7 +274,7 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                  have sendableStopped : Udp.sendable mem stopped m = ok false := hb
                  simp only [stopped] at firstStopped sendableStopped
                  simp [firstStopped, hus, sendableStopped]) s'' hpull).elim,
-               fun _ h => (by cases h), hss.send_error, fun _ => hss.deferred_at, fun _ h => (by cases h)⟩⟩
+               fun _ h => (by cases h), hss.send_error, fun _ => hss.deferred_at, (fun _ h => (by cases h)), hss.kept⟩⟩
           | true =>
             obtain ⟨hSrcOr, hfam⟩ := hbv.1 rfl
             have hSend0 : ∃ ps0, RetainedSendOf c q.res.udp.host.ports q.res.udp.host.bootstrap pay.val m ps0 := by
@@ -310,10 +307,10 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
             have hile : i.val ≤ 65535 := by have := UdpLayerSend.header_val; simp only [Udp.maxLength] at hsmall; omega
             refine ⟨some (UdpBuild.header i rq), { s0 with chosen := at' },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp [hfirst, hus, hb, haddrR, hi, hrq],
-               ⟨st.run, st.kept, Or.inl hse0, hss.body.with_chosen, st.slotSound⟩,
+               ⟨st.run, st.kept, hss.body.with_chosen, st.slotSound⟩,
                fun _ h1 h2 => hss.cleared h1 h2, fun h => (by cases h),
                fun hd hhd => ?_, hss.send_error, fun _ => hss.deferred_at,
-               fun _ _ sk hsk hd => hss.fresh at' rfl sk hsk hd⟩⟩
+               (fun _ _ sk hsk hd => hss.fresh at' rfl sk hsk hd), hss.kept⟩⟩
             rw [Option.some.injEq] at hhd; subst hhd
             refine ⟨hile,
               ⟨hse0, at', sock, met, pay, m, rest, m.local, false, rfl, hatn, hsock, hTx.view,

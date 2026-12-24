@@ -217,12 +217,12 @@ theorem routeLifecycle_staged_outer_pull_phase
         routeLifecycle_staged_outer_sync_sockets_slow laws tcpRows midReach midRows
           ⟨midReady, readyStackAfter, midClock.symm ▸ ready.lastNowLeMax, midSources⟩ hMidPred
           contextMtu midSt hsync
-      obtain ⟨_, _, _, empty, syncUdp, syncTcp, syncReports, _⟩ :=
+      obtain ⟨_, _, _, error, syncUdp, syncTcp, syncReports, _⟩ :=
         sync_socket_fields udpRows midReady hsync
       exact ⟨final, finalReach, finalRows, readyFinal midClock rfl, hFinalPred,
         rfl, rfl, rfl, midClock, midTurn, midMedium, readyStackAfter.linkDue, syncReports.trans midReports,
         syncTcp.trans midTcp, syncUdp.trans midUdp,
-        fun quiet => ⟨empty, sync_preserves_waiting_false udpRows midReady hsync (midQuiet quiet).2⟩,
+        fun quiet => ⟨error.trans (midQuiet quiet).1, sync_preserves_waiting_false udpRows midReady hsync (midQuiet quiet).2⟩,
         finalSt⟩
 
 theorem routeLifecycle_prefix_advance_and_routes

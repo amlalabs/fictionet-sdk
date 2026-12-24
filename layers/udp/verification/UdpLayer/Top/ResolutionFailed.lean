@@ -157,7 +157,7 @@ theorem ResolutionCallRel.refill {X M P R AD : Type}
       obtain ⟨removed, remaining, first, readback, afterRows⟩ :=
         sim_tx_pop_from_rows mem rows related.sim rowView inside read access.row_mut tx.view tail
           s.turn s.chosen (some .AddressUnreachable6) i (q.udp.host.sent + 1)
-          [.addressUnreachable6] rfl (by simp) (Or.inr (ne_unfit inside))
+          [.addressUnreachable6] rfl (by simp)
       have pendingHead : pendingAtRow i tagged = packet :: pendingAtRow i later := by
         rw [split]
         simp only [pendingAtRow, List.filterMap_append, List.filterMap_cons, ↓reduceIte]

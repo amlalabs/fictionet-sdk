@@ -2,12 +2,14 @@ import StackProofs.Effect.Sockets.UdpPullAll
 import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTransports
+import UdpLayer.Top.Pull
 import UdpLayer.Top.SendErrorKept
 
 /-! # A pull leaves no UDP refusal behind
 
 The pulls of `pull_all` end with one that hands nothing up, so no SEND error is noted after them.
-The same holds after `pull_transports`, after a socket sync and after a poll's maintenance. -/
+The same holds after `pull_transports` and after a poll's maintenance. A socket sync pulls nothing and
+notes no error. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -25,7 +27,7 @@ theorem pull_all_told {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr} {tic
   obtain ⟨_, last⟩ := taken.ends
   obtain ⟨p, pull, silent, _⟩ := pull_once_inv last
   cases p with
-  | Nothing => exact UdpLayerTop.pull_nothing_send_error _ pull
+  | Nothing => exact (UdpLayerTop.udp_pull_nothing_no_error _ pull).2
   | Taken | Up _ => cases silent
 
 theorem pull_transports_told {before after : Socks} {tick : U64}
@@ -36,9 +38,10 @@ theorem pull_transports_told {before after : Socks} {tick : U64}
   | quiet idle _ => exact idle
   | drained pulled _ => exact pull_all_told pulled
 
-theorem sync_sockets_slow_told {s : iface.InterfaceOf R MB} {before after : Socks}
-    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) : after.udp.udp.send_error = none := by
-  obtain ⟨_, _, _, _, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
+theorem sync_sockets_slow_keeps_send_error {s : iface.InterfaceOf R MB} {before after : Socks}
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s before = ok after) :
+    after.udp.udp.send_error = before.udp.udp.send_error := by
+  obtain ⟨_, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
   have pair := steps.unblocked .First .First
   change (do
     let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
@@ -49,8 +52,8 @@ theorem sync_sockets_slow_told {s : iface.InterfaceOf R MB} {before after : Sock
   obtain ⟨last, unblocked, pair⟩ := Library.bind_ok_inv pair
   obtain rfl : last = after.udp.udp :=
     congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
-  exact ((UdpLayerTop.unblocked_keeps_send_error _ unblocked).trans
-    (UdpLayerTop.check_sources_keeps_send_error _ steps.checkSources)).trans steps.postDrainEmpty
+  have checked := UdpLayerTop.check_sources_keeps_send_error _ steps.checkSources
+  exact (UdpLayerTop.unblocked_keeps_send_error _ unblocked).trans checked
 
 theorem pull_phase_told {s final : iface.InterfaceOf R MB} {before after : Socks} {quiet : Bool}
     (run : iface.InterfaceOf.pull_phase tcp udp s before = ok (quiet, final, after)) : after.udp.udp.send_error = none := by
@@ -58,7 +61,7 @@ theorem pull_phase_told {s final : iface.InterfaceOf R MB} {before after : Socks
   have sync := calls.sync
   cases sync with
   | same | current _ => exact pull_transports_told calls.reports
-  | synced _ sync => exact sync_sockets_slow_told sync
+  | synced _ sync => exact (sync_sockets_slow_keeps_send_error sync).trans (pull_transports_told calls.reports)
 
 #print axioms pull_phase_told
 

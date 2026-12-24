@@ -9,14 +9,18 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
-theorem Stack.configure_ipv4_withdraw_work (link : ArrayLink) (kept : Usize) :
-    Bounded (Stack.configure_loop0 link kept)
-      (link.addresses_len.val * (1 + (13 + (1 +
-        (fictionet_layer_link.Counted.Link.neighbours_len.cost + 8 *
-          (2 + fictionet_layer_link.Counted.spaced_from.cost +
-            fictionet_layer_link.Counted.Link.ready_at.cost)))))) := by
-  exact Stack.configure_loop0_work link kept _
-    fictionet_layer_link.Counted.Link.withdraw4_configured_work
-    fun link address => fictionet_layer_link.Counted.Link.withdraw_held_address_decreases link address kept
+theorem Stack.configure_ipv4_withdraw_work (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
+    (link : ArrayLink) :
+    Bounded (Stack.configure_loop0 addrs limit link 0#usize)
+      (link.addresses_len.val *
+        (3 + limit.val + fictionet_layer_link.Counted.Link.withdraw4Work link.owed_len.val)) :=
+  Stack.configure_loop0_work addrs limit link 0#usize (fun next => next.owed_len.val ≤ link.owed_len.val) _
+    (fun next address fewer =>
+      fictionet_layer_link.Counted.Link.withdraw4_configured_work next address _ fewer)
+    (fun next at_ address after cost fewer active held run =>
+      have both := fictionet_layer_link.Counted.Link.withdraw_address_decreases next at_ address after cost
+        active held run
+      ⟨both.2.trans fewer, both.1⟩)
+    (le_refl _)
 
 end fictionet_stack.Counted

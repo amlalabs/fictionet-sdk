@@ -39,10 +39,11 @@ theorem ColdWildcardResolvingToEgress.reached {cfg : iface.InterfaceOf R MB} {ef
       exact ⟨at_, firstFollows.trans ((ColdWildcardResolvingHistory.followedBy_arrived _ _ _).trans follows), free⟩
     | acquiring _ _ firstPhase _ ready _ _ _ _ _ lastPhase _ =>
       obtain ⟨_, _, sync, _, _⟩ := ready
-      obtain ⟨first, atPulled, _⟩ := firstPhase.followedBy
+      obtain ⟨first, _, _⟩ := firstPhase.followedBy
       obtain ⟨last, at_, free⟩ := lastPhase.followedBy
-      exact ⟨at_, (first.trans (sync.followedBy atPulled).1).trans
-        ((ColdWildcardResolvingHistory.followedBy_arrived _ _ _).trans last), free⟩
+      have whole := (first.trans sync.followedBy.1).trans
+        ((ColdWildcardResolvingHistory.followedBy_arrived _ _ _).trans last)
+      exact ⟨at_, by simpa only [List.append_nil, List.nil_append] using whole, free⟩
   exact ⟨at_, follows, free, at_.settled free⟩
 
 /-- The regular and the acquiring path, from any reached lookups. -/
@@ -103,7 +104,7 @@ theorem coldWildcardResolving_first_sync_to_egress
     obtain ⟨pulled, first, le, lhe, ie, ihe, firstPhase, firstValid, firstLower, noFirst, noFirstUnit⟩ :=
       coldWildcardResolving_pull_phase storage entries addresses sendFacts hands ipMtu lower valid firstQueued firstPull
     have firstReady := (pull_phase_keeps_ready tcp udp firstPull ready).1
-    obtain ⟨prepared, middle, readied⟩ := coldWildcardResolving_prepare_sockets_bootstrap storage addresses sendFacts
+    obtain ⟨prepared, readied⟩ := coldWildcardResolving_prepare_sockets_bootstrap storage addresses
       firstValid firstPhase.followedBy.2.1 prepare
     have atPrepared := by cases readied with | mk _ _ _ _ at_ => exact at_
     obtain ⟨_, queued⟩ := ColdWildcardResolvingHistory.at_iff_queued.mp atPrepared

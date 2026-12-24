@@ -145,7 +145,7 @@ theorem coldWildcardResolving_report_drain {mem : memory.Memory UM U P Rows Addr
       fun _ _ impossible => (by cases impossible), fun t _ _ hop failed => (sound _ hop failed).elim⟩
   | @step u mid out why _ owed once _ ih =>
     obtain ⟨_, actual⟩ : ∃ p, (udpLayerTakes mem).pull _ _ = ok (p, _) := ⟨_, once⟩
-    obtain ⟨rfl, atRow, l₁, h₁, q₁, wcLog₁, taken, refill⟩ := st.pull_send_error rows [] owed actual
+    obtain ⟨rfl, l₁, h₁, q₁, wcLog₁, taken, refill⟩ := st.pull_send_error rows [] owed actual
     obtain ⟨more, moreLookups, q₂, tagged₂, tracked₂, lookups₂, refusal₂, st₂, logged₂, drained, went⟩ :=
       refill_step st.body.ordered logged refill
     obtain ⟨reports, later, laterLookups, q₃, tagged₃, tracked₃, native, empty, st₃, logged₃, owes, each⟩ :=
@@ -166,7 +166,7 @@ theorem coldWildcardResolving_report_drain {mem : memory.Memory UM U P Rows Addr
           fun _ _ impossible => by cases impossible⟩
     subst lEq hEq
     refine ⟨_ :: reports, (first.append more).append later, moreLookups ++ laterLookups, q₃, tagged₃, tracked₃,
-      .ipRefusal owed atRow actual native, empty,
+      .ipRefusal owed actual native, empty,
       by simpa only [ColdWildcardEgressEvents.append, List.append_assoc] using st₃,
       by simpa only [List.append_assoc] using logged₃, fun occ why' same_ => ?_, fun t ht pos hop failed => ?_⟩
     · obtain ⟨report, event⟩ := reported occ why' same_

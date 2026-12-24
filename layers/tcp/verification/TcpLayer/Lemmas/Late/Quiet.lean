@@ -41,6 +41,29 @@ theorem of_proj_at {entries_ : List (Entry Msg)} {i k : Nat} {x : Event}
   obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp member
   exact ⟨i + j, e, Nat.le_add_right _ _, by rw [← at_, List.getElem?_drop], event⟩
 
+/-- What came at the entry `i` and no later entry acknowledges is unacknowledged in the protocol log. -/
+theorem unacked_of_entries {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : EndpointConfig} {c : Inc Msg} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (ok : c.Ok cfgOf secret tolPpm cfg staleOffer handedOff) {i : Nat} {x : Rx} {more : RecvMore}
+    (came : (entries c.log)[i]? = some (.received x more))
+    (owes : needsAck c.agreed (proj ((entries c.log).take i)) x = true)
+    (none_after : ∀ j t more, i < j → (entries c.log)[j]? = some (.sent t more) →
+      acksRx c.agreed (proj ((entries c.log).take i)) x t = false) :
+    Unacked c (proj ((entries c.log).take i)).length x := by
+  obtain ⟨_, _, _, trace⟩ := ok
+  obtain ⟨at_, before⟩ := proj_at came (x := .received x) rfl
+  refine ⟨at_, (congrArg (needsAck c.agreed · x) before).trans owes, fun k t later sent => ?_⟩
+  obtain ⟨j, e, from_, there, event⟩ := of_proj_at (i := i) sent (Nat.le_of_lt later)
+  obtain ⟨more', rfl⟩ : ∃ more', e = .sent t more' := by
+    have shape := trace.1 e (List.mem_of_getElem? there)
+    cases e with
+    | sent t' more' => cases event; exact ⟨_, rfl⟩
+    | wire e' => cases event; exact shape.elim
+    | user _ call => cases call <;> cases event
+    | _ => cases event
+  have ne : i ≠ j := by rintro rfl; rw [came] at there; cases there
+  exact (congrArg (acksRx c.agreed · x t) before).trans (none_after j t more' (by omega) there)
+
 /-- An ACK owed for 500 ms or more waits for the layer below. -/
 theorem late_ack_waits (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))

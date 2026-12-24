@@ -125,7 +125,7 @@ theorem sender4_built_of_write
       intro wide
       obtain ⟨cidr, inside, same⟩ := List.any_eq_true.mp wide
       have none_ := taken.notBroadcast
-      simp only [bcastHop4, Bool.or_eq_false_iff, List.any_eq_false, decide_eq_true_eq] at none_
+      simp only [bcast4, Bool.or_eq_false_iff, List.any_eq_false, decide_eq_true_eq] at none_
       apply none_.2 cidr inside
       simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at same
       exact ⟨same.1, (natBytes4_inj _ _ (u32_lt src) (directed cidr).isLt same.2).symm⟩

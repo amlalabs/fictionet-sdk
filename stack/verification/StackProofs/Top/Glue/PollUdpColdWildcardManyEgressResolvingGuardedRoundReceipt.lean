@@ -62,8 +62,25 @@ inductive GuardedLowerDrain (driver : device.Device D) (now : time.Instant) (rea
       (rest : GuardedLowerDrain driver now ready base set mid midDev true next nextDev continued finalChanged) :
       GuardedLowerDrain driver now ready base set s dev changed next nextDev continued finalChanged
 
-/-- The pull before the scheduler goes on, from `state` with `history` to the
-sockets `set` with `final`. `reports` is what UDP handed up, in order. -/
+/-- Native `pull_all`, from `state` with `history` to the sockets `set` with `final`. `reports` is what
+UDP handed up, in order. `done` lists its reads, a report that was owed first. -/
+inductive ColdWildcardResolvingGuardedReports (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (ready : State → Prop)
+    (state : State) (history : ColdWildcardResolvingHistory) :
+    Sockets → ColdWildcardResolvingHistory → List Ab → Prop where
+  | taken {after : sockets.udp.UdpSockets UM UE U P Rows Addr} {final : ColdWildcardResolvingHistory}
+      {reads : List (ColdWildcardPullRead UM U P Rows Addr)} {last : ColdWildcardPullRead UM U P Rows Addr}
+      (clock : Stack.impl.last_now state.ifaceState.stack = ok state.ifaceState.stack.last_now)
+      {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp state.ifaceState.stack.last_now = ok (handed, after))
+      (frame : UdpSetAfter udp state.sockets.udp after after.udp (udpPullReports (reads.map (·.answer))))
+      (done : ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
+        state.ifaceState.stack.last_now history final state.sockets.udp.udp after.udp reads last)
+      (atReady : ready { state with sockets := { state.sockets with udp := after } })
+      (at_ : final.At udp c₀ facts₀ n { state.sockets with udp := after }) :
+      ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready state history { state.sockets with udp := after } final
+        (udpPullReports (reads.map (·.answer)))
+
+/-- The pull before the scheduler goes on inside a round. -/
 inductive ColdWildcardResolvingGuardedPull (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize) (ready : State → Prop)
     (state : State) (history : ColdWildcardResolvingHistory) :
@@ -72,20 +89,11 @@ inductive ColdWildcardResolvingGuardedPull (udp : sockets.UdpMemory UM UE U P Ro
   | skipped (udpNext : tx.Stack.tcp_first state.ifaceState.stack = ok false)
       (atReady : ready state) (at_ : history.At udp c₀ facts₀ n state.sockets) :
       ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history state.sockets history []
-  /-- TCP goes next: native `pull_all` runs at the clock of this stack. `done`
-  lists its reads, a report that was owed first. -/
-  | pulled {after : sockets.udp.UdpSockets UM UE U P Rows Addr} {final : ColdWildcardResolvingHistory}
-      {reads : List (ColdWildcardPullRead UM U P Rows Addr)} {last : ColdWildcardPullRead UM U P Rows Addr}
+  /-- TCP goes next: native `pull_all` runs at the clock of this stack. -/
+  | pulled {set : Sockets} {final : ColdWildcardResolvingHistory} {reports : List Ab}
       (tcpNext : tx.Stack.tcp_first state.ifaceState.stack = ok true)
-      (clock : Stack.impl.last_now state.ifaceState.stack = ok state.ifaceState.stack.last_now)
-      {handed : Bool} (run : sockets.udp.UdpSockets.pull_all udp state.sockets.udp state.ifaceState.stack.last_now = ok (handed, after))
-      (frame : UdpSetAfter udp state.sockets.udp after after.udp (udpPullReports (reads.map (·.answer))))
-      (done : ColdWildcardPullAllDone udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n
-        state.ifaceState.stack.last_now history final state.sockets.udp.udp after.udp reads last)
-      (atReady : ready { state with sockets := { state.sockets with udp := after } })
-      (at_ : final.At udp c₀ facts₀ n { state.sockets with udp := after }) :
-      ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history { state.sockets with udp := after } final
-        (udpPullReports (reads.map (·.answer)))
+      (taken : ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready state history set final reports) :
+      ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history set final reports
 
 /-- The transport turn inside a round: the literal native call, and each native
 step it made with the history at the state that step returned. -/
@@ -120,16 +128,21 @@ inductive ColdWildcardResolvingGuardedRound
         before history .Sent out marked middle) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
         history (.next out true) middle []
-  /-- The turn found nothing to send, or the device had no room. The loop resumes when IP has a
-  message to send now, unless the device had no room. -/
-  | ended {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
-      (which : went = .Nothing ∨ went = .Full)
+  /-- The turn found nothing to send. The loop resumes when IP has a message to send now, or when UDP was
+  asked for a datagram and still wants a poll now. -/
+  | ended {out : State} {due waits marked resume : Bool} {middle : ColdWildcardResolvingHistory}
       (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
-        before history went out marked middle) :
+        before history .Nothing out marked middle)
+      (asked : EgressRoundAsked tcp udp udpEmpty tcpIdle start due waits)
+      (goes : StackEffect.goesOn udp out.ifaceState.stack out.sockets.udp.udp waits = ok resume) :
       ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
-        history (.stop out
-          (match (generalizing := false) went with | .Full => marked | _ => marked || StackEffect.owesNow out.ifaceState.stack)
-          (match (generalizing := false) went with | .Full => false | _ => StackEffect.owesNow out.ifaceState.stack)) middle []
+        history (.stop out (marked || resume) resume) middle []
+  /-- The device had no room, and the loop ends. -/
+  | full {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
+      (turn : ColdWildcardResolvingGuardedTurn driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start
+        before history .Full out marked middle) :
+      ColdWildcardResolvingGuardedRound driver now tcp udp isIp udpEmpty tcpIdle c₀ facts₀ n ready start before
+        history (.stop out marked false) middle []
   /-- The turn answered `Retry` and the lower step had no frame. The loop may resume later. -/
   | lowerEnded {went : iface.Went} {out : State} {marked : Bool} {middle : ColdWildcardResolvingHistory}
       {stack : Stack R MB} {dev : D}
@@ -199,21 +212,54 @@ theorem GuardedLowerDrain.run {base : iface.InterfaceOf R MB} {set : Sockets} {s
   | sent step _ _ ih => exact ⟨.sent step ih.1, ih.2⟩
 
 /-- What holds where the pull ends. -/
+theorem ColdWildcardResolvingGuardedReports.reached {state : State} {history final : ColdWildcardResolvingHistory}
+    {set : Sockets} {reports : List Ab}
+    (pull : ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready state history set final reports) :
+    ready { state with sockets := set } ∧ final.At udp c₀ facts₀ n set ∧ history.Extends final := by
+  obtain ⟨_, _, _, done, atReady, at_⟩ := pull
+  obtain ⟨_, _, _, _, _, totals⟩ := done.trace
+  obtain ⟨ordinary, ordinaryEq⟩ := totals.ordinary
+  have pulls := totals.pulls
+  have wildcards := totals.wildcards
+  dsimp only [ColdWildcardResolvingHistory.pullAt] at ordinaryEq pulls wildcards
+  have events : final.base.events = history.base.events.append ⟨ordinary, _, _⟩ :=
+    congr (congrArg₂ ColdWildcardEgressEvents.mk ordinaryEq pulls) wildcards
+  exact ⟨atReady, at_, _, _, events, totals.log⟩
+
+/-- The same reports with a condition that the native `pull_all` keeps. -/
+theorem ColdWildcardResolvingGuardedReports.with_ready {any ready : State → Prop} {state : State}
+    {history final : ColdWildcardResolvingHistory} {set : Sockets} {reports : List Ab}
+    (pull : ColdWildcardResolvingGuardedReports udp c₀ facts₀ n any state history set final reports)
+    (keeps : ∀ {after : sockets.udp.UdpSockets UM UE U P Rows Addr} {tick : U64} {handed : Bool},
+      Stack.impl.last_now state.ifaceState.stack = ok tick →
+      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after) →
+      ready { state with sockets := { state.sockets with udp := after } }) :
+    ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready state history set final reports := by
+  cases pull with
+  | taken clock run frame done _ at_ => exact .taken clock run frame done (keeps clock run) at_
+
 theorem ColdWildcardResolvingGuardedPull.reached {state : State} {history final : ColdWildcardResolvingHistory}
     {set : Sockets} {reports : List Ab}
     (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history set final reports) :
     ready { state with sockets := set } ∧ final.At udp c₀ facts₀ n set ∧ history.Extends final := by
   cases pull with
   | skipped _ atReady at_ => exact ⟨atReady, at_, history.extends_self⟩
-  | pulled _ _ _ _ done atReady at_ =>
-    obtain ⟨_, _, _, _, _, totals⟩ := done.trace
-    obtain ⟨ordinary, ordinaryEq⟩ := totals.ordinary
-    have pulls := totals.pulls
-    have wildcards := totals.wildcards
-    dsimp only [ColdWildcardResolvingHistory.pullAt] at ordinaryEq pulls wildcards
-    have events : final.base.events = history.base.events.append ⟨ordinary, _, _⟩ :=
-      congr (congrArg₂ ColdWildcardEgressEvents.mk ordinaryEq pulls) wildcards
-    exact ⟨atReady, at_, _, _, events, totals.log⟩
+  | pulled _ taken => exact taken.reached
+
+/-- A pull receipt with a condition that holds where the pull began and that the
+native `pull_all` keeps. -/
+theorem ColdWildcardResolvingGuardedPull.with_ready {any ready : State → Prop} {state : State}
+    {history final : ColdWildcardResolvingHistory} {set : Sockets} {reports : List Ab}
+    (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n any state history set final reports)
+    (atStart : ready state)
+    (keeps : ∀ {after : sockets.udp.UdpSockets UM UE U P Rows Addr} {tick : U64} {handed : Bool},
+      Stack.impl.last_now state.ifaceState.stack = ok tick →
+      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after) →
+      ready { state with sockets := { state.sockets with udp := after } }) :
+    ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history set final reports := by
+  cases pull with
+  | skipped udpNext _ at_ => exact .skipped udpNext atStart at_
+  | pulled tcpNext taken => exact .pulled tcpNext (taken.with_ready keeps)
 
 /-- What holds at the state a round returned, whether the loop stops there or
 goes on. -/
@@ -224,14 +270,17 @@ theorem ColdWildcardResolvingGuardedRound.reached {start : State} {before : Bool
     ready result.state ∧ final.At udp c₀ facts₀ n result.state.sockets ∧ history.Extends final := by
   cases round with
   | idle _ atReady at_ => exact ⟨atReady, at_, history.extends_self⟩
-  | sent turn | ended _ turn => exact turn.path.reached
+  | sent turn | ended turn | full turn => exact turn.path.reached
   | lowerEnded turn _ _ _ atReady => exact ⟨atReady, turn.path.reached.2⟩
   | lowerFull turn _ _ pull | drainFull turn _ _ _ _ pull | drained turn _ _ _ pull =>
     obtain ⟨atReady, at_, extend⟩ := pull.reached
     exact ⟨atReady, at_, turn.path.reached.2.2.trans extend⟩
 
 #print axioms GuardedLowerDrain.run
+#print axioms ColdWildcardResolvingGuardedReports.reached
+#print axioms ColdWildcardResolvingGuardedReports.with_ready
 #print axioms ColdWildcardResolvingGuardedPull.reached
+#print axioms ColdWildcardResolvingGuardedPull.with_ready
 #print axioms ColdWildcardResolvingGuardedRound.reached
 
 end StackGlue.Poll

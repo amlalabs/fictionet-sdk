@@ -187,7 +187,7 @@ theorem send_boot_sim
                          fun i hi hsi => by rw [hsame] at hsi; rw [hupBF]; exact hgn i hi hsi, hperm⟩
     case boot => exact boot_same hs.boot rfl hsame
   · -- Queued on the permitted socket: `.take`, from 0.0.0.0.
-    obtain ⟨at', met', pay', hpq⟩ := htrue rfl
+    obtain ⟨at', gap, met', pay', hpq⟩ := htrue rfl
     have hpaylen' := hpq.pay_len
     have hv' := hpq.view
     have hkeep := hpq.keeps
@@ -281,24 +281,7 @@ theorem send_boot_sim
         · subst e'; rw [ite_eq_left rfl, Result.ok.injEq, Option.some.injEq] at hsi; subst hsi
           simp only [↓reduceIte]
           refine { handle := (by rw [hup]; exact h0.handle), rx := RxQueue.socket h0.rx rfl rfl rfl rfl, tx := ⟨_, met', pay', { view := hv', cap := (by rw [hpaylen']; exact hcap0), sends := ?_ }⟩ }
-          have hkeep_fa : ∀ {l1 : List Meta} {l2 : List Udp.Host.Taken},
-              List.Forall₂ (SendOf c pay0.val) l1 l2 →
-              (∀ e ∈ l1, octetsOf pay'.val e = octetsOf pay0.val e) →
-              List.Forall₂ (SendOf c pay'.val) l1 l2 := by
-            intro l1 l2 hfa hk
-            induction hfa with
-            | nil => exact .nil
-            | cons h _ ih =>
-              refine .cons ?_ (ih fun e he => hk e (List.mem_cons_of_mem _ he))
-              exact { h with data := by rw [hk _ List.mem_cons_self]; exact h.data }
-          have hfa_app : ∀ {l1 l1' : List Meta}
-              {l2 l2' : List Udp.Host.Taken},
-              List.Forall₂ (SendOf c pay'.val) l1 l2 → List.Forall₂ (SendOf c pay'.val) l1' l2' →
-              List.Forall₂ (SendOf c pay'.val) (l1 ++ l1') (l2 ++ l2') := fun h1 h2 => by
-            induction h1 with
-            | nil => exact h2
-            | cons h _ ih => exact .cons h ih
-          exact hfa_app (hkeep_fa hfa0 hkeep) (List.Forall₂.cons hsendOf .nil)
+          exact sends_moved hfa0 hkeep hsendOf
         · have hev : i.val ≠ j.val := fun ev => e' (UScalar.eq_of_val_eq ev)
           rw [ite_eq_right e'] at hsi
           simp only [hev, ↓reduceIte]

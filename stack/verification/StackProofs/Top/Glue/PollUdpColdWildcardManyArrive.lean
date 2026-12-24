@@ -129,7 +129,7 @@ theorem ColdWildcardManyTableState.arrive {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨ev, out, factual, step, below, above, sending, errors, notHeld, hands, rx, sameQueues, keep,
     runs, kept, body, sound⟩ := st.body.arrive storage layerFacts st.run st.kept evidence run
   exact ⟨ev, out, factual, step, below, above, sending, errors, notHeld, hands, rx, sameQueues, keep,
-    ⟨runs, kept, body.config.send_error, body, sound st.slotSound⟩⟩
+    ⟨runs, kept, body, sound st.slotSound⟩⟩
 
 /-- The whole relation over one actual native arrival, for any finite number of
 tracked wildcards, none included, with or without a pending local refusal. -/

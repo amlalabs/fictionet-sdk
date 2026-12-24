@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollConfigureHeld4
 import StackProofs.Top.Glue.PollConfigureLinkHeld
@@ -91,6 +92,8 @@ private theorem loop1_broadcasts {addrs4 : Array Cidr4 8#usize} {len : Usize} :
             cases Library.ok_inj part'
             exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨rfl, rfl, rfl, rfl⟩ := same
+      obtain ⟨_, _, run3⟩ := Library.bind_ok_inv run3
+      obtain ⟨_, _, run3'⟩ := Library.bind_ok_inv run3'
       obtain ⟨_, _, run4⟩ := Library.bind_ok_inv run3
       obtain ⟨_, _, run4'⟩ := Library.bind_ok_inv run3'
       obtain ⟨at1, step, rest⟩ := Library.bind_ok_inv run4
@@ -182,7 +185,9 @@ theorem NativeStackConfigureStages.link4_unchanged
   have count : later.link.addresses_len.val ≤ 4 := by
     rw [still.count, rest.count, set.2]
     exact few
-  have link4 : again.linkV4 = later.link := again.linkV4_same count (by rw [holds, given, lengths])
+  have link4 : again.linkV4 = later.link := again.linkV4_same count (by
+    rw [← lengths, holds]
+    exact given)
   -- The broadcasts are the same list.
   have alike : IpLayerTop.SameAddrs4 (ipMem R MB) { first.hostTaken with v4_len := 0#usize }
       { again.hostTaken with v4_len := 0#usize } :=

@@ -99,14 +99,19 @@ theorem ToldRows.resolve4 {now : U64} {address : U32} (h : ToldRows told a)
   | @taken count at_ p _ _ _ _ len place spot tail =>
     cases tail with
     | noCredit _ _ _ _ => exact h
-    | @write rows rowsMut before n back put used1 due s1 _ _ _ _ _ forget asMut write _ ask =>
+    | @write rows rowsMut before n back put used1 due s1 _ asRef read _ _ forget asMut write _ ask =>
       rw [forget_neighbour_hint_eq, ok.injEq] at forget
       subst forget
       change Mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut a.neighbours = ok (rowsMut, back) at asMut
       rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
       obtain ⟨rfl, rfl⟩ := asMut
-      obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
-      exact h.written parts (by rw [(ask_at_step_kept ask).unchanged.1]; exact wrote _) fun live => by cases live.1
+      rw [mem_nb_ref, ok.injEq] at asRef
+      subst asRef
+      obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours p n put write
+      obtain rfl := Option.some.inj ((LinkLayerResCap.slice_index_ok_bounds a.neighbours p before read).2.symm.trans here)
+      exact h.written (row := lookupRow at_ count (pendingAt at_ count before) address before) parts
+        (by rw [(ask_at_step_kept ask).unchanged.1]; exact wrote _) fun live => absurd live.1
+          (isPending_ne_resolved (lookupRow_pending _ _ _ _))
 
 theorem ToldRows.failDueArp {now : U64} (h : ToldRows told a) (ran : Link.fail_due_arp Mem a now = ok b) :
     ToldRows told b :=
@@ -137,9 +142,8 @@ theorem ToldRows.writeRequest {out out_ : Slice U8} (h : ToldRows told a)
   · obtain ⟨_, _, asMut, n, put, sent, index, rows⟩ := (other last).rows
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
-    obtain ⟨_, here, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
-    exact h.written (row := { n with sent := sent, asked := .At a.now }) parts (by rw [rows]; exact wrote _)
-      (h n (List.mem_of_getElem? here))
+    obtain ⟨_, _, wrote⟩ := LinkLayerResCap.slice_index_mut_ok_bounds a.neighbours at_ n put index
+    exact h.written parts (by rw [rows]; exact wrote _) fun live => by cases live.1
 
 theorem ToldRows.destination {hop : fictionet_core.addresses.Address} {o : Option (Std.Array U8 6#usize)}
     (h : ToldRows told a) (ran : Link.destination_for_send Mem a hop = ok (o, b)) : ToldRows told b := by
@@ -157,7 +161,7 @@ theorem ToldRows.set_ipv4_broadcasts {broadcasts : Slice U32} (h : ToldRows told
   have old := List.getElem?_eq_getElem low
   obtain ⟨struck, others⟩ := LinkLayerTop.set_ipv4_broadcasts_row ran i _ _ old (List.getElem?_eq_getElem inside)
   rw [(set_ipv4_broadcasts_settings ran).1] at live
-  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast4 Mem b (a.neighbours.val[i]).address = ok true
+  by_cases is : i < a.neighbours_used.val ∧ Link.broadcast_hop4 Mem b (a.neighbours.val[i]).address = ok true
   · exfalso
     rcases struck is.1 is.2 with ⟨gone, _⟩ | ⟨stays, _⟩
     · rw [gone, LinkEffect.no_neighbour_eq] at live
@@ -179,6 +183,6 @@ theorem ToldRows.set_ipv4_broadcasts {broadcasts : Slice U32} (h : ToldRows told
       have yes : answer = true := iff.mpr (by
         rw [Array.val_to_slice]
         exact broadcast_iff.mpr broadcast)
-      exact is ⟨used, by rw [run, yes]⟩
+      exact is ⟨used, LinkStationSend.broadcast_hop4_of_broadcast4 Mem b _ (by rw [run, yes])⟩
 
 end LinkLayerArp

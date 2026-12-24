@@ -108,11 +108,11 @@ theorem answer4_loopback {cfg : HostConfig} {on : Bool} {ch : Whole.Choices} {no
 /-- It is validly configured when `d` is a unicast address, not held, and no broadcast
 address of the host. -/
 theorem configOk_withTaken4 (valid : ConfigOk c e4 e6 g4 g6) (unicast : unicastSource4 d = true)
-    (quiet : bcastHop4 e4 d = false) : ConfigOk (ownSources c) (withTaken4 e4 d) e6 g4 g6 := by
+    (quiet : bcast4 e4 d = false) : ConfigOk (ownSources c) (withTaken4 e4 d) e6 g4 g6 := by
   simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
   obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
   have no32 : ¬ (32#u8 : U8).val < 31 := by decide
-  unfold bcastHop4 at quiet
+  unfold bcast4 at quiet
   rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
   exact {
     mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := valid.hop_limit_pos

@@ -593,10 +593,10 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     subst o
     decide
   case alive_sync =>
-    refine alive_sync_backoff unchanged alive hostFields.last_keep_alive_eq (oldOnNewLog ?_)
+    refine alive_sync_backoff unchanged outstanding alive hostFields.last_keep_alive_eq (oldOnNewLog ?_)
     intro o mem
     simp [Fld.logReads] at mem
-    rcases mem with rfl | rfl <;> decide
+    rcases mem with rfl | rfl | rfl <;> decide
   case ack_allowance_sync =>
     refine ack_allowance_sync_backoff hrm unchanged ackCause (oldOnNewLog ?_)
     intro o mem

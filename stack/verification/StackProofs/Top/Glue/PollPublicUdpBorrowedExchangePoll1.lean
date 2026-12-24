@@ -411,7 +411,16 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       rfl)
     rw [ite_eq_left (by decide)]
     have owes : StackEffect.owesNow iface2.stack = false := udp_step_sent_owes_nothing hUdpStep1 hIcmp
-    exact thenOk hTurn (by simp only [Std.uncurry_apply_pair, owes, Bool.or_false])
+    have noWake : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        borrowUdpMem sAfterUdp.udp.udp = ok core.num.U64.MAX := by
+      have hNextNone : Udp.next_sender borrowUdpMem uAfter = ok none :=
+        borrow_udp_next_sender_none uAfter rowAEmpty rowB' rfl (by change (1#usize : Usize).val < 2; decide)
+          hQEmptyLen rfl
+      have hDef : uAfter.deferred_at = core.num.U64.MAX := hUdpDef
+      change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake borrowUdpMem uAfter = _
+      unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      simp [hDef, hNextNone]
+    exact thenOk hTurn (thenOk (StackEffect.goesOn_later owes noWake (by decide)) rfl)
   have hEgressUntil := egress_phase_of_run (driver := bareIpLoopbackDevice) (now := iface1.now)
     (tcp := borrowTcpSocketsMemory) (udp := borrowUdpSockMem)
     (isIp := true) (udpEmpty := false) (tcpIdle := false)
@@ -591,11 +600,10 @@ theorem borrowed_udp_loopback_poll1_egress
     _, _, hSyncUdp, hView', hOct'⟩ :=
     borrow_sync_sockets_slow (s₅ := clockedSockets s₅ iface1.stack.last_now) cfg
       (by rw [clockedSockets_udp, hUdpState]) (by rw [clockedSockets_config_gen, hConfigGen0])
-      (by rw [clockedSockets_udp, hUdpState]; exact start.udpSendErr)
       (by rw [clockedSockets_udp, hUdpState]; exact start.udpDeferredAt)
       (by rw [hTcpEqC]; exact start.tcpMtu)
       (by rw [hTcpEqC]; exact start.tcpDeferredMask)
-      view hLoc hRem hEnt (by omega)
+      view hLoc hRem hEnt
   have hM'Eq : ({ m with entry := .Outbound portA .Held 0#u8 none .Want } : Meta) = m := by
     cases m; simp only at hEnt; subst hEnt; rfl
   rw [hM'Eq] at hView' hOct'

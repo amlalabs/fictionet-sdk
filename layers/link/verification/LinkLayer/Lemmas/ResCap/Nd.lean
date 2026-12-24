@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Discovery.Timers
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -535,56 +536,10 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       rw [step, ok.injEq] at hnext; subst hnext
       have one : (1#usize).val = 1 := rfl
       exact ih next y r (by omega) (by omega) nextCap run
-  unfold discovery.Link.timers at h
-  obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, serial0, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9,
-    i10, i11, nc, i12, told, rn, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22, dfr0, ldf0, pdf0⟩
-  let nd0 : ArrayNd := {
-    own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
-    reachable_ms := i4, retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7,
-    dad_transmits := i8, solicitations := i9, solicit_at := i10,
-    random := i11, nonces := nc, generation := i12, router_told := told, router_next := rn, dests := a2, enabled := e, enabled_at := i13,
-    rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 }
-  let s0 : ArrayLink := {
-    medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
-    broadcasts_capacity := bc0, broadcasts_len := bl0,
-    neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u, resolution_serial := serial0, nd := nd0,
-    owed := t5, owed_start := i16, owed_len := i17, owed_up := a3, owed_up_start := i18,
-    owed_up_len := i19, upward_notices := unot0, now := i20, due := i21, arp_due := i22,
-    deferred := dfr0, last_deferral := ldf0, prior_deferral := pdf0 }
-  have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
-  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, serial1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
-  let s1 : ArrayLink := {
-    medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a4, addresses := t6, addresses_len := i23, ipv4_broadcasts := a5,
-    broadcasts_capacity := bc1, broadcasts_len := bl1,
-    neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, resolution_serial := serial1, nd := n, owed := t8, owed_start := i25, owed_len := i26,
-    owed_up := a6, owed_up_start := i27, owed_up_len := i28, upward_notices := unot1, now := i29, due := i30,
-    arp_due := i31, deferred := dfr, last_deferral := ldf, prior_deferral := pdf }
-  have hrs1 : ResCapInv s1 := hloop1 8 s0 s1 0#usize (by decide) rfl hrs0 hr1
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨r2, hr2, h⟩ := result_bind_eq_ok h
-  rcases r2 with ⟨med, recv, mtu, mac, addresses, addrLen, broadcasts, bcCap, bcLen,
-    neighbours, used, hint, keep, unreachable, serial2, nd1, owed, owedStart, owedLen,
-    owedUp, upStart, upLen, upward, clock, due, arpDue, deferred, lastDef, priorDef⟩
-  let s2 : ArrayLink := {
-    medium := med, receive_limit := recv, device_mtu := mtu, address := mac,
-    addresses := addresses, addresses_len := addrLen, ipv4_broadcasts := broadcasts,
-    broadcasts_capacity := bcCap, broadcasts_len := bcLen, neighbours := neighbours,
-    neighbours_used := used, neighbour_hint := hint, keep_ms := keep, unreachable_ms := unreachable, resolution_serial := serial2,
-    nd := nd1, owed := owed, owed_start := owedStart, owed_len := owedLen,
-    owed_up := owedUp, owed_up_start := upStart, owed_up_len := upLen, upward_notices := upward,
-    now := clock, due := due, arp_due := arpDue, deferred := deferred, last_deferral := lastDef,
-    prior_deferral := priorDef }
-  have hrs2 : ResCapInv s2 := hloop2 2 s1 s2 0#usize (by decide) rfl hrs1 hr2
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  rw [ok.injEq] at h; subst h
-  exact resCapInv_frame hrs2 rfl rfl (le_refl _)
+  obtain ⟨r0, r1, r2, _, hr0, hr1, hr2, -, rfl⟩ := LinkEffect.timers_steps Mem h
+  have hrs0 := hloop0 s.nd.own_len.val s (LinkEffect.linkOfRow49 r0) 0#usize (Nat.zero_le _) (by simp) hr hr0
+  have hrs1 := hloop1 8 _ (LinkEffect.linkOfRow r1) 0#usize (by decide) rfl hrs0 hr1
+  exact resCapInv_frame (hloop2 2 _ (LinkEffect.linkOfRow r2) 0#usize (by decide) rfl hrs1 hr2) rfl rfl (le_refl _)
 
 private theorem resolve6_now_preserves_resCapInv {s s' : ArrayLink} {now : U64} {addr : U128}
     (hr : ResCapInv s) (h : discovery.Link.resolve6_now Mem s now addr = ok s') :

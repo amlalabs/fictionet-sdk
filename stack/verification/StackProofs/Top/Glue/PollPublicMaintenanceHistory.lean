@@ -1,5 +1,5 @@
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingState
 import StackProofs.Top.Glue.PollPublicMaintenanceLower
-import StackProofs.Top.Glue.PollUdpColdWildcardManyResolvingPublicIngress
 
 /-! # A public `poll_maintenance` call between other calls
 

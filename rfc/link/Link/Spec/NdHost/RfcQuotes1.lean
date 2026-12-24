@@ -34,7 +34,7 @@ in `Link.Arp`.
 | RFC 4861 6.3.4, 6.3.5 | Default Router List: create, refresh, time out; retain at least two; removal makes dependent destinations redo next-hop determination | `routerUpdate`, `RouterRetention`, `DestinationCache.dropRouter` |
 | RFC 4861 6.3.4, 7.2, 7.3.3 | An RA's source link-layer address is recorded with IsRouter TRUE; a new or changed entry is STALE; without the option only IsRouter changes | `raLearn` |
 | RFC 4861 6.3.6 | Prefer routers not INCOMPLETE; otherwise round-robin: in list order from the place after the last router passed over, wrapping | `SelectsRouter`, `RoundRobin`, `nextInTurn`, `passOver` |
-| RFC 4861 6.3.7 | Up to three RS, a random initial delay of at most one second, at least four seconds apart, none after an RA with nonzero lifetime answers one | `RsTimes` |
+| RFC 4861 6.3.7 | Up to three RS, a random initial delay of at most one second, at least four seconds apart, none after an RA with nonzero lifetime answers one | `RsTimes`, `RsOwed` |
 | RFC 4861 7.2.1; RFC 4862 5.4.2 | Join all-nodes and every assigned or tentative address's solicited-node group; never leave a group still used | `Memberships` |
 | RFC 4861 7.2.2 | Address resolution creates an INCOMPLETE entry, keeps a queue of at least one packet replacing the oldest, retransmits at most once per RetransTimer, and after MAX_MULTICAST_SOLICIT reports code 3 for every queued packet | `nudStep`, `enqueue`, `QueueCapacity`, `NsSpacing`, `solicitationSource` |
 | RFC 4861 7.2.3 | NS from a specified source with SLLA creates a STALE entry or updates a changed address to STALE; IsRouter FALSE when created and never modified; an unspecified source changes nothing | `nsLearn` |

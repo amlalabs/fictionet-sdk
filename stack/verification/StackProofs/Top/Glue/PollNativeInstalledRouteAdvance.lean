@@ -21,7 +21,7 @@ theorem NativeInterfaceConfigureRun.advance_installed_routes
     InstalledRoutesFrom after (if accepted then requested else applied) := by
   cases accepted with
   | false =>
-    have same := stack_configure_native_refused step.native
+    have same := (stack_configure_native_refused step.native).1
     simpa [InstalledRoutesFrom, InstalledContextRoutes, same] using installed
   | true =>
     have actual := congrArg (fun state : iface.InterfaceOf R MB => state.cx.addressing) step.returned

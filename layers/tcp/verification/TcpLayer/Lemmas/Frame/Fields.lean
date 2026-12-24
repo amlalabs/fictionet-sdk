@@ -482,7 +482,9 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
       ((row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes) ↔
         probesAnswered inc.agreed inc.proto = true)) ∧
     (row.state ≠ .TimeWait →
-      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0)
+      ∀ t0, lastKeepAliveTime inc.agreed inc.proto = some t0 → row.last_keep_alive.val = t0) ∧
+    KeepAliveRests row.state row.send.una row.send.max row.idle row.keep_alive_from
+      row.last_keep_alive inc.agreed (entries inc.log)
   | .ack_allowance_sync => HasFourTuple row.state → row.state ≠ .SynSent →
     row.recv.unacknowledged.val ≤ (ackAllowance inc.agreed inc.proto).1 ∧
     ((ackAllowance inc.agreed inc.proto).2 = true → row.recv.unacknowledged = 0#u8) ∧

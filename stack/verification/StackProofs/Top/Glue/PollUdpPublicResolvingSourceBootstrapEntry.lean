@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpSplitSendState
 import UdpLayer.Lemmas.QueueRevoke
+import UdpLayer.Top.SendQueue
 import UdpLayer.Effect.FindAcquiring
 
 /-! # A datagram queued from 0.0.0.0 under the bootstrap permission
@@ -51,6 +52,19 @@ structure BootstrapUdpEntry (occ : BootstrapUdpOccurrence) (check : SourceCheck)
 def IsBootstrapMeta (m : Meta) : Prop :=
   ∃ port check tos hop df, m.entry = .Outbound port check tos hop df ∧
     (check = .Unspecified ∨ check = .Revoked)
+
+/-- An entry is read by the datagram it stands for. -/
+theorem BootstrapUdpEntry.same {occ : BootstrapUdpOccurrence} {check : SourceCheck} {pay pay' : List U8} {m m' : Meta}
+    (entry : BootstrapUdpEntry occ check pay m) (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) :
+    BootstrapUdpEntry occ check pay' m' := by
+  obtain ⟨local_, remote, port, _, sent, octets⟩ := UdpLayerTop.Waiting.mk.inj same_
+  exact ⟨entry.checkOf, local_.trans entry.localEq, remote.trans entry.remoteEq, port.trans entry.portEq,
+    octets.trans entry.octetsEq, sent.trans entry.entryEq⟩
+
+theorem isBootstrapMeta_same {pay pay' : List U8} {m m' : Meta}
+    (same_ : UdpLayerTop.waitingOf pay' m' = UdpLayerTop.waitingOf pay m) : IsBootstrapMeta m' ↔ IsBootstrapMeta m := by
+  unfold IsBootstrapMeta
+  rw [(UdpLayerTop.Waiting.mk.inj same_).2.2.2.2.1]
 
 /-- A queued datagram, its index in its row's native FIFO, and its native check. -/
 structure BootstrapUdpTracked where

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_reroute4_loop
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_broadcast_hop4_loop
+public import FictionetLayerIp.Groups.v4_broadcast_hop4
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_for_at

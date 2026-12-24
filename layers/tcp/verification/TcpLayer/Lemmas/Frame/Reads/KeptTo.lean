@@ -124,7 +124,8 @@ def Fld.rowReads : Fld → List Part
   | .ecn_setup_syn_ack => [.state, .agreed, .sendUna, .sendIss]
   | .urgent_sync => [.state, .sendColdUrgent, .sendIss]
   | .alive_sync =>
-    [.state, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .sendWindow, .probeAnswered]
+    [.state, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom, .sendWindow, .probeAnswered,
+      .sendUna, .sendMax]
   | .ack_allowance_sync =>
     [.state, .recvUnack, .ackOwed, .recvBuffer, .recvEdge, .recvNext, .agreed]
   | .ack_owed_read => [.state, .ackOwed]
@@ -496,7 +497,7 @@ def Fld.logReads : Fld → List Obs
   | .ecn_sync => [.ecnF]
   | .path_room => [.pathRoom]
   | .urgent_sync => [.streams, .snd]
-  | .alive_sync => [.alive, .rxProc]
+  | .alive_sync => [.alive, .rxProc, .pfx]
   | .ack_allowance_sync => [.ackAllowance, .owed]
   | .ack_owed_read => [.ackAllowance, .owed, .ackSince]
   | .retrans_sync => [.stall, .pfx, .calls]

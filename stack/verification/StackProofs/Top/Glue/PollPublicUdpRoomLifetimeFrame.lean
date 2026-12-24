@@ -44,6 +44,11 @@ structure UdpTableSteady (udp : sockets.UdpMemory UM UE U P Rows Addr) (before a
   some_ : ∀ i row, (rowsOf udp).row before.udp.rows i = ok (some row) →
     ∃ next, (rowsOf udp).row after.udp.rows i = ok (some next) ∧ UdpRowSteady (memOf udp) row next
   none_ : ∀ i, (rowsOf udp).row before.udp.rows i = ok none → (rowsOf udp).row after.udp.rows i = ok none
+  /-- A bound row under a place taken from 0.0.0.0 keeps the permission. -/
+  permit : ∀ old (i : Usize) e row next, (entriesOf udp).as_ref before.entries = ok old → old.val[i.val]? = some e →
+    e.pending.len ≠ core.num.Usize.MAX → e.pending.bootstrap = true →
+    (rowsOf udp).row before.udp.rows i = ok (some row) → row.port ≠ 0#u16 → row.bootstrap = .Acquiring →
+    (rowsOf udp).row after.udp.rows i = ok (some next) → next.bootstrap = .Acquiring
 
 theorem UdpTxAged.payload {mem : memory.Memory UM U P Rows Addr} {q q' : Queue U P} (aged : UdpTxAged mem q q') :
     q'.payload = q.payload := by
@@ -69,9 +74,20 @@ theorem UdpEntryAged.steady {before after : sockets.UdpEntry} (aged : UdpEntryAg
   · exact .inl h
   · exact .inr ⟨named, named, rfl, rfl, rfl⟩
 
+theorem UdpRowsAged.permitted {mem : memory.Memory UM U P Rows Addr} {before after : Rows}
+    (aged : UdpRowsAged mem before after) {i : Usize} {row next : Socket U P}
+    (was : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok (some row))
+    (held : row.bootstrap = .Acquiring)
+    (now : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next)) :
+    next.bootstrap = .Acquiring := by
+  obtain ⟨_, read, held'⟩ := aged.permit i row was held
+  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans now))
+  exact held'
+
 theorem UdpTableAged.steady {before after : UdpSocks} (aged : UdpTableAged udp before after) :
     UdpTableSteady udp before after := by
-  refine ⟨aged.set, aged.count, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_⟩
+  refine ⟨aged.set, aged.count, fun old read => ?_, aged.rows.count, fun i row h => ?_, aged.rows.none_,
+    fun _ _ _ _ _ _ _ _ _ was _ held now => aged.rows.permitted was held now⟩
   · obtain ⟨new, readNew, size, each⟩ := aged.entries old read
     exact ⟨new, readNew, size, fun i e h => (each i e h).imp fun _ h => ⟨h.1, h.2.steady⟩⟩
   · obtain ⟨next, read, a⟩ := aged.rows.some_ i row h
@@ -365,7 +381,8 @@ theorem UdpSplitEntryWritten.steady {before after : UdpSocks} {slot : Usize} {en
     (set : after.set = before.set) (count : after.count = before.count)
     (rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows) : UdpTableSteady udp before after := by
   obtain ⟨old, new, read, readNew, at_, isNew⟩ := wrote
-  refine ⟨set, count, fun old' read' => ?_, rows.count, fun i row h => ?_, rows.none_⟩
+  refine ⟨set, count, fun old' read' => ?_, rows.count, fun i row h => ?_, rows.none_,
+    fun _ _ _ _ _ _ _ _ _ was _ held now => rows.permitted was held now⟩
   case refine_2 =>
     obtain ⟨row', h', aged⟩ := rows.some_ i row h
     exact ⟨row', h', aged.tx, fun _ => ⟨aged.port, aged.address, aged.remote⟩⟩

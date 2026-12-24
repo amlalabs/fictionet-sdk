@@ -38,7 +38,7 @@ def IpEvolvedState.holds4 (st : IpEvolvedState) (address : U32) : Bool :=
 give it to the host, the host does not hold it, it is no broadcast address of the host's
 networks, and the source is none of the host's own unless the host talks to itself. -/
 def IpEvolvedState.takenFor4 (st : IpEvolvedState) (at_ : U64) (p : List UInt8) : TakenAddress :=
-  if !bcastHop4 st.addrs4 (wireDestination4 p) && (st.q.loopback || !st.holds4 (wireSource4 p)) then
+  if !bcast4 st.addrs4 (wireDestination4 p) && (st.q.loopback || !st.holds4 (wireSource4 p)) then
     if st.takes4 at_ (wireDestination4 p) && !st.holds4 (wireDestination4 p) then
       { v4 := some (wireDestination4 p)
         connected := takenDirect4 st.addrs4 (wireDestination4 p) (wireSource4 p) }

@@ -49,6 +49,23 @@ theorem perm_flatMap_set {α : Type} (g : Nat → List α) (n k : Nat) (x : α) 
         exact List.Perm.append_left _ (List.perm_append_comm)
       exact h1.trans h2
 
+/-- The entries of a queue stand for the sends they stood for once their runs
+are moved with their octets, and one more behind them for its own. -/
+theorem sends_moved {c : Cfg} {pay pay' : List U8} {gap : Nat} {es : List Meta} {g : List Udp.Host.Taken}
+    {m : Meta} {t : Udp.Host.Taken} (sends : List.Forall₂ (SendOf c pay) es g)
+    (keeps : ∀ e ∈ es, octetsOf pay' (moved gap e) = octetsOf pay e) (last : SendOf c pay' m t) :
+    List.Forall₂ (SendOf c pay') (es.map (moved gap) ++ [m]) (g ++ [t]) := by
+  induction sends with
+  | nil => exact .cons last .nil
+  | cons h _ ih =>
+    refine .cons ?_ (ih fun e he => keeps e (List.mem_cons_of_mem _ he))
+    obtain ⟨parts, outbound⟩ := h.outbound
+    exact { h with
+      outbound := ⟨parts, { outbound with
+        source := outbound.source.imp (fun s => { s with })
+          (.imp (fun s => { s with }) fun s => { s with boot := { s.boot with } }) }⟩
+      data := by rw [keeps _ List.mem_cons_self]; exact h.data }
+
 /-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take `data`: it
 holds an entry or its payload is shorter than `data`. -/
 structure TxFull (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :

@@ -36,7 +36,7 @@ theorem native_interface_configure_of_run
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
   cases answer with
   | false =>
-    have sameStack := stack_configure_native_refused configured
+    have sameStack := (stack_configure_native_refused configured).1
     subst stack
     obtain ⟨answerEq, afterEq⟩ := Library.ok_pair_inj run
     subst accepted after
@@ -55,7 +55,7 @@ theorem native_interface_routes_due_of_run
   obtain rfl := (Library.ok_inj run).symm
   cases accepted with
   | false =>
-    have sameStack := stack_configure_native_refused configured
+    have sameStack := (stack_configure_native_refused configured).1
     subst stack
     exact ⟨false, configured, rfl⟩
   | true => exact ⟨true, configured, rfl⟩
@@ -115,7 +115,7 @@ theorem NativeInterfaceConfigureRun.owed
       else survivors = pending := by
   cases accepted with
   | false =>
-    have unchanged := stack_configure_native_refused step.native
+    have unchanged := (stack_configure_native_refused step.native).1
     exact ⟨pending, by rw [unchanged]; exact owed, rfl⟩
   | true =>
     obtain ⟨stages, survivors, afterV4, afterV6, readback⟩ :=

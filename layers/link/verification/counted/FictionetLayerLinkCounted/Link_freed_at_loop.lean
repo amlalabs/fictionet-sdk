@@ -3,6 +3,7 @@ module
 public import FictionetLayerLink.Groups.Link_freed_at_loop
 import all FictionetLayerLink.Groups.Link_freed_at_loop
 public import FictionetLayerLinkCounted.Link_ready_at
+public import FictionetLayerLinkCounted.pending
 public import FictionetLayerLinkCounted.spaced_from
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -42,11 +43,7 @@ def Link.freed_at_loop
     _root_.Counted.tick.{0}
     let n1 ← _root_.Counted.lift (Slice.index_usize neighbours «at»)
     let free_at ← spaced_from n1.asked
-    let (kept, b) ←
-      match n1.kept with
-      | Kept.Empty => _root_.Counted.C.pure (Kept.Empty, false)
-      | Kept.Unresolved => _root_.Counted.C.pure (Kept.Unresolved, true)
-      | Kept.Resolved => _root_.Counted.C.pure (Kept.Resolved, false)
+    let b ← pending n1.kept
     let free_at1 ←
       if b
       then
@@ -92,8 +89,9 @@ def Link.freed_at_loop
       else
         counted_do
         let b1 ←
-          match kept with
+          match n1.kept with
           | Kept.Empty => _root_.Counted.C.pure true
+          | Kept.Wanted => _root_.Counted.C.pure false
           | Kept.Unresolved => _root_.Counted.C.pure false
           | Kept.Resolved => _root_.Counted.C.pure false
         if b1 && (n1.until > free_at)
@@ -155,6 +153,7 @@ theorem Link.freed_at_loop.up
   («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») := by
   have := @fictionet_layer_link.Counted.spaced_from.up
+  have := @fictionet_layer_link.Counted.pending.up
   have := @fictionet_layer_link.Counted.Link.ready_at.up
   apply (up_iff_okThen _ _).mpr
   revert earliest «at»
@@ -190,6 +189,7 @@ theorem Link.freed_at_loop.down
   («at» : Std.Usize)  :
     Down (fictionet_layer_link.Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») (Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 i8 n t3 i9 i10 t4 i11 i12 i13 i14 i15 i16 w w1 w2 neighbours earliest «at») := by
   have := @fictionet_layer_link.Counted.spaced_from.down
+  have := @fictionet_layer_link.Counted.pending.down
   have := @fictionet_layer_link.Counted.Link.ready_at.down
   apply (down_iff_okThen _ _).mpr
   revert earliest «at»

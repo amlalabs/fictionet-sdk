@@ -282,10 +282,9 @@ theorem owned_of_step {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
     have hb := hstep.body
     cases cl with
     | peer =>
-      obtain ⟨_, _, _, _, _, rfl⟩ := hb
-      exact unchanged
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
     | send =>
-      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact unchanged
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
     | router =>
       rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact unchanged
   | retargetNa _ _ =>

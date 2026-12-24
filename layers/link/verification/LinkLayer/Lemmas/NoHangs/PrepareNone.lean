@@ -127,9 +127,9 @@ theorem prepare_none_read {c : _root_.Link.Calls.Config} {s s₁ : ArrayLink}
         have : s3.due.val ≤ (LinkEffect.advancedLink s now).now.val := hge3
         exact this)
       rw [← hs3_now] at hfail
-      obtain ⟨qo, qc, qr, qrs⟩ := hs3_quiet
+      obtain ⟨qo, qc, qr⟩ := hs3_quiet
       have floor := floor_le_pureNextDue inv3 hsol3 hnd0 qo
-        (fun n hn hnz live => qc n hn hnz up3 live) hfail qr qrs
+        (fun n hn hnz live => qc n hn hnz up3 live) hfail qr
       rw [now₁, due₁, hdv]
       refine ⟨?_, floor⟩
       exact harp

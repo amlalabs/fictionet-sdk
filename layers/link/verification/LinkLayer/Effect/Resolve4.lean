@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Pending
 import LinkLayer.Effect.WhenReadyAt
 import LinkLayer.Effect.Learn
 import Library
@@ -11,7 +12,7 @@ from, changes nothing. Otherwise a held address changes nothing; an address
 with no place takes the one `Link::place_for` gives a lookup of this host's
 (a free one, else a peer's, else one of its own, least recently updated
 first; call 6), and with none the link wakes when one frees
-(`Link::freed_at`). The place then holds the address unresolved with a
+(`Link::freed_at`). The place then holds the address, pending, with a
 request wanted, made by this host, unless a new round would exceed the
 resolution credit (`Link::has_resolution_credit`), and the link wakes when
 the request may go (`Link::ready_at`, `Link::ask_at`).
@@ -19,7 +20,8 @@ the request may go (`Link::ready_at`, `Link::ask_at`).
 `resolve4_effect` states a run as `Resolve4Run`; the part the translation
 repeats for each place is `Resolve4Tail`. It is the only proof that unfolds
 `Link.resolve4`. `pendingAt` is whether the place already resolves the
-address, and `lookupRow` the row written. -/
+address, `roundRow` starts a round of requests, and `lookupRow` is the row
+written. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -36,24 +38,40 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 it. -/
 def pendingAt (at_ count : Usize) (before : Neighbour) : Bool :=
   if at_ = count then false
-  else match before.kept with
-    | .Empty => false
-    | .Unresolved => true
-    | .Resolved => false
+  else isPending before.kept
 
 /-- The row a lookup starts from: a new one for the address in a fresh
-place, the place's own while it resolves, else the place's with its count
-of requests reset. -/
-def startRow (at_ count : Usize) (pending : Bool) (address : U32) (n : Neighbour) : Neighbour :=
-  if at_ = count then { NO_NEIGHBOUR with address }
-  else if pending then n
-  else { n with sent := 0#u8 }
+place, else the place's own. -/
+def startRow (at_ count : Usize) (address : U32) (n : Neighbour) : Neighbour :=
+  if at_ = count then { NO_NEIGHBOUR with address } else n
 
-/-- The row a lookup writes: unresolved, with a request wanted, made by this
+/-- The row a round starts from: `n` as it is while it is pending, else with
+its request to be written and none sent. -/
+def roundRow (pending : Bool) (n : Neighbour) : Neighbour :=
+  if pending then n else { n with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+
+theorem roundRow_address (pending : Bool) (n : Neighbour) : (roundRow pending n).address = n.address := by
+  cases pending <;> rfl
+
+theorem roundRow_asked (pending : Bool) (n : Neighbour) : (roundRow pending n).asked = n.asked := by
+  cases pending <;> rfl
+
+/-- A round leaves its row pending. -/
+theorem roundRow_pending (n : Neighbour) : isPending (roundRow (isPending n.kept) n).kept = true := by
+  cases kept : n.kept <;> simp [roundRow, kept]
+
+/-- The row a lookup writes: pending, with a request wanted, made by this
 host. -/
 def lookupRow (at_ count : Usize) (pending : Bool) (address : U32) (n : Neighbour) : Neighbour :=
-  { startRow at_ count pending address n with
-    kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+  { roundRow pending (startRow at_ count address n) with want := .Yes, origin := .Ours }
+
+/-- A lookup leaves its row pending. -/
+theorem lookupRow_pending (at_ count : Usize) (address : U32) (n : Neighbour) :
+    isPending (lookupRow at_ count (pendingAt at_ count n) address n).kept = true := by
+  unfold lookupRow pendingAt startRow
+  by_cases lacks : at_ = count
+  · rw [ite_eq_left lacks, ite_eq_left lacks]; rfl
+  · rw [ite_eq_right lacks, ite_eq_right lacks]; exact roundRow_pending n
 
 /-- The credit a new round needs: none while the place resolves already. -/
 inductive Resolve4Credit (s : Link M A N O N6 R6 D6 Ow OU) : Bool → Prop
@@ -149,14 +167,16 @@ private theorem flag_eq (flagOf : Neighbour → Result Bool) (at_ count : Usize)
     (flag : ∀ before, flagOf before = ok (pendingAt at_ count before)) (before : Neighbour) :
     flagOf before = ok (pendingAt at_ count before) := flag before
 
-private theorem start_eq (at_ count : Usize) (pending : Bool) (address : U32) (n : Neighbour) :
-    (if at_ = count then ok { NO_NEIGHBOUR with address }
-      else if pending then ok n else ok { n with sent := 0#u8 } : Result Neighbour) =
-      ok (startRow at_ count pending address n) := by
+private theorem start_eq (at_ count : Usize) (address : U32) (n : Neighbour) :
+    (if at_ = count then ok { NO_NEIGHBOUR with address } else ok n : Result Neighbour) =
+      ok (startRow at_ count address n) := by
   unfold startRow
-  split
-  · rfl
-  · split <;> rfl
+  split <;> rfl
+
+private theorem round_eq (pending : Bool) (n : Neighbour) :
+    (if pending then ok n else ok { n with kept := .Wanted, «until» := 0#u64, sent := 0#u8 } : Result Neighbour) =
+      ok (roundRow pending n) := by
+  cases pending <;> rfl
 
 private theorem grown_resolve_eq (cur used1 : Usize) :
     (if used1 > cur then ok used1 else ok cur : Result Usize) = ok (grownUsed cur used1) := by
@@ -173,11 +193,10 @@ private theorem write_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {a
       let (s1, as_mut_back) ←
         mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
       let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-      let n1 ←
-        if at_ = count then ok { NO_NEIGHBOUR with address }
-        else if pending then ok n else ok { n with sent := 0#u8 }
-      let s2 := index_mut_back
-        { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+      let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+      let n2 ←
+        if pending then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+      let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
       let t := as_mut_back s2
       let ready ← Link.ready_at mem { self1 with neighbours := t } p
       Link.ask_at mem { self1 with neighbours := t } ready) = ok s') :
@@ -201,6 +220,9 @@ private theorem write_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {a
   obtain ⟨n1, start, h⟩ := Library.bind_ok_inv h
   rw [start_eq] at start
   cases Result.ok_injective start
+  obtain ⟨n2, round, h⟩ := Library.bind_ok_inv h
+  rw [round_eq] at round
+  cases Result.ok_injective round
   obtain ⟨ready, readyAt, h⟩ := Library.bind_ok_inv h
   exact ⟨used1, self1, rowsMut, n, back, put, ready, nextUsed, forget, asMut, write, readyAt, h⟩
 
@@ -224,18 +246,18 @@ private theorem of_write {s s1 s' : Link M A N O N6 R6 D6 Ow OU} {address : U32}
       let (s1, as_mut_back) ←
         mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
       let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-      let n1 ←
-        if at_ = count then ok { NO_NEIGHBOUR with address }
-        else if pending then ok n else ok { n with sent := 0#u8 }
-      let s2 := index_mut_back
-        { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+      let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+      let n2 ←
+        if pending then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+      let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
       let t := as_mut_back s2
       let ready ← Link.ready_at mem { self1 with neighbours := t } p
       Link.ask_at mem { self1 with neighbours := t } ready) = ok s' := by
   rw [nextUsed, Std.bind_ok, grown_resolve_eq, Std.bind_ok, forget, Std.bind_ok]
   refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
   refine Library.bind_eq_ok.mpr ⟨_, write, ?_⟩
-  refine Library.bind_eq_ok.mpr ⟨_, start_eq at_ count pending address n, ?_⟩
+  refine Library.bind_eq_ok.mpr ⟨_, start_eq at_ count address n, ?_⟩
+  refine Library.bind_eq_ok.mpr ⟨_, round_eq pending _, ?_⟩
   exact Library.bind_eq_ok.mpr ⟨_, readyAt, ask⟩
 
 /-- The tail, from its run in the translation (the place's test offered as
@@ -254,11 +276,10 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
         let (s1, as_mut_back) ←
           mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-        let n1 ←
-          if at_ = count then ok { NO_NEIGHBOUR with address }
-          else if unresolved then ok n else ok { n with sent := 0#u8 }
-        let s2 := index_mut_back
-          { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+        let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+        let n2 ←
+          if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+        let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
         let t := as_mut_back s2
         let ready ← Link.ready_at mem { self1 with neighbours := t } p
         Link.ask_at mem { self1 with neighbours := t } ready
@@ -271,11 +292,10 @@ private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
           let (s1, as_mut_back) ←
             mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
           let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-          let n1 ←
-            if at_ = count then ok { NO_NEIGHBOUR with address }
-            else if unresolved then ok n else ok { n with sent := 0#u8 }
-          let s2 := index_mut_back
-            { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+          let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+          let n2 ←
+            if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+          let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
           let t := as_mut_back s2
           let ready ← Link.ready_at mem { self1 with neighbours := t } p
           Link.ask_at mem { self1 with neighbours := t } ready
@@ -318,11 +338,10 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
         let (s1, as_mut_back) ←
           mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-        let n1 ←
-          if at_ = count then ok { NO_NEIGHBOUR with address }
-          else if unresolved then ok n else ok { n with sent := 0#u8 }
-        let s2 := index_mut_back
-          { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+        let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+        let n2 ←
+          if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+        let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
         let t := as_mut_back s2
         let ready ← Link.ready_at mem { self1 with neighbours := t } p
         Link.ask_at mem { self1 with neighbours := t } ready
@@ -335,11 +354,10 @@ private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at
           let (s1, as_mut_back) ←
             mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut self1.neighbours
           let (n, index_mut_back) ← Slice.index_mut_usize s1 p
-          let n1 ←
-            if at_ = count then ok { NO_NEIGHBOUR with address }
-            else if unresolved then ok n else ok { n with sent := 0#u8 }
-          let s2 := index_mut_back
-            { n1 with kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
+          let n1 ← if at_ = count then ok { NO_NEIGHBOUR with address } else ok n
+          let n2 ←
+            if unresolved then ok n1 else ok { n1 with kept := .Wanted, «until» := 0#u64, sent := 0#u8 }
+          let s2 := index_mut_back { n2 with want := .Yes, origin := .Ours }
           let t := as_mut_back s2
           let ready ← Link.ready_at mem { self1 with neighbours := t } p
           Link.ask_at mem { self1 with neighbours := t } ready
@@ -411,7 +429,7 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
       rw [ite_eq_right Bool.false_ne_true, ite_eq_right lacks] at h
       exact .taken group failed unaddressed len place (.own lacks held)
         (tail_of mem _ (fun before => by
-          unfold pendingAt; rw [ite_eq_right lacks, ite_eq_right lacks]; cases before.kept <;> rfl) h)
+          unfold pendingAt; rw [ite_eq_right lacks, ite_eq_right lacks]; exact pending_eq _) h)
 
 private theorem resolve4_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32)
     (s' : Link M A N O N6 R6 D6 Ow OU) (run : Resolve4Run mem s now address s') :
@@ -441,7 +459,7 @@ private theorem resolve4_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (a
     | own has notHeld =>
       rw [ite_eq_right has, notHeld, Std.bind_ok, ite_eq_right Bool.false_ne_true, ite_eq_right has]
       exact of_tail mem _ (fun before => by
-        unfold pendingAt; rw [ite_eq_right has, ite_eq_right has]; cases before.kept <;> rfl) tail
+        unfold pendingAt; rw [ite_eq_right has, ite_eq_right has]; exact pending_eq _) tail
 
 theorem resolve4_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32)
     (s' : Link M A N O N6 R6 D6 Ow OU) :

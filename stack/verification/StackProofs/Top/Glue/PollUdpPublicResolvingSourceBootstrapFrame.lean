@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEntry
+import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 
 /-! # The table of queued datagrams across one native write
 
@@ -150,14 +151,14 @@ theorem BootstrapUdpTable.recheck (laws : RowsLawful (uRowsBf mem)) {n : Usize} 
 record, or empty when it was not queued under a permission. -/
 theorem BootstrapUdpTable.push {n slot : Usize} {u u' : Udp UM U P Rows Addr}
     {entries added : List BootstrapUdpTracked} (table : BootstrapUdpTable mem n u entries) {row : Socket U P}
-    {tx : Queue U P} {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {m : Meta}
+    {tx : Queue U P} {es : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {waited : List Meta} {m : Meta}
     (count : (uRowsBf mem).count u'.rows = (uRowsBf mem).count u.rows)
     (read : (uRowsBf mem).row u.rows slot = ok (some row))
     (wrote : (uRowsBf mem).row u'.rows slot = ok (some { row with tx := tx }))
     (other : ∀ j, j ≠ slot → (uRowsBf mem).row u'.rows j = (uRowsBf mem).row u.rows j)
     (boot : u'.bootstrap = u.bootstrap) (was : UdpTxView mem row.tx es met pay)
-    (now : UdpTxView mem tx (es ++ [m]) met' pay')
-    (octets : ∀ e ∈ es, octetsOf pay'.val e = octetsOf pay.val e)
+    (now : UdpTxView mem tx (waited ++ [m]) met' pay')
+    (octets : waited.map (UdpLayerTop.waitingOf pay'.val) = es.map (UdpLayerTop.waitingOf pay.val))
     (family : same_family m.local m.remote = ok true)
     (added' : (added = [] ∧ ¬ IsBootstrapMeta m) ∨ ∃ occ check, added = [⟨occ, es.length, check⟩] ∧
       occ.slot = slot ∧ BootstrapUdpEntry occ check pay'.val m ∧
@@ -192,7 +193,10 @@ theorem BootstrapUdpTable.push {n slot : Usize} {u u' : Udp UM U P Rows Addr}
       obtain rfl := Option.some.inj (Library.ok_inj (wrote.symm.trans h))
       obtain ⟨rfl, rfl⟩ := udpTxView_unique now v
       rcases List.mem_append.mp there with there | there
-      · exact table.families i row es met pay read was m₁ there
+      · obtain ⟨m₀, old, same_⟩ := UdpLayerTop.older_mem octets there
+        obtain ⟨local_, remote, _⟩ := UdpLayerTop.Waiting.mk.inj same_
+        rw [local_, remote]
+        exact table.families i row es met pay read was m₀ old
       · obtain rfl := List.mem_singleton.mp there; exact family
     · exact table.families i r es₁ met₁ pay₁ ((other i here).symm.trans h) v m₁ there
   · intro i r h held
@@ -229,8 +233,8 @@ theorem BootstrapUdpTable.push {n slot : Usize} {u u' : Udp UM U P Rows Addr}
         obtain rfl := Option.some.inj (Library.ok_inj h)
         obtain ⟨rfl, rfl⟩ := udpTxView_unique now v
         obtain ⟨m₀, h₀, e₀⟩ := table.tracked t here row es met pay (by rw [at_]; exact read) was
-        refine ⟨m₀, by rw [List.getElem?_append_left (shorter t here at_)]; exact h₀, ?_⟩
-        exact { e₀ with octetsEq := (octets m₀ (List.mem_of_getElem? h₀)).trans e₀.octetsEq }
+        obtain ⟨m₁, h₁, same_⟩ := UdpLayerTop.older_get octets h₀
+        exact ⟨m₁, by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h₁).1]; exact h₁, e₀.same same_⟩
       · exact table.tracked t here r es₁ met₁ pay₁ ((other _ at_).symm.trans h) v
     · rcases added' with ⟨rfl, _⟩ | ⟨occ, check, rfl, at_, e, _⟩
       · cases here
@@ -239,19 +243,23 @@ theorem BootstrapUdpTable.push {n slot : Usize} {u u' : Udp UM U P Rows Addr}
         rw [at_, wrote] at h
         obtain rfl := Option.some.inj (Library.ok_inj h)
         obtain ⟨rfl, rfl⟩ := udpTxView_unique now v
-        exact ⟨m, by simp, e⟩
+        exact ⟨m, by simp [← UdpLayerTop.older_length octets], e⟩
   · intro i r es₁ met₁ pay₁ k m₁ h v at_ is_
     by_cases here : i = slot
     · subst here
       obtain rfl := Option.some.inj (Library.ok_inj (wrote.symm.trans h))
       obtain ⟨rfl, rfl⟩ := udpTxView_unique now v
       by_cases lt : k < es.length
-      · rw [List.getElem?_append_left lt] at at_
-        obtain ⟨t, there, s, p⟩ := table.complete i row es met pay k m₁ read was at_ is_
+      · obtain ⟨m₂, h₂, same_⟩ := UdpLayerTop.older_get octets (List.getElem?_eq_getElem lt)
+        rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h₂).1, h₂] at at_
+        obtain rfl := Option.some.inj at_
+        obtain ⟨t, there, s, p⟩ := table.complete i row es met pay k _ read was (List.getElem?_eq_getElem lt)
+          ((isBootstrapMeta_same same_).mp is_)
         exact ⟨t, List.mem_append_left _ there, s, p⟩
       · obtain ⟨lt', _⟩ := List.getElem?_eq_some_iff.mp at_
+        have size := UdpLayerTop.older_length octets
         obtain rfl : k = es.length := by simp at lt'; omega
-        obtain rfl : m = m₁ := by simpa using at_
+        obtain rfl : m = m₁ := by simpa [← size] using at_
         rcases added' with ⟨_, no⟩ | ⟨occ, check, rfl, s, _⟩
         · exact (no is_).elim
         · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), s, rfl⟩

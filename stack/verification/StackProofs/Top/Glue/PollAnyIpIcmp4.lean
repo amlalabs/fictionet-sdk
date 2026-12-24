@@ -99,7 +99,7 @@ theorem native_v4_deliver_icmp_taken
   have wide : ¬ IsBcast4 (withTaken4 e4 d) h.destination := by
     rw [isBcast4_withTaken4, to_]
     simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicastD
-    unfold bcastHop4 at narrow
+    unfold bcast4 at narrow
     rw [Bool.or_eq_false_iff, List.any_eq_false] at narrow
     rintro (top | zero | ⟨cidr, inside, short, same⟩)
     · omega

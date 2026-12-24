@@ -2,6 +2,7 @@ import CoreProofs.Lemmas.StorageSliceVec
 import FictionetLayerIp.Groups.Df
 import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.sockets_Use
+import StackProofs.Acceptance.PublicProfile
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
@@ -51,22 +52,6 @@ structure IpStorageLaws
     mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst
   pmtu6 : SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
     mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst
-
-/-- All storage laws required of a UDP layer `memory.Memory` by
-`udp_meets_rfc`, `net_meets_rfc*`, `HeadlineJoin`, and report-drain lemmas. -/
-structure UdpStorageLaws
-    {MU Meta Payload Rows Addresses : Type}
-    (mem : fictionet_layer_udp.memory.Memory MU Meta Payload Rows Addresses) : Prop where
-  metas : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst
-    mem.coreconvertAsMutSelf_MetaSliceMetaInst
-  payload : SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-  rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst
-
-/-- Standard fixed-array UDP local address list used by both `BorrowUdp` and
-`OwnedUdp` (`fictionet_layer_udp::Addresses`). -/
-abbrev UdpAddresses :=
-  fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize)
 
 /-- `AddressList` dictionary for `UdpAddresses`. -/
 def udpAddressListInst : fictionet_layer_udp.memory.AddressList UdpAddresses :=

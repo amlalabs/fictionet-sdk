@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicUdpSplitSendTable
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancyBridge
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import StackProofs.Top.Glue.PollInitialSockets
@@ -294,6 +295,28 @@ theorem UdpSocketTableInv.of_named_slot_update
       rw [slice_getElem?_eq_val] at hGi
       exact (List.getElem?_eq_some_iff.mp hGi).1
     exact ((hEnt1 i ei hiLt hGi).2.2 hFi).2 sock' hRi
+
+/-- One write of the entry a handle selects, which keeps its state, tag and generation, with at most
+a write of its row. -/
+theorem UdpSocketTableInv.of_split_write {udp : sockets.UdpMemory UM UE U P Rows Addr} {us us' : UdpSocks}
+    (inv : UdpSocketTableInv udp us) {h : sockets.UdpHandle} (hNz : h.tag ≠ 0#u64) {slot : Usize}
+    {entry next : sockets.UdpEntry} (selected : UdpSplitEntryAt udp us h slot entry)
+    (written : UdpSplitEntryWritten udp us.entries us'.entries slot entry next)
+    (same_ : next.state = entry.state ∧ next.tag = entry.tag ∧ next.generation = entry.generation)
+    (count : (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count us.udp.rows)
+    (other : ∀ j, j ≠ slot → (udpRowsOf udp).row us'.udp.rows j = (udpRowsOf udp).row us.udp.rows j)
+    (frame : us' = { us with udp := { us.udp with rows := us'.udp.rows }, entries := us'.entries }) :
+    UdpSocketTableInv udp us' ∧
+    us'.count = us.count ∧ us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen := by
+  obtain ⟨_, es, _, _, hRef, _, _, hGet, hNamed, _⟩ := (inv.row_of_nonzero_tag_iff hNz slot).mp selected.selected
+  obtain ⟨old, new, readOld, readNew, at_, isNew⟩ := written
+  obtain rfl := Library.ok_inj (hRef.symm.trans readOld)
+  obtain rfl := Option.some.inj (hGet.symm.trans at_)
+  obtain rfl : new = es.set_opt slot (some next) :=
+    Slice.ext _ _ (by rw [Slice.set_opt_val_eq, udpList_set_opt, isNew])
+  refine ⟨?_, by rw [frame], by rw [frame], by rw [frame]⟩
+  rw [frame]
+  exact inv.of_named_slot_update hRef hGet hNamed same_ readNew count other
 
 /-- Reusable specialization of `of_frame` for operations that touch only a
 single named slot's row while leaving `us.entries` completely untouched. -/

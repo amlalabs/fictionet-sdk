@@ -144,7 +144,8 @@ theorem ColdWildcardManyResolvingBody.public_send_ready {udp : sockets.UdpMemory
     (body : ColdWildcardManyResolvingBody (udpMemOf udp) (cfgWithLive cfg q.live) us.udp q.res
       (publicUdpPortHistory record) n tagged tracked lookups refusal)
     (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
-    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
+    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
+    (input : UdpReadySendInput udp us st handle data to_ slot row entry loc sc)
     (ready : OrdinaryReadySend (cfgWithLive cfg q.live) q.res.udp.host.ports q.res.udp.host.bootstrap
       row to_ entry loc sc data packet)
     (fresh : packet.ended = false)
@@ -153,7 +154,6 @@ theorem ColdWildcardManyResolvingBody.public_send_ready {udp : sockets.UdpMemory
         (.sent out packet.reportedSource))
     (kept : Kept (retainedUdpForm facts cfg) publicUdpReading events record)
     (run : Rfc.Runs (udpConfiguredInit facts) (RetainedUdpEvent.step facts cfg) events q)
-    {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp us st handle data to_ = ok (.Ok (), us')) :
     ColdWildcardManyResolvingBody (udpMemOf udp) (cfgWithLive cfg q.live) us'.udp (readyEnqueued q packet).res
       (publicUdpPortHistory (record ++ publicUdpReadySendItems packet)) n (tagged ++ [(slot, packet)]) tracked
@@ -163,7 +163,7 @@ theorem ColdWildcardManyResolvingBody.public_send_ready {udp : sockets.UdpMemory
     Kept (retainedUdpForm facts cfg) publicUdpReading (events ++ [nativeReadyTake facts cfg q packet])
       (record ++ publicUdpReadySendItems packet) ∧
     (∀ t ∈ tracked, t.KeptAhead (udpMemOf udp) us.udp.rows us'.udp.rows) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, ahead, next⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, ahead, next⟩ :=
     body.send_slice_ready_queued storage entriesLaw table tag input ready ran
   have step := nativeReadyTake_step body.agrees ready.resolution fresh allowed
   have ports : publicUdpPortHistory (record ++ publicUdpReadySendItems packet) = publicUdpPortHistory record := by

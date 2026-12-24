@@ -470,14 +470,20 @@ RFC 791, verbatim:
   or in fragments).
 -/
 /-- The victim states each authorized claim may remove. Evicting a pending
-resolution also queues its terminal notice. -/
+resolution also queues its terminal notice. A failed resolution's place is free to
+every claim (Linux, `net/core/neighbour.c`, `neigh_forced_gc`: a `NUD_FAILED` entry
+is freed at once). -/
 def EvictClaim.Removes (claim : EvictClaim) (c : Config) (q : State)
     (t : Nat) (a : Ip6) (m : Bool) (q' : State) : Prop :=
   match claim with
   | .peer _ =>
-      ∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
+      (∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
         (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs ∧
-        q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
+        q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }) ∨
+      (q.nd.cache a = none ∧ (q.nd.failedUntil a).isSome = true ∧
+        q' = { q.at t with nd := { q.nd with
+          failedUntil := fun x => if x = a then none else q.nd.failedUntil x
+          missedDeadline := m } })
   | .send _ =>
       (∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
         (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs ∧
@@ -487,6 +493,10 @@ def EvictClaim.Removes (claim : EvictClaim) (c : Config) (q : State)
         let n1 := q.nd.setEntry t a none false
         q' = { q.at t with nd := { n1 with
           owedUp := n1.owedUp ++ [Up.unreachable a.toList]
+          missedDeadline := m } }) ∨
+      (q.nd.cache a = none ∧ (q.nd.failedUntil a).isSome = true ∧
+        q' = { q.at t with nd := { q.nd with
+          failedUntil := fun x => if x = a then none else q.nd.failedUntil x
           missedDeadline := m } })
   | .router _ =>
       (∃ en, q.nd.cache a = some en ∧ en.reach = .incomplete ∧

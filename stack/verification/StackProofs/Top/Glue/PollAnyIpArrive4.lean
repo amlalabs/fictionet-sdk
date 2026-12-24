@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 as the source of an answer, if the host does not hold it, it is no broadcast address of the
 host's networks, and the host accepts the datagram's source. -/
 def _root_.IpLayerTop.IpAdmissionView.arrivesFor4 (view : IpAdmissionView) (source destination : U32) : TakenAddress :=
-  if !bcastHop4 view.addresses4 destination && (view.config.loopback || !view.holds4 source) then
+  if !bcast4 view.addresses4 destination && (view.config.loopback || !view.holds4 source) then
     view.takenFrom4 destination source
   else {}
 
@@ -78,8 +78,8 @@ theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       Addressed4 (hostOf { view.config with mtu, reassembly_timeout_ms := timeout, any_ip := false } view.addresses4 e6 g4 g6) w cast =
         Addressed4 (hostOf view.config view.addresses4 e6 g4 g6) w cast := rfl
   simp only [same] at spec
-  have broadcast_ : IsBcast4 view.addresses4 d ↔ d.val = 0 ∨ bcastHop4 view.addresses4 d = true := by
-    simp only [IsBcast4, bcastHop4, Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true]
+  have broadcast_ : IsBcast4 view.addresses4 d ↔ d.val = 0 ∨ bcast4 view.addresses4 d = true := by
+    simp only [IsBcast4, bcast4, Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true]
     tauto
   have own : ¬ SrcBad4 view.addresses4 view.config.loopback s d →
       view.config.loopback = true ∨ view.holds4 s = false := by
@@ -91,7 +91,7 @@ theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       simp only [IpAdmissionView.holds4, List.any_eq_true, decide_eq_true_eq] at held
       obtain ⟨e, m, h⟩ := held
       exact ⟨e, m, .inr ⟨loop, by rw [h]⟩⟩
-  by_cases needs : view.takes4 d = true ∧ view.holds4 d = false ∧ bcastHop4 view.addresses4 d = false ∧
+  by_cases needs : view.takes4 d = true ∧ view.holds4 d = false ∧ bcast4 view.addresses4 d = false ∧
       (view.config.loopback = true ∨ view.holds4 s = false)
   · obtain ⟨takes, notHeld, notBroadcast, accepted⟩ := needs
     have unicast : unicastSource4 d = true := by
@@ -100,7 +100,7 @@ theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
     have takenIs : view.arrivesFor4 s d =
         { v4 := some d, connected := takenDirect4 view.addresses4 d s } := by
-      have chosen : (!bcastHop4 view.addresses4 d && (view.config.loopback || !view.holds4 s)) = true := by
+      have chosen : (!bcast4 view.addresses4 d && (view.config.loopback || !view.holds4 s)) = true := by
         simp only [notBroadcast, Bool.not_false, Bool.true_and, Bool.or_eq_true, Bool.not_eq_true']
         exact accepted
       rw [IpAdmissionView.arrivesFor4, ite_eq_left chosen, IpAdmissionView.takenFrom4, takes, notHeld]

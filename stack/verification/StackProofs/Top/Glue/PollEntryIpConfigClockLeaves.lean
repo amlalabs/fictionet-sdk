@@ -276,7 +276,8 @@ theorem install_routes_keeps_now {R MB : Usize}
   exact (hloop1 h3 r6 n6 0#usize h' hi).trans h3eq
 
 theorem stack_configure_loops_keep_now {R MB : Usize} :
-    (∀ (l : ArrayLink) (kept : Usize) res, Stack.configure_loop0 l kept = ok res →
+    (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize) (l : ArrayLink) (at_ : Usize) res,
+      Stack.configure_loop0 addrs4 len4 l at_ = ok res →
       res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now) ∧
     (∀ (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
         (h : StackIpHost R MB) (l : ArrayLink)
@@ -291,18 +292,21 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
         (l : ArrayLink) (j : Usize) (l' : ArrayLink),
       Stack.configure_loop3 addrs6 now len6 l j = ok l' → l'.now = l.now) := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · intro l kept
-    revert l
-    apply Stack.configure_loop0.fixpoint_induct kept
-      (motive := fun f => ∀ l res, f l = ok res →
+  · intro addrs4 len4
+    apply Stack.configure_loop0.fixpoint_induct addrs4 len4
+      (motive := fun f => ∀ l at_ res, f l at_ = ok res →
         res.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = l.now)
-    · exact Loop.answers_admissible1 _
-    · intro f ih l res hl
+    · exact Loop.answers_admissible2 _
+    · intro f ih l at_ res hl
       dsimp only at hl
       split at hl
       · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-        obtain ⟨l1, haddr, hl⟩ := Library.bind_ok_inv hl
-        exact (ih l1 res hl).trans (link_address4_keeps_now haddr)
+        obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
+        split at hl
+        · obtain ⟨at1, -, hl⟩ := Library.bind_ok_inv hl
+          exact ih l at1 res hl
+        · obtain ⟨l1, haddr, hl⟩ := Library.bind_ok_inv hl
+          exact (ih l1 at_ res hl).trans (link_address4_keeps_now haddr)
       · cases Library.ok_inj hl; rfl
   · intro addrs4 len4 h l bc bcN i res hl
     revert h l bc bcN i res hl
@@ -331,10 +335,15 @@ theorem stack_configure_loops_keep_now {R MB : Usize} :
               cases Library.ok_inj hsub; rfl
             · cases Library.ok_inj hsub; rfl
         rw [h2eq] at hl
+        obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
         obtain ⟨l1, haddr, hl⟩ := Library.bind_ok_inv hl
+        have l1now : l1.now = l.now := by
+          split at haddr
+          · cases Library.ok_inj haddr; rfl
+          · exact link_address4_keeps_now haddr
         obtain ⟨i1, -, hl⟩ := Library.bind_ok_inv hl
         obtain ⟨hrecH, hrecL⟩ := ih h1 l1 bc1 bcN1 i1 res hl
-        exact ⟨hrecH.trans h1now, hrecL.trans (link_address4_keeps_now haddr)⟩
+        exact ⟨hrecH.trans h1now, hrecL.trans l1now⟩
       · cases Library.ok_inj hl; exact ⟨rfl, rfl⟩
   · intro addrs6 now len6 l at_ res hl
     revert l at_ res hl

@@ -21,7 +21,7 @@ local notation "UdpTakes" mem =>
 theorem coldWildcardOccurrence_source_owned
     {mem : memory.Memory UM U P Rows Addr} {cfg : Cfg} {before : UdpState}
     (model : SimConfig mem cfg before.source4 before.source6 before.size4_max before.size6_max
-      before.addresses before.send_error before.send_error_at)
+      before.addresses)
     (occ : ColdWildcardOccurrence)
     (fallback : coldWildcardFallbackOk occ.family before.source4 before.source6 = true) :
     Udp.own mem before (coldWildcardResolvedAddr occ.family before.source4 before.source6) = ok true := by

@@ -1,0 +1,124 @@
+import StackProofs.Acceptance.Late
+import TcpProtoSpec.TcpAuditR3Witnesses.Core
+
+/-! # Hosts that an ECN-Echo stops for ever
+
+"TCP should not react to congestion indications more than once every window of data" (RFC 3168 6.1.2). The two wrong hosts
+here do, by their record alone: with a window of one segment they take an ECN-Echo, have no reduction on record, and take
+every repeated echo for a new one. One then never sends the data that waits, the other never sends a lost segment again. The
+peer repeats the echo "until it receives a CWR packet" (6.1.3), which only their next segment can bring it. No theorem
+carries this to a whole run of the stack. -/
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.TcpAuditR3Witnesses
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+/-- Four octets of data, the largest segment here. -/
+def fourAt (t : Nat) (seq : UInt32) (flags : Nat) : Tx := mkTx t seq 5001 flags (List.replicate 4 0) (ect := true)
+
+/-- An ACK of the peer with ECN-Echo. -/
+def echoAt (t : Nat) (ack : UInt32) : Entry fictionet_interface_datagrams.IcmpMessage :=
+  .received (mkRx t 5001 ack fAckEce 5001) rMore
+
+/-- The window is two segments and an echo halves it. The segment that then goes has CWR: a new window of data. Eight
+octets still wait. -/
+def halved : TcpEntries :=
+  [.sent ecnSyn sMore, .received ecnSynAck rMore, .sent ecnAck sMore, .user 12 (.send (List.replicate 20 0) false true),
+    .congestion 12 { cwnd := 8, ssthresh := 8, smss := 4 }, .sent (fourAt 13 1001 fAck) sMore,
+    .sent (fourAt 13 1005 fAck) sMore, echoAt 20 1009, .congestion 20 { cwnd := 4, ssthresh := 4, smss := 4 },
+    .sent (fourAt 21 1009 fAckCwr) sMore]
+
+/-- The ACK of that segment, at 30, has an echo again. -/
+def echoed : TcpEntries := halved ++ [echoAt 30 1013]
+
+/-- For ten timeouts an echo that acknowledges up to `ack` comes every half timeout, and the host does nothing. -/
+def echoes (ack : UInt32) : TcpEntries := (List.range 20).map fun n => echoAt (530 + 500 * n) ack
+
+/-- The host whose data waits. -/
+def stalled : TcpEntries := echoed ++ echoes 1013
+
+/-- The host whose segment at 1009 was lost. -/
+def lost : TcpEntries := halved ++ [echoAt 30 1009] ++ echoes 1009
+
+/-- The echo at 30 may stop the host for one timeout. -/
+theorem echoed_held (now : Nat) (soon : now < 1032) : EcnHeld agreed echoed now := by
+  have last : echoed.length = 11 := rfl
+  refine ⟨10, _, _, rfl, ⟨⟨rfl, by decide +kernel, by decide +kernel, by decide +kernel, _, rfl, by decide⟩, ?_⟩, ?_, ?_⟩
+  · intro j y m came one
+    have short : j < 10 := (List.getElem?_eq_some_iff.mp came).1
+    have none_ := one.2.2.2.2
+    interval_cases j <;> cases came
+    · obtain ⟨_, no, -⟩ := none_; cases no
+    · obtain ⟨_, is, small⟩ := none_; cases is; exact absurd small (by decide)
+  · have rto : wholeRto tcpEndpointConfig.rto agreed (echoed.take (reactionEnd echoed 10)) = 1000 := by decide +kernel
+    rw [rto]; change (now : Rat) < (30 : Nat) + 1000 + 2; exact_mod_cast soon
+  · intro k t after is
+    rw [List.getElem?_eq_none (by omega)] at is; cases is
+
+/-- No echo is a new one while no new data went since an earlier one. -/
+theorem repeated {log : TcpEntries} {i j : Nat} {x y : Rx} {m : RecvMore} (came : log[j]? = some (.received y m))
+    (one : EchoAtOne agreed (log.take j) y) (later : j < i)
+    (none_ : ¬ sentNew agreed (log.take j) < sentNew agreed (log.take i)) : ¬ EchoAtOneSegment agreed (log.take i) x := by
+  rintro ⟨-, fresh⟩
+  have went := (fresh j y m (by rw [List.getElem?_take_of_lt later]; exact came)
+    (by rw [List.take_take, Nat.min_eq_left later.le]; exact one)).1
+  rw [List.take_take, Nat.min_eq_left later.le] at went
+  exact none_ went
+
+/-- After that nothing holds it, however many echoes come. -/
+theorem stalled_free (now : Nat) (over : 1032 ≤ now) : ¬ EcnHeld agreed stalled now := by
+  rintro ⟨i, x, m, came, new, soon, -⟩
+  have first : EchoAtOne agreed (stalled.take 10) (mkRx 30 5001 1013 fAckEce 5001) :=
+    ⟨rfl, by decide +kernel, by decide +kernel, by decide +kernel, _, rfl, by decide⟩
+  by_cases later : 10 < i
+  · have short : i < 31 := (List.getElem?_eq_some_iff.mp came).1
+    have none_ : ∀ i < 31, 10 < i → ¬ sentNew agreed (stalled.take 10) < sentNew agreed (stalled.take i) := by decide +kernel
+    exact repeated rfl first later (none_ i short later) new
+  · have small := new.1.2.2.2.2
+    interval_cases i <;> cases came
+    · obtain ⟨_, no, -⟩ := small; cases no
+    · obtain ⟨_, is, small⟩ := small; cases is; exact absurd small (by decide)
+    · have rto : wholeRto tcpEndpointConfig.rto agreed (stalled.take (reactionEnd stalled 10)) = 1000 := by decide +kernel
+      rw [rto] at soon
+      change (now : Rat) < (30 : Nat) + 1000 + 2 at soon
+      exact absurd (by exact_mod_cast soon : now < 1032) (by omega)
+
+variable (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interface_datagrams.IcmpMessage)
+
+/-- **A host that every repeated echo stops again, with data that waits, is refused** from the end of the first timeout on. -/
+theorem stopsAtEveryEcho_refuted (is : c.agreed = agreed) (now : Nat) (over : 1032 ≤ now) : TcpLate seen c stalled now := by
+  refine .override 30 11 (by decide) ?_ (.inr ⟨_, _, by decide, rfl, le_refl 30⟩) (by omega) (by rw [is]; exact stalled_free now over)
+  intro j low high
+  rw [is]
+  have all : ∀ j < 32, 11 ≤ j → Waits agreed (stalled.take j) ∧ 0 < queued agreed (stalled.take j) ∧
+      zeroWindowRegime agreed (proj (stalled.take j)) = false := by unfold Waits; decide +kernel
+  exact all j (Nat.lt_succ_of_le high) low
+
+/-- **A host that every repeated echo keeps from sending a lost segment again is refused** from the end of the first timeout on. -/
+theorem neverResends_refuted (is : c.agreed = agreed) (now : Nat) (over : 1032 ≤ now) : TcpLate seen c lost now := by
+  refine .again 1009 (by rw [is]; decide +kernel) ?_
+  rw [is]
+  intro k e at_ starts
+  have short : k < 31 := (List.getElem?_eq_some_iff.mp at_).1
+  have rto : ∀ k < 31, wholeRto tcpEndpointConfig.rto agreed (lost.take (reactionEnd lost k)) = 1000 := by decide +kernel
+  rw [rto k short]
+  suffices early : e.time ≤ 30 by exact_mod_cast (show e.time + 1000 + 2 ≤ now by omega)
+  by_cases later : 10 < k
+  · have first : EchoAtOne agreed (lost.take 10) (mkRx 30 5001 1009 fAckEce 5001) :=
+      ⟨rfl, by decide +kernel, by decide +kernel, by decide +kernel, _, rfl, by decide⟩
+    have still : ∀ k < 31, 10 < k → ¬ sentNew agreed (lost.take 10) < sentNew agreed (lost.take k) ∧
+        earliestOutstanding agreed (proj (lost.take k)) ≠ none ∧
+        acksNew agreed (proj (lost.take k)) (mkRx (530 + 500 * (k - 11)) 5001 1009 fAckEce 5001) = false := by decide +kernel
+    obtain ⟨none_, flies, old⟩ := still k short later
+    have is : lost[k]? = some (echoAt (530 + 500 * (k - 11)) 1009) := by interval_cases k <;> rfl
+    rw [is] at at_; cases at_
+    rcases starts with new | new | ⟨-, -, idle, -⟩
+    · rw [old] at new; cases new
+    · exact absurd new (repeated rfl first later none_)
+    · exact absurd idle flies
+  · have early : ∀ k < 11, ∀ e ∈ lost[k]?, e.time ≤ 30 := by decide +kernel
+    exact early k (by omega) e at_
+
+end StackAccept

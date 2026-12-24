@@ -54,9 +54,7 @@ theorem Fld.frame (f : Fld) (hs : ∀ p ∈ f.reads, p.Same s s')
     have e3 : s'.size4_max = s.size4_max := hs .size4Max (by decide)
     have e4 : s'.size6_max = s.size6_max := hs .size6Max (by decide)
     have e5 : s'.addresses = s.addresses := hs .addresses (by decide)
-    have e6 : s'.send_error = s.send_error := hs .sendError (by decide)
-    have e7 : s'.send_error_at = s.send_error_at := hs .sendErrorAt (by decide)
-    rw [e1, e2, e3, e4, e5, e6, e7]
+    rw [e1, e2, e3, e4, e5]
     exact h
   case ephemeral =>
     have e1 : s'.ephemeral_key = s.ephemeral_key := hs .ephemeralKey (by decide)

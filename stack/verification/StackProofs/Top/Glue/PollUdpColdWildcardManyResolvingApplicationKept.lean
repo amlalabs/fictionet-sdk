@@ -30,7 +30,7 @@ theorem coldWildcardResolving_send_refused_of_run
     (initial : history.At udp c₀ facts₀ n set)
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp set.udp st handle data to_ = ok (.Err why, us')) :
-    UdpSendRefused udp set.udp us' st handle data to_ why ∧
+    UdpSendSliceCall udp set.udp st handle data to_ (.Err why) us' ∧
       UdpRowsExtEq (udpMemOf udp) set.udp.udp us'.udp ∧
       history.At udp c₀ facts₀ n { set with udp := us' } := by
   obtain ⟨refused, same_, fields⟩ := udp_send_slice_refused_of_run storage entriesLaw ran

@@ -180,7 +180,7 @@ theorem call_set_plus
       have hstep1 : TcpLayerTopHandshakeStatusSet.RowStepOk row row1
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :=
         TcpLayerTopHandshakeStatusSet.rowStepOk_of_settingWf (by simpa [row_now, hrow1_now] using hwf1)
-          (by rw [ht_eq_eff, hrow1_now]; exact heff_le_now)
+          (by rw [ht_eq_eff, hrow1_now]; exact Nat.le_antisymm heff_le_now hnow_le)
       have hdispatch_rfc : ∀ (uc : UserCall),
           TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc → uc ≠ .status →
           uc.toAsk = tcpSettingAsk setting →

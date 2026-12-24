@@ -119,7 +119,7 @@ theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0)
   obtain ⟨x, rowsNow, addr, empty, fixed⟩ := settled.rows
   obtain ⟨rows, gen, syncRun, genCall, rowsVal⟩ :=
     routed_sync_rows reconfigured (clockedSockets ss s.stack.last_now) x ready.sources ready.sizes settled.tcpDeferred settled.clear
-      settled.udpError settled.udpDeferred rowsNow addr empty
+      settled.udpDeferred rowsNow addr empty
   rw [fixed] at rowsVal
   let synced : AppVecSockets := { clockedSockets ss s.stack.last_now with
     tcp := { (clockedSockets ss s.stack.last_now).tcp with

@@ -1,3 +1,4 @@
+import UdpLayer.Effect.Pull
 import RfcFormUdp.ResolutionReportSlot
 import UdpLayer.Top.ResolutionConsumed
 import UdpLayer.Top.ResolutionPrepare
@@ -147,7 +148,7 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
     { q with udp := { q.udp with host := { q.udp.host with sent := q.udp.host.sent - 1 }, errors := [] } }
   let ev : ResolutionEvent Msg := .ordinary (.deliverError (ipSendRefusalOf reason))
   let delivered := h ++ [.up (.record report)]
-  obtain ⟨delivery, sim, ipReport⟩ := deliver_pending_ip_refusal_sim mem related.sim pending
+  obtain ⟨delivery, sim⟩ := deliver_pending_ip_refusal_sim mem related.sim pending
   have stepped : ResolutionEvent.step facts q ev mid :=
     ⟨related.agrees, related.agrees, trivial, delivery, rfl⟩
   have run := Rfc.Runs.snoc related.run stepped
@@ -173,7 +174,7 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
   obtain ⟨es, after, tagged', result, events⟩ := history.refill rows rfl scanned
   refine ⟨next, es, after, tagged', ?_, ?_, events, ?_⟩
   · change Udp.queue_failed_v6 mem { s with send_error := none } = ok next at scanned
-    rw [pull_ip_refusal_effect mem s now pending ipReport, scanned, Std.bind_ok]
+    rw [pull_ip_refusal_effect mem s now pending, scanned, Std.bind_ok]
   · simpa only [List.append_assoc, List.singleton_append, ev] using result
   · intro emptySlot
     exact result.no_debt mem ((queue_failed_resolution_readback mem cleared next n history.sim.count scanned).2 emptySlot)

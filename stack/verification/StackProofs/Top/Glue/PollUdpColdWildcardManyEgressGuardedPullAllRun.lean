@@ -47,7 +47,7 @@ theorem ColdWildcardPullAt.Table.pull_of_run {mem : memory.Memory UM U P Rows Ad
       logged i hop (move.keeps.lookup (fun none_ => by rw [none_] at some_; cases some_) ▸ some_)
     exact ⟨_, _, rfl, rfl, rfl, .free owed clear move after, by simpa using move.keeps.heads.logged old [], reached⟩
   | some why =>
-    obtain ⟨rfl, _, l₁, h₁, q₁, wcLog₁, taken, refill⟩ := state.pull_send_error rows wcLog owed run
+    obtain ⟨rfl, l₁, h₁, q₁, wcLog₁, taken, refill⟩ := state.pull_send_error rows wcLog owed run
     cases refill with
     | empty noneFailed frame reached =>
       exact ⟨_, _, rfl, rfl, rfl, .reported u' why l₁ h₁ q₁ wcLog₁ owed taken noneFailed frame, logged, reached⟩
@@ -79,7 +79,7 @@ theorem ColdWildcardPullReadMove.of_nothing {mem : memory.Memory UM U P Rows Add
     refine ⟨?_, after⟩
     cases move with
     | quiet => rfl
-    | ordinaryRefused _ _ _ _ _ _ _ answer => rcases answer with ⟨h, _⟩ | ⟨h, _⟩ <;> cases h
+    | ordinaryRefused _ _ _ _ _ _ _ answer => obtain ⟨_, _, ⟨h, _⟩ | ⟨h, _⟩⟩ := answer <;> cases h
     | wildcardRefused _ _ _ _ answer => cases answer
   | reported | reportedWildcard | reportedOrdinary => cases answer
 

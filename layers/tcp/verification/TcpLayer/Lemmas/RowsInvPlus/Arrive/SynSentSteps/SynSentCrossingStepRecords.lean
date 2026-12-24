@@ -312,7 +312,7 @@ theorem connRst_step_records_rstTx
     TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
     (TcpLayerTopHandshakeConnRstHost.oneWay_connRst hquiet_tx.rst hne)
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
-    (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hn
+    (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hn how
       (fun htw => by rw [hst] at htw; cases htw))
   have hDue' := TcpLayerTopFrameHostDue.due_after Hstep hRows hDue
     (TcpLayerTopFrameHostDue.changedDue_now_owes Hstep hDue how

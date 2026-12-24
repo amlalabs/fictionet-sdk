@@ -17,9 +17,9 @@ public import FictionetLayerLinkCounted.nd_Nd_own_place
 public import FictionetStackCounted.IpArena
 public import FictionetStackCounted.Stack_copied
 public import FictionetStackCounted.address_count
+public import FictionetStackCounted.contains_addr4_loop
 public import FictionetStackCounted.contains_addr6_loop
 public import FictionetStackCounted.install_routes_loop0
-public import FictionetStackCounted.kept_addrs4_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,13 +33,14 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def Stack.configure_loop0
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize) :
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize) :
   C (fictionet_layer_link.Medium × Std.Usize × Std.U32 × (Array Std.U8
     6#usize) × (Array Std.U32 4#usize) × Std.Usize × (Array Std.U32 4#usize)
     × Std.Usize × Std.Usize × (Array fictionet_layer_link.Neighbour 8#usize)
@@ -56,15 +57,21 @@ def Stack.configure_loop0
     Std.Usize × Std.U64 × Std.U64 × Std.U64 × fictionet_layer_link.When ×
     fictionet_layer_link.When × fictionet_layer_link.When)
   := counted_do
-  if link.addresses_len > kept
+  if «at» < link.addresses_len
   then
     _root_.Counted.tick.{0}
-    let held ← _root_.Counted.lift (Array.index_usize link.addresses kept)
-    let link1 ←
-      fictionet_layer_link.Counted.Link.address4
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link (fictionet_interface_packets.Address4Request.Withdraw held)
-    Stack.configure_loop0 link1 kept
+    let held ← _root_.Counted.lift (Array.index_usize link.addresses «at»)
+    let b ← contains_addr4 addrs4 len4 held
+    if b
+    then
+      let at1 ← _root_.Counted.lift («at» + 1#usize)
+      Stack.configure_loop0 addrs4 len4 link at1
+    else
+      let link1 ←
+        fictionet_layer_link.Counted.Link.address4
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link (fictionet_interface_packets.Address4Request.Withdraw held)
+      Stack.configure_loop0 addrs4 len4 link1 «at»
   else
     _root_.Counted.C.pure (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -144,11 +151,15 @@ def Stack.configure_loop1
           else _root_.Counted.C.pure (host1, broadcasts, broadcast_count)
         _root_.Counted.C.pure (h, a, i1, cidr)
       else _root_.Counted.C.pure (host1, broadcasts, broadcast_count, cidr)
+    let b ← contains_addr4 addrs4 i cidr1.address
     let link1 ←
-      fictionet_layer_link.Counted.Link.address4
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link (fictionet_interface_packets.Address4Request.Install
-        cidr1.address)
+      if b
+      then _root_.Counted.C.pure link
+      else
+        fictionet_layer_link.Counted.Link.address4
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link (fictionet_interface_packets.Address4Request.Install
+          cidr1.address)
     let i1 ← _root_.Counted.lift (i + 1#usize)
     Stack.configure_loop1 addrs4 len4 host2 link1 broadcasts1 broadcast_count1
       i1
@@ -286,10 +297,9 @@ def Stack.configure
       fictionet_layer_ip.Counted.Host.take_redirect4
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.host self.last_now
-    let kept ← kept_addrs4 self.link addrs4 len4
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
-      Stack.configure_loop0 self.link kept
+      Stack.configure_loop0 addrs4 len4 self.link 0#usize
     let broadcasts := Array.repeat countedLength4 0#u32
     let (host1, link, broadcasts1, broadcast_count) ←
       Stack.configure_loop1 addrs4 len4 { host with v4_len := 0#usize }
@@ -426,63 +436,68 @@ def Stack.configure
   else _root_.Counted.C.pure (false, self)
 
 theorem Stack.configure_loop0.up
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)  :
-    Up (fictionet_stack.Stack.configure_loop0 link kept) (Stack.configure_loop0 link kept) := by
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize)  :
+    Up (fictionet_stack.Stack.configure_loop0 addrs4 len4 link «at») (Stack.configure_loop0 addrs4 len4 link «at») := by
+  have := @fictionet_stack.Counted.contains_addr4.up
   have := @fictionet_layer_link.Counted.Link.address4.up
   apply (up_iff_okThen _ _).mpr
-  revert link
-  apply fictionet_stack.Stack.configure_loop0.fixpoint_induct (motive := fun countedF => ∀ link,
-    OkThen (countedF link) (fun countedR => ∃ countedC, (Stack.configure_loop0 link kept).run = ok (countedR, countedC)))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert link «at»
+  apply fictionet_stack.Stack.configure_loop0.fixpoint_induct (motive := fun countedF => ∀ link «at»,
+    OkThen (countedF link «at») (fun countedR => ∃ countedC, (Stack.configure_loop0 addrs4 len4 link «at»).run = ok (countedR, countedC)))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun link => (up_iff_okThen (recF link) _).mpr (recIh link)
-    intro link
+    have ih' := fun link «at» => (up_iff_okThen (recF link «at») _).mpr (recIh link «at»)
+    intro link «at»
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [Stack.configure_loop0] | rw [Stack.configure_loop0.eq_def]
     count_walk
 
 theorem Stack.configure_loop0.down
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)  :
-    Down (fictionet_stack.Stack.configure_loop0 link kept) (Stack.configure_loop0 link kept) := by
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize)  :
+    Down (fictionet_stack.Stack.configure_loop0 addrs4 len4 link «at») (Stack.configure_loop0 addrs4 len4 link «at») := by
+  have := @fictionet_stack.Counted.contains_addr4.down
   have := @fictionet_layer_link.Counted.Link.address4.down
   apply (down_iff_okThen _ _).mpr
-  revert link
-  apply Stack.configure_loop0.fixpoint_induct (motive := fun countedG => ∀ link,
-    OkThen (countedG link).run (fun countedP => fictionet_stack.Stack.configure_loop0 link kept = ok countedP.1))
-  · repeat' (apply Lean.Order.admissible_pi; intro)
+  revert link «at»
+  apply Stack.configure_loop0.fixpoint_induct (motive := fun countedG => ∀ link «at»,
+    OkThen (countedG link «at»).run (fun countedP => fictionet_stack.Stack.configure_loop0 addrs4 len4 link «at» = ok countedP.1))
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun link => (down_iff_okThen _ (recG link)).mpr (recIh link)
-    intro link
+    have ih' := fun link «at» => (down_iff_okThen _ (recG link «at»)).mpr (recIh link «at»)
+    intro link «at»
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_stack.Stack.configure_loop0] | rw [fictionet_stack.Stack.configure_loop0.eq_def]
     count_walk
 
 theorem Stack.configure_loop0.erase
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)  :
-    Erases (fictionet_stack.Stack.configure_loop0 link kept) (Stack.configure_loop0 link kept) :=
-  Erases.of (Stack.configure_loop0.up link kept) (Stack.configure_loop0.down link kept)
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize)  :
+    Erases (fictionet_stack.Stack.configure_loop0 addrs4 len4 link «at») (Stack.configure_loop0 addrs4 len4 link «at») :=
+  Erases.of (Stack.configure_loop0.up addrs4 len4 link «at») (Stack.configure_loop0.down addrs4 len4 link «at»)
 
 theorem Stack.configure_loop1.up
   {R : Std.Usize} {MB : Std.Usize}
@@ -506,6 +521,7 @@ theorem Stack.configure_loop1.up
     Up (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) := by
   have := @fictionet_layer_ip.Counted.Host.add4.up
   have := @fictionet_layer_ip.Counted.mask4.up
+  have := @fictionet_stack.Counted.contains_addr4.up
   have := @fictionet_layer_link.Counted.Link.address4.up
   apply (up_iff_okThen _ _).mpr
   revert host link broadcasts broadcast_count i
@@ -543,6 +559,7 @@ theorem Stack.configure_loop1.down
     Down (fictionet_stack.Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) (Stack.configure_loop1 addrs4 len4 host link broadcasts broadcast_count i) := by
   have := @fictionet_layer_ip.Counted.Host.add4.down
   have := @fictionet_layer_ip.Counted.mask4.down
+  have := @fictionet_stack.Counted.contains_addr4.down
   have := @fictionet_layer_link.Counted.Link.address4.down
   apply (down_iff_okThen _ _).mpr
   revert host link broadcasts broadcast_count i
@@ -723,7 +740,6 @@ theorem Stack.configure.up
   have := @fictionet_stack.Counted.address_count.up
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.up
   have := @fictionet_layer_ip.Counted.Host.take_redirect4.up
-  have := @fictionet_stack.Counted.kept_addrs4.up
   have := @fictionet_stack.Counted.Stack.configure_loop0.up
   have := @fictionet_stack.Counted.Stack.configure_loop1.up
   have := @fictionet_layer_link.Counted.Link.has_ipv4_broadcasts.up
@@ -748,7 +764,6 @@ theorem Stack.configure.down
   have := @fictionet_stack.Counted.address_count.down
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.down
   have := @fictionet_layer_ip.Counted.Host.take_redirect4.down
-  have := @fictionet_stack.Counted.kept_addrs4.down
   have := @fictionet_stack.Counted.Stack.configure_loop0.down
   have := @fictionet_stack.Counted.Stack.configure_loop1.down
   have := @fictionet_layer_link.Counted.Link.has_ipv4_broadcasts.down

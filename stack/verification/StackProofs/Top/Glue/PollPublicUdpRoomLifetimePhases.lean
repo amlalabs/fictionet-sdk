@@ -87,7 +87,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
       obtain ⟨_, synced, run⟩ := Library.bind_ok_inv run
       simp only [ok.injEq, Prod.mk.injEq] at run
       obtain ⟨_, _, rfl⟩ := run
-      exact first.trans (udpSyncSlow_aged storage entriesLaw synced)
+      exact first.trans (udpSyncSlow_aged storage synced)
 
 variable {driver : device.Device D} {now : time.Instant}
 
@@ -115,7 +115,10 @@ private theorem egress_round_aged {isIp udpEmpty tcpIdle : Bool} (storage : UdpS
     simp only [Std.uncurry_apply_pair] at ran
     have first := udpTurn_aged storage turned
     cases went with
-    | Sent | Nothing | Full => cases Library.ok_inj ran; exact first
+    | Sent | Full => cases Library.ok_inj ran; exact first
+    | Nothing =>
+      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      cases Library.ok_inj ran; exact first
     | Retry =>
       obtain ⟨⟨lower, st2, dev2⟩, _, ran⟩ := Library.bind_ok_inv ran
       simp only [Std.uncurry_apply_pair] at ran
@@ -153,11 +156,10 @@ private theorem until_blocked_aged {isIp udpEmpty tcpIdle : Bool} (storage : Udp
     have whole := rounds turns
     exact whole
 
-private theorem pull_after_retry_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {s : State} {ready : Socks}
-    (run : pullAfterRetry udp s = ok ready) : UdpTableAged udp s.sockets.udp ready.udp := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
-  · exact .refl _
-  · exact udpPullAll_aged storage entriesLaw pulled
+private theorem pulled_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {s : State} {ready : Socks}
+    (run : udpPulled udp s = ok ready) : UdpTableAged udp s.sockets.udp ready.udp := by
+  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran run
+  exact udpPullAll_aged storage entriesLaw pulled
 
 /-- The whole egress loop, resumed as often as it asks. -/
 theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp) {start out : State}
@@ -170,10 +172,10 @@ theorem udpEgressLoop_aged {isIp udpEmpty : Bool} (storage : UdpStorageLaws (mem
     intro a b run
     induction run with
     | @stop st _ ready _ pulled phase =>
-      exact (pull_after_retry_aged storage entriesLaw pulled).trans
+      exact (pulled_aged storage entriesLaw pulled).trans
         (until_blocked_aged storage entriesLaw (egress_phase_to_run (start := { st with sockets := ready }) phase))
     | @again st _ _ ready _ pulled phase _ ih =>
-      exact ((pull_after_retry_aged storage entriesLaw pulled).trans
+      exact ((pulled_aged storage entriesLaw pulled).trans
         (until_blocked_aged storage entriesLaw (egress_phase_to_run (start := { st with sockets := ready }) phase))).trans ih
   cases resume with
   | false => cases tail; exact first

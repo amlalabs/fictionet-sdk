@@ -153,6 +153,7 @@ private theorem configure_loop1_native_aux_and_v4_ok
               exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
             · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
           exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
+      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨link1, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨added', ip1, -, hcall1, -, hb1, hicmp1, -, -, -, -, -, -, -, -, -, -, -, -, -, -,

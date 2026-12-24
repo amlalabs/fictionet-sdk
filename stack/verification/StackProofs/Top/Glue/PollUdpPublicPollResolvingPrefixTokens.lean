@@ -34,14 +34,14 @@ theorem ColdWildcardResolvingFollows.trans {history middle final : ColdWildcardR
     obtain ⟨t'', ht'', occ', pos''⟩ := next.heads i hop h t' ht' (by rw [occ]; exact slot) pos'
     exact ⟨t'', ht'', occ'.trans occ, pos''⟩
   gone t ht pos hop waits := by
-    rcases first.gone t ht pos hop waits with stays | failed | unfit
+    rcases first.gone t ht pos hop waits with stays | failed | ⟨destination, unfit⟩
     · obtain ⟨t', ht', occ, pos'⟩ := first.heads _ hop stays t ht rfl pos
-      rcases next.gone t' ht' pos' hop (by rw [occ]; exact stays) with h | h | h
+      rcases next.gone t' ht' pos' hop (by rw [occ]; exact stays) with h | h | ⟨destination, h⟩
       · exact .inl (occ ▸ h)
       · exact .inr (.inl (List.mem_append_right _ (occ ▸ h)))
-      · exact .inr (.inr (List.mem_append_right _ h))
+      · exact .inr (.inr ⟨destination, List.mem_append_right _ (occ ▸ h)⟩)
     · exact .inr (.inl (List.mem_append_left _ failed))
-    · exact .inr (.inr (List.mem_append_left _ unfit))
+    · exact .inr (.inr ⟨destination, List.mem_append_left _ unfit⟩)
 
 /-- What one step of the poll did, with the history it left. -/
 def ColdWildcardResolvingHistory.FollowedBy (history final : ColdWildcardResolvingHistory)
@@ -69,12 +69,13 @@ def ColdWildcardResolvingHistory.FirstWaits (history : ColdWildcardResolvingHist
   history.lookups occ.slot = .resolving hop ∧ ∃ t ∈ history.base.tracked, t.occ = occ ∧ t.pos = 0
 
 /-- A wildcard that waited for a token still does, or Link gave the lookup up, or
-a wildcard was reported as too large. -/
+its row reported a datagram that does not fit. -/
 theorem ColdWildcardResolvingFollows.waits {history final : ColdWildcardResolvingHistory}
     {added : ColdWildcardEgressEvents} {lookupAdded : List ColdWildcardLookupEvent} {reports : List TransportReport}
     (follows : ColdWildcardResolvingFollows history final added lookupAdded reports)
     {occ : ColdWildcardOccurrence} {hop : U64} (first : history.FirstWaits occ hop) :
-    final.FirstWaits occ hop ∨ .failed occ hop ∈ lookupAdded ∨ .udp (.Sent (.Refused .DoesNotFit)) ∈ reports := by
+    final.FirstWaits occ hop ∨ .failed occ hop ∈ lookupAdded ∨
+      ∃ destination, .udp (.Unsent occ.slot .DoesNotFit destination) ∈ reports := by
   obtain ⟨waits, t, ht, rfl, pos⟩ := first
   exact (follows.gone t ht pos hop waits).imp_left fun stays => ⟨stays, follows.heads _ hop stays t ht rfl pos⟩
 
@@ -160,30 +161,16 @@ theorem ColdWildcardResolvingNoticePhase.followedBy {start final : Stack R MB}
   | quiet _ at_ => exact ⟨history.followedBy_self, at_⟩
   | drained steps _ => exact ⟨steps.followedBy, steps.at_⟩
 
-/-- The sync drops a waiting wildcard only when it no longer fits. -/
+/-- The sync leaves every wildcard at its place and every token as it was. -/
 theorem ColdWildcardResolvingSyncCall.followedBy {s : iface.InterfaceOf R MB}
-    {history final : ColdWildcardResolvingHistory} {before after : Socks} {reports : List TransportReport}
-    (call : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before final after reports)
-    (initial : history.At udp c₀ facts₀ n before) :
-    history.FollowedBy final reports ∧ final.At udp c₀ facts₀ n after := by
+    {history final : ColdWildcardResolvingHistory} {before after : Socks}
+    (call : ColdWildcardResolvingSyncCall tcp udp c₀ facts₀ n s history before final after) :
+    history.FollowedBy final [] ∧ final.At udp c₀ facts₀ n after := by
   cases call with
   | kept at_ => exact ⟨history.followedBy_self, at_⟩
-  | @synced _ pre post _ _ _ _ receipt =>
-    refine ⟨⟨_, _, rfl, rfl, fun i hop h => ?_, fun i hop h t ht slot pos => ?_, fun t ht pos hop waits => ?_⟩,
-      receipt.at_⟩
-    · exact (ColdWildcardLookups.left_some (lookups := history.lookups) (by
-        intro none_; rw [show history.lookups.left _ i = _ from h] at none_; cases none_)).2.symm.trans h
-    · have none_ := (ColdWildcardLookups.left_some (lookups := history.lookups) (i := i) (by
-        intro none_; rw [show history.lookups.left _ i = _ from h] at none_; cases none_)).1
-      exact ⟨_, List.mem_map.mpr ⟨t, mem_coldWildcardAfterDrops.mpr (by rw [slot, none_]; exact ht), rfl⟩, rfl, pos⟩
-    · rcases receipt.accounted initial ht with ⟨_, _, _, failed, _⟩ | ⟨d, k, _, here, _, report, _⟩ |
-        ⟨_, _, _, _, stays⟩
-      · rw [waits] at failed; cases failed
-      · refine .inr (.inr (List.mem_map.mpr ⟨_, List.mem_append_right _ ?_, rfl⟩))
-        have member : d ∈ post := List.mem_of_mem_filter (List.mem_of_getElem? here)
-        rw [← report]
-        exact List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨d, member, rfl⟩, rfl⟩
-      · exact .inl ((stays pos).trans waits)
+  | synced _ receipt =>
+    exact ⟨⟨_, _, rfl, rfl, fun _ _ h => h, fun _ _ _ t ht _ pos => ⟨_, List.mem_map_of_mem ht, rfl, pos⟩,
+      fun _ _ _ _ h => .inl h⟩, receipt.at_⟩
 
 /-- A pull drops a waiting wildcard only when it no longer fits. -/
 theorem ColdWildcardResolvingTransportsPulled.followedBy {tick : U64}
@@ -212,11 +199,11 @@ theorem ColdWildcardResolvingTransportsPulled.followedBy {tick : U64}
     · by_cases fits : ∀ r ∈ reads, ∀ occ, occ.slot = t.occ.slot → r.source ≠ .queued occ
       · exact .inl (done.waits _ hop waits fits).1
       · push Not at fits
-        obtain ⟨r, hr, occ, _, queued⟩ := fits
+        obtain ⟨r, hr, occ, slot, queued⟩ := fits
         have answers := totals.answers r (List.mem_append_left _ hr)
         rw [queued] at answers
-        refine .inr (.inr (List.mem_append_right _ (List.mem_map.mpr ⟨_, ?_, rfl⟩)))
-        exact List.mem_filterMap.mpr ⟨_, List.mem_map.mpr ⟨r, hr, rfl⟩, by rw [answers]⟩
+        refine .inr (.inr ⟨occ.remote, List.mem_append_right _ (List.mem_map.mpr ⟨_, ?_, rfl⟩)⟩)
+        exact List.mem_filterMap.mpr ⟨_, List.mem_map.mpr ⟨r, hr, rfl⟩, by rw [answers, slot]⟩
 
 /-- With no SEND error owed, no wildcard's refusal is, and no lookup is left that
 had failed. -/
@@ -239,11 +226,12 @@ theorem ColdWildcardResolvingPullPhase.followedBy {start final : iface.Interface
       reports) :
     history.FollowedBy last reports ∧ last.At udp c₀ facts₀ n after ∧ after.udp.udp.send_error = none := by
   obtain ⟨notice, _, transport, _, _, _, sync⟩ := phase
-  obtain ⟨follows, at_⟩ := sync.followedBy transport.at_
-  refine ⟨(notice.followedBy.1.trans transport.followedBy).trans follows, at_, ?_⟩
+  obtain ⟨follows, at_⟩ := sync.followedBy
+  refine ⟨by simpa only [List.append_nil] using (notice.followedBy.1.trans transport.followedBy).trans follows,
+    at_, ?_⟩
   cases sync with
   | kept _ => exact transport.free
-  | synced _ receipt => rw [receipt.table.fields]
+  | synced _ receipt => rw [receipt.table.fields]; exact transport.free
 
 #print axioms ColdWildcardResolvingFollows.trans
 #print axioms ColdWildcardResolvingFollows.waits

@@ -43,7 +43,7 @@ theorem coldWildcardOccurrence_report_aligned
   have owed : before.send_error = some reason := by
     obtain ⟨_, _, table⟩ := queued
     exact table.body.report.1
-  obtain ⟨_, _, _, q, tagged, ord, h, mid, wc, _, taken, refill⟩ :=
+  obtain ⟨_, _, q, tagged, ord, h, mid, wc, _, taken, refill⟩ :=
     coldWildcardMany_pull_send_error_of_run storage queued owed native
   refine ⟨reported, ?_⟩
   cases taken
