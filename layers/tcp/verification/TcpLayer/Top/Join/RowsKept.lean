@@ -140,6 +140,14 @@ theorem RowsRel.comp {a b c : Tcp M Bf Rn Rw Ow} (first : RowsRel mem R a b) (se
     exact ⟨row, newSlot, both i old mid row early late⟩
   count := second.count.trans first.count
 
+/-- A step that leaves the rows. -/
+theorem RowsRel.of_rows {before after : Tcp M Bf Rn Rw Ow} (all : ∀ i row, R i row row)
+    (same : after.rows = before.rows) : RowsRel mem R before after := by
+  have slots : ∀ i row, SlotSome mem after i row ↔ SlotSome mem before i row := fun _ _ => by
+    simp only [SlotSome, same]
+  exact ⟨fun i row slot => ⟨row, (slots i row).mp slot, all i row⟩,
+    fun i row slot => ⟨row, (slots i row).mpr slot, all i row⟩, congrArg _ same⟩
+
 end rel
 
 /-- Every row is held as it was. -/
@@ -154,11 +162,8 @@ theorem RowsKept.trans {a b c : Tcp M Bf Rn Rw Ow} (first : RowsKept mem a b)
   first.comp second fun _ _ _ _ => .trans
 
 theorem RowsKept.of_rows {before after : Tcp M Bf Rn Rw Ow} (same : after.rows = before.rows) :
-    RowsKept mem before after := by
-  have slots : ∀ i row, SlotSome mem after i row ↔ SlotSome mem before i row := fun _ _ => by
-    simp only [SlotSome, same]
-  exact ⟨fun i row slot => ⟨row, (slots i row).mp slot, .refl row⟩,
-    fun i row slot => ⟨row, (slots i row).mpr slot, .refl row⟩, congrArg _ same⟩
+    RowsKept mem before after :=
+  RowsRel.of_rows (fun _ => .refl) same
 
 /-- `row_mut`'s write-back of nothing where it read nothing. -/
 theorem RowsKept.of_vacant (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}

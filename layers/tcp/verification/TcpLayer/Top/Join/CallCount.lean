@@ -47,7 +47,7 @@ theorem call_keeps_count (laws : TcpStorageLaws mem) {mtu : U32} {now : U64} {qu
   | .inr (.inl _) =>
     obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    exact TcpTop.settle_keeps_count laws settle
+    exact (TcpTop.settle_others laws settle).count
   | .inr (.inr ()) =>
     obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

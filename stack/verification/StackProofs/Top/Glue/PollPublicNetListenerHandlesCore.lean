@@ -86,16 +86,6 @@ theorem TcpEntriesMetaEq.trans {tcp : sockets.TcpMemory TM TE B G C O} {a b c : 
   have p2 := hAt2 i (esB.val[i.val]'hiB) eC hB hC
   exact ⟨p2.1.trans p1.1, p2.2.1.trans p1.2.1, p2.2.2.trans p1.2.2⟩
 
-theorem list_set_opt_none {α : Type} (l : List α) (k : Nat) :
-    l.set_opt k none = l := by
-  induction l generalizing k with
-  | nil => cases k <;> rfl
-  | cons hd tl ih => cases k <;> simp [List.set_opt, ih]
-
-theorem slice_set_opt_none_getElem? {α : Type} (s : Slice α) (slot i : Usize) :
-    (s.set_opt slot none)[i]? = s[i]? := by
-  rw [slice_getElem?_eq_val, slice_getElem?_eq_val, Slice.set_opt_val_eq, list_set_opt_none]
-
 theorem slice_entries_meta_update {tcp : sockets.TcpMemory TM TE B G C O}
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
