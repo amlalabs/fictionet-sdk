@@ -27,10 +27,10 @@ private theorem bind_saw {after : p.State} {call : PublicCall p before after} {a
     (bind : shownBy call = .udpBind handle at_ answer) (saw : call.Saw m next seen) :
     (∃ record, call.UdpCallsOf m record) ∨ call.UdpMadeOf m next seen := by
   cases saw with
-  | nothing _ free => cases call <;> cases bind <;> cases free
+  | nothing _ free => cases call <;> cases bind; cases free
   | receiveLimit => cases bind
-  | poll _ polls => cases call <;> cases bind <;> cases polls
-  | tcp _ _ named | setting _ _ _ _ named => cases call <;> cases bind <;> exact (named : False).elim
+  | poll _ polls => cases call <;> cases bind; cases polls
+  | tcp _ _ named | setting _ _ _ _ named => cases call <;> cases bind; exact (named : False).elim
   | udp _ _ record named => exact .inl ⟨record, named⟩
   | made _ _ _ _ named => exact .inr named
 
