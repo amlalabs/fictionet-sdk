@@ -262,3 +262,30 @@ fn a_resend_that_r2_overtakes_does_not_hold_the_user_timeout() {
     assert_eq!(w.send_one(1), None);
     ended(&mut w);
 }
+
+/// The SYN,ACK owed again while R2 and the user timeout are due, one before
+/// the other or both at once: the wake names the user timeout, never a time
+/// that has passed, and the connection ends there.
+#[test]
+fn the_wake_with_a_resend_owed_past_r2_is_the_user_timeout() {
+    for over in [180_000, 180_001, 182_000] {
+        let (mut w, _, syn, _) = half_open_with_syn(over);
+        let start = w.now;
+        for at in (500..=179_500).step_by(500) {
+            w.now = start + at;
+            while w.send_one(1).is_some() {}
+        }
+        w.now = start + 179_999;
+        let _ = w.arrive(1, &syn);
+        assert!(Layer::wake(&w.hosts[1]) <= w.now, "the answer is owed");
+        w.now = start + 180_000;
+        assert_eq!(w.send_one(1), None);
+        if over > 180_000 {
+            assert_eq!(w.hosts[1].row_state(0), Some(TcpState::SynReceived));
+            assert_eq!(Layer::wake(&w.hosts[1]), start + over);
+            w.now = start + over;
+            assert_eq!(w.send_one(1), None);
+        }
+        ended(&mut w);
+    }
+}
