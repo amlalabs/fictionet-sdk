@@ -48,7 +48,7 @@ theorem PublicCall.removeTcp_shows_quiet (reached : PublicReached p before model
     (PublicCall.removeTcp (p := p) (before := before) handle minted answer next ran :
       PublicCall p before (before.withSockets next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_remove_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (TcpTop.storage_rows p.storage.tcpLayer) ran
+    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
   have alone := tcp_remove_only ran
   generalize next.tcp = table at alone done mtu
   subst alone
@@ -61,7 +61,7 @@ theorem PublicCall.releaseTcp_shows_quiet (reached : PublicReached p before mode
     (PublicCall.releaseTcp (p := p) (before := before) handle minted answer next ran :
       PublicCall p before (before.withSockets next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_release_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (TcpTop.storage_rows p.storage.tcpLayer) ran
+    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
   have alone := tcp_release_only ran
   generalize next.tcp = table at alone done mtu
   subst alone
@@ -87,7 +87,7 @@ theorem PublicCall.listen_shows_quiet (reached : PublicReached p before model)
     (PublicCall.listen (p := p) (before := before) handle minted endpoint answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_listen_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (TcpTop.storage_rows p.storage.tcpLayer) ran
+    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) (fun _ _ => trivial) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.connect_shows_quiet (reached : PublicReached p before model)
@@ -100,7 +100,7 @@ theorem PublicCall.connect_shows_quiet (reached : PublicReached p before model)
       PublicCall p before ({ before with ifaceState := { before.ifaceState with cx := context }, sockets :=
       { before.sockets with tcp := next } })).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_connect_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (TcpTop.storage_rows p.storage.tcpLayer) reached.lower.deviceMtu ran
+    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) reached.lower.deviceMtu (fun _ _ => trivial) ran
   have lower : PublicLowerReached p { before.ifaceState with cx := context } model :=
     (reached.sameStack (next := { before.ifaceState with cx := context }) rfl rfl
       (tcp_connect_keeps_device_mtu ran)).lower
@@ -112,7 +112,8 @@ theorem PublicCall.setTcpOptions_shows_quiet (reached : PublicReached p before m
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle options = ok (answer, next)) :
     (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
-  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_set_options_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu) ran
+  obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_set_options_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
+    (opens := fun _ => True) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.closeTcp_shows_quiet (reached : PublicReached p before model)
@@ -122,7 +123,7 @@ theorem PublicCall.closeTcp_shows_quiet (reached : PublicReached p before model)
     (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_close_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (TcpTop.storage_rows p.storage.tcpLayer) ran
+    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.abortTcp_shows_quiet (reached : PublicReached p before model)
@@ -132,7 +133,7 @@ theorem PublicCall.abortTcp_shows_quiet (reached : PublicReached p before model)
     (PublicCall.abortTcp (p := p) (before := before) handle minted answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_abort_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (TcpTop.storage_rows p.storage.tcpLayer) ran
+    (opens := fun _ => True) (TcpTop.storage_rows p.storage.tcpLayer) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.takeTcpIcmpError_shows_quiet (reached : PublicReached p before model)
@@ -171,7 +172,7 @@ theorem PublicCall.tcpSendSlice_shows_quiet (reached : PublicReached p before mo
     (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_send_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp place).1,
+    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp place).1,
       reached.tcp.owned_of_send place⟩) ran
   exact .tcpRan rfl reached done mtu
 
@@ -240,7 +241,7 @@ theorem PublicCall.tcpRecvSlice_shows_quiet (reached : PublicReached p before mo
     (PublicCall.tcpRecvSlice (p := p) (before := before) handle minted out answer next filled ran :
       PublicCall p before (before.withTcp next)).ShowsNoLower model := by
   obtain ⟨⟨_, done⟩, mtu⟩ := public_tcp_recv_slice_ran (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).2) ran
+    (opens := fun _ => True) (fun _ _ place => (open_resolution_rows_ringWf reached.tcp place).2) ran
   exact .tcpRan rfl reached done mtu
 
 theorem PublicCall.tcpConsume_shows_quiet (reached : PublicReached p before model)
