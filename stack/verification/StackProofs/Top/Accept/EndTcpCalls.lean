@@ -87,7 +87,7 @@ theorem tellsCall_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
   · exact tellsCall_close_unknown row ran
   obtain ⟨calls, named, -⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
-  refine tellsCall_tcp named @fun _ m _ _ _ _ stands _ _ reached _ => ?_
+  refine tellsCall_tcp named @fun _ m _ r _ _ stands _ _ reached _ => ?_
   obtain ⟨_, named', made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => True) (timed := true) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
@@ -96,7 +96,7 @@ theorem tellsCall_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠
   rw [userCalls_single_inl]
   rcases outcome with ⟨rfl, ⟨e, rfl⟩, over⟩ | ⟨rfl, has, ⟨notAborted, notReset⟩, after⟩
   · exact ⟨_, fun _ mem => ⟨_, e, List.mem_singleton.mp mem⟩, rfl, held, fun _ has => over reached rfl rfl has⟩
-  · obtain ⟨-, rfl | ⟨⟨e, rfl⟩, going⟩⟩ := after reached rfl rfl
+  · obtain ⟨-, rfl | ⟨⟨e, rfl⟩, going⟩⟩ := after (r' := r.and { tcpLog := _, tcpEvents := _ }) reached rfl rfl
     · exact ⟨_, held, rfl, notAborted, notReset, who, has, .inl rfl⟩
     · exact ⟨_, held, rfl, notAborted, notReset, who, has,
         .inr ⟨fun _ mem => ⟨_, e, List.mem_singleton.mp mem⟩, going⟩⟩

@@ -111,6 +111,7 @@ private theorem send_name_says (program : ProgramOf codeOffsets s before g r) {h
   | some _ =>
     rw [has] at ran
     obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    dsimp only at ran
     split at ran
     · rw [core.result.Result.Ok.inj (Library.ok_inj ran)]
     · cases Library.ok_inj ran

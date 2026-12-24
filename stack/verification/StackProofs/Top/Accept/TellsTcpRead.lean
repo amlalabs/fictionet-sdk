@@ -25,8 +25,8 @@ private theorem receiveRefused_of_looked (stands : StandsWith codeOffsets s n be
     ReceiveRefused codeOffsets s r g handle none e := by
   cases looked with
   | unknown row => exact .handle fun held => stands.program.tcp_not_refused held row
-  | unnamed row name => exact .never (recv_name_says stands.program minted row name)
-  | over row name runs empty asked =>
+  | unnamed row named => exact .never (recv_name_says stands.program minted row named)
+  | over row named runs empty asked =>
     have has := recv_name_says stands.program minted row name
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     have none_ := TcpTop.readable_second_nil_of_first_nil rel runs empty
@@ -53,7 +53,7 @@ private theorem noneYet_of_looked (stands : StandsWith codeOffsets s n before m 
     (looked : TcpLooked p.tcp before.sockets.tcp handle .nothing) :
     ∃ nm, g.nm handle = some nm ∧ NoneYet codeOffsets s r g handle nm := by
   cases looked with
-  | @nothing _ nm _ _ row name runs empty asked =>
+  | @nothing _ nm _ _ row named runs empty asked =>
     have has : g.nm handle = some nm := recv_name_says stands.program minted row name
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     have none_ := TcpTop.readable_second_nil_of_first_nil rel runs empty
@@ -79,7 +79,7 @@ private theorem tellsTcp_shown_octets (stands : StandsWith codeOffsets s n befor
     (asked : first.val ≠ [] → octets = [] → most = 0) (step : Step) :
     ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpShown handle most (.Ok octets)) := by
   cases looked with
-  | @octets _ nm _ _ row name runs some_ =>
+  | @octets _ nm _ _ row named runs some_ =>
     have has : g.nm handle = some nm := recv_name_says stands.program minted row name
     have owns := TcpTop.readable_nonempty_owns (tcpRel_of_reached stands.reached stands.records stands.holds) runs some_
     refine ⟨_, rfl, fits, nm, has,

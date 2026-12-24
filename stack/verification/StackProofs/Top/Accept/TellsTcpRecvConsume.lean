@@ -79,7 +79,8 @@ private theorem tellsTcp_recvSlice_waits (stands : StandsWith codeOffsets s n be
       (.tcpTaken handle out.length (.Ok (out.val.take (0#usize).val))) := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
-  · exact nomatch Library.ok_inj (may.symm.trans (TcpTop.row_may_recv_unnamed rel unnamed))
+  · exact nomatch Library.ok_inj (may.symm.trans (TcpTop.row_may_recv_unnamed
+      (s := tcpAtMtu before.sockets.tcp.host s.mtu) rel unnamed))
   · obtain ⟨first, second, runs⟩ := readable_ok stands.reached stands.records stands.holds nm
     obtain ⟨empty, going, log⟩ := TcpTop.row_may_recv_none_yet rel owns ready may
     have none_ := noneWaits_of_empty_readable rel owns runs (empty _ _ runs)
