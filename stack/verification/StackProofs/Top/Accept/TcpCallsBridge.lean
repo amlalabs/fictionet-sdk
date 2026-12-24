@@ -51,6 +51,11 @@ theorem userCalls_tcpHostEvents_cons_inr (q : Usize ⊕ Unit) (a : TcpSettleAnsw
     (rest : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (tcpHostEvents ((.inr q, a) :: rest)) = userCalls (tcpHostEvents rest) := rfl
 
+/-- Without a call of TCP's user on record, none crossed. -/
+theorem no_call_of_userCalls {events : List LayerEvSettle} (none_ : userCalls events = [])
+    (call : TcpHostCall × Slice U8) : .above (.call (.inl call)) ∉ events := by
+  fun_induction userCalls events <;> grind
+
 /-- A user call on record is a call among the events, with an answer among them or with none. -/
 theorem mem_userCalls {events : List LayerEvSettle} {c : UserCall} (here : c ∈ userCalls events) :
     ∃ call data, .above (.call (.inl (call, data))) ∈ events ∧ (c = .unanswered call ∨

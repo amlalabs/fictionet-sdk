@@ -32,15 +32,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem lastName_iff (rows : RowsInv mem laws config key cookieKey deviceMtu s own (project l)) :
     (∃ nm ∈ names (toHostLog (project l)), nm % 2 ^ 64 = 2 ^ 64 - 1) ↔
       s.generation = core.num.U64.MAX := by
-  have mod (who : fictionet_interface_streams.tcp.TcpName) :
-      tcpNameId who % 2 ^ 64 = who.generation.val := by
-    have small : who.generation.val < 2 ^ 64 := who.generation.hBounds
-    unfold tcpNameId
-    omega
   constructor
   · rintro ⟨nm, named, last⟩
     obtain ⟨who, rfl, -, below⟩ := rows.names_given nm named
-    rw [mod] at last
+    rw [tcpNameId_mod] at last
     have small : s.generation.val < 2 ^ 64 := s.generation.hBounds
     refine UScalar.eq_of_val_eq ?_
     change s.generation.val = 2 ^ 64 - 1
@@ -48,7 +43,7 @@ theorem lastName_iff (rows : RowsInv mem laws config key cookieKey deviceMtu s o
   · intro last
     obtain ⟨i, given⟩ := rows.gen_given (by rw [last]; decide)
     refine ⟨_, given, ?_⟩
-    rw [mod, last]
+    rw [tcpNameId_mod, last]
     rfl
 
 section Place

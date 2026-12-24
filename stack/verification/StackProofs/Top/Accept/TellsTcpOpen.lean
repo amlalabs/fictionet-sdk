@@ -11,10 +11,7 @@ import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 `tellsCall_listen_ok`, `tellsCall_connect_ok`, and `tellsCall_accept_none` for `accept` answering `Ok none`, whichever way
 it went. One that handed a stream over is in `TellsTcpAcceptHandover`.
 
-NOT PROVED: `listen`, `connect` and `accept` whose OPEN was refused by TCP. After the host has given its last name
-(`generation = U64.MAX`) it refuses every OPEN on a CLOSED row with `InsufficientResources`, and `ListenRefused`,
-`ConnectRefused` and `AcceptRefused` have no reason for that `InvalidState`. `AcceptRefused` has none for a reset still
-owed either (#1460), and a refused LISTEN or CONNECT may name an aborted connection that is not over (#1434). -/
+The three refused by TCP are in `TellsTcpLastName`, for a host that has given its last name. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer opensCall)
@@ -81,7 +78,8 @@ theorem StandsWith.next_row {listener : sockets.listener.Listening} {fresh : Opt
   | full add =>
     simp only [tcpListenFreshCalls, add, Std.bind_ok] at named
     cases Library.ok_inj named
-    exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl, (tellsTcp_add_refused stands.program stands.table add r step).2.2⟩⟩
+    exact ⟨g, .inl ⟨rfl, List.forall_mem_nil _, rfl,
+      .inl (tellsTcp_add_refused stands.program stands.table add r step).2.2⟩⟩
   | listening add set listen =>
     obtain ⟨minted, new, apart, unnamed, -, live, -, table⟩ := fresh_row stands.program stands.reached.tcpLive add set
     have numbered := (stands.reached.tcpLive.ran (public_tcp_add_calls add).ran).numbered_set_options
