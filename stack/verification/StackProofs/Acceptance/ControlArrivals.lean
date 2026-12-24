@@ -7,7 +7,8 @@ import LayerIpAcceptance.Runs.Arrive6
 packet are those of `LayerIpAcceptance.Runs.Arrive6`, which the test of an IPv6 packet that arrives is judged by.
 
 * An AH or ESP header, whole or malformed, is a Next Header the host does not recognize (RFC 8200 4):
-  the packet is not dropped in silence, and it is not a malformed one.
+  the packet is not dropped in silence, and it is not a malformed one. `Explained` asks why no message
+  is owed, if none is.
 * A packet to an interface-local group from another node (RFC 4291 2.7), and one that breaks the
   limits on padding (RFC 8504 5.3) are dropped.
 * An Echo Request to a group is answered (RFC 4443 4.2).

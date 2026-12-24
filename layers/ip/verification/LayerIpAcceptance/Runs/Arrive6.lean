@@ -64,10 +64,15 @@ def FragDrop6 (cfg : HostConfig) (q : State) (now : Nat) (p : List UInt8) (posit
     ((∀ e ∈ q.reasm, e.1 ≠ .v6 (source6 p) (destination6 p) (fragId p position)) ∧ q.slots ≤ q.reasm.length ∧
       ∀ e ∈ q.reasm, now < e.2.deadline)
 
+/-- A Next Header the host does not recognize, where a message can point to it. AH and ESP are such: the host has no IPsec. It tells the
+source: "it should discard the packet and send an ICMP Parameter Problem message to the source of the packet" (RFC 8200 4). Linux does
+too (`ip6_protocol_deliver_rcu`). -/
+def Unrecognized6 (e : Ipv6Error) : Prop := ∃ at_ < 2 ^ 32, e = .nextHeaderUnrecognized at_
+
 /-- An error ends the processing of the packet, and the RFC lets the host send no message about it (`AllowedReport`): "discard the
-packet" for an option of action 01 (RFC 8200 4.2), or a report that is only a SHOULD (RFC 4443 3.4). -/
+packet" for an option of action 01 (RFC 8200 4.2), or a report that is only a SHOULD (RFC 4443 3.4), but for `Unrecognized6`. -/
 def NeedsNoMessage6 (cfg : HostConfig) (p : List UInt8) : Prop :=
-  ∃ e, Stops6 cfg p e ∧ e.AllowedReport (multicast6 (destination6 p)) .silent
+  ∃ e, Stops6 cfg p e ∧ e.AllowedReport (multicast6 (destination6 p)) .silent ∧ ¬ Unrecognized6 e
 
 /-- The host is silent about the packet `p`: it is dropped whatever it is, it has an error that needs no message,
 or it is a fragment with a reason to drop it. -/

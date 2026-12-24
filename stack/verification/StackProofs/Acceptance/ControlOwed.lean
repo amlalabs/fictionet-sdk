@@ -7,9 +7,10 @@ import StackProofs.Acceptance.LeftOnly
 /-! # Which control message is owed for which event
 
 IP's rules (`ipNativeRoutedRfc`) say which ICMP, IGMP or MLD message an event makes the
-host owe, and that a message leaves once, in order. They let three events go by with no
-message and no reason: a datagram that TCP and UDP refused, over IPv4 and over IPv6, and an
-IPv6 reassembly whose time is over. `Explained` asks for the reason, from a closed list.
+host owe, and that a message leaves once, in order. They let four events go by with no
+message and no reason: a datagram that TCP and UDP refused, over IPv4 and over IPv6, an
+IPv6 reassembly whose time is over, and an IPv6 packet with a Next Header the host does not recognize.
+`Explained` asks for the reason, from a closed list.
 `Arrived` says what the host may do with a packet that arrives.
 
 No function of the stack is named here: only the rules of `rfc/ip` and `rfc/link`, and what
@@ -89,6 +90,8 @@ def Explained (c₀ : fictionet_layer_ip.Config) (past : List Nat) (st : IpEvolv
       (owe = [] → ∃ at_ : U64, at_.val = now ∧ QuietRefusal4 c₀ st past at_ p link)
   | some (.handBack6 now p link _ owe) => version p = 6 ∧ (owe = none → QuietError6 c₀ st now p (link != .unicast))
   | some (.expireReasm6 now k none) => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 c₀ st now r
+  | some (.reject6 now p group e none) | some (.completeReasmReject6 now _ p group e none) =>
+      Unrecognized6 e → QuietError6 c₀ st now p group
   | _ => True
 
 /-- A message an event makes owed goes to a first hop of its own path: on the link, by a Redirect,
