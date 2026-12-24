@@ -1,12 +1,9 @@
 import StackProofs.Top.Glue.PollNativeAccounted6
 
-/-! # An IPv6 packet handed up to a transport, and a completed one dropped in silence
+/-! # An IPv6 packet handed up to a transport
 
-A datagram that came whole or in fragments and goes up owes no message. The event of its arrival is
-accounted for: no rule drops the packet. A completed packet that ends in silence is accounted for when it has
-a reason of `Dropped6`.
-
-Not said here: why the packet of a silent completion has its reason, which is for the caller to say. -/
+A datagram that came whole and goes up owes no message. The event of its arrival is accounted for: no rule drops
+the packet. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -51,35 +48,6 @@ theorem recv6_handed_up_accounted {p : List UInt8} {mc : Bool} {pr : Nat} {d : R
   · simp only [StackAccept.Arrived, event, taken, Told6]
     exact accepted6_not_dropped accepted rfl short
 
-/-- **A packet that came in fragments and goes up to a transport is accounted for.** -/
-theorem completeReasm6_handed_up_accounted {k : Key} {full : List UInt8} {mc : Bool} {pr : Nat} {d : Received}
-    {t : U64} {address sg6 : Option U128} (past : List Nat)
-    (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.completeReasm6 k full mc (.transport pr d)) t address sg6) st') :
-    Accounted c₀ past st (arrivalEv6 (.completeReasm6 k full mc (.transport pr d)) t address sg6) st' := by
-  obtain ⟨event, taken⟩ := arrivalEv6_reading (.completeReasm6 k full mc (.transport pr d)) t address sg6
-  obtain ⟨_, _, _, _, _, _, _, _, long, finished, bytes, _, whole, _, up, _⟩ :=
-    arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig])
-  obtain ⟨position, accepted⟩ := recv6_accepted up
-  have short := rebuilt6_short finished long bytes whole accepted.1
-  refine ⟨?_, routedOwn_of_none step ((arrivalEv6_owedMade _ _ _ _).trans rfl), ?_⟩
-  · simp only [StackAccept.Explained, event]
-  · simp only [StackAccept.Arrived, event, taken, Told6]
-    exact accepted6_not_dropped accepted rfl short
-
-/-- **A completed packet dropped in silence is accounted for when it has a reason of `Dropped6`.** -/
-theorem completeReasm6_silent_accounted {k : Key} {full : List UInt8} {mc : Bool} {t : U64}
-    {address sg6 : Option U128} (past : List Nat)
-    (silent : Dropped6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) st.q.loopback full)
-    (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.completeReasm6 k full mc .none) t address sg6) st') :
-    Accounted c₀ past st (arrivalEv6 (.completeReasm6 k full mc .none) t address sg6) st' := by
-  obtain ⟨event, taken⟩ := arrivalEv6_reading (.completeReasm6 k full mc .none) t address sg6
-  refine ⟨?_, routedOwn_of_none step ((arrivalEv6_owedMade _ _ _ _).trans rfl), ?_⟩
-  · simp only [StackAccept.Explained, event]
-  · simp only [StackAccept.Arrived, event, taken]
-    exact silent
-
 #print axioms recv6_handed_up_accounted
-#print axioms completeReasm6_handed_up_accounted
-#print axioms completeReasm6_silent_accounted
 
 end StackGlue.Poll

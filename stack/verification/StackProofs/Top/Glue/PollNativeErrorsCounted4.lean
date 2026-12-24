@@ -115,7 +115,7 @@ theorem errorTime4_arrivalEv4 (ev : Whole.Ev) (t : U64) (address : TakenAddress)
 /-- The same of an IPv6 arrival's. -/
 theorem errorTime4_arrivalEv6 (ev : Whole.Ev) (t : U64) (address sg6 : Option U128) :
     errorTime4 (arrivalEv6 ev t address sg6) = errorOf4 ev := by
-  unfold arrivalEv6 routedEv6
+  unfold arrivalEv6
   split
   · split <;> rfl
   · rfl

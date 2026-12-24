@@ -1,11 +1,15 @@
+import StackProofs.Top.Glue.PollNativeAccounted6
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalControl
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6FragmentClose
-import StackProofs.Top.Glue.PollAnyIpV6ArrivalGather
+import StackProofs.Top.Glue.PollNativeUnifiedIpRefusedV6
 
-/-! The upper layer's answer to a held IPv6 reassembly, on the routed relation:
-released, taken, or refused, with the actual ICMPv6 error. -/
+/-! # IP holds an IPv6 packet put together from fragments
+
+The layer above takes it, refuses it, or lets it go (`HeldThen`). IP gives it up as the event that ends its
+reassembly says (`Holds6`), and a refusal then is one of a packet that came whole. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerWire IpLayerQueue IpLayerHost IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
+open IpLayerWire IpLayerHost IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6 IpLayerAcceptance.Runs
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -15,371 +19,228 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
+  {s s' : StackDriven.IpState R MB} {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st st' : IpEvolvedState}
+  {q' : Whole.State} {ev : Whole.Ev} {address : TakenAddress} {k : Key} {full : List UInt8} {group : Bool} {t : U64}
+  {up : Whole.Up} {above : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+    (fictionet_interface_datagrams.Errored (Slice U8))}
 
-private theorem routed_held_refused_error (s : StackDriven.IpState R MB)
-    (pr : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    (ipTakes R MB).held_refused s (.Neither (.Upward (.Error pr e))) = ok none := by
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-    (ipMem R MB) s (.Neither (.Upward (.Error pr e))) = ok none
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-  simp only [refusal_of, bind_ok]
+/-- The end of a reassembly that gives a packet to the layer above. -/
+def GivesUp6 (t : U64) (k : Key) (full : List UInt8) (group : Bool) (ev : Whole.Ev) : Prop :=
+  (∃ out, ev = .completeReasm6 k full group out) ∨ ∃ out act, ev = .completeReasmIcmp6 t.val k full group out act []
 
-private theorem routed_held_refused_transport (s : StackDriven.IpState R MB)
-    (pr : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    (ipTakes R MB).held_refused s (.Neither (.Upward (.Transport pr dg))) = ok (some .Protocol) ∧
-    (ipTakes R MB).held_refused s (.Refused ⟨dg⟩) = ok (some .Port) := by
-  constructor
-  · change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-      (ipMem R MB) s (.Neither (.Upward (.Transport pr dg))) = ok (some .Protocol)
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-    simp only [refusal_of, bind_ok]; rfl
-  · change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-      (ipMem R MB) s (.Refused ⟨dg⟩) = ok (some .Port)
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-    simp only [refusal_of, bind_ok]; rfl
+/-- It shows nothing but that packet. -/
+theorem GivesUp6.shows (gives : GivesUp6 t k full group ev) :
+    ipNativeRoutedBelow c₀ (routedEv ev t address none) = [] ∧ ipNativeRoutedAbove c₀ (routedEv ev t address none) = [] ∧
+      ipNativeRoutedDown c₀ (routedEv ev t address none) = [] ∧
+      (ipNativeRoutedTime c₀ (routedEv ev t address none) = none ∨
+        ipNativeRoutedTime c₀ (routedEv ev t address none) = some t.val) ∧
+      (routedEv ev t address none).PreservesSix := by
+  obtain ⟨below, above, -, down, time⟩ := routedEv_shows (c₀ := c₀) ev t address none
+  rcases gives with ⟨_, rfl⟩ | ⟨_, _, rfl⟩
+  · exact ⟨below, above, down, .inl time, routedEv_preservesSix id _ _ _⟩
+  · exact ⟨below, above, down, .inr time, routedEv_preservesSix id _ _ _⟩
 
-/-- A step of the host that accepted a packet, at the clock at which the routes take its address in. -/
-private theorem held_step {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {st : IpEvolvedState} {q' : Whole.State}
-    {ev : Whole.Ev} {t : U64} {address : Option U128}
-    (host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6)
-    (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 t address)
-    (aged : address.isSome = true → st.q.aged = t.val) (ordinary : ¬ ev.Reconfig)
-    (step : TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address })
-      (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
-    (other : endsReasm4 ev = false := by rfl)
-    (quiet : ¬ ev.SetsHost := by not_sets_host) :
-    IpNativeRoutedStep c₀ st (arrivalEv6 ev t address none) { st with q := q' } := by
-  cases address with
-  | none =>
-    rw [hostConfigTaking_none, takenStep_self] at step
-    refine ⟨(IpEvolvedStep.normal quiet q' ordinary ?_), IpEvolvedEv.noEnd4 other⟩
-    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
-    rw [host]; exact step
-  | some d =>
-    have plain (cfg : HostConfig) : hostConfigWithStatic cfg none none = cfg := by simp [hostConfigWithStatic]
-    exact arrivalEv6_step (st := st) (q := st.q) host ordinary (.inl (aged rfl).symm) (fun no => absurd rfl no)
-      taken.takes (fun _ none => by cases none) (by rw [plain, plain]; exact step) other quiet
+/-- A datagram it gives up is for a transport, and the host accepts it. -/
+theorem GivesUp6.accepted (gives : GivesUp6 t k full group ev) (bare : address = { v6 := address.v6 })
+    (step : IpNativeRoutedStep c₀ st (routedEv ev t address none) st')
+    (shown : ipNativeRoutedUp c₀ (routedEv ev t address none) = [up]) {pr : U8}
+    {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (reads : ReadUp6 (.Upward (.Transport pr dg)) up) :
+    ∃ protocol position, Accepted6 (hostConfigTaking (st.hostConfig c₀) { v6 := address.v6 }) full protocol position ∧
+      protocol ≠ 58 := by
+  rw [(routedEv_shows ..).2.2.1] at shown
+  rw [routedEv_arrival bare] at step
+  rcases gives with ⟨out, rfl⟩ | ⟨out, act, rfl⟩
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _⟩ := arrivalEv6_own_step step id
+    cases out with
+    | transport protocol record =>
+      obtain ⟨position, accepted, other, _⟩ := recv
+      exact ⟨protocol, position, (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp accepted, other⟩
+    | none => cases shown
+    | error _ _ => cases shown; exact reads.elim
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _⟩ := arrivalEv6_own_step step id
+    cases out with
+    | transport _ _ => cases act <;> first | exact recv.elim | cases recv
+    | none => cases shown
+    | error _ _ => cases shown; exact reads.elim
 
-/-- Releasing a held IPv6 reassembly exposes the exact relative native run
-for any target relation `Rel`. -/
-theorem routed_v6_fragment_heldThen
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix}
-    {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64)
-    (cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
-    (addrs4 : st.addrs4 = e4) (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
-    (clean : IpNativeStaticRoutes6Clean r6 st.q.paths)
-    (clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = s.host.now.val)
-    (reached : callTime now ≤ s.host.now.val)
-    {address : Option U128} (takenHere : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address)
-    (agedHere : address.isSome = true → st.q.aged = s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
-      (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address }))
-    (close : ∀ {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv}
-      {xs : List IpEv} {answer : Option (Option Refused)},
-      (ipTakes R MB).HoldsInst.release s now answer = ok sF →
-      Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := qF } →
-      UnifiedFragmentSuffix c₀ h xs es →
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF → sF.host.now.val = s.host.now.val →
-      redirOf sF.host = redirOf s.host → sF.host.limit4 = s.host.limit4 →
-      qF.reasm = st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)) →
-      qF.paths.routes = st.q.paths.routes →
-      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At s.host.now.val es →
-      ∃ s' es', (ipTakes R MB).HoldsInst.release s now answer = ok s' ∧
-        Rel s' (l ++ es') (h ++ xs) ∧
-        (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At s.host.now.val es' ∧
-        OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es' s.host.now.val s.host.now.val) :
-    HeldThen (ipTakes R MB) (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀)
-      RfcFormIpReading.ipBackUp Rel s l h now := by
-  let mem := ipMem R MB
-  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let t := s.host.now.val
-  have initial : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [] st := .nil rfl
-  obtain ⟨free, released⟩ := reasm_release_spec mem held.rCfg s.reasm
-    (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
-  let q1 : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
-  let s1 : StackDriven.IpState R MB := { s with reasm := free }
-  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
-    held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
-  have config {x : Whole.State} (six : x.six = st.q.six) (loopback : x.loopback = st.q.loopback := by rfl)
-      (timeout : x.timeout4 = st.q.timeout4 := by rfl) (gateway : x.gateway4 = st.q.gateway4 := by rfl) :
-      ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    refine (IpEvolvedState.hostConfig_of_now (q := q1) six loopback timeout gateway).trans ?_
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [addrs4]; exact hostsOfConfig_now cfgBase inv1.six (inv1.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 cfgBase))) inv1.loopback inv1.timeout4
-  obtain ⟨slots, _, slices⟩ := held.heldInv.wf.memSlices
-  obtain ⟨inside, version, slotCast⟩ := held.slotV6 slots slices.slots_ref
-  obtain ⟨_, slotRead⟩ := reasm_slot_spec mem s.reasm held.idx held.heldInv.wf held.idxLt slots slices.slots_ref
-  have below : held.idx < s.reasm.count := held.idxLt
-  have unitRead : reasm.Reassembly.unit mem s.reasm held.idx = ok held.unit := held.unitOk
-  have taken : (ipTakes R MB).held s = ok (some held.u) := by
-    have under : ¬ (held.idx ≥ s.reasm.count) := Nat.not_le.mpr held.idxLt
-    obtain ⟨sl, slRead, slEq⟩ := ok_of_spec (Slice.index_usize_spec slots held.idx (by simpa [Slice.length] using inside))
-    change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s = _
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
-    rw [held.holdingEq]; simp only [under, ↓reduceIte, unitRead, bind_ok]
-    rw [slices.slots_ref, bind_ok, slRead, bind_ok, bind_ok, slEq, version, slotCast]; exact held.heldOk
-  have drop : (ipTakes R MB).HoldsInst.release s now none = ok s1 := by
-    change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now none = _
-    unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-    rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
-  have quiet : (ipTakes R MB).HoldsInst.release s now (some none) = ok s1 := by
-    change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some none) = _
-    unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-    rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
-  let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
-  obtain ⟨ev, up, step, showsBelow, showsAbove, showsUp, showsDown, timed, read, kind, transport⟩ := held.completes H t
-  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow showsAbove
-  have other : endsReasm4 ev = false := endsReasm4_of_up showsUp
-  have quietHost : ¬ ev.SetsHost := Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) showsAbove
-  let done : IpNativeRoutedEv := arrivalEv6 ev s.host.now address none
-  replace showsBelow : ipNativeRoutedBelow c₀ done = [] := (arrivalEv6_below ..).trans showsBelow
-  replace showsAbove : ipNativeRoutedAbove c₀ done = [] := (arrivalEv6_above ..).trans showsAbove
-  replace showsUp : ipNativeRoutedUp c₀ done = [up] := (arrivalEv6_up ..).trans showsUp
-  replace showsDown : ipNativeRoutedDown c₀ done = [] := (arrivalEv6_down ..).trans showsDown
-  replace timed : r.time done = none ∨ r.time done = some t :=
-    timed.imp (arrivalEv6_time ..).trans (arrivalEv6_time ..).trans
-  have runs1 : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [done] { st with q := q1 } :=
-    initial.snoc (completed6_judged (kind.imp id fun ⟨out, pr, x, same⟩ => ⟨_, out, pr, x, same⟩)
-      (held_step (config (x := st.q) rfl) takenHere agedHere ordinary step other quietHost))
-  have doneSix : done.PreservesSix := arrivalEv6_preservesSix ordinary _ _ _
-  have obs1 : UnifiedFragmentSuffix c₀ h [.up (.record held.u)] [done] := by
-    refine ⟨fun e member => by obtain rfl := List.mem_singleton.mp member; exact doneSix, ?_, ?_, ?_, ?_,
-      errorTimes4_silent (steps_of_judged runs1) (List.Subset.refl _) (by rw [List.flatMap_singleton]; exact showsAbove), by simp⟩
-    · rw [List.flatMap_singleton]; exact showsBelow
-    · rw [List.flatMap_singleton]; exact showsAbove
-    · rw [List.flatMap_singleton]
-      rw [showsUp]; exact .cons (readUp6_to_reading held.u up read) .nil
-    · rw [List.flatMap_singleton]
-      rw [showsDown]; exact .nil
-  have at1 : r.At t [done] := by
-    intro x mem time when
-    rw [List.mem_singleton.mp mem] at when
-    rcases timed with untimed | now_t
-    · rw [show r.time done = none from untimed] at when; cases when
-    · exact (Option.some.inj ((show r.time done = some t from now_t).symm.trans when)).symm
-  have at2 {next : IpNativeRoutedEv} (second : r.time next = none ∨ r.time next = some t) : r.At t [done, next] := by
-    intro x mem time when
-    rcases List.mem_cons.mp mem with rfl | last
-    · exact at1 _ (List.mem_singleton_self _) time when
-    · rw [List.mem_singleton.mp last] at when
-      rcases second with untimed | now_t
-      · rw [untimed] at when; cases when
-      · exact (Option.some.inj (now_t.symm.trans when)).symm
-  have finish {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
-      {answer : Option (Option Refused)}
-      (native : (ipTakes R MB).HoldsInst.release s now answer = ok sF)
-      (runs : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := qF })
-      (obs : UnifiedFragmentSuffix c₀ h xs es) (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF)
-      (nowF : sF.host.now.val = t) (redirect : redirOf sF.host = redirOf s.host)
-      (limit4 : sF.host.limit4 = s.host.limit4)
-      (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
-      (timed : r.At t es) :
-      ∃ s' es', (ipTakes R MB).HoldsInst.release s now answer = ok s' ∧
-        Rel s' (l ++ es') (h ++ xs) ∧
-        r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
-    rw [clock]
-    exact close native runs obs inv nowF redirect limit4 reasm paths timed
-  have extend {next : IpNativeRoutedEv} {xs : List IpEv}
-      (six : next.PreservesSix)
-      (below : ipNativeRoutedBelow c₀ next = [])
-      (above : ipNativeRoutedAbove c₀ next = tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) xs)
-      (noInput : tookBelow RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) xs = [])
-      (noUp : ups xs = []) (noDown : downs xs = [])
-      (up : ipNativeRoutedUp c₀ next = []) (down : ipNativeRoutedDown c₀ next = [])
-      (quiet4 : errorTime4 next = none) (taken : ∀ b, .offered b ∉ xs) :
-      UnifiedFragmentSuffix c₀ h ([.up (.record held.u)] ++ xs) ([done] ++ [next]) := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, by
-      rw [errorTimes4_append, obs1.quiet4, List.nil_append, errorTimes4, List.filterMap_cons, quiet4]; rfl,
-      by simpa using taken⟩
-    · intro e member
-      rcases List.mem_append.mp member with member | member
-      · exact obs1.six e member
-      · obtain rfl := List.mem_singleton.mp member
-        exact six
-    · rw [List.flatMap_append, obs1.below, tookBelow_append, List.flatMap_singleton, below, noInput]
-    · rw [List.flatMap_append, obs1.above, tookAbove_append, List.flatMap_singleton, above]
-    · have empty : [next].flatMap (ipNativeRoutedUp c₀) = [] := by rw [List.flatMap_singleton, up]
-      rw [List.flatMap_append, empty, List.append_nil, ups_append, noUp, List.append_nil]
-      exact obs1.up
-    · have empty : [next].flatMap (ipNativeRoutedDown c₀) = [] := by rw [List.flatMap_singleton, down]
-      rw [List.flatMap_append, empty, List.append_nil, downs_append, noDown, List.append_nil]
-      exact obs1.down
-  constructor
-  · let gone : IpNativeRoutedEv := .evolved (.normal (.releaseHeld t held.k))
-    have runsD : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [gone] { st with q := q1 } := by
-      refine initial.snoc (judgedStep_plain ⟨(IpEvolvedStep.normal id q1 (by simp [Whole.Ev.Reconfig]) ?_),
-        IpEvolvedEv.noEnd4 rfl⟩ (by rintro _ ⟨⟩; rfl))
-      change Whole.Step (st.hostConfig c₀) ipChoices st.q _ q1
-      rw [config (x := st.q) rfl]
-      exact ⟨held.heldEq, held.r, held.n, held.z, st.q.paths, st.q.pmtu4, held.memQ, held.finished,
-        by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], rfl⟩
-    have invObs : UnifiedFragmentSuffix c₀ h [.released] [gone] :=
-        ⟨fun e member => by obtain rfl := List.mem_singleton.mp member; simp [gone, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig],
-          rfl, rfl, .nil, .nil, rfl, by simp⟩
-    have atGone : r.At t [gone] := fun x mem time when => by
-      rw [List.mem_singleton.mp mem] at when
-      exact (Option.some.inj when).symm
-    exact finish drop runsD invObs inv1 rfl rfl rfl rfl rfl atGone
-  · refine ⟨some held.u, taken, fun x same => ?_⟩
-    obtain rfl : held.u = x := Option.some.inj same
-    constructor
-    · exact finish drop runs1 obs1 inv1 rfl rfl rfl rfl rfl at1
-    · intro why back
-      have refusing (pr : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (which : Refused)
-          (isTransport : held.u = .Upward (.Transport pr dg))
-          (above : tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) [.above (.refusal why)] =
-            [.handBack (wire dg.packet.val) (castOf dg.link) (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
-          ∃ s'' es', (ipTakes R MB).HoldsInst.release s now (some (some which)) = ok s'' ∧
-            Rel s'' (l ++ es') (h ++ [.up (.record held.u), .above (.refusal why)]) ∧
-            r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
-        obtain ⟨packet, link, accepted, limit⟩ := transport pr dg isTransport
-        obtain ⟨eff, _, tick⟩ := host_tick_val mem s.host now
-        have effNow : eff = s.host.now := UScalar.eq_of_val_eq (by
-          rw [tick.eff_val]; exact Nat.max_eq_left reached)
-        obtain ⟨host', owe, sg6, refused, selected, handBack, inv2, now2, redirect, silent, routed⟩ :=
-          native_v6_refused_routed_taking takenHere.fits inv1 s.host.now rfl held.cast held.unit which
-            (accepted.imp fun _ => Exists.imp fun _ => And.left) limit
-        let s2 : StackDriven.IpState R MB := { s1 with host := host' }
-        let q2 : Whole.State := { q1.owe q1.paths owe with errors6 := q1.errors6 ++ (owe.map (fun _ => t)).toList }
-        have native : (ipTakes R MB).HoldsInst.release s now (some (some which)) = ok s2 := by
-          change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some (some which)) = _
-          unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-          rw [held.holdingEq]
-          simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, version, slotCast, tick.run, tick.host_eq, effNow]
-          change (do let h' ← v6.refused mem s.host s.host.now held.cast held.unit which
-                     let rx ← reasm.Reassembly.release mem s.reasm
-                     ok { s with host := h', reasm := rx }) = _
-          rw [show v6.refused mem s.host s.host.now held.cast held.unit which = ok host' from refused, bind_tc_ok,
-            released.ok_eq, bind_tc_ok]
-        let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
-        let back6 : Whole.Ev := .handBack6 t (wire held.unit.val) (castOf held.cast) hb owe
-        let next : IpNativeRoutedEv := arrivalEv6 back6 s.host.now address sg6
-        have back : IpNativeRoutedStep c₀ { st with q := q1 } next { st with q := q2 } := by
-          refine arrivalEv6_step (st := st) (q := q1) (config (x := q1) rfl)
-            (by simp [back6, Whole.Ev.Reconfig]) (.inr rfl) (fun _ => rfl) takenHere.takes ?_ ?_
-          · intro gw chosen
-            rw [routes6]; exact selected gw chosen
-          · cases which <;> exact handBack
-        obtain ⟨prA, posA, acceptedA, icmp⟩ := accepted
-        have runs2 : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [done, next] { st with q := q2 } := by
-          refine runs1.snoc ⟨back, fun _ past => controlled_handBack6 back acceptedA.1.2.1 (fun none => ?_)
-            fun f owed => ⟨(routed f owed).version, ?_⟩⟩
-          · rw [config (x := q1) rfl]
-            change QuietError6 _ st.routes4 st.routes6 _ _ _ _
-            rw [routes4, routes6]
-            exact silent none prA posA acceptedA icmp
-          · rw [config (x := q1) rfl]
-            change OrderedFirstHopWithStatic _ st.routes4 st.routes6 _ _ _ _
-            rw [routes4, routes6]
-            exact (routed f owed).firstHop inv1.paths clean address
-        have shows : ipNativeRoutedAbove c₀ next =
-            tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) [.above (.refusal why)] := by
-          rw [above, packet, link]
-          refine (arrivalEv6_above ..).trans ?_
-          cases which <;> rfl
-        have obs := extend (next := next) (xs := [.above (.refusal why)])
-          (arrivalEv6_preservesSix (by simp [back6, Whole.Ev.Reconfig]) _ _ _)
-          ((arrivalEv6_below ..).trans rfl) shows rfl rfl rfl ((arrivalEv6_up ..).trans rfl) ((arrivalEv6_down ..).trans rfl)
-          ((errorTime4_arrivalEv6 ..).trans rfl) (by simp)
-        exact finish native runs2 obs inv2 (by change host'.now.val = t; rw [now2])
-          redirect (IpLayerTop.v6_refused_keeps_limit4 refused) rfl rfl (at2 (Or.inr ((arrivalEv6_time ..).trans rfl)))
-      rcases back with rfl | ⟨pr, dg, isTransport, rfl⟩
-      · cases record : held.u with
-        | ProbeDue _ _ => rw [record] at read; cases up with | upward out => (cases out <;> exact False.elim read) | _ => exact False.elim read
-        | Upward upper =>
-          cases upper with
-          | Error pr e =>
-            let next : IpNativeRoutedEv := .evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf e)))
-            have runs2 : Machines.Rfc.Runs (· = st) (JudgedStep c₀) [done, next] { st with q := q1 } :=
-              runs1.snoc (judgedStep_plain ⟨(IpEvolvedStep.normal id q1 (by simp [Whole.Ev.Reconfig]) rfl),
-                IpEvolvedEv.noEnd4 rfl⟩ (by rintro _ ⟨⟩; rfl))
-            have shows : ipNativeRoutedAbove c₀ next =
-                tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)])
-                  [.above (.refusal (.Neither held.u))] := by rw [record]; rfl
-            have obs := extend (next := next) (xs := [.above (.refusal (.Neither held.u))])
-              (by simp [next, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig])
-              rfl shows rfl rfl rfl rfl rfl rfl (by simp)
-            obtain ⟨s2, es, native, related⟩ :=
-              finish quiet runs2 obs inv1 rfl rfl rfl rfl rfl (at2 (Or.inl rfl))
-            rw [record] at related
-            exact ⟨none, routed_held_refused_error s pr e, s2, es, native, related⟩
-          | Transport pr dg =>
-            obtain ⟨s2, es, native, related⟩ := refusing pr dg .Protocol record
-              (by rw [record]; simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
-            rw [record] at related
-            exact ⟨some .Protocol, (routed_held_refused_transport s pr dg).1, s2, es, native, related⟩
-      · obtain ⟨s2, es, native, related⟩ := refusing pr dg .Port isTransport
-          (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
-        exact ⟨some .Port, (routed_held_refused_transport s pr dg).2, s2, es, native, related⟩
+/-- A refusal of the packet that IP gave up, as its state after that takes it. -/
+theorem IpNativeUnifiedAt.refused_held
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
+    (now : U64) (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address.v6)
+    (clock : callTime now ≤ s.host.now.val) (reads : ReadUp6 above up) (short : WellFormed6 full → limit6 full ≤ U32.max)
+    (datagram : ∀ pr dg, above = .Upward (.Transport pr dg) → wire dg.packet.val = full ∧ ∃ protocol position,
+      Accepted6 (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address.v6 }) full protocol position ∧
+        protocol ≠ 58)
+    (why : fictionet_core.layer.PairRefusal
+      (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+        (fictionet_interface_datagrams.Errored (Slice U8)))
+      (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
+    (back : RfcFormIpReading.ipBackUp why above) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s'' es', (ipTakes R MB).refused s now why = ok s'' ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
+      r.At (r.clock l now) es' := by
+  intro r
+  have refusing {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)} (which : Refused)
+      (is_ : above = .Upward (.Transport pr dg)) (names : refusal_of why = ok (some (dg, which)))
+      (shows : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
+        [.handBack (wire dg.packet.val) (castOf dg.link)
+          (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
+      ∃ s'' es', (ipTakes R MB).refused s now why = ok s'' ∧
+        IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
+        r.At (r.clock l now) es' := by
+    obtain ⟨rfl, protocol, position, accepted, other⟩ := datagram pr dg is_
+    have size : (wire dg.packet.val).length = dg.packet.length := by simp [wire, Slice.length]
+    obtain ⟨s'', es', run, -, -, rel, timed, -⟩ := atSt.refused_v6_datagram_quiet now dg which why quiet taken
+      (fun _ => clock) (by have := accepted.1.1; omega) accepted.1.2.1 ⟨protocol, position, accepted, other⟩
+      (short accepted.1) names (by cases which <;> exact shows)
+    exact ⟨s'', es', run, rel, timed⟩
+  rcases back with rfl | ⟨pr, dg, is_, rfl⟩
+  · cases above with
+    | ProbeDue _ _ => cases up <;> exact reads.elim
+    | Upward record =>
+      cases record with
+      | Error pr err =>
+        obtain ⟨s'', es', run, rel, timed, -⟩ := atSt.refused_icmp_error_quiet now pr err quiet
+        exact ⟨s'', es', run, rel, timed⟩
+      | Transport pr dg =>
+        exact refusing .Protocol rfl rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
+  · exact refusing .Port is_ rfl (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
 
-/-- A held native packet can still complete at its exact arrival time. -/
-theorem routed_v6_fragment_onTime
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l receivedLog : List IpNativeRoutedEv}
-    {stOrig st : IpEvolvedState} {t : Nat}
-    (before : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l stOrig)
-    (sound : ∀ k entry, (k, entry) ∈ stOrig.q.reasm → (¬ ∃ n z, Finished entry n z) → IpLayerRuns.Sound entry)
-    (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ receivedLog) st)
-    (mtu : c.mtu = c₀.mtu) (host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6)
-    {address : Option U128}
-    (takenHere : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address)
-    (agedHere : address.isSome = true → st.q.aged = s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
-      (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address }))
-    (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t receivedLog) :
-    OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l receivedLog t t := by
-  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
-  obtain ⟨ev, _, step, showsBelow, showsAbove, showsUp, _, time, _⟩ := held.completes H t
-  let done : IpNativeRoutedEv := arrivalEv6 ev s.host.now address none
-  let q' := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
-  obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg s.reasm q'.reasm held.idx held.k held.heldInv
-  have inv := held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
-  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow showsAbove
-  have localStep : IpNativeRoutedStep c₀ st done { st with q := q' } :=
-    held_step host takenHere agedHere ordinary step (endsReasm4_of_up showsUp)
-      (Whole.not_setsHost_of_above_nil (H := H) (ch := ipChoices) showsAbove)
-  replace showsBelow : ipNativeRoutedBelow c₀ done = [] := (arrivalEv6_below ..).trans showsBelow
-  replace showsAbove : ipNativeRoutedAbove c₀ done = [] := (arrivalEv6_above ..).trans showsAbove
-  replace time : r.time done = none ∨ r.time done = some t :=
-    time.imp (arrivalEv6_time ..).trans (arrivalEv6_time ..).trans
-  have runs1 := runs.snoc localStep
-  have last : r.At t [done] := by
-    intro x member stamp when
-    rw [List.mem_singleton.mp member] at when
-    rcases time with untimed | now
-    · rw [show r.time done = none from untimed] at when; cases when
-    · exact (Option.some.inj ((show r.time done = some t from now).symm.trans when)).symm
-  have whole : OnTime r l (receivedLog ++ [done]) t t := by
-    rw [List.append_assoc] at runs1
-    refine ipNativeRouted_onTime_of_runs before sound runs1 rfl
-      (fun f member => by rw [← mtu]; exact inv.owedWire f member) ?_
-    intro x member stamp when
-    rcases List.mem_append.mp member with old | new
-    · exact timed x old stamp when
-    · exact last x new stamp when
-  intro recoverable
-  obtain ⟨ext, own, from_, finished⟩ := whole recoverable
-  refine ⟨done :: ext, ?_, ?_, by simpa [List.append_assoc] using finished⟩
-  · intro x member
-    rcases List.mem_cons.mp member with rfl | rest
-    · exact ⟨showsBelow, showsAbove⟩
-    · exact own x rest
-  · intro x member stamp when
-    rcases List.mem_cons.mp member with rfl | rest
-    · exact (last _ (List.mem_singleton_self _) stamp when).ge
-    · exact from_ x rest stamp when
+/-- **IP holds the packet put together**, and the layer above does with it what the form allows. -/
+theorem IpNativeUnifiedAt.held_v6_fragment
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
+    (now : U64) (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' })
+    (shows : UnifiedFragmentSuffix c₀ h xs es)
+    (held : Holds6 (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ (callNow now) address s'
+      { st with q := q' })
+    (bare : address = { v6 := address.v6 })
+    (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 (callNow now) address.v6)
+    (table : q'.six = st.q.six) (six : s'.host.six = s.host.six)
+    (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
+    (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
+    (admitted : s.host.now.val ≤ callTime now) (clock : s'.host.now = callNow now)
+    (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) es) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    OnTime r l es (callTime now) (callTime now) ∧
+      HeldThen (ipTakes R MB) r RfcFormIpReading.ipBackUp (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s'
+        (l ++ es) (h ++ xs) now := by
+  intro r
+  obtain ⟨k, full, group, ev, above, up, free, here, made, gives, step, shown, heldIs, reads, packet, left, host,
+    release⟩ := held.gives
+  obtain ⟨entry, n, z, body, code, member, -, -, -, finished, -⟩ := id made
+  obtain ⟨below, untold, down, time, keeps⟩ := GivesUp6.shows (c₀ := c₀) (address := address) gives
+  let done := routedEv ev (callNow now) address none
+  have nowT : free.host.now.val = callTime now := by rw [host, clock, callNow_val]; rfl
+  have before := runs_append_list atSt.runsInit (steps_of_judged run)
+  have inv := atSt.native left table (by rw [host]; exact limits)
+  -- Steps after the ones of the arrival, on the record
+  have goes {fs : List IpNativeRoutedEv} {ys : List IpEv}
+      (judged : Machines.Rfc.Runs (· = st) (JudgedStep c₀) (es ++ fs) { st with q := released q' k })
+      (obs : UnifiedFragmentSuffix c₀ (h ++ xs) ys fs) (at_ : r.At (callTime now) fs) :=
+    atSt.close_v6_fragment quiet judged (shows.append obs) left table (by rw [host]; exact six)
+      (by rw [host]; exact limits) (by rw [host]; exact limit4) (by rw [host]; exact redirect) routes admitted
+      (at_append timed at_) (.inr nowT)
+  have clocked : r.clock (l ++ es) now = callTime now := by
+    refine Nat.max_eq_left ?_
+    rw [IpLayerTop.latest_append, ← atSt.now_eq]
+    exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r _ _ timed⟩
+  have onTime {fs : List IpNativeRoutedEv} {sF : StackDriven.IpState R MB} {hF : List IpEv}
+      (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ sF (l ++ es ++ fs) hF)
+      (at_ : r.At (callTime now) fs) : OnTime r (l ++ es) fs (callTime now) (callTime now) := by
+    obtain ⟨⟨_, _, _, _, _, _, final⟩, _⟩ := rel
+    refine ipNativeRouted_onTime_of_runs before (fun k' r' inside open_ => ?_) final.runsInit
+      final.inv.toRoutedInv.heldNone
+      (fun f owed => by rw [← final.mtu_eq_base]; exact final.inv.toRoutedInv.owedWire f owed) at_
+    by_cases same : k' = k
+    · subst same
+      cases pairwise_unique_val (ipNativeRoutedRuns_specInv before).1 inside member
+      exact absurd ⟨n, z, finished⟩ open_
+    · exact inv.sound k' r' (List.mem_filter.mpr ⟨inside, decide_eq_true same⟩)
+  have doneAt : r.At (callTime now) [done] := fun e inside stamp when => by
+    rw [List.mem_singleton.mp inside] at when
+    rcases time with none_ | some_
+    · cases none_.symm.trans when
+    · exact (Option.some.inj (some_.symm.trans when)).symm.trans (callNow_val now)
+  have doneRun := run.snoc (JudgedStep.of_reasoned step untold)
+  have doneShows : UnifiedFragmentSuffix c₀ (h ++ xs) [.up (.record above)] [done] := by
+    refine ⟨fun e inside => List.mem_singleton.mp inside ▸ keeps, ?_, ?_, ?_, ?_,
+      errorTimes4_silent (.snoc (log := []) (.nil rfl) step.1) (List.Subset.refl _)
+        (by rw [List.flatMap_singleton]; exact untold), by simp⟩ <;>
+      rw [List.flatMap_singleton]
+    · exact below
+    · exact untold
+    · rw [shown]; exact .cons (readUp6_to_reading above up reads) .nil
+    · rw [down]; exact .nil
+  obtain ⟨extra, q, atFree, freeSix, tail, freeAt, _⟩ := goes doneRun doneShows doneAt
+  have freeAt' : r.At (callTime now) ([done] ++ extra) := fun e inside => freeAt e (by
+    rw [List.append_assoc]; exact List.mem_append_right _ inside)
+  have freeRel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ free (l ++ es ++ ([done] ++ extra))
+      (h ++ xs ++ [.up (.record above)]) := by
+    have rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ free _ _ := ⟨⟨_, _, _, _, _, _, atFree⟩, tail⟩
+    simpa only [List.append_assoc] using rel
+  have now_ : callTime now ≤ free.host.now.val := nowT.ge
+  refine ⟨?_, ?_, some above, heldIs, fun x same => ?_⟩
+  · have whole := ipNativeRouted_onTime_of_runs atSt.runsInit
+      (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
+      (runs_append_list atSt.runsInit (steps_of_judged doneRun)) inv.heldNone
+      (fun f owed => by rw [← atSt.mtu_eq_base]; exact inv.owedWire f owed) (at_append timed doneAt)
+    intro recoverable
+    obtain ⟨ext, own, from_, ends⟩ := whole recoverable
+    refine ⟨done :: ext, fun e inside => ?_, fun e inside stamp when => ?_, by
+      simpa only [List.append_assoc, List.singleton_append] using ends⟩
+    · rcases List.mem_cons.mp inside with rfl | rest
+      · exact ⟨below, untold⟩
+      · exact own e rest
+    · rcases List.mem_cons.mp inside with rfl | rest
+      · exact (doneAt _ List.mem_cons_self stamp when).ge
+      · exact from_ e rest stamp when
+  · let gone : IpNativeRoutedEv := .evolved (.normal (.releaseHeld (callTime now) k))
+    have let_go : IpNativeRoutedStep c₀ { st with q := q' } gone { st with q := released q' k } := by
+      refine ⟨.normal id _ id ⟨here, entry, n, z, q'.paths, q'.pmtu4, member, finished, ?_, ?_, ?_⟩,
+        IpEvolvedEv.noEnd4 rfl⟩
+      · simp [ipChoices, RfcFormIpReading.ipHostChoices]
+      · simp [ipChoices, RfcFormIpReading.ipHostChoices]
+      · simp [released, show q'.held = some k from here]
+    obtain ⟨extra, q, atGone, _, tail, goneAt, _⟩ := goes
+      (run.snoc (judgedStep_plain let_go (by rintro _ ⟨⟩; rfl)))
+      (ys := [.released]) ⟨fun e inside => List.mem_singleton.mp inside ▸ id, rfl, rfl, .nil, .nil, rfl, by simp⟩
+      (fun e inside stamp when => by rw [List.mem_singleton.mp inside] at when; exact (Option.some.inj when).symm)
+    have at_ : r.At (callTime now) ([gone] ++ extra) := fun e inside => goneAt e (by
+      rw [List.append_assoc]; exact List.mem_append_right _ inside)
+    have rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ free (l ++ es ++ ([gone] ++ extra))
+        (h ++ xs ++ [.released]) := by
+      have rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ free _ _ := ⟨⟨_, _, _, _, _, _, atGone⟩, tail⟩
+      simpa only [List.append_assoc] using rel
+    exact ⟨free, _, (release now).1, rel, by rw [clocked]; exact at_, by rw [clocked]; exact onTime rel at_⟩
+  · cases same
+    refine ⟨⟨free, _, (release now).1, freeRel, by rw [clocked]; exact freeAt', by
+      rw [clocked]; exact onTime freeRel freeAt'⟩, fun why back => ?_⟩
+    obtain ⟨kept, keeps, refuses⟩ := (release now).2 why back
+    have there : (hostOf c e4 e6 st.groups4 st.groups6) = ({ st with q := q' } : IpEvolvedState).hostConfig c₀ :=
+      left.host.symm
+    obtain ⟨s'', es', refused, rel, at_⟩ := atFree.refused_held tail now (full := full) (address := address)
+      (by rw [show free.host.now = callNow now from (congrArg (·.now) host).trans clock]
+          exact taken.of_same rfl rfl (congrArg (·.held) freeSix))
+      now_ reads made.short (fun pr dg is_ => ⟨(packet pr dg is_).1, by
+        subst is_
+        rw [there]
+        exact GivesUp6.accepted gives bare step.1 shown reads⟩) why back
+    have at' : r.At (callTime now) es' := by
+      have same : r.clock (l ++ (es ++ [done] ++ extra)) now = callTime now := by
+        refine Nat.max_eq_left ?_
+        rw [← atFree.now_eq]; exact nowT.le
+      rwa [same] at at_
+    have rel' : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es ++ ([done] ++ extra ++ es'))
+        (h ++ xs ++ [.up (.record above), .above (.refusal why)]) := by
+      simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using rel
+    exact ⟨kept, keeps, s'', _, (refuses).trans refused, rel', by rw [clocked]; exact at_append freeAt' at', by
+      rw [clocked]; exact onTime rel' (at_append freeAt' at')⟩
 
-#print axioms routed_v6_fragment_heldThen
-#print axioms routed_v6_fragment_onTime
+#print axioms GivesUp6.accepted
+#print axioms IpNativeUnifiedAt.refused_held
+#print axioms IpNativeUnifiedAt.held_v6_fragment
 
 end StackGlue.Poll

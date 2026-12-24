@@ -24,7 +24,7 @@ namespace StackGlue.Poll
 the end of an IPv6 reassembly, nor a refused datagram. -/
 def plainEvent : Whole.Ev → Bool
   | .recv6 .. | .reject6 .. | .icmp6 .. | .frag6 .. | .dropFull6 .. | .completeReasm6 .. | .completeReasmIcmp6 ..
-  | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 .. => false
+  | .completeReasmFrag6 .. | .completeReasmReject6 .. | .dropReasm6 .. | .expireReasm6 .. => false
   | .handBack4 .. | .handBack6 .. => false
   | .icmp4 .. | .completeReasmIcmp4 .. | .expireReasm4 .. => false
   | _ => true

@@ -37,31 +37,42 @@ theorem quietEnd6_reasons {st : IpEvolvedState} {now : Nat} {r : FictionetSpec.I
   · exact .overlap overlap
   · exact .noError z first (quietError6_reasons quiet)
 
+/-- A step with the reason IP gives, about no refused datagram, is explained, and its message goes by its route. -/
+theorem explained_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (past : List Nat)
+    (one : ReasonedStep c₀ st e st') (untold : ipNativeRoutedAbove c₀ e = []) :
+    Explained c₀ past st e ∧ RoutedOwn c₀ st st' e := by
+  obtain ⟨step, reason, routed⟩ := one
+  cases is_ : wholeEvent e with
+  | none => exact ⟨by simp only [Explained, is_], fun known => absurd is_ known⟩
+  | some ev =>
+    have rule := rule_of_wholeEvent is_
+    refine ⟨?_, fun _ => routed _ _ rule⟩
+    unfold Reasoned6 at reason
+    rw [rule] at reason
+    unfold Explained
+    rw [is_]
+    cases ev with
+    | handBack4 | handBack6 =>
+      cases e with
+      | evolved e => cases e <;> cases is_ <;> first | exact absurd rfl step.1.1.1 | cases untold
+      | _ => cases is_
+    | expireReasm6 _ _ owe =>
+      cases owe with
+      | some _ => trivial
+      | none =>
+        obtain ⟨r, member, quiet⟩ := reason
+        exact ⟨r, member, quietEnd6_reasons quiet⟩
+    | _ => trivial
+
 /-- The end of a reassembly of either version, with the reason IP gives, has all three. -/
 theorem accountedStep_of_reasoned {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {x : Nat × Key}
     (one : ReasonedStep c₀ st e st') (ends : e.reasmEnd = some x) : AccountedStep c₀ st e st' := by
-  obtain ⟨step, reason, routed⟩ := one
-  refine ⟨step, fun _ => ?_⟩
-  cases is_ : wholeEvent e with
-  | none => exact ⟨by simp only [Explained, is_], fun known => absurd is_ known, by simp only [Arrived, is_]⟩
-  | some ev =>
-    have own : RoutedOwn c₀ st st' e := fun _ => routed _ _ (rule_of_wholeEvent is_)
-    have kind : (∃ now k owe, ev = .expireReasm4 now k owe) ∨ ∃ now k owe, ev = .expireReasm6 now k owe := by
-      cases e with
-      | evolved e =>
-        cases e <;> cases is_ <;> cases ev <;>
-          first | exact .inl ⟨_, _, _, rfl⟩ | exact .inr ⟨_, _, _, rfl⟩ | cases ends
-      | _ => cases is_
-    rcases kind with ⟨_, _, _, rfl⟩ | ⟨_, _, owe, rfl⟩
-    · exact ⟨by simp only [Explained, is_], own, by simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]⟩
-    refine ⟨?_, own, by simp only [Arrived, is_, IpLayerAcceptance.Runs.Told6]⟩
-    cases owe with
-    | some _ => simp only [Explained, is_]
-    | none =>
-      unfold Reasoned6 at reason
-      rw [rule_of_wholeEvent is_] at reason
-      obtain ⟨r, member, quiet⟩ := reason
-      simp only [Explained, is_]
-      exact ⟨r, member, quietEnd6_reasons quiet⟩
+  have rest : ipNativeRoutedAbove c₀ e = [] ∧ Arrived c₀ st e := by
+    cases e with
+    | evolved e => cases e <;> (try cases ‹Whole.Ev›) <;> cases ends <;> exact ⟨rfl, trivial⟩
+    | orderedExpire4 => exact ⟨rfl, trivial⟩
+    | routedRedirect4 => cases ends
+  exact ⟨one.1, fun past =>
+    ⟨(explained_of_reasoned past one rest.1).1, (explained_of_reasoned past one rest.1).2, rest.2⟩⟩
 
 end StackGlue.Poll

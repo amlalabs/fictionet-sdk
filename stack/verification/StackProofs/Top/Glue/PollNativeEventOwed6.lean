@@ -2,9 +2,8 @@ import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 
 /-! # The message a step makes owed is the one its event names
 
-A step for a refused IPv6 datagram, for an IPv6 packet with a wrong header, or for the end of an IPv6
-reassembly, adds to the owed messages the one its event carries, and no other. So what holds of that
-one holds of every message the step makes owed. -/
+A step for a refused IPv6 datagram or for an IPv6 packet with a wrong header adds to the owed messages the one
+its event carries, and no other. So what holds of that one holds of every message the step makes owed. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop
@@ -55,19 +54,6 @@ theorem reject6_owed {p : List UInt8} {group : Bool} {e : Ipv6Error}
       obtain ⟨_, rfl⟩ := taken
       rfl
 
-theorem expireReasm6_owed {k : Key}
-    (step : IpNativeRoutedStep c₀ st (routedEv6 (.expireReasm6 now k owe) t.val sg6) st') :
-    st'.q.owed = st.q.owed ++ owe.toList := by
-  cases sg6 with
-  | none =>
-    obtain ⟨⟨⟨_, q', taken, rfl⟩, -⟩, -, -⟩ := step
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).1 taken
-    rfl
-  | some gw =>
-    obtain ⟨⟨_, _, _, _, _, q', taken, rfl⟩, -, -⟩ := step
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := taken
-    rfl
-
 /-- What holds of the message an event carries holds of all that its step makes owed. -/
 theorem owed_only {before after more : List StackBoundary.Frame} {P : StackBoundary.Frame → Prop}
     (step : after = before ++ owe.toList) (named : ∀ f, owe = some f → P f)
@@ -79,7 +65,6 @@ theorem owed_only {before after more : List StackBoundary.Frame} {P : StackBound
 
 #print axioms handBack6_owed
 #print axioms reject6_owed
-#print axioms expireReasm6_owed
 #print axioms owed_only
 
 end StackGlue.Poll

@@ -1,22 +1,26 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
-import StackProofs.Top.Glue.PollAnyIpV6ArrivalFragment
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Held
+import IpLayer.Top.Routed.Aged
+import StackProofs.Top.Control.Reasoned6
+import StackProofs.Top.Glue.PollNativeFragment6
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
-/-! Recording closed native reassembly continuations on the capacity-bearing state. -/
+/-! # The steps of an IPv6 fragment go on the record
+
+`UnifiedFragmentSuffix` is what steps show for the calls that made them. `close_v6_fragment` puts them on the record,
+with the step of the clock when the call moved it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open IpLayerWire IpLayerQueue IpLayerHost IpLayerTop IpLayerReassemble IpLayerV4 IpLayerV6
+open IpLayerWire IpLayerHost IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {R MB : Usize} {c₀ : Config}
 
-/-- The exact observations of a routed packet suffix after entering reassembly. -/
+/-- The steps `es` show what the calls `xs` say, after the calls `h`, and leave the IPv6 table alone. -/
 structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List IpNativeRoutedEv) : Prop where
   six : ∀ e ∈ es, e.PreservesSix
   below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs
@@ -26,88 +30,96 @@ structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List Ip
   quiet4 : errorTimes4 es = []
   taken : ∀ b, .offered b ∉ xs
 
-/-- Close the relative fragment history on the native capacity-bearing state,
-keeping the quiet-event tail from `l₀`. -/
-theorem IpNativeUnifiedAt.close_v6_fragment_quiet
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom IpEvQuiet l₀ l)
-    {s' : StackDriven.IpState R MB} {q' : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
-    (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' })
-    (shows : UnifiedFragmentSuffix c₀ h xs es)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
-    (six : s'.host.six = s.host.six)
-    (limits : tableLimits s'.host = tableLimits s.host)
-    (limit4 : s'.host.limit4 = s.host.limit4)
-    (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
-    (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
-    (t : Nat) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
-    (reached : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
-    (sync : (q'.aged = s'.host.now.val ∧
-      s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨ s'.host.now.val = t) :
-    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ extra, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ (es ++ extra)) (h ++ xs) ∧
-      r.At t (es ++ extra) ∧ OnTime r l (es ++ extra) t t := by
-  intro r
-  have close {out : Whole.State} {log : List IpNativeRoutedEv}
-      (ran : Machines.Rfc.Runs (· = st) (JudgedStep c₀) log { st with q := out })
-      (obs : UnifiedFragmentSuffix c₀ h xs log)
-      (live : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' out)
-      (paths : out.paths.routes = st.q.paths.routes)
-      (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) out.reasm)
-      (clock : s'.host.now.val = r.latest (l ++ log)) (aged : out.aged = s'.host.now.val)
-      (atTime : r.At t log) :
-      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ log) (h ++ xs) ∧
-        OnTime r l log t t := by
-    have result := atSt.of_routed_suffix (steps_of_judged ran) live six limits limit4 redirect paths reasm
-      clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
-    exact ⟨⟨⟨c, e4, e6, r4, r6, _, result⟩,
-        htail.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he))⟩,
-      ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
-        result.runsInit live.heldNone
-        (fun f member => by rw [← atSt.mtu_eq_base]; exact live.owedWire f member) atTime⟩
-  rcases sync with ⟨aged, clock⟩ | nowT
-  · obtain ⟨rel, onTime⟩ := close run shows inv routes entries clock aged timed
-    exact ⟨[], by simpa only [List.append_nil] using rel,
-      by simpa only [List.append_nil] using timed, by simpa only [List.append_nil] using onTime⟩
-  · obtain ⟨k4, k6, aged, step, live, read⟩ := inv.age_step s'.host.now.val inv.agedLe le_rfl
-    let age : IpNativeRoutedEv := .evolved (.normal (.age s'.host.now.val k4 k6))
-    have config : ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [atSt.addrs4Eq]
-      exact hostsOfConfig_now atSt.cfgBase inv.six (inv.gateway4.trans (congrArg RfcFormIpReading.ipGateway4 (congrArg Config.gateway4 atSt.cfgBase))) inv.loopback inv.timeout4
-    have ageStep : IpNativeRoutedStep c₀ { st with q := q' } age { st with q := aged } := by
-      refine ⟨(IpEvolvedStep.normal id aged (by simp [Whole.Ev.Reconfig]) ?_), IpEvolvedEv.noEnd4 rfl⟩
-      change Whole.Step (({ st with q := q' } : IpEvolvedState).hostConfig c₀) ipChoices q' _ aged
-      rwa [config]
-    have atTime : r.At t (es ++ [age]) := by
-      intro e member stamp time
-      rcases List.mem_append.mp member with old | new
-      · exact timed e old stamp time
-      · rw [List.mem_singleton.mp new] at time
-        exact (Option.some.inj time).symm.trans nowT
-    have clock : s'.host.now.val = r.latest (l ++ (es ++ [age])) := by
-      rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_some _ _ _ rfl]
-      exact (Nat.max_eq_right reached).symm
-    have obs : UnifiedFragmentSuffix c₀ h xs (es ++ [age]) := by
-      refine ⟨?_, ?_, ?_, ?_, ?_, by rw [errorTimes4_append, shows.quiet4]; rfl, shows.taken⟩
-      · intro e member
-        rcases List.mem_append.mp member with old | new
-        · exact shows.six e old
-        · obtain rfl := List.mem_singleton.mp new
-          simp [age, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
-      · rw [List.flatMap_append, show [age].flatMap (ipNativeRoutedBelow c₀) = [] from rfl, List.append_nil]
-        exact shows.below
-      · rw [List.flatMap_append, show [age].flatMap (ipNativeRoutedAbove c₀) = [] from rfl, List.append_nil]
-        exact shows.above
-      · rw [List.flatMap_append, show [age].flatMap (ipNativeRoutedUp c₀) = [] from rfl, List.append_nil]
-        exact shows.up
-      · rw [List.flatMap_append, show [age].flatMap (ipNativeRoutedDown c₀) = [] from rfl, List.append_nil]
-        exact shows.down
-    obtain ⟨rel, onTime⟩ := close (run.snoc (judgedStep_plain ageStep (by rintro _ ⟨⟩; rfl))) obs live
-      (by rw [read]; exact routes) (by rw [read]; exact entries) clock (by rw [read]) atTime
-    exact ⟨[age], rel, atTime, onTime⟩
+theorem UnifiedFragmentSuffix.append {h xs ys : List IpEv} {es fs : List IpNativeRoutedEv}
+    (one : UnifiedFragmentSuffix c₀ h xs es) (two : UnifiedFragmentSuffix c₀ (h ++ xs) ys fs) :
+    UnifiedFragmentSuffix c₀ h (xs ++ ys) (es ++ fs) where
+  six := fun e member => (List.mem_append.mp member).elim (one.six e) (two.six e)
+  below := by rw [List.flatMap_append, one.below, two.below, tookBelow_append]
+  above := by rw [List.flatMap_append, one.above, two.above, tookAbove_append]
+  up := by rw [List.flatMap_append, ups_append]; exact List.rel_append one.up two.up
+  down := by rw [List.flatMap_append, downs_append]; exact List.rel_append one.down two.down
+  quiet4 := by rw [errorTimes4_append, one.quiet4, two.quiet4]; rfl
+  taken := by simp [one.taken, two.taken]
 
-#print axioms IpNativeUnifiedAt.close_v6_fragment_quiet
+/-- Steps that show the packets `below` and nothing else, for calls that say no more. -/
+theorem UnifiedFragmentSuffix.of_shows {st st' : IpEvolvedState} {now : Nat} {below : List Whole.Below}
+    {h xs : List IpEv} {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
+    (shows : Shows6 c₀ now es below) (six : ∀ e ∈ es, e.PreservesSix)
+    (reads : below = tookBelow RfcFormIpReading.ipReading h xs)
+    (above : tookAbove RfcFormIpReading.ipReading h xs = []) (up : ups xs = []) (down : downs xs = [])
+    (taken : ∀ b, .offered b ∉ xs := by simp) :
+    UnifiedFragmentSuffix c₀ h xs es where
+  six
+  below := shows.below.trans reads
+  above := (List.flatMap_eq_nil_iff.mpr shows.above).trans above.symm
+  up := by rw [up, List.flatMap_eq_nil_iff.mpr shows.up]; exact .nil
+  down := by rw [down, List.flatMap_eq_nil_iff.mpr shows.down]; exact .nil
+  quiet4 := errorTimes4_silent run (List.Subset.refl _) (List.flatMap_eq_nil_iff.mpr shows.above)
+  taken
+
+variable {c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
+  {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState R MB}
+  {l₀ l es : List IpNativeRoutedEv} {h xs : List IpEv} {st : IpEvolvedState} {q' : Whole.State} {t : Nat}
+
+/-- The stack's invariant of IP, from IP's own, when the IPv6 table and its limits are as they were. -/
+theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
+    (table : q'.six = st.q.six) (limits : tableLimits s'.host = tableLimits s.host) :
+    IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
+  .of_routed left.inv (by rw [table, address_limits_eq limits]; exact atSt.inv.toRoutedInv.six.held_assigned)
+
+/-- **The steps `es` go on the record**, and the clock's own after them when the call moved it to `t`. Without that no
+step has a time (`sync`). -/
+theorem IpNativeUnifiedAt.close_v6_fragment
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (quiet : EventTailFrom IpEvQuiet l₀ l)
+    (run : Machines.Rfc.Runs (· = st) (JudgedStep c₀) es { st with q := q' }) (shows : UnifiedFragmentSuffix c₀ h xs es)
+    (left : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
+    (table : q'.six = st.q.six) (six : s'.host.six = s.host.six)
+    (limits : tableLimits s'.host = tableLimits s.host) (limit4 : s'.host.limit4 = s.host.limit4)
+    (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
+    (admitted : s.host.now.val ≤ t) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
+    (sync : (q'.aged = s'.host.now.val ∧ s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨
+      s'.host.now.val = t) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ extra q, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ (es ++ extra)) (h ++ xs) { st with q } ∧
+      q.six = st.q.six ∧ EventTailFrom IpEvQuiet l₀ (l ++ (es ++ extra)) ∧ r.At t (es ++ extra) ∧
+      OnTime r l (es ++ extra) t t := by
+  intro r
+  have close {q : Whole.State} {log : List IpNativeRoutedEv}
+      (ran : Machines.Rfc.Runs (· = st) (JudgedStep c₀) log { st with q }) (obs : UnifiedFragmentSuffix c₀ h xs log)
+      (here : RoutedAt (ipMem R MB) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q })
+      (table : q.six = st.q.six) (routes : q.paths.routes = st.q.paths.routes)
+      (clock : s'.host.now.val = r.latest (l ++ log)) (aged : q.aged = s'.host.now.val) (atTime : r.At t log) :
+      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ log) (h ++ xs) { st with q } ∧
+        q.six = st.q.six ∧ EventTailFrom IpEvQuiet l₀ (l ++ log) ∧ r.At t log ∧ OnTime r l log t t := by
+    have live := atSt.native here table limits
+    have result := atSt.of_routed_suffix (steps_of_judged ran) live six limits limit4 redirect routes here.stored
+      clock aged obs.below obs.above obs.up obs.down obs.quiet4 (.inr ran) obs.taken
+    exact ⟨result, table, quiet.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he)), atTime,
+      ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.toRoutedInv.sound k entry member)
+        result.runsInit live.heldNone (fun f member => by rw [← atSt.mtu_eq_base]; exact live.owedWire f member) atTime⟩
+  rcases sync with ⟨aged, clock⟩ | nowT
+  · exact ⟨[], q', by rw [List.append_nil]; exact close run shows left table routes clock aged timed⟩
+  · obtain ⟨age, q, step, between, here, same⟩ := left.ages
+    have shown := between.shows (c₀ := c₀)
+    have stamped : r.time age = some s'.host.now.val := between.timed
+    have judged := run.snoc (JudgedStep.of_reasoned step (shown.above age List.mem_cons_self))
+    have obs : UnifiedFragmentSuffix c₀ (h ++ xs) [] [age] :=
+      .of_shows (.snoc (log := []) (.nil rfl) step.1) shown (fun e member => by
+        rw [List.mem_singleton.mp member]; exact IpNativeRoutedEv.preservesSix_of_time_some stamped) rfl rfl rfl rfl
+    refine ⟨[age], q, close judged (by simpa only [List.append_nil] using shows.append obs) here
+      ((congrArg (·.six) same).trans table) ((congrArg (·.paths.routes) same).trans routes) ?_
+      (congrArg (·.aged) same) (at_append timed fun e member time when => ?_)⟩
+    · have before : r.latest (l ++ es) ≤ t := by
+        rw [IpLayerTop.latest_append, ← atSt.now_eq]
+        exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ timed⟩
+      rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_some _ _ _ stamped, nowT]
+      exact (Nat.max_eq_right before).symm
+    · rw [List.mem_singleton.mp member, stamped] at when
+      exact (Option.some.inj when).symm.trans nowT
+
+#print axioms UnifiedFragmentSuffix.append
+#print axioms UnifiedFragmentSuffix.of_shows
+#print axioms IpNativeUnifiedAt.close_v6_fragment
 
 end StackGlue.Poll

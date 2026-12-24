@@ -74,26 +74,6 @@ theorem icmp6_not_echo_accounted {now : Nat} {t : U64} {address sg6 : Option U12
   · simp only [StackAccept.Arrived, event, taken, Told6]
     exact ⟨not_dropped6 accepted.1 accepted.2.1 (.inl ⟨_, _, accepted.2.2⟩) rfl short, fun echo => absurd echo other⟩
 
-/-- **The same of a message that came in fragments.** -/
-theorem completeReasmIcmp6_not_echo_accounted {now : Nat} {k : Key} {t : U64} {address sg6 : Option U128}
-    {p : List UInt8} {mc : Bool} {out : Upward} {act : Icmp6Action} {owe : List StackBoundary.Frame} (past : List Nat)
-    (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.completeReasmIcmp6 now k p mc out act owe) t address sg6) st')
-    (other : ¬ EchoRequest6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) p) :
-    owe = [] ∧ Accounted c₀ past st (arrivalEv6 (.completeReasmIcmp6 now k p mc out act owe) t address sg6) st' := by
-  obtain ⟨event, taken⟩ := arrivalEv6_reading (.completeReasmIcmp6 now k p mc out act owe) t address sg6
-  obtain ⟨position, _, _, read, answer, short, _⟩ := completedIcmp6_read (arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig]))
-  have accepted : Accepted6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) p 58 position :=
-    (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp read
-  have nothing : owe = [] := answer6_owes_nothing answer fun ⟨right, echo⟩ =>
-    other ⟨position, accepted.2.2, accepted.1, right, echo⟩
-  refine ⟨nothing, ?_, fun _ more added f member => ?_, ?_⟩
-  · simp only [StackAccept.Explained, event]
-  · rw [ipNativeRoutedStep_owes_nothing step ((arrivalEv6_owedMade _ _ _ _).trans nothing) added] at member
-    cases member
-  · simp only [StackAccept.Arrived, event, taken, Told6]
-    exact ⟨not_dropped6 accepted.1 accepted.2.1 (.inl ⟨_, _, accepted.2.2⟩) rfl short, fun echo => absurd echo other⟩
-
 #print axioms icmp6_not_echo_accounted
-#print axioms completeReasmIcmp6_not_echo_accounted
 
 end StackGlue.Poll

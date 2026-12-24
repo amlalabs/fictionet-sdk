@@ -1,5 +1,4 @@
 import StackProofs.Top.Control.History
-import StackProofs.Top.Glue.PollControlEndV6
 import StackProofs.Top.Glue.PollControlOther
 import StackProofs.Top.Glue.PollControlRejectedV6
 import StackProofs.Top.Glue.PollInitialIfaceReadback
@@ -230,7 +229,7 @@ theorem optioned_covered : CoveredEvent settings (.evolved (.normal (.recv6 opti
   intro ev p known judges
   cases known
   cases judges
-  exact ⟨fun _ _ small => absurd small (by decide), fun _ _ same => by cases same⟩
+  exact fun _ small => absurd small (by decide)
 
 /-- **The host may not leave it in silence**: no record with that event alone is one in which every covered
 event is explained. -/

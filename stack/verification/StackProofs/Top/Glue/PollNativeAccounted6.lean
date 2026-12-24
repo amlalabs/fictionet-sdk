@@ -47,26 +47,6 @@ theorem not_dropped6 {cfg : HostConfig} {loopback : Bool} {p : List UInt8} (well
   · rcases read with ⟨_, _, ends⟩ | ⟨_, _, ends⟩ <;> cases ends.symm.trans none_
   · exact Nat.not_le.mpr short large.1
 
-/-- A packet put together from fragments has fewer than 2^32 octets: a datagram that is too long is not completed. -/
-theorem rebuilt6_short {r : Reassembly} {n code : Nat} {z : Zero} {body full : List UInt8} (finished : Finished r n z)
-    (short : ¬ r.TooLong) (bytes : Reassembles r.fragments n body) (whole : full = rebuildEcn6 z body code)
-    (well : WellFormed6 full) : limit6 full < 2 ^ 32 := by
-  have fits := finished.payload_fits short
-  have inside : limit6 full ≤ full.length := well.2.2
-  have size : full.length = z.header.length + n := (congrArg List.length whole).trans (by
-    rw [← bytes.1]; simp [rebuildEcn6, rebuild])
-  omega
-
-/-- What the rules say of an ICMPv6 message put together from fragments and its answer. -/
-theorem completedIcmp6_read {cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {now : Nat} {k : Key} {full : List UInt8}
-    {group : Bool} {out : Upward} {act : Icmp6Action} {owe : List StackBoundary.Frame}
-    (step : Whole.Step cfg ch q (.completeReasmIcmp6 now k full group out act owe) q') :
-    ∃ position paths frags, Accepted6 cfg full 58 position ∧
-      Answer6 (q.cfg6 cfg) ch now q.paths q.sent6 q.sent6Frag full position act owe frags paths true q.pmtu6Slots ∧
-      limit6 full < 2 ^ 32 ∧ q'.owed = q.owed ++ owe := by
-  obtain ⟨_, _, _, _, _, _, _, _, short, finished, bytes, _, whole, _, _, position, paths, frags, accepted, answer, rfl⟩ := step
-  exact ⟨position, paths, frags, accepted, answer, rebuilt6_short finished short bytes whole accepted.1, rfl⟩
-
 /-- The step inside the event of an arrival, for the host with the address taken in and the static router
 chosen. -/
 theorem arrivalEv6_own_step {ev : Whole.Ev} {t : U64} {address sg6 : Option U128}
@@ -103,28 +83,6 @@ theorem silent6_accounted {p : List UInt8} {mc : Bool} {t : U64} {address sg6 : 
   · simp only [StackAccept.Arrived, event, taken]
     exact silent
 
-/-- **A fragment dropped for a full table is accounted for.** It has the reason of `FragDrop6` for one: it is of no
-datagram that has a slot, no slot is free, and none is past its deadline. `after`: the text reads the deadlines
-at the clock of the last aging, which is not after the arrival. -/
-theorem dropFull6_accounted {p : List UInt8} {mc : Bool} {now : Nat} {t : U64} {address sg6 : Option U128}
-    (past : List Nat) (step : IpNativeRoutedStep c₀ st (arrivalEv6 (.dropFull6 now p mc) t address sg6) st')
-    (after : st.q.aged ≤ now) :
-    Accounted c₀ past st (arrivalEv6 (.dropFull6 now p mc) t address sg6) st' := by
-  obtain ⟨event, taken⟩ := arrivalEv6_reading (.dropFull6 now p mc) t address sg6
-  obtain ⟨_, ⟨position, ⟨_, _, ⟨field, walk⟩, queueable⟩, full, used⟩, _⟩ :=
-    arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig])
-  refine ⟨?_, fun _ more added f member => ?_, ?_⟩
-  · simp only [StackAccept.Explained, event]
-  · rw [ipNativeRoutedStep_owes_nothing step ((arrivalEv6_owedMade _ _ _ _).trans rfl) added] at member
-    cases member
-  · simp only [StackAccept.Arrived, event, taken, Told6]
-    refine .inr (.inr ⟨position, field, ?_, ?_, .inr (.inr (.inr
-      ⟨fun e held => (used e held).1, full, fun e held => Nat.lt_of_le_of_lt after (used e held).2⟩))⟩)
-    · rw [walked, ← walkFrom_withStatic (sg4 := none) (sg6 := sg6)]
-      exact walk
-    · exact (queueable_same (by rfl)).mp queueable
-
 #print axioms silent6_accounted
-#print axioms dropFull6_accounted
 
 end StackGlue.Poll

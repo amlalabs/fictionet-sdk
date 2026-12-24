@@ -1,6 +1,5 @@
 import StackProofs.Acceptance.ControlArrivals
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHeld
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Gather
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 
 /-! # The event of an IPv6 arrival at an address held, joined or taken in
@@ -27,7 +26,9 @@ router `sg6` selected. -/
 def arrivalEv6 (ev : Whole.Ev) (t : U64) (address : Option U128) (sg6 : Option U128) :
     IpNativeRoutedEv :=
   match address with
-  | none => routedEv6 ev t.val sg6
+  | none => match sg6 with
+    | none => .evolved (.normal ev)
+    | some gw => .evolved (.routed ev t none (some gw))
   | some d => .evolved (.taken ev t { v6 := some d } none sg6)
 
 /-- The event of an arrival names the address taken in, and holds the event of the rules. -/

@@ -9,12 +9,9 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 `JudgedStep c₀ st e st'`: a step of the rules, and what `ControlRun` asks of it, when the packet the
 event judges is `Covered6`. A record grows by such steps and stays a `ControlRun`.
 
-`Covered6` names the packets the lemmas do not cover:
-
-* On a link with an MTU below 1280, a fragment to a group that is dropped in silence, whatever the reason, with
-  data that a packet of 1500 octets has room for and its Fragment header in the first 128 octets.
-* A packet that a reassembly makes and that ends in silence, whose own headers lead to a Fragment header with
-  an offset or more fragments to come. One with an atomic Fragment header is covered. -/
+`Covered6` names the packets the lemmas do not cover: on a link with an MTU below 1280, a fragment to a group,
+come whole or made by a reassembly, that is dropped in silence, whatever the reason, with data that a packet of
+1500 octets has room for and its Fragment header in the first 128 octets. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerTop IpLayerAcceptance.Runs
@@ -30,17 +27,17 @@ variable {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
 /-- The IPv6 packet the event judges: one that came, or the one a reassembly makes. -/
 def judged6 : Whole.Ev → Option (List UInt8)
   | .recv6 p .. | .frag6 _ p .. | .dropFull6 _ p .. | .reject6 _ p .. | .icmp6 _ p .. => some p
-  | .completeReasm6 _ full .. | .completeReasmIcmp6 _ _ full .. | .completeReasmReject6 _ _ full .. => some full
+  | .completeReasm6 _ full .. | .completeReasmIcmp6 _ _ full .. | .completeReasmFrag6 _ _ full ..
+  | .completeReasmReject6 _ _ full .. => some full
   | _ => none
 
 /-- The lemmas for the events of an IPv6 packet cover the packet `ev` judges. -/
-structure Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop where
-  room : ∀ group, ev = .recv6 p group .none → c₀.mtu.val < 1280 → multicast6 (destination6 p) = true →
+def Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop :=
+  (∃ group, ev = .recv6 p group .none ∨ ∃ k, ev = .completeReasm6 k p group .none) →
+    c₀.mtu.val < 1280 → multicast6 (destination6 p) = true →
     ∀ position field, walked (hostOf c₀ [] [] [] []) p = .fragment position field →
       (piece6 p (limit6 p) position).bytes = [] ∨ 128 < position ∨
         1500 < 40 + (piece6 p (limit6 p) position).finish
-  whole : ∀ k group, ev = .completeReasm6 k p group .none → ∀ position field,
-    walked (hostOf c₀ [] [] [] []) p ≠ .fragment position field
 
 /-- The event judges no IPv6 packet, or one that is covered. -/
 def CoveredEvent (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
@@ -119,17 +116,6 @@ theorem plain_of_unjudged (about : unjudged e = true) : ∀ ev, wholeEvent e = s
   intro ev is_
   unfold unjudged at about
   rwa [is_] at about
-
-/-- An event that shows nothing below and above, and takes no reassembly away, is about no packet to be
-judged. -/
-theorem plainEvent_of_silent {H : Whole.Hosts} {ev : Whole.Ev} (below : (Whole.whole H ipChoices).below ev = [])
-    (above : (Whole.whole H ipChoices).above ev = []) (stay : IpLayerRuns.removes ev = none) :
-    plainEvent ev = true := by
-  cases ev <;> first
-    | rfl
-    | (cases below; done)
-    | (cases above; done)
-    | cases stay
 
 /-- A run of events about no packet to be judged is one of judged steps. -/
 theorem runs_judged {es : List IpNativeRoutedEv} (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
