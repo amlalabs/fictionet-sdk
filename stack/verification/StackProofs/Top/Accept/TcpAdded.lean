@@ -153,8 +153,8 @@ theorem TcpTableOf.added (program : ProgramOf o s before g r) {h : sockets.TcpHa
               room := by have old := was.room; rw [← putNe g.room [], ← epoch] at old; exact old }
       leaving := by
         intro row e at0
-        show _ → ∃ x ∈ g.leaving ++ ((g.nm h).map (h.row, ·)).toList, x.1 = row
-        rw [gone]
+        show _ → ∃ x ∈ g.leaving ++ ((g.nm h).map (h.row, ·)).toList, x.1 = row ∧ LeftRow next.tcp x
+        rw [gone, LeftRow, host]
         rcases (entryNext _ _).1 at0 with ⟨rfl, rfl⟩ | ⟨ne, at1⟩
         · rw [empty]
           intro leaving

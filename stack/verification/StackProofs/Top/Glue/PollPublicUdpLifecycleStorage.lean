@@ -21,6 +21,16 @@ theorem list_set_opt_some {α : Type} (l : List α) (i : Nat) (x : α) :
   | nil => simp [List.set_opt]
   | cons hd tl ih => cases i <;> simp [List.set_opt, ih]
 
+theorem list_set_opt_none {α : Type} (l : List α) (k : Nat) :
+    l.set_opt k none = l := by
+  induction l generalizing k with
+  | nil => cases k <;> rfl
+  | cons hd tl ih => cases k <;> simp [List.set_opt, ih]
+
+theorem slice_set_opt_none_getElem? {α : Type} (s : Slice α) (slot i : Usize) :
+    (s.set_opt slot none)[i]? = s[i]? := by
+  rw [slice_getElem?_eq_val, slice_getElem?_eq_val, Slice.set_opt_val_eq, list_set_opt_none]
+
 /-- Lookup at the written index of `Slice.set_opt s i (some x)`. -/
 theorem slice_set_opt_some_getElem?_self {α : Type} (s : Slice α) (i : Usize) (x : α)
     (hi : i.val < s.val.length) : (s.set_opt i (some x))[i]? = some x := by

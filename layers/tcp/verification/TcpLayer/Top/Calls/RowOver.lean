@@ -1,0 +1,58 @@
+import TcpLayer.Top.Calls.NameOver
+
+/-! # A row with nothing left
+
+`RowOver row`: the row is CLOSED and owes no reset. A row is so when it holds a connection that is over on record and
+the record owes no reset (`row_over`). `Tcp::settle` lets such a row go once its reports are pulled (`settle_left`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopJoin
+open fictionet_interface_streams.tcp (TcpName)
+
+set_option autoImplicit false
+
+namespace TcpTop
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {deviceMtu : U32} {s after : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
+  {nm : TcpName} {at_ : Usize} {row : conn.Conn Bf Rn}
+
+def RowOver (row : conn.Conn Bf Rn) : Prop := row.incarnation.state = .Closed ∧ row.reset = .None
+
+/-- A record that owes nothing: no row owes a reset. -/
+theorem reset_none (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (nothing : ¬ ∃ owed, owedState (project l) = some owed ∧ owed ≠ .empty) (slot : SlotSome mem s at_ row) :
+    row.reset = .None := by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨owed, state, -, -, -, -, back⟩ := base.toRel.host_queue.owed_match
+  have empty : owed = .empty := by_contra fun some_ => nothing ⟨owed, state, some_⟩
+  cases reset : row.reset with
+  | None => rfl
+  | Owed =>
+    obtain ⟨_, member, -⟩ := back at_ row _ _ _ _ _ _ _ slot reset
+    rw [empty] at member
+    cases member
+
+/-- The row of a connection that is over in a reading of the log, where the record owes no reset. -/
+theorem row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (nothing : ¬ ∃ owed, owedState (project l) = some owed ∧ owed ≠ .empty) {cs : Nat → List (Inc Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (project l)) cs (tcpCookieTags cookieKey)) {c : Inc Msg} {log : List (Ev Msg)}
+    (now : current (cs (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log))
+    (over : ended (proj (entries log)) = true) (slot : SlotSome mem s nm.row row)
+    (same : row.generation = nm.generation) : RowOver row :=
+  ⟨NameClosed.of_reading rel reads now over row slot same, reset_none rel nothing slot⟩
+
+/-- A settlement that keeps the row: the row has something left, or a report to pull. -/
+theorem settle_left (laws : TcpStorageLaws mem) (run : Tcp.settle mem s at_ = ok (false, after))
+    (slot : SlotSome mem s at_ row) : after = s ∧ (row.reports.pending = false → ¬ RowOver row) := by
+  rcases settle_rows laws (slot.imp fun _ => And.left) run with ⟨-, rfl, left⟩ | ⟨done, -⟩
+  · exact ⟨rfl, fun told over => left ⟨row, slot.choose_spec.2.2, over.1, told, .inl over.2⟩⟩
+  · cases done
+
+#print axioms row_over
+#print axioms settle_left
+
+end TcpTop
