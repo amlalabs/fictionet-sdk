@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -13,7 +14,7 @@ theorem PublicCall.udpMaxSizes_steps {p : PublicProfile} {before : p.State} {mod
     {answer : Usize × Usize}
       (ran : Stack.udp_max_sizes before.ifaceState.stack source remote tos = ok answer) :
     (PublicCall.udpMaxSizes (p := p) (before := before) source remote tos answer ran : PublicCall p before
-      before).Steps model := .quiet rfl reached
+      before).StepsSaw model := .quiet rfl reached
 
 #print axioms PublicCall.udpMaxSizes_steps
 

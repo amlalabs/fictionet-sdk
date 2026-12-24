@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -11,7 +12,7 @@ theorem PublicCall.readIpAddrs_steps {p : PublicProfile} {before : p.State} {mod
     (reached : PublicReached p before model)
     {answer : Slice fictionet_layer_ip.given.GivenCidr}
       (ran : iface.InterfaceOf.ip_addrs before.ifaceState = ok answer) :
-    (PublicCall.readIpAddrs (p := p) (before := before) answer ran : PublicCall p before before).Steps model :=
+    (PublicCall.readIpAddrs (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 
 #print axioms PublicCall.readIpAddrs_steps

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -11,7 +12,7 @@ theorem PublicCall.deviceIpMtu_steps {p : PublicProfile} {before : p.State} {mod
     (reached : PublicReached p before model)
     {answer : U32}
       (ran : iface.context.Context.impl.device_ip_mtu before.ifaceState.cx = ok answer) :
-    (PublicCall.deviceIpMtu (p := p) (before := before) answer ran : PublicCall p before before).Steps model :=
+    (PublicCall.deviceIpMtu (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 
 #print axioms PublicCall.deviceIpMtu_steps

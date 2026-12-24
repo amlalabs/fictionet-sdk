@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceUdpFrame
 
@@ -14,7 +15,7 @@ theorem PublicCall.takeUdpError_steps {p : PublicProfile} {before : p.State} {mo
     (Option sockets.udp.UdpError) sockets.InvalidHandle} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.takeUdpError (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model := by
+    (before.withUdp next)).StepsSaw model := by
   obtain ⟨taken, fields⟩ := udp_take_error_of_run p.storage.udpEntries ran
   refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_)
   · have table := reached.udp.carrier.table

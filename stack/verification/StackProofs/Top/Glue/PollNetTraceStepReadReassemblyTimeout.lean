@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -11,7 +12,7 @@ theorem PublicCall.readReassemblyTimeout_steps {p : PublicProfile} {before : p.S
     (reached : PublicReached p before model)
     {answer : time.Duration}
       (ran : Stack.reassembly_timeout before.ifaceState.stack = ok answer) :
-    (PublicCall.readReassemblyTimeout (p := p) (before := before) answer ran : PublicCall p before before).Steps
+    (PublicCall.readReassemblyTimeout (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw
       model := .quiet rfl reached
 
 #print axioms PublicCall.readReassemblyTimeout_steps

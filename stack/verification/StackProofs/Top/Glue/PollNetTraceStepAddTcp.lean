@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -27,7 +28,7 @@ theorem PublicCall.addTcp_steps {p : PublicProfile} {before : p.State} {model : 
     {answer : core.result.Result sockets.TcpHandle sockets.Full} {next : p.Sockets}
       (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
     (PublicCall.addTcp (p := p) (before := before) answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model := by
+    (before.withSockets next)).StepsSaw model := by
   obtain ⟨same, host⟩ := add_tcp_keeps_host ran
   refine .quiet rfl ?_
   rw [show before.withSockets next = before.withTcp next.tcp from congrArg before.withSockets same]

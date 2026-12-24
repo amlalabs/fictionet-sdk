@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollNetTraceUdpFrame
 
@@ -15,7 +16,7 @@ theorem PublicCall.setUdpOptions_steps {p : PublicProfile} {before : p.State} {m
       (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok
       (answer, next)) :
     (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran : PublicCall p
-      before (before.withUdp next)).Steps model := by
+      before (before.withUdp next)).StepsSaw model := by
   obtain ⟨set, fields⟩ := udp_set_options_of_run p.storage.udpEntries ran
   refine .quiet rfl (reached.udpFacade (by rw [fields]) ?_ ?_)
   · have table := reached.udp.carrier.table

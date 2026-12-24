@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollPublicWakeReads
 
@@ -14,7 +15,7 @@ theorem PublicCall.pollAt_steps {p : PublicProfile} {before : p.State} {model : 
       (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState timestamp before.sockets = ok
       (answer, next)) :
     (PublicCall.pollAt (p := p) (before := before) timestamp answer next ran : PublicCall p before
-    (before.withIface next)).Steps model := by
+    (before.withIface next)).StepsSaw model := by
   obtain ⟨_, same⟩ := PollAtRead.of_run ran
   exact .quiet rfl (reached.sameStack (by rw [same]) (by rw [same]) (by rw [same]))
 

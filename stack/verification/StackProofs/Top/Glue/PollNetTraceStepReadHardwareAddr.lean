@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -11,7 +12,7 @@ theorem PublicCall.readHardwareAddr_steps {p : PublicProfile} {before : p.State}
     (reached : PublicReached p before model)
     {answer : Option (Std.Array U8 6#usize)}
       (ran : Stack.hardware_addr before.ifaceState.stack = ok answer) :
-    (PublicCall.readHardwareAddr (p := p) (before := before) answer ran : PublicCall p before before).Steps model :=
+    (PublicCall.readHardwareAddr (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model :=
       .quiet rfl reached
 
 #print axioms PublicCall.readHardwareAddr_steps

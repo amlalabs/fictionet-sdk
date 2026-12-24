@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -13,7 +14,7 @@ theorem PublicCall.tcpPeekSlice_steps {p : PublicProfile} {before : p.State} {mo
     {answer : core.result.Result Usize sockets.tcp.RecvError} {filled : Slice U8}
       (ran : sockets.tcp_data.TcpSockets.peek_slice p.tcp before.sockets.tcp handle out = ok (answer, filled)) :
     (PublicCall.tcpPeekSlice (p := p) (before := before) handle minted out answer filled ran : PublicCall p before
-      before).Steps model := .quiet rfl reached
+      before).StepsSaw model := .quiet rfl reached
 
 #print axioms PublicCall.tcpPeekSlice_steps
 

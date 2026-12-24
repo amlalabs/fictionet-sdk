@@ -1,0 +1,118 @@
+import StackProofs.Top.Glue.PollNetTraceTcpFrame
+import StackProofs.Top.Glue.PollNetTraceTcpCalls
+
+/-! # What a call saw, from its native run
+
+`PublicCall.Valid` and `PublicReached` say that a step of the model fits a call. They do not say that
+the step is the one the code made: a model with a settlement of a TCP row that the code never ran
+fits every call as well. `PublicCall.Saw call start next seen` is the stricter relation: it
+names what the native code of the call did.
+
+STATED SO FAR: the calls whose native code calls no layer and takes no device (`layerFree`): the reads,
+the peeks, the two wake reads, `addTcp`, `drawPort`, `setRoutes`, `setUdpOptions` and the three
+`take…` calls. They saw nothing, and the model stays. Sixteen of them call no function of a layer at
+all. The others read a layer through a function that returns no state (`tcpStatus`, `tcpReadable`,
+`tcpPeek`, `tcpPeekSlice`, `udpStatus`, `udpPeek`, `udpPeekSlice`, `udpMaxSizes`, `readMedium`,
+`readReceiveLimit`, `readHardwareAddr`, `readReassemblyTimeout`, `readAnyIp`, `hasGroup4`, `hasGroup6`),
+or return an interface whose stack is the one before (`pollAt`, `pollDelay`). None of these reads is a
+call of a layer's host interface, so none is an event of a layer's history.
+
+`setReceiveLimit` is not among them: it writes Link's receive limit. It has a case of its own, which
+says the same of the histories: none holds the limit, so it saw nothing and the model stays.
+
+THE CALLS ON THE TCP TABLE (`tcp`): the call made the host calls `PublicCall.TcpCallsOf` names
+(PollNetTraceTcpCalls.lean), a list read off the path its native code took. TCP's history goes on by
+exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `steps`. With no host call
+`steps` is empty. With a host call `steps` is NOT FIXED here: it is whatever TCP's relation holds
+with after the calls, since no fact of the TCP layer names the step of a host call from the run.
+Stated so far for: `tcpConsume`.
+
+NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- The calls whose native code calls no layer and takes no device. -/
+def PublicCall.layerFree {before after : p.State} : PublicCall p before after → Bool
+  | .pollAt .. | .pollDelay .. | .setRoutes .. | .drawPort ..
+  | .sourceFor .. | .directedBroadcast .. | .deviceIpMtu .. | .readNow .. | .readAddressing ..
+  | .readIpAddrs .. | .readRoutes .. | .readHardwareAddr .. | .readMedium .. | .readReceiveLimit ..
+  | .readReassemblyTimeout .. | .readAnyIp .. | .hasGroup4 .. | .hasGroup6 .. | .udpMaxSizes ..
+  | .addTcp .. | .takeTcpIcmpError .. | .takeAbandoned ..
+  | .tcpStatus .. | .tcpOptions .. | .tcpReadable .. | .tcpPeek .. | .tcpPeekSlice ..
+  | .setUdpOptions .. | .takeUdpError ..
+  | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekSlice .. => true
+  | _ => false
+
+/-- What the native code of the call did to the model, and what it showed. -/
+inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
+    PublicModel p → PublicModel p → List (PublicObservation p) → Prop where
+  /-- A call that calls no layer and takes no device saw nothing. -/
+  | nothing {before after : p.State} (call : PublicCall p before after) (free : call.layerFree = true)
+      (model : PublicModel p) : PublicCall.Saw call model model []
+  /-- `setReceiveLimit` writes Link's receive limit, which no history holds: it saw nothing. -/
+  | receiveLimit {before : p.State} (limit : Usize) (next : Stack p.R p.MB)
+      (ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next) (model : PublicModel p) :
+      PublicCall.Saw (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran) model model []
+  /-- A call on the TCP table made the host calls its code made, and no other. -/
+  | tcp {before after : p.State} (call : PublicCall p before after)
+      (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
+      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p) :
+      PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
+
+/-- The law of one call at one reached state, with the step its native code made. -/
+def PublicCall.StepsSaw {before after : p.State} (call : PublicCall p before after) (start : PublicModel p) :
+    Prop :=
+  ∃ next seen, call.Saw start next seen ∧ call.Valid p start next seen ∧ PublicReached p after next
+
+variable {before after : p.State} {call : PublicCall p before after} {model : PublicModel p}
+
+/-- There is a step. -/
+theorem PublicCall.StepsSaw.steps (saw : call.StepsSaw model) : call.Steps model :=
+  let ⟨next, seen, _, valid, reached⟩ := saw
+  ⟨next, seen, valid, reached⟩
+
+/-- A call that calls no layer and takes no device, to a state the same model is reached at. -/
+theorem PublicCall.StepsSaw.quiet (device : call.DeviceCalls []) (reached : PublicReached p after model)
+    (ip : call.IpSteps [] := by exact rfl) (free : call.layerFree = true := by rfl) : call.StepsSaw model :=
+  ⟨model, [], .nothing call free model, .quiet call device ip, reached⟩
+
+/-- `setReceiveLimit`, to a state the same model is reached at. -/
+theorem PublicCall.StepsSaw.receiveLimit {limit : Usize} {next : Stack p.R p.MB}
+    {ran : Stack.set_receive_limit before.ifaceState.stack limit = ok next}
+    (reached : PublicReached p (before.withStack next) model) :
+    (PublicCall.setReceiveLimit (p := p) (before := before) limit next ran).StepsSaw model :=
+  ⟨model, [], .receiveLimit limit next ran model, .quiet _ rfl rfl, reached⟩
+
+/-- A call on the TCP table whose host calls are the ones its code made. -/
+theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
+    {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
+    (lower : PublicLowerReached p iface model)
+    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (named : call.TcpCallsOf calls)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu before.sockets.tcp calls next)
+    (ip : call.IpSteps [] := by exact rfl) :
+    call.StepsSaw model :=
+  let ⟨steps, quiet, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2 ip
+  ⟨_, _, .tcp call calls named steps quiet model, valid, after⟩
+
+/-- A call on the TCP table whose host calls are the ones its code made. -/
+theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
+    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (named : call.TcpCallsOf calls)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu before.sockets.tcp calls next)
+    (ip : call.IpSteps [] := by exact rfl) :
+    call.StepsSaw model :=
+  .tcpRanOn (iface := before.ifaceState) reached.lower device reached named ran ip
+
+#print axioms PublicCall.StepsSaw.tcpRan
+#print axioms PublicCall.StepsSaw.steps
+#print axioms PublicCall.StepsSaw.receiveLimit
+#print axioms PublicCall.StepsSaw.quiet
+
+end StackGlue.Poll

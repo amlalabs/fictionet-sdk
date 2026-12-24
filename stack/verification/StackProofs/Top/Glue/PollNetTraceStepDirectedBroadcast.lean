@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -12,7 +13,7 @@ theorem PublicCall.directedBroadcast_steps {p : PublicProfile} {before : p.State
     {remote : U32} {answer : Bool}
       (ran : iface.context.Context.directed_broadcast before.ifaceState.cx remote = ok answer) :
     (PublicCall.directedBroadcast (p := p) (before := before) remote answer ran : PublicCall p before
-      before).Steps model := .quiet rfl reached
+      before).StepsSaw model := .quiet rfl reached
 
 #print axioms PublicCall.directedBroadcast_steps
 

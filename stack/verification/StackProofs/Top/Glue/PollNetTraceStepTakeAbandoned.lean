@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 import StackProofs.Top.Glue.PollPublicTcpReportReadsAgain
 
@@ -14,7 +15,7 @@ theorem PublicCall.takeAbandoned_steps {p : PublicProfile} {before : p.State} {m
       sockets.InvalidHandle} {next : p.TcpTable}
       (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withTcp next)).Steps model := by
+    (before.withTcp next)).StepsSaw model := by
   obtain ⟨answer', next', ran', read⟩ := tcpSockets_take_abandoned_returns p.storage.tcpEntries before.sockets.tcp
     handle
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ran')

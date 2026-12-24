@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -13,7 +14,7 @@ theorem PublicCall.tcpPeek_steps {p : PublicProfile} {before : p.State} {model :
     (Slice U8) sockets.tcp.RecvError}
       (ran : sockets.tcp_data.TcpSockets.peek p.tcp before.sockets.tcp handle max = ok answer) :
     (PublicCall.tcpPeek (p := p) (before := before) handle minted max answer ran : PublicCall p before
-      before).Steps model := .quiet rfl reached
+      before).StepsSaw model := .quiet rfl reached
 
 #print axioms PublicCall.tcpPeek_steps
 

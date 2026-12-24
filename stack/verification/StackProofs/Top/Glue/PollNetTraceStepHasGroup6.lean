@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -11,7 +12,7 @@ theorem PublicCall.hasGroup6_steps {p : PublicProfile} {before : p.State} {model
     (reached : PublicReached p before model)
     {group : U128} {answer : Bool}
       (ran : Stack.has_group6 before.ifaceState.stack group = ok answer) :
-    (PublicCall.hasGroup6 (p := p) (before := before) group answer ran : PublicCall p before before).Steps model
+    (PublicCall.hasGroup6 (p := p) (before := before) group answer ran : PublicCall p before before).StepsSaw model
       := .quiet rfl reached
 
 #print axioms PublicCall.hasGroup6_steps

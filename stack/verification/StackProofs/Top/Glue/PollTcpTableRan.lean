@@ -34,17 +34,52 @@ def TcpTableRan (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32)
 variable {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32}
   {one two three : sockets.tcp.TcpSockets TM TE B G C O}
 
-theorem TcpTableRan.refl (table : TcpSocks) : TcpTableRan tcp laws mtu table table := ⟨⟨[], .nil _⟩, .inl rfl⟩
+variable (tcp) in
+/-- The way from `before` to `after` is the host calls `calls`, in order. -/
+def TcpTableRanCalls (laws : TcpLayerTopInv.TcpStorageLaws TcpMem) (mtu : U32)
+    (before : TcpSocks) (calls : List (TcpSettleCall × TcpSettleAnswer)) (after : TcpSocks) : Prop :=
+  TcpHostRan TcpMem laws mtu (tcpAtMtu before.host mtu) calls (tcpAtMtu after.host mtu) ∧
+    (after.host.device_mtu = before.host.device_mtu ∨ after.host.device_mtu = mtu)
+
+variable {calls more : List (TcpSettleCall × TcpSettleAnswer)}
+
+theorem TcpTableRanCalls.ran (named : TcpTableRanCalls tcp laws mtu one calls two) : TcpTableRan tcp laws mtu one two :=
+  ⟨⟨calls, named.1⟩, named.2⟩
+
+theorem TcpTableRanCalls.refl (table : TcpSocks) : TcpTableRanCalls tcp laws mtu table [] table := ⟨.nil _, .inl rfl⟩
+
+theorem TcpTableRanCalls.trans (first : TcpTableRanCalls tcp laws mtu one calls two)
+    (then_ : TcpTableRanCalls tcp laws mtu two more three) : TcpTableRanCalls tcp laws mtu one (calls ++ more) three :=
+  ⟨first.1.trans then_.1, then_.2.elim (fun same => first.2.imp same.trans same.trans) .inr⟩
+
+/-- A step that leaves the host alone. -/
+theorem TcpTableRanCalls.of_host (same : two.host = one.host) : TcpTableRanCalls tcp laws mtu one [] two :=
+  ⟨by rw [same]; exact .nil _, .inl (by rw [same])⟩
+
+theorem TcpTableRanCalls.then_host (first : TcpTableRanCalls tcp laws mtu one calls two) (same : three.host = two.host) :
+    TcpTableRanCalls tcp laws mtu one calls three := by
+  have all := first.trans (.of_host (laws := laws) (mtu := mtu) same)
+  rwa [List.append_nil] at all
+
+/-- One host call. -/
+theorem TcpTableRanCalls.of_call {now : U64} {question : TcpSettleCall} {answer : TcpSettleAnswer}
+    (admitted : (tcpHostApiWithSettleOn TcpMem mtu).admits (tcpAtMtu one.host mtu) question)
+    (ran : (tcpHostApiWithSettleOn TcpMem mtu).call (tcpAtMtu one.host mtu) now question =
+      ok (answer, tcpAtMtu two.host mtu))
+    (kept : two.host.device_mtu = one.host.device_mtu ∨ two.host.device_mtu = mtu) :
+    TcpTableRanCalls tcp laws mtu one [(question, answer)] two := ⟨.call admitted ran (.nil _), kept⟩
+
+theorem TcpTableRan.refl (table : TcpSocks) : TcpTableRan tcp laws mtu table table := (TcpTableRanCalls.refl table).ran
 
 theorem TcpTableRan.trans (first : TcpTableRan tcp laws mtu one two) (then_ : TcpTableRan tcp laws mtu two three) :
     TcpTableRan tcp laws mtu one three := by
   obtain ⟨⟨calls, ran⟩, kept⟩ := first
   obtain ⟨⟨more, ran'⟩, kept'⟩ := then_
-  exact ⟨⟨calls ++ more, ran.trans ran'⟩, kept'.elim (fun same => kept.imp same.trans same.trans) .inr⟩
+  exact (TcpTableRanCalls.trans ⟨ran, kept⟩ ⟨ran', kept'⟩).ran
 
 /-- A step that leaves the host alone. -/
 theorem TcpTableRan.of_host (same : two.host = one.host) : TcpTableRan tcp laws mtu one two :=
-  ⟨⟨[], by rw [same]; exact .nil _⟩, .inl (by rw [same])⟩
+  (TcpTableRanCalls.of_host same).ran
 
 theorem TcpTableRan.then_host (first : TcpTableRan tcp laws mtu one two) (same : three.host = two.host) :
     TcpTableRan tcp laws mtu one three := first.trans (.of_host same)
@@ -59,7 +94,7 @@ theorem TcpTableRan.of_call {now : U64} {question : TcpSettleCall} {answer : Tcp
     (ran : (tcpHostApiWithSettleOn TcpMem mtu).call (tcpAtMtu one.host mtu) now question =
       ok (answer, tcpAtMtu two.host mtu))
     (kept : two.host.device_mtu = one.host.device_mtu ∨ two.host.device_mtu = mtu) :
-    TcpTableRan tcp laws mtu one two := ⟨⟨_, .call admitted ran (.nil _)⟩, kept⟩
+    TcpTableRan tcp laws mtu one two := (TcpTableRanCalls.of_call admitted ran kept).ran
 
 /-- What a call that carries no octets is given. -/
 def tcpNoOctets : Slice U8 := Slice.from [] (by decide)
@@ -80,41 +115,60 @@ private theorem inPlace_plain {host next : Tcp TM B G C O} {now : U64}
     simp only [ran, Std.bind_ok, Std.uncurry_apply_pair]
 
 /-- A host call other than an active open. -/
-theorem TcpTableRan.of_host_call {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall}
+theorem TcpTableRanCalls.of_host_call {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (plain : TcpCallPlain call)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote)
-    (ran : Tcp.host_call TcpMem one.host now call = ok (answer, two.host)) : TcpTableRan tcp laws mtu one two := by
+    (ran : Tcp.host_call TcpMem one.host now call = ok (answer, two.host)) :
+    TcpTableRanCalls tcp laws mtu one [(.inl (call, tcpNoOctets), .inl (answer, []))] two := by
   have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) now call passive
-  refine TcpTableRan.of_call (question := .inl (call, tcpNoOctets)) ?_
+  refine TcpTableRanCalls.of_call (question := .inl (call, tcpNoOctets)) ?_
     (inPlace_plain plain (ignores.at ran mtu) _) (.inl (ignores.keeps ran))
   cases call with
   | OpenActive row here port there remote => exact absurd rfl (passive row here port there remote)
   | _ => trivial
 
+theorem TcpTableRan.of_host_call {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall}
+    {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (plain : TcpCallPlain call)
+    (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote)
+    (ran : Tcp.host_call TcpMem one.host now call = ok (answer, two.host)) : TcpTableRan tcp laws mtu one two :=
+  (TcpTableRanCalls.of_host_call plain passive ran).ran
+
 /-- An active open, on a host that has the interface's MTU. -/
-theorem TcpTableRan.of_open_active {now : U64} {row : Usize} {here there : fictionet_core.addresses.Address} {port remote : U16}
-    {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (set : one.host.device_mtu = mtu)
+theorem TcpTableRanCalls.of_open_active {now : U64} {row : Usize} {here there : fictionet_core.addresses.Address}
+    {port remote : U16} {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (set : one.host.device_mtu = mtu)
     (v6 : ∀ a, there = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu)
     (ran : Tcp.host_call TcpMem one.host now (.OpenActive row here port there remote) = ok (answer, two.host)) :
-    TcpTableRan tcp laws mtu one two := by
+    TcpTableRanCalls tcp laws mtu one
+      [(.inl (.OpenActive row here port there remote, tcpNoOctets), .inl (answer, []))] two := by
   have kept := tcp_host_call_keeps_mtu ran
   have plain : TcpCallPlain (.OpenActive row here port there remote) :=
     ⟨(fun _ _ _ h => nomatch h), fun _ _ h => nomatch h⟩
   have here_ : tcpAtMtu one.host mtu = one.host := by rw [← set]
   have next_ : tcpAtMtu two.host mtu = two.host := by rw [← set, ← kept]
-  refine TcpTableRan.of_call (now := now) (question := .inl (.OpenActive row here port there remote, tcpNoOctets)) ?_
+  refine TcpTableRanCalls.of_call (now := now) (question := .inl (.OpenActive row here port there remote, tcpNoOctets)) ?_
     (by rw [here_, next_]; exact inPlace_plain plain ran _) (.inl kept)
   show TcpProtoSpec.HostCalls.tcpAdmits mtu (.OpenActive row here port there remote, tcpNoOctets)
   unfold TcpProtoSpec.HostCalls.tcpAdmits
   cases here <;> cases there <;> first | trivial | exact v6 _ rfl
 
-theorem TcpTableRan.of_settle {at_ : Usize} {settled : Bool} (ran : Tcp.settle TcpMem one.host at_ = ok (settled, two.host)) :
-    TcpTableRan tcp laws mtu one two := by
+theorem TcpTableRan.of_open_active {now : U64} {row : Usize} {here there : fictionet_core.addresses.Address} {port remote : U16}
+    {answer : fictionet_interface_streams.tcp.TcpHostAnswer} (set : one.host.device_mtu = mtu)
+    (v6 : ∀ a, there = .V6 a → TcpProtoSpec.HostCalls.tcpV6Device mtu)
+    (ran : Tcp.host_call TcpMem one.host now (.OpenActive row here port there remote) = ok (answer, two.host)) :
+    TcpTableRan tcp laws mtu one two := (TcpTableRanCalls.of_open_active set v6 ran).ran
+
+/-- A settle the table ran, with its place and its answer. -/
+theorem TcpTableRanCalls.of_settle {at_ : Usize} {settled : Bool}
+    (ran : Tcp.settle TcpMem one.host at_ = ok (settled, two.host)) :
+    TcpTableRanCalls tcp laws mtu one [(.inr (.inl at_), .inr (.inl settled))] two := by
   have ignores := tcp_settle_ignores_mtu (mem := TcpMem) at_
-  refine TcpTableRan.of_call (now := 0#u64) (question := .inr (.inl at_)) (answer := .inr (.inl settled)) trivial ?_
+  refine TcpTableRanCalls.of_call (now := 0#u64) (question := .inr (.inl at_)) (answer := .inr (.inl settled)) trivial ?_
     (.inl (ignores.keeps ran))
   dsimp only [tcpHostApiWithSettleOn]
   rw [ignores.at ran mtu, Std.bind_ok, Std.uncurry_apply_pair]
+
+theorem TcpTableRan.of_settle {at_ : Usize} {settled : Bool} (ran : Tcp.settle TcpMem one.host at_ = ok (settled, two.host)) :
+    TcpTableRan tcp laws mtu one two := (TcpTableRanCalls.of_settle ran).ran
 
 private theorem ran_of_replay {now : U64} {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} {rows : C} (plain : TcpCallPlain call)

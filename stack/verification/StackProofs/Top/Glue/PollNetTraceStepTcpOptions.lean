@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollNetTraceFrame
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -13,7 +14,7 @@ theorem PublicCall.tcpOptions_steps {p : PublicProfile} {before : p.State} {mode
       sockets.InvalidHandle}
       (ran : sockets.tcp.TcpSockets.options p.tcp before.sockets.tcp handle = ok answer) :
     (PublicCall.tcpOptions (p := p) (before := before) handle minted answer ran : PublicCall p before
-      before).Steps model := .quiet rfl reached
+      before).StepsSaw model := .quiet rfl reached
 
 #print axioms PublicCall.tcpOptions_steps
 

@@ -42,7 +42,7 @@ theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
   | Err u => cases u; exact ⟨_, _, (ListenFreshRun.full add).run⟩
   | Ok h =>
     have minted := StackEffect.add_tcp_tagged p.storage.tcpEntries add
-    obtain ⟨m1, _, _, reached1⟩ := PublicCall.addTcp_steps reached add
+    obtain ⟨m1, _, _, reached1⟩ := (PublicCall.addTcp_steps reached add).steps
     obtain ⟨set, ts, setRun⟩ := reached1.setTcpOptions_returns h minted options
     cases set with
     | Ok u =>
