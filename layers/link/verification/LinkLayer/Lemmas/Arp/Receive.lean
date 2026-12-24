@@ -56,7 +56,9 @@ private theorem unanswered_after_self (q : _root_.Link.Station.State)
     simp [member] at changed
   · rfl
 
-private theorem record_arp_learning {c : _root_.Link.Calls.Config}
+/-- A pair entered now ends the count of the requests for its address: no row is an open lookup of an address that has a pair
+in date. -/
+theorem record_arp_learning {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (previous : _root_.Link.Station.State)
     (sender : _root_.Link.Bytes) (t : Nat) (atNow : t = s.now.val)
