@@ -69,46 +69,88 @@ def PublicSourceEvent.passedUp : PublicSourceEvent → Option Ab
   | .bootstrap (.report occ why) => some (.IpResult (some occ.slot) (.Refused why))
   | _ => none
 
+/-- `request` is the SEND IP is asked for the accepted datagram `send`: every field of it. A source left to
+the interface is one of the host's, never the unspecified address. -/
+structure PublicUdpSend.Asked (send : PublicUdpSend) (request : fictionet_interface_datagrams.IpSend U32 Unit) :
+    Prop where
+  destination : request.destination = send.to_.remote.address
+  source : (toAddress send.source).zero = false → request.source = send.source
+  permitted : request.initializing = true ↔ send.check = .Unspecified
+  /-- Under the permission it goes from 0.0.0.0. -/
+  acquiring : request.initializing = true → request.source = bootstrapUdpZero ∧ send.source = bootstrapUdpZero
+  nonzero : request.initializing = false → (toAddress request.source).zero = false
+  protocol : request.protocol = fictionet_layer_udp.PROTOCOL
+  tos : request.tos = 0#u8
+  hop : request.hop_limit = send.hop
+  df : request.df_mode = send.df
+  payload : request.payload.val = 8 + send.data.length
+  receiver : request.receiver_limit = none
+
+/-- What UDP passed when it was done with a datagram. -/
+inductive UdpFinish where
+  /-- The SEND it made of IP, and the octets. -/
+  | written (request : fictionet_interface_datagrams.IpSend U32 Unit) (wire : List U8)
+  /-- IP's refusal, or a lookup that failed, handed up for the row `row`. -/
+  | result (row : Usize) (why : fictionet_interface_datagrams.SendRefusal)
+  /-- UDP's own refusal, handed up for the row `row`: the datagram was for `destination`. -/
+  | refused (row : Usize) (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+      (destination : addresses.Address)
+
+def udpReportFinish : Ab → Option UdpFinish
+  | .IpResult (some row) (.Refused why) => some (.result row why)
+  | .Unsent row why destination => some (.refused row why destination)
+  | _ => none
+
+/-- A report comes as a record when a poll pulls, and as an answer when the slow sync
+does. -/
+def PublicUdpHistoryItem.finish : PublicUdpHistoryItem → Option UdpFinish
+  | .down (.unit request wire) => some (.written request wire)
+  | .up (.record report) | .up (.answer (.inl (.inr (.Up report)))) => udpReportFinish report
+  | _ => none
+
 /-- `crossed` is what passed between IP and UDP, and from UDP to the sockets, while UDP
 logged `log`, in order. The items of the ordinary run are there as they are, and none of
 them is a datagram IP gave and UDP left untaken. A datagram
 outside that run passes a unit, a refused request, a "later" or a report, each tied to
-the log events of the one native call that passed it. -/
-inductive PublicUdpCrossing : PublicUdpLog → List PublicUdpHistoryItem → Prop where
-  | nil : PublicUdpCrossing [] []
+the log events of the one native call that passed it. `old` are the datagrams accepted before the
+log began: a request IP refused is that of one accepted before it. -/
+inductive PublicUdpCrossing (old : List PublicUdpSend) : PublicUdpLog → List PublicUdpHistoryItem → Prop where
+  | nil : PublicUdpCrossing old [] []
   | model {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} (item : PublicUdpHistoryItem)
-      (taken : ∀ b, item ≠ .offered b) (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.model item]) (crossed ++ [item])
+      (taken : ∀ b, item ≠ .offered b) (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.model item]) (crossed ++ [item])
   | wrote {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {wire : List U8}
       {request : fictionet_interface_datagrams.IpSend U32 Unit}
       (reads : event.wrote = some (occ, source, wire)) (asks : occ.Asks source request)
-      (length : wire.length = request.payload.val) (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.source event]) (crossed ++ [.down (.unit request wire)])
+      (length : wire.length = request.payload.val) (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.source event]) (crossed ++ [.down (.unit request wire)])
   /-- IP or Link refused the SEND this call selected. -/
   | refused {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {selected event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {why : fictionet_interface_datagrams.SendRefusal}
       {request : fictionet_interface_datagrams.IpSend U32 Unit}
       (selects : selected.selects = some (occ, source)) (reads : event.refusedBelow = some (occ, why))
-      (asks : occ.Asks source request) (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.source selected, .source event])
+      (asks : occ.Asks source request) (sent : ∃ send ∈ old ++ log.sends, send.Asked request)
+      (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.source selected, .source event])
         (crossed ++ [.down (.request request), .unsent why])
   /-- IP or Link answered "later" to the SEND this call selected. -/
   | later {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {occ : PublicSourceOccurrence}
-      {source : addresses.Address} {clock : Nat} (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.source (.deferred occ source clock)]) (crossed ++ [.deferred clock])
+      {source : addresses.Address} {clock : Nat} (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.source (.deferred occ source clock)]) (crossed ++ [.deferred clock])
   /-- The lookup that answer named. -/
   | waits {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {occ : PublicSourceOccurrence}
-      {source : addresses.Address} {hop : U64} (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.lookup (.waits occ source hop)]) (crossed ++ [.waiting hop.val])
+      {source : addresses.Address} {hop : U64} (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.lookup (.waits occ source hop)]) (crossed ++ [.waiting hop.val])
   /-- The lookup it waited for had failed. IP was asked nothing. -/
   | expired {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {hop : U64}
-      (reads : event.refusedBelow = some (occ, .AddressUnreachable6)) (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.source event, .lookup (.refused occ hop)]) crossed
+      (reads : event.refusedBelow = some (occ, .AddressUnreachable6)) (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.source event, .lookup (.refused occ hop)]) crossed
   | passedUp {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent} {report : Ab}
-      (reads : event.passedUp = some report) (before : PublicUdpCrossing log crossed) :
-      PublicUdpCrossing (log ++ [.source event]) (crossed ++ [.up (.record report)])
+      (reads : event.passedUp = some report) (ends : (udpReportFinish report).isSome)
+      (before : PublicUdpCrossing old log crossed) :
+      PublicUdpCrossing old (log ++ [.source event]) (crossed ++ [.up (.record report)])
   /-- What passed nothing: a send the application made, a check, a SEND
   selected for which the device had no room, and a lookup that failed. -/
   | inside {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicUdpEvent}
@@ -116,13 +158,13 @@ inductive PublicUdpCrossing : PublicUdpLog → List PublicUdpHistoryItem → Pro
         | .model _ | .lookup (.waits ..) | .lookup (.refused ..) | .source (.deferred ..) => False
         | .source e => e.wrote = none ∧ e.refusedBelow = none ∧ e.passedUp = none
         | _ => True)
-      (before : PublicUdpCrossing log crossed) : PublicUdpCrossing (log ++ [event]) crossed
+      (before : PublicUdpCrossing old log crossed) : PublicUdpCrossing old (log ++ [event]) crossed
 
 /-- Items of the ordinary run cross as they are. -/
-theorem PublicUdpCrossing.items {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log crossed) (items : List PublicUdpHistoryItem)
+theorem PublicUdpCrossing.items {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log crossed) (items : List PublicUdpHistoryItem)
     (taken : ∀ b, .offered b ∉ items) :
-    PublicUdpCrossing (log ++ items.map .model) (crossed ++ items) := by
+    PublicUdpCrossing old (log ++ items.map .model) (crossed ++ items) := by
   induction items generalizing log crossed with
   | nil => simpa using before
   | cons item rest ih =>
@@ -130,8 +172,8 @@ theorem PublicUdpCrossing.items {log : PublicUdpLog} {crossed : List PublicUdpHi
       fun b here => taken b (List.mem_cons_of_mem _ here)
 
 /-- UDP leaves no datagram IP gives it untaken. -/
-theorem PublicUdpCrossing.taken {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
-    (crossing : PublicUdpCrossing log crossed) (b : Bl) : .offered b ∉ log.model := by
+theorem PublicUdpCrossing.taken {old : List PublicUdpSend} {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
+    (crossing : PublicUdpCrossing old log crossed) (b : Bl) : .offered b ∉ log.model := by
   induction crossing with
   | nil => exact List.not_mem_nil
   | model item taken _ ih =>

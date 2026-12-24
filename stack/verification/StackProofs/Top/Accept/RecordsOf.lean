@@ -22,7 +22,7 @@ A run through public calls cannot see the model's logs, so no run checks this ma
 are not the model's own lists rest on these:
 * `datagramOf.permitted` (the source check `.Unspecified`): the model's own theorems say the same of an
   accepted send: `PublicSourceOccurrence.Sends.permitted` (`PollNetTraceUdpLedger.lean`,
-  `occ.initializing = true ↔ send.check = .Unspecified`), `UdpOutcome.Shown.sent` (`PollNetTraceUdpEnds.lean`,
+  `occ.initializing = true ↔ send.check = .Unspecified`), `PublicUdpSend.Asked.permitted` (`PollNetTraceCrossing.lean`,
   `request.initializing = true ↔ send.check = .Unspecified`) and `BootstrapUdpOccurrence.Sends.check`.
 * `linkEventOf`: by reading `LinkConfigStep` (LinkLayer.Top.Form.Rule) beside `LinkStep`
   (Acceptance/LinkRules.lean) case by case. No theorem relates the two rule objects (the table's L3).
@@ -36,8 +36,8 @@ on its Link log the clock events of the constructor's advance to the time it was
 `linkEventOf` reads each as a `.rule`. `InitialModel` says nothing of `linkLog`, `tcpLog` or
 `udp.ordinary`.
 
-NOT PROVED here: that `UdpItemsOf` gives one list only for a log (part 3 proves it of
-`PublicUdpCrossing`). -/
+That a log has its items is `UdpItemsOf.of_crossing` (UdpItemsCrossed.lean), and that it has one list of them
+`UdpItemsOf.unique` (UdpItemsOnce.lean). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
@@ -140,47 +140,6 @@ structure RecordsOf {p : PublicProfile} (n : Nat) (m : PublicModel p) (r : Recor
 
 /-! ## What the items show -/
 
-/-- What passed UDP's sides in the items is what the model says crossed, for a log whose ordinary run
-holds no datagram IP gave and UDP left untaken (`PublicUdpCrossing.taken`: every log that crossed is
-one). -/
-theorem UdpItemsOf.crossing {log : PublicUdpLog} {items : List UdpItem} (reads : UdpItemsOf log items)
-    (taken : ∀ b : UdpLayerSim.Bl, .offered b ∉ log.model) :
-    PublicUdpCrossing log (passedIn items) := by
-  induction reads with
-  | nil => exact .nil
-  | accepted sent _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).inside (event := .send sent) trivial
-  | model item _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).model item fun b is => taken b (by subst is; simp [PublicUdpLog.model])
-  | wrote reads asks length _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).wrote reads asks length
-  | refused selects reads asks _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).refused selects reads asks
-  | later _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).later
-  | waits _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).waits
-  | expired reads _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    exact (ih prior).expired reads
-  | passedUp reads _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    simpa [passedIn] using (ih prior).passedUp reads
-  | @quiet _ _ event quiet _ ih =>
-    have prior := fun b here => taken b (by rw [PublicUdpLog.model_append]; exact List.mem_append_left _ here)
-    refine (ih prior).inside (event := event) ?_
-    cases event with
-    | send _ => exact quiet.elim
-    | model _ => exact quiet.elim
-    | source e => cases e <;> first | exact quiet.elim | exact quiet
-    | lookup e => cases e <;> first | exact quiet.elim | trivial
-
 /-- The datagrams accepted in the items are the sends of the log, in order. -/
 theorem UdpItemsOf.accepted_eq {log : PublicUdpLog} {items : List UdpItem} (reads : UdpItemsOf log items) :
     acceptedIn items = log.sends.map datagramOf := by
@@ -202,44 +161,6 @@ theorem UdpItemsOf.ordinary_eq {log : PublicUdpLog} {items : List UdpItem} (read
     | model _ => exact quiet.elim
     | _ => simpa [PublicUdpLog.model] using ih
   | _ => simp_all [ordinaryIn, PublicUdpLog.model]
-
-/-- Every log has its items: the model's own account of what crossed gives them. -/
-theorem UdpItemsOf.of_crossing {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem}
-    (crossing : PublicUdpCrossing log crossed) : ∃ items, UdpItemsOf log items ∧ passedIn items = crossed := by
-  induction crossing with
-  | nil => exact ⟨[], .nil, rfl⟩
-  | model item _ _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.model item, by simp [passedIn]⟩
-  | wrote reads asks length _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.wrote reads asks length, by simp [passedIn]⟩
-  | refused selects reads asks _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.refused selects reads asks, by simp [passedIn]⟩
-  | later _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.later, by simp [passedIn]⟩
-  | waits _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.waits, by simp [passedIn]⟩
-  | expired reads _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.expired reads, rfl⟩
-  | passedUp reads _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    exact ⟨_, before.passedUp reads, by simp [passedIn]⟩
-  | @inside _ _ event quiet _ ih =>
-    obtain ⟨items, before, rfl⟩ := ih
-    cases event with
-    | send sent => exact ⟨_, before.accepted sent, by simp [passedIn]⟩
-    | model _ => exact quiet.elim
-    | source e =>
-      refine ⟨_, before.quiet (event := .source e) ?_, rfl⟩
-      cases e <;> first | exact quiet.elim | exact quiet
-    | lookup e =>
-      refine ⟨_, before.quiet (event := .lookup e) ?_, rfl⟩
-      cases e <;> first | exact quiet.elim | trivial
 
 /-- The items of a log and then those of what was logged after it. -/
 theorem UdpItemsOf.append {log added : PublicUdpLog} {items more : List UdpItem} (before : UdpItemsOf log items)

@@ -2,8 +2,9 @@ import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollPublicPollJoinUdpHead
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollUdpRetainedBundlePrepare
+import UdpLayer.Top.HostNotZero
 
-/-! # The unit `emit` writes is the accepted datagram, between that unit's addresses -/
+/-! # The SEND UDP asks of IP is that of the accepted datagram, every field of it -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -16,20 +17,24 @@ namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
 
-/-- A datagram outside the ordinary run. -/
-theorem PublicSourceEntry.shown {e : PublicSourceEntry} {send : PublicUdpSend} (sends : e.occ.Sends send)
+/-- The SEND prepared for an entry outside the ordinary run is the SEND of the accepted datagram. -/
+theorem PublicSourceEntry.asked_send {e : PublicSourceEntry} {send : PublicUdpSend} (sends : e.occ.Sends send)
     {c : Cfg} {u : Udp UM U P Rows Addr} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (asked : e.Asked c u unit) {addrs : Udp.IpAddrs} (sameIp : SameIp unit.requested.source
-        unit.requested.destination addrs)
-    {wire : List U8} (octets : Udp.Encodes { addrs := addrs }
-      ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs wire)) :
-    UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
-  have permitted := sends.permitted
-  rw [← asked.initializing] at permitted
-  refine .sent ?_ (fun named => ?_) permitted (fun acquires => ?_) sameIp octets
-  · rw [asked.destination]
-    exact sends.remote
-  · rw [asked.source]
+    (asked : e.Asked c u unit) {n : Usize} (ready : RetainedReady mem u n unit) : send.Asked unit.requested := by
+  have asks := asked.asks ready
+  refine {
+    destination := asks.destination.trans sends.remote
+    source := fun named => ?_
+    permitted := by rw [asks.initializing]; exact sends.permitted
+    acquiring := fun acquires => ?_
+    nonzero := fun later => ?_
+    protocol := asks.protocol
+    tos := asks.tos
+    hop := asks.hop.trans sends.options.1
+    df := asks.df.trans sends.options.2
+    payload := asks.payload.trans (by rw [sends.datagram.2.2])
+    receiver := asks.receiver }
+  · rw [asks.source]
     unfold PublicSourceEntry.sendSource
     revert sends
     cases e.occ with
@@ -39,13 +44,26 @@ theorem PublicSourceEntry.shown {e : PublicSourceEntry} {send : PublicUdpSend} (
       rw [← (show occ.Sends send from sends).source, coldWildcardZeroAddr_zero] at named
       cases named
     | bootstrap occ => exact fun sends => (show occ.Sends send from sends).source
-  · rw [asked.initializing] at acquires
-    rw [asked.source]
+  · rw [asks.initializing] at acquires
+    rw [asks.source]
     unfold PublicSourceEntry.sendSource
     revert sends
     cases is_ : e.occ with
     | named | wildcard => rw [is_] at acquires; cases acquires
     | bootstrap occ => exact fun sends => ⟨rfl, (show occ.Sends send from sends).source.symm⟩
+  · rw [asks.initializing] at later
+    rw [asks.source]
+    refine hostAddress_not_zero (asked.held ?_)
+    cases e with
+    | bootstrap => cases later
+    | _ => trivial
+
+private theorem udpDfMode_injective : Function.Injective Udp.Host.udpDfMode := by
+  intro a b; cases a <;> cases b <;> first | exact fun _ => rfl | exact fun no => nomatch no
+
+private theorem ttl_injective : Function.Injective fun t : U8 => (⟨t.bv⟩ : UInt8) := by
+  rintro ⟨a⟩ ⟨b⟩ same_
+  exact congrArg UScalar.mk (congrArg UInt8.toBitVec same_)
 
 /-- An ordinary packet. -/
 theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}
@@ -58,50 +76,50 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
     (octets : Udp.Encodes { addrs := addrs } (udpDatagramOf packet) (octs wire)) :
     UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
   obtain ⟨_, request, source, check, nonzero⟩ := held
+  obtain ⟨_, payload, receiver⟩ := ready.request
   obtain ⟨sock, m, rest, met, pay, read, view, _, entry⟩ := selected.entry
-  obtain ⟨_, _, sock', met', pay', m', rest', from_, _, rfl, _, read', view', _, _, made, _, which⟩ := ready.ready
+  obtain ⟨_, _, sock', met', pay', m', rest', from_, initializing, rfl, _, read', view', _, _, made, _, which⟩ :=
+    ready.ready
   obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
   obtain ⟨same_, _, _⟩ := view_det view view'
   obtain ⟨rfl, _⟩ := List.cons.inj same_
-  have built : unit.requested.source = from_ ∧ unit.requested.destination = m.remote := by
-    unfold send_of at made
-    split at made <;> obtain ⟨_, _, made⟩ := Library.bind_ok_inv made <;> rw [← Library.ok_inj made] <;>
-      exact ⟨rfl, rfl⟩
-  have local_ : m.local = send.source := by
-    have reported := entry.reported
-    exact toAddress_inj (Option.some.inj (reported.symm.trans source))
-  have plain : unit.requested.initializing = false := by
-    rcases which with ⟨is_, _⟩ | ⟨_, _, boot, _⟩
-    · unfold send_of at made
-      split at made
-      · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-        exact (congrArg (·.initializing) (Library.ok_inj made)).symm.trans is_
-      · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-        exact (congrArg (·.initializing) (Library.ok_inj made)).symm
+  obtain ⟨o, native, _, tos, ttl, df, kind⟩ := entry.outbound
+  simp only [send_of, native] at made
+  obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+  have is_ := (Library.ok_inj made).symm
+  have local_ : m.local = send.source :=
+    toAddress_inj (Option.some.inj (entry.reported.symm.trans source))
+  rw [← local_] at nonzero
+  obtain ⟨plain, from_local⟩ : initializing = false ∧ from_ = m.local := by
+    rcases which with ⟨off, _, resolves⟩ | ⟨_, _, boot, _⟩
+    · exact ⟨off, (Library.ok_inj ((resolved_of_nonzero _ _ _ nonzero).symm.trans resolves)).symm⟩
     · exfalso
-      obtain ⟨o, native, _, _, _, _, from_⟩ := entry.outbound
-      rw [← local_] at nonzero
       rw [native] at boot
-      rcases from_ with from_ | from_ | ⟨held, _⟩ | ⟨gone, _⟩
-      · rw [from_.zero] at nonzero; cases nonzero
-      · rw [from_.revoked] at boot; cases boot
+      rcases kind with kind | kind | ⟨held, _⟩ | ⟨gone, _⟩
+      · rw [kind.zero] at nonzero; cases nonzero
+      · rw [kind.revoked] at boot; cases boot
       · rw [held] at boot; cases boot
       · rw [gone] at boot; cases boot
-  refine .sent ?_ (fun named => ?_) (by rw [plain, check]; exact ⟨fun no => (nomatch no), fun no => (nomatch no)⟩)
-    (by rw [plain]; exact fun no => nomatch no) selected.sameIp ?_
-  · rw [built.2]
-    refine toAddress_inj (entry.destination.trans ?_)
-    rw [request]; rfl
-  · rw [built.1, ← local_]
-    rcases which with ⟨_, _, resolves⟩ | ⟨_, from', _⟩
-    · rw [← local_] at named
-      exact (Library.ok_inj ((resolved_of_nonzero _ _ _ named).symm.trans resolves)).symm
-    · exact from'
-  · unfold udpDatagramOf at octets
-    rw [request] at octets
-    exact octets
+  rw [request] at ttl df tos
+  have off : unit.requested.initializing = false := (congrArg (·.initializing) is_).trans plain
+  have source_ : unit.requested.source = send.source := (congrArg (·.source) is_).trans (from_local.trans local_)
+  refine .sent {
+    destination := (congrArg (·.destination) is_).trans (toAddress_inj (entry.destination.trans (by rw [request]; rfl)))
+    source := fun _ => source_
+    permitted := by rw [off, check]; exact ⟨fun no => (nomatch no), fun no => (nomatch no)⟩
+    acquiring := by rw [off]; exact fun no => nomatch no
+    nonzero := fun _ => by rw [source_, ← local_]; exact nonzero
+    protocol := congrArg (·.protocol) is_
+    tos := (congrArg (·.tos) is_).trans (UScalar.eq_of_val_eq tos)
+    hop := (congrArg (·.hop_limit) is_).trans (Option.map_injective ttl_injective ttl)
+    df := (congrArg (·.df_mode) is_).trans (udpDfMode_injective df)
+    payload := by rw [payload, selected.len, request]; exact congrArg _ (List.length_map _)
+    receiver } selected.sameIp ?_
+  unfold udpDatagramOf at octets
+  rw [request] at octets
+  exact octets
 
-#print axioms PublicSourceEntry.shown
+#print axioms PublicSourceEntry.asked_send
 #print axioms ordinary_shown
 
 end StackGlue.Poll

@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.FinalStands
+import StackProofs.Top.Accept.FinalDatagrams
 
 /-! # OPEN: the fields of `RecordsHold` that no theorem gives for one call
 
@@ -21,13 +21,6 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 theorem crossedLower (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     Joined (linkRules s) _root_.Link.Calls.linkReading (ipRules s) RfcFormIpReading.ipReading
       (r.and (recordsSeen seen items)).linkLog (r.and (recordsSeen seen items)).linkEvents (r.and (recordsSeen seen items)).ipLog (r.and (recordsSeen seen items)).ipEvents := sorry
-
-theorem datagramsEnds (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    List.Forall₂ (fun e item => ∃ d, (acceptedIn (r.and (recordsSeen seen items)).udpLog)[e.1]? = some d ∧ Finishes d e.2 item)
-      (r.and (recordsSeen seen items)).ended ((passedIn (r.and (recordsSeen seen items)).udpLog).filter ends) := sorry
-
-theorem datagramsApart (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
-    ∀ before item after, (r.and (recordsSeen seen items)).udpLog = before ++ .apart item :: after → MayPass (acceptedIn before) item := sorry
 
 theorem control (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     IpNow s (r.and (recordsSeen seen items)) fun _ => True := sorry

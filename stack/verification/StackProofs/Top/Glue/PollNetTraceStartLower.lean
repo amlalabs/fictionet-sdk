@@ -153,7 +153,7 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
       · change Kept (retainedUdpForm udp.udpFacts udp.udpCfg) publicUdpReading udp.history.ordinary
           udp.history.log.model at udpKept ⊢
         exact udpKept
-      · change PublicUdpCrossing udp.history.log []
+      · change PublicUdpCrossing [] udp.history.log []
         rw [udp.log]
         exact .nil
     · exact .inr (by rw [(socket_set_new_fields start.socketsNew).configGen]; decide)
