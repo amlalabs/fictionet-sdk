@@ -28,7 +28,7 @@ theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before mo
     ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     PublicPollQuiet.of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
       (by simp [PublicObservation.linkSteps, List.filterMap_map]),
-    ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, (List.append_nil _).symm, ran⟩
+    .same rfl rfl, ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, (List.append_nil _).symm, ran⟩
   · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]

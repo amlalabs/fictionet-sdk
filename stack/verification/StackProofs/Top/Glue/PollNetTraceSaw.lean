@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
+import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
+import StackProofs.Top.Glue.PollPublicTcpTimed
 
 /-! # What a call saw, from its native run
 
@@ -27,6 +29,11 @@ exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `step
 with after the calls, since no fact of the TCP layer names the step of a host call from the run.
 Stated so far for: `tcpConsume`.
 
+THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
+from a configuration that was due) and TCP's own events are on the clock the stack has after the call
+(`PublicTcpTimed`). Which events they are is NOT FIXED here: `Valid` and `PublicReached`, which stand
+beside `Saw` everywhere it is used, say what they fit.
+
 NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -49,6 +56,11 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after �
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekSlice .. => true
   | _ => false
 
+/-- The four calls that poll. -/
+def PublicCall.isPoll {before after : p.State} : PublicCall p before after → Bool
+  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => true
+  | _ => false
+
 /-- What the native code of the call did to the model, and what it showed. -/
 inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
     PublicModel p → PublicModel p → List (PublicObservation p) → Prop where
@@ -64,6 +76,11 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
       (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
+  /-- A poll is quiet for Link and IP, and TCP's events are on the clock the stack has after it. -/
+  | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
+      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen)
+      (timed : PublicTcpTimed after.ifaceState.stack model next after.ifaceState.stack.last_now) :
+      PublicCall.Saw call model next seen
 
 /-- The law of one call at one reached state, with the step its native code made. -/
 def PublicCall.StepsSaw {before after : p.State} (call : PublicCall p before after) (start : PublicModel p) :

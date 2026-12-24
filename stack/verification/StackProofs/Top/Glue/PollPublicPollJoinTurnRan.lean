@@ -40,7 +40,7 @@ abbrev PublicTurnStep (turn : layer.Turn) (isIp : Bool) (driver : device.Device 
 bare IP the native step writes the packet itself, past the native Link. -/
 def PublicTurnWrote (m : PublicModel p) (T : U64) (now : time.Instant) (before after : p.State) : Prop :=
   ∃ control H, ∃ writes : List (DeviceTransmitFrame p.D),
-    PublicJoinedSince m (PublicAtClock p T) (publicView after control) H ∧
+    PublicJoinedSince m T (PublicAtClock p T) (publicView after control) H ∧
       TxGrantTrace p.driver now before.dev (writes.map DeviceTransmitFrame.operation) after.dev ∧
       framesOf H = writes.map (fun write => .transmitted write.operation.emitted.val) ∧ came H = [] ∧
       ∀ op, .fromIp op ∈ writes → before.ifaceState.stack.link.medium = .Ip
@@ -54,20 +54,20 @@ local notation "Tick" => before.ifaceState.stack.last_now
 /-- The prepare of one transport that has nothing to send leaves the joined layers with the
 same history. -/
 private theorem idle_first {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
-    {H} {tick : U64} {idle : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (joined : PublicJoinedSince m clock s H)
-    (prepared : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare s.upper.first tick = ok (none, idle)) :
-    PublicJoinedSince m clock { s with upper := { s.upper with first := idle } } H := by
+    {H} {T : U64} {idle : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} (joined : PublicJoinedSince m T clock s H)
+    (prepared : (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare s.upper.first T = ok (none, idle)) :
+    PublicJoinedSince m T clock { s with upper := { s.upper with first := idle } } H := by
   obtain ⟨h₁, h₂, net, ⟨a, b, tcp, udp, merge⟩, rest⟩ := joined
-  obtain ⟨o, s', h', ran, grew, kept, -⟩ := publicTcp_lawful.prepare tick trivial tcp
+  obtain ⟨o, s', h', ran, grew, kept, -⟩ := publicTcp_lawful.prepare T rfl tcp
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans prepared)
   obtain rfl := grew.eq_of_not id
   exact ⟨h₁, h₂, net, ⟨_, b, kept, udp, merge⟩, rest⟩
 
 private theorem idle_second (udpLaws : PublicUdpLawfulSince p) {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
-    {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H} {tick : U64}
-    {idle : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} (joined : PublicJoinedSince m clock s H)
+    {s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {H} {T tick : U64}
+    {idle : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} (joined : PublicJoinedSince m T clock s H)
     (prepared : (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare s.upper.second tick = ok (none, idle)) :
-    PublicJoinedSince m clock { s with upper := { s.upper with second := idle } } H := by
+    PublicJoinedSince m T clock { s with upper := { s.upper with second := idle } } H := by
   obtain ⟨h₁, h₂, net, ⟨a, b, tcp, udp, merge⟩, rest⟩ := joined
   obtain ⟨o, s', h', ran, grew, kept, -⟩ := (udpLaws m).1.prepare tick trivial udp
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans prepared)
@@ -118,7 +118,7 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
     IpPollClockReady.toIpEgressClockReadyAt ⟨at_.lower.ready, cap, ready.1⟩
   obtain ⟨link, -, native, joined⟩ := at_.joined synced (clock := PublicAtClock p Tick) clock control
   obtain rfl := native ready
-  have start : PublicJoinedSince m (PublicAtClock p Tick)
+  have start : PublicJoinedSince m Tick (PublicAtClock p Tick)
       (joinedView (u.chooseTransport turn).ifaceState u.sockets control) [] := joined
   have linkRel : m.base.link.Rel₁ u.ifaceState.stack.link m.linkLog m.linkEvents := ready.2.link
   have ipRel := ready.2.ip
@@ -151,8 +151,8 @@ theorem PublicPollAt.turn_wrote {went : iface.Went} (medium : isIp = isIpMediumB
   obtain ⟨ran, -⟩ := PublicTurnStep.unlimited step
   cases went with
   | Nothing =>
-    have still : after.dev = before.dev ∧ PublicJoinedSince m (PublicAtClock p Tick) (publicView after control) [] := by
-      have whole : PublicJoinedSince m (PublicAtClock p Tick) (publicView before control) [] := joined
+    have still : after.dev = before.dev ∧ PublicJoinedSince m Tick (PublicAtClock p Tick) (publicView after control) [] := by
+      have whole : PublicJoinedSince m Tick (PublicAtClock p Tick) (publicView before control) [] := joined
       cases turn with
       | First =>
         obtain ⟨sameIface, sameDev, idle, prepared, sockets⟩ := tcp_step_nothing_inv step

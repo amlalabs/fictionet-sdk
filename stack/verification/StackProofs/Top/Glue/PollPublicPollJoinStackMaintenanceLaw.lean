@@ -20,7 +20,7 @@ theorem public_maintenance_law (p : PublicProfile) : PublicMaintenanceLaw p := b
   obtain ⟨configured, routes, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, stack, _⟩, pull, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  refine PublicQuietStep.then .trans (PublicQuietStep.sent (public_clock_law p advance))
+  refine PublicQuietStep.atEnd <| PublicQuietStep.then .trans (PublicQuietStep.sent (public_clock_law p advance))
     (.then .trans (b := ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now)).withIface configured) ?_
       (public_maintenance_pull_ran (before := ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now)).withIface configured) pull))
   split at routes

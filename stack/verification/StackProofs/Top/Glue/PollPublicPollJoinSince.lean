@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollPublicPollJoinStill
 import StackProofs.Top.Glue.PollNetTraceStepQuietLink
+import StackProofs.Top.Glue.PollPublicPollJoinTimed
 
 /-! # The joined layers from the state where a native step began
 
@@ -209,7 +210,7 @@ with what passed between them since. No step that joins the transports calls IP'
 the one with no packet of its own, and its log sends no owed message. `clock` is what the step has of IP's clock and
 route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a turn. `H` is
 what passed below Link and above TCP and UDP. -/
-def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB → List IpEv → Prop)
+def PublicJoinedSince (m : PublicModel p) (T : U64) (clock : StackDriven.IpState p.R p.MB → List IpEv → Prop)
     (s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
     (H : List (StackEv (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
@@ -225,8 +226,8 @@ def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB 
       (ChainInv linkTakes (ipStill p.R p.MB) (LayerSince (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkLog m.linkEvents)
         (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (PairInv ipUpRouted
-      (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
+      (LayerTimed (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
+        p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpRules T m.tcpLog m.tcpEvents)
       (PublicUdpOn m)) s H
 
 #print axioms MeetsRfc.lawful_since

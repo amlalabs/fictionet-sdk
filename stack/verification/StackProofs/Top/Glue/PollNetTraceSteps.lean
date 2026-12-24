@@ -84,10 +84,10 @@ namespace StackGlue.Poll
 theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
     {model : PublicModel p} (reached : PublicReached p before model) : call.Steps model := by
   cases call with
-  | poll _ _ _ ran => exact PublicCall.poll_steps reached ran
-  | pollIngressSingle _ _ _ ran => exact PublicCall.pollIngressSingle_steps reached ran
-  | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
-  | pollMaintenance _ _ _ ran => exact PublicCall.pollMaintenance_steps reached ran
+  | poll _ _ _ ran => exact (PublicCall.poll_steps reached ran).steps
+  | pollIngressSingle _ _ _ ran => exact (PublicCall.pollIngressSingle_steps reached ran).steps
+  | pollEgress _ _ _ ran => exact (PublicCall.pollEgress_steps reached ran).steps
+  | pollMaintenance _ _ _ ran => exact (PublicCall.pollMaintenance_steps reached ran).steps
   | syncSockets _ ran =>
     rcases PublicCall.syncSockets_shows reached ran with ⟨_, _, shown⟩ | ⟨_, _, _, valid, _, _, _, _, there⟩
     · exact ⟨_, _, shown⟩

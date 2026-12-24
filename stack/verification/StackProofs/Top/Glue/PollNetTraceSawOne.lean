@@ -2,7 +2,8 @@ import StackProofs.Top.Glue.PollNetTraceSaw
 
 /-! # The step a call's native code made is one, and a made-up one is not it
 
-For the calls `PublicCall.Saw` states so far (PollNetTraceSaw.lean).
+For the calls `PublicCall.Saw` states so far (PollNetTraceSaw.lean) that are not polls. Of a poll `Saw`
+says what kind of step it is, not which one.
 
 IN PLAIN WORDS. Two steps that both are the one the native code of a call made, from the same model,
 show the same and reach the same model, but for one thing: where the call made a host call on TCP,
@@ -28,9 +29,18 @@ theorem PublicCall.layerFree_no_tcp (free : call.layerFree = true) (calls : List
     ¬ call.TcpCallsOf calls := by
   cases call <;> first | exact id | exact nomatch free
 
+/-- A call that calls no layer does not poll. -/
+theorem PublicCall.layerFree_no_poll (free : call.layerFree = true) : call.isPoll = false := by
+  cases call <;> first | rfl | exact nomatch free
+
+/-- A call on the TCP table does not poll. -/
+theorem PublicCall.TcpCallsOf.no_poll {calls : List (TcpSettleCall × TcpSettleAnswer)} (named : call.TcpCallsOf calls) :
+    call.isPoll = false := by
+  cases call <;> first | rfl | exact named.elim
+
 /-- What a step the native code made is: one that showed nothing and left the model, of a call that
 made no host call on TCP, or the host calls of a call on the TCP table. -/
-theorem PublicCall.Saw.cases (saw : call.Saw m a seen) :
+theorem PublicCall.Saw.cases (noPoll : call.isPoll = false) (saw : call.Saw m a seen) :
     (a = m ∧ seen = [] ∧ ∀ calls, ¬ call.TcpCallsOf calls) ∨
     ∃ calls steps, call.TcpCallsOf calls ∧ (calls = [] → steps = []) ∧ a = m.tcpRan steps calls ∧
       seen = tcpRanSeen steps calls := by
@@ -38,6 +48,7 @@ theorem PublicCall.Saw.cases (saw : call.Saw m a seen) :
   | nothing _ free _ => exact .inl ⟨rfl, rfl, PublicCall.layerFree_no_tcp free⟩
   | receiveLimit _ _ _ _ => exact .inl ⟨rfl, rfl, fun _ named => named⟩
   | tcp _ calls named steps quiet _ => exact .inr ⟨calls, steps, named, quiet, rfl, rfl⟩
+  | poll _ polls => rw [noPoll] at polls; cases polls
 
 /-- What was seen, but the steps of TCP's own log. -/
 def butTcpSteps (seen : List (PublicObservation p)) : List (PublicObservation p) :=
@@ -58,10 +69,10 @@ theorem butTcpSteps_tcpRanSeen (steps steps' : List TcpLayerTopJoin.TcpSettleEv)
 
 /-- Two steps that are the one a call's native code made show the same and reach the same model, but
 for the steps of TCP's own log. -/
-theorem PublicCall.Saw.one_but_log (x : call.Saw m a seen) (y : call.Saw m b seen') :
+theorem PublicCall.Saw.one_but_log (noPoll : call.isPoll = false) (x : call.Saw m a seen) (y : call.Saw m b seen') :
     butTcpSteps seen = butTcpSteps seen' ∧ ({ a with tcpLog := [] } : PublicModel p) = { b with tcpLog := [] } := by
-  rcases x.cases with ⟨rfl, rfl, none_⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ <;>
-    rcases y.cases with ⟨rfl, rfl, none'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩
+  rcases x.cases noPoll with ⟨rfl, rfl, none_⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ <;>
+    rcases y.cases noPoll with ⟨rfl, rfl, none'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩
   · exact ⟨rfl, rfl⟩
   · exact (none_ _ named').elim
   · exact (none' _ named).elim
@@ -69,10 +80,10 @@ theorem PublicCall.Saw.one_but_log (x : call.Saw m a seen) (y : call.Saw m b see
     exact ⟨butTcpSteps_tcpRanSeen _ _ _, rfl⟩
 
 /-- With the same log of TCP after them, they are the same step. -/
-theorem PublicCall.Saw.one_of_log (x : call.Saw m a seen) (y : call.Saw m b seen') (log : a.tcpLog = b.tcpLog) :
+theorem PublicCall.Saw.one_of_log (noPoll : call.isPoll = false) (x : call.Saw m a seen) (y : call.Saw m b seen') (log : a.tcpLog = b.tcpLog) :
     seen = seen' ∧ a = b := by
-  rcases x.cases with ⟨rfl, rfl, none_⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ <;>
-    rcases y.cases with ⟨rfl, rfl, none'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩
+  rcases x.cases noPoll with ⟨rfl, rfl, none_⟩ | ⟨calls, steps, named, _, rfl, rfl⟩ <;>
+    rcases y.cases noPoll with ⟨rfl, rfl, none'⟩ | ⟨calls', steps', named', _, rfl, rfl⟩
   · exact ⟨rfl, rfl⟩
   · exact (none_ _ named').elim
   · exact (none' _ named).elim
@@ -82,13 +93,13 @@ theorem PublicCall.Saw.one_of_log (x : call.Saw m a seen) (y : call.Saw m b seen
 
 /-- A call that calls no layer saw nothing and left the model. -/
 theorem PublicCall.Saw.of_free (free : call.layerFree = true) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
-  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩
+  rcases saw.cases (PublicCall.layerFree_no_poll free) with ⟨rfl, rfl, _⟩ | ⟨calls, _, named, _⟩
   · exact ⟨rfl, rfl⟩
   · exact (PublicCall.layerFree_no_tcp free calls named).elim
 
 /-- A call on the TCP table that made no host call saw nothing and left the model. -/
 theorem PublicCall.Saw.of_no_call (none_ : call.TcpCallsOf []) (saw : call.Saw m a seen) : seen = [] ∧ a = m := by
-  rcases saw.cases with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩
+  rcases saw.cases none_.no_poll with ⟨rfl, rfl, _⟩ | ⟨calls, steps, named, quiet, rfl, rfl⟩
   · exact ⟨rfl, rfl⟩
   · obtain rfl := named.unique none_
     obtain rfl := quiet rfl

@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile}
+variable {p : PublicProfile} {T : U64}
 
 /-- What the sockets heard of arrivals is read by no layer. -/
 theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
@@ -22,12 +22,12 @@ theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : Pu
 /-- A step that ends with the arrival bit changed ran as the same step. -/
 theorem PublicPollRan.arrivalMark {before after : p.State} {m : PublicModel p}
     {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
-    (ran : PublicPollRan p before after m device extra) (mark : Bool) :
-    PublicPollRan p before (after.withSockets { after.sockets with arrived_changed := mark }) m device extra := by
-  obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, at_, kept⟩ := ran
+    (ran : PublicPollRan (T := T) p before after m device extra) (mark : Bool) :
+    PublicPollRan (T := T) p before (after.withSockets { after.sockets with arrived_changed := mark }) m device extra := by
+  obtain ⟨next, seen, follows, events, frames, bypass, read, over, limit, quiet, timed, at_, kept⟩ := ran
   exact ⟨next, seen, follows, events, frames, bypass, read, over, limit,
     ⟨quiet.changed, quiet.addressing, quiet.noIpSetting, quiet.linkQuiet, quiet.whenUnchanged, quiet.commitOfRoutes⟩,
-    at_.arrivalMark mark, kept⟩
+    timed, at_.arrivalMark mark, kept⟩
 
 #print axioms PublicPollAt.arrivalMark
 #print axioms PublicPollRan.arrivalMark

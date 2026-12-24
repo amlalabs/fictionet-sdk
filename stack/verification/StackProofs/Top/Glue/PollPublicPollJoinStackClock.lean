@@ -18,14 +18,14 @@ variable {p : PublicProfile}
 
 /-- A step that shows nothing: what holds after it holds at the model before it. -/
 theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p} {extra : PublicModel p → Prop}
-    (dev : after.dev = before.dev)
+    {T : U64} (dev : after.dev = before.dev)
     (limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
     (changed : after.ifaceState.changed = before.ifaceState.changed)
     (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
-    (at_ : PublicPollAt p after m) (holds : extra m) :
-    PublicPollRan p before after m (PublicNoDevice before after) extra :=
+    (at_ : PublicPollAt p after m) (holds : extra m) (time : after.ifaceState.stack.last_now = T := by rfl) :
+    PublicPollRan p before after m (PublicNoDevice before after) extra T :=
   ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
-    by simp [PublicObservation.framesOverLimit], limit, PublicPollQuiet.of_empty changed addressing rfl rfl, at_, holds⟩
+    by simp [PublicObservation.framesOverLimit], limit, PublicPollQuiet.of_empty changed addressing rfl rfl, .same time rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
 theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}

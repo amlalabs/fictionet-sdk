@@ -1,5 +1,5 @@
-import StackProofs.Top.Glue.PollPublicPollJoinCalls
-import StackProofs.Top.Glue.PollPublicPollJoinLaws
+import StackProofs.Top.Glue.PollNetTraceSaw
+import StackProofs.Top.Glue.PollNetTraceStepPollQuiet
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -7,14 +7,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- `poll` moves a reached state to a reached state. -/
+/-- `poll` moves a reached state to a reached state, by a step that is quiet for Link and IP and on the clock for TCP. -/
 theorem PublicCall.poll_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
       (ran : iface.InterfaceOf.poll p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, next.toTuple)) :
-    (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).Steps model :=
-  PublicCall.poll_joins (public_poll_step_laws p) reached ran
+    (PublicCall.poll (p := p) (before := before) timestamp answer next ran : PublicCall p before next).StepsSaw model :=
+  let ⟨after, seen, valid, there, quiet, timed⟩ := PublicCall.poll_shows reached ran
+  ⟨after, seen, .poll _ rfl model after seen quiet timed, valid, there⟩
 
 #print axioms PublicCall.poll_steps
 
