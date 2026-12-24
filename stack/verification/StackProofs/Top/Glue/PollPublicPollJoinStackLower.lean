@@ -90,7 +90,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       exact ⟨le, lhe, ie, ihe, frames, ops, crossed', { returned with }, trace, exactFrames⟩
     · exact coldWildcardMany_lower_step_device_transmit (pack := m.base.normalLinkPack m.linkLog)
         ⟨⟨aligned.link, .refl⟩, aligned.ip, aligned.clock⟩ ready free
-  obtain ⟨ie', ip, outputs⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, .refl⟩
+  obtain ⟨ie', ip, ipStamped, outputs⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, .refl⟩
     (at_.lower.lower.elim (·.clock) (·.clock))
   have written := returned.stack
   have clock : stack.last_now = before.ifaceState.stack.last_now := by
@@ -121,7 +121,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
       owed := ⟨rfl⟩ }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
-    rfl rfl ip.2.extract returned.lower.link.2.extract
+    rfl rfl ip.2.extract returned.lower.link.2.extract ⟨le, rfl, returned.linkAt, returned.linkOnTime⟩ ipStamped
     ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _
       rw [ipOwedOutputs_append, outputs, crossed.sent ready read], crossed.alone.units rfl⟩

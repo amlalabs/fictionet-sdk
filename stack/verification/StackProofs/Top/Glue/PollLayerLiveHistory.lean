@@ -385,7 +385,7 @@ theorem openLayerLive_of_constructors
       exact ⟨next, run, _, after⟩
     · intro _ _ _ _ _ now token _ _ _ related
       exact UdpLayerTop.udp_report_pull_failed udpRows now token related
-    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
       have nonzero :=
         (link_ip_resolution_token (ipMem R MB) linkTold (ipLearns (ipMem R MB)) hd.requested receipt).1
       obtain ⟨_, ready⟩ := ready
@@ -393,7 +393,7 @@ theorem openLayerLive_of_constructors
         TcpLayerTopJoin.tcp_resolution_waiting_with_settle TcpLayerTopJoin.tcp_prepare_keeps
           token nonzero before prepare ready
       exact ⟨marked, next, waited, deferred, _, after⟩
-    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt before prepare ready _
+    · intro _ _ _ _ _ _ _ _ _ hd token _ receipt _ before prepare ready _
       have ipv6 :=
         link_ip_resolution_is_ipv6 (ipMem R MB) linkTold (ipLearns (ipMem R MB)) hd.requested receipt
       exact UdpLayerTop.udp_report_pull_waiting (UdpLayerRfc.Lawful.of_chain hUM)

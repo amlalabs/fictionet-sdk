@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceFrame
+import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
@@ -29,8 +29,8 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 private theorem linkClock_stage (base : PublicBase p) :
-    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium).Stage :=
-  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium)
+    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
+  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True)
     base.linkRel.symm
 
 /-- A list that shows Link events alone shows nothing else. -/
@@ -52,19 +52,15 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
     | rw [all]
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))
 
-/-- `learnNeighbour4` shows Link events alone, the ones `LearnShown` names. IP and the sockets are told that
-they may send, as after an ARP packet Link took. -/
-theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel p}
+/-- `learnNeighbour4` made the step `SettingOf` names: Link events alone, the ones `LearnShown` names. IP and the
+sockets are told that they may send, as after an ARP packet Link took. -/
+theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {address : U32} {link : Std.Array U8 6#usize} {next : Stack p.R p.MB} {told : p.Sockets}
       (ran : Stack.learn_neighbour4 (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
         before.ifaceState.stack before.sockets address link = ok (next, told)) :
-    ∃ after events, LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link events ∧
-      (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
-        ((before.withStack next).withSockets told)).Valid p model after (events.map .linkStep) ∧
-      PublicReached p ((before.withStack next).withSockets told) after ∧
-      ((ipLayer p.R p.MB).unblocked before.ifaceState.stack.ip = ok next.ip ∧
-        (socketUpper p.tcp p.udp).unblocked before.sockets = ok told) := by
+    (PublicCall.learnNeighbour4 (p := p) (before := before) address link next told ran : PublicCall p before
+      ((before.withStack next).withSockets told)).StepsSaw model := by
   have lower := reached.lower.lower
   have ready := reached.lower.ready
   have whole := callNow_eq_of_le_max_instant_ms reached.lower.maxTime
@@ -80,17 +76,16 @@ theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel
     · exact ⟨_, by rw [whole.2] at early; exact early, stage, ip, clock⟩
     · exact ⟨_, ready.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
   rw [linkClock_stage] at stage
-  obtain ⟨later, events, inTime, shown, after⟩ := stack_learn_neighbour4_stage stage early whole.1 wide
+  obtain ⟨events, shown, after⟩ := stack_learn_neighbour4_stage stage reached.lower.medium early whole.1 wide
   rw [← linkClock_stage] at after
   -- IP: the same history, and one call of IP.
   obtain ⟨ipOut, toldIp', -, ipNext⟩ := ipNativeUnifiedRel_unblocked_spec ip
   obtain rfl : ipOut = next.ip := Library.ok_inj (toldIp'.symm.trans toldIp)
   have calls : IpCallsRan [stackCall .unblocked before.ifaceState.stack next] model.owed.ip next.ip := by
     rw [reached.lower.owed.layer]; exact .one (.unblocked toldIp)
-  have follows := follows_link model later events ⟨next.ip⟩
-  refine ⟨{ model with linkTarget := later, linkLog := model.linkLog ++ events, owed := ⟨next.ip⟩ }, events, ?_, ?_, ?_,
-    toldIp, heard⟩
-  · rw [reached.lower.medium]
+  have follows := follows_link model (linkCallClock before.ifaceState.stack) events ⟨next.ip⟩
+  have shown : LearnShown before.ifaceState.stack.link.medium before.ifaceState.stack next address link events := by
+    rw [reached.lower.medium]
     cases medium : model.base.medium with
     | Ip => rw [medium] at shown; exact shown
     | Ethernet =>
@@ -102,7 +97,10 @@ theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel
           (fun l : StackHeadlineJoin.ArrayLink => (l.neighbours, l.neighbours_used, l.neighbour_hint)) same
         simp only [unboundedReceive, Prod.mk.injEq] at rows
         rw [frame, rows.1, rows.2.1, rows.2.2]
-      exact shown.imp fun _ => Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr))
+      exact shown.imp fun _ => And.imp_right (Or.imp (And.imp_left same.mp) (And.imp_left (mt same.mpr)))
+  refine .setting (next := { model with
+      linkTarget := linkCallClock before.ifaceState.stack, linkLog := model.linkLog ++ events, owed := ⟨next.ip⟩ })
+    (seen := events.map .linkStep) ?_ ?_ ⟨events, shown, rfl, rfl⟩
   · have none_ : ∀ {β : Type} (f : PublicObservation p → Option β), (∀ e, f (.linkStep e) = none) →
         (events.map (PublicObservation.linkStep (p := p))).filterMap f = [] := fun f no => only_steps f no events
     constructor
@@ -137,14 +135,14 @@ theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel
     have aged := udpSocketUnblocked_aged p.storage.udpLayer heard
     have table := aged.steady.occupied reached.udp.carrier.table p.storage.udpLayer.rows
     have rooms := reached.udp.rooms.aged p.storage.udpEntries aged
-    clear heard ran wide
+    clear heard ran wide shown
     subst same
     generalize next.link.neighbours = rows, next.link.neighbours_used = used,
       next.link.neighbour_hint = hint at frame
     subst frame
     exact { reached with
       lower := { reached.lower with
-        lower := .inl ⟨after, by rw [whole.2]; exact inTime, ipNext, clock⟩
+        lower := .inl ⟨after, by rw [whole.2]; exact linkCallClock_le ready.linkClock, ipNext, clock⟩
         ready := ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩
         sources := { reached.lower.sources with }
         installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -158,6 +156,6 @@ theorem PublicCall.learnNeighbour4_shows {before : p.State} {model : PublicModel
           lower := model.base.link.m₁.kept (model.base.linkClock.at_target after) } }
       synced := reached.synced.imp_left fun synced => mtu.trans synced }
 
-#print axioms PublicCall.learnNeighbour4_shows
+#print axioms PublicCall.learnNeighbour4_steps
 
 end StackGlue.Poll

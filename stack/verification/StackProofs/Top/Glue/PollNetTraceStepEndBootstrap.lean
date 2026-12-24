@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceUdpPermission
+import StackProofs.Top.Glue.PollNetTraceUdpSaw
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -13,7 +13,7 @@ theorem PublicCall.endBootstrap_steps {p : PublicProfile} {before : p.State} {mo
       sockets.InvalidHandle} {next : p.Sockets}
       (ran : sockets.SocketSet.end_ipv4_bootstrap p.tcp p.udp before.sockets handle = ok (answer, next)) :
     (PublicCall.endBootstrap (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model := by
+    (before.withSockets next)).StepsSaw model := by
   have call := socketSet_end_ipv4_bootstrap_call p.storage.udpLayer.rows p.storage.udpEntries ran
   have table := call.occupied reached.udp.carrier.table minted
   have rooms := call.rooms_made reached.udp.rooms
@@ -22,18 +22,22 @@ theorem PublicCall.endBootstrap_steps {p : PublicProfile} {before : p.State} {mo
     | invalidHandle => rfl
     | noRow _ _ _ frame | ended _ _ _ frame => rw [frame]
   cases call with
-  | invalidHandle => exact .quiet rfl reached
-  | noRow _ _ _ frame =>
-    have there : PublicReached p (before.withSockets next) model := by
-      rw [same_]; exact reached.udpFacade (next := next.udp) (by rw [frame]) table rooms
-    exact .quiet rfl there
-  | @ended _ slot _ row _ rows _ frame =>
-    let out : Slice U8 := Array.to_slice (Array.repeat 0#usize 0#u8)
-    obtain ⟨_, host, _, passes⟩ := udpPermissionItems_host slot out .Ended
-    obtain ⟨after, seen, valid, there⟩ := reached.udpRan (next := next.udp) host table rooms
+  | invalidHandle refused => exact .udpStays rfl reached (Or.inl ⟨refused, rfl⟩)
+  | noRow selected missing _ frame =>
+    have rows : next.udp.udp = before.sockets.udp.udp := by rw [frame]
+    obtain ⟨valid, there⟩ := reached.udpRanExact (next := next.udp) (run := []) (items := [])
+      (fun _ here => nomatch here) table rooms (by rw [frame]; exact ⟨rfl, rfl⟩)
+      (fun q _ st => ⟨q, by simpa [rows] using st⟩)
+    refine ⟨_, _, .udp _ model (.ran [] []) (Or.inr ⟨_, selected.selected, Or.inl ⟨missing, rfl⟩⟩),
+      valid _ rfl rfl, ?_⟩
+    rw [same_]; exact there
+  | @ended _ slot _ row selected rows _ frame =>
+    obtain ⟨_, host, _, passes⟩ := udpPermissionItems_host slot udpNoOctets .Ended
+    obtain ⟨valid, there⟩ := reached.udpRanExact (next := next.udp) host table rooms
       (by rw [frame]; exact ⟨rfl, rfl⟩) (fun _ _ st => st.end_permission (slot := slot) p.storage.udpLayer rows.count
-        rows.read rows.wrote rows.other (by rw [frame]) out) passes
-    refine ⟨after, seen, valid _ rfl rfl, ?_⟩
+        rows.read rows.wrote rows.other (by rw [frame]) udpNoOctets) passes
+    refine ⟨_, _, .udp _ model (.ran (udpEndRun model.udp.log.model slot) (udpEndItems slot udpNoOctets))
+      (Or.inr ⟨slot, selected.selected, Or.inr ⟨row, rows.read, rfl⟩⟩), valid _ rfl rfl, ?_⟩
     rw [same_]; exact there
 
 #print axioms PublicCall.endBootstrap_steps

@@ -1,5 +1,9 @@
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollNetTraceTcpCalls
+import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
+import StackProofs.Top.Glue.PollPublicOnClock
+import StackProofs.Top.Glue.PollNetTraceUdpSends
+import StackProofs.Top.Glue.PollNetTraceSettingCalls
 
 /-! # What a call saw, from its native run
 
@@ -23,11 +27,34 @@ says the same of the histories: none holds the limit, so it saw nothing and the 
 THE CALLS ON THE TCP TABLE (`tcp`): the call made the host calls `PublicCall.TcpCallsOf` names
 (PollNetTraceTcpCalls.lean), a list read off the path its native code took. TCP's history goes on by
 exactly those calls and their answers. TCP's own log (`tcpLog`) goes on by `steps`. With no host call
-`steps` is empty. With a host call `steps` is NOT FIXED here: it is whatever TCP's relation holds
-with after the calls, since no fact of the TCP layer names the step of a host call from the run.
-Stated so far for: `tcpConsume`.
+`steps` is empty. With a host call `steps` is STILL FREE here, NOT FIXED: it is whatever TCP's relation holds
+with after the calls, since no fact of the TCP layer names the step of a host call from the run. They are
+on the clock of the TCP table (`timed`), but for `tcpSendSlice` and `tcpRecvSlice` (`tcpByPlace`): TCP makes their
+SEND and RECEIVE by the row's place, at no time, and no fact of the TCP layer has these steps at the table's clock.
+Stated so far for: `tcpConsume`, `abortTcp`, `closeTcp`, `tcpSendRoom`, `setTcpOptions`, `tcpRecvSlice`,
+`tcpSendSlice`, `removeTcp`, `releaseTcp`, `listen`, `connect`, `accept`, `tcpSendWritten`.
 
-NOT STATED YET: every other call. `Saw` has no case for them, so nothing here says they have a step. -/
+THE CALLS ON THE UDP TABLE (`udp`): the call added to the model the record `PublicCall.UdpCallsOf`
+names (PollNetTraceUdpCalls.lean), read off the native reads of the call and one for the call and the
+model before. Stated so far for: `addUdp`, `removeUdp`, `closeUdp`, `endBootstrap`, `permitBootstrap`,
+`udpSendRoom`, `udpRecv`, `udpRecvSlice`, and for `bindUdp`, `udpSendSlice` and `udpSendWritten` that the table
+refused by itself. A bind the layer heard and a datagram that was queued are `made`: the step
+`PublicCall.UdpMadeOf` names (PollNetTraceUdpSends.lean), with UDP's own events under an exists.
+
+THE SETTINGS (`setting`): the call made the step `PublicCall.SettingOf` names (PollNetTraceSettingCalls.lean):
+the model after and what was shown. Each is a function of the call's arguments, its answer and the native
+states before and after for: `setAnyIp`, `joinGroup4`, `joinGroup6`, `leaveGroup4`,
+`leaveGroup6`, `setReassemblyTimeout`, `setHardwareAddr`. For `learnNeighbour4`, `setIpAddrs` and `syncSockets`
+it names the calls the code made and what each logged, but some of it is NOT FIXED: that file says what.
+
+THE FOUR POLLS (`poll`): the step is quiet for Link and IP (`PublicPollQuiet`: no setting, no commit but
+from a configuration that was due), what UDP logged reads as what crossed its sides in the call, and TCP's own
+events are on the clock the stack has after the call (`PublicOnClock`). Which events they are is NOT FIXED here:
+  `Valid` and `PublicReached`, which stand
+beside `Saw` everywhere it is used, say what they fit.
+
+Every public call has a case, and its native code made such a step (`public_call_stepsSaw`,
+PollNetTraceSteps.lean). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -49,6 +76,11 @@ def PublicCall.layerFree {before after : p.State} : PublicCall p before after �
   | .udpStatus .. | .udpOptions .. | .udpPeek .. | .udpPeekSlice .. => true
   | _ => false
 
+/-- The two calls that make a SEND or a RECEIVE on a row by its place, which take no time. -/
+def PublicCall.tcpByPlace {before after : p.State} : PublicCall p before after → Bool
+  | .tcpSendSlice .. | .tcpRecvSlice .. => true
+  | _ => false
+
 /-- What the native code of the call did to the model, and what it showed. -/
 inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → PublicCall p before after →
     PublicModel p → PublicModel p → List (PublicObservation p) → Prop where
@@ -62,8 +94,24 @@ inductive PublicCall.Saw {p : PublicProfile} : {before after : p.State} → Publ
   /-- A call on the TCP table made the host calls its code made, and no other. -/
   | tcp {before after : p.State} (call : PublicCall p before after)
       (calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)) (named : call.TcpCallsOf calls)
-      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p) :
+      (steps : List TcpLayerTopJoin.TcpSettleEv) (quiet : calls = [] → steps = []) (model : PublicModel p)
+      (timed : call.tcpByPlace = false →
+        Machines.Calls.Stamped model.tcpRules model.tcpLog before.sockets.tcp.now (model.tcpLog ++ steps)) :
       PublicCall.Saw call model (model.tcpRan steps calls) (tcpRanSeen steps calls)
+  /-- A poll is quiet for Link and IP, and TCP's events are on the clock the stack has after it. -/
+  | poll {before after : p.State} (call : PublicCall p before after) (polls : call.isPoll = true)
+      (model next : PublicModel p) (seen : List (PublicObservation p)) (quiet : PublicPollQuiet before after seen model.udp.log.sends)
+      (timed : PublicOnClock after.ifaceState.stack model next after.ifaceState.stack.last_now) :
+      PublicCall.Saw call model next seen
+  /-- A call on the UDP table added the record its native reads name, and no other. -/
+  | udp {before after : p.State} (call : PublicCall p before after) (model : PublicModel p) (record : UdpRecord)
+      (named : call.UdpCallsOf model record) : PublicCall.Saw call model (record.next model) record.seen
+  /-- A bind the layer heard, or a datagram that was queued. -/
+  | made {before after : p.State} (call : PublicCall p before after) (model next : PublicModel p)
+      (seen : List (PublicObservation p)) (named : call.UdpMadeOf model next seen) : PublicCall.Saw call model next seen
+  /-- A settings call made the step `SettingOf` names, and no other. -/
+  | setting {before after : p.State} (call : PublicCall p before after) (model next : PublicModel p)
+      (seen : List (PublicObservation p)) (named : call.SettingOf model next seen) : PublicCall.Saw call model next seen
 
 /-- The law of one call at one reached state, with the step its native code made. -/
 def PublicCall.StepsSaw {before after : p.State} (call : PublicCall p before after) (start : PublicModel p) :
@@ -96,22 +144,38 @@ theorem PublicCall.StepsSaw.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls next)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens (!call.tcpByPlace) before.sockets.tcp calls
+      next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  let ⟨steps, quiet, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2 ip
-  ⟨_, _, .tcp call calls named steps quiet model, valid, after⟩
+  let ⟨steps, quiet, timed, valid, after⟩ := PublicCall.tcpRanOn_made lower device reached ran.1 ran.2.1 ip
+  ⟨_, _, .tcp call calls named steps quiet model (fun at_ => timed (by rw [at_]; rfl)), valid, after⟩
 
 /-- A call on the TCP table whose host calls are the ones its code made. -/
 theorem PublicCall.StepsSaw.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {opens : Usize → Prop} {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)}
     (named : call.TcpCallsOf calls)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens before.sockets.tcp calls next)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer model.base.mtu opens (!call.tcpByPlace) before.sockets.tcp calls
+      next)
     (ip : call.IpSteps [] := by exact rfl) :
     call.StepsSaw model :=
-  .tcpRanOn (iface := before.ifaceState) reached.lower device reached named ran ip
+  .tcpRanOn (next := next) (iface := before.ifaceState) (call := call) reached.lower device reached named ran ip
 
+/-- A bind the layer heard, or a datagram that was queued. -/
+theorem PublicCall.StepsSaw.made {next : PublicModel p} {seen : List (PublicObservation p)}
+    (named : call.UdpMadeOf model next seen) (valid : call.Valid p model next seen)
+      (reached : PublicReached p after next) :
+    call.StepsSaw model :=
+  ⟨next, seen, .made call model next seen named, valid, reached⟩
+
+/-- A settings call whose step is the one `SettingOf` names. -/
+theorem PublicCall.StepsSaw.setting {next : PublicModel p} {seen : List (PublicObservation p)}
+    (valid : call.Valid p model next seen) (reached : PublicReached p after next)
+    (named : call.SettingOf model next seen) : call.StepsSaw model :=
+  ⟨next, seen, .setting call model next seen named, valid, reached⟩
+
+#print axioms PublicCall.StepsSaw.setting
 #print axioms PublicCall.StepsSaw.tcpRan
 #print axioms PublicCall.StepsSaw.steps
 #print axioms PublicCall.StepsSaw.receiveLimit

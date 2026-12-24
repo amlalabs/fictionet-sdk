@@ -22,9 +22,9 @@ variable {p : PublicProfile} {m : PublicModel p} {one : p.TcpTable}
 /-- Settling one row of the table keeps it live. -/
 theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ settled next, Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (settled, next) ∧
-      ∀ two : p.TcpTable, two.host = next → TcpTableLive p m two := by
+      ∀ two : p.TcpTable, two.host = next → two.now = one.now → TcpTableLive p m two := by
   obtain ⟨settled, next, run⟩ := live.settle at_
-  refine ⟨settled, next, run, fun two same => live.ran (two := two) (.of_settle (by rw [same]; exact run))⟩
+  refine ⟨settled, next, run, fun two same clock => live.ran (two := two) (.of_settle (by rw [same]; exact run) clock)⟩
 
 private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (at_ : Usize),
     rows.val - at_.val ≤ left → TcpTableLive p m table →
@@ -48,10 +48,10 @@ private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTa
         exact ⟨_, .stays more adds asks rest, live⟩
       · cases settled with
         | false =>
-          obtain ⟨_, rest, live⟩ := ih next closer (after { table with host } rfl)
+          obtain ⟨_, rest, live⟩ := ih next closer (after { table with host } rfl rfl)
           exact ⟨_, .owes more adds asks settles rest, live⟩
         | true =>
-          obtain ⟨_, rest, live⟩ := ih next closer (after { table with host, entries := _ } rfl)
+          obtain ⟨_, rest, live⟩ := ih next closer (after { table with host, entries := _ } rfl rfl)
           exact ⟨_, .frees more adds asks settles borrow rest, live⟩
     · exact ⟨_, .over more, live⟩
 

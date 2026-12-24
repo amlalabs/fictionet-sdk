@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {ahead : Prop}
+
 theorem idle_after_learn {s out : ArrayLink} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
     {insert : Insert} {announced : Announced} {merged : Bool} (idle : RowsIdle s)
     (used : s.neighbours_used.val ≤ 8)
@@ -71,18 +73,25 @@ theorem idle_after_learn {s out : ArrayLink} {address : U32} {mac : Std.Array U8
       split <;> omega
 
 /-- The relation goes on with the same history. The two links differ in the ARP table alone. -/
-theorem BareIpConfigRel.learn_step {c₀ : _root_.Link.Calls.Config} {s out : ArrayLink} {l : List LinkConfigEv}
+theorem BareIpLogRel.learn_step {c₀ : _root_.Link.Calls.Config} {s out : ArrayLink} {l : List LinkConfigEv}
     {h : LinkCrossed} {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
-    {announced : Announced} {merged : Bool} (rel : BareIpConfigRel c₀ s l h)
+    {announced : Announced} {merged : Bool} (rel : BareIpLogRel ahead c₀ s l h)
     (ran : Link.learn Mem s address mac now insert announced = ok (merged, out)) :
-    SameButNeighbours s out ∧ RowsIdle s ∧ RowsIdle out ∧ BareIpConfigRel c₀ out l h := by
+    SameButNeighbours s out ∧ RowsIdle s ∧ RowsIdle out ∧ BareIpLogRel ahead c₀ out l h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨idle, room⟩ := idle_after_learn body.inv.nb_idle body.used_le ran
   have same : SameButNeighbours s out := ((learn_effect Mem _ _ _ _ _ _ _ _).mp ran).frame
-  have inv : BareIpInv (effectiveConfig c₀ cs) out cs.state := by
+  have inv : BareIpInv (ahead := ahead) (effectiveConfig c₀ cs) out cs.state := by
     unfold SameButNeighbours at same
     rw [same]
     exact { body.inv with nb_idle := idle }
   exact ⟨same, body.inv.nb_idle, idle, cs, body.runs, body.kept, inv, room⟩
+
+theorem BareIpConfigRel.learn_step {c₀ : _root_.Link.Calls.Config} {s out : ArrayLink} {l : List LinkConfigEv}
+    {h : LinkCrossed} {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
+    {announced : Announced} {merged : Bool} (rel : BareIpConfigRel c₀ s l h)
+    (ran : Link.learn Mem s address mac now insert announced = ok (merged, out)) :
+    SameButNeighbours s out ∧ RowsIdle s ∧ RowsIdle out ∧ BareIpConfigRel c₀ out l h :=
+  BareIpLogRel.learn_step rel ran
 
 end LinkLayerForm

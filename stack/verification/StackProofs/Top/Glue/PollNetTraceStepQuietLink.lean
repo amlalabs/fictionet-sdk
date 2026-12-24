@@ -25,22 +25,22 @@ namespace StackGlue.Poll
 /-- Normal-tail `MeetsRfc` for the Link relation selected by `medium` and `deviceMtu`. -/
 theorem configuredLinkRelForMedium_normal_meets_rfc
     (cfg : _root_.Link.Calls.Config) (deviceMtu : U32) (hmtu : cfg.deviceMtu = deviceMtu.val)
-    (medium : fictionet_layer_link.Medium) (l₀ : List LinkConfigEv) :
+    (medium : fictionet_layer_link.Medium) (l₀ : List LinkConfigEv) (ahead : Prop := False) :
     MeetsRfc StackDriven.Prepare.linkTakes StackHeadlineJoin.linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) RfcFormIpReading.ipBack
-      (LinkNormalFrom (configuredLinkRelForMedium cfg deviceMtu medium) l₀)
+      (LinkNormalFrom (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) l₀)
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
   cases medium with
-  | Ip => exact bareIpConfig_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀
+  | Ip => exact bareIpLog_normal_meets_rfc_for_bundle (ahead := ahead) (c₀ := cfg) deviceMtu hmtu l₀
   | Ethernet =>
     by_cases h1280 : 1280 ≤ deviceMtu.val
-    · have hrel : configuredLinkRelForMedium cfg deviceMtu .Ethernet = Unlimited (LinkConfigRel cfg) := by
-        simp [configuredLinkRelForMedium, h1280]
+    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (LinkConfigRel cfg) := by
+        simp [configuredLinkLogRelForMedium, h1280]
       rw [hrel]
       exact linkConfigRel_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀
-    · have hrel : configuredLinkRelForMedium cfg deviceMtu .Ethernet = Unlimited (DisabledV6EthConfigRel cfg) := by
-        simp [configuredLinkRelForMedium, h1280]
+    · have hrel : configuredLinkLogRelForMedium cfg deviceMtu .Ethernet ahead = Unlimited (DisabledV6EthConfigRel cfg) := by
+        simp [configuredLinkLogRelForMedium, h1280]
       rw [hrel]
       exact disabledV6EthConfigRel_normal_meets_rfc_for_bundle (c₀ := cfg) deviceMtu hmtu l₀
 
@@ -53,7 +53,7 @@ noncomputable def PublicBase.normalLinkPack {p : PublicProfile} (b : PublicBase 
   start₁ := ⟨b.link.start₁, .nil_log⟩
   m₁ := by
     rw [b.linkRfc, b.linkRel]
-    exact configuredLinkRelForMedium_normal_meets_rfc b.linkCfg b.mtu b.linkMtu b.medium l₀
+    exact configuredLinkRelForMedium_normal_meets_rfc b.linkCfg b.mtu b.linkMtu b.medium l₀ True
   resolving rq hrel := by
     obtain ⟨token, run, next⟩ := b.link.resolving rq hrel.1
     exact ⟨token, run, next, hrel.2⟩

@@ -7,6 +7,7 @@ mod accept_network_calls;
 mod accept_new_network;
 mod accept_new_network_lent;
 mod accept_next_hop;
+mod accept_poll_end;
 mod accept_reads;
 mod accept_settings;
 mod accept_socket_calls;

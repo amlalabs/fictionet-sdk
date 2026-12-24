@@ -1,7 +1,9 @@
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
-import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrsShows
+import StackProofs.Top.Glue.PollPublicPollJoinRoutesExact
+import StackProofs.Top.Glue.PollPublicSettingsStamped
 
 /-! # The configuration a poll owes -/
 
@@ -17,52 +19,37 @@ refused, the model goes on by the events of Link and IP, and no device call is m
 theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   intro before next pending ran m reached
   obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run ran
-  obtain ⟨target, link, ip, owed, -, lower, linkQuiet, whenFalse, whenTrue⟩ :=
-    reached.lower.configured_exact run
+  obtain ⟨link, ip, -, adds, after⟩ := reached.configuredNamed run
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  obtain ⟨linkRead, ipRead, _⟩ := configurationSeen_reads (p := p) link ip
-  have joined := lower.joined reached.crossed.lower.linked
-  have after : PublicReached p (before.withIface next)
-      (m.configured (if accepted then before.ifaceState.cx.addressing else m.applied) target link ip owed) :=
-    { lower, tcp := reached.tcp
-      udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
-      crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
-                   upper := reached.crossed.upper }
-      synced := reached.synced }
-  have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) := {
+  obtain ⟨linkRead, ipRead, _, _, _, _, _, udpRead, _⟩ := configurationSeen_reads (p := p) link ip
+  have quiet : PublicPollQuiet before (before.withIface next) (configurationSeen link ip) m.udp.log.sends := {
     changed := fun _ => pending
     addressing := by
       show next.cx.addressing = before.ifaceState.cx.addressing
       refine (congrArg (fun i : p.Iface => i.cx.addressing) run.returned).trans ?_
       cases accepted <;> rfl
-    noIpSetting := by
-      rw [ipRead]
-      cases accepted with
-      | false =>
-        rw [(whenFalse rfl).2]
-        intro _ h; cases h
-      | true =>
-        rw [whenTrue rfl]
-        intro e he ev h
-        obtain rfl := List.mem_singleton.mp he
-        cases h
-    linkQuiet := by rw [linkRead]; exact linkQuiet
+    noIpSetting := by rw [ipRead]; exact adds.noIpSetting
+    linkQuiet := by rw [linkRead]; exact adds.linkQuiet
     whenUnchanged := fun h => by rw [pending] at h; cases h
     commitOfRoutes := by
       intro ch he
       rw [ipRead] at he
       cases accepted with
       | false =>
-        rw [(whenFalse rfl).2] at he
+        rw [adds.2] at he
         cases he
       | true =>
-        rw [whenTrue rfl] at he
+        rw [adds.1] at he
         obtain rfl := IpEvolvedEv.commit.inj (IpNativeRoutedEv.evolved.inj (List.mem_singleton.mp he))
-        exact ⟨pending, before.ifaceState, next, ran, rfl, rfl⟩ }
-  refine ⟨_, configurationSeen link ip, m.configured_follows _ target link ip (owed := owed), ⟨device, rfl⟩, frames,
+        exact ⟨pending, before, m, next, reached, ran, rfl, rfl⟩
+    udpCrossed := ⟨[], by rw [udpRead]; exact .nil⟩ }
+  have clock := (routes_due_clock (timed := before.ifaceState) (cfg := next)
+    (by simp only [pending, ↓reduceIte]; exact ran)).1
+  have stamps := reached.lower.settings_stamped after.lower rfl rfl rfl adds.settingAt adds.ipUntimed
+  refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
-    (stack_configure_unbounded run.native).2, quiet, after, ?_⟩
+    (stack_configure_unbounded run.native).2, quiet, ⟨clock, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
   have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
   refine ⟨?_, rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _

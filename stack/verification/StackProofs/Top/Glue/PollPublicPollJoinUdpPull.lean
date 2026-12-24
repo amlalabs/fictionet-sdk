@@ -24,9 +24,9 @@ theorem publicSourceRechecks_sends (c : Cfg) (back : Nat) (entries : List Public
   | cons e rest ih => rcases e with _ | _ | _ <;> exact ih
 
 /-- A source check passes nothing. -/
-theorem PublicUdpCrossing.rechecks {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
-    (before : PublicUdpCrossing log h) (c : Cfg) (back : Nat) (entries : List PublicSourceEntry) :
-    PublicUdpCrossing (log ++ publicSourceRechecks c back entries) h := by
+theorem PublicUdpCrossing.rechecks {old : List PublicUdpSend} {log : PublicUdpLog} {h : List PublicUdpHistoryItem}
+    (before : PublicUdpCrossing old log h) (c : Cfg) (back : Nat) (entries : List PublicSourceEntry) :
+    PublicUdpCrossing old (log ++ publicSourceRechecks c back entries) h := by
   induction entries generalizing log with
   | nil => simpa [publicSourceRechecks] using before
   | cons e rest ih =>
@@ -51,7 +51,7 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     (left : UdpLedgerLeft accepted accepted' id entry)
     (row : i = entry.accepted.slot) (destination : to_ = entry.accepted.to_.remote.address)
     (ordinary : after.ordinary = next.ordinary ++ events) (logged : after.log = next.log ++ added)
-    (crossing : PublicUdpCrossing (log ++ added) (h ++ [.up (.record (.Unsent i why to_))]))
+    (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) (h ++ [.up (.record (.Unsent i why to_))]))
     (slot : u'.send_error = none)
     (lookups : PublicSourceLookupsLogged after.entries after.lookups after.log.lookups)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
@@ -113,7 +113,7 @@ theorem PublicUdpAt.refuses_source {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : 
     at_.ledger.holds entry (List.mem_iff_getElem?.mpr ⟨id, left.at_⟩) _ place
   refine at_.refuses (after := after) (events := []) (added := added) free (left.map g fun e => (keeps e).1)
     sends_.slot sends_.remote rfl rfl ?_ slot ?_ (q' := q) ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
-  · have crossed := (at_.crossing.passedUp report).rechecks c 1 (publicSourceBehind next.entries e.slot)
+  · have crossed := (at_.crossing.passedUp report rfl).rechecks c 1 (publicSourceBehind next.entries e.slot)
     rw [List.append_assoc] at crossed
     exact crossed
   · change PublicSourceLookupsLogged _ _ (PublicUdpLog.lookups (next.log ++ added))

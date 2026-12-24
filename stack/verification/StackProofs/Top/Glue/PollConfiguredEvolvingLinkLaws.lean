@@ -24,8 +24,8 @@ theorem LinkStagedClockLaws.cast_stage {R MB : Usize} {E : Type}
 /-- All constructor-selected Link relations admit native configuration, using
 the staged clock laws on Ethernet, with IPv6 or without it, and the direct laws on bare IP. -/
 def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config)
-    (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
-    LinkStagedClockLaws R MB (configuredLinkRelForMedium cfg deviceMtu medium) :=
+    (deviceMtu : U32) (medium : fictionet_layer_link.Medium) (ahead : Prop := False) :
+    LinkStagedClockLaws R MB (configuredLinkLogRelForMedium cfg deviceMtu medium ahead) :=
   match medium with
   | .Ip => (linkStagedClockLaws_of_direct R MB fun related _ returned => by
       obtain ⟨events, kept, _⟩ := stack_configure_link_preserves_bareIpConfigRel returned related
@@ -37,9 +37,9 @@ def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config
       ((linkStagedClockLaws_of_disabledV6Clock R MB cfg).unlimited fun _ _ => rfl).cast (ite_eq_right ipv6).symm
 
 /-- What the laws keep between calls, on Ethernet with IPv6. -/
-theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
+theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {ahead : Prop}
     (ipv6 : 1280 ≤ deviceMtu.val) :
-    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage =
+    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet ahead).Stage =
       fun link clock l h => (LinkClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link) ∧
         link.receive_limit = core.num.Usize.MAX := by
   unfold configuredLinkStagedClockLaws
@@ -47,9 +47,9 @@ theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Con
   exact LinkStagedClockLaws.cast_stage _ _
 
 /-- The same without IPv6. -/
-theorem configuredLinkStage_disabledV6 {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
+theorem configuredLinkStage_disabledV6 {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {ahead : Prop}
     (off : ¬ 1280 ≤ deviceMtu.val) :
-    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage =
+    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet ahead).Stage =
       fun link clock l h => (DisabledV6EthClockRel cfg link clock l h ∧ LinkLayerArp.EmptySpaced link) ∧
         link.receive_limit = core.num.Usize.MAX := by
   unfold configuredLinkStagedClockLaws

@@ -32,7 +32,7 @@ structure UdpAcceptedOutcomes (state : p.State) (initial final : PublicModel p) 
   ended : final.ended = initial.ended ++ PublicObservation.udpEnds seen
   /-- Each end is the item UDP passed when it was done with that datagram, in order: the
   unit it wrote for IP, or the report, with its reason, to the socket set. -/
-  read : ∃ crossed, PublicUdpCrossing final.udp.log crossed ∧ UdpEndsRead final.accepted final.ended crossed
+  read : ∃ crossed, PublicUdpCrossing [] final.udp.log crossed ∧ UdpEndsRead final.accepted final.ended crossed
   /-- `owing` is the ordinary datagram whose report `state` still holds in its one slot. -/
   ledger : ∃ owing, UdpLedger final.accepted final.ended owing ∧
     UdpOrdinaryOwing state.sockets.udp.udp final.accepted final.udp.refusal owing

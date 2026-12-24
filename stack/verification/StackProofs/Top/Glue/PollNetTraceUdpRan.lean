@@ -77,9 +77,16 @@ theorem udpRan_host_items_taken {items : List UdpPullHistoryItem} (host : UdpHos
 def UdpFinishNothing (items : List UdpPullHistoryItem) : Prop :=
   ∀ item ∈ items, (PublicUdpHistoryItem.layerEvent item).finish = none
 
+/-- The model after a call that adds `run` to UDP's ordinary history and `items` at its boundary. -/
+abbrev PublicModel.udpRan (model : PublicModel p) (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem) :
+    PublicModel p :=
+  { model with udp := { model.udp with
+    ordinary := model.udp.ordinary ++ run
+    log := model.udp.log ++ items.map fun item => PublicUdpEvent.model (PublicUdpHistoryItem.layerEvent item) } }
+
 /-- The reached state after a call that adds `run` to the model and `items` at its
 boundary, and the receipt of any call that gave it and no device event. -/
-theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p before model)
+theorem PublicReached.udpRanExact {next : p.UdpTable} (reached : PublicReached p before model)
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next)
@@ -93,11 +100,15 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
         model.udp.lookups model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here) :
-    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
-        call.Valid p model after seen) ∧ PublicReached p (before.withUdp next) after := by
+    (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
+        call.Valid p model (model.udpRan run items) (udpRanSeen run items)) ∧
+      PublicReached p (before.withUdp next) (model.udpRan run items) := by
   let items' : PublicUdpLog := items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)
   let history : PublicSourceHistory := { model.udp with
     ordinary := model.udp.ordinary ++ run, log := model.udp.log ++ items' }
+  change (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
+      call.Valid p model { model with udp := history } (udpRanSeen run items)) ∧
+    PublicReached p (before.withUdp next) { model with udp := history }
   have log : history.log.model = model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent := by
     change PublicUdpLog.model (model.udp.log ++ items') = _
     rw [PublicUdpLog.model_append]
@@ -117,7 +128,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
       { before.sockets with udp := next } := ⟨by rw [lookups]; exact logged, _, tagged₀, st₀'⟩
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
-  refine ⟨{ model with udp := history }, udpRanSeen run items, fun call device ip =>
+  refine ⟨fun call device ip =>
     .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
@@ -142,6 +153,25 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
     · rw [linked.1, came_append, (udpRan_host_items_lifted host _ _ _ _ _ _).1, List.append_nil]
     · rw [linked.2, downs_append, (udpRan_host_items_lifted host _ _ _ _ _ _).2, List.append_nil]
 
+theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p before model)
+    {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem} (host : UdpHostItems items)
+    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
+    (rooms : UdpRoomsMade p.udp next)
+    (slot : next.udp.send_error = before.sockets.udp.udp.send_error ∧
+      next.udp.send_error_at = before.sockets.udp.udp.send_error_at)
+    (moved : ∀ q tagged, PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
+        model.base.udpFacts model.base.udpRows before.sockets.udp.udp model.udp.ordinary model.udp.log.model q tagged
+        model.udp.entries model.udp.lookups model.udp.refusal →
+      ∃ q', PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg model.base.udpFacts
+        model.base.udpRows next.udp (model.udp.ordinary ++ run)
+        (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
+        model.udp.lookups model.udp.refusal)
+    (passes : UdpFinishNothing items := by intro _ here; cases here) :
+    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
+        call.Valid p model after seen) ∧ PublicReached p (before.withUdp next) after := by
+  obtain ⟨valid, there⟩ := reached.udpRanExact host table rooms slot moved passes
+  exact ⟨_, _, valid, there⟩
+
 /-- A call on the UDP table that adds `run` to the model and `items` at its boundary. -/
 theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
@@ -163,6 +193,7 @@ theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before 
   obtain ⟨after, seen, valid, there⟩ := PublicReached.udpRan reached host table rooms slot moved passes
   exact ⟨after, seen, valid call device ip, there⟩
 
+#print axioms PublicReached.udpRanExact
 #print axioms PublicReached.udpRan
 #print axioms PublicCall.Steps.udpRan
 

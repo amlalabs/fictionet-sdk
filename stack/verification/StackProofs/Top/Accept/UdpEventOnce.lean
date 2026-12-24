@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceCrossing
 /-! # What one event of UDP's log does, and lists that end alike
 
 An event of a source wrote a datagram, or was refused below, or passed a report up: at most one of
-the three. Used by the two proofs that a log of UDP has one reading (UdpCrossedOnce.lean,
-UdpItemsOnce.lean). -/
+the three. Used by the proof that a log of UDP has one reading (UdpItemsOnce.lean). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 

@@ -21,7 +21,7 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
     {tagged : List (Usize × Udp.Host.PendingSend)}
     {events : List RetainedUdpEvent}
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (f : PublicSourceEntry → PublicSourceEntry)
-    (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).pos = e.pos) (crossing : PublicUdpCrossing (log ++ added) h)
+    (keeps : ∀ e, (f e).occ = e.occ ∧ (f e).pos = e.pos) (crossing : PublicUdpCrossing m.udp.log.sends (log ++ added) h)
     (quiet : added.model = [] ∧ added.sends = [] ∧ added.lookups = [])
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts

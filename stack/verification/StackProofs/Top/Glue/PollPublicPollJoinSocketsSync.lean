@@ -16,12 +16,13 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The source checks the sync logs pass nothing. -/
-private theorem rechecks_pass_nothing {log : PublicUdpLog} {h : List PublicUdpHistoryItem} (live : UdpLiveCfg)
-    (entries : List PublicSourceEntry) (before : PublicUdpCrossing log h) :
-    PublicUdpCrossing (log ++ publicSourceSyncRechecks live entries) h ∧
+private theorem rechecks_pass_nothing {old : List PublicUdpSend} {log : PublicUdpLog}
+    {h : List PublicUdpHistoryItem} (live : UdpLiveCfg)
+    (entries : List PublicSourceEntry) (before : PublicUdpCrossing old log h) :
+    PublicUdpCrossing old (log ++ publicSourceSyncRechecks live entries) h ∧
       (publicSourceSyncRechecks live entries).lookups = [] := by
-  have wildcard : ∀ {log : PublicUdpLog} (t : ColdWildcardTracked), PublicUdpCrossing log h →
-      PublicUdpCrossing (log ++ [.source (.wildcard (coldWildcardRecheckEvent live t))]) h := fun t before => by
+  have wildcard : ∀ {log : PublicUdpLog} (t : ColdWildcardTracked), PublicUdpCrossing old log h →
+      PublicUdpCrossing old (log ++ [.source (.wildcard (coldWildcardRecheckEvent live t))]) h := fun t before => by
     refine before.inside ?_
     change PublicSourceEvent.wrote (.wildcard (coldWildcardRecheckEvent live t)) = none ∧
       PublicSourceEvent.refusedBelow (.wildcard (coldWildcardRecheckEvent live t)) = none ∧
@@ -32,8 +33,8 @@ private theorem rechecks_pass_nothing {log : PublicUdpLog} {h : List PublicUdpHi
   induction entries generalizing log with
   | nil => exact ⟨by simpa [publicSourceSyncRechecks] using before, rfl⟩
   | cons e rest ih =>
-    have more : ∀ {event : PublicUdpEvent}, PublicUdpCrossing (log ++ [event]) h →
-        PublicUdpCrossing (log ++ event :: publicSourceSyncRechecks live rest) h := fun one => by
+    have more : ∀ {event : PublicUdpEvent}, PublicUdpCrossing old (log ++ [event]) h →
+        PublicUdpCrossing old (log ++ event :: publicSourceSyncRechecks live rest) h := fun one => by
       have := (ih one).1
       rwa [List.append_assoc] at this
     rcases e with t | _ | _

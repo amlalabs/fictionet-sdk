@@ -14,11 +14,10 @@ theorem PublicCall.removeUdp_steps {p : PublicProfile} {before : p.State} {model
       sockets.InvalidHandle} {next : p.Sockets}
       (ran : sockets.SocketSet.remove_udp p.tcp p.udp before.sockets handle = ok (answer, next)) :
     (PublicCall.removeUdp (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withSockets next)).Steps model := by
+    (before.withSockets next)).StepsSaw model := by
   obtain ⟨close, rest⟩ := socketSet_remove_udp_closes ran
   obtain ⟨us, rfl⟩ : ∃ us, next = { before.sockets with udp := us } := ⟨_, rest⟩
-  obtain ⟨after, seen, valid, there⟩ := PublicCall.closeUdp_steps reached (minted := minted) close
-  exact ⟨after, seen, ⟨valid.follows, valid.device, valid.ipSteps, valid.frames, valid.bypass, valid.read, valid.overLimit⟩, there⟩
+  exact PublicCall.StepsSaw.udpClosed (next := us) reached minted close rfl fun _ named => named
 
 #print axioms PublicCall.removeUdp_steps
 

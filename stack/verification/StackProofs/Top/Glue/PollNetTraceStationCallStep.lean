@@ -36,7 +36,7 @@ section Base
 variable {b : PublicBase p} {link : StackDriven.LinkState} {target : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
 
 private theorem base_stage : b.linkClock.Stage =
-    (configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium).Stage := by
+    (configuredLinkStagedClockLaws p.R p.MB b.linkCfg b.mtu b.medium True).Stage := by
   have cast_stage : ∀ {Rel Rel' : StackDriven.LinkState → List LinkConfigEv → List PollLinkEv → Prop}
       (same : Rel = Rel') (laws : LinkStagedClockLaws p.R p.MB Rel), (same ▸ laws).Stage = laws.Stage := by
     intro _ _ same _; cases same; rfl

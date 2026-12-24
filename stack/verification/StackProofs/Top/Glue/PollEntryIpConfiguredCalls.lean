@@ -318,7 +318,7 @@ theorem ipEvolvedRel_link_ip_resolution
     obtain ⟨token, next, read, after⟩ := linkResolving request related
     exact ⟨token, next, read, l, after⟩
   waiting := by
-    intro _ _ _ s next _ _ _ _ _ token _ _ deferred kept _ _ _
+    intro _ _ _ s next _ _ _ _ _ token _ _ _ deferred kept _ _ _
     obtain ⟨log, related⟩ := kept
     exact ⟨s, next, rfl, deferred, log, ipEvolvedRel_record_waiting_deferred related token.val⟩
 

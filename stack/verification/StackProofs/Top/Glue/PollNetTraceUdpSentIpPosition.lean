@@ -40,7 +40,8 @@ theorem udp_finish_is_unit {item : PublicUdpHistoryItem}
 same crossed history and increasing index map work for every sent ordinal. -/
 theorem PublicCrossed.udp_sent_positions {p : PublicProfile} {m : PublicModel p}
     (reached : PublicCrossed p m) :
-    ∃ (crossed : List PublicUdpHistoryItem) (ipIndex : Nat → Nat), PublicUdpCrossing m.udp.log crossed ∧ StrictMono ipIndex ∧
+    ∃ (crossed : List PublicUdpHistoryItem) (ipIndex : Nat → Nat),
+      PublicUdpCrossing [] m.udp.log crossed ∧ StrictMono ipIndex ∧
       ∀ {rank id : Nat} {bytes : List U8}, m.ended[rank]? = some (id, .sent bytes) →
         ∃ entry request position, m.accepted[id]? = some entry ∧
           (UdpOutcome.sent bytes).Shown entry.accepted (.written request bytes) ∧
@@ -54,14 +55,14 @@ theorem PublicCrossed.udp_sent_positions {p : PublicProfile} {m : PublicModel p}
   intro rank id bytes ended
   obtain ⟨entry, finish, accepted, shown, position, atFinish, _⟩ := reads.at_crossing ended
   cases shown with
-  | @sent request _ addrs destination source permitted acquiring endpoints encodes =>
+  | @sent request _ addrs asked endpoints encodes =>
     obtain ⟨item, atFull, finishEq, finishRank⟩ := atFinish
     have unitAt : crossed[position]? = some (.down (.unit request bytes)) :=
       atFull.trans (congrArg some (udp_finish_is_unit finishEq))
     have down := writtenUnitsDown.at_crossing_index unitAt
     have within := (List.getElem?_eq_some_iff.mp down).1
     exact ⟨entry, request, position, accepted,
-      .sent (addrs := addrs) destination source permitted acquiring endpoints encodes,
+      .sent (addrs := addrs) asked endpoints encodes,
       ⟨item, atFull, finishEq, finishRank⟩, (atIp _ within).trans down⟩
 
 #print axioms PublicCrossed.udp_sent_positions

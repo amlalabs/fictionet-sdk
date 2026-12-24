@@ -157,8 +157,8 @@ end Native
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 
 private theorem linkClock_stage (base : PublicBase p) :
-    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium).Stage :=
-  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium)
+    base.linkClock.Stage = (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True).Stage :=
+  LinkStagedClockLaws.cast_stage (configuredLinkStagedClockLaws p.R p.MB base.linkCfg base.mtu base.medium True)
     base.linkRel.symm
 
 /-- Link takes every request of a configuration, in every reached state. -/
@@ -173,7 +173,7 @@ theorem PublicReached.link_requests_run (reached : PublicReached p before m) :
   rw [linkClock_stage] at stage
   generalize m.base.linkCfg = cfg, m.base.mtu = mtu, m.base.medium = medium at stage
   cases medium with
-  | Ip => exact ⟨_, (linkRequestsRun_bareIp cfg _).any_receive_limit, _, _, stage.1.1⟩
+  | Ip => exact ⟨_, (linkRequestsRun_bareIpLog (ahead := True) cfg _).any_receive_limit, _, _, stage.1.1⟩
   | Ethernet =>
     by_cases ipv6 : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet ipv6] at stage

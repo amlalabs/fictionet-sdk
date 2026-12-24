@@ -91,20 +91,24 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
     {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.ifaceState.stack on = ok out)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) :
-    ∃ next, made.Valid p m next
+    made.Valid p m (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
+      before.ifaceState.stack)))] ⟨out.ip⟩)
         (configurationSeen [] [.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))]) ∧
-      PublicReached p (before.withStack out) next := by
-  obtain ⟨owed, calls, lower⟩ := reached.lower.any_ip_set run
+      PublicReached p (before.withStack out)
+        (m.configured m.applied m.linkTarget [] [.evolved (.setting (.anyIp on (anyIpReadingOf
+          before.ifaceState.stack)))] ⟨out.ip⟩) := by
+  obtain ⟨⟨layer⟩, calls, lower⟩ := reached.lower.any_ip_set run
+  obtain rfl : layer = out.ip := lower.owed.layer
   generalize ([.evolved (.setting (.anyIp on (anyIpReadingOf before.ifaceState.stack)))] :
     List IpNativeRoutedEv) = ip at lower ⊢
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
-  exact ⟨_, {
-    follows := m.configured_follows _ _ [] ip (owed := owed)
+  exact ⟨{
+    follows := m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)
     device := quiet ▸ device, frames := frames
     ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
-      .own (m.configured_follows _ _ [] ip (owed := owed)) calls rfl rfl rfl List.prefix_rfl⟩
+      .own (m.configured_follows _ _ [] ip (owed := ⟨out.ip⟩)) calls rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, {

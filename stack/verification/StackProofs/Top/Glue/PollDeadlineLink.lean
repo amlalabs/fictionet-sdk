@@ -120,7 +120,7 @@ theorem PublicReached.linkConfigRel_zero (reached : PublicReached p state m)
   have rel := m.base.linkClock.to_rel stage there
   rw [m.base.linkRel, ← reached.lower.medium, ethernet] at rel
   rw [reached.lower.deviceMtu] at six
-  simp only [configuredLinkRelForMedium, six, ↓reduceIte] at rel
+  simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at rel
   exact ⟨rel.1, low⟩
 
 /-- An address under test at time 0 is a deadline of Link's log. -/

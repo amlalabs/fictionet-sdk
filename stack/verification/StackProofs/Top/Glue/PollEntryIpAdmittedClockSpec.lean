@@ -534,7 +534,7 @@ theorem JoinResolution.weaken_okT {L U Bl Ab Ab' Rf Ur Ur' Rq' Rq Rd N KL KU Q A
   takeFailed := res.takeFailed
   failed := fun t h1 h2 hn h3 => res.failed t h1 h2 (himp _ hn) h3
   resolving := res.resolving
-  waiting := res.waiting
+  waiting := fun t h1 h2 hn => res.waiting t h1 h2 (himp _ hn)
 
 end OkTWeakening
 
