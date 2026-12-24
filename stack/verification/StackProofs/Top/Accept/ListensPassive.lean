@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Glue.PollNetTraceSawOne
@@ -63,14 +64,9 @@ private theorem Tells.listening (tells : Tells o s r more g told step) (listens 
   case tcpListen _ _ answer =>
     rcases answer with ⟨⟨⟩⟩ | _
     · obtain ⟨-, _, _, once, at_, rfl, runs⟩ := tcp
-      exact (Relisted.listening (listener := ⟨_, none, {}⟩) ⟨_, _, once, at_, rfl, runs⟩ listens has).imp_right
+      exact (Relisted.listening (listener := ⟨none, _, newTcpOptions⟩) ⟨_, _, once, at_, rfl, runs⟩ listens has).imp_right
         (⟨.inl ⟨_, _, _, rfl⟩, ·⟩)
     · exact .inl (tcp.2.2 ▸ ⟨listens, has⟩)
-  case tcpConnect _ _ _ answer =>
-    rcases answer with ⟨⟨⟩⟩ | _
-    · obtain ⟨-, _, _, _, _, -, -, -, rfl, -⟩ := tcp
-      grind [Program.opened, put]
-    · exact .inl (tcp.2.1 ▸ ⟨listens, has⟩)
   case tcpAccept listener answer _ =>
     refine Or.imp_right (⟨.inr ⟨_, _, _, rfl⟩, ·⟩) ?_
     rcases answer with (_ | _) | _
@@ -84,8 +80,12 @@ private theorem Tells.listening (tells : Tells o s r more g told step) (listens 
         · exact relisted.listening listens has
     · exact tcp.2.2.2.1.listening listens has
     · exact .inl (tcp.2.1 ▸ ⟨listens, has⟩)
-  all_goals simp only [TellsTcp, TellsUdp] at tcp udp
-  all_goals grind [Program.withoutTcp, Program.withoutUdp, Program.ending, put]
+  all_goals
+    rename_i answer
+    have := @read_of_put _ _ g.listens told.listens (x := h)
+    have := @read_of_put _ _ g.nm told.nm (x := h)
+    cases answer <;> dsimp only [TellsTcp, TellsUdp] at tcp udp <;>
+      grind [Program.opened, Program.withoutTcp, Program.ending, Program.withoutUdp]
 
 /-- The answer of an OPEN on record. -/
 private theorem named_of_opened {events : List LayerEvSettle} {call : TcpHostCall}
