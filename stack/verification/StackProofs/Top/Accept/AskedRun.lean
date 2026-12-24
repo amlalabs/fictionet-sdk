@@ -58,8 +58,8 @@ theorem asked_from (s : Settings) {before after : p.State} (calls : PublicTrace 
 /-- **Row 29 for the running stack.** A network the public constructor made, any trace of public
 calls from it: no call asks for a frame longer than the link carries, at the start's settings. -/
 theorem asked_run {initial final : p.State} (start : PublicNetStart p initial) {m : PublicModel p}
-    (reached : PublicReached p initial m) (tcpPlaces : Nat) (calls : PublicTrace p initial final) :
-    AskedAlong (startSettings start m tcpPlaces) calls :=
+    (reached : PublicReached p initial m) (tcpPlaces udpPlaces : Nat) (calls : PublicTrace p initial final) :
+    AskedAlong (startSettings start m tcpPlaces udpPlaces) calls :=
   asked_from _ calls reached rfl rfl
 
 #print axioms asked_run
