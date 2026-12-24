@@ -25,7 +25,7 @@ theorem TcpHostRan.numbers {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     NumbersKept mem opens host last := by
   induction ran generalizing log events with
   | nil host => exact (RowsNumbered.refl host).kept
-  | @call before _ _ _ _ _ _ admitted within ran _ ih =>
+  | @call before _ _ _ _ _ admitted within ran _ ih =>
     have counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n := by
       obtain ⟨_, _, top, _⟩ := id live
       obtain ⟨_, _, rows, _, _⟩ := top.witness
