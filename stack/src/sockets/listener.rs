@@ -41,10 +41,10 @@ const fn listen_refusal(e: ListenError) -> AcceptError {
 impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// The connection made on `listener`, if one is: its row is handed over
     /// and the listener goes on on a fresh row, or on none while no row is
-    /// free. A row still in LISTEN or SYN-RECEIVED gives `None`. A CLOSED
-    /// row with nothing to hand over (no octet, and no end that only a
-    /// finished handshake has; a timeout may have ended one) listens again.
-    /// A listener with no row takes a fresh one when one is free.
+    /// free or TCP has no name left. A row still in LISTEN or SYN-RECEIVED
+    /// gives `None`. A CLOSED row with nothing to hand over (no octet, and
+    /// no end that only a finished handshake has; a timeout may have ended
+    /// one) listens again. A listener with no row asks for a fresh one.
     ///
     /// # Errors
     ///
@@ -90,19 +90,19 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         )
     }
 
-    /// A fresh row listening on `local` with `options`, `None` when no row
-    /// is free. `accept` has looked at the port and the hop limit, so only a
-    /// TCP that has given its last name refuses the OPEN; the row is then
-    /// given back.
+    /// A fresh row listening on `local` with `options`; `None`, with no row
+    /// taken, when TCP has given its last name or no row is free. `accept`
+    /// has looked at the port and the hop limit, so nothing refuses the
+    /// settings or the OPEN of a fresh row.
     fn listen_fresh(&mut self, local: ListenEndpoint, options: &TcpOptions) -> Option<TcpHandle> {
+        if !self.tcp.host.names_left() {
+            return None;
+        }
         let Ok(h) = self.add_tcp() else {
             return None;
         };
         let _ = self.tcp.set_options(h, options);
-        let Ok(()) = self.tcp.listen(h, local) else {
-            let _ = self.remove_tcp(h);
-            return None;
-        };
+        let _ = self.tcp.listen(h, local);
         Some(h)
     }
 }
