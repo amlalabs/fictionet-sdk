@@ -91,7 +91,8 @@ theorem refusesAll_refuted : ¬ AddressesMeetTheirUse refusesAll := by
       (addrs4 := Slice.from [] (by scalar_tac)) (addrs6 := Slice.from [] (by scalar_tac))
       (IpLayerTop.no_addresses_valid _ (Slice.from_val ..) (Slice.from_val ..)) config groups4 groups6).mp rfl
     simp only [empty, IpGiven.fours, IpGiven.sixes, List.filterMap_nil]
-    simpa only [Slice.from_val] using none_
+    simp only [Slice.from_val] at none_
+    exact none_
   obtain ⟨_, ran⟩ := meets.taken Lo { iface := { core := iface0 }, sockets := ss } nothing ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩
     ⟨by simp [nothing], by simp [nothing], by simp [nothing], by rintro ⟨_, none_, _⟩; cases none_⟩ may
   cases Library.ok_inj ran
@@ -100,7 +101,7 @@ theorem homeless_refuted : ¬ AddressesMeetTheirUse homeless := by
   intro meets
   obtain ⟨iface0, ss, ⟨start⟩⟩ := some_start
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  have usable := meets.held Lo n _ (Slice.from [⟨one_, 32#u8⟩] (by scalar_tac)) ⟨_, _, ⟨start⟩, .nil _, by decide⟩ rfl
+  have usable := meets.held Lo n _ (Slice.from [⟨one_, 32#u8⟩] (by scalar_tac)) ⟨_, _, ⟨start⟩, .nil _, by show (0 : Nat) < 2 ^ 61; decide⟩ rfl
     ⟨one_, 32#u8⟩ (by simp) (.inl trivial)
   have none_ := holding_ones n n.iface.core.stack.ip.host.v4 0#usize (by decide)
   cases Library.ok_inj (usable.sends.symm.trans none_)
@@ -118,7 +119,7 @@ theorem squats_refuted : ¬ AddressesMeetTheirUse squats := by
       Std.bind_ok, Stack.any_ip, fictionet_layer_ip.Ip.any_ip, n]
     rw [(ipNativeUnifiedRel_any_ip (before := iface0.stack) first.lower.lower.ip ran).2.ip]
   have unusable := meets.leftOut Lo n _ (Slice.from [] (by scalar_tac))
-    ⟨_, _, ⟨start⟩, .cons (.setAnyIp false stack ran) (.nil _), by simp [stampCalls, stampCall]⟩ rfl off one_
+    ⟨_, _, ⟨start⟩, .cons (.setAnyIp false stack ran) (.nil _), by show (1 + 0 : Nat) < 2 ^ 61; decide⟩ rfl off one_
     (fun zero => absurd (zero 1#u8 (by simp)) (by decide)) (by simp)
   have held := holding_ones n ones 1#usize (by decide)
   cases Library.ok_inj (unusable.sends.symm.trans held)
@@ -129,7 +130,7 @@ theorem deafTcp_refuted : ¬ NeighbourMeetsItsUse deafTcp := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
-  obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).neighbours
+  obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
     (number4 address) link
   obtain ⟨_, _, ip, learned, ipTold, told_, _⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨_, _, _, unblocks, _⟩ := StackEffect.socket_unblocked_ran told_

@@ -5,6 +5,8 @@ import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceUdpSendSlice
 import StackProofs.Top.Glue.PollPublicActiveUdpWakeReads
+import StackProofs.Top.Glue.PollPublicSocketObservationsUdpStatus
+import StackProofs.Top.Glue.PollPublicUdpSplitSendSlice
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
 import StackProofs.Top.Glue.PollPublicTcpClock
@@ -31,12 +33,13 @@ import StackProofs.Top.Glue.PollReturnsWake
 * `late`: `set_ip_addrs` leaves what the link has for IP to the next poll.
 * `leavesRecord`: `set_ip_addrs` leaves a record of the link for IP.
 * `untold`: `learn_neighbour4` tells the link alone, and no socket that it may send.
+* `sleeps`: `learn_neighbour4` lets all that waited go, and `poll_at` then names no time, with a datagram still queued.
 
 Each runs on a network the constructors make, over a bare-IP loopback, with a datagram from one of its
 sockets to the other: `real_use` has the calls. No wrong version stands here for `set_hardware_addr`,
 `set_any_ip`, `set_reassembly_timeout`, `leave_multicast_group`, `routes`,
 `has_multicast_group`, `hardware_addr`, `receive_limit`, `reassembly_timeout`, `udp_max_sizes` and
-`source_address`, nor for a list of nine addresses, a list of
+`source_address`, nor for `learn_neighbour4` with a TCP segment that waited, a list of nine addresses, a list of
 routes that fits, and what a refused `set_ip_addrs` or `set_hardware_addr` leaves; the native run beside this
 file reaches each of them. -/
 
@@ -86,6 +89,15 @@ def untold : NetworkCalls :=
     learnNeighbour4 := fun p n address link => do
       let (stack, _) ← Stack.learn_neighbour4 (ofSockets p) n.iface.core.stack n.sockets (number4 address) link
       ok (withStack n stack) }
+
+/-- What waited may go, and nothing else changed. -/
+def unwaited {p : PublicProfile} (n : NetOf p) : NetOf p :=
+  { withStack n { n.iface.core.stack with ip := { n.iface.core.stack.ip with deferred_at := core.num.U64.MAX } } with
+    sockets := { n.sockets with
+      tcp := { n.sockets.tcp with host := { n.sockets.tcp.host with deferred_mask := 0#u8 } }
+      udp := { n.sockets.udp with udp := { n.sockets.udp.udp with deferred_at := core.num.U64.MAX } } } }
+
+def sleeps : NetworkCalls := { never with learnNeighbour4 := fun _ n _ _ => ok (unwaited n) }
 
 /-! ## A real network -/
 
@@ -152,6 +164,45 @@ private theorem a_row_waits (start : PublicNetStart Lo (OwnedLoopbackExchange.in
   obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
   exact ⟨slot, _, wrote.written, pushed.nonempty⟩
 
+/-- And the socket says that it has octets to send. -/
+private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss) :
+    ∃ status, sockets.udp_calls.UdpSockets.status Lo.udp e.queued e.handleA = ok (.Ok status) ∧ 0 < status.send_queue.val := by
+  obtain ⟨_, _, first⟩ := public_net_constructed_reached start
+  obtain ⟨_, reached, _⟩ := (before e (.nil _)).tablesKept first (start.tablesKept first)
+  obtain ⟨_, after, _⟩ := (before e (one (sending e))).tablesKept first (start.tablesKept first)
+  have storage := Lo.storage.udpLayer
+  have laws := udpRowsOkOfLawful storage.rows
+  obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
+    udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
+  have inside : slot.val < _ := Nat.lt_of_not_le fun past =>
+    nomatch Library.ok_inj (input.rowAt.symm.trans (laws.past _ _ _ reached.udp.carrier.table.rowCount past))
+  obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
+  obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
+  obtain ⟨_, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
+  have named : sockets.udp.UdpSockets.row_of Lo.udp e.queued e.handleA = ok (.Ok slot) := by
+    cases udpSockets_send_slice_gives_up storage Lo.storage.udpEntries e.send with
+    | invalidHandle refused => cases Library.ok_inj (refused.symm.trans input.rowOf)
+    | named selected entries _ =>
+      obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans input.rowOf))
+      exact (entries.selects selected rfl).selected
+  obtain ⟨answer, ran, seen⟩ := udpSockets_status_returns Lo.storage.udpEntries storage
+    (udpQueuesRead_of_source_history storage after.udp.carrier.rows) e.handleA
+  change sockets.udp_calls.UdpSockets.status Lo.udp e.queued e.handleA = _ at ran
+  change UdpStatusObserved Lo.udp e.queued e.handleA answer at seen
+  cases seen with
+  | stale refused => cases Library.ok_inj (refused.symm.trans named)
+  | missing slot' selected none_ =>
+    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.symm.trans named))
+    cases Library.ok_inj (none_.symm.trans wrote.written)
+  | socket slot' entry' row' held' sent _ _ _ _ sendQueue _ at_ _ tx _ sendCount =>
+    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (at_.selected.symm.trans named))
+    obtain rfl := Option.some.inj (Library.ok_inj (at_.rowAt.symm.trans wrote.written))
+    obtain rfl := (udpTxView_unique tx pushed.after).1
+    refine ⟨_, ran, ?_⟩
+    show 0 < sendQueue.val
+    rw [sendCount, List.map_append, List.sum_append]
+    exact Nat.lt_of_lt_of_le (by decide) (Nat.le_add_left 1 _)
+
 /-- With a datagram waiting, neither read of the next poll says never. -/
 private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss)
     (now : time.Instant) :
@@ -193,6 +244,18 @@ theorem never_refuted : ¬ NetworkCallsMeet never := by
   obtain ⟨⟨answer, core⟩, ran, told⟩ := Library.bind_ok_inv run.symm
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
   exact (a_poll_is_due start e _).1 core ran
+
+/-- Nothing waits after `sleeps`, so `NeighbourMeetsItsUse.waits` takes it, and `due` refuses it. -/
+theorem sleeps_waits {p : PublicProfile} (n : NetOf p) : NothingWaits (unwaited n) := ⟨rfl, rfl, rfl⟩
+
+theorem sleeps_refuted : ¬ NeighbourMeetsItsUse sleeps := by
+  intro meets
+  obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
+  obtain ⟨status, ran, some_⟩ := a_status_says_so start e
+  obtain ⟨_, _, never_, _⟩ := meets.due Lo (queuedNet e) (unwaited (queuedNet e)) { octets := Array.repeat 4#usize 1#u8 }
+    (Array.repeat 6#usize 2#u8) e.handleA status e.iface1.now
+    ⟨_, _, ⟨start⟩, ⟨before e (one (sending e))⟩⟩ rfl ran some_ (Int.le_refl _)
+  cases Library.ok_inj never_
 
 theorem neverDelay_refuted : ¬ NetworkCallsMeet neverDelay := by
   intro meets
@@ -403,7 +466,7 @@ theorem untold_refuted : ¬ NetworkCallsMeet untold := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   let address : fictionet_net.core.net.ip_addr.Ipv4Addr := { octets := Array.repeat 4#usize 1#u8 }
   let link : fictionet_net.wire.EthernetAddress := Array.repeat 6#usize 2#u8
-  obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).neighbours
+  obtain ⟨stack, told, ran⟩ := PublicAsk.learnNeighbour4_returns first (start.tablesKept first).link
     (number4 address) link
   obtain ⟨_, _, ip, learned, ipTold, heard, _⟩ := StackEffect.learn_neighbour4_ran ran
   obtain ⟨host, us, clears, unblocks, _⟩ := StackEffect.socket_unblocked_ran heard
@@ -436,6 +499,8 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (pkt :
 #print axioms idle_refuted
 #print axioms never_refuted
 #print axioms neverDelay_refuted
+#print axioms sleeps_waits
+#print axioms sleeps_refuted
 #print axioms reads_refuted
 #print axioms leavesFrame_refuted
 #print axioms refuses_refuted

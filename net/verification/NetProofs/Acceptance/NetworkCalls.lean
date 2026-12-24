@@ -246,7 +246,10 @@ the stack holds it (`IpLayerHost.AddressesTaken`, which names the one limit that
 def HostMayHold (cidrs : Slice IpCidr) : Prop :=
   let given := cidrs.val.map givenCidr
   ∀ (config : fictionet_layer_ip.Config) (groups4 : List U32) (groups6 : List U128),
-    IpLayerHost.AddressesTaken (IpLayerHost.hostOf config (IpGiven.fours given) (IpGiven.sixes given) groups4 groups6)
+    IpLayerHost.AddressesTaken
+      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu config.reassembly_timeout_ms
+        config.loopback ((IpGiven.fours given).map fun e => (e.address, e.«prefix»))
+        ((IpGiven.sixes given).map fun e => (e.address, e.«prefix»)) groups4 groups6)
       (IpGiven.fours given) (IpGiven.sixes given)
 
 end
@@ -295,7 +298,7 @@ variable {p : PublicProfile}
 
 /-- The link address a send to `address` goes to now, `none` when the link must ask for it. -/
 def linkOf (n : NetOf p) (address : U32) : Result (Option (Std.Array U8 6#usize)) :=
-  fictionet_layer_link.Link.lookup LinkLayerState.Mem n.iface.core.stack.link address n.iface.core.stack.last_now
+  fictionet_layer_link.Link.lookup StackEffect.Tx.linkMem n.iface.core.stack.link address n.iface.core.stack.last_now
 
 /-- One station may have `address`: it is no multicast address, not the limited broadcast, and no directed broadcast of
 the interface. -/
