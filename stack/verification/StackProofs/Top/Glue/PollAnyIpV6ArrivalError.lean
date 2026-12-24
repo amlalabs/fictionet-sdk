@@ -133,7 +133,7 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   · refine .inl ⟨?_, recv6_silent none_accepted fun _ input => absurd ⟨input.1.1, input.1.2.1⟩ short, .inl ?_⟩
     swap
     · by_cases long : 40 ≤ (wire p.val).length
-      · exact .inr (.inl (And.intro long fun version => short ⟨long, version⟩))
+      · exact .inr (.inl (And.intro (by omega) fun version => short ⟨long, version⟩))
       · exact .inl (Or.inl (Nat.not_le.mp long))
     unfold v6.arrive
     exact errorBind decode (errorBind ends rfl)
