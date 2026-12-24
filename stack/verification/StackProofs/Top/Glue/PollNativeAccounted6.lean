@@ -1,4 +1,4 @@
-import IpLayer.Top.OverPadded
+import IpLayer.Top.Routed.Upper6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 import StackProofs.Top.Glue.PollControlRunSteps
 
@@ -27,26 +27,6 @@ variable {c₀ : Config} {st st' : IpEvolvedState}
 theorem arrivalEv6_owedMade (ev : Whole.Ev) (t : U64) (address sg6 : Option U128) :
     owedMade (arrivalEv6 ev t address sg6) = owedMadeBy ev := by
   cases address <;> cases sg6 <;> rfl
-
-/-- A whole packet for this host that is read to an upper layer or to a fragment is not one to drop whatever it is. -/
-theorem not_dropped6 {cfg : HostConfig} {loopback : Bool} {p : List UInt8} (well : WellFormed6 p)
-    (addressed : Addressed6 cfg p)
-    (read : (∃ protocol position, walked cfg p = .upper protocol position) ∨ ∃ position field, walked cfg p = .fragment position field)
-    (same : loopback = cfg.loopback) (short : limit6 p < 2 ^ 32) : ¬ Dropped6 cfg loopback p := by
-  obtain ⟨long, version, whole⟩ := well
-  rintro (truncated | bad | elsewhere | over | none_ | large)
-  · rcases truncated with less | ⟨_, _, less⟩
-    · omega
-    · exact absurd whole (Nat.not_le.mpr less)
-  · exact bad.2 version
-  · rcases elsewhere with foreign | ⟨off, scope⟩
-    · exact foreign addressed
-    · have on := addressed.2.2.2.2.2 scope
-      rw [← same, off] at on; cases on
-  · rcases read with ⟨_, _, ends⟩ | ⟨_, _, ends⟩ <;>
-      rcases OverPadded6.not_read over with ⟨_, _, _, other⟩ | other <;> cases ends.symm.trans other
-  · rcases read with ⟨_, _, ends⟩ | ⟨_, _, ends⟩ <;> cases ends.symm.trans none_
-  · exact Nat.not_le.mpr short large.1
 
 /-- The step inside the event of an arrival, for the host with the address taken in and the static router
 chosen. -/
