@@ -47,6 +47,14 @@ theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set')
     exact named
   · rw [udpReadOctets, udpReadOctets, octets m List.mem_cons_self]
 
+/-- A minted handle whose queue has a first datagram is held. -/
+theorem ProgramOf.udp_head_held {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}
+    (program : ProgramOf o s state g r) {h : sockets.UdpHandle} (minted : h.tag ≠ 0#u64)
+    {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs state.sockets.udp h d) : h ∈ g.udps := by
+  obtain ⟨_, _, _, _, _, _, _, found, -⟩ := head
+  obtain ⟨_, e, _, _, _, named⟩ := udp_selected_named minted found.rowOf
+  exact (program.udps h).mpr ⟨e, named⟩
+
 #print axioms UdpHeadIs.same_rows
 
 end StackAccept

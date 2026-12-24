@@ -1,4 +1,4 @@
-import StackProofs.Top.Accept.ProgramOfFrame
+import StackProofs.Top.Accept.ProgramOfUdpTable
 
 /-! # The frame of `ProgramOf` for a call that writes UDP entries only
 
@@ -18,24 +18,13 @@ open StackGlue.Poll
 
 /-- The two ledgers say the same of the program's sockets but for the options, the error and the
 placed datagram of a UDP socket. -/
-structure Program.SameButUdpSockets (g g' : Program) : Prop where
-  tcps : g'.tcps = g.tcps
-  nm : g'.nm = g.nm
-  listens : g'.listens = g.listens
-  room : g'.room = g.room
-  shown : g'.shown = g.shown
-  options : g'.options = g.options
+structure Program.SameButUdpSockets (g g' : Program) : Prop extends Program.SameTcp g g' where
   udps : g'.udps = g.udps
   port : g'.port = g.port
   bound : g'.bound = g.bound
   drafted : g'.drafted = g.drafted
   next : g'.next = g.next
-  leaving : g'.leaving = g.leaving
-  tcpRows : g'.tcpRows = g.tcpRows
   udpRows : g'.udpRows = g.udpRows
-  over : g'.over = g.over
-  icmp : g'.icmp = g.icmp
-  abandoned : g'.abandoned = g.abandoned
   permitted : g'.permitted = g.permitted
 
 variable {p : PublicProfile}
@@ -76,54 +65,17 @@ theorem ProgramOf.frame_udp {o : Offsets} {s : Settings} {state state' : p.State
       polled = state'.ifaceState.now.micros.val ∧
       ∀ wake, PublicWakeSelected p.tcp p.udp state'.ifaceState state'.sockets wake →
         state'.ifaceState.stack.last_now.val < wake.val) :
-    ProgramOf o s state' g' r where
-  tcps := by
-    intro h
-    rw [same.tcps, before.tcps h]
-    exact exists_congr fun e => by simp only [TcpNamed, TcpEntryAt, tcp]
-  tcpOnce := by rw [same.tcps]; exact before.tcpOnce
-  unheld := by rw [same.tcps, same.nm]; exact before.unheld
-  tcpPlaces := by rw [tcp]; exact before.tcpPlaces
-  tcp := by
-    intro h e named
-    have named' : TcpNamed state.sockets h e := by simpa only [TcpNamed, TcpEntryAt, tcp] using named
-    have old := before.tcp h e named'
-    exact
-      { named := old.named
-        nm := by rw [same.nm]; exact old.nm
-        listens := by rw [same.listens]; exact old.listens
-        icmp := by rw [same.icmp]; exact old.icmp
-        abandoned := by rw [same.abandoned]; exact old.abandoned
-        options := by rw [same.options]; exact old.options
-        room := by
-          show (g'.room h).length = if e.room_epoch = state'.sockets.tcp.epoch then e.room.val else 0
-          rw [same.room, tcp]; exact old.room }
-  leaving := by
-    intro row e at'
-    rw [same.leaving, tcp]
-    exact before.leaving row e (by simpa only [TcpEntryAt, tcp] using at')
-  tcpRows := by
-    intro row e at'
-    rw [same.tcpRows]
-    exact before.tcpRows row e (by simpa only [TcpEntryAt, tcp] using at')
-  over := by rw [same.over, same.nm]; exact before.over
-  shown := before.shown.same same.shown same.nm
-  runs := by rw [same.nm, same.options]; exact before.runs
-  udps := by rw [same.udps]; exact before.udps_same_rows rows
-  udpOnce := by rw [same.udps]; exact before.udpOnce
-  udp := udp
-  udpRows := by rw [same.udpRows]; exact before.udpRows_same_rows rows
-  bound := by rw [same.udps, same.port, same.bound]; exact before.bound
-  unbound := by rw [same.port, same.bound]; exact before.unbound
-  permitted := by rw [same.udps, same.permitted]; exact before.permitted
-  next := by rw [same.next]; exact fun h d is => (before.next h d is).same_rows rows
-  drafted := by rw [same.drafted]; exact before.drafted
-  limit := limit
-  anyIp := anyIp
-  now := now
-  addrs := addrs
-  given := given
-  tcpNow := tcpNow
-  settled := settled
+    ProgramOf o s state' g' r :=
+  before.frame_udp_records tcp rfl rfl same.toSameTcp
+    { udps := by rw [same.udps]; exact before.udps_same_rows rows
+      udpOnce := by rw [same.udps]; exact before.udpOnce
+      udp := udp
+      udpRows := by rw [same.udpRows]; exact before.udpRows_same_rows rows
+      bound := by rw [same.udps, same.port, same.bound]; exact before.bound
+      unbound := by rw [same.port, same.bound]; exact before.unbound
+      permitted := by rw [same.udps, same.permitted]; exact before.permitted
+      next := by rw [same.next, same.udps]; exact fun h d is => (before.next h d is).imp_right (·.same_rows rows)
+      drafted := by rw [same.drafted]; exact before.drafted }
+    limit anyIp now addrs given tcpNow settled
 
 end StackAccept

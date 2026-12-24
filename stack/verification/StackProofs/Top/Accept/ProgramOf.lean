@@ -49,7 +49,6 @@ and no clause compares it with an answer.
   records of its layer. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open fictionet_interface_streams.tcp (TcpName)
 open UdpLayerSim UdpLayerTop
 open fictionet_interface_streams.tcp (TcpName)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -204,8 +203,8 @@ structure ProgramOf (o : Offsets) (s : Settings) (state : p.State) (g : Program)
   unbound : ∀ h, g.port h = none → g.bound h = none
   permitted : ∀ h ∈ g.udps, ∀ slot : Usize, slot.val = h.row.val →
     g.permitted h = permittedAt slot (ordinaryIn r.udpLog) false
-  /-- The datagram shown and not taken is the first in the socket's queue. -/
-  next : ∀ h d, g.next h = some d → UdpHeadIs state.sockets.udp h d
+  /-- The datagram shown and not taken is the first in the queue of a socket the program holds. -/
+  next : ∀ h d, g.next h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d
   drafted : ∀ h, g.drafted h ≤ r.ended.length
   limit : g.limit = state.ifaceState.stack.link.receive_limit
   anyIp : g.anyIp = state.ifaceState.stack.ip.host.config.any_ip

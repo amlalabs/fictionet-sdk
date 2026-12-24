@@ -1,3 +1,4 @@
+import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.ProgramOfTcpTable
 import StackProofs.Top.Accept.TcpRunsWith
 

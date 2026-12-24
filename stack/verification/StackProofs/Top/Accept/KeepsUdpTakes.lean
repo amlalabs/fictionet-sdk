@@ -47,12 +47,14 @@ private theorem keeps_written {n : Nat} {m : PublicModel p} {g told : Program} {
   have after := Program.after_sockets o s told step r {} g.tcpNow noPoll device rfl rfl
   obtain ⟨limit, anyIp, groups, asked, routes⟩ := face
   refine stands.program.udp_written minted selected written layer tag state_ generation pending
-    ⟨after.tcps.trans same.tcps, after.nm.trans same.nm, after.listens.trans same.listens,
-      after.room.trans same.room, after.shown.trans same.shown, after.options.trans same.options,
-      after.udps.trans same.udps, after.port.trans same.port, after.bound.trans same.bound,
-      after.drafted.trans same.drafted, after.next.trans same.next, after.leaving.trans same.leaving,
-      after.tcpRows.trans same.tcpRows, after.udpRows.trans same.udpRows, after.over.trans same.over,
-      after.icmp.trans same.icmp, after.abandoned.trans same.abandoned, after.permitted.trans same.permitted⟩
+    { same.sameTcp.then after with
+      udps := after.udps.trans same.udps
+      port := after.port.trans same.port
+      bound := after.bound.trans same.bound
+      drafted := after.drafted.trans same.drafted
+      next := after.next.trans same.next
+      udpRows := after.udpRows.trans same.udpRows
+      permitted := after.permitted.trans same.permitted }
     (after.draft.trans same.draft) (by rw [after.udpOptions]; exact options) (by rw [after.udpError]; exact error)
     (fun h ne => by rw [after.udpOptions, after.udpError]; exact others h ne)
     (((fields _ _ _).1.trans limit).trans stands.program.limit)

@@ -37,9 +37,9 @@ theorem ProgramOf.tcpTable {o : Offsets} {s : Settings} {state : p.State} {g : P
   ⟨program.tcps, program.tcpOnce, program.unheld, program.tcpPlaces, program.tcp, program.leaving,
     program.tcpRows, program.over, program.shown, program.runs⟩
 
-/-- A ledger that says the same of the sockets holds the same of the TCP table. -/
+/-- A ledger that says the same of the TCP sockets holds the same of the TCP table. -/
 theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : Program} {r : Records}
-    (table : TcpTableOf o s set g r) (same : Program.SameSockets g g') : TcpTableOf o s set g' r where
+    (table : TcpTableOf o s set g r) (same : Program.SameTcp g g') : TcpTableOf o s set g' r where
   tcps := by rw [same.tcps]; exact table.tcps
   tcpOnce := by rw [same.tcps]; exact table.tcpOnce
   unheld := by rw [same.tcps, same.nm]; exact table.unheld
@@ -60,6 +60,16 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   over := by rw [same.over, same.nm]; exact table.over
   shown := table.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact table.runs
+
+/-- Records with the same of TCP hold the same of the TCP table. -/
+theorem TcpTableOf.same_records {o : Offsets} {s : Settings} {set : p.Sockets} {g : Program} {r r' : Records}
+    (table : TcpTableOf o s set g r) (tcpLog : r'.tcpLog = r.tcpLog) (tcpEvents : r'.tcpEvents = r.tcpEvents) :
+    TcpTableOf o s set g r' := by
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r
+  obtain ⟨_, _, _, _, _, _, _, _, _⟩ := r'
+  simp only at tcpLog tcpEvents
+  subst tcpLog tcpEvents
+  exact { table with }
 
 /-- A set with the same TCP entries, the same TCP host and the same count of rooms' ends holds the same
 of the TCP table. -/
@@ -195,7 +205,7 @@ theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' :
   bound := by rw [same.udps, same.port, same.bound, udpLog]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted, udpLog]; exact before.permitted
-  next := by rw [same.next, udp]; exact before.next
+  next := by rw [same.next, same.udps, udp]; exact before.next
   drafted := by rw [same.drafted, ended]; exact before.drafted
   limit := limit
   anyIp := anyIp

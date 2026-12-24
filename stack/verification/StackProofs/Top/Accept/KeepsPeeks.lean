@@ -39,7 +39,7 @@ theorem ProgramOf.with_shown {state : p.State} {g : Program} {r : Records} (prog
 /-- A ledger that differs in the datagrams shown, when each is the first in its queue. -/
 theorem ProgramOf.with_next {state : p.State} {g : Program} {r : Records} (program : ProgramOf o s state g r)
     (next' : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo))
-    (holds : ∀ h d, next' h = some d → UdpHeadIs state.sockets.udp h d) :
+    (holds : ∀ h d, next' h = some d → h ∈ g.udps ∧ UdpHeadIs state.sockets.udp h d) :
     ProgramOf o s state { g with next := next' } r :=
   { program with
     tcp := fun h e named =>
@@ -119,6 +119,7 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     {h : sockets.UdpHandle} {most : Nat}
     {answer : core.result.Result (List U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError}
     (names : shownBy call = .udpShown h most answer)
+    (minted : h.tag ≠ 0#u64)
     (head : ∀ m, PublicReached p before m → ∀ d, answer = .Ok d → UdpHeadIs before.sockets.udp h d)
     (quietDevice : ∀ step, StepOf call step → step.read = []) : KeepsProgram o s call := by
   intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
@@ -145,7 +146,8 @@ private theorem keeps_udpShown {call : PublicCall p before before} (free : call.
     intro k d is
     by_cases here : k = h
     · subst here
-      exact head m stands.reached d (congrArg _ (by simpa [put] using is))
+      have here := head m stands.reached d (congrArg _ (by simpa [put] using is))
+      exact ⟨stands.program.udp_head_held minted here, here⟩
     · exact stands.program.next k d (by simpa [put, here] using is)
 
 theorem keepsProgram_tcpReadable (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
@@ -176,7 +178,7 @@ theorem keepsProgram_udpPeek (handle : sockets.UdpHandle) (minted : handle.tag �
     (answer : core.result.Result (Slice U8 × sockets.udp.UdpTo) sockets.udp.UdpRecvError)
     (ran : sockets.udp_calls.UdpSockets.peek p.udp before.sockets.udp handle = ok answer) :
     KeepsProgram o s (PublicCall.udpPeek (p := p) (before := before) handle minted answer ran) :=
-  keeps_udpShown rfl rfl (fun _ reached _ => udpPeek_head reached ran) fun _ shown => by
+  keeps_udpShown rfl rfl minted (fun _ reached _ => udpPeek_head reached ran) fun _ shown => by
     obtain ⟨_, _, _, onDevice⟩ := shown.device
     exact onDevice.1
 
@@ -184,7 +186,7 @@ theorem keepsProgram_udpPeekSlice (handle : sockets.UdpHandle) (minted : handle.
     (answer : core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError) (filled : Slice U8)
     (ran : sockets.udp_calls.UdpSockets.peek_slice p.udp before.sockets.udp handle out = ok (answer, filled)) :
     KeepsProgram o s (PublicCall.udpPeekSlice (p := p) (before := before) handle minted out answer filled ran) :=
-  keeps_udpShown rfl rfl (fun _ reached _ => udpPeekSlice_head reached ran) fun _ shown => by
+  keeps_udpShown rfl rfl minted (fun _ reached _ => udpPeekSlice_head reached ran) fun _ shown => by
     obtain ⟨_, _, _, onDevice⟩ := shown.device
     exact onDevice.1
 

@@ -198,6 +198,33 @@ theorem GivenOf.after {R MB : Usize} {face : iface.InterfaceOf R MB} {g : Progra
   have same := Program.after_given o s g step r more tcpNow nothing
   before.frame same.1 same.2.1 same.2.2
 
+/-- The two ledgers say the same of the TCP sockets. -/
+structure Program.SameTcp (g g' : Program) : Prop where
+  tcps : g'.tcps = g.tcps
+  nm : g'.nm = g.nm
+  listens : g'.listens = g.listens
+  room : g'.room = g.room
+  shown : g'.shown = g.shown
+  options : g'.options = g.options
+  leaving : g'.leaving = g.leaving
+  tcpRows : g'.tcpRows = g.tcpRows
+  over : g'.over = g.over
+  icmp : g'.icmp = g.icmp
+  abandoned : g'.abandoned = g.abandoned
+
+theorem Program.SameTcp.refl (g : Program) : Program.SameTcp g g :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem Program.SameSockets.sameTcp {g g' : Program} (same : Program.SameSockets g g') : Program.SameTcp g g' :=
+  { same with }
+
+theorem Program.SameTcp.then {a b c : Program} (first : Program.SameTcp a b) (then_ : Program.SameSockets b c) :
+    Program.SameTcp a c :=
+  ⟨then_.tcps.trans first.tcps, then_.nm.trans first.nm, then_.listens.trans first.listens,
+    then_.room.trans first.room, then_.shown.trans first.shown, then_.options.trans first.options,
+    then_.leaving.trans first.leaving, then_.tcpRows.trans first.tcpRows, then_.over.trans first.over,
+    then_.icmp.trans first.icmp, then_.abandoned.trans first.abandoned⟩
+
 variable {p : PublicProfile}
 
 /-- The two sets have the same entries, TCP rows held by the same connections, and the same epoch and clock of the TCP
@@ -290,7 +317,7 @@ theorem ProgramOf.frame_entries {o : Offsets} {s : Settings} {state state' : p.S
   bound := by rw [same.udps, same.port, same.bound]; exact before.bound
   unbound := by rw [same.port, same.bound]; exact before.unbound
   permitted := by rw [same.udps, same.permitted]; exact before.permitted
-  next := by rw [same.next]; exact fun h d is => (before.next h d is).same_rows entries.udpRows
+  next := by rw [same.next, same.udps]; exact fun h d is => (before.next h d is).imp_right (·.same_rows entries.udpRows)
   drafted := by rw [same.drafted]; exact before.drafted
   limit := limit
   anyIp := anyIp

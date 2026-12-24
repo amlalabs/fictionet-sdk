@@ -142,7 +142,7 @@ theorem StandsWith.keeps_tcp (stands : StandsWith o s n before m g r) (has : cal
   have toldUdp : Program.SameUdp g (told.reported (tcpHostEvents calls)) := { sameUdp with }
   obtain ⟨_, ran, at_, -⟩ := shown.device
   exact stands.program.frame_tcp_records udp (List.append_nil _) (List.append_nil _)
-    (toldUdp.then same) (table.same same) held.limit held.anyIp ⟨_, ran, at_⟩ ⟨_, shown.addressing, rfl⟩ held.givenOf
+    (toldUdp.then same) (table.same same.sameTcp) held.limit held.anyIp ⟨_, ran, at_⟩ ⟨_, shown.addressing, rfl⟩ held.givenOf
     (stands.program.tcpNow.trans (congrArg UScalar.val now).symm)
     fun _ last => nomatch (unsettled _ _ _ _).symm.trans last
 
