@@ -41,11 +41,19 @@ variable (o : Offsets) (s : Settings) (r : Records) (noRoom : Prop)
 
 /-! ## TCP -/
 
+/-- The ACK `x` came while nothing was in flight, and the window is zero before it or after it. A first segment that the
+layer below put off then waits as a window probe does: "The transmitting host SHOULD send the first zero-window probe when a zero
+window has existed for the retransmission timeout period" (RFC 9293 3.8.6.1). So its timer starts again at this ACK, as
+`deferredRtoOrigin` of `rfc/tcp` has it. `TcpLate.probe` counts from the time the window closed, whatever ACKs come after. -/
+def AckAtZeroWindow (a : Agreed) (before : TcpEntries) (x : Rx) (more : RecvMore) : Prop :=
+  x.seg.header.flags.ack = true ∧ x.d.action = .process ∧ earliestOutstanding a (proj before) = none ∧
+    (zeroWindowRegime a (proj before) = true ∨ zeroWindowRegime a (proj (before ++ [.received x more])) = true)
+
 /-- The entry starts, or starts again, the retransmission timer of the segment at `y`. -/
 def startsTimer (a : Agreed) (before : TcpEntries) (y : UInt32) : Entry fictionet_interface_datagrams.IcmpMessage → Prop
   | .sent x _ => occupies x.seg y = true
   | .lowerDeferred _ seq _ => seq = y
-  | .received x _ => acksNew a (proj before) x = true ∨ EchoAtOneSegment a before x
+  | .received x more => acksNew a (proj before) x = true ∨ EchoAtOneSegment a before x ∨ AckAtZeroWindow a before x more
   | .timerExpired _ => True
   | _ => False
 
