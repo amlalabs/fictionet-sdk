@@ -75,7 +75,7 @@ theorem PublicCall.Saw.lowerShown {before after : p.State} {call : PublicCall p 
     · exact (made sent).elim
   cases call with
   | poll _ _ _ _ | pollEgress _ _ _ _ | pollIngressSingle _ _ _ _ | pollMaintenance _ _ _ _ =>
-    exact saw.of_poll rfl
+    exact (saw.of_poll rfl).1
   | setIpAddrs _ _ _ _ =>
     rcases saw.of_setting rfl with ⟨_, rfl, _, rfl⟩ | ⟨_, _, _, _, _, _, link, ip, _, _, _, _, adds, _, rfl⟩
     · exact ⟨(fun _ no => nomatch no), (fun _ no => nomatch no), (fun _ => ⟨rfl, rfl⟩), (fun no => nomatch no)⟩
