@@ -44,7 +44,7 @@ theorem tellsUdp_options (program : ProgramOf o s before g r) {handle : sockets.
     (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle asked = ok (answer, next))
     (r' : Records) (addressing : iface.Addressing) :
     TellsUdp s r' addressing [] [] g
-      (match answer with
+      (match (generalizing := false) answer with
         | .Ok _ => { g with udpOptions := put g.udpOptions handle asked }
         | .Err _ => g)
       (.udpOptions handle asked answer) := by
@@ -64,7 +64,7 @@ theorem tellsUdp_error (program : ProgramOf o s before g r) {handle : sockets.Ud
     (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next))
     (r' : Records) (addressing : iface.Addressing) :
     TellsUdp s r' addressing [] [] g
-      (match answer with
+      (match (generalizing := false) answer with
         | .Ok _ => { g with udpError := put g.udpError handle none }
         | .Err _ => g)
       (.udpError handle answer) := by
@@ -115,7 +115,7 @@ theorem tellsUdp_setUdpOptions (program : ProgramOf o s before g r) {handle : so
     (shown : StepOf (PublicCall.setUdpOptions (p := p) (before := before) handle minted asked answer table ran) step) :
     TellsUdp s (r.and (recordsSeen seen items)) step.addressing (acceptedIn (recordsSeen seen items).udpLog)
       (udpCalls (ordinaryIn (recordsSeen seen items).udpLog)) g
-      (match answer with
+      (match (generalizing := false) answer with
         | .Ok _ => { g with udpOptions := put g.udpOptions handle asked }
         | .Err _ => g)
       step.call := by
@@ -134,7 +134,7 @@ theorem tellsUdp_takeUdpError (program : ProgramOf o s before g r) {handle : soc
     (shown : StepOf (PublicCall.takeUdpError (p := p) (before := before) handle minted answer table ran) step) :
     TellsUdp s (r.and (recordsSeen seen items)) step.addressing (acceptedIn (recordsSeen seen items).udpLog)
       (udpCalls (ordinaryIn (recordsSeen seen items).udpLog)) g
-      (match answer with
+      (match (generalizing := false) answer with
         | .Ok _ => { g with udpError := put g.udpError handle none }
         | .Err _ => g)
       step.call := by

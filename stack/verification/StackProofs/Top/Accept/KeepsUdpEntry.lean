@@ -48,7 +48,8 @@ private theorem keeps_entry {n : Nat} {m : PublicModel p} {g : Program} {r : Rec
   obtain ⟨noPoll, nothing, unpolled, fields⟩ := quiet
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, unpolled] using clock
   rw [Records.and_nothing]
-  exact stands.program.udp_written minted selected written tag state_ generation pending
+  exact stands.program.udp_written (told := { g with udpOptions := options', udpError := error' })
+    minted selected written tag state_ generation pending
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl
     options optionsElse error errorElse
     (Program.after_sockets o s _ step r {} g.tcpNow noPoll device rfl rfl)
@@ -74,7 +75,8 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
   rw [said] at told_
   have refused : ∀ (same : before.sockets.udp = next) (kept : told = g),
       ProgramOf o s (before.withUdp next)
-        (told.after o s step (r.and (recordsSeen [] [])) (recordsSeen [] []) tcpNow) (r.and (recordsSeen [] [])) := by
+        (told.after o s step (r.and (recordsSeen (p := p) [] [])) (recordsSeen (p := p) [] []) tcpNow)
+        (r.and (recordsSeen (p := p) [] [])) := by
     rintro rfl rfl
     have t : tcpNow = told.tcpNow := by simpa [TcpClock, said, shownBy, polls] using clock
     subst t
@@ -92,8 +94,8 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
     obtain ⟨-, named⟩ := udp_written_named minted selected written
     exact keeps_entry stands shown (.inl ⟨_, _, _, said⟩) device clock minted selected written rfl rfl rfl rfl
       (options' := put g.udpOptions handle asked) (error' := g.udpError)
-      (by first | exact if_pos rfl | simp [put])
-      (fun h ne => by first | exact if_neg ne | simp [put, ne]) (stands.program.udp handle entry named).error
+      (ite_eq_left rfl)
+      (fun _ ne => ite_eq_right ne) (stands.program.udp handle entry named).error
       (fun _ _ => rfl)
 
 theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
@@ -127,8 +129,8 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
     exact keeps_entry stands shown (.inr ⟨_, _, said⟩) device clock minted selected written rfl rfl rfl rfl
       (options' := g.udpOptions) (error' := put g.udpError handle none)
       (stands.program.udp handle entry named).options (fun _ _ => rfl)
-      (by first | exact if_pos rfl | simp [put])
-      (fun h ne => by first | exact if_neg ne | simp [put, ne])
+      (ite_eq_left rfl)
+      (fun _ ne => ite_eq_right ne)
 
 #print axioms keepsProgram_setUdpOptions
 #print axioms keepsProgram_takeUdpError
