@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNetTraceCall
+import StackProofs.Acceptance.PublicCall
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesReached
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
