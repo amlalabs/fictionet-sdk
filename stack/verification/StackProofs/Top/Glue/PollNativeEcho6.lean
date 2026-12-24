@@ -38,9 +38,7 @@ theorem echo6_accounted {s : StackDriven.IpState R MB} {q : Whole.State} {st st'
   obtain ⟨at_, _, _, facts⟩ := step_icmp6_facts (arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig]))
   rw [host] at facts
   have accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) (wire p.val) 58 at_ :=
-    ⟨facts.accepted.1, facts.accepted.2.1, by
-      rw [← facts.accepted.2.2, walkFrom_same (cfg := hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address })
-        (other := hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) none post.sg6) rfl rfl]⟩
+    (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp facts.accepted
   have owes : st'.q.owed = q.owed ++ post.owe := by rw [facts.state_eq]
   obtain ⟨went, absent⟩ := echo6_answer (q := q) (r4 := st.routes4) inv.paths clean fits accepted facts.answer rfl echo
     (fun none_ => post.silent at_ none_ accepted)

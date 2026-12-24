@@ -42,8 +42,7 @@ theorem frag6_accounted {now position field : Nat} {t : U64} {address sg6 : Opti
   rw [taken] at kept
   obtain ⟨_, well, addressed, read, _⟩ := arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig])
   have walk : walked (hostConfigTaking (st.hostConfig c₀) { v6 := address }) p = .fragment position field := by
-    rw [walked, walkFrom_same (cfg := hostConfigTaking (st.hostConfig c₀) { v6 := address })
-      (other := hostConfigWithStatic (hostConfigTaking (st.hostConfig c₀) { v6 := address }) none sg6) rfl rfl]
+    rw [walked, ← walkFrom_withStatic (sg4 := none) (sg6 := sg6)]
     exact read
   refine ⟨?_, fun _ more added f member => ?_, ?_⟩
   · simp only [StackAccept.Explained, event]

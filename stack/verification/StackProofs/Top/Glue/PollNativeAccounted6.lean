@@ -120,8 +120,7 @@ theorem dropFull6_accounted {p : List UInt8} {mc : Bool} {now : Nat} {t : U64} {
   · simp only [StackAccept.Arrived, event, taken, Told6]
     refine .inr (.inr ⟨position, field, ?_, ?_, .inr (.inr (.inr
       ⟨fun e held => (used e held).1, full, fun e held => Nat.lt_of_le_of_lt after (used e held).2⟩))⟩)
-    · rw [walked, walkFrom_same (cfg := hostConfigTaking (st.hostConfig c₀) { v6 := address })
-        (other := hostConfigWithStatic (hostConfigTaking (st.hostConfig c₀) { v6 := address }) none sg6) rfl rfl]
+    · rw [walked, ← walkFrom_withStatic (sg4 := none) (sg6 := sg6)]
       exact walk
     · exact (queueable_same (by rfl)).mp queueable
 

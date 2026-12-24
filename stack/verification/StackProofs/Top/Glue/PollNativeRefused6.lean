@@ -57,7 +57,7 @@ theorem refused6_of_stops (decode : fictionet_proto_ip.ipv6.decode
   obtain ⟨wrong, within⟩ := decode6_error decode named
   refine ⟨stops, addressed, ?_, kept⟩
   have walk := walk_not_noNext_of_decode_err c e4 e6 g4 g6 (wire p.val) named wrong within stops.2.2.1 stops.2.2.2.1
-  rwa [walked, walkFrom_same (cfg := hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (other := hostOf c e4 e6 g4 g6) rfl rfl]
+  rwa [walked, walkFrom_taking]
 
 /-- The native decoder refuses a packet for this host, and the host has a message for the error. -/
 theorem refused6_of_decode {code pointer : Nat} (decode : fictionet_proto_ip.ipv6.decode

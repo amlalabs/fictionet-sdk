@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollAnyIpV4Arrival
 import StackProofs.Top.Glue.PollNativeOrderedRouter4
 import StackProofs.Top.Glue.PollNativeErrorsCounted4
-import IpLayer.Step.V4.Refused
+import IpLayer.Top.Report4
 
 /-! # Why a refused IPv4 datagram gets no error, and where its error goes
 
@@ -72,11 +72,10 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : L
 no longer has the address the datagram was sent to. -/
 theorem refused4_not_allowed (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
     {h : fictionet_proto_ip.ipv4.Header} (info : TakenPost p h) {cast : fictionet_interface_packets.LinkCast}
-    {class_ : v4.Cast4} {top24 top28 : U32} (top24Is : top24.val = h.source.val / 2 ^ 24)
-    (top28Is : top28.val = h.source.val / 2 ^ 28)
+    {class_ : v4.Cast4}
     (ours : class_ = .Ours ↔ Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) (castOf cast) ∧
       (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true ∧ cast ≠ .Broadcast)
-    (no : mayReport4Bool class_ cast top24 top28 = false)
+    (no : ¬ (class_ = .Ours ∧ cast = .Unicast ∧ h.source.val / 2 ^ 24 ≠ 0 ∧ h.source.val / 2 ^ 28 ≠ 15))
     (handed : Handed4 (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)) :
     let cfg := hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)
     Icmp4ErrorForbidden (errorContext4 cfg cfg.upper4).srcIsBroadcast
@@ -101,26 +100,23 @@ theorem refused4_not_allowed (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) {
       loopback4_natBytes]
     exact notLoop
   have isOurs := ours.mpr ⟨⟨destined, handed.source, fun no => by cases no⟩, own, fun no => by cases no⟩
-  subst isOurs
   have header := datagram4_header_eq (wire p.val) handed.well_formed
   have source : (BitVec.ofNat 32 (v4Src (datagram4 (wire p.val)))).toNat = h.source.val := by
     rw [header.src, ← info.source_eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (u32_lt h.source)]
-  have either : top24 = 0#u32 ∨ top28 = 15#u32 := by
+  have either : h.source.val / 2 ^ 24 = 0 ∨ h.source.val / 2 ^ 28 = 15 := by
     by_contra both
     push Not at both
-    simp [mayReport4Bool, both.1, both.2] at no
+    exact no ⟨isOurs, rfl, both⟩
   left
   unfold Icmp4ErrorForbidden
   rcases either with zero | classE
   · refine .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ?_)))))))
     unfold v4IsThisNetwork
-    rw [source, ← top24Is, zero]
-    rfl
+    rwa [source]
   · by_cases all : v4IsLimitedBroadcast (BitVec.ofNat 32 (v4Src (datagram4 (wire p.val))))
     · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl all))))))))))
     · refine .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨?_, all⟩)))))))))))
-      rw [source, ← top28Is, classE]
-      rfl
+      rwa [source]
 
 #print axioms RefusedMessage4.counts
 #print axioms refused4_not_allowed

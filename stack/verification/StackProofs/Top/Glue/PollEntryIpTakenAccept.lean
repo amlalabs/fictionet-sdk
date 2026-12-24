@@ -51,6 +51,17 @@ theorem walkFrom_same {cfg other : HostConfig} (options : cfg.knownOption6 = oth
 theorem walkFrom_taking {cfg : HostConfig} {taken : TakenAddress} :
     walkFrom (hostConfigTaking cfg taken) = walkFrom cfg := walkFrom_same rfl rfl
 
+theorem walkFrom_withStatic {cfg : HostConfig} {sg4 : Option U32} {sg6 : Option U128} :
+    walkFrom (hostConfigWithStatic cfg sg4 sg6) = walkFrom cfg := walkFrom_same rfl rfl
+
+/-- What a host accepts does not depend on its default routers. -/
+theorem accepted6_hostConfigWithStatic_iff (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128)
+    (p : Bytes) (pr pos : Nat) :
+    Accepted6 (hostConfigWithStatic cfg sg4 sg6) p pr pos ↔ Accepted6 cfg p pr pos := by
+  unfold Accepted6
+  rw [walkFrom_withStatic]
+  rfl
+
 private theorem firstHeaderEnd_same {cfg other : HostConfig}
     (read : protocolConfig6 cfg = protocolConfig6 other) (p : List UInt8) (limit : Nat) :
     ∀ fuel next pos, firstHeaderEnd cfg p limit fuel next pos = firstHeaderEnd other p limit fuel next pos

@@ -36,6 +36,13 @@ theorem selectRoute4_ordered (table : Slice routes.Route4) (len : Usize) (dst : 
   rw [Result.ok_injective ran]
   exact ordered
 
+/-- While no router is known to have failed, none is one to replace. -/
+theorem not_replaceable {cfg : HostConfig} {paths : HostPaths} {ipv6 : Bool} {gateway : List UInt8}
+    (sound : paths.failed = []) : ¬ Replaceable cfg paths ipv6 gateway := by
+  rintro ⟨-, failed, -⟩
+  rw [sound] at failed
+  cases failed
+
 /-- With the router its table gives as the only default router, a host has the first hops the
 ordered table gives, while no router is known to have failed. -/
 theorem orderedFirstHop_of_router4 {cfg : HostConfig} {router : Option U32} {address : TakenAddress}
@@ -46,19 +53,15 @@ theorem orderedFirstHop_of_router4 {cfg : HostConfig} {router : Option U32} {add
     OrderedFirstHopWithStatic (hostConfigTaking cfg address) r4 r6 paths now k hop := by
   obtain ⟨ipv6, source, destination, tos⟩ := k
   cases four
-  have usable (some_ : HostConfig) (g : List UInt8) : ¬ Replaceable some_ paths false g := by
-    rintro ⟨-, failed, -⟩
-    rw [sound] at failed
-    cases failed
   cases first with
   | onLink here => exact .onLink here
-  | cached e remote found _ legal => exact .cached e remote found (usable _ _) legal
+  | cached e remote found _ legal => exact .cached e remote found (not_replaceable sound) legal
   | byDefault _ remote noEntry listed _ legal =>
     have empty : ∀ e, paths.route ⟨false, source, destination, tos⟩ = some e →
         Replaceable (hostConfigTaking cfg address) paths false e.gateway :=
-      fun e found => (usable _ _ (noEntry e found)).elim
+      fun e found => (not_replaceable sound (noEntry e found)).elim
     cases router with
-    | none => exact .byDefault _ remote empty chosen listed (usable _ _) legal
+    | none => exact .byDefault _ remote empty chosen listed (not_replaceable sound) legal
     | some gw =>
       have same : hop = natBytes 4 gw.val := List.mem_singleton.mp listed
       subst same

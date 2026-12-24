@@ -30,21 +30,17 @@ theorem router4_of_orderedFirstHop {cfg : HostConfig} {router : Option U32} {add
     FirstHop (hostConfigTaking (hostConfigWithStatic cfg router none) address) paths k hop := by
   obtain ⟨ipv6, source, destination, tos⟩ := k
   cases four
-  have usable (some_ : HostConfig) (g : List UInt8) : ¬ Replaceable some_ paths false g := by
-    rintro ⟨-, failed, -⟩
-    rw [sound] at failed
-    cases failed
   cases first with
   | onLink here => exact .onLink here
-  | cached e remote found _ legal => exact .cached e remote found (usable _ _) legal
+  | cached e remote found _ legal => exact .cached e remote found (not_replaceable sound) legal
   | static4 gw _ remote noEntry matched legal =>
     obtain rfl : router = some gw := OrderedRoute4Match.unique chosen matched
-    exact .byDefault _ remote (fun e found => (usable _ _ (noEntry e found)).elim)
-      (List.mem_singleton.mpr rfl) (usable _ _) legal
+    exact .byDefault _ remote (fun e found => (not_replaceable sound (noEntry e found)).elim)
+      (List.mem_singleton.mpr rfl) (not_replaceable sound) legal
   | static6 _ six => cases six
   | byDefault _ remote noEntry noStatic listed _ legal =>
     obtain rfl : router = none := OrderedRoute4Match.unique chosen noStatic
-    exact .byDefault _ remote (fun e found => (usable _ _ (noEntry e found)).elim) listed (usable _ _) legal
+    exact .byDefault _ remote (fun e found => (not_replaceable sound (noEntry e found)).elim) listed (not_replaceable sound) legal
 
 /-- The native next hop to the source of the IPv4 datagram `p`, from an address the host holds or
 takes in for `p`, is the first hop with the router the table gives. -/

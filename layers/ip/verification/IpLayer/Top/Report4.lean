@@ -1,10 +1,13 @@
 import IpLayer.Top.Join.HostParts
 import IpLayer.Lemmas.V4.CutToFit
 import IpLayer.Lemmas.V4.Deliver.PathReport4Facts
+import IpLayer.Lemmas.V4.Base.Taken
+import IpLayer.Lemmas.V4.Refused
 import FictionetLayerIp.Groups.v4_report
+import FictionetLayerIp.Groups.v4_refused
 import Library
 
-/-! # What `v4::report` answers
+/-! # What `v4::report` and `v4::refused` answer
 
 `v4::report` (`layers/ip/src/v4.rs`) makes the ICMPv4 error about a datagram.
 It sends none about a datagram RFC 1122 section 3.2.2 forbids one for, and none
@@ -14,7 +17,8 @@ sends that error, its quote cut to the MTU, when the rate lets it (`ReportAnswer
 
 This is IP's one file that opens `v4.report`: `v4_report_runs` runs it,
 `v4_report_commutes` moves it past a change to fields it does not read, and
-`v4_report_keeps` says which fields it leaves. -/
+`v4_report_keeps` says which fields it leaves. `v4_refused_runs` says when
+`v4::refused` calls it, and with what. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -190,6 +194,56 @@ theorem v4_report_runs {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       obtain ⟨cut, fitted, _⟩ := v4_cut_to_fit_runs host.config.mtu quote
       rw [ite_eq_left rfl, quote_run, bind_ok, fitted, bind_ok]
       exact .sent leaves limited (by rw [quote_val (by omega) quote_run, quoted_eq]) fitted
+
+/-- The code of the Destination Unreachable about a refusal (RFC 792). -/
+abbrev unreachableCode : Refused → U8
+  | .Protocol => 2#u8
+  | .Port => 3#u8
+
+/-- What `v4.refused` does about the octets `p`: nothing when they are no IPv4 datagram the host
+reads, or hold an ICMP message; else it reports the datagram, without the octets behind it. -/
+inductive RefusedAnswer (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
+    Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
+  | unread (no : ¬ (WellFormed4 (wire p.val) ∧ Clean4 (wire p.val))) :
+      RefusedAnswer mem host now cast p why (ok host)
+  | icmp (is_ : v4Protocol (wire p.val) = 1) : RefusedAnswer mem host now cast p why (ok host)
+  | reported {h : fictionet_proto_ip.ipv4.Header} {d : Slice U8} (read : TakenPost p h)
+      (other : h.protocol ≠ v4.ICMP) (datagram : wire d.val = datagram4 (wire p.val))
+      (length : d.length = h.total_len.val) :
+      RefusedAnswer mem host now cast p why
+        (v4.report mem host now cast h d (.V4DestinationUnreachable (unreachableCode why) .Unused))
+
+/-- `v4.refused` answers so. -/
+theorem v4_refused_runs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
+    RefusedAnswer mem host now cast p why (v4.refused mem host now cast p why) := by
+  obtain ⟨found, run, read⟩ := Library.ok_of_spec (taken_spec p)
+  unfold v4.refused
+  rw [run, bind_ok]
+  cases found with
+  | none => exact .unread read
+  | some h =>
+    dsimp only
+    by_cases icmp : h.protocol = v4.ICMP
+    · rw [ite_eq_left icmp]
+      exact .icmp (by rw [← read.protocol_eq, icmp]; unfold v4.ICMP; rfl)
+    have inside : h.total_len.val ≤ p.length := by
+      have := read.well_formed.fields.total_le_len
+      rw [read.total_len_eq]
+      simpa [Slice.length] using this
+    obtain ⟨d, cut, value, _⟩ := Library.ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := h.total_len } p inside)
+    have cut : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
+        { «end» := h.total_len } = ok d := cut
+    have taken : d.val = p.val.take h.total_len.val := by rw [value]; simp [List.slice]
+    have reported := RefusedAnswer.reported (mem := mem) (host := host) (now := now) (cast := cast) (why := why)
+      (d := d) read icmp (by rw [taken, read.total_len_eq, wire_take]; rfl)
+      (by simp only [Slice.length, taken, List.length_take]; exact Nat.min_eq_left inside)
+    rw [ite_eq_right icmp]
+    cases why <;> (simp only [bind_ok]; rw [cut, bind_ok]; exact reported)
 
 /-- A change to fields `v4.report` neither reads nor writes may come before it or after it. -/
 theorem v4_report_commutes {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

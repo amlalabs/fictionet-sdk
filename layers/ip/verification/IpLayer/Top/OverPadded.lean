@@ -20,6 +20,9 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
+private theorem hopByHop_beq (nh : Nat) : decide (nh = nhHopByHop) = (nh == 0) := by
+  unfold nhHopByHop; cases h : (nh == 0) <;> simp_all
+
 private theorem overPadded_walk {cfg : HostConfig} {p : List UInt8} :
     ∀ (fuel other nh position field : Nat) (first : Bool), overPadded cfg p fuel nh position first = true →
       (∃ code at_ exempt, walk cfg p (limit6 p) (multicast6 (destination6 p)) other nh position field first = .problem code at_ exempt) ∨
@@ -143,13 +146,11 @@ private theorem overPadded_of_chain {cfg : HostConfig} {p : List UInt8} (inside 
         simp; omega
       have finish : position + 2 + ((l.drop 2).take (8 + 8 * byteAt p (position + 1) - 2)).length =
           position + (8 + 8 * byteAt p (position + 1)) := by omega
-      have hop : decide (nh = nhHopByHop) = (nh == 0) := by
-        unfold nhHopByHop; cases h : (nh == 0) <;> simp_all
       have same := inner.eq_slice (by omega)
       rw [size] at same
       rw [ite_eq_left (by simp only [nhHopByHop, nhDestination, nhRouting] at late extension routing; grind), ite_eq_right (by omega)]
       dsimp only [slice] at limit same ⊢
-      rw [hop] at limit
+      rw [hopByHop_beq] at limit
       cases over : optionLimitStop 8 (position + 2) 0 0 ((l.drop 2).take (8 + 8 * byteAt p (position + 1) - 2)) with
       | some rejected =>
         rw [over] at limit
@@ -236,12 +237,10 @@ private theorem silentOption_of_chain {cfg : HostConfig} {p : List UInt8} (insid
         simp; omega
       have finish : position + 2 + ((l.drop 2).take (8 + 8 * byteAt p (position + 1) - 2)).length =
           position + (8 + 8 * byteAt p (position + 1)) := by omega
-      have hop : decide (nh = nhHopByHop) = (nh == 0) := by
-        unfold nhHopByHop; cases h : (nh == 0) <;> simp_all
       have same := inner.eq_slice (by omega)
       rw [size] at same
       dsimp only [slice] at limit over same ⊢
-      rw [hop] at limit ⊢
+      rw [hopByHop_beq] at limit ⊢
       rw [← same] at over
       have soft := IpLayerV6.walkOptions_soft_only (protocolConfig6 cfg) (nh == 0) position (v6PayloadLength p) _ (position + 2)
         ((l.drop 2).take (8 + 8 * byteAt p (position + 1) - 2)) (Nat.le_refl _)

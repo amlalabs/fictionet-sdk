@@ -152,22 +152,6 @@ theorem runs_trans {step : IpEvolvedState → IpNativeRoutedEv → IpEvolvedStat
   | nil here => subst here; simpa using first
   | snoc _ more grown => rw [← List.append_assoc]; exact grown.snoc more
 
-/-- A run of one event of the timer. -/
-theorem TimerRun.of_one {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [e] st') (event : TimerEvent c₀ st e) :
-    TimerRun c₀ st [e] st' := by
-  generalize one : [e] = log at run
-  cases run with
-  | nil _ => cases one
-  | @snoc before mid _ last earlier step =>
-    obtain ⟨none, same⟩ := List.append_inj' (s₁ := []) one rfl
-    subst none
-    cases same
-    generalize empty : ([] : List IpNativeRoutedEv) = log at earlier
-    cases earlier with
-    | nil here => subst here; exact (Machines.Rfc.Runs.nil (init := (· = _)) rfl).snoc (log := []) ⟨step, event⟩
-    | snoc _ _ => simp at empty
-
 /-- A run whose events are the timer's at every state is a run of the timer. -/
 theorem TimerRun.of_events {c₀ : Config} {st st' : IpEvolvedState} {es : List IpNativeRoutedEv}
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')

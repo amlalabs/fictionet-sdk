@@ -79,9 +79,7 @@ theorem EndSaid6.reason {s : StackDriven.IpState R MB} {q q' : Whole.State} {t :
     intro echo clean
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, position, _, _, read, answer, after⟩ := takenStep_plain rfl step
     have accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) full 58 position :=
-      ⟨read.1, read.2.1, by
-        rw [← read.2.2, walkFrom_same (cfg := hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address })
-          (other := hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) none sg6) rfl rfl]⟩
+      (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp read
     have same := answer6_keeps_paths answer
     rw [same] at after
     rw [after] at inv

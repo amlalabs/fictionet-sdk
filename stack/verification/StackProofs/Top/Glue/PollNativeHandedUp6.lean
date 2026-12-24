@@ -23,9 +23,8 @@ variable {c₀ : Config} {st st' : IpEvolvedState}
 theorem recv6_accepted {cfg : HostConfig} {sg6 : Option U128} {p : List UInt8} {mc : Bool} {pr : Nat}
     {d : Received} (up : Recv6 (hostConfigWithStatic cfg none sg6) p mc (.transport pr d)) :
     ∃ position, Accepted6 cfg p pr position := by
-  obtain ⟨position, ⟨well, addressed, walk⟩, -⟩ := up
-  exact ⟨position, well, addressed, by
-    rw [← walk, walkFrom_same (cfg := cfg) (other := hostConfigWithStatic cfg none sg6) rfl rfl]⟩
+  obtain ⟨position, accepted, -⟩ := up
+  exact ⟨position, (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp accepted⟩
 
 /-- A packet the host accepts is not one it drops whatever it is. -/
 theorem accepted6_not_dropped {cfg : HostConfig} {loopback : Bool} {p : List UInt8} {pr position : Nat}

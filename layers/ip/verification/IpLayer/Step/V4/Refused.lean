@@ -1,4 +1,4 @@
-import IpLayer.Lemmas.V4.Report
+import IpLayer.Top.Report4
 import IpLayer.Lemmas.SpecFields.Accept4
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.WireSpec
@@ -50,9 +50,6 @@ theorem v4_refused_spec
     (p : Slice U8) (why : Refused) :
     ∃ h' owe, V4RefusedPost mem c e4 e6 g4 g6 s q now t cast p why h' owe := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  have hlen : (wire p.val).length = p.length := by simp [Slice.length]
-  have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
-  let hb : Whole.HandBack := match why with | .Protocol => .noTransport | .Port => .noPort
   have hnone : ∀ (h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       v4.refused mem s.host now cast p why = ok h' →
       IpInv mem c e4 e6 g4 g6 { s with host := h' } q →
@@ -67,31 +64,13 @@ theorem v4_refused_spec
       now_kept := hnow' }⟩
     have : { q with owed := q.owed ++ [] } = q := by cases q; simp
     rw [this]; exact hinv'
-  obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
-  cases ot with
-  | none =>
-    exact hnone s.host (by unfold v4.refused; rw [hot, bind_ok]) hinv rfl rfl
-  | some h =>
+  have ran := v4_refused_runs mem s.host now cast p why
+  generalize href_step : v4.refused mem s.host now cast p why = refused at ran
+  cases ran with
+  | unread | icmp => exact hnone s.host href_step hinv rfl rfl
+  | @reported h dslice htaken hp1 hdslice_w hdslice_len =>
     obtain ⟨hwf, hclean, _, _, hhl, htl, _, _, _, _, hfo, _, hpr, hsrc, hdst⟩ := htaken
-    by_cases hp1 : h.protocol = 1#u8
-    · exact hnone s.host (by unfold v4.refused; rw [hot, bind_ok]; simp [hicmp_n, hp1]) hinv rfl rfl
-    have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; rfl))
-    obtain ⟨dslice, hdslice, hdslice_eq, hdslice_len⟩ := ok_of_spec (show
-        core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) p
-          { «end» := h.total_len } ⦃ sl =>
-          sl.val = p.val.slice 0 h.total_len.val ∧ sl.length = h.total_len.val ⦄ by
-      step as ⟨sl, hsl⟩
-      exact ⟨hsl, by simp [Slice.length, hsl, List.slice, show h.total_len.val ≤ p.val.length from by
-        have := hwf.fields.total_le_len; rw [hlen] at this; rw [htl]; simpa [Slice.length] using this]⟩)
-    have hdslice_w : wire dslice.val = datagram4 (wire p.val) := by
-      rw [hdslice_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
-    let codeU : U8 := match why with | .Protocol => 2#u8 | .Port => 3#u8
-    have href_step : v4.refused mem s.host now cast p why =
-        v4.report mem s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) := by
-      unfold v4.refused
-      rw [hot, bind_ok]; dsimp only
-      simp only [hicmp_n, hp1, ↓reduceIte, bind_ok, hdslice]
-      cases why <;> simp [codeU, bind_ok]
+    have hp1v : v4Protocol (wire p.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr, e]; unfold v4.ICMP; rfl))
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
         hinv.groups4Len hinv.groups4Take hinv.none_taken4 (by rw [hinv.cfgEq]) h.source h.destination cast)
@@ -114,8 +93,8 @@ theorem v4_refused_spec
       rw [hhl]; unfold v4HeaderLen
       have : v4Ihl (wire p.val) < 16 := by unfold v4Ihl; omega
       omega
-    have answer := v4_report_runs (d := dslice) (.V4DestinationUnreachable codeU .Unused) hac hhl60
-      (fun icmp => absurd (icmp.trans hicmp_n) hp1) hfirst hlim4_ok
+    have answer := v4_report_runs (d := dslice) (.V4DestinationUnreachable (unreachableCode why) .Unused) hac hhl60
+      (fun icmp => absurd icmp hp1) hfirst hlim4_ok
     rw [← href_step] at answer
     generalize hran : v4.refused mem s.host now cast p why = result at answer
     cases answer with
@@ -159,8 +138,8 @@ theorem v4_refused_spec
         · unfold v4HeaderLen v4Ihl; rw [hb0, hlen_s1]; exact hhl_le_q
       obtain ⟨h', hsend⟩ :=
         v4_send_spec mem c e4 e6 g4 g6 { s with host := host1 } q hinv1 h.destination h.source
-          (.V4DestinationUnreachable codeU .Unused) s1
-          (.destinationUnreachable codeU.bv none (wire s1.val))
+          (.V4DestinationUnreachable (unreachableCode why) .Unused) s1
+          (.destinationUnreachable (unreachableCode why).bv none (wire s1.val))
           ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ hs1_qok (by
             have h96 : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
             omega)
@@ -168,7 +147,7 @@ theorem v4_refused_spec
       have hlim' := hsend.limit
       have hnow' := hsend.now
       have hsend_res := hsend.outcome
-      have hv4s' : v4.send mem host1 (h.destination, h.source) (.V4DestinationUnreachable codeU .Unused) s1 = ok h' := hv4s
+      have hv4s' : v4.send mem host1 (h.destination, h.source) (.V4DestinationUnreachable (unreachableCode why) .Unused) s1 = ok h' := hv4s
       have href_final : v4.refused mem s.host now cast p why = ok h' := hran.trans hsend.run
       rcases hsend_res with ⟨_, hinv'⟩ |
         ⟨nh, f, out, hle_mtu_s, _, _, hcar, hwhole_o, _, _, _, _, _, _, _, httl_o, hpr_o, hsrc_o, hdst_o, _, hx_o,
@@ -298,13 +277,13 @@ theorem v4_refused_spec
         | Protocol =>
           have herr_for : Icmp4ErrorFor
               (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noTransport ≠ .noTransport)))
-              (datagram4 (wire p.val)) .protocolUnreachable (.destinationUnreachable codeU.bv none (wire s1.val)) :=
+              (datagram4 (wire p.val)) .protocolUnreachable (.destinationUnreachable (unreachableCode why).bv none (wire s1.val)) :=
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by rw [hpr_d]; exact hp1v,
               by simp [errorContext4, hpr_d], wire s1.val, rfl⟩
           have herr_resp : Icmp4ErrorResponse
               (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noTransport ≠ .noTransport)))
               ⟨datagram4 (wire p.val), castOf cast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val))⟩
-              .protocolUnreachable out (.destinationUnreachable codeU.bv none (wire s1.val)) :=
+              .protocolUnreachable out (.destinationUnreachable (unreachableCode why).bv none (wire s1.val)) :=
             ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src, hmay_send,
               hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩
           exact ⟨h', [f], {
@@ -319,12 +298,12 @@ theorem v4_refused_spec
         | Port =>
           have herr_for : Icmp4ErrorFor
               (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
-              (datagram4 (wire p.val)) .portUnreachable (.destinationUnreachable codeU.bv none (wire s1.val)) :=
+              (datagram4 (wire p.val)) .portUnreachable (.destinationUnreachable (unreachableCode why).bv none (wire s1.val)) :=
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by simp [errorContext4], wire s1.val, rfl⟩
           have herr_resp : Icmp4ErrorResponse
               (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
               ⟨datagram4 (wire p.val), castOf cast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val))⟩
-              .portUnreachable out (.destinationUnreachable codeU.bv none (wire s1.val)) :=
+              .portUnreachable out (.destinationUnreachable (unreachableCode why).bv none (wire s1.val)) :=
             ⟨Or.inl htrust_d, (fun h _ => by cases h), hnsupp, hndir_dst, hown_src, hmay_send,
               hwhole_o, ⟨f.bytes, hcar.1⟩, hpr_o, hdst_out, hx_o, herr_for, hquote⟩
           exact ⟨h', [f], {
