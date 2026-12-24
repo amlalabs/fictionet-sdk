@@ -40,8 +40,8 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
 /-- What the call told its caller is true of the records after it, for the step of the model its native
 code made (`PublicCall.Saw`). -/
 def TellsCall (o : Offsets) (s : Settings) {before after : p.State} (call : PublicCall p before after) : Prop :=
-  ∀ {n : Nat} {m next : PublicModel p} {seen : List (PublicObservation p)} {g : Program} {r : Records}
-    {step : Step} {items : List UdpItem},
+  ∀ ⦃n : Nat⦄ ⦃m next : PublicModel p⦄ ⦃seen : List (PublicObservation p)⦄ ⦃g : Program⦄ ⦃r : Records⦄
+    ⦃step : Step⦄ ⦃items : List UdpItem⦄,
     StandsWith o s n before m g r → call.Saw m next seen → call.Valid p m next seen →
     PublicReached p after next → StepOf call step → UdpItemsOf (PublicObservation.udps seen) items →
     ∃ told, Tells o s (r.and (recordsSeen seen items)) (recordsSeen seen items) g told step ∧
@@ -97,8 +97,7 @@ theorem tellsCall_syncSockets (next : p.Sockets)
 theorem tellsCall_addTcp (answer : core.result.Result sockets.TcpHandle sockets.Full) (next : p.Sockets)
     (ran : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (answer, next)) :
     TellsCall o s (PublicCall.addTcp (p := p) (before := before) answer next ran) := by
-  refine tellsCall_quiet (call := .addTcp answer next ran) (fun saw => (saw.of_free rfl).1) (fun _ => trivial)
-    fun step stands => ?_
+  refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
   cases answer with
   | Ok h => exact ⟨_, tellsTcp_add_given stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
   | Err e => exact ⟨_, tellsTcp_add_refused stands.program stands.table ran _ step, ⟨rfl, rfl⟩, nofun⟩
@@ -108,8 +107,7 @@ theorem tellsCall_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : handle
     (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     TellsCall o s (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran) := by
-  refine tellsCall_quiet (call := .takeTcpIcmpError handle minted answer next ran) (fun saw => (saw.of_free rfl).1) (fun _ => trivial)
-    fun step stands => ?_
+  refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
   cases answer with
   | Ok told => exact ⟨_, tellsTcp_error_ok stands.program minted ran _ step, ⟨rfl, rfl⟩, nofun⟩
   | Err e => exact ⟨_, tellsTcp_error_refused stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
@@ -118,8 +116,7 @@ theorem tellsCall_takeAbandoned (handle : sockets.TcpHandle) (minted : handle.ta
     (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     TellsCall o s (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran) := by
-  refine tellsCall_quiet (call := .takeAbandoned handle minted answer next ran) (fun saw => (saw.of_free rfl).1) (fun _ => trivial)
-    fun step stands => ?_
+  refine tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun step stands => ?_
   cases answer with
   | Ok count => exact ⟨_, tellsTcp_abandoned_ok stands.program minted ran _ step, ⟨rfl, rfl⟩, nofun⟩
   | Err e => exact ⟨_, tellsTcp_abandoned_refused stands.program ran _ step, ⟨rfl, rfl⟩, nofun⟩
@@ -149,7 +146,7 @@ theorem tellsCall_tcp {call : PublicCall p before after} {calls : List (TcpSettl
   rw [recordsSeen_tcpRanSeen] at records
   obtain ⟨told, onTcp⟩ := tells steps step stands shown silent reached records
   obtain ⟨onUdp, onSocket, placed⟩ := tcpCall_elsewhere (s := s) has
-  rw [recordsSeen_tcpRanSeen, Tells, shown.said]
+  simp only [recordsSeen_tcpRanSeen, Tells, shown.said]
   exact ⟨told, ⟨onTcp, onUdp _ _ g told, by rw [onSocket]; exact nofun⟩, placed told⟩
 
 /-- The records after a call that made no host call are those before it. -/
@@ -163,7 +160,7 @@ theorem Records.and_silent (r : Records) {steps : List TcpLayerTopJoin.TcpSettle
 theorem tellsCall_no_call {call : PublicCall p before after} (none_ : call.TcpCallsOf [])
     (tells : ∀ {g : Program} {r : Records} (r' : Records) (step : Step), ProgramOf o s before g r →
       ∃ told, TellsTcp o s r' step [] g told (shownBy call)) : TellsCall o s call :=
-  tellsCall_tcp none_ fun _ step stands _ _ _ _ _ => tells _ step stands.program
+  tellsCall_tcp none_ fun _ step stands _ _ _ _ => tells _ step stands.program
 
 theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
     (options : sockets.tcp.TcpOptions) (answer : core.result.Result Unit sockets.tcp.OptionsError)
@@ -172,7 +169,7 @@ theorem tellsCall_setTcpOptions (handle : sockets.TcpHandle) (minted : handle.ta
     TellsCall o s (PublicCall.setTcpOptions (p := p) (before := before) handle minted options answer next ran) := by
   obtain ⟨calls, named, -⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
     (opens := fun _ => True) (timed := true) ran
-  refine tellsCall_tcp named fun steps step stands _ _ _ _ _ => ?_
+  refine tellsCall_tcp named fun steps step stands _ _ _ _ => ?_
   cases answer with
   | Ok done => exact ⟨_, tellsTcp_options_ok stands.program minted ran named _ rfl step⟩
   | Err e =>
