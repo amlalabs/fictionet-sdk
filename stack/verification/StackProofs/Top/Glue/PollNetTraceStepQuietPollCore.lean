@@ -95,7 +95,7 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
-    (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed
+    (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed)
     (heard : SocketsMarked before.sockets ∨ ¬ PublicUnheard seen → told) :
     PublicPollQuiet before after seen prior told where
   changed h := hch ▸ h
