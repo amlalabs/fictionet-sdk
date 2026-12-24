@@ -222,16 +222,8 @@ theorem v6_deliver_native_of_lt_576
               intro ha_out _
               exact ⟨.upward (.error pr' e'), rfl, ha_out, fun _ _ heq => by rw [heq] at ha_out; exact False.elim ha_out⟩
           | Held | Refused _ => intro ha_out _; exact False.elim ha_out
-        -- The ICMPv6 type is read first: only an Echo Request (type 128) waits for room.
-        obtain ⟨asks, hasks⟩ : ∃ asks : Bool, (if at_ < p.len then do
-              let i2 ← p.index_usize at_
-              ok (decide (i2 = 128#u8))
-            else ok false) = ok asks := by
-          split
-          · rename_i hlt
-            obtain ⟨x, hx, -⟩ := ok_of_spec (Slice.index_usize_spec p at_ (by scalar_tac))
-            exact ⟨decide (x = 128#u8), by simp only [hx, bind_ok]⟩
-          · exact ⟨_, rfl⟩
+        -- Only an Echo Request waits for room.
+        obtain ⟨asks, hasks, _⟩ := v6_asks_echo_spec h at_ p h40 hle_at hend_le hsrc hdst hlim_eq
         by_cases hfull_asks : asks = true ∧ s.host.icmp.len >= s.host.icmp.count
         · obtain ⟨hasks_t, hfull⟩ := hfull_asks
           obtain ⟨settled⟩ := settle_owed_native_unaged hinv now t
@@ -240,8 +232,7 @@ theorem v6_deliver_native_of_lt_576
                else do
                  let (now1, host2) ← Host.tick mem { s.host with icmp := settled.ring, now := settled.clock } now
                  v6.icmp mem host2 now1 false p) := by
-            unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hasks, hasks_t, hfull,
-                decide_true, Bool.and_self]
+            unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hfull, hasks, hasks_t]
             rw [settled.run, bind_ok]
           have hcnt_eq : settled.ring.count = s.host.icmp.count := by
             have h1 := settled.inv.ringFrozen; have h2 := hinv.ringFrozen
@@ -289,8 +280,8 @@ theorem v6_deliver_native_of_lt_576
             hicmp_from s.host q hinv (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _)
           exact ⟨a, h', {
             deliver_ok := by
-              unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hasks]
-              rw [ite_eq_right (by simpa using hfull_asks)]
+              unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58]
+              rw [v6_goes_on hasks hfull_asks, bind_ok, ite_eq_right Bool.false_ne_true]
               exact hk
             not_held := ha_ok
             outcome := Or.inr ⟨_, qa, _,

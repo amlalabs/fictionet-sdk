@@ -99,4 +99,26 @@ theorem native_v6_decode_ok_option_limit (p : Slice U8) (header : fictionet_prot
   obtain ⟨_, _, _, _, _, _, hlim⟩ := info
   exact hlim
 
+/-- The header the walk of a decoded packet ends at lies between the fixed header and the packet's end. -/
+theorem native_v6_upper_inside {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {protocol : U8} {offset : Usize}
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header)) (tail : header.tail = .Upper protocol offset) :
+    40 ≤ offset.val ∧ offset.val ≤ header.end.val := by
+  obtain ⟨wf, limit, _, _, _, jumbo, walk⟩ := native_v6_decode_ok_readback p header decode
+  rw [tail] at walk
+  have bounds := chainUpperAt_bounds _ _ _ _ _
+    (chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
+      (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
+      protocol.val offset.val (by unfold ipv6Walk at walk; rw [ite_eq_right jumbo] at walk; exact walk))
+  refine ⟨bounds.1, ?_⟩
+  have dataLen : (v6Payload (wire p.val)).length = v6PacketPayloadLength (wire p.val) := by
+    unfold v6Payload slice
+    simp only [List.length_take, List.length_drop]
+    have enough : 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length := wf.2.2
+    omega
+  have := bounds.2
+  rw [dataLen] at this
+  change header.end.val = 40 + v6PacketPayloadLength (wire p.val) at limit
+  omega
+
 end StackGlue.Poll

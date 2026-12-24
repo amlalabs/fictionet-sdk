@@ -535,3 +535,63 @@ fn a_reassembled_echo_request_of_code_1_is_answered() {
     ip.emit(10, &mut out);
     assert_eq!((out[40], out[41]), (129, 0));
 }
+
+/// The layer with one place for a message it owes: an Echo Reply takes it at
+/// 10, and the layer below answers "later" for it then.
+fn full() -> Ip<Heap> {
+    let mut limits = Limits::new(1500, 1504);
+    limits.messages = 1;
+    let mut ip = build_with(limits);
+    let _ = arrive(&mut ip, 10, &echo_request(4));
+    assert!(ip.prepare(10).is_some(), "the echo reply is owed");
+    ip.deferred(10);
+    assert_eq!(ip.wake(), 11, "polled again at the next time");
+    ip
+}
+
+/// An Echo Request waits for a place, and time does not move for it.
+#[test]
+fn an_echo_request_waits_while_no_place_is_free() {
+    let mut ip = full();
+    let _ = arrive(&mut ip, 20, &echo_request(8));
+    assert_eq!(ip.wake(), 11);
+}
+
+/// An `ICMPv6` message whose checksum does not verify (RFC 4443 2.3), or that
+/// ends before its fixed octets, is dropped at once, whatever its type octet:
+/// time moves as for any other packet, a free place or none.
+#[test]
+fn a_damaged_echo_request_is_dropped_while_no_place_is_free() {
+    for kind in [129, 128] {
+        let mut wrong = echo_request(4);
+        wrong[40] = kind;
+        wrong[42] ^= 0x55;
+        let mut short = echo_request(4);
+        short.truncate(44);
+        short[4..6].copy_from_slice(&4u16.to_be_bytes());
+        short[40..].copy_from_slice(&[kind, 0, 0, 0]);
+        let sum = icmp::checksum6(PEER6, ME6, &short[40..]);
+        short[42..44].copy_from_slice(&sum.to_be_bytes());
+        for (name, p) in [("short", short), ("checksum", wrong)] {
+            let mut ip = full();
+            let _ = arrive(&mut ip, 20, &p);
+            assert_eq!(ip.wake(), 0, "type {kind}, {name}: the time is 20 now");
+        }
+    }
+}
+
+/// The same for one that comes in fragments.
+#[test]
+fn a_damaged_echo_request_in_fragments_is_dropped_while_no_place_is_free() {
+    for kind in [129, 128] {
+        let mut wrong = echo_request(1400);
+        wrong[40] = kind;
+        wrong[42] ^= 0x55;
+        let mut ip = full();
+        for f in fragments(&wrong) {
+            let _ = arrive(&mut ip, 20, &f);
+        }
+        assert_eq!(ip.wake(), 0, "type {kind}: the time is 20 now");
+        assert!(ip.held().is_none());
+    }
+}

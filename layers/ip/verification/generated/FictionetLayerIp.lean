@@ -408,6 +408,7 @@ public import FictionetLayerIp.Groups.reasm_Placed
 public import FictionetLayerIp.Groups.reasm_Reassembly_abandon
 public import FictionetLayerIp.Groups.v6_gather
 public import FictionetLayerIp.Groups.v6_icmp
+public import FictionetLayerIp.Groups.v6_asks_echo
 public import FictionetLayerIp.Groups.v6_deliver
 public import FictionetLayerIp.Groups.v6_ends
 public import FictionetLayerIp.Groups.v6_source_ok

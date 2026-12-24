@@ -538,6 +538,54 @@ fn echo_request(data: &[u8]) -> Vec<u8> {
     echo
 }
 
+/// With the one place for an owed message taken, an Echo Request and a
+/// Redirect wait, and time does not move for them. One whose checksum does not
+/// verify, or that ends before its eighth octet, is dropped at once (RFC 1122
+/// 3.2.2), and time moves.
+#[test]
+fn a_damaged_ipv4_control_message_is_dropped_while_no_place_is_free() {
+    let summed = |mut message: Vec<u8>| {
+        message[2..4].fill(0);
+        let sum = internet(&message);
+        message[2..4].copy_from_slice(&sum.to_be_bytes());
+        message
+    };
+    for kind in [8, 5] {
+        let mut good = vec![kind, 0, 0, 0, 10, 0, 0, 9];
+        good.extend_from_slice(&v4(17, ME, 0x0a01_0001, &[1; 8]));
+        let good = summed(good);
+        let mut wrong = good.clone();
+        wrong[2] ^= 0x55;
+        let short = summed(good[..6].to_vec());
+        for (name, message, wake) in [
+            ("good", good, 11),
+            ("checksum", wrong, 0),
+            ("short", short, 0),
+        ] {
+            let mut limits = Limits::new(1500, 1504);
+            limits.messages = 1;
+            let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+            assert!(l.host.add4(Cidr4 {
+                address: ME,
+                prefix: 24,
+            }));
+            let mut arrive = |now, message: &[u8]| {
+                let p = v4(1, YOU, ME, message);
+                let link = LinkCast::Unicast;
+                let a = l.arrive(now, ToIp::Packet(IpInput::Ipv4 { bytes: &p, link }));
+                assert!(matches!(a, Arrival::Done));
+                if now == 10 {
+                    assert!(l.prepare(10).is_some(), "the echo reply is owed");
+                    l.deferred(10);
+                }
+                l.wake()
+            };
+            assert_eq!(arrive(10, &echo_request(b"hi")), 11);
+            assert_eq!(arrive(20, &message), wake, "type {kind}, {name}");
+        }
+    }
+}
+
 #[test]
 fn ipv4_source_routes_are_discarded_before_delivery_or_reply() {
     for kind in [131, 137] {

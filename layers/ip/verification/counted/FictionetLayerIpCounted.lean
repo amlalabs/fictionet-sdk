@@ -234,6 +234,7 @@ public import FictionetLayerIpCounted.v6_Host_own6_loop
 public import FictionetLayerIpCounted.v6_MTU_MIN
 public import FictionetLayerIpCounted.v6_Problem
 public import FictionetLayerIpCounted.v6_arrive
+public import FictionetLayerIpCounted.v6_asks_echo
 public import FictionetLayerIpCounted.v6_cut
 public import FictionetLayerIpCounted.v6_deliver
 public import FictionetLayerIpCounted.v6_echo

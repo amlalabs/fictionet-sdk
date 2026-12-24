@@ -81,7 +81,7 @@ theorem native_v6_deliver_icmp_routed_taking
       (stable : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
       (redir : redirOf host = redirOf s.host)
       (clock : host.now.val ≤ callTime now)
-      (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → ¬ host.icmp.len ≥ host.icmp.count)
+      (room : v6.asks_echo header offset p = ok true → ¬ host.icmp.len ≥ host.icmp.count)
       (drops : List StackBoundary.Frame) (shape : qs = { q with owed := qs.owed })
       (models : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (drops.map (Whole.Ev.outTooBig (callTime now))) qs) :
@@ -117,15 +117,8 @@ theorem native_v6_deliver_icmp_routed_taking
       exact checked.run
     · rw [← effTime]
       exact ageShape
-  -- The ICMPv6 type is read first: only an Echo Request (type 128) waits for room.
-  obtain ⟨asks, asking⟩ : ∃ asks : Bool, (if offset < p.len then do
-        let i2 ← p.index_usize offset
-        ok (decide (i2 = 128#u8))
-      else ok false) = ok asks := by
-    split
-    · obtain ⟨x, hx, -⟩ := ok_of_spec (Slice.index_usize_spec p offset (by scalar_tac))
-      exact ⟨decide (x = 128#u8), by simp only [hx, bind_ok]⟩
-    · exact ⟨_, rfl⟩
+  -- Only an Echo Request waits for room.
+  obtain ⟨asks, asking, _⟩ := native_v6_asks_echo decode tail
   by_cases fullAsks : asks = true ∧ s.host.icmp.len ≥ s.host.icmp.count
   · obtain ⟨asked, full⟩ := fullAsks
     obtain ⟨ring, clock, qs, drops, settle, owed, shape, models, staged, count, same, clockExact, left⟩ :=
@@ -152,7 +145,7 @@ theorem native_v6_deliver_icmp_routed_taking
       refine ⟨.Done, s.host, ?_, Or.inl ⟨rfl, rfl, left pos⟩⟩
       unfold v6.deliver
       rw [tail]
-      simp only [lift, bind_ok, largeFalse, isIcmp, asking, asked, full, decide_true, Bool.and_self, ↓reduceIte, settle,
+      simp only [lift, bind_ok, largeFalse, isIcmp, full, asking, asked, ↓reduceIte, settle,
         clockSame, ringSame]
     · have clockLe : clock.val ≤ callTime now := by
         by_cases empty : drops = []
@@ -162,22 +155,17 @@ theorem native_v6_deliver_icmp_routed_taking
       refine ⟨a, next, ?_, Or.inr checked⟩
       unfold v6.deliver
       rw [tail]
-      simp only [lift, bind_ok, largeFalse, isIcmp, asking, asked, full, decide_true, Bool.and_self, ↓reduceIte, settle,
+      simp only [lift, bind_ok, largeFalse, isIcmp, full, asking, asked, ↓reduceIte, settle,
         stillFull]
       exact run
-  · have room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) →
-        ¬ s.host.icmp.len ≥ s.host.icmp.count := by
-      rintro ⟨hlt, h128⟩ full
-      have lt : offset < p.len := by scalar_tac
-      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec p offset (by scalar_tac))
-      simp only [lt, ↓reduceIte, hx, bind_ok, ok.injEq] at asking
-      exact fullAsks ⟨by rw [← asking, hxv, h128]; decide, full⟩
+  · have room : v6.asks_echo header offset p = ok true → ¬ s.host.icmp.len ≥ s.host.icmp.count := fun asked full =>
+      fullAsks ⟨by simpa [asking] using asked, full⟩
     obtain ⟨a, next, run, checked⟩ := ready inv rfl admitted room [] rfl (.nil rfl)
     refine ⟨a, next, ?_, Or.inr checked⟩
     unfold v6.deliver
     rw [tail]
-    simp only [lift, bind_ok, largeFalse, isIcmp, ↓reduceIte, asking]
-    rw [ite_eq_right (by simpa using fullAsks)]
+    simp only [lift, bind_ok, largeFalse, isIcmp, ↓reduceIte]
+    rw [v6_goes_on asking fullAsks, bind_ok, ite_eq_right Bool.false_ne_true]
     exact run
 
 /-- The same with nothing taken in. -/

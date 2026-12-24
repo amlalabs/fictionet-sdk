@@ -126,7 +126,7 @@ theorem v6_icmp_taking
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
-    (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
@@ -521,14 +521,7 @@ theorem v6_icmp_taking
           by_cases hz : limit6 (wire p.val) - at_.val = 0
           · rw [hz] at h; simp at h
           · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
-        have hlt : at_.val < p.length := by
-          by_contra hge
-          rw [byteAt_wire_ge _ _ (by simp only [Slice.length] at hge; omega)] at hb
-          omega
-        have h128 : p.val[at_.val] = 128#u8 := by
-          apply UScalar.eq_of_val_eq
-          rw [← byteAt_wire p.val at_.val hlt, hb]; rfl
-        have := hroom ⟨hlt, h128⟩
+        have := hroom (v6_asks_echo_true h40 hle hend_le hsrc hdst hlim hb hno_err)
         omega
     | _ =>
       dsimp only at hmean
@@ -543,7 +536,7 @@ theorem v6_icmp_evolved
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
-    (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : v6.asks_echo h at_ p = ok true → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))

@@ -48,20 +48,7 @@ theorem native_v6_arrive_handed_up (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   have h40p : 40 ≤ p.length := by simpa [wire_length] using wf.1
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper pr.val offset.val) := by
     rw [tail] at walked; exact walked
-  have bounds := chainUpperAt_bounds _ _ _ _ _
-    (chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
-      (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
-      pr.val offset.val (by unfold ipv6Walk at walk; rw [ite_eq_right jumbo] at walk; exact walk))
-  have offsetBound : offset.val ≤ header.end.val := by
-    have dataLen : (v6Payload (wire p.val)).length = v6PacketPayloadLength (wire p.val) := by
-      unfold v6Payload slice
-      simp only [List.length_take, List.length_drop]
-      have fit : 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length := wf.2.2
-      omega
-    have := bounds.2
-    rw [dataLen] at this
-    change header.end.val = 40 + v6PacketPayloadLength (wire p.val) at limit
-    omega
+  obtain ⟨after, offsetBound⟩ := native_v6_upper_inside decode tail
   have config := configOk_hostTaking6 (s := s) inv.cfgOk (wire p.val)
   have place : walkFrom (hostOf c e4 e6 g4 g6) (wire p.val) (limit6 (wire p.val))
       (v6NextHeader (wire p.val)) 40 6 true = .upper pr.val offset.val :=
@@ -73,7 +60,7 @@ theorem native_v6_arrive_handed_up (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
       (withTaken6 e6 taken) g4 g6) (wire p.val) pr.val offset.val := (accepted6_held inv).1 wide
   have addressedHeld := acceptedHeld.2.1
   obtain ⟨u, record, delivered⟩ := v6_transport_spec { c with mtu := 1280#usize, any_ip := false } e4
-    (withTaken6 e6 taken) g4 g6 config header pr offset link p h40p wf.2.1 bounds.1 offsetBound hend_le
+    (withTaken6 e6 taken) g4 g6 config header pr offset link p h40p wf.2.1 after offsetBound hend_le
     bound limit source destination jumbo walk addressedHeld acceptedHeld transport
   have recv : Recv6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) mc
       (.transport pr.val record) := by

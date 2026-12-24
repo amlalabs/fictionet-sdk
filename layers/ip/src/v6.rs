@@ -253,8 +253,8 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
-        let asks = at < d.len() && d[at] == 128;
-        if asks & (host.icmp.len >= host.icmp.count) {
+        let asks = host.icmp.len >= host.icmp.count && asks_echo(h, at, d);
+        if asks {
             host.settle_owed(now);
             if host.icmp.len >= host.icmp.count {
                 return Arrival::Done;
@@ -310,6 +310,17 @@ fn message_of(h: &V6, at: usize, d: &[u8]) -> Option<icmp::Message> {
         Ok(read) => Some(read.message),
         Err(_) => None,
     }
+}
+
+/// Whether the message at `at` is an Echo Request (RFC 4443 section 4.1). Its
+/// type octet is read first, so the checksum of no other message is summed.
+fn asks_echo(h: &V6, at: usize, d: &[u8]) -> bool {
+    at < d.len()
+        && d[at] == 128
+        && matches!(
+            message_of(h, at, d),
+            Some(icmp::Message::V6EchoRequest { .. })
+        )
 }
 
 /// Whether an `ICMPv6` message is an error IP hands to a transport:
