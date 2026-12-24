@@ -87,7 +87,7 @@ theorem LinkConfigRelBody.finishes_or_late {s : ArrayLink} {l : List LinkConfigE
     exact .inl (linkConfig_not_overdue_finishes body.inv clean overdue (by rw [body.inv.clock_eq]; exact le)
       perm held)
   | cons x rest =>
-    rcases gone x List.mem_cons_self with bad | ⟨any, ready, past, none_⟩
+    obtain ⟨⟨-, any⟩, bad | ⟨ready, past, none_⟩⟩ := gone x List.mem_cons_self
     · exact absurd bad missed
     · refine absurd ⟨body.inv.ipv6_enabled, .inr (.inr (.inr (.inl ⟨x, ?_, any, ready, ?_, ?_⟩)))⟩ overdue
       · exact perm.mem_iff.mpr List.mem_cons_self

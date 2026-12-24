@@ -815,9 +815,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                     obtain ⟨d, lv, h1, h2, h3⟩ := hinv3.owed_nd_rel
                     refine ⟨d, lv, h1, fun x hx => ?_,
                       by simpa [owedNds] using h3.imp (fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned, q'] using h)⟩
-                    rcases h2 x hx with hmd | hrest
-                    · exact Or.inl (hm.mpr (Or.inl hmd))
-                    · exact Or.inr hrest))
+                    exact (h2 x hx).imp_right (.imp_left fun hmd => hm.mpr (Or.inl hmd))))
             obtain ⟨es2, hruns2, hsil2⟩ : ∃ es2, Machines.Rfc.Runs (fun x => x = q') (_root_.Link.Calls.Step c) es2 q' ∧
                 ∀ e ∈ es2, LinkSilentUntimed c e := ⟨[], .nil rfl, by simp⟩
             have sides := arp_runs_sides (es1 := es1) (es2 := es2)

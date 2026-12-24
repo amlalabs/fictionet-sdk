@@ -541,7 +541,7 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
     | cons x xs =>
       exfalso
       have hxm : x ∈ dropped := by rw [hd]; exact List.mem_cons_self
-      rcases hdrop x hxm with hmd | ⟨ha, hres, hgt, hnd⟩
+      rcases hdrop x hxm with ⟨⟨-, ha⟩, hmd | ⟨hres, hgt, hnd⟩⟩
       · rw [hnm] at hmd; cases hmd
       · apply hnod
         refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, ha, hres, hgt, ?_⟩)))⟩

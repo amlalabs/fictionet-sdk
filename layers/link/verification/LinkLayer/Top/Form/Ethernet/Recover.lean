@@ -35,8 +35,9 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     {dropped live : List _root_.Link.Calls.Solicited}
     (hperm : cs.state.nd.owedNa.Perm (dropped ++ live))
-    (hdrop : ∀ x ∈ dropped, cs.state.nd.missedDeadline = true ∨
-      ((cs.state.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+    (hdrop : ∀ x ∈ dropped, (cs.state.nd.assigned x.target = true ∧
+        (cs.state.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+      (cs.state.nd.missedDeadline = true ∨
         (isUnspecified x.ip.src = true ∨
           (cs.state.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
         x.received + 1000 < s.now.val ∧
@@ -44,7 +45,7 @@ theorem linkConfig_dropped_not_recoverable {c₀ : _root_.Link.Calls.Config}
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     ∀ t, s.now.val ≤ t → ¬ (linkConfigRfc c₀).Recoverable l t := by
   intro t ht
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
+  rcases hdrop x hx with ⟨⟨-, hany⟩, hm | ⟨hready, hlt, hnod⟩⟩
   · exact linkConfig_missedDeadline_not_recoverable hrun hm t
   · have hod : cs.state.nd.Overdue (effectiveConfig c₀ cs) t := by
       refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩

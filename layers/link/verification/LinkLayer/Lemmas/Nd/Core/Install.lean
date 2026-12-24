@@ -586,8 +586,9 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     · intro h; rw [h]; exact ip6Of_toList address
   -- `owed_nd_rel`: exact match between `keep_na` and `Step.request`'s two-stage NA filter!
   have howed_nd' : ∃ dropped live, q'.nd.owedNa.Perm (dropped ++ live) ∧
-      (∀ x ∈ dropped, q'.nd.missedDeadline = true ∨
-        ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
+      (∀ x ∈ dropped, (q'.nd.assigned x.target = true ∧
+          (q'.nd.own.any fun o => o.address == x.target && o.anycast) = true) ∧
+        (q'.nd.missedDeadline = true ∨
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
           x.received + 1000 < s'.now.val ∧
