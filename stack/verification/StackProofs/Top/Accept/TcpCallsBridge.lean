@@ -51,106 +51,31 @@ theorem userCalls_tcpHostEvents_cons_inr (q : Usize ⊕ Unit) (a : TcpSettleAnsw
     (rest : List (TcpSettleCall × TcpSettleAnswer)) :
     userCalls (tcpHostEvents ((.inr q, a) :: rest)) = userCalls (tcpHostEvents rest) := rfl
 
-theorem userCalls_tcpHostEvents_append (a b : List (TcpSettleCall × TcpSettleAnswer)) :
-    userCalls (tcpHostEvents (a ++ b)) = userCalls (tcpHostEvents a) ++ userCalls (tcpHostEvents b) := by
-  induction a with
-  | nil => rfl
-  | cons head rest ih =>
-    obtain ⟨q, ans⟩ := head
-    cases q with
-    | inr _ => exact ih
-    | inl qa =>
-      cases ans with
-      | inl ao =>
-        change userCallOf qa.1 qa.2 ao.1 ao.2 :: userCalls (tcpHostEvents (rest ++ b)) =
-          userCallOf qa.1 qa.2 ao.1 ao.2 :: (userCalls (tcpHostEvents rest) ++ userCalls (tcpHostEvents b))
-        rw [ih]
-      | inr _ => exact ih
+/-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
+private theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
+    (a : List LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by
+  induction a using userCalls.induct with
+  | case1 call data answer out rest ih => simp only [List.cons_append, userCalls, ih]
+  | case2 call data rest none_ ih =>
+    have still : ∀ answer out more, rest ++ b = .up (.answer (.inl (answer, out))) :: more → False := by
+      intro answer out more is
+      cases rest with
+      | nil => exact starts (answer, out) (by rw [← List.nil_append b, is]; rfl)
+      | cons y ys => obtain ⟨rfl, -⟩ := List.cons.inj is; exact none_ _ _ _ rfl
+    rw [List.cons_append, userCalls.eq_2 _ _ _ still, userCalls.eq_2 _ _ _ none_, ih, List.cons_append]
+  | case3 event rest _ none_ ih =>
+    rw [List.cons_append, userCalls.eq_3 _ _ (by simp_all) (by simp_all), userCalls.eq_3 _ _ (by simp_all) none_, ih]
+  | case4 => rfl
 
-/-- Appending `tcpHostEvents calls` to any prior TCP event list splits `userCalls` cleanly, because
-`tcpHostEvents calls` never starts with an `.up (.answer _)` event. -/
+/-- The host calls of a call begin with no answer, whatever was on record before. -/
 theorem userCalls_append_tcpHostEvents (prior : List LayerEvSettle)
     (calls : List (TcpSettleCall × TcpSettleAnswer)) :
-    userCalls (prior ++ tcpHostEvents calls) = userCalls prior ++ userCalls (tcpHostEvents calls) := by
-  have hNotUp : ∀ b, (∀ a, b.head? ≠ some (.up (.answer (.inl a)))) →
-      ∀ n (l : List LayerEvSettle), l.length ≤ n → userCalls (l ++ b) = userCalls l ++ userCalls b := by
-    intro b hHead n
-    induction n with
-    | zero =>
-      intro l hLen
-      cases l with
-      | nil => rfl
-      | cons _ _ => simp at hLen
-    | succ n ih =>
-      intro l hLen
-      cases l with
-      | nil => rfl
-      | cons x rest =>
-        cases rest with
-        | nil =>
-          cases b with
-          | nil => simp [userCalls]
-          | cons y ys =>
-            have hNe : ∀ a, y ≠ .up (.answer (.inl a)) := fun a h => hHead a (by simp [h])
-            cases x with
-            | above ev =>
-              cases ev with
-              | call q =>
-                cases q with
-                | inl qa =>
-                  cases y with
-                  | up u =>
-                    cases u with
-                    | answer ans =>
-                      cases ans with
-                      | inl ao => exact (hNe ao rfl).elim
-                      | inr _ => simp [userCalls]
-                    | _ => simp [userCalls]
-                  | _ => simp [userCalls]
-                | inr _ => simp [userCalls]
-              | _ => simp [userCalls]
-            | _ => simp [userCalls]
-        | cons y ys =>
-          have hLen1 : (y :: ys).length ≤ n := by simp at hLen ⊢; omega
-          have hLen2 : ys.length ≤ n := by simp at hLen ⊢; omega
-          cases x with
-          | above ev =>
-            cases ev with
-            | call q =>
-              cases q with
-              | inl qa =>
-                cases y with
-                | up u =>
-                  cases u with
-                  | answer ans =>
-                    cases ans with
-                    | inl ao =>
-                      change userCallOf qa.1 qa.2 ao.1 ao.2 :: userCalls (ys ++ b) =
-                        userCallOf qa.1 qa.2 ao.1 ao.2 :: (userCalls ys ++ userCalls b)
-                      rw [ih ys hLen2]
-                    | inr _ =>
-                      change userCalls ((.up (.answer (.inr _)) :: ys) ++ b) =
-                        userCalls (.up (.answer (.inr _)) :: ys) ++ userCalls b
-                      exact ih _ hLen1
-                  | _ =>
-                    change userCalls ((.up _ :: ys) ++ b) = userCalls (.up _ :: ys) ++ userCalls b
-                    exact ih _ hLen1
-                | _ =>
-                  change userCalls ((_ :: ys) ++ b) = userCalls (_ :: ys) ++ userCalls b
-                  exact ih _ hLen1
-              | inr _ =>
-                change userCalls ((y :: ys) ++ b) = userCalls (y :: ys) ++ userCalls b
-                exact ih _ hLen1
-            | _ =>
-              change userCalls ((y :: ys) ++ b) = userCalls (y :: ys) ++ userCalls b
-              exact ih _ hLen1
-          | _ =>
-            change userCalls ((y :: ys) ++ b) = userCalls (y :: ys) ++ userCalls b
-            exact ih _ hLen1
-  exact hNotUp _ (by
-    cases calls with
-    | nil => intro _ h; cases h
-    | cons head _ => intro _ h; cases h) prior.length prior le_rfl
+    userCalls (prior ++ tcpHostEvents calls) = userCalls prior ++ userCalls (tcpHostEvents calls) :=
+  userCalls_append (by cases calls <;> rintro _ ⟨⟩) prior
+
+theorem userCalls_tcpHostEvents_append (a b : List (TcpSettleCall × TcpSettleAnswer)) :
+    userCalls (tcpHostEvents (a ++ b)) = userCalls (tcpHostEvents a) ++ userCalls (tcpHostEvents b) := by
+  rw [← userCalls_append_tcpHostEvents, tcpHostEvents, List.flatMap_append]; rfl
 
 /-- Any `.opened c₂ n₂` present in `calls` is the unique one `OpensOnce` names. -/
 theorem OpensOnce.eq_of_mem {calls : List UserCall} {old : Option TcpName}
@@ -168,7 +93,7 @@ theorem mem_userCalls_open {pre post : List (TcpSettleCall × TcpSettleAnswer)} 
     (opening : TcpLayerTopJoin.opensCall call = true) : UserCall.opened call nm ∈
       userCalls (tcpHostEvents (pre ++ [(.inl (call, tcpNoOctets), .inl (.Named nm, []))] ++ post)) := by
   rw [userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_cons_inl]
-  cases call <;> first | simp [userCallOf] | cases opening
+  cases call <;> first | exact nomatch opening | simp [userCallOf]
 
 theorem reportsOn_tcpHostEvents_nil (nm : TcpName) : reportsOn nm (tcpHostEvents []) = [] := rfl
 
@@ -185,7 +110,11 @@ private theorem getLast?_cons_orElse {α : Type} (x : α) (xs : List α) (d : Op
     ((x :: xs).getLast?).orElse (fun _ => d) = (xs.getLast?).orElse (fun _ => some x) := by
   cases xs with
   | nil => rfl
-  | cons y ys => simp [List.getLast?_cons_cons]
+  | cons y ys =>
+    rw [List.getLast?_cons_cons]
+    cases last : (y :: ys).getLast? with
+    | none => simp at last
+    | some _ => rfl
 
 /-- Folding `entryReported` over `calls` matches `reportsOn nm (tcpHostEvents calls)` for both `icmp`
 and `abandoned`, and leaves both fields alone when the entry has no opened connection. -/
@@ -204,11 +133,7 @@ theorem tcpEntryAfterCalls_reports (slot : Usize) (e : sockets.TcpEntry)
   | nil =>
     refine ⟨fun _ => ⟨rfl, rfl⟩, fun gen _ => ⟨rfl, ?_⟩⟩
     simp only [tcpEntryAfterCalls, reportsOn_tcpHostEvents_nil, List.map_nil, List.sum_nil, Nat.add_zero]
-    have hBound : e.abandoned.val ≤ U64.max := by
-      have := e.abandoned.hBounds
-      have : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-      omega
-    exact (Nat.min_eq_left hBound).symm
+    exact (Nat.min_eq_left (by scalar_tac)).symm
   | cons head rest ih =>
     have stepNone : ∀ (q : TcpSettleCall) (a : TcpSettleAnswer),
         (∀ told, (q, a) ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report told))))) →

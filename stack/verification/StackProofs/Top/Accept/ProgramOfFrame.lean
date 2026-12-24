@@ -80,7 +80,7 @@ def Step.noPoll (step : Step) : Prop :=
 
 /-- The ledger with what TCP reported in `events` written in: the last ICMP message of each connection, and the octets
 abandoned on it. -/
-def Program.reported (g : Program) (events : List TcpLayerTopJoin.LayerEvSettle) : Program :=
+noncomputable def Program.reported (g : Program) (events : List TcpLayerTopJoin.LayerEvSettle) : Program :=
   { g with
     icmp := fun h => ((g.nm h).bind fun nm => ((reportsOn nm events).filterMap icmpOf).getLast?).orElse fun _ => g.icmp h
     abandoned := fun h => g.abandoned h + ((g.nm h).elim 0 fun nm => ((reportsOn nm events).map abandonedOf).sum) }

@@ -62,7 +62,7 @@ private theorem quiet_abort_pulls {who : TcpName} {answer : TcpHostAnswer}
     ∀ c ∈ (.inl (.Abort who, tcpNoOctets), .inl (answer, [])) :: pulls, NumbersWithin (fun _ => False) c.1 c.2 := by
   intro c mem
   rcases List.mem_cons.mp mem with rfl | pull
-  · exact OpensWithin.numbers nofun _
+  · exact OpensWithin.numbers (by exact nofun) _
   · obtain ⟨_, rfl⟩ := pulled c pull; trivial
 
 /-- The calls of `remove`. -/
@@ -73,7 +73,7 @@ private theorem remove_onRow {who : TcpName} {answer : TcpHostAnswer} {slot : Us
       (pulls ++ [(.inr (.inl slot), .inr (.inl settled))]), OnRow slot c := by
   intro c mem
   rcases List.mem_cons.mp mem with rfl | mem
-  · exact ⟨trivial, nofun, OpensWithin.numbers nofun _⟩
+  · exact ⟨trivial, nofun, OpensWithin.numbers (by exact nofun) _⟩
   rcases List.mem_append.mp mem with pull | last
   · obtain ⟨_, rfl⟩ := pulled c pull
     exact ⟨trivial, nofun, trivial⟩
