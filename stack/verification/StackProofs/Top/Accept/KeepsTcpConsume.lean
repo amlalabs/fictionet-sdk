@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.StandsStep
-import StackProofs.Top.Glue.PollTcpTableRanConsume
+import StackProofs.Top.Glue.PollTcpDataCases
 
 /-! # The step law for `consume`, where it takes nothing
 
@@ -27,38 +27,10 @@ private theorem consume_takes_nothing {table next : p.TcpTable} {handle : socket
     (ran : sockets.tcp_data.TcpSockets.consume p.tcp table handle count = ok (answer, next))
     (nothing : answer ≠ .Ok () ∨ count = 0#usize) :
     next = table ∧ tcpConsumeCalls p.tcp table handle count = ok [] := by
-  unfold sockets.tcp_data.TcpSockets.consume at ran
-  obtain ⟨found, row, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ =>
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-    exact ⟨rfl, by simp only [tcpConsumeCalls, row, Std.bind_ok]⟩
-  | Ok _ =>
-    obtain ⟨_, looked, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨named, branch, ran⟩ := Library.bind_ok_inv ran
-    cases named with
-    | Break _ =>
-      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-      exact ⟨rfl, by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok]⟩
-    | Continue _ =>
-      dsimp only at ran
-      split at ran
-      next zero =>
-        obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-        exact ⟨rfl, by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_true zero, ↓reduceIte]⟩
-      next some_ =>
-        obtain ⟨⟨first, second⟩, readable, ran⟩ := Library.bind_ok_inv ran
-        simp only [Std.uncurry_apply_pair] at ran
-        split at ran
-        next over =>
-          obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
-          exact ⟨rfl, by simp only [tcpConsumeCalls, row, looked, branch, Std.bind_ok, eq_false some_, ↓reduceIte,
-            readable, eq_true over]⟩
-        next =>
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-          exact (nothing.elim (· (Library.ok_pair_inj ran).1.symm) some_).elim
+  obtain ⟨calls, made, case_⟩ := tcp_consume_cases ran
+  cases case_ with
+  | took _ _ some_ => exact absurd (congrArg UScalar.val (nothing.resolve_left (· rfl))) (Nat.ne_of_gt some_)
+  | _ => exact ⟨rfl, made⟩
 
 theorem keepsProgram_tcpConsume_nothing (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (count : Usize)
     (answer : core.result.Result Unit sockets.tcp.RecvError) (next : p.TcpTable)
