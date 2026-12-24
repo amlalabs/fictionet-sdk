@@ -68,7 +68,7 @@ variable {p : PublicProfile}
 
 /-- **The addresses after one public call.** The interface's addresses stay the ones it was given, and
 it shows those of a `set_ip_addrs` that answered yes, and after every other call the ones before. -/
-theorem PublicCall.addresses_after {before after : p.State} (call : PublicCall p before after)
+theorem _root_.StackGlue.Poll.PublicCall.addresses_after {before after : p.State} (call : PublicCall p before after)
     (fours : AddressesHeld before.ifaceState.cx) (held : SplitAsGiven before.ifaceState.cx) :
     SplitAsGiven after.ifaceState.cx ∧ ∀ v6, heldBy after.ifaceState.cx.addressing v6 = (match shownBy call with
       | .addresses asked true => askedOf asked v6

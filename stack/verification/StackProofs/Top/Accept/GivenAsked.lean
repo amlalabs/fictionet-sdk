@@ -59,7 +59,7 @@ theorem askedOf_lengths (asked : List given.GivenCidr) :
   | nil => rfl
   | cons c rest ih =>
     simp only [List.filter_cons]
-    cases isV6 c.address <;> simp <;> omega
+    cases isV6 c.address <;> simp at ih ⊢ <;> omega
 
 /-- The counts `split` gives are the numbers of addresses asked for, by family. -/
 theorem split_lengths {a : given.GivenAddrs} {v4 n4 v6 n6}
