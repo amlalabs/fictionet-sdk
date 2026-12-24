@@ -39,9 +39,9 @@ private theorem ethernet_reads {c : _root_.Link.Calls.Config} {mtu : U32} {link 
     obtain ⟨cs, runs, reads, -⟩ := DisabledV6EthConfigRel.reads rel.1
     exact ⟨cs, runs, reads⟩
 
-theorem _root_.LinkLayerTop.LinkAsks.waits {p : PublicProfile} {n : Nat} {state : p.State} {m : PublicModel p}
+theorem _root_.LinkLayerTop.LinkAsks.waits {p : PublicProfile} {n : Nat} {clock : U64} {state : p.State} {m : PublicModel p}
     {s : Settings} {r : Records} (reached : PublicReached p state m) (holds : HoldsSettings s m)
-    (starts : StartsWithTicks n m) (records : RecordsOf n m r) (ethernet : m.base.medium = .Ethernet)
+    (starts : StartsWithTicks n clock m) (records : RecordsOf n m r) (ethernet : m.base.medium = .Ethernet)
     {hop : List UInt8} (asks : LinkAsks state.ifaceState.stack.link hop) : LinkWaits s r hop := by
   obtain ⟨_, -, held⟩ := reached.link_held
   have setters : BySetters (m.linkLog.drop n) := fun e there =>

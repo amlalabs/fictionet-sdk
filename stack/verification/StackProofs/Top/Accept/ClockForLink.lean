@@ -25,21 +25,24 @@ variable {p : PublicProfile} {n : Nat} {m next : PublicModel p} {seen : List (Pu
 
 theorem link_onClock_of_call {s : Settings} {before after : p.State} {call : PublicCall p before after}
     (reached : PublicReached p before m) (there : PublicReached p after next) (follows : m.Follows seen next)
-    (holds : HoldsSettings s m) (starts : StartsWithTicks n m) (starts' : StartsWithTicks n next)
+    (holds : HoldsSettings s m) {clock : U64} (starts : StartsWithTicks n clock m)
+    (starts' : StartsWithTicks n after.ifaceState.stack.last_now next)
     {r : Records} (records : RecordsOf n m r) (items : List UdpItem) {step : Step} (shown : StepOf call step)
     {T : U64} (time : callTime T = msOf step.now) (stamped : Stamped m.base.link.r₁ m.linkLog T next.linkLog) :
     OnClock (linkRules s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) ∧
       OnClock (linkDuties s) r.linkLog (recordsSeen seen items).linkLog (msOf step.now) := by
   obtain ⟨_, -, rel⟩ := reached.link_held
-  obtain ⟨_, early, rel'⟩ := there.link_held
+  obtain ⟨_, -, rel'⟩ := there.link_held
   have quiet := noAddressCall_of_linked reached.crossed.lower.linked
   have quiet' := noAddressCall_of_linked there.crossed.lower.linked
   have late := starts'.late
+  have begun := starts'.begun
   obtain ⟨_, grown, at_, onTime⟩ := stamped
   obtain rfl := List.append_cancel_left (grown.symm.trans follows.linkLog)
-  rw [last_now_eq_msOf there.lower.maxTime there.lower.timeRead, ← shown.clock_after, link_now rel'] at early
+  rw [last_now_eq_msOf there.lower.maxTime there.lower.timeRead, ← shown.clock_after, follows.linkLog,
+    List.take_append_of_le_length starts.within, follows.base, ← holds.link] at begun
   rw [grown, follows.base, List.drop_append_of_le_length starts.within, ← holds.link] at late
-  rw [grown, follows.base, ← holds.link] at rel' early
+  rw [grown, follows.base, ← holds.link] at rel'
   rw [m.base.linkRfc, ← holds.link] at at_ onTime
   rw [← holds.link] at rel
   have setters : BySetters (m.linkLog ++ PublicObservation.linkSteps seen) :=
@@ -48,10 +51,8 @@ theorem link_onClock_of_call {s : Settings} {before after : p.State} {call : Pub
     show (recordsSeen seen items).linkLog = (PublicObservation.linkSteps seen).map linkEventOf from rfl,
     linkEventOf_eq fun e at_ => setters e (List.mem_append_right _ at_)]
   simp only [Rfc.clock, time] at at_ onTime
-  rw [← List.take_append_drop n m.linkLog] at rel rel' at_ onTime early
-  refine link_onClock rel quiet rel' quiet' starts.ticks late ?_ at_ onTime
-  rw [List.append_assoc, latest_append] at early
-  omega
+  rw [← List.take_append_drop n m.linkLog] at rel rel' at_ onTime
+  exact link_onClock rel quiet rel' quiet' starts.ticks late begun at_ onTime
 
 #print axioms link_onClock_of_call
 

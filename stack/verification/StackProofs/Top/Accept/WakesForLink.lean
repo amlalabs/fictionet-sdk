@@ -21,7 +21,7 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll StackAccept
 
-variable {p : PublicProfile} {n : Nat}
+variable {p : PublicProfile} {n : Nat} {clock : U64}
 
 /-- `WakesFor.link` as `PollSays` asks it of the step. -/
 def WakeLink (s : Settings) (r : Records) (step : Step) : Prop :=
@@ -35,7 +35,7 @@ def WakeLink (s : Settings) (r : Records) (step : Step) : Prop :=
 
 /-- A deadline of the record is one of the model's whole log. -/
 theorem link_deadline_of_model {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    (starts : StartsWithTicks n m) {s : Settings} (settings : s.link = m.base.linkCfg) {log : List LinkEvent}
+    (starts : StartsWithTicks n clock m) {s : Settings} (settings : s.link = m.base.linkCfg) {log : List LinkEvent}
     (logs : log = (m.linkLog.drop n).map linkEventOf) {t : Nat}
     (due : Deadline (linkRules s) log t ∨ Deadline (linkDuties s) log t) :
     Deadline m.base.link.r₁ m.linkLog t := by
@@ -53,7 +53,7 @@ theorem link_deadline_of_model {state : p.State} {m : PublicModel p} (reached : 
 /-- The clause for one call, at the model and the records after it. -/
 theorem WakeLink.of_call {s : Settings} {before after : p.State} (call : PublicCall p before after)
     {next : PublicModel p} (there : PublicReached p after next) (table : TcpTableReady p.tcp after.sockets.tcp)
-    (starts : StartsWithTicks n next) {r : Records} (settings : s.link = next.base.linkCfg)
+    (starts : StartsWithTicks n clock next) {r : Records} (settings : s.link = next.base.linkCfg)
     (logs : r.linkLog = (next.linkLog.drop n).map linkEventOf)
     {step : Step} (shown : StepOf call step) : WakeLink s r step := by
   unfold WakeLink

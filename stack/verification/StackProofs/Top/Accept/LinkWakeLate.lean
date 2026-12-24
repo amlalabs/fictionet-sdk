@@ -18,10 +18,10 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll StackAccept
 
-variable {p : PublicProfile} {n : Nat}
+variable {p : PublicProfile} {n : Nat} {clock : U64}
 
 theorem link_wake_late {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
-    (starts : StartsWithTicks n m) (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e)
+    (starts : StartsWithTicks n clock m) (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e)
     (never : state.ifaceState.stack.link.deferred = .Never) {s : Settings} (settings : s.link = m.base.linkCfg)
     {log : List LinkEvent} (logs : log = (m.linkLog.drop n).map linkEventOf) :
     ∃ w, StackHeadlineJoin.linkTakes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
