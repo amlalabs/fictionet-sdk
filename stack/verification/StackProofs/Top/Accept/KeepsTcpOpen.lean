@@ -2,7 +2,7 @@ import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Accept.KeepsSetters
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
-import StackProofs.Top.Glue.PollTcpTableRanConnect
+import StackProofs.Top.Glue.PollTcpTableRanConnectEntries
 import StackProofs.Effect.GivenReads
 
 /-! # The step law for `listen` and `connect` answering `Ok`
@@ -149,7 +149,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
   obtain ⟨-, ⟨es, hRead, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨hCxFrame, _, _, hNow, hEp, slot, nm, source, drawn, port, es', pre, post, hRow, hNmRow,
     _, _, _, hRef', hLen', hAt', hOther', hCallsEq, hPre, hPost, _⟩ :=
-    public_tcp_connect_ok_entries p.storage.tcpEntries p.storage.tcpLayer ran named0 hRead
+    public_tcp_connect_ok_entries p.storage.tcpEntries ran named0 hRead
   -- Tie `nmTold` from `OpensOnce` to `nm` from `tcpConnectCalls` via `OpensOnce.eq_of_mem`.
   have hMem : UserCall.opened (.OpenActive slot source port remote.address remote.port) nm ∈
       userCalls (tcpHostEvents calls) := by

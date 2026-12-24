@@ -4,7 +4,7 @@ import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Top.Glue.PollReturnsTcpTableAccept
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
 import StackProofs.Top.Glue.PollTcpHostRanNumbers
-import StackProofs.Top.Glue.PollTcpOpenRefusedNumbers
+import StackProofs.Top.Glue.PollTcpOpenRefusedCalls
 import StackProofs.Top.Glue.PollTcpRowsNumberedPolls
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollTcpTableRanClose
@@ -29,17 +29,23 @@ section
 
 variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O} {ts : sockets.tcp.TcpSockets TM TE B G C O}
 
-/-- The entry of a handle the table knows is in use. -/
-theorem TcpEntriesCounted.in_use (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
-    (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot)) :
-    TcpEntryInUse tcp ts slot := by
-  intro es read e here isFree
+/-- The entry of a handle the table knows is named. -/
+theorem TcpEntriesCounted.named (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
+    (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot))
+    {es : Slice sockets.TcpEntry} (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es)
+    {e : sockets.TcpEntry} (here : es[slot]? = some e) : e.state = .Named := by
+  by_contra isNot
   obtain ⟨es', read', _, unnamed⟩ := counted.read
   obtain rfl := Library.ok_inj (read'.symm.trans read)
   obtain ⟨es', e', read', _, here', same⟩ := tcpSockets_row_of_ok_iff.1 row
   obtain rfl := Library.ok_inj (read'.symm.trans read)
   obtain rfl := Option.some.inj (here'.symm.trans here)
-  exact tag (same.symm.trans (unnamed slot _ here (by rw [isFree]; exact nofun)))
+  exact tag (same.symm.trans (unnamed slot _ here isNot))
+
+theorem TcpEntriesCounted.in_use (counted : TcpEntriesCounted tcp ts) {handle : sockets.TcpHandle}
+    (tag : handle.tag ≠ 0#u64) {slot : Usize} (row : sockets.tcp.TcpSockets.row_of tcp ts handle = ok (.Ok slot)) :
+    TcpEntryInUse tcp ts slot := fun _ read _ here isFree => by
+  cases (counted.named tag row read here).symm.trans isFree
 
 variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
   tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -141,7 +147,9 @@ theorem TcpTableLive.numbered_listen (live : TcpTableLive p m one) (counted : Tc
     numbered.seated.step (live.seats ran.ran) (.of_meta entries kept)⟩
   cases answer with
   | Err _ =>
-    exact numbered.named.step (live.numbers_of ran (public_tcp_listen_err_numbers entries run named))
+    exact numbered.named.step (live.numbers_of ran fun c mem =>
+      let ⟨_, _, unopened⟩ := public_tcp_listen_err_calls entries run named c mem
+      unopened.numbers)
       ((tcpOpenedKept_frame entries one (fun _ => False)).listen nofun run (.refl one)) fun _ _ _ _ _ no => no.elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
@@ -165,12 +173,14 @@ theorem TcpTableLive.numbered_connect (live : TcpTableLive p m one) (counted : T
     numbered.seated.step (live.seats ran.ran) (.of_meta entries kept)⟩
   cases answer with
   | Err _ =>
-    exact numbered.named.step (live.numbers_of ran (public_tcp_connect_err_numbers entries p.storage.tcpLayer run named))
+    exact numbered.named.step (live.numbers_of ran fun c mem =>
+      let ⟨_, _, unopened⟩ := public_tcp_connect_err_calls entries run named c mem
+      unopened.numbers)
       ((tcpOpenedKept_frame entries one (fun _ => False)).connect nofun run (.refl one)) fun _ _ _ _ _ no => no.elim
   | Ok _ =>
     obtain ⟨es, _, read, _⟩ := entries one.entries
     obtain ⟨-, -, -, -, -, _, nm, _, _, _, _, _, _, row, rfl, -, -, -, read', -, wrote, -, rfl, -, later, -⟩ :=
-      public_tcp_connect_ok_entries entries p.storage.tcpLayer run named read
+      public_tcp_connect_ok_entries entries run named read
     exact live.named_opened numbered.named row rfl ran (fun c mem => by
       obtain ⟨_, _, rfl⟩ := later c mem; exact OpensWithin.numbers nofun _)
       ((tcpOpenedKept_frame entries one _).connect (fun _ row _ => tcpOpenedKept_opens entries one row) run (.refl one))

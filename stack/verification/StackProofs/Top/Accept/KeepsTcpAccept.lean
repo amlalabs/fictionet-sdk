@@ -263,18 +263,9 @@ theorem keepsProgram_accept_handover_full (listener kept : sockets.listener.List
   intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
   have hFreshFull : tcpAcceptCalls p.tcp p.udp before.sockets listener = ok [] := by
     cases accept_run ran with
-    | @handover _ st fresh _ r status hs cl arm =>
-      cases arm with
-      | full add' =>
-        have hWay : tcpAcceptWay st.state = .handsOver ∨ (st.state = .Closed ∧
-            sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false) := by
-          cases hSt : st.state <;> simp [hSt] at hs cl ⊢
-          · exact cl
-        rcases hWay with hW | ⟨hCl, hNot⟩
-        · simp [tcpAcceptCalls, r, status, hW, tcpListenFreshCalls, add']
-        · simp [tcpAcceptCalls, r, status, hCl, tcpAcceptWay, hNot, tcpListenFreshCalls, add']
-      | listening add' _ _ | listenRefused add' _ _ _ _ | optionsRefused add' _ _ _ =>
-        rw [add] at add'; cases Library.ok_inj add'
+    | handover r status hs cl _ =>
+      rw [tcpAcceptCalls_handover r status hs cl]
+      simp only [tcpListenFreshCalls, add, Std.bind_ok]
   obtain ⟨rfl, rfl⟩ := saw.of_no_call hFreshFull
   obtain rfl := no_items read rfl
   have hKeptRow : kept.row = none := by
@@ -405,9 +396,11 @@ private theorem keeps_accept_listenFresh_listening
     -- Build intermediate `TcpTableOf` on `{ ss1 with tcp := ts }` for `g1` (using `g.withoutTcp fresh`
     -- so `fresh` matches `table1` identically on every field, while `g1.opened fresh ...` matches
     -- `told` on every field since `fresh ∉ g.tcps` and `g.nm fresh = none`).
-    let g1 : Program := { g.withoutTcp fresh with tcps := fresh :: g.tcps, tcpRows := fresh.row :: g.tcpRows,
+    let g1 : Program := { g.withoutTcp fresh with
+      tcps := fresh :: g.tcps, tcpRows := fresh.row :: g.tcpRows,
       options := put g.options fresh listener.options }
-    let g1Raw : Program := { g with tcps := fresh :: g.tcps, tcpRows := fresh.row :: g.tcpRows,
+    let g1Raw : Program := { g with
+      tcps := fresh :: g.tcps, tcpRows := fresh.row :: g.tcpRows,
       options := put g.options fresh listener.options }
     have hNoNmFresh : g.nm fresh = none := stands.program.unheld fresh hFreshNotIn
     have hNewSettings : SettingsOf listener.options newS :=
@@ -650,11 +643,7 @@ theorem keepsProgram_accept_handover_listening (listener kept : sockets.listener
       tcpAcceptCalls p.tcp p.udp before.sockets listener = ok calls := by
     intro calls hC
     cases accept_run ran with
-    | @handover _ st _ _ r status hs cl _ =>
-      cases hSt : st.state <;> simp [hSt] at hs cl
-      all_goals first
-        | simp [tcpAcceptCalls, r, status, hSt, tcpAcceptWay, hC]
-        | simp [tcpAcceptCalls, r, status, hSt, tcpAcceptWay, cl, hC]
+    | handover r status hs cl _ => exact (tcpAcceptCalls_handover r status hs cl).trans hC
   have said := shown.said
   have told_ := tells.1; rw [said] at told_
   exact keeps_accept_listenFresh_listening ran add set listen hKeptRow hCallsEqAcc
