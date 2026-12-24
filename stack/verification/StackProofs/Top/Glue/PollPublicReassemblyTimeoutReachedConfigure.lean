@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedReceive
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeSetGateway4Stages
@@ -150,38 +151,13 @@ theorem host_keep_redirect4_kept {R MB : Usize} {h h' : StackIpHost R MB} {now :
 
 variable {R MB : Usize}
 
-theorem configure_loop1_kept {v4 : Std.Array Cidr4 8#usize} {n : Usize} {h : StackIpHost R MB}
-    {l : ArrayLink} {bc : Std.Array U32 4#usize} {bcN i : Usize} {res}
-    (hl : Stack.configure_loop1 v4 n h l bc bcN i = ok res) : HostKept h res.1 := by
-  revert h l bc bcN i res hl
-  apply Stack.configure_loop1.fixpoint_induct
-    (motive := fun f => ∀ h l bc bcN i res, f h l bc bcN i = ok res → HostKept h res.1)
-  · exact Loop.answers_admissible5 _
-  · intro f ih h l bc bcN i res hl
-    dsimp only at hl
-    split at hl
-    · obtain ⟨_, -, hl⟩ := Library.bind_ok_inv hl
-      obtain ⟨⟨added, h1⟩, hadd, hl⟩ := Library.bind_ok_inv hl
-      simp only [Std.uncurry_apply_pair] at hl
-      obtain ⟨⟨h2, bc1, bcN1, _⟩, hbranch, hl⟩ := Library.bind_ok_inv hl
-      simp only [Std.uncurry_apply_pair] at hl
-      have h2eq : h2 = h1 := by
-        cases added with
-        | false => cases Library.ok_inj hbranch; rfl
-        | true =>
-          obtain ⟨⟨h3, _, _⟩, hsub, hbranch⟩ := Library.bind_ok_inv hbranch
-          cases Library.ok_inj hbranch
-          split at hsub
-          · obtain ⟨_, -, hsub⟩ := Library.bind_ok_inv hsub
-            obtain ⟨⟨_, _⟩, -, hsub⟩ := Library.bind_ok_inv hsub
-            cases Library.ok_inj hsub; rfl
-          · cases Library.ok_inj hsub; rfl
-      rw [h2eq] at hl
-      obtain ⟨_, _, hl⟩ := Library.bind_ok_inv hl
-      obtain ⟨l1, -, hl⟩ := Library.bind_ok_inv hl
-      obtain ⟨i1, -, hl⟩ := Library.bind_ok_inv hl
-      exact (host_add4_kept hadd).trans (ih h1 l1 bc1 bcN1 i1 res hl)
-    · cases Library.ok_inj hl; exact HostKept.refl _
+theorem configure_loop1_kept {v4 : Std.Array Cidr4 8#usize} {n kept bcN bcN' i : Usize} {h h' : StackIpHost R MB}
+    {l l' : ArrayLink} {bc bc' : Std.Array U32 4#usize}
+    (hl : Stack.configure_loop1 v4 n h l kept bc bcN i = ok (h', l', bc', bcN')) : HostKept h h' := by
+  replace hl := StackEffect.configure_loop1_rounds.mp hl
+  induction hl with
+  | done _ => exact .refl _
+  | round _ _ _ _ add _ _ _ _ _ _ ih => exact (host_add4_kept add).trans ih
 
 theorem ip_configured_timed {t : U64} {ip ip' : StackEffect.StackIp R MB}
     (ran : Ip.configured (ipMem R MB) ip = ok ip') : IpTimed t ip ip' := by

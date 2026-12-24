@@ -12,6 +12,7 @@ public import FictionetStackCounted.contains_addr4_loop
 public import FictionetStackCounted.contains_addr6_loop
 public import FictionetStackCounted.deliver_link_up_notice
 public import FictionetStackCounted.install_routes_loop0
+public import FictionetStackCounted.kept_addrs4_loop
 public import FictionetStackCounted.next_config_gen
 public import FictionetStackCounted.select_source4_loop
 public import FictionetStackCounted.tx_Stack_prepare_ip
