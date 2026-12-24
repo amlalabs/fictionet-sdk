@@ -90,11 +90,11 @@ theorem write_send_at_unnamed (rel : TcpRel mem laws config key cookieKey device
         unfold TcpEffect.sendRefusal
         rw [closed]
         cases row.incarnation.send.fin <;> exact ⟨_, rfl⟩
-      obtain ⟨told, says⟩ : ∃ told, tcp_error_of e = ok told := by
+      obtain ⟨told, reading⟩ : ∃ told, tcp_error_of e = ok told := by
         rw [TcpEffect.tcp_error_of_eq]
         cases e <;> exact ⟨_, rfl⟩
       exact nomatch (Library.ok_pair_inj (ran.symm.trans
-        (TcpEffect.write_send_at_refused mem s _ data place held refusal says))).1
+        (TcpEffect.write_send_at_refused mem s _ data place held refusal reading))).1
 
 /-- The two runs of `Tcp::readable` are what the row the name owns holds unread. -/
 theorem readable_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (owns : RowOwnsName mem s nm)
