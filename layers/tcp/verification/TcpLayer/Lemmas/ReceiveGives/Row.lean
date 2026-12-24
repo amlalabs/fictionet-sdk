@@ -1,6 +1,5 @@
 import LayerTcpAcceptance.EndedSays
 import LayerTcpAcceptance.NamedReadings
-import RfcFormTcpHeldSettings
 import TcpLayer.Lemmas.ReceiveGives.LastLog
 import TcpLayer.Lemmas.ReceiveGives.Streams
 import TcpLayer.Lemmas.RowAsLog.OpenRow
@@ -13,7 +12,6 @@ of the invariant's reading, the row open (`unread_of_open`) or CLOSED (`unread_o
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopJoin TcpLayerAcceptance TcpLayerRowAsLog
-open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 

@@ -75,7 +75,8 @@ theorem open_of_hardIcmp {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
   obtain rfl := List.singleton_inj.mp is
   obtain ⟨u, v, w, split, events, shows⟩ := split_last z.own own
   have told : (subLog nm log).map Tagged.ev =
-      (((cs nm).take k).map fun z => z.own).flatten ++ u ++ v :: (w ++ (((cs nm).drop (k + 1)).map fun z => z.own).flatten) := by
+      (((cs nm).take k).map fun z => z.own).flatten ++ u ++
+        v :: (w ++ (((cs nm).drop (k + 1)).map fun z => z.own).flatten) := by
     obtain ⟨size, is⟩ := List.getElem?_eq_some_iff.mp atZ
     rw [record.2.2.2.2.2.1]
     conv_lhs => rw [← List.take_append_drop k (cs nm), List.drop_eq_getElem_cons size, is]

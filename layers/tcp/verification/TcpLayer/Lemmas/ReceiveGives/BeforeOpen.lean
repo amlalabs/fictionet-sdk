@@ -11,9 +11,9 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 RFC 9293 3.10.7.4 puts text in the user's buffers only "once in the ESTABLISHED STATE".
 
 * `peerOctets_of_unsynchronized`: before that state the peer's stream is empty.
-* `peerOctets_of_listens`: a connection that goes back to LISTEN (`Start.listen`) never was in that state: a
-  reset (3.10.7.4, second check), the end of the retries (3.8.3) and a hard ICMP error (RFC 1122 4.2.3.9)
-  put it back from SYN-SENT and SYN-RECEIVED only. -/
+* `listens_end`: what ends a connection that goes back to LISTEN (`Start.listen`).
+* `unsynchronized_of_listens`: it never was in that state. A reset (3.10.7.4, second check), the end of the
+  retries (3.8.3) and a hard ICMP error (RFC 1122 4.2.3.9) put it back from SYN-SENT and SYN-RECEIVED only. -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.HostCalls.Uniq
 
@@ -32,7 +32,8 @@ private theorem relistens_of_toListen {net : Network} {cfg : LocalConfig} {a : A
   have action := ok.action
   split at action
   · rw [back] at action; cases action
-  have synced := TcpLayerHandshakeStays.synced_of_actionOk action (.inl (actionOk_toListen _ _ _ _ action back).1) (.inr back)
+  have synced := TcpLayerHandshakeStays.synced_of_actionOk action
+    (.inl (actionOk_toListen _ _ _ _ action back).1) (.inr back)
   unfold SyncedActionOk ChallengeOk ackAction at synced
   simp only [back] at synced
   grind

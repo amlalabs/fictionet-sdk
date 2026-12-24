@@ -90,7 +90,8 @@ theorem synchronized_of_ack {net : Network} {cfg : LocalConfig} {a : Agreed} {p 
   | start => simp [ActionOk, now, ack, process] at action; grind
   | synSent =>
     obtain ⟨iss, selected, una, some_, half⟩ := SendStream.synSentFlight_of_eventOk before now
-    have past := past_syn some_ half (ack := x.seg.header.ack) (by simp [ActionOk, now, ack, process, selected] at action; grind)
+    have past := past_syn some_ half (ack := x.seg.header.ack)
+      (by simp [ActionOk, now, ack, process, selected] at action; grind)
       (by simp [ActionOk, now, ack, process, selected] at action; grind)
     refine done ?_
     rw [ZeroWindow.sndState_append]
