@@ -120,7 +120,9 @@ private theorem too_big_taken_marks {before after : Socks} {lesson}
 theorem deliver_frame_keeps_marks {s next : Stack R MB} {before after : Socks} {frame : Slice U8}
     (run : Stack.deliver_frame (socketUpper tcp udp) s before frame = ok (next, after)) :
     SocketMarksKept before after := by
-  induction deliver_frame_upper_run run with
+  have ran := deliver_frame_upper_run run
+  clear run
+  induction ran with
   | same => exact .refl _
   | unblock told => exact unblocked_marks told
   | arrive told => exact (socket_arrive_marks told).1

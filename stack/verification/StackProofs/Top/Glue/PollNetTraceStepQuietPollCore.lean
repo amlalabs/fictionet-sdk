@@ -34,7 +34,9 @@ structure PublicUnheard {p : PublicProfile} (seen : List (PublicObservation p)) 
 
 theorem PublicUnheard.append {p : PublicProfile} {one two : List (PublicObservation p)} (first : PublicUnheard one)
     (then_ : PublicUnheard two) : PublicUnheard (one ++ two) where
-  taken := by rw [PublicObservation.tcps, List.filterMap_append, belows_append]; simp [first.taken, then_.taken]
+  taken := by
+    rw [PublicObservation.tcps, List.filterMap_append, belows_append]
+    exact List.append_eq_nil_iff.mpr ⟨first.taken, then_.taken⟩
   reports e here := by
     rw [PublicObservation.tcps, List.filterMap_append] at here
     exact (List.mem_append.mp here).elim (first.reports e) (then_.reports e)
@@ -45,7 +47,7 @@ theorem PublicUnheard.append {p : PublicProfile} {one two : List (PublicObservat
 /-- A step that shows nothing of the transports heard nothing. -/
 theorem PublicUnheard.of_none {p : PublicProfile} {seen : List (PublicObservation p)}
     (tcp : PublicObservation.tcps seen = []) (udp : PublicObservation.udps seen = []) : PublicUnheard seen :=
-  ⟨by rw [tcp]; rfl, by rw [tcp]; exact nofun, by rw [udp]; exact nofun⟩
+  ⟨by rw [tcp]; rfl, by simp [tcp], by simp [udp]⟩
 
 /-- A step that heard nothing and cleared no mark leaves the sockets marked where they were. -/
 theorem PublicUnheard.marked {p : PublicProfile} {seen : List (PublicObservation p)} {before after : p.Sockets}
