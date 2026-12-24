@@ -15,8 +15,10 @@ abbrev walked (cfg : HostConfig) (p : List UInt8) : Walk := walkFrom cfg p (limi
 def Elsewhere6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
   ¬ Addressed6 cfg p ∨ (loopback = false ∧ interfaceLocal6 (destination6 p) = true)
 
-/-- An options header on the way to where processing stops breaks the limits on padding (`walkOptionsWithLimit`, RFC 8504 5.3; no
-limit on the number of options) before an option of it stops processing. `fuel` as in `walk`. -/
+/-- An options header on the way to where processing stops breaks a limit on options before an option of it stops processing: more
+than eight options that are no padding, or the limits on padding (`optionLimitStop`; RFC 8504 5.3: "the default value SHOULD be set
+to 8", "If a packet is received and the number of destination or hop-by-hop options exceeds the limit, then the packet SHOULD be
+silently discarded"). `fuel` as in `walk`. -/
 def overPadded (cfg : HostConfig) (p : List UInt8) : Nat → Nat → Nat → Bool → Bool
   | 0, _, _, _ => false
   | fuel + 1, nh, position, first =>
@@ -25,10 +27,10 @@ def overPadded (cfg : HostConfig) (p : List UInt8) : Nat → Nat → Nat → Boo
       let size := 8 + 8 * byteAt p (position + 1)
       if (nh = 0 ∧ first = true) ∨ nh = 60 then
         if bound < position + size then false
-        else match walkOptionsWithLimit (protocolConfig6 cfg) (nh == 0) size position (v6PayloadLength p) (position + 2)
-            (slice p (position + 2) (size - 2)) with
-          | none => true
-          | some read => read.stop.isNone && overPadded cfg p fuel next (position + size) false
+        else match options cfg p (multicast6 (destination6 p)) (nh == 0) (size - 2) (position + 2) (position + size) with
+          | .discard => (optionLimitStop 8 (position + 2) 0 0 (slice p (position + 2) (size - 2))).isSome
+          | .ok => overPadded cfg p fuel next (position + size) false
+          | _ => false
       else if nh = 43 then
         if bound < position + size ∨ byteAt p (position + 3) ≠ 0 then false
         else overPadded cfg p fuel next (position + size) false
