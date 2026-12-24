@@ -18,7 +18,7 @@
 //! * `ack_limited_nonadv`: `ack_limited_nonadv` (a non-advancing ACK that
 //!   enters no fast recovery keeps or grows `limited_sent`, or the
 //!   duplicate count reaches three).
-//! * `ack_resent`: `ack_resent` (`timer_resent_end` <= SND.MAX, zero at
+//! * `ack_resent`: `ack_resent` (`timer_resent.end` <= SND.MAX, zero at
 //!   SND.MAX = ISS; timeout recovery only with a flight, kept by an ACK of
 //!   nothing new, ended only by an ACK of new data or a fast-recovery entry),
 //!   with a third duplicate during timeout recovery.
@@ -507,12 +507,12 @@ fn ack_resent() {
                 seen.iss_rows += 1;
             }
             assert!(
-                c2.send_cold.timer_resent_end <= c2.send.max,
+                c2.send_cold.timer_resent.end <= c2.send.max,
                 "{l}: ack_resent end <= SND.MAX"
             );
             if c2.send.max == c2.send.iss {
                 assert_eq!(
-                    c2.send_cold.timer_resent_end, 0,
+                    c2.send_cold.timer_resent.end, 0,
                     "{l}: ack_resent max = iss"
                 );
             }

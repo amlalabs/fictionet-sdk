@@ -506,7 +506,7 @@ fn one(o: Opts, st: St, rto: bool, kind: Kind, seen: &mut Seen) {
     }
     // ack_resent
     assert!(
-        c2.send_cold.timer_resent_end <= c2.send.max,
+        c2.send_cold.timer_resent.end <= c2.send.max,
         "{l}: ack_resent"
     );
     if c2.congestion.recovery == Recovery::Timeout {

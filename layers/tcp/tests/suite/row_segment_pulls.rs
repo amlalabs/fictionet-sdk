@@ -516,7 +516,7 @@ fn check(
     // ---- records_after
     // recovery_after: the RowRecovery clauses an emit can touch.
     assert!(
-        q.send_cold.timer_resent_end <= q.send.max,
+        q.send_cold.timer_resent.end <= q.send.max,
         "{l}: recovery_after"
     );
     if q.congestion.recovery == Recovery::Timeout {

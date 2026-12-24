@@ -529,9 +529,10 @@ pub struct SendCold {
     /// the smoothed RTT as it stood then. A later, smaller sample does not
     /// shorten the round. A running maximum, never cleared.
     pub(crate) ep_round_until: u64,
-    /// End of contiguous timer retransmissions that can still cover SND.UNA.
-    /// The value is zero before any retransmission has been emitted.
-    pub(crate) timer_resent_end: u64,
+    /// The timer's contiguous retransmissions. They start past SND.UNA when
+    /// only the octet there went into a closed window, which counts as a
+    /// probe, and the rest when the window opened.
+    pub(crate) timer_resent: Run,
     /// Whether this fast-recovery episode has had a partial ACK: without
     /// SACK, new text then waits so the budget goes to the repairs.
     pub(crate) ep_partial: PartialAck,
@@ -578,7 +579,7 @@ impl SendCold {
         ep_last_seq: 0,
         ep_min_until: 0,
         ep_round_until: 0,
-        timer_resent_end: 0,
+        timer_resent: Run::EMPTY,
         ep_partial: PartialAck::NotYet,
         path_mss: FAR,
         largest_flight_segment: 0,

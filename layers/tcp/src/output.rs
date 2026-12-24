@@ -421,7 +421,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ) {
             min64(
                 edge,
-                max64(una, self.incarnation.send_cold.timer_resent_end),
+                max64(una, self.incarnation.send_cold.timer_resent.end),
             )
         } else {
             edge
@@ -1467,12 +1467,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | ((plan.flags & SYN) != 0)
                 | (row.send.una == row.send.iss))
         {
-            let tracked_end = row.send_cold.timer_resent_end;
-            // A gap below SND.UNA is already acknowledged. A gap above it
-            // cannot serve as evidence that the first outstanding octet went.
-            if plan.seq <= max64(row.send.una, tracked_end) {
-                row.send_cold.timer_resent_end = max64(tracked_end, min64(end, prev_max));
-            }
+            row.send_cold.timer_resent = timer_resent(
+                row.send_cold.timer_resent,
+                row.send.una,
+                plan.seq,
+                min64(end, prev_max),
+            );
         }
         if matches!(row.congestion.recovery, congestion::Recovery::Fast) & (end > plan.seq) {
             row.send_cold = round_sent(row.send_cold, &row.rtt, row.min_rtt_sample, plan.seq, now);
@@ -1544,9 +1544,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// a retransmission timeout the rest of the flight goes again from
     /// SND.UNA at the next expiry (RFC 6298 section 5.4 retransmits "the
     /// earliest segment that has not been acknowledged"), not past the
-    /// refused range: the timer's retransmissions stay one run from
-    /// SND.UNA, which `timer_resent_end` ends, as RFC 5681 section 3.1 reads
-    /// them for the octet at SND.UNA at the next expiry. A refused segment
+    /// refused range: the timer's retransmissions stay one run
+    /// (`timer_resent`), as RFC 5681 section 3.1 reads them for the octet at
+    /// SND.UNA at the next expiry. A refused segment
     /// that occupied no sequence space (an acknowledgment alone) sent
     /// nothing of the flight, so SND.NXT stays where it was.
     #[cold]
@@ -2118,8 +2118,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.ecn.cwr_owed = true;
             }
             let flight = congestion::flight(self.incarnation.send.una, self.incarnation.send.max);
-            let una_resent =
-                self.incarnation.send.una < self.incarnation.send_cold.timer_resent_end;
+            let resent = self.incarnation.send_cold.timer_resent;
+            let una_resent = (resent.start <= self.incarnation.send.una)
+                & (self.incarnation.send.una < resent.end);
             let algo = self.settings.algorithm;
             match algo {
                 Algorithm::Reno => {
@@ -2233,6 +2234,19 @@ const fn find_run_covering(rows: &[Run], len: usize, pos: u64) -> usize {
         lo
     } else {
         len
+    }
+}
+
+/// The timer's run once `start..end` went again too: joined to it, or a new
+/// run when all of the old one is acknowledged.
+const fn timer_resent(run: Run, una: u64, start: u64, end: u64) -> Run {
+    if run.end <= una {
+        Run { start, end }
+    } else {
+        Run {
+            start: min64(run.start, start),
+            end: max64(run.end, end),
+        }
     }
 }
 

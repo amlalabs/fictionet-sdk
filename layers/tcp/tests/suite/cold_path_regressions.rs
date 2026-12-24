@@ -8112,7 +8112,7 @@ fn reg_refused_timer_retransmission_keeps_resend_frontier() {
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Timeout);
     a.unsent_chosen(deadline);
     assert!(
-        a.rows[0].incarnation.send_cold.timer_resent_end > una,
+        a.rows[0].incarnation.send_cold.timer_resent.end > una,
         "the refused timer retransmission of SND.UNA left no resend mark"
     );
 }
@@ -8163,7 +8163,7 @@ fn reg_crossing_syn_after_syn_timeout_keeps_timeout_recovery() {
     let syn_ack = segment::decode(&net, &buffer[..len]).expect("decode SYN,ACK");
     assert_eq!(syn_ack.fields.flags & (SYN | ACK), SYN | ACK);
     assert!(
-        a.rows[0].incarnation.send_cold.timer_resent_end > iss,
+        a.rows[0].incarnation.send_cold.timer_resent.end > iss,
         "the SYN,ACK after the timeout left no resend mark at ISS"
     );
 }

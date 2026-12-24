@@ -63,6 +63,11 @@ impl Run {
 
     /// The host opens at 1; the peer answers `rtt` later.
     fn open(rtt: u64, window: u16, before: &[TcpSetting]) -> Self {
+        Self::open_mss(rtt, window, before, None)
+    }
+
+    /// [`open`](Self::open) to a peer whose SYN has the MSS option `mss`.
+    fn open_mss(rtt: u64, window: u16, before: &[TcpSetting], mss: Option<u16>) -> Self {
         let mut w = World::new(7);
         let call = TcpHostCall::OpenActive {
             row: 0,
@@ -88,6 +93,7 @@ impl Run {
         run.w.now += rtt;
         let mut options = Summary::absent();
         options.sack_permitted = Permitted::Yes;
+        options.mss = mss;
         run.peer_sends_with(F_SYN | F_ACK, window, &[], options);
         let _ = run.all();
         assert_eq!(run.state(), Some(TcpState::Established));
@@ -107,6 +113,14 @@ impl Run {
     /// Every segment the host has at this time.
     fn all(&mut self) -> Vec<Vec<u8>> {
         core::iter::from_fn(|| self.w.send_one(0)).collect()
+    }
+
+    /// The host has one segment, `text` octets from `at` past what it knows as acknowledged.
+    fn one(&mut self, at: u32, text: usize) {
+        let sent = self.all();
+        assert_eq!(sent.len(), 1);
+        let first = seq_of(&sent[0]).wrapping_sub(self.ack);
+        assert_eq!((first, text_len(&sent[0])), (at, text));
     }
 
     /// `prepare` has no segment, and nothing waits below.
@@ -142,6 +156,77 @@ fn the_first_segment_goes_again_after_an_expiry_seen_by_an_arrival() {
     assert_eq!(sent.len(), 1, "the timer expired at 2000");
     assert_eq!(seq_of(&sent[0]), r.ack);
     assert_eq!(text_len(&sent[0]), 1);
+}
+
+/// 500 octets of 100 each are in flight when the timer expires, and the arrival that sees it closes
+/// the window. The first octet goes into the closed window, and once only: when the window opens, 99
+/// octets go from the next one ("a segment is never retransmitted too early, i.e., less than one RTO
+/// after the previous transmission of that segment", RFC 6298 section 5).
+fn rest_goes_when_the_window_opens() -> Run {
+    let mut r = Run::open_mss(0, 4000, &[], Some(100));
+    r.send(400);
+    assert_eq!(r.all().len(), 4);
+    r.ack = r.ack.wrapping_add(400);
+    r.peer_sends(F_ACK, 4000, &[]);
+    r.w.now = 1000;
+    r.send(500);
+    assert_eq!(r.all().len(), 5);
+    r.w.now = 2500;
+    r.peer_sends(F_ACK, 0, &[]);
+    r.one(0, 1);
+    r.peer_sends(F_ACK, 0, &[]);
+    r.quiet();
+    r.peer_sends(F_ACK, 4000, &[]);
+    r.one(1, 99);
+    r
+}
+
+/// The peer acknowledges `octets`, the rest goes again, and the timer expires. ssthresh before and
+/// after.
+fn ssthresh_over_an_expiry(r: &mut Run, octets: u32) -> (u64, u64) {
+    r.ack = r.ack.wrapping_add(octets);
+    r.peer_sends(F_ACK, 4000, &[]);
+    let _ = r.all();
+    let ssthresh = |r: &Run| r.w.hosts[0].rows[0].incarnation.congestion.ssthresh;
+    let before = ssthresh(r);
+    r.w.now = Layer::wake(&r.w.hosts[0]);
+    r.one(0, 100);
+    (before, ssthresh(r))
+}
+
+/// An octet went again by the timer, so its next expiry holds ssthresh constant (RFC 5681 section
+/// 3.1): the first and the last of the 99.
+#[test]
+fn a_second_expiry_keeps_ssthresh() {
+    for octets in [1, 99] {
+        let mut r = rest_goes_when_the_window_opens();
+        assert_eq!(ssthresh_over_an_expiry(&mut r, octets), (250, 250));
+    }
+}
+
+/// The octet after the 99 did not go again by the timer, so its expiry sets ssthresh to half of the
+/// 400 octets in flight (RFC 5681 section 3.1, equation (4)).
+#[test]
+fn an_expiry_past_the_timers_resends_sets_ssthresh() {
+    let mut r = rest_goes_when_the_window_opens();
+    assert_eq!(ssthresh_over_an_expiry(&mut r, 100), (250, 200));
+}
+
+/// The octet that went into the closed window counts as a probe, not as a resend of the timer, until
+/// it goes again with the window open.
+#[test]
+fn an_octet_into_a_closed_window_is_no_resend_of_the_timer() {
+    let mut r = rest_goes_when_the_window_opens();
+    let resent = |r: &Run| {
+        let i = &r.w.hosts[0].rows[0].incarnation;
+        let run = i.send_cold.timer_resent;
+        let run = run.start..run.end;
+        (run.contains(&i.send.una), run.contains(&(i.send.una + 1)))
+    };
+    assert_eq!(resent(&r), (false, true));
+    r.w.now = Layer::wake(&r.w.hosts[0]);
+    r.one(0, 100);
+    assert_eq!(resent(&r), (true, true));
 }
 
 /// The timer expires after a fast retransmit, with the window shut, and a SACK
