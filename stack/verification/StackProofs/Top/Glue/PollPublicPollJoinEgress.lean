@@ -96,7 +96,7 @@ private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullA
     PublicSent (told := True) p now start (start.withSockets set) m (PublicNoSteps p)
       (PublicInLoop p isIp (start.withSockets set)) := by
   rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
-  · exact PublicPollMade.tells (.still at_ here) fun _ => trivial
+  · exact .quiet (PublicPollMade.tells (.still at_ here) fun _ => trivial)
   · exact pull_quiet laws clock pulled at_ here fun _ _ _ h => h
 
 /-- One native round, with its list. It starts ready for a turn, and is ready again when it goes on. What was
@@ -167,7 +167,8 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       | Full =>
         obtain ⟨_, pulled, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
-        refine ((stopped.then (made₂ := LowerSteps p now iface1.stack dev1) (fun _ _ at_ here => ?_) joined).thenNone
+        refine ((stopped.then (told := SocketsMarked sockets1) (made₂ := LowerSteps p now iface1.stack dev1)
+          (fun _ _ at_ here => ?_) joined).thenNone
           fun _ _ at_ here => retry_pull_sent laws pulled at_ here).tells fun _ => .inr rfl
         obtain ⟨_, made, ran⟩ := lower_step_sent laws (s := iface1) lowerRun at_ here
         exact ran.map fun _ h => h ▸ .last lowerRun (by exact nofun) made

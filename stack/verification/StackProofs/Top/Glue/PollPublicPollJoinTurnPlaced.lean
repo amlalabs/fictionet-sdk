@@ -560,8 +560,8 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
   have net := (turnNet_lawful (T := tick) spec linkMtu cap small).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer)
   have transports := publicTransports_lawful (m := m) (T := tick) (heard := False) udpLaws
   let chosen := joinedView (u.chooseTransport turn).ifaceState u.sockets control
-  have upperLive : PairInv ipUpRouted (PublicTcpSince m tick) (PublicUdpOn m) chosen.upper
-    [] ∧ FromBelow (TcpHears False) [] := ⟨⟨[], [], tcpLive, udpLive, .nil⟩, fromBelow_nil⟩
+  have upperLive : PairInv ipUpRouted (PublicTcpSince m tick) (PublicUdpOn m) chosen.upper [] :=
+    ⟨[], [], tcpLive, udpLive, .nil⟩
   have configured : m.base.link.Rel₁ u.ifaceState.stack.link m.linkLog m.linkEvents := ready.2.link
   rw [m.base.linkRel] at configured
   have media : u.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet := by
@@ -614,7 +614,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain ⟨-, retried⟩ := scheduled_upper_retry_of_native_step (turn := turn) (before := u) (after := v)
       control ran fun _ request header run => at_.header_bound spec request header run
     obtain ⟨L, U, below, above, linked, cameNone, downNone, units, silent⟩ := retry_passed (s := chosen) net transports
-      ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive upperLive
+      ((turnOuter_lookups (T := tick) spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl lowerLive ⟨upperLive, fromBelow_nil⟩
       retried
     exact finish (control := { control with transportPending := .Nothing }) []
       (none_passed ⟨rfl, rfl⟩ below above.1 linked cameNone downNone units silent) (unsent_trace order nofun).1
@@ -627,7 +627,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
           refine bare_ip_offer_fits_link_of_payload_bounds (own bare) (by rw [media, bare]; rfl) ipMtu.payload run) ran
     obtain rfl : joinedOut = _ := related
     obtain ⟨U, below, above, cameNone, downNone, units, silent⟩ :=
-      reserve_passed (s := chosen) net transports rfl lowerLive upperLive reserved
+      reserve_passed (s := chosen) net transports rfl lowerLive ⟨upperLive, fromBelow_nil⟩ reserved
     exact finish (control := { control with transportPending := .Upper offset request total }) []
       (none_passed ⟨rfl, rfl⟩ below above.1 ⟨by simp [cameNone], by simp [downNone]⟩ rfl rfl units silent)
       (unsent_trace order nofun).1 (unsent_trace order nofun).2 (by simp) (by simp) (unsentUnits nofun)
@@ -643,12 +643,12 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
     obtain ⟨write, one, octets, granted⟩ := recorded_write order trace length
     obtain ⟨_, _, _, outer, total, input, prepared, header, totalLen, inputLen, emitted, settled⟩ := emission
     obtain ⟨emitLength, wrapLength⟩ := scheduledUpperSend.write_lengths (s := chosen) net transports rfl
-      (history := []) ⟨[], [], lowerLive, upperLive, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
+      (history := []) ⟨[], [], lowerLive, ⟨upperLive, fromBelow_nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩
       prepared header totalLen
     obtain ⟨room, assembled, sent⟩ := scheduled_upper_send_of_iface_emit prepared header totalLen inputLen
       emitLength wrapLength emitted
     obtain ⟨unit, upper, payload, device, front, padding, picked, roomLen, wrote, below, extent, whole⟩ :=
-      send_passed (s := chosen) (bytes := wire.val) net transports rfl lowerLive upperLive sent
+      send_passed (s := chosen) (bytes := wire.val) net transports rfl lowerLive ⟨upperLive, fromBelow_nil⟩ sent
     -- what UDP keeps of a datagram from 0.0.0.0
     let keep : List PublicUdpOrdinalEntry → List (Nat × UdpOutcome) → Prop := fun accepted ends => turn = .Second →
       ∃ id, ends = [(id, .sent payload.val)] ∧ (unit.requested.initializing = true →
