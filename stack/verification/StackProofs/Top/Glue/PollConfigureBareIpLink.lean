@@ -48,11 +48,11 @@ theorem configure_loop0_preserves_bareIpConfigRel {c₀ : _root_.Link.Calls.Conf
   exact ⟨es₁, rel, clock⟩
 
 theorem configure_loop1_preserves_bareIpConfigRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hrel : BareIpConfigRel c₀ link g₁ h₁) :
     ∃ es₁, BareIpConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by

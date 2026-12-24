@@ -263,6 +263,28 @@ const fn contains_addr4(addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT], len: usize, addr
     found
 }
 
+/// How many of the IPv4 addresses `link` holds, from the first on, are those
+/// of `addrs4[..len]` in the same order. The link holds one given twice once.
+fn kept_addrs4(
+    link: &Link<LinkArrays>,
+    addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
+    len: usize,
+) -> usize {
+    let mut kept = 0;
+    let mut at = 0;
+    while (at < len) & (kept < link.addresses_len) {
+        let place = link.place4(addrs4[at].address);
+        if place > kept {
+            return kept;
+        }
+        if place == kept {
+            kept += 1;
+        }
+        at += 1;
+    }
+    kept
+}
+
 /// Returns whether `address` appears in `addrs6[..len]`.
 const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, address: u128) -> bool {
     let limit = if len < IFACE_MAX_ADDR_COUNT {
@@ -609,9 +631,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         host.v4_len = 0;
         let link = &mut self.link;
         // As for IPv6 below: the addresses left out go first, and one the link
-        // holds already stays, with the ARP replies queued for it. Installing
-        // it again only gives it its place in the list: the first address is
-        // the sender of the link's ARP requests.
+        // holds already stays, with the ARP replies queued for it. The first
+        // address is the sender of the link's ARP requests, so the ones out of
+        // the order given are installed again, which puts each last.
         let mut at = 0;
         while at < link.addresses_len {
             let held = link.addresses[at];
@@ -621,6 +643,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 link.address4(Address4Request::Withdraw(held));
             }
         }
+        let kept = kept_addrs4(link, addrs4, len4);
 
         let mut broadcasts = [0; LinkConfig::DEFAULT.addresses];
         let mut broadcast_count = 0;
@@ -632,7 +655,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 broadcasts[broadcast_count] = cidr.address | !mask4(cidr.prefix);
                 broadcast_count += 1;
             }
-            if !contains_addr4(addrs4, i, cidr.address) {
+            if !contains_addr4(addrs4, i, cidr.address) & (link.place4(cidr.address) >= kept) {
                 link.address4(Address4Request::Install(cidr.address));
             }
             i += 1;
@@ -658,15 +681,13 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         while j < len6 {
             let address = addrs6[j].address;
             if link.nd.own_place(address) == link.nd.own_len {
-                link.request(
-                    now,
-                    AddressRequest::Install {
-                        address,
-                        anycast: false,
-                        preferred_lifetime: None,
-                        valid_lifetime: None,
-                    },
-                );
+                let install = AddressRequest::Install {
+                    address,
+                    anycast: false,
+                    preferred_lifetime: None,
+                    valid_lifetime: None,
+                };
+                link.request(now, install);
             }
             j += 1;
         }

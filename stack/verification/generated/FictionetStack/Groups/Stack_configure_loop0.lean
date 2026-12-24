@@ -25,6 +25,7 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_address4
 public import FictionetLayerLink.Groups.Link_has_ipv4_broadcasts_loop
+public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NeighbourHint
@@ -41,6 +42,7 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack_copied
 public import FictionetStack.Groups.contains_addr6_loop
+public import FictionetStack.Groups.kept_addrs4_loop
 public import FictionetStack.Groups.contains_addr4_loop
 public import FictionetStack.Groups.install_routes_loop0
 public import FictionetStack.Groups.address_count
@@ -136,8 +138,9 @@ def Stack.configure_loop1
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (broadcasts : Array Std.U32 4#usize)
-  (broadcast_count : Std.Usize) (i : Std.Usize) :
+  fictionet_layer_link.OwedUp 32#usize)) (kept : Std.Usize)
+  (broadcasts : Array Std.U32 4#usize) (broadcast_count : Std.Usize)
+  (i : Std.Usize) :
   Result ((fictionet_layer_ip.Host (IpArena R MB) (Array
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -187,17 +190,21 @@ def Stack.configure_loop1
         ok (h, a, i1, cidr)
       else ok (host1, broadcasts, broadcast_count, cidr)
     let b ← contains_addr4 addrs4 i cidr1.address
+    let i1 ←
+      fictionet_layer_link.Link.place4
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        link cidr1.address
     let link1 ←
-      if b
-      then ok link
-      else
+      if (¬ b) && (i1 >= kept)
+      then
         fictionet_layer_link.Link.address4
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           link (fictionet_interface_packets.Address4Request.Install
           cidr1.address)
-    let i1 ← i + 1#usize
-    Stack.configure_loop1 addrs4 len4 host2 link1 broadcasts1 broadcast_count1
-      i1
+      else ok link
+    let i2 ← i + 1#usize
+    Stack.configure_loop1 addrs4 len4 host2 link1 kept broadcasts1
+      broadcast_count1 i2
   else ok (host, link, broadcasts, broadcast_count)
 partial_fixpoint
 
@@ -342,6 +349,39 @@ def Stack.configure
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
       Stack.configure_loop0 addrs4 len4 self.link 0#usize
+    let kept ←
+      kept_addrs4
+        {
+          medium := m,
+          receive_limit := i,
+          device_mtu := i1,
+          address := a,
+          addresses := a1,
+          addresses_len := i2,
+          ipv4_broadcasts := a2,
+          broadcasts_capacity := i3,
+          broadcasts_len := i4,
+          neighbours := a3,
+          neighbours_used := i5,
+          neighbour_hint := nh,
+          keep_ms := i6,
+          unreachable_ms := i7,
+          resolution_serial := i8,
+          nd := n,
+          owed := a4,
+          owed_start := i9,
+          owed_len := i10,
+          owed_up := a5,
+          owed_up_start := i11,
+          owed_up_len := i12,
+          upward_notices := i13,
+          now := i14,
+          due := i15,
+          arp_due := i16,
+          deferred := w,
+          last_deferral := w1,
+          prior_deferral := w2
+        } addrs4 len4
     let broadcasts := Array.repeat 4#usize 0#u32
     let (host1, link, broadcasts1, broadcast_count) ←
       Stack.configure_loop1 addrs4 len4 { host with v4_len := 0#usize }
@@ -375,7 +415,7 @@ def Stack.configure
           deferred := w,
           last_deferral := w1,
           prior_deferral := w2
-        } broadcasts 0#usize 0#usize
+        } kept broadcasts 0#usize 0#usize
     let broadcasts2 ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U32)) broadcasts1

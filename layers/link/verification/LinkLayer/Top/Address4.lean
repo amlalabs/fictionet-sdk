@@ -4,7 +4,8 @@ import LinkLayer.Lemmas.BareIp.Obligations
 /-! # The link's IPv4 addresses
 
 What a user of the link reads about `Link::address4`: the parts of the link a request changes
-(`address4_frame`), the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`), and that the frames
+(`address4_frame`), the addresses a withdrawal leaves (`withdraw_held`, `bare_withdraw_held`), what a search for an
+address answers (`place4_answers`), and that the frames
 owed stay but for the replies of a withdrawn address (`install_owed`, `withdraw_owed`; on bare IP all of them,
 `bare_address4_frame`, `bare_install_owed`, `bare_withdraw_owed`). On bare IP the ARP timer stays off
 (`bare_address4_due`). -/
@@ -107,6 +108,37 @@ abbrev held4 (s : ArrayLink) : List U32 := s.addresses.val.take s.addresses_len.
 
 variable {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _root_.Link.Calls.State} {address : U32}
 
+/-- `Link::place4` answers the first place of `address`, or the count where the link holds it nowhere. -/
+structure Place4Answer (s : ArrayLink) (address : U32) (place : Usize) : Prop where
+  run : Link.place4 Mem s address = ok place
+  le : place.val ≤ s.addresses_len.val
+  before : ∀ j < place.val, s.addresses.val[j]? ≠ some address
+  found : place.val < s.addresses_len.val → s.addresses.val[place.val]? = some address
+
+theorem place4_answers (s : ArrayLink) (address : U32) (len : s.addresses_len.val ≤ 4) :
+    ∃ place, Place4Answer s address place := by
+  obtain ⟨place, post⟩ := place4_spec s address len
+  exact ⟨place, post.run, post.le, post.before, post.found⟩
+
+/-- The address is one of the first `n` exactly when its place is before `n`. -/
+theorem Place4Answer.among {place : Usize} {n : Nat} (answer : Place4Answer s address place)
+    (le : n ≤ s.addresses_len.val) : address ∈ (held4 s).take n ↔ place.val < n := by
+  rw [held4, List.take_take, Nat.min_eq_left le, List.mem_iff_getElem?]
+  constructor
+  · rintro ⟨j, read⟩
+    rw [List.getElem?_take] at read
+    split at read
+    · next inside => exact Nat.lt_of_not_le fun past => answer.before j (by omega) read
+    · cases read
+  · intro inside
+    exact ⟨place.val, by rw [List.getElem?_take_of_lt inside]; exact answer.found (by omega)⟩
+
+/-- `Link::place4` reads the addresses and their count alone. -/
+theorem place4_reads {s t : ArrayLink} (table : t.addresses = s.addresses)
+    (count : t.addresses_len = s.addresses_len) (address : U32) :
+    Link.place4 Mem t address = Link.place4 Mem s address :=
+  place4_same table count address
+
 /-- A withdrawal takes the address out and leaves the others in their order: any link. -/
 theorem withdraw_leaves (rows : s.addresses_len.val ≤ 4) (run : Link.address4 Mem s (.Withdraw address) = ok s') :
     held4 s' = (held4 s).erase address ∧ s'.addresses_len.val ≤ 4 :=
@@ -193,6 +225,9 @@ theorem bare_withdraw_owed (inv : BareIpInv c s q) (run : Link.address4 Mem s (.
 #print axioms address4_reads
 #print axioms withdraw_shortens
 #print axioms install_alone
+#print axioms place4_answers
+#print axioms Place4Answer.among
+#print axioms place4_reads
 #print axioms withdraw_leaves
 #print axioms install_leaves
 #print axioms install_again

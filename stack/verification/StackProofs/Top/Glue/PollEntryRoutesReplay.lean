@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import StackProofs.Top.Glue.PollEntryAddressedPulls
 import StackProofs.Top.Glue.PollNativeConfigureGateway
@@ -73,89 +74,36 @@ theorem configure_loop0_reaches
     exact hReach
 
 /-- Replay the interleaved `Stack.configure_loop1` IPv4 installation loop
-(`Host.add4` followed by `Link.address4 (.Install cidr.address)` on each slot)
+(`Host.add4`, then `Link.address4 (.Install cidr.address)` where Link is asked)
 in exact native order into `PollReach` under `chainRoutesApi`. -/
 theorem configure_loop1_reaches
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {Q A : Type} {api : Api Layers Q A} {initial : Layers}
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     {ip : StackDriven.IpState R MB}
     {netPend : layer.Pending (fictionet_interface_packets.Frame U32)}
     {upper : TransportPair TM UM B G C O U P Rows Addr}
     {outerPend : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i =
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i =
       ok (host', link', bcasts', cnt'))
     (hHost : ip.host = host)
     (prior : PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
     PollReach tcp udp (chainRoutesApi api) initial
       ⟨⟨link', { ip with host := host' }, netPend⟩, upper, outerPend⟩ := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-      PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      PollReach tcp udp (chainRoutesApi api) initial
-        ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩ := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r →
-        ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-        PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-        PollReach tcp udp (chainRoutesApi api) initial
-          ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩)
-      (Loop.answers_admissible5 fun (host : StackHost R MB) (link : StackDriven.LinkState) _ _ _
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) =>
-        ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-        PollReach tcp udp (chainRoutesApi api) initial ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-        PollReach tcp udp (chainRoutesApi api) initial
-          ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩)
-      ?_
-    intro rec ih host link bcasts cnt i r h ip hHost hReach
-    dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, hadd, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, hbr, h⟩ := Library.bind_ok_inv h
-      have hh2 : host2 = host1 := by
-        cases added with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm
-        | true =>
-          simp only [↓reduceIte] at hbr
-          obtain ⟨⟨h0, _, _⟩, hsub, hbr⟩ := Library.bind_ok_inv hbr
-          have hh0 : h0 = host1 := by
-            split at hsub
-            · obtain ⟨_, _, hsub⟩ := Library.bind_ok_inv hsub
-              obtain ⟨⟨_, _⟩, _, hsub⟩ := Library.bind_ok_inv hsub
-              exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-            · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-      obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      have hIpStep : applyIpRoutesCall ip (.add4 cidr) = ok { ip with host := host1 } := by
-        simp only [applyIpRoutesCall, hHost, hadd, Std.bind_ok]
-        rfl
-      have hReach1 : PollReach tcp udp (chainRoutesApi api) initial
-          ⟨⟨link, { ip with host := host1 }, netPend⟩, upper, outerPend⟩ :=
-        ip_routes_call_reaches (ic := .add4 cidr) hReach hIpStep
-      have hReach2 : PollReach tcp udp (chainRoutesApi api) initial
-          ⟨⟨link1, { ip with host := host1 }, netPend⟩, upper, outerPend⟩ := by
-        split at ha4
-        · cases Library.ok_inj ha4; exact hReach1
-        · exact link_routes_call_reaches (lc := .address4 (.Install cidr1.address)) hReach1 ha4
-      exact ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } hh2.symm hReach2
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h
-      subst h
-      have hIpEq : { ip with host := host } = ip := by
-        cases ip; simp only [← hHost]
-      simpa only [hIpEq] using hReach
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run ip hHost prior
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run generalizing ip with
+  | done _ => subst hHost; exact prior
+  | round cidr host1 _ _ add _ _ _ call _ _ ih =>
+    subst hHost
+    have added : applyIpRoutesCall ip (.add4 cidr) = ok { ip with host := host1 } := by
+      simp only [applyIpRoutesCall, add, Std.bind_ok]; rfl
+    have reached := ip_routes_call_reaches (ic := .add4 cidr) prior added
+    refine ih (ip := { ip with host := host1 }) rfl ?_
+    split at call
+    · exact link_routes_call_reaches (lc := .address4 (.Install cidr.address)) reached call
+    · cases Library.ok_inj call; exact reached
 
 /-- Replay `Stack.configure_loop2` (scanning `link.nd.own` and withdrawing
 addresses absent from `addrs6[..len6]` via `discovery.Link.request now (.Withdraw held)`)

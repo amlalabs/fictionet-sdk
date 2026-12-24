@@ -27,28 +27,28 @@ theorem configured_add4_work {R MB : Usize} (host : AddressHost R MB) (cidr : fi
 
 theorem Stack.configure_loop1_configured_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost R MB) (link : ArrayLink) (broadcasts : Array U32 4#usize)
+    (host : AddressHost R MB) (link : ArrayLink) (kept : Usize) (broadcasts : Array U32 4#usize)
     (broadcastCount at_ : Usize) (requestWork : Nat)
     (requestCost : ∀ (link : ArrayLink) (address : U32), Bounded
       (fictionet_layer_link.Counted.Link.address4 Mem link
         (fictionet_interface_packets.Address4Request.Install address)) requestWork) :
-    Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount at_)
+    Bounded (Stack.configure_loop1 addrs limit host link kept broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
-        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + requestWork)) :=
-  Stack.configure_loop1_work addrs limit host link broadcasts broadcastCount at_ 43 requestWork
+        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 + requestWork)) :=
+  Stack.configure_loop1_work addrs limit host link kept broadcasts broadcastCount at_ 43 requestWork
     configured_add4_work requestCost
 
 theorem Stack.configure_loop1_fixed_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost R MB) (link : ArrayLink) (broadcasts : Array U32 4#usize)
+    (host : AddressHost R MB) (link : ArrayLink) (kept : Usize) (broadcasts : Array U32 4#usize)
     (broadcastCount at_ : Usize) :
-    Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount at_)
+    Bounded (Stack.configure_loop1 addrs limit host link kept broadcasts broadcastCount at_)
       ((limit.val - at_.val) *
-        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) +
+        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (2 + limit.val) + 6 +
           (8 + (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
             8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
               fictionet_layer_link.Counted.Link.ready_at.cost)))))) :=
-  Stack.configure_loop1_configured_work addrs limit host link broadcasts broadcastCount at_
+  Stack.configure_loop1_configured_work addrs limit host link kept broadcasts broadcastCount at_
     (8 + (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
       8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
         fictionet_layer_link.Counted.Link.ready_at.cost))))

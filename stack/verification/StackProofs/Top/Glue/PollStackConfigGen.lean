@@ -38,7 +38,7 @@ theorem stack_configure_counts {st st' : Stack R MB} {applied : Bool}
     simp
   | true =>
     simp only [↓reduceIte] at hCfg
-    iterate 2 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
+    iterate 3 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
     obtain ⟨⟨_, _, _, _⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
     iterate 10 obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
     obtain ⟨stCop, hCop, hCfg⟩ := Library.bind_ok_inv hCfg
