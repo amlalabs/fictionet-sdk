@@ -179,7 +179,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
     have done := sync_sockets_slow_return slow
     exact
       { tcp := by rw [done.fields]
-        rows := .trans (.of_rows rfl) (.of_unblocked p.storage.tcpLayer done.tcpHost)
+        rows := .trans (.of_rows (by rfl)) (.of_unblocked p.storage.tcpLayer done.tcpHost)
         epoch := by rw [done.fields]
         now := by rw [done.fields]
         udp := sync_sockets_slow_entries p.storage.udpLayer p.storage.setAddresses m.base.udpLayer.send_facts
