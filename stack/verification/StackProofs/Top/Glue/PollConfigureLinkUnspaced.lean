@@ -39,36 +39,30 @@ theorem first_address (at_ : Usize) (zero : at_.val = 0) :
   simp [zero, orderWitnessAddrs4, Array.make]
 
 /-- The loop over the one IPv4 address leaves its broadcast, where IP takes the address. -/
-theorem loop_broadcast {len count : Usize} {host taken last : StackHost R MB} {link out : StackDriven.LinkState}
+theorem loop_broadcast {len kept count : Usize} {host taken last : StackHost R MB} {link out : StackDriven.LinkState}
     {left : Std.Array U32 4#usize} (one : len.val = 1)
     (adds : fictionet_layer_ip.Host.add4 (StackEffect.Tx.ipMem R MB) host orderWitnessCidr4 = ok (true, taken))
-    (run : Stack.configure_loop1 orderWitnessAddrs4 len host link (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
+    (run : Stack.configure_loop1 orderWitnessAddrs4 len host link kept (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
       ok (last, out, left, count)) :
     count.val = 1 ∧ left.val.take count.val = [orderWitnessBcastRouter] := by
-  have more : (0#usize : Usize) < len := by change (0#usize : Usize).val < len.val; rw [one]; decide
   obtain ⟨wide, writes, wideIs⟩ := Library.ok_of_spec
     (Array.update_spec (Std.Array.repeat 4#usize 0#u32) 0#usize orderWitnessBcastRouter (by simp))
-  obtain ⟨next, steps, nextIs⟩ := Library.ok_of_spec (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
-  have nextIs : next.val = 1 := by simpa using nextIs
-  have small : (24#u8 : U8) < 31#u8 := by decide
-  have room : (0#usize : Usize) < Slice.len (Std.Array.to_slice (Std.Array.repeat 4#usize 0#u32)) := by
-    change (0#usize : Usize).val < (Slice.len _).val
-    simp
   have joined : orderWitnessCidr4.address ||| ~~~4294967040#u32 = orderWitnessBcastRouter := by decide
-  rw [StackEffect.configure_loop1_eq, ite_eq_left more, first_address 0#usize rfl, Std.bind_ok] at run
-  rw [show fictionet_layer_ip.Host.add4 _ host orderWitnessCidr4 = _ from adds, Std.bind_ok] at run
-  simp only [uncurry_apply_pair, ↓reduceIte] at run
-  rw [show orderWitnessCidr4.prefix = 24#u8 from rfl, ite_eq_left small] at run
-  simp only [lift, Std.bind_ok] at run
-  rw [ite_eq_left room, mask, Std.bind_ok, joined, writes, Std.bind_ok, steps, Std.bind_ok] at run
-  simp only [Std.bind_ok, uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨link1, _, run⟩ := Library.bind_ok_inv run
-  rw [StackEffect.configure_loop1_eq, ite_eq_right (by
-    intro again; change next.val < len.val at again; omega)] at run
-  simp only [ok.injEq, Prod.mk.injEq] at run
-  obtain ⟨-, -, rfl, rfl⟩ := run
-  exact ⟨nextIs, by rw [nextIs, wideIs]; simp [Std.Array.repeat]⟩
+  cases StackEffect.configure_loop1_rounds.mp run with
+  | done past => exact absurd (by change (0#usize : Usize).val < len.val; rw [one]; decide) past
+  | round _ _ _ read add note _ _ _ step rest =>
+    cases Library.ok_inj ((first_address 0#usize rfl).symm.trans read)
+    cases Library.ok_inj (adds.symm.trans add)
+    rw [StackEffect.noteBroadcast, ite_eq_left (by decide), show orderWitnessCidr4.prefix = 24#u8 from rfl, mask,
+      Std.bind_ok, joined, writes, Std.bind_ok, step, Std.bind_ok] at note
+    cases Library.ok_inj note
+    have after := Library.add_val step
+    cases rest with
+    | done _ => exact ⟨after, by rw [after, wideIs]; simp [Std.Array.repeat]⟩
+    | round _ _ again =>
+      have again : _ < len.val := again
+      rw [one, after] at again
+      exact absurd again (by simp)
 
 /-- What the IPv4 address requests leave of the link. -/
 theorem calls_keep {link out : StackDriven.LinkState} (calls : LinkAddress4Run link out) :

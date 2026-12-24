@@ -1,3 +1,5 @@
+import LinkLayer.Top.Address4
+import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Effect.AddressCount
@@ -72,6 +74,16 @@ inductive LinkAddress4Run : StackDriven.LinkState → StackDriven.LinkState → 
       (run : Link.address4 linkMem link request = ok next) (rest : LinkAddress4Run next out) :
       LinkAddress4Run link out
 
+/-- IPv4 address requests leave Link no more than its four addresses. -/
+theorem LinkAddress4Run.few {link out : StackDriven.LinkState} (calls : LinkAddress4Run link out)
+    (rows : link.addresses_len.val ≤ 4) : out.addresses_len.val ≤ 4 := by
+  induction calls with
+  | done _ => exact rows
+  | @call _ _ _ request run _ ih =>
+    cases request with
+    | Install _ => exact ih (LinkAddress4.install_leaves rows run).2
+    | Withdraw _ => exact ih (LinkAddress4.withdraw_leaves rows run).2
+
 variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
 
@@ -109,36 +121,18 @@ theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     subst h
     exact .done link
 
-theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    (run : Stack.configure_loop1 addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
     LinkAddress4Run link link' := by
-  revert run
-  refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-    (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      f host link bcasts cnt i = ok r → LinkAddress4Run link r.2.1)
-    (Loop.answers_admissible5 fun (_ : StackHost R MB) (link : StackDriven.LinkState) _ _ _
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) => LinkAddress4Run link r.2.1)
-    ?_ host link bcasts cnt i (host', link', bcasts', cnt')
-  intro rec ih host link bcasts cnt i r h
-  dsimp only at h
-  by_cases more : i < len4
-  · simp only [more, ↓reduceIte] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨⟨host1, bcasts1, cnt1, _⟩, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-    obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-    have rest := ih host1 next bcasts1 cnt1 i1 r h
+  replace run := StackEffect.configure_loop1_rounds.mp run
+  induction run with
+  | done _ => exact .done _
+  | round _ _ _ _ _ _ _ _ call _ _ ih =>
     split at call
-    · cases Library.ok_inj call; exact rest
-    · exact .call call rest
-  · simp only [more, ↓reduceIte, ok.injEq] at h
-    subst h
-    exact .done link
+    · exact .call call ih
+    · cases Library.ok_inj call; exact ih
 
 theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link : StackDriven.LinkState} {t : _}

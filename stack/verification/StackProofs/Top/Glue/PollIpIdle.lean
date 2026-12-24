@@ -34,7 +34,7 @@ theorem NativeStackConfigureStages.ip_idle {before out : Stack R MB}
     rcases take_redirect4_host_readback stages.takeRedirect with ⟨_, _, same⟩ | ⟨_, same, _⟩ <;>
       (rw [same]; exact ⟨idle.icmp, idle.identification, idle.resolution, idle.reassembly⟩)
   have addressed : IpLayerTop.Idle { before.ip with host := stages.hostV4 } := by
-    have same := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize (by simp) stages.address4
+    have same := configure_loop1_address_frame stages.address4
     dsimp only at same
     rw [same]
     exact ⟨taken.icmp, taken.identification, taken.resolution, taken.reassembly⟩

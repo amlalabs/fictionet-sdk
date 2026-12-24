@@ -1,4 +1,5 @@
 import LinkLayer.Top.HasIpv4Broadcasts
+import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollReceivePrep
@@ -360,7 +361,7 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
     dsimp only [after]
     split <;> exact same
   have loop1 (link : StackDriven.LinkState) :
-      Stack.configure_loop1 (Array.repeat 8#usize NO_CIDR4) 0#usize ip0.host link
+      Stack.configure_loop1 (Array.repeat 8#usize NO_CIDR4) 0#usize ip0.host link 0#usize
         (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
       ok (ip0.host, link, Array.repeat 4#usize 0#u32, 0#usize) := by
     rw [StackEffect.configure_loop1_eq]
@@ -393,10 +394,10 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
         (then_ok slice6 (then_ok v6Valid ?_))))
     simp only [↓reduceIte]
     refine then_ok taken ?_
-    refine then_ok loop0 ?_
+    refine then_ok loop0 (then_ok (StackEffect.kept_addrs4_none (link := unpackLoop0 cleared) (link0 ▸ empty4) _ _) ?_)
     change (do
       let (host, link, bcasts, cnt) ← Stack.configure_loop1 (Array.repeat 8#usize NO_CIDR4)
-        0#usize { ip0.host with v4_len := 0#usize } (unpackLoop0 cleared)
+        0#usize { ip0.host with v4_len := 0#usize } (unpackLoop0 cleared) 0#usize
         (Array.repeat 4#usize 0#u32) 0#usize 0#usize
       _) = _
     rw [reset, link0]
