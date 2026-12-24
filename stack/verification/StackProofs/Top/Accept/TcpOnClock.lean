@@ -31,35 +31,36 @@ open StackGlue.Poll StackAccept
 variable {p : PublicProfile} {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
   {seen : List (PublicObservation p)}
 
-/-- From TCP's events of a step on the clock at `T`, the text's `OnClock` at that time. -/
-theorem onClock_of_stamped (o : Offsets) {s : Settings} (settings : tcpRules o s = m.tcpRules)
-    (valid : call.Valid p m next seen) {T : U64} {time : Nat} (is : callTime T = time)
-    (stamped : Stamped m.tcpRules m.tcpLog T next.tcpLog) {r : Records} (logs : r.tcpLog = m.tcpLog)
-    (items : List UdpItem) :
-    OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog time := by
+/-- What a call at `T` added to a layer's log, stamped at the layer's clock there, is `OnClock` at that time. -/
+theorem onClock_of_stamped {E B U W D : Type} {rules : Rfc E B U W D} {log more after : List E} {T : U64} {now : Nat}
+    (is : callTime T = now) (stamped : Stamped rules log T after) (grown : after = log ++ more) :
+    OnClock rules log more now := by
   subst is
-  obtain ⟨es, grown, at_, onTime⟩ := stamped
-  obtain rfl : es = PublicObservation.tcpSteps seen :=
-    List.append_cancel_left (grown.symm.trans valid.follows.tcpLog)
-  constructor
-  · show (tcpRules o s).At (max (callTime T) ((tcpRules o s).latest r.tcpLog)) (PublicObservation.tcpSteps seen)
-    rw [logs, settings]
-    exact at_
-  · show OnTime (tcpRules o s) r.tcpLog (PublicObservation.tcpSteps seen)
-      (max (callTime T) ((tcpRules o s).latest r.tcpLog)) (max (callTime T) ((tcpRules o s).latest r.tcpLog))
-    rw [logs, settings]
-    exact onTime
+  obtain ⟨_, same, at_, onTime⟩ := stamped
+  obtain rfl := List.append_cancel_left (same.symm.trans grown)
+  exact ⟨at_, onTime⟩
 
-/-- The time a layer has a call at, once the stack's clock after it is the time of the step. -/
-theorem callTime_after (there : PublicReached p after next) {step : Step} (shown : StepOf call step) :
-    callTime after.ifaceState.stack.last_now = msOf step.now := by
-  have ms := last_now_eq_msOf there.lower.maxTime there.lower.timeRead
+/-- The time a layer has a call at, at a reached state's clock. -/
+theorem callTime_now {state : p.State} (reached : PublicReached p state m) :
+    callTime state.ifaceState.stack.last_now = msOf state.ifaceState.now.micros.val := by
+  have ms := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
   unfold callTime
-  rw [shown.clock_after, ← ms]
+  rw [← ms]
   refine Nat.min_eq_left ?_
   rw [ms]
-  unfold msOf
   exact Nat.min_le_right _ _
+
+/-- The same, once the stack's clock after it is the time of the step. -/
+theorem callTime_after (there : PublicReached p after next) {step : Step} (shown : StepOf call step) :
+    callTime after.ifaceState.stack.last_now = msOf step.now := by
+  rw [callTime_now there, shown.clock_after]
+
+/-- A call that is no poll leaves the clock where it was. -/
+theorem callTime_before (reached : PublicReached p before m) (other : call.isPoll = false) {step : Step}
+    (shown : StepOf call step) : callTime before.ifaceState.stack.last_now = msOf step.now := by
+  have kept : after.ifaceState.now.micros.val = before.ifaceState.now.micros.val := by
+    cases call <;> first | exact now_after reached _ | cases other
+  rw [callTime_now reached, shown.clock_after, kept]
 
 theorem polls_shownBy (call : PublicCall p before after) : polls (shownBy call) = call.isPoll := by
   cases call <;> rfl
@@ -70,15 +71,8 @@ theorem tcp_onClock_poll (o : Offsets) {s : Settings} (settings : tcpRules o s =
     (there : PublicReached p after next) {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem)
     {step : Step} (shown : StepOf call step) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog (msOf step.now) := by
-  cases saw with
-  | poll _ _ _ _ _ _ timed =>
-    exact onClock_of_stamped o settings valid (callTime_after there shown) timed.tcp logs items
-  | nothing _ free _ => rw [PublicCall.layerFree_no_poll free] at polled; cases polled
-  | receiveLimit _ _ _ _ => cases polled
-  | tcp _ _ named _ _ _ _ => rw [named.no_poll] at polled; cases polled
-  | udp _ _ _ named => rw [named.no_poll] at polled; cases polled
-  | setting _ _ _ _ named => rw [named.no_poll] at polled; cases polled
-  | made _ _ _ _ named => rw [named.no_poll] at polled; cases polled
+  rw [logs, settings]
+  exact onClock_of_stamped (callTime_after there shown) (saw.of_poll polled).2.tcp valid.follows.tcpLog
 
 /-- **TCP's events of any other call are on the clock of the TCP table**, at every step the call saw, but
 for the two that TCP makes by a row's place (`timed`). -/
@@ -88,7 +82,8 @@ theorem tcp_onClock_other (o : Offsets) {s : Settings} (settings : tcpRules o s 
     {r : Records} (logs : r.tcpLog = m.tcpLog) (items : List UdpItem) {time : Nat}
     (clock : callTime before.sockets.tcp.now = time) :
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog time := by
-  refine onClock_of_stamped o settings valid clock ?_ logs items
+  rw [logs, settings]
+  refine onClock_of_stamped clock ?_ valid.follows.tcpLog
   cases saw with
   | poll _ polls => rw [other] at polls; cases polls
   | nothing | receiveLimit => exact .refl _ _

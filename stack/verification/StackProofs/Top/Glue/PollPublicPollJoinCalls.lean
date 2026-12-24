@@ -23,7 +23,7 @@ theorem PublicPollMade.shows_all {before after : p.State} {call : PublicCall p b
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
     (ran : PublicPollMade (T := T) p before after m call.DeviceCalls call.IpSteps extra) :
     ∃ next seen, call.Valid p m next seen ∧ PublicReached p after next ∧
-      PublicPollQuiet before after seen ∧ PublicTimed after.ifaceState.stack m next T ∧ extra next := by
+      PublicPollQuiet before after seen ∧ PublicOnClock after.ifaceState.stack m next T ∧ extra next := by
   obtain ⟨rows, next, seen, made, saw, here, steps⟩ := ran
   exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
     fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩,
