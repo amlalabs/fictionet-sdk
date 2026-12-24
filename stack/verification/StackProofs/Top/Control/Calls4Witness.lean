@@ -2,7 +2,10 @@ import StackProofs.Top.Control.Without6
 import StackProofs.Top.Glue.PollConfigureLinkUnspaced
 import StackProofs.Top.Glue.PollReturnsGroups
 import StackProofs.Top.Glue.PollReturnsIp
+import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
+import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
+import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
 
 /-! # The calls from above on a new interface, and records no such call leaves
 
@@ -55,8 +58,8 @@ theorem timeout_on_new_stack : ∃ (s out : Stack R0 MB0) (c₀ : Config) (ctor 
   rcases StackEffect.set_reassembly_timeout_cases run with ⟨rfl, -, -⟩ | ⟨-, refused, -⟩
   · have next := ipNativeUnifiedRel_timeout rel run
     exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept rfl)).imp fun _ => And.left⟩
-  · rw [value] at refused
-    exact absurd refused (by decide)
+  · simp only [value, RfcFormIpReading.reassemblyTimeoutOk, decide_eq_false_iff_not] at refused
+    scalar_tac
 
 /-- A group call returns. -/
 theorem group_on_new_stack (call : MulticastCall) : ∃ (s out : Stack R0 MB0) (c₀ : Config)

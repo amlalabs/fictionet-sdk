@@ -38,7 +38,8 @@ theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
   obtain ⟨driver, s, -, made, -⟩ := standard_bare_ip_interface_witness sources ports made_
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver none sources ports () () made_ s made
-  refine ⟨driver, s, _, _, s.stack.ip.host.now.val, made, rel.now_below_max, fun now later => ?_⟩
+  obtain ⟨c₀, ctor, rel⟩ : ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := ⟨_, _, rel⟩
+  refine ⟨driver, s, c₀, ctor, s.stack.ip.host.now.val, made, rel.now_below_max, fun now later => ?_⟩
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨a, s', run, -, ⟨es, reached, -⟩ | ⟨rfl, -, es, -, reached, -⟩⟩ :=
     ipNativeUnifiedAt_arrive_v4 atSt now p link later
