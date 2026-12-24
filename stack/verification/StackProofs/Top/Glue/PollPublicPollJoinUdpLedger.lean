@@ -213,12 +213,14 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
     (slot : u'.send_error = u.send_error ∧ u'.send_error_at = u.send_error_at)
     (state : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst m.base.udpCfg m.base.udpFacts
       m.base.udpRows u' (next.ordinary ++ events) (next.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q'
-      tagged next.entries next.lookups next.refusal) :
+      tagged next.entries next.lookups next.refusal)
+    (noUdpCall : ∀ item ∈ items, ¬ UdpUserEvent (PublicUdpHistoryItem.layerEvent item)) :
     PublicUdpAt m u' (h ++ items.map PublicUdpHistoryItem.layerEvent)
       (next.next events (publicLayerLog items) next.entries next.refusal next.lookups) (log ++ publicLayerLog items)
       accepted ends owing q' tagged := by
   obtain ⟨model, looks⟩ := publicLayerLog_model items
-  refine ⟨?_, ?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_,
+    at_.bootstraps, ?_⟩
   · obtain ⟨ordinary, run⟩ := at_.run
     exact ⟨ordinary ++ events, by change next.ordinary ++ _ = _; rw [run, List.append_assoc]⟩
   · change next.log ++ _ = _; rw [at_.logged, List.append_assoc]
@@ -233,6 +235,10 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
   · refine ⟨at_.aligned.sources, at_.aligned.ordinary, at_.aligned.owed, ?_⟩
     change _ = PublicUdpLog.sends (next.log ++ _)
     rw [PublicUdpLog.sends_append, publicLayerLog_sends, List.append_nil]; exact at_.aligned.sends
+  · rw [PublicUdpLog.model_append, model]
+    exact List.forall_mem_append.mpr ⟨at_.noUdpCall, fun item hi => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hi
+      exact noUdpCall x hx⟩
 
 #print axioms UdpLedger.move
 #print axioms PublicUdpAt.items

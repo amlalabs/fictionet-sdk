@@ -156,7 +156,8 @@ theorem PublicReached.udpAccepted {next : p.UdpTable} {call : PublicCall p befor
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpSendSeen_udp (p := p) run added
-    constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]
+    constructor <;> try exact .append_right _ _
+    all_goals simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil]
   · rw [links, deviceFrames]; rfl
   · intro _ here; simp [udpSendSeen] at here
   · intro _ here; rw [read] at here; cases here

@@ -10,7 +10,7 @@ Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
 station or neighbour event, emits only quiet IP and normal Link events when no
 deferred configuration was pending (`before.ifaceState.changed = false`), and
 attributes every IP configuration commit to a deferred `routes_due` call.
-No event is a call of the program on TCP, or a datagram it sent.
+No event is a call of the program on TCP or UDP, or a datagram it sent.
 What UDP logged in the step reads as what crossed its sides in the step (`PublicUdpCrossing`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -48,6 +48,8 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
   /-- The program sent no datagram. -/
   noSend : (PublicObservation.udps seen).sends = []
   udpCrossed : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed
+  /-- No program called UDP, and UDP answered none. -/
+  noUdpCall : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item
 
 theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) {prior : List PublicUdpSend} :
     PublicPollQuiet state state [] prior where
@@ -60,6 +62,7 @@ theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) {prior : List
   noUserCall _ h := nomatch h
   noSend := rfl
   udpCrossed := ⟨[], .nil⟩
+  noUdpCall _ h := nomatch h
 
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {prior : List PublicUdpSend}
@@ -68,7 +71,8 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
     (udp : ∃ crossed, PublicUdpCrossing prior (PublicObservation.udps seen) crossed)
-    (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) (sends : (PublicObservation.udps seen).sends = []) :
+    (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) (sends : (PublicObservation.udps seen).sends = [])
+    (udpCalls : ∀ item ∈ (PublicObservation.udps seen).model, ¬ UdpUserEvent item) :
     PublicPollQuiet before after seen prior where
   changed h := hch ▸ h
   addressing := haddr
@@ -79,6 +83,7 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
   noUserCall := calls
   noSend := sends
   udpCrossed := udp
+  noUdpCall := udpCalls
 
 theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
     {seen : List (PublicObservation p)} {prior : List PublicUdpSend}
@@ -90,7 +95,7 @@ theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
     (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e := by exact fun _ h => nomatch h) :
     PublicPollQuiet before after seen prior :=
   .of_normal hch haddr (by rw [hip]; exact fun _ h => nomatch h) (by rw [hlink]; exact fun _ h => nomatch h)
-    ⟨[], by rw [udp]; exact .nil⟩ calls (by rw [udp]; rfl)
+    ⟨[], by rw [udp]; exact .nil⟩ calls (by rw [udp]; rfl) (by rw [udp]; exact fun _ h => nomatch h)
 
 theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     {seen₁ seen₂ : List (PublicObservation p)} {prior : List PublicUdpSend}
@@ -125,6 +130,11 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
       rcases List.mem_append.mp he with h | h
       · exact hlink₁ e h
       · exact hlink₂ e h
+  noUdpCall item hi := by
+    rw [PublicObservation.udps_append, PublicUdpLog.model_append] at hi
+    rcases List.mem_append.mp hi with h | h
+    · exact h₁.noUdpCall item h
+    · exact h₂.noUdpCall item h
   commitOfRoutes ch he := by
     rw [PublicObservation.ipSteps, List.filterMap_append] at he
     rcases List.mem_append.mp he with h | h

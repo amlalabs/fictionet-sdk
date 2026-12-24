@@ -49,7 +49,12 @@ theorem PublicCall.permitBootstrap_steps {p : PublicProfile} {before : p.State} 
       cases flag : row.bootstrap <;> simp only [udpPermitRewrite, flag]
       · exact ⟨moved.occ e, moved.pos e⟩
       · exact ⟨rfl, rfl⟩
-    obtain ⟨valid, there⟩ := reached.udpRewritten (next := next.udp) host (udpPermitRewrite row) keeps table rooms slots
+    have keepsBoot : KeepsBootstraps (udpPermitRewrite row) := by
+      cases flag : row.bootstrap <;> simp only [udpPermitRewrite, flag]
+      · exact .permittedOn row.port
+      · exact fun _ t is_ => ⟨t, is_, rfl, .inl rfl⟩
+    obtain ⟨valid, there⟩ := reached.udpRewritten (next := next.udp) host (udpPermitRewrite row) keeps keepsBoot
+      table rooms slots
       (fun q tagged st => by
         rcases st.permit storage call udpNoOctets with ⟨no, _⟩ | ⟨slot', named', ⟨_, _, no, _⟩ | ⟨row', q', _, may',
           next⟩⟩

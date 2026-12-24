@@ -50,6 +50,7 @@ private theorem follows_link (model : PublicModel p) (target : U64) (events : Li
   constructor <;> first
     | rfl
     | rw [all]
+    | exact UdpBootstrapsKept.refl _
     | (symm; refine (congrArg _ (only_steps _ (fun _ => rfl) events)).trans (List.append_nil _))
 
 /-- `learnNeighbour4` made the step `SettingOf` names: Link events alone, the ones `LearnShown` names. IP and the

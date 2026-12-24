@@ -58,10 +58,12 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
   obtain ⟨⟨_, _, _, _, _, _, _, _, table, cleared⟩, state⟩ :=
     at_.state.sync_sockets_slow p.storage.udpLayer p.storage.setAddresses sources run
   obtain ⟨crossing, looks⟩ := rechecks_pass_nothing (udpSyncLive s.stack) next.entries at_.crossing
-  exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩) crossing
+  exact ⟨_, _, _, _, _, _, _, _, at_.silent _ (fun e => ⟨e.rechecked_occ _ _ _, e.rechecked_pos _ _ _⟩)
+    (.rechecked _ _ _) crossing
     ⟨publicSourceSyncRechecks_model .., publicSourceSyncRechecks_sends .., looks⟩
     ⟨by rw [cleared.fields, table.fields], by rw [cleared.fields, table.fields]⟩ state, rfl, rfl, _, rfl,
-    ⟨publicSourceSyncRechecks_sends .., fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩⟩
+    ⟨publicSourceSyncRechecks_sends .., publicSourceSyncRechecks_model ..,
+      fun _ => (rechecks_pass_nothing _ next.entries .nil).1⟩⟩
 
 #print axioms PublicUdpAt.synced
 

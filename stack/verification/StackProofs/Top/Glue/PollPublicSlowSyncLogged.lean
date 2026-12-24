@@ -45,6 +45,7 @@ theorem PublicTransportsLogged.trans {x y z : PublicModel p} {s t : List TcpLaye
 /-- UDP took no datagram, and nothing passed its sides. -/
 structure UdpSilentLog (log : PublicUdpLog) : Prop where
   sends : log.sends = []
+  model : log.model = []
   crossed : ∀ old, PublicUdpCrossing old log []
 
 /-- What the slow sync from `before` logged. -/
