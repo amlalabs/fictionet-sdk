@@ -21,7 +21,7 @@ theorem tellsCall_connect_busy {handle : sockets.TcpHandle} {minted : handle.tag
     {state : sockets.tcp.State}
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok place))
     (read : sockets.tcp.TcpSockets.state_at p.tcp before.sockets.tcp place = ok state)
-    (past : tcpConnectFrom state = false)
+    (past : StackEffect.tcpConnectFrom state = false)
     (ran : sockets.tcp_calls.TcpSockets.connect p.tcp before.sockets.tcp handle before.ifaceState.cx remote from_ =
       ok (.Err .InvalidState, next, cx)) :
     TellsCall codeOffsets s (PublicCall.connect (p := p) (before := before) handle minted remote from_ _ next cx ran) :=
