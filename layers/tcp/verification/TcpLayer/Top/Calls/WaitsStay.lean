@@ -9,8 +9,8 @@ Between two states of the host, where its row is held as it was, the octets that
 first still, but for those a RECEIVE of the name gave, or the connection is over and nothing waits. The second is so
 after an ABORT (RFC 9293 3.10.5), and stays so.
 
-* `waits_stay`: no RECEIVE of the name was asked.
-* `waits_drop`: one was, and answered. -/
+* `Gave`: what RECEIVE gave of the name in the events of some calls.
+* `waits_after`: the octets that waited wait less those. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -75,7 +75,7 @@ private theorem none_received (before : Kept (tcpForm config key cookieKey devic
       (by rw [above]; exact asks_no_receive none_) here is
 
 /-- The octets `taken` that RECEIVE gave since are gone, and those after them wait. -/
-private theorem waits_after (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+private theorem waits_less (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more))
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
@@ -123,48 +123,47 @@ private theorem waits_after (rel : TcpRel mem laws config key cookieKey deviceMt
     rw [nothing] at size
     exact .inr (spent (held.closed closed) (held.drained closed (UScalar.eq_of_val_eq size.symm)))
 
-theorem waits_stay (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+/-- What RECEIVE gave of `nm` in the events `more`: nothing where none of the name was asked, or the octets of the
+one RECEIVE that the events are. -/
+inductive Gave (nm : TcpName) : List LayerEvSettle → List U8 → Prop
+  | nothing {more : List LayerEvSettle}
+      (none_ : ∀ who count data, .above (.call (.inl (.ReceiveRead who count, data))) ∈ more → who ≠ nm) :
+      Gave nm more []
+  | octets (count n : Usize) (data : Slice U8) (out : List U8) :
+      Gave nm [.above (.call (.inl (.ReceiveRead nm count, data))), .up (.answer (.inl (.Received n, out)))]
+        (out.take n.val)
+
+/-- After calls the octets that waited wait less those RECEIVE gave (RFC 9293 3.10.3). -/
+theorem waits_after {taken : List U8} (gave : Gave nm more taken)
+    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ more))
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
     (owned : TcpEffect.ownsName row nm.generation) (numbered : nm.generation ≠ 0#u64) (held : HeldAs row row')
-    (none_ : ∀ who count data, .above (.call (.inl (.ReceiveRead who count, data))) ∈ more → who ≠ nm)
     (runs : stream.Tcp.readable mem s nm = ok (first, second))
     (runs' : stream.Tcp.readable mem s' nm = ok (first', second'))
     (waits : octets <+: first.val ++ second.val ∨
       first.val ++ second.val = [] ∧ ¬ StillGoing config key cookieKey deviceMtu l nm) :
-    octets <+: first'.val ++ second'.val ∨ first'.val ++ second'.val = [] ∧
-      ConnectionLog config key cookieKey deviceMtu (l ++ es) nm fun _ log => ended (proj (entries log)) = true :=
-  waits_after rel rel' read read' owned numbered held (taken := []) (none_received rel.1 rel'.1 none_) runs runs' waits
-
-/-- After a RECEIVE the octets that waited wait less those it gave (RFC 9293 3.10.3). -/
-theorem waits_drop {count n : Usize} {data : Slice U8} {out : List U8}
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es)
-      (h ++ [.above (.call (.inl (.ReceiveRead nm count, data))), .up (.answer (.inl (.Received n, out)))]))
-    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (read' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
-    (owned : TcpEffect.ownsName row nm.generation) (numbered : nm.generation ≠ 0#u64) (held : HeldAs row row')
-    (runs : stream.Tcp.readable mem s nm = ok (first, second))
-    (runs' : stream.Tcp.readable mem s' nm = ok (first', second'))
-    (waits : octets <+: first.val ++ second.val ∨
-      first.val ++ second.val = [] ∧ ¬ StillGoing config key cookieKey deviceMtu l nm) :
-    octets.drop (out.take n.val).length <+: first'.val ++ second'.val ∨ first'.val ++ second'.val = [] ∧
+    octets.drop taken.length <+: first'.val ++ second'.val ∨ first'.val ++ second'.val = [] ∧
       ConnectionLog config key cookieKey deviceMtu (l ++ es) nm fun _ log => ended (proj (entries log)) = true := by
-  refine waits_after rel rel' read read' owned numbered held (received_adds rel.1 rel'.1) runs runs'
-    (waits.imp_left fun front => ?_)
-  obtain ⟨_, again, -, unread⟩ := readable_unread rel ⟨numbered, row, read, owned⟩ runs
-  obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans again))
-  have gave := received_gives_unread rel read owned rel'.1
-  rw [unread] at gave
-  rcases Nat.le_total (out.take n.val).length octets.length with less | more
-  · obtain ⟨rest, is⟩ := List.prefix_of_prefix_length_le gave front less
-    rw [← is, List.drop_left, is]
-    exact front
-  · rw [List.drop_eq_nil_of_le more, List.append_nil]
-    exact gave
+  cases gave with
+  | nothing none_ =>
+    exact waits_less rel rel' read read' owned numbered held (taken := []) (none_received rel.1 rel'.1 none_) runs runs'
+      waits
+  | octets _ n _ out =>
+    refine waits_less rel rel' read read' owned numbered held (received_adds rel.1 rel'.1) runs runs'
+      (waits.imp_left fun front => ?_)
+    obtain ⟨_, again, -, unread⟩ := readable_unread rel ⟨numbered, row, read, owned⟩ runs
+    obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans again))
+    have gave := received_gives_unread rel read owned rel'.1
+    rw [unread] at gave
+    rcases Nat.le_total (out.take n.val).length octets.length with less | more
+    · obtain ⟨rest, is⟩ := List.prefix_of_prefix_length_le gave front less
+      rw [← is, List.drop_left, is]
+      exact front
+    · rw [List.drop_eq_nil_of_le more, List.append_nil]
+      exact gave
 
-#print axioms waits_stay
-#print axioms waits_drop
+#print axioms waits_after
 
 end TcpTop

@@ -1,6 +1,7 @@
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.StandsSameState
+import StackProofs.Top.Glue.PollInitialSockets
 
 /-! # The step law for `addTcp`
 
@@ -53,7 +54,8 @@ theorem keepsProgram_addTcp (answer : core.result.Result sockets.TcpHandle socke
     obtain ⟨udp, -, -, -, host, -, -, read', -⟩ := socketSet_add_tcp_full_spec p.storage.tcpEntries read rowsLe ran
     have table : TcpTableOf o s next told r :=
       stands.program.tcpTable.same_table
-        (fun es0 read0 => by obtain rfl := Library.ok_inj (read.symm.trans read0); exact read') host
+        (fun es0 read0 => by obtain rfl := Library.ok_inj (read.symm.trans read0); exact read')
+        (tcpSockets_rows_of_host host)
         (congrArg (fun x => x.tcp.epoch) shape)
     exact stands.program.frame_tcp_table udp
       ((⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : Program.SameUdp told told).then kept)

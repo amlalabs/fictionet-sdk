@@ -104,111 +104,70 @@ theorem saw_tcp_step {before after : p.State} {call : PublicCall p before after}
   · exact (hSet.no_tcp calls0 has).elim
   · exact (has.not_made hMade).elim
 
-/-- Host calls whose row-count invariance is proved in `TcpTop`. -/
-def KeepCountCall : TcpSettleCall → Prop
-  | .inl (.OpenPassive .., _) | .inl (.OpenActive .., _) | .inl (.Set .., _)
-  | .inl (.Abort .., _) | .inl (.Close .., _) | .inl (.Release .., _) | .inr (.inl _) | .inr (.inr ()) => True
-  | _ => False
+/-- What a call on the TCP table adds to the model and to the records: its host calls, at TCP alone. -/
+theorem tcp_records_seen {before after : p.State} {call : PublicCall p before after} {m next : PublicModel p}
+    {seen : List (PublicObservation p)} {items : List UdpLayerTop.UdpItem}
+    {calls : List (TcpSettleCall × TcpSettleAnswer)} (saw : call.Saw m next seen) (made : call.TcpCallsOf calls)
+    (read : UdpItemsOf (PublicObservation.udps seen) items) :
+    ∃ steps, next = m.tcpRan steps calls ∧
+      recordsSeen seen items = { tcpLog := steps, tcpEvents := tcpHostEvents calls } := by
+  obtain ⟨_, steps, made', -, rfl, rfl⟩ := saw_tcp_step saw made
+  obtain rfl := made'.unique made
+  obtain rfl := no_items read (udps_tcpRanSeen steps _)
+  exact ⟨steps, rfl, recordsSeen_tcpRanSeen steps _⟩
 
-/-- A `TcpHostRan` sequence of `KeepCountCall`s preserves `Rows.count`. -/
+/-- The call is no RECEIVE. -/
+def NoReceive : TcpSettleCall → Prop
+  | .inl (.ReceiveRead .., _) => False
+  | _ => True
+
+/-- A run of host calls keeps `Rows.count`. -/
 theorem tcpHostRan_keeps_count {TM B G C O : Type}
     {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32} {opens : Usize → Prop} {timed : Bool} {now : U64}
     {host last : fictionet_layer_tcp.Tcp TM B G C O}
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws mtu opens timed now host calls last)
-    (hCalls : ∀ c ∈ calls, KeepCountCall c.1) :
+    (ran : TcpHostRan mem laws mtu opens timed now host calls last) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count last.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows := by
   induction ran with
-  | nil _ => rfl
-  | @call h0 h1 h2 q ans more _ _ hRun _ ih =>
-    have hHead : KeepCountCall q := hCalls (q, ans) (List.mem_cons_self ..)
-    have hTail : ∀ c ∈ more, KeepCountCall c.1 := fun c hc => hCalls c (List.mem_cons_of_mem _ hc)
-    have hStep : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count h1.rows =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count h0.rows := by
-      cases q with
-      | inl qa =>
-        obtain ⟨hc, data⟩ := qa
-        cases hc with
-        | OpenPassive row port bound =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.host_call_open_passive_keeps_count laws hCall
-        | OpenActive row la lp ra rp =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.host_call_open_active_keeps_count laws hCall
-        | Set nm setting =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.host_call_set_keeps_count laws hCall
-        | Abort nm =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.host_call_abort_keeps_count laws hCall
-        | Close nm =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.host_call_close_keeps_count laws hCall
-        | Release nm =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨a0, s0⟩, hCall, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.host_call_release_keeps_count laws hCall
-        | _ => exact hHead.elim
-      | inr q' =>
-        cases q' with
-        | inl at_ =>
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨_, _⟩, hSet, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.settle_keeps_count laws hSet
-        | inr u =>
-          cases u
-          unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
-          simp only at hRun
-          obtain ⟨⟨_, _⟩, hPull, hRun⟩ := Library.bind_ok_inv hRun
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact TcpTop.pull_report_at_keeps_count laws hPull
-    exact (ih hTail).trans hStep
-  | rows same _ ih => exact (ih hCalls).trans same.count
-  | room held _ ih => exact (ih hCalls).trans held.count
-  | sent => exact (hCalls _ (List.mem_cons_self ..)).elim
-  | received => exact (hCalls _ (List.mem_cons_self ..)).elim
+  | nil => rfl
+  | @call _ _ _ question _ _ _ _ ran _ ih =>
+    refine ih.trans ?_
+    rcases question with ⟨call, data⟩ | _ | _ <;>
+      simp only [TcpLayerTopJoin.tcpHostApiWithSettleOn, inPlaceCall] at ran <;>
+      obtain ⟨⟨_, _⟩, called, ran⟩ := Library.bind_ok_inv ran <;>
+      obtain ⟨-, rfl⟩ := Library.ok_pair_inj ran
+    · exact TcpTop.host_call_keeps_count laws called
+    · exact TcpTop.settle_keeps_count laws called
+    · exact TcpTop.pull_report_at_keeps_count laws called
+  | rows same _ ih => exact ih.trans same.count
+  | room held _ ih => exact ih.trans held.count
+  | sent _ place _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
+  | received _ place _ _ _ _ _ ih => exact ih.trans (laws.rows.2.1 _ _ _ _ place _).1
 
-/-- Preserve `TcpPlaces` across a `TcpTableRanCalls` sequence of `KeepCountCall`s and an equal-length
+/-- A run of host calls on the table keeps TCP's row count. -/
+theorem tcpRan_keeps_rows {before after : p.TcpTable} {mtu : U32} {opens : Usize → Prop} {timed : Bool}
+    {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens timed before calls after) :
+    sockets.tcp.TcpSockets.rows p.tcp after = sockets.tcp.TcpSockets.rows p.tcp before := by
+  unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory
+  simp only [lift, Std.bind_ok]
+  exact tcpHostRan_keeps_count ran.1
+
+/-- Preserve `TcpPlaces` across a `TcpTableRanCalls` sequence and an equal-length
 entries slice. -/
 theorem tcpPlaces_of_ran {s : Settings} {before after : p.TcpTable} {mtu : U32} {opens : Usize → Prop} {timed : Bool}
     {calls : List (TcpSettleCall × TcpSettleAnswer)} {es es' : Slice sockets.TcpEntry}
     (places : TcpPlaces s before)
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer mtu opens timed before calls after)
-    (hCalls : ∀ c ∈ calls, KeepCountCall c.1)
     (hRef : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.entries = ok es)
     (hRef' : p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref after.entries = ok es')
     (hLen : es'.length = es.length) :
     TcpPlaces s after := by
   obtain ⟨⟨n, hRows, hCount⟩, ⟨es0, hRef0, hLen0⟩, hSmall⟩ := places
   obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-  have hCountEq := tcpHostRan_keeps_count ran.ran hCalls
-  have hRows' : sockets.tcp.TcpSockets.rows p.tcp after = ok n := by
-    unfold sockets.tcp.TcpSockets.rows at hRows ⊢
-    unfold fictionet_layer_tcp.Tcp.memory at hRows ⊢
-    simp only [lift, Std.bind_ok] at hRows ⊢
-    exact hCountEq.trans hRows
-  exact ⟨⟨n, hRows', hCount⟩, ⟨es', hRef', hLen.trans hLen0⟩, hSmall⟩
+  exact ⟨⟨n, (tcpRan_keeps_rows ran).trans hRows, hCount⟩, ⟨es', hRef', hLen.trans hLen0⟩, hSmall⟩
 
 theorem handle_slot_eq {row : U32} {slot : Usize} (h : slot.val = row.val) :
     UScalar.cast .Usize row = slot := by

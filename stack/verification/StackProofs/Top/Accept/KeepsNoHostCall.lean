@@ -1,5 +1,5 @@
-import StackProofs.Top.Accept.ProgramOfTcpFrame
 import StackProofs.Top.Accept.StandsStep
+import StackProofs.Top.Accept.TcpRoomWritten
 
 /-! # The step law for a TCP call that made no host call
 
@@ -19,7 +19,8 @@ open StackGlue.Poll
 variable {p : PublicProfile} {o : Offsets} {s : Settings}
 
 /-- A TCP call is no poll, gives the interface nothing and leaves the device alone. -/
-private theorem tcp_call_shown {before after : p.State} {call : PublicCall p before after} (tcp : call.TcpCallsOf [])
+theorem tcp_call_shown {before after : p.State} {call : PublicCall p before after}
+    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (tcp : call.TcpCallsOf calls)
     {step : Step} (shown : StepOf call step) :
     step.noPoll ∧ (∀ asked, step.call ≠ .receiveLimit asked) ∧ (∀ on, step.call ≠ .anyIp on) ∧ step.givesNothing ∧
       polls step.call = false ∧ step.read = [] := by
@@ -29,6 +30,17 @@ private theorem tcp_call_shown {before after : p.State} {call : PublicCall p bef
     | exact tcp.elim
     | exact ⟨by simp [Step.noPoll, said, shownBy], by simp [said, shownBy], by simp [said, shownBy],
         by simp [Step.givesNothing, said, shownBy], by simp [polls, said, shownBy], device.1⟩
+
+/-- The ledger after a TCP call has the limit and `any_ip` it had, and no settled poll. -/
+theorem tcp_call_after {before after : p.State} {call : PublicCall p before after}
+    {calls : List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)} (tcp : call.TcpCallsOf calls)
+    {step : Step} (shown : StepOf call step) (told : Program) (r more : Records) (tcpNow : Nat) :
+    (told.after o s step r more tcpNow).limit = told.limit ∧ (told.after o s step r more tcpNow).anyIp = told.anyIp ∧
+      (told.after o s step r more tcpNow).settledAt = none := by
+  have said := shown.said
+  cases call <;> first
+    | exact tcp.elim
+    | simp [Program.after, said, shownBy]
 
 /-- `keeps`: whatever the call told, the ledger it told is true of the state. -/
 theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p before after} (same : after = before)
@@ -58,17 +70,12 @@ theorem ProgramOf.ending_unheld {state : p.State} {g : Program} {r : Records} (p
     funext k
     simp only [Program.ending, put]
     split <;> simp_all
-  refine program.frame_tcp rfl ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩⟩
-    program.tcpPlaces { over, tcps := rfl, nm := rfl, shown := rfl, udps := rfl, port := rfl, bound := rfl,
-      draft := rfl, drafted := rfl, next := rfl, udpOptions := rfl, leaving := rfl, tcpRows := rfl, udpRows := rfl,
-      udpError := rfl, permitted := rfl, options := rfl } ?_ program.limit program.anyIp program.now program.addrs
-    (program.given.frame rfl rfl rfl) program.tcpNow program.settled
-  intro k e named
-  have other : k ≠ h := fun is => unheld (is ▸ (program.tcps k).mpr ⟨e, named⟩)
-  have was := program.tcp k e named
-  exact { named := was.named, nm := was.nm, listens := was.listens, icmp := was.icmp, abandoned := was.abandoned,
-          options := was.options, room := by simpa only [Program.ending, put, if_neg other] using was.room }
+  exact (program.no_room fun held => absurd held unheld).frame rfl
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, over, rfl, rfl, rfl, rfl⟩
+    program.limit program.anyIp program.now program.addrs (program.given.frame rfl rfl rfl) program.tcpNow
+    program.settled
 
+#print axioms tcp_call_after
 #print axioms keepsProgram_no_call
 #print axioms ProgramOf.ending_unheld
 

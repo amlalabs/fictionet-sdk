@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 import StackProofs.Top.Glue.PollTcpTableRanAccept
+import StackProofs.Top.Glue.PollInitialSockets
 
 /-! # The step law for `accept` answering `Ok`
 
@@ -64,7 +65,7 @@ theorem keepsProgram_accept_unarmed_full (listener kept : sockets.listener.Liste
   have shape := socketSet_add_tcp_shape add
   obtain ⟨udp, -, -, -, host, -, -, read', -⟩ := socketSet_add_tcp_full_spec p.storage.tcpEntries hRead rowsLe add
   have hTable := stands.program.tcpTable.same_table
-    (fun es0 read0 => by obtain rfl := Library.ok_inj (hRead.symm.trans read0); exact read') host
+    (fun es0 read0 => by obtain rfl := Library.ok_inj (hRead.symm.trans read0); exact read') (tcpSockets_rows_of_host host)
     (congrArg (fun x => x.tcp.epoch) shape)
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
@@ -186,7 +187,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
   obtain ⟨_, hNmEq⟩ := hOnce.eq_of_mem hMem
   subst hNmEq
   obtain ⟨_, _, _, _, held, -⟩ := stands.program.tcp_row (minted h hRow) hRowOf
-  have hKeepCount : ∀ c ∈ calls, KeepCountCall c.1 := by
+  have hNoReceive : ∀ c ∈ calls, NoReceive c.1 := by
     rw [hCallsEq]; intro c hc
     rcases List.mem_append.mp hc with h1 | hP
     · rcases List.mem_append.mp h1 with hPreMem | hMid
@@ -200,7 +201,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
       · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases is
       · cases List.mem_singleton.mp hMid; cases is
     · obtain ⟨_, _, rfl⟩ := hPost c hP; cases is; exact hNmRow
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
+  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hRead hRef' hLen'
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
   let g0 : Program := g.opened h nm (some listener.«local»)
@@ -236,7 +237,7 @@ theorem keepsProgram_accept_relisten (listener kept : sockets.listener.Listening
           (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
           (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
     (stands.shown_after_others reached (by rw [rflNext]; exact ran0)
-      (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) ran0.1.within (fun _ _ _ _ mem => hKeepCount _ mem)
+      (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) ran0.1.within (fun _ _ _ _ mem => hNoReceive _ mem)
       (fun _ _ ne has => stands.program.tcpTable.others_apart held ne has)
       (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.opened, put, ne])
       (by simp [hAfter.2.2.2.2.1, g0, Program.opened, put]))
@@ -293,7 +294,7 @@ theorem keepsProgram_accept_handover_full (listener kept : sockets.listener.List
   have shape := socketSet_add_tcp_shape add
   obtain ⟨udp, -, -, -, host, -, -, read', -⟩ := socketSet_add_tcp_full_spec p.storage.tcpEntries hRead rowsLe add
   have hTable := stands.program.tcpTable.same_table
-    (fun es0 read0 => by obtain rfl := Library.ok_inj (hRead.symm.trans read0); exact read') host
+    (fun es0 read0 => by obtain rfl := Library.ok_inj (hRead.symm.trans read0); exact read') (tcpSockets_rows_of_host host)
     (congrArg (fun x => x.tcp.epoch) shape)
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
@@ -407,9 +408,8 @@ private theorem keeps_accept_listenFresh_listening
       { ackDelay := hAck, timestamps := hTs, nagle := hNag, hopLimit := hHL, tos := hTos, algorithm := hAlg,
         userTimeout := by rw [hTo]; cases listener.options.timeout <;> rfl,
         keepAlive := by rw [hKa]; cases listener.options.keep_alive <;> rfl }
-    have hKeepSet : ∀ c ∈ ([] : List (TcpSettleCall × TcpSettleAnswer)), KeepCountCall c.1 := fun _ h => nomatch h
-    have hPlacesS := tcpPlaces_of_ran table1.tcpPlaces ranSet hKeepSet hRead1 hRefS hLenS
-    have hKeepLis : ∀ c ∈ cLis, KeepCountCall c.1 := by
+    have hPlacesS := tcpPlaces_of_ran table1.tcpPlaces ranSet hRead1 hRefS hLenS
+    have hNoReceiveL : ∀ c ∈ cLis, NoReceive c.1 := by
       rw [hCallsEq]; intro c hc
       rcases List.mem_append.mp hc with h1 | hP
       · rcases List.mem_append.mp h1 with hPreMem | hMid
@@ -423,7 +423,7 @@ private theorem keeps_accept_listenFresh_listening
         · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases is
         · cases List.mem_singleton.mp hMid; cases is
       · obtain ⟨_, _, rfl⟩ := hPost c hP; cases is; exact hNmRow
-    have hPlacesL := tcpPlaces_of_ran hPlacesS ranLis hKeepLis hRefS hRefL hLenL
+    have hPlacesL := tcpPlaces_of_ran hPlacesS ranLis hRefS hRefL hLenL
     have hG1Table : TcpTableOf codeOffsets s { ss1 with tcp := ts } g1 r := by
       have hSameRowsS : SameTcpRows ss1 { ss1 with tcp := ts } := by
         constructor
@@ -564,7 +564,7 @@ private theorem keeps_accept_listenFresh_listening
             (by simpa [g0, g1, Program.opened, Program.withoutTcp, put, eq] using over)
             (by simpa [g0, g1, Program.opened, Program.withoutTcp, put, eq] using has))
       (stands.shown_after_others reached ranAll (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-        ranLis.1.within (fun _ _ _ _ mem => hKeepLis _ mem)
+        ranLis.1.within (fun _ _ _ _ mem => hNoReceiveL _ mem)
         (fun _ _ ne has => hG1Table.others_apart (List.mem_cons_self ..) ne
           (by simpa [g1, Program.withoutTcp, put, ne] using has))
         (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, g1, Program.opened, Program.withoutTcp, put, ne])

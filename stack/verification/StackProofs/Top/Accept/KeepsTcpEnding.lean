@@ -72,12 +72,12 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
     | .inr found => found
   obtain rfl : selSlot = slot := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRow))
   obtain rfl : selected.entries = es := Library.ok_inj (selected.read.symm.trans hRead)
-  have hKeepCount : ∀ c ∈ calls, KeepCountCall c.1 := by
+  have hNoReceive : ∀ c ∈ calls, NoReceive c.1 := by
     rw [hCallsEq]; intro c hc; cases List.mem_singleton.mp hc
     rcases ends with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
   have hNoRep : ∀ c ∈ calls, ∀ t, c ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report t)))) := by
     rw [hCallsEq]; intro c hc _ hEq; cases List.mem_singleton.mp hc; cases hEq
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
+  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hRead hRef' hLen'
   have hNoPoll : step.noPoll := by rcases is with ⟨_, is⟩ | ⟨_, is⟩ <;> simp [Step.noPoll, said, is]
   have hNothing : step.givesNothing := by rcases is with ⟨_, is⟩ | ⟨_, is⟩ <;> simp [Step.givesNothing, said, is]
   let g0 : Program := g.ending handle how
@@ -207,7 +207,7 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
         rw [hAfter.2.1, hAfter.2.2.2.2.1]
         exact stands.shown_after reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
           (fun _ _ c mem => (ran0.1.within c mem).mono fun _ => False.elim)
-          fun _ _ _ _ _ _ mem => (hKeepCount _ mem).elim
+          fun _ _ => gave_nothing fun _ _ _ _ mem => (hNoReceive _ mem).elim
       runs := fun k nm has => by
         rw [hAfter.2.1] at has
         rw [hAfter.2.2.2.2.2.1, show (r.and (recordsSeen (tcpRanSeen (p := p) steps calls) [])).tcpEvents =

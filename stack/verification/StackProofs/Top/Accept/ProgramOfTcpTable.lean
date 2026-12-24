@@ -1,5 +1,4 @@
 import StackProofs.Top.Accept.ProgramOfFrame
-import StackProofs.Top.Glue.PollInitialSockets
 
 /-! # The frame of `ProgramOf` for a call that changes which TCP rows are in use
 
@@ -61,13 +60,14 @@ theorem TcpTableOf.same {o : Offsets} {s : Settings} {set : p.Sockets} {g g' : P
   shown := table.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact table.runs
 
-/-- A set with the same TCP entries, the same TCP host and the same count of rooms' ends holds the same
+/-- A set with the same TCP entries, the same number of TCP rows and the same count of rooms' ends holds the same
 of the TCP table. -/
 theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets} {g : Program} {r : Records}
     (table : TcpTableOf o s set g r)
     (entries : ∀ es, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es →
       p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set'.tcp.entries = ok es)
-    (host : set'.tcp.host = set.tcp.host) (epoch : set'.tcp.epoch = set.tcp.epoch) :
+    (rows' : sockets.tcp.TcpSockets.rows p.tcp set'.tcp = sockets.tcp.TcpSockets.rows p.tcp set.tcp)
+    (epoch : set'.tcp.epoch = set.tcp.epoch) :
     TcpTableOf o s set' g r := by
   obtain ⟨⟨n, rows, count⟩, ⟨es, read, length⟩, small⟩ := table.tcpPlaces
   have back : ∀ row e, TcpEntryAt set' row e → TcpEntryAt set row e := by
@@ -83,7 +83,7 @@ theorem TcpTableOf.same_table {o : Offsets} {s : Settings} {set set' : p.Sockets
           fun ⟨e, minted, at_, tag⟩ => ⟨e, minted, back _ _ at_, tag⟩⟩
       tcpOnce := table.tcpOnce
       unheld := table.unheld
-      tcpPlaces := ⟨⟨n, by rw [tcpSockets_rows_of_host host]; exact rows, count⟩, ⟨es, entries es read, length⟩, small⟩
+      tcpPlaces := ⟨⟨n, rows'.trans rows, count⟩, ⟨es, entries es read, length⟩, small⟩
       tcp := fun h e ⟨minted, at_, tag⟩ => by
         have old := table.tcp h e ⟨minted, back _ _ at_, tag⟩
         exact ⟨old.named, old.nm, old.listens, old.icmp, old.abandoned, old.options, by rw [epoch]; exact old.room⟩

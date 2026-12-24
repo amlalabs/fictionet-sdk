@@ -55,7 +55,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
   obtain ⟨_, hNmEq⟩ := hOnce.eq_of_mem hMem
   subst hNmEq
   obtain ⟨_, _, _, _, held, -⟩ := stands.program.tcp_row minted hRow
-  have hKeepCount : ∀ c ∈ calls, KeepCountCall c.1 := by
+  have hNoReceive : ∀ c ∈ calls, NoReceive c.1 := by
     rw [hCallsEq]; intro c hc
     rcases List.mem_append.mp hc with h1 | hP
     · rcases List.mem_append.mp h1 with hPreMem | hMid
@@ -69,7 +69,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases is
       · cases List.mem_singleton.mp hMid; cases is
     · obtain ⟨_, _, rfl⟩ := hPost c hP; cases is; exact hNmRow
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
+  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hRead hRef' hLen'
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
   let g0 : Program := g.opened handle nm (some endpoint)
@@ -103,7 +103,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
       · exact stands.over_after reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
           (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
     (stands.shown_after_others reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-      ran0.1.within (fun _ _ _ _ mem => hKeepCount _ mem)
+      ran0.1.within (fun _ _ _ _ mem => hNoReceive _ mem)
       (fun _ _ ne has => stands.program.tcpTable.others_apart held ne has)
       (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.opened, put, ne])
       (by simp [hAfter.2.2.2.2.1, g0, Program.opened, put]))
@@ -157,7 +157,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
   obtain ⟨_, hNmEq⟩ := hOnce.eq_of_mem hMem
   subst hNmEq
   obtain ⟨_, _, _, _, held, -⟩ := stands.program.tcp_row minted hRow
-  have hKeepCount : ∀ c ∈ calls, KeepCountCall c.1 := by
+  have hNoReceive : ∀ c ∈ calls, NoReceive c.1 := by
     rw [hCallsEq]; intro c hc
     rcases List.mem_append.mp hc with h1 | hP
     · rcases List.mem_append.mp h1 with hPreMem | hMid
@@ -171,7 +171,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       · rcases hPre c hPreMem with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases is
       · cases List.mem_singleton.mp hMid; cases is
     · obtain ⟨_, _, rfl⟩ := hPost c hP; cases is; exact hNmRow
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
+  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hRead hRef' hLen'
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
   let g0 : Program := { g.opened handle nm none with
@@ -208,7 +208,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       · exact stands.over_after reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore]) (h := k)
           (by simpa [g0, Program.opened, put, eq] using over) (by simpa [g0, Program.opened, put, eq] using has))
     (stands.shown_after_others reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-      ran0.1.within (fun _ _ _ _ mem => hKeepCount _ mem)
+      ran0.1.within (fun _ _ _ _ mem => hNoReceive _ mem)
       (fun _ _ ne has => stands.program.tcpTable.others_apart held ne has)
       (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.opened, put, ne])
       (by simp [hAfter.2.2.2.2.1, g0, Program.opened, put]))

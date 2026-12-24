@@ -26,10 +26,10 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings}
 
 /-- The calls of `set_options` that answered `Ok ()` are SETs. -/
-private theorem setOptions_keepCount {handle : sockets.TcpHandle} {asked : sockets.tcp.TcpOptions}
+private theorem setOptions_noReceive {handle : sockets.TcpHandle} {asked : sockets.tcp.TcpOptions}
     {table next : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)} (places : TcpPlaces s table)
     (ran : sockets.tcp.TcpSockets.set_options p.tcp table handle asked = ok (.Ok (), next))
-    (named : tcpSetOptionsCalls p.tcp table handle asked = ok calls) : ∀ c ∈ calls, KeepCountCall c.1 := by
+    (named : tcpSetOptionsCalls p.tcp table handle asked = ok calls) : ∀ c ∈ calls, NoReceive c.1 := by
   obtain ⟨-, ⟨es, read, -⟩, -⟩ := places
   obtain ⟨-, -, -, -, -, slot, _, _, row, -, -, -, -, -, -, -, -, -, -, -, -, shape⟩ :=
     public_tcp_set_options_ok_entries p.storage.tcpEntries ran named read
@@ -87,7 +87,6 @@ private theorem keeps_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : ha
     | .inr found => found
   obtain rfl : selSlot = slot := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRow))
   obtain rfl : selected.entries = es := Library.ok_inj (selected.read.symm.trans hRead)
-  have hKeepCount := setOptions_keepCount stands.program.tcpPlaces ran named0
   have hNoRep : ∀ c ∈ calls, ∀ told, c ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report told)))) := by
     have hShape := hCallsShape entry selected.at_
     cases hEo : entry.opened with
@@ -97,7 +96,7 @@ private theorem keeps_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : ha
       intro c hc _ hEq
       obtain ⟨_, _, hSetC⟩ := hShape.2 c hc
       rw [hEq] at hSetC; cases hSetC
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hKeepCount hRead hRef' hLen'
+  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hRead hRef' hLen'
   have hNoPoll : step.noPoll := by simp [Step.noPoll, said, shownBy]
   have hNothing : step.givesNothing := by simp [Step.givesNothing, said, shownBy]
   let g0 : Program := { g with options := put g.options handle asked, answered := put g.answered handle none }
@@ -300,7 +299,7 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
   rw [hAfter.2.1, hAfter.2.2.2.2.1]
   exact stands.shown_after reached ran0 log events
     (fun _ _ c mem => (ran0.1.within c mem).mono fun _ => False.elim)
-    fun _ _ _ _ _ _ mem => (setOptions_keepCount stands.program.tcpPlaces ran named0 _ mem).elim
+    fun _ _ => gave_nothing fun _ _ _ _ mem => (setOptions_noReceive stands.program.tcpPlaces ran named0 _ mem).elim
 
 /-- Unconditional `KeepsProgram` for `setTcpOptions` answering `Ok ()` on a handle with no opened
 connection (no host call is made, so `r'` equals `r`). -/
@@ -352,7 +351,7 @@ private theorem quiet_abort_pulls {who : TcpName} {ans : fictionet_interface_str
 /-- A call of `remove` or `release` at the place `slot`: it receives nothing, sets no option, and changes who holds
 no other row. -/
 private structure OnRow (slot : Usize) (c : TcpSettleCall × TcpSettleAnswer) : Prop where
-  counts : KeepCountCall c.1
+  noReceive : NoReceive c.1
   noSet : ∀ n setting data, c.1 ≠ .inl (.Set n setting, data)
   within : NumbersWithin (· = slot) c.1 c.2
 
@@ -417,7 +416,7 @@ private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} 
     | .inr found => found
   obtain rfl : selSlot = slot := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans hRow))
   obtain rfl : selected.entries = es := Library.ok_inj (selected.read.symm.trans hRead)
-  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 (fun c mem => (hCalls c mem).counts) hRead hRef' hLen'
+  have hPlaces' := tcpPlaces_of_ran stands.program.tcpPlaces ran0 hRead hRef' hLen'
   have hHeld := (stands.program.tcps handle).mpr ⟨entry, tcpNamed_of_selected minted selected⟩
   have hBack (row : U32) (e' : sockets.TcpEntry) (hNe : UScalar.cast .Usize row ≠ slot)
       (hAt1 : es'.val[row.val]? = some e') :
@@ -551,7 +550,7 @@ private theorem keeps_withoutTcp_ok {opens : Usize → Prop} {next : p.Sockets} 
             (by simpa [g0, Program.withoutTcp, put, eq] using over)
             (by simpa [g0, Program.withoutTcp, put, eq] using has)
       shown := stands.shown_after_others reached ran0 (by simp [Records.and, hMore]) (by simp [Records.and, hMore])
-        (fun c mem => tcp_row_of_slot hRow ▸ (hCalls c mem).within) (fun _ _ _ _ mem => (hCalls _ mem).counts)
+        (fun c mem => tcp_row_of_slot hRow ▸ (hCalls c mem).within) (fun _ _ _ _ mem => (hCalls _ mem).noReceive)
         (fun _ _ ne has => stands.program.tcpTable.others_apart hHeld ne has)
         (fun k ne => by simp [hAfter.2.1, hAfter.2.2.2.2.1, g0, Program.withoutTcp, put, ne])
         (by simp [hAfter.2.2.2.2.1, g0, Program.withoutTcp, put])
