@@ -92,8 +92,8 @@ private theorem TcpPlacesKept.written {es : Slice sockets.TcpEntry} {back : Slic
   exact ⟨esRef, read, length⟩
 
 theorem tcpPlacesKept_frame (one : TcpSocks) : TcpSettingsFrame tcp (TcpPlacesKept tcp one) where
-  same kept entries := kept.trans (.of_entries entries)
-  written kept lent wrote _ := kept.trans (.written tcpEntries lent wrote)
+  same kept same := kept.trans (.of_entries same.entries)
+  written kept lent _ := kept.trans (.written tcpEntries lent rfl)
 
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws

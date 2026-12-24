@@ -88,8 +88,8 @@ private theorem TcpNamedTagged.written {before after : TcpSocks} (table : TcpNam
     · exact table.tagged _ readBefore i entry found state
 
 theorem tcpNamedTagged_frame : TcpSettingsFrame tcp (TcpNamedTagged tcp) where
-  same table eq := ⟨by rw [eq]; exact table.tagged⟩
-  written table lent gave left := table.written entriesLaw lent gave fun new eq state => by
+  same table kept := ⟨by rw [kept.entries]; exact table.tagged⟩
+  written table lent left := table.written entriesLaw lent rfl fun new eq state => by
     rcases left new eq with ⟨_, nonzero⟩ | ⟨old, at_, _, kept⟩
     · exact .inl nonzero
     · exact .inr ⟨old, at_, kept state⟩

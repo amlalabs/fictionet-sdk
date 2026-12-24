@@ -75,7 +75,7 @@ theorem udpSockets_bind_steady (storage : UdpStorageLaws (memOf udp)) {before af
                 · obtain ⟨_, _, bind⟩ := Library.bind_ok_inv bind
                   rw [← (Prod.mk.inj (Library.ok_inj bind)).2]
               rw [same_] at aged; exact aged
-            refine ⟨rfl, rfl, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, written.count,
+            refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun old h => ⟨old, h, rfl, fun _ e h => ⟨e, h, .inl rfl⟩⟩, written.count,
               fun i row' h => ?_, fun i h => ?_⟩
             · by_cases here : i = slot
               · subst here
@@ -231,12 +231,12 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
-    after.set = before.set ∧ after.count = before.count ∧
+    after.set = before.set ∧ after.count = before.count ∧ UdpSizesKept before after ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
   unfold sockets.udp_calls.UdpSockets.send_slice at ran
   obtain ⟨r, named, ran⟩ := Library.bind_ok_inv ran
   cases r with
-  | Err _ => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact ⟨rfl, rfl, rfl⟩
+  | Err _ => obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
   | Ok slot =>
     dsimp only at ran
     obtain ⟨es, entriesBack, readEs, mutEs, keepEs⟩ := entriesLaw before.entries
@@ -253,7 +253,7 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
     | none =>
       obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
       rw [storage.rows.2.2.2 _ _ _ mutRow]
-      exact ⟨rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl⟩
     | some row =>
       have counts := fun next => (udpSplitRowWritten_of_back storage.rows mutRow next).count
       obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
@@ -262,7 +262,7 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
       | Break residual =>
         obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
         obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-        exact ⟨rfl, rfl, counts _⟩
+        exact ⟨rfl, rfl, ⟨rfl, rfl⟩, counts _⟩
       | Continue ends =>
         obtain ⟨loc, rem, check⟩ := ends
         dsimp only at ran
@@ -272,12 +272,12 @@ theorem udpSockets_send_slice_fields (storage : UdpStorageLaws (memOf udp)) (ent
         obtain ⟨u, _, ran⟩ := Library.bind_ok_inv ran
         split at ran
         · obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          exact ⟨rfl, rfl, counts _⟩
+          exact ⟨rfl, rfl, ⟨rfl, rfl⟩, counts _⟩
         all_goals
           obtain ⟨⟨taken, q⟩, _, ran⟩ := Library.bind_ok_inv ran
           simp only [uncurry_apply_pair] at ran
           split at ran <;>
-            (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact ⟨rfl, rfl, counts _⟩)
+            (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran); exact ⟨rfl, rfl, ⟨rfl, rfl⟩, counts _⟩)
 
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that
 has no tag and no reservation, on its own row only. -/

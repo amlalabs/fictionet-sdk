@@ -8,7 +8,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- `add_tcp` writes the set's own entries and leaves the TCP layer alone. -/
-private theorem add_tcp_keeps_host {p : PublicProfile} {sockets_ next : p.Sockets}
+theorem add_tcp_keeps_host {p : PublicProfile} {sockets_ next : p.Sockets}
     {answer : core.result.Result sockets.TcpHandle sockets.Full}
     (ran : sockets.SocketSet.add_tcp p.tcp p.udp sockets_ = ok (answer, next)) :
     next = { sockets_ with tcp := next.tcp } ∧ next.tcp.host = sockets_.tcp.host := by

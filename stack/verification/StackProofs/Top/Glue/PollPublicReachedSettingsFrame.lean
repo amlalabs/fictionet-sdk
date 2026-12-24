@@ -7,7 +7,7 @@ import StackProofs.Effect.Stack.ConfigGen
 
 A poll writes the TCP entries in two places only: it pulls the layer's reports,
 and it sweeps the leaving sockets. `TcpEntriesFrame` asks a fact to be kept by
-these two and by everything that leaves the entries as they are. The theorems
+these two and by everything that leaves the entries and the told buffer sizes as they are. The theorems
 here carry any such fact through the sync, an arrival and the pull phase. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -25,9 +25,21 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
-/-- `I` reads the entries only, and the two native writers a poll runs keep it. -/
+/-- `b` has the entries of `a`, and tells the same buffer sizes. -/
+structure TcpEntriesSame (b a : TcpSocks) : Prop where
+  entries : b.entries = a.entries
+  receive : b.receive_bytes = a.receive_bytes
+  send : b.send_bytes = a.send_bytes
+
+@[refl] theorem TcpEntriesSame.refl (a : TcpSocks) : TcpEntriesSame a a := ⟨rfl, rfl, rfl⟩
+
+theorem TcpEntriesSame.trans {a b c : TcpSocks} (last : TcpEntriesSame c b) (first : TcpEntriesSame b a) :
+    TcpEntriesSame c a :=
+  ⟨last.entries.trans first.entries, last.receive.trans first.receive, last.send.trans first.send⟩
+
+/-- `I` reads the entries and the told buffer sizes only, and the two native writers a poll runs keep it. -/
 structure TcpEntriesFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
-  same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → I b
   reports : ∀ {a b : TcpSocks} {now : U64} {more : Bool},
     sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b) → I a → I b
   sweep : ∀ {a b : TcpSocks} {now : U64} {freed : Bool},
@@ -44,7 +56,7 @@ theorem unblocked_cold (frame : TcpEntriesFrame tcp I) {ss after : Socks}
   rw [Std.bind_ok] at run
   pop run; pop run
   cases Library.ok_inj run
-  exact frame.same start rfl
+  exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem sync_sockets_slow (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
@@ -55,7 +67,7 @@ theorem sync_sockets_slow (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf
   obtain ⟨host, _, run⟩ := Library.bind_ok_inv run
   pop run; pop run; pop run
   refine frame.unblocked_cold run ?_
-  exact frame.same start rfl
+  exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem sync_sockets (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss after : Socks}
     (run : iface.InterfaceOf.sync_sockets tcp udp s ss = ok after) (start : I ss.tcp) : I after.tcp := by
@@ -71,7 +83,7 @@ theorem refresh_ipv4_bootstrap (frame : TcpEntriesFrame tcp I) {ss next : Socks}
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at run
   pop run; pop run
   cases (Library.ok_pair_inj run).2
-  exact frame.same start rfl
+  exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem prepare_sockets_bootstrap (frame : TcpEntriesFrame tcp I) {s : iface.InterfaceOf R MB} {ss next : Socks}
     {active : Bool} (run : iface.InterfaceOf.prepare_sockets_bootstrap tcp udp s ss = ok (active, next))
@@ -108,7 +120,7 @@ theorem arrive (frame : TcpEntriesFrame tcp I) {ss after : Socks} {tick : U64} {
     rw [Std.bind_ok] at run
     pop run
     obtain ⟨⟨a, host⟩, _, run⟩ := Library.bind_ok_inv run
-    cases a <;> (cases (Library.ok_pair_inj run).2; exact frame.same start rfl)
+    cases a <;> (cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩)
   · split at run
     · cases record with
       | ProbeDue => rw [cold run]; exact start
@@ -135,10 +147,10 @@ theorem too_big_taken (frame : TcpEntriesFrame tcp I) {ss after : Socks} {lesson
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
   obtain ⟨⟨first, host⟩, _, run⟩ := Library.bind_ok_inv run
   cases first with
-  | some => cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+  | some => cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
   | none =>
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+    cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem failed_v6 (frame : TcpEntriesFrame tcp I) {ss after : Socks} {now hop : U64}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp := by
@@ -151,7 +163,7 @@ theorem failed_v6 (frame : TcpEntriesFrame tcp I) {ss after : Socks} {now hop : 
     rcases out with ⟨i, t1, i1, i2, i3, i4, t2, i5, i6, o, i7, a, i8, i9, bm, o1, t3, i10, i11, i12, i13, i14, b⟩
     exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
   rw [shape]
-  exact frame.same start rfl
+  exact frame.same start ⟨rfl, rfl, rfl⟩
 
 private theorem error_taken (frame : TcpEntriesFrame tcp I) {i i' : StackDriven.IpState R MB} {tick} {b a : Socks}
     (run : _root_.fictionet_stack.error_taken (socketUpper tcp udp) i b tick = ok (i', a)) (start : I b.tcp) :
@@ -302,7 +314,7 @@ theorem pull_transports (frame : TcpEntriesFrame tcp I) {ss after : Socks} {now 
   obtain ⟨marked, mark, run⟩ := Library.bind_ok_inv run
   have step : I marked := by
     split at mark <;> cases Library.ok_inj mark
-    · exact frame.same (frame.reports pull start) rfl
+    · exact frame.same (frame.reports pull start) ⟨rfl, rfl, rfl⟩
     · exact frame.reports pull start
   obtain ⟨quiet, _, run⟩ := Library.bind_ok_inv run
   split at run

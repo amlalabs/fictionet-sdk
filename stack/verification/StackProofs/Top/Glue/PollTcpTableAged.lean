@@ -77,15 +77,15 @@ private theorem write_aged
 /-- Every poll keeps it: the entries are those of `start`, aged. -/
 theorem TcpPollFrame.aged (start : sockets.tcp.TcpSockets TM TE B G C O) :
     TcpPollFrame tcp (TcpEntriesRel tcp TcpEntryAged start) where
-  same aged entries := by
+  same aged same := by
     unfold TcpEntriesRel
-    rw [entries]
+    rw [same.entries]
     exact aged
   unwritten aged lent wrote := aged.trans .trans
-    (tcp_entry_written tcpEntries .refl lent wrote fun _ _ _ no => nomatch no)
-  reported aged lent here wrote := aged.trans .trans (write_aged tcpEntries lent here wrote ⟨_, _, .inl rfl⟩)
+    (tcp_entry_written tcpEntries .refl lent wrote.entries fun _ _ _ no => nomatch no)
+  reported aged lent here wrote := aged.trans .trans (write_aged tcpEntries lent here wrote.entries ⟨_, _, .inl rfl⟩)
   freed aged leaving lent here wrote := aged.trans .trans
-    (write_aged tcpEntries lent here wrote ⟨_, _, .inr ⟨leaving_state tcpEntries leaving lent here, rfl⟩⟩)
+    (write_aged tcpEntries lent here wrote.entries ⟨_, _, .inr ⟨leaving_state tcpEntries leaving lent here, rfl⟩⟩)
 
 #print axioms TcpPollFrame.aged
 

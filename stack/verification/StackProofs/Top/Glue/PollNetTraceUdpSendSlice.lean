@@ -29,7 +29,7 @@ theorem udpSockets_send_slice_occupied {udp : sockets.UdpMemory UM UE U P Rows A
     {RS MS : Std.Usize} {st : fictionet_stack.Stack RS MS}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp before st handle data to_ = ok (answer, after)) :
     UdpSocketOccupiedTable udp after capacity := by
-  obtain ⟨set, count, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
+  obtain ⟨set, count, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same_ => rw [same_]; exact table
   | named selected entries rows =>
@@ -64,7 +64,7 @@ theorem udpSockets_send_slice_pushed {udp : sockets.UdpMemory UM UE U P Rows Add
         (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data = ok (true, tx') ∧
       UdpSendRowWritten (udpMemOf udp) before.udp after.udp slot row { row with tx := tx' } := by
   obtain ⟨slot, row, entry, loc, sc, input⟩ := udpReadySendInput_of_send_slice storage entriesLaw ran
-  obtain ⟨_, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
+  obtain ⟨_, _, _, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   have others : ∀ j, j ≠ slot → (udpRowsOf udp).row after.udp.rows j = (udpRowsOf udp).row before.udp.rows j := by
     cases udpSockets_send_slice_gives_up storage entriesLaw ran with
     | invalidHandle _ same_ => rw [same_]; exact fun _ _ => rfl

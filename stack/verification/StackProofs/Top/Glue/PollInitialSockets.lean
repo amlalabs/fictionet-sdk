@@ -56,6 +56,11 @@ structure SocketSetNewFields
   udpPayload6Max : ss.udp.payload6_max = core.num.Usize.MAX
   configGen : ss.config_gen = 0#u64
   arrivedChanged : ss.arrived_changed = false
+  /-- The sizes the set tells are the layers'. -/
+  tcpTold : fictionet_layer_tcp.Tcp.buffer_sizes tcp.fictionet_layer_tcpmemoryMemoryInst tcpHost =
+    ok { receive_bytes := ss.tcp.receive_bytes, send_bytes := ss.tcp.send_bytes }
+  udpTold : ∃ config, fictionet_layer_udp.Udp.impl.config udp.fictionet_layer_udpmemoryMemoryInst udpLayer = ok config ∧
+    ss.udp.queue_entries = config.entries ∧ ss.udp.queue_bytes = config.payload_bytes
   udpQuiet : ss.udp_quiet = false
   tcpRowsCount : ∃ n,
     tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
@@ -100,7 +105,8 @@ theorem socket_set_new_fields
     (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpLayer, udpEntries) caps =
       ok (.Ok ss)) :
     SocketSetNewFields tcp udp tcpHost udpLayer ss := by
-  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _, _, rfl⟩ :=
+  obtain ⟨_, _, tcp2, udp2, nT, _, nU, _, made, madeU, hTcpMatch, hUdpMatch, hRowsT, _, hRowsU, _, _, _,
+    ⟨_, queues, tcpTold, udpTold, rfl⟩, rfl⟩ :=
     StackEffect.socketSet_new_ok_iff.mp hNew
   obtain rfl := Library.ok_inj made
   obtain rfl := Library.ok_inj madeU
@@ -115,7 +121,8 @@ theorem socket_set_new_fields
   refine ⟨by rw [hTcp2], by rw [hUdp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
     by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2], by rw [hTcp2],
     by rw [hTcp2], by rw [hTcp2], by rw [hUdp2], by rw [hUdp2], by rw [hUdp2],
-    rfl, rfl, rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
+    rfl, rfl, by rw [hTcp2] at tcpTold ⊢; exact tcpTold,
+    ⟨queues, by rw [hUdp2] at udpTold; exact udpTold, by rw [hUdp2], by rw [hUdp2]⟩, rfl, ⟨nT, hCntT⟩, ⟨nU, hCntU⟩⟩
 
 private theorem tcp_new_raw_fields
     {tcpCfg : fictionet_layer_tcp.memory.Config}

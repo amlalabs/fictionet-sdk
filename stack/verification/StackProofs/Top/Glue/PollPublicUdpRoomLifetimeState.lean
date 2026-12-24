@@ -79,11 +79,16 @@ local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_Entries
 def UdpEntryAged (before after : sockets.UdpEntry) : Prop :=
   after = before ∨ before.state = .Named ∧ ∃ error, after = { before with error := error }
 
+/-- The table tells the same sizes of its sockets' queues. -/
+def UdpSizesKept (before after : UdpSocks) : Prop :=
+  after.queue_entries = before.queue_entries ∧ after.queue_bytes = before.queue_bytes
+
 /-- What a poll or a sync may do to the socket table. Every entry keeps its tag, its
 generation, its settings and its reservation. -/
 structure UdpTableAged (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
   set : after.set = before.set
   count : after.count = before.count
+  sizes : UdpSizesKept before after
   entries : ∀ old, (entriesOf udp).as_ref before.entries = ok old →
     ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
       ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntryAged e e'

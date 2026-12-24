@@ -28,15 +28,15 @@ def TcpSettingsLeft (entries : Slice sockets.TcpEntry) (slot : Usize) (next : Op
     ∃ old, entries[slot]? = some old ∧ new.settings = old.settings ∧
       (new.state = .Named → old.state = .Named ∧ new.tag = old.tag)
 
-/-- `I` reads the settings of the entries, and the tags of those in use, and holds
+/-- `I` reads the settings of the entries, the tags of those in use and the told buffer sizes, and holds
 of a new socket's. -/
 structure TcpSettingsFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
-  same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → I b
   /-- One entry lent and given back. -/
-  written : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
+  written : ∀ {a : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
     {next : Option sockets.TcpEntry}, I a →
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
-    b.entries = back (entries.set_opt slot next) → TcpSettingsLeft entries slot next → I b
+    TcpSettingsLeft entries slot next → I { a with entries := back (entries.set_opt slot next) }
 
 /-- What a write that is neither `add_tcp`'s, an OPEN's nor `set_options`' leaves in an entry: its settings,
 and while it names a socket its tag and the generation it opened. -/
@@ -44,31 +44,33 @@ def TcpEntryLeft (entries : Slice sockets.TcpEntry) (slot : Usize) (next : Optio
   ∀ new, next = some new → ∃ old, entries[slot]? = some old ∧ new.settings = old.settings ∧
     (new.state = .Named → old.state = .Named ∧ new.tag = old.tag ∧ new.opened = old.opened)
 
-/-- `I` reads the entries, and such a write keeps it. -/
+/-- `I` reads the entries and the told buffer sizes, and such a write keeps it. -/
 structure TcpEntryFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
-  same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → I b
   /-- One entry lent and given back. -/
-  written : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
+  written : ∀ {a : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
     {next : Option sockets.TcpEntry}, I a →
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
-    b.entries = back (entries.set_opt slot next) → TcpEntryLeft entries slot next → I b
+    TcpEntryLeft entries slot next → I { a with entries := back (entries.set_opt slot next) }
 
-/-- `I` reads the entries, and the writes of a poll keep it: a poll writes in an entry the reports it pulled for the
-entry's connection, and makes an entry free that its socket left. -/
+/-- `I` reads the entries and the told buffer sizes, and the writes of a poll keep it: a poll writes in an entry
+the reports it pulled for the entry's connection, and makes an entry free that its socket left. -/
 structure TcpPollFrame (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Prop) : Prop where
-  same : ∀ {a b : TcpSocks}, I a → b.entries = a.entries → I b
+  same : ∀ {a b : TcpSocks}, I a → TcpEntriesSame b a → I b
   /-- Nothing given back where nothing was lent. -/
   unwritten : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize},
     I a → tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
-    b.entries = back (entries.set_opt slot none) → I b
+    TcpEntriesSame b { a with entries := back (entries.set_opt slot none) } → I b
   reported : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
     {old : sockets.TcpEntry} {icmp : Option fictionet_interface_datagrams.IcmpMessage} {abandoned : U64}, I a →
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
-    entries[slot]? = some old → b.entries = back (entries.set_opt slot (some { old with icmp, abandoned })) → I b
+    entries[slot]? = some old →
+    TcpEntriesSame b { a with entries := back (entries.set_opt slot (some { old with icmp, abandoned })) } → I b
   freed : ∀ {a b : TcpSocks} {entries : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → TE} {slot : Usize}
     {old : sockets.TcpEntry}, I a → sockets.tcp.TcpSockets.leaving tcp a slot = ok true →
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
-    entries[slot]? = some old → b.entries = back (entries.set_opt slot (some { old with state := .Free })) → I b
+    entries[slot]? = some old →
+    TcpEntriesSame b { a with entries := back (entries.set_opt slot (some { old with state := .Free })) } → I b
 
 /-- An OPEN that was answered with a name keeps `I`: it writes the name's generation in the entry at
 `slot`, and what goes with it. -/
@@ -77,21 +79,21 @@ def TcpOpenWritten (tcp : sockets.TcpMemory TM TE B G C O) (I : TcpSocks → Pro
     {generation : U64} {listen : sockets.ListenEndpoint}, I a →
     tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back) →
     entries[slot]? = some old →
-    b.entries = back (entries.set_opt slot (some
-      { old with opened := some generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize })) →
+    TcpEntriesSame b { a with entries := back (entries.set_opt slot (some
+      { old with opened := some generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize })) } →
     I b
 
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
 theorem TcpSettingsFrame.entry (frame : TcpSettingsFrame tcp I) : TcpEntryFrame tcp I where
   same := frame.same
-  written start lent given left := frame.written start lent given fun new eq =>
+  written start lent left := frame.written start lent fun new eq =>
     let ⟨old, here, same, named⟩ := left new eq
     .inr ⟨old, here, same, fun state => ⟨(named state).1, (named state).2.1⟩⟩
 
 theorem TcpSettingsFrame.opened (frame : TcpSettingsFrame tcp I) (slot : Usize) : TcpOpenWritten tcp I slot :=
-  fun start lent here given => frame.written start lent given fun _ eq => .inr
-    ⟨_, here, by cases eq; exact ⟨rfl, fun state => ⟨state, rfl⟩⟩⟩
+  fun start lent here given => frame.same (frame.written start lent fun _ eq => .inr
+    ⟨_, here, by cases eq; exact ⟨rfl, fun state => ⟨state, rfl⟩⟩⟩) given
 
 namespace TcpEntryFrame
 
@@ -99,18 +101,18 @@ namespace TcpEntryFrame
 theorem none_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {entries : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {slot : Usize} (start : I a)
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back))
-    (given : b.entries = back (entries.set_opt slot none)) : I b :=
-  frame.written start lent given nofun
+    (given : TcpEntriesSame b { a with entries := back (entries.set_opt slot none) }) : I b :=
+  frame.same (frame.written (next := none) start lent nofun) given
 
 /-- The lent entry given back with its settings. -/
 theorem kept_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {entries : Slice sockets.TcpEntry}
     {back : Slice sockets.TcpEntry → TE} {slot : Usize} {old new : sockets.TcpEntry} (start : I a)
     (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut a.entries = ok (entries, back))
-    (here : entries[slot]? = some old) (given : b.entries = back (entries.set_opt slot (some new)))
+    (here : entries[slot]? = some old) (given : TcpEntriesSame b { a with entries := back (entries.set_opt slot (some new)) })
     (same : new.settings = old.settings)
     (named : new.state = .Named → old.state = .Named ∧ new.tag = old.tag ∧ new.opened = old.opened := by
       first | exact fun h => ⟨h, rfl, rfl⟩ | exact nofun) : I b :=
-  frame.written start lent given fun _ eq => ⟨old, here, by cases eq; exact ⟨same, named⟩⟩
+  frame.same (frame.written start lent fun _ eq => ⟨old, here, by cases eq; exact ⟨same, named⟩⟩) given
 
 /-- A poll's writes are such writes. -/
 theorem polled (frame : TcpEntryFrame tcp I) : TcpPollFrame tcp I where
@@ -129,32 +131,32 @@ private theorem keep_report (frame : TcpPollFrame tcp I) {a b : TcpSocks} {socke
   obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
   cases here : entries[socketName.row]? with
-  | none => rw [here] at run; cases Library.ok_inj run; exact frame.unwritten start lent rfl
+  | none => rw [here] at run; cases Library.ok_inj run; exact frame.unwritten start lent ⟨rfl, rfl, rfl⟩
   | some e =>
     rw [here] at run
     obtain ⟨current, _, run⟩ := Library.bind_ok_inv run
     cases current with
-    | false => cases Library.ok_inj run; exact frame.reported start lent here rfl
+    | false => cases Library.ok_inj run; exact frame.reported start lent here ⟨rfl, rfl, rfl⟩
     | true =>
       cases report with
       | Icmp _ _ _ | Abandoned _ =>
         obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        cases Library.ok_inj run; exact frame.reported start lent here rfl
-      | _ => cases Library.ok_inj run; exact frame.reported start lent here rfl
+        cases Library.ok_inj run; exact frame.reported start lent here ⟨rfl, rfl, rfl⟩
+      | _ => cases Library.ok_inj run; exact frame.reported start lent here ⟨rfl, rfl, rfl⟩
 
 private theorem pull_one (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
     (run : sockets.tcp.TcpSockets.pull_one tcp a now = ok (more, b)) (start : I a) : I b := by
   unfold sockets.tcp.TcpSockets.pull_one at run
   obtain ⟨⟨pulled, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases pulled with
-  | Taken | Nothing => cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+  | Taken | Nothing => cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
   | Up notice =>
     cases notice with
-    | Readable _ | Refused _ => cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+    | Readable _ | Refused _ => cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
     | Report _ =>
       obtain ⟨_, keep, run⟩ := Library.bind_ok_inv run
       cases (Library.ok_pair_inj run).2
-      exact frame.keep_report keep (frame.same start rfl)
+      exact frame.keep_report keep (frame.same start ⟨rfl, rfl, rfl⟩)
 
 theorem pull_reports (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
     (run : sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b)) (start : I a) : I b := by
@@ -183,12 +185,12 @@ private theorem swept (frame : TcpPollFrame tcp I) {rows at_ : Usize} {a b : Tcp
   induction walk with
   | over _ => exact id
   | stays _ _ _ _ ih => exact ih
-  | owes _ _ _ _ _ ih => exact fun start => ih (frame.same start rfl)
+  | owes _ _ _ _ _ ih => exact fun start => ih (frame.same start ⟨rfl, rfl, rfl⟩)
   | @frees slot _ _ es _ _ _ _ _ leaving _ lent _ ih =>
     refine fun start => ih ?_
     cases here : es[slot]? with
-    | none => exact frame.unwritten start lent rfl
-    | some e => exact frame.freed start leaving lent here rfl
+    | none => exact frame.unwritten start lent ⟨rfl, rfl, rfl⟩
+    | some e => exact frame.freed start leaving lent here ⟨rfl, rfl, rfl⟩
 
 theorem sweep_leaving (frame : TcpPollFrame tcp I) {a b : TcpSocks} {now : U64} {told : Bool}
     (run : sockets.tcp.TcpSockets.sweep_leaving tcp a now = ok (told, b)) (start : I a) : I b := by

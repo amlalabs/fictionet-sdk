@@ -28,29 +28,29 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable {I : sockets.tcp.TcpSockets TM TE B G C O → Prop}
 
-/-- The settings the layer is given leave the entries. -/
+/-- The settings the layer is given leave the entries and the told sizes. -/
 private theorem give_keeps {a b : TcpSocks} {socketName setting}
-    (run : sockets.tcp.TcpSockets.give tcp a socketName setting = ok b) : b.entries = a.entries := by
+    (run : sockets.tcp.TcpSockets.give tcp a socketName setting = ok b) : TcpEntriesSame b a := by
   unfold sockets.tcp.TcpSockets.give sockets.tcp.TcpSockets.mark_input at run
   simp only [Std.bind_ok] at run
   pop run
   cases Library.ok_inj run
-  rfl
+  exact ⟨rfl, rfl, rfl⟩
 
-/-- `set_options` and OPEN give the layer settings; the entries stay. -/
+/-- `set_options` and OPEN give the layer settings; the entries and the told sizes stay. -/
 theorem tcp_give_changed_keeps_entries {a b : TcpSocks} {socketName old new}
-    (run : sockets.tcp.TcpSockets.give_changed tcp a socketName old new = ok b) : b.entries = a.entries := by
+    (run : sockets.tcp.TcpSockets.give_changed tcp a socketName old new = ok b) : TcpEntriesSame b a := by
   have given : ∀ {a b : TcpSocks} {cond : Bool} {setting},
       (if cond then sockets.tcp.TcpSockets.give tcp a socketName setting else ok a) = ok b →
-      b.entries = a.entries := by
+      TcpEntriesSame b a := by
     intro a b cond setting run
     split at run
     · exact give_keeps run
-    · cases Library.ok_inj run; rfl
+    · cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩
   unfold sockets.tcp.TcpSockets.give_changed at run
   pop run
   split at run
-  · cases Library.ok_inj run; rfl
+  · cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩
   · unfold sockets.tcp.TcpSockets.give_each at run
     obtain ⟨s1, r1, run⟩ := Library.bind_ok_inv run
     obtain ⟨s2, r2, run⟩ := Library.bind_ok_inv run
@@ -61,19 +61,19 @@ theorem tcp_give_changed_keeps_entries {a b : TcpSocks} {socketName old new}
     pop run
     obtain ⟨s6, r6, run⟩ := Library.bind_ok_inv run
     obtain ⟨s7, r7, run⟩ := Library.bind_ok_inv run
-    have e4 : s4.entries = s3.entries := by
+    have e4 : TcpEntriesSame s4 s3 := by
       split at r4
-      · cases Library.ok_inj r4; rfl
+      · cases Library.ok_inj r4; exact ⟨rfl, rfl, rfl⟩
       · pop r4; exact give_keeps r4
-    have e6 : s6.entries = s5.entries := by
+    have e6 : TcpEntriesSame s6 s5 := by
       split at r6
-      · cases Library.ok_inj r6; rfl
+      · cases Library.ok_inj r6; exact ⟨rfl, rfl, rfl⟩
       · pop r6; exact give_keeps r6
-    have e8 : b.entries = s7.entries := by
+    have e8 : TcpEntriesSame b s7 := by
       split at run
       · obtain ⟨_, r8, run⟩ := Library.bind_ok_inv run
         exact (give_keeps run).trans (give_keeps r8)
-      · cases Library.ok_inj run; rfl
+      · cases Library.ok_inj run; exact ⟨rfl, rfl, rfl⟩
     exact e8.trans ((given r7).trans (e6.trans ((given r5).trans (e4.trans
       ((given r3).trans ((given r2).trans (given r1)))))))
 
@@ -122,8 +122,8 @@ private theorem drop_room (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot :
   obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
   cases here : entries[slot]? with
-  | none => rw [here] at run; cases Library.ok_inj run; exact frame.none_written start lent rfl
-  | some e => rw [here] at run; cases Library.ok_inj run; exact frame.kept_written start lent here rfl rfl
+  | none => rw [here] at run; cases Library.ok_inj run; exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
+  | some e => rw [here] at run; cases Library.ok_inj run; exact frame.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
 
 private theorem finish_open (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot socketName endpoint}
     (opens : TcpOpenWritten tcp I slot)
@@ -136,12 +136,12 @@ private theorem finish_open (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot
   simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
   have wrote : I { a with entries := t } := by
     cases here : entries[slot]? with
-    | none => rw [here] at write; cases (Library.ok_pair_inj write).1; exact frame.none_written start lent rfl
+    | none => rw [here] at write; cases (Library.ok_pair_inj write).1; exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
     | some e =>
       rw [here] at write; cases (Library.ok_pair_inj write).1
-      exact opens start lent here rfl
+      exact opens start lent here ⟨rfl, rfl, rfl⟩
   have kept := tcp_give_changed_keeps_entries run
-  exact frame.same wrote kept
+  exact frame.same wrote ⟨kept.entries, kept.receive, kept.send⟩
 
 private theorem open_refused (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {call error answer}
     (run : sockets.tcp_calls.TcpSockets.open_refused tcp a call error = ok (answer, b)) (start : I a) : I b := by
@@ -153,7 +153,7 @@ private theorem open_refused (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {cal
     cases more with
     | true =>
       obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
-      cases said <;> (cases (Library.ok_pair_inj run).2; exact frame.same first rfl)
+      cases said <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
     | false => cases (Library.ok_pair_inj run).2; exact first
   · cases (Library.ok_pair_inj run).2; exact start
 
@@ -162,8 +162,8 @@ private theorem open_passive (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slo
   unfold sockets.tcp_calls.TcpSockets.open_passive at run
   obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases said with
-  | Named _ | Taken | Received _ | Status _ => cases (Library.ok_pair_inj run).2; exact frame.same start rfl
-  | Refused _ => exact frame.open_refused run (frame.same start rfl)
+  | Named _ | Taken | Received _ | Status _ => cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
+  | Refused _ => exact frame.open_refused run (frame.same start ⟨rfl, rfl, rfl⟩)
 
 private theorem abort_before_open (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot : Usize}
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp a slot = ok b) (start : I a) : I b := by
@@ -173,8 +173,8 @@ private theorem abort_before_open (frame : TcpEntryFrame tcp I) {a b : TcpSocks}
   cases aborted with
   | true =>
     unfold sockets.tcp.TcpSockets.mark_input at run
-    cases Library.ok_inj run; exact frame.same start rfl
-  | false => cases Library.ok_inj run; exact frame.same start rfl
+    cases Library.ok_inj run; exact frame.same start ⟨rfl, rfl, rfl⟩
+  | false => cases Library.ok_inj run; exact frame.same start ⟨rfl, rfl, rfl⟩
 
 private theorem listen_after_time_wait (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {slot port bound answer}
     (run : sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp a slot port bound = ok (answer, b))
@@ -227,8 +227,8 @@ private theorem open_active_once (frame : TcpEntryFrame tcp I) {a b : TcpSocks} 
   unfold sockets.tcp_calls.TcpSockets.open_active_once at run
   obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases said with
-  | Named _ | Taken | Received _ | Status _ => cases (Library.ok_pair_inj run).2; exact frame.same start rfl
-  | Refused _ => exact frame.open_refused run (frame.same start rfl)
+  | Named _ | Taken | Received _ | Status _ => cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
+  | Refused _ => exact frame.open_refused run (frame.same start ⟨rfl, rfl, rfl⟩)
 
 private theorem retry_ephemeral (frame : TcpEntryFrame tcp I) {slot : Usize} :
     ∀ (a : TcpSocks) (ends : sockets.tcp_calls.Active) (tries : U32) res,
@@ -308,7 +308,7 @@ theorem connect (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle cx cx' re
           · cases Library.ok_inj aborted; exact start
         pop run; pop run
         obtain ⟨⟨opened, _⟩, ran, run⟩ := Library.bind_ok_inv run
-        have second := frame.open_active ran (frame.same first rfl)
+        have second := frame.open_active ran (frame.same first ⟨rfl, rfl, rfl⟩)
         cases opened with
         | Ok _ =>
           simp only [uncurry_apply_pair] at run
@@ -323,7 +323,7 @@ theorem close (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle answer}
     (run : sockets.tcp_calls.TcpSockets.close tcp a handle = ok (answer, b)) (start : I a) : I b := by
   cases StackEffect.close_to_run run with
   | stale => exact start
-  | gone _ drop | taken _ drop => exact frame.same (frame.drop_room drop start) rfl
+  | gone _ drop | taken _ drop => exact frame.same (frame.drop_room drop start) ⟨rfl, rfl, rfl⟩
 
 theorem abort (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle answer}
     (run : sockets.tcp_calls.TcpSockets.abort tcp a handle = ok (answer, b)) (start : I a) : I b := by
@@ -342,7 +342,7 @@ theorem abort (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle answer}
     simp only [uncurry_apply_pair] at run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-    split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first rfl)
+    split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
 
 theorem take_icmp_error (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle answer}
     (run : sockets.tcp_calls.TcpSockets.take_icmp_error tcp a handle = ok (answer, b)) (start : I a) : I b := by
@@ -358,8 +358,8 @@ theorem take_icmp_error (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle a
     obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
     cases here : entries[slot]? with
-    | none => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.none_written start lent rfl
-    | some e => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.kept_written start lent here rfl rfl
+    | none => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
+    | some e => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
 
 theorem take_abandoned (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle answer}
     (run : sockets.tcp_calls.TcpSockets.take_abandoned tcp a handle = ok (answer, b)) (start : I a) : I b := by
@@ -375,8 +375,8 @@ theorem take_abandoned (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle an
     obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
     cases here : entries[slot]? with
-    | none => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.none_written start lent rfl
-    | some e => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.kept_written start lent here rfl rfl
+    | none => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
+    | some e => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
 
 theorem send_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle n answer}
     (run : sockets.tcp_data.TcpSockets.send_written tcp a handle n = ok (answer, b)) (start : I a) : I b := by
@@ -402,7 +402,7 @@ theorem send_written (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle n an
         | Ok _ =>
           simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, sockets.tcp.TcpSockets.mark_input] at run
           obtain ⟨⟨said, _⟩, _, run⟩ := Library.bind_ok_inv run
-          cases said <;> (cases (Library.ok_pair_inj run).2; exact frame.same first rfl)
+          cases said <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
 
 /-- The room `send_room` lends, whatever is given back for it. -/
 theorem send_room (frame : TcpEntryFrame tcp I) {a : TcpSocks} {handle answer back}
@@ -426,7 +426,7 @@ theorem send_room (frame : TcpEntryFrame tcp I) {a : TcpSocks} {handle answer ba
         simp only [↓reduceIte] at run
         obtain ⟨⟨room, _⟩, _, run⟩ := Library.bind_ok_inv run
         cases room with
-        | none => cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+        | none => cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
         | some p =>
           obtain ⟨front, second⟩ := p
           simp only [uncurry_apply_pair] at run
@@ -434,15 +434,15 @@ theorem send_room (frame : TcpEntryFrame tcp I) {a : TcpSocks} {handle answer ba
           cases empty with
           | true =>
             simp only [↓reduceIte] at run
-            cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+            cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at run
             obtain ⟨⟨entries, lend⟩, lent, run⟩ := Library.bind_ok_inv run
             simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
             cases here : entries[slot]? with
-            | none => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.none_written start lent rfl
+            | none => rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.none_written start lent ⟨rfl, rfl, rfl⟩
             | some e =>
-              rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.kept_written start lent here rfl rfl
+              rw [here] at run; cases (Library.ok_pair_inj run).2; exact frame.kept_written start lent here ⟨rfl, rfl, rfl⟩ rfl
 
 theorem send_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle data answer}
     (run : sockets.tcp_data.TcpSockets.send_slice tcp a handle data = ok (answer, b)) (start : I a) : I b := by
@@ -458,10 +458,10 @@ theorem send_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle data a
       · cases Library.ok_inj dropped; exact start
     obtain ⟨⟨sent, _⟩, _, run⟩ := Library.bind_ok_inv run
     cases sent with
-    | Err _ => cases (Library.ok_pair_inj run).2; exact frame.same first rfl
+    | Err _ => cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩
     | Ok _ =>
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first rfl)
+      split at run <;> (cases (Library.ok_pair_inj run).2; exact frame.same first ⟨rfl, rfl, rfl⟩)
 
 theorem consume (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle n answer}
     (run : sockets.tcp_data.TcpSockets.consume tcp a handle n = ok (answer, b)) (start : I a) : I b := by
@@ -485,7 +485,7 @@ theorem consume (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle n answer}
         split at run
         · cases (Library.ok_pair_inj run).2; exact start
         · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          cases (Library.ok_pair_inj run).2; exact frame.same start rfl
+          cases (Library.ok_pair_inj run).2; exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem recv_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle out out' answer}
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp a handle out = ok (answer, b, out')) (start : I a) : I b := by
@@ -497,10 +497,10 @@ theorem recv_slice (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {handle out ou
     | Ok p =>
       obtain ⟨_, owes⟩ := p
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
-      split at run <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start rfl)
+      split at run <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start ⟨rfl, rfl, rfl⟩)
     | Err =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start rfl
+      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start ⟨rfl, rfl, rfl⟩
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
   cases found with

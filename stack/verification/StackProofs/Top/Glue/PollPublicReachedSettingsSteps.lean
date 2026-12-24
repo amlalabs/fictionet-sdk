@@ -169,7 +169,7 @@ theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {befo
   | @poll_egress _ _ _ _ s dev _ _ _ ran => exact frame.entry.polled.entries.poll_egress (start := ⟨s, dev, before⟩) ran start
   | poll_maintenance ran =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := public_maintenance_iff.1 ran
-    exact frame.same start rfl
+    exact frame.same start ⟨rfl, rfl, rfl⟩
 
 theorem history (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {start reached : Socks}
     (steps : Relation.ReflTransGen (SocketSetStep tcp udp) start reached) (held : I start.tcp) : I reached.tcp := by
