@@ -13,6 +13,7 @@ an OPEN on a handle the program holds. Nothing here is a clause of the whole-sta
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpHostCall)
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer)
 
 set_option autoImplicit false
@@ -23,11 +24,9 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- The two TCP-record clauses of `ProgramOf` (`over` and `shown`) at a ledger and record. -/
-structure TcpRecordFields (o : Offsets) (s : Settings) (g : Program) (r : Records) : Prop where
-  over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
-    ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
-  shown : ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
+/-- The clause `shown` of `ProgramOf`: what was shown and not taken is what a RECEIVE may give. -/
+def ShownReceivable (o : Offsets) (s : Settings) (g : Program) (r : Records) : Prop :=
+  ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
 
 /-- Frame `ProgramOf` across a TCP call that leaves UDP's table and UDP's records untouched. -/
 theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}
@@ -300,7 +299,9 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
     (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
     (sets : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n.row = slot)
     (runs : RunsWith (userCalls r'.tcpEvents) nm (g'.options h))
-    (recFields : TcpRecordFields o s g' r') :
+    (over : ∀ k n, g'.over k ≠ none → g'.nm k = some n → ConnectionNow o s r' n fun _ log =>
+      ended (proj (entries log)) = true ∨ userEnded log = true)
+    (shown : ShownReceivable o s g' r') :
     TcpTableOf o s set' g' r' := by
   obtain ⟨selSlot, entry, selected⟩ :=
     match tcpEntryAt_or_refused p.storage.tcpEntries set.tcp h with
@@ -415,8 +416,8 @@ theorem tcpTableOf_after_open {set set' : p.Sockets} {g g0 g' : Program} {r r' m
         obtain ⟨e, a1, -, -, gen'⟩ := hSameRows.back row e' at'
         rw [hG'.2.2.2.2.2.2.1, hG0.2.2.2.2.2.1, gen']
         exact table.tcpRows row e a1
-      over := recFields.over
-      shown := recFields.shown
+      over := over
+      shown := shown
       runs := table.runs_after ((table.tcps h).mpr ⟨entry, tcpNamed_of_selected minted selected⟩) events
         (fun c mem n setting data is => (sets c mem n setting data is).trans hSlotEq.symm)
         (fun k ne => by simp [hG'.2.1, hG0.2.1, hG'.2.2.2.2.1, hG0.2.2.2.2.1, put, ne])
