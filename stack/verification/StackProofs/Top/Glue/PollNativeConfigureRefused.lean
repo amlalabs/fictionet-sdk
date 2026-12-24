@@ -1,54 +1,41 @@
-import IpLayer.Top.HostAddresses
-import StackProofs.Effect.AddressCount
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import FictionetStack.Groups.iface_InterfaceOf_configure
 
-/-! # Why `Stack::configure` refuses
+/-! # A refused configuration changes nothing -/
 
-`native_configure_refused`: `Stack::configure` answers no only when one of the addresses it was given,
-the first `n4` and `n6` of the two lists, is one no host may hold (`NotForHosts4`, `NotForHosts6`). -/
-
-open Aeneas Aeneas.Std Result
-open fictionet_core fictionet_stack fictionet_layer_ip
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+/-- A rejected `Stack.configure` (`applied = false`) leaves the stack unchanged. -/
+theorem stack_configure_false_eq {R MB : Usize}
+    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
+    (h : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (false, out)) :
+    out = before :=
+  stack_configure_native_refused h
 
-/-- The addresses `Stack::configure` reads of a list are its first `n`. -/
-private theorem configure_front {α : Type} {addrs : Array α 8#usize} {n len : Usize} {asked : Slice α}
-    (count : address_count n = ok len)
-    (front : core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice α)) addrs { «end» := len } = ok asked) :
-    asked.val = addrs.val.take n.val := by
-  have size : addrs.val.length = 8 := addrs.property
-  have count := StackEffect.address_count_val count
-  obtain ⟨sl, run, value, _⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := len } (Array.to_slice addrs)
-      (by simp [Array.to_slice, Slice.length]; omega))
-  have same : sl = asked := Library.ok_inj (run.symm.trans front)
-  have taken : asked.val = addrs.val.take len.val := by
-    rw [← same]
-    simpa [List.slice, Array.val_to_slice] using value
-  rw [taken]
-  by_cases less : n.val ≤ 8
-  · rw [count, Nat.min_eq_left less]
-  · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+/-- A rejected `InterfaceOf.configure` (`applied = false`) leaves the interface unchanged. -/
+theorem iface_configure_false_eq {R MB : Usize}
+    {before after : iface.InterfaceOf R MB} {addressing : iface.Addressing}
+    (h : iface.InterfaceOf.configure before addressing = ok (false, after)) :
+    after = before := by
+  unfold iface.InterfaceOf.configure at h
+  obtain ⟨⟨applied, s⟩, hCfg, h⟩ := Library.bind_ok_inv h
+  simp only [Std.uncurry_apply_pair] at h
+  cases applied with
+  | true =>
+    simp only [↓reduceIte] at h
+    cases (Library.ok_pair_inj h).1
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    have hEq := (Library.ok_pair_inj h).2.symm
+    have hSt := stack_configure_false_eq hCfg
+    rw [hEq, hSt]
 
-/-- `Stack::configure` answers no only when an address given is one no host may hold. -/
-theorem native_configure_refused {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (ran : Stack.configure before addrs4 n4 addrs6 n6 routing = ok (false, out)) :
-    (∃ c ∈ addrs4.val.take n4.val, IpLayerTop.NotForHosts4 (addrs4.val.take n4.val) c) ∨
-      ∃ c ∈ addrs6.val.take n6.val, IpLayerTop.NotForHosts6 c := by
-  obtain ⟨len4, len6, asked4, asked6, count4, count6, front4, front6, refused⟩ :=
-    stack_configure_refused_addresses ran
-  obtain ⟨answer, valid, why⟩ := IpLayerTop.addrs_valid_answers (StackEffect.Tx.ipMem R MB) asked4 asked6
-  obtain rfl := Library.ok_inj (valid.symm.trans refused)
-  rw [configure_front count4 front4, configure_front count6 front6] at why
-  exact why.mp rfl
-
-#print axioms native_configure_refused
+#print axioms stack_configure_false_eq
+#print axioms iface_configure_false_eq
 
 end StackGlue.Poll

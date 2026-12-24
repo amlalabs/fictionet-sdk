@@ -1,6 +1,6 @@
 import StackProofs.Effect.Iface.Addresses
 import StackProofs.Top.Accept.GivenAsked
-import StackProofs.Top.Glue.PollNativeConfigureRefused
+import StackProofs.Top.Glue.PollNativeConfigureRefusedAddresses
 import StackProofs.Top.Glue.PollNativeGivenSetters
 
 /-! # `noAddresses` for one public call
