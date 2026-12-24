@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollPublicClockContextObservationsContext
 import FictionetStack.Groups.sockets_tcp_calls_active_ends
 import FictionetStack.Groups.sockets_tcp_next_ephemeral
 import FictionetStack.Groups.ephemeral_port
+import TcpLayer.Top.Calls.EphemeralPort
 
 /-! # `ConnectsTo` from `active_ends`, `draw_port` and `next_ephemeral`
 
@@ -26,29 +27,13 @@ theorem draw_port_ne_zero {cx cx' : iface.context.Context} {port : U16}
   unfold iface.context.Context.draw_port ephemeral_port at run
   obtain ⟨⟨_, _⟩, picked, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj run
-  obtain ⟨⟨w, _⟩, _, picked⟩ := Library.bind_ok_inv picked
-  obtain ⟨p, hp, picked⟩ := Library.bind_ok_inv picked
+  obtain ⟨⟨draw, _⟩, _, picked⟩ := Library.bind_ok_inv picked
+  obtain ⟨_, ran, picked⟩ := Library.bind_ok_inv picked
   obtain ⟨rfl, _⟩ := Library.ok_pair_inj picked
-  unfold fictionet_layer_tcp.user.ephemeral_port at hp
-  obtain ⟨rem, hRem, hp⟩ := Library.bind_ok_inv hp
-  obtain ⟨c, hCast, hp⟩ := Library.bind_ok_inv hp
-  obtain ⟨rem', hRem', hRemVal⟩ := Library.ok_of_spec (U32.rem_spec (x := w) (y := 16384#u32) (by decide))
-  obtain rfl := Library.ok_inj (hRem'.symm.trans hRem)
-  have h16384 : (16384#u32 : U32).val = 16384 := rfl
-  have hRemLt : rem.val < 16384 := by rw [hRemVal, h16384]; exact Nat.mod_lt _ (by decide)
-  obtain rfl := Library.ok_inj hCast
-  have hCVal : (UScalar.cast .U16 rem : U16).val = rem.val := by
-    simp [UScalar.cast, UScalar.val, Nat.mod_eq_of_lt (by omega : rem.val < 2 ^ 16)]
-  have hFirst : fictionet_layer_tcp.user.EPHEMERAL_FIRST.val = 49152 := by
-    unfold fictionet_layer_tcp.user.EPHEMERAL_FIRST; rfl
-  have hU16Max : U16.max = 65535 := by simp [U16.max, U16.rMax, U16.numBits]
-  obtain ⟨q, hq, hqVal⟩ := Library.ok_of_spec
-    (U16.add_spec (x := fictionet_layer_tcp.user.EPHEMERAL_FIRST) (y := UScalar.cast .U16 rem) (by omega))
-  obtain rfl := Library.ok_inj (hq.symm.trans hp)
-  intro hZero
-  have := congrArg UScalar.val hZero
-  have hZeroVal : (0#u16 : U16).val = 0 := rfl
-  omega
+  obtain ⟨_, drawn, _, least, _⟩ := TcpTop.ephemeral_port_eq draw
+  obtain rfl := Library.ok_inj (drawn.symm.trans ran)
+  rintro rfl
+  exact absurd least (by decide)
 
 /-- `next_ephemeral` always returns a nonzero port. -/
 theorem next_ephemeral_ne_zero {port next : U16}
@@ -98,13 +83,9 @@ theorem source_for_holdsNow {cx : iface.context.Context} {remote source : addres
       simp only [Option.map_some, Option.some.injEq] at hMap
       subst hMap
       have hMem : cidr ∈ requested4 cx.addressing := by
-        cases hFind : (requested4 cx.addressing).find? (sourceOnNetwork4 (core.num.U32.from_be_bytes octets)) with
-        | some c =>
-          rw [hFind] at hPick; simp only [Option.or_some, Option.some.injEq] at hPick; subst hPick
-          exact List.mem_of_find?_eq_some hFind
-        | none =>
-          rw [hFind] at hPick; simp only [Option.or_none] at hPick
-          exact List.mem_of_head?_eq_some hPick
+        rcases Option.or_eq_some_iff.mp hPick with found | ⟨_, first⟩
+        · exact List.mem_of_find?_eq_some found
+        · exact List.mem_of_head? first
       refine ⟨⟨(cidr.address.val, cidr.«prefix».val), ?_, ?_⟩, rfl⟩
       · simp only [heldBy, isV6, Bool.false_eq_true, ↓reduceIte]
         exact List.mem_map.mpr ⟨cidr, hMem, rfl⟩
@@ -119,7 +100,7 @@ theorem source_for_holdsNow {cx : iface.context.Context} {remote source : addres
         rw [hHead] at hMap
         simp only [Option.map_some, Option.some.injEq] at hMap
         subst hMap
-        have hMem := List.mem_of_head?_eq_some hHead
+        have hMem := List.mem_of_head? hHead
         refine ⟨⟨(cidr.address.val, cidr.«prefix».val), ?_, ?_⟩, rfl⟩
         · simp only [heldBy, isV6, ↓reduceIte]
           exact List.mem_map.mpr ⟨cidr, hMem, rfl⟩
@@ -134,9 +115,8 @@ theorem source_for_holdsNow {cx : iface.context.Context} {remote source : addres
         simp only [FictionetSpec.Ip.Rfc6724SourceSelect6, Option.map_some] at hSel
         obtain ⟨cand, hCandMem, _, hCandAddr, _⟩ := hSel
         obtain ⟨cidr, hMem, hEq⟩ := List.mem_map.mp hCandMem
-        have hVal : cidr.address.val = addr.val := by
-          have : cidr.address.bv = addr.bv := by rw [← hCandAddr, ← hEq]
-          exact congrArg BitVec.toNat this
+        have hVal : cidr.address.val = addr.val :=
+          congrArg BitVec.toNat ((congrArg (·.address) hEq).trans hCandAddr)
         refine ⟨⟨(cidr.address.val, cidr.«prefix».val), ?_, ?_⟩, rfl⟩
         · simp only [heldBy, isV6, ↓reduceIte]
           exact List.mem_map.mpr ⟨cidr, hMem, rfl⟩
@@ -154,8 +134,10 @@ theorem connectsTo_of_active_ends {cx : iface.context.Context} {remote : sockets
       isV6 source = isV6 remote.address ∧ drawn = decide (from_.port = 0#u16) := by
     have held := @source_for_holdsNow cx
     simp only [sockets.tcp_calls.active_ends, lift, Std.bind_ok] at run
-    repeat' first | split at run | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    all_goals grind [isV6]
+    repeat' first
+      | (simp only [Result.ok.injEq] at run; grind [isV6])
+      | split at run
+      | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨address, family, rfl⟩ := ends
   refine ⟨slot, source, port, rfl, address, family, ?_, fun asked => fixed (decide_eq_false asked)⟩
   by_cases zero : from_.port = 0#u16

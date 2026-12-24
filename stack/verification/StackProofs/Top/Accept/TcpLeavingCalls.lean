@@ -1,10 +1,15 @@
+import StackProofs.Effect.AddTcp
+import StackProofs.Effect.Sockets.TcpAdd
 import StackProofs.Effect.Sockets.TcpEntriesMatch
 import StackProofs.Effect.Stack.SocketSetNew
 import StackProofs.Top.Accept.PolledTcp
 import StackProofs.Top.Accept.TcpClockKept
+import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpCalls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsPolls
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsSockets
+import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Glue.PollTcpLeavingKept
+import StackProofs.Top.Glue.PollTcpRowsNumberedCalls
 
 /-! # Every public call keeps what stands of the rows that sockets left
 
@@ -41,7 +46,7 @@ theorem leaving_apart (counted : TcpEntriesCounted tcp one) (minted : handle.tag
 /-- With both marks set nothing is asked. -/
 theorem _root_.StackGlue.Poll.TcpLeavingKept.of_marks (on : one.touched = true ∧ one.pending = true) :
     TcpLeavingKept tcp one :=
-  ⟨fun off => nomatch on.1.symm.trans off, fun off => nomatch on.2.symm.trans off⟩
+  ⟨fun off => (nomatch on.1.symm.trans off), fun off => (nomatch on.2.symm.trans off)⟩
 
 /-- A call on the socket of `handle`. -/
 theorem _root_.StackGlue.Poll.TcpLeavingKept.call (kept : TcpLeavingKept tcp one) (seated : TcpSeated tcp one)
@@ -64,8 +69,8 @@ theorem remove_marks (run : sockets.tcp.TcpSockets.remove tcp one slot = ok two)
   obtain ⟨_, _, _, _, left, freed⟩ := StackEffect.tcpSockets_remove_iff.mp run
   obtain ⟨_, _, _, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
   have kept := (free_if_settled_leaves (.refl _)).of_run freed
-  exact ⟨Bool.eq_true_of_not_eq_false fun off => nomatch kept.2.1 off,
-    Bool.eq_true_of_not_eq_false fun off => nomatch kept.2.2 off⟩
+  exact ⟨Bool.eq_true_of_not_eq_false fun off => (nomatch kept.2.1 off),
+    Bool.eq_true_of_not_eq_false fun off => (nomatch kept.2.2 off)⟩
 
 theorem release_marks (run : sockets.tcp.TcpSockets.release tcp one slot = ok two) :
     two.touched = true ∧ two.pending = true := by
@@ -129,9 +134,10 @@ private theorem _root_.StackGlue.Poll.TcpLeavingKept.remove_added
     (same : TcpEntriesMetaEq tcp added.tcp last.tcp)
     (remove : sockets.SocketSet.remove_tcp tcp udp last handle = ok (answer, after)) :
     TcpLeavingKept tcp after.tcp := by
-  obtain ⟨_, found⟩ := StackEffect.add_tcp_finds tcpEntries add
+  obtain ⟨_, _, _, _, taken⟩ := StackEffect.add_tcp_taken tcpEntries add
+  have found := tcpSockets_row_of_ok_iff.mpr ⟨_, _, taken.left, rfl, taken.now, rfl⟩
   rcases StackEffect.socketSet_remove_tcp_iff.mp remove with ⟨gone, _, _⟩ | ⟨_, _, _, removed, _, rfl⟩
-  · cases Library.ok_inj (gone.symm.trans (tcpSockets_row_of_of_entriesMetaEq found same))
+  · cases Library.ok_inj (gone.symm.trans (tcpSockets_row_of_of_entriesMetaEq same found))
   · exact .of_marks (remove_marks removed)
 
 /-- A fresh row for a listener. -/
@@ -178,7 +184,7 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
   have moved {reads : U64} (moved : TcpTablePolled p.tcp p.udp reads before.sockets.tcp after.sockets) :
       TcpLeavingKept p.tcp after.sockets.tcp :=
     moved.leaving_kept entries laws (reached.tcpTableKept table call).seated
-      (fun off _ _ => TcpTop.reports_none later.tcp off) kept
+      (fun off _ _ slot => TcpTop.reports_none later.tcp off slot) kept
   cases isPoll : polls (shownBy call) with
   | true => exact moved (reached.tcp_polled call isPoll).choose_spec
   | false =>
@@ -214,9 +220,10 @@ theorem _root_.StackGlue.Poll.PublicReached.leaving_kept (reached : PublicReache
     | tcpSendSlice _ minted _ _ _ ran =>
       exact on minted (tcp_send_slice_kept entries ran) fun _ other =>
         tcpSockets_send_slice_other laws entries other ran
-    | tcpSendRoom _ minted _ _ _ ran _ =>
-      exact on minted (tcp_send_room_answer_kept ran _) fun _ other =>
-        (TcpSendRoomCall.of_run entries ran).other laws other
+    | tcpSendRoom _ minted answer _ written ran _ =>
+      have gave := TcpSendRoomCall.of_run entries (written := written) ran
+      rw [show tcpRoomReturned answer written = loanReturned answer written by cases answer <;> rfl] at gave
+      exact on minted (tcp_send_room_answer_kept ran _) fun _ other => gave.other laws other
     | tcpSendWritten _ minted _ _ _ ran =>
       exact on minted (tcp_send_written_kept entries ran) fun _ other =>
         (TcpSendWrittenCall.of_run entries ran).other laws other
@@ -240,7 +247,7 @@ theorem _root_.StackGlue.Poll.PublicNetStart.leaving_kept (start : PublicNetStar
     obtain ⟨_, e, read', here, left⟩ := leaving_entry.mp leaves
     rw [eq] at read'
     cases Library.ok_inj (read.symm.trans read')
-    cases empty i.val e here
+    rw [empty i.val e here, sockets.TcpEntry.EMPTY] at left
     cases left
 
 #print axioms PublicReached.leaving_kept
