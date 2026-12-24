@@ -61,10 +61,10 @@ theorem ConfigurationLogged.each {P : LinkConfigEv → Prop} (logged : Configura
     (passes : ∀ own, OnlyTime time own → ∀ e ∈ own.map LinkConfigEv.normal, P e)
     (one : ∀ {call : ConfigureLinkCall} {event}, call.Logs before.link.broadcasts_capacity.val time event → P event) :
     ∀ e ∈ events, P e := by
-  obtain ⟨own, asked, only, rfl, logs⟩ := logged
+  obtain ⟨own, asked, timed, rfl, logs⟩ := logged
   intro e here
   rcases List.mem_append.mp here with here | here
-  · exact passes own only e here
+  · exact passes own timed e here
   · clear * - one logs here
     induction logs with
     | nil => cases here
@@ -199,10 +199,9 @@ theorem link_configured {p : PublicProfile} {base : PublicBase p} {before out : 
       (Rel := fun s l => BareIpClockRel base.linkCfg s ((linkConfigRfc base.linkCfg).clock ll before.last_now) l lh ∧
         s.now = before.link.now ∧ s.broadcasts_capacity = before.link.broadcasts_capacity) bareIp_logs
       ⟨BareIpClockRel.later ⟨stage.1.1, rfl⟩ (Nat.le_max_right _ _), rfl, rfl⟩
-    refine ⟨_ :: asked, ⟨⟨by simpa using after.rel, still.trans (linkCallClock_ip on).symm⟩, limit.trans stage.2⟩,
-      [.tick _], asked, fun _ here => .inl (List.mem_singleton.mp here), rfl, ?_⟩
     rw [base.linkRfc]
-    exact logs
+    exact ⟨_ :: asked, ⟨⟨by simpa using after.rel, still.trans (linkCallClock_ip on).symm⟩, limit.trans stage.2⟩,
+      [.tick _], asked, fun _ here => .inl (List.mem_singleton.mp here), rfl, logs⟩
   | Ethernet =>
     rw [clock medium]
     rw [medium] at stage on

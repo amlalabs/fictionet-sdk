@@ -137,7 +137,7 @@ theorem TcpTableLive.numbered_listen (live : TcpTableLive p m one) (counted : Tc
   cases answer with
   | Err _ =>
     exact numbered.named.step (live.heldBut_of ran fun c mem =>
-      let ⟨_, _, -, -, unopened⟩ := public_tcp_listen_err_calls entries run named
+      let ⟨_, _, _, _, unopened⟩ := public_tcp_listen_err_calls entries run named
       let ⟨_, _, unopened⟩ := unopened c mem
       unopened.numbers)
       ((tcpOpenedKept_frame entries one (fun _ => False)).listen (fun _ _ ok => by cases ok) run (.refl one))
@@ -165,7 +165,7 @@ theorem TcpTableLive.numbered_connect (live : TcpTableLive p m one) (counted : T
   cases answer with
   | Err _ =>
     exact numbered.named.step (live.heldBut_of ran fun c mem =>
-      let ⟨_, _, -, -, unopened⟩ := public_tcp_connect_err_calls entries run named
+      let ⟨_, _, _, _, unopened⟩ := public_tcp_connect_err_calls entries run named
       let ⟨_, _, unopened⟩ := unopened c mem
       unopened.numbers)
       ((tcpOpenedKept_frame entries one (fun _ => False)).connect (fun _ _ ok => by cases ok) run (.refl one))

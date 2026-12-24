@@ -150,13 +150,13 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
-  obtain ⟨only, -, -, epoch, slot, es', number, _, pulls, settled, row, shape, -, pulled, entries', length, here,
+  obtain ⟨same_, -, -, epoch, slot, es', number, _, pulls, settled, row, shape, -, pulled, entries', length, here,
     others⟩ := public_tcp_remove_ok_entries p.storage.tcpEntries ran named entries
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries minted row entries entries' length others epoch
   obtain ⟨new, now, freed, -, -, generation, state⟩ := here old was
   have told_ := tells.1
   rw [shown.said] at told_
-  refine keeps_withoutTcp stands reached named made ?_ shown tells clock (congrArg (·.udp) only)
+  refine keeps_withoutTcp stands reached named made ?_ shown tells clock (congrArg (·.udp) same_)
     (written new now generation) freed (fun left => ?_) told_.2.2
   · rw [shape, ← tcp_row_of_slot row]; exact remove_onRow pulled
   · rw [shape] at made
@@ -176,13 +176,13 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
   rw [seen_] at tells ⊢
   obtain ⟨-, ⟨es, entries, -⟩, -⟩ := stands.program.tcpPlaces
-  obtain ⟨only, -, -, epoch, slot, es', row, entries', length, here, others, ways⟩ :=
+  obtain ⟨same_, -, -, epoch, slot, es', row, entries', length, here, others, ways⟩ :=
     public_tcp_release_ok_entries p.storage.tcpEntries ran named entries
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries minted row entries entries' length others epoch
   obtain ⟨new, now, freed, -, -, generation, -⟩ := here old was
   have told_ := tells.1
   rw [shown.said] at told_
-  refine keeps_withoutTcp stands reached named made ?_ shown tells clock (congrArg (·.udp) only)
+  refine keeps_withoutTcp stands reached named made ?_ shown tells clock (congrArg (·.udp) same_)
     (written new now generation) freed (fun left => ?_) told_.2.1
   · rw [← tcp_row_of_slot row]
     rcases ways with ⟨nm, on, rfl⟩ | ⟨first, _, _, pulls, _, before_, rfl, -, pulled, -⟩ <;> intro c mem
