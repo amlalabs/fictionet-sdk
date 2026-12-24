@@ -24,7 +24,7 @@ structure StartsWithTicks (n : Nat) (m : PublicModel p) : Prop where
   ticks : OnlyTicks (m.linkLog.take n)
   late : TaughtLate m.base.linkCfg (m.linkLog.drop n)
 
-/-- Every call has a step that keeps this (`PublicCall.teaches_late`). -/
+/-- What a call adds keeps this (`taught_late_of_shown`). -/
 theorem StartsWithTicks.step {seen : List (PublicObservation p)} (starts : StartsWithTicks n m)
     (follows : m.Follows seen next) (late : TaughtLate m.base.linkCfg (PublicObservation.linkSteps seen)) :
     StartsWithTicks n next where
