@@ -232,6 +232,11 @@ inductive WrittenRefused (h : sockets.UdpHandle) : sockets.udp.UdpSendError → 
   | handle (unknown : h ∉ g.udps) : WrittenRefused h .InvalidHandle
   /-- No datagram was placed, or the queue moved since. -/
   | none_ (no : g.draft h = none ∨ g.drafted h < r.ended.length) : WrittenRefused h .InvalidCount
+  /-- The host, the path or the socket's options changed since the datagram was placed, and it is refused now for a reason a send at this
+  moment may have, but want of room: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of the
+  host" (RFC 1122 4.1.3.6). -/
+  | judged (data : List U8) (to_ : sockets.udp.UdpTo) (placed : g.draft h = some (data, to_)) {e : sockets.udp.UdpSendError}
+      (why : DatagramRefused s r g addressing h data.length to_ e) (room : e ≠ .WouldBlock) : WrittenRefused h e
 
 inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
   | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle
