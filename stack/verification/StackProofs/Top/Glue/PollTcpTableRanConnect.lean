@@ -18,6 +18,7 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst} {mtu : U32} {opens : Usize → Prop}
     {timed : Bool}
 
+local notation "TcpMem" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
@@ -819,7 +820,8 @@ theorem public_tcp_connect_ok_entries
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧
       (∀ e, es[slot]? = some e →
-        es'[slot]? = some { e with opened := some nm.generation, listen := { address := none, port := 0#u16 },
+        es'[slot]? = some { e with
+          opened := some nm.generation, listen := { address := none, port := 0#u16 },
           icmp := none, abandoned := 0#u64, room := 0#usize }) ∧
       (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot → es[j]? = some e₀ →
         es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
@@ -951,7 +953,8 @@ theorem public_tcp_connect_ok_entries
                   .inl (.Named nm, []))]) with
                 opened := some nm.generation, listen := { address := none, port := 0#u16 },
                 icmp := none, abandoned := 0#u64, room := 0#usize } : sockets.TcpEntry) =
-              { e with opened := some nm.generation, listen := { address := none, port := 0#u16 },
+              { e with
+                opened := some nm.generation, listen := { address := none, port := 0#u16 },
                 icmp := none, abandoned := 0#u64, room := 0#usize } := by
               cases e; cases hPreE : tcpEntryAfterCalls slot _ _
               simp only [hPreE] at hK
