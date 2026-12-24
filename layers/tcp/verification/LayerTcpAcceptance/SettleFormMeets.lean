@@ -88,10 +88,10 @@ theorem tcp_meets_settle_form :
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     · exact given.of_call call rel
     · exact given.of_settle call rel
-    · exact given.of_quiet rel (.of_pull laws call)
+    · exact given.of_quiet rel ((RowsKept.refl s).of_pull laws call).holders
         fun a member => .inr (by simpa [tookAbove, tcpReadingWithSettle] using member)
   · obtain ⟨p, s', es, run, rel, at_, onTime, refused⟩ := base.pull now given.1
-    have after := given.of_quiet rel (.of_pull laws run)
+    have after := given.of_quiet rel ((RowsKept.refl s).of_pull laws run).holders
       (quiet_none (tookAbove_pulled p))
     refine ⟨p, s', es, run, after, at_, onTime, fun x up why back => ?_⟩
     obtain ⟨last, es', run', rel', at', onTime'⟩ := refused x up why back

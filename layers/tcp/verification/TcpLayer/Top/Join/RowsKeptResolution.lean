@@ -63,7 +63,7 @@ theorem RowsKept.of_deferred_chosen (laws : TcpStorageLaws mem) {now : U64}
       congrArg (fun t : Tcp M Bf Rn Rw Ow => t.rows) (Library.ok_inj (run.symm.trans native))
     have kept : TcpEffect.Keeps (deferRow armed) row := by
       rcases shaped with shape | ⟨_, _, _, _, shape, _, _⟩ <;> (rw [shape]; keeps_row)
-    refine held.trans (.of_reads (fun _ => .refl) (by rw [tableEq, countAfter, counted]) fun j => ?_)
+    refine held.trans (.of_reads (by rw [tableEq, countAfter, counted]) fun j => ?_)
     rw [tableEq, readBack j]
     by_cases here : j = i
     · subst here

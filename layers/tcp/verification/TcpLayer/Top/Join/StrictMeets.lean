@@ -117,7 +117,7 @@ theorem meets_strict
     simp only [strict_clock]
     obtain ⟨p, s', es, run, after, atTime, onTime, refused⟩ := wide.pull now rel.1
     have next := quiet rel after (by cases p <;> simp [tookAbove, pulled])
-      (.of_pull laws run) atTime
+      ((RowsKept.refl s).of_pull laws run).holders atTime
     refine ⟨p, s', es, run, next, atTime, time next onTime, fun x up why back => ?_⟩
     obtain ⟨s'', es', run', after', atTime', onTime'⟩ := refused x up why back
     subst up

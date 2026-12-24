@@ -188,6 +188,16 @@ theorem RowsKept.of_rows {before after : Tcp M Bf Rn Rw Ow} (same : after.rows =
     RowsKept mem before after :=
   RowsRel.of_rows (fun _ => .refl) same
 
+theorem RowsKept.of_reads {before after : Tcp M Bf Rn Rw Ow}
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows)
+    (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i ∨
+      ∃ old row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i = ok (some old) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i = ok (some row) ∧
+        SameHolder old row) : RowsKept mem before after :=
+  RowsRel.of_reads (fun _ => .refl) count reads
+
 /-- `row_mut`'s write-back of nothing where it read nothing. -/
 theorem RowsKept.of_vacant (laws : TcpStorageLaws mem) {before after : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {back : Option (conn.Conn Bf Rn) → Rw}
