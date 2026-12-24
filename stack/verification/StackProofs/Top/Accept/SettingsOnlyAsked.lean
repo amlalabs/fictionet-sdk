@@ -90,12 +90,12 @@ theorem link_setting_asked (low : call.LowerShown seen) (e : LinkConfigEv)
     · rw [shown] at here; cases here
     · obtain ⟨own, ⟨-, is⟩ | ⟨-, is⟩⟩ := shown <;> rw [is] at here
       · obtain ⟨_, -, rfl⟩ := List.mem_map.mp here
-        exact ⟨fun _ no => nomatch no, fun _ _ _ no => nomatch no⟩
+        exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
       · rcases List.mem_append.mp here with normal | last
         · obtain ⟨_, -, rfl⟩ := List.mem_map.mp normal
-          exact ⟨fun _ no => nomatch no, fun _ _ _ no => nomatch no⟩
+          exact ⟨fun _ => nofun, fun _ _ _ => nofun⟩
         · obtain rfl := List.mem_singleton.mp last
-          exact ⟨fun _ no => nomatch no, fun _ _ _ same => by cases same; rfl⟩
+          exact ⟨fun _ => nofun, fun _ _ _ same => by cases same; rfl⟩
   all_goals first
     | (rw [low.1] at here; cases here)
     | exact ⟨fun a same => absurd same ((low.linkQuiet e here).1 a),
