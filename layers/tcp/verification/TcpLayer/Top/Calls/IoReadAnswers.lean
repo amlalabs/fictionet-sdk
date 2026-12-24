@@ -504,11 +504,12 @@ theorem row_may_recv_none_yet (rel : TcpRel mem laws config key cookieKey device
     · exact Option.not_isSome_iff_eq_none.mp (by rw [state.2.2.2]; decide)
     · exact Option.not_isSome_iff_eq_none.mp (by rw [state.2.2.2]; decide)
 
-/-- What `read_recv_at` answered on an owned row against `Tcp::readable` and `Tcp::read_refusal`. -/
+/-- What `read_recv_at` answered on an owned row against `Tcp::readable` and `Tcp::read_refusal`. The host it ran on
+may have another device MTU, which the call does not read. -/
 theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {nm : TcpName} (owns : RowOwnsName mem s nm) {out filled : Slice U8}
+    {nm : TcpName} (owns : RowOwnsName mem s nm) {mtu : U32} {out filled : Slice U8}
     {answer : core.result.Result (Usize × Bool) TcpError} {next : Tcp M Bf Rn Rw Ow}
-    (ran : stream.Tcp.read_recv_at mem s nm.row out = ok (answer, next, filled)) :
+    (ran : stream.Tcp.read_recv_at mem { s with device_mtu := mtu } nm.row out = ok (answer, next, filled)) :
     (∀ e, answer = .Err e →
       stream.Tcp.read_refusal mem s nm = ok (some e) ∧
       ∀ first second, stream.Tcp.readable mem s nm = ok (first, second) → first.val = [] ∧ second.val = []) ∧
@@ -526,7 +527,7 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
   have wf := (row_wf_of_rel rel read).2.1
   rcases Nat.eq_zero_or_pos row.recv_buffer.len.val with zero | unread
   · have hZero : row.recv_buffer.len = 0#usize := UScalar.eq_of_val_eq zero
-    have hRun := read_recv_at_nothing place held hZero out
+    have hRun := read_recv_at_nothing (s := { s with device_mtu := mtu }) place held hZero out
     obtain ⟨hAns, -⟩ := Library.ok_pair_inj (hRun.symm.trans ran)
     have hEmptyRuns : ∀ first second, stream.Tcp.readable mem s nm = ok (first, second) →
         first.val = [] ∧ second.val = [] := by
@@ -556,7 +557,7 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
         rw [← h0] at hpos; exact absurd hpos (by decide)
       | some e' => rw [hEnd] at hAns; cases hAns
   · rcases Nat.eq_zero_or_pos out.length with out0 | room
-    · have hRun := read_recv_at_no_room place held unread out0
+    · have hRun := read_recv_at_no_room (s := { s with device_mtu := mtu }) place held unread out0
       obtain ⟨hAns, -⟩ := Library.ok_pair_inj (hRun.symm.trans ran)
       refine ⟨fun e he => by rw [he] at hAns; cases hAns, fun _ _ hpos => by omega,
         fun count owes ho hpos => ?_⟩
@@ -564,7 +565,7 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
       obtain ⟨h0, -⟩ := Prod.mk.inj (core.result.Result.Ok.inj hAns)
       rw [← h0] at hpos; exact absurd hpos (by decide)
     · obtain ⟨f, s2, count0, written0, hReady, hCount, hWritten, hRun⟩ :=
-        read_recv_at_ready (bufLaw laws) place held wf unread room
+        read_recv_at_ready (s := { s with device_mtu := mtu }) (bufLaw laws) place held wf unread room
       rw [hRun] at ran
       obtain ⟨row1, _, ran⟩ := Library.bind_ok_inv ran
       obtain ⟨hAns, hRest⟩ := Library.ok_pair_inj ran
@@ -589,39 +590,6 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
           rw [(hSome row read).1 ⟨named, held⟩, TcpLayerTopDataRecv.ringBytes_length _ _ wf]
         refine ⟨?_, by omega⟩
         rw [hWritten, List.take_append_of_le_length (by rw [List.length_take]; omega), List.take_take, Nat.min_self]
-
-/-- On an unowned slot (absent, orphaned, or fresh closed row), `read_recv_at` only refuses with
-`ConnectionDoesNotExist`. -/
-theorem read_recv_at_unowned_err (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    {slot : Usize} (unowned : RowUnowned mem s slot) {out filled : Slice U8} {err : TcpError}
-    {next : Tcp M Bf Rn Rw Ow}
-    (ran : stream.Tcp.read_recv_at mem s slot out = ok (.Err err, next, filled)) :
-    err = .ConnectionDoesNotExist := by
-  obtain ⟨found, back, read, place⟩ := laws.rows.1 s.rows slot
-  cases found with
-  | none =>
-    have hAbs := read_recv_at_absent place (fun _ h => nomatch h) out
-    exact (core.result.Result.Err.inj (Library.ok_pair_inj (hAbs.symm.trans ran)).1).symm
-  | some row =>
-    rcases unowned row read with hOrph | ⟨hClosed, hGen0⟩
-    · have hAbs := read_recv_at_absent place (fun _ h => by cases h; exact hOrph) out
-      exact (core.result.Result.Err.inj (Library.ok_pair_inj (hAbs.symm.trans ran)).1).symm
-    · cases hOrph : row.orphaned with
-      | true =>
-        have hAbs := read_recv_at_absent place (fun _ h => by cases h; exact hOrph) out
-        exact (core.result.Result.Err.inj (Library.ok_pair_inj (hAbs.symm.trans ran)).1).symm
-      | false =>
-        obtain ⟨-, _, base, -⟩ := rel
-        obtain ⟨_, _, rows, -⟩ := base.witness
-        have sl := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
-        obtain ⟨hZero, hFinFalse, hEndNone⟩ := (rows.2.ends slot row sl).fresh hClosed hGen0
-        have hRun := read_recv_at_nothing place hOrph hZero out
-        have hReadEnd : readEnd row = some .ConnectionDoesNotExist := by
-          unfold readEnd TcpEffect.receiveEnd
-          rw [hFinFalse, hClosed, hEndNone]
-          rfl
-        rw [hReadEnd] at hRun
-        exact (core.result.Result.Err.inj (Library.ok_pair_inj (hRun.symm.trans ran)).1).symm
 
 end ReadFacts
 

@@ -538,7 +538,7 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c')) :
     RingWf (bufLaw laws) c'.send_buffer ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
+    ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
     config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
     c'.ack_delay_ms.val ≤ 200 ∧
     c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧

@@ -35,4 +35,9 @@ theorem OpensWithin.numbers {opens : Usize → Prop} {question : TcpSettleCall} 
   unfold NumbersWithin
   split <;> first | exact within | trivial
 
+theorem NumbersWithin.mono {opens more : Usize → Prop} (sub : ∀ i, opens i → more i) {question : TcpSettleCall}
+    {answer : TcpSettleAnswer} (within : NumbersWithin opens question answer) : NumbersWithin more question answer := by
+  unfold NumbersWithin at within ⊢
+  split <;> first | exact fun row is => sub _ (within row is) | exact sub _ within | trivial
+
 end TcpLayerTopJoin

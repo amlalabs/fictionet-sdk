@@ -72,7 +72,7 @@ theorem tcp_onClock_poll (o : Offsets) {s : Settings} (settings : tcpRules o s =
     OnClock (tcpRules o s) r.tcpLog (recordsSeen seen items).tcpLog (msOf step.now) := by
   cases saw with
   | poll _ _ _ _ _ _ timed =>
-    exact onClock_of_stamped o settings valid (callTime_after there shown) timed.stamped logs items
+    exact onClock_of_stamped o settings valid (callTime_after there shown) timed.tcp logs items
   | nothing _ free _ => rw [PublicCall.layerFree_no_poll free] at polled; cases polled
   | receiveLimit _ _ _ _ => cases polled
   | tcp _ _ named _ _ _ _ => rw [named.no_poll] at polled; cases polled

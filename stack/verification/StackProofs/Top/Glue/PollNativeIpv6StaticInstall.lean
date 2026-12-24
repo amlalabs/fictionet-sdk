@@ -14,6 +14,8 @@ open LinkLayerForm
 
 namespace StackGlue.Poll
 
+variable {ahead : Prop}
+
 /-- The addresses in the active prefix of the native Link ownership table. -/
 def nativeLinkOwnAddresses (link : StackDriven.LinkState) : List U128 :=
   (link.nd.own.val.take link.nd.own_len.val).map nd.Own.address
@@ -38,7 +40,7 @@ theorem nativeLinkOwnAddresses_fresh_place {s : StackDriven.LinkState} (bound : 
 bare-IP Link state. In particular it queues no assignment report. -/
 theorem bareIp_static_install_at_capacity
     {c : _root_.Link.Calls.Config} {s : StackDriven.LinkState} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv c s q) (now : U64) (addr : U128)
+    (inv : BareIpInv ahead c s q) (now : U64) (addr : U128)
     (mtu : 1280 ≤ s.device_mtu.val) (full : s.nd.own_len = 4#usize)
     (fresh : addr ∉ nativeLinkOwnAddresses s)
     (nonzero : addr ≠ 0#u128) (nonloopback : addr ≠ 1#u128)
@@ -68,13 +70,13 @@ theorem bareIp_static_install_at_capacity
 one assigned entry to the actual native ownership table. -/
 theorem bareIp_static_install_with_room
     {c : _root_.Link.Calls.Config} {s : StackDriven.LinkState} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv c s q) (now : U64) (addr : U128)
+    (inv : BareIpInv ahead c s q) (now : U64) (addr : U128)
     (mtu : 1280 ≤ s.device_mtu.val) (room : s.nd.own_len.val < 4)
     (fresh : addr ∉ nativeLinkOwnAddresses s)
     (nonzero : addr ≠ 0#u128) (nonloopback : addr ≠ 1#u128)
     (nonmulticast : addr.val / 2 ^ 120 ≠ 255) :
     ∃ s' q', discovery.Link.request linkMem s now (.Install addr false none none) = ok s' ∧
-      BareIpInv c s' q' ∧ nativeLinkOwnAddresses s' = nativeLinkOwnAddresses s ++ [addr] := by
+      BareIpInv ahead c s' q' ∧ nativeLinkOwnAddresses s' = nativeLinkOwnAddresses s ++ [addr] := by
   have valid : ∃ ip : _root_.Link.Nd.Ip6, ip.toList = bytes16 addr ∧
       _root_.Link.Nd.isUnspecified ip = false ∧ _root_.Link.Nd.isLoopback ip = false ∧
       _root_.Link.Nd.isMulticast ip = false := by
@@ -135,7 +137,7 @@ theorem bareIp_static_install_with_room
   · exact (invalid valid).elim
 
 private theorem nativeLinkOwnAddresses_length {c : _root_.Link.Calls.Config}
-    {s : StackDriven.LinkState} {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
+    {s : StackDriven.LinkState} {q : _root_.Link.Calls.State} (inv : BareIpInv ahead c s q) :
     (nativeLinkOwnAddresses s).length = s.nd.own_len.val := by
   rw [nativeLinkOwnAddresses, List.length_map, List.length_take, s.nd.own.property]
   exact Nat.min_eq_left inv.own_len_le
@@ -180,24 +182,24 @@ private theorem fiveStaticIpv6_install_step {now : U64} {before written out : St
 request runs on that returned state and leaves it unchanged. -/
 theorem bareIp_five_static_ipv6_install
     {c : _root_.Link.Calls.Config} {s : StackDriven.LinkState} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv c s q) (now : U64) (mtu : 1280 ≤ s.device_mtu.val)
+    (inv : BareIpInv ahead c s q) (now : U64) (mtu : 1280 ≤ s.device_mtu.val)
     (empty : s.nd.own_len = 0#usize) :
     ∃ written q', Stack.configure_loop3 fiveStaticIpv6Table now 5#usize s 0#usize = ok written ∧
-      BareIpInv c written q' ∧
+      BareIpInv ahead c written q' ∧
       nativeLinkOwnAddresses written = [2#u128, 3#u128, 4#u128, 5#u128] ∧
       discovery.Link.request linkMem written now (.Install 6#u128 false none none) = ok written := by
   have initial : nativeLinkOwnAddresses s = [] := by simp [nativeLinkOwnAddresses, empty]
   have enabled {current : StackDriven.LinkState} {model : _root_.Link.Calls.State}
-      (live : BareIpInv c current model) : 1280 ≤ current.device_mtu.val := by
+      (live : BareIpInv ahead c current model) : 1280 ≤ current.device_mtu.val := by
     rw [← live.device_mtu_eq.1, inv.device_mtu_eq.1]
     exact mtu
   have install {current : StackDriven.LinkState} {model : _root_.Link.Calls.State}
-      {seen : List U128} {addr : U128} (live : BareIpInv c current model)
+      {seen : List U128} {addr : U128} (live : BareIpInv ahead c current model)
       (owned : nativeLinkOwnAddresses current = seen) (room : seen.length < 4)
       (fresh : addr ∉ seen) (nonzero : addr ≠ 0#u128) (nonloopback : addr ≠ 1#u128)
       (nonmulticast : addr.val / 2 ^ 120 ≠ 255) :
       ∃ next model', discovery.Link.request linkMem current now (.Install addr false none none) = ok next ∧
-        BareIpInv c next model' ∧ nativeLinkOwnAddresses next = seen ++ [addr] := by
+        BareIpInv ahead c next model' ∧ nativeLinkOwnAddresses next = seen ++ [addr] := by
     have count := nativeLinkOwnAddresses_length live
     rw [owned] at count
     obtain ⟨next, model', called, live', read⟩ :=
@@ -219,7 +221,7 @@ theorem bareIp_five_static_ipv6_install
   have call5 := bareIp_static_install_at_capacity inv4 now 6#u128
     (enabled inv4) full (by rw [owned4]; decide) (by decide) (by decide) (by decide)
   have absent {current : StackDriven.LinkState} {model : _root_.Link.Calls.State} {seen : List U128}
-      {addr : U128} (live : BareIpInv c current model) (owned : nativeLinkOwnAddresses current = seen)
+      {addr : U128} (live : BareIpInv ahead c current model) (owned : nativeLinkOwnAddresses current = seen)
       (fresh : addr ∉ seen) : nd.Nd.own_place linkMem current.nd addr = ok current.nd.own_len :=
     (nativeLinkOwnAddresses_fresh_place live.own_len_le (owned.symm ▸ fresh)).run
   have terminal : Stack.configure_loop3 fiveStaticIpv6Table now 5#usize s4 5#usize = ok s4 := by

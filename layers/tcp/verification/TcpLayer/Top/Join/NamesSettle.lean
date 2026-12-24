@@ -179,7 +179,7 @@ theorem NamesOk.of_cleared (ok : NamesOk mem settled before l) (lasting : Lastin
   have none_ : ∀ nm, NoneGiveUp es nm := fun nm => noneGiveUp_of_above logged fun _ _ _ =>
     ⟨fun asked => (by rw [above] at asked; cases asked), fun _ asked => (by rw [above] at asked; cases asked)⟩
   have wider : NamesOk mem (SettledFrom settled l at_) before l := ok.mono fun _ _ => .inl
-  rcases step with rows | ⟨others, fresh, -⟩
+  rcases step with rows | ⟨others, -, fresh, -⟩
   · exact wider.of_holders (lasting.settledFrom l at_) quiet unnamed (fun nm _ => none_ nm)
       (fun nm => (none_ nm).unreleased) rows.holders opened
   refine ⟨hostReceiveRefusedOk_append wider.refused quiet, fun nm => ?_, fun i row slot given => ?_,

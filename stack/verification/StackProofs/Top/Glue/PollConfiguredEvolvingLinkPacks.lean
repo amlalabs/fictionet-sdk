@@ -40,7 +40,7 @@ theorem bareIpConfigBundlePack_of_new
       ∀ now : U64, ∃ events, LinkSilentAdvance (linkConfigRfc cfg) (Unlimited (BareIpConfigRel cfg)) link now events := by
   intro routerPlaces cfg
   have start : Unlimited (BareIpConfigRel cfg) link [] [] :=
-    ⟨new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed,
+    ⟨(new_ok_bareIpConfigRel config arenas address sources deviceMtu link routerPlaces constructed).to_configRel,
       LinkLayerTop.new_receive_limit constructed⟩
   have meets : MeetsRfc StackDriven.Prepare.linkTakes linkApi (linkConfigRfc cfg)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
@@ -61,11 +61,12 @@ theorem bareIpConfigBundlePack_of_new
   intro now
   obtain ⟨events, silent⟩ := advance now
   have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.1.neighbours_used_le
+  have told := BareIpLogRel.of_bareIpRel silent.rel.1 used
   have recovered : Unlimited (BareIpConfigRel cfg) (LinkEffect.advancedLink link now)
       (events.map LinkConfigEv.normal) [] :=
-    ⟨BareIpConfigRel.of_bareIpRel silent.rel.1 used, silent.rel.2⟩
+    ⟨told.to_configRel, silent.rel.2⟩
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
-  exact ⟨_, recovered, below, above, up, down, recovered.1.now_eq_latest.symm⟩
+  exact ⟨_, recovered, below, above, up, down, told.now_eq_latest.symm⟩
 
 /-- The IPv6-disabled Ethernet bundle uses its evolving Link relation from
 construction and through the initial silent native clock advance. -/

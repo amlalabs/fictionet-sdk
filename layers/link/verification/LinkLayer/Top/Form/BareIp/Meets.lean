@@ -5,7 +5,7 @@ import TcpProtoSpec.Decide
 
 /-! # The bare IP link meets the link's form
 
-`bareIpConfig_meets_rfc`: `MeetsRfc` for `BareIpConfigRel c₀` over `linkConfigRfc c₀`, clause by clause. -/
+`bareIpConfig_meets_rfc`: `MeetsRfc` for `BareIpLogRel ahead c₀` over `linkConfigRfc c₀`, clause by clause. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_link
@@ -17,12 +17,14 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+variable {ahead : Prop}
+
 private theorem bareConfig_refused_up {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l es : List LinkConfigEv} {h : LinkCrossed} {cs : LinkConfigState}
-    (now : U64) (body : BareIpConfigRelBody c₀ s (l ++ es) h cs)
+    (now : U64) (body : BareIpConfigRelBody ahead c₀ s (l ++ es) h cs)
     (why : fictionet_interface_packets.Taken) :
     ∃ s'' es', linkTakes.refused s now why = ok s'' ∧
-      BareIpConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.above (.refusal why)]) ∧
+      BareIpLogRel ahead c₀ s'' (l ++ es ++ es') (h ++ [.above (.refusal why)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
         ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
@@ -41,19 +43,19 @@ private theorem bareConfig_refused_up {c₀ : _root_.Link.Calls.Config}
     fun e he => by simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
     bareConfig_onTime body'.runs body'.inv _ _, by simp⟩
 
-abbrev BareConfigArriveGoal (c₀ : _root_.Link.Calls.Config)
+abbrev BareConfigArriveGoal (ahead : Prop) (c₀ : _root_.Link.Calls.Config)
     (s : ArrayLink) (l : List LinkConfigEv) (h : LinkCrossed) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) : Prop :=
   ∃ a s', linkTakes.arrive s now below = ok (a, s') ∧
     Machines.Calls.Hands (fun _ _ => True) below a ∧
-    ((∃ es, (a ≠ .Held → BareIpConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∧
+    ((∃ es, (a ≠ .Held → BareIpLogRel ahead c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       (a = .Held → Machines.Calls.HeldThen linkTakes (linkConfigRfc c₀)
-        (fun _ _ => True) (BareIpConfigRel c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
+        (fun _ _ => True) (BareIpLogRel ahead c₀) s' (l ++ es) (h ++ [.below below]) now) ∧
       (∀ x, a = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
-        BareIpConfigRel c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
+        BareIpLogRel ahead c₀ s'' (l ++ es ++ es') (h ++ .below below :: Machines.Calls.answer a ++ [.above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
           ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
@@ -61,16 +63,16 @@ abbrev BareConfigArriveGoal (c₀ : _root_.Link.Calls.Config)
       ∀ e ∈ es, ¬ e.IsSetting) ∨
      (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
       (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-      ∃ es, BareIpConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+      ∃ es, BareIpLogRel ahead c₀ s' (l ++ es) (h ++ [.offered below]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       ∀ e ∈ es, ¬ e.IsSetting))
 
 theorem bareIpConfig_arrive {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : BareIpConfigRel c₀ s l h)
+    (below : fictionet_interface_frames.Wire (Slice U8)) (hrel : BareIpLogRel ahead c₀ s l h)
     (fits : below.bytes.length ≤ s.receive_limit.val) :
-    BareConfigArriveGoal c₀ s l h now below := by
+    BareConfigArriveGoal ahead c₀ s l h now below := by
   obtain ⟨cs, body⟩ := hrel
   have inv := body.inv
   have harr_eq : linkTakes.arrive s now below =
@@ -83,7 +85,7 @@ theorem bareIpConfig_arrive {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64
   let raw := below.bytes.val.map _root_.Link.ofWire
   have mkDone : ∀ (hstep : _root_.Link.Calls.Step (effectiveConfig c₀ cs) cs.state (.bareIpIn raw none) cs.state)
       (hrun_eq : linkTakes.arrive s now below = ok (.Done, s)),
-      BareConfigArriveGoal c₀ s l h now below := by
+      BareConfigArriveGoal ahead c₀ s l h now below := by
     intro hstep hrun_eq
     have body' := body.extend_normal (LinkLayerProgress.runs_single_step hstep) inv body.used_le
       (xs := [.below below])
@@ -161,14 +163,14 @@ theorem bareIpConfig_arrive {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64
           exact mkDone ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv4, hv6]⟩ harr_eq
 
 theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (hrel : BareIpConfigRel c₀ s l h) :
+    (hrel : BareIpLogRel ahead c₀ s l h) :
     ∃ p s' es, linkTakes.pull s now = ok (p, s') ∧
-      BareIpConfigRel c₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
+      BareIpLogRel ahead c₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
       (∀ x, p = .Up x → ∀ why, True → ∃ s'' es', linkTakes.refused s' now why = ok s'' ∧
-        BareIpConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
+        BareIpLogRel ahead c₀ s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
           ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
@@ -185,12 +187,12 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       (fun _ hc => by cases hc), by simp⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)]
     unfold Link.pull_owed
-    obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
+    obtain ⟨hadv, -, hstep_t, inv1⟩ := bare_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
-    let q1 : _root_.Link.Calls.State := cs.state.at now1.val
-    change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-    change BareIpInv (effectiveConfig c₀ cs) s1 q1 at inv1
+    let time : Nat := max cs.state.arp.clock (min now.val (U64.max - 1))
+    let q1 : _root_.Link.Calls.State := cs.state.at time
+    change BareIpInv ahead (effectiveConfig c₀ cs) s1 q1 at inv1
     have htm : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s1 := by
       split_ifs; exact bare_timers_noop inv1; rfl
     have arp : (if s1.now ≥ s1.arp_due then Link.fail_due_arp Mem s1 s1.now else ok s1) = ok s1 := by
@@ -206,8 +208,8 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
         (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      exact ⟨.Nothing, s1, [.normal (.tick now1.val)], rfl, ⟨_, body1⟩,
-        fun e he => by rw [hclk_eq]; simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+      exact ⟨.Nothing, s1, [.normal (.tick time)], rfl, ⟨_, body1⟩,
+        fun e he => by rw [hclk_eq]; simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
         bareConfig_onTime body1.runs body1.inv _ _, (fun _ hc => by cases hc), by simp⟩
     · rw [ite_eq_right h0]
       have hpos : 0 < s1.owed_up_len.val := by have : s1.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
@@ -233,7 +235,7 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       have hstep_up : _root_.Link.Calls.Step (effectiveConfig c₀ cs) q1 (.up (readOwedUp item) none) q2 :=
         ⟨[], (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp,
           by rw [inv1.owed_up_eq, hring_cons]; rfl, by simp [inv1.bareIp_true, q2]⟩
-      have inv2 : BareIpInv (effectiveConfig c₀ cs) s2 q2 :=
+      have inv2 : BareIpInv ahead (effectiveConfig c₀ cs) s2 q2 :=
         (LinkBareIpFrame.inv_frame inv1 [.owedUpStart, .owedUpLen] [.ndOwedUp]
           (by frame_same [hst1_mod]) (by frame_same)
           (by
@@ -277,10 +279,10 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
         (by simp [Machines.Calls.pulled, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.pulled, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hread_eq])
         (by simp [Machines.Calls.pulled, Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      refine ⟨.Up toIp, s2, [.normal (.tick now1.val), .normal (.up (readOwedUp item) none)], hexec, ⟨_, body2⟩,
+      refine ⟨.Up toIp, s2, [.normal (.tick time), .normal (.up (readOwedUp item) none)], hexec, ⟨_, body2⟩,
         fun e he => by
           rw [hclk_eq]; simp at he; rcases he with rfl | rfl
-          · simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1]
+          · simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time]
           · simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
         bareConfig_onTime body2.runs body2.inv _ _, fun x hx why _ => ?_, by simp⟩
       cases hx
@@ -290,8 +292,8 @@ theorem bareIpConfig_pull {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
           List.map_cons, List.map_nil] using rel, at_time, on_time, normal⟩
 
 theorem bareIpConfig_header {c₀ : _root_.Link.Calls.Config} {s l h}
-    (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpConfigRel c₀ s l h) :
-    ∃ o prepared, linkLayer.header s rq = ok (o, prepared) ∧ BareIpConfigRel c₀ prepared l h ∧
+    (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpLogRel ahead c₀ s l h) :
+    ∃ o prepared, linkLayer.header s rq = ok (o, prepared) ∧ BareIpLogRel ahead c₀ prepared l h ∧
       linkLayer.header prepared rq = ok (o, prepared) ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
@@ -300,7 +302,7 @@ theorem bareIpConfig_header {c₀ : _root_.Link.Calls.Config} {s l h}
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c₀.station.deviceMtu) ∧
-            BareIpConfigRel c₀ s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
+            BareIpLogRel ahead c₀ s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) l es
@@ -308,7 +310,7 @@ theorem bareIpConfig_header {c₀ : _root_.Link.Calls.Config} {s l h}
             ∀ e ∈ es, ¬ e.IsSetting) ∧
         ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
             Machines.Calls.headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
-          BareIpConfigRel c₀ prepared (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+          BareIpLogRel ahead c₀ prepared (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -318,7 +320,7 @@ theorem bareIpConfig_header {c₀ : _root_.Link.Calls.Config} {s l h}
         Machines.Calls.Busy linkTakes s' now ∧ ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
           ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
       (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-        BareIpConfigRel c₀ prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+        BareIpLogRel ahead c₀ prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -419,9 +421,9 @@ theorem bareIpConfig_header {c₀ : _root_.Link.Calls.Config} {s l h}
           bareConfig_onTime body'.runs body'.inv _ _, by simp [ev]⟩
 
 theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (call : fictionet_interface_packets.LinkCall) (hrel : BareIpConfigRel c₀ s l h) :
+    (call : fictionet_interface_packets.LinkCall) (hrel : BareIpLogRel ahead c₀ s l h) :
     ∃ x s' es, linkApi.call s now call = ok (x, s') ∧
-      BareIpConfigRel c₀ s' (l ++ es) (h ++ [.above (.call call), .up (.answer x)]) ∧
+      BareIpLogRel ahead c₀ s' (l ++ es) (h ++ [.above (.call call), .up (.answer x)]) ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -429,12 +431,12 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       ∀ e ∈ es, e.IsSetting → e.IsCall call := by
   obtain ⟨cs, body⟩ := hrel
   have inv := body.inv
-  obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick inv now
+  obtain ⟨hadv, -, hstep_t, inv1⟩ := bare_tick inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  let q1 : _root_.Link.Calls.State := cs.state.at now1.val
-  change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-  change BareIpInv (effectiveConfig c₀ cs) s1 q1 at inv1
+  let time : Nat := max cs.state.arp.clock (min now.val (U64.max - 1))
+  let q1 : _root_.Link.Calls.State := cs.state.at time
+  change BareIpInv ahead (effectiveConfig c₀ cs) s1 q1 at inv1
   have hclk_eq := body.clock_eq_max now
   change ∃ x s' es, Link.call Mem s now call = ok (x, s') ∧ _
   unfold Link.call
@@ -451,8 +453,8 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by cases rq <;> simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, readAddress4Request, bytes4, _root_.Link.Calls.linkBytes4])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    exact ⟨.Done, s', [.normal (.tick now1.val), .normal (.address4 (readAddress4Request rq))], rfl, ⟨_, body'⟩,
-      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+    exact ⟨.Done, s', [.normal (.tick time), .normal (.address4 (readAddress4Request rq))], rfl, ⟨_, body'⟩,
+      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
       bareConfig_onTime body'.runs body'.inv _ _, by simp, linkConfigKept_logs_call body.kept body'.kept (by simp)⟩
   | Address rq =>
     dsimp only
@@ -465,8 +467,8 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by cases rq <;> simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, readAddressRequest, bytes16, _root_.Link.Calls.linkBytes16])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    exact ⟨.Done, s', [.normal (.tick now1.val), .normal (.request now1.val (readAddressRequest rq) own' reps)], rfl, ⟨_, body'⟩,
-      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+    exact ⟨.Done, s', [.normal (.tick time), .normal (.request time (readAddressRequest rq) own' reps)], rfl, ⟨_, body'⟩,
+      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
       bareConfig_onTime body'.runs body'.inv _ _, by simp, linkConfigKept_logs_call body.kept body'.kept (by simp)⟩
   | Confirm cf =>
     dsimp only
@@ -493,14 +495,14 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
         simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl,
           LinkLayerNdCore.cache_len_eq, show ¬ (8#usize < 8#usize) by decide]
     rw [hcf, Std.bind_ok]
-    have hmiss : _root_.Link.Calls.missedAt (effectiveConfig c₀ cs) q1.nd now1.val false := by
-      simp [_root_.Link.Calls.missedAt, inv1.nd_not_missed, bare_not_overdue inv1 now1.val]
-    have hq1_at : q1.at now1.val = q1 := LinkLayerNdWire.state_at_self inv1.clock_eq
+    have hmiss : _root_.Link.Calls.missedAt (effectiveConfig c₀ cs) q1.nd time false := by
+      simp [_root_.Link.Calls.missedAt, inv1.nd_not_missed, bare_not_overdue inv1 time]
+    have hq1_at : q1.at time = q1 := LinkLayerNdWire.state_at_self rfl
     let q1' : _root_.Link.Calls.State := { q1 with nd := { q1.nd with
       failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } }
-    have inv1' : BareIpInv (effectiveConfig c₀ cs) s1 q1' := { inv1 with }
-    have hst : _root_.Link.Calls.Step (effectiveConfig c₀ cs) q1 (.confirm now1.val (readConfirm cf)) q1' := by
-      refine ⟨by rw [inv1.clock_eq], false, hmiss, Or.inl ⟨ip6Of cf.neighbor, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩⟩
+    have inv1' : BareIpInv ahead (effectiveConfig c₀ cs) s1 q1' := { inv1 with }
+    have hst : _root_.Link.Calls.Step (effectiveConfig c₀ cs) q1 (.confirm time (readConfirm cf)) q1' := by
+      refine ⟨Nat.le_refl _, false, hmiss, Or.inl ⟨ip6Of cf.neighbor, LinkLayerState.ip6Of_toList cf.neighbor, ?_⟩⟩
       have hcache := inv1.nd_cache_none (ip6Of cf.neighbor)
       have hnud_none : _root_.Link.Nd.Host.nudStep (q1.nd.cache (ip6Of cf.neighbor))
           (_root_.Link.Nd.Host.Confirm.event (readConfirm cf)) = (none, []) := by rw [hcache]; rfl
@@ -508,7 +510,7 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
         intro n a; unfold _root_.Link.Calls.NdState.act
         simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, _root_.Link.Calls.pushOwedUp_nil]
       simp only [hnud_none, Option.any_none, hact_nil, hq1_at]
-      have hset : { q1.nd.setObservedEntry now1.val (ip6Of cf.neighbor) none false with missedDeadline := false } =
+      have hset : { q1.nd.setObservedEntry time (ip6Of cf.neighbor) none false with missedDeadline := false } =
           { q1.nd with failedUntil := fun x => if x = ip6Of cf.neighbor then none else q1.nd.failedUntil x } := by
         have hm := inv1.nd_not_missed; have hns := inv1.nd_owedNs_nil
         unfold _root_.Link.Calls.NdState.setObservedEntry _root_.Link.Calls.NdState.setEntry
@@ -526,8 +528,8 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, readConfirm, bytes16, _root_.Link.Calls.linkBytes16])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    exact ⟨.Done, s1, [.normal (.tick now1.val), .normal (.confirm now1.val (readConfirm cf))], rfl, ⟨_, body'⟩,
-      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+    exact ⟨.Done, s1, [.normal (.tick time), .normal (.confirm time (readConfirm cf))], rfl, ⟨_, body'⟩,
+      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
       bareConfig_onTime body'.runs body'.inv _ _, by simp, linkConfigKept_logs_call body.kept body'.kept (by simp)⟩
   | Report addr =>
     dsimp only; unfold discovery.Link.report
@@ -555,8 +557,8 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
         (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkBytes16, LinkLayerState.ip6Of_toList, bytes16])
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      exact ⟨.Unreported, s1, [.normal (.tick now1.val), .normal (.queryReport (ip6Of addr).toList none)], rfl, ⟨_, body'⟩,
-        fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+      exact ⟨.Unreported, s1, [.normal (.tick time), .normal (.queryReport (ip6Of addr).toList none)], rfl, ⟨_, body'⟩,
+        fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
         bareConfig_onTime body'.runs body'.inv _ _, by simp, linkConfigKept_logs_call body.kept body'.kept (by simp)⟩
     · rw [ite_eq_right heq]
       have hplt_v : pl.val < s1.nd.own_len.val := by have : pl.val ≠ s1.nd.own_len.val := fun e => heq (UScalar.eq_of_val_eq e); have := own_place_post.le; omega
@@ -580,8 +582,8 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
         (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkBytes16, LinkLayerState.ip6Of_toList, bytes16])
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressReportOf, _root_.Link.Calls.linkBytes16, LinkLayerState.ip6Of_toList, bytes16])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      exact ⟨.Reported (.Assigned addr), s1, [.normal (.tick now1.val), .normal (.queryReport (ip6Of addr).toList (some (.assigned (ip6Of addr).toList)))], rfl, ⟨_, body'⟩,
-        fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+      exact ⟨.Reported (.Assigned addr), s1, [.normal (.tick time), .normal (.queryReport (ip6Of addr).toList (some (.assigned (ip6Of addr).toList)))], rfl, ⟨_, body'⟩,
+        fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
         bareConfig_onTime body'.runs body'.inv _ _, by simp, linkConfigKept_logs_call body.kept body'.kept (by simp)⟩
   | Parameters =>
     dsimp only; unfold discovery.Link.parameters
@@ -600,16 +602,16 @@ theorem bareIpConfig_call {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, hp_eq])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    exact ⟨.Parameters p, s1, [.normal (.tick now1.val), .normal (.queryParameters (q1.nd.vars.parameters none))],
+    exact ⟨.Parameters p, s1, [.normal (.tick time), .normal (.queryParameters (q1.nd.vars.parameters none))],
       by simp only [Std.bind_ok]; rfl, ⟨_, body'⟩,
-      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+      fun e he => by rw [hclk_eq]; simp at he; rcases he with rfl | rfl <;> simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
       bareConfig_onTime body'.runs body'.inv _ _, by simp, linkConfigKept_logs_call body.kept body'.kept (by simp)⟩
 
-/-- `MeetsRfc.want` for `BareIpConfigRel c₀`: the state as it is, no event. -/
+/-- `MeetsRfc.want` for `BareIpLogRel ahead c₀`: the state as it is, no event. -/
 theorem bareIpConfig_want {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpConfigRel c₀ s l h) :
+    (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpLogRel ahead c₀ s l h) :
     ∃ s' es, linkLayer.want s now rq = ok s' ∧
-      BareIpConfigRel c₀ s' (l ++ es) h ∧
+      BareIpLogRel ahead c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       Machines.Calls.OnTime (linkConfigRfc c₀) l es
         ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -624,11 +626,11 @@ theorem bareIpConfig_want {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
   exact ⟨s, [], hw, ⟨cs, by simpa using body⟩,
     (fun _ hc => by cases hc), bareConfig_onTime (es := []) (by simpa using body.runs) body.inv _ _, by simp⟩
 
-/-- `MeetsRfc.prepare` for `BareIpConfigRel c₀`: a bare IP link owes no output; the call logs its tick. -/
+/-- `MeetsRfc.prepare` for `BareIpLogRel ahead c₀`: a bare IP link owes no output; the call logs its tick. -/
 theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U64)
-    (hrel : BareIpConfigRel c₀ s l h) :
+    (hrel : BareIpLogRel ahead c₀ s l h) :
     ∃ o s' es, linkLayer.prepare s now = ok (o, s') ∧
-      BareIpConfigRel c₀ s' (l ++ es) h ∧
+      BareIpLogRel ahead c₀ s' (l ++ es) h ∧
       (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
         hd.len.val ≤ max 60 (14 + c₀.station.deviceMtu) ∧
@@ -637,21 +639,21 @@ theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U6
         (∀ out : Slice U8, out.length = hd.len.val →
           ∃ s'' out' es', linkLayer.emit s' now out = ok (s'', out') ∧
             out'.length = hd.len.val ∧
-            BareIpConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+            BareIpLogRel ahead c₀ s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
             ∀ e ∈ es', ¬ e.IsSetting) ∧
         (∀ f : fictionet_interface_datagrams.SendRefusal,
           ∃ s'' es', linkLayer.unsent s' now f = ok s'' ∧
-            BareIpConfigRel c₀ s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
+            BareIpLogRel ahead c₀ s'' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
               ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
             ∀ e ∈ es', ¬ e.IsSetting) ∧
         (∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
           Machines.Calls.DeferredThen (linkConfigRfc c₀) _root_.Link.Calls.linkReading
-            (BareIpConfigRel c₀) s'' (l ++ es) es' h hd.requested now ∧
+            (BareIpLogRel ahead c₀) s'' (l ++ es) es' h hd.requested now ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) (l ++ es) es'
             ((linkConfigRfc c₀).clock (l ++ es) now) ((linkConfigRfc c₀).clock (l ++ es) now) ∧
@@ -667,21 +669,21 @@ theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U6
             (linkConfigRfc c₀).Finished (l ++ es))) ∧
       ∀ e ∈ es, ¬ e.IsSetting := by
   obtain ⟨cs, body⟩ := hrel
-  obtain ⟨hadv, hnow1, hstep_t, inv1⟩ := bare_tick body.inv now
+  obtain ⟨hadv, -, hstep_t, inv1⟩ := bare_tick body.inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
-  let q1 : _root_.Link.Calls.State := cs.state.at now1.val
-  change now1.val = max s.now.val (min now.val (U64.max - 1)) at hnow1
-  change BareIpInv (effectiveConfig c₀ cs) s1 q1 at inv1
+  let time : Nat := max cs.state.arp.clock (min now.val (U64.max - 1))
+  let q1 : _root_.Link.Calls.State := cs.state.at time
+  change BareIpInv ahead (effectiveConfig c₀ cs) s1 q1 at inv1
   have hclk_eq := body.clock_eq_max now
   have body1 := body.extend_normal (LinkLayerProgress.runs_single_step hstep_t) inv1 body.used_le (xs := [])
     (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-  refine ⟨none, s1, [.normal (.tick now1.val)], bare_prepare_none body.inv now,
+  refine ⟨none, s1, [.normal (.tick time)], bare_prepare_none body.inv now,
     ⟨_, by rw [List.append_nil] at body1; exact body1⟩,
-    fun e he => by rw [hclk_eq]; simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
+    fun e he => by rw [hclk_eq]; simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, time],
     (fun _ hc => by cases hc), (fun _ => ⟨bareConfig_onTime body1.runs body1.inv _ _, fun _ => ⟨fun _ _ _ h => h, ?_⟩⟩),
     by simp⟩
   intro w hw hw_max _
@@ -694,7 +696,7 @@ theorem bareIpConfig_prepare {c₀ : _root_.Link.Calls.Config} {s l h} (now : U6
 
 /-- What each call of a bare IP link gives and logs. -/
 theorem bareIpConfig_logsOwn (c₀ : _root_.Link.Calls.Config) :
-    LogsOwn c₀ _root_.Link.Calls.linkReading (BareIpConfigRel c₀) where
+    LogsOwn c₀ _root_.Link.Calls.linkReading (BareIpLogRel ahead c₀) where
   kept := fun ⟨_, body⟩ => body.kept
   arrive := fun now b rel fits => by
     obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, left⟩⟩ := bareIpConfig_arrive now b rel fits
@@ -739,14 +741,14 @@ theorem bareIpConfig_logsOwn (c₀ : _root_.Link.Calls.Config) :
       rw [bare_prepare_none body.inv now, ok.injEq, Prod.mk.injEq] at hprep; cases hprep.1
 
 open Machines.Calls in
-/-- Resolution-token read preserves `BareIpConfigRel c₀`. -/
-theorem BareIpConfigRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
+/-- Resolution-token read preserves `BareIpLogRel ahead c₀`. -/
+theorem BareIpLogRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
     {s : ArrayLink} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : BareIpConfigRel c₀ s l h) (request : fictionet_interface_packets.Frame U32) :
+    (rel : BareIpLogRel ahead c₀ s l h) (request : fictionet_interface_packets.Frame U32) :
     ∃ token,
       Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 Mem s request =
         ok (token, s) ∧
-      BareIpConfigRel c₀ s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
+      BareIpLogRel ahead c₀ s l (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨token, run, _⟩ := LinkEffect.resolving_v6_read s request
   refine ⟨token, run, ?_⟩
   cases token with
@@ -765,7 +767,7 @@ theorem BareIpConfigRel.resolving_v6 {c₀ : _root_.Link.Calls.Config}
 theorem bareIpConfig_meets_rfc (c₀ : _root_.Link.Calls.Config) (limit : Usize) :
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (max 60 (14 + c₀.station.deviceMtu))
-      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (BareIpConfigRel c₀))
+      (fun _ _ => True) (fun _ _ => True) (AtLimit limit (BareIpLogRel ahead c₀))
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c₀.station.deviceMtu))
       (arrivalEvidence := some fun frame => frame.bytes.length ≤ limit.val) :=
   (bareIpConfig_logsOwn c₀).meets limit
@@ -776,7 +778,7 @@ theorem bareIpConfig_normal_meets_rfc_for_bundle {c₀ : _root_.Link.Calls.Confi
     Machines.Calls.MeetsRfc linkTakes linkApi (linkConfigRfc c₀)
       _root_.Link.Calls.linkReading (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
       (fun _ _ => True) (fun _ _ => True)
-      (fun s l h => Unlimited (BareIpConfigRel c₀) s l h ∧
+      (fun s l h => Unlimited (BareIpLogRel ahead c₀) s l h ∧
         (l₀ <+: l → ∀ e ∈ l.drop l₀.length, ∃ ev, e = LinkConfigEv.normal ev))
       _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
   (bareIpConfig_logsOwn c₀).meets_since deviceMtu (fun rel => rel.outgoing_mtus.2.2.1.symm.trans (rel.outgoing_mtus.2.1.trans hmtu)) l₀

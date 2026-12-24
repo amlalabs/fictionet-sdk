@@ -65,7 +65,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
   · exact (udpSyncSlow_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at₁.udp.rooms
   · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-      .of_empty rfl rfl rfl rfl, .same rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, _,
+      .of_empty rfl rfl rfl rfl, .same rfl rfl rfl rfl, at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂, _, _,
         alone₁.trans alone₂, shown, unfit⟩
 
 #print axioms public_slow_sync_law

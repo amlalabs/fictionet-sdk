@@ -11,7 +11,7 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 
 `StandsWith` is what a replay carries along a trace, with the model named: the state is reached with
 the model, the records are the model's, the ledger is what the native state holds, the TCP table
-is kept, IP holds what the program set (`SettingsHeld`), the model holds the settings of the start
+is kept, IP holds what the program set (`SettingsHeld`), the model holds the settings of the run
 (`HoldsSettings`), and UDP owes no refusal. `StandsWith.step` is the step: from it before a call, a step of
 the model for the call, the step shown, what the call told and TCP's clock after it, it stands after the
 call, at the ledger and the records `Replay.next` goes on with.
@@ -20,7 +20,8 @@ Of the seven parts the step proves six for every call: the state after is reache
 after (given), the records (`RecordsOf.step`), the table (`PublicReached.tcpTableKept`, Glue), the
 settings (`SettingsHeld.step`, `HoldsSettings.follows`), and that nothing is owed
 (`PublicReached.udpUnowed`, Glue). The seventh, the ledger (`ProgramOf`), is `KeepsProgram`, one statement
-for each call, and is proved here for the calls the text shows as `.reads` only. For every other call it is NOT PROVED.
+for each call, and is proved here for the calls the text shows as `.reads` only. For every other call it is NOT
+PROVED.
 
 `KeepsProgram o s call Saw` takes what the step of the model saw as `Saw seen`: the per-call proof
 reads the call's records off it. It is what the law of the call gives for its own step (for a call
@@ -36,6 +37,7 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile}
 
@@ -47,7 +49,7 @@ structure StandsWith (o : Offsets) (s : Settings) (n : Nat) (state : p.State) (m
   program : ProgramOf o s state g r
   table : PublicTcpTableKept p state.sockets.tcp
   settings : SettingsHeld state g
-  holds : StackAcceptJoin.HoldsSettings s m
+  holds : HoldsSettings s m
   unowed : state.sockets.udp.udp.send_error = none
 
 theorem StandsWith.standsAt {o : Offsets} {s : Settings} {n : Nat} {state : p.State} {m : PublicModel p}

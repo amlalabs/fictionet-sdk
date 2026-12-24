@@ -514,13 +514,13 @@ theorem tcp_open_active_once_entries
   obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   rw [called, Std.bind_ok] at named
-  have hShape := TcpTop.host_call_open_active_answer laws called
+  have hShape := TcpTop.host_call_open_active_answer called
   cases said with
   | Named nm =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     obtain rfl := Library.ok_inj named
     have hRow : nm.row = at_ := by
-      rcases hShape with ⟨g, hEq, _, _⟩ | ⟨_, hEq, _⟩
+      rcases hShape with ⟨g, hEq⟩ | ⟨_, hEq⟩
       · cases hEq; rfl
       · cases hEq
     exact ⟨rfl, rfl, rfl, rfl, ⟨es, read, rfl, fun _ _ h => h⟩, hRow, [], rfl, fun _ h => nomatch h⟩
@@ -534,7 +534,7 @@ theorem tcp_open_active_once_entries
     | Ok nm =>
       obtain ⟨pulls, s0, s1, hCall2, rfl, hPulls⟩ := hCalls
       have hRow : nm.row = at_ := by
-        rcases TcpTop.host_call_open_active_answer laws hCall2 with ⟨g, hEq, _, _⟩ | ⟨_, hEq, _⟩
+        rcases TcpTop.host_call_open_active_answer hCall2 with ⟨g, hEq⟩ | ⟨_, hEq⟩
         · cases hEq; rfl
         · cases hEq
       refine ⟨hRow, (.inl (.OpenActive at_ ends.local.address ends.local.port ends.remote.address ends.remote.port,
@@ -549,11 +549,11 @@ theorem tcp_open_active_once_entries
       · exact .inr ⟨e, rfl⟩
       · rcases hCalls c mem with hP | ⟨ans, s0, s1, hCall2, hNe, rfl⟩
         · exact .inl hP
-        · rcases TcpTop.host_call_open_active_answer laws hCall2 with ⟨g, hEq, _, _⟩ | ⟨e2, hEq, _⟩
+        · rcases TcpTop.host_call_open_active_answer hCall2 with ⟨g, hEq⟩ | ⟨e2, hEq⟩
           · exact (hNe _ hEq).elim
           · subst hEq; exact .inr ⟨e2, rfl⟩
   | Taken | Received _ | Status _ =>
-    rcases hShape with ⟨_, hEq, _, _⟩ | ⟨_, hEq, _⟩ <;> cases hEq
+    rcases hShape with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
 
 /-- `retry_ephemeral_loop` keeps the table metadata, updates each entry by the reports pulled in
 `tcpRetryEphemeralCalls`, and on `Ok nm` ends with the `Named nm` answer to `OpenActive` on row `at_`

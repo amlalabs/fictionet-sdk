@@ -1,26 +1,17 @@
-import StackProofs.Top.Accept.TcpHandleRow
+import StackProofs.Top.Accept.TellsCalls
 import StackProofs.Top.Accept.TellsTcpIoCore
-import StackProofs.Top.Glue.PollPublicTcpSplitSendRoom
-import StackProofs.Top.Glue.PollTcpTableHostKept
+import StackProofs.Top.Glue.PollTcpDataCases
 import TcpLayer.Top.Calls.SendAnyMtu
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_slice
+import TcpLayer.Top.Calls.UnnamedRow
 
-/-! # `TellsTcp`: `send_slice` and `send_room`
+/-! # `TellsCall`: `send_slice` and `send_room`
 
-Arms of `TellsTcp` for `.tcpSend` (`send_slice`: `Ok`, `Err .InvalidHandle`, and `Err .InvalidState`
-including sequence-position exhaustion via `PositionsUsed`) and `.tcpRoom` (`send_room`: `Ok`,
-`Err .InvalidHandle`, `Err .WouldBlock`, and `Err .InvalidState` outside `SynSent`/`SynReceived`).
+What the two calls told their caller is true of the records, for every answer but one.
 
 NOT PROVED here:
-* `.tcpWritten` (`send_written`), `Ok` and `Err`: no lemma.
-* `.tcpRoom _ (.Err .InvalidState)` in `SynSent` or `SynReceived`, which `notOpening` leaves out. The clause is
-  false of the code there: `row_may_send` returns `false` while `takesData` holds.
-
-Premises that are open facts:
-* `sized`: the row's send buffer is as long as the settings ask. TCP's relation gives only that it is no shorter.
-* `hCalls`: which host calls an accepted `send_slice` made. The record of the call must name them.
-
-Arms of the clause, not the clause. -/
+* `send_written`, whatever it answers.
+* `send_room` answering `Err .InvalidState` in `SynSent` or `SynReceived`, which `notOpening` leaves out. The clause
+  is false of the code there: `row_may_send` gives `false` while `takesData` holds. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open fictionet_interface_streams.tcp (TcpName TcpError)
@@ -31,303 +22,191 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
+open StackAcceptJoin (HoldsSettings)
 
 variable {p : PublicProfile} {before : p.State} {m m' : PublicModel p} {n : Nat}
   {s : Settings} {g : Program} {r r' : Records}
 
-/-- The `Ok` arm of `TellsTcp` for `tcpSendSlice`: zero octets make no host call (`calls = []`),
-and positive octets match one `SendWritten` host call carrying `data.val.take count.val`. -/
-theorem tellsTcp_sendSlice_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8}
-    {count : Usize} {next : p.TcpTable} {nm : TcpName}
-    (hasNm : g.nm handle = some nm)
-    (table : PublicTcpTableKept p before.sockets.tcp)
-    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (.Ok count, next))
-    (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r')
-    (base' : BaseAsAsked s m')
-    (calls : List (TcpSettleCall × TcpSettleAnswer))
-    (hCalls : (count = 0#usize → calls = []) ∧
-      (0 < count.val → ∃ payload : Slice U8, payload.val = data.val.take count.val ∧
-        calls = [(.inl (.SendWritten nm count false, payload), .inl (.Taken, []))]))
+local notation "TcpMem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
+
+/-- `send_slice` took octets: all, or as many as filled the buffer. The host made one SEND of them, or none for none. -/
+private theorem tellsTcp_sendSlice_taken (stands : StandsWith codeOffsets s n before m g r)
+    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {count at_ : Usize}
+    {next : p.TcpTable} {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host at_ data =
+      ok (.Ok count, next.host))
+    (named : tcpWriteCalls TcpMem before.sockets.tcp.host at_ data = ok calls)
+    (reached' : PublicReached p (before.withTcp next) m') (records' : RecordsOf n m' r') (holds' : HoldsSettings s m')
     (step : Step) :
-    TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g
-      { g with room := put g.room handle [], gave := put g.gave handle (g.gave handle ++ data.val.take count.val) }
+    ∃ told, TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g told
       (.tcpSend handle data.val (.Ok count)) := by
-  have owns := program.row_owns table hasNm
-  unfold sockets.tcp_data.TcpSockets.send_slice at ran
-  obtain ⟨found, hRow, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => cases (Library.ok_pair_inj ran).1
-  | Ok slot =>
-    obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of hRow
-    have hSock := program.tcp handle entry (tcpNamed_of_selected minted selected)
-    have hSlotEq : UScalar.cast .Usize handle.row = slot :=
-      UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
-    have hNmRow : nm.row = slot := by
-      rw [hSock.nm] at hasNm
-      cases hOp : entry.opened with
-      | none => rw [hOp] at hasNm; cases hasNm
-      | some gen =>
-        rw [hOp] at hasNm; obtain ⟨rfl⟩ := Option.some.inj hasNm; exact hSlotEq
-    subst hNmRow
-    obtain ⟨ts1, hDrop, ran⟩ := Library.bind_ok_inv ran
-    have hHost1 : ts1.host = before.sockets.tcp.host := by
-      split at hDrop
-      · exact tcp_drop_room_host hDrop
-      · cases Library.ok_inj hDrop; rfl
-    obtain ⟨⟨said, host'⟩, hWrite, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    rw [hHost1] at hWrite
-    cases said with
-    | Err _ => cases (Library.ok_pair_inj ran).1
-    | Ok c0 =>
-      dsimp only at ran
-      have hC0 : c0 = count ∧ next.host = host' := by
-        split at ran
-        · obtain ⟨ts2, hMark, ran⟩ := Library.bind_ok_inv ran
-          obtain ⟨hOk, rfl⟩ := Library.ok_pair_inj ran
-          exact ⟨core.result.Result.Ok.inj hOk, by simpa using tcp_mark_input_host hMark⟩
-        · obtain ⟨hOk, rfl⟩ := Library.ok_pair_inj ran
-          exact ⟨core.result.Result.Ok.inj hOk, rfl⟩
-      obtain ⟨rfl, hNextHost⟩ := hC0
-      have rel := tcpRel_of_reached reached records base
-      have rel' : TcpTop.TcpRel p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer s.tcp s.tcpKey
-          s.cookieKey s.mtu (tcpAtMtu host' s.mtu) r'.tcpLog r'.tcpEvents := by
-        rw [← hNextHost]; exact tcpRel_of_reached reached' records' base'
-      have hWrite' : fictionet_layer_tcp.stream.Tcp.write_send_at p.tcp.fictionet_layer_tcpmemoryMemoryInst
-          (tcpAtMtu before.sockets.tcp.host s.mtu) nm.row data = ok (.Ok count, tcpAtMtu host' s.mtu) := TcpTop.write_send_at_any_mtu hWrite s.mtu
-      obtain ⟨hLe, hOpenAll, hFull⟩ := TcpTop.write_send_at_ok_log rel owns hWrite'
-      refine ⟨g_over_none_of_not_ended program hasNm hOpenAll, hLe, rfl, ?_, nm, hasNm, ?_⟩
-      · by_cases hAll : count.val = data.length
-        · exact .inl hAll
-        · right
-          exact ⟨nm, hasNm, connectionNow_of_log (hFull rel' (by omega))⟩
-      · rcases Nat.eq_zero_or_pos count.val with hZero | hPos
-        · have hC0 : count = 0#usize := UScalar.eq_of_val_eq hZero
-          subst hC0
-          rw [hCalls.1 rfl]
-          exact ⟨[], rfl, by simp⟩
-        · obtain ⟨payload, hPay, hEq⟩ := hCalls.2 hPos
-          rw [hEq, userCalls_single_inl]
-          exact ⟨[data.val.take count.val], by simp [userCallOf, hPay], by simp⟩
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
+  have wrote' := TcpTop.write_send_at_any_mtu wrote s.mtu
+  rcases stands.found minted row with ⟨-, unnamed⟩ | ⟨nm, has, rfl, owns⟩
+  · exact (TcpTop.write_send_at_unnamed rel unnamed wrote').elim
+  · obtain ⟨fits, going, full⟩ := TcpTop.write_send_at_ok_log rel owns wrote'
+    obtain ⟨-, held, there, number, -⟩ := owns
+    have made := tcpWriteCalls_taken wrote there
+    rw [number] at made
+    obtain rfl := Library.ok_inj (named.symm.trans made)
+    refine ⟨_, g_over_none_of_not_ended stands.program has going, fits, rfl, ?_, nm, has, ?_⟩
+    · by_cases all : count.val = data.length
+      · exact .inl all
+      · exact .inr ⟨nm, has, connectionNow_of_log
+          (full (tcpRel_of_reached reached' records' holds') (Nat.lt_of_le_of_ne fits all))⟩
+    · split
+      next zero => exact ⟨[], rfl, by simp [zero]⟩
+      next =>
+        exact ⟨[data.val.take count.val], congrArg (fun octets => [UserCall.sent nm octets]) (Slice.from_val _ _),
+          by simp⟩
 
-/-- The `Err .InvalidHandle` arm of `TellsTcp` for `tcpSendSlice`. -/
-theorem tellsTcp_sendSlice_refused_handle (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} {data : Slice U8} {next : p.TcpTable}
-    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data =
-      ok (.Err .InvalidHandle, next))
-    (step : Step) :
-    TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
-      (.tcpSend handle data.val (.Err .InvalidHandle)) := by
-  refine ⟨fun _ hc => nomatch hc, rfl, ?_⟩
-  unfold sockets.tcp_data.TcpSockets.send_slice at ran
-  obtain ⟨found, hRow, ran⟩ := Library.bind_ok_inv ran
-  cases found with
-  | Err _ => exact .handle fun held => program.tcp_not_refused held hRow
-  | Ok _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨said, _⟩, _, ran⟩ := Library.bind_ok_inv ran
-    simp only [Std.uncurry_apply_pair] at ran
-    cases said with
-    | Err _ => cases (Library.ok_pair_inj ran).1
-    | Ok _ =>
-      dsimp only at ran
-      split at ran
-      · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran; cases (Library.ok_pair_inj ran).1
-      · cases (Library.ok_pair_inj ran).1
+/-- `send_slice` took nothing: the connection takes no data, or its sequence numbers are used up. -/
+private theorem tellsTcp_sendSlice_refused (stands : StandsWith codeOffsets s n before m g r)
+    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {at_ : Usize} {why : TcpError}
+    {next : p.TcpTable}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_))
+    (wrote : fictionet_layer_tcp.stream.Tcp.write_send_at TcpMem before.sockets.tcp.host at_ data =
+      ok (.Err why, next.host)) (step : Step) :
+    ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpSend handle data.val (.Err .InvalidState)) := by
+  refine ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, ?_⟩
+  rcases stands.found minted row with ⟨none_, -⟩ | ⟨nm, has, rfl, owns⟩
+  · exact .state fun _ is => nomatch none_.symm.trans is
+  · have rel := tcpRel_of_reached stands.reached stands.records stands.holds
+    rcases TcpTop.write_send_at_err_refused rel owns (TcpTop.rowSendSized rel nm.row)
+      (TcpTop.write_send_at_any_mtu wrote s.mtu) with takesNone | used
+    · refine .state fun _ is => ?_
+      obtain rfl := Option.some.inj (has.symm.trans is)
+      exact connectionNow_of_log takesNone
+    · exact .positions ⟨nm, has, connectionNow_of_log used⟩
 
-/-- The `Err .InvalidState` arm of `TellsTcp` for `tcpSendSlice`: covers both connections that take
-no data (`SendRefused.state`) and connections at the sequence-position limit
-(`SendRefused.positions`). -/
-theorem tellsTcp_sendSlice_refused_state (reached : PublicReached p before m)
-    (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {data : Slice U8} {next : p.TcpTable}
-    (table : PublicTcpTableKept p before.sockets.tcp)
-    (sized : ∀ nm, g.nm handle = some nm →
-      TcpTop.RowSendSized p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm.row s.tcp.send_bytes)
-    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data =
-      ok (.Err .InvalidState, next))
-    (step : Step) :
-    TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
-      (.tcpSend handle data.val (.Err .InvalidState)) := by
-  refine ⟨fun _ hc => nomatch hc, rfl, ?_⟩
-  cases hNm : g.nm handle with
+theorem tellsCall_tcpSendSlice (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (data : Slice U8)
+    (answer : core.result.Result Usize sockets.tcp.SendError) (next : p.TcpTable)
+    (ran : sockets.tcp_data.TcpSockets.send_slice p.tcp before.sockets.tcp handle data = ok (answer, next)) :
+    TellsCall codeOffsets s
+      (PublicCall.tcpSendSlice (p := p) (before := before) handle minted data answer next ran) := by
+  obtain ⟨calls, made, case_⟩ := tcp_send_slice_cases p.storage.tcpLayer ran
+  refine tellsCall_tcp made fun steps step stands _ silent reached records => ?_
+  cases case_ with
+  | unknown row =>
+    exact ⟨_, fun _ no => absurd no List.not_mem_nil, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
+  | taken row wrote named =>
+    exact tellsTcp_sendSlice_taken stands minted row wrote named reached records (stands.holds.same rfl) step
+  | refused row wrote =>
+    rw [Records.and_silent _ silent rfl]
+    exact tellsTcp_sendSlice_refused stands minted row wrote step
+
+/-- `send_name` reads the connection the program knows for the handle. -/
+private theorem send_name_says (program : ProgramOf codeOffsets s before g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {slot : Usize} {nm : TcpName}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
+    (ran : sockets.tcp_calls.TcpSockets.send_name p.tcp before.sockets.tcp slot = ok (.Ok nm)) :
+    g.nm handle = some nm := by
+  unfold sockets.tcp_calls.TcpSockets.send_name at ran
+  rw [program.tcp_name_at minted row, Std.bind_ok] at ran
+  cases has : g.nm handle with
   | none =>
-    exact .state fun nm hasNm => by rw [hNm] at hasNm; cases hasNm
-  | some nm =>
-    unfold sockets.tcp_data.TcpSockets.send_slice at ran
-    obtain ⟨found, hRow, ran⟩ := Library.bind_ok_inv ran
-    cases found with
-    | Err _ => cases (Library.ok_pair_inj ran).1
-    | Ok slot =>
-      obtain ⟨entry, selected⟩ := TcpEntryAt.of_row_of hRow
-      have hSock := program.tcp handle entry (tcpNamed_of_selected minted selected)
-      have hSlotEq : UScalar.cast .Usize handle.row = slot :=
-        UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
-      have hNmRow : nm.row = slot := by
-        rw [hSock.nm] at hNm
-        cases hOp : entry.opened with
-        | none => rw [hOp] at hNm; cases hNm
-        | some gen =>
-          rw [hOp] at hNm; obtain ⟨rfl⟩ := Option.some.inj hNm; exact hSlotEq
-      subst hNmRow
-      obtain ⟨ts1, hDrop, ran⟩ := Library.bind_ok_inv ran
-      have hHost1 : ts1.host = before.sockets.tcp.host := by
-        split at hDrop
-        · exact tcp_drop_room_host hDrop
-        · cases Library.ok_inj hDrop; rfl
-      obtain ⟨⟨said, host'⟩, hWrite, ran⟩ := Library.bind_ok_inv ran
-      simp only [Std.uncurry_apply_pair] at ran
-      rw [hHost1] at hWrite
-      cases said with
-      | Ok _ =>
-        dsimp only at ran
-        split at ran
-        · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran; cases (Library.ok_pair_inj ran).1
-        · cases (Library.ok_pair_inj ran).1
-      | Err err =>
-        have hWrite' : fictionet_layer_tcp.stream.Tcp.write_send_at p.tcp.fictionet_layer_tcpmemoryMemoryInst
-            (tcpAtMtu before.sockets.tcp.host s.mtu) nm.row data = ok (.Err err, tcpAtMtu host' s.mtu) := TcpTop.write_send_at_any_mtu hWrite s.mtu
-        rcases TcpTop.write_send_at_err_refused (tcpRel_of_reached reached records base)
-            (program.row_owns table hNm) (sized nm hNm) hWrite' with hNoData | hPositions
-        · refine .state fun nm' hasNm' => ?_
-          rw [hNm] at hasNm'
-          obtain rfl := Option.some.inj hasNm'
-          exact connectionNow_of_log hNoData
-        · exact .positions ⟨nm, hNm, connectionNow_of_log hPositions⟩
+    rw [has] at ran
+    cases Library.ok_inj ran
+  | some _ =>
+    rw [has] at ran
+    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+    split at ran
+    · rw [core.result.Result.Ok.inj (Library.ok_inj ran)]
+    · cases Library.ok_inj ran
 
-/-- The connection `send_name` read in a selected entry is the one the program knows for the handle. -/
-private theorem nm_of_sendNamed (program : ProgramOf codeOffsets s before g r) {handle : sockets.TcpHandle}
-    (minted : handle.tag ≠ 0#u64) {slot : Usize} {entry : sockets.TcpEntry} {connection : TcpName}
-    (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry)
-    (names : TcpSendNamed p.tcp before.sockets.tcp slot entry connection) : g.nm handle = some connection := by
-  have at_ : UScalar.cast .Usize handle.row = connection.row :=
-    UScalar.eq_of_val_eq ((handleRow_val handle.row).trans (selected.row.symm.trans (congrArg UScalar.val names.row.symm)))
-  rw [(program.tcp handle entry (tcpNamed_of_selected minted selected)).nm, names.opened, at_]
-  rfl
-
-/-- The `Ok` arm of `TellsTcp` for `tcpSendRoom`. -/
-theorem tellsTcp_sendRoom_ok (reached : PublicReached p before m) (records : RecordsOf n m r)
-    (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {lent written : Slice U8}
-    {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (table : PublicTcpTableKept p before.sockets.tcp)
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (.Ok lent, back))
-    (sameLen : written.length = lent.length) (step : Step) :
-    TellsTcp codeOffsets s r step [] g { g with room := put g.room handle written.val }
-      (.tcpRoom handle (.Ok written.val)) := by
-  have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
-  generalize back (tcpRoomReturned (.Ok lent) written) = after at call
+/-- `send_room` lent room: the connection takes data. -/
+private theorem tellsTcp_sendRoom_ok (stands : StandsWith codeOffsets s n before m g r)
+    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {lent written : Slice U8} {after : p.TcpTable}
+    (call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) after)
+    (length : written.length = lent.length) (step : Step) :
+    ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Ok written.val)) := by
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   cases call with
-  | @room _ slot entry connection _ second back' selected names state room_ nonempty left kept =>
-    have hasNm := nm_of_sendNamed program minted selected names
-    have may : fictionet_layer_tcp.stream.Tcp.row_may_send p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        before.sockets.tcp.host connection.row = ok true := by rw [names.row]; exact state
-    obtain ⟨takes, open_⟩ := TcpTop.row_may_send_takes_data (tcpRel_of_reached reached records base)
-      (program.row_owns table hasNm) may
-    have some_ : written.val ≠ [] := List.ne_nil_of_length_pos (by
-      have : written.val.length = lent.val.length := sameLen
-      have : 0 < lent.val.length := nonempty
-      omega)
-    exact ⟨rfl, g_over_none_of_not_ended program hasNm open_, some_, ⟨_, hasNm, connectionNow_of_log takes⟩, rfl⟩
+  | room selected names state _ nonempty _ _ =>
+    have has := send_name_says stands.program minted selected.selected names.ran
+    obtain ⟨takes, going⟩ := TcpTop.row_may_send_takes_data rel (stands.program.row_owns stands.table has)
+      (by rw [names.row]; exact state)
+    exact ⟨_, rfl, g_over_none_of_not_ended stands.program has going,
+      List.ne_nil_of_length_pos (Nat.lt_of_lt_of_eq nonempty length.symm),
+      ⟨_, has, connectionNow_of_log takes⟩, rfl⟩
 
-/-- The `Err .InvalidHandle` arm of `TellsTcp` for `tcpSendRoom`. -/
-theorem tellsTcp_sendRoom_refused_handle (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle}
-    {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle =
-      ok (.Err .InvalidHandle, back))
-    (step : Step) :
-    TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
-      (.tcpRoom handle (.Err .InvalidHandle)) := by
-  have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := tcpNoOctets) ran
-  generalize back (tcpRoomReturned (.Err .InvalidHandle) tcpNoOctets) = after at call
+/-- `send_room` had no room: the buffer is full. -/
+private theorem tellsTcp_sendRoom_full (stands : StandsWith codeOffsets s n before m g r)
+    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {written : Slice U8} {after : p.TcpTable}
+    (call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Err .WouldBlock) after) (step : Step) :
+    ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Err .WouldBlock)) := by
   cases call with
-  | invalidHandle refused => exact ⟨rfl, rfl, .handle fun held => program.tcp_not_refused held refused⟩
-
-/-- The `Err .WouldBlock` arm of `TellsTcp` for `tcpSendRoom`. -/
-theorem tellsTcp_sendRoom_refused_full (reached : PublicReached p before m)
-    (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
-    {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (table : PublicTcpTableKept p before.sockets.tcp)
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle =
-      ok (.Err .WouldBlock, back))
-    (step : Step) :
-    TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
-      (.tcpRoom handle (.Err .WouldBlock)) := by
-  have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := tcpNoOctets) ran
-  generalize back (tcpRoomReturned (.Err .WouldBlock) tcpNoOctets) = after at call
-  cases call with
-  | @full slot entry connection runs back' selected names state room_ empty =>
-    have hasNm := nm_of_sendNamed program minted selected names
-    have may : fictionet_layer_tcp.stream.Tcp.row_may_send p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        before.sockets.tcp.host connection.row = ok true := by rw [names.row]; exact state
+  | @full slot entry connection runs _ selected names state lends empty =>
+    have has := send_name_says stands.program minted selected.selected names.ran
     have none_ : runs = none ∨ ∃ a b, runs = some (a, b) ∧ a.length = 0 := by
       cases runs with
       | none => exact .inl rfl
       | some pair => exact .inr ⟨pair.1, pair.2, rfl, empty pair.1 pair.2 rfl⟩
-    obtain ⟨_, roomMtu⟩ := TcpTop.send_room_any_mtu room_ s.mtu
-    exact ⟨rfl, rfl, .full ⟨_, hasNm, connectionNow_of_log (TcpTop.send_room_full_log
-      (tcpRel_of_reached reached records base) (program.row_owns table hasNm) may roomMtu none_)⟩ rfl⟩
+    obtain ⟨_, lends'⟩ := TcpTop.send_room_any_mtu lends s.mtu
+    exact ⟨_, rfl, rfl, .full ⟨_, has, connectionNow_of_log (TcpTop.send_room_full_log
+      (tcpRel_of_reached stands.reached stands.records stands.holds)
+      (stands.program.row_owns stands.table has) (by rw [names.row]; exact state) lends' none_)⟩ rfl⟩
 
-/-- The `Err .InvalidState` arm of `TellsTcp` for `tcpSendRoom` outside `SynSent`/`SynReceived`. -/
-theorem tellsTcp_sendRoom_refused_state (reached : PublicReached p before m)
-    (records : RecordsOf n m r) (base : BaseAsAsked s m) (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
-    {back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable}
-    (table : PublicTcpTableKept p before.sockets.tcp)
-    (notOpening : ∀ nm, g.nm handle = some nm →
-      fictionet_layer_tcp.stream.Tcp.row_state p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        before.sockets.tcp.host nm.row ≠ ok (some .SynSent) ∧
-      fictionet_layer_tcp.stream.Tcp.row_state p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        before.sockets.tcp.host nm.row ≠ ok (some .SynReceived))
-    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle =
-      ok (.Err .InvalidState, back))
-    (step : Step) :
-    TellsTcp codeOffsets s r step [] g { g with room := put g.room handle [] }
-      (.tcpRoom handle (.Err .InvalidState)) := by
-  refine ⟨rfl, rfl, .state fun nm hasNm => ?_⟩
-  have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := tcpNoOctets) ran
-  generalize back (tcpRoomReturned (.Err .InvalidState) tcpNoOctets) = after at call
+/-- `send_room` found a connection that takes no data. -/
+private theorem tellsTcp_sendRoom_state (stands : StandsWith codeOffsets s n before m g r)
+    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {written : Slice U8} {after : p.TcpTable}
+    (notOpening : ∀ at_, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_) →
+      fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynSent) ∧
+      fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynReceived))
+    (call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Err .InvalidState) after) (step : Step) :
+    ∃ told, TellsTcp codeOffsets s r step [] g told (.tcpRoom handle (.Err .InvalidState)) := by
+  have rel := tcpRel_of_reached stands.reached stands.records stands.holds
+  refine ⟨_, rfl, rfl, .state fun nm has => ?_⟩
   cases call with
   | @noConnection slot entry selected unnamed =>
-    have named := (program.tcp handle entry (tcpNamed_of_selected minted selected)).nm
-    have at_ : UScalar.cast .Usize handle.row = slot :=
-      UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
-    obtain ⟨entries, read, here⟩ := selected.read
-    unfold sockets.tcp_calls.TcpSockets.send_name sockets.tcp.TcpSockets.name_at at unnamed
-    simp only [read, Std.bind_ok, core.slice.Slice.get, here] at unnamed
-    cases opened : entry.opened with
-    | none => rw [named, opened] at hasNm; cases hasNm
-    | some generation =>
-      have held := hasNm
-      rw [named, opened, at_] at hasNm
-      obtain rfl := Option.some.inj hasNm
-      simp only [opened, Std.bind_ok] at unnamed
-      obtain ⟨status, read_, unnamed⟩ := Library.bind_ok_inv unnamed
-      cases status with
-      | some _ => simp at unnamed
-      | none =>
-        obtain ⟨cs, c, log, inNames, reads, now, first, over⟩ :=
-          TcpTop.status_none_closed_log (tcpRel_of_reached reached records base)
-            (program.row_owns table held) read_
-        exact connectionNow_of_log ⟨cs, c, log, inNames, reads, now, first,
-          fun takes => by rw [over] at takes; cases takes.2.1⟩
-  | @notSending slot entry connection selected names state =>
-    obtain rfl := Option.some.inj (hasNm.symm.trans (nm_of_sendNamed program minted selected names))
-    have mayNot : fictionet_layer_tcp.stream.Tcp.row_may_send p.tcp.fictionet_layer_tcpmemoryMemoryInst
-        before.sockets.tcp.host nm.row = ok false := by rw [names.row]; exact state
-    exact connectionNow_of_log (TcpTop.row_may_send_false_takes_no_data
-      (tcpRel_of_reached reached records base) (program.row_owns table hasNm) mayNot (notOpening _ hasNm))
+    unfold sockets.tcp_calls.TcpSockets.send_name at unnamed
+    rw [stands.program.tcp_name_at minted selected.selected, has, Std.bind_ok] at unnamed
+    obtain ⟨status, asked, unnamed⟩ := Library.bind_ok_inv unnamed
+    cases status with
+    | some _ => simp at unnamed
+    | none =>
+      obtain ⟨cs, c, log, inNames, reads, now, first, over⟩ :=
+        TcpTop.status_none_closed_log rel (stands.program.row_owns stands.table has) asked
+      exact connectionNow_of_log ⟨cs, c, log, inNames, reads, now, first,
+        fun takes => nomatch over.symm.trans takes.2.1⟩
+  | notSending selected names state =>
+    obtain rfl := Option.some.inj (has.symm.trans (send_name_says stands.program minted selected.selected names.ran))
+    refine connectionNow_of_log (TcpTop.row_may_send_false_takes_no_data rel
+      (stands.program.row_owns stands.table has) (by rw [names.row]; exact state) ?_)
+    rw [names.row]
+    exact notOpening _ selected.selected
 
-#print axioms tellsTcp_sendSlice_ok
-#print axioms tellsTcp_sendSlice_refused_handle
-#print axioms tellsTcp_sendSlice_refused_state
-#print axioms tellsTcp_sendRoom_ok
-#print axioms tellsTcp_sendRoom_refused_handle
-#print axioms tellsTcp_sendRoom_refused_full
-#print axioms tellsTcp_sendRoom_refused_state
+theorem tellsCall_tcpSendRoom (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+    (answer : core.result.Result (Slice U8) sockets.tcp.SendError)
+    (back : core.result.Result (Slice U8) sockets.tcp.SendError → p.TcpTable) (written : Slice U8)
+    (ran : sockets.tcp_data.TcpSockets.send_room p.tcp before.sockets.tcp handle = ok (answer, back))
+    (length : ∀ lent, answer = .Ok lent → written.length = lent.length)
+    (notOpening : answer = .Err .InvalidState →
+      ∀ at_, sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok at_) →
+        fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynSent) ∧
+        fictionet_layer_tcp.stream.Tcp.row_state TcpMem before.sockets.tcp.host at_ ≠ ok (some .SynReceived)) :
+    TellsCall codeOffsets s
+      (PublicCall.tcpSendRoom (p := p) (before := before) handle minted answer back written ran length) := by
+  refine tellsCall_tcp (calls := []) rfl fun steps step stands _ silent _ _ => ?_
+  rw [Records.and_silent _ silent rfl]
+  have call := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
+  cases answer with
+  | Ok lent => exact tellsTcp_sendRoom_ok stands minted call (length lent rfl) step
+  | Err e =>
+    cases e with
+    | InvalidHandle =>
+      generalize back _ = after at call
+      cases call with
+      | invalidHandle row =>
+        exact ⟨_, rfl, rfl, .handle fun held => stands.program.tcp_not_refused held row⟩
+    | WouldBlock => exact tellsTcp_sendRoom_full stands minted call step
+    | InvalidState => exact tellsTcp_sendRoom_state stands minted (notOpening rfl) call step
+    | InvalidCount =>
+      generalize back _ = after at call
+      cases call
+
+#print axioms tellsCall_tcpSendSlice
+#print axioms tellsCall_tcpSendRoom
 
 end StackAccept

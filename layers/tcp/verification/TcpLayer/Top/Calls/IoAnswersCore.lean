@@ -5,7 +5,7 @@ import TcpLayer.Top.Calls.TakesFirst
 
 /-! # Core boundary predicates and log lemmas for TCP send and receive calls
 
-Shared definitions (`RowOwnsName`, `RowUnowned`, `RowSendSized`, `ConnectionLog`, `StillGoing`,
+Shared definitions (`RowOwnsName`, `RowSendSized`, `ConnectionLog`, `StillGoing`,
 `pastListenLog`, `userEndedLog`, `takesDataLog`) and internal row-to-log lemmas used by `IoReadAnswers` and
 `IoSendAnswers`. -/
 
@@ -27,12 +27,6 @@ def RowOwnsName (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (nm 
   nm.generation ≠ 0#u64 ∧
   ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
     row.generation = nm.generation ∧ row.orphaned = false
-
-/-- The row at `slot` holds no live un-released connection: either absent, orphaned, or closed
-without ever having been opened. -/
-def RowUnowned (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (slot : Usize) : Prop :=
-  ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row) →
-    row.orphaned = true ∨ (row.incarnation.state = .Closed ∧ row.generation = 0#u64)
 
 /-- The send buffer of the row at `slot` has the configured byte length (`RowFits.send`). -/
 def RowSendSized (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
@@ -86,6 +80,15 @@ section CoreFacts
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
   {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
+
+/-- Every send buffer has the configured byte length. -/
+theorem rowSendSized (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (slot : Usize) :
+    RowSendSized mem s slot config.send_bytes := fun row read _ ran => by
+  obtain ⟨-, _, base, -⟩ := rel
+  obtain ⟨_, _, rows, -⟩ := base.witness
+  obtain rfl := Library.ok_inj (((bufLaw laws).as_ref row.send_buffer.storage).symm.trans ran)
+  exact (rows.rows.slot_wf slot row
+    (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)).send_storage
 
 theorem open_row_core (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {nm : TcpName} {row : conn.Conn Bf Rn}

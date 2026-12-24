@@ -35,7 +35,7 @@ structure QuietTransports (seen : List (PublicObservation p)) : Prop where
 /-- A step that shows nothing of either. -/
 theorem QuietTransports.of_nothing (tcpSteps : PublicObservation.tcpSteps seen = [])
     (tcps : PublicObservation.tcps seen = []) (udps : PublicObservation.udps seen = []) : QuietTransports seen :=
-  ⟨tcpSteps, tcps, udps ▸ .nil⟩
+  ⟨tcpSteps, tcps, by rw [udps]; exact .nil⟩
 
 theorem QuietTransports.nil : QuietTransports (p := p) [] := .of_nothing rfl rfl rfl
 

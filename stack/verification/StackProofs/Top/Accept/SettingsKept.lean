@@ -39,10 +39,15 @@ def SettingsKept (s : Settings) : {before after : p.State} → PublicTrace p bef
     (∃ next seen, call.Valid p m next seen ∧ PublicReached p middle next) ∧
     ∀ next seen, call.Valid p m next seen → PublicReached p middle next → SettingsKept s rest next
 
-theorem HoldsSettings.follows {s : Settings} {m next : PublicModel p} {seen : List (PublicObservation p)}
-    (holds : HoldsSettings s m) (step : m.Follows seen next) : HoldsSettings s next := by
+/-- A model with the same base holds the same. -/
+theorem HoldsSettings.same {s : Settings} {m next : PublicModel p} (holds : HoldsSettings s m)
+    (base : next.base = m.base) : HoldsSettings s next := by
   obtain ⟨mtu, medium, link, ip, tcp, tcpKey, cookieKey, udpStart, udpFacts⟩ := holds
-  constructor <;> rw [step.base] <;> assumption
+  constructor <;> rw [base] <;> assumption
+
+theorem HoldsSettings.follows {s : Settings} {m next : PublicModel p} {seen : List (PublicObservation p)}
+    (holds : HoldsSettings s m) (step : m.Follows seen next) : HoldsSettings s next :=
+  holds.same step.base
 
 theorem settings_kept_from (s : Settings) {before after : p.State} (calls : PublicTrace p before after) :
     ∀ {m : PublicModel p}, PublicReached p before m → HoldsSettings s m → SettingsKept s calls m := by

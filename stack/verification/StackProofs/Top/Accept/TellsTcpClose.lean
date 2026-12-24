@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpCallsBridge
+import StackProofs.Top.Accept.TcpRecordAfter
 import StackProofs.Top.Glue.PollTcpTableRanClose
 
 /-! # `Tells`: `abort`, `remove_tcp` and `release_tcp` answering `Ok ()`
@@ -8,10 +9,8 @@ import StackProofs.Top.Glue.PollTcpTableRanClose
 The `Ok ()` arms of `TellsTcp` for `.tcpAbort`, `.tcpRemove` and `.tcpRelease`.
 
 An ABORT that is taken is on the connection of the ledger, and one of a socket without a connection is
-refused (`ProgramOf.abort_taken`).
-
-NOT PROVED here: an ABORT refused although the socket has a connection finds it over, or ended by the user on
-record. Each theorem takes it as the premise `RefusedAbortEnded`.
+refused (`ProgramOf.abort_taken`). One refused although the socket has a connection finds it over, or ended by the
+user on record (`StandsWith.over_abort_at`; for `release_tcp`, `StandsWith.over_end_asked`).
 
 Arms of the clause, not the clause. -/
 
@@ -24,13 +23,6 @@ set_option autoImplicit false
 namespace StackAccept
 
 open StackGlue.Poll
-
-/-- An ABORT among `calls` that was refused, though the socket has the connection `nm`, found it over or ended
-by the user on record. -/
-def RefusedAbortEnded (o : Offsets) (s : Settings) (r' : Records) (calls : List (TcpSettleCall × TcpSettleAnswer))
-    (nm : Option TcpName) : Prop :=
-  ∀ who why, (.inl (.Abort who, tcpNoOctets), .inl (.Refused why, [])) ∈ calls → ∀ n, nm = some n →
-    ConnectionNow o s r' n fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
 
 private theorem userCalls_pulls_nil {pulls : List (TcpSettleCall × TcpSettleAnswer)}
     (hPulls : ∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) :
@@ -50,7 +42,8 @@ private theorem userCalls_abort_settle {who : TcpName} {ans : TcpHostAnswer} {sl
   rw [userCalls_tcpHostEvents_cons_inl, userCalls_tcpHostEvents_append, userCalls_pulls_nil hPulls]; rfl
 
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
-  {m : PublicModel p} {handle : sockets.TcpHandle}
+  {m : PublicModel p} {handle : sockets.TcpHandle} {n : Nat} {r' : Records}
+  {steps : List TcpLayerTopJoin.TcpSettleEv} {calls : List (TcpSettleCall × TcpSettleAnswer)}
 
 /-- What the ABORT of the handle's row tells, where no call before it changes who holds a row. -/
 private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : PublicReached p before m)
@@ -60,8 +53,8 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
     (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens false before.sockets.tcp
       (pre ++ (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) :: post) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) (said : ans = .Taken ∨ ∃ e, ans = .Refused e)
-    {r' : Records} (over : RefusedAbortEnded o s r'
-      (pre ++ (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) :: post) (g.nm handle)) :
+    (over : ∀ nm, g.nm handle = some nm →
+      ConnectionNow o s r' nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true) :
     Ends o s r' (userCalls (tcpHostEvents [(.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, []))]))
       (g.nm handle) .aborted := by
   rcases said with rfl | ⟨e, rfl⟩
@@ -77,71 +70,84 @@ private theorem ends_of_abort (program : ProgramOf o s before g r) (reached : Pu
       exact ⟨_, e, hc⟩
     cases held : g.nm handle with
     | none => exact refused
-    | some n => exact .inr ⟨refused, over _ e (List.mem_append_right _ (List.mem_cons_self ..)) n held⟩
+    | some nm => exact .inr ⟨refused, over nm held⟩
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpAbort`. -/
-theorem tellsTcp_abort_ok (program : ProgramOf o s before g r) (reached : PublicReached p before m)
-    (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64) {next : p.TcpTable}
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
+theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r)
+    (minted : handle.tag ≠ 0#u64) {next : p.TcpTable}
+    (reached : PublicReached p (before.withTcp next) (m.tcpRan steps calls))
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next))
     (named : tcpAbortCalls p.tcp before.sockets.tcp handle = ok calls)
-    (r' : Records) (over : RefusedAbortEnded o s r' calls (g.nm handle)) (step : Step) :
-    TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g (g.ending handle (some .aborted))
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (step : Step) :
+    TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g (g.ending handle (some .aborted))
       (.tcpAbort handle (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
+  obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, named', made⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => True) (timed := false) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, number, ans, hRow, _, _, _, _, rfl, said⟩ :=
     public_tcp_abort_ok_entries p.storage.tcpEntries ran named read
-  obtain ⟨_, _, _, _, hHeld, _, _⟩ := program.tcp_row minted hRow
-  exact ⟨hHeld, ends_of_abort (pre := []) program reached table minted hRow made nofun said over, rfl⟩
+  obtain ⟨_, _, _, _, hHeld, _, _⟩ := stands.program.tcp_row minted hRow
+  obtain ⟨_, first, asked⟩ := tcpAbortCalls_first named hRow
+  refine ⟨hHeld, ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
+    fun nm has => ?_, rfl⟩
+  rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
+  exact stands.over_abort_at reached made log events has asked first
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpRemove`. -/
-theorem tellsTcp_remove_ok (program : ProgramOf o s before g r) (reached : PublicReached p before m)
-    (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64) {next : p.Sockets}
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
+theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
+    (minted : handle.tag ≠ 0#u64) {next : p.Sockets}
+    (reached : PublicReached p { before with sockets := next } (m.tcpRan steps calls))
     (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next))
     (named : tcpRemoveTcpCalls p.tcp before.sockets.tcp handle = ok calls)
-    (r' : Records) (over : RefusedAbortEnded o s r' calls (g.nm handle)) (step : Step) :
-    TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g (g.withoutTcp handle)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (step : Step) :
+    TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g (g.withoutTcp handle)
       (.tcpRemove handle (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
+  obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, named', made⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (timed := false) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, number, ans, pulls, settled, hRow, rfl, said, hPulls, _⟩ :=
     public_tcp_remove_ok_entries p.storage.tcpEntries ran named read
-  obtain ⟨_, _, _, _, hHeld, _, _⟩ := program.tcp_row minted hRow
+  obtain ⟨_, _, _, _, hHeld, _, _⟩ := stands.program.tcp_row minted hRow
   refine ⟨hHeld, ?_, rfl⟩
   rw [userCalls_abort_settle hPulls]
-  exact ends_of_abort (pre := []) program reached table minted hRow made nofun said over
+  obtain ⟨_, _, first, asked⟩ := tcpRemoveTcpCalls_first named hRow
+  refine ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
+    fun nm has => ?_
+  rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
+  exact stands.over_abort_at reached made log events has asked first
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpRelease`. -/
-theorem tellsTcp_release_ok (program : ProgramOf o s before g r) (reached : PublicReached p before m)
-    (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64) {next : p.Sockets}
-    {calls : List (TcpSettleCall × TcpSettleAnswer)}
+theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r)
+    (minted : handle.tag ≠ 0#u64) {next : p.Sockets}
+    (reached : PublicReached p { before with sockets := next } (m.tcpRan steps calls))
     (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next))
     (named : tcpReleaseTcpCalls p.tcp before.sockets.tcp handle = ok calls)
-    (r' : Records) (over : RefusedAbortEnded o s r' calls (g.nm handle)) (step : Step) :
-    TellsTcp o s r' step (userCalls (tcpHostEvents calls)) g (g.withoutTcp handle)
+    (log : r'.tcpLog = r.tcpLog ++ steps) (events : r'.tcpEvents = r.tcpEvents ++ tcpHostEvents calls)
+    (step : Step) :
+    TellsTcp codeOffsets s r' step (userCalls (tcpHostEvents calls)) g (g.withoutTcp handle)
       (.tcpRelease handle (.Ok ())) := by
-  obtain ⟨-, ⟨es, read, -⟩, -⟩ := program.tcpPlaces
+  obtain ⟨-, ⟨es, read, -⟩, -⟩ := stands.program.tcpPlaces
   obtain ⟨_, named', made⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (timed := false) p.storage.tcpLayer.rows ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, _, hRow, _, _, _, _, hKind⟩ :=
     public_tcp_release_ok_entries p.storage.tcpEntries ran named read
-  obtain ⟨_, _, _, _, hHeld, _, _⟩ := program.tcp_row minted hRow
-  have hNameAt := program.tcp_name_at minted hRow
+  obtain ⟨_, _, _, _, hHeld, _, _⟩ := stands.program.tcp_row minted hRow
+  have hNameAt := stands.program.tcp_name_at minted hRow
   refine ⟨hHeld, rfl, ?_⟩
   rcases hKind with ⟨nm, hNa, rfl⟩ | ⟨_, number, ans, pulls, settled, hPref, rfl, said, hPulls, -⟩
   · rw [show g.nm handle = some nm from Library.ok_inj (hNameAt.symm.trans hNa)]
     exact .inl rfl
-  · have hEnds := ends_of_abort program reached table minted hRow made (fun c mem => by
+  · have hEnds := ends_of_abort stands.program stands.reached stands.table minted hRow made (fun c mem => by
       rcases hPref with ⟨rfl, _⟩ | ⟨_, _, rfl⟩
       · cases mem
-      · cases List.mem_singleton.mp mem; trivial) said over
+      · cases List.mem_singleton.mp mem; trivial) said fun nm has => by
+        rcases hPref with ⟨-, hNa⟩ | ⟨_, hNa, rfl⟩ <;> cases has.symm.trans (Library.ok_inj (hNameAt.symm.trans hNa))
+        exact stands.over_end_asked reached made log events has rfl rfl
     rcases hPref with ⟨rfl, hNa⟩ | ⟨nm, hNa, rfl⟩
     · rw [show g.nm handle = none from Library.ok_inj (hNameAt.symm.trans hNa)] at hEnds ⊢
       rw [List.nil_append, userCalls_abort_settle hPulls]

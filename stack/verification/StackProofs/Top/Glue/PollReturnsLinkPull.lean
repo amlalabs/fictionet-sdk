@@ -15,9 +15,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+variable {ahead : Prop}
+
 /-- On bare IP no timer runs, so a pull only takes the first notice away. -/
 private theorem bare_pull_lowers {c : _root_.Link.Calls.Config} {s s' : StackDriven.LinkState} {q : _root_.Link.Calls.State}
-    {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)} (inv : BareIpInv c s q)
+    {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)} (inv : BareIpInv ahead c s q)
     (run : linkTakes.pull s now = ok (.Up x, s')) : s'.owed_up_len.val < s.owed_up_len.val := by
   obtain ⟨s2, s3, popped, timers, arp, less, same, retry, _⟩ :=
     LinkEffect.pull_owed_pops StackEffect.Tx.linkMem s now (LinkEffect.pull_up_owed StackEffect.Tx.linkMem s now run)
