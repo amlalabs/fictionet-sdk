@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
+import StackProofs.Top.Glue.PollNetTraceStepQuietPollCore
 
 /-! # One step inside a public poll
 
@@ -42,6 +43,7 @@ def PublicPollRan (p : PublicProfile) (before after : p.State) (m : PublicModel 
     (∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val) ∧
     (∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) ∧
     after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit ∧
+    PublicPollQuiet before after seen ∧
     PublicPollAt p after next ∧ extra next
 
 /-- No device call. -/
@@ -71,15 +73,16 @@ structure PublicPollSeen (p : PublicProfile) (before after : p.State) (m : Publi
   read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
+  quiet : PublicPollQuiet before after seen
   there : PublicPollAt p after next
 
 theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last : PublicModel p}
     {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {seen₁ seen₂ : List (PublicObservation p)}
     (first : PublicPollSeen p a b m d₁ mid seen₁) (next : PublicPollSeen p b c mid d₂ last seen₂)
     (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollSeen p a c m d last (seen₁ ++ seen₂) := by
-  obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, _⟩ := first
-  obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂⟩ := next
-  refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, at₂⟩
+  obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, _⟩ := first
+  obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, at₂⟩ := next
+  refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, quiet₁.trans quiet₂, at₂⟩
   · simpa only [PublicObservation.device, List.filterMap_append] using device _ _ device₁ device₂
   · simp only [PublicObservation.links_append, linkDeviceFrames_append, PublicObservation.deviceLinkFrames_append,
       frames₁, frames₂]
@@ -103,15 +106,15 @@ theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicMode
     (first : PublicPollRan p a b m d₁ e₁)
     (next : ∀ m', PublicPollAt p b m' → e₁ m' → PublicPollRan p b c m' d₂ e₂)
     (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollRan p a c m d e₂ := by
-  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, at₁, extra₁⟩ := first
-  obtain ⟨last, seen₂, follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂, extra₂⟩ := next mid at₁ extra₁
-  have both := PublicPollSeen.trans ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, at₁⟩
-    ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂⟩ device
-  exact ⟨last, _, both.follows, both.device, both.frames, both.bypass, both.read, both.overLimit, both.limit, at₂, extra₂⟩
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, at₁, extra₁⟩ := first
+  obtain ⟨last, seen₂, follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, at₂, extra₂⟩ := next mid at₁ extra₁
+  have both := PublicPollSeen.trans ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, quiet₁, at₁⟩
+    ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, quiet₂, at₂⟩ device
+  exact ⟨last, _, both.follows, both.device, both.frames, both.bypass, both.read, both.overLimit, both.limit, both.quiet, at₂, extra₂⟩
 
 theorem PublicPollRan.still {p : PublicProfile} {state : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
     (at_ : PublicPollAt p state m) (extra : e m) : PublicPollRan p state state m (PublicNoDevice state state) e := by
-  exact ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl, at_, extra⟩
+  exact ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl, .refl state, at_, extra⟩
 
 #print axioms PublicPollRan.then
 #print axioms PublicPollRan.still

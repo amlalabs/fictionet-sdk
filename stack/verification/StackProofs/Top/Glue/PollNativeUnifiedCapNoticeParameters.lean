@@ -33,15 +33,13 @@ private theorem arrive_parameters
              ok (fictionet_core.layer.Arrival.Done, s2)) = _
   rw [params, bind_tc_ok, router, bind_tc_ok, lower, bind_tc_ok]
 
-/-- Link parameters on the unified relation. With an unchanged router only the IPv6
-link MTU changes; a new router runs `Ip.apply6`. Below 1280 no IPv6 address is
-assigned, so no MTU premise is needed. -/
-theorem ipNativeUnifiedRel_notice_parameters
-    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+/-- Quiet-tail link parameters on the unified relation. -/
+theorem ipNativeUnifiedRel_notice_parameters_quiet
+    {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
     (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Parameters p_) := by
+  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   obtain ⟨host, params, hnow1, hsix1, hredir1, hlim1, inv1⟩ := atSt.inv.link_parameters p_
   let seen := RfcFormIpReading.ipLinkParametersOf p_
   let q' := { st.q with linkMtu6 := linkMtuAfter c.mtu.val st.q.linkMtu6 seen }
@@ -60,7 +58,7 @@ theorem ipNativeUnifiedRel_notice_parameters
         dsimp only [q']
         rw [show (st.hosts c₀).now st.q = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩, rfl⟩, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩
     have runs := atSt.runs.snoc step
-    exact atSt.notice_arrives (ev := .evolved (.normal (.linkMtu seen))) rfl
+    exact atSt.notice_arrives_quiet (ev := .evolved (.normal (.linkMtu seen))) htail (ipEvQuiet_of_normal _) rfl
       (arrive_parameters now p_ params router lower)
       (st' := { st with q := q' }) { atSt with
         places := atSt.places.kept (by rw [hhost]; exact hlim1)
@@ -90,12 +88,23 @@ theorem ipNativeUnifiedRel_notice_parameters
       unfold Ip.router6
       have changed : (host.six.router != p_.router) = true := by simpa using same
       simp only [changed, ↓reduceIte]; exact post.run
-    exact atSt.reconfig6_arrives { s with host := host } q' inv1 hnow1 rfl rfl hredir1 rfl six1 rfl rfl
+    exact atSt.reconfig6_arrives_quiet htail { s with host := host } q' inv1 hnow1 rfl rfl hredir1 rfl six1 rfl rfl
       mtuOk low { st.q.six with router := seen.router } inv1.six.configured inv1.six.gateway rfl (.linkMtu seen)
       rfl hlim1
       (Or.inl ⟨seen, rfl, by dsimp only [q']; rw [atSt.hostConfig_eq, hostOf_mtu6]⟩)
       rfl s2 post (fun _ _ _ => router_differs inv1.six.router same) (fun _ lower => arrive_parameters now p_ params router lower)
 
+/-- Link parameters on the unified relation. With an unchanged router only the IPv6
+link MTU changes; a new router runs `Ip.apply6`. Below 1280 no IPv6 address is
+assigned, so no MTU premise is needed. -/
+theorem ipNativeUnifiedRel_notice_parameters
+    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (now : U64) (p_ : fictionet_interface_packets.LinkParameters)
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Parameters p_) :=
+  (ipNativeUnifiedRel_notice_parameters_quiet (l₀ := l) now p_ ⟨rel, .refl⟩).imp (·.1)
+
+#print axioms ipNativeUnifiedRel_notice_parameters_quiet
 #print axioms ipNativeUnifiedRel_notice_parameters
 
 end StackGlue.Poll

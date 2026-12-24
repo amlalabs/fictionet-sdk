@@ -22,7 +22,7 @@ variable {g4 : List U32} {g6 : List U128} {six : StartSix}
 variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- Only the first call of a preparation reads the Link state it starts from. -/
-private theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : Stack R MB} {link : StackDriven.LinkState}
+theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : Stack R MB} {link : StackDriven.LinkState}
     (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare link s.last_now)
     {plan : Option tx.LowerStep} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (prepared : ColdWildcardLowerPrepared { s with link } mid plan linkCrossed ipCrossed) :
@@ -36,7 +36,7 @@ private theorem ColdWildcardLowerPrepared.of_link_prepare_eq {s mid : Stack R MB
   | deferred linkIdle ipReady later wanted again kept =>
     exact .deferred (same.trans linkIdle) ipReady later wanted again kept
 
-private theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB} {link : StackDriven.LinkState}
+theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB} {link : StackDriven.LinkState}
     (same : linkTakes.LayerInst.prepare s.link s.last_now = linkTakes.LayerInst.prepare link s.last_now)
     {dev dev' : D} {went : iface.Went} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     {frames : List (List U8)}
@@ -51,6 +51,13 @@ private theorem ColdWildcardLowerCrossed.of_link_prepare_eq {s out : Stack R MB}
   | ip prepared transmit enough part emitted framedIs wrapped wireLength carries written send =>
     exact .ip (prepared.of_link_prepare_eq same) transmit enough part emitted framedIs wrapped wireLength
       carries written send
+
+theorem lower_step_of_prepare_lower_eq {before : Stack R MB} {link : StackDriven.LinkState} {dev : D}
+    (same : tx.Stack.prepare_lower before = tx.Stack.prepare_lower { before with link }) :
+    iface.egress.InterfaceOf.lower_step driver { before with link } now dev =
+      iface.egress.InterfaceOf.lower_step driver before now dev := by
+  unfold iface.egress.InterfaceOf.lower_step
+  rw [same]
 
 /-- One returned lower step from the staged Link state. The native calls are
 those on the actual stack, not on the one moved to the target. -/
@@ -67,10 +74,8 @@ theorem coldWildcardStaged_lower_step_of_run {laws : LinkStagedClockLaws R MB pa
   have reached : target.val ≤ before.last_now.val :=
     staged.targetTime.trans (by rw [Machines.callNow_val]; exact Nat.min_le_left _ _)
   have moved : iface.egress.InterfaceOf.lower_step driver
-      { before with link := laws.atTarget before.link target } now dev = ok (went, after, dev') := by
-    rw [← run]
-    unfold iface.egress.InterfaceOf.lower_step
-    rw [laws.prepare_lower_bridge staged.link staged.targetTime]
+      { before with link := laws.atTarget before.link target } now dev = ok (went, after, dev') :=
+    (lower_step_of_prepare_lower_eq (laws.prepare_lower_bridge staged.link staged.targetTime)).trans run
   obtain ⟨le, lhe, ie, ihe, frames, crossed, returned⟩ := coldWildcardMany_lower_step_of_run
     (before := { before with link := laws.atTarget before.link target })
     ⟨laws.at_target staged.link, staged.ip, staged.clock⟩

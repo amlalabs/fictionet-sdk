@@ -16,12 +16,12 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem ipNativeUnifiedRel_notice_failure
-    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+theorem ipNativeUnifiedRel_notice_failure_quiet
+    {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
     (now : U64) (f : fictionet_interface_packets.LinkFailure)
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Failure f)) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Failure f)) := by
+  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   let f' : StackBoundary.LinkFailure :=
     { ipv6 := match f.destination with | .V6 _ => true | .V4 _ => false
       source := RfcFormIpReading.ipAddrOf f.source
@@ -38,18 +38,25 @@ theorem ipNativeUnifiedRel_notice_failure
     dsimp only [ipTakes]
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
-  exact atSt.notice_arrives (ev := ev) rfl actual { atSt with
+  exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual { atSt with
     runs
     kept := kept_native_routed_append runsInit atSt.kept
       (by cases f.destination <;> rfl) rfl .nil .nil
     now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero, atSt.now_eq] }
 
-theorem ipNativeUnifiedRel_notice_unreachable
+theorem ipNativeUnifiedRel_notice_failure
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    (now : U64) (f : fictionet_interface_packets.LinkFailure)
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Unreachable u) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Failure f)) :=
+  (ipNativeUnifiedRel_notice_failure_quiet (l₀ := l) now f ⟨rel, .refl⟩).imp (·.1)
+
+theorem ipNativeUnifiedRel_notice_unreachable_quiet
+    {c₀ e4₀ g4 g6 six₀ ctor l₀ s l h}
+    (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Unreachable u) := by
+  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
   let mem := ipMem R MB
   have old := atSt.inv.shadowRouted
   obtain ⟨icmp, drop⟩ := drop_to_spec mem old.memLaws s.host.icmp st.q.owed u.next_hop old.owed old.icmpCountHalf
@@ -110,7 +117,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
                let sb ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem sa
                ok (fictionet_core.layer.Arrival.Done, sb)) = _
     rw [unreachable, bind_tc_ok, lower, bind_tc_ok]
-  exact atSt.notice_arrives (ev := ev) rfl actual (st' := { st with q := q₁ }) { atSt with
+  exact atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_normal _) rfl actual (st' := { st with q := q₁ }) { atSt with
     places := atSt.places.kept (by rw [host])
     runs, inv := inv'
     noStale4 := by rw [host]; exact atSt.noStale4
@@ -121,7 +128,16 @@ theorem ipNativeUnifiedRel_notice_unreachable
       exact atSt.now_eq
     aged := by rw [host]; exact atSt.aged }
 
+theorem ipNativeUnifiedRel_notice_unreachable
+    {c₀ e4₀ g4 g6 six₀ ctor s l h}
+    (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
+    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Unreachable u) :=
+  (ipNativeUnifiedRel_notice_unreachable_quiet (l₀ := l) now u ⟨rel, .refl⟩).imp (·.1)
+
+#print axioms ipNativeUnifiedRel_notice_failure_quiet
 #print axioms ipNativeUnifiedRel_notice_failure
+#print axioms ipNativeUnifiedRel_notice_unreachable_quiet
 #print axioms ipNativeUnifiedRel_notice_unreachable
 
 end StackGlue.Poll

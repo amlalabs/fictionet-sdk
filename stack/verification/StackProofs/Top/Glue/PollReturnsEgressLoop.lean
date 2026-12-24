@@ -24,7 +24,7 @@ private theorem InEgress.pull (steps : TransportSteps p) {s : p.State} (live : I
   obtain ⟨m, stands⟩ := live
   obtain ⟨handed, next, run, _⟩ := udp_pull_returns_tables p s.ifaceState.stack.last_now stands.reached.pollTables
   have le := steps.udpPull stands.tick_small stands.reached.pollTables.udp run
-  obtain ⟨after, _, follows, _, _, _, _, _, _, there, synced, _⟩ :=
+  obtain ⟨after, _, follows, _, _, _, _, _, _, _, there, synced, _⟩ :=
     public_poll_step_laws p |>.udpPull run m stands.reached stands.synced
   rw [stands.clock, stands.base] at le
   exact ⟨handed, next, run, ⟨after, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩,

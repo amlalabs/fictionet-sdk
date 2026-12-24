@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicMaintenanceFields
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
+import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 
 /-! # Link and IP histories across a public `poll_maintenance` call -/
 
@@ -84,6 +85,48 @@ private theorem maintenance_staged_configured
       · rw [ip.2.2.2.2.1, kept]
         exact recentClock
 
+/-- IP takes one record and then gives out its failed lookup; what it logs after `il₀` stays quiet. -/
+theorem maintenance_ip_record_quiet
+    {ip taken read : StackEffect.DrainIp R MB} {now : U64} {item : MaintenanceRecord}
+    {il₀ il : List IpNativeRoutedEv} {ih : List IpEv}
+    (live : IpQuietFrom (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) il₀ ip il ih)
+    (ipMtu : cfg.mtu.val = mtu.val) (clock : ip.host.now.val ≤ callTime now)
+    (admission : linkSixNoticeMtuOk mtu item.notice)
+    (arrive : fictionet_stack.deliver_link_up_notice ip now item.notice = ok (true, taken))
+    (failed : StackEffect.takeResolutionFailure taken = ok (item.discarded, read)) :
+    ∃ ie event, (event = .below item.notice ∨ event = .offered item.notice) ∧
+      IpQuietFrom (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) il₀ read (il ++ ie)
+        (ih ++ event :: item.discarded.toList.map (fun token => .failedUp token.val)) ∧
+      read.host.now.val ≤ callTime now := by
+  have arrived := deliver_link_up_notice_true_to_arrive arrive
+  obtain ⟨_, _, ran, _, branches⟩ := ipNativeUnifiedRel_arrive_quiet ipMtu now item.notice live clock admission
+  obtain ⟨rfl, got⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans arrived))
+  rw [got] at branches
+  have bound := ip_arrive_clock_le arrived (clock.trans (Nat.min_le_left _ _)) (le_refl _)
+  have step : ∃ ie event, (event = .below item.notice ∨ event = .offered item.notice) ∧
+      IpQuietFrom (IpNativeUnifiedRel cfg e4 g4 g6 six ctor) il₀ taken (il ++ ie) (ih ++ [event]) := by
+    rcases branches with ⟨es, related, _⟩ | ⟨_, _, es, _, related, _⟩
+    · exact ⟨es, _, .inl rfl, related (by simp)⟩
+    · exact ⟨es, _, .inr rfl, related⟩
+  obtain ⟨ie, event, kind, reached, htail⟩ := step
+  refine ⟨ie, event, kind, ?_⟩
+  obtain ⟨token, after⟩ := Prod.mk.inj (Library.ok_inj
+    ((IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem R MB) taken).symm.trans failed))
+  subst after
+  refine ⟨⟨?_, htail⟩, Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt reached.now_below_max⟩⟩
+  rw [← token]
+  obtain ⟨c, e4', e6, r4, r6, q, rel⟩ := reached
+  refine ⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u64, kept := ?_ }⟩
+  by_cases empty : taken.failed_v6 = 0#u64
+  · simpa [empty] using rel.kept
+  · have split_ : ∀ rest : List IpEv, ih ++ event :: rest = (ih ++ [event]) ++ rest := by simp
+    rw [split_]
+    refine ⟨rel.kept.allowed, ?_, ?_, ?_, ?_⟩
+    · simpa [empty, Machines.Calls.tookBelow_append, Machines.Calls.tookBelow] using rel.kept.below
+    · simpa [empty, Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using rel.kept.above
+    · simpa [empty] using rel.kept.up
+    · simpa [empty] using rel.kept.down
+
 /-- IP takes one record and then gives out its failed lookup. -/
 private theorem maintenance_ip_record
     {ip taken read : DrainIp R MB} {now : U64} {item : MaintenanceRecord}
@@ -97,34 +140,9 @@ private theorem maintenance_ip_record
       IpNativeUnifiedRel cfg e4 g4 g6 six ctor read (il ++ ie)
         (ih ++ event :: item.discarded.toList.map (fun token => .failedUp token.val)) ∧
       read.host.now.val ≤ callTime now := by
-  have arrived := deliver_link_up_notice_true_to_arrive arrive
-  obtain ⟨_, _, ran, _, branches⟩ := ipNativeUnifiedRel_arrive ipMtu now item.notice live clock admission
-  obtain ⟨rfl, got⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans arrived))
-  rw [got] at branches
-  have bound := ip_arrive_clock_le arrived (clock.trans (Nat.min_le_left _ _)) (le_refl _)
-  have step : ∃ ie event, (event = .below item.notice ∨ event = .offered item.notice) ∧
-      IpNativeUnifiedRel cfg e4 g4 g6 six ctor taken (il ++ ie) (ih ++ [event]) := by
-    rcases branches with ⟨es, related, _⟩ | ⟨_, _, es, _, related, _⟩
-    · exact ⟨es, _, .inl rfl, related (by simp)⟩
-    · exact ⟨es, _, .inr rfl, related⟩
-  obtain ⟨ie, event, kind, reached⟩ := step
-  refine ⟨ie, event, kind, ?_⟩
-  obtain ⟨token, after⟩ := Prod.mk.inj (Library.ok_inj
-    ((IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem R MB) taken).symm.trans failed))
-  subst after
-  refine ⟨?_, Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt reached.now_below_max⟩⟩
-  rw [← token]
-  obtain ⟨c, e4', e6, r4, r6, q, rel⟩ := reached
-  refine ⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u64, kept := ?_ }⟩
-  by_cases empty : taken.failed_v6 = 0#u64
-  · simpa [empty] using rel.kept
-  · have split_ : ∀ rest : List IpEv, ih ++ event :: rest = (ih ++ [event]) ++ rest := by simp
-    rw [split_]
-    refine ⟨rel.kept.allowed, ?_, ?_, ?_, ?_⟩
-    · simpa [empty, Machines.Calls.tookBelow_append, Machines.Calls.tookBelow] using rel.kept.below
-    · simpa [empty, Machines.Calls.tookAbove_append, Machines.Calls.tookAbove] using rel.kept.above
-    · simpa [empty] using rel.kept.up
-    · simpa [empty] using rel.kept.down
+  obtain ⟨ie, event, kind, reached, bound⟩ :=
+    maintenance_ip_record_quiet (il₀ := il) ⟨live, .refl⟩ ipMtu clock admission arrive failed
+  exact ⟨ie, event, kind, reached.1, bound⟩
 
 /-- The drain from aligned Link and IP histories. -/
 private theorem MaintenanceDrain.lower {now : U64} {link last : DrainLink} {ip final : DrainIp R MB}

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitStep
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitEgressRefused
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedLink
+import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 
 /-! # The receive limit in one native delivery
 
@@ -203,7 +204,62 @@ theorem OverLimitDelivery.linkWent {U : Type} {above : Upper U} {s s' : Stack p.
     rw [shape] at rel ⊢
     exact configured_clock_step rel _
 
+/-- A later time is a step of Link's history, at the relation of each medium, emitting only normal Link events. -/
+theorem configured_clock_step_normal {cfg : _root_.Link.Calls.Config} {deviceMtu : U32} {link : ArrayLink}
+    {log : List LinkConfigEv} {h : List PollLinkEv} (rel : configuredLinkRelForMedium cfg deviceMtu .Ethernet link log h)
+    (now : U64) :
+    ∃ es, configuredLinkRelForMedium cfg deviceMtu .Ethernet (LinkEffect.advancedLink link now) (log ++ es) h ∧
+      ∀ e ∈ es, LinkEvNormal e := by
+  unfold configuredLinkRelForMedium at rel ⊢
+  dsimp only at rel ⊢
+  split at rel <;> rename_i size
+  · rw [ite_eq_left size]
+    obtain ⟨es, _, next⟩ := LinkConfigRel.tick_to rel.1 (targetClock := LinkEffect.advancedNow link.now now)
+      (by rw [LinkEffect.advancedNow_val]; exact Nat.le_max_right _ _)
+    exact ⟨_, ⟨next, rel.2⟩, linkEvNormal_map_normal es⟩
+  · rw [ite_eq_right size]
+    obtain ⟨es, next, normal⟩ := rel.1.clock_step_normal now
+    exact ⟨es, ⟨next, rel.2⟩, normal⟩
+
+/-- `OverLimitDelivery.linkWent`, and what Link logs there is normal. -/
+theorem OverLimitDelivery.linkWent_normal {U : Type} {above : Upper U} {s s' : Stack p.R p.MB} {u u' : U}
+    (over : OverLimitDelivery above s u s' u') {m : PublicModel p} (medium : s.link.medium = m.base.medium)
+    {link : StackDriven.LinkState} (from_ : link = (unlimitedStack s).link ∨
+      ∃ target, m.base.linkClock.Stage (unlimitedStack s).link target m.linkLog m.linkEvents ∧
+        target.val ≤ (Machines.callNow s.last_now).val ∧ link = m.base.linkClock.atTarget (unlimitedStack s).link target)
+    (rel : m.base.link.Rel₁ link m.linkLog m.linkEvents) :
+    ∃ es, m.base.link.Rel₁ (unlimitedStack s').link (m.linkLog ++ es) m.linkEvents ∧
+      ∀ e ∈ es, LinkEvNormal e := by
+  have bridge : linkTakes.arrive (unlimitedStack s).link s.last_now { bytes := Slice.new U8 } =
+      linkTakes.arrive link s.last_now { bytes := Slice.new U8 } := by
+    rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
+    · rfl
+    · exact m.base.linkClock.arrive_bridge _ staged reached
+  have kind : link.medium = s.link.medium := by
+    rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
+    · rfl
+    · exact (m.base.linkClock.atTarget_fields staged).1
+  rcases over.link with ⟨ip, same_⟩ | ⟨ethernet, same_⟩
+  · obtain ⟨_, first⟩ := link_arrive_empty_ip (link := (unlimitedStack s).link) ip s.last_now
+    obtain ⟨_, second⟩ := link_arrive_empty_ip (link := link) (kind.trans ip) s.last_now
+    rw [first, second] at bridge
+    have whole : (unlimitedStack s').link = link := by
+      change unboundedReceive s'.link = _
+      rw [same_]; exact (Library.ok_pair_inj bridge).2
+    exact ⟨[], by rw [whole, List.append_nil]; exact rel, by simp⟩
+  · rw [link_arrive_empty (link := (unlimitedStack s).link) ethernet, link_arrive_empty (kind.trans ethernet)] at bridge
+    have whole : (unlimitedStack s').link = LinkEffect.advancedLink link (Machines.callNow s.last_now) := by
+      rw [← (Library.ok_pair_inj bridge).2]
+      change unboundedReceive s'.link = _
+      rw [same_]; rfl
+    rw [whole]
+    have shape := m.base.linkRel
+    rw [← medium, ethernet] at shape
+    rw [shape] at rel ⊢
+    exact configured_clock_step_normal rel _
+
 #print axioms deliver_frame_limit
+#print axioms OverLimitDelivery.linkWent_normal
 #print axioms OverLimitDelivery.linkWent
 
 end StackGlue.Poll

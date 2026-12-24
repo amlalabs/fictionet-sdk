@@ -162,6 +162,27 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         { configured := hconf, held := hHeld, held_assigned := rfl
           gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 } }
 
+/-- Quiet-tail arrival clause of a notice that answers `Done` and adds one quiet untimed event. -/
+theorem IpNativeUnifiedAt.notice_arrives_quiet
+    {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor l₀ s s' l h st st' now b ev}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l) (hquiet : IpEvQuiet ev)
+    (untimed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).time ev = none)
+    (run : (ipTakes R MB).arrive s now b = ok (.Done, s'))
+    (next : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c' e4' e6' r4' r6' s'
+      (l ++ [ev]) (h ++ .below b :: Machines.Calls.answer .Done) st') :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
+  have hAt : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At
+      ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) [ev] := by
+    intro x hx t ht
+    rw [List.mem_singleton.mp hx, untimed] at ht; cases ht
+  exact ⟨.Done, s', run, trivial, Or.inl ⟨[ev],
+    fun _ => ⟨⟨_, _, _, _, _, _, next⟩, htail.append fun x hx => by simp at hx; subst hx; exact hquiet⟩, hAt,
+    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r hm _ => atSt.inv.shadowRouted.sound k r hm)
+      next.runsInit next.inv.shadowRouted.heldNone
+      (fun f hf => by rw [← next.mtu_eq_base]; exact next.inv.shadowRouted.owedWire f hf) hAt,
+    (fun held => by cases held), (fun _ up => by cases up)⟩⟩
+
 /-- The arrival clause of a notice that answers `Done` and adds one event without a time. -/
 theorem IpNativeUnifiedAt.notice_arrives
     {c₀ c c' e4₀ e4 e4' e6 e6' r4 r4' r6 r6' g4 g6 six₀ ctor s s' l h st st' now b ev}
@@ -181,11 +202,11 @@ theorem IpNativeUnifiedAt.notice_arrives
       (fun f hf => by rw [← next.mtu_eq_base]; exact next.inv.shadowRouted.owedWire f hf) hAt,
     (fun held => by cases held), (fun _ up => by cases up)⟩⟩
 
-/-- A notice that changes Six: it runs `Ip.apply6` and then `lower_progress`, and
-adds one `configuredReconfig6` event with the held addresses cut at the native capacity. -/
-theorem IpNativeUnifiedAt.reconfig6_arrives
-    {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st now b}
+/-- Quiet-tail notice that changes Six: adds one `configuredReconfig6` event (which is `IpEvQuiet`). -/
+theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
+    {c₀ e4₀ g4 g6 six₀ ctor l₀ c e4 e6 r4 r6 s l h st now b}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
     (inv1 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
@@ -209,7 +230,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         (ipMem R MB) s2 = ok s3 →
       (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
   obtain ⟨hRedir2, hAss2, inv2⟩ :=
     inv1.reconfig_static six1 haddr hlen hMtuOk v hconf hvgw hvrt (callNow now) post
@@ -244,7 +265,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
   have hRuns := atSt.runs.snoc hStep
-  refine atSt.notice_arrives (ev := ev) rfl (run s3 hlower)
+  refine atSt.notice_arrives_quiet (ev := ev) htail (ipEvQuiet_of_configuredReconfig6 ..) rfl (run s3 hlower)
     (st' := st') (c' := { c with gateway6 := gatewayOf six1 }) { atSt with
       cfgBase := by
         show { c with gateway6 := gatewayOf six1 } = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gatewayOf six1 }
@@ -263,5 +284,37 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
         ((List.flatMap_singleton ..).trans hB) rfl .nil .nil
       now_eq := by rw [hnow3, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
       aged := by show q1.aged = s3.host.now.val; rw [haged1, hnow3]; exact atSt.aged }
+
+/-- A notice that changes Six: it runs `Ip.apply6` and then `lower_progress`, and
+adds one `configuredReconfig6` event with the held addresses cut at the native capacity. -/
+theorem IpNativeUnifiedAt.reconfig6_arrives
+    {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st now b}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
+    (inv1 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
+    (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
+    (hredir1 : redirOf s1.host = redirOf s.host) (hpaths1 : q1.paths = st.q.paths)
+    (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
+    (hMtuOk : installedAssigned6 s1 six1 ≠ [] → 1280 ≤ c.mtu.val)
+    (hLow : c₀.mtu.val < 1280 → assignedFrom six1 0 = [])
+    (v : Whole.Six) (hconf : v.configured = configuredOf six1)
+    (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
+    (evW : Whole.Ev)
+    (made : v = sixAfterReport st.q.six evW)
+    (hlim1 : s1.host.address_limits = s.host.address_limits)
+    (hCase : (∃ lp, evW = .linkMtu lp ∧
+        q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
+      (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
+    (hB : ipNativeRoutedBelow c₀ (.evolved (.normal evW)) =
+      tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
+    (s2 : StackDriven.IpState R MB)
+    (post : Apply6StaticTruncPost { s1 with host := { s1.host with six := six1 } } (callNow now) r6 q1.owed s2)
+    (differs : ∀ s3, (ipTakes R MB).arrive s now b = ok (.Done, s3) → s3.host = s2.host → v ≠ st.q.six)
+    (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+        (ipMem R MB) s2 = ok s3 →
+      (ipTakes R MB).arrive s now b = ok (.Done, s3)) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b :=
+  (atSt.reconfig6_arrives_quiet (l₀ := l) (.refl) s1 q1 inv1 hnow1 haged1 hreasm1 hredir1 hpaths1
+    six1 haddr hlen hMtuOk hLow v hconf hvgw hvrt evW made hlim1 hCase hB s2 post differs run).imp (·.1)
 
 end StackGlue.Poll

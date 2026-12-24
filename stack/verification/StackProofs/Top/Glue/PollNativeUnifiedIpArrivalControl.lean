@@ -54,19 +54,20 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
     exact Or.inr ⟨cleared, IpEffect.ip_unblocked_effect (ipMem R MB) s,
       openOwes related rfl rfl rfl⟩
 
-/-- Refusing a native upper ICMP error records its exact untimed callback
-without modifying the reached unified routed IP state. -/
-theorem IpNativeUnifiedAt.refused_icmp_error
+/-- Quiet-tail refusal of a native upper ICMP error. -/
+theorem IpNativeUnifiedAt.refused_icmp_error_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l₀ : List IpNativeRoutedEv}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8))
-    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     let why := fictionet_core.layer.PairRefusal.Neither (fictionet_interface_datagrams.Up.Upward (.Error pr err))
     ∃ s' es, (ipTakes R MB).refused s now why = ok s' ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ [.above (.refusal why)]) ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) (h ++ [.above (.refusal why)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   dsimp only
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -93,11 +94,30 @@ theorem IpNativeUnifiedAt.refused_icmp_error
     subst e
     cases when
   have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  exact ⟨s, [ev], run, ⟨c, e4, e6, r4, r6, st, { atSt with
-    runs := runs
-    kept := kept
-    now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
+  exact ⟨s, [ev], run,
+    ⟨⟨c, e4, e6, r4, r6, st, { atSt with
+      runs := runs
+      kept := kept
+      now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩,
+     htail.append fun e he => by simp at he; subst he; exact ipEvQuiet_of_normal _⟩,
     atTime, ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowRouted.sound k r0 hm) init
       atSt.inv.shadowRouted.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.shadowRouted.owedWire f hf) atTime⟩
+
+/-- Refusing a native upper ICMP error records its exact untimed callback
+without modifying the reached unified routed IP state. -/
+theorem IpNativeUnifiedAt.refused_icmp_error
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64) (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8))
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let why := fictionet_core.layer.PairRefusal.Neither (fictionet_interface_datagrams.Up.Upward (.Error pr err))
+    ∃ s' es, (ipTakes R MB).refused s now why = ok s' ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ [.above (.refusal why)]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) :=
+  let ⟨s', es, h1, h2, h3, h4⟩ := atSt.refused_icmp_error_quiet (l₀ := l) now pr err (.refl)
+  ⟨s', es, h1, h2.1, h3, h4⟩
 
 end StackGlue.Poll

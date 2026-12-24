@@ -17,13 +17,22 @@ variable {p : PublicProfile}
 
 /-- A run that made the device calls of the public call and its list of the steps of IP is its
 law: the book went on by the calls of that very list. -/
+theorem PublicPollMade.shows_quiet {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
+    {extra : PublicModel p → Prop} (reached : PublicReached p before m)
+    (ran : PublicPollMade p before after m call.DeviceCalls call.IpSteps extra) :
+    ∃ next seen, call.Valid p m next seen ∧ PublicReached p after next ∧
+      PublicPollQuiet before after seen ∧ extra next := by
+  obtain ⟨rows, next, seen, made, saw, here, steps⟩ := ran
+  exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
+    fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩,
+    saw.there, saw.quiet, here⟩
+
 theorem PublicPollMade.shows {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
     (ran : PublicPollMade p before after m call.DeviceCalls call.IpSteps extra) :
     ∃ next seen, call.Valid p m next seen ∧ PublicReached p after next ∧ extra next := by
-  obtain ⟨rows, next, seen, made, saw, here, steps⟩ := ran
-  exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
-    fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩, saw.there, here⟩
+  obtain ⟨next, seen, valid, there, _, here⟩ := ran.shows_quiet reached
+  exact ⟨next, seen, valid, there, here⟩
 
 theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)

@@ -24,6 +24,29 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+/-- The exact grouped packet receipts needed by the layer's native dispatch,
+keeping the quiet-event tail from `l₀`. -/
+theorem ipNativeUnifiedRel_arrive_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {deviceMtu : U32}
+    (mtu : c₀.mtu.val = deviceMtu.val)
+    {s l₀ l h} (now : U64) (b : ToIp (Slice U8))
+    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b := by
+  cases b with
+  | Packet input =>
+    cases input with
+    | Ipv4 p link =>
+      obtain ⟨⟨_, _, _, _, _, _, atSt⟩, htail⟩ := rel
+      exact ipNativeUnifiedAt_arrive_v4_quiet atSt htail now p link clock
+    | Ipv6 p mc => exact IpNativeUnifiedRel.arrive_v6_quiet now p mc rel clock
+    | Failure f => exact ipNativeUnifiedRel_notice_failure_quiet now f rel
+  | Unreachable u => exact ipNativeUnifiedRel_notice_unreachable_quiet now u rel
+  | Parameters p => exact ipNativeUnifiedRel_notice_parameters_quiet now p rel
+  | Address report =>
+    exact ipNativeUnifiedRel_notice_address_quiet now report (by rw [mtu]; exact evidence) rel
+
 /-- The exact grouped packet receipts needed by the layer's native dispatch. -/
 theorem ipNativeUnifiedRel_arrive
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -32,19 +55,52 @@ theorem ipNativeUnifiedRel_arrive
     {s l h} (now : U64) (b : ToIp (Slice U8))
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
-  cases b with
-  | Packet input =>
-    cases input with
-    | Ipv4 p link =>
-      obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
-      exact ipNativeUnifiedAt_arrive_v4 atSt now p link clock
-    | Ipv6 p mc => exact rel.arrive_v6 now p mc clock
-    | Failure f => exact ipNativeUnifiedRel_notice_failure now f rel
-  | Unreachable u => exact ipNativeUnifiedRel_notice_unreachable now u rel
-  | Parameters p => exact ipNativeUnifiedRel_notice_parameters now p rel
-  | Address report =>
-    exact ipNativeUnifiedRel_notice_address now report (by rw [mtu]; exact evidence) rel
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b :=
+  (ipNativeUnifiedRel_arrive_quiet mtu now b ⟨rel, .refl⟩ clock evidence).imp (fun h => h.1)
+
+/-- Assemble the IP specifications at every reached state, keeping the quiet-event tail from `l₀`. -/
+theorem ipNativeUnifiedRel_quiet_admittedClockSpec
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (deviceMtu : U32)
+    (mtu : c₀.mtu.val = deviceMtu.val) (l₀ : List IpNativeRoutedEv) :
+    IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+      RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
+      (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀)
+      (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
+      (some (linkSixNoticeMtuOk deviceMtu)) where
+  kept := fun rel => rel.1.kept
+  arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive_quiet mtu now b rel clock evidence
+  call := fun now q adm rel => ipNativeUnifiedRel_call_spec_quiet now q rel adm
+  pull := fun now rel => ipNativeUnifiedRel_pull_quiet now rel
+  headerDecision := fun rq rel => by
+    obtain ⟨o, ran, bounded⟩ := ipNativeUnifiedRel_header_decision rq rel.1
+    exact ⟨o, _, ran, rel, ran, bounded⟩
+  header := fun rq rel => by
+    obtain ⟨o, hHead, ready, later, never⟩ := IpNativeUnifiedRel.header_quiet rq rel
+    have decision := layer_header_of_host hHead
+    refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
+    intro hd isReady
+    subst o
+    obtain ⟨headerBound, least, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd hHead
+    refine ⟨headerBound.trans (by decide), by rw [least]; exact Nat.zero_le _, ?_, (ready hd rfl).2⟩
+    intro now clock out fits sized
+    obtain ⟨next, out', events, wrapped, payload, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
+    have length := ip_wrap_length wrapped
+    have noPadding : pad hd.least.val out'.val = out'.val :=
+      pad_of_le (by rw [least]; exact Nat.zero_le _)
+    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime⟩
+    · rw [noPadding]
+      change out'.length = hd.requested.bytes.val
+      change out.length - hd.len.val = rq.payload.val at sized
+      rw [length, bytes]
+      omega
+    · simpa only [noPadding] using live
+  want := fun now rq rel => ipNativeUnifiedRel_want_quiet now rq rel
+  prepareAt := fun now rel clock => ipNativeUnifiedRel_prepareAt_quiet now rel clock
+  unblocked := fun rel => by
+    obtain ⟨s', run, _, next⟩ := ipNativeUnifiedRel_unblocked_quiet rel
+    exact ⟨s', run, next⟩
+  wake := fun rel => ipNativeUnifiedRel_wake_spec rel.1
 
 /-- Assemble the IP specifications at every reached state, with
 the notice evidence supplied by the configured link. -/
@@ -91,6 +147,8 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     exact ⟨s', run, next⟩
   wake := fun rel => ipNativeUnifiedRel_wake_spec rel
 
+#print axioms ipNativeUnifiedRel_arrive_quiet
+#print axioms ipNativeUnifiedRel_quiet_admittedClockSpec
 #print axioms ipNativeUnifiedRel_arrive
 #print axioms ipNativeUnifiedRel_admittedClockSpec
 

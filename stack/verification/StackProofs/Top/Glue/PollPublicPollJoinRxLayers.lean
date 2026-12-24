@@ -30,7 +30,7 @@ variable {p : PublicProfile} (m : PublicModel p) (T : U64)
 /-! The four layers at a model. -/
 
 abbrev PublicLinkSince : StackDriven.LinkState → List PollLinkEv → Prop :=
-  LayerSince m.base.link.Rel₁ m.linkLog m.linkEvents
+  LayerSince (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkLog m.linkEvents
 
 /-- IP's clock is at most the time of the calls, and no transport gave IP a unit. -/
 abbrev PublicAtMost (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Prop :=
@@ -65,11 +65,11 @@ theorem publicTcp_answers : Answers (tcpTakes PTcp) (fun _ _ => True) (PublicTcp
 theorem publicLink_lawful : Lawful linkTakes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
     RfcFormIpReading.ipBack (PublicLinkSince m) _root_.Link.Calls.linkSized
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun _ => True) (fun _ _ => False) (evidenceOk none) :=
-  StackGlue.Poll.MeetsRfc.lawful_since m.base.link.m₁ _ _
+  StackGlue.Poll.MeetsRfc.lawful_since (m.base.normalLinkPack m.linkLog).m₁ _ _
 
 theorem publicLink_answers : Answers linkTakes RfcFormIpReading.ipBack (PublicLinkSince m) (fun _ => True)
     (evidenceOk none) :=
-  StackGlue.Poll.MeetsRfc.answers_since m.base.link.m₁ _ _
+  StackGlue.Poll.MeetsRfc.answers_since (m.base.normalLinkPack m.linkLog).m₁ _ _
 
 /-- Reading the lookup a request waits for changes nothing in Link. -/
 theorem publicLink_resolving {s : StackDriven.LinkState} {h : List PollLinkEv}
@@ -77,7 +77,8 @@ theorem publicLink_resolving {s : StackDriven.LinkState} {h : List PollLinkEv}
     ∃ token, linkTakes.LayerInst.resolving_v6 s rq = ok (token, s) ∧
       PublicLinkSince m s (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨es, rel⟩ := at_
-  obtain ⟨token, run, next⟩ := m.base.link.resolving rq rel
+  obtain ⟨token, run, next⟩ := (m.base.normalLinkPack m.linkLog).resolving rq rel
+  have next : LinkNormalFrom m.base.link.Rel₁ m.linkLog s _ _ := next
   exact ⟨token, run, es, by simpa only [List.append_assoc] using next⟩
 
 /-! Link with IP -/
@@ -118,7 +119,7 @@ variable (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mt
 /-- A reached IP has an MTU that IP can have. -/
 theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv} (at_ : LayerSince (PublicIpKept m) m.ipLog m.ipEvents s h) :
     m.base.mtu.val ≤ 65535 := by
-  obtain ⟨l, ⟨c, _, _, _, _, _, rel⟩, _⟩ := at_
+  obtain ⟨l, ⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩ := at_
   have small := rel.inv.shadowRouted.cfgOk.mtu_le
   rw [rel.cfgBase] at small
   rw [← m.base.ipMtu]
@@ -156,8 +157,9 @@ include linkMtu in
 /-- Link hands up a notice only on a device that can carry IPv6. -/
 theorem publicLink_hands : HandsOff (PublicLinkSince m) (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
   rintro s h x ⟨es, rel⟩ here
-  rw [m.base.linkRel] at rel
-  exact configuredLinkRelForMedium_hands_six_notice_mtu m.base.medium linkMtu s _ x ⟨_, rel⟩
+  have rel₁ := rel.1
+  rw [m.base.linkRel] at rel₁
+  exact configuredLinkRelForMedium_hands_six_notice_mtu m.base.medium linkMtu s _ x ⟨_, rel₁⟩
     (List.mem_append_right _ here)
 
 include spec linkMtu cap in
@@ -332,7 +334,7 @@ theorem publicNet_hands (linked : LinkedRecords m.linkEvents m.ipEvents) :
     exact he
   have whole : Ev.up (.record x) ∈ m.ipEvents ++ h₂ := List.mem_append_right _ inner
   have udpOk := ip_hands_udp_evidence_of_kept (Rel₂ := IpNativeUnifiedRel (R := p.R) (MB := p.MB) m.base.ipCfg [] [] []
-    publicInitialSix m.base.ipStart) (fun rel => rel.kept) _ _ x ⟨_, ip⟩ whole
+    publicInitialSix m.base.ipStart) (fun rel => rel.kept) _ _ x ⟨_, ip.1⟩ whole
   refine ⟨?_, udpOk⟩
   cases x with
   | ProbeDue _ _ => trivial
@@ -346,10 +348,10 @@ theorem publicNet_hands (linked : LinkedRecords m.linkEvents m.ipEvents) :
         simp only [evidenceOk, TcpProtoSpec.HostCalls.tcpArrivalEvidence, ends, TcpProtoSpec.HostCalls.tcpV6Device]
         by_cases large : 1280 ≤ m.base.mtu.val
         · exact .inr large
-        obtain ⟨bytes, mc, took⟩ := ip.v6_transport_from_below whole ends
+        obtain ⟨bytes, mc, took⟩ := ip.1.v6_transport_from_below whole ends
         have records : LinkedRecords (m.linkEvents ++ h₁) (m.ipEvents ++ h₂) := LinkedRecords.append linked lk.records
         have up := StackJoinParts.handed_up_of_came records (List.mem_filterMap.mpr ⟨_, took, rfl⟩)
-        exact .inr (m.base.link.handsV6 (Nat.lt_of_not_ge large) _ _ _ ⟨_, link⟩ up bytes mc rfl)
+        exact .inr (m.base.link.handsV6 (Nat.lt_of_not_ge large) _ _ _ ⟨_, link.1⟩ up bytes mc rfl)
 
 end Ip
 

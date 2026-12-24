@@ -64,7 +64,7 @@ theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w :
     (rows : ∀ {next seen}, PublicPollAt p b next → m.Follows seen next → w next →
       ∃ rows : List (PublicStepRow p), rows.map (·.step) = steps ∧ PublicStepRows p rows m seen next ∧
         PublicEndsMade p rows m next) : PublicPollMade p a b m d made e := by
-  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, here, -, units⟩ := ran
+  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, there, here, -, units⟩ := ran
   have layer := at_.lower.owed.layer
   let owed : IpOwedPoint p.R p.MB := ⟨b.ifaceState.stack.ip⟩
   have ranBy : IpStepsRan steps m.owed owed := ⟨by rwa [layer]⟩
@@ -75,7 +75,7 @@ theorem PublicPollRan.booked {steps : List (IpStepMade p.R p.MB p.UdpTurn)} {w :
   have follows' : m.Follows seen { next with owed := owed } := { follows with }
   obtain ⟨extra, kept⟩ := keep next owed ⟨here, units⟩
   obtain ⟨rows, same, models, ends⟩ := rows reached follows' kept
-  exact ⟨rows, _, seen, by rw [same]; exact listed, ⟨follows', dev, frames, bypass, read, over, limit, reached⟩, extra,
+  exact ⟨rows, _, seen, by rw [same]; exact listed, ⟨follows', dev, frames, bypass, read, over, limit, quiet, reached⟩, extra,
     by rw [same]; exact ranBy, models, ends⟩
 
 /-- A step whose calls send nothing and give IP no unit. It is not UDP's. -/
@@ -97,8 +97,8 @@ theorem PublicPollRan.still_ {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (at_
 theorem PublicPollRan.madeNone (at_ : PublicPollAt p a m)
     (ran : PublicPollRan p a b m d fun next => e next ∧ PublicBookStill m next) :
     PublicPollMade p a b m d (PublicNoSteps p) e := by
-  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, here, still⟩ := ran
-  exact ⟨[], next, seen, rfl, ⟨follows, dev, frames, bypass, read, over, limit, there⟩, here,
+  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, quiet, there, here, still⟩ := ran
+  exact ⟨[], next, seen, rfl, ⟨follows, dev, frames, bypass, read, over, limit, quiet, there⟩, here,
     by rw [still.owed]; exact .none _, .done follows,
     .none (by rw [still.units]; exact (List.append_nil _).symm) (by rw [follows.ended]; exact List.prefix_append ..)
       (at_.accepted_grows there follows) (at_.none_sent there follows still.units) (by simp)⟩

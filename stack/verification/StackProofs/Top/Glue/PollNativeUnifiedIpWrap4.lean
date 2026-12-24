@@ -18,14 +18,15 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- The actual wrapped bytes and ordered IPv4 route are recorded at their
-respective native clocks, with the post-wrap Redirect and capacity intact. -/
-theorem IpNativeUnifiedAt.wrap_v4
+respective native clocks, keeping the quiet-event tail from `l₀`. -/
+theorem IpNativeUnifiedAt.wrap_v4_quiet
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
@@ -36,7 +37,7 @@ theorem IpNativeUnifiedAt.wrap_v4
       NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
@@ -129,11 +130,41 @@ theorem IpNativeUnifiedAt.wrap_v4
   exact ⟨s', out', es, selected, actual, wroteLen, suffix, selectedRoute, six, limits,
     (congrArg (·.host.last6) shEq).trans last6,
     (congrArg (·.host.last6_until) shEq).trans last6Until,
-    ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
+    ⟨⟨c, e4, e6, r4, r6, _, reached⟩,
+      htail.append (fun e he => by
+        simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
+        rcases he with rfl | rfl <;> simp [ev, ageEv, IpEvQuiet])⟩, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
       reached.runsInit after.heldNone
       (fun f member => by rw [← atSt.mtu_eq_base]; exact after.owedWire f member) timed⟩
 
+/-- The actual wrapped bytes and ordered IPv4 route are recorded at their
+respective native clocks, with the post-wrap Redirect and capacity intact. -/
+theorem IpNativeUnifiedAt.wrap_v4
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (destination : rq.destination = .V4 da)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (now : U64) (out : Slice U8)
+    (length : out.length = hd.requested.bytes.val) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' out' es selected, (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
+      out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+      NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
+      s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
+      s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
+        (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨s', out', es, sel, actual, wlen, suf, selR, six, lim, l6, l6u, hrel, timed, onTime⟩ :=
+    atSt.wrap_v4_quiet .refl destination header now out length
+  exact ⟨s', out', es, sel, actual, wlen, suf, selR, six, lim, l6, l6u, hrel.1, timed, onTime⟩
+
+#print axioms IpNativeUnifiedAt.wrap_v4_quiet
 #print axioms IpNativeUnifiedAt.wrap_v4
 
 end StackGlue.Poll

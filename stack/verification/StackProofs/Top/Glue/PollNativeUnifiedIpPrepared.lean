@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
 import StackProofs.Top.Glue.PollEntryIpNativeCapOps
+import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native requested and prepared egress on the unified routed relation. -/
 
@@ -28,6 +29,34 @@ private theorem unified_forall₂_snoc {α β : Type} {P : α → β → Prop}
   | nil => exact .cons hxy .nil
   | cons hab _ ih => exact .cons hab ih
 
+theorem ipNativeUnifiedRel_want_of_header_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    (now : U64) (rq : IpSend U32 Unit)
+    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (header : ∃ o v, (ipTakes R MB).LayerInst.header s rq = ok (o, v)) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' es, (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+      s'.host.six = s.host.six ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨o, v, header⟩ := header
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header _ _ _ = _ at header
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
+  obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
+  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
+  have inv := atSt.inv.toRoutedInv
+  obtain ⟨s', wanted, frame⟩ :=
+    ip_want_of_header_within now rq inv.nowBelowMax inv.ident4Clock inv.ident4Deadline inv.pmtu4 ⟨_, rawHeader⟩
+  refine ⟨s', [], wanted, ?_, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
+  · rcases frame with rfl | ⟨_, _, _, rfl⟩ <;> rfl
+  · rw [List.append_nil]
+    rcases frame with rfl | ⟨_, _, bound, rfl⟩
+    · exact ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩
+    · exact ⟨⟨c, e4, e6, r4, r6, st,
+        { atSt with places := atSt.places.kept rfl, inv := IpNativeRoutedInv.toUnified (IpNativeEvolvedInv.with_wakes inv bound) }⟩, htail⟩
+
 theorem ipNativeUnifiedRel_want_of_header
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -40,21 +69,9 @@ theorem ipNativeUnifiedRel_want_of_header
       s'.host.six = s.host.six ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨o, v, header⟩ := header
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header _ _ _ = _ at header
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
-  obtain ⟨hd, rawHeader, _⟩ := Library.bind_ok_inv header
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have inv := atSt.inv.toRoutedInv
-  obtain ⟨s', wanted, frame⟩ :=
-    ip_want_of_header_within now rq inv.nowBelowMax inv.ident4Clock inv.ident4Deadline inv.pmtu4 ⟨_, rawHeader⟩
-  refine ⟨s', [], wanted, ?_, ?_, (fun _ member => by cases member), (fun recoverable => by simpa using recoverable)⟩
-  · rcases frame with rfl | ⟨_, _, _, rfl⟩ <;> rfl
-  · rw [List.append_nil]
-    rcases frame with rfl | ⟨_, _, bound, rfl⟩
-    · exact ⟨c, e4, e6, r4, r6, st, atSt⟩
-    · exact ⟨c, e4, e6, r4, r6, st,
-        { atSt with places := atSt.places.kept rfl, inv := IpNativeRoutedInv.toUnified (IpNativeEvolvedInv.with_wakes inv bound) }⟩
+  obtain ⟨s', es, wanted, hsix, hrel, hAt, hOn⟩ :=
+    ipNativeUnifiedRel_want_of_header_quiet now rq ⟨rel, .refl⟩ header
+  exact ⟨s', es, wanted, hsix, hrel.1, hAt, hOn⟩
 
 /-! ### Prepared-frame `emit`, `unsent`, and `deferred` -/
 
@@ -72,25 +89,24 @@ def IpNativeUnifiedPreparedFrameFits
       frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 frame.bytes)
 
 /-- Consume the prepared head frame and record its emitted wire bytes on
-`IpNativeUnifiedRel`, emitting `.evolved (.configuredOut eff frame)` followed
-by `.evolved (.normal (.age eff keep4 keep6))`. -/
-theorem ipNativeUnifiedRel_prepared_emit
+`IpNativeUnifiedRel`, keeping the quiet-event tail from `l₀`. -/
+theorem ipNativeUnifiedRel_prepared_emit_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
     (fits : IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h)
     (length : out.length = hd.len.val) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es, (ipTakes R MB).LayerInst.emit s now out = ok (s', out') ∧
       s'.host.six = s.host.six ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  obtain ⟨c, e4, e6, r4, r6, state, related⟩ := rel
+  obtain ⟨⟨c, e4, e6, r4, r6, state, related⟩, htail⟩ := rel
   let stSh : IpEvolvedState := { state with q := withShadowQSix state.q s.host.six e6 }
   have hHeldEq : state.q.six.held = stSh.q.six.held := related.inv.six.held
   have hDefEq : state.q.six.defaultRouter = stSh.q.six.defaultRouter := by
@@ -177,7 +193,10 @@ theorem ipNativeUnifiedRel_prepared_emit
   have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-  refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, hAt, ?_⟩
+  refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨⟨c, e4, e6, r4, r6, after, ?_⟩,
+    htail.append (fun e he => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl <;> simp [ev, ageEvent, IpEvQuiet])⟩, hAt, ?_⟩
   · obtain ⟨⟨⟨_, _, _, stateEq⟩, _⟩, _⟩ := stepAgeSh
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
@@ -208,23 +227,44 @@ theorem ipNativeUnifiedRel_prepared_emit
       (fun k a member _ => related.inv.shadowRouted.sound k a member) hRunsInit invSh'.heldNone
       (fun f member => by simpa only [hMtu] using invSh'.owedWire f member) hAt
 
-/-- Discard the prepared head frame on `IpNativeUnifiedRel`, recording its
-request and refusal via `.evolved (.configuredOutUnsent ...)`. -/
-theorem ipNativeUnifiedRel_prepared_unsent
+/-- Consume the prepared head frame and record its emitted wire bytes on
+`IpNativeUnifiedRel`, emitting `.evolved (.configuredOut eff frame)` followed
+by `.evolved (.normal (.age eff keep4 keep6))`. -/
+theorem ipNativeUnifiedRel_prepared_emit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
-    {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
+    {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
+    (fits : IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (length : out.length = hd.len.val) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' out' es, (ipTakes R MB).LayerInst.emit s now out = ok (s', out') ∧
+      s'.host.six = s.host.six ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
+        (h ++ [.down (.unit hd.requested out'.val)]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨s', out', es, ran, hsix, hrel, hAt, hOn⟩ :=
+    ipNativeUnifiedRel_prepared_emit_quiet now out ⟨rel, .refl⟩ front fits length
+  exact ⟨s', out', es, ran, hsix, hrel.1, hAt, hOn⟩
+
+/-- Discard the prepared head frame on `IpNativeUnifiedRel`, keeping the quiet-event tail from `l₀`. -/
+theorem ipNativeUnifiedRel_prepared_unsent_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
+    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ s' es, (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
       s'.host.six = s.host.six ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es)
         (h ++ [.down (.request hd.requested), .unsent why]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  obtain ⟨c, e4, e6, r4, r6, state, related⟩ := rel
+  obtain ⟨⟨c, e4, e6, r4, r6, state, related⟩, htail⟩ := rel
   let stSh : IpEvolvedState := { state with q := withShadowQSix state.q s.host.six e6 }
   have hHeldEq : state.q.six.held = stSh.q.six.held := related.inv.six.held
   have hDefEq : state.q.six.defaultRouter = stSh.q.six.defaultRouter := by
@@ -280,7 +320,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
   obtain ⟨⟨_, _, _, _, stateEq⟩, _⟩ := stepSh
   have hShape : nextSh = { stSh with q := nextSh.q } := by
     rw [stateEq]
-  refine ⟨s', [ev], ran, hSix', ⟨c, e4, e6, r4, r6, next, {
+  refine ⟨s', [ev], ran, hSix', ⟨⟨c, e4, e6, r4, r6, next, {
     cfgBase := by show c = { nextSh.settings c₀ with gateway4 := nextSh.gateway4, gateway6 := c.gateway6 }
                   rw [hShape]; exact related.cfgBase
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
@@ -297,10 +337,30 @@ theorem ipNativeUnifiedRel_prepared_unsent
     kept := hKept
     now_eq := by
       rw [hNowEq, related.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := by show nextSh.q.aged = s'.host.now.val; rw [hAged', hNowEq]; exact related.aged }⟩, hAt,
+    aged := by show nextSh.q.aged = s'.host.now.val; rw [hAged', hNowEq]; exact related.aged }⟩,
+    htail.snoc (by simp [ev, IpEvQuiet])⟩, hAt,
     ipNativeRouted_onTime_of_runs related.runsInit
       (fun k a member _ => related.inv.shadowRouted.sound k a member) hRunsInit invSh'.heldNone
       (fun f member => by simpa only [hMtu] using invSh'.owedWire f member) hAt⟩
+
+/-- Discard the prepared head frame on `IpNativeUnifiedRel`, recording its
+request and refusal via `.evolved (.configuredOutUnsent ...)`. -/
+theorem ipNativeUnifiedRel_prepared_unsent
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' es, (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
+      s'.host.six = s.host.six ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
+        (h ++ [.down (.request hd.requested), .unsent why]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨s', es, ran, hsix, hrel, hAt, hOn⟩ :=
+    ipNativeUnifiedRel_prepared_unsent_quiet now why ⟨rel, .refl⟩ front
+  exact ⟨s', es, ran, hsix, hrel.1, hAt, hOn⟩
 
 end UnifiedIpCoreOps
 

@@ -198,8 +198,8 @@ private theorem routedOnTimeLog_of_recoverable
     (by rw [splitLog]; simp [List.append_assoc]) runs eventTime
 
 /-- Native preparation keeps the exact reached route configuration, records
-the silent maintenance interval and returns the checked queue head or quiet end. -/
-theorem ipNativeUnifiedAt_prepare_spec
+the silent maintenance interval with quiet events and returns the checked queue head or quiet end. -/
+theorem ipNativeUnifiedAt_prepare_spec_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -212,6 +212,7 @@ theorem ipNativeUnifiedAt_prepare_spec
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es st', m.LayerInst.prepare s now = ok (o, s') ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
+      (∀ e ∈ es, IpEvQuiet e) ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) st'.q.paths) ∧
       (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 st'.q.paths) ∧
       r.At (r.clock l now) es ∧
@@ -234,9 +235,10 @@ theorem ipNativeUnifiedAt_prepare_spec
     simp only [Machines.Rfc.clock, r, ← atSt.now_eq, ← hcall_eq]; omega
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨o, s3, st1, st2, E, sp⟩ := ipNativeUnifiedAt_prepare_stages now atSt hClk
-  obtain ⟨es, st_fin, hAtFin, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :
+  obtain ⟨es, st_fin, hAtFin, hQuiet_es, hRoutesEq, hAt_es, hFinOwed, hFinReasm⟩ :
       ∃ es st_fin,
         IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧
+        (∀ e ∈ es, IpEvQuiet e) ∧
         st_fin.q.paths.routes = st.q.paths.routes ∧
         r.At (r.clock l now) es ∧
         st_fin.q.owed = st2.q.owed ∧ st_fin.q.reasm = st2.q.reasm := by
@@ -264,7 +266,7 @@ theorem ipNativeUnifiedAt_prepare_spec
           Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
         kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
         now_eq := by rw [List.append_nil, hnow_same]; exact atSt.now_eq
-        aged := haged_same }, sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
+        aged := haged_same }, (fun _ hm => nomatch hm), sp.meta_eq.2.2.2.2.2, (fun _ hm => nomatch hm), rfl, rfl⟩
     · have hs3_call : s3.host.now = callNow now := by
         by_cases hEne : E = []
         · rcases sp.now_or with hs | hc
@@ -337,6 +339,7 @@ theorem ipNativeUnifiedAt_prepare_spec
         kept := kept_append_silent_routed hrunInit_fin atSt.kept
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
+        (fun e he => ipEvQuiet_of_preservesSix (IpNativeRoutedEv.preservesSix_of_time_some (hsil_es e he).2.2.2.2)),
         routesFin,
         hAt_fin, by dsimp only [st_fin]; rw [hqFinEq], by dsimp only [st_fin]; rw [hqFinEq]⟩
   have hns_fin : r4 = [] ∨ NoStaleRoute4 (redirOf s3.host) st_fin.q.paths := by
@@ -347,7 +350,7 @@ theorem ipNativeUnifiedAt_prepare_spec
   have hOnTime0 : OnTime r l es (r.clock l now) (r.clock l now) :=
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k r0 hm _ => hinv.sound k r0 hm)
       hAtFin.runsInit hAtFin.inv.shadowRouted.heldNone (fun f hf => by rw [← hMtu]; exact hAtFin.inv.shadowRouted.owedWire f hf) hAt_es
-  refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hns_fin, hclean6_fin, hAt_es, ?_, ?_⟩
+  refine ⟨o, s3, es, st_fin, sp.prep_ok, hAtFin, hQuiet_es, hns_fin, hclean6_fin, hAt_es, ?_, ?_⟩
   · intro hd ho
     refine ⟨hOnTime0, fun hgt1280 => ?_⟩
     cases hq1 : st1.q.owed with
@@ -419,6 +422,71 @@ theorem ipNativeUnifiedAt_prepare_spec
               (fun ip x lim => ip_layer_wake_sixLim (ipMem R MB) ip x lim) hwk1.wake_eq
           exact Or.inr ⟨_, w1, IpEffect.ip_unblocked_effect (ipMem R MB) s3, clearedWake, by omega⟩
 
+/-- Native preparation keeps the exact reached route configuration, records
+the silent maintenance interval and returns the checked queue head or quiet end. -/
+theorem ipNativeUnifiedAt_prepare_spec
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64)
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (hClk : s.host.now.val ≤ callTime now) :
+    let m := ipTakes R MB
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ o s' es st', m.LayerInst.prepare s now = ok (o, s') ∧
+      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
+      (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) st'.q.paths) ∧
+      (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 st'.q.paths) ∧
+      r.At (r.clock l now) es ∧
+      (∀ hd, o = some hd →
+        OnTime r l es (r.clock l now) (r.clock l now) ∧
+        (1280 < s'.host.config.mtu.val → IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h)) ∧
+      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+          (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
+            ¬ r.Due (l ++ es) (r.clock l now)) ∧
+          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) →
+              QuietEnd true m s' (r.Finished (l ++ es)))) := by
+  obtain ⟨o, s', es, st', prep, atFin, _, hns, hclean, hAt, hReady, hNone⟩ :=
+    ipNativeUnifiedAt_prepare_spec_quiet now atSt hClk
+  exact ⟨o, s', es, st', prep, atFin, hns, hclean, hAt, hReady, hNone⟩
+
+/-- Preparation from the existential native relation, keeping the quiet-event tail from `l₀`. -/
+theorem ipNativeUnifiedRel_prepare_spec_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    (now : U64)
+    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (clock : s.host.now.val ≤ callTime now) :
+    let m := ipTakes R MB
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
+      r.At (r.clock l now) es ∧
+      (∀ hd, o = some hd →
+        OnTime r l es (r.clock l now) (r.clock l now) ∧
+        IpNativeUnifiedPreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h) ∧
+      (o = none → OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
+        ((∃ s'', m.pull s' now = ok (.Nothing, s'')) →
+          (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
+            ¬ r.Due (l ++ es) (r.clock l now)) ∧
+          ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
+            r.Recoverable (l ++ es) (r.latest (l ++ es)) →
+              QuietEnd true m s' (r.Finished (l ++ es)))) := by
+  obtain ⟨⟨c, e4, e6, r4, r6, st, reached⟩, htail⟩ := rel
+  obtain ⟨o, s', es, st', actual, after, hquiet, _, _, timed, prepared, quiet⟩ :=
+    ipNativeUnifiedAt_prepare_spec_quiet now reached clock
+  refine ⟨o, s', es, actual, ⟨⟨c, e4, e6, r4, r6, st', after⟩, htail.append hquiet⟩, timed, ?_, quiet⟩
+  intro hd eq
+  obtain ⟨onTime, head⟩ := prepared hd eq
+  refine ⟨onTime, ?_⟩
+  by_cases small : s'.host.config.mtu.val ≤ 1280
+  · exact ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280 small
+  · exact head (by omega)
 
 /-- Preparation from the existential native relation supplies the frame-fit
 condition for every prepared header and retains the exact quiet continuation. -/
@@ -444,16 +512,9 @@ theorem ipNativeUnifiedRel_prepare_spec
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
-  obtain ⟨c, e4, e6, r4, r6, st, reached⟩ := rel
-  obtain ⟨o, s', es, st', actual, after, _, _, timed, prepared, quiet⟩ :=
-    ipNativeUnifiedAt_prepare_spec now reached clock
-  refine ⟨o, s', es, actual, ⟨c, e4, e6, r4, r6, st', after⟩, timed, ?_, quiet⟩
-  intro hd eq
-  obtain ⟨onTime, head⟩ := prepared hd eq
-  refine ⟨onTime, ?_⟩
-  by_cases small : s'.host.config.mtu.val ≤ 1280
-  · exact ipNativeUnifiedPreparedFrameFits_of_mtu_le_1280 small
-  · exact head (by omega)
+  obtain ⟨o, s', es, actual, hrel, timed, ready, quiet⟩ :=
+    ipNativeUnifiedRel_prepare_spec_quiet now ⟨rel, .refl⟩ clock
+  exact ⟨o, s', es, actual, hrel.1, timed, ready, quiet⟩
 
 end UnifiedPrepareFull
 

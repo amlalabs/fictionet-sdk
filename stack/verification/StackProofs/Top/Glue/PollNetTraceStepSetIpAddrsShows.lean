@@ -234,7 +234,7 @@ private theorem link_configure_staged_quiet {p : PublicProfile} {base : PublicBa
 
 /-- An accepted `Stack.configure` produces the exact singleton IP commit event and Link events
 that contain no station or neighbour event. -/
-private theorem PublicLowerReached.configured_exact {p : PublicProfile} {before next : p.Iface} {m : PublicModel p}
+theorem PublicLowerReached.configured_exact {p : PublicProfile} {before next : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p before m) {requested : iface.Addressing} {deferred accepted : Bool}
     (ran : NativeInterfaceConfigureRun before next requested deferred accepted) :
     ∃ target link ip owed,

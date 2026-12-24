@@ -1,0 +1,110 @@
+import StackProofs.Top.Glue.PollNetTraceReplay
+import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
+
+/-! # Quiet Link and IP event predicate for public poll steps
+
+Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
+`pollMaintenance`) leaves `cx.addressing` unchanged, never turns a clean
+`changed = false` interface dirty, emits no IP setting event, emits no Link
+station or neighbour event, emits only quiet IP and normal Link events when no
+deferred configuration was pending (`before.ifaceState.changed = false`), and
+attributes every IP configuration commit to a deferred `routes_due` call. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open IpLayerTop LinkLayerForm
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- Quiet-log invariant preserved across every native step of a public poll. -/
+structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
+    (seen : List (PublicObservation p)) : Prop where
+  changed : after.ifaceState.changed = true → before.ifaceState.changed = true
+  addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing
+  noIpSetting : ∀ e ∈ PublicObservation.ipSteps seen, ∀ ev, e ≠ .evolved (.setting ev)
+  linkQuiet : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvQuiet e
+  whenUnchanged : before.ifaceState.changed = false →
+    (∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e) ∧
+    (∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
+  commitOfRoutes : ∀ ch, .evolved (.commit ch) ∈ PublicObservation.ipSteps seen →
+    before.ifaceState.changed = true ∧
+    ∃ timed configured : p.Iface,
+      iface.InterfaceOf.routes_due timed = ok configured ∧
+      timed.cx.addressing = before.ifaceState.cx.addressing ∧
+      ch = commitOf timed.stack configured.stack
+
+theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
+    PublicPollQuiet state state [] where
+  changed := id
+  addressing := rfl
+  noIpSetting _ h := nomatch h
+  linkQuiet _ h := nomatch h
+  whenUnchanged _ := ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+  commitOfRoutes _ h := nomatch h
+
+theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
+    {seen : List (PublicObservation p)}
+    (hch : after.ifaceState.changed = before.ifaceState.changed)
+    (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
+    (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e) :
+    PublicPollQuiet before after seen where
+  changed h := hch ▸ h
+  addressing := haddr
+  noIpSetting e he := (hip e he).1
+  linkQuiet e he := (hlink e he).quiet
+  whenUnchanged _ := ⟨hip, hlink⟩
+  commitOfRoutes ch hmem := ((hip _ hmem).2 ch rfl).elim
+
+theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
+    {seen : List (PublicObservation p)}
+    (hch : after.ifaceState.changed = before.ifaceState.changed)
+    (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
+    (hip : PublicObservation.ipSteps seen = [])
+    (hlink : PublicObservation.linkSteps seen = []) :
+    PublicPollQuiet before after seen :=
+  .of_normal hch haddr (by rw [hip]; exact fun _ h => nomatch h) (by rw [hlink]; exact fun _ h => nomatch h)
+
+theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
+    {seen₁ seen₂ : List (PublicObservation p)}
+    (h₁ : PublicPollQuiet a b seen₁) (h₂ : PublicPollQuiet b c seen₂) :
+    PublicPollQuiet a c (seen₁ ++ seen₂) where
+  changed hc := h₁.changed (h₂.changed hc)
+  addressing := h₂.addressing.trans h₁.addressing
+  noIpSetting e he := by
+    rw [PublicObservation.ipSteps, List.filterMap_append] at he
+    rcases List.mem_append.mp he with h | h
+    · exact h₁.noIpSetting e h
+    · exact h₂.noIpSetting e h
+  linkQuiet e he := by
+    rw [PublicObservation.linkSteps, List.filterMap_append] at he
+    rcases List.mem_append.mp he with h | h
+    · exact h₁.linkQuiet e h
+    · exact h₂.linkQuiet e h
+  whenUnchanged ha := by
+    have hb : b.ifaceState.changed = false := by
+      cases hbc : b.ifaceState.changed with
+      | false => rfl
+      | true => exact absurd (h₁.changed hbc) (by rw [ha]; decide)
+    obtain ⟨hip₁, hlink₁⟩ := h₁.whenUnchanged ha
+    obtain ⟨hip₂, hlink₂⟩ := h₂.whenUnchanged hb
+    refine ⟨fun e he => ?_, fun e he => ?_⟩
+    · rw [PublicObservation.ipSteps, List.filterMap_append] at he
+      rcases List.mem_append.mp he with h | h
+      · exact hip₁ e h
+      · exact hip₂ e h
+    · rw [PublicObservation.linkSteps, List.filterMap_append] at he
+      rcases List.mem_append.mp he with h | h
+      · exact hlink₁ e h
+      · exact hlink₂ e h
+  commitOfRoutes ch he := by
+    rw [PublicObservation.ipSteps, List.filterMap_append] at he
+    rcases List.mem_append.mp he with h | h
+    · exact h₁.commitOfRoutes ch h
+    · obtain ⟨hb, timed, configured, hdue, haddr, hch⟩ := h₂.commitOfRoutes ch h
+      exact ⟨h₁.changed hb, timed, configured, hdue, haddr.trans h₁.addressing, hch⟩
+
+#print axioms PublicPollQuiet.trans
+
+end StackGlue.Poll

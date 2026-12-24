@@ -43,14 +43,16 @@ private theorem firstHop6_of_routed_header
     rwa [clean.staticRoutePathView_eq (redirOf s.host) empty] at first
 
 /-- A selected IPv6 header that is refused below records its exact request,
-native first hop, byte count and refusal on the reached native state. -/
-theorem IpNativeUnifiedAt.headerRefusal_v6
+native first hop, byte count and refusal on the reached native state, keeping
+the quiet-event tail from `l₀`. -/
+theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
@@ -58,7 +60,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     ∃ g, headerRefusal (ipLayer R MB) s hd.len selectedLink f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
       ∀ now : U64, ∃ es,
-        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
+        IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
@@ -107,11 +109,36 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     intro e member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
-  exact ⟨[ev], ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
+  exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix sendEv_preservesSix)⟩, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
       reached.runsInit atSt.inv.shadowRouted.heldNone
       (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
 
+/-- A selected IPv6 header that is refused below records its exact request,
+native first hop, byte count and refusal on the reached native state. -/
+theorem IpNativeUnifiedAt.headerRefusal_v6
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (destination : rq.destination = .V6 da)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (f : SendRefusal) (selectedLink : Bool) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ g, headerRefusal (ipLayer R MB) s hd.len selectedLink f = ok g ∧
+      sendRefusalOf g = sendRefusalOf f ∧
+      ∀ now : U64, ∃ es,
+        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
+          (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨g, refused, reason, rest⟩ := atSt.headerRefusal_v6_quiet .refl destination header f selectedLink
+  refine ⟨g, refused, reason, fun now => ?_⟩
+  obtain ⟨es, hrel, timed, onTime⟩ := rest now
+  exact ⟨es, hrel.1, timed, onTime⟩
+
+#print axioms IpNativeUnifiedAt.headerRefusal_v6_quiet
 #print axioms IpNativeUnifiedAt.headerRefusal_v6
 
 end StackGlue.Poll

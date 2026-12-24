@@ -63,7 +63,7 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
 /-- The joined layers where nothing has passed: each layer at its history. -/
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {state : p.State} {control : Control}
-    (link : ∃ es, m.base.link.Rel₁ (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
+    (link : ∃ es, LinkNormalFrom m.base.link.Rel₁ m.linkLog (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
     (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -118,6 +118,8 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     timeRead := by change _ = ok stack.last_now; rw [clock]; exact at_.lower.timeRead
     installed := at_.lower.installed.of_same (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run)
     limit
+    changed := rfl
+    addressing := rfl
     table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
     rooms := at_.udp.rooms.aged p.storage.udpEntries table
     synced }
@@ -157,13 +159,14 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         rcases at_.lower.lower with staged | aligned
         · exact ⟨_, .inr ⟨_, staged.link, staged.targetTime, rfl⟩, m.base.linkClock.at_target staged.link, staged.ip⟩
         · exact ⟨_, .inl rfl, aligned.link, aligned.ip⟩
-      obtain ⟨_, told, ipNext⟩ := (spec m).unblocked ipRel
+      obtain ⟨_, told, ipNext⟩ := (spec m).unblocked ⟨ipRel, .refl⟩
       obtain rfl := Library.ok_inj (told.symm.trans over.ip)
       obtain ⟨_, heard, pair⟩ := (publicTransports_lawful (m := m) (T := before.ifaceState.stack.last_now)
         (public_udp_lawful_since p)).unblocked (at_.transports synced initControl)
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
-      refine PublicJoinedSince.at_rest (over.linkWent at_.lower.medium from_ rel) ⟨ipNext, rfl⟩ ?_ ?_
+      obtain ⟨es, linkNext, linkNorm⟩ := over.linkWent_normal at_.lower.medium from_ rel
+      refine PublicJoinedSince.at_rest ⟨es, linkNext, EventTailFrom.refl.append linkNorm⟩ ⟨ipNext, rfl⟩ ?_ ?_
       · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1

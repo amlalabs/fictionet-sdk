@@ -20,25 +20,41 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Exact native Done receipt, including the reached capacity-aware
-cursor and the actual interval of the emitted IPv6 history. -/
-def IpNativeUnifiedV6Done
+/-- Parameterized Done receipt over any state relation `Rel`. -/
+def IpNativeUnifiedV6DoneOn
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {six₀ : StartSix}
+    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (p : Slice U8) (mc : Bool) : Prop :=
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
     ∃ s' es, (ipTakes R MB).arrive s now (.Packet packet) = ok (.Done, s') ∧
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ [.below (.Packet packet)]) ∧
+      Rel s' (l ++ es) (h ++ [.below (.Packet packet)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
-/-- Record an exact receive whose body returns Done or Aeneas Up without
-further native or model mutation beyond the actual conditional route clock.
-The receive is judged by the host that accepts the packet at that clock, so
-its event names the address taken in, if there is one. -/
-theorem IpNativeUnifiedAt.arrive_v6_observed
+/-- Exact native Done receipt, including the reached capacity-aware
+cursor and the actual interval of the emitted IPv6 history. -/
+abbrev IpNativeUnifiedV6Done
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (now : U64) (p : Slice U8) (mc : Bool) : Prop :=
+  IpNativeUnifiedV6DoneOn (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+    (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now p mc
+
+/-- Quiet-tail Done receipt over `IpQuietFrom (IpNativeUnifiedRel ...) l₀`. -/
+abbrev IpNativeUnifiedV6DoneQuiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} (l₀ : List IpNativeRoutedEv)
+    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (now : U64) (p : Slice U8) (mc : Bool) : Prop :=
+  IpNativeUnifiedV6DoneOn (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+    (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h now p mc
+
+/-- Quiet-tail version of `arrive_v6_observed`: also certifies `∀ e ∈ es, IpEvQuiet e`. -/
+theorem IpNativeUnifiedAt.arrive_v6_observed_quiet
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (p : Slice U8) (mc : Bool)
@@ -64,6 +80,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es)
         (h ++ .below (.Packet packet) :: answer (u.elim .Done .Up)) { st with q := q' } ∧
+      (∀ e ∈ es, IpEvQuiet e) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r packet
   let mem := ipMem R MB
@@ -198,9 +215,68 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
     rw [shadow] at some_ ⊢
     rw [v6_arrival_clock_of_routes atSt.inv.shadowRouted now monotone setNow some_, callNow_val]
     rfl
-  exact ⟨u, out, s', pre ++ [ev], _, by rw [shadow]; exact read, moved, actual, six, limits, reached, timed,
+  exact ⟨u, out, s', pre ++ [ev], _, by rw [shadow]; exact read, moved, actual, six, limits, reached,
+    fun e he => ipEvQuiet_of_preservesSix (preserves e he), timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k re hm _ => atSt.inv.shadowRouted.sound k re hm)
       reached.runsInit inv.heldNone (fun f hf => by rw [← mtu]; exact inv.owedWire f hf) timed⟩
+
+/-- Record an exact receive whose body returns Done or Aeneas Up without
+further native or model mutation beyond the actual conditional route clock.
+The receive is judged by the host that accepts the packet at that clock, so
+its event names the address taken in, if there is one. -/
+theorem IpNativeUnifiedAt.arrive_v6_observed
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
+    (readback : StackDifftest.StackHost R MB → Option (fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) → Upward → Prop)
+    (receive : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
+      let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
+      ∃ u out, readback s1.host u out ∧
+        v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (u.elim .Done .Up, s1) ∧
+        Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
+          (.recv6 (wire p.val) mc out) q1 ∧
+        List.Forall₂ RfcFormIpReading.ipReading.up
+          (ups ((.below (.Packet (.Ipv6 p mc)) :: answer (u.elim .Done .Up)) : List IpEv))
+          (ipNativeRoutedUp c₀ (.evolved (.normal (.recv6 (wire p.val) mc out))))) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
+    ∃ u out s' es q', readback (withShadowSix s' e6).host u out ∧
+      (s'.host.routes6_len ≠ 0#usize → s'.host.now.val = callTime now) ∧
+      (ipTakes R MB).arrive s now (.Packet packet) = ok (u.elim .Done .Up, s') ∧
+      s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
+      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es)
+        (h ++ .below (.Packet packet) :: answer (u.elim .Done .Up)) { st with q := q' } ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) :=
+  let ⟨u, out, s', es, q', h1, h2, h3, h4, h5, h6, _, h7, h8⟩ :=
+    atSt.arrive_v6_observed_quiet now p mc monotone readback receive
+  ⟨u, out, s', es, q', h1, h2, h3, h4, h5, h6, h7, h8⟩
+
+theorem IpNativeUnifiedAt.arrive_v6_done_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l₀ s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
+    (done : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
+      let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
+      v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
+      Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
+        (.recv6 (wire p.val) mc .none) q1) :
+    IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      (ctor := ctor) l₀ s l h now p mc := by
+  unfold IpNativeUnifiedV6DoneQuiet IpNativeUnifiedV6DoneOn
+  obtain ⟨u, out, s', es, q', ⟨eq, _⟩, _, actual, six, limits, reached, hq, timed, onTime⟩ :=
+    atSt.arrive_v6_observed_quiet now p mc monotone (fun _ u out => u = none ∧ out = .none) (by
+      intro s1 q1 inv
+      obtain ⟨received, step⟩ := done inv
+      exact ⟨none, .none, ⟨rfl, rfl⟩, received, step, .nil⟩)
+  subst u
+  exact ⟨s', es, actual, six, limits, ⟨⟨c, e4, e6, r4, r6, { st with q := q' }, reached⟩, htail.append hq⟩, timed, onTime⟩
 
 theorem IpNativeUnifiedAt.arrive_v6_done
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
@@ -214,15 +290,31 @@ theorem IpNativeUnifiedAt.arrive_v6_done
       Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
         (.recv6 (wire p.val) mc .none) q1) :
     IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
-      (ctor := ctor) s l h now p mc := by
-  unfold IpNativeUnifiedV6Done
-  obtain ⟨u, out, s', es, q', ⟨eq, _⟩, _, actual, six, limits, reached, timed, onTime⟩ :=
-    atSt.arrive_v6_observed now p mc monotone (fun _ u out => u = none ∧ out = .none) (by
-      intro s1 q1 inv
-      obtain ⟨received, step⟩ := done inv
-      exact ⟨none, .none, ⟨rfl, rfl⟩, received, step, .nil⟩)
-  subst u
-  exact ⟨s', es, actual, six, limits, ⟨c, e4, e6, r4, r6, { st with q := q' }, reached⟩, timed, onTime⟩
+      (ctor := ctor) s l h now p mc :=
+  let ⟨s', es, h1, h2, h3, h4, h5, h6⟩ := atSt.arrive_v6_done_quiet (l₀ := l) (.refl) now p mc monotone done
+  ⟨s', es, h1, h2, h3, h4.1, h5, h6⟩
+
+theorem IpNativeUnifiedAt.arrive_v6_terminal_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l₀ s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
+    (header : fictionet_proto_ip.ipv6.Packet)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (terminal : (∃ at_, header.tail = .NoNext at_) ∨
+      (∃ pr at_, header.tail = .Ipsec pr at_) ∨
+      (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
+    IpNativeUnifiedV6DoneQuiet (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      (ctor := ctor) l₀ s l h now p mc :=
+  atSt.arrive_v6_done_quiet htail now p mc monotone
+    (fun {s1 _} inv => by
+      by_cases accepted :
+          Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
+      · exact native_v6_arrive_no_delivery inv (callNow now) p mc header decode accepted terminal
+      · exact ⟨(native_v6_arrive_not_accepted inv (callNow now) p mc accepted).1,
+          recv6_nothing fun _ _ taken => absurd taken.2.1 accepted⟩)
 
 /-- The actual no-next-header, IPsec and oversized upper terminals
 return Done at native capacity, whether the host accepts them or not. -/
@@ -239,12 +331,8 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
     IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc :=
-  atSt.arrive_v6_done now p mc monotone
-    (fun {s1 _} inv => by
-      by_cases accepted :
-          Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
-      · exact native_v6_arrive_no_delivery inv (callNow now) p mc header decode accepted terminal
-      · exact ⟨(native_v6_arrive_not_accepted inv (callNow now) p mc accepted).1,
-          recv6_nothing fun _ _ taken => absurd taken.2.1 accepted⟩)
+  let ⟨s', es, h1, h2, h3, h4, h5, h6⟩ :=
+    atSt.arrive_v6_terminal_quiet (l₀ := l) (.refl) now p mc monotone header decode terminal
+  ⟨s', es, h1, h2, h3, h4.1, h5, h6⟩
 
 end StackGlue.Poll

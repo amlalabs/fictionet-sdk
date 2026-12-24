@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalFragment
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Held
+import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Recording closed native reassembly continuations on the capacity-bearing state. -/
 
@@ -24,10 +25,11 @@ structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List Ip
   down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))
 
 /-- Close the relative fragment history on the native capacity-bearing state,
-ageing the model only when the exact native clock requires it. -/
-theorem IpNativeUnifiedAt.close_v6_fragment
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+keeping the quiet-event tail from `l₀`. -/
+theorem IpNativeUnifiedAt.close_v6_fragment_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     {s' : StackDriven.IpState R MB} {q' : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
     (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
       (IpNativeRoutedStep c₀) es { st with q := q' })
@@ -41,7 +43,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
     (sync : (q'.aged = s'.host.now.val ∧
       s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨ s'.host.now.val = t) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-    ∃ extra, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ (es ++ extra)) (h ++ xs) ∧
+    ∃ extra, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ (es ++ extra)) (h ++ xs) ∧
       r.At t (es ++ extra) ∧ OnTime r l (es ++ extra) t t := by
   intro r
   have close {out : Whole.State} {log : List IpNativeRoutedEv}
@@ -53,10 +55,12 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (reasm : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) out.reasm)
       (clock : s'.host.now.val = r.latest (l ++ log)) (aged : out.aged = s'.host.now.val)
       (atTime : r.At t log) :
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ log) (h ++ xs) ∧ OnTime r l log t t := by
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ log) (h ++ xs) ∧
+        OnTime r l log t t := by
     have result := atSt.of_routed_shadow_suffix ran obs.six live six limits redirect paths reasm
       clock aged obs.below obs.above obs.up obs.down
-    exact ⟨⟨c, e4, e6, r4, r6, _, result⟩,
+    exact ⟨⟨⟨c, e4, e6, r4, r6, _, result⟩,
+        htail.append (fun e he => ipEvQuiet_of_preservesSix (obs.six e he))⟩,
       ipNativeRouted_onTime_of_runs atSt.runsInit (fun k entry member _ => atSt.inv.shadowRouted.sound k entry member)
         result.runsInit live.heldNone
         (fun f member => by rw [← atSt.mtu_eq_base]; exact live.owedWire f member) atTime⟩
@@ -102,6 +106,31 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       (by rw [read]; exact routes) (by rw [read]; exact entries) clock (by rw [read]) atTime
     exact ⟨[age], rel, atTime, onTime⟩
 
+/-- Close the relative fragment history on the native capacity-bearing state,
+ageing the model only when the exact native clock requires it. -/
+theorem IpNativeUnifiedAt.close_v6_fragment
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    {s' : StackDriven.IpState R MB} {q' : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
+    (run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
+      (IpNativeRoutedStep c₀) es { st with q := q' })
+    (shows : UnifiedFragmentSuffix c₀ h xs es)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s' e6) q')
+    (six : s'.host.six = s.host.six) (limits : s'.host.address_limits = s.host.address_limits)
+    (redirect : redirOf s'.host = redirOf s.host) (routes : q'.paths.routes = st.q.paths.routes)
+    (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q'.reasm)
+    (t : Nat) (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es)
+    (reached : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
+    (sync : (q'.aged = s'.host.now.val ∧
+      s'.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es)) ∨ s'.host.now.val = t) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ extra, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ (es ++ extra)) (h ++ xs) ∧
+      r.At t (es ++ extra) ∧ OnTime r l (es ++ extra) t t := by
+  obtain ⟨extra, rel, atTime, onTime⟩ :=
+    atSt.close_v6_fragment_quiet .refl run shows inv six limits redirect routes entries t timed reached sync
+  exact ⟨extra, rel.1, atTime, onTime⟩
+
+#print axioms IpNativeUnifiedAt.close_v6_fragment_quiet
 #print axioms IpNativeUnifiedAt.close_v6_fragment
 
 end StackGlue.Poll

@@ -30,7 +30,8 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
     have idle : PublicPollMade p ⟨s, d, ss⟩ ⟨s, d₁, ss⟩ m (PublicDeviceTook p now ⟨s, d, ss⟩ ⟨s, d₁, ss⟩) (PublicNoSteps p)
         (PublicSynced p ⟨s, d₁, ss⟩) := PublicPollRan.madeNone at_ (d := PublicDeviceTook p now ⟨s, d, ss⟩ ⟨s, d₁, ss⟩) (e := PublicSynced p ⟨s, d₁, ss⟩)
       ⟨m, [], .refl m, ⟨[], .none none_, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here),
-        (fun _ here => nomatch here), rfl, ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, synced, rfl, rfl, rfl⟩
+        (fun _ here => nomatch here), rfl, PublicPollQuiet.of_empty rfl rfl rfl rfl,
+        ⟨at_.lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩, synced, rfl, rfl, rfl⟩
     exact idle.map fun _ none => by rw [show _ = [] from none]; exact .stop none_
   | @step s stack d d₁ d₂ ss ss₁ received frame result taken delivered released _ ih =>
     have branch : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧

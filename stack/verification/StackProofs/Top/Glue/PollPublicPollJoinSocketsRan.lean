@@ -71,8 +71,10 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     change next.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
   refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
-    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl, ⟨{ at_.lower with }, ?_, ?_, ?_,
-      .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
+    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
+    PublicPollQuiet.of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
+      (by simp [PublicObservation.linkSteps, List.filterMap_map]),
+    ⟨{ at_.lower with }, ?_, ?_, ?_, .inl synced⟩, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, (List.append_nil _).symm⟩
   · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
       PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
       PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]

@@ -81,7 +81,7 @@ theorem InEgress.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (no
       InEgress b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ := by
   obtain ⟨m, base, reached, synced, holds, clock⟩ := live
   obtain ⟨went, stack, dev, run, kept⟩ := reached.lower_step_returns (base ▸ sends) holds now
-  obtain ⟨next, _, follows, _, _, _, _, _, _, there, _⟩ := public_poll_step_laws p |>.lowerStep run m reached
+  obtain ⟨next, _, follows, _, _, _, _, _, _, _, there, _⟩ := public_poll_step_laws p |>.lowerStep run m reached
   refine ⟨went, stack, dev, run, next, follows.base.trans base, there, ?_, kept, (lower_step_keeps_last_now _ _ run).1.trans clock⟩
   unfold PublicSynced at synced ⊢
   rw [follows.base]; exact synced

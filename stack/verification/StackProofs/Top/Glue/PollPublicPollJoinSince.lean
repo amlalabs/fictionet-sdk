@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
 import StackProofs.Top.Glue.PollPublicPollJoinStill
+import StackProofs.Top.Glue.PollNetTraceStepQuietLink
 
 /-! # The joined layers from the state where a native step began
 
@@ -139,10 +140,10 @@ end Since
 
 variable {p : PublicProfile}
 
-/-- IP at its relation. -/
+/-- IP at its relation, tracking that every IP event appended after `m.ipLog` is quiet. -/
 def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.R p.MB) (l : List IpNativeRoutedEv)
     (h : List IpEv) : Prop :=
-  IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart ip l h
+  IpQuietFrom (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart) m.ipLog ip l h
 
 /-- The same, where the log has sent no owed message since `m`. -/
 abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.R p.MB → List IpNativeRoutedEv → List IpEv → Prop :=
@@ -221,7 +222,7 @@ def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB 
   ChainInv (networkStill p.R p.MB)
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipStill p.R p.MB) (LayerSince m.base.link.Rel₁ m.linkLog m.linkEvents)
+      (ChainInv linkTakes (ipStill p.R p.MB) (LayerSince (LinkNormalFrom m.base.link.Rel₁ m.linkLog) m.linkLog m.linkEvents)
         (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst

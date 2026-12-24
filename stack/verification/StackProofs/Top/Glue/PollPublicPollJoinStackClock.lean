@@ -20,10 +20,12 @@ variable {p : PublicProfile}
 theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p} {extra : PublicModel p → Prop}
     (dev : after.dev = before.dev)
     (limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
+    (changed : after.ifaceState.changed = before.ifaceState.changed)
+    (addressing : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (at_ : PublicPollAt p after m) (holds : extra m) :
     PublicPollRan p before after m (PublicNoDevice before after) extra :=
   ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
-    by simp [PublicObservation.framesOverLimit], limit, at_, holds⟩
+    by simp [PublicObservation.framesOverLimit], limit, PublicPollQuiet.of_empty changed addressing rfl rfl, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
 theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
@@ -55,7 +57,9 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · rw [cx]; exact at_.lower.deviceMtu
     · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)
     · rw [stack]; exact at_.lower.owed
-  exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack])
+  have changed : timed.changed = before.ifaceState.changed := by
+    cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
+  exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack]) changed (by rw [cx])
     (PublicReached.clocked (state := before.withIface timed) ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩
       timed.stack.last_now) ⟨rfl, rfl, rfl⟩
 

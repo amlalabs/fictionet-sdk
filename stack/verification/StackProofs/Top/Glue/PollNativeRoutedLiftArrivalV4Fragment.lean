@@ -216,8 +216,8 @@ theorem routedV4View_self
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {st : IpEvolvedState} (base : RoutedV4Base c₀ c e4 r4 r6 st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six st.q.six
+    {st : IpEvolvedState} {l₀ : List IpNativeRoutedEv} (base : RoutedV4Base c₀ c e4 r4 r6 st) :
+    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six st.q.six l₀
       (IpNativeRoutedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (fun a b => a = b ∧ IpPlaces six₀ a) where
   sixHeld := rfl
   sixDefault := rfl
@@ -226,7 +226,7 @@ theorem routedV4View_self
   held := fun reads run => reads.1 ▸ run
   heldRefused := fun reads run => reads.1 ▸ run
   release := fun ⟨same, places⟩ run => by subst same; exact ⟨_, run, rfl, places.kept (by keeps_places)⟩
-  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest => by
+  close := fun {a b q l h} ⟨same, places⟩ ready six runs kept latest _ => by
     subst same
     have state : ({ q with six := st.q.six } : Whole.State) = q := by rw [← six]
     rw [state] at runs
@@ -297,9 +297,9 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
   have at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
   rw [at_] at arrival
-  exact RoutedV4Arrival.arrives (routedV4View_self base) base ⟨rfl, atSt.places⟩
+  exact RoutedV4Arrival.arrives (routedV4View_self (l₀ := l) base) base ⟨rfl, atSt.places⟩
     { runs := atSt.runs, kept := atSt.kept, latest := atSt.now_eq, six := rfl
-      sound := fun k r member _ => atSt.inv.sound k r member }
+      sound := fun k r member _ => atSt.inv.sound k r member, tail := .refl }
     (ipNativeRoutedAt_waiting_of_leftOwed now atSt noStale clock) run arrival
 
 end

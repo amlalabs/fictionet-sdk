@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollNetTraceTcpFrame
 import StackProofs.Top.Glue.PollNetTraceUdpRecv
 import StackProofs.Top.Glue.PollNetTraceUdpSendAccept
@@ -22,14 +23,6 @@ namespace StackGlue.Poll
 open private lifted_app_events app_events_below seen_tcp seen_others from StackProofs.Top.Glue.PollNetTraceTcpFrame
 open private received_finish_nothing received_host_items from StackProofs.Top.Glue.PollNetTraceUdpRecv
 open private seen_udp send_items_lifted send_items_below send_items_finish from StackProofs.Top.Glue.PollNetTraceUdpSendAccept
-
-/-- An IP log event is neither a setting change nor a configuration commit. -/
-def IpEvQuiet (e : IpNativeRoutedEv) : Prop :=
-  (∀ ev, e ≠ .evolved (.setting ev)) ∧ (∀ c, e ≠ .evolved (.commit c))
-
-/-- A Link log event is neither a station address change nor a taught neighbour. -/
-def LinkEvQuiet (e : LinkConfigEv) : Prop :=
-  (∀ a, e ≠ .directSetAddress a) ∧ (∀ a m clk, e ≠ .directLearn4 a m clk)
 
 /-- What `seen` shows holds no IP setting or commit event and no Link station or neighbour event. -/
 def PublicSeenQuiet {p : PublicProfile} (seen : List (PublicObservation p)) : Prop :=

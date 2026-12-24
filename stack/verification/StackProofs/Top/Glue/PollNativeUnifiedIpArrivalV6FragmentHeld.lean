@@ -61,11 +61,12 @@ private theorem held_step {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} 
     exact arrivalEv6_step (st := st) (q := st.q) host ordinary (.inl (aged rfl).symm) (fun no => absurd rfl no)
       taken.takes (fun _ none => by cases none) (by rw [plain, plain]; exact step) other quiet
 
-/-- Releasing a held IPv6 reassembly exposes the exact relative native run.
-The closure supplies the history and resumes the reached capacity-bearing cursor. -/
-theorem routed_v6_fragment_heldThen
+/-- Releasing a held IPv6 reassembly exposes the exact relative native run
+for any target relation `Rel`. -/
+theorem routed_v6_fragment_heldThen_on
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {six₀ : StartSix}
+    {Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s real : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
@@ -89,11 +90,11 @@ theorem routed_v6_fragment_heldThen
       qF.paths.routes = st.q.paths.routes →
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At s.host.now.val es →
       ∃ s' es', (ipTakes R MB).HoldsInst.release real now answer = ok s' ∧
-        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es') (h ++ xs) ∧
+        Rel s' (l ++ es') (h ++ xs) ∧
         (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At s.host.now.val es' ∧
         OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es' s.host.now.val s.host.now.val) :
     HeldThen (ipTakes R MB) (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀)
-      RfcFormIpReading.ipBackUp (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) real l h now := by
+      RfcFormIpReading.ipBackUp Rel real l h now := by
   let mem := ipMem R MB
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := s.host.now.val
@@ -176,7 +177,7 @@ theorem routed_v6_fragment_heldThen
       (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
       (timed : r.At t es) :
       ∃ s' es', (ipTakes R MB).HoldsInst.release real now answer = ok s' ∧
-        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es') (h ++ xs) ∧
+        Rel s' (l ++ es') (h ++ xs) ∧
         r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
     rw [clock]
     exact close native runs obs inv nowF redirect reasm paths timed
@@ -230,7 +231,7 @@ theorem routed_v6_fragment_heldThen
           (above : tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) [.above (.refusal why)] =
             [.handBack (wire dg.packet.val) (castOf dg.link) (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
           ∃ s'' es', (ipTakes R MB).HoldsInst.release real now (some (some which)) = ok s'' ∧
-            IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.up (.record held.u), .above (.refusal why)]) ∧
+            Rel s'' (l ++ es') (h ++ [.up (.record held.u), .above (.refusal why)]) ∧
             r.At (r.clock l now) es' ∧ OnTime r l es' (r.clock l now) (r.clock l now) := by
         obtain ⟨packet, link, accepted, limit⟩ := transport pr dg isTransport
         obtain ⟨eff, _, tick⟩ := host_tick_val mem s.host now
@@ -298,6 +299,41 @@ theorem routed_v6_fragment_heldThen
       · obtain ⟨s2, es, native, related⟩ := refusing pr dg .Port isTransport
           (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
         exact ⟨some .Port, (routed_held_refused_transport real pr dg).2, s2, es, native, related⟩
+
+/-- Releasing a held IPv6 reassembly exposes the exact relative native run.
+The closure supplies the history and resumes the reached capacity-bearing cursor. -/
+theorem routed_v6_fragment_heldThen
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s real : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64) (shadow : withShadowSix real e6 = s)
+    (cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (addrs4 : st.addrs4 = e4) (routes6 : st.routes6 = r6)
+    (clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = s.host.now.val)
+    (reached : callTime now ≤ s.host.now.val)
+    {address : Option U128} (takenHere : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address)
+    (agedHere : address.isSome = true → st.q.aged = s.host.now.val)
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+      (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address }))
+    (close : ∀ {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv}
+      {xs : List IpEv} {answer : Option (Option Refused)},
+      (ipTakes R MB).HoldsInst.release s now answer = ok sF →
+      Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := qF } →
+      UnifiedFragmentSuffix c₀ h xs es →
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF → sF.host.now.val = s.host.now.val →
+      redirOf sF.host = redirOf s.host →
+      qF.reasm = st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)) →
+      qF.paths.routes = st.q.paths.routes →
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At s.host.now.val es →
+      ∃ s' es', (ipTakes R MB).HoldsInst.release real now answer = ok s' ∧
+        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es') (h ++ xs) ∧
+        (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At s.host.now.val es' ∧
+        OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es' s.host.now.val s.host.now.val) :
+    HeldThen (ipTakes R MB) (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀)
+      RfcFormIpReading.ipBackUp (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) real l h now :=
+  routed_v6_fragment_heldThen_on now shadow cfgBase addrs4 routes6 clock reached takenHere agedHere held close
 
 /-- A held native packet can still complete at its exact arrival time.
 Only its local completion event is lifted back to the original Six. -/

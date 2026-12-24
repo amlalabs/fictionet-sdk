@@ -73,7 +73,7 @@ theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver
   have medium : s.ifaceState.stack.link.medium = b.medium := by rw [← stands.base]; exact stands.reached.lower.medium
   obtain ⟨went, next, run, kept⟩ := steps.tcp now (stands.base ▸ sends) stands.holds stands.reached stands.synced ready
   obtain ⟨_, le, lt, udp, clock⟩ := tcp_step_egressWork _ p.driver p.tcp p.udp stands.tcp_live run
-  obtain ⟨after, _, follows, _, _, _, _, _, _, there, ⟨synced, ready'⟩, _⟩ :=
+  obtain ⟨after, _, follows, _, _, _, _, _, _, _, there, ⟨synced, ready'⟩, _⟩ :=
     public_poll_step_laws p |>.tcpStep rfl run m stands.reached stands.synced ready
   rw [medium] at run
   exact ⟨went, next, run, ⟨after, ⟨follows.base.trans stands.base, there, synced, kept, clock.trans stands.clock⟩, ready'⟩,
@@ -88,7 +88,7 @@ theorem AtTurn.udp_step (steps : TransportSteps p) (sends : DeviceSends p.driver
   have medium : s.ifaceState.stack.link.medium = b.medium := by rw [← stands.base]; exact stands.reached.lower.medium
   obtain ⟨went, next, run, kept⟩ := steps.udp now (stands.base ▸ sends) stands.holds stands.reached stands.synced ready
   obtain ⟨le, lt, tcp, clock⟩ := steps.udpWork stands.tick_small stands.reached.pollTables.udp run
-  obtain ⟨after, _, follows, _, _, _, _, _, _, there, ⟨synced, ready'⟩, _⟩ :=
+  obtain ⟨after, _, follows, _, _, _, _, _, _, _, there, ⟨synced, ready'⟩, _⟩ :=
     public_poll_step_laws p |>.udpStep rfl run m stands.reached stands.synced ready
   rw [medium] at run
   rw [stands.clock, stands.base] at le lt

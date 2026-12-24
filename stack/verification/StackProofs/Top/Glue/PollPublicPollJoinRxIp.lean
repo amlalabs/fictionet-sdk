@@ -160,8 +160,18 @@ theorem IpBoundaryWitness.since (w : IpBoundaryWitness R MB Rel) :
 end Since
 
 /-- The same for IP at a model. -/
-theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWitness p.R p.MB (PublicIpRel m) :=
-  ipNativeUnifiedBoundaryWitness
+theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWitness p.R p.MB (PublicIpRel m) where
+  deferredFor retry deferred rel := by
+    obtain ⟨v, run, next⟩ := ipNativeUnifiedBoundaryWitness.deferredFor retry deferred rel.1
+    exact ⟨v, run, next, rel.2⟩
+  lowerProgress rel := by
+    obtain ⟨v, run, next⟩ := ipNativeUnifiedBoundaryWitness.lowerProgress rel.1
+    exact ⟨v, run, next, rel.2⟩
+  takeFailedV6 rel := by
+    obtain ⟨o, v, run, next⟩ := ipNativeUnifiedBoundaryWitness.takeFailedV6 rel.1
+    exact ⟨o, v, run, next, rel.2⟩
+  recordFailed t rel := ⟨ipNativeUnifiedBoundaryWitness.recordFailed t rel.1, rel.2⟩
+  recordWaiting t rel := ⟨ipNativeUnifiedBoundaryWitness.recordWaiting t rel.1, rel.2⟩
 
 #print axioms IpAdmittedClockSpec.lawful_since
 #print axioms IpAdmittedClockSpec.answers_since

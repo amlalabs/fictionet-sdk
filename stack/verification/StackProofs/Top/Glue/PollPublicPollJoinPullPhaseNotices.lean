@@ -135,6 +135,8 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       timeRead := by change _ = ok drained.last_now; rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same routes
       limit := limit
+      changed := rfl
+      addressing := rfl
       table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
       rooms := at_.udp.rooms.aged p.storage.udpEntries table
       synced := synced }

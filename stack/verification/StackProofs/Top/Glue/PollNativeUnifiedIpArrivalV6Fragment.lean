@@ -18,19 +18,17 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Native fragment reception and its exact held continuations preserve
-the real IPv6 address capacity and both reached route tables. The fragment is
-gathered if the host accepts it at the clock of its arrival, and dropped if not;
-its events name the address taken in, if there is one. -/
-theorem IpNativeUnifiedAt.arrive_v6_fragment
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+/-- Native fragment reception and its exact held continuations, keeping the quiet-event tail from `l₀`. -/
+theorem IpNativeUnifiedAt.arrive_v6_fragment_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (fragment : header.tail = .Fragment offset) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
   let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
@@ -62,7 +60,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
   by_cases accepted :
       Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
   swap
-  · exact atSt.arrive_v6_quiet now p mc admitted prelude
+  · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude
       (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc accepted).1
       (recv6_nothing fun _ _ taken => absurd taken.2.1 accepted)
   let address := (takenFor6 s1.host (wire p.val)).v6
@@ -146,7 +144,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
           rw [← List.append_assoc, IpLayerTop.latest_append, noNewTime, Nat.max_zero]
         exact ⟨(stable.trans prelude.clock.symm).le, Or.inl ⟨eq ▸ prelude.aged, prelude.clock.trans stable.symm⟩⟩
       · rw [atNow, nowT]; exact ⟨latest, Or.inr rfl⟩
-    obtain ⟨extra, rel, atTime, onTime⟩ := atSt.close_v6_fragment runs obs (by rwa [shadow]) six limits
+    obtain ⟨extra, rel, atTime, onTime⟩ := atSt.close_v6_fragment_quiet htail runs obs (by rwa [shadow]) six limits
       nativeRedirect routes entries t timed settled.1 settled.2
     exact ⟨receivedLog ++ extra, fun _ => rel, by rw [clock]; exact atTime, by rw [clock]; exact onTime,
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩
@@ -198,7 +196,9 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
       exact routed_v6_fragment_onTime (stSh := reached) atSt.runsInit
         (fun k entry member _ => atSt.inv.shadowRouted.sound k entry member)
         runsNow sameHeld sameRouter atSt.mtu_eq_base hostNow takenHeld agedHeld held timed
-    · apply routed_v6_fragment_heldThen (st := reached) now shadow atSt.cfgBase atSt.addrs4Eq atSt.routes6Eq
+    · apply routed_v6_fragment_heldThen_on
+        (Rel := IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀)
+        (st := reached) now shadow atSt.cfgBase atSt.addrs4Eq atSt.routes6Eq
         heldClock (by rw [heldNow]) takenHeld agedHeld held
       intro sF qF tail xs response native ran steps inv nowF redir reasm fixed atTime
       obtain ⟨last, actualRelease, keptSix, keptLimits, lastShadow⟩ := sixLim_transport_state
@@ -240,7 +240,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
       have latestFinal : r.latest (l ++ (receivedLog ++ tail)) ≤ last.host.now.val := by
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩
-      obtain ⟨extra, rel, allAt, _⟩ := atSt.close_v6_fragment allRun allObs finalInv (keptSix.trans six)
+      obtain ⟨extra, rel, allAt, _⟩ := atSt.close_v6_fragment_quiet htail allRun allObs finalInv (keptSix.trans six)
         (keptLimits.trans limits) finalRedirect (fixed.trans routes) (by rw [reasm]; exact held.reasm6Inv)
         t allTime latestFinal (Or.inr finalClock)
       have tailAt : r.At t (tail ++ extra) := by
@@ -248,23 +248,46 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
         apply allAt e (by rw [List.append_assoc]; exact List.mem_append_right _ member) stamp when
       rw [List.append_assoc, ← List.append_assoc l] at rel
       have exactRel := rel
-      obtain ⟨_, _, _, _, _, _, atFinal⟩ := rel
+      obtain ⟨⟨_, _, _, _, _, _, atFinal⟩, _⟩ := rel
       have onTime := ipNativeRouted_onTime_of_runs runsNow sound atFinal.runsInit
         atFinal.inv.shadowRouted.heldNone
         (fun f member => by rw [← atFinal.mtu_eq_base]; exact atFinal.inv.shadowRouted.owedWire f member) tailAt
       exact ⟨last, tail ++ extra, actualRelease, by simpa only [List.append_assoc] using exactRel,
         by rw [heldNow]; exact tailAt, by rw [heldNow]; exact onTime⟩
 
+/-- Native fragment reception and its exact held continuations preserve
+the real IPv6 address capacity and both reached route tables. -/
+theorem IpNativeUnifiedAt.arrive_v6_fragment
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (fragment : header.tail = .Fragment offset) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
+  (atSt.arrive_v6_fragment_quiet .refl now p mc admitted header offset decode fragment).imp (fun h => h.1)
+
+theorem IpNativeUnifiedRel.arrive_v6_quiet
+    {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h}
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
+    (admitted : s.host.now.val ≤ callTime now) :
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
+  obtain ⟨⟨_, _, _, _, _, _, atSt⟩, htail⟩ := rel
+  exact atSt.arrive_v6_of_fragment_quiet htail now p mc admitted
+    (atSt.arrive_v6_fragment_quiet htail now p mc admitted)
+
 theorem IpNativeUnifiedRel.arrive_v6
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (now : U64) (p : Slice U8) (mc : Bool)
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (admitted : s.host.now.val ≤ callTime now) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
-  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
-  exact atSt.arrive_v6_of_fragment now p mc admitted
-    (atSt.arrive_v6_fragment now p mc admitted)
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
+  (IpNativeUnifiedRel.arrive_v6_quiet now p mc ⟨rel, .refl⟩ admitted).imp (fun h => h.1)
 
+#print axioms IpNativeUnifiedAt.arrive_v6_fragment_quiet
+#print axioms IpNativeUnifiedRel.arrive_v6_quiet
 #print axioms IpNativeUnifiedAt.arrive_v6_fragment
 #print axioms IpNativeUnifiedRel.arrive_v6
 

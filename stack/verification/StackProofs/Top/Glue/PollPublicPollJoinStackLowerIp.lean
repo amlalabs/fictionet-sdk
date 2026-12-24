@@ -29,7 +29,7 @@ def PublicIpWent (m : PublicModel p) (l : List IpNativeRoutedEv) (h : List IpEv)
 private theorem PublicIpWent.quiet {l es : List IpNativeRoutedEv} {h more : List IpEv}
     {first last : StackDriven.IpState p.R p.MB} (here : PublicIpRel m first l h)
     (there : PublicIpRel m last (l ++ es) (h ++ more)) (none_ : (downs more).filterMap ipUnitFrame = []) :
-    PublicIpWent m l h last more := ⟨es, there, by rw [ipOwed_quiet here there none_, none_]; rfl⟩
+    PublicIpWent m l h last more := ⟨es, there, by rw [ipOwed_quiet here.1 there.1 none_, none_]; rfl⟩
 
 /-- A preparation, and then the packet IP writes if the plan is one of IP's. -/
 theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : Stack p.R p.MB}
@@ -59,8 +59,8 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : Stack
     obtain ⟨_, _, es', native, _, wrote, at_, _⟩ := emits body (by dsimp only at length; omega)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans emitted)
     refine ⟨es ++ es', by rw [← List.append_assoc]; exact wrote, ?_⟩
-    rw [ipOwedOutputs_append, ipOwed_quiet (more := []) rel (by rw [List.append_nil]; exact kept) rfl, List.nil_append,
-      (IpLogShows.of_kept kept.kept wrote.kept).no_send at_ (by simp), ip_emit_clock kept native]
+    rw [ipOwedOutputs_append, ipOwed_quiet (more := []) rel.1 (by rw [List.append_nil]; exact kept.1) rfl, List.nil_append,
+      (IpLogShows.of_kept kept.1.kept wrote.1.kept).no_send at_ (by simp), ip_emit_clock kept.1 native]
   | @refused _ _ _ unit why _ _ ready _ dropped _ =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans ready)
     obtain ⟨es', _, native, left_, _⟩ := (some_ unit rfl).2.2.2.2.1 why

@@ -20,23 +20,22 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- A decoded whole ICMPv6 packet, accepted or not, satisfies the actual native
-arrival clause including the reached full ring and quoted-error handback, or it waits with
-the clause on it read at the arrival's own clock. -/
-theorem IpNativeUnifiedAt.arrive_v6_icmp
+/-- Quiet-tail whole ICMPv6 packet arrival. -/
+theorem IpNativeUnifiedAt.arrive_v6_icmp_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {six₀ : StartSix} {ctor : Whole.State → Prop} {l₀ : List IpNativeRoutedEv}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (p : Slice U8) (mc : Bool)
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (admitted : s.host.now.val ≤ callTime now)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
   let sSh := withShadowSix s e6
   let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
@@ -70,7 +69,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
   by_cases acceptedHere :
       Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
   swap
-  · exact atSt.arrive_v6_quiet now p mc admitted prelude
+  · exact atSt.arrive_v6_quiet_tail htail now p mc admitted prelude
       (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc acceptedHere).1
       (recv6_nothing fun _ _ taken => absurd taken.2.1 acceptedHere)
   obtain ⟨a, next, native, outcome⟩ := native_v6_arrive_icmp prelude.inv (callNow now) admit1 p mc header
@@ -98,7 +97,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
         prelude.clock prelude.aged (by rw [clock]; exact prelude.timed)
     refine ⟨.Done, so, actual, trivial, .inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
       pre, atSt.v6_control_waits prelude (p := wire p.val) related.runsInit ?_,
-      ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime⟩⟩
+      ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preSix e he)⟩,
+      atTime, onTime⟩⟩
     simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
       (show (∃ pos, Accepted6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val))
             (wire p.val) 58 pos) ∨
@@ -307,7 +307,9 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       cases arrival : post.arrived with
       | Done | Up _ | Held => trivial
       | Refused datum => exact False.elim (quietArrival.2 datum arrival)
-    refine ⟨post.arrived, so, actual, hands, Or.inl ⟨es, fun _ => ⟨c, e4, e6, r4, r6, _, reached⟩,
+    have htail' : EventTailFrom IpEvQuiet l₀ (l ++ es) :=
+      htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)
+    refine ⟨post.arrived, so, actual, hands, Or.inl ⟨es, fun _ => ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail'⟩,
       atTime, onTime, fun impossible => False.elim (quietArrival.1 impossible), ?_⟩⟩
     intro u arrival why back
     have read := post.readout
@@ -324,9 +326,29 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
           | transport proto record => exact False.elim (noTransport proto record eq)
     obtain ⟨protocol, record, rfl⟩ := isError
     rcases back with rfl | ⟨_, _, impossible, _⟩
-    · exact IpNativeUnifiedAt.refused_icmp_error now protocol record reached
+    · exact IpNativeUnifiedAt.refused_icmp_error_quiet now protocol record reached htail'
     · cases impossible
 
+/-- A decoded whole ICMPv6 packet, accepted or not, satisfies the actual native
+arrival clause including the reached full ring and quoted-error handback, or it waits with
+the clause on it read at the arrival's own clock. -/
+theorem IpNativeUnifiedAt.arrive_v6_icmp
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (admitted : s.host.now.val ≤ callTime now)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
+  (atSt.arrive_v6_icmp_quiet (l₀ := l) now p mc (.refl) admitted header offset decode tail bound).imp (·.1)
+
+#print axioms IpNativeUnifiedAt.arrive_v6_icmp_quiet
 #print axioms IpNativeUnifiedAt.arrive_v6_icmp
 
 end StackGlue.Poll

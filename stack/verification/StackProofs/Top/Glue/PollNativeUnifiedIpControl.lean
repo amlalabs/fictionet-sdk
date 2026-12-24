@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
 import StackProofs.Top.Glue.PollEntryIpNativeCapOps
+import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native acquisition and polling control on the unified routed relation. -/
 
@@ -95,6 +96,25 @@ theorem ipNativeUnifiedRel_acquireStep
   obtain ⟨s', hSet, _, hRel'⟩ := rel.set_acquiring4_step (acquiringEnabled link.medium active)
   exact ⟨s', hSet, hRel'⟩
 
+theorem ipNativeUnifiedRel_pull_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    (now : U64) (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ p s' es, (ipTakes R MB).pull s now = ok (p, s') ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) (h ++ Machines.Calls.pulled p) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      ∀ x, p = .Up x → ∀ why, RfcFormIpReading.ipBackUp why x →
+        ∃ s'' es', (ipTakes R MB).refused s' now why = ok s'' ∧
+          IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s'' (l ++ es ++ es')
+            (h ++ [.up (.record x), .above (.refusal why)]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) :=
+  ⟨.Nothing, s, [], pull_spec (ipMem R MB) s now,
+    (by simpa [Machines.Calls.pulled] using rel), (fun _ hx => by cases hx),
+    (fun hrec => by simpa using hrec), (fun _ hp => by cases hp)⟩
+
 theorem ipNativeUnifiedRel_pull_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -113,6 +133,18 @@ theorem ipNativeUnifiedRel_pull_spec
   ⟨.Nothing, s, [], pull_spec (ipMem R MB) s now,
     (by simpa [Machines.Calls.pulled] using rel), (fun _ hx => by cases hx),
     (fun hrec => by simpa using hrec), (fun _ hp => by cases hp)⟩
+
+theorem ipNativeUnifiedRel_unblocked_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    ∃ s', (ipTakes R MB).LayerInst.unblocked s = ok s' ∧
+      s'.host.six = s.host.six ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' l h := by
+  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
+  exact ⟨_, IpEffect.ip_unblocked_effect (ipMem R MB) s, rfl,
+    ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry core.num.U64.MAX none }⟩, htail⟩
 
 theorem ipNativeUnifiedRel_unblocked_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -189,6 +221,22 @@ theorem ipNativeUnifiedRel_wake_before_duties
   rcases before ⟨ext0, finished⟩ t with early | ⟨ext, own, from_, done⟩
   · exact early
   · exact absurd ⟨ext, fun e inside => ⟨(own e inside).1, own_ e (own e inside).2⟩, from_, done⟩ late
+
+theorem ipNativeUnifiedRel_prepared_deferred_quiet
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
+    (now : U64) (rel : IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' es, (ipTakes R MB).LayerInst.deferred s now = ok s' ∧
+      s'.host.six = s.host.six ∧
+      IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
+  obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) s now
+  exact ⟨_, [], run, rfl,
+    by rw [List.append_nil]; exact ⟨⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_deferred tick }⟩, htail⟩,
+    (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
 
 theorem ipNativeUnifiedRel_prepared_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

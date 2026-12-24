@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpPacketFrame
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
+import StackProofs.Top.Glue.PollNetTraceStepQuietMeets
+import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Local packet histories on the capacity-bearing native IP relation. -/
 
@@ -16,16 +18,15 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Exact native arrival with the capacity-bearing unified relation at all
-accepted, held, refused, and offered-only continuation boundaries. -/
-def IpNativeUnifiedArrives
-    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
-    (six₀ : StartSix) (ctor : Whole.State → Prop)
+/-- Parameterized native arrival over any state relation `Rel` at all accepted,
+held, refused, and offered-only continuation boundaries. -/
+def IpNativeUnifiedArrivesOn
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
+    (Rel : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   let m := ipTakes R MB
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let Rel := IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
   ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands RfcFormIpReading.ipBack b a ∧
     ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -39,6 +40,40 @@ def IpNativeUnifiedArrives
       ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
         Rel s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+
+/-- Exact native arrival with the capacity-bearing unified relation at all
+accepted, held, refused, and offered-only continuation boundaries. -/
+abbrev IpNativeUnifiedArrives
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : StartSix) (ctor : Whole.State → Prop)
+    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
+  IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀
+    (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) s l h now b
+
+/-- Quiet-tail native arrival with `IpQuietFrom (IpNativeUnifiedRel ...) l₀`. -/
+abbrev IpNativeUnifiedArrivesQuiet
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : StartSix) (ctor : Whole.State → Prop) (l₀ : List IpNativeRoutedEv)
+    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
+  IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀
+    (IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h now b
+
+theorem IpNativeUnifiedArrivesOn.imp
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
+    {Rel₁ Rel₂ : StackDriven.IpState R MB → List IpNativeRoutedEv → List IpEv → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
+    (ha : IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀ Rel₁ s l h now b)
+    (himp : ∀ {s' l' h'}, Rel₁ s' l' h' → Rel₂ s' l' h') :
+    IpNativeUnifiedArrivesOn c₀ e4₀ g4 g6 six₀ Rel₂ s l h now b := by
+  obtain ⟨a, s', run, hands, hdisj⟩ := ha
+  refine ⟨a, s', run, hands, ?_⟩
+  rcases hdisj with ⟨es, hne, hat, hon, hheld, href⟩ | ⟨ha', howes, es, hctrl, hrel, hat, hon⟩
+  · exact Or.inl ⟨es, fun h' => himp (hne h'), hat, hon, fun h' => (hheld h').imp himp,
+      fun u hu why hb => let ⟨s'', es', h1, h2, h3, h4⟩ := href u hu why hb; ⟨s'', es', h1, himp h2, h3, h4⟩⟩
+  · exact Or.inr ⟨ha', howes, es, hctrl, himp hrel, hat, hon⟩
 
 /-- The clause on a packet left waiting, read off the state that the arrival reached: a control message
 for the host that accepts it at IP's own clock there, whether or not the arrival logged an event. -/

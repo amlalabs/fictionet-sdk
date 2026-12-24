@@ -17,16 +17,17 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem IpNativeUnifiedAt.arrive_v6_quiet
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+theorem IpNativeUnifiedAt.arrive_v6_quiet_tail
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l₀ s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
     {s1 : StackDriven.IpState R MB} {q1 : Whole.State} {pre : List IpNativeRoutedEv}
     (prelude : UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre)
     (quiet : v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (.Done, s1))
     (step : Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
       (.recv6 (wire p.val) mc .none) q1) :
-    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
+    IpNativeUnifiedArrivesQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now (.Packet (.Ipv6 p mc)) := by
   let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
@@ -91,7 +92,20 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet
       (by rw [List.flatMap_append, List.flatMap_singleton, evDown]
           rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
       nowEq prelude.aged (by rw [clock]; exact timed)
-  exact ⟨.Done, so, actual, trivial, Or.inl ⟨pre ++ [ev], fun _ => ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime,
-    (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+  exact ⟨.Done, so, actual, trivial, Or.inl ⟨pre ++ [ev],
+    fun _ => ⟨⟨c, e4, e6, r4, r6, _, related⟩, htail.append fun e he => ipEvQuiet_of_preservesSix (preserves e he)⟩,
+    atTime, onTime, (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+
+theorem IpNativeUnifiedAt.arrive_v6_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (now : U64) (p : Slice U8) (mc : Bool) (admitted : s.host.now.val ≤ callTime now)
+    {s1 : StackDriven.IpState R MB} {q1 : Whole.State} {pre : List IpNativeRoutedEv}
+    (prelude : UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre)
+    (quiet : v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (.Done, s1))
+    (step : Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1
+      (.recv6 (wire p.val) mc .none) q1) :
+    IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
+  (atSt.arrive_v6_quiet_tail (l₀ := l) (.refl) now p mc admitted prelude quiet step).imp (·.1)
 
 end StackGlue.Poll

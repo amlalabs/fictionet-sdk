@@ -19,6 +19,23 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+theorem IpNativeUnifiedAt.header_never_v4_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
+    {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 4#usize}
+    (destination : rq.destination = .V4 da)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) (now : U64) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ es, IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
+        (h ++ [.above (.request rq), .up (.never why)]) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
+    ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq
+      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
+  exact atSt.record_header_never_quiet htail rq why now ev (ipEvQuiet_of_evolved_preservesSix six)
+    step below above up down untimed
+
 theorem IpNativeUnifiedAt.header_never_v4
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -29,18 +46,17 @@ theorem IpNativeUnifiedAt.header_never_v4
     ∃ es, IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨ev, step, _, below, above, up, down, untimed⟩ :=
-    ipNativeRoutedInv_header_never4_event atSt.inv.toRoutedInv atSt.aged atSt.hostConfig_eq
-      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination header
-  exact atSt.record_header_never rq why now ev step below above up down untimed
+  obtain ⟨es, hrel, hAt, hOn⟩ := atSt.header_never_v4_quiet .refl destination header now
+  exact ⟨es, hrel.1, hAt, hOn⟩
 
-theorem IpNativeUnifiedAt.headerRefusal_v4
+theorem IpNativeUnifiedAt.headerRefusal_v4_quiet
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {s : StackDriven.IpState R MB} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (f : SendRefusal) (selectedLink : Bool) :
@@ -48,7 +64,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
     ∃ g, headerRefusal (ipLayer R MB) s hd.len selectedLink f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
       ∀ now : U64, ∃ es,
-        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
+        IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s (l ++ es)
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
@@ -87,17 +103,40 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
     intro event member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
-  exact ⟨[ev], ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
+  exact ⟨[ev], ⟨⟨c, e4, e6, r4, r6, _, reached⟩, htail.snoc (ipEvQuiet_of_evolved_preservesSix six)⟩, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)
       reached.runsInit atSt.inv.shadowRouted.heldNone
       (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
 
-theorem IpNativeUnifiedAt.header_v4
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+theorem IpNativeUnifiedAt.headerRefusal_v4
+    {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {six₀ : StartSix} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (destination : rq.destination = .V4 da)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
+    (f : SendRefusal) (selectedLink : Bool) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ g, headerRefusal (ipLayer R MB) s hd.len selectedLink f = ok g ∧
+      sendRefusalOf g = sendRefusalOf f ∧
+      ∀ now : U64, ∃ es,
+        IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
+          (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨g, refused, reason, rest⟩ := atSt.headerRefusal_v4_quiet .refl destination header f selectedLink
+  refine ⟨g, refused, reason, fun now => ?_⟩
+  obtain ⟨es, hrel, timed, onTime⟩ := rest now
+  exact ⟨es, hrel.1, timed, onTime⟩
+
+theorem IpNativeUnifiedAt.header_v4_quiet
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (htail : EventTailFrom IpEvQuiet l₀ l)
     (rq : IpSend U32 Unit) {da : Array U8 4#usize}
     (destination : rq.destination = .V4 da) :
-    IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
+    IpNativeUnifiedHeaderClauseQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h rq := by
   let live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h := ⟨c, e4, e6, r4, r6, st, atSt⟩
   obtain ⟨o, header⟩ := ipNativeUnifiedRel_header_totality rq live
   refine ⟨o, header, ?_, ?_, ?_⟩
@@ -108,29 +147,50 @@ theorem IpNativeUnifiedAt.header_v4
       obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem R MB) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
       obtain ⟨s', out', es, _, actual, _, same, _, _, _, _, _, reached, timed, onTime⟩ :=
-        atSt.wrap_v4 destination header now out length
+        atSt.wrap_v4_quiet htail destination header now out length
       exact ⟨s', out', es, actual, same, reached, timed, onTime⟩
     · intro f selected
-      obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v4 destination header f selected
+      obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v4_quiet htail destination header f selected
       exact ⟨g, actual, reached⟩
   · intro eq
     subst o
     exact ipNativeUnifiedRel_header_later live header
   · intro why eq now
     subst o
-    exact atSt.header_never_v4 destination header now
+    exact atSt.header_never_v4_quiet htail destination header now
+
+theorem IpNativeUnifiedAt.header_v4
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (rq : IpSend U32 Unit) {da : Array U8 4#usize}
+    (destination : rq.destination = .V4 da) :
+    IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=
+  (atSt.header_v4_quiet .refl rq destination).imp (fun h => h.1)
+
+/-- The reached route tables give the header clause for either address family,
+keeping the quiet-event tail from `l₀`. -/
+theorem IpNativeUnifiedRel.header_quiet
+    {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h}
+    (rq : IpSend U32 Unit)
+    (rel : IpQuietFrom (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
+    IpNativeUnifiedHeaderClauseQuiet c₀ e4₀ g4 g6 six₀ ctor l₀ s l h rq := by
+  obtain ⟨rel, htail⟩ := rel
+  obtain ⟨_, _, _, _, atSt⟩ := rel.at_live_routes rfl
+  cases destination : rq.destination with
+  | V4 da => exact atSt.header_v4_quiet htail rq destination
+  | V6 da => exact atSt.header_v6_quiet htail rq destination
 
 /-- The reached route tables give the header clause for either address family. -/
 theorem IpNativeUnifiedRel.header
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
     (rq : IpSend U32 Unit)
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
-  obtain ⟨_, _, _, _, atSt⟩ := rel.at_live_routes rfl
-  cases destination : rq.destination with
-  | V4 da => exact atSt.header_v4 rq destination
-  | V6 da => exact atSt.header_v6 rq destination
+    IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=
+  (IpNativeUnifiedRel.header_quiet rq ⟨rel, .refl⟩).imp (fun h => h.1)
 
+#print axioms IpNativeUnifiedAt.header_never_v4_quiet
+#print axioms IpNativeUnifiedAt.headerRefusal_v4_quiet
+#print axioms IpNativeUnifiedRel.header_quiet
 #print axioms IpNativeUnifiedAt.header_never_v4
 #print axioms IpNativeUnifiedAt.headerRefusal_v4
 #print axioms IpNativeUnifiedRel.header

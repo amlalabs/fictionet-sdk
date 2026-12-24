@@ -91,10 +91,17 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     (bypass : ∀ op, .fromIp op ∈ writes → m.base.medium = .Ip)
     (native : device (writes.map .transmitted))
     (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
+    (changed : next.changed = before.ifaceState.changed)
+    (addressing : next.cx.addressing = before.ifaceState.cx.addressing)
+    (ipQuiet : ∀ e ∈ ie, IpEvQuiet e)
+    (linkNormal : ∀ e ∈ le, LinkEvNormal e)
     (holds : extra (m.lowerWent applied target le lhe ie ihe owed)) :
     PublicPollRan p before ⟨next, dev, before.sockets⟩ m device extra := by
   have seen := m.lowerWent_follows applied target le lhe ie ihe (owed := owed)
   refine ⟨_, writes.map .transmitted ++ lowerSeen p le lhe ie ihe, ?_, ?_, ?_, ?_, ?_, ?_, limit,
+    PublicPollQuiet.of_normal changed addressing
+      (by simpa [lowerSeen, PublicObservation.ipSteps, List.filterMap_map] using ipQuiet)
+      (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal),
     ⟨lower, at_.tcp, ?_, at_.crossed.lowerWent alone lower, at_.synced⟩, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by
       constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
@@ -125,9 +132,14 @@ theorem PublicPollRan.lower_alone {before : p.State} {next : p.Iface} {m : Publi
     (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
     (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = [])
     (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
+    (changed : next.changed = before.ifaceState.changed)
+    (addressing : next.cx.addressing = before.ifaceState.cx.addressing)
+    (ipQuiet : ∀ e ∈ ie, IpEvQuiet e)
+    (linkNormal : ∀ e ∈ le, LinkEvNormal e)
     (holds : extra (m.lowerWent applied target le lhe ie ihe owed)) :
     PublicPollRan p before (before.withIface next) m (PublicNoDevice before (before.withIface next)) extra :=
-  .lower_wrote (writes := []) at_ lower alone frames (fun _ here => nomatch here) ⟨rfl, rfl⟩ limit holds
+  .lower_wrote (writes := []) at_ lower alone frames (fun _ here => nomatch here) ⟨rfl, rfl⟩ limit
+    changed addressing ipQuiet linkNormal holds
 
 #print axioms PublicPollRan.lower_wrote
 #print axioms PublicPollRan.lower_alone
