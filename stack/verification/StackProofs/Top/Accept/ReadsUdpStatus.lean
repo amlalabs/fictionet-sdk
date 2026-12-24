@@ -21,12 +21,12 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {n : Nat} {r : Records}
   {m : PublicModel p} {handle : sockets.UdpHandle} {status : sockets.udp.UdpStatus}
 
-theorem udpStatusOf_canSend (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
+theorem udpStatusOf_canSend (stands : StandsWith o s n before m g r)
     (idle : UdpUnboundIdle p.udp before.sockets.udp) (sizes : SizesHeld s before) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status)) :
     status.can_send = true ↔ ∀ slot port, g.port handle = some (slot, port) →
       (waiting r slot).length < s.udp.entries.val := by
-  have isOpen := udpStatusOf_isOpen stands.reached stands.program names minted ran
+  have isOpen := udpStatusOf_isOpen stands.reached stands.program stands.names minted ran
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer stands.reached.udpQueuesRead ran with
   | missing _ selected noRow => exact (udp_row_there stands.reached stands.holds selected noRow).elim
   | socket _ _ row _ _ _ _ _ _ _ _ at_ _ tx =>
@@ -54,7 +54,7 @@ theorem udpStatusOf_capacity (stands : StandsWith o s n before m g r) (sizes : S
   | missing _ selected noRow => exact (udp_row_there stands.reached stands.holds selected noRow).elim
   | socket => exact ⟨sizes.udpEntries, sizes.udpEntries, sizes.udpOctets, sizes.udpOctets⟩
 
-theorem readsTrue_udpStatus (stands : StandsWith o s n before m g r) (names : UdpNamesHeld before g)
+theorem readsTrue_udpStatus (stands : StandsWith o s n before m g r)
     (idle : UdpUnboundIdle p.udp before.sockets.udp) (sizes : SizesHeld s before) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status)) (step : Step) :
     ReadsTrue o s r g step (.udpStatus handle (.Ok status)) := by
@@ -63,12 +63,12 @@ theorem readsTrue_udpStatus (stands : StandsWith o s n before m g r) (names : Ud
     | missing _ selected noRow => exact (udp_row_there stands.reached stands.holds selected noRow).elim
     | socket _ _ _ _ _ _ _ _ _ _ _ at_ => exact stands.program.udp_held minted at_
   · exact {
-      endpoint := udpStatusOf_endpoint stands.reached stands.program names minted ran
-      isOpen := udpStatusOf_isOpen stands.reached stands.program names minted ran
-      ready := udpStatusOf_ready stands names minted ran
-      readable := udpStatusOf_readable stands names minted ran
-      canSend := udpStatusOf_canSend stands names idle sizes minted ran
-      queued := udpStatusOf_queued stands.reached stands.records stands.program names stands.unowed minted ran
+      endpoint := udpStatusOf_endpoint stands.reached stands.program stands.names minted ran
+      isOpen := udpStatusOf_isOpen stands.reached stands.program stands.names minted ran
+      ready := udpStatusOf_ready stands minted ran
+      readable := udpStatusOf_readable stands minted ran
+      canSend := udpStatusOf_canSend stands idle sizes minted ran
+      queued := udpStatusOf_queued stands.reached stands.records stands.program stands.names stands.unowed minted ran
       capacity := udpStatusOf_capacity stands sizes ran }
 
 #print axioms udpStatusOf_canSend
