@@ -4,8 +4,8 @@ import TcpLayer.Top.Join.ProjectCrossed
 
 /-! # The CLOSE, ABORT or RELEASE behind an entry
 
-A CLOSE, ABORT or RELEASE of the user, or a new R2, that a host call puts on the record of a connection is there because
-the call asked just that of the connection, and TCP took it (`left_entry`). -/
+A CLOSE, ABORT or RELEASE of the user, or a new R2, that a step puts on the record of a connection is there because
+a call of the step asked just that of the connection, and TCP took it (`left_entry`). -/
 
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopJoin
@@ -33,7 +33,8 @@ private theorem leaves_setting {setting : fictionet_interface_streams.tcp.TcpSet
   (repeat' split at leaves) <;> first | exact leaves.elim | rfl
 
 /-- The event of the log behind such an entry took the call and told the user so. -/
-private theorem crossed_of_entry {Message : Type} {log : List (CallsEv Message)} {nm t : Nat} {x : Tagged Message} {user : UserCall}
+private theorem crossed_of_entry {Message : Type} {log : List (CallsEv Message)} {nm t : Nat} {x : Tagged Message}
+    {user : UserCall}
     (entry : .conn nm x ∈ toHostLog log) (is : x.ev = .entry (.user t user)) (leaves : Leaves user.toAsk) :
     (∃ ask, Leaves ask ∧ (.call nm ask ∈ log.flatMap CallsEv.above ∨ ∃ o, .opens o ask ∈ log.flatMap CallsEv.above)) ∧
       .user nm .taken ∈ log.flatMap CallsEv.up := by
@@ -56,31 +57,56 @@ private theorem crossed_of_entry {Message : Type} {log : List (CallsEv Message)}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Aeneas.Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
-  {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h : List LayerEvSettle}
+  {deviceMtu : U32} {s s' : Tcp M Bf Rn Rw Ow} {l es : List TcpSettleEv} {h xs : List LayerEvSettle}
 
-/-- **The call behind the entry** asked it of the connection, and TCP took it. -/
-theorem left_entry {call : TcpHostCall} {data : Slice U8} {answer : TcpHostAnswer} {out : List U8}
-    (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
-    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es)
-      (h ++ [.above (.call (.inl (call, data))), .up (.answer (.inl (answer, out)))]))
+/-- **Behind the entry is a call** of the step that asked it of the connection, and an answer that TCP took it. -/
+theorem left_entry (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
+    (rel' : TcpRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs))
     {nm t : Nat} {x : Tagged fictionet_interface_datagrams.IcmpMessage} {user : UserCall}
     (entry : .conn nm x ∈ toHostLog (project es)) (is : x.ev = .entry (.user t user)) (leaves : Leaves user.toAsk) :
-    answer = .Taken ∧ ∃ n, tcpNameId n = nm ∧ LeavesCall n call := by
+    ∃ n call data out, .above (.call (.inl (call, data))) ∈ xs ∧ .up (.answer (.inl (.Taken, out))) ∈ xs ∧
+      tcpNameId n = nm ∧ LeavesCall n call := by
   obtain ⟨⟨ask, left, asked⟩, told⟩ := crossed_of_entry entry is leaves
+  obtain ⟨a, asked, crossed⟩ : ∃ a, (a = .call nm ask ∨ ∃ o, a = .opens o ask) ∧
+      a ∈ (project es).flatMap CallsEv.above :=
+    asked.elim (fun mem => ⟨_, .inl rfl, mem⟩) fun ⟨o, mem⟩ => ⟨_, .inr ⟨o, rfl⟩, mem⟩
   obtain ⟨-, above, up, -⟩ := rel.1.step rel'.1
-  constructor
-  · have taken := base_up (config := config) (deviceMtu := deviceMtu) (key := key) (cookieKey := cookieKey).mpr told
-    obtain ⟨_, _, reads, none_, is⟩ := List.forall₂_cons_left_iff.mp up
-    rw [is, List.forall₂_nil_left_iff.mp none_, List.mem_singleton] at taken
-    subst taken
-    cases answer <;> first | rfl | simp [tcpReadingWithSettle, tcpReading] at reads
-  · have read (a : Above) (mem : a ∈ (project es).flatMap CallsEv.above) : a = tcpReading.above [] (.call (call, data)) := by
-      have mem := above ▸ base_above.mpr mem
-      simpa [tookAbove, tcpReadingWithSettle] using mem
-    obtain mem | ⟨_, mem⟩ := asked <;> have is := read _ mem <;> cases call <;>
-      simp only [tcpReading, Above.call.injEq, Above.opens.injEq, reduceCtorEq] at is
-    case inl.Set n _ => exact ⟨n, is.1.symm, leaves_setting (is.2 ▸ left) n⟩
-    all_goals grind [Leaves, LeavesCall]
+  obtain ⟨out, taken⟩ : ∃ out, .answer (.inl (.Taken, out)) ∈ ups xs := by
+    obtain ⟨i, inside, at_⟩ := List.getElem_of_mem (base_up.mpr told)
+    have reads := up.get (up.length_eq ▸ inside) inside
+    have mem := List.get_mem (ups xs) ⟨i, up.length_eq ▸ inside⟩
+    rw [List.get_eq_getElem (l := es.flatMap _), at_] at reads
+    generalize (ups xs).get _ = u at reads mem
+    match u with
+    | .answer (.inl (answer, out)) =>
+      cases answer <;> first | exact ⟨out, mem⟩ | simp [tcpReadingWithSettle, tcpReading] at reads
+    | .answer (.inr (.inr (.Up notice))) | .record notice =>
+      cases notice <;> simp [tcpReadingWithSettle, tcpReading] at reads
+    | .answer (.inr (.inl _)) | .answer (.inr (.inr .Nothing)) | .answer (.inr (.inr .Taken)) | .never _ => cases reads
+  obtain ⟨_, w, inside, reads⟩ | none_ := TcpLayerTopRouteFree.mem_tookAbove _ _ _ (above ▸ base_above.mpr crossed)
+  · match w with
+    | .unit rq _ | .request rq => exact nomatch rq
+    | .call (.inr (.inl _)) | .call (.inr (.inr _)) => cases reads
+    | .refusal _ =>
+      -- A refused report reads as an ABORT of the name 0, which no connection has.
+      obtain rfl := TcpSettleAbove.base.inj reads
+      obtain ⟨-, _, base, -⟩ := rel'
+      obtain ⟨_, -, ⟨rows, -⟩, -⟩ := base.witness
+      have onLog : HostEv.conn nm x ∈ toHostLog (project (l ++ es)) := by
+        rw [project_append, toHostLog_append]; exact List.mem_append_right _ entry
+      obtain ⟨who, rfl, given, -⟩ := rows.names_given nm (mem_names_of_conn_mem onLog)
+      simp only [tcpReading, Above.call.injEq, reduceCtorEq, exists_false, or_false, tcpNameId] at asked
+      omega
+    | .call (.inl (call, data)) =>
+      obtain rfl := TcpSettleAbove.base.inj reads
+      suffices ∃ n, tcpNameId n = nm ∧ LeavesCall n call from
+        this.imp fun n is => ⟨call, data, out, inside,
+          (List.mem_filterMap.mp taken).elim fun e ⟨mem, up⟩ => by cases e <;> cases up; exact mem, is⟩
+      cases call <;> simp only [tcpReading, Above.call.injEq, Above.opens.injEq, reduceCtorEq,
+        false_or, exists_false, or_false] at asked
+      case Set n _ => exact ⟨n, asked.1, leaves_setting (asked.2 ▸ left) n⟩
+      all_goals grind [Leaves, LeavesCall]
+  · cases none_
 
 #print axioms left_entry
 
