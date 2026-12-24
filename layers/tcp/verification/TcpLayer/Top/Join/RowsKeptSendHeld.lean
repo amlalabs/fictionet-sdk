@@ -18,6 +18,6 @@ theorem RowsKept.of_rowsHeld (held : RowsHeld mem laws s table) : RowsKept mem s
     rintro old _ ⟨_, rfl, _⟩
     exact .of_waiter (by keeps_row)
   exact ⟨fun _ _ slot => (held.slot_back slot).imp fun _ found => ⟨found.1, same found.2⟩,
-    fun _ _ slot => (held.slot_fwd slot).imp fun _ found => ⟨found.1, same found.2⟩⟩
+    fun _ _ slot => (held.slot_fwd slot).imp fun _ found => ⟨found.1, same found.2⟩, held.count⟩
 
 end TcpLayerTopJoin

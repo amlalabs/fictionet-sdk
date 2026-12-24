@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.assemble_Runs
 import Library
+import TcpLayer.Top.Join.RowsKept
 
 /-! # A TCP row held for the generation of an OPEN -/
 
@@ -19,7 +20,7 @@ structure HeldFor (opened : Option U64) (row : fictionet_layer_tcp.conn.Conn B G
   owned : row.orphaned = false
 
 theorem HeldFor.kept {opened : Option U64} {old row : fictionet_layer_tcp.conn.Conn B G} (held : HeldFor opened old)
-    (same : row.generation = old.generation ∧ row.orphaned = old.orphaned) : HeldFor opened row :=
-  ⟨same.1.trans held.generation, held.numbered, same.2.trans held.owned⟩
+    (same : TcpLayerTopJoin.HeldAs old row) : HeldFor opened row :=
+  ⟨same.generation.trans held.generation, held.numbered, same.orphaned.trans held.owned⟩
 
 end StackGlue.Poll

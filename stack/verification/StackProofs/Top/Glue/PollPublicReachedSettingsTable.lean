@@ -201,12 +201,6 @@ theorem entries (frame : TcpPollFrame tcp I) : TcpEntriesFrame tcp I :=
 
 end TcpPollFrame
 
-theorem TcpEntryFrame.pull_reports (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {now : U64} {more : Bool}
-    (run : sockets.tcp.TcpSockets.pull_reports tcp a now = ok (more, b)) (start : I a) : I b :=
-  frame.polled.pull_reports run start
-
-theorem TcpEntryFrame.entries (frame : TcpEntryFrame tcp I) : TcpEntriesFrame tcp I := frame.polled.entries
-
-#print axioms TcpEntryFrame.entries
+#print axioms TcpPollFrame.entries
 
 end StackGlue.Poll

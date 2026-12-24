@@ -52,7 +52,7 @@ theorem userCalls_tcpHostEvents_cons_inr (q : Usize ⊕ Unit) (a : TcpSettleAnsw
     userCalls (tcpHostEvents ((.inr q, a) :: rest)) = userCalls (tcpHostEvents rest) := rfl
 
 /-- The user calls of two lists of events joined, where the second does not begin with the answer of a call. -/
-private theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
+theorem userCalls_append {b : List LayerEvSettle} (starts : ∀ a, b.head? ≠ some (.up (.answer (.inl a))))
     (a : List LayerEvSettle) : userCalls (a ++ b) = userCalls a ++ userCalls b := by
   induction a using userCalls.induct with
   | case1 call data answer out rest ih => simp only [List.cons_append, userCalls, ih]

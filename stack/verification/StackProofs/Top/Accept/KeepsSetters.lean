@@ -8,7 +8,7 @@ import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 import StackProofs.Top.Glue.PollPublicSlowSyncEntries
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindSync
-import TcpLayer.Top.Calls.UnblockedCount
+import TcpLayer.Top.Join.HoldersSteps
 
 /-! # The step law for the calls that set the interface, and for `drawPort`
 
@@ -144,7 +144,7 @@ private theorem sameEntries_unblocked {set told : p.Sockets}
     { tcp := rfl
       rows := by
         simp only [StackEffect.tcpSockets_rows_eq]
-        exact TcpTop.unblocked_keeps_count p.storage.tcpLayer.rows clears
+        exact (TcpLayerTopJoin.HoldersKept.of_unblocked p.storage.tcpLayer clears).count
       epoch := rfl
       now := rfl
       udp := StackEffect.udp_unblock_entries unblocks }
@@ -184,7 +184,7 @@ private theorem sameEntries_synced (reached : PublicReached p before m)
       { tcp := by rw [done.fields]
         rows := by
           simp only [StackEffect.tcpSockets_rows_eq]
-          exact TcpTop.unblocked_keeps_count p.storage.tcpLayer.rows done.tcpHost
+          exact (TcpLayerTopJoin.HoldersKept.of_unblocked p.storage.tcpLayer done.tcpHost).count
         epoch := by rw [done.fields]
         now := by rw [done.fields]
         udp := sync_sockets_slow_entries p.storage.udpLayer p.storage.setAddresses m.base.udpLayer.send_facts

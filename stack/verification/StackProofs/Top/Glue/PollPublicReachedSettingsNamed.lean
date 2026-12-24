@@ -109,7 +109,7 @@ private theorem free_if_settled (frame : TcpEntryFrame tcp I) {a b : TcpSocks} {
     (run : sockets.tcp.TcpSockets.free_if_settled tcp a slot = ok b) (start : I a) : I b := by
   unfold sockets.tcp.TcpSockets.free_if_settled at run
   obtain ⟨⟨_, _⟩, pull, run⟩ := Library.bind_ok_inv run
-  have first := frame.pull_reports pull start
+  have first := frame.polled.pull_reports pull start
   simp only [uncurry_apply_pair] at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
