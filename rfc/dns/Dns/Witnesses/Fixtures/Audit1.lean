@@ -5,10 +5,10 @@ attribute [-simp] List.reduceReplicate
 section
 
 /-!
-# Machine-checked positive and negative witnesses for DNS RFC audit fixes
+# Machine-checked positive and negative witnesses of corrected DNS rules
 
-Every Critical (`CRIT-01`..`CRIT-08`) and Moderate (`MOD-01`..`MOD-09`) rule
-updated from the Round 1 adversarial RFC audit (`dns-round1.md`) has both:
+Every rule corrected against the RFC text (`CRIT-01`..`CRIT-08`,
+`MOD-01`..`MOD-09`) has both:
 1. A **positive witness** proving a valid RFC scenario satisfies the updated
    spec (no deadlock / unsatisfiability); and
 2. A **negative witness** proving a concrete RFC-violating scenario is rejected

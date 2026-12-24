@@ -5,10 +5,9 @@ attribute [-simp] List.reduceReplicate
 section
 
 /-!
-# Claude Audit-3 Counterexample Witnesses (DNS)
+# Counterexample witnesses (DNS)
 
-Machine-checked witnesses under the exact theorem names from
-`audit-claude-dhcp-dns-cx/{resp,res,wire}-*.lean`, verifying every fixed DNS
+Machine-checked witnesses of every corrected DNS
 spec rule (`N1`–`N18`) in `rfc/dns`.
 
 Zero `sorry`, zero `axiom`, zero `native_decide`/`bv_decide`.
@@ -22,7 +21,7 @@ set_option linter.unusedSimpArgs false
 
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 
-/-! ## `resp-1.lean`: NXDOMAIN after an in-zone CNAME to an absent target -/
+/-! ## NXDOMAIN after an in-zone CNAME to an absent target -/
 
 theorem gone_absent : ¬ zone.NameExists 1 zdataGone goneN := by decide
 
@@ -42,7 +41,7 @@ theorem rejected_by_zoneWildcardRules :
 theorem soa_required : AuthorityRequired qAn rAnNx soaSent :=
   Or.inl ⟨Or.inl (by decide), Or.inl (by decide)⟩
 
-/-! ## `resp-2.lean`: DNAME redirection enforces DNAME/CNAME and forbids NXDOMAIN/NODATA -/
+/-! ## DNAME redirection enforces DNAME/CNAME and forbids NXDOMAIN/NODATA -/
 
 theorem dnameZoneStructure : ZoneStructure zone 1 dnameZoneData := by
   refine ⟨by decide, ⟨ns1RR, by simp, rfl, rfl, rfl⟩, ⟨soaRR, by simp, rfl, rfl, rfl, ?_⟩,
@@ -75,7 +74,7 @@ theorem no_dname_no_cname :
     (∀ x ∈ rDnameNx.answer, x.type.val ≠ 39 ∧ x.type.val ≠ 5) ∧ rDnameNx.rcode = 3 := by
   decide
 
-/-! ## `resp-3.lean`: Alias NODATA omitting CNAME is rejected by `ZoneAnswerComplete` -/
+/-! ## Alias NODATA omitting CNAME is rejected by `ZoneAnswerComplete` -/
 
 theorem zs : ZoneStructure zone 1 zdataAlias := zsAlias
 
@@ -86,7 +85,7 @@ theorem alias_nodata_accepted :
 
 theorem cname_missing : anCnameWww ∈ zdataAlias ∧ anCnameWww ∉ rAnNoData.answer := by decide
 
-/-! ## `resp-4.lean`: `ServedOk` rejects lying empty NOERROR and STATUS NOERROR -/
+/-! ## `ServedOk` rejects lying empty NOERROR and STATUS NOERROR -/
 
 theorem dec_rLie : decode (b rLie) = .ok rLie := of_okIs (by decide +kernel)
 theorem lit_rLie : rLie.literalSpelling (b rLie) = true := by decide +kernel
@@ -117,7 +116,7 @@ theorem lie_breaks_zone_rules :
   · intro h
     exact absurd (h.2.2 (fun ⟨o, ho, _⟩ => by simp at ho)) (by decide)
 
-/-! ## `resp-5.lean`: Parent DS at a zone cut is usable with AA=1; delegation NS with AA=1 is rejected -/
+/-! ## Parent DS at a zone cut is usable with AA=1; delegation NS with AA=1 is rejected -/
 
 private def nsSubNCoreEx : Name := nm ["ns", "sub", "ex"]
 private def subNs : RR := ⟨cutSubZ, 2, 1, 3600, .ns nsSubNCoreEx⟩
@@ -131,7 +130,7 @@ theorem aa_forbidden :
     ¬ AaOnlyForServedZones [(cutZone, 1)] rSubNsAa :=
   ⟨n5_pos_parent_cut_ds, n5_neg_parent_cut_ns⟩
 
-/-! ## `resp-6.lean`: `ClientSessionIdle`, `StandardQuestionError`, `NonEdnsServedOk` -/
+/-! ## `ClientSessionIdle`, `StandardQuestionError`, `NonEdnsServedOk` -/
 
 theorem clientSessionIdle_literal :
     ¬ ClientSessionIdle [q7] [] ∧ ¬ ClientSessionIdle [] [q7] := by
@@ -146,12 +145,12 @@ theorem nonEdns_silent_on_overflow :
     ¬ NonEdnsServedOk Roles.plainResponder ⟨.udp, other, Roles.server3, b qMultiNoEdns, none, false⟩ :=
   n6_neg_nonEdns_silent
 
-/-! ## `res-1.lean`: `LookupOk` rejects one-shot give-up -/
+/-! ## `LookupOk` rejects one-shot give-up -/
 
 theorem one_shot_lookup_ok : ¬ LookupOk requestor (Liveness.finish Liveness.deadPrefix) :=
   n7_neg_one_shot_and_fast_retry.1
 
-/-! ## `res-2.lean`: Future-dated failure cache entries are rejected -/
+/-! ## Future-dated failure cache entries are rejected -/
 
 theorem failure_cached_for_a_million_seconds :
     ¬ longFail.Applies 0 wwwQ server2.addr ∧
@@ -161,7 +160,7 @@ theorem failure_cached_for_a_million_seconds :
   ⟨n9_neg_future_cached.1, n9_neg_future_cached.2.1, n9_neg_future_cached.2.2,
     fun h => absurd (h.2.1 longFail (by simp)).1 (by decide)⟩
 
-/-! ## `res-3.lean`: `TemporaryFailureNotAbsence` and `RetryExhaustionOk` rejections -/
+/-! ## `TemporaryFailureNotAbsence` and `RetryExhaustionOk` rejections -/
 
 theorem tfna_closed :
     ¬ TemporaryFailureNotAbsence none .dataNotFound ∧
@@ -178,7 +177,7 @@ theorem retryExhaustion_is_just_stopped :
     fun h => absurd (h.2.2 rfl (Or.inl rfl)).1 (by decide),
     fun h => absurd h.1 (by decide)⟩
 
-/-! ## `res-4.lean`: `ResolverResponseMatches` and `ResponseMatches` reject mismatches -/
+/-! ## `ResolverResponseMatches` and `ResponseMatches` reject mismatches -/
 
 theorem udp_conjunct_engine_free :
     (∀ a b c d q r, q.question.length = 1 → r.question = [] → ¬ ResolverResponseMatches a b c d q r) ∧
@@ -201,7 +200,7 @@ theorem tcp_conjunct_engine_free :
   · intro h; exact absurd h.1 (by decide)
   · intro h; exact absurd (h.2.2 (by decide)) (by decide)
 
-/-! ## `res-5.lean`: Referral is not `.dataNotFound` and forces `.temporaryFailure` -/
+/-! ## Referral is not `.dataNotFound` and forces `.temporaryFailure` -/
 
 theorem decT_rRef : decodeWith true (b rRef) = .ok rRef := of_okIs (by decide +kernel)
 
@@ -230,20 +229,20 @@ theorem tab_lRef : ∀ i < 2, ∀ j < 2,
 theorem lookup_referral_dataNotFound : ¬ LookupOk requestor lRef :=
   n8_neg_referral_not_dataNotFound.2
 
-/-! ## `res-6.lean`: Fixed source port 53 fails `UnpredictableQueryIdentity` -/
+/-! ## Fixed source port 53 fails `UnpredictableQueryIdentity` -/
 
 theorem fixed_port_is_unpredictable :
     ¬ UnpredictableQueryIdentity (History := Unit) (fun _ => False) fixedPortWeight :=
   n11_neg_fixed_port
 
-/-! ## `res-7.lean`: `NegativeCacheServes` rejects decremented TTL 0 -/
+/-! ## `NegativeCacheServes` rejects decremented TTL 0 -/
 
 theorem negServes_ttl_zero :
     ¬ NegativeCacheServes 1100 [n1] n1 q11 r11z ∧
     n1.soa.ttl - (1100 - n1.cached) = 210 :=
   ⟨n12_neg_ttl_zero, by decide⟩
 
-/-! ## `res-8.lean`: `AnyTransmissionUsableRecommended` agrees with RFC 5452 §9.1 -/
+/-! ## `AnyTransmissionUsableRecommended` agrees with RFC 5452 §9.1 -/
 
 theorem recommended_contradicts_5452 :
     (AnyTransmissionUsableRecommended [(client 40000, server, q1)] other (client 40000) r1 false ∧
@@ -255,7 +254,7 @@ theorem recommended_contradicts_5452 :
   · cases h1
   · exact absurd h1 (by unfold ResolverResponseMatches; decide)
 
-/-! ## `wire-1.lean`: NSEC TKEY (249) bit rejected by `typeBitmapsNoPseudo` and `RDataOnLoad` -/
+/-! ## NSEC TKEY (249) bit rejected by `typeBitmapsNoPseudo` and `RDataOnLoad` -/
 
 private def tsigBitmap : Bytes := [0, 32] ++ List.replicate 31 0 ++ [0x20]
 private def respTkey : Message := ⟨hdr 7 true 0 true false 0, [wwwQ], [nsecTkey], [], []⟩
@@ -276,7 +275,7 @@ theorem encodes_nsec_tkey : Encodes respTkey (b respTkey) ∧ ¬ RDataOnLoad nse
   ⟨encodes_of decode_nsec_tkey (by decide +kernel) senderRules_nsec_tkey.1,
    n18_neg_tkey_rejected.2⟩
 
-/-! ## `wire-2.lean`: Relaying upstream CAA/NSEC passes `ResponseTo`; provisioning fails `RDataOnLoad` -/
+/-! ## Relaying upstream CAA/NSEC passes `ResponseTo`; provisioning fails `RDataOnLoad` -/
 
 theorem decode_upstream : decode (b upstreamRelay) = .ok upstreamRelay := of_okIs (by decide +kernel)
 
@@ -295,7 +294,7 @@ theorem relay_nsec_forbidden :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hsr⟩ <;>
     simp +decide [nsecOpt, ResponseQuestions, ResponseRRSetRules, SameRRSet, SameRR]
 
-/-! ## `wire-3.lean`: `Message.rcode < 4096`, `StandardQuestionError`, `ResolverResponseMatches`, `ResponseMatches` -/
+/-! ## `Message.rcode < 4096`, `StandardQuestionError`, `ResolverResponseMatches`, `ResponseMatches` -/
 
 theorem rcode_lt (r : Message) : r.rcode < 4096 := by
   unfold Message.rcode

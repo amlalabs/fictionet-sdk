@@ -6,7 +6,7 @@ import DhcpConformsCheck
 # Why `ServerImplOk` ranges over received requests and an inhabited state
 
 `ServerImplOk` was first stated over every `Message` value and every state
-type. Against that form (commit ee433ad383) two counterexamples were proved:
+type. Against that form two counterexamples were proved:
 any step function over an empty state type met it, and no step function over
 an inhabited state type met it for the server of `DhcpServerRun`. The second
 came from this pair of requests:

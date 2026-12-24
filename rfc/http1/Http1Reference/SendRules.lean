@@ -4,7 +4,7 @@ import Http1Reference.ChunkLine
 /-!
 # More sender rules, decided (RFC 9110 2.3, 5.6.3, 5.6.4, 7.2, 9.3.4, 14.4, 15)
 
-The rules the spec's senders grew with the RFC audit (`RequestSendWith`,
+Further rules for the spec's senders (`RequestSendWith`,
 `RequestSendRecommended`, `ResponseSendWith`, `ResponseSendRecommended`), each
 decided by a function and tied to the spec's own predicate by an `_iff`
 theorem: field lines written as a sender SHOULD write them, values without

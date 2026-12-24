@@ -963,7 +963,7 @@ abbrev RowTable := List (Nat × Nat × List (Nat × Nat))
 def RowTable.has (t : RowTable) (row cell : Nat) : Bool :=
   t.any (fun (r1, r2, cs) => inRange r1 r2 row && cs.any (fun (a, b) => inRange a b cell))
 
-/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
+/- States no RFC rule: register cell table, not checked against its source: the ISO-IR registrations are not in rfc/texts. -/
 /-- ISO-IR 168 (JIS X 0208-1990), 6879 characters. -/
 def jis168Rows : RowTable :=
   [ (1, 1, [(1, 94)]),
@@ -979,7 +979,7 @@ def jis168Rows : RowTable :=
     (48, 83, [(1, 94)]),
     (84, 84, [(1, 6)]) ]
 
-/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
+/- States no RFC rule: register cell table, not checked against its source: the ISO-IR registrations are not in rfc/texts. -/
 /-- ISO-IR 87 (JIS C 6226-1983), 6877 characters: ISO-IR 168 without 84/05
 and 84/06, which 168 adds (its description). -/
 def jis87Rows : RowTable :=
@@ -996,7 +996,7 @@ def jis87Rows : RowTable :=
     (48, 83, [(1, 94)]),
     (84, 84, [(1, 4)]) ]
 
-/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
+/- States no RFC rule: register cell table, not checked against its source: the ISO-IR registrations are not in rfc/texts. -/
 /-- ISO-IR 165 (GB 2312 with GB 6345.1 and GB 8565.2): the 8444 cells in
 ITU-T T.52 8.3, with the total specified in 7.2.2. Row 11 cells 33 to 94
 are empty in that complete chart. Row 6 adds Greek final sigma at 6/57 and 22 background
@@ -1028,7 +1028,7 @@ def ir165Rows : RowTable :=
 def cell94x94 (t : RowTable) (r c : Nat) : Bool :=
   inRange 0x21 0x7E r && inRange 0x21 0x7E c && t.has (r - 0x20) (c - 0x20)
 
-/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations are not on disk. -/
+/- States no RFC rule: register cell table, not checked against its source: the ISO-IR registrations are not in rfc/texts. -/
 /-- The cells that are characters, from each ISO-IR entry's code table:
 cells marked "This position shall not be used" (crossed in the table) are
 not characters. Cells are column/row values; a 94 set uses 2/1 to 7/14, a 96
@@ -1148,7 +1148,7 @@ def ir1Control (b : Nat) : Option ControlFn :=
   else if b < 0x20 && b != 0x1B then some .character
   else none
 
-/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations and T.61 are not on disk. -/
+/- States no RFC rule: register cell table, not checked against its source: the ISO-IR registrations and T.61 are not in rfc/texts. -/
 /-- ISO-IR 106 (T.61 primary set of control functions), ten cells: BS 0/8,
 LF 0/10, FF 0/12, CR 0/13, LS1 0/14, LS0 0/15, SS2 1/9, SUB 1/10, ESC 1/11,
 SS3 1/13. -/
@@ -1160,7 +1160,7 @@ def ir106Control (b : Nat) : Option ControlFn :=
   else if b == 0x1D then some (.singleShift 3)
   else none
 
-/- States no RFC rule: register cell table, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"); the ISO-IR registrations and T.61 are not on disk. -/
+/- States no RFC rule: register cell table, not checked against its source: the ISO-IR registrations and T.61 are not in rfc/texts. -/
 /-- ISO-IR 107 (T.61 supplementary set of control functions), three cells:
 PLD 8/11, PLU 8/12, CSI 9/11. -/
 def ir107Control (b : Nat) : Option ControlFn :=
@@ -2445,7 +2445,7 @@ specify" the rules by which its set is used (ISO/IEC 2375:2003 1.6): T.61
 for ISO-IR 103, ISO/IEC 6937 for ISO-IR 156. The rules go with the entry,
 so they hold in every string type that uses it. -/
 
-/- States no RFC rule: register table of ISO-IR 103 and T.61 combining sequences, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"). -/
+/- States no RFC rule: register table of ISO-IR 103 and T.61 combining sequences, not checked against its source, which is not in rfc/texts. -/
 /-- The combinations of diacritical marks (ISO-IR 103 cells) and basic Latin
 letters that T.61 defines (Annex B, Figure B-1): each mark with the letters
 it takes in both cases, and the letters it takes in one case only (small g
@@ -2465,7 +2465,7 @@ def combinations : List (Nat × String × List Nat) :=
     (0x4E, "aeiu", []),               -- ogonek
     (0x4F, "cdelnrstz", []) ]         -- caron
 
-/- States no RFC rule: register table of coded pairs, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"). -/
+/- States no RFC rule: register table of coded pairs, not checked against its source, which is not in rfc/texts. -/
 /-- Diacritical mark `d` combines with the letter at cell `l`. The pairs in
 T.61 Annex B also give the coded pairs of ISO/IEC 6937:1994 Table 4. In the
 latter, small g with cedilla retains its acute-mark coding (8.3 Note 11). -/
@@ -2475,7 +2475,7 @@ def pairCombines (d l : Nat) : Bool :=
       (let small := both.toList.map Char.toNat
        small.contains l || (inRange 0x41 0x5A l && small.contains (l + 0x20)) || single.contains l))
 
-/- States no RFC rule: register table of non-spacing marks, left unverified on the owner's ruling for A12 and C12 ("leave tables unverified"). -/
+/- States no RFC rule: register table of non-spacing marks, not checked against its source, which is not in rfc/texts. -/
 /-- The ISO-IR 103 cells that are non-spacing diacritical marks (its note 3:
 4/1 to 4/8, 4/10, 4/11, 4/13 to 4/15). ISO-IR 156 has the same mark cells
 (ISO/IEC 6937:1994 Tables 3 and 4). -/

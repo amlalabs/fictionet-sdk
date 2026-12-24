@@ -261,7 +261,7 @@ RFC 4055 2.1:
       sha384Identifier  AlgorithmIdentifier  ::=  { id-sha384, NULL }
       sha512Identifier  AlgorithmIdentifier  ::=  { id-sha512, NULL }
 -/
-/-- The ASN.1 NULL value (X.690 8.8, text not in rfc-audit/rfc). -/
+/-- The ASN.1 NULL value (X.690 8.8, text not in rfc/texts). -/
 def nullDer : Node := .prim (Tag.univ 5) []
 
 /- RFC text (verbatim):
@@ -477,7 +477,7 @@ RFC 4055 6:
 encodings a verifier accepts: each of hashAlgorithm, maskGenAlgorithm and
 trailerField absent when it has its default value or present (explicit
 tags, RFC 4055 6), and saltLength absent exactly when it is 20, as DER
-requires of a DEFAULT value (X.690 11.5, text not in rfc-audit/rfc). -/
+requires of a DEFAULT value (X.690 11.5, text not in rfc/texts). -/
 def PssParams.Encodes (d : Node) (p : PssParams) : Prop :=
   p.hash.PssHash ∧ p.mgfHash.PssHash ∧
   ∃ hashField mgfField saltField trailerField : List Node,

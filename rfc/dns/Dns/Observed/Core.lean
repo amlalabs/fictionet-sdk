@@ -22,15 +22,15 @@ namespace Dns.Observed
 inductive Relaxation where
   /-- Google Public DNS 8.8.8.8 answers the DDR query for
   `_dns.resolver.arpa` (RFC 9462 section 4) with no OPT record although the
-  query carries one (dig 9.18.39 from AWS us-east-1, 2026-11-19; trace
+  query carries one (dig 9.18.39, 2026-11-19; trace
   `DnsTrace.Traces.Real.Google3.rgg91`). RFC 6891 section 6.1.1: "If an OPT
   record is present in a received request, compliant responders MUST include
   an OPT record in their respective responses." Limited to queries for that
   name (`DdrQuery`). -/
   | optOmittedForDdr
   /-- Cloudflare 1.1.1.1 answers a query with EDNS VERSION 1 with RCODE
-  NOERROR instead of BADVERS (captures 2026-11-18 and 2026-11-19, AWS
-  us-east-1; trace `DnsTrace.Traces.Real.Cloudflare4.rcf126`). RFC 6891
+  NOERROR instead of BADVERS (captures 2026-11-18 and 2026-11-19;
+  trace `DnsTrace.Traces.Real.Cloudflare4.rcf126`). RFC 6891
   section 6.1.3: "If a responder does not implement the VERSION level of the
   request, then it MUST respond with RCODE=BADVERS." Limited to the NOERROR
   answer it was seen to give. -/

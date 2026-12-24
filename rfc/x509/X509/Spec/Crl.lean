@@ -616,7 +616,7 @@ RFC 5280 5.2.5:
 -/
 /-- Implicit tags (Appendix A.2); distributionPoint [0] is explicit, since
 DistributionPointName is a CHOICE. A BOOLEAN DEFAULT FALSE is omitted when
-FALSE (X.690 clause 11.5, text not in rfc-audit/rfc). -/
+FALSE (X.690 clause 11.5, text not in rfc/texts). -/
 def IssuingDistributionPoint.der (i : IssuingDistributionPoint) : Node :=
   seqDer (optDer i.distributionPoint (fun n => .cons (Tag.ctx 0) [n.der]) ++
     (if i.onlyContainsUserCerts then [.prim (Tag.ctx 1) (boolContent true)] else []) ++
@@ -916,7 +916,7 @@ RFC 5280 5.3.3:
    CertificateIssuer ::=     GeneralNames
 -/
 /-- CRLReason is ENUMERATED (universal tag 10 with INTEGER content, X.690
-clause 8.4, text not in rfc-audit/rfc); InvalidityDate is GeneralizedTime;
+clause 8.4, text not in rfc/texts); InvalidityDate is GeneralizedTime;
 CertificateIssuer is GeneralNames. -/
 def EntryExtValue.der : EntryExtValue → Node
   | .reasonCode r => .prim (Tag.univ 10) (intContent r.value)

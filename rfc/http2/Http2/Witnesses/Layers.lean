@@ -21,7 +21,7 @@ example : requestControlValid [⟨ascii ":method", ascii "CONNECT"⟩,
     requestControlValid [⟨ascii ":method", ascii "GET"⟩,
       ⟨ascii ":authority", ascii "example.com"⟩] = false := by decide +kernel
 
-/-- §8.3.1, W6 of the audit: Host and ":authority" are compared for CONNECT
+/-- §8.3.1: Host and ":authority" are compared for CONNECT
 too; "Example.COM:443" and "example.com" name the same "https" authority. -/
 example : authorityNormal (ascii "https") (ascii "Example.COM:443") =
     authorityNormal (ascii "https") (ascii "example.com") := by decide +kernel

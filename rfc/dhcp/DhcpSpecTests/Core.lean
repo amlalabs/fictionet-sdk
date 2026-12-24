@@ -7,14 +7,14 @@ import DhcpServerProofs
 import DhcpConformsCheck
 
 /-!
-# Positive and negative spec-fix witnesses (Round 1 RFC Spec Audit)
+# Positive and negative witnesses of corrected rules
 
-For every Critical (`C1`–`C8`) and Moderate (`M1`–`M7`) finding from
-`dhcp-round1.md` (plus minor findings `m1`, `m2`, `m5`), this file provides:
+For each rule corrected against the RFC text (`C1`–`C8`, `M1`–`M7`, `m1`,
+`m2`, `m5`), this file provides:
 1. A **positive witness**: a concrete valid RFC scenario satisfies the updated
    spec predicate (proving no deadlock / unsatisfiability).
-2. A **negative witness**: a concrete RFC-violating scenario (the auditor's
-   counterexample) is rejected (`¬ Spec badScenario`, proving no vacuity /
+2. A **negative witness**: a concrete RFC-violating scenario (the
+   counterexample to the old rule) is rejected (`¬ Spec badScenario`, proving no vacuity /
    operator-precedence bug).
 
 Zero `sorry`, zero `axiom`, zero `native_decide`/`bv_decide`.

@@ -22,7 +22,7 @@ The captures are in two sets. The first (2026-11-18) is in the trace check
 data (`tracecheck-data/dns3`, one JSON line per exchange, recorded by a
 relay between the client and the server); its traces are
 `specs/tracecheck/DnsTrace/Traces/{Cloudflare,Google,Quad9,Bind}.lean`. The
-second (2026-11-19) was taken with dig 9.18.39 on an AWS server in us-east-1
+second (2026-11-19) was taken with dig 9.18.39 on a host in the eastern United States
 (Linux 7.0), with tcpdump on the interface and transmit checksum offload
 off (`tools/dns_capture_real.sh`, converted by `tools/dns_pcap.py`); its
 traces are `specs/tracecheck/DnsTrace/Traces/Real/*.lean`.
@@ -30,7 +30,8 @@ traces are `specs/tracecheck/DnsTrace/Traces/Real/*.lean`.
 ## Cloudflare 1.1.1.1 answers EDNS version 1 with NOERROR
 
 - Implementation: the Cloudflare public resolver at 1.1.1.1 (no version
-  published), queried 2026-11-18 and again 2026-11-19 from AWS us-east-1.
+  published), queried 2026-11-18 and again 2026-11-19 from the eastern
+  United States.
 - Behavior: a query whose OPT record carries VERSION 1 gets RCODE NOERROR
   and the answer, with an OPT record of VERSION 0. Google 8.8.8.8, Quad9
   9.9.9.9 and BIND 9.20.29 answer the same query with BADVERS (extended
@@ -47,7 +48,7 @@ traces are `specs/tracecheck/DnsTrace/Traces/Real/*.lean`.
 ## Google 8.8.8.8 omits OPT from its DDR reply
 
 - Implementation: Google Public DNS at 8.8.8.8 (no version published),
-  queried 2026-11-19 from AWS us-east-1.
+  queried 2026-11-19 from the eastern United States.
 - Behavior: the query `_dns.resolver.arpa. SVCB` (RFC 9462 DDR) with an OPT
   record (VERSION 0, payload 1232, a COOKIE option) gets a reply with AA
   set, two SVCB answers, four A and AAAA additionals, and no OPT record.
@@ -112,8 +113,8 @@ traces are `specs/tracecheck/DnsTrace/Traces/Real/*.lean`.
 ## Google 8.8.8.8 never answers ANY over TCP
 
 - Implementation: Google Public DNS at 8.8.8.8 (no version published),
-  queried 2026-11-19 from AWS us-east-1 by dig 9.18.39, which sends ANY
-  over TCP.
+  queried 2026-11-19 from the eastern United States by dig 9.18.39, which
+  sends ANY over TCP.
 - Behavior: for `cloudflare.com. ANY` and `example.com. ANY`, the server
   acknowledges the query, sends no reply, and closes its end with FIN 2 s
   later. Cloudflare 1.1.1.1 and Quad9 9.9.9.9 answer the same queries.
@@ -133,7 +134,7 @@ traces are `specs/tracecheck/DnsTrace/Traces/Real/*.lean`.
 ## Quad9 9.9.9.9 closes TCP connections with a query outstanding
 
 - Implementation: Quad9 at 9.9.9.9 (no version published), queried
-  2026-11-19 from AWS us-east-1 by dig 9.18.39.
+  2026-11-19 from the eastern United States by dig 9.18.39.
 - Behavior: on three connections the server sends FIN within 2 ms of
   receiving a query, without replying to it: the TCP retry of
   `cloudflare.com. TXT` after a truncated UDP reply, `. DNSKEY` with

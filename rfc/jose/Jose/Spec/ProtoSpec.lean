@@ -387,7 +387,7 @@ def JwtEncodedPayload (members : Object) : Prop :=
   lookup (utf8 "b64") members = none ∨ lookup (utf8 "b64") members = some (.bool true)
 
 /-- RFC 7519 §7.2 direct signed compact JWT validation, with steps 9 and 10
-as erratum 8225 corrects them (owner, 2026-11-20: "follow erratum"). Step 7:
+as erratum 8225 corrects them. Step 7:
 the Message is the base64url decoding of the JWS Payload (`message`, which
 `CompactValidation` decodes). Corrected step 9: "Verify that the resulting
 octet sequence is a UTF-8-encoded representation of a completely valid JSON

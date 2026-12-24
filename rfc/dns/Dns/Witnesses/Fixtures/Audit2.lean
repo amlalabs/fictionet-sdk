@@ -12,10 +12,10 @@ set_option linter.unusedSimpArgs false
 
 attribute [local simp] Message.records Message.additionalRRs Message.opt? Message.rcode isTsigOrSig0 Rcode.baseLimit RRType.isQueryOnly RRClass.any Rcode.formErr Rcode.badVers Rcode.noError Rcode.nxDomain Rcode.notImp StandardQuestionOverflow RRType.axfr Opt.dnssecOk RRType.a RRType.ns RRType.cname RRType.soa RRType.mx RRType.aaaa RRType.md RRType.mf RRType.mb RRType.mg RRType.mr RRType.any RRType.mailb RRType.maila Opcode.query
 
-/-! ## Claude Cross-Model Audit Witnesses (`N1`–`N13`, `N17`, `N18`)
+/-! ## More witnesses of corrected rules (`N1`–`N13`, `N17`, `N18`)
 
-Every Claude counterexample from `audit-claude-dhcp-dns-cx/` is converted into
-a permanent machine-checked witness paired with a concrete non-trivial positive
+Every counterexample to an old rule is
+a machine-checked witness paired with a concrete non-trivial positive
 witness exercising each fixed rule's real branch. -/
 
 /-! ### NXDOMAIN at the end of an in-zone CNAME chain -/

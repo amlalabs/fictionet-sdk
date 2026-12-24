@@ -3,8 +3,8 @@
 The captures, trace checks and capture tools this file names under
 `specs/` and `tools/` are not in this repository.
 
-Real QUIC and HTTP/3 traffic, captured 2026-11-19 from a host in
-us-east-1 to 27 public endpoints with the aioquic 1.2.0 client, decrypted
+Real QUIC and HTTP/3 traffic, captured 2026-11-19 from a host in the
+eastern United States to 27 public endpoints with the aioquic 1.2.0 client, decrypted
 with the client's keys and checked by `specs/tracecheck/QuicTrace` and
 `specs/tracecheck/Http3Trace`. Each entry gives the implementation, its
 behavior, the RFC sentence and the captures.

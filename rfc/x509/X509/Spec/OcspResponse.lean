@@ -125,7 +125,7 @@ RFC 6960 4.2.1:
 RFC 6960 B.1:
 DEFINITIONS EXPLICIT TAGS ::=
 
-X.690 11.7 (text in rfc-audit/itu-t-x690-202102.txt):
+X.690 (02/2021) 11.7:
 11.7.1    The encoding shall terminate with a "Z", as described in the Rec. ITU-T X.680 | ISO/IEC 8824-1 clause on
 GeneralizedTime.
 
@@ -426,7 +426,7 @@ RFC 6960 4.2.2.3:
    o  the version of the response syntax, which MUST be v1 (value is 0)
       for this version of the basic response syntax;
 
-X.690 11.5 (text in rfc-audit/itu-t-x690-202102.txt):
+X.690 (02/2021) 11.5:
 The encoding of a set value or sequence value shall not include an encoding for any component value which is equal to its
 default value.
 -/
