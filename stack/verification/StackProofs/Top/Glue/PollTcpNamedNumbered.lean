@@ -1,0 +1,170 @@
+import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
+import StackProofs.Top.Glue.PollTcpFreeUnnamedPolls
+
+/-! # The TCP row of an entry in use has the generation of the OPEN the entry keeps
+
+`finish_open` writes the generation of the name an OPEN was answered with into the entry. Nothing else
+writes it while the entry is in use, a refused OPEN numbers no row, and the stack settles the row of no
+entry in use. So the row has that generation, and 0 where the entry keeps none.
+
+`TcpRowsNumbered` puts it beside `TcpFreeUnnamed`: `add_tcp` takes a free entry, whose row has generation 0. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines.Storage StackEffect.StorageSliceVec
+open TcpLayerTopInv (SlotSome)
+open TcpLayerTopJoin (RowsNumbered RowsNumberedBut settle_numbered)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
+local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
+local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
+
+/-- The row of an entry in use has the generation the entry keeps, and 0 where it keeps none. -/
+def TcpNamedNumbered (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Prop :=
+  ∀ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es →
+    ∀ (i : Usize) e row, es[i]? = some e → e.state = .Named →
+      SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst ts.host i row → row.generation = e.opened.getD 0#u64
+
+/-- The generation of the TCP row of every entry that is not leaving. -/
+structure TcpRowsNumbered (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Prop where
+  free : TcpFreeUnnamed tcp ts
+  named : TcpNamedNumbered tcp ts
+
+/-- Outside the places `but`, an entry in use after the step was in use before it and keeps the same
+generation. -/
+def TcpOpenedKept (tcp : sockets.TcpMemory TM TE B G C O) (but : Usize → Prop) (one two : TcpSocks) : Prop :=
+  ∀ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es' →
+    ∃ es, tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es ∧
+      ∀ (i : Usize) e', ¬ but i → es'[i]? = some e' → e'.state = .Named →
+        ∃ e, es[i]? = some e ∧ e.state = .Named ∧ e'.opened = e.opened
+
+variable {one two three : sockets.tcp.TcpSockets TM TE B G C O} {but : Usize → Prop}
+
+/-- The frame: outside the places `but` the step keeps the entries in use and the generations of the rows. -/
+theorem TcpNamedNumbered.step (named : TcpNamedNumbered tcp one) (numbers : RowsNumberedBut Mem but one.host two.host)
+    (entries : TcpOpenedKept tcp but one two)
+    (there : ∀ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref two.entries = ok es' →
+      ∀ (i : Usize) e' row, but i → es'[i]? = some e' → e'.state = .Named → SlotSome Mem two.host i row →
+        row.generation = e'.opened.getD 0#u64) : TcpNamedNumbered tcp two := by
+  intro es' read' i e' row here' inUse slot
+  by_cases other : but i
+  · exact there es' read' i e' row other here' inUse slot
+  · obtain ⟨es, read, back⟩ := entries es' read'
+    obtain ⟨e, here, was, same⟩ := back i e' other here' inUse
+    obtain ⟨old, held, number⟩ := numbers i row slot other
+    rw [number, same]
+    exact named es read i e old here was held
+
+theorem TcpNamedNumbered.same (named : TcpNamedNumbered tcp one) (host : two.host = one.host)
+    (entries : two.entries = one.entries) : TcpNamedNumbered tcp two := by
+  unfold TcpNamedNumbered
+  rw [host, entries]
+  exact named
+
+section
+
+variable (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+  tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+include tcpEntries
+
+theorem TcpOpenedKept.refl (ts : TcpSocks) : TcpOpenedKept tcp but ts ts :=
+  fun es read => ⟨es, read, fun _ e _ here inUse => ⟨e, here, inUse, rfl⟩⟩
+
+private theorem TcpOpenedKept.write (kept : TcpOpenedKept tcp but one two) {es : Slice sockets.TcpEntry}
+    {back : Slice sockets.TcpEntry → TE} {at_ : Usize} {next : Option sockets.TcpEntry}
+    (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut two.entries = ok (es, back))
+    (wrote : three.entries = back (es.set_opt at_ next))
+    (left : ∀ new, next = some new → new.state = .Named → but at_ ∨
+      ∃ old, es[at_]? = some old ∧ old.state = .Named ∧ new.opened = old.opened) : TcpOpenedKept tcp but one three := by
+  intro es' read'
+  obtain ⟨esRef, back0, read, lent0, view⟩ := tcpEntries two.entries
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (lent0.symm.trans lent))
+  have again := view (esRef.set_opt at_ next) (by simp [Slice.length])
+  rw [← wrote] at again
+  obtain rfl := Library.ok_inj (again.symm.trans read')
+  obtain ⟨start, first, before⟩ := kept esRef read
+  refine ⟨start, first, fun i e' other here' inUse => ?_⟩
+  cases next with
+  | none =>
+    rw [slice_set_opt_none_getElem?] at here'
+    exact before i e' other here' inUse
+  | some new =>
+    by_cases eq : i = at_
+    · subst eq
+      have lt : i.val < esRef.val.length := by
+        have : i.val < (esRef.set_opt i (some new)).val.length := (List.getElem?_eq_some_iff.mp here').1
+        simpa using this
+      rw [slice_set_opt_some_getElem?_self esRef i new lt] at here'
+      cases Option.some.inj here'
+      rcases left e' rfl inUse with asked | ⟨old, here, was, same⟩
+      · exact (other asked).elim
+      · obtain ⟨e, there, named, opened⟩ := before i old other here was
+        exact ⟨e, there, named, same.trans opened⟩
+    · rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)] at here'
+      exact before i e' other here' inUse
+
+/-- Every write but `add_tcp`'s and an OPEN's keeps it. -/
+theorem tcpOpenedKept_frame (one : TcpSocks) (but : Usize → Prop) : TcpEntryFrame tcp (TcpOpenedKept tcp but one) where
+  same kept entries := fun es read => kept es (entries ▸ read)
+  written kept lent wrote left := kept.write tcpEntries lent wrote fun new eq inUse =>
+    let ⟨old, here, _, named⟩ := left new eq
+    .inr ⟨old, here, (named inUse).1, (named inUse).2.2⟩
+
+/-- An OPEN writes the entry at its own place. -/
+theorem tcpOpenedKept_opens (one : TcpSocks) {slot : Usize} (asked : but slot) :
+    TcpOpenWritten tcp (TcpOpenedKept tcp but one) slot :=
+  fun kept lent _ wrote => kept.write tcpEntries lent wrote fun _ _ _ => .inl asked
+
+theorem tcpOpenedKept_set_options {handle : sockets.TcpHandle} {options answer}
+    (run : sockets.tcp.TcpSockets.set_options tcp one handle options = ok (answer, two)) :
+    TcpOpenedKept tcp but one two := by
+  have start : TcpOpenedKept tcp but one one := .refl tcpEntries one
+  rcases tcpSockets_set_options_written run with same | ⟨_, _, _, _, lent, wrote, left⟩
+  · exact (tcpOpenedKept_frame tcpEntries one but).same start same
+  · refine start.write tcpEntries lent wrote fun new eq inUse => .inr ?_
+    obtain ⟨old, _, here, rfl⟩ := left new eq
+    exact ⟨old, here, inUse, rfl⟩
+
+/-- One entry written, on a table whose rows but that one's keep their generations. -/
+theorem TcpNamedNumbered.write (named : TcpNamedNumbered tcp one) {at_ : Usize}
+    (numbers : RowsNumberedBut Mem but one.host two.host) (only : ∀ i, but i → i = at_) {es : Slice sockets.TcpEntry}
+    {back : Slice sockets.TcpEntry → TE} {f : sockets.TcpEntry → sockets.TcpEntry}
+    (lent : tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut one.entries = ok (es, back))
+    (wrote : two.entries = back (es.set_opt at_ (es[at_]?.map f)))
+    (left : ∀ old, es[at_]? = some old → (f old).state = .Named →
+      (¬ but at_ ∧ old.state = .Named ∧ (f old).opened = old.opened) ∨
+        ∀ row, SlotSome Mem two.host at_ row → row.generation = (f old).opened.getD 0#u64) :
+    TcpNamedNumbered tcp two := by
+  intro es' read' i e' row here' inUse slot
+  obtain ⟨esRef, back0, read, lent0, view⟩ := tcpEntries one.entries
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (lent0.symm.trans lent))
+  have again := view (esRef.set_opt at_ (esRef[at_]?.map f)) (by simp [Slice.length])
+  rw [← wrote] at again
+  obtain rfl := Library.ok_inj (again.symm.trans read')
+  have rest (e : sockets.TcpEntry) (here : esRef[i]? = some e) (was : e.state = .Named) (same : e'.opened = e.opened)
+      (other : ¬ but i) : row.generation = e'.opened.getD 0#u64 := by
+    obtain ⟨old, held, number⟩ := numbers i row slot other
+    rw [number, same]
+    exact named esRef read i e old here was held
+  cases there : esRef[at_]? with
+  | none =>
+    rw [there, Option.map_none, slice_set_opt_none_getElem?] at here'
+    exact rest e' here' inUse rfl fun asked => by rw [only i asked, there] at here'; cases here'
+  | some old =>
+    rw [there, Option.map_some] at here'
+    by_cases eq : i = at_
+    · subst eq
+      rw [slice_set_opt_some_getElem?_self esRef i _ (List.getElem?_eq_some_iff.mp there).1] at here'
+      cases Option.some.inj here'
+      rcases left old there inUse with ⟨other, was, same⟩ | number
+      · exact rest old there was same other
+      · exact number row slot
+    · rw [slice_set_opt_some_getElem?_ne esRef at_ i _ (Ne.symm eq)] at here'
+      exact rest e' here' inUse rfl fun asked => eq (only i asked)
+
+end
+
+end StackGlue.Poll
