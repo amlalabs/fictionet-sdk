@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -406,7 +407,7 @@ theorem prepare_owed_reset_step_plus
     let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       o.isSome = true ∧
-      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      Rel s' (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
@@ -478,7 +479,7 @@ theorem prepare_owed_reset_step_plus
   have hlen_val : hd.len.val =
       (TcpEffect.wireLen (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt)).val := by
     rw [ho_s']
-  refine ⟨some hd, s', es, hprep, rfl, hs'_plus, hAt, ?_, fun hnone => nomatch hnone⟩
+  refine ⟨some hd, s', es, hprep, rfl, hs'_plus, .of_clock hAt, ?_, fun hnone => nomatch hnone⟩
   intro hd0 hhd0
   obtain rfl := Option.some.inj hhd0
   refine ⟨hlim, trivial, hOn, ?_, ?_, ?_⟩

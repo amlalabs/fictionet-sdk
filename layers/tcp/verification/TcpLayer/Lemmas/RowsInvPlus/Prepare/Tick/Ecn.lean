@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -135,7 +136,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_ ∧
       ∃ cs',

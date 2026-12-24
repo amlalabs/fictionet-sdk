@@ -1,6 +1,7 @@
 import RfcFormTcpInPlace
 import TcpLayer.Effect.Tcp.ArriveAnswer
 import TcpLayer.Effect.Tcp.TakesRefused
+import TcpLayer.Top.Assembly.Discharges.PhaseFourTimers
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.ResolutionEmit
@@ -27,14 +28,24 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 
+/-- `prepare` keeps the invariant, and what it logs its timers made: no deferral is among it. -/
+theorem tcp_prepare_made
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) h ∧
+      MadeAt r (r.clock log now) events := by
+  obtain ⟨out, next, events, run, kept, made, _⟩ :=
+    TcpLayerTopAssemblyDischarges.phaseFourTimersPlus.prepare_step now related
+  exact ⟨out, next, events, run, kept, made⟩
+
 theorem tcp_prepare_keeps
     {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (related : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h) :
     ∃ out next events, (tcpTakes mem).LayerInst.prepare s now = ok (out, next) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ events) h := by
-  have tcp := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus
-    (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
-  obtain ⟨out, next, events, run, kept, _⟩ := tcp.prepare now related
+  obtain ⟨out, next, events, run, kept, _⟩ := tcp_prepare_made now related
   exact ⟨out, next, events, run, kept⟩
 
 /-- A TCP host keeps the open relation, with the names settled as `settled` says. -/

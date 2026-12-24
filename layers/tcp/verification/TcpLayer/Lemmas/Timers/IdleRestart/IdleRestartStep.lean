@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -391,7 +392,7 @@ theorem idleRestart_step
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
-      r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
+      MadeAt r (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
@@ -629,7 +630,10 @@ theorem idleRestart_step
       obtain rfl := List.mem_singleton.mp he
       unfold TcpLayerTopTimersTickCloseLog.closeEv at hne
       cases hne
-  exact ⟨esIdle, cs'', hRel', hR'', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, fun inc0 h0 => by
+  exact ⟨esIdle, cs'', hRel', hR'', hRows', hnb', hdue',
+    .of_at hAt (timerMade_of_closeEvs (E := [_]) fun e he => by
+      obtain rfl := List.mem_singleton.mp he
+      exact ⟨rfl, rfl⟩), hOnTime, hcs_ne, fun inc0 h0 => by
     rw [hlast] at h0
     obtain rfl := Option.some.inj h0
     exact ⟨cv, hsFit.2, rfl⟩⟩

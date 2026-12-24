@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import FictionetLayerTcp
@@ -269,7 +270,7 @@ def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
   SlotSome mem s' i row ∧
   TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ suffix) h ∧
   (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val suffix ∧
-  (∀ e ∈ suffix, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+  (∀ e ∈ suffix, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
   TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
   Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix s.clock.val s.clock.val ∧
     ∃ cs',
@@ -824,7 +825,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             by_cases hui : r.send.una = r.send.iss <;> simp [hui])
         (fun _ => fields.sack_dups_zero)
   refine ⟨rowOut, afterRange, TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run,
-    containsAfter, ?_, ?_, atClock, own, ?_, timedOut, ?_⟩
+    containsAfter, ?_, ?_, atClock, timerMade_of_closeEvs own, ?_, timedOut, ?_⟩
   · rw [installedEq]; exact TcpLayerTopFrameHost.slot_at step
   · simpa only [installedEq] using framed.1
   · rw [installedEq]; exact TcpLayerTopTimersTickRelOut.tickFrame_of_slotUpdate update rfl rfl

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -95,7 +96,7 @@ theorem offer_tail_records_plus_at_time
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   have H_s : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
@@ -117,6 +118,7 @@ theorem offer_tail_records_plus_at_time
     · obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
         atClock, timely⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
+      replace atClock := MadeAt.of_clock atClock
       let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
       have nextRows : RowsInvPlus mem laws config key cookieKey deviceMtu (stepped s now) cs (l ++ es) :=
         ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
@@ -177,13 +179,8 @@ theorem offer_tail_records_plus_at_time
             · simp only [hj, ↓reduceIte]
               change _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some restarted)) j
               rw [readBackR]; simp only [hj, ↓reduceIte, sameRows]
-        have hEventsAt : r.At (r.clock l now) (es ++ esIdle ++ events2) := by
-          intro e hmem t ht
-          rcases List.mem_append.mp hmem with h12 | h3
-          · rcases List.mem_append.mp h12 with h1 | h2
-            · exact atClock e h1 t ht
-            · rw [← hEffClk, ← hEffStep]; exact hAtIdle e h2 t ht
-          · exact hAtF e h3 t ht
+        have hEventsAt : MadeAt r (r.clock l now) (es ++ esIdle ++ events2) :=
+          (atClock.append (by rw [← hEffClk, ← hEffStep]; exact hAtIdle)).append hAtF
         have hEventsOn : OnTime r l (es ++ esIdle ++ events2) (r.clock l now) (r.clock l now) := by
           intro hrec
           have h1 := timely hrec
@@ -254,7 +251,7 @@ theorem offer_tail_records_plus
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   have H_s : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
@@ -271,6 +268,7 @@ theorem offer_tail_records_plus
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
+  replace atClock := MadeAt.of_clock atClock
   let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   have nextRows : RowsInvPlus mem laws config key cookieKey deviceMtu (stepped s now) cs (l ++ es) :=
     ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
@@ -307,14 +305,10 @@ theorem offer_tail_records_plus
   have sameClock : r.clock (l ++ es) now = r.clock l now := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now H_t.toRel.clock_inv, sameTime,
       TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv]
-  change r.At (r.clock (l ++ es) now) events at atEvents
+  change MadeAt r (r.clock (l ++ es) now) events at atEvents
   change OnTime r (l ++ es) events (r.clock (l ++ es) now) (r.clock (l ++ es) now) at onEvents
   rw [sameClock] at atEvents onEvents
-  have allAt : r.At (r.clock l now) (es ++ events) := by
-    intro e member time stamped
-    rcases List.mem_append.mp member with first | second
-    · exact atClock e first time stamped
-    · exact atEvents e second time stamped
+  have allAt : MadeAt r (r.clock l now) (es ++ events) := atClock.append atEvents
   have allOn : OnTime r l (es ++ events) (r.clock l now) (r.clock l now) := by
     intro recoverable
     have := onEvents (timely recoverable)
@@ -366,7 +360,7 @@ theorem offer_row_records_plus
     ∃ length after events,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   have rel := H.toRel
@@ -393,14 +387,9 @@ theorem offer_row_records_plus
           idleRestart offerInputs
       rw [hClockTickEq] at hAtTail hOnTail
       let clkEv : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
-      refine ⟨length, after, clkEv ++ esTick ++ esTail, hCall.trans hTail, ?_, ?_, ?_⟩
+      refine ⟨length, after, clkEv ++ esTick ++ esTail, hCall.trans hTail, ?_,
+        (hAtClk.append (by rw [← hEffClk]; exact hAtTick)).append hAtTail, ?_⟩
       · simpa only [List.append_assoc] using hPlusA
-      · intro e hmem t ht
-        rcases List.mem_append.mp hmem with h12 | h3
-        · rcases List.mem_append.mp h12 with h1 | h2
-          · exact hAtClk e h1 t ht
-          · rw [← hEffClk]; exact hAtTick e h2 t ht
-        · exact hAtTail e h3 t ht
       · intro hrec
         have h1 := hOnClk hrec
         have h2 := hOnTick (by rwa [hEffClk])
@@ -468,10 +457,9 @@ theorem offer_row_records_plus
           idleRestart offerInputs
       rw [hClockReady] at hAtTail hOnTail
       let clkEv : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
-      refine ⟨length, after, clkEv ++ esTail, hCall.trans hTail, ?_, ?_, ?_⟩
+      refine ⟨length, after, clkEv ++ esTail, hCall.trans hTail, ?_,
+        (MadeAt.of_clock atClk).append hAtTail, ?_⟩
       · simpa only [List.append_assoc] using hPlusA
-      · intro e hmem t ht
-        exact (List.mem_append.mp hmem).elim (fun h1 => atClk e h1 t ht) (fun h2 => hAtTail e h2 t ht)
       · intro hrec
         simpa only [List.append_assoc] using hOnTail (onClk hrec)
   · have hNotDue : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake := fun active =>
@@ -490,7 +478,7 @@ theorem offer_row_records_at_prior_plus
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hAsked : asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now)
     (currPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu current (l ++ prior) h)
-    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+    (priorAt : MadeAt (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) prior)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row current.rows i = ok (some row))
     (dueOffer : DueOfferReceiptPlus mem laws config key cookieKey deviceMtu)
@@ -503,7 +491,7 @@ theorem offer_row_records_at_prior_plus
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu next ((l ++ prior) ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨_, _, rowsC, _, _⟩ := currPlus.witness
@@ -514,7 +502,7 @@ theorem offer_row_records_at_prior_plus
     have hab := laws.rows.2.2.1 current.rows cntC i countedC (Nat.le_of_not_lt hge)
     rw [read] at hab; cases ok_inj hab
   have hSlot : SlotSome mem current i row := ⟨cntC, countedC, hBound, read⟩
-  have hClkEq := TcpLayerTopTimersOfferRow.r_clock_append_of_at mem now asked H.toRel hAsked priorAt
+  have hClkEq := TcpLayerTopTimersOfferRow.r_clock_append_of_at mem now asked H.toRel hAsked priorAt.at
   obtain ⟨length, next, events, run, kept, timed, onTime⟩ :=
     offer_row_records_plus asked currPlus hSlot dueOffer idleRestart offerInputs
   have hfix : TcpLayerStepClock.clockAt asked = asked := by

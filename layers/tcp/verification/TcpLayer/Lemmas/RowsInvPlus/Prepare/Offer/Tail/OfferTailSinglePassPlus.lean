@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Tail.OfferTailSinglePassPlus.SynUnsent
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -131,7 +132,7 @@ theorem offer_tail_single_pass_plus
         after = { s with rows := back (some selected), prepared := .Row i, built := nextBuilt, clock := effNow s now }) ∧
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧
+      MadeAt r (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now)) ∨
     (∃ plan restarted,
       user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -155,6 +156,7 @@ theorem offer_tail_single_pass_plus
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
+  replace atClock := MadeAt.of_clock atClock
   let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   have nextRows : RowsInvPlus mem laws config key cookieKey deviceMtu (stepped s now) cs (l ++ es) :=
     ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
@@ -438,7 +440,7 @@ theorem offer_tail_single_pass_plus
                 after = { s with rows := back (some selected), prepared := .Row i, built := nextBuilt, clock := effNow s now }) ∧
               TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
               TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
-              r.At (r.clock l now) events ∧
+              MadeAt r (r.clock l now) events ∧
               OnTime r l events (r.clock l now) (r.clock l now) := by
           intro hPlanBranch
           obtain ⟨ob, hob⟩ := hBuildPlan

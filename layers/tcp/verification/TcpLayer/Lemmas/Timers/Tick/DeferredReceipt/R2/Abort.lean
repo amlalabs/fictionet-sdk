@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -560,7 +561,7 @@ theorem deferred_r2_abort_branch
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   exact ⟨hout, keep_of_gone hslot hout
-    ⟨es, hRelPost, hatNow, hownEs, cs', hR', hRows', hnb', hdue',
+    ⟨es, hRelPost, hatNow, timerMade_of_closeEvs hownEs, cs', hR', hRows', hnb', hdue',
       ⟨hother, fun r hr => by rw [slot_after_update hup hr]; exact hfit.2⟩, htimed⟩
     (fun r hr => by rw [slot_after_update hup hr, hstClosed]; exact id),
     by

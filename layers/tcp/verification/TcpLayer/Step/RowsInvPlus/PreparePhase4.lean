@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -101,7 +102,7 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey deviceMtu
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
-      Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      Rel s' (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
         OnTime r l es (r.clock l now) (r.clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →

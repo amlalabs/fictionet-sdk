@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Data.General.Env.Trace
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Records
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rmi
@@ -929,7 +930,7 @@ theorem deferred_backoff_branch
     rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj htick)
     obtain ⟨hfitT, rfl⟩ := hfit
-    exact ⟨hout, es, hRelPost, hatNow, hownEs, _, hRPost, hRowsPost, hnbPost, hduePost,
+    exact ⟨hout, es, hRelPost, hatNow, timerMade_of_closeEvs hownEs, _, hRPost, hRowsPost, hnbPost, hduePost,
       hotherPost, hfitT hRelPost hRPost hRowsPost, fun hold => hkeep hold⟩
   · exact (hne hunaReady).elim
 

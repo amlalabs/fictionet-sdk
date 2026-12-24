@@ -823,7 +823,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       want := fun _ rq _ => nomatch rq
       prepare := fun now hRel => Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True)
         (fun _ h => h) (fun _ _ _ _ r => { r with kept := r.kept.deferred (fun _ => rfl) })
-        (p4.prepare_step now hRel)
+        (by
+          obtain ⟨o, s', es, run, kept, made, rest⟩ := p4.prepare_step now hRel
+          exact ⟨o, s', es, run, kept, made.at, rest⟩)
       unblocked := fun hRel => p4.unblocked_step hRel
       wake := fun hRel => p4.wake_step hRel
       progress := p4.progress_step }

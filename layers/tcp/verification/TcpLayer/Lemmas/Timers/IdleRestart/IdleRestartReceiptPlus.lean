@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -107,7 +108,7 @@ theorem idleRestartReceipt_plus
       TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
-      r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
+      MadeAt r (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val := by
   dsimp only

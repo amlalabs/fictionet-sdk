@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -91,7 +92,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+      MadeAt (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -652,7 +653,9 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     h2_clk.trans hs1_clk, h2_dm.trans hs1_dm, h2_da.trans hs1_da,
     ⟨hKept', hClk', hQ', ⟨cs, hR', ⟨hRows', hRec'⟩, hnb', hdue'⟩,
       hsame.symm ▸ H.only_logged, hsame.symm ▸ H.open_first⟩,
-    hAt, hOnTime, ?_⟩
+    .of_at hAt (fun e member => by
+      obtain rfl := List.mem_singleton.mp member
+      exact ⟨⟨rfl, rfl⟩, nofun⟩), hOnTime, ?_⟩
   change Slice.index_usize ((owedLaw laws).view s2.owed) s2.owed_start = _
   rw [ho1, ho1_eq]
 
@@ -665,7 +668,7 @@ theorem offer_tail_reset_or_quiet_plus
     (quiet : row.owes = false ∨ row.reset ≠ .None) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨count, counted, inside, read⟩ := slot
@@ -682,7 +685,7 @@ theorem offer_tail_reset_or_quiet_plus
   have emptySuffix
       (run : TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, written)) :
       ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-        TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+        TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ es) h ∧ MadeAt r (r.clock l now) es ∧
         OnTime r l es (r.clock l now) (r.clock l now) := by
     refine ⟨none, written, [], run, by simpa only [List.append_nil] using kept, ?_, ?_⟩
     · intro e member; exact (List.not_mem_nil member).elim

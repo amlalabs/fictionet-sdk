@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -202,7 +203,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
     (∀ e ∈ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends)),
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events.map
@@ -229,7 +230,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   refine (fun framed => by
     obtain ⟨hRel', cs', hR', hRows', hnb', hdue', hne, hfit⟩ := framed
     exact ⟨hRel', TcpLayerTopTimersTickShared.at_of_time_list _ htime,
-      (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
+      (timerMade_of_closeEvs fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       cs', hR', hRows', hnb', hdue',
       ⟨hne, fun r present => by
         rcases (slot_cases hup hslot at_ r).1 present with ⟨_, same⟩ | ⟨moved, _⟩
@@ -377,7 +378,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
     (∀ e ∈ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends)),
-      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ (closeEntries now.val adv fresh expired cause r).map

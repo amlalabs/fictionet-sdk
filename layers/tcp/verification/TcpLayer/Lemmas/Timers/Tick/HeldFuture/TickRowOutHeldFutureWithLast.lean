@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.TimerMade
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -125,7 +126,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     let es := [closeEv nm (endsToPair row.ends) (.ecnHoldReleased now.val)]
     TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) h ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-    (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+    (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
     (∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -450,7 +451,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (by rw [hrow1, hr2eq]; exact keptIdleFields.state) rfl
         (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release)
         (fun e member => by obtain rfl := List.mem_singleton.mp member; rfl))
-  exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
+  exact ⟨rel', by simpa only [hnow] using atClock,
+    timerMade_of_closeEvs (nm := nm) (p := p) (E := [release]) own, timed rel' reads' rows',
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 
 /-- The `heldFuture` arrival tick step with exact slot write-back, frame, and `RecordsInv`. -/
@@ -477,7 +479,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     TickFrame mem s s' at_ ∧
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
-    (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+    (∀ e ∈ es, TimerMade (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) e) ∧
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val ∧
     (∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -495,7 +497,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     simpa [TickRun, held.1.wake_due] using run
   have result := tick_row_out_of_due slot read (Or.inl held.1.wake_due) step (Or.inl state)
-    ⟨_, kept, atNow, own⟩ tick
+    ⟨_, kept, atNow, own_of_timerMade own⟩ tick
   rw [tick_row_for_take_spec mem s at_ now row row1 back read step] at tick
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj tick)
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) read

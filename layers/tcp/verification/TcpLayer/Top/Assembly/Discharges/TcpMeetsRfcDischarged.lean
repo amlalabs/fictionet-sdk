@@ -68,6 +68,7 @@ import TcpLayer.Step.Data.Arrive.OtherGoCloseWait
 import TcpLayer.Step.RowsInvPlus.Arrive.Closing.LastAckDueArrivePlus
 import TcpLayer.Step.RowsInvPlus.PreparePhase4
 import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
+import TcpLayer.Top.Assembly.Discharges.PhaseFourTimers
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Top.Join.NamesStart
@@ -268,30 +269,16 @@ theorem tcp_meets_rfc_plus
         (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
         (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  obtain ⟨unheld, heldExpiry⟩ :=
-    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey) (deviceMtu := deviceMtu)
-      (laws := laws) (config := config) (key := key)
-      (by
-        intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
-        exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu :=
-    { unheld := unheld.toSelectedTickReceiptPlus
-      heldFuture := heldFuturePlus
-      heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4 : Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
-    phaseFourTimersPlus_of_minimal
-      hTickDefPlus
-      idleRestartReceiptPlus
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
-    obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
+    obtain ⟨o, s', _, run, _⟩ := phaseFourTimersPlus.prepare_step now H
     exact ⟨o, s', run⟩
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
     config key
-    (arriveMatchedLeaves_of_producers hprepTotalPlus unheld
-      (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
+    (arriveMatchedLeaves_of_producers hprepTotalPlus selectedDeferredTickReceiptsPlus.1
+      (tickDeferredPlusReceipt_of_prepare tickDeferredReceiptPlus)
       (dataQuietGoPlusStep_of_arms
         TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
         TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
@@ -316,8 +303,8 @@ theorem tcp_meets_rfc_plus
       (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_steps
         TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
           TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
-      heldExpiry hTickDefPlus)
-    hp4
+      selectedDeferredTickReceiptsPlus.2 tickDeferredReceiptPlus)
+    phaseFourTimersPlus
 
 /-- **The TCP host meets its RFC spec, RECEIVE included, with no name settled but those `settled`
 says**: a RECEIVE on a name the host still holds is not answered with "connection does not exist".
