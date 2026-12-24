@@ -96,33 +96,11 @@ theorem tcpNamedTagged_frame : TcpSettingsFrame tcp (TcpNamedTagged tcp) where
 
 theorem tcpNamedTagged_set : TcpSettingsSet tcp (TcpNamedTagged tcp) := by
   intro before after handle options answer run table
-  unfold sockets.tcp.TcpSockets.set_options at run
-  obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | Err _ => cases (Library.ok_pair_inj run).2; exact table
-  | Ok slot =>
-    obtain ⟨⟨_, invalid⟩, _, run⟩ := Library.bind_ok_inv run
-    cases invalid with
-    | true => cases (Library.ok_pair_inj run).2; exact table
-    | false =>
-      pop run; pop run; pop run; pop run
-      obtain ⟨⟨entries, back⟩, lent, run⟩ := Library.bind_ok_inv run
-      simp only [uncurry_apply_pair, core.slice.Slice.get_mut, Std.bind_ok] at run
-      obtain ⟨t, write, run⟩ := Library.bind_ok_inv run
-      have wrote : TcpNamedTagged tcp { before with entries := t } := by
-        cases here : entries[slot]? with
-        | none => rw [here] at write; cases Library.ok_inj write; exact table.written entriesLaw lent rfl nofun
-        | some e =>
-          rw [here] at write; cases Library.ok_inj write
-          exact table.written entriesLaw lent rfl fun _ eq state => .inr ⟨e, here, by cases eq; exact ⟨state, rfl⟩⟩
-      obtain ⟨socketName, _, run⟩ := Library.bind_ok_inv run
-      cases socketName with
-      | none => cases (Library.ok_pair_inj run).2; exact wrote
-      | some _ =>
-        obtain ⟨_, gave, run⟩ := Library.bind_ok_inv run
-        cases (Library.ok_pair_inj run).2
-        have kept := tcp_give_changed_keeps_entries gave
-        exact ⟨by rw [kept]; exact wrote.tagged⟩
+  rcases tcpSockets_set_options_written run with same | ⟨_, _, _, _, lent, gave, left⟩
+  · exact ⟨by rw [same]; exact table.tagged⟩
+  · exact table.written entriesLaw lent gave fun new eq state => .inr <| by
+      obtain ⟨old, _, here, rfl⟩ := left new eq
+      exact ⟨old, here, state, rfl⟩
 
 /-- A new socket set has no TCP entry in use. -/
 theorem socketSet_new_tcp_named_tagged {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}

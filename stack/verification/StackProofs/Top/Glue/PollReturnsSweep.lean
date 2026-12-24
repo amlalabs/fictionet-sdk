@@ -24,7 +24,8 @@ theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ settled next, Tcp.settle p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ = ok (settled, next) ∧
       ∀ two : p.TcpTable, two.host = next → TcpTableLive p m two := by
   obtain ⟨settled, next, run⟩ := live.settle at_
-  refine ⟨settled, next, run, fun two same => live.ran (two := two) (.of_settle (by rw [same]; exact run))⟩
+  refine ⟨settled, next, run, fun two same =>
+    (live.ran (two := { one with host := next }) (.of_settle trivial run)).of_host same⟩
 
 private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (at_ : Usize),
     rows.val - at_.val ≤ left → TcpTableLive p m table →

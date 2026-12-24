@@ -34,7 +34,7 @@ native write back that reads the same, and `room` one that wrote in free room al
 `sent` is a SEND the table made on the row itself, of octets that lie in its free room. It
 is the host's SEND, but leaves the row's clock where it was. `received` is the same for a
 RECEIVE: `count` unread octets, the next ones, read and consumed on the row itself. An OPEN
-asks for one of the rows `opens`. -/
+and a settlement ask for one of the rows `opens`. -/
 inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     (laws : TcpLayerTopInv.TcpStorageLaws mem) (deviceMtu : U32) (opens : Usize → Prop) (timed : Bool) (now : U64) :
     fictionet_layer_tcp.Tcp TM B G C O → List (TcpSettleCall × TcpSettleAnswer) →

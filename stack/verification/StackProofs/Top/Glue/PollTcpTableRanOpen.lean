@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpTableRanPull
 import StackProofs.Top.Glue.PollTcpTableRanSettings
+import TcpLayer.Top.Calls.HostAnswers
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
@@ -381,7 +382,549 @@ theorem public_tcp_listen_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h 
     law asked run
   named.ran
 
+/-! ## What `finish_open` and `listen` leave in the entries table -/
+
+private theorem list_set_opt_none'' {α : Type} (l : List α) (i : Nat) : l.set_opt i none = l := by
+  induction l generalizing i with
+  | nil => simp
+  | cons _ _ ih => cases i <;> simp_all
+
+private theorem list_set_opt_some'' {α : Type} (l : List α) (i : Nat) (x : α) :
+    l.set_opt i (some x) = l.set i x := by
+  induction l generalizing i with
+  | nil => simp
+  | cons _ _ ih => cases i <;> simp_all
+
+/-- `finish_open` writes `opened`, `listen`, `icmp`, `abandoned` and `room` on row `at_`, leaves
+every other row and the table's metadata as they were, and makes only `Set` calls on `nm`. -/
+theorem tcp_finish_open_entries
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ts ts' : TcpSocks} {at_ : Usize} {nm : fictionet_interface_streams.tcp.TcpName}
+    {listen : sockets.ListenEndpoint} {calls : HostCalls} {es : Slice sockets.TcpEntry}
+    (run : sockets.tcp.TcpSockets.finish_open tcp ts at_ nm listen = ok ts')
+    (named : tcpFinishOpenCalls tcp ts at_ nm listen = ok calls)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
+    ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+    (∀ c ∈ calls, ∃ s ans, c = (.inl (.Set nm s, tcpNoOctets), .inl (ans, []))) ∧
+    (∀ e, es[at_]? = some e → ∃ tsPre, tcpGiveChangedCalls tcp tsPre nm sockets.tcp.Settings.OPENED e.settings = ok calls) ∧
+    ∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧
+      (∀ e, es[at_]? = some e →
+        es'[at_]? = some { e with opened := some nm.generation, listen := listen, icmp := none,
+          abandoned := 0#u64, room := 0#usize }) ∧
+      (∀ j, j ≠ at_ → es'[j]? = es[j]?) := by
+  unfold sockets.tcp.TcpSockets.finish_open at run
+  unfold tcpFinishOpenCalls at named
+  obtain ⟨settings, held, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨view, back⟩, viewed, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨⟨entry, put⟩, got, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨⟨t, name1⟩, wrote, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  have shape : t = back (put (entry.map fun e =>
+      { e with opened := some nm.generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize })) ∧
+      name1 = nm := by
+    cases entry <;> exact ⟨(Prod.mk.inj (Library.ok_inj wrote)).1.symm, (Prod.mk.inj (Library.ok_inj wrote)).2.symm⟩
+  obtain ⟨rfl, rfl⟩ := shape
+  obtain ⟨ts1, mark, run⟩ := Library.bind_ok_inv run
+  rw [held, Std.bind_ok, viewed, Std.bind_ok, got, Std.bind_ok, mark, Std.bind_ok] at named
+  obtain ⟨hE, hS, hC, hN, hEp, hSets⟩ := tcp_give_changed_entries run named
+  cases Library.ok_inj ((StackEffect.tcpSockets_mark_input_eq _).symm.trans mark)
+  obtain ⟨es0, back0, hRef0, hMut0, hBack0⟩ := entriesLaw ts.entries
+  obtain rfl := Library.ok_inj (read.symm.trans hRef0)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (viewed.symm.trans hMut0)
+  have hGetMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) view at_ =
+      ok (view[at_]?, fun y => view.set_opt at_ y) := by
+    unfold core.slice.Slice.get_mut core.slice.index.SliceIndexUsizeSlice; rfl
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (got.symm.trans hGetMut))
+  have hSettingsAt : ∀ e, view[at_]? = some e → settings = e.settings := by
+    intro e hAt
+    unfold sockets.tcp.TcpSockets.settings_at at held
+    rw [read, Std.bind_ok] at held
+    have hGet : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry) view at_ =
+        ok (some e) := by
+      unfold core.slice.Slice.get core.slice.index.SliceIndexUsizeSlice
+      simpa using congrArg Result.ok hAt
+    rw [hGet, Std.bind_ok] at held
+    exact (Library.ok_inj held).symm
+  let es1 := view.set_opt at_ (view[at_]?.map fun e =>
+    { e with opened := some nm.generation, listen := listen, icmp := none, abandoned := 0#u64, room := 0#usize })
+  have hLen1 : es1.length = view.length := by simp [es1, Slice.length, List.length_set_opt]
+  have hRef1 : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es1 := by
+    rw [hE]; exact hBack0 es1 hLen1
+  refine ⟨hS, hC, hN, hEp, hSets, fun e hAt => ⟨_, by rw [← hSettingsAt e hAt]; exact named⟩, es1, hRef1, hLen1, ?_, ?_⟩
+  · intro e hAt
+    have hBound : at_.val < view.val.length := (List.getElem?_eq_some_iff.mp hAt).1
+    dsimp only [es1]
+    rw [hAt, Option.map_some]
+    change (view.set_opt at_ (some _)).val[at_.val]? = some _
+    rw [Slice.set_opt_val_eq, list_set_opt_some'', List.getElem?_set_self hBound]
+  · intro j hNe
+    have hNeVal : at_.val ≠ j.val := fun eq => hNe (UScalar.eq_of_val_eq eq.symm)
+    dsimp only [es1]
+    cases hAt : view[at_]? with
+    | none =>
+      rw [Option.map_none]
+      change (view.set_opt at_ none).val[j.val]? = view.val[j.val]?
+      rw [Slice.set_opt_val_eq, list_set_opt_none'']
+    | some e =>
+      rw [Option.map_some]
+      change (view.set_opt at_ (some _)).val[j.val]? = view.val[j.val]?
+      rw [Slice.set_opt_val_eq, list_set_opt_some'', List.getElem?_set_ne hNeVal]
+
+/-- `abort_before_open` leaves the entries and table metadata unchanged, and makes one `Abort` call
+whose answer is either `Taken` or `Refused`. -/
+theorem tcp_abort_before_open_entries {ts ts' : TcpSocks} {at_ : Usize} {calls : HostCalls}
+    (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts')
+    (named : tcpAbortBeforeOpenCalls tcp ts at_ = ok calls) :
+    ts'.entries = ts.entries ∧ ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+      ∃ who ans, calls = [(.inl (.Abort who, tcpNoOctets), .inl (ans, []))] ∧
+        (ans = .Taken ∨ ∃ e, ans = .Refused e) := by
+  unfold sockets.tcp_calls.TcpSockets.abort_before_open at run
+  obtain ⟨⟨aborted, host⟩, _, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨⟨host1, _⟩, answer, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  have same : host1 = host := by cases aborted <;> exact (Library.ok_pair_inj answer).1.symm
+  subst host1
+  have frame : ts'.entries = ts.entries ∧ ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧
+      ts'.epoch = ts.epoch := by
+    split at run
+    · cases Library.ok_inj ((StackEffect.tcpSockets_mark_input_eq _).symm.trans run)
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · cases Library.ok_inj run; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  unfold tcpAbortBeforeOpenCalls tcpAbortAtCall at named
+  obtain ⟨call, hcall, named⟩ := Library.bind_ok_inv named
+  obtain rfl := Library.ok_inj named
+  obtain ⟨place, _, hcall⟩ := Library.bind_ok_inv hcall
+  obtain ⟨said, hSaid, hcall⟩ := Library.bind_ok_inv hcall
+  obtain rfl := Library.ok_inj hcall
+  exact ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2, tcpPlaceName at_ place.1, said.1, rfl,
+    (TcpTop.host_call_abort_answer hSaid).1⟩
+
+/-- `open_refused` keeps the table metadata, updates each entry by the reports pulled in
+`tcpOpenRefusedCalls`, and on `Ok nm` ends with the `Named nm` answer to `call`. -/
+theorem tcp_open_refused_entries
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ts ts' : TcpSocks} {call : fictionet_interface_streams.tcp.TcpHostCall}
+    {error : fictionet_interface_streams.tcp.TcpError} {result : OpenAnswer}
+    {calls : HostCalls} {es : Slice sockets.TcpEntry}
+    (run : sockets.tcp_calls.TcpSockets.open_refused tcp ts call error = ok (result, ts'))
+    (named : tcpOpenRefusedCalls tcp ts call error = ok calls)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
+    ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+    (∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧
+      ∀ (j : Usize) (e : sockets.TcpEntry), es[j]? = some e →
+        es'[j]? = some (tcpEntryAfterCalls j e calls)) ∧
+    match result with
+    | .Ok nm =>
+      ∃ pulls s0 s1,
+        Tcp.host_call TcpMem s0 ts.now call = ok (.Named nm, s1) ∧
+        calls = pulls ++ [(.inl (call, tcpNoOctets), .inl (.Named nm, []))] ∧
+        ∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))
+    | .Err _ =>
+      ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+        (∃ ans s0 s1, Tcp.host_call TcpMem s0 ts.now call = ok (ans, s1) ∧
+          (∀ who, ans ≠ .Named who) ∧ c = (.inl (call, tcpNoOctets), .inl (ans, []))) := by
+  unfold sockets.tcp_calls.TcpSockets.open_refused at run
+  obtain ⟨b, flag, run⟩ := Library.bind_ok_inv run
+  cases error with
+  | InsufficientResources =>
+    cases Library.ok_inj flag
+    simp only [↓reduceIte] at run
+    obtain ⟨⟨got, ts1⟩, pulled, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    unfold tcpOpenRefusedCalls at named
+    obtain ⟨pulls, pullNamed, named⟩ := Library.bind_ok_inv named
+    rw [pulled, Std.bind_ok] at named
+    obtain ⟨hS, hC, hN, hEp, hPulls, es1, hRef1, hLen1, hAt1⟩ :=
+      tcp_pull_reports_entries entriesLaw pulled pullNamed read
+    cases got with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at run named
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+      obtain rfl := Library.ok_inj named
+      exact ⟨hS, hC, hN, hEp, ⟨es1, hRef1, hLen1, hAt1⟩, fun c hc => .inl (hPulls c hc)⟩
+    | true =>
+      simp only [↓reduceIte] at run named
+      obtain ⟨⟨answer, host⟩, called, run⟩ := Library.bind_ok_inv run
+      simp only [Std.uncurry_apply_pair] at run
+      rw [called, Std.bind_ok] at named
+      obtain rfl := Library.ok_inj named
+      have hCalled : Tcp.host_call TcpMem ts1.host ts.now call = ok (answer, host) := by rw [← hN]; exact called
+      have noRep : ∀ j e, tcpEntryAfterCalls j e (pulls ++ [(.inl (call, tcpNoOctets), .inl (answer, []))]) =
+          tcpEntryAfterCalls j e pulls := by
+        intro j e
+        rw [tcpEntryAfterCalls_append]
+        rfl
+      cases answer with
+      | Named nm =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        refine ⟨hS, hC, hN, hEp, ⟨es1, hRef1, hLen1, fun j e hAt => by rw [noRep]; exact hAt1 j e hAt⟩,
+          pulls, ts1.host, host, hCalled, rfl, hPulls⟩
+      | Refused _ | Taken | Received _ | Status _ =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        refine ⟨hS, hC, hN, hEp, ⟨es1, hRef1, hLen1, fun j e hAt => by rw [noRep]; exact hAt1 j e hAt⟩, ?_⟩
+        intro c hc
+        rcases List.mem_append.mp hc with h | h
+        · exact .inl (hPulls c h)
+        · cases List.mem_singleton.mp h
+          exact .inr ⟨_, ts1.host, host, hCalled, fun _ hEq => by cases hEq, rfl⟩
+  | _ =>
+    cases Library.ok_inj flag
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    unfold tcpOpenRefusedCalls at named
+    obtain rfl := Library.ok_inj named
+    exact ⟨rfl, rfl, rfl, rfl, ⟨es, read, rfl, fun _ _ h => h⟩, fun _ h => nomatch h⟩
+
+/-- `open_passive` keeps the table metadata, updates each entry by the reports pulled in
+`tcpOpenPassiveCalls`, and on `Ok nm` ends with the `Named nm` answer to `OpenPassive` on row `at_`. -/
+theorem tcp_open_passive_entries
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws TcpMem)
+    {ts ts' : TcpSocks} {at_ : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
+    {result : OpenAnswer} {calls : HostCalls} {es : Slice sockets.TcpEntry}
+    (run : sockets.tcp_calls.TcpSockets.open_passive tcp ts at_ port bound = ok (result, ts'))
+    (named : tcpOpenPassiveCalls tcp ts at_ port bound = ok calls)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
+    ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+    (∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧
+      ∀ (j : Usize) (e : sockets.TcpEntry), es[j]? = some e →
+        es'[j]? = some (tcpEntryAfterCalls j e calls)) ∧
+    match result with
+    | .Ok nm =>
+      nm.row = at_ ∧
+      ∃ pre, calls = pre ++ [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Named nm, []))] ∧
+        ∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+          (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, [])))
+    | .Err _ =>
+      ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+        (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) := by
+  unfold sockets.tcp_calls.TcpSockets.open_passive at run
+  unfold tcpOpenPassiveCalls at named
+  obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  rw [called, Std.bind_ok] at named
+  have hShape := TcpTop.host_call_open_passive_answer laws called
+  cases said with
+  | Named nm =>
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    obtain rfl := Library.ok_inj named
+    have hRow : nm.row = at_ := by
+      rcases hShape with ⟨g, hEq, _, _⟩ | ⟨_, hEq, _⟩
+      · cases hEq; rfl
+      · cases hEq
+    exact ⟨rfl, rfl, rfl, rfl, ⟨es, read, rfl, fun _ _ h => h⟩, hRow, [], rfl, fun _ h => nomatch h⟩
+  | Refused e =>
+    obtain ⟨rest, restNamed, named⟩ := Library.bind_ok_inv named
+    obtain rfl := Library.ok_inj named
+    obtain ⟨hS, hC, hN, hEp, ⟨es', hRef', hLen', hAt'⟩, hCalls⟩ :=
+      tcp_open_refused_entries entriesLaw run restNamed read
+    refine ⟨hS, hC, hN, hEp, ⟨es', hRef', hLen', hAt'⟩, ?_⟩
+    cases result with
+    | Ok nm =>
+      obtain ⟨pulls, s0, s1, hCall2, rfl, hPulls⟩ := hCalls
+      have hRow : nm.row = at_ := by
+        rcases TcpTop.host_call_open_passive_answer laws hCall2 with ⟨g, hEq, _, _⟩ | ⟨_, hEq, _⟩
+        · cases hEq; rfl
+        · cases hEq
+      refine ⟨hRow, (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, [])) :: pulls, rfl, ?_⟩
+      intro c hc
+      rcases List.mem_cons.mp hc with rfl | mem
+      · exact .inr ⟨e, rfl⟩
+      · exact .inl (hPulls c mem)
+    | Err _ =>
+      intro c hc
+      rcases List.mem_cons.mp hc with rfl | mem
+      · exact .inr ⟨e, rfl⟩
+      · rcases hCalls c mem with hP | ⟨ans, s0, s1, hCall2, hNe, rfl⟩
+        · exact .inl hP
+        · rcases TcpTop.host_call_open_passive_answer laws hCall2 with ⟨g, hEq, _, _⟩ | ⟨e2, hEq, _⟩
+          · exact (hNe _ hEq).elim
+          · subst hEq; exact .inr ⟨e2, rfl⟩
+  | Taken | Received _ | Status _ =>
+    rcases hShape with ⟨_, hEq, _, _⟩ | ⟨_, hEq, _⟩ <;> cases hEq
+
+/-- `listen_after_time_wait` keeps the table metadata, updates each entry by the reports pulled in
+`tcpListenAfterTimeWaitCalls`, and on `Ok nm` ends with the `Named nm` answer to `OpenPassive` on
+row `at_`. -/
+theorem tcp_listen_after_time_wait_entries
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws TcpMem)
+    {ts ts' : TcpSocks} {at_ : Usize} {port : U16} {bound : fictionet_interface_streams.tcp.TcpBound}
+    {result : core.result.Result fictionet_interface_streams.tcp.TcpName sockets.tcp.ListenError}
+    {calls : HostCalls} {es : Slice sockets.TcpEntry}
+    (run : sockets.tcp_calls.TcpSockets.listen_after_time_wait tcp ts at_ port bound = ok (result, ts'))
+    (named : tcpListenAfterTimeWaitCalls tcp ts at_ port bound = ok calls)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
+    ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+    (∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧
+      ∀ (j : Usize) (e : sockets.TcpEntry), es[j]? = some e →
+        es'[j]? = some (tcpEntryAfterCalls j e calls)) ∧
+    match result with
+    | .Ok nm =>
+      nm.row = at_ ∧
+      ∃ pre, calls = pre ++ [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Named nm, []))] ∧
+        ∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+          (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
+          (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+            c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))
+    | .Err _ =>
+      ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+        (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
+        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, []))) := by
+  unfold sockets.tcp_calls.TcpSockets.listen_after_time_wait at run
+  unfold tcpListenAfterTimeWaitCalls at named
+  obtain ⟨state, state_, run⟩ := Library.bind_ok_inv run
+  obtain ⟨b, flag, run⟩ := Library.bind_ok_inv run
+  rw [state_, Std.bind_ok] at named
+  have idle : b = false → calls = [] →
+      ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+      (∃ es', tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+        es'.length = es.length ∧
+        ∀ (j : Usize) (e : sockets.TcpEntry), es[j]? = some e →
+          es'[j]? = some (tcpEntryAfterCalls j e calls)) ∧
+      match result with
+      | .Ok nm =>
+        nm.row = at_ ∧
+        ∃ pre, calls = pre ++ [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Named nm, []))] ∧
+          ∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+            (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
+            (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+              c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))
+      | .Err _ =>
+        ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+          (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
+          (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+            c = (.inl (.Abort who, tcpNoOctets), .inl (ans, []))) := by
+    intro no empty
+    subst no empty
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨rfl, rfl, rfl, rfl, ⟨es, read, rfl, fun _ _ h => h⟩, fun _ h => nomatch h⟩
+  cases state with
+  | none => exact idle (Library.ok_inj flag).symm (Library.ok_inj named).symm
+  | some st =>
+    cases st with
+    | TimeWait =>
+      cases Library.ok_inj flag
+      simp only [↓reduceIte] at run
+      obtain ⟨ts1, aborted, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨again, ts2⟩, open2, run⟩ := Library.bind_ok_inv run
+      simp only [Std.uncurry_apply_pair] at run
+      obtain ⟨first, firstNamed, named⟩ := Library.bind_ok_inv named
+      rw [aborted, Std.bind_ok] at named
+      obtain ⟨rest, restNamed, named⟩ := Library.bind_ok_inv named
+      obtain rfl := Library.ok_inj named
+      obtain ⟨hE1, hS1, hC1, hN1, hEp1, who, ans, rfl, hAns⟩ := tcp_abort_before_open_entries aborted firstNamed
+      obtain ⟨hS2, hC2, hN2, hEp2, ⟨es2, hRef2, hLen2, hAt2⟩, hCalls2⟩ :=
+        tcp_open_passive_entries entriesLaw laws open2 restNamed (by rw [hE1]; exact read)
+      have sameEntries : ∀ j e, tcpEntryAfterCalls j e
+          (([(.inl (.Abort who, tcpNoOctets), .inl (ans, []))]) ++ rest) = tcpEntryAfterCalls j e rest := by
+        intro j e; rfl
+      cases again with
+      | Ok nm =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        obtain ⟨hRow2, pre2, rfl, hPre2⟩ := hCalls2
+        refine ⟨hS2.trans hS1, hC2.trans hC1, hN2.trans hN1, hEp2.trans hEp1,
+          ⟨es2, hRef2, hLen2, fun j e hAt => by rw [sameEntries]; exact hAt2 j e hAt⟩,
+          hRow2, (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) :: pre2, rfl, ?_⟩
+        intro c hc
+        rcases List.mem_cons.mp hc with rfl | mem
+        · exact .inr (.inr ⟨who, ans, hAns, rfl⟩)
+        · exact (hPre2 c mem).imp id .inl
+      | Err _ =>
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+        refine ⟨hS2.trans hS1, hC2.trans hC1, hN2.trans hN1, hEp2.trans hEp1,
+          ⟨es2, hRef2, hLen2, fun j e hAt => by rw [sameEntries]; exact hAt2 j e hAt⟩, ?_⟩
+        intro c hc
+        rcases List.mem_cons.mp hc with rfl | mem
+        · exact .inr (.inr ⟨who, ans, hAns, rfl⟩)
+        · exact (hCalls2 c mem).imp id .inl
+    | _ => exact idle (Library.ok_inj flag).symm (Library.ok_inj named).symm
+
+/-- What `listen` leaves in the table when it answers `Ok ()`: at the handle's row, the entry has
+`opened := some nm.generation`, `listen := endpoint`, `icmp := none`, `abandoned := 0`, `room := 0`,
+and every other row has any reports pulled in `tcpListenCalls` applied to it (leaving it as it was
+when no report was pulled for it). The connection `nm` is on the handle's row and is the one
+`OpenPassive` named in `calls`, followed only by `Set` calls on `nm` from `give_changed`. -/
+theorem public_tcp_listen_ok_entries
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (laws : TcpLayerTopInv.TcpStorageLaws TcpMem)
+    {ts ts' : TcpSocks} {h : sockets.TcpHandle} {endpoint : sockets.ListenEndpoint}
+    {calls : HostCalls} {es : Slice sockets.TcpEntry}
+    (run : sockets.tcp_calls.TcpSockets.listen tcp ts h endpoint = ok (.Ok (), ts'))
+    (named : tcpListenCalls tcp ts h endpoint = ok calls)
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
+    ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+    ∃ slot nm bound es' pre post,
+      sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
+      nm.row = slot ∧
+      endpoint.port ≠ 0#u16 ∧
+      sockets.tcp.bound_of endpoint.address = ok bound ∧
+      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+      es'.length = es.length ∧
+      (∀ e, es[slot]? = some e →
+        es'[slot]? = some { e with opened := some nm.generation, listen := endpoint, icmp := none,
+          abandoned := 0#u64, room := 0#usize }) ∧
+      (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot → es[j]? = some e₀ →
+        es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
+      calls = pre ++ [(.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Named nm, []))] ++ post ∧
+      (∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+        (∃ e, c = (.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
+        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) ∧
+      (∀ c ∈ post, ∃ s ans, c = (.inl (.Set nm s, tcpNoOctets), .inl (ans, []))) ∧
+      (∀ e, es[slot]? = some e → ∃ tsPre, tcpGiveChangedCalls tcp tsPre nm sockets.tcp.Settings.OPENED e.settings = ok post) := by
+  have finStep : ∀ {tsPre : TcpSocks} {slot : Usize} {nm : fictionet_interface_streams.tcp.TcpName}
+      {bound : fictionet_interface_streams.tcp.TcpBound} {esPre : Slice sockets.TcpEntry}
+      {preAll pre post : HostCalls},
+      tsPre.set = ts.set → tsPre.count = ts.count → tsPre.now = ts.now → tsPre.epoch = ts.epoch →
+      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref tsPre.entries = ok esPre →
+      esPre.length = es.length →
+      (∀ (j : Usize) (e : sockets.TcpEntry), es[j]? = some e →
+        esPre[j]? = some (tcpEntryAfterCalls j e preAll)) →
+      preAll = pre ++ [(.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Named nm, []))] →
+      sockets.tcp.TcpSockets.finish_open tcp tsPre slot nm endpoint = ok ts' →
+      tcpFinishOpenCalls tcp tsPre slot nm endpoint = ok post →
+      calls = preAll ++ post →
+      sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) →
+      nm.row = slot →
+      endpoint.port ≠ 0#u16 →
+      sockets.tcp.bound_of endpoint.address = ok bound →
+      (∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+        (∃ e, c = (.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
+        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) →
+      ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
+      ∃ slot' nm' bound' es' pre' post',
+        sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot') ∧
+        nm'.row = slot' ∧
+        endpoint.port ≠ 0#u16 ∧
+        sockets.tcp.bound_of endpoint.address = ok bound' ∧
+        tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
+        es'.length = es.length ∧
+        (∀ e, es[slot']? = some e →
+          es'[slot']? = some { e with opened := some nm'.generation, listen := endpoint, icmp := none,
+            abandoned := 0#u64, room := 0#usize }) ∧
+        (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot' → es[j]? = some e₀ →
+          es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
+        calls = pre' ++ [(.inl (.OpenPassive slot' endpoint.port bound', tcpNoOctets), .inl (.Named nm', []))] ++ post' ∧
+        (∀ c ∈ pre', (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
+          (∃ e, c = (.inl (.OpenPassive slot' endpoint.port bound', tcpNoOctets), .inl (.Refused e, []))) ∨
+          (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+            c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) ∧
+        (∀ c ∈ post', ∃ s ans, c = (.inl (.Set nm' s, tcpNoOctets), .inl (ans, []))) ∧
+        (∀ e, es[slot']? = some e → ∃ tsPre, tcpGiveChangedCalls tcp tsPre nm' sockets.tcp.Settings.OPENED e.settings = ok post') := by
+    intro tsPre slot nm bound esPre preAll pre post hS hC hN hEp hRefPre hLenPre hAtPre hPreEq hFin hFinCalls
+      hCallsEq hRow hNmRow hPort hBound hPre
+    obtain ⟨hSf, hCf, hNf, hEpf, hPost, hGive, es', hRef', hLen', hSlot', hOther'⟩ :=
+      tcp_finish_open_entries entriesLaw hFin hFinCalls hRefPre
+    have hPostNoRep : ∀ c ∈ post, ∀ told, c ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report told)))) := by
+      intro c hc told hEq
+      obtain ⟨_, _, hSet⟩ := hPost c hc
+      rw [hEq] at hSet; cases hSet
+    refine ⟨hSf.trans hS, hCf.trans hC, hNf.trans hN, hEpf.trans hEp,
+      slot, nm, bound, es', pre, post, hRow, hNmRow, hPort, hBound, hRef', hLen'.trans hLenPre, ?_, ?_, ?_, hPre, hPost, ?_⟩
+    · intro e hAt
+      have hMid := hAtPre slot e hAt
+      have hOut := hSlot' _ hMid
+      have hK := tcpEntryAfterCalls_keeps slot e preAll
+      have hEq : ({ tcpEntryAfterCalls slot e preAll with
+            opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize } :
+            sockets.TcpEntry) =
+          { e with opened := some nm.generation, listen := endpoint, icmp := none, abandoned := 0#u64, room := 0#usize } := by
+        cases e; cases hPreE : tcpEntryAfterCalls slot _ preAll
+        simp only [hPreE] at hK
+        obtain ⟨rfl, rfl, rfl, _, _, rfl, _, rfl⟩ := hK
+        rfl
+      rwa [hEq] at hOut
+    · intro j e₀ hNe hAt
+      rw [hCallsEq, tcpEntryAfterCalls_append, tcpEntryAfterCalls_of_no_reports j _ hPostNoRep]
+      exact (hOther' j hNe).trans (hAtPre j e₀ hAt)
+    · rw [hCallsEq, hPreEq]
+    · intro e hAt
+      have hMid := hAtPre slot e hAt
+      have hK := tcpEntryAfterCalls_keeps slot e preAll
+      obtain ⟨tsG, hG⟩ := hGive _ hMid
+      exact ⟨tsG, by rw [← hK.2.2.2.2.2.1]; exact hG⟩
+  unfold sockets.tcp_calls.TcpSockets.listen at run
+  unfold tcpListenCalls at named
+  obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
+  rw [row, Std.bind_ok] at named
+  cases found with
+  | Err _ => dsimp only at run; cases (Library.ok_pair_inj run).1
+  | Ok slot =>
+    dsimp only at run named
+    split at run
+    next zero => cases (Library.ok_pair_inj run).1
+    next port =>
+      rw [ite_eq_right port] at named
+      obtain ⟨bound, bound_, run⟩ := Library.bind_ok_inv run
+      rw [bound_, Std.bind_ok] at named
+      obtain ⟨⟨opened, ts1⟩, open_, run⟩ := Library.bind_ok_inv run
+      simp only [Std.uncurry_apply_pair] at run
+      obtain ⟨first, firstNamed, named⟩ := Library.bind_ok_inv named
+      rw [open_, Std.bind_ok] at named
+      obtain ⟨hS1, hC1, hN1, hEp1, ⟨es1, hRef1, hLen1, hAt1⟩, hCalls1⟩ :=
+        tcp_open_passive_entries entriesLaw laws open_ firstNamed read
+      cases opened with
+      | Ok nm =>
+        obtain ⟨ts2, finished, run⟩ := Library.bind_ok_inv run
+        obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+        obtain ⟨post, postNamed, named⟩ := Library.bind_ok_inv named
+        obtain rfl := Library.ok_inj named
+        obtain ⟨hNmRow, pre1, rfl, hPre1⟩ := hCalls1
+        exact finStep hS1 hC1 hN1 hEp1 hRef1 hLen1 hAt1 rfl finished postNamed rfl row hNmRow port bound_
+          (fun c hc => (hPre1 c hc).imp id .inl)
+      | Err _ =>
+        obtain ⟨⟨r2, ts2⟩, waited, run⟩ := Library.bind_ok_inv run
+        simp only [Std.uncurry_apply_pair] at run
+        obtain ⟨second, secondNamed, named⟩ := Library.bind_ok_inv named
+        rw [waited, Std.bind_ok] at named
+        obtain ⟨hS2, hC2, hN2, hEp2, ⟨es2, hRef2, hLen2, hAt2⟩, hCalls2⟩ :=
+          tcp_listen_after_time_wait_entries entriesLaw laws waited secondNamed hRef1
+        obtain ⟨bran, branch, run⟩ := Library.bind_ok_inv run
+        rw [branch, Std.bind_ok] at named
+        cases bran with
+        | Break _ =>
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          cases (Library.ok_pair_inj run).1
+        | Continue nm =>
+          have r2Ok : r2 = .Ok nm := by
+            cases r2 with
+            | Ok x => simp [core.result.Result.Insts.CoreOpsTry.branch] at branch; rw [branch]
+            | Err _ => simp [core.result.Result.Insts.CoreOpsTry.branch] at branch
+          subst r2Ok
+          obtain ⟨ts3, finished, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
+          obtain ⟨post, postNamed, named⟩ := Library.bind_ok_inv named
+          obtain rfl := Library.ok_inj named
+          obtain ⟨hNmRow, pre2, rfl, hPre2⟩ := hCalls2
+          refine finStep (preAll := first ++ (pre2 ++ [(.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Named nm, []))]))
+            (pre := first ++ pre2) (hS2.trans hS1) (hC2.trans hC1) (hN2.trans hN1) (hEp2.trans hEp1)
+            hRef2 (hLen2.trans hLen1)
+            (fun j e hAt => by rw [tcpEntryAfterCalls_append]; exact hAt2 j _ (hAt1 j e hAt))
+            (by rw [List.append_assoc]) finished postNamed (by rw [List.append_assoc]) row hNmRow port bound_ ?_
+          intro c hc
+          rcases List.mem_append.mp hc with h | h
+          · exact (hCalls1 c h).imp id .inl
+          · exact hPre2 c h
+
 #print axioms public_tcp_listen_calls
+#print axioms tcp_finish_open_entries
+#print axioms public_tcp_listen_ok_entries
 
 #print axioms public_tcp_add_calls
 

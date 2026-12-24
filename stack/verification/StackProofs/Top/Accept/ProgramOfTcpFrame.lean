@@ -35,6 +35,7 @@ structure Program.SameButTcpSockets (g g' : Program) : Prop where
   over : g'.over = g.over
   udpError : g'.udpError = g.udpError
   permitted : g'.permitted = g.permitted
+  options : g'.options = g.options
 
 variable {p : PublicProfile}
 
@@ -47,7 +48,8 @@ structure SameTcpRows (set set' : p.Sockets) : Prop where
 
 theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State} {g g' : Program} {r : Records}
     (before : ProgramOf o s state g r) (udp : state'.sockets.udp = state.sockets.udp)
-    (rows : SameTcpRows state.sockets state'.sockets) (same : Program.SameButTcpSockets g g')
+    (rows : SameTcpRows state.sockets state'.sockets) (places : TcpPlaces s state'.sockets.tcp)
+    (same : Program.SameButTcpSockets g g')
     (tcp : ∀ h e, TcpNamed state'.sockets h e → TcpSocketOf state'.sockets g' h e)
     (limit : g'.limit = state'.ifaceState.stack.link.receive_limit)
     (anyIp : g'.anyIp = state'.ifaceState.stack.ip.host.config.any_ip)
@@ -72,6 +74,8 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
       obtain ⟨e, at_, tag', -, -⟩ := rows.back _ e' at'
       exact ⟨e, minted, at_, tag'.symm.trans tag⟩
   tcpOnce := by rw [same.tcps]; exact before.tcpOnce
+  unheld := by rw [same.tcps, same.nm]; exact before.unheld
+  tcpPlaces := places
   tcp := tcp
   leaving := by
     intro row e' at'
@@ -85,6 +89,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     exact before.tcpRows row e at_
   over := by rw [same.over, same.nm]; exact before.over
   shown := by rw [same.shown, same.nm]; exact before.shown
+  runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h
     rw [same.udps, before.udps h]

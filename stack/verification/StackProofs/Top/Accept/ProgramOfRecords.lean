@@ -26,8 +26,8 @@ theorem ProgramOf.same_transports {o : Offsets} {s : Settings} {state : p.State}
   simp only at tcpLog tcpEvents udpRun udpLog ended
   subst tcpLog tcpEvents udpRun udpLog ended
   exact
-    { tcps := before.tcps, tcpOnce := before.tcpOnce, tcp := before.tcp, leaving := before.leaving
-      tcpRows := before.tcpRows, over := before.over, shown := before.shown, udps := before.udps
+    { tcps := before.tcps, tcpOnce := before.tcpOnce, unheld := before.unheld, tcpPlaces := before.tcpPlaces, tcp := before.tcp, leaving := before.leaving
+      tcpRows := before.tcpRows, over := before.over, shown := before.shown, runs := before.runs, udps := before.udps
       udpOnce := before.udpOnce, udp := before.udp, udpRows := before.udpRows, udpWaits := before.udpWaits
       bound := before.bound, unbound := before.unbound, permitted := before.permitted, next := before.next
       drafted := before.drafted, limit := before.limit, anyIp := before.anyIp, now := before.now

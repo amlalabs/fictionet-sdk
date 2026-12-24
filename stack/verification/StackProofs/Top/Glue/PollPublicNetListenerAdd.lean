@@ -82,7 +82,9 @@ private theorem add_loop_le_u32_spec {tcp : sockets.TcpMemory TM TE B G C O}
       | .Err _ =>
           tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref t' = ok es ∧
           cnt' = cnt ∧
-          (SliceMutId tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst → t' = t)
+          (SliceMutId tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst → t' = t) ∧
+          ∀ (j : Usize) (e : sockets.TcpEntry), at_.val ≤ j.val → j.val < rows.val → es[j]? = some e →
+            e.state ≠ .Free ∨ ¬ e.generation < core.num.U32.MAX
       | .Ok h =>
           ∃ (slot : Usize) (es' : Slice sockets.TcpEntry) (eOld eNew : sockets.TcpEntry),
             at_.val ≤ slot.val ∧ slot.val < rows.val ∧
@@ -109,7 +111,7 @@ private theorem add_loop_le_u32_spec {tcp : sockets.TcpMemory TM TE B G C O}
     have hNotLt : ¬ (at_ < rows) := by scalar_tac
     simp only [hNotLt, ↓reduceIte] at hRun
     obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRun)
-    exact ⟨hRef, rfl, fun _ => rfl⟩
+    exact ⟨hRef, rfl, fun _ => rfl, fun j _ ge lt _ => absurd lt (by scalar_tac)⟩
   | succ k ih =>
     intro t t' cnt cnt' at_ res es hk hRef hRun
     unfold sockets.tcp.TcpSockets.add_loop at hRun
@@ -153,7 +155,13 @@ private theorem add_loop_le_u32_spec {tcp : sockets.TcpMemory TM TE B G C O}
       have ⟨hRefN, hIdN⟩ := hStepSelf none hAt.symm
       have hRec := ih _ t' cnt cnt' at1 res es hK hRefN hRun
       cases res with
-      | Err _ => exact ⟨hRec.1, hRec.2.1, fun hId => (hRec.2.2 hId).trans (hIdN hId)⟩
+      | Err _ =>
+        refine ⟨hRec.1, hRec.2.1, fun hId => (hRec.2.2.1 hId).trans (hIdN hId), fun j e' ge lt found => ?_⟩
+        rcases Nat.eq_or_lt_of_le ge with eq | gt
+        · obtain rfl : at_ = j := UScalar.eq_of_val_eq eq
+          rw [hAt] at found
+          cases found
+        · exact hRec.2.2.2 j e' (by omega) lt found
       | Ok h =>
         obtain ⟨slot, es', eOld, eNew, hGe, hSl, rest⟩ := hRec
         exact ⟨slot, es', eOld, eNew, by omega, hSl, rest⟩
@@ -194,23 +202,40 @@ private theorem add_loop_le_u32_spec {tcp : sockets.TcpMemory TM TE B G C O}
             slice_set_opt_some_getElem?_self es at_ eNew hAtSlice,
             hFree, hGenLt, rfl, hGenVal, hTag, hTagNz, hView0 es' hLen', hLen',
             hCntEq, by simpa [Usize.max, UScalar.max, Usize.numBits] using hCntBound, fun j hNe => slice_set_opt_some_getElem?_ne es at_ j eNew (Ne.symm hNe)⟩
-        · obtain ⟨at1, hAdd1, hRun⟩ := Library.bind_ok_inv hRun
+        · rename_i hGenNot
+          obtain ⟨at1, hAdd1, hRun⟩ := Library.bind_ok_inv hRun
           have hV : at1.val = at_.val + 1 := (uscalar_add_ok_val hAdd1).1
           have hK : rows.val - at1.val = k := by omega
           have ⟨hRefN, hIdN⟩ := hStepSelf (some e) hAt.symm
           have hRec := ih _ t' cnt cnt' at1 res es hK hRefN hRun
           cases res with
-          | Err _ => exact ⟨hRec.1, hRec.2.1, fun hId => (hRec.2.2 hId).trans (hIdN hId)⟩
+          | Err _ =>
+            refine ⟨hRec.1, hRec.2.1, fun hId => (hRec.2.2.1 hId).trans (hIdN hId), fun j e' ge lt found => ?_⟩
+            rcases Nat.eq_or_lt_of_le ge with eq | gt
+            · obtain rfl : at_ = j := UScalar.eq_of_val_eq eq
+              rw [hAt] at found
+              cases found
+              exact .inr hGenNot
+            · exact hRec.2.2.2 j e' (by omega) lt found
           | Ok h =>
             obtain ⟨slot, es', eOld, eNew, hGe, hSl, rest⟩ := hRec
             exact ⟨slot, es', eOld, eNew, by omega, hSl, rest⟩
-      · obtain ⟨at1, hAdd1, hRun⟩ := Library.bind_ok_inv hRun
+      · rename_i hbNot
+        obtain ⟨at1, hAdd1, hRun⟩ := Library.bind_ok_inv hRun
         have hV : at1.val = at_.val + 1 := (uscalar_add_ok_val hAdd1).1
         have hK : rows.val - at1.val = k := by omega
         have ⟨hRefN, hIdN⟩ := hStepSelf (some e) hAt.symm
         have hRec := ih _ t' cnt cnt' at1 res es hK hRefN hRun
         cases res with
-        | Err _ => exact ⟨hRec.1, hRec.2.1, fun hId => (hRec.2.2 hId).trans (hIdN hId)⟩
+        | Err _ =>
+          refine ⟨hRec.1, hRec.2.1, fun hId => (hRec.2.2.1 hId).trans (hIdN hId), fun j e' ge lt found => ?_⟩
+          rcases Nat.eq_or_lt_of_le ge with eq | gt
+          · obtain rfl : at_ = j := UScalar.eq_of_val_eq eq
+            rw [hAt] at found
+            cases found
+            refine .inl fun free => hbNot ?_
+            simpa [free] using hb.symm
+          · exact hRec.2.2.2 j e' (by omega) lt found
         | Ok h =>
           obtain ⟨slot, es', eOld, eNew, hGe, hSl, rest⟩ := hRec
           exact ⟨slot, es', eOld, eNew, by omega, hSl, rest⟩
@@ -239,12 +264,37 @@ theorem socketSet_add_tcp_full_spec
   obtain ⟨rows, hRows, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
   obtain ⟨⟨r2, t', cnt'⟩, hLoop, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hTcpAdd)
-  have ⟨hRef', hCnt', hEqT⟩ :=
+  have ⟨hRef', hCnt', hEqT, _⟩ :=
     add_loop_le_u32_spec entriesLaw (hRowsLe rows hRows) rows.val ss.tcp.entries t'
       ss.tcp.count cnt' 0#usize (.Err ()) es (by simp) hRef hLoop
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, hCnt', hRef', fun hId => ?_⟩
   have ht : t' = ss.tcp.entries := hEqT hId
   subst ht; subst hCnt'; rfl
+
+/-- `SocketSet.add_tcp` returning `Err Full`: no place below TCP's row count holds a free entry that
+can still be given out. -/
+theorem socketSet_add_tcp_full_places
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ss ss' : Socks} {es : Slice sockets.TcpEntry}
+    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
+    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp ss.tcp = ok r → r.val ≤ U32.max)
+    (hAdd : sockets.SocketSet.add_tcp tcp udp ss = ok (.Err (), ss')) :
+    ∃ rows, sockets.tcp.TcpSockets.rows tcp ss.tcp = ok rows ∧
+      ∀ (j : Usize) (e : sockets.TcpEntry), j.val < rows.val → es[j]? = some e →
+        e.state ≠ .Free ∨ ¬ e.generation < core.num.U32.MAX := by
+  unfold sockets.SocketSet.add_tcp at hAdd
+  obtain ⟨⟨r, ts'⟩, hTcpAdd, hAdd⟩ := Library.bind_ok_inv hAdd
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hAdd)
+  unfold sockets.tcp.TcpSockets.add at hTcpAdd
+  obtain ⟨rows, hRows, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
+  obtain ⟨⟨r2, t', cnt'⟩, hLoop, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hTcpAdd)
+  have ⟨_, _, _, none_⟩ :=
+    add_loop_le_u32_spec entriesLaw (hRowsLe rows hRows) rows.val ss.tcp.entries t'
+      ss.tcp.count cnt' 0#usize (.Err ()) es (by simp) hRef hLoop
+  exact ⟨rows, hRows, fun j e lt found => none_ j e (by simp) lt found⟩
 
 /-- `SocketSet.add_tcp` returning `Ok h` (with `rows ≤ U32.max`): exact slot
 allocation, nonzero tag, generation increment, `row_of` success, and preservation
@@ -293,6 +343,67 @@ theorem socketSet_add_tcp_ok_spec
   exact ⟨rfl, rfl, rfl, rfl, hCnt', hCntBound, hTagNz,
     slot, es', eOld, eNew, hRowCast, hSlotCast, hAtOld, hAtNew, hFree, hGenLt,
     hNewState, hNewTag, hGenVal, hTag, hRef', hLen', hRowOk, hOther⟩
+
+/-- `SocketSet.add_tcp` returning `Ok h`: the entry it wrote is the empty entry with the handle's tag,
+a generation and the state `Named`, and of the set only the TCP table's entries and count changed. -/
+theorem socketSet_add_tcp_ok_entry
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ss ss' : Socks} {es : Slice sockets.TcpEntry} {h : sockets.TcpHandle}
+    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
+    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp ss.tcp = ok r → r.val ≤ U32.max)
+    (hAdd : sockets.SocketSet.add_tcp tcp udp ss = ok (.Ok h, ss')) :
+    ss' = { ss with tcp := { ss.tcp with entries := ss'.tcp.entries, count := ss'.tcp.count } } ∧
+    ∃ (slot : Usize) (es' : Slice sockets.TcpEntry) (eNew : sockets.TcpEntry),
+      slot = UScalar.cast .Usize h.row ∧
+      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
+      es'[slot]? = some eNew ∧
+      eNew = { sockets.TcpEntry.EMPTY with tag := h.tag, generation := eNew.generation, state := .Named } := by
+  unfold sockets.SocketSet.add_tcp at hAdd
+  obtain ⟨⟨r, ts'⟩, hTcpAdd, hAdd⟩ := Library.bind_ok_inv hAdd
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hAdd)
+  unfold sockets.tcp.TcpSockets.add at hTcpAdd
+  obtain ⟨rows, hRows, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
+  obtain ⟨⟨r2, t', cnt'⟩, hLoop, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hTcpAdd)
+  obtain ⟨slot, es', eOld, eNew, _, _, _, hSlotCast, _, hAtNew, _, _, hNewEq, _, _, _, hRef', _⟩ :=
+    add_loop_le_u32_spec entriesLaw (hRowsLe rows hRows) rows.val ss.tcp.entries t'
+      ss.tcp.count cnt' 0#usize (.Ok h) es (by simp) hRef hLoop
+  exact ⟨rfl, slot, es', eNew, hSlotCast, hRef', hAtNew, hNewEq⟩
+
+/-- `SocketSet.add_tcp`, whatever it answers, changes of the set only the TCP table's entries and
+count. -/
+theorem socketSet_add_tcp_shape
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ss ss' : Socks} {answer : core.result.Result sockets.TcpHandle sockets.Full}
+    (hAdd : sockets.SocketSet.add_tcp tcp udp ss = ok (answer, ss')) :
+    ss' = { ss with tcp := { ss.tcp with entries := ss'.tcp.entries, count := ss'.tcp.count } } := by
+  unfold sockets.SocketSet.add_tcp at hAdd
+  obtain ⟨⟨r, ts'⟩, hTcpAdd, hAdd⟩ := Library.bind_ok_inv hAdd
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hAdd)
+  unfold sockets.tcp.TcpSockets.add at hTcpAdd
+  obtain ⟨rows, hRows, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
+  obtain ⟨⟨r2, t', cnt'⟩, hLoop, hTcpAdd⟩ := Library.bind_ok_inv hTcpAdd
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hTcpAdd)
+  rfl
+
+/-- What the empty entry holds: no connection, no listening address, no report, no room, and the
+settings of a new socket. -/
+theorem tcpEntry_empty_fields :
+    sockets.TcpEntry.EMPTY.opened = none ∧
+    sockets.TcpEntry.EMPTY.listen = { address := none, port := 0#u16 } ∧
+    sockets.TcpEntry.EMPTY.icmp = none ∧ sockets.TcpEntry.EMPTY.abandoned = 0#u64 ∧
+    sockets.TcpEntry.EMPTY.room = 0#usize ∧
+    sockets.TcpEntry.EMPTY.settings.ack_delay_ms = 10#u64 ∧
+    sockets.TcpEntry.EMPTY.settings.timestamps = false ∧ sockets.TcpEntry.EMPTY.settings.nagle = true ∧
+    sockets.TcpEntry.EMPTY.settings.hop_limit = none ∧ sockets.TcpEntry.EMPTY.settings.tos = 0#u8 ∧
+    sockets.TcpEntry.EMPTY.settings.algorithm = .Reno ∧
+    sockets.TcpEntry.EMPTY.settings.user_timeout_ms.val = U64.max ∧
+    sockets.TcpEntry.EMPTY.settings.keep_alive_ms.val = U64.max := by
+  unfold sockets.TcpEntry.EMPTY sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩ <;>
+    (simp only [sockets.tcp.FAR]; simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl)
 
 /-- Distinctness of a fresh rearm handle from any live non-`Free` handle (such
 as an accepted connection handed off by `Net::accept`): proves `hFresh.row ≠ hLive.row`,
