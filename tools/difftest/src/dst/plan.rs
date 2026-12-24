@@ -1055,13 +1055,7 @@ fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
     // Round 8: in-process, three seeds in ten get a device MTU other than
     // 1500: tiny (576, 1000; IPv4 only), IPv6's minimum 1280, or jumbo 9000.
     if !linux && r.chance(30) {
-        scenario.mtu = if scenario.conns.iter().any(|c| c.v6)
-            || scenario.udp.iter().any(|u| {
-                matches!(
-                    u.udp,
-                    Udp::Inbound { v6: true, .. } | Udp::Outbound { v6: true, .. }
-                )
-            }) {
+        scenario.mtu = if scenario.any_v6() {
             r.pick(&[1280, 9000])
         } else {
             r.pick(&[576, 1000, 1280, 9000])
@@ -2502,12 +2496,12 @@ fn stressed(mut s: Scenario) -> Scenario {
         s.events.push(Event { at, net });
     }
     s.events.sort_by_key(|e| e.at);
-    s.mtu = if conns.iter().any(|c| c.v6) {
+    s.conns = conns;
+    s.mtu = if s.any_v6() {
         r.pick(&[1280, 1500, 1500, 9000])
     } else {
         r.pick(&[576, 1000, 1280, 1500, 1500, 9000])
     };
-    s.conns = conns;
     fit_inbound_udp(&mut r, &mut s);
     s
 }
@@ -2548,6 +2542,15 @@ fn fit_inbound_udp(r: &mut Rng, s: &mut Scenario) {
 }
 
 impl Scenario {
+    /// Whether a connection or a datagram is IPv6, which a link under 1280
+    /// octets does not carry (RFC 8200 section 5).
+    fn any_v6(&self) -> bool {
+        self.conns.iter().any(|c| c.v6)
+            || self.udp.iter().any(|u| match u.udp {
+                Udp::Inbound { v6, .. } | Udp::Outbound { v6, .. } => v6,
+            })
+    }
+
     /// The most TCP sockets a host opens: one per connection, and no fewer
     /// than the other scenarios' hosts have room for.
     #[must_use]
@@ -2667,6 +2670,11 @@ mod tests {
             .chain(6_100_001..6_101_001)
         {
             let s = stressed(generate(seed, 300, &DrawSettings::from_env()));
+            assert!(
+                s.mtu >= 1280 || !s.any_v6(),
+                "seed {seed}: IPv6 on MTU {}",
+                s.mtu
+            );
             for u in &s.udp {
                 if let Some(len) = largest_packet(&u.udp) {
                     assert!(

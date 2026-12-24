@@ -168,6 +168,18 @@ pub struct HostConfig {
     pub tcp_bytes: (usize, usize),
 }
 
+impl HostConfig {
+    /// This host on a link of `mtu` octets: without its IPv6 addresses under
+    /// 1280, since such a link carries no IPv6 (RFC 8200 section 5).
+    #[must_use]
+    pub fn on_link(mut self, mtu: usize) -> Self {
+        self.mtu = mtu;
+        self.addresses
+            .retain(|(address, _)| mtu >= 1280 || address.is_ipv4());
+        self
+    }
+}
+
 /// The most TCP sockets a host opens in the scenarios other than DST's
 /// (twenty short connections), with room to spare.
 pub const DEFAULT_TCP_SOCKETS: usize = 32;

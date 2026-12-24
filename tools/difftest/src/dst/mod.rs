@@ -309,16 +309,14 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
         return (world::Outcome::default(), Judged::default());
     };
     guarded(p, || {
-        let mut subject_config = subject_host(scenario.seed);
-        subject_config.mtu = usize::from(scenario.mtu);
+        let mut subject_config = subject_host(scenario.seed).on_link(usize::from(scenario.mtu));
         subject_config.tcp_sockets = scenario.tcp_sockets(false);
         subject_config.tcp_bytes = scenario.tcp_bytes(false);
         let mut subject = blame::Named::new(
             p.subject.make(&subject_config, &shared.turns),
             stack_name(p.subject),
         );
-        let mut peer_config = peer_host(scenario.seed ^ 0x55);
-        peer_config.mtu = usize::from(scenario.mtu);
+        let mut peer_config = peer_host(scenario.seed ^ 0x55).on_link(usize::from(scenario.mtu));
         peer_config.tcp_sockets = scenario.tcp_sockets(true);
         peer_config.tcp_bytes = scenario.tcp_bytes(true);
         let mut peer = world::SimPeer::new(Box::new(blame::Named::new(

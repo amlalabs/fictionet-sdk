@@ -4,11 +4,14 @@
 //! must catch a sequence gap it is shown.
 #![allow(missing_docs)]
 
+use fictionet_difftest::dst::plan::{DrawSettings, generate};
+use fictionet_difftest::dst::{self, Pairing, PeerKind, Shared};
 use fictionet_difftest::link::Direction;
 use fictionet_difftest::monitor::{Event, Monitor};
 use fictionet_difftest::run::{self, SimPeer};
 use fictionet_difftest::scenarios::{self, peer_host, subject_host};
 use fictionet_difftest::smol;
+use fictionet_difftest::suite::Kind;
 use fictionet_difftest::wire::{self, Segment, flag};
 
 #[test]
@@ -32,6 +35,38 @@ fn smoltcp_against_smoltcp_is_clean() {
         let problems = scenarios::verdict(scenario, &outcome);
         assert!(problems.is_empty(), "{name}: {problems:?}");
     }
+}
+
+/// Seeds of DST round 601 on links under 1280 octets, which carry no
+/// IPv6: both hosts run, and connections over IPv4 are synchronized.
+#[test]
+fn a_link_under_1280_octets_runs_its_ipv4_traffic() {
+    let mut synchronized = 0;
+    for seed in [
+        300_009_312_176,
+        300_009_312_207,
+        300_009_312_307,
+        300_009_312_338,
+    ] {
+        let scenario = generate(seed, 300, &DrawSettings::default());
+        assert!(scenario.mtu < 1280, "seed {seed}: MTU {}", scenario.mtu);
+        for peer in [Kind::Smol, Kind::Ours] {
+            let pairing = Pairing {
+                subject: Kind::Ours,
+                peer: PeerKind::Sim(peer),
+            };
+            let (outcome, judged) = dst::run_sim(&scenario, pairing, &Shared::default());
+            for finding in &judged.findings {
+                assert!(
+                    !finding.rule.contains("panic"),
+                    "seed {seed}: {}",
+                    finding.detail
+                );
+            }
+            synchronized += outcome.subject.iter().filter(|c| c.synchronized()).count();
+        }
+    }
+    assert!(synchronized > 0);
 }
 
 fn frame(seq: u32, len: usize) -> Vec<u8> {
