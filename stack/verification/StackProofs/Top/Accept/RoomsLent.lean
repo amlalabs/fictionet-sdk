@@ -131,7 +131,7 @@ theorem RoomsLent.step {step : Step} {r' : Records} {tcpNow : Nat} (lent : Rooms
     exact nomatch (program.unheld h unheld).symm.trans has
   · obtain ⟨had, still⟩ := (tells.room told_).resolve_right gave
     obtain ⟨held, loan, rfl, stands⟩ := lent h had
-    exact ⟨still held, loan, rfl, (stands.kept_or_over call (fun written is => gave ⟨written, shown.said.trans is⟩)
+    exact ⟨still held, loan, rfl, (TcpRoomStands.kept_or_over stands call (fun written is => gave ⟨written, shown.said.trans is⟩)
       fun named next add => ((TcpTableOf.added program add).2.1 _ held).symm).resolve_right
         (kept.not_over (still held) some_)⟩
 
