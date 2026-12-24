@@ -214,7 +214,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
     (before : AppVecState 7172#usize 6000#usize D) (listener : sockets.listener.Listening)
     (serverHandle : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (first second : sockets.TcpEntry)
-    (hListener : listener.row = some serverHandle)
+    (hListener : listener.row = some serverHandle) (usable : ListenerUsable listener)
     (hIndex : serverHandle.row = 0#u32) (hTag : first.tag = serverHandle.tag)
     (hRows : before.sockets.tcp.host.rows = loopbackTwoTcpRows server client)
     (entries : before.sockets.tcp.entries.slice.val = [first, second])
@@ -237,10 +237,10 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
     simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
   obtain ⟨status, queried, openedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
     serverHandle 0#usize server first .Established getHandle getRow getEntry nativeState fits
-  refine ⟨accept_handoff (fresh := .Ok none) hListener queried
+  refine ⟨accept_handoff hListener queried
     (by rw [openedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [openedState] at closed; cases closed)
     (listen_fresh_full (loopback_add_tcp_full_of_two_named before.sockets server client first second
-      hRows entries firstNamed secondNamed)), rfl, rfl⟩
+      hRows entries firstNamed secondNamed)) usable, rfl, rfl⟩
 
 /-- The listener uses the same ten millisecond ACK delay as the loopback
 socket constructor's default entry. -/
@@ -773,13 +773,13 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   obtain ⟨oldStatus, oldRead, acceptedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
     serverHandle 0#usize server first .Established getHandle getRow oldEntry oldState serverFits
   have rearms : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory udpMem before.sockets
-      listener.«local» listener.options = ok (.Ok (some fresh), after.sockets) := by
+      listener.«local» listener.options = ok (some fresh, after.sockets) := by
     rw [endpoint, options]
     exact listen_fresh_rearmed add opts listen
   refine ⟨after, fresh, listening, status,
-    ⟨accept_handoff (fresh := .Ok (some fresh)) hListener oldRead
+    ⟨accept_handoff hListener oldRead
       (by rw [acceptedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [acceptedState] at closed; cases closed)
-      rearms, rfl, rfl⟩,
+      rearms ⟨by rw [endpoint]; exact usablePort, by rw [options]; exact nofun⟩, rfl, rfl⟩,
     rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
     row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
     row_of_named_entry after.sockets.tcp clientHandle 1#usize second cast1 afterSecond clientTag,

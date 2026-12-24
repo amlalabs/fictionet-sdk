@@ -308,7 +308,7 @@ theorem NetSameSlotReuseStep.toTcpSixFitSequence {deviceMtu : U32}
     exact .cons (.add_tcp (.Ok hReuse) hAdd hIface hDev) (.nil _)
   | unarmedRearm hRowNone _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
     subst hAfter hSt2
-    have run := (accept_unarmed hRowNone).1 _ (listen_fresh_rearmed hAdd hOpts hListen)
+    have run := accept_unarmed hRowNone (listen_fresh_rearmed hAdd hOpts hListen) (.of_taken hOpts hListen)
     exact accept_toTcpSixFit hSt1 run
 
 theorem NetSameSlotReuseStep.toMixedLifecycleSequence {deviceMtu : U32}
@@ -321,7 +321,7 @@ theorem NetSameSlotReuseStep.toMixedLifecycleSequence {deviceMtu : U32}
     exact .cons (.add_tcp (.Ok hReuse) hAdd hIface hDev) (.nil _)
   | unarmedRearm hRowNone _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
     subst hAfter hSt2
-    have run := (accept_unarmed hRowNone).1 _ (listen_fresh_rearmed hAdd hOpts hListen)
+    have run := accept_unarmed hRowNone (listen_fresh_rearmed hAdd hOpts hListen) (.of_taken hOpts hListen)
     exact accept_toMixedLifecycle hSt1 run
 
 /-- End-to-end TCP listener handoff → exact echo → release → same-slot reuse

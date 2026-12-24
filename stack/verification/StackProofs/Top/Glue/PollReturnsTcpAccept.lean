@@ -27,40 +27,27 @@ private theorem listen_refusal_returns (e : sockets.tcp.ListenError) :
     ∃ refusal, sockets.listener.listen_refusal e = ok refusal := by
   cases e <;> exact ⟨_, rfl⟩
 
-private theorem options_refusal_returns (e : sockets.tcp.OptionsError) :
-    ∃ refusal, sockets.listener.options_refusal e = ok refusal := by
-  cases e <;> exact ⟨_, rfl⟩
-
 /-- From a reached state whose table is kept, `listen_fresh` returns. -/
 theorem PublicReached.listenFresh_returns (reached : PublicReached p before m)
     (kept : PublicTcpTableKept p before.sockets.tcp) (endpoint : sockets.ListenEndpoint)
     (options : sockets.tcp.TcpOptions) :
-    ∃ (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError) (next : p.Sockets),
-      sockets.listener.SocketSet.listen_fresh p.tcp p.udp before.sockets endpoint options = ok (answer, next) := by
+    ∃ (fresh : Option sockets.TcpHandle) (next : p.Sockets),
+      sockets.listener.SocketSet.listen_fresh p.tcp p.udp before.sockets endpoint options = ok (fresh, next) := by
   obtain ⟨added, ss1, add⟩ := reached.addTcp_returns kept.ready.entries
   cases added with
   | Err u => cases u; exact ⟨_, _, (ListenFreshRun.full add).run⟩
   | Ok h =>
     have minted := StackEffect.add_tcp_tagged p.storage.tcpEntries add
     obtain ⟨m1, _, _, reached1⟩ := (PublicCall.addTcp_steps reached add).steps
-    obtain ⟨set, ts, setRun⟩ := reached1.setTcpOptions_returns h minted options
-    cases set with
-    | Ok u =>
-      cases u
-      obtain ⟨m2, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun
-      obtain ⟨listened, ts1, listenRun⟩ := reached2.listen_returns h minted endpoint
-      cases listened with
-      | Ok u => cases u; exact ⟨_, _, (ListenFreshRun.listening add setRun listenRun).run⟩
-      | Err e =>
-        obtain ⟨_, _, _, reached3⟩ := PublicCall.listen_steps (minted := minted) reached2 listenRun
-        obtain ⟨refusal, mapped⟩ := listen_refusal_returns e
-        obtain ⟨removed, ss', removeRun⟩ := reached3.removeTcp_returns h minted
-        exact ⟨_, _, (ListenFreshRun.listenRefused add setRun listenRun mapped removeRun).run⟩
+    obtain ⟨_, ts, set⟩ := reached1.setTcpOptions_returns h minted options
+    obtain ⟨m2, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 set
+    obtain ⟨listened, ts1, listen⟩ := reached2.listen_returns h minted endpoint
+    cases listened with
+    | Ok u => cases u; exact ⟨_, _, (ListenFreshRun.listening add set listen).run⟩
     | Err e =>
-      obtain ⟨_, _, _, reached2⟩ := PublicCall.setTcpOptions_steps (minted := minted) reached1 setRun
-      obtain ⟨refusal, mapped⟩ := options_refusal_returns e
-      obtain ⟨removed, ss', removeRun⟩ := reached2.removeTcp_returns h minted
-      exact ⟨_, _, (ListenFreshRun.optionsRefused add setRun mapped removeRun).run⟩
+      obtain ⟨_, _, _, reached3⟩ := PublicCall.listen_steps (minted := minted) reached2 listen
+      obtain ⟨_, _, remove⟩ := reached3.removeTcp_returns h minted
+      exact ⟨_, _, (ListenFreshRun.listenRefused add set listen remove).run⟩
 
 /-- From a reached state, `nothing_to_hand_over` returns. -/
 private theorem PublicReached.nothingToHandOver_returns (reached : PublicReached p before m)
@@ -82,27 +69,28 @@ theorem PublicReached.accept_returns (reached : PublicReached p before m)
   suffices returns : ∃ answer ss' kept, AcceptRun p.tcp p.udp before.sockets listener answer ss' kept by
     obtain ⟨answer, ss', kept, arm⟩ := returns
     exact ⟨answer, ss', kept, arm.run⟩
+  by_cases port : listener.«local».port = 0#u16
+  · exact ⟨_, _, _, .port port⟩
+  by_cases hop : listener.options.hop_limit = some 0#u8
+  · exact ⟨_, _, _, .hopLimit port hop⟩
+  have usable : ListenerUsable listener := ⟨port, hop⟩
+  obtain ⟨fresh, ss', run⟩ := reached.listenFresh_returns kept listener.«local» listener.options
   cases row : listener.row with
-  | none =>
-    obtain ⟨fresh, ss', run⟩ := reached.listenFresh_returns kept listener.«local» listener.options
-    cases fresh with
-    | Ok _ => exact ⟨_, _, _, .unarmed row (listen_fresh_run run)⟩
-    | Err _ => exact ⟨_, _, _, .unarmedRefused row (listen_fresh_run run)⟩
+  | none => exact ⟨_, _, _, .unarmed row (listen_fresh_run run) usable⟩
   | some h =>
     have tagged := minted h row
     obtain ⟨status, statusRun⟩ := reached.tcpStatus_returns h tagged
     cases status with
-    | Err u => cases u; exact ⟨_, _, _, .stale row statusRun⟩
+    | Err u => cases u; exact ⟨_, _, _, .stale row statusRun usable⟩
     | Ok st =>
-      obtain ⟨fresh, ss', run⟩ := reached.listenFresh_returns kept listener.«local» listener.options
       have handover := fun (state : st.state ≠ .Listen ∧ st.state ≠ .SynReceived)
           (closed : st.state = .Closed →
             sockets.listener.SocketSet.nothing_to_hand_over p.tcp p.udp before.sockets h = ok false) =>
-        (⟨_, _, _, .handover row statusRun state closed (listen_fresh_run run)⟩ :
+        (⟨_, _, _, .handover row statusRun state closed (listen_fresh_run run) usable⟩ :
           ∃ answer ss' kept, AcceptRun p.tcp p.udp before.sockets listener answer ss' kept)
       cases hs : st.state
-      case Listen => exact ⟨_, _, _, .pending row statusRun (.inl hs)⟩
-      case SynReceived => exact ⟨_, _, _, .pending row statusRun (.inr hs)⟩
+      case Listen => exact ⟨_, _, _, .pending row statusRun (.inl hs) usable⟩
+      case SynReceived => exact ⟨_, _, _, .pending row statusRun (.inr hs) usable⟩
       case Closed =>
         obtain ⟨b, nothing⟩ := reached.nothingToHandOver_returns h tagged
         cases b with
@@ -110,10 +98,10 @@ theorem PublicReached.accept_returns (reached : PublicReached p before m)
         | true =>
           obtain ⟨listened, ts, listenRun⟩ := reached.listen_returns h tagged listener.«local»
           cases listened with
-          | Ok u => cases u; exact ⟨_, _, _, .relisten row statusRun hs nothing listenRun⟩
+          | Ok u => cases u; exact ⟨_, _, _, .relisten row statusRun hs nothing listenRun usable⟩
           | Err e =>
             obtain ⟨refusal, mapped⟩ := listen_refusal_returns e
-            exact ⟨_, _, _, .relistenRefused row statusRun hs nothing listenRun mapped⟩
+            exact ⟨_, _, _, .relistenRefused row statusRun hs nothing listenRun mapped usable⟩
       all_goals exact handover (by rw [hs]; exact ⟨nofun, nofun⟩) (fun closed => by rw [hs] at closed; cases closed)
 
 #print axioms PublicReached.listenFresh_returns

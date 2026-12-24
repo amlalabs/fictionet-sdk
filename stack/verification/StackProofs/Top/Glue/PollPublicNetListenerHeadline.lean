@@ -287,42 +287,6 @@ variable {D : Type} {driver : device.Device D}
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
 
-/-- Borrowed `&mut [T]` exact `State` equality when `listen_fresh` finds no free row
-(a handover or an unarmed listener left without a row, using `borrowTcpEntries_sliceMutId`). -/
-theorem borrowed_handoff_full_unarmed_state_eq
-    (boot : fictionet_layer_udp.Bootstrap)
-    {l : sockets.listener.Listening} {before after : AppBorrowState R0 MB0 D}
-    {es : Slice sockets.TcpEntry}
-    (hRef : borrowTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref
-      before.sockets.tcp.entries = ok es)
-    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory before.sockets.tcp = ok r →
-      r.val ≤ U32.max)
-    (hFull : sockets.listener.SocketSet.listen_fresh borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      before.sockets l.«local» l.options = ok (.Ok none, after.sockets))
-    (same : after.ifaceState = before.ifaceState ∧ after.dev = before.dev) :
-    after = before := by
-  have hSocks := listen_fresh_full_eq borrowTcpEntriesLawful borrowTcpEntries_sliceMutId hRef hRowsLe hFull
-  obtain ⟨hIface, hDev⟩ := same
-  cases before; cases after; simp_all
-
-/-- Owned `Vec<T>` exact `State` equality when `listen_fresh` finds no free row
-(a handover or an unarmed listener left without a row, using `vecTcpEntries_sliceMutId`). -/
-theorem vec_handoff_full_unarmed_state_eq
-    (boot : fictionet_layer_udp.Bootstrap)
-    {l : sockets.listener.Listening} {before after : AppVecState R0 MB0 D}
-    {es : Slice sockets.TcpEntry}
-    (hRef : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref
-      before.sockets.tcp.entries = ok es)
-    (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows vecTcpSocketsMemory before.sockets.tcp = ok r →
-      r.val ≤ U32.max)
-    (hFull : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      before.sockets l.«local» l.options = ok (.Ok none, after.sockets))
-    (same : after.ifaceState = before.ifaceState ∧ after.dev = before.dev) :
-    after = before := by
-  have hSocks := listen_fresh_full_eq vecTcpEntriesLawful vecTcpEntries_sliceMutId hRef hRowsLe hFull
-  obtain ⟨hIface, hDev⟩ := same
-  cases before; cases after; simp_all
-
 /-- Actual `1500`-byte Ethernet (`1514`-byte frame) owned constructor + closed
 `Net` listener handoff → exact echo → release → same-slot reuse headline: zero
 constructor premises and zero protocol premises. -/
@@ -604,8 +568,6 @@ end StandardOwnedAndStorageNetListener
 #print axioms closed_full_range_net_listener_echo_release_reuse_native_tx
 #print axioms closed_full_range_net_listener_echo_release_reuse_exact_tx
 #print axioms closed_full_range_net_listener_mixed_echo_release_reuse_native_tx
-#print axioms borrowed_handoff_full_unarmed_state_eq
-#print axioms vec_handoff_full_unarmed_state_eq
 #print axioms standard_owned_constructed_net_listener_echo_release_reuse_eth_v6
 #print axioms standard_owned_constructed_net_listener_echo_release_reuse_bare_ip
 #print axioms concrete_closed_net_listener_echo_reuse_borrowed_matrix

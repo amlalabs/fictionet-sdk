@@ -310,7 +310,6 @@ public import FictionetStack.Groups.sockets_TcpHandle
 public import FictionetStack.Groups.sockets_listener_AcceptError
 public import FictionetStack.Groups.sockets_listener_AcceptError_Insts_CoreCmpPartialEqAcceptError_eq
 public import FictionetStack.Groups.sockets_tcp_ListenError
-public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_passive
@@ -341,7 +340,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_status
 public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.sockets_tcp_millis_or_far
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_set_options
+public import FictionetStack.Groups.sockets_tcp_OptionsError
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_remove

@@ -59,7 +59,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 2#usize false sources ports id tcpKey serverPort clientPort scratch out := by
   obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation sources ports id
-    tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions
+    tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions nofun
   obtain ⟨began⟩ := began_two opened
   have tag := tag_of_ne_zero f.tagEq (by decide)
   have mintedServer : f.server.tag ≠ 0#u64 := by rw [f.serverEq]; exact tag
@@ -131,16 +131,15 @@ private theorem rearm_of_accept {before after : AppVecState 7172#usize 6000#usiz
       (fresh.tag ≠ 0#u64 → Nonempty (Rearm port listenerOptions before.sockets (some fresh) after.sockets)) := by
   generalize sockets : after.sockets = ss' at accepted ⊢
   cases accept_run accepted with
-  | handover _ _ _ _ run =>
+  | handover _ _ _ _ run usable =>
     cases run with
     | listening add set listen =>
       obtain rfl := Option.some.inj row
+      obtain rfl := usable.set_on_fresh vecTcpEntriesLawful add set
       rw [endpoint] at listen
       rw [options] at set
       exact ⟨⟨_, add⟩, fun minted => ⟨Rearm.fresh (port := port) (options := listenerOptions) minted add set listen⟩⟩
-    | full _ => simp [freshRow] at row
-    | listenRefused _ _ _ _ _ => simp [freshRow] at row
-    | optionsRefused _ _ _ _ => simp [freshRow] at row
+    | full | listenRefused => cases row
 
 theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (id : U32)
     (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
