@@ -67,7 +67,7 @@ theorem keepsProgram_takeTcpIcmpError (handle : sockets.TcpHandle) (minted : han
     (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.take_icmp_error p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeTcpIcmpError (p := p) (before := before) handle minted answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -109,7 +109,7 @@ theorem keepsProgram_takeAbandoned (handle : sockets.TcpHandle) (minted : handle
     (answer : core.result.Result U64 sockets.InvalidHandle) (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.take_abandoned p.tcp before.sockets.tcp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeAbandoned (p := p) (before := before) handle minted answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said

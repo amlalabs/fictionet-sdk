@@ -18,7 +18,7 @@ theorem keepsProgram_listen_ok (handle : sockets.TcpHandle) (minted : handle.tag
     (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.listen (p := p) (before := before) handle minted endpoint (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_listen_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows (fun _ => tcp_row_of_slot) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
@@ -36,7 +36,7 @@ theorem keepsProgram_connect_ok (handle : sockets.TcpHandle) (minted : handle.ta
       remote from_ = ok (.Ok (), next, cx')) :
     KeepsProgram codeOffsets s
       (PublicCall.connect (p := p) (before := before) handle minted remote from_ (.Ok ()) next cx' ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_connect_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := (· = UScalar.cast .Usize handle.row)) (timed := true) p.storage.tcpLayer.rows
     stands.reached.lower.deviceMtu (fun _ => tcp_row_of_slot) ran

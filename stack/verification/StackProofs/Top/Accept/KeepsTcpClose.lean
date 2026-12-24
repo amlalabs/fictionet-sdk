@@ -28,7 +28,7 @@ theorem keepsProgram_setTcpOptions_ok (handle : sockets.TcpHandle) (minted : han
     (ran : sockets.tcp.TcpSockets.set_options p.tcp before.sockets.tcp handle asked = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.setTcpOptions (p := p) (before := before) handle minted asked (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := true) ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
@@ -118,7 +118,7 @@ theorem keepsProgram_removeTcp_ok (handle : sockets.TcpHandle) (minted : handle.
     (ran : sockets.SocketSet.remove_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.removeTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
@@ -144,7 +144,7 @@ theorem keepsProgram_releaseTcp_ok (handle : sockets.TcpHandle) (minted : handle
     (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.releaseTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_release_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read

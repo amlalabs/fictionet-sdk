@@ -90,7 +90,7 @@ theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.t
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
@@ -115,7 +115,7 @@ theorem keepsProgram_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag 
       (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran) := by
   rcases tcp_close_row ran with ⟨rfl, rfl, row⟩ | ⟨slot, row⟩
   · exact keepsProgram_close_unknown row ran
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
