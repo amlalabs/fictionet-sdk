@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.BaseAsAsked
-import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.RecordsOf
+import StackProofs.Top.Accept.TcpHandleRow
 import StackProofs.Top.Accept.TcpRulesOfCode
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicTcpReportReads
@@ -235,29 +235,40 @@ theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)
   · change TcpTop.userEndedLog log = true at h2
     rw [hNotUser] at h2; cases h2
 
-/-- A selected handle's `g.nm` agrees with `TcpSockets.recv_name` at its slot. -/
-theorem recv_name_at_selected (program : ProgramOf codeOffsets s before g r)
-    {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize}
-    {entry : sockets.TcpEntry} (selected : StackGlue.Poll.TcpEntryAt p.tcp before.sockets.tcp handle slot entry)
-    {answer : core.result.Result TcpName sockets.tcp.RecvError}
+/-- `recv_name` reads the connection the program knows for the handle. -/
+theorem recv_name_says (program : ProgramOf codeOffsets s before g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {slot : Usize} {answer : core.result.Result TcpName sockets.tcp.RecvError}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
     (ran : sockets.tcp_data.TcpSockets.recv_name p.tcp before.sockets.tcp slot = ok answer) :
-    (answer = .Err .InvalidState ∧ g.nm handle = none) ∨
-    ∃ nm, answer = .Ok nm ∧ nm.row = slot ∧ g.nm handle = some nm := by
-  obtain ⟨entries, read, at_⟩ := selected.read
-  have hSock := program.tcp handle entry (tcpNamed_of_selected minted selected)
-  have hSlotEq : UScalar.cast .Usize handle.row = slot :=
-    UScalar.eq_of_val_eq ((handleRow_val handle.row).trans selected.row.symm)
-  unfold sockets.tcp_data.TcpSockets.recv_name sockets.tcp.TcpSockets.name_at at ran
-  simp only [read, Std.bind_ok, core.slice.Slice.get, at_] at ran
-  cases hOpen : entry.opened with
+    g.nm handle = match answer with | .Ok nm => some nm | .Err _ => none := by
+  unfold sockets.tcp_data.TcpSockets.recv_name at ran
+  rw [program.tcp_name_at minted row, Std.bind_ok] at ran
+  cases has : g.nm handle <;> rw [has] at ran <;> obtain rfl := Library.ok_inj ran <;> rfl
+
+/-- The row a handle was found at is owned by the connection the program knows for the handle, or, if it opened
+none, has generation 0. -/
+theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {slot : Usize}
+    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :
+    (g.nm handle = none ∧ ∀ held, fictionet_core.layer.Rows.row
+      p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+      before.sockets.tcp.host.rows slot = ok (some held) → held.generation = 0#u64) ∨
+    ∃ nm, g.nm handle = some nm ∧ nm.row = slot ∧
+      TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm := by
+  obtain ⟨es, entry, read, here, -, inUse, says⟩ := stands.program.tcp_row minted row
+  cases opened : entry.opened with
+  | some generation =>
+    rw [opened, Option.map_some] at says
+    exact .inr ⟨_, says, rfl, stands.program.row_owns stands.table says⟩
   | none =>
-    simp only [hOpen, Std.bind_ok] at ran
-    obtain rfl := Library.ok_inj ran
-    left; exact ⟨rfl, by rw [hSock.nm, hOpen]; rfl⟩
-  | some gen =>
-    simp only [hOpen, Std.bind_ok] at ran
-    obtain rfl := Library.ok_inj ran
-    right; exact ⟨⟨slot, gen⟩, rfl, rfl, by rw [hSock.nm, hOpen, hSlotEq]; rfl⟩
+    rw [opened, Option.map_none] at says
+    refine .inl ⟨says, fun held there => ?_⟩
+    obtain ⟨seat, at_⟩ := stands.table.seated es read slot entry here
+    have kept := stands.table.named es read slot entry seat here inUse at_
+    obtain ⟨_, _, _, place⟩ := at_
+    obtain rfl := Option.some.inj (Library.ok_inj (place.symm.trans there))
+    rw [opened] at kept
+    exact kept.generation
 
 /-- `userCalls` of a single in-place TCP host call. -/
 theorem userCalls_single_inl (call : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
