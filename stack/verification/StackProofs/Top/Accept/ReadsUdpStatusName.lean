@@ -1,5 +1,5 @@
 import StackProofs.Top.Accept.UdpNamesHeld
-import StackProofs.Top.Glue.PollPublicSocketObservationsUdpStatus
+import StackProofs.Top.Glue.PollReturnsUdpReceive
 
 /-! # The status of a UDP socket: what it is bound to
 
@@ -24,7 +24,7 @@ theorem udpStatusOf_endpoint (reached : PublicReached p before m) (program : Pro
     (names : UdpNamesHeld before g) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status)) :
     status.endpoint = { address := g.bound handle, port := (g.port handle).elim 0#u16 Prod.snd } := by
-  have name : ∀ {slot : Usize}, sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot) →
+  have known : ∀ {slot : Usize}, sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot) →
       udpNames before slot = ok (g.bound handle, (g.port handle).elim 0#u16 Prod.snd) := by
     intro slot selected
     obtain ⟨_, _, read, _⟩ := p.storage.udpEntries before.sockets.udp.entries
@@ -34,11 +34,11 @@ theorem udpStatusOf_endpoint (reached : PublicReached p before m) (program : Pro
       ⟨e, minted, ⟨entries, read, by rw [← at_.row]; exact here⟩, at_.tag⟩) slot at_.row
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer reached.udpQueuesRead ran with
   | missing slot selected noRow =>
-    have bound := name selected
+    have bound := known selected
     simp only [udpNames, udpNameAt, noRow, Std.bind_ok, Option.elim_none, ok.injEq, Prod.mk.injEq] at bound
     rw [← bound.1, ← bound.2]
   | socket slot _ row _ _ _ _ _ _ _ _ at_ =>
-    have bound := name at_.selected
+    have bound := known at_.selected
     simp only [udpNames, udpNameAt, at_.rowAt, Std.bind_ok, Option.elim_some, ok.injEq, Prod.mk.injEq] at bound
     rw [← bound.1, ← bound.2]
 
