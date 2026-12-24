@@ -83,7 +83,7 @@ theorem openRow_asks {link : ArrayLink} {past : Nat} {c : _root_.Link.Calls.Conf
 variable {a b : ArrayLink} {now : U64} {address : U32}
 
 /-- The row a lookup writes is its own; the row it replaces waited for no address, or was the lookup's own. -/
-private theorem resolve4_written {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
+theorem resolve4_written {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State} (inv : StateInv c a q)
     {count at_ p used1 : Usize} {rows rowsMut : Slice Neighbour} {before n : Neighbour}
     {back : Slice Neighbour → Std.Array Neighbour 8#usize} {put : Neighbour → Slice Neighbour} {ready : U64}
     {s1 : ArrayLink} (len : Link.neighbours_len Mem a = ok count) (place : Link.place_of Mem a address = ok at_)

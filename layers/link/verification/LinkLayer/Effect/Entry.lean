@@ -346,11 +346,14 @@ theorem client_preserves {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K
           split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1)
       · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
 
-theorem arrive_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
+/-- `arrive` keeps what its steps keep, when each ARP packet it takes keeps it. -/
+theorem arrive_clients {P : ArrayLink → Prop} {heard : Slice U8 → Prop} (K : Keeper P heard) {s s' : ArrayLink} {now : U64}
     {below : fictionet_interface_frames.Wire (Slice U8)}
     {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
     (coh : P s)
+    (said : ∀ {s1 : ArrayLink} {from_ : Std.Array U8 6#usize} {kind : U16} {cast : fictionet_interface_packets.LinkCast}
+      {data : Slice U8}, Link.client Mem s1 from_ kind cast data = ok (a, s') → kind = ARP → heard data)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       Mem s now below = ok (a, s')) : P s' := by
   cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
@@ -366,7 +369,7 @@ theorem arrive_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLi
     · have sameState : s' = afterState := congrArg Prod.snd same
       rw [sameState]
       exact after
-    · exact client_preserves K after (fun _ => trivial) client
+    · exact client_preserves K after (said client) client
   | eth _ _ advance _ eth _ _ =>
     have after := K.upd coh (fun ethernet => K.step ethernet (advance_step_kept advance))
     cases eth with
@@ -374,6 +377,15 @@ theorem arrive_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLi
     | tagged => exact after
     | otherUnicast => exact after
     | llc => exact after
-    | client _ _ _ _ _ _ _ client => exact client_preserves K after (fun _ => trivial) client
+    | client _ _ _ _ _ _ _ client => exact client_preserves K after (said client) client
+
+theorem arrive_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
+    {below : fictionet_interface_frames.Wire (Slice U8)}
+    {a : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
+      fictionet_interface_frames.Device}
+    (coh : P s)
+    (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+      Mem s now below = ok (a, s')) : P s' :=
+  arrive_clients K coh (fun _ _ => trivial) h
 
 end LinkLayerArp
