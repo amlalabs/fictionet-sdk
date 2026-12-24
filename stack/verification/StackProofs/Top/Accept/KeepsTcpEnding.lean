@@ -52,22 +52,21 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
         { tcpLog := steps, tcpEvents := tcpHostEvents calls } tcpNow)
       (r.and { tcpLog := steps, tcpEvents := tcpHostEvents calls }) := by
   subst toldIs
-  have only {c} (mem : c ∈ calls) : ∃ who, c.1 = .inl (.Abort who, tcpNoOctets) ∨ c.1 = .inl (.Close who, tcpNoOctets) := by
+  have ended {c} (mem : c ∈ calls) : ∃ who, c.1 = .inl (.Abort who, tcpNoOctets) ∨ c.1 = .inl (.Close who, tcpNoOctets) := by
     obtain ⟨who, is⟩ := ends
     rw [one] at mem
     cases List.mem_singleton.mp mem
     exact ⟨who, is.imp (by rintro rfl; rfl) (by rintro rfl; rfl)⟩
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries (set' := (before.withTcp next).sockets) minted row entries
     entries' length (fun j e ne at_ => by
-      rw [others j ne, tcpEntryAfterCalls_of_no_reports j e fun c mem _ is => by
-        obtain ⟨_, call | call⟩ := only mem <;> cases (congrArg Prod.fst is).symm.trans call]
+      rw [others j ne, tcpEntryAfterCalls_of_no_reports j e (by simp [one])]
       exact at_) epoch
   have written := written _ (here old was) rfl
   have held := (stands.program.tcps handle).mpr ⟨_, written.was⟩
   have onRow : ∀ c ∈ calls, OnRow (UScalar.cast .Usize handle.row) c := by
     rintro ⟨question, answer⟩ mem
     have within := (made.1.within _ mem).mono (more := (· = UScalar.cast .Usize handle.row)) fun _ => False.elim
-    obtain ⟨_, rfl | rfl⟩ := only mem <;> exact ⟨trivial, nofun, within⟩
+    obtain ⟨_, rfl | rfl⟩ := ended mem <;> exact ⟨trivial, nofun, within⟩
   refine stands.keeps_written reached named made onRow shown tells clock rfl { Program.SameUdp.refl g with }
     stands.program.tcpTable (.refl _ _) written ?_ rfl stands.program.tcpOnce
     { kept := fun _ => ⟨written.was.2.2,
@@ -83,14 +82,14 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
   · change RunsWith (userCalls (r.tcpEvents ++ tcpHostEvents calls)) nm (g.options handle)
     rw [userCalls_append_tcpHostEvents]
     refine (stands.program.runs handle nm has).and_calls (noSetOn_hostCalls fun c mem _ _ _ is => ?_)
-    obtain ⟨_, call | call⟩ := only mem <;> cases is.symm.trans call
+    obtain ⟨_, call | call⟩ := ended mem <;> cases is.symm.trans call
 
 /-- `abort` answering `Ok ()`. -/
 theorem keepsProgram_abortTcp_ok (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (next : p.TcpTable)
     (ran : sockets.tcp_calls.TcpSockets.abort p.tcp before.sockets.tcp handle = ok (.Ok (), next)) :
     KeepsProgram codeOffsets s
       (PublicCall.abortTcp (p := p) (before := before) handle minted (.Ok ()) next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_abort_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
@@ -115,7 +114,7 @@ theorem keepsProgram_closeTcp (handle : sockets.TcpHandle) (minted : handle.tag 
       (PublicCall.closeTcp (p := p) (before := before) handle minted answer next ran) := by
   rcases tcp_close_row ran with ⟨rfl, rfl, row⟩ | ⟨slot, row⟩
   · exact keepsProgram_close_unknown row ran
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   obtain ⟨calls, named, made⟩ := public_tcp_close_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
     (opens := fun _ => False) (timed := true) p.storage.tcpLayer.rows ran
   obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read

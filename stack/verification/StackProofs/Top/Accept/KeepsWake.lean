@@ -20,7 +20,7 @@ theorem keepsProgram_pollAt (timestamp : time.Instant) (answer : Option time.Ins
     (ran : iface.InterfaceOf.poll_at p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)) :
     KeepsProgram o s (PublicCall.pollAt timestamp answer next ran) := by
   obtain rfl := (PollAtRead.of_run ran).2
-  intro n m after seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m after seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   obtain rfl : g = told := (tells.2.2 (by rw [shown.said]; rfl)).symm
@@ -35,7 +35,7 @@ theorem keepsProgram_pollDelay (timestamp : time.Instant) (answer : Option time.
     (ran : iface.InterfaceOf.poll_delay p.tcp p.udp before.ifaceState timestamp before.sockets = ok (answer, next)) :
     KeepsProgram o s (PublicCall.pollDelay timestamp answer next ran) := by
   obtain rfl := (PollDelayRead.of_run ran).2
-  intro n m after seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m after seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   obtain rfl : g = told := (tells.2.2 (by rw [shown.said]; rfl)).symm

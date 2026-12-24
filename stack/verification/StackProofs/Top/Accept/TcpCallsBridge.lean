@@ -93,7 +93,7 @@ theorem mem_userCalls_open {pre post : List (TcpSettleCall × TcpSettleAnswer)} 
     (opening : TcpLayerTopJoin.opensCall call = true) : UserCall.opened call nm ∈
       userCalls (tcpHostEvents (pre ++ [(.inl (call, tcpNoOctets), .inl (.Named nm, []))] ++ post)) := by
   rw [userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_append, userCalls_tcpHostEvents_cons_inl]
-  cases call <;> first | exact nomatch opening | simp [userCallOf]
+  cases call <;> first | (simp [userCallOf]; done) | cases opening
 
 theorem reportsOn_tcpHostEvents_nil (nm : TcpName) : reportsOn nm (tcpHostEvents []) = [] := rfl
 
@@ -116,151 +116,56 @@ private theorem getLast?_cons_orElse {α : Type} (x : α) (xs : List α) (d : Op
     | none => simp at last
     | some _ => rfl
 
-/-- Folding `entryReported` over `calls` matches `reportsOn nm (tcpHostEvents calls)` for both `icmp`
-and `abandoned`, and leaves both fields alone when the entry has no opened connection. -/
-theorem tcpEntryAfterCalls_reports (slot : Usize) (e : sockets.TcpEntry)
-    (calls : List (TcpSettleCall × TcpSettleAnswer)) :
-    (e.opened = none →
-      (tcpEntryAfterCalls slot e calls).icmp = e.icmp ∧
-      (tcpEntryAfterCalls slot e calls).abandoned = e.abandoned) ∧
-    (∀ gen : U64, e.opened = some gen →
-      let nm : TcpName := ⟨slot, gen⟩
-      (tcpEntryAfterCalls slot e calls).icmp =
-        (((reportsOn nm (tcpHostEvents calls)).filterMap icmpOf).getLast?).orElse (fun _ => e.icmp) ∧
-      (tcpEntryAfterCalls slot e calls).abandoned.val =
-        min (e.abandoned.val + ((reportsOn nm (tcpHostEvents calls)).map abandonedOf).sum) U64.max) := by
+/-- An entry without a connection takes no report. -/
+theorem tcpEntryAfterCalls_unopened {slot : Usize} {e : sockets.TcpEntry} (unopened : e.opened = none)
+    (calls : List (TcpSettleCall × TcpSettleAnswer)) : tcpEntryAfterCalls slot e calls = e := by
+  induction calls with
+  | nil => rfl
+  | cons first rest ih =>
+    rw [← List.singleton_append, tcpEntryAfterCalls_append, show tcpEntryAfterCalls slot e [first] = e from ?_, ih]
+    simp only [tcpEntryAfterCalls, List.foldl_cons, List.foldl_nil]
+    split <;> simp [StackEffect.entryReported, unopened]
+
+/-- An entry takes the reports on its connection: the last ICMP message, and the sum of the octets abandoned. -/
+theorem tcpEntryAfterCalls_reports {slot : Usize} {generation : U64} {e : sockets.TcpEntry}
+    (opened : e.opened = some generation) (calls : List (TcpSettleCall × TcpSettleAnswer)) :
+    let reports := reportsOn ⟨slot, generation⟩ (tcpHostEvents calls)
+    (tcpEntryAfterCalls slot e calls).icmp = ((reports.filterMap icmpOf).getLast?).orElse (fun _ => e.icmp) ∧
+    (tcpEntryAfterCalls slot e calls).abandoned.val =
+      min (e.abandoned.val + (reports.map abandonedOf).sum) U64.max := by
   induction calls generalizing e with
-  | nil =>
-    refine ⟨fun _ => ⟨rfl, rfl⟩, fun gen _ => ⟨rfl, ?_⟩⟩
-    simp only [tcpEntryAfterCalls, reportsOn_tcpHostEvents_nil, List.map_nil, List.sum_nil, Nat.add_zero]
-    exact (Nat.min_eq_left (by scalar_tac)).symm
-  | cons head rest ih =>
-    have stepNone : ∀ (q : TcpSettleCall) (a : TcpSettleAnswer),
-        (∀ told, (q, a) ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report told))))) →
-        (∀ nm, reportsOn nm (tcpHostEvents ((q, a) :: rest)) = reportsOn nm (tcpHostEvents rest)) ∧
-        tcpEntryAfterCalls slot e ((q, a) :: rest) = tcpEntryAfterCalls slot e rest := by
-      intro q a hNe
-      constructor
-      · intro nm
-        cases a with
-        | inl _ => rfl
-        | inr a =>
-          cases a with
-          | inl _ => rfl
-          | inr p =>
-            cases p with
-            | Up n =>
-              cases n with
-              | Report told =>
-                cases q with
-                | inl _ => rfl
-                | inr q =>
-                  cases q with
-                  | inl _ => rfl
-                  | inr u => cases u; exact (hNe told rfl).elim
-              | _ => rfl
-            | _ => rfl
-      · change tcpEntryAfterCalls slot _ rest = tcpEntryAfterCalls slot e rest
-        congr 1
-        cases q with
-        | inl _ => rfl
-        | inr q =>
-          cases q with
-          | inl _ => rfl
-          | inr u =>
-            cases u
-            cases a with
-            | inl _ => rfl
-            | inr a =>
-              cases a with
-              | inl _ => rfl
-              | inr p =>
-                cases p with
-                | Up n =>
-                  cases n with
-                  | Report told => exact (hNe told rfl).elim
-                  | _ => rfl
-                | _ => rfl
-    obtain ⟨q, a⟩ := head
-    by_cases hRep : ∃ told, (q, a) = (.inr (.inr ()), .inr (.inr (.Up (.Report told))))
-    · obtain ⟨told, hEq⟩ := hRep
-      cases hEq
-      let e1 := if told.name.row = slot then StackEffect.entryReported e told.name told.report else e
-      have hOpened1 : e1.opened = e.opened := by
-        dsimp only [e1]
-        split
-        · exact (entryReported_keeps e told.name told.report).2.2.2.1
-        · rfl
-      obtain ⟨ihNone, ihSome⟩ := ih e1
-      constructor
-      · intro hNone
-        have hEq1 : e1 = e := by
-          dsimp only [e1]
-          split
-          · simp [StackEffect.entryReported, hNone]
+  | nil => exact ⟨rfl, (Nat.min_eq_left (show e.abandoned.val ≤ U64.max by scalar_tac)).symm⟩
+  | cons first rest ih =>
+    obtain ⟨question, answer⟩ := first
+    match answer with
+    | .inl _ | .inr (.inl _) | .inr (.inr .Taken) | .inr (.inr .Nothing) | .inr (.inr (.Up (.Readable _)))
+    | .inr (.inr (.Up (.Refused _))) => exact ih opened
+    | .inr (.inr (.Up (.Report ⟨on, report⟩))) =>
+      have step : tcpEntryAfterCalls slot e ((question, .inr (.inr (.Up (.Report ⟨on, report⟩)))) :: rest) =
+          tcpEntryAfterCalls slot (if on.row = slot then StackEffect.entryReported e on report else e) rest := rfl
+      by_cases mine : on = ⟨slot, generation⟩
+      · subst mine
+        rw [step, ite_eq_left rfl]
+        have ih := ih (e := StackEffect.entryReported e ⟨slot, generation⟩ report)
+          ((entryReported_keeps ..).2.2.2.1.trans opened)
+        have handed : reportsOn ⟨slot, generation⟩ (tcpHostEvents ((question, .inr (.inr (.Up (.Report ⟨⟨slot, generation⟩, report⟩)))) :: rest)) =
+          report :: reportsOn ⟨slot, generation⟩ (tcpHostEvents rest) := by simp [reportsOn, tcpHostEvents]
+        rw [handed, ih.1, ih.2]
+        unfold StackEffect.entryReported
+        rw [ite_eq_left opened]
+        cases report with
+        | Icmp _ _ _ => exact ⟨(getLast?_cons_orElse ..).symm, by simp [abandonedOf]⟩
+        | Abandoned _ => exact ⟨rfl, by simp [abandonedOf, core.num.U64.saturating_add_val_eq]; omega⟩
+        | _ => exact ⟨rfl, by simp [abandonedOf]⟩
+      · rw [step, show (if on.row = slot then StackEffect.entryReported e on report else e) = e from ?_]
+        · have handed : reportsOn ⟨slot, generation⟩ (tcpHostEvents ((question, .inr (.inr (.Up (.Report ⟨on, report⟩)))) :: rest)) =
+            reportsOn ⟨slot, generation⟩ (tcpHostEvents rest) := by simp [reportsOn, tcpHostEvents, mine]
+          rw [handed]; exact ih opened
+        · split
+          · next row =>
+            have : generation ≠ on.generation := by rintro rfl; subst row; exact mine rfl
+            simp [StackEffect.entryReported, opened, this]
           · rfl
-        simpa [tcpEntryAfterCalls, e1, hEq1] using ihNone (by rw [hEq1]; exact hNone)
-      · intro gen hSome
-        let nm : TcpName := ⟨slot, gen⟩
-        obtain ⟨ihIcmp, ihAb⟩ := ihSome gen (hOpened1.trans hSome)
-        have hRepEq : reportsOn nm (tcpHostEvents ((.inr (.inr ()), .inr (.inr (.Up (.Report told)))) :: rest)) =
-            (if told.name = nm then [told.report] else []) ++ reportsOn nm (tcpHostEvents rest) := by
-          simp [reportsOn, tcpHostEvents]
-          split <;> simp
-        by_cases hMatch : told.name = nm
-        · have hRow : told.name.row = slot := congrArg TcpName.row hMatch
-          have hGen : told.name.generation = gen := congrArg TcpName.generation hMatch
-          have hE1 : e1 = StackEffect.entryReported e told.name told.report := by
-            dsimp only [e1]; rw [ite_eq_left hRow]
-          change (tcpEntryAfterCalls slot e1 rest).icmp = _ ∧ (tcpEntryAfterCalls slot e1 rest).abandoned.val = _
-          rw [ihIcmp, ihAb, hRepEq, ite_eq_left hMatch, List.singleton_append]
-          cases hr : told.report with
-          | Icmp hard kind code =>
-            have hI1 : e1.icmp = some { kind, code, rest := Array.repeat 4#usize 0#u8 } := by
-              rw [hE1]; simp [StackEffect.entryReported, hSome, hGen, hr]
-            have hA1 : e1.abandoned = e.abandoned := by
-              rw [hE1]; simp [StackEffect.entryReported, hSome, hGen, hr]
-            rw [hI1, hA1]
-            exact ⟨(getLast?_cons_orElse _ _ _).symm, by simp [abandonedOf]⟩
-          | Abandoned octets =>
-            have hI1 : e1.icmp = e.icmp := by
-              rw [hE1]; simp [StackEffect.entryReported, hSome, hGen, hr]
-            have hA1 : e1.abandoned.val = min (e.abandoned.val + octets.val) U64.max := by
-              rw [hE1]; simp [StackEffect.entryReported, hSome, hGen, hr,
-                core.num.U64.saturating_add_val_eq]
-            rw [hI1, hA1]
-            refine ⟨by simp [icmpOf], ?_⟩
-            simp only [List.map_cons, List.sum_cons, abandonedOf]
-            omega
-          | ClosedNormally | Aborted | Refused | UserTimeout | Closing | ExcessiveRetransmission | Urgent _ =>
-            have hI1 : e1.icmp = e.icmp := by
-              rw [hE1]; simp [StackEffect.entryReported, hSome, hGen, hr]
-            have hA1 : e1.abandoned = e.abandoned := by
-              rw [hE1]; simp [StackEffect.entryReported, hSome, hGen, hr]
-            rw [hI1, hA1]
-            exact ⟨by simp [icmpOf], by simp [abandonedOf]⟩
-        · have hEq1 : e1 = e := by
-            dsimp only [e1]
-            split
-            next hRow =>
-              have hNeGen : gen ≠ told.name.generation := by
-                intro eq
-                apply hMatch
-                cases told.name
-                simp only at hRow eq
-                subst hRow eq
-                rfl
-              simp [StackEffect.entryReported, hSome, hNeGen]
-            next => rfl
-          change (tcpEntryAfterCalls slot e1 rest).icmp = _ ∧ (tcpEntryAfterCalls slot e1 rest).abandoned.val = _
-          rw [ihIcmp, ihAb, hRepEq, ite_eq_right hMatch, List.nil_append, hEq1]
-          exact ⟨rfl, rfl⟩
-    · have hNe : ∀ told, (q, a) ≠ (.inr (.inr ()), .inr (.inr (.Up (.Report told)))) :=
-        fun told h => hRep ⟨told, h⟩
-      obtain ⟨hRepSame, hEntrySame⟩ := stepNone q a hNe
-      obtain ⟨ihNone, ihSome⟩ := ih e
-      rw [hEntrySame]
-      exact ⟨ihNone, fun gen hSome => by rw [hRepSame]; exact ihSome gen hSome⟩
 
 #print axioms tcpEntryAfterCalls_reports
 

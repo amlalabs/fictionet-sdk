@@ -36,7 +36,7 @@ theorem keepsProgram_no_call {before after : p.State} {call : PublicCall p befor
     (keeps : ∀ {g told : Program} {r r' : Records} {step : Step}, ProgramOf o s before g r →
       TellsTcp o s r' step [] g told (shownBy call) → ProgramOf o s before told r) : KeepsProgram o s call := by
   subst same
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call none_
   obtain rfl := no_items read rfl
   obtain ⟨noPoll, limit, anyIp, nothing, noClock, device⟩ := tcp_call_shown none_ shown

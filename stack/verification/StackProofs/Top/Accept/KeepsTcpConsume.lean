@@ -38,7 +38,7 @@ theorem keepsProgram_tcpConsume_nothing (handle : sockets.TcpHandle) (minted : h
     (nothing : answer ≠ .Ok () ∨ count = 0#usize) :
     KeepsProgram o s (PublicCall.tcpConsume (p := p) (before := before) handle minted count answer next ran) := by
   obtain ⟨rfl, none_⟩ := consume_takes_nothing ran nothing
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_no_call none_
   obtain rfl := no_items read rfl
   have said := shown.said

@@ -66,7 +66,7 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
     (answer : core.result.Result (Option sockets.udp.UdpError) sockets.InvalidHandle) (next : p.UdpTable)
     (ran : sockets.udp_calls.UdpSockets.take_error p.udp before.sockets.udp handle = ok (answer, next)) :
     KeepsProgram o s (PublicCall.takeUdpError (p := p) (before := before) handle minted answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said
@@ -107,7 +107,7 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
     (next : p.UdpTable)
     (ran : sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw valid reached shown read tells placed clock
+  intro n m nx seen g told r step items tcpNow stands saw valid reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
   obtain rfl := no_items read rfl
   have said := shown.said

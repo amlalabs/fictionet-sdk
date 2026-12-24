@@ -76,7 +76,7 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
         NextRow calls g told s r listener { listener with row }) :
     KeepsProgram codeOffsets s
       (PublicCall.accept (p := p) (before := before) listener minted answer next { listener with row } ran) := by
-  intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+  intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
   have told_ := tells.1
   rw [shown.said] at told_
   cases arm with
@@ -130,7 +130,7 @@ theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)
     · exact program
     · simp at is
   | @relisten h _ _ row status closed nothing listen =>
-    intro n m nx seen g told r step items tcpNow stands saw _ reached shown read tells _ clock
+    intro n m nx seen g told r step items tcpNow stands saw _ reached ⟨shown, _⟩ read tells _ clock
     obtain ⟨calls, named, made, -⟩ := public_tcp_accept_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu)
       (timed := true) p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
