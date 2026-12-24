@@ -158,6 +158,23 @@ theorem TcpHostRan.at_call {question : TcpSettleCall} {answer : TcpSettleAnswer}
       obtain ⟨mid, next, first, found⟩ := ih same
       exact ⟨mid, next, .received untimed place owned some_ held consumed first, found⟩
 
+/-- Calls that change who holds no row, and one more that gives no name and settles no place, leave the generations. -/
+theorem TcpHostRan.keeps_generation {question : TcpSettleCall} {answer : TcpSettleAnswer}
+    (plain : (∀ nm n u data, question ≠ .inl (.SendWritten nm n u, data)) ∧
+      ∀ nm n data, question ≠ .inl (.ReceiveRead nm n, data)) {pre : List (TcpSettleCall × TcpSettleAnswer)}
+    {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle} (live : Related host log events)
+    (ran : TcpHostRan mem laws deviceMtu opens timed now host (pre ++ [(question, answer)]) last)
+    (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2) (none_ : TcpLayerTopJoin.GivesNoNumber answer)
+    {i : Usize} {row : fictionet_layer_tcp.conn.Conn B G} (slot : SlotSome mem last i row) :
+    ∃ old, SlotSome mem host i old ∧ row.generation = old.generation := by
+  obtain ⟨_, _, first, admitted, run, rest⟩ := ran.at_call plain
+  obtain ⟨_, there⟩ := first.related live
+  obtain ⟨_, _, after⟩ := related_call there admitted run
+  obtain ⟨_, slot, late⟩ := rest.heldBut (but := fun _ => False) after (List.forall_mem_nil _) i row slot id
+  obtain ⟨_, slot, same⟩ := TcpLayerTopJoin.call_keeps_generation laws (related_counted there) run none_ slot
+  obtain ⟨old, slot, early⟩ := first.heldBut live quiet i _ slot id
+  exact ⟨old, slot, late.generation.trans (same.trans early.generation)⟩
+
 /-- The row an OPEN was answered for, after a list of calls that ends with calls that do not change who holds it. -/
 theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call} {data : Slice U8} {octets : List U8}
     (opening : TcpLayerTopJoin.opensCall call = true) {pre post : List (TcpSettleCall × TcpSettleAnswer)}
@@ -179,12 +196,12 @@ theorem TcpHostRan.opened {who : fictionet_interface_streams.tcp.TcpName} {call}
 
 end
 
-variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens but : Usize → Prop}
+variable {p : PublicProfile} {m : PublicModel p} {one two : p.TcpTable} {opens but : Usize → Prop} {timed : Bool}
   {calls : List (TcpSettleCall × TcpSettleAnswer)}
 
 /-- The same of a call on a table TCP's theorem speaks of: the device MTU is no part of a row. -/
 theorem TcpTableLive.heldBut_of (live : TcpTableLive p m one)
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens false one calls two)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed one calls two)
     (within : ∀ c ∈ calls, NumbersWithin but c.1 c.2) :
     RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst but one.host two.host := by
   obtain ⟨_, _, rel⟩ := live

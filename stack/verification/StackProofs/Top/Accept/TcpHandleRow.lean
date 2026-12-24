@@ -32,16 +32,22 @@ theorem tcp_row_of_slot {table : p.TcpTable}
   obtain ⟨_, _, _, is, -⟩ := tcpSockets_row_of_ok_iff.1 row
   exact is
 
+/-- The entry `row_of` selects is that of the handle. -/
+theorem tcpNamed_of_row {set : p.Sockets} (minted : handle.tag ≠ 0#u64)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp set.tcp handle = ok (.Ok slot)) :
+    ∃ es e, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref set.tcp.entries = ok es ∧
+      es[slot]? = some e ∧ TcpNamed set handle e := by
+  obtain ⟨es, e, read, rfl, here, tag⟩ := tcpSockets_row_of_ok_iff.1 row
+  exact ⟨es, e, read, here, minted, ⟨es, read, by rw [← handleRow_val handle.row]; exact here⟩, tag⟩
+
 /-- The entry `row_of` selects, against the ledger. -/
 theorem ProgramOf.tcp_row (program : ProgramOf o s before g r) (minted : handle.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :
     ∃ es e, p.tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es ∧
       es[slot]? = some e ∧ handle ∈ g.tcps ∧ e.state = .Named ∧ g.nm handle = e.opened.map (⟨slot, ·⟩) := by
-  obtain ⟨es, e, read, rfl, here, tag⟩ := tcpSockets_row_of_ok_iff.1 row
-  have named : TcpNamed before.sockets handle e :=
-    ⟨minted, ⟨es, read, by rw [← handleRow_val handle.row]; exact here⟩, tag⟩
+  obtain ⟨es, e, read, here, named⟩ := tcpNamed_of_row minted row
   have sock := program.tcp handle e named
-  exact ⟨es, e, read, here, (program.tcps handle).mpr ⟨e, named⟩, sock.named, sock.nm⟩
+  exact ⟨es, e, read, here, (program.tcps handle).mpr ⟨e, named⟩, sock.named, tcp_row_of_slot row ▸ sock.nm⟩
 
 theorem ProgramOf.tcp_name_at (program : ProgramOf o s before g r) (minted : handle.tag ≠ 0#u64)
     (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :
@@ -69,17 +75,27 @@ theorem ProgramOf.row_owns (program : ProgramOf o s before g r) (table : PublicT
   obtain ⟨_, _, _, place⟩ := slot
   exact ⟨fun zero => held.numbered (congrArg some zero), row, place, held.generation, held.owned⟩
 
+/-- The row of a socket holds the connection of the ledger, as it does once the socket leaves it. -/
+theorem ProgramOf.left_row (program : ProgramOf o s before g r) (table : PublicTcpTableKept p before.sockets.tcp)
+    {nm : fictionet_interface_streams.tcp.TcpName} (has : g.nm handle = some nm) :
+    LeftRow before.sockets.tcp (handle.row, nm) := by
+  obtain ⟨-, _, read, number, -⟩ := program.row_owns table has
+  refine ⟨(program.tcpTable.name_row has).2, fun _ ⟨_, _, _, again⟩ => ?_⟩
+  cases Library.ok_inj (read.symm.trans again)
+  exact number
+
 /-- An ABORT of the row that is taken is on the connection of the ledger. -/
-theorem ProgramOf.abort_taken (program : ProgramOf o s before g r) (live : TcpTableLive p m before.sockets.tcp)
-    (table : PublicTcpTableKept p before.sockets.tcp) (minted : handle.tag ≠ 0#u64)
-    (row : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot))
+theorem TcpTableOf.abort_taken {set : p.Sockets} (table : TcpTableOf o s set g r) (live : TcpTableLive p m set.tcp)
+    (numbered : TcpNamedNumbered p.tcp set.tcp) (minted : handle.tag ≠ 0#u64)
+    (row : sockets.tcp.TcpSockets.row_of p.tcp set.tcp handle = ok (.Ok slot))
     {who : fictionet_interface_streams.tcp.TcpName} (at_ : who.row = slot) {data : Slice U8} {octets : List U8}
-    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed before.sockets.tcp (pre ++ post) next)
+    (ran : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu opens timed set.tcp (pre ++ post) next)
     (quiet : ∀ c ∈ pre, NumbersWithin (fun _ => False) c.1 c.2)
     (taken : (.inl (.Abort who, data), .inl (.Taken, octets)) ∈ pre) : g.nm handle = some who := by
   subst at_
-  obtain ⟨_, _, read, here, -, inUse, nm⟩ := program.tcp_row minted row
-  rw [nm, live.abort_taken table.named ran quiet taken read here inUse]
+  obtain ⟨_, e, read, here, named⟩ := tcpNamed_of_row minted row
+  have sock := table.tcp handle e named
+  rw [sock.nm, live.abort_taken numbered ran quiet taken read here sock.named, ← tcp_row_of_slot row]
   rfl
 
 /-- With no connection the settlement of the row lets it go. -/

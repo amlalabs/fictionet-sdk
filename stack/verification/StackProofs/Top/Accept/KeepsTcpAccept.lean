@@ -1,9 +1,8 @@
 import StackProofs.Top.Accept.KeepsNoHostCall
 import StackProofs.Top.Accept.KeepsTcpRan
 import StackProofs.Top.Accept.NoHostCalls
-import StackProofs.Top.Accept.TcpAdded
+import StackProofs.Top.Accept.TcpFreshRow
 import StackProofs.Top.Glue.PollTcpTableRanAccept
-import StackProofs.Top.Glue.PollTcpTableRanSettings
 
 /-! # The step law for `accept` answering `Ok`
 
@@ -25,43 +24,6 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {o : Offsets} {s : Settings} {g : Program} {r : Records}
   {listener kept : sockets.listener.Listening} {minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64}
   {fresh : sockets.TcpHandle}
-
-/-- The table and its ledger after `accept` added the row `fresh` and gave it the options of the listener. The row has
-no connection, so no SET was made. -/
-private theorem fresh_row {options : sockets.tcp.TcpOptions} {added : p.Sockets} {table : p.TcpTable}
-    (program : ProgramOf o s before g r)
-    (add : sockets.SocketSet.add_tcp p.tcp p.udp before.sockets = ok (.Ok fresh, added))
-    (set : sockets.tcp.TcpSockets.set_options p.tcp added.tcp fresh options = ok (.Ok (), table)) :
-    fresh.tag ≠ 0#u64 ∧ g.nm fresh = none ∧ added.udp = before.sockets.udp ∧
-      tcpSetOptionsCalls p.tcp added.tcp fresh options = ok [] ∧
-      TcpTableOf o s { added with tcp := table } { g.withoutTcp fresh with
-        tcps := fresh :: g.tcps, tcpRows := fresh.row :: g.tcpRows
-        options := put (g.withoutTcp fresh).options fresh options } r := by
-  obtain ⟨new, -, -, udp, -, of_⟩ := TcpTableOf.added program add
-  have held : fresh ∈ fresh :: g.tcps := List.mem_cons_self ..
-  obtain ⟨_, minted, -⟩ := (of_.tcps fresh).mp held
-  obtain ⟨calls, named, made⟩ := public_tcp_set_options_calls (laws := p.storage.tcpLayer) (mtu := 0#u32)
-    (opens := fun _ => False) (timed := true) set
-  obtain ⟨old, settings, written, taken, sets⟩ := tcp_options_written minted set named
-  have was := of_.tcp fresh old written.was
-  have unnamed : (g.withoutTcp fresh).nm fresh = none := by simp [Program.withoutTcp, put]
-  obtain rfl : calls = [] := List.eq_nil_iff_forall_not_mem.2 fun c mem => by
-    obtain ⟨_, _, _, opened, -⟩ := sets c mem
-    have nm := unnamed.symm.trans was.nm
-    rw [opened] at nm
-    cases nm
-  refine ⟨minted, program.unheld fresh new, udp, named, ?_⟩
-  rw [← Program.reported_nothing { g.withoutTcp fresh with .. }]
-  refine of_.written written (of_.tcpPlaces.ran made (written.places of_.tcpPlaces)) ?_ rfl
-    of_.tcpOnce
-    { kept := fun _ => ⟨written.was.2.2, was.with_options written.epoch taken⟩
-      gone := fun not_ => (not_ held).elim
-      unreported := fun _ _ => rfl
-      over := of_.over fresh _
-      shown := of_.shown fresh
-      runs := fun _ has => nomatch unnamed.symm.trans has }
-    (List.append_nil _).symm (List.forall_mem_nil _) (fun k nm _ => of_.over k nm) fun k _ => of_.shown k
-  constructor <;> intro k ne <;> simp_all [put]
 
 /-- `accept` that asked for a fresh row, and has it in LISTEN or found no place. `takes`: what it told of the row. -/
 private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
@@ -95,17 +57,12 @@ private theorem keeps_accept_fresh {answer : core.result.Result (Option sockets.
       (timed := true) p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
     rw [seen_] at tells told_ ⊢
-    obtain ⟨mintedRow, unnamed, udp, noSets, of_⟩ := fresh_row stands.program add set
-    have listened : tcpListenCalls p.tcp table fresh listener.«local» = ok calls := by
-      rw [asks] at named
-      simp only [tcpListenFreshCalls, add, noSets, set, listen, Std.bind_ok] at named
-      obtain ⟨_, listened, is⟩ := Library.bind_ok_inv named
-      cases Library.ok_inj is
-      exact listened
+    obtain ⟨mintedRow, -, -, unnamed, udp, live, -, of_⟩ := fresh_row stands.program stands.reached.tcpLive add set
+    have listened := fresh_row_calls stands.program stands.reached.tcpLive add set listen (asks.symm.trans named)
     obtain ⟨_, is, -, -, _, _, once, -, toldIs, runs⟩ := (takes told_).resolve_left fun is => nomatch is.1
     obtain rfl := Option.some.inj is
     refine stands.keeps_listening reached named made shown tells clock udp { Program.SameUdp.refl g with } of_ ?_
-      mintedRow listen listened (toldIs.trans ?_) once runs
+      live mintedRow listen listened (toldIs.trans ?_) once runs
     · constructor <;> intro k ne <;> simp_all [Program.withoutTcp, put]
     · have twice {A : Type} (f : sockets.TcpHandle → A) (a b : A) : put (put f fresh a) fresh b = put f fresh b := by
         funext; simp only [put]; split <;> rfl
@@ -135,9 +92,7 @@ theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)
       (timed := true) p.storage.tcpLayer.rows ran
     obtain ⟨steps, rfl, seen_⟩ := saw_tcp_records saw named read
     rw [seen_] at tells ⊢
-    have listened : tcpListenCalls p.tcp before.sockets.tcp h listener.«local» = ok calls := by
-      simpa only [PublicCall.TcpCallsOf, tcpAcceptCalls, row, status, closed, tcpAcceptWay, nothing, Std.bind_ok,
-        ↓reduceIte] using named
+    have listened := (tcpAcceptCalls_relisten row status closed nothing).symm.trans named
     have told_ := tells.1
     rw [shown.said] at told_
     have told_ := told_.2.2
@@ -152,7 +107,7 @@ theorem keepsProgram_accept_none (listener kept : sockets.listener.Listening)
       rw [show userCalls (tcpHostEvents calls) = [] from silent] at opened
       cases opened
     · exact stands.keeps_listening reached named made shown tells clock rfl (.refl g) stands.program.tcpTable
-        (.refl _ _) (minted h row) listen listened toldIs once runs
+        (.refl _ _) stands.reached.tcpLive (minted h row) listen listened toldIs once runs
 
 /-- `accept` that handed a stream over, where the fresh row was not refused. -/
 theorem keepsProgram_accept_handover {h : sockets.TcpHandle} {st : sockets.tcp.TcpStatus}

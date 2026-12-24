@@ -234,4 +234,44 @@ theorem opened_number (laws : TcpStorageLaws mem)
       fun zero => Nat.not_lt_zero _ (later.trans_eq (congrArg UScalar.val zero)), congrArg (·.2.2) holder⟩
   | released _ answered => cases answered
 
+/-! ## The generations alone -/
+
+/-- The answers after which each row has the generation it had: no name was given and no place settled. -/
+def GivesNoNumber : TcpSettleAnswer → Prop
+  | .inl (.Named _, _) | .inr (.inl true) => False
+  | _ => True
+
+/-- So a RELEASE too leaves the generations as they were. -/
+theorem call_keeps_generation (laws : TcpStorageLaws mem) {mtu : U32}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
+    {now : U64} {question : TcpSettleCall} {answer : TcpSettleAnswer}
+    (run : (tcpHostApiWithSettleOn mem mtu).call before now question = ok (answer, after))
+    (none_ : GivesNoNumber answer) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem after i row) :
+    ∃ old, SlotSome mem before i old ∧ row.generation = old.generation := by
+  match question with
+  | .inr (.inl at_) =>
+    obtain ⟨⟨did, _⟩, settle, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    cases did with
+    | true => exact none_.elim
+    | false =>
+      exact ((settle_held laws settle).1 i row slot nofun).imp fun _ found => ⟨found.1, found.2.generation⟩
+  | .inr (.inr ()) =>
+    exact (RowsHeldBut.of_call (opens := fun _ => False) laws counted run (by cases answer <;> trivial) i row slot id).imp
+      fun _ found => ⟨found.1, found.2.generation⟩
+  | .inl _ =>
+    obtain ⟨⟨⟨_, _⟩, _⟩, inner, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    cases callRows_in_place laws counted inner with
+    | kept rows => exact (rows.holders.back i row slot).imp fun _ found => ⟨found.1, found.2.generation⟩
+    | opened answered => cases answered; exact none_.elim
+    | released _ _ others prior _ there holder =>
+      by_cases here : i = _
+      · subst here
+        obtain rfl := SlotSome.unique slot there
+        exact ⟨_, prior, (SameHolder.of_waiter holder.2).generation⟩
+      · exact (others.back i row here slot).imp fun _ found => ⟨found.1, found.2.generation⟩
+
+#print axioms call_keeps_generation
+
 end TcpLayerTopJoin

@@ -30,30 +30,23 @@ theorem RunsWith.and_calls {prior calls : List UserCall} {nm : TcpName} {options
   userTimeout := by rw [settingNow_append, none_.settingNow]; exact runs.userTimeout
   keepAlive := by rw [settingNow_append, none_.settingNow]; exact runs.keepAlive
 
+/-- A record that asks no SET on `nm` has no user call that sets on it. -/
+theorem noSetOn_userCalls {nm : TcpName} {events : List TcpLayerTopJoin.LayerEvSettle}
+    (none_ : ∀ setting data, .above (.call (.inl (.Set nm setting, data))) ∉ events) : NoSetOn nm (userCalls events) := by
+  have asked (call data answer out setting) (is : userCallOf call data answer out = .set nm setting ∨
+      userCallOf call data answer out = .refused (.Set nm setting) .ConnectionDoesNotExist) : call = .Set nm setting := by
+    cases call <;> cases answer <;> simp_all [userCallOf]
+  unfold NoSetOn
+  fun_induction userCalls events <;> grind
+
 /-- Host calls with no SET on `nm` are user calls with none. -/
 theorem noSetOn_hostCalls {nm : TcpName} {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (none_ : ∀ c ∈ calls, ∀ n setting data, c.1 = .inl (.Set n setting, data) → n ≠ nm) :
     NoSetOn nm (userCalls (tcpHostEvents calls)) := by
-  induction calls with
-  | nil => intro _ mem; cases mem
-  | cons head rest ih =>
-    have tail := ih fun c mem => none_ c (List.mem_cons_of_mem _ mem)
-    have first := none_ head (List.mem_cons_self ..)
-    obtain ⟨asked, answer⟩ := head
-    rcases asked with ⟨call, data⟩ | asked
-    · rcases answer with ⟨answer, out⟩ | answer
-      · intro c mem setting
-        rw [userCalls_tcpHostEvents_cons_inl] at mem
-        rcases List.mem_cons.mp mem with rfl | mem
-        · constructor <;> intro is <;> cases call <;> cases answer <;> simp [userCallOf] at is <;>
-            exact first _ _ _ rfl (by simp_all)
-        · exact tail c mem setting
-      · intro c mem setting
-        rcases List.mem_cons.mp (show c ∈ UserCall.unanswered call :: userCalls (tcpHostEvents rest) from mem) with
-          rfl | mem
-        · exact ⟨nofun, nofun⟩
-        · exact tail c mem setting
-    · exact tail
+  refine noSetOn_userCalls fun setting data mem => ?_
+  obtain ⟨⟨_, _⟩, asked, is⟩ := List.mem_flatMap.mp mem
+  rcases List.mem_pair.mp is with is | is <;> cases is
+  exact none_ _ asked nm setting data rfl rfl
 
 variable {o : Offsets} {s : Settings} {set : p.Sockets} {g : Program} {r : Records}
 
