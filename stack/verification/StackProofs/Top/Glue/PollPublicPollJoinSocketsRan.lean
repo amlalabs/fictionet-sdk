@@ -87,6 +87,7 @@ theorem PublicPollAt.tcpStepped {next : p.TcpTable} (at_ : PublicPollAt p before
 theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
+    (quiet : ∀ e ∈ items, ¬ TcpUserEvent e)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items))
@@ -98,7 +99,8 @@ theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before mo
     steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
     .of_empty rfl rfl (by simp [PublicObservation.ipSteps, List.filterMap_map])
       (by simp [PublicObservation.linkSteps, List.filterMap_map])
-      (by simp [PublicObservation.udps, List.filterMap_map]),
+      (by simp [PublicObservation.udps, List.filterMap_map])
+      (by simpa [PublicObservation.tcps, List.filterMap_map] using quiet),
     ⟨rfl, .refl _ _, .refl _ _, stamped⟩,
     at_.tcpStepped synced above live, synced, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, (List.append_nil _).symm,
     (List.append_nil _).symm⟩

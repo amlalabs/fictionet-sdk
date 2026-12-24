@@ -59,7 +59,7 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
     unfold PublicTcpReached at tcp
     unfold PublicSynced at synced
     rw [show tcpAtMtu before.sockets.tcp.host m.base.mtu = before.sockets.tcp.host by rw [← synced]] at tcp
-    exact LayerTimed.start tcp
+    exact ⟨LayerTimed.start tcp, .nil⟩
   obtain ⟨unit, next, _, run, _, after, outputs⟩ := publicTcp_lawful.prepare now rfl live
   refine ⟨unit, next, run, fun some_ is => ?_⟩
   obtain ⟨_, size, emits, refuses, defers⟩ := outputs some_ is
@@ -70,8 +70,8 @@ theorem PublicReached.tcp_prepares (reached : PublicReached p before m) (synced 
     exact ⟨u', unsent⟩
   · obtain ⟨u', deferred, _⟩ := defers
     exact ⟨u', deferred⟩
-  · obtain ⟨_, was, _⟩ := live
-    obtain ⟨_, rel, _⟩ := after
+  · obtain ⟨⟨_, was, _⟩, _⟩ := live
+    obtain ⟨⟨_, rel, _⟩, _⟩ := after
     obtain ⟨marked, u', _, marks, deferred, _⟩ := tcp_lookup_waiting_grows hop nonzero was (is ▸ run) rel
     exact ⟨marked, u', marks, deferred⟩
 

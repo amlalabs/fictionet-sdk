@@ -218,10 +218,11 @@ theorem PublicUdpAt.items {m : PublicModel p} {u u' : Udp p.UM p.U p.P p.Rows p.
       (next.next events (publicLayerLog items) next.entries next.refusal next.lookups) (log ++ publicLayerLog items)
       accepted ends owing q' tagged := by
   obtain ⟨model, looks⟩ := publicLayerLog_model items
-  refine ⟨?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, at_.crossing.layer items taken, at_.ledger, ⟨?_, fun id owes => ?_⟩, ?_, ?_, ?_, ?_⟩
   · obtain ⟨ordinary, run⟩ := at_.run
     exact ⟨ordinary ++ events, by change next.ordinary ++ _ = _; rw [run, List.append_assoc]⟩
   · change next.log ++ _ = _; rw [at_.logged, List.append_assoc]
+  · rw [PublicUdpLog.sends_append, at_.quiet, publicLayerLog_sends]; rfl
   · rw [slot.1]; exact at_.owing.slot
   · rw [slot.2]; exact at_.owing.row id owes
   · simpa using at_.read.append quiet

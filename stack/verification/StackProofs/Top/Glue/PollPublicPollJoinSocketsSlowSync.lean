@@ -55,7 +55,7 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   have mtu : next.tcp.host.device_mtu = m.base.mtu := by
     obtain ⟨_, _, top, _⟩ := id live; exact top.clock_inv.device_mtu_eq
   -- TCP first, then UDP, then the generation of the set.
-  have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
+  have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) (fun _ no => nomatch no) live
     (by rw [List.append_nil]; exact Stamped.refl _ _)
   refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁, alone₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨_, _, _, on⟩ := at₁.udpSince

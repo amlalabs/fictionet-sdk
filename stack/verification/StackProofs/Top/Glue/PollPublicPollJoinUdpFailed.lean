@@ -204,6 +204,9 @@ theorem PublicUdpOn.failed {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Public
     run := ⟨ordinary ++ retainedFailedV6 token :: publicSourceRefillEvents drops, by
       change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
+    quiet := by
+      simp only [added, PublicUdpLog.sends_append, at_.quiet, publicLayerLog_sends, publicSourceLookupFailures_sends,
+        publicSourceLeftLogs_sends, List.append_nil]
     crossing := by
       have crossed := ((at_.crossing.layer [.failed token.val] (by simp)).lookupFailures next.entries next.lookups
         token).expiredDrops scan causes

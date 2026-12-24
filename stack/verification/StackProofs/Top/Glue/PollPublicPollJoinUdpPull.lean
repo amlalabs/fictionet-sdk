@@ -67,6 +67,7 @@ theorem PublicUdpAt.silent {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pub
       obtain ⟨ordinary, ran⟩ := at_.run
       exact ⟨ordinary, by change next.ordinary ++ [] = _; rw [List.append_nil, ran]⟩
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
+    quiet := by rw [PublicUdpLog.sends_append, at_.quiet, sends]; rfl
     crossing
     ledger := at_.ledger.map _ (PublicUdpOrdinalEntry.mapSource_stays fun e => (keeps e).1)
     owing := ⟨owes.slot, fun id here => by
@@ -93,6 +94,7 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
     (at_ : PublicUdpAt m u h next log accepted ends owing q tagged) (free : u.send_error = none)
     (left : UdpLedgerLeft accepted accepted' id entry)
     (ordinary : after.ordinary = next.ordinary ++ events) (logged : after.log = next.log ++ added)
+    (quiet : added.sends = [])
     (crossing : PublicUdpCrossing (log ++ added) (h ++ [.up (.record (.Sent (.Refused why)))]))
     (slot : u'.send_error = none)
     (lookups : PublicSourceLookupsLogged after.entries after.lookups after.log.lookups)
@@ -111,6 +113,7 @@ theorem PublicUdpAt.refuses {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
   exact ⟨after, log ++ added, accepted', ends ++ [(id, .refused why)], none, q', tagged', {
     run := ⟨before ++ events, by rw [ordinary, ran, List.append_assoc]⟩
     logged := by rw [logged, at_.logged, List.append_assoc]
+    quiet := by rw [PublicUdpLog.sends_append, at_.quiet, quiet]; rfl
     crossing
     ledger := moved
     owing := ⟨by rw [slot]; rfl, fun _ no => nomatch no⟩
@@ -151,7 +154,7 @@ theorem PublicUdpAt.refuses_source {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : 
   obtain ⟨id, entry, accepted', _, left, aligned⟩ :=
     at_.aligned.source_leaves (after := mid) at_.state.body.ordered queued head rfl rfl sends
   refine at_.refuses (after := after) (events := []) (added := added) free (left.map g fun e => (keeps e).1) rfl rfl
-    ?_ slot ?_ (q' := q) ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
+    (publicSourceRechecks_sends ..) ?_ slot ?_ (q' := q) ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
   · have crossed := (at_.crossing.passedUp report).rechecks c 1 (publicSourceBehind next.entries e.slot)
     rw [List.append_assoc] at crossed
     exact crossed
@@ -228,8 +231,9 @@ theorem PublicUdpOn.pull {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicUd
         { after with entries := publicSourceLeft (next.entries.map (·.settled)) i }
       obtain ⟨id, entry, accepted', _, _, left, aligned⟩ :=
         at_.aligned.packet_leaves (after := mid) front split first_ rfl rfl sends
-      refine at_.refuses (after := after) (added := added) free (left.map g fun e => (keeps e).1) rfl rfl ?_
-        emptied ?_ (q' := q') ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
+      refine at_.refuses (after := after) (added := added) free (left.map g fun e => (keeps e).1) rfl rfl
+        (by simp only [added, PublicUdpLog.sends_append, publicLayerLog_sends, publicSourceRechecks_sends, List.append_nil])
+        ?_ emptied ?_ (q' := q') ?_ (aligned.of_source_map (after := after) g rfl rfl rfl)
       · have crossed := (at_.crossing.layer items (by simp [items, pulled])).rechecks c 1 (publicSourceBehind next.entries i)
         rw [List.append_assoc] at crossed
         exact crossed

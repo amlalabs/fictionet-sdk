@@ -232,8 +232,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       ∃ ends, next.ended = m.ended ++ ends ∧ keep next.accepted ends := by
   obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel, linkStamped⟩,
     ⟨⟨ipLog, ⟨ipRel, sentNone⟩, ipStamped⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
-    ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits⟩ := passed
-  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
+    ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits⟩ := passed
+  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨⟨ordinary, nextRun⟩, nextLog, quiet, crossing, ledger, owes, read_,
     logged, st, aligned⟩, holds⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
@@ -261,7 +261,8 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     PublicPollQuiet.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
-      (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩),
+      (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
+      (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet),
     ⟨sameClock, time ▸ linkStamped, time ▸ ipStamped, time ▸ tcpStamped⟩, ?_, frame.synced, ?_, ?_, sentNone, ends, rfl, holds⟩
   · rw [publicStepSeen_device]
     simpa [shown, PublicObservation.device, List.filterMap_map] using native
@@ -318,7 +319,7 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
     PublicTcpSince m T state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
   refine ⟨⟨[], ⟨[], [], LayerTimed.start ⟨ready.2.link, .refl⟩,
     ⟨LayerTimed.start ⟨⟨ready.2.ip, .refl⟩, rfl⟩, clock⟩, Linked.nil, rfl,
-    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, LayerTimed.start ?_, ⟨_, _, _, _, at_.udpSince⟩⟩
+    rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨LayerTimed.start ?_, .nil⟩, ⟨_, _, _, _, at_.udpSince⟩⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
   have equal : tcpAtMtu state.sockets.tcp.host m.base.mtu = state.sockets.tcp.host := by

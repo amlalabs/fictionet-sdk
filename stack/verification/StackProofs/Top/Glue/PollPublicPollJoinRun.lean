@@ -37,7 +37,7 @@ theorem PublicPollAt.udpSince {state : p.State} {m : PublicModel p} (at_ : Publi
     ∃ owing q tagged, PublicUdpAt m state.sockets.udp.udp [] m.udp [] m.accepted [] owing q tagged := by
   obtain ⟨q, tagged, st, aligned⟩ := at_.udp.aligned
   obtain ⟨owing, ledger, owes⟩ := at_.udp.ledger
-  exact ⟨owing, q, tagged, ⟨[], by simp⟩, by simp, .nil, by simpa using ledger, owes, .nil,
+  exact ⟨owing, q, tagged, ⟨[], by simp⟩, by simp, rfl, .nil, by simpa using ledger, owes, .nil,
     at_.udp.carrier.rows.1, st, aligned⟩
 
 /-- The ends of the step come after those of the model, each with the item UDP passed for it. -/
@@ -73,7 +73,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link, aligned.ip⟩
   refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], LayerTimed.start ⟨rel, .refl⟩,
     ⟨LayerTimed.start ⟨⟨ip, .refl⟩, rfl⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
-    KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], LayerTimed.start ?_, ?_, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
+    KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], ⟨LayerTimed.start ?_, .nil⟩, ?_, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩
   · have live := at_.tcp
     unfold PublicTcpReached at live
@@ -155,6 +155,9 @@ theorem publicStepSeen_linkSteps (dev : ∀ o ∈ shown, o.ofDevice) : linkSteps
 theorem publicStepSeen_ipSteps (dev : ∀ o ∈ shown, o.ofDevice) : ipSteps Shown = ipLog := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
+theorem publicStepSeen_tcps (dev : ∀ o ∈ shown, o.ofDevice) : tcps Shown = tcp := by
+  read_shown
+  exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
 theorem publicStepSeen_udps (dev : ∀ o ∈ shown, o.ofDevice) : udps Shown = log := by
   read_shown
   exact List.filterMap_eq_nil_iff.mp (shown_none dev (fun _ => rfl) (fun _ => rfl) fun _ => rfl)
@@ -204,10 +207,10 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
   obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel, linkStamped⟩, ⟨⟨ipLog, ⟨ipRel, sent⟩, ipStamped⟩, passedIp⟩, inner, _, cameLink,
-    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨tcpLog, tcpRel, tcpStamped⟩, udpSince, merged⟩, outer, _,
+    downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨⟨tcpLog, tcpRel, tcpStamped⟩, noCall⟩, udpSince, merged⟩, outer, _,
       cameNet, downNet,
     _⟩ := reached
-  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
+  obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, quiet, crossing, ledger, owes, read_,
     logged, st, aligned⟩ := udpSince
   have settled : losts netCrossed = [] := by
     rcases held with none_ | ⟨⟨t, n, b, t', run⟩, -⟩
@@ -235,7 +238,8 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     PublicPollQuiet.of_normal frame.changed frame.addressing
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
-      (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩),
+      (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩)
+      (by rw [publicStepSeen_tcps dev]; exact noCall.noUser) (by rw [publicStepSeen_udps dev]; exact quiet),
     ⟨?_, linkStamped, ipStamped, tcpStamped⟩, ?_, frame.synced, ?_⟩
   · rw [publicStepSeen_device]; exact native
   · rw [publicStepSeen_links dev, publicStepSeen_deviceLink, linkFrames, frames]

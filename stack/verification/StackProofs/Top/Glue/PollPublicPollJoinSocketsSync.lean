@@ -198,6 +198,7 @@ theorem PublicUdpAt.synced {s : p.Iface} {ss ss' : p.Sockets} {h : List PublicUd
   · obtain ⟨ordinary, ran⟩ := at_.run
     exact ⟨ordinary ++ _, by change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩
   · change next.log ++ added = _; rw [at_.logged, List.append_assoc]
+  · rw [PublicUdpLog.sends_append, at_.quiet, shown.quiet]; rfl
   · exact at_.crossing.append shown.crossing
   · have ledger := point₃.ledger.map _ (checked_stays live.s4 live.s6 live.addrs)
     simpa only [List.append_assoc, List.append_nil] using ledger

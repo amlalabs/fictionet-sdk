@@ -105,7 +105,9 @@ theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D
     PublicPollQuiet.of_normal changed addressing
       (by simpa [lowerSeen, PublicObservation.ipSteps, List.filterMap_map] using ipQuiet)
       (by simpa [lowerSeen, PublicObservation.linkSteps, List.filterMap_map] using linkNormal)
-      ⟨[], by simpa [lowerSeen, PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil⟩,
+      ⟨[], by simpa [lowerSeen, PublicObservation.udps, List.filterMap_map] using PublicUdpCrossing.nil⟩
+      (by simp [lowerSeen, PublicObservation.tcps, List.filterMap_map])
+      (by simp [lowerSeen, PublicObservation.udps, PublicUdpLog.sends, List.filterMap_map]),
     ⟨at_.sameClock lower now, linkStamped, ipStamped, .refl _ _⟩,
     ⟨lower, at_.tcp, ?_, at_.crossed.lowerWent alone lower, at_.synced⟩, holds⟩
   · have none_ : m.Follows (writes.map .transmitted) m := by

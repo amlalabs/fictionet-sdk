@@ -31,6 +31,8 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     noIpSetting := by rw [ipRead]; exact adds.noIpSetting
     linkQuiet := by rw [linkRead]; exact adds.linkQuiet
     whenUnchanged := fun h => by rw [pending] at h; cases h
+    noUserCall := by simp [configurationSeen, PublicObservation.tcps, List.filterMap_map]
+    noSend := by simp [configurationSeen, PublicObservation.udps, PublicUdpLog.sends, List.filterMap_map]
     commitOfRoutes := by
       intro ch he
       rw [ipRead] at he

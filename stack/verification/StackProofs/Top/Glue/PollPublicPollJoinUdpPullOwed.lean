@@ -114,6 +114,8 @@ theorem PublicUdpOn.pull_owed {u u' : Udp p.UM p.U p.P p.Rows p.Addr} {h : List 
     run := ⟨ordinary ++ (publicSourceRecordEvents next.refusal why ++ publicSourceRefillEvents drops), by
       change next.ordinary ++ _ = _; rw [ran, List.append_assoc]⟩
     logged := by change next.log ++ added = _; rw [at_.logged, List.append_assoc]
+    quiet := by
+      simp only [added, PublicUdpLog.sends_append, at_.quiet, readSends, publicSourceLeftLogs_sends, List.append_nil]
     crossing := by
       have crossed := (at_.crossing.recorded next.refusal why u.send_error_at fun r is => (owner r is).2).expiredDrops
         scan causes

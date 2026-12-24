@@ -10,6 +10,7 @@ Every step inside a poll (`poll`, `pollEgress`, `pollIngressSingle`,
 station or neighbour event, emits only quiet IP and normal Link events when no
 deferred configuration was pending (`before.ifaceState.changed = false`), and
 attributes every IP configuration commit to a deferred `routes_due` call.
+No event is a call of the program on TCP, or a datagram it sent.
 What UDP logged in the step reads as what crossed its sides in the step (`PublicUdpCrossing`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -18,6 +19,11 @@ open IpLayerTop LinkLayerForm UdpLayerTop
 set_option autoImplicit false
 
 namespace StackGlue.Poll
+
+/-- An event of a call of the program on TCP: the call, or its answer. -/
+def TcpUserEvent : TcpLayerTopJoin.LayerEvSettle → Prop
+  | .above (.call (.inl _)) | .up (.answer (.inl _)) => True
+  | _ => False
 
 /-- Quiet-log invariant preserved across every native step of a public poll. -/
 structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
@@ -35,6 +41,10 @@ structure PublicPollQuiet {p : PublicProfile} (before after : p.State)
       iface.InterfaceOf.routes_due timed = ok configured ∧
       timed.cx.addressing = before.ifaceState.cx.addressing ∧
       ch = commitOf timed.stack configured.stack
+  /-- No program called TCP, and TCP answered none. -/
+  noUserCall : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e
+  /-- The program sent no datagram. -/
+  noSend : (PublicObservation.udps seen).sends = []
   udpCrossed : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed
 
 theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
@@ -45,6 +55,8 @@ theorem PublicPollQuiet.refl {p : PublicProfile} (state : p.State) :
   linkQuiet _ h := nomatch h
   whenUnchanged _ := ⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩
   commitOfRoutes _ h := nomatch h
+  noUserCall _ h := nomatch h
+  noSend := rfl
   udpCrossed := ⟨[], .nil⟩
 
 theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
@@ -53,7 +65,8 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : ∀ e ∈ PublicObservation.ipSteps seen, IpEvQuiet e)
     (hlink : ∀ e ∈ PublicObservation.linkSteps seen, LinkEvNormal e)
-    (udp : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed) :
+    (udp : ∃ crossed, PublicUdpCrossing (PublicObservation.udps seen) crossed)
+    (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e) (sends : (PublicObservation.udps seen).sends = []) :
     PublicPollQuiet before after seen where
   changed h := hch ▸ h
   addressing := haddr
@@ -61,6 +74,8 @@ theorem PublicPollQuiet.of_normal {p : PublicProfile} {before after : p.State}
   linkQuiet e he := (hlink e he).quiet
   whenUnchanged _ := ⟨hip, hlink⟩
   commitOfRoutes ch hmem := ((hip _ hmem).2 ch rfl).elim
+  noUserCall := calls
+  noSend := sends
   udpCrossed := udp
 
 theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
@@ -69,10 +84,11 @@ theorem PublicPollQuiet.of_empty {p : PublicProfile} {before after : p.State}
     (haddr : after.ifaceState.cx.addressing = before.ifaceState.cx.addressing)
     (hip : PublicObservation.ipSteps seen = [])
     (hlink : PublicObservation.linkSteps seen = [])
-    (udp : PublicObservation.udps seen = [] := by rfl) :
+    (udp : PublicObservation.udps seen = [] := by rfl)
+    (calls : ∀ e ∈ PublicObservation.tcps seen, ¬ TcpUserEvent e := by exact fun _ h => nomatch h) :
     PublicPollQuiet before after seen :=
   .of_normal hch haddr (by rw [hip]; exact fun _ h => nomatch h) (by rw [hlink]; exact fun _ h => nomatch h)
-    ⟨[], by rw [udp]; exact .nil⟩
+    ⟨[], by rw [udp]; exact .nil⟩ calls (by rw [udp]; rfl)
 
 theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     {seen₁ seen₂ : List (PublicObservation p)}
@@ -112,6 +128,12 @@ theorem PublicPollQuiet.trans {p : PublicProfile} {a b c : p.State}
     · exact h₁.commitOfRoutes ch h
     · obtain ⟨hb, timed, configured, hdue, haddr, hch⟩ := h₂.commitOfRoutes ch h
       exact ⟨h₁.changed hb, timed, configured, hdue, haddr.trans h₁.addressing, hch⟩
+  noUserCall e he := by
+    rw [PublicObservation.tcps, List.filterMap_append] at he
+    exact (List.mem_append.mp he).elim (h₁.noUserCall e) (h₂.noUserCall e)
+  noSend := by
+    rw [PublicObservation.udps, List.filterMap_append, PublicUdpLog.sends_append]
+    exact List.append_eq_nil_iff.mpr ⟨h₁.noSend, h₂.noSend⟩
   udpCrossed := by
     obtain ⟨_, first⟩ := h₁.udpCrossed
     obtain ⟨_, next⟩ := h₂.udpCrossed

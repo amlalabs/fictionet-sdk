@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressKept
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkConfigure
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkSend
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
@@ -222,7 +223,7 @@ private theorem receive_frames_linkCalled {isIp acquiring : Bool} {s next : ifac
         · exact deliver_frame_eth_linkCalled delivered h
   exact loop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp ran) ready
 
-private theorem lower_step_linkCalled {a b : Stack R MB} {dev dev' : D} {went : iface.Went}
+theorem lower_step_linkCalled {a b : Stack R MB} {dev dev' : D} {went : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step driver a now dev = ok (went, b, dev')) (ready : StackLinkCalled a) :
     StackLinkCalled b := by
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -245,14 +246,7 @@ private theorem lower_step_linkCalled {a b : Stack R MB} {dev dev' : D} {went : 
       cases (Prod.mk.inj (Library.ok_pair_inj step).2).1
       exact emit_lower_linkCalled emitted first
 
-private theorem lower_drain_linkCalled {a b : Stack R MB} {dev dev' : D} {before continues marked : Bool}
-    (run : LowerDrain driver now a dev before b dev' continues marked) (ready : StackLinkCalled a) :
-    StackLinkCalled b := by
-  induction run with
-  | idle step | retry step | blocked step => exact lower_step_linkCalled step ready
-  | sent step _ ih => exact ih (lower_step_linkCalled step ready)
-
-private theorem tcp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
     (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by
@@ -291,7 +285,7 @@ private theorem tcp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB
         | sent _ emitted _ => exact emit_tcp_eth_linkCalled emitted first
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
 
-private theorem udp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
+theorem udp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s now dev set = ok (went, s', dev', set'))
     (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by
@@ -330,141 +324,17 @@ private theorem udp_step_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB
         | sent _ emitted _ => exact emit_udp_eth_linkCalled emitted first
       split at step <;> (simp only [ok.injEq, Prod.mk.injEq] at step; obtain ⟨-, rfl, -⟩ := step; exact second)
 
-private theorem tcp_turn_linkCalled {isIp udpMay changed changed' : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : Socks} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.tcp_turn isIp driver tcp udp s now dev set udpMay changed =
-      ok (went, s', dev', set', changed')) (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by
-  have turns : ∀ {a b : iface.InterfaceOf R MB} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went},
-      TcpTurnRun isIp driver tcp udp now udpMay a x m sent b y n fin w → IfaceLinkCalled a →
-      IfaceLinkCalled b := by
-    intro a b x y m n sent fin w run
-    induction run with
-    | stop _ step | sentYield step _ _ | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ =>
-      exact tcp_step_linkCalled step
-    | sentMore step _ _ _ ih | sentMoreWake step _ _ _ _ _ ih => exact fun h => ih (tcp_step_linkCalled step h)
-  obtain ⟨_, _, _, ran, _, _, _⟩ := tcp_turn_to_run run
-  exact turns ran ready
-
-private theorem udp_turn_linkCalled {isIp tcpDue changed changed' : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
-    {set set' : Socks} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.udp_turn isIp driver tcp udp s now dev set tcpDue changed =
-      ok (went, s', dev', set', changed')) (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by
-  have turns : ∀ {a b : iface.InterfaceOf R MB} {x y : D} {m n : Socks} {sent fin : Bool} {w : iface.Went},
-      UdpTurnRun isIp driver tcp udp now tcpDue a x m sent b y n fin w → IfaceLinkCalled a →
-      IfaceLinkCalled b := by
-    intro a b x y m n sent fin w run
-    induction run with
-    | stop _ step | sentYield step _ => exact udp_step_linkCalled step
-    | sentMore step _ _ ih => exact fun h => ih (udp_step_linkCalled step h)
-  obtain ⟨_, ran, _⟩ := udp_turn_to_run run
-  exact turns ran ready
-
-private theorem turn_linkCalled {isIp : Bool} {s s' : iface.InterfaceOf R MB} {dev dev' : D} {set set' : Socks}
-    {tcpDue udpMay changed marked : Bool} {went : iface.Went}
-    (run : iface.egress.InterfaceOf.turn isIp driver tcp udp s now dev set (tcpDue, udpMay) changed =
-      ok (went, s', dev', set', marked)) (ready : IfaceLinkCalled s) : IfaceLinkCalled s' := by
-  unfold iface.egress.InterfaceOf.turn at run
-  obtain ⟨firstTcp, _, run⟩ := Library.bind_ok_inv run
-  cases firstTcp with
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨⟨s1, _, _, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    have h1 : IfaceLinkCalled s1 := by
-      split at first
-      · obtain ⟨⟨_, _, _, _, _⟩, turn, first⟩ := Library.bind_ok_inv first
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -⟩ := first
-        exact tcp_turn_linkCalled turn ready
-      · simp only [ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -⟩ := first; exact ready
-    cases w1 with
-    | Sent | Retry | Full => simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -⟩ := run; exact h1
-    | Nothing =>
-      dsimp only at run
-      split at run
-      · exact udp_turn_linkCalled run h1
-      · simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -⟩ := run; exact h1
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at run
-    obtain ⟨⟨s1, _, _, _, w1⟩, first, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    have h1 : IfaceLinkCalled s1 := by
-      split at first
-      · obtain ⟨⟨_, _, _, _, _⟩, turn, first⟩ := Library.bind_ok_inv first
-        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -⟩ := first
-        exact udp_turn_linkCalled turn ready
-      · simp only [ok.injEq, Prod.mk.injEq] at first
-        obtain ⟨rfl, -⟩ := first; exact ready
-    cases w1 with
-    | Sent | Retry | Full => simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -⟩ := run; exact h1
-    | Nothing =>
-      dsimp only at run
-      split at run
-      · exact tcp_turn_linkCalled run h1
-      · simp only [ok.injEq, Prod.mk.injEq] at run; obtain ⟨-, rfl, -⟩ := run; exact h1
-
-private theorem egress_round_linkCalled {isIp udpEmpty tcpIdle : Bool} {s : State} {changed : Bool}
-    {adv : EgressAdvance State}
-    (round : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok adv)
-    (ready : IfaceLinkCalled s.ifaceState) :
-    match adv with
-    | .next out _ | .stop out _ _ => IfaceLinkCalled out.ifaceState := by
-  unfold egressRound egressRoundBody at round
-  pop round; pop round
-  obtain ⟨⟨_, waits⟩, _, round⟩ := Library.bind_ok_inv round
-  simp only [uncurry_apply_pair] at round
-  split at round
-  · obtain ⟨⟨went, iface1, _, _, _⟩, turn, round⟩ := Library.bind_ok_inv round
-    simp only [uncurry_apply_pair] at round
-    have h1 : IfaceLinkCalled iface1 := turn_linkCalled turn ready
-    cases went with
-    | Sent | Nothing | Full => cases Library.ok_inj round; exact h1
-    | Retry =>
-      obtain ⟨⟨lower, _, _⟩, step, round⟩ := Library.bind_ok_inv round
-      have h2 := lower_step_linkCalled step h1
-      simp only [uncurry_apply_pair] at round
-      cases lower with
-      | Retry | Nothing => cases Library.ok_inj round; exact h2
-      | Full => pop round; cases Library.ok_inj round; exact h2
-      | Sent =>
-        obtain ⟨⟨continues, iface3, _, _⟩, drain, round⟩ := Library.bind_ok_inv round
-        have h3 : IfaceLinkCalled iface3 := lower_drain_linkCalled (lower_drain_to_run drain) h2
-        simp only [uncurry_apply_pair] at round
-        pop round
-        split at round <;> (cases Library.ok_inj round; exact h3)
-  · cases Library.ok_inj round; exact ready
-
-private theorem until_blocked_linkCalled {isIp udpEmpty tcpIdle : Bool} {start out : State}
-    {before changed resume : Bool}
-    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
-    (ready : IfaceLinkCalled start.ifaceState) : IfaceLinkCalled out.ifaceState := by
-  have rounds {a b : State} {x y z : Bool}
-      (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) a x b y z) :
-      IfaceLinkCalled a.ifaceState → IfaceLinkCalled b.ifaceState := by
-    induction run with
-    | stop ran => exact egress_round_linkCalled ran
-    | next ran _ ih => exact fun h => ih (egress_round_linkCalled ran h)
-  cases run with
-  | full lower => exact lower_drain_linkCalled lower ready
-  | ready lower turns => exact rounds turns (lower_drain_linkCalled lower ready)
-
 private theorem egress_loop_linkCalled {isIp udpEmpty : Bool} {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
-    (ready : IfaceLinkCalled start.ifaceState) : IfaceLinkCalled out.ifaceState := by
-  obtain ⟨tcpIdle, mid, resume, _, blocking, tail⟩ := run
-  have first := until_blocked_linkCalled blocking ready
-  have again {a b : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle a b) :
-      IfaceLinkCalled a.ifaceState → IfaceLinkCalled b.ifaceState := by
-    induction run with
-    | @stop st _ again _ _ phase =>
-      exact fun h => until_blocked_linkCalled (egress_phase_to_run (start := { st with sockets := again }) phase) h
-    | @again st _ _ again _ _ phase _ ih =>
-      exact fun h => ih (until_blocked_linkCalled (egress_phase_to_run (start := { st with sockets := again }) phase) h)
-  cases resume with
-  | false => cases tail; exact first
-  | true => exact again tail first
+    (ready : IfaceLinkCalled start.ifaceState) : IfaceLinkCalled out.ifaceState :=
+  EgressKept.loop (Here := fun s => IfaceLinkCalled s.ifaceState) (Turn := fun s => IfaceLinkCalled s.ifaceState)
+    { lower := fun at_ step => lower_step_linkCalled step at_
+      drained := fun _ _ at_ => at_
+      here := id
+      tcpStep := fun at_ step => tcp_step_linkCalled step at_
+      udpStep := fun at_ step => udp_step_linkCalled step at_
+      facade := fun at_ _ => at_
+      pull := fun at_ _ => at_ } ready run
 
 private theorem cfg_ready {s timed cfg : iface.InterfaceOf R MB} {timestamp eff}
     (advance : iface.InterfaceOf.advance_time s timestamp = ok (eff, timed))
@@ -474,15 +344,9 @@ private theorem cfg_ready {s timed cfg : iface.InterfaceOf R MB} {timestamp eff}
   rw [advance_time_link advance]
   exact ready
 
-/-- The public poll. -/
-theorem poll_linkCalled {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
-    (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
-      ok (answer, out.toTuple)) (ready : IfaceLinkCalled start.ifaceState) :
-    IfaceLinkCalled out.ifaceState := by
-  obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
-    (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
-  rw [← same]
-  refine egress_loop_linkCalled egress ?_
+theorem pollBeforeEgress_linkCalled {start : State} {timestamp : time.Instant} {input}
+    (prepared : pollBeforeEgress driver tcp udp start timestamp = ok input)
+    (ready : IfaceLinkCalled start.ifaceState) : IfaceLinkCalled input.state.ifaceState := by
   obtain ⟨_, _, cfg, _, advance, routes, _, rest⟩ := pollBeforeEgress_first_socket_phase driver tcp udp prepared
   have configured := cfg_ready advance routes ready
   cases rest with
@@ -498,20 +362,34 @@ theorem poll_linkCalled {start out : State} {timestamp : time.Instant} {answer :
     rw [acquiring_link acquire]
     exact first
 
+theorem standalone_egress_entry_linkCalled {start entry mid out : State} {timestamp eff : time.Instant}
+    {timed cfg : iface.InterfaceOf R MB} {synced : Socks} {isIp changed swept : Bool} {answer : iface.PollResult}
+    (run : StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept answer out)
+    (ready : IfaceLinkCalled start.ifaceState) : IfaceLinkCalled entry.ifaceState := by
+  have configured := cfg_ready run.advance run.routes ready
+  cases run.entered with
+  | matched _ pull => exact pull_phase_linkCalled pull configured
+  | regular _ _ _ pull => exact pull_phase_linkCalled pull configured
+  | acquiring _ _ _ _ _ pull _ => exact pull_phase_linkCalled pull configured
+
+/-- The public poll. -/
+theorem poll_linkCalled {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    (run : iface.InterfaceOf.poll driver tcp udp start.ifaceState timestamp start.dev start.sockets =
+      ok (answer, out.toTuple)) (ready : IfaceLinkCalled start.ifaceState) :
+    IfaceLinkCalled out.ifaceState := by
+  obtain ⟨input, mid, _, _, prepared, egress, _, _, same, _⟩ :=
+    (public_poll_run_iff driver tcp udp start out timestamp answer).1 run
+  rw [← same]
+  exact egress_loop_linkCalled egress (pollBeforeEgress_linkCalled prepared ready)
+
 theorem poll_egress_linkCalled {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (ready : IfaceLinkCalled start.ifaceState) :
     IfaceLinkCalled out.ifaceState := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, advance, routes, entered, _, _, loop, _, _, final⟩ :=
-    (standalone_egress_run_iff driver tcp udp).1 run
-  rw [final]
+  obtain ⟨_, _, _, _, _, _, _, _, _, run⟩ := (standalone_egress_run_iff driver tcp udp).1 run
+  rw [run.final]
   dsimp only
-  refine egress_loop_linkCalled loop ?_
-  have configured := cfg_ready advance routes ready
-  cases entered with
-  | matched _ pull => exact pull_phase_linkCalled pull configured
-  | regular _ _ _ pull => exact pull_phase_linkCalled pull configured
-  | acquiring _ _ _ _ _ pull _ => exact pull_phase_linkCalled pull configured
+  exact egress_loop_linkCalled run.loop (standalone_egress_entry_linkCalled run ready)
 
 theorem poll_ingress_single_linkCalled {start out : State} {timestamp : time.Instant}
     {answer : iface.PollIngressSingleResult}
