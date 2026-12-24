@@ -38,10 +38,10 @@ theorem tellsTcp_connect_unknown (program : ProgramOf o s before g r) (remote : 
     (step : Step) : TellsTcp o s r' step [] g g (.tcpConnect handle remote from_ (.Err .InvalidHandle)) :=
   ⟨fun _ h => nomatch h, rfl, .handle fun held => program.tcp_not_refused held refused⟩
 
-/-- No ends to open. The addresses are those of the running stack (`AddressesHeld6.start`, `.step`), and the MTU
+/-- No ends to open. The addresses are those of the running stack (`AddressesHeld.start`, `.step`), and the MTU
 is the one the settings and the device share. -/
 theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p before m)
-    (settings : StackAcceptJoin.HoldsSettings s m) (held : AddressesHeld6 before.ifaceState.cx)
+    (settings : StackAcceptJoin.HoldsSettings s m) (held : AddressesHeld before.ifaceState.cx)
     {remote : sockets.Endpoint} {from_ : sockets.ListenEndpoint} {e : sockets.tcp.ConnectError}
     (none_ : sockets.tcp_calls.active_ends before.ifaceState.cx remote from_ = ok (.Err e)) (r' : Records)
     {step : Step} (addressing : iface.InterfaceOf.addressing before.ifaceState = ok step.addressing) :
