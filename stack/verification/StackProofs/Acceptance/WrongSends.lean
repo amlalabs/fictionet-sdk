@@ -211,7 +211,7 @@ theorem due_again {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
 peer: `g₀` is what the program knew before it, `g` after it. -/
 structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (t : Int) (p : Step) (g₀ g : Program) : Prop where
   waits : Waiting g d
-  same : g.nm = g₀.nm ∧ g.tcps = g₀.tcps
+  same : g.nm = g₀.nm ∧ g.tcps = g₀.tcps ∧ g.options = g₀.options
   now : g.now = t
   at_ : p.now = t
   sent : g.sent = g₀.sent ++ (frames p).map (t, ·)
@@ -227,7 +227,7 @@ theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)}
   refine ⟨g₀, r₀, before, fun d w₀ le => ?_⟩
   have now : p.now = t.micros.val := (show p.now = _ from now).trans (max_eq_right le)
   have w := w₀.next (o := o) (s := s) (step := sending frames [] p) (r := r₀.and more) (more := more) (n := n) quiet held
-  refine ⟨w, ⟨rfl, rfl⟩, now, now, by show g₀.sent ++ (frames p).map (p.now, ·) = _; rw [now], fun soon => ?_⟩
+  refine ⟨w, ⟨rfl, rfl, rfl⟩, now, now, by show g₀.sent ++ (frames p).map (p.now, ·) = _; rw [now], fun soon => ?_⟩
   have not_ := w.no_excuse (o := o) (r := r₀.and more) (noRoom := (sending frames [] p).noRoom) (clock := p.now)
     (addressing := (sending frames [] p).addressing) bare rfl (absurd rfl) (by rw [now]; exact soon)
   obtain ⟨gone, again⟩ := does.left.syns d (by rw [w.dials]; exact List.mem_singleton.mpr rfl)

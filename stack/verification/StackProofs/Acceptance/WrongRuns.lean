@@ -193,6 +193,7 @@ structure Dialled (g : Program) (h : sockets.TcpHandle) (at_ : sockets.ListenEnd
   nm : g.nm h = some d.nm
   dials : g.dials = [d]
   options : g.options h = newTcpOptions
+  timeout : g.timeout h = none
   over : g.over h = none
   shown : g.shown h = []
   handle : d.handle = h
@@ -268,13 +269,14 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
       exact read stillC.1
   have now₂ : c.now = 0 := fresh₃.now
   refine ⟨⟨⟨address, port', there⟩, h, nm, c.now, (Program.after o s told₂ b (r₁.and more₂) more₂ n₂).sent.length,
-    (Program.after o s told₂ b (r₁.and more₂) more₂ n₂).got.length, (r₂.and more₃).linkLog.length⟩, fresh₃, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, v4, value, ?_, fixed, now₂, ?_, ?_, ?_, ?_, ?_⟩
+    (Program.after o s told₂ b (r₁.and more₂) more₂ n₂).got.length, (r₂.and more₃).linkLog.length⟩, fresh₃, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, v4, value, ?_, fixed, now₂, ?_, ?_, ?_, ?_, ?_⟩
   · show h ∈ told₃.tcps; rw [is₃]; exact has
   · show told₃.nm h = _; rw [is₃]; simp [Program.opened, put]
   · show told₃.dials = _; rw [is₃]; simp only [Program.opened]
     show List.filter _ (told₂.dials) ++ _ = _
     rw [is₂]; rfl
   · show told₃.options h = _; rw [is₃]; show told₂.options h = _; rw [is₂]; simp [Program.withoutTcp, put]
+  · show told₃.timeout h = _; rw [is₃]; simp only [Program.opened, put]; rw [is₂]; simp [Program.after, Program.withoutTcp, put, newTcpOptions]
   · show (if _ then _ else told₃.over h) = _; rw [ite_eq_right noFrame.1, is₃]; simp [Program.opened, put]
   · show (if _ then _ else told₃.shown h) = _; rw [ite_eq_right noFrame.2, is₃]; simp [Program.opened, put]
   · intro a which
@@ -336,7 +338,7 @@ theorem no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
     {addressing : iface.Addressing} {clock : Int} {d : Dial} (bare : s.medium = .Ip)
     (took : ¬ noRoom) (held : heldBy addressing false = [(3221225985, 24)]) (remote : d.remote = there)
     (source4 : isV6 d.source = false) (source : valueOf d.source = 3221225985) (got : g.got.length = d.got)
-    (soon : clock < d.now + 180000000) (options : g.options d.handle = newTcpOptions) :
+    (soon : clock < d.now + 180000000) (timeout : g.timeout d.handle = none) :
     ¬ NoSyn o s r g noRoom addressing clock d := by
   intro why
   rcases why with ⟨_, cause⟩ | why
@@ -344,14 +346,14 @@ theorem no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Program} {noRo
     · exact came got
     · rw [bare] at no; cases no
     · omega
-    · rw [options] at set; cases set
+    · rw [timeout] at set; cases set
   · refine no_unsent ?_ took held remote source4 source why
     rintro _ ⟨_, _, no, _⟩; rw [bare] at no; cases no
 
 /-- The dial `d` is open and no frame came since. -/
 structure Waiting (g : Program) (d : Dial) : Prop where
   dials : g.dials = [d]
-  options : g.options d.handle = newTcpOptions
+  timeout : g.timeout d.handle = none
   addrs : g.addrs false = [(3221225985, 24)]
   got : g.got.length = d.got
   remote : d.remote = there
@@ -360,14 +362,14 @@ structure Waiting (g : Program) (d : Dial) : Prop where
 
 theorem Dialled.waiting {g : Program} {h : sockets.TcpHandle} {at_ : sockets.ListenEndpoint} {d : Dial}
     (k : Dialled g h at_ d) : Waiting g d :=
-  ⟨k.dials, by rw [k.handle]; exact k.options, k.fresh.addrs, by rw [k.fresh.got, k.got]; rfl, k.remote, k.source4, k.source⟩
+  ⟨k.dials, by rw [k.handle]; exact k.timeout, k.fresh.addrs, by rw [k.fresh.got, k.got]; rfl, k.remote, k.source4, k.source⟩
 
 /-- It waits still after a poll that read nothing. -/
 theorem Waiting.next {o : Offsets} {s : Settings} {g : Program} {d : Dial} {step : Step} {r more : Records} {n : Nat}
     (w : Waiting g d) (quiet : step.read = []) (held : heldBy step.addressing false = g.addrs false) :
     Waiting (g.after o s step r more n) d where
   dials := w.dials
-  options := w.options
+  timeout := w.timeout
   addrs := held.trans w.addrs
   got := by show (g.got ++ step.read.map _).length = _; rw [quiet, List.map_nil, List.append_nil]; exact w.got
   remote := w.remote
@@ -378,7 +380,7 @@ theorem Waiting.no_excuse {o : Offsets} {s : Settings} {r : Records} {g : Progra
     {addressing : iface.Addressing} {clock : Int} {d : Dial} (w : Waiting g d) (bare : s.medium = .Ip)
     (held : heldBy addressing false = g.addrs false) (took : ¬ noRoom) (soon : clock < d.now + 180000000) :
     ¬ NoSyn o s r g noRoom addressing clock d :=
-  StackAccept.no_excuse bare took (held.trans w.addrs) w.remote w.source4 w.source w.got soon w.options
+  StackAccept.no_excuse bare took (held.trans w.addrs) w.remote w.source4 w.source w.got soon w.timeout
 
 /-- The medium is the device's. -/
 theorem made_bare {p : PublicProfile} {state : p.State} {o : Offsets} {start : PublicNetStart p state} {s : Settings}
