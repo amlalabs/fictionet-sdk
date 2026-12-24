@@ -19,7 +19,7 @@ import StackProofs.Top.Accept.SettledKept
 
 /-! # The ledger after a call, for the calls that are joined
 
-`ledgerJoined` names them, by what the program sees of the call. `keepsProgram_calls` is `KeepsProgram` for
+`ledgerJoined` names them, by what the program sees of the call. `keepsProgram_joined` is `KeepsProgram` for
 each, whatever it answers.
 
 NOT PROVED, so `false` in `ledgerJoined`: the four polls; `accept` that handed a connection over or was refused
@@ -41,7 +41,7 @@ def ledgerJoined : ProgramCall → Bool
   | .tcpAccept .. | .tcpWritten .. | .udpPermission _ false _ => false
   | _ => true
 
-theorem keepsProgram_calls {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
+theorem keepsProgram_joined {p : PublicProfile} {before after : p.State} {s : Settings} (call : PublicCall p before after)
     (joined : ledgerJoined (shownBy call) = true) : KeepsProgram codeOffsets s call := by
   cases call with
   | poll | pollIngressSingle | pollEgress | pollMaintenance | tcpSendWritten | endBootstrap => cases joined
@@ -104,6 +104,6 @@ theorem keepsProgram_calls {p : PublicProfile} {before after : p.State} {s : Set
   | udpPeekSlice => exact keepsProgram_udpPeekSlice ..
   | _ => exact keepsProgram_reads _ rfl
 
-#print axioms keepsProgram_calls
+#print axioms keepsProgram_joined
 
 end StackAccept
