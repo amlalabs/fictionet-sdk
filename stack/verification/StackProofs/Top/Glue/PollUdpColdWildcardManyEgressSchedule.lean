@@ -80,7 +80,11 @@ theorem coldWildcardMany_egress_round_of_native_calls
     simp only [Std.uncurry_apply_pair] at run
     have afterTurn := laws.turn turned initial
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj run
+      exact afterTurn
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact afterTurn
     | Retry =>
@@ -115,16 +119,14 @@ theorem coldWildcardMany_egress_round_of_native_calls
     cases Library.ok_inj run
     exact ColdWildcardEgressHistory.reaches_self initial
 
-/-- The actual resumed pre-pull carries no UDP updates when the native turn
-selector returns false, and records just the successful pull when it is true. -/
-theorem coldWildcardMany_pull_after_retry_of_native_calls
+/-- The pull before a resume records just what it did. -/
+theorem coldWildcardMany_pulled_of_native_calls
     (laws : ColdWildcardEgressNativeLaws (R := R) (MB := MB) driver now tcp udp isIp c₀ facts₀ n)
-    {start : State} {ready : Sockets} (run : pullAfterRetry udp start = ok ready)
+    {start : State} {ready : Sockets} (run : udpPulled udp start = ok ready)
     {history : ColdWildcardEgressHistory} (initial : history.At udp c₀ facts₀ n start.sockets) :
     history.Reaches udp c₀ facts₀ n ready := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, _, pulled, rfl⟩
-  · exact ColdWildcardEgressHistory.reaches_self initial
-  · exact laws.pullAll pulled initial
+  obtain ⟨_, _, _, _, pulled, rfl⟩ := udpPulled_ran run
+  exact laws.pullAll pulled initial
 
 /-- The two native call laws supply all actual egress iteration steps. -/
 theorem ColdWildcardEgressNativeLaws.toStepLaws
@@ -133,12 +135,12 @@ theorem ColdWildcardEgressNativeLaws.toStepLaws
   round := by
     intro idle start before result history run initial
     cases result <;> exact coldWildcardMany_egress_round_of_native_calls laws run initial
-  retryPull := by
+  pull := by
     intro start ready history run initial
-    exact coldWildcardMany_pull_after_retry_of_native_calls laws run initial
+    exact coldWildcardMany_pulled_of_native_calls laws run initial
 
 #print axioms coldWildcardMany_egress_round_of_native_calls
-#print axioms coldWildcardMany_pull_after_retry_of_native_calls
+#print axioms coldWildcardMany_pulled_of_native_calls
 #print axioms ColdWildcardEgressNativeLaws.toStepLaws
 
 end StackGlue.Poll

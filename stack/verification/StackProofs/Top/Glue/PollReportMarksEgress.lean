@@ -135,9 +135,15 @@ private theorem turn_kept {isIp due waits before marked : Bool} {s s' : iface.In
     | Sent | Retry | Full => cases Library.ok_inj rest; exact one
     | Nothing => exact one.trans (tcp_leg_kept (udpMay := false) rest)
 
+private theorem pulled_kept {s : State} {ready : Socks} (pull : udpPulled udp s = ok ready) :
+    SocketMarksKept s.sockets ready := by
+  obtain ⟨_, _, _, _, _, rfl⟩ := udpPulled_ran pull; exact ⟨id, id, id⟩
+
 private theorem pull_after_retry_kept {s : State} {ready : Socks} (pull : pullAfterRetry udp s = ok ready) :
     SocketMarksKept s.sockets ready := by
-  rcases pullAfterRetry_cases pull with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;> exact ⟨id, id, id⟩
+  obtain ⟨_, rfl⟩ | ⟨_, pull⟩ := pullAfterRetry_pulled pull
+  · exact .refl _
+  · exact pulled_kept pull
 
 private theorem lower_drain_bit {s s' : Stack R MB} {dev dev' : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before s' dev' continues marked) (set_ : before = true) : marked = true := by
@@ -166,7 +172,9 @@ private theorem round_kept {isIp udpEmpty tcpIdle : Bool} {s : State} {before : 
     have marks : SocketMarksKept s.sockets _ := ⟨last.marks.arrived, last.marks.touched, last.marks.reported⟩
     cases went with
     | Sent => cases Library.ok_inj run; exact ⟨marks, fun _ => rfl⟩
-    | Nothing => cases Library.ok_inj run; exact ⟨marks, fun set_ => by rw [last.bit set_, Bool.true_or]⟩
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact ⟨marks, fun set_ => by rw [last.bit set_, Bool.true_or]⟩
     | Full => cases Library.ok_inj run; exact ⟨marks, last.bit⟩
     | Retry =>
       obtain ⟨⟨low, _, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -215,10 +223,10 @@ theorem egress_loop_keeps_marks {isIp udpEmpty : Bool} {s out : State} {before c
     clear one phase
     induction rest with
     | @stop start _ ready _ pulled phase =>
-      exact (pull_after_retry_kept pulled).trans
+      exact (pulled_kept pulled).trans
         (until_blocked_kept (egress_phase_to_run (start := { start with sockets := ready }) phase)).marks
     | @again start _ _ ready _ pulled phase _ ih =>
-      exact ((pull_after_retry_kept pulled).trans
+      exact ((pulled_kept pulled).trans
         (until_blocked_kept (egress_phase_to_run (start := { start with sockets := ready }) phase)).marks).trans ih
 
 /-- What the loop did to the sockets when it says nothing changed: the drain of the lower
@@ -261,6 +269,7 @@ private theorem round_no_pull {isIp udpEmpty tcpIdle : Bool} {s : State} {result
     cases went with
     | Sent => cases Library.ok_inj run; rfl
     | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       intro quiet
       obtain ⟨rfl, rests⟩ := Bool.or_eq_false_iff.mp quiet

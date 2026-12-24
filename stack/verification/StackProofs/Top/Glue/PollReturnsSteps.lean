@@ -1,3 +1,4 @@
+import UdpLayer.Top.PullSettles
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollReturnsDevice
 import StackProofs.Top.Glue.PollRankUdpCore
@@ -77,12 +78,17 @@ def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Inst
         udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows s.stack.last_now set.udp.udp) ∧
     set'.tcp = set.tcp ∧ s'.stack.last_now = s.stack.last_now
 
-/-- The pull of UDP's reports at one clock leaves it no more to do. -/
+/-- The pull of UDP's reports at one clock leaves it no more to do. It leaves less, or what UDP then
+offers can go or UDP wants no poll now. -/
 def UdpPullWorkFalls : Prop := ∀ {rows : Usize} {tick : U64} {us us' : p.UdpTable} {handed : Bool}, tick.val < U64.max →
   UdpTableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows us.udp →
   sockets.udp.UdpSockets.pull_all p.udp us tick = ok (handed, us') →
   udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp ≤
-    udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp
+    udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∧
+  (UdpLayerTop.FirstsOutbound p.udp.fictionet_layer_udpmemoryMemoryInst us'.udp →
+    udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us'.udp <
+        udpEgressWork p.udp.fictionet_layer_udpmemoryMemoryInst rows tick us.udp ∨
+      UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick us'.udp)
 
 /-- A frame within the receive limit is taken as without one. -/
 def FittingArrivalReturns : Prop := ∀ {link out : StackDriven.LinkState} {now : U64} {frame : Slice U8} {a},

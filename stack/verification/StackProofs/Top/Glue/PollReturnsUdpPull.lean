@@ -30,12 +30,14 @@ private theorem taken_returns (storage : StackEffect.StorageSliceVec.UdpStorageL
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {n : Usize} (now : U64) (single : Bool) :
     ∀ {us : UdpSocks}, UdpTableReads (memOf udp) n us.udp → ∃ handed out,
       StackEffect.UdpTaken udp now single false us handed out ∧ UdpTableReads (memOf udp) n out.udp ∧
-      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp := by
+      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp ∧
+      (now < core.num.U64.MAX → FirstsOutbound (memOf udp) out.udp →
+        udpEgressWork (memOf udp) n now out.udp < udpEgressWork (memOf udp) n now us.udp ∨ UdpSettled (memOf udp) now out.udp) := by
   intro us
   induction rank : udpEgressWork (memOf udp) n now us.udp using Nat.strong_induction_on generalizing us with
   | _ rank ih =>
     intro table
-    obtain ⟨had, next, once, left⟩ := udp_pull_once_returns storage entries table now
+    obtain ⟨had, next, once, left, settles⟩ := udp_pull_once_returns storage entries table now
     have most_ := left.most
     rw [rank] at most_
     cases had with
@@ -43,17 +45,19 @@ private theorem taken_returns (storage : StackEffect.StorageSliceVec.UdpStorageL
       obtain less | ⟨no, _⟩ := left.ends
       swap
       · cases no
-      obtain ⟨_, out, taken, reads, most⟩ := ih _ (by rw [← rank]; exact less) rfl left.table
-      exact ⟨_, out, .up once (taken.told true), reads, Nat.le_trans most most_⟩
+      obtain ⟨_, out, taken, reads, most, _⟩ := ih _ (by rw [← rank]; exact less) rfl left.table
+      exact ⟨_, out, .up once (taken.told true), reads, Nat.le_trans most most_,
+        fun _ _ => .inl (rank ▸ Nat.lt_of_le_of_lt most less)⟩
     | false =>
       by_cases stop : single = true ∨ next.udp.turn = us.udp.turn
-      · exact ⟨_, next, .last once stop, left.table, most_⟩
+      · exact ⟨_, next, .last once stop, left.table, most_, rank ▸ settles rfl⟩
       obtain ⟨several, moved⟩ := not_or.mp stop
       obtain less | ⟨_, yes⟩ := left.ends
       swap
       · exact absurd yes moved
-      obtain ⟨_, out, taken, reads, most⟩ := ih _ (by rw [← rank]; exact less) rfl left.table
-      exact ⟨_, out, .passed once (Bool.eq_false_iff.mpr several) moved taken, reads, Nat.le_trans most most_⟩
+      obtain ⟨_, out, taken, reads, most, _⟩ := ih _ (by rw [← rank]; exact less) rfl left.table
+      exact ⟨_, out, .passed once (Bool.eq_false_iff.mpr several) moved taken, reads, Nat.le_trans most most_,
+        fun _ _ => .inl (rank ▸ Nat.lt_of_le_of_lt most less)⟩
 
 private theorem queued_sendable_returns {n : Usize} {u : UdpState} (table : UdpTableReads (memOf udp) n u)
     (m : fictionet_layer_udp.Meta) : ∃ b, Udp.queued_is_sendable (memOf udp) u m = ok b := by
@@ -71,7 +75,9 @@ theorem udp_pull_all_returns (storage : StackEffect.StorageSliceVec.UdpStorageLa
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst) {n : Usize} {us : UdpSocks}
     (table : UdpTableReads (memOf udp) n us.udp) (now : U64) :
     ∃ handed out, pull_all udp us now = ok (handed, out) ∧ UdpSetPulled udp now us out ∧ UdpTableReads (memOf udp) n out.udp ∧
-      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp := by
+      udpEgressWork (memOf udp) n now out.udp ≤ udpEgressWork (memOf udp) n now us.udp ∧
+      (now < core.num.U64.MAX → FirstsOutbound (memOf udp) out.udp →
+        udpEgressWork (memOf udp) n now out.udp < udpEgressWork (memOf udp) n now us.udp ∨ UdpSettled (memOf udp) now out.udp) := by
   obtain ⟨handed, out, taken, reads, most⟩ := taken_returns storage entries now (decide (n = 1#usize)) table
   have run := StackEffect.udpSockets_pull_all_of_taken (table.count) (fun one => by
     obtain ⟨found, _, acc⟩ := (udpRowsOkOfLawful storage.rows).law.agree us.udp.rows 0#usize
@@ -137,11 +143,11 @@ theorem udp_pull_returns_tables : UdpPullReturns p := fun now tables => by
 theorem udp_waiting_returns_tables : UdpWaitingReturns p := fun tables =>
   udp_waiting_returns p.storage.udpLayer tables.udp
 
-/-- At one clock the pull leaves UDP no more to do. -/
-theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ _ table run => by
+/-- At one clock the pull leaves UDP no more to do, and less unless it is settled. -/
+theorem udp_pull_work_falls : UdpPullWorkFalls p := fun {_ tick us us'} _ early table run => by
   obtain ⟨_, _, ran, _, _, most⟩ := udp_pull_all_returns p.storage.udpLayer p.storage.udpEntries (us := us) table tick
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
-  exact most
+  exact ⟨most.1, most.2 early⟩
 
 theorem reports_pull_returns : ReportsPullReturns p := fun {m ss} now tables => by
   obtain ⟨pulled, after, run, live⟩ := tables.tcp.pull_reports now

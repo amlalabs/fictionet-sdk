@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingQuietPullTrace
 /-! # `Udp.pull` with no SEND error owed while cold wildcards wait
 
 After a step that answered `.Retry` the scheduler may pull UDP: at once, when a
-lower frame went out (`egressRound`), or before it resumes (`pullAfterRetry`).
+lower frame went out (`egressRound`), or before it resumes (`udpPulled`).
 With no SEND error owed a native pull has no error to hand up. It looks at one
 queued head, and either leaves every queue as it was and answers `Nothing`, or
 drops that head and reports it, because it does not fit or its source is gone.
@@ -305,22 +305,17 @@ theorem coldWildcardResolving_pull_all_of_run
     refine ⟨⟨countAfter, (ColdWildcardHeadsKept.settled _ _).logged logged _, q, tagged, ?_⟩, stay, frame, rows⟩
     simpa [ColdWildcardResolvingHistory.next, ColdWildcardEgressHistory.next] using state
 
-/-- The pull before the scheduler resumes. When UDP goes next there is no pull,
-and the sockets are the same. -/
-theorem coldWildcardResolving_pull_after_retry_of_run
+/-- The pull before the scheduler resumes. -/
+theorem coldWildcardResolving_pulled_of_run
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {start : State} {ready : Sockets} {history : ColdWildcardResolvingHistory}
-    (run : pullAfterRetry udp start = ok ready)
+    (run : udpPulled udp start = ok ready)
     (initial : history.At udp c₀ facts₀ n start.sockets) (free : start.sockets.udp.udp.send_error = none) :
-    (tx.Stack.tcp_first start.ifaceState.stack = ok false ∧ ready = start.sockets) ∨
-    ∃ tick after, tx.Stack.tcp_first start.ifaceState.stack = ok true ∧
-      Stack.impl.last_now start.ifaceState.stack = ok tick ∧ ready = { start.sockets with udp := after } ∧
+    ∃ tick after, Stack.impl.last_now start.ifaceState.stack = ok tick ∧ ready = { start.sockets with udp := after } ∧
       ColdWildcardResolvingPulled udp c₀ facts₀ n tick history start.sockets after := by
-  rcases pullAfterRetry_cases run with ⟨goes, rfl⟩ | ⟨_, _, _, goes, clock, pulled, rfl⟩
-  · exact .inl ⟨goes, rfl⟩
-  · exact .inr ⟨_, _, goes, clock, rfl,
-      coldWildcardResolving_pull_all_of_run storage sendFacts pulled initial free⟩
+  obtain ⟨_, _, _, clock, pulled, rfl⟩ := udpPulled_ran run
+  exact ⟨_, _, clock, rfl, coldWildcardResolving_pull_all_of_run storage sendFacts pulled initial free⟩
 
 /-- The state a scheduler round leaves. -/
 def EgressAdvance.state {S : Type} : EgressAdvance S → S
@@ -371,7 +366,11 @@ theorem coldWildcardResolving_round_retry_of_run
     simp only [Std.uncurry_apply_pair] at run
     refine .inr ⟨due, waits, went, returned, dev, set, marked', turned, ?_⟩
     cases went with
-    | Sent | Nothing | Full =>
+    | Sent | Full =>
+      cases Library.ok_inj run
+      exact ⟨fun _ => rfl, fun h => by cases h⟩
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       cases Library.ok_inj run
       exact ⟨fun _ => rfl, fun h => by cases h⟩
     | Retry =>
@@ -403,7 +402,7 @@ theorem coldWildcardResolving_round_retry_of_run
 #print axioms ColdWildcardResolvingPulled.reaches
 #print axioms ColdWildcardResolvingHistory.next_settled
 #print axioms coldWildcardResolving_pull_all_of_run
-#print axioms coldWildcardResolving_pull_after_retry_of_run
+#print axioms coldWildcardResolving_pulled_of_run
 #print axioms coldWildcardResolving_round_retry_of_run
 
 end StackGlue.Poll

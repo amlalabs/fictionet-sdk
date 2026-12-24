@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollRankLowerReady
 import StackProofs.Top.Glue.PollReturnsEgressTurn
+import StackProofs.Top.Glue.PollReturnsUdpFirsts
 import StackProofs.Top.Glue.PollReturnsUdpPull
 import StackProofs.Effect.Stack.LastNow
 import StackProofs.Effect.Tx.TcpFirst
@@ -9,7 +10,9 @@ import StackProofs.Effect.Tx.TcpFirst
 
 A round that goes on leaves the transports less to do, and so does a phase that is taken again. The
 work of both is a number, so the loops end. A phase is also taken again when IP can send a message
-behind one it dropped: then the transports have no more to do than before, and IP less. -/
+behind one it dropped: then the transports have no more to do than before, and IP less. It is taken
+again when UDP gave no datagram and still wants a poll now. That cannot follow a pull that left UDP as
+much to do as before: such a pull leaves a datagram that can go, or none to send now. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -19,18 +22,30 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {b : PublicBase p} {Holds : p.D → Prop} {tick : U64}
 
-/-- UDP's reports, pulled between two rounds. -/
+/-- UDP's reports, pulled between two rounds. The transports have less to do, or UDP is settled. -/
 private theorem InEgress.pull (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
     ∃ handed next, sockets.udp.UdpSockets.pull_all p.udp s.sockets.udp s.ifaceState.stack.last_now = ok (handed, next) ∧
-      InEgress b Holds tick (s.withUdp next) ∧ egressLeft b tick (s.withUdp next) ≤ egressLeft b tick s := by
+      InEgress b Holds tick (s.withUdp next) ∧ egressLeft b tick (s.withUdp next) ≤ egressLeft b tick s ∧
+      (egressLeft b tick (s.withUdp next) < egressLeft b tick s ∨
+        UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick next.udp) := by
   obtain ⟨m, stands⟩ := live
   obtain ⟨handed, next, run, _⟩ := udp_pull_returns_tables p s.ifaceState.stack.last_now stands.reached.pollTables
-  have le := steps.udpPull stands.tick_small stands.reached.pollTables.udp run
+  obtain ⟨le, settles⟩ := steps.udpPull stands.tick_small stands.reached.pollTables.udp run
   obtain ⟨after, _, follows, _, _, _, _, _, _, _, there, synced, _⟩ :=
     public_poll_step_laws p |>.udpPull run m stands.reached stands.synced
-  rw [stands.clock, stands.base] at le
+  have settled := settles there.firsts_outbound
+  rw [stands.clock, stands.base] at le settled
   exact ⟨handed, next, run, ⟨after, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩,
-    Nat.add_le_add_left le _⟩
+    Nat.add_le_add_left le _, settled.imp_left (Nat.add_lt_add_left · _)⟩
+
+/-- The pull before a phase is taken again. -/
+private theorem InEgress.pulled (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
+    ∃ set, udpPulled p.udp s = ok set ∧ InEgress b Holds tick (s.withSockets set) ∧
+      egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s ∧
+      (egressLeft b tick (s.withSockets set) < egressLeft b tick s ∨
+        UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick set.udp.udp) := by
+  obtain ⟨_, _, run, live, le, settled⟩ := live.pull steps
+  exact ⟨_, by simp only [udpPulled, StackEffect.last_now_eq, run, Std.bind_ok, Std.uncurry_apply_pair], live, le, settled⟩
 
 /-- The pull after a retry, made or left out. -/
 private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
@@ -43,14 +58,15 @@ private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.Stat
   cases first with
   | false => exact ⟨_, rfl, live, Nat.le_refl _⟩
   | true =>
-    obtain ⟨_, us, pulled, live, le⟩ := live.pull steps
-    simp only [↓reduceIte, StackEffect.last_now_eq, pulled, Std.bind_ok, Std.uncurry_apply_pair]
-    exact ⟨_, rfl, live, le⟩
+    obtain ⟨set, run, live, le, _⟩ := live.pulled steps
+    exact ⟨set, run, live, le⟩
 
-/-- The transports have less to do, or no more, with the stack as it was and a message IP can send. -/
+/-- The transports have less to do. Or they have no more, the stack is as it was, and IP can send a
+message or UDP was not settled. -/
 private def Resumes (b : PublicBase p) (tick : U64) (s out : p.State) : Prop :=
   egressLeft b tick out < egressLeft b tick s ∨
-    (out.ifaceState.stack = s.ifaceState.stack ∧ StackEffect.owesNow out.ifaceState.stack = true)
+    (out.ifaceState.stack = s.ifaceState.stack ∧ (StackEffect.owesNow out.ifaceState.stack = true ∨
+      ¬ UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick s.sockets.udp.udp))
 
 /-- What is left to do: of the transports, then of IP. -/
 private noncomputable def phaseLeft (b : PublicBase p) (tick : U64) (s : p.State) : Nat × Nat :=
@@ -84,19 +100,35 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
     · split
       · rw [asked, Std.bind_ok]; exact ⟨_, rfl⟩
       · rw [Std.bind_ok]; exact ⟨_, rfl⟩
+  have clock : s.ifaceState.stack.last_now = tick := by obtain ⟨_, stands, _⟩ := at_; exact stands.clock
   have clocked := at_.facade (next := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) rfl
   have same : egressLeft b tick (s.withTcp { s.sockets.tcp with now := s.ifaceState.stack.last_now }) = egressLeft b tick s := rfl
   simp only [asked, waiting, Std.bind_ok, Std.uncurry_apply_pair]
   split
   swap
-  · exact ⟨_, rfl, clocked.between, Nat.le_of_eq same, fun owes => .inr ⟨rfl, owes⟩⟩
+  · exact ⟨_, rfl, clocked.between, Nat.le_of_eq same, fun owes => .inr ⟨rfl, .inl owes⟩⟩
   obtain ⟨went, next, marked, turned, live, work⟩ := clocked.turn steps sends now due waits before
   rw [same] at work
   dsimp only [EgressState.withTcp] at turned
   simp only [turned, Std.bind_ok, Std.uncurry_apply_pair]
   cases went with
   | Sent => exact ⟨_, rfl, live, work.2.1 (.inl rfl)⟩
-  | Nothing => exact ⟨_, rfl, live.between, work.1, fun owes => (work.2.2 rfl).symm.imp_right (⟨·, owes⟩)⟩
+  | Nothing =>
+    obtain ⟨resume, goes⟩ : ∃ resume, StackEffect.goesOn p.udp next.ifaceState.stack next.sockets.udp.udp waits = ok resume := by
+      obtain ⟨_, stands, _⟩ := live
+      obtain ⟨wake, run⟩ := udp_wake_returns (udpRowsOkOfLawful p.storage.udpLayer.rows) stands.reached.pollTables.udp.count
+      unfold StackEffect.goesOn
+      split
+      · exact ⟨_, rfl⟩
+      · split
+        · exact ⟨_, by erw [run]; rfl⟩
+        · exact ⟨_, rfl⟩
+    simp only [goes, Std.bind_ok]
+    refine ⟨_, rfl, live.between, work.1, ?_⟩
+    rintro rfl
+    refine (work.2.2 rfl).symm.imp_right fun ⟨kept, none_⟩ => ⟨kept, ?_⟩
+    refine (StackEffect.goesOn_true goes).imp_right fun ⟨asked, wake⟩ settled => ?_
+    exact settled _ (clock ▸ none_ asked) wake
   | Full => exact ⟨_, rfl, live.between, work.1, nofun⟩
   | Retry =>
     have fewer := work.2.1 (.inr rfl)
@@ -141,7 +173,8 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
     (udpEmpty tcpIdle before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ out changed resume,
       UntilBlockedRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty tcpIdle s before out changed resume ∧
       InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
-      (resume = true → Less (phaseLeft b tick out) (phaseLeft b tick s)) := by
+      (resume = true → Less (phaseLeft b tick out) (phaseLeft b tick s) ∨
+        ¬ UdpLayerTop.UdpSettled p.udp.fictionet_layer_udpmemoryMemoryInst tick s.sockets.udp.udp) := by
   have retrans := live.retrans_pos
   obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
   cases continues with
@@ -151,14 +184,16 @@ private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p
     obtain ⟨out, marked, resume, rounds, live, le, resumes⟩ :=
       AtTurn.rounds steps sends now udpEmpty tcpIdle changed ⟨m, stands, ready rfl _ _ stands.reached⟩
     refine ⟨out, marked, resume, .ready drained rounds, live, le, fun on => ?_⟩
-    rcases resumes on with less | ⟨same, owes⟩
-    · exact .left _ _ less
-    · rcases Nat.lt_or_eq_of_le le with less | equal
+    rcases resumes on with less | ⟨same, owes | unsettled⟩
+    · exact .inl (.left _ _ less)
+    · left
+      rcases Nat.lt_or_eq_of_le le with less | equal
       · exact .left _ _ less
       · dsimp only at same
         have fell := lower_drain_owes_burst_lt retrans drained (same ▸ owes)
         rw [← same] at fell
         exact Prod.lex_def.mpr (.inr ⟨equal, fell⟩)
+    · exact .inr unsettled
 
 /-- **The egress loop returns**, and leaves a live state. -/
 theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
@@ -177,10 +212,12 @@ theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver H
     obtain ⟨out, resumed, live⟩ := ResumeRun.of_progress (below := Less) (Prod.lex Nat.lt_wfRel Nat.lt_wfRel).wf
       (driver := p.driver) (now := now) (tcp := p.tcp) (udp := p.udp) (isIp := isIpMediumBool b.medium) (udpEmpty := udpEmpty)
       (tcpIdle := idle) (InEgress b Holds tick) (phaseLeft b tick) (fun start live => by
-        obtain ⟨set, pulled, live, le⟩ := live.pull_after_retry steps
-        obtain ⟨out, changed, resume, phase, live, _, less⟩ := live.phase steps sends now udpEmpty idle true
+        obtain ⟨set, pulled, live, le, settled⟩ := live.pulled steps
+        obtain ⟨out, changed, resume, phase, live, most, less⟩ := live.phase steps sends now udpEmpty idle true
         refine ⟨set, out, changed, resume, pulled, phase, live, fun on => ?_⟩
-        rcases Prod.lex_def.mp (less on) with less | ⟨same, less⟩
+        rcases settled with fell | settled
+        · exact .left _ _ (Nat.lt_of_le_of_lt most fell)
+        rcases Prod.lex_def.mp ((less on).resolve_right (· settled)) with less | ⟨same, less⟩
         · exact .left _ _ (Nat.lt_of_lt_of_le less le)
         · rcases Nat.lt_or_eq_of_le (Nat.le_trans (Nat.le_of_eq same) le) with fewer | equal
           · exact .left _ _ fewer

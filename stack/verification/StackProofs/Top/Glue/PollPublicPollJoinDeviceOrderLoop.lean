@@ -65,9 +65,13 @@ theorem egress_round_recorded {start : State} {prior : Bool} {result : EgressAdv
     have turned := turn_recorded turn
     simp only [uncurry_apply_pair] at returned
     cases went with
-    | Nothing | Sent | Full =>
+    | Sent | Full =>
       cases Library.ok_inj returned
       exact turned.imp fun _ _ again => by simp only [again, Std.bind_ok, uncurry_apply_pair]
+    | Nothing =>
+      obtain ⟨_, goes, returned⟩ := Library.bind_ok_inv returned
+      cases Library.ok_inj returned
+      exact turned.imp fun _ _ again => by simp only [again, goes, Std.bind_ok, uncurry_apply_pair]
     | Retry =>
       obtain ⟨⟨lower, _, _⟩, step, returned⟩ := Library.bind_ok_inv returned
       have lowered := turned.then (whole := fun x z => ∃ y, _ ∧ _) (lower_step_run step)
@@ -119,9 +123,9 @@ theorem until_blocked_recorded {start out : State} {before changed resume : Bool
     exact (lower_drain_recorded lower).then (egress_rounds_recorded turns) fun a _ _ again rest =>
       .ready (start := start.recorded a) again rest
 
-private theorem pull_after_retry_recorded {start : State} {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-    (pulled : pullAfterRetry udp start = ok ready) (l : List (PublicDeviceEntry D)) :
-    pullAfterRetry udp (start.recorded l) = ok ready := pulled
+private theorem pulled_recorded {start : State} {ready : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (pulled : udpPulled udp start = ok ready) (l : List (PublicDeviceEntry D)) :
+    udpPulled udp (start.recorded l) = ok ready := pulled
 
 theorem resume_recorded {start out : State} (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
     PublicRecordedRun driver now start.dev out.dev fun a b =>
@@ -134,9 +138,9 @@ theorem resume_recorded {start out : State} (run : ResumeRun driver now tcp udp 
       fun _ _ again => egress_phase_of_run again
   induction run with
   | stop pulled phase =>
-    exact (phased phase).imp fun a _ again => .stop (pull_after_retry_recorded pulled a) again
+    exact (phased phase).imp fun a _ again => .stop (pulled_recorded pulled a) again
   | again pulled phase _ ih =>
-    exact (phased phase).then ih fun a _ _ again rest => .again (pull_after_retry_recorded pulled a) again rest
+    exact (phased phase).then ih fun a _ _ again rest => .again (pulled_recorded pulled a) again rest
 
 /-- The whole egress loop, with the drain it starts with and the phases it resumes. -/
 theorem egress_loop_recorded {start out : State} {before changed : Bool}

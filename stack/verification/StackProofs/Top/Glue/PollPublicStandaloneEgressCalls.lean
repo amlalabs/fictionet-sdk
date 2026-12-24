@@ -107,7 +107,7 @@ theorem public_resolving_poll_egress_calls
       EgressQueueChoice tcp entry false tcpIdle ∧
       ColdWildcardResolvingCalls driver eff tcp udp isIp false tcpIdle c₀ facts₀ n (fun _ => True) (fun _ => True)
         (fun idle => ColdWildcardResolvingGuardedRound driver eff tcp udp isIp false idle c₀ facts₀ n fun _ => True)
-        (ColdWildcardResolvingGuardedPull udp c₀ facts₀ n fun _ => True)
+        (ColdWildcardResolvingGuardedReports udp c₀ facts₀ n fun _ => True)
         (.drain false) entry reached calls .ended mid final ∧
       EgressPollSwept tcp mid.sockets swept out.sockets ∧
       final.At udp c₀ facts₀ n out.sockets ∧

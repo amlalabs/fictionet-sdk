@@ -209,6 +209,7 @@ private theorem routed_send (r0 r1 : fictionet_layer_ip.routes.Route4) (hop : U3
   have input : synced.tcp.input = true := by rw [syncedTcp]
   have egress := routed_loopback_egress_sends_one configured afterSend r0 r1 ready
     { synced with udp_quiet := false } sent stamp frame sizedIdle due input noError waiting sentStep udpQuietStep
+    (bare_ip_loopback_empty_udp_wake sentRows drained empty)
   have complete := bare_ip_loopback_finish_sent configured afterSend { synced with udp_quiet := false }
     sent stamp frame (by change synced.tcp.pending = false; rw [syncedTcp]; exact idle.tcpFacade.1)
     (by change synced.tcp.room_given = false; rw [syncedTcp]; exact idle.tcpFacade.2) egress

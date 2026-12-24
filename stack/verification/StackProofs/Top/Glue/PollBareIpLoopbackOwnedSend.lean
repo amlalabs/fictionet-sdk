@@ -262,6 +262,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   have input : synced.tcp.input = true := by rw [syncedTcp]
   have egress := bare_ip_loopback_egress_sends_one s afterSend { synced with udp_quiet := false }
     sent stamp frame lower turn sizedIdle due input noError waiting sentStep udpQuietStep
+    (bare_ip_loopback_empty_udp_wake sentRows drained empty)
   have complete := bare_ip_loopback_finish_sent s afterSend { synced with udp_quiet := false }
     sent stamp frame (by change synced.tcp.pending = false; rw [syncedTcp]; exact idle.tcpFacade.1)
     (by change synced.tcp.room_given = false; rw [syncedTcp]; exact idle.tcpFacade.2) egress

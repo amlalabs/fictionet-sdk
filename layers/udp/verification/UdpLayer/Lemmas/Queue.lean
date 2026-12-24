@@ -436,8 +436,8 @@ structure CheckSourcesOut (q : Queue M P) (es : List Meta) (pay : Slice U8) (s4 
   tail : q'.tail = q.tail
   /-- The queue holds `es'`. -/
   view : View refM refP q' es' met' pay
-  /-- Each entry has at most its source check changed. -/
-  same_but : List.Forall₂ (SameBut s4 s6 a) es es'
+  /-- Each entry's source is checked again. -/
+  rechecked : List.Forall₂ (QueueRechecked s4 s6 a) es es'
 
 /-- `check_sources` leaves the queue holding the same entries but for their
 source checks. -/
@@ -459,23 +459,23 @@ theorem check_sources_view
   have hml' := hlo.length
   have hnew := hlo.after
   have hpick : ∀ j (hj : j < es.length), ∃ m', met'.val[(q.start.val + j) % met.length]? = some m' ∧
-      SameBut s4 s6 a es[j] m' := fun j hj => by
+      QueueRechecked s4 s6 a es[j] m' := fun j hj => by
     rw [← hml]
     obtain ⟨m', hRead, hRechecked⟩ := hnew j hj (Nat.zero_le _)
-    exact ⟨m', hRead, hRechecked.sameBut⟩
+    exact ⟨m', hRead, hRechecked⟩
   choose f hf using hpick
   set es' := List.ofFn (fun j : Fin es.length => f j.val j.isLt) with hes'
   have hlen' : es'.length = es.length := by simp [hes']
   refine ⟨{ q with «meta» := t' }, es', met', {
     call := ?_, payload := rfl, start := rfl, len := rfl,
-    tail := rfl, view := ?_, same_but := ?_ }⟩
+    tail := rfl, view := ?_, rechecked := ?_ }⟩
   · unfold Queue.check_sources
     simp only [v.hmeta, bind_ok, hloop]
   · have hrun : es'.map run = es.map run := by
       apply List.ext_getElem (by simp [hlen'])
       intro j h1 h2
       simp only [List.getElem_map, hes', List.getElem_ofFn]
-      have he := (hf j (by simpa using h2)).2.rest
+      have he := (hf j (by simpa using h2)).2.1
       rw [he]; rfl
     refine {
       hmeta := hm', hpay := v.hpay, entries := by rw [hml']; exact v.entries,
@@ -524,8 +524,8 @@ structure CheckSourceOut (s : Socket M P) (es : List Meta) (pay : Slice U8) (s4 
   tx_tail : s'.tx.tail = s.tx.tail
   /-- It holds `es'`. -/
   view : View refM refP s'.tx es' met' pay
-  /-- Each entry has at most its source check changed. -/
-  same_but : List.Forall₂ (SameBut s4 s6 a) es es'
+  /-- Each entry's source is checked again. -/
+  rechecked : List.Forall₂ (QueueRechecked s4 s6 a) es es'
 
 /-- `Socket::check_source` changes only the socket's checked flags and the
 source checks of its queued sends: its port, addresses, receive queue and
@@ -548,7 +548,7 @@ theorem check_source_view
         tx := q' }, es', met',
       { call := ?_, port := rfl, address := ha.symm, remote := rfl, rx := rfl, deferred := rfl,
         bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
-        tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
+        tx_tail := hqo.tail, view := hqo.view, rechecked := hqo.rechecked }⟩
     unfold Socket.check_source
     simp [ha, hc4, hc6, hq]
   · have hca := UdpEffect.check_eq reads s4 s6 a'
@@ -556,13 +556,13 @@ theorem check_source_view
     · refine ⟨{ s with checked4 := UdpEffect.checkOf s4 s6 a (.V4 o), checked6 := SourceCheck.Unchecked, tx := q' }, es', met',
         { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
           bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
-          tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
+          tx_tail := hqo.tail, view := hqo.view, rechecked := hqo.rechecked }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
     · refine ⟨{ s with checked4 := SourceCheck.Unchecked, checked6 := UdpEffect.checkOf s4 s6 a (.V6 o), tx := q' }, es', met',
         { call := ?_, port := rfl, address := rfl, remote := rfl, rx := rfl, deferred := rfl,
           bootstrap := rfl, wait_v6 := rfl, tx_payload := hqo.payload, tx_start := hqo.start, tx_len := hqo.len,
-          tx_tail := hqo.tail, view := hqo.view, same_but := hqo.same_but }⟩
+          tx_tail := hqo.tail, view := hqo.view, rechecked := hqo.rechecked }⟩
       unfold Socket.check_source
       simp [ha, hca, hq]
 

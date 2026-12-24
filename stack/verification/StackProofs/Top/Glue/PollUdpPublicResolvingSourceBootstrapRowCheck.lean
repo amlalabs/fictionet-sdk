@@ -81,8 +81,8 @@ theorem udpRowSettled_of_check (storage : UdpStorageLaws mem) {s4 : U32} {s6 : U
     by rw [made.1], made.2⟩
   obtain ⟨rfl, rfl⟩ := udpTxView_unique view v
   refine ⟨es', met', by rw [made.1]; exact out.view, ?_⟩
-  obtain ⟨len, each⟩ := List.forall₂_iff_get.mp out.same_but
+  obtain ⟨len, each⟩ := List.forall₂_iff_get.mp out.rechecked
   exact List.forall₂_iff_get.mpr ⟨len, fun k lt lt' =>
-    settled_of_sameBut (families _ met pay₁ view _ (List.getElem_mem lt)) (each k lt lt')⟩
+    settled_of_sameBut (families _ met pay₁ view _ (List.getElem_mem lt)) (each k lt lt').sameBut⟩
 
 end StackGlue.Poll

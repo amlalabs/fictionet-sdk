@@ -9,6 +9,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::udp::{SendRefusal, UdpError};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 use fictionet_net::{Limits, Net, OwnedNet, UdpMetadata};
@@ -148,4 +149,81 @@ fn a_datagram_whose_source_is_given_back_before_a_poll_is_sent_or_reported() {
         }
     }
     assert!(lost.is_empty(), "lost without a report: {lost:#?}");
+}
+
+/// The addresses 10.0.0.1, 10.0.0.2 and fd00::1.
+fn held() -> [IpCidr; 3] {
+    [(false, 1, 24), (false, 2, 24), (true, 1, 64)]
+        .map(|(v6, last, prefix)| IpCidr::new(address(v6, last), prefix).unwrap())
+}
+
+/// A datagram's family, the last octet of its source, and its data.
+type Queued = (bool, u8, &'static [u8]);
+
+/// One socket queues `queued`, then the host holds `after`. What one poll
+/// sends and what the socket reads after it. The poll leaves nothing to do
+/// at its own time.
+fn one_poll(
+    queued: &[Queued],
+    after: &[IpCidr],
+    egress_alone: bool,
+) -> (Vec<Vec<u8>>, Option<UdpError>) {
+    let mut link = Link::default();
+    let mut net = host(&mut link);
+    net.set_ip_addrs(&held()).unwrap();
+    // The IPv6 address is the host's once its uniqueness test has ended.
+    for ms in (0..5000).step_by(10) {
+        net.poll(Instant::from_millis(ms), &mut link);
+    }
+    link.sent.clear();
+    let now = Instant::from_millis(5000);
+    let socket = net.bind_udp(1000).unwrap();
+    for &(v6, last, data) in queued {
+        let to = IpEndpoint::new(address(v6, 9), 2000);
+        let to = UdpMetadata::new(to, Some(address(v6, last)));
+        net.udp_mut(&socket).send_to(data, to).unwrap();
+    }
+    net.set_ip_addrs(after).unwrap();
+    if egress_alone {
+        net.poll_egress(now, &mut link);
+    } else {
+        net.poll(now, &mut link);
+    }
+    let sent = link
+        .sent
+        .iter()
+        .map(|p| p[if p[0] >> 4 == 6 { 48 } else { 28 }..].to_vec())
+        .collect();
+    let again = net.poll_at(now);
+    assert!(
+        again.is_none_or(|at| at > now),
+        "asks for {again:?} after a poll at {now:?}"
+    );
+    (sent, net.udp_mut(&socket).take_error().unwrap())
+}
+
+#[test]
+fn a_datagram_behind_one_that_goes_is_refused_in_the_same_poll() {
+    let [one, _, six] = held();
+    let cases: [([Queued; 3], &[IpCidr]); 2] = [
+        (
+            [
+                (false, 1, b"first"),
+                (true, 1, b"gone"),
+                (false, 1, b"last"),
+            ],
+            &[one],
+        ),
+        (
+            [(true, 1, b"first"), (false, 2, b"gone"), (true, 1, b"last")],
+            &[one, six],
+        ),
+    ];
+    for (queued, after) in cases {
+        for egress_alone in [false, true] {
+            let (sent, error) = one_poll(&queued, after, egress_alone);
+            assert_eq!(sent, [b"first".to_vec(), b"last".to_vec()]);
+            assert_eq!(error, Some(UdpError::Refused(SendRefusal::Arguments)));
+        }
+    }
 }

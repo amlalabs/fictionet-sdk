@@ -126,7 +126,7 @@ theorem bare_ip_loopback_egress_quiet_after
     apply thenOk2 (a := ss.udp) (b := false) (by rw [ite_eq_left rfl])
     have owes : StackEffect.owesNow ifc.stack = false :=
       StackEffect.owesNow_empty hQuiet.ipIcmpLen
-    rw [ite_eq_left rfl]; exact thenOk5 hTurn (by simp only [StackEffect.quiet_eq, owes, Bool.or_false, Std.bind_ok])
+    rw [ite_eq_left rfl]; exact thenOk5 hTurn (by simp only [StackEffect.quiet_unasked, owes, Bool.or_false, Std.bind_ok])
   have hUntil : iface.egress.InterfaceOf.egress_until_blocked true true false
       bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem ifc loopbackZeroInstant ⟨[], none⟩
       ss true = ok ((true, false), ifc, ⟨[], none⟩, ssDone) := by

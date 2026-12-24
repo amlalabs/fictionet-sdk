@@ -89,8 +89,8 @@ structure EgressLinkDeviceLaws
     match result with
     | .next next _ => EgressLinkDeviceReached driver now live start next history
     | .stop out _ _ => EgressLinkDeviceReached driver now live start out history
-  retryPull : ∀ {start : State} {set : Sockets} {history : List PollLinkEv},
-    pullAfterRetry udp start = ok set → live start history →
+  pull : ∀ {start : State} {set : Sockets} {history : List PollLinkEv},
+    udpPulled udp start = ok set → live start history →
     live {start with sockets := set} history
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
@@ -130,13 +130,13 @@ theorem resume_run_link_device_reached
     EgressLinkDeviceReached driver now live start out history := by
   induction run generalizing history with
   | @stop start finish set changed pulled phase =>
-    have afterPull := laws.retryPull pulled initial
+    have afterPull := laws.pull pulled initial
     have reached := until_blocked_link_device_reached laws
       (egress_phase_to_run (start := {start with sockets := set}) phase) afterPull
     exact reached
   | @again start middle finish set changed pulled phase rest ih =>
     have first := until_blocked_link_device_reached laws
-      (egress_phase_to_run (start := {start with sockets := set}) phase) (laws.retryPull pulled initial)
+      (egress_phase_to_run (start := {start with sockets := set}) phase) (laws.pull pulled initial)
     exact first.then fun _ middleLive => ih middleLive
 
 /-- The actual scheduler's device trace is ordered by its selected turns and

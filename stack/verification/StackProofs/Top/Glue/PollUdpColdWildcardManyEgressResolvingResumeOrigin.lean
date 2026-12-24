@@ -58,7 +58,7 @@ theorem ColdWildcardResolvingCalls.report_from {a b : EgressLoopAt} {s out : Sta
       ((∃ before result, seen.place = .turns before ∧
           egressRound isIp udpEmpty tcpIdle driver now tcp udp seen.start before = ok result ∧
           Round tcpIdle seen.start before seen.history result seen.final seen.reports) ∨
-        (seen.place = .pull ∧ pullAfterRetry udp seen.start = ok seen.out.sockets ∧
+        (seen.place = .pull ∧ udpPulled udp seen.start = ok seen.out.sockets ∧
           Pull seen.start seen.history seen.out.sockets seen.final seen.reports)) := by
   obtain ⟨seen, member, handed⟩ := List.mem_flatMap.mp handed
   refine ⟨seen, member, handed, ?_⟩

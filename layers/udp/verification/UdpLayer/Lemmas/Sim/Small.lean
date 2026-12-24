@@ -197,7 +197,7 @@ theorem check_source_row
   have hd := hcso.deferred
   have hb := hcso.bootstrap
   have v' := hcso.view
-  have hsb := hcso.same_but
+  have hsb := hcso.rechecked.imp fun _ _ h => h.sameBut
   subst h4 h6
   exact ⟨s', hck,
     { port := hp, address := ha, remote := hr, rx := hrx, deferred := hd, bootstrap := hb,

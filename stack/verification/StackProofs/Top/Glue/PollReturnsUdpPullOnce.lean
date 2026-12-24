@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollReturnsUdpWork
 import UdpLayer.Top.PullIdle
+import UdpLayer.Top.PullSettles
 import UdpLayer.Top.UnsendableDropped
 
 /-! # One pull of UDP, from any table that reads back
@@ -141,6 +142,28 @@ theorem udp_pull_lowers (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaIn
       have equal' : burst mem n { s1 with rows := t } = burst mem n { s1 with rows := rows' } := equal
       omega
 
+/-- A pull that answers nothing leaves less to pull at this clock, or leaves UDP settled. -/
+theorem udp_pull_quiet_settles (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem) {n : Usize} {u next : UdpState} {now : U64}
+    (table : UdpTableReads mem n u) (early : now < core.num.U64.MAX) (pull : (UdpTakes mem).pull u now = ok (.Nothing, next))
+    (firsts : FirstsOutbound mem next) :
+    udpEgressWork mem n now next < udpEgressWork mem n now u ∨ UdpSettled mem now next := by
+  have laws := udpRowsOkOfLawful storage.rows
+  obtain ⟨s1, r, select⟩ := udp_select_run laws table.count now
+  have table1 := udp_kept_reads laws table select.count select.frame select.rows
+  obtain settled | ⟨i, _, turn, defer⟩ := udp_pull_settles storage.metas storage.rows table.addresses (fun s2 turn sock next_ row => by
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (select.run.symm.trans next_.select)
+    exact table1.views turn sock (select.chosen turn rfl).1 row) pull firsts
+  · exact .inr settled
+  · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (select.run.symm.trans turn.select)
+    have free_ : u.send_error = none := by
+      cases owed : u.send_error with
+      | none => rfl
+      | some why =>
+        obtain ⟨_, _, run, _⟩ := pull_owed_returns laws table owed now
+        cases pulls_of_pull mem pull with
+        | idle free _ | empty free _ _ | ready free _ _ _ | judged free _ _ _ _ => rw [owed] at free; cases free
+    exact .inl ((udp_select_chosen laws early table free_ select).deferred_lowers laws early defer).2
+
 /-- One pull of the socket set. -/
 theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
@@ -149,12 +172,20 @@ theorem udp_pull_once_returns {UE : Type} {udp : sockets.UdpMemory UM UE U P Row
     {us : sockets.udp.UdpSockets UM UE U P Rows Addr}
     (table : UdpTableReads udp.fictionet_layer_udpmemoryMemoryInst n us.udp) (now : U64) :
     ∃ had next, sockets.udp.UdpSockets.pull_once udp us now = ok (had, next) ∧
-      UdpPulledOnce udp.fictionet_layer_udpmemoryMemoryInst n now us.udp had next.udp := by
+      UdpPulledOnce udp.fictionet_layer_udpmemoryMemoryInst n now us.udp had next.udp ∧
+      (had = false → now < core.num.U64.MAX → FirstsOutbound udp.fictionet_layer_udpmemoryMemoryInst next.udp →
+        udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n now next.udp <
+            udpEgressWork udp.fictionet_layer_udpmemoryMemoryInst n now us.udp ∨
+          UdpSettled udp.fictionet_layer_udpmemoryMemoryInst now next.udp) := by
   obtain ⟨p, out, pull, left⟩ := udp_pull_lowers (Lawful.of_chain storage.metas) (udpRowsOkOfLawful storage.rows) table now
   obtain ⟨next, once, after⟩ := pull_once_of_pull entries us pull
-  exact ⟨_, next, once, by rw [after.udp_eq]; exact left⟩
+  refine ⟨_, next, once, by rw [after.udp_eq]; exact left, fun quiet early firsts => ?_⟩
+  obtain rfl : p = .Nothing := by cases p <;> first | rfl | cases quiet
+  rw [after.udp_eq] at firsts ⊢
+  exact udp_pull_quiet_settles storage table early pull firsts
 
 #print axioms udp_pull_lowers
+#print axioms udp_pull_quiet_settles
 #print axioms udp_pull_once_returns
 
 end StackGlue.Poll

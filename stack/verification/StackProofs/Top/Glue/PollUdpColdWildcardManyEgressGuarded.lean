@@ -66,8 +66,8 @@ structure ColdWildcardEgressGuardedLaws
     match result with
     | .next next _ => history.ReachesGuarded ready udp c₀ facts₀ n next
     | .stop out _ _ => history.ReachesGuarded ready udp c₀ facts₀ n out
-  retryPull : ∀ {start : State} {set : Sockets} {history : ColdWildcardEgressHistory},
-    pullAfterRetry udp start = ok set →
+  pull : ∀ {start : State} {set : Sockets} {history : ColdWildcardEgressHistory},
+    udpPulled udp start = ok set →
     ready start → history.At udp c₀ facts₀ n start.sockets →
     history.ReachesGuarded ready udp c₀ facts₀ n { start with sockets := set }
   finish : ∀ {start : State} {set : Sockets} {swept : Bool},
@@ -114,11 +114,11 @@ theorem coldWildcardMany_guarded_resume_run
     history.ReachesGuarded ready udp c₀ facts₀ n out := by
   induction run generalizing history with
   | @stop start finish set changed pulled phase =>
-    exact coldWildcardGuarded_reach_then (laws.retryPull pulled startReady initial)
+    exact coldWildcardGuarded_reach_then (laws.pull pulled startReady initial)
       fun _ pulledReady atPulled => coldWildcardMany_guarded_until_blocked_run laws
         (egress_phase_to_run (start := { start with sockets := set }) phase) pulledReady atPulled
   | @again start middle finish set changed pulled phase rest ih =>
-    have pulledState := laws.retryPull pulled startReady initial
+    have pulledState := laws.pull pulled startReady initial
     have throughPhase : history.ReachesGuarded ready udp c₀ facts₀ n middle :=
       coldWildcardGuarded_reach_then pulledState fun _ pulledReady atPulled =>
         coldWildcardMany_guarded_until_blocked_run laws

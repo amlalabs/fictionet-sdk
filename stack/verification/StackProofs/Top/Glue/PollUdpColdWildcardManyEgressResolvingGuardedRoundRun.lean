@@ -73,6 +73,21 @@ theorem ColdWildcardResolvingGuardedNativeLaws.lowerDrain
   | blocked step => exact .blocked step (laws.lowerStep step initial)
   | sent step _ ih => exact .sent step (laws.lowerStep step initial) (ih (laws.lowerStep step initial))
 
+/-- UDP's native pull, with its reads. -/
+theorem coldWildcardResolving_guarded_reports
+    (laws : ColdWildcardResolvingGuardedNativeLaws driver now tcp udp isIp c₀ facts₀ n ready)
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
+    {start : State} {set : Sockets} (run : udpPulled udp start = ok set)
+    {history : ColdWildcardResolvingHistory}
+    (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
+    ∃ final reports, ColdWildcardResolvingGuardedReports udp c₀ facts₀ n ready start history set final reports := by
+  obtain ⟨tick, handed, after, clock, pulled, rfl⟩ := udpPulled_ran run
+  obtain rfl := Library.ok_inj clock
+  obtain ⟨final, reads, last, frame, done, at_⟩ :=
+    coldWildcardResolving_egress_pull_all storage sendFacts pulled initial
+  exact ⟨_, _, .taken clock pulled frame done (laws.pull clock pulled startReady initial) at_⟩
+
 /-- The native `pullAfterRetry`, with the reads of the pull it made, or the same
 sockets when it made none. -/
 theorem coldWildcardResolving_guarded_pull_after_retry
@@ -83,12 +98,10 @@ theorem coldWildcardResolving_guarded_pull_after_retry
     {history : ColdWildcardResolvingHistory}
     (startReady : ready start) (initial : history.At udp c₀ facts₀ n start.sockets) :
     ∃ final reports, ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready start history set final reports := by
-  rcases pullAfterRetry_cases run with ⟨goes, rfl⟩ | ⟨tick, handed, after, goes, clock, pulled, rfl⟩
+  obtain ⟨goes, rfl⟩ | ⟨goes, run⟩ := pullAfterRetry_pulled run
   · exact ⟨_, _, .skipped goes startReady initial⟩
-  · obtain rfl := Library.ok_inj clock
-    obtain ⟨final, reads, last, frame, done, at_⟩ :=
-      coldWildcardResolving_egress_pull_all storage sendFacts pulled initial
-    exact ⟨_, _, .pulled goes clock pulled frame done (laws.pull clock pulled startReady initial) at_⟩
+  · obtain ⟨_, _, taken⟩ := coldWildcardResolving_guarded_reports laws storage sendFacts run startReady initial
+    exact ⟨_, _, .pulled goes taken⟩
 
 /-- The native `egress_round`, from the state it was called on to the result it
 returned. -/
@@ -131,8 +144,11 @@ theorem coldWildcardResolving_guarded_egress_round
         before history went ⟨iface1, dev1, sockets1⟩ marked1 middle := ⟨⟨due, waits, asked, active, turned⟩, path⟩
     cases went with
     | Sent => cases Library.ok_inj run; exact ⟨_, _, .sent turn⟩
-    | Nothing => cases Library.ok_inj run; exact ⟨_, _, .ended (.inl rfl) turn⟩
-    | Full => cases Library.ok_inj run; exact ⟨_, _, .ended (.inr rfl) turn⟩
+    | Nothing =>
+      obtain ⟨_, goes, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run
+      exact ⟨_, _, .ended (out := ⟨iface1, dev1, sockets1⟩) turn asked goes⟩
+    | Full => cases Library.ok_inj run; exact ⟨_, _, .full turn⟩
     | Retry =>
       obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
       simp only [Std.uncurry_apply_pair] at run
@@ -181,6 +197,7 @@ theorem coldWildcardResolving_guarded_egress_round
     exact ⟨_, _, .idle asked clockReady clockAt⟩
 
 #print axioms ColdWildcardResolvingGuardedNativeLaws.lowerDrain
+#print axioms coldWildcardResolving_guarded_reports
 #print axioms coldWildcardResolving_guarded_pull_after_retry
 #print axioms coldWildcardResolving_guarded_egress_round
 

@@ -60,12 +60,12 @@ inductive PhaseSteps (start : p.State) (before : Bool) : Steps → Prop
 /-- `resume_egress`: a phase again, for as long as one ended in a retry. -/
 inductive ResumeSteps : p.State → Steps → Prop
   | stop {start finish : p.State} {set : p.Sockets} {changed : Bool} {steps : Steps}
-      (pulled : pullAfterRetry p.udp start = ok set)
+      (pulled : udpPulled p.udp start = ok set)
       (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp
         start.ifaceState now start.dev set true = ok ((changed, false), finish.toTuple))
       (made : PhaseSteps p isIp udpEmpty tcpIdle now (start.withSockets set) true steps) : ResumeSteps start steps
   | again {start mid : p.State} {set : p.Sockets} {changed : Bool} {steps rest : Steps}
-      (pulled : pullAfterRetry p.udp start = ok set)
+      (pulled : udpPulled p.udp start = ok set)
       (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp
         start.ifaceState now start.dev set true = ok ((changed, true), mid.toTuple))
       (made : PhaseSteps p isIp udpEmpty tcpIdle now (start.withSockets set) true steps)

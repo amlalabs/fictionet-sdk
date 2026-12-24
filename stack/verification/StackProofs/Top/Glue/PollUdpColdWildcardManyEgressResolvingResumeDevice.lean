@@ -60,7 +60,7 @@ theorem ColdWildcardResolvingResumeLaws.of_link_device {origin : State} {links :
         ∃ added lookupAdded, final.base.events = history.base.events.append added ∧
           final.log = history.log ++ lookupAdded)
     (pull : ∀ {start : State} {set : Sockets} {history : ColdWildcardResolvingHistory},
-      pullAfterRetry udp start = ok set → Linked live origin links start → history.At udp c₀ facts₀ n start.sockets →
+      udpPulled udp start = ok set → Linked live origin links start → history.At udp c₀ facts₀ n start.sockets →
       ∃ final reports, Pull start history set final reports ∧ Linked live origin links { start with sockets := set } ∧
         final.At udp c₀ facts₀ n set ∧
         ∃ added lookupAdded, final.base.events = history.base.events.append added ∧

@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollRankLowerIp
 import StackProofs.Effect.Tx.FrameLen
 
-/-! Concrete lower-drain rank and `EgressCalls.lower` discharge across Link
+/-! Concrete lower-drain rank across Link
 emits, ARP/ND resolution retries, `emit_link -> Ip.lower_progress`, and IP
 emits. -/
 
@@ -348,28 +348,18 @@ theorem lower_drain_of_step_progress
       exact ⟨stack, dev', continues, changed, .sent hstep hrest, hfinal⟩
   exact hrec (lowerDrainRank s) s dev before rfl initial
 
-/-- Direct discharge of `PollEgressProgress.EgressCalls.lower` from one-step
-`lower_step` totality and preservation on `EgressState`. -/
-theorem egressCalls_lower_of_step_progress
-    {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
-    (driver : device.Device D) (now : time.Instant)
-    {live : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
-    (retransPos : ∀ st, live st → 0 < st.ifaceState.stack.link.nd.retrans_ms.val)
-    (stepOk : ∀ st, live st →
-      ∃ answer next nextDev,
-        iface.egress.InterfaceOf.lower_step driver st.ifaceState.stack now st.dev =
-          ok (answer, next, nextDev) ∧
-        live { st with ifaceState := { st.ifaceState with stack := next }, dev := nextDev })
-    (start : EgressState R MB D TM UM TE UE B G C O U P Rows Addr)
-    (before : Bool) (initial : live start) :
-    ∃ stack dev continues changed,
-      LowerDrain driver now start.ifaceState.stack start.dev before stack dev continues changed ∧
-      live { start with ifaceState := { start.ifaceState with stack }, dev } :=
-  lower_drain_of_step_progress driver now
-    (live := fun s d => live { start with ifaceState := { start.ifaceState with stack := s }, dev := d })
-    (fun _ _ h => retransPos _ h)
-    (fun _ _ h => stepOk _ h)
-    before initial
+/-- A drain keeps the clock when each of its steps does. -/
+theorem lower_drain_keeps_last_now_of_step
+    {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
+    (stepClock : ∀ (stack stack' : Stack R MB) (dev dev' : D) (went : iface.Went),
+      iface.egress.InterfaceOf.lower_step driver stack now dev = ok (went, stack', dev') →
+      stack'.last_now = stack.last_now)
+    {s out : Stack R MB} {dev outDev : D} {before cont ch : Bool}
+    (drain : LowerDrain driver now s dev before out outDev cont ch) :
+    out.last_now = s.last_now := by
+  induction drain with
+  | idle step | retry step | blocked step => exact stepClock _ _ _ _ _ step
+  | sent step _ ih => exact ih.trans (stepClock _ _ _ _ _ step)
 
 #print axioms topRel_retrans_pos
 #print axioms disabledV6EthRel_retrans_pos
@@ -377,6 +367,6 @@ theorem egressCalls_lower_of_step_progress
 #print axioms lower_step_keeps_last_now
 #print axioms lower_step_sent_rank_lt
 #print axioms lower_drain_of_step_progress
-#print axioms egressCalls_lower_of_step_progress
+#print axioms lower_drain_keeps_last_now_of_step
 
 end StackGlue.Poll

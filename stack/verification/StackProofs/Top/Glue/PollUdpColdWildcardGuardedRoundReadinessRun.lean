@@ -43,21 +43,6 @@ theorem ColdWildcardResolvingGuardedNativeLaws.unconditional
     pull := fun _ _ _ _ => trivial
     finish := fun _ _ => trivial }
 
-/-- A pull receipt with a condition that holds where the pull began and that the
-native `pull_all` keeps. -/
-theorem ColdWildcardResolvingGuardedPull.with_ready {any ready : State → Prop} {state : State}
-    {history final : ColdWildcardResolvingHistory} {set : Sockets} {reports : List Ab}
-    (pull : ColdWildcardResolvingGuardedPull udp c₀ facts₀ n any state history set final reports)
-    (atStart : ready state)
-    (keeps : ∀ {after : UdpSockets} {tick : U64} {handed : Bool},
-      Stack.impl.last_now state.ifaceState.stack = ok tick →
-      sockets.udp.UdpSockets.pull_all udp state.sockets.udp tick = ok (handed, after) →
-      ready { state with sockets := { state.sockets with udp := after } }) :
-    ColdWildcardResolvingGuardedPull udp c₀ facts₀ n ready state history set final reports := by
-  cases pull with
-  | skipped udpNext _ at_ => exact .skipped udpNext atStart at_
-  | pulled tcpNext clock run frame done _ at_ => exact .pulled tcpNext clock run frame done (keeps clock run) at_
-
 /-- The native `egress_round`, from a state ready for a turn to the result it
 returned. -/
 theorem coldWildcard_guarded_round_readiness
@@ -88,9 +73,12 @@ theorem coldWildcard_guarded_round_readiness
   | sent turn =>
     obtain ⟨_, _, leg⟩ := turned turn
     exact ⟨_, _, _, _, .sent turn ⟨⟨leg.atOut.1, leg.atOut.2 rfl⟩, leg.device⟩⟩
-  | ended which turn =>
+  | ended turn asked goes =>
     obtain ⟨_, _, leg⟩ := turned turn
-    exact ⟨_, _, _, _, .ended which turn ⟨leg.atOut.1, leg.device⟩⟩
+    exact ⟨_, _, _, _, .ended turn asked goes ⟨leg.atOut.1, leg.device⟩⟩
+  | full turn =>
+    obtain ⟨_, _, leg⟩ := turned turn
+    exact ⟨_, _, _, _, .full turn ⟨leg.atOut.1, leg.device⟩⟩
   | lowerEnded turn notSent room lower _ =>
     obtain ⟨_, _, leg⟩ := turned turn
     obtain ⟨_, _, lowered⟩ := (laws.lower lower leg.atOut.1).leg
@@ -127,7 +115,6 @@ theorem coldWildcard_guarded_round_readiness
       (pull.with_ready ⟨atDrain.1, atDrain.2 rfl⟩ fun clock run => ⟨laws.pull clock run atDrain.1, atDrain.2 rfl⟩)⟩
 
 #print axioms ColdWildcardResolvingGuardedNativeLaws.unconditional
-#print axioms ColdWildcardResolvingGuardedPull.with_ready
 #print axioms coldWildcard_guarded_round_readiness
 
 end StackGlue.Poll

@@ -1,8 +1,9 @@
 import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 import UdpLayer.Effect.Protocol
+import UdpLayer.Effect.Pull
 import UdpLayer.Effect.SendOf
 
-/-! # Effect of `prepare` on the fixed header fields
+/-! # Effect of `prepare` on the fixed header fields, and when it gives nothing
 
 Every header `prepare` returns comes from `send_of`, so it asks IP for no receiver limit and UDP's
 protocol number. -/
@@ -70,5 +71,56 @@ theorem prepare_fixed {X M P R AD : Type}
             obtain ⟨rfl, -⟩ := prepared
             have ⟨noLimit, proto⟩ := send_of_fixed run
             exact ⟨noLimit, proto.trans (UScalar.eq_of_val_eq UdpLayerSend.protocol_val)⟩
+
+open UdpLayerSim in
+/-- With no refusal owed, `prepare` gives nothing only when the socket whose turn it is has no
+datagram that can go as it stands, or no socket has its turn. Only the choice of the sender is written. -/
+theorem prepare_none {X M P R AD : Type} {mem : memory.Memory X M P R AD} {s s' : Udp X M P R AD} {now : U64}
+    (free : s.send_error = none)
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (none, s')) :
+    ∃ turn s1, NextTurn mem s now turn s1 ∧ s' = { s1 with chosen := core.num.Usize.MAX } ∧
+      ∀ at_, turn = some at_ → Udp.first mem s1 at_ = ok none ∨
+        ∃ m, Udp.first mem s1 at_ = ok (some m) ∧ CanGo mem s1 m false := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at run
+  simp only [free] at run
+  obtain ⟨⟨s1, turn⟩, select, run⟩ := Library.bind_ok_inv run
+  have next := nextTurn_of_select mem select
+  cases turn with
+  | none => exact ⟨none, s1, next, (Library.ok_pair_inj run).2.symm, nofun⟩
+  | some at1 =>
+    obtain ⟨head, first, run⟩ := Library.bind_ok_inv run
+    refine ⟨some at1, s1, next, ?_⟩
+    cases head with
+    | none =>
+      refine ⟨(Library.ok_pair_inj run).2.symm, ?_⟩
+      rintro _ ⟨⟩
+      exact .inl first
+    | some m =>
+      obtain ⟨b, source, run⟩ := Library.bind_ok_inv run
+      suffices left : s' = { s1 with chosen := core.num.Usize.MAX } ∧ CanGo mem s1 m false by
+        refine ⟨left.1, ?_⟩
+        rintro _ ⟨⟩
+        exact .inr ⟨m, first, left.2⟩
+      cases b with
+      | true =>
+        simp only [↓reduceIte] at run
+        unfold Udp.prepare_unspecified at run
+        obtain ⟨can, sendable, run⟩ := Library.bind_ok_inv run
+        cases can with
+        | false => exact ⟨(Library.ok_pair_inj run).2.symm, .acquiring source sendable⟩
+        | true =>
+          simp only [↓reduceIte] at run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          cases (Library.ok_pair_inj run).1
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at run
+        obtain ⟨can, sendable, run⟩ := Library.bind_ok_inv run
+        cases can with
+        | false => exact ⟨(Library.ok_pair_inj run).2.symm, .sourced source sendable⟩
+        | true =>
+          simp only [↓reduceIte] at run
+          iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          cases (Library.ok_pair_inj run).1
 
 end UdpEffect

@@ -88,13 +88,20 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
   exact .quiet ((PublicPollRan.madeNone at_ (laws.udpPull run m at_ here.synced)).weaken (fun _ h => h)
     fun n base at_ synced => keeps n base at_ ⟨synced, by rw [base]; exact here.medium⟩)
 
+/-- UDP's pull before a phase is taken again. -/
+private theorem pulled_sent {start : p.State} {set : p.Sockets} (run : udpPulled p.udp start = ok set)
+    {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
+    PublicSent p now start (start.withSockets set) m (PublicNoSteps p) (PublicInLoop p isIp (start.withSockets set)) := by
+  obtain ⟨_, _, _, clock, pulled, rfl⟩ := udpPulled_ran run
+  exact pull_quiet laws clock pulled at_ here fun _ _ _ h => h
+
 /-- The pull after a retry, made or left out. -/
 private theorem retry_pull_sent {start : p.State} {set : p.Sockets} (run : pullAfterRetry p.udp start = ok set)
     {m : PublicModel p} (at_ : PublicPollAt p start m) (here : PublicInLoop p isIp start m) :
     PublicSent p now start (start.withSockets set) m (PublicNoSteps p) (PublicInLoop p isIp (start.withSockets set)) := by
-  rcases pullAfterRetry_cases run with ⟨_, rfl⟩ | ⟨_, _, _, _, clock, pulled, rfl⟩
+  obtain ⟨_, rfl⟩ | ⟨_, pulled⟩ := pullAfterRetry_pulled run
   · exact .still at_ here
-  · exact pull_quiet laws clock pulled at_ here fun _ _ _ h => h
+  · exact pulled_sent laws pulled at_ here
 
 /-- One native round, with its list. It starts ready for a turn, and is ready again when it goes on. -/
 private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdvance p.State}
@@ -145,7 +152,10 @@ private theorem round_sent {start : p.State} {prior : Bool} {result : EgressAdva
       rwa [List.append_nil] at whole
     cases went with
     | Sent => cases Library.ok_inj run; exact afterTurn.map (alone (by exact nofun))
-    | Nothing | Full => cases Library.ok_inj run; exact stopped.map (alone (by exact nofun))
+    | Full => cases Library.ok_inj run; exact stopped.map (alone (by exact nofun))
+    | Nothing =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact stopped.map (alone (by exact nofun))
     | Retry =>
       have joined (x y : List (IpStepMade p.R p.MB p.UdpTurn)) (made : TurnSteps p isIp now due waits prior clockedState x)
           (low : LowerSteps p now iface1.stack dev1 y) : RoundSteps p isIp udpEmpty tcpIdle now start prior (x ++ y) :=
@@ -242,10 +252,10 @@ private theorem resume_sent {start out : p.State}
     PublicSent p now start out m (ResumeSteps p isIp udpEmpty tcpIdle now start) (PublicInLoop p isIp out) := by
   induction run generalizing m with
   | @stop start finish set changed pulled phase =>
-    exact ((retry_pull_sent laws pulled at_ here).noneThen fun _ _ at_ here =>
+    exact ((pulled_sent laws pulled at_ here).noneThen fun _ _ at_ here =>
       phase_sent laws (start := start.withSockets set) (egress_phase_to_run phase) at_ here).map fun _ h => .stop pulled phase h
   | @again start middle finish set changed pulled phase _ ih =>
-    exact ((retry_pull_sent laws pulled at_ here).noneThen fun _ _ at_ here =>
+    exact ((pulled_sent laws pulled at_ here).noneThen fun _ _ at_ here =>
       phase_sent laws (start := start.withSockets set) (egress_phase_to_run phase) at_ here).then
         (fun _ _ at_ here => ih at_ here) fun _ _ a b => .again pulled phase a b
 
