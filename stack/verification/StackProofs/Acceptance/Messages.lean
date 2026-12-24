@@ -14,9 +14,15 @@ import StackProofs.Acceptance.NextHop
 `MessagesAnswered` is about the plain case, over bare IPv4: a poll finds a host that owed nothing, and all that came
 is up to four such packets (IP holds four messages) from neighbours to addresses of the interface. A packet whose
 answer has no first hop is passed over: with no route that is one from a neighbour on another network of the interface
-than the one the packet was for (RFC 1122 3.3.1.1: "the destination is accessible only through a gateway"). Then the ICMP
+than the one the packet was for (RFC 1122 3.3.1.1: "the destination is accessible only through a gateway"). A router that
+is a broadcast address is no first hop: "When a host sends a datagram to a link-layer broadcast address, the IP
+destination address MUST be a legal IP broadcast or IP multicast address" (RFC 1122 3.3.6). Then the ICMP
 messages that go out in the poll are the answers, one for each packet, in order, and no other. The answer to a
 packet may stay behind only from the first one on that the device refused in that poll: one of a length it refused.
+
+Whether two kinds of answer have a first hop is left to IP's rules, and such a packet may be answered or passed over: one
+with two best routes of one length, of which one is by a broadcast address, and one to a host that an ICMP Redirect spoke
+of ("A host receiving a Redirect message MUST update its routing information accordingly", RFC 1122 3.2.2.2).
 
 `Program.idle` says that the host owed nothing: the last call but questions was a poll that read, wrote and was
 refused nothing. So a poll right after a busy one, and one in which another frame came beside these, are not
@@ -101,6 +107,32 @@ inductive Replies (refused : Nat → Prop) : Bool → List (List U8) → List (L
       (why : behind = true ∨ ∃ f, Answers4 p f ∧ refused f.length)
       (rest : Replies refused true asked sent) : Replies refused behind (p :: asked) sent
 
+/-- `r` is a route of longest prefix among those that lead to `dst` now. -/
+def BestRoute (routes : List fictionet_layer_ip.given.GivenRoute) (clock : Int) (dst : Nat)
+    (r : fictionet_layer_ip.given.GivenRoute) : Prop :=
+  r ∈ routes ∧ Leads clock dst r ∧ ∀ other ∈ routes, Leads clock dst other → other.cidr.prefix_len.val ≤ r.cidr.prefix_len.val
+
+/-- `a` is a broadcast address for this host, as IP's rules read a router (`linkBroadcastHop` in `rfc/ip`): 255.255.255.255,
+or that of a network it holds. `ToAll` has 169.254.255.255 too. -/
+def BroadcastHere (held : List (Nat × Nat)) (a : Nat) : Prop :=
+  a = 2 ^ 32 - 1 ∨ ∃ c ∈ held, c.2 < 31 ∧ Shares false c a ∧ a % 2 ^ (32 - c.2) = 2 ^ (32 - c.2) - 1
+
+/-- An ICMP Redirect about the way to `dst` came (RFC 792, type 5): the packet it quotes went there. -/
+def Redirected (g : Program) (dst : Nat) : Prop :=
+  ∃ f ∈ g.got, let message := octet f.2 0 % 16 * 4
+    octet f.2 9 = 1 ∧ octet f.2 message = 5 ∧ long f.2 (message + 24) = dst
+
+/-- The answer to `p` surely has a first hop. -/
+def HasHop (g : Program) (held : List (Nat × Nat)) (clock : Int) (p : List U8) : Prop :=
+  Straight held (long p 16) (long p 12) ∨
+    (¬ Redirected g (long p 12) ∧ (∃ r, BestRoute g.routes clock (long p 12) r) ∧
+      ∀ r, BestRoute g.routes clock (long p 12) r → ¬ BroadcastHere held (valueOf r.via_router))
+
+/-- The answer to `p` may have a first hop. -/
+def MayHaveHop (g : Program) (held : List (Nat × Nat)) (clock : Int) (p : List U8) : Prop :=
+  Straight held (long p 16) (long p 12) ∨ Redirected g (long p 12) ∨
+    ∃ r, BestRoute g.routes clock (long p 12) r ∧ ¬ BroadcastHere held (valueOf r.via_router)
+
 open Classical in
 /-- The packets that this poll read and whose answer has a first hop are answered in it, in order, and no other ICMP message goes out. `g` is what
 the program knew before it. No fragment ever came, so no reassembly ends in the poll, and the host is in no group and
@@ -113,7 +145,8 @@ def MessagesAnswered (s : Settings) (g : Program) (step : Step) : Prop :=
   (∀ p ∈ step.read, PlainEcho held most p ∨
     ((NoReceiver g held most p ∨ NoProtocol held most p) ∧
       ((g.got.map Prod.snd ++ step.read).filter fun f => ¬ (octet f 9 = 1 ∧ octet f 20 = 8)).length ≤ 10)) →
-    Replies (· ∈ step.refused) false
-      (step.read.filter fun p => ∃ hop, NextHop held g.routes step.now (long p 16) (long p 12) hop) (step.wrote.filter isIcmp4)
+    ∃ asked, (step.read.filter fun p => HasHop g held step.now p).Sublist asked ∧
+      asked.Sublist (step.read.filter fun p => MayHaveHop g held step.now p) ∧
+      Replies (· ∈ step.refused) false asked (step.wrote.filter isIcmp4)
 
 end StackAccept

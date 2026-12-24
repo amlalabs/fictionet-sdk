@@ -18,7 +18,7 @@ def Elsewhere6 (cfg : HostConfig) (loopback : Bool) (p : List UInt8) : Prop :=
 /-- An options header on the way to where processing stops breaks a limit on options before an option of it stops processing: more
 than eight options that are no padding, or the limits on padding (`optionLimitStop`; RFC 8504 5.3: "the default value SHOULD be set
 to 8", "If a packet is received and the number of destination or hop-by-hop options exceeds the limit, then the packet SHOULD be
-silently discarded"). `fuel` as in `walk`. -/
+silently discarded"). A jumbogram stops at a Fragment header, which is an error (RFC 2675 3). `fuel` as in `walk`. -/
 def overPadded (cfg : HostConfig) (p : List UInt8) : Nat → Nat → Nat → Bool → Bool
   | 0, _, _, _ => false
   | fuel + 1, nh, position, first =>
@@ -35,7 +35,7 @@ def overPadded (cfg : HostConfig) (p : List UInt8) : Nat → Nat → Nat → Boo
         if bound < position + size ∨ byteAt p (position + 3) ≠ 0 then false
         else overPadded cfg p fuel next (position + size) false
       else if nh = 44 then
-        if limit6 p < position + 8 ∨ be16 p (position + 2) / 8 ≠ 0 ∨ be16 p (position + 2) % 2 ≠ 0 then false
+        if 65535 < payloadLength6 p ∨ limit6 p < position + 8 ∨ be16 p (position + 2) / 8 ≠ 0 ∨ be16 p (position + 2) % 2 ≠ 0 then false
         else overPadded cfg p fuel next (position + 8) false
       else false
 

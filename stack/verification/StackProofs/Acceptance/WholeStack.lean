@@ -255,13 +255,17 @@ def countsFrom (now asked : Int) : Int :=
 that the records owe, missed before or not, and is `from_` when something can go now. It is in a later
 millisecond than `from_` when the last poll left nothing: every duty is at a whole millisecond, and a
 program that waits as long as it is told never polls for ever at one time. The last millisecond of the
-clock, 2^63 - 1 microseconds, has no later one that a poll could be given. -/
+clock, 2^63 - 1 microseconds, has no later one that a poll could be given.
+
+For data that waits for a larger window the question counts as a poll at `from_`: a call of the program that left it
+waiting has no time of its own (`TcpLate.override`), and the next poll must come before the timeout from now on is over. -/
 structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (step : Step) (from_ : Int)
     (due : Option Int) : Prop where
   link : ∀ t, Deadline (linkRules s) r.linkLog t ∨ Deadline (linkDuties s) r.linkLog t → Before from_ due t
   ip : ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t → Before from_ due t
   tcp : ∀ t, Deadline (tcpRules o s) r.tcpLog t → Before from_ due t
-  late : ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) → Late o s r False t → Before from_ due (t + 1)
+  late : ∀ t, (∀ polled, g.settledAt = some polled → msOf polled ≤ t) → Late o s r (g.polledAt ++ [(msOf from_, r)]) False t →
+    Before from_ due (t + 1)
   now : due = some from_ ∨ NothingLeft o s r g False step.addressing from_
   later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
@@ -519,7 +523,7 @@ structure CallShows (o : Offsets) (s : Settings) (g : Program) (r more : Records
 /-- A poll that sends did all that was due and all that could go, but for what stayed because the device
 refused a frame in it. `g` is what the program knows after it. -/
 structure PollDoes (o : Offsets) (s : Settings) (g : Program) (r more : Records) (step : Step) : Prop where
-  late : ¬ Late o s (r.and more) step.noRoom (msOf step.now)
+  late : ¬ Late o s (r.and more) g.polledAt step.noRoom (msOf step.now)
   left : NothingLeft o s (r.and more) g step.noRoom step.addressing step.now
   link : step.refused = [] → AllDone (linkRules s) r.linkLog more.linkLog (msOf step.now) ∧
     AllDone (linkDuties s) r.linkLog more.linkLog (msOf step.now)
