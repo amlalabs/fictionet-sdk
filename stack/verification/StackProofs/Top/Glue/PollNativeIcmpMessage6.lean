@@ -62,10 +62,10 @@ theorem icmp6_not_echo_accounted {now : Nat} {t : U64} {address sg6 : Option U12
     (other : ¬ EchoRequest6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) p) (short : limit6 p < 2 ^ 32) :
     owe = [] ∧ Accounted c₀ past st (arrivalEv6 (.icmp6 now p mc out act owe) t address sg6) st' := by
   obtain ⟨event, taken⟩ := arrivalEv6_reading (.icmp6 now p mc out act owe) t address sg6
-  obtain ⟨position, _, _, facts⟩ := step_icmp6_facts (arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig]))
+  obtain ⟨-, position, _, _, accepts, answer, -⟩ := arrivalEv6_own_step step (by simp [Whole.Ev.Reconfig])
   have accepted : Accepted6 (hostConfigTaking (st.hostConfig c₀) { v6 := address }) p 58 position :=
-    (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp facts.accepted
-  have nothing : owe = [] := answer6_owes_nothing facts.answer fun ⟨right, echo⟩ =>
+    (accepted6_hostConfigWithStatic_iff _ _ _ _ _ _).mp accepts
+  have nothing : owe = [] := answer6_owes_nothing answer fun ⟨right, echo⟩ =>
     other ⟨position, accepted.2.2, accepted.1, right, echo⟩
   refine ⟨nothing, ?_, fun _ more added f member => ?_, ?_⟩
   · simp only [StackAccept.Explained, event]

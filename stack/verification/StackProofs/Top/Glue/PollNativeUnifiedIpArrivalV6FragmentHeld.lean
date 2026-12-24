@@ -128,8 +128,8 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       HeldThen (ipTakes R MB) r RfcFormIpReading.ipBackUp (IpQuietFrom (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀) s'
         (l ++ es) (h ++ xs) now := by
   intro r
-  obtain ⟨k, full, group, ev, above, up, free, here, made, gives, step, shown, heldIs, reads, packet, left, host,
-    release⟩ := held.gives
+  obtain ⟨k, full, group, ev, above, up, free, here, made, finishes, gives, step, shown, heldIs, reads, packet, left,
+    host, release⟩ := held.gives
   obtain ⟨entry, n, z, body, code, member, -, -, -, finished, -⟩ := id made
   obtain ⟨below, untold, down, time, keeps⟩ := GivesUp6.shows (c₀ := c₀) (address := address) gives
   let done := routedEv ev (callNow now) address none
@@ -155,9 +155,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
       final.inv.toRoutedInv.heldNone
       (fun f owed => by rw [← final.mtu_eq_base]; exact final.inv.toRoutedInv.owedWire f owed) at_
     by_cases same : k' = k
-    · subst same
-      cases pairwise_unique_val (ipNativeRoutedRuns_specInv before).1 inside member
-      exact absurd ⟨n, z, finished⟩ open_
+    · exact absurd (finishes _ inside same) open_
     · exact inv.sound k' r' (List.mem_filter.mpr ⟨inside, decide_eq_true same⟩)
   have doneAt : r.At (callTime now) [done] := fun e inside stamp when => by
     rw [List.mem_singleton.mp inside] at when

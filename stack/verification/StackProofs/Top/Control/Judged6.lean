@@ -35,7 +35,7 @@ def judged6 : Whole.Ev → Option (List UInt8)
 def Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop :=
   (∃ group, ev = .recv6 p group .none ∨ ∃ k, ev = .completeReasm6 k p group .none) →
     c₀.mtu.val < 1280 → multicast6 (destination6 p) = true →
-    ∀ position field, walked (hostOf c₀ [] [] [] []) p = .fragment position field →
+    ∀ position field, walked (Hosted.host ⟨c₀, [], [], [], [], [], []⟩) p = .fragment position field →
       (piece6 p (limit6 p) position).bytes = [] ∨ 128 < position ∨
         1500 < 40 + (piece6 p (limit6 p) position).finish
 
@@ -46,13 +46,6 @@ def CoveredEvent (c₀ : Config) (e : IpNativeRoutedEv) : Prop :=
 /-- A step of the rules, with all that `ControlRun` asks of it when its packet is covered. -/
 def JudgedStep (c₀ : Config) (st : IpEvolvedState) (e : IpNativeRoutedEv) (st' : IpEvolvedState) : Prop :=
   IpNativeRoutedStep c₀ st e st' ∧ (CoveredEvent c₀ e → ∀ past, Accounted c₀ past st e st')
-
-/-- The walk of the headers reads nothing of the host but its rules for headers and options. -/
-theorem walked_hostOf (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (taken : TakenAddress) (p : List UInt8) :
-    walked (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) p = walked (hostOf c₀ [] [] [] []) p := by
-  rw [walked, walked, walkFrom_same (cfg := hostConfigTaking (hostOf c e4 e6 g4 g6) taken)
-    (other := hostOf c₀ [] [] [] []) rfl rfl]
 
 /-- What is asked of an event does not read the parts of the IPv6 table that a step leaves alone. -/
 theorem Accounted.withSix {past : List Nat} (accounted : Accounted c₀ past st e st') (real : Whole.Six)
