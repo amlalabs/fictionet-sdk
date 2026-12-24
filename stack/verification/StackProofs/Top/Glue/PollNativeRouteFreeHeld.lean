@@ -25,7 +25,8 @@ variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cid
 
 /-- A datagram that the end of a reassembly gives to a transport is one the host accepts. -/
 theorem accepted_of_completed {t : Nat} {k : Key} {full : List UInt8} {group : Bool} {ev : Whole.Ev} {up : Whole.Up}
-    (gives : (∃ out, ev = .completeReasm6 k full group out) ∨ ∃ out act, ev = .completeReasmIcmp6 t k full group out act [])
+    (gives : (∃ out, ev = .completeReasm6 k full group out) ∨
+      ∃ out act, ev = .completeReasmIcmp6 t k full group out act [])
     (step : IpNativeRoutedStep c₀ st (.evolved (.normal ev)) st')
     (shown : ipNativeRoutedUp c₀ (.evolved (.normal ev)) = [up]) {protocol : U8}
     {d : fictionet_interface_datagrams.Datagram (Slice U8)} (reads : ReadUp6 (.Upward (.Transport protocol d)) up) :
@@ -78,7 +79,8 @@ theorem IpNativeEvolvedAt.held_arrival (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g
     · exact inv.sound k' r' (List.mem_filter.mpr ⟨inside, decide_eq_true same⟩)
   have fsAt : r.At (callTime now) fs := fun f inside stamp when =>
     (alike.timed (P := fun time => time = none ∨ time = some (callNow now).val) timed f inside).elim
-      (fun none_ => by cases none_.symm.trans when) fun some_ => (Option.some.inj (some_.symm.trans when)).symm.trans nowT
+      (fun none_ => by cases none_.symm.trans when)
+      fun some_ => (Option.some.inj (some_.symm.trans when)).symm.trans nowT
   have late : r.latest (l ++ fs) ≤ callTime now := by
     rw [IpLayerTop.latest_append, ← atSt.now_eq]
     exact Nat.max_le.mpr ⟨admitted, IpLayerTop.latest_le_of_at r _ _ fsAt⟩

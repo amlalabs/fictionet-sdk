@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixArrive
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveSpec
-import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
+import StackProofs.Top.Glue.PollNativeRouteFreeArrival
 
 /-! # Discharged `576..65535` and `68..65535` snap-in IP RFC specifications
 
@@ -12,10 +12,10 @@ Refines `IpNativeEmptyRoutesRel` by the inductive IPv6 table-fit invariant
    `Stack.configure`, and every poll-time IP operation.
 2. `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576`: complete
    `576..65535` `IpAdmittedClockSpec` discharging `arriveAt` via
-   `ipNativeEvolvedRel_arrive_of_ge_576_empty_routes` with ZERO IP arrival
+   `ipNativeEmptyRoutesRel_arrive` with ZERO IP arrival
    premise, ZERO `SixFitBounds` premise, and ZERO empty-route premise.
 3. `ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range`: unified
-   `68..65535` `IpAdmittedClockSpec` wiring `ipNativeEvolvedRel_arrive_full_range`
+   `68..65535` `IpAdmittedClockSpec` wiring `ipNativeEmptyRoutesRel_arrive`
    and parameterized ONLY by `c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation`.
 4. Direct `IpNativeEmptyRoutesArriveClause` adapters on `IpNativeEmptyRoutesRel`
    exposing ONLY the exact `SixFitBounds` premise for unrestricted `configure`
@@ -400,7 +400,7 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
 
 /-- **Zero-IP-premise `576..65535` admitted-clock IP RFC specification**:
 discharges arrival, header, prepare, calls, pulls, and boundary preservation
-completely via `ipNativeEvolvedRel_arrive_of_ge_576_empty_routes` and inductive
+completely via `ipNativeEmptyRoutesRel_arrive` and inductive
 `SixFitBounds`. -/
 theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -411,19 +411,17 @@ theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_ge_576
       (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none :=
   ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives c₀ e4₀ g4 g6 six₀ ctor
-    fun {s _ _} now b rel _ => by
-      have hMtu : 576 ≤ s.host.config.mtu.val := by rw [rel.1.1.mtu_eq_base]; exact h576
+    fun {s _ _} now b rel admitted => by
       have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
         cases b with
         | Parameters _ | Address _ => exact rel.2.1
         | Packet _ | Unreachable _ => trivial
-      exact ipNativeEvolvedRel_arrive_of_ge_576_empty_routes now b rel.1.1 hMtu
-        rel.1.2.1 rel.1.2.2 hFit
+      exact ipNativeEmptyRoutesRel_arrive now b rel.1 admitted hFit fun low => absurd low (by omega)
 
 /-- **Unified `68..65535` snap-in admitted-clock IP RFC specification**:
 discharges `576..65535` with zero low-MTU obligations and routes `68..575`
 exclusively through `IpNativeLowMtuPacketObligation` via
-`ipNativeEvolvedRel_arrive_full_range`. -/
+`ipNativeEmptyRoutesRel_arrive`. -/
 theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
@@ -433,16 +431,12 @@ theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_full_range
       (IpNativeEmptyRoutesSixFitRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none :=
   ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives c₀ e4₀ g4 g6 six₀ ctor
-    fun {s _ _} now b rel _ => by
-      obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩ := rel.1
-      have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans hEmpty.1
-      have hr6 : r6 = [] := atSt.inv.routes6Take.symm.trans hEmpty.2
-      subst hr4; subst hr6
+    fun {s _ _} now b rel admitted => by
       have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
         cases b with
         | Parameters _ | Address _ => exact rel.2.1
         | Packet _ | Unreachable _ => trivial
-      exact ipNativeEvolvedRel_arrive_full_range now b atSt IpEvolvedArriveReady.of_empty_routes hFit lowOb
+      exact ipNativeEmptyRoutesRel_arrive now b rel.1 admitted hFit lowOb
 
 /-- Direct `576..65535` arrival clause adapter on unrestricted
 `IpNativeEmptyRoutesRel`, exposing ONLY the exact `SixFitBounds` premise needed
@@ -454,13 +448,12 @@ theorem ipNativeEmptyRoutesRel_arrive_of_ge_576_of_sixFit
     (hSixFit : ∀ {s l h},
       IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h → SixFitBounds s) :
     IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor := by
-  intro s l h now b rel _
-  have hMtu : 576 ≤ s.host.config.mtu.val := by rw [rel.1.mtu_eq_base]; exact h576
+  intro s l h now b rel admitted
   have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
     cases b with
     | Parameters _ | Address _ => exact hSixFit rel
     | Packet _ | Unreachable _ => trivial
-  exact ipNativeEvolvedRel_arrive_of_ge_576_empty_routes now b rel.1 hMtu rel.2.1 rel.2.2 hFit
+  exact ipNativeEmptyRoutesRel_arrive now b rel admitted hFit fun low => absurd low (by omega)
 
 /-- Direct `68..65535` arrival clause adapter on unrestricted
 `IpNativeEmptyRoutesRel`, exposing ONLY `SixFitBounds` and
@@ -472,17 +465,12 @@ theorem ipNativeEmptyRoutesRel_arrive_full_range_of_sixFit
       IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h → SixFitBounds s)
     (lowOb : c₀.mtu.val < 576 → IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor) :
     IpNativeEmptyRoutesArriveClause R MB c₀ e4₀ g4 g6 six₀ ctor := by
-  intro s l h now b rel _
-  have hFitAll := hSixFit rel
-  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩ := rel
-  have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans hEmpty.1
-  have hr6 : r6 = [] := atSt.inv.routes6Take.symm.trans hEmpty.2
-  subst hr4; subst hr6
+  intro s l h now b rel admitted
   have hFit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
     cases b with
-    | Parameters _ | Address _ => exact hFitAll
+    | Parameters _ | Address _ => exact hSixFit rel
     | Packet _ | Unreachable _ => trivial
-  exact ipNativeEvolvedRel_arrive_full_range now b atSt IpEvolvedArriveReady.of_empty_routes hFit lowOb
+  exact ipNativeEmptyRoutesRel_arrive now b rel admitted hFit lowOb
 
 end EmptyRoutesSixFitIpSpec
 

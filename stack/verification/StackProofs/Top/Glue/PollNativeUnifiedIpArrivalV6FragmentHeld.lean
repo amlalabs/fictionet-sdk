@@ -164,7 +164,7 @@ theorem IpNativeUnifiedAt.held_v6_fragment
     · exact (Option.some.inj (some_.symm.trans when)).symm.trans (callNow_val now)
   have doneRun := run.snoc (JudgedStep.of_reasoned step untold)
   have doneShows : UnifiedFragmentSuffix c₀ (h ++ xs) [.up (.record above)] [done] := by
-    refine ⟨fun e inside => List.mem_singleton.mp inside ▸ keeps, ?_, ?_, ?_, ?_,
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, fun e inside => List.mem_singleton.mp inside ▸ keeps,
       errorTimes4_silent (.snoc (log := []) (.nil rfl) step.1) (List.Subset.refl _)
         (by rw [List.flatMap_singleton]; exact untold), by simp⟩ <;>
       rw [List.flatMap_singleton]

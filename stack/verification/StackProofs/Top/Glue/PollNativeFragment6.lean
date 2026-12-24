@@ -1,5 +1,5 @@
-import IpLayer.Top.Fragment.Arrive6Shows
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
+import StackProofs.Top.Glue.PollNativeArrived6
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 
 /-! # IP's own theorems on an IPv6 fragment, read on the stack's relation
@@ -73,32 +73,10 @@ theorem routedEv_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t : U
 theorem _root_.IpLayerTop.Fragment6.preservesSix {hosted : Hosted} {now : U64} {p : List UInt8} {group : Bool}
     {a s'} {es : List IpNativeRoutedEv} {st' : IpEvolvedState}
     (post : Fragment6 (ipMem R MB) c₀ hosted now p group st a s' es st') : ∀ e ∈ es, e.PreservesSix := by
-  have timed {e : IpNativeRoutedEv} (between : Between now.val e) : e.PreservesSix :=
-    IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
   intro e member
-  cases post with
-  | dropped _ quiet kind =>
-    rcases List.mem_append.mp member with early | last
-    · exact timed (quiet e early)
-    · rw [List.mem_singleton.mp last]
-      rcases kind with rfl | rfl <;> exact routedEv_preservesSix id _ _ _
-  | kept _ quiet _ rest =>
-    obtain ⟨turns, after, _, rfl, _, each, last⟩ := rest
-    rcases List.mem_append.mp member with early | later
-    · exact timed (quiet e early)
-    rcases List.mem_cons.mp later with rfl | later
-    · exact routedEv_preservesSix id _ _ _
-    rcases List.mem_append.mp later with turn | ending
-    · rcases each e turn with between | ⟨_, _, _, _, _, rfl⟩
-      · exact timed between
-      · exact routedEv_preservesSix id _ _ _
-    rcases last with ⟨_, rfl, _⟩ | ⟨_, _, room, _, ev, router, rfl, _, inside, ends, _⟩ | ⟨_, rfl, _⟩
-    · cases ending
-    · rcases List.mem_append.mp ending with early | last
-      · exact timed (inside e early)
-      · rw [List.mem_singleton.mp last]
-        exact routedEv_preservesSix (by cases ev <;> first | exact id | exact ends.elim) _ _ _
-    · cases ending
+  rcases post.events e member with between | ⟨_, _, _, ordinary, rfl⟩
+  · exact IpNativeRoutedEv.preservesSix_of_time_some (between.timed (c₀ := c₀))
+  · exact routedEv_preservesSix ordinary _ _ _
 
 #print axioms IpNativeUnifiedAt.routedAt
 #print axioms IpLayerTop.RoutedAt.takes

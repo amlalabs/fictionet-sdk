@@ -2,11 +2,12 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
 import StackProofs.Top.Glue.PollNativeRouteFreeSteps
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire
+import StackProofs.Top.Glue.PollNativeTells
 
 /-! # The steps of an IPv6 arrival go on the record, on a host with no static route
 
-`OnRecord`: the steps `l` lead to the state `st` of the rules, and show what the calls `h` say. `OnRecord.close` puts the
-steps of an arrival after them, with the clock's own step when the call moved it. -/
+`OnRecord`: the steps `l` lead to the state `st` of the rules, and show what the calls `h` say. `OnRecord.close` puts
+the steps of an arrival after them. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -22,13 +23,6 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
   {six₀ : StartSix} {ctor : Whole.State → Prop} {s s' : StackDriven.IpState R MB} {l : List IpEvolvedEv}
   {h xs : List IpEv} {st : IpEvolvedState} {q' : Whole.State} {es : List IpNativeRoutedEv} {now : U64}
-
-/-- The steps `es` show what the calls `xs` say, after the calls `h`. -/
-structure Tells (c₀ : Config) (h xs : List IpEv) (es : List IpNativeRoutedEv) : Prop where
-  below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs
-  above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs
-  up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀))
-  down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))
 
 /-- The record of a host with no static route, whose settings are `c` and `e4`. The state may be one within a call. -/
 structure OnRecord (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix)
@@ -91,8 +85,7 @@ theorem Alike.timed {fs : List IpEvolvedEv} (alike : Alike c₀ es fs) {P : Opti
   obtain ⟨e, member, same⟩ := List.mem_map.mp there
   exact same ▸ each e member
 
-/-- **The steps `es` of an arrival go on the record**, and the clock's own after them when the call moved it to `t`.
-Without that no step has a time. -/
+/-- **The steps `es` of an arrival go on the record.** The call moved the clock to `t`, or no step has a time. -/
 theorem OnRecord.close (record : OnRecord c₀ e4₀ g4 g6 six₀ ctor c e4 l h st) {t : Nat}
     (events : ∀ e ∈ es, Arrived6 now e)
     (run : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q' }) (tells : Tells c₀ h xs es)

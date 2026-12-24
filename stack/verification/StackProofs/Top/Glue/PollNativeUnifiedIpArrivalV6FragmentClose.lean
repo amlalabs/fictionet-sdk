@@ -1,6 +1,7 @@
 import IpLayer.Top.Routed.Aged
 import StackProofs.Top.Control.Reasoned6
 import StackProofs.Top.Glue.PollNativeFragment6
+import StackProofs.Top.Glue.PollNativeTells
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! # The steps of an IPv6 fragment go on the record
@@ -21,12 +22,9 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {c₀ : Config}
 
 /-- The steps `es` show what the calls `xs` say, after the calls `h`, and leave the IPv6 table alone. -/
-structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List IpNativeRoutedEv) : Prop where
+structure UnifiedFragmentSuffix (c₀ : Config) (h xs : List IpEv) (es : List IpNativeRoutedEv) : Prop
+    extends Tells c₀ h xs es where
   six : ∀ e ∈ es, e.PreservesSix
-  below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs
-  above : es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h xs
-  up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) (es.flatMap (ipNativeRoutedUp c₀))
-  down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs) (es.flatMap (ipNativeRoutedDown c₀))
   quiet4 : errorTimes4 es = []
   taken : ∀ b, .offered b ∉ xs
 

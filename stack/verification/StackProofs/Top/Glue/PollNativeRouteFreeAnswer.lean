@@ -35,7 +35,8 @@ theorem IpNativeEvolvedAt.takes_none (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 
 
 /-- The clock that a call at `now` runs at. -/
 theorem IpNativeEvolvedAt.clocked {r6 : List routes.Route6} {r4 : List routes.Route4}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (admitted : s.host.now.val ≤ callTime now) :
+    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (admitted : s.host.now.val ≤ callTime now) :
     (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now = callTime now :=
   Nat.max_eq_left (atSt.now_eq ▸ admitted)
 
@@ -84,7 +85,8 @@ theorem IpNativeEvolvedAt.refused6 (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 si
     obtain ⟨accepted, -⟩ := datagram protocol d is_
     have whole := accepted.choose_spec.choose_spec.1
     exact ⟨by simpa [wire_length] using whole.1, whole.2.1, accepted⟩
-  · exact ipNativeEvolvedRel_refused_of_ge_576 now above atSt (by omega) (.inr datagram) errors record why back (.inr rfl)
+  · exact ipNativeEvolvedRel_refused_of_ge_576 now above atSt (by omega) (.inr datagram) errors record why back
+      (.inr rfl)
 
 /-- The events that take the packet `p` in whole. -/
 def TakesIn6 (now : U64) (p : List UInt8) (group : Bool) (ev : Whole.Ev) : Prop :=
@@ -120,7 +122,8 @@ theorem IpNativeEvolvedAt.arrives_answered
   obtain ⟨ordinary, takesBelow, takesAbove, takesDown, takesTime⟩ := takes.shows (c₀ := c₀)
   obtain ⟨below, untold, up, down, time⟩ := routedEv_shows (c₀ := c₀) ev (callNow now) taken router
   have shown : Shows6 c₀ (callNow now).val before [] := shows_all fun e member => (quiet e member).shows
-  have closed (tells : Tells c₀ h (.below (.Packet (.Ipv6 p group)) :: answer a) (before ++ [routedEv ev _ taken router])) :=
+  have closed (tells : Tells c₀ h (.below (.Packet (.Ipv6 p group)) :: answer a)
+      (before ++ [routedEv ev _ taken router])) :=
     atSt.close_arrival admitted actual
       (fun e member => (List.mem_append.mp member).imp (quiet e) fun last =>
         ⟨ev, taken, router, ordinary, List.mem_singleton.mp last⟩)
@@ -135,7 +138,8 @@ theorem IpNativeEvolvedAt.arrives_answered
     below := by
       rw [List.flatMap_append, shown.below, List.flatMap_singleton, below, takesBelow, packet]; rfl
     above := by
-      rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shown.above, List.flatMap_singleton, untold, takesAbove, above]
+      rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shown.above, List.flatMap_singleton, untold, takesAbove,
+        above]
       rfl
     up := by rwa [List.flatMap_append, List.flatMap_eq_nil_iff.mpr shown.up, List.flatMap_singleton, up]
     down := by
@@ -167,7 +171,8 @@ theorem IpNativeEvolvedAt.arrives_unanswered
     nofun (waits.clock.imp_left fun same => ⟨same, rfl, nofun⟩)
   exact ⟨.Done, s', actual, trivial, .inr ⟨rfl,
     ipNativeEvolvedAt_owes_of_fits now atSt (.of_empty ..) admitted waits.waits (.inr rfl), fs,
-    controlOnly_of_nativeEvolvedAt here (by rw [groups4, groups6]; exact control), ⟨_, _, _, _, _, _, here⟩, at_, onTime⟩⟩
+    controlOnly_of_nativeEvolvedAt here (by rw [groups4, groups6]; exact control), ⟨_, _, _, _, _, _, here⟩, at_,
+    onTime⟩⟩
 
 #print axioms IpNativeEvolvedAt.refused6
 #print axioms IpNativeEvolvedAt.arrives_answered

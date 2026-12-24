@@ -105,7 +105,8 @@ theorem IpNativeEvolvedAt.arrive_v6 (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 s
     rcases told with ⟨rfl, rfl⟩ | ⟨protocol, d, record, rfl, rfl, reads, -, -, ⟨position, accepted⟩, short⟩
     · exact .inl ⟨rfl, rfl⟩
     · rw [show Hosted.host _ = hostOf c e4 e6 st.groups4 st.groups6 from rfl, atSt.takes_none] at accepted
-      exact .inr ⟨_, _, rfl, reads, rfl, ⟨⟨_, rfl⟩, fun _ _ same => by cases same; exact ⟨⟨_, _, accepted⟩, short⟩⟩, nofun⟩
+      exact .inr ⟨_, _, rfl, reads, rfl,
+        ⟨⟨_, rfl⟩, fun _ _ same => by cases same; exact ⟨⟨_, _, accepted⟩, short⟩⟩, nofun⟩
   cases decoded with
   | Err => exact atSt.arrive_wrong admitted group decode nofun
   | Ok header =>
