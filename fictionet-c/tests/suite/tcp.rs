@@ -699,3 +699,51 @@ fn commit_checks_handle_when_idle_and_consume_clears_on_invalid_count() {
         assert_eq!(fnet_tcp_consume(h.net, stale, 0), c(Code::InvalidHandle));
     }
 }
+
+#[test]
+fn a_room_reserved_before_the_handshake_is_sent_after_it() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (mut listener, mut client) = (TcpListener::default(), TcpStream::default());
+    let server = endpoint(ipv4(10, 0, 0, 1), 7);
+    unsafe {
+        let r = fnet_listen(h.net, &any(7), ptr::null(), &raw mut listener);
+        assert_eq!(r, OK);
+        let r = fnet_connect(
+            h.net,
+            &raw const server,
+            ptr::null(),
+            ptr::null(),
+            &raw mut client,
+        );
+        assert_eq!(r, OK);
+        // SYN-SENT: the SYN has not even left.
+        assert_eq!(status(&h, client).may_send, 0);
+        let (mut room, mut len) = (ptr::null_mut(), 0);
+        assert_eq!(
+            fnet_tcp_reserve(h.net, client, &raw mut room, &raw mut len),
+            OK
+        );
+        assert!(len >= 5);
+        ptr::copy_nonoverlapping(b"early".as_ptr(), room, 5);
+        assert_eq!(fnet_tcp_commit(h.net, client, 5), OK);
+    }
+    let mut conn = TcpStream::default();
+    let at = until(
+        &mut h,
+        0,
+        |h| unsafe { fnet_accept(h.net, listener, &raw mut conn) } == OK,
+    );
+    let mut got = Vec::new();
+    until(&mut h, at, |h| {
+        let (mut data, mut len) = (ptr::null(), 0);
+        let r = unsafe { fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len) };
+        if r == OK {
+            got.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
+            assert_eq!(unsafe { fnet_tcp_consume(h.net, conn, len) }, OK);
+        } else {
+            assert_eq!(r, c(Code::WouldBlock));
+        }
+        got.len() >= 5
+    });
+    assert_eq!(got, b"early");
+}

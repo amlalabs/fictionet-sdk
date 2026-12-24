@@ -83,10 +83,9 @@ fn send_written_takes_no_more_than_the_room_and_no_room_past_a_poll() {
     let mut listener = nb.listen(80).unwrap();
     let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
     let client = na.connect(remote, 0).unwrap();
-    assert_eq!(
-        na.tcp_mut(&client).reserve().err(),
-        Some(Error::InvalidState),
-        "SYN-SENT takes no data"
+    assert!(
+        !na.tcp_mut(&client).reserve().unwrap().is_empty(),
+        "SYN-SENT queues data (RFC 9293 section 3.10.2)"
     );
     let mut server = None;
     let t = run((&mut na, &mut a), (&mut nb, &mut b), 0, |na, nb| {

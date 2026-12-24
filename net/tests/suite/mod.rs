@@ -39,6 +39,7 @@ mod pair;
 mod poll_answer;
 mod polling_and_wakers;
 mod put_off_segments;
+mod send_before_open;
 mod silent_neighbour;
 mod smoltcp_api;
 mod stack_stress;
