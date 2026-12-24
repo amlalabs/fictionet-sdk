@@ -64,7 +64,7 @@ def PublicCall.isSendingPoll {before after : p.State} : PublicCall p before afte
 /-- `SettledOf` is preserved across every non-sending-poll public call whose `told` ledger keeps
 `settledAt` (true whenever `Tells` holds). -/
 theorem settledOf_after_non_poll {o : Offsets} {s : Settings} {before after : p.State}
-    (call : PublicCall p before after) (notSending : call.isSendingPoll = false)
+    (call : PublicCall p before after) (notSending : PublicCall.isSendingPoll call = false)
     {g told : Program} {r' more : Records} {step : Step} {tcpNow : Nat}
     (beforeSettled : SettledOf before g) (shown : StepOf call step)
     (kept : onInterface step.call = true → told.settledAt = g.settledAt) :
@@ -109,7 +109,7 @@ theorem settledOf_after_non_poll {o : Offsets} {s : Settings} {before after : p.
 
 /-- `SettledOf` is preserved across every non-sending-poll public call under `Tells`. -/
 theorem settledOf_after_non_poll_of_tells {o : Offsets} {s : Settings} {before after : p.State}
-    (call : PublicCall p before after) (notSending : call.isSendingPoll = false)
+    (call : PublicCall p before after) (notSending : PublicCall.isSendingPoll call = false)
     {g told : Program} {r' more : Records} {step : Step} {tcpNow : Nat}
     (beforeSettled : SettledOf before g) (shown : StepOf call step)
     (tells : Tells o s r' more g told step) :
