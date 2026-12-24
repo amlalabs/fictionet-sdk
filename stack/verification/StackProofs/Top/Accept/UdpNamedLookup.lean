@@ -32,7 +32,8 @@ theorem udp_selected {table : p.UdpTable} {handle : sockets.UdpHandle} {slot : U
 /-- The entry the lookup selects for a minted UDP handle is the one the handle names. -/
 theorem udp_selected_named {handle : sockets.UdpHandle} (minted : handle.tag ≠ 0#u64) {slot : Usize}
     (selected : sockets.udp.UdpSockets.row_of p.udp before.sockets.udp handle = ok (.Ok slot)) :
-    ∃ entries entry, p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.sockets.udp.entries = ok entries ∧
+    ∃ entries entry,
+      p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.sockets.udp.entries = ok entries ∧
       entries.val[slot.val]? = some entry ∧ slot.val = handle.row.val ∧ UdpNamed before.sockets handle entry := by
   obtain ⟨place, entries, entry, read, here, tag⟩ := udp_selected selected
   exact ⟨entries, entry, read, here, place, minted, ⟨entries, read, by rw [← place]; exact here⟩, tag⟩

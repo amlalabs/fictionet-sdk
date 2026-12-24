@@ -34,7 +34,8 @@ theorem UdpTableOf.same_entries (table : UdpTableOf set g r) (entries : set'.udp
     UdpTableOf set' told r := by
   have at_ : ∀ row e, UdpEntryAt set' row e ↔ UdpEntryAt set row e := fun _ _ => by simp only [UdpEntryAt, entries]
   have rows : SameUdpRows set set' :=
-    ⟨fun _ e here => ⟨e, (at_ _ e).mp here, rfl, rfl, rfl⟩, fun _ e here => ⟨e, (at_ _ e).mpr here, rfl, rfl, rfl⟩, queues⟩
+    ⟨fun _ e here => ⟨e, (at_ _ e).mp here, rfl, rfl, rfl⟩,
+      fun _ e here => ⟨e, (at_ _ e).mpr here, rfl, rfl, rfl⟩, queues⟩
   have back : ∀ h e, UdpNamed set' h e → UdpSocketOf g h e := fun h e named =>
     table.udp h e ⟨named.1, (at_ _ e).mp named.2.1, named.2.2⟩
   rcases told_ with rfl | rfl
@@ -60,16 +61,6 @@ theorem UdpTableOf.gave_up (table : UdpTableOf set g r) {slot : Usize} {entry : 
       (fun named => { table.udp handle entry named with
         placed := by simp_all [put, udpEntryReserved], draft := by simp_all [put] })
       (fun _ ne => ⟨rfl, rfl, by simp [put, ne]⟩) table.drafted
-
-/-- After one entry was written, its handle names what was written. -/
-theorem named_of_written {slot : Usize} {entry entry' e : sockets.UdpEntry} (named : UdpNamed set' handle e)
-    (at_ : slot.val = handle.row.val)
-    (written : UdpEntryWritten p.udp set.udp.entries set'.udp.entries slot entry entry') : e = entry' := by
-  obtain ⟨old, new, -, now, was, value⟩ := written
-  obtain ⟨-, ⟨es, read, here⟩, -⟩ := named
-  cases Library.ok_inj (now.symm.trans read)
-  rw [value, ← at_, List.getElem?_set_self (List.getElem?_eq_some_iff.mp was).1] at here
-  exact (Option.some.inj here).symm
 
 /-- A handle the table refuses names no entry. -/
 theorem not_named_of_refused {e : sockets.UdpEntry}
@@ -213,7 +204,8 @@ theorem keepsProgram_udpSendSlice (handle : sockets.UdpHandle) (minted : handle.
     | Err _ =>
       by_contra some_
       obtain ⟨e, named, held⟩ := placed.mp (Option.isSome_iff_ne_none.mpr some_)
-      obtain rfl := named_of_written named selected.row (set := before.sockets) entries
+      obtain rfl := (udpEntryAt_written (set := before.sockets) (set' := (before.withUdp now).sockets)
+        selected.row entries).mp named.2.1
       exact held rfl
 
 #print axioms keepsProgram_udpSendRoom

@@ -29,34 +29,44 @@ structure SameUdpRows (set set' : p.Sockets) : Prop where
     ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧ UdpRxGrown (udpMemOf p.udp) row.rx row'.rx
 
 theorem SameUdpRows.refl (set : p.Sockets) : SameUdpRows set set :=
-  ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ row read => ⟨row, read, .refl _⟩⟩
+  ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩,
+    fun _ row read => ⟨row, read, .refl _⟩⟩
 
 /-- Rows that aged have receive queues that only grew. -/
 theorem _root_.StackGlue.Poll.UdpRowsAged.queues {set set' : p.Sockets}
     (aged : UdpRowsAged (udpMemOf p.udp) set.udp.udp.rows set'.udp.udp.rows) (slot : Usize) (row : Socket p.U p.P)
     (read : (udpRowsOf p.udp).row set.udp.udp.rows slot = ok (some row)) :
-    ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧ UdpRxGrown (udpMemOf p.udp) row.rx row'.rx :=
+    ∃ row', (udpRowsOf p.udp).row set'.udp.udp.rows slot = ok (some row') ∧
+      UdpRxGrown (udpMemOf p.udp) row.rx row'.rx :=
   (aged.some_ slot row read).imp fun _ next => ⟨next.1, next.2.rx⟩
 
-/-- The first datagram of a socket stays the first one. -/
+/-- The first datagram of a socket stays the first one where its entry has the same tag and its queue only grew. -/
+theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d : List U8 × sockets.udp.UdpTo}
+    (head : UdpHeadIs table h d)
+    (entry : ∃ es' e', p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table'.entries = ok es' ∧
+      es'.val[h.row.val]? = some e' ∧ e'.tag = h.tag)
+    (queue : ∀ slot row, slot.val = h.row.val → (udpRowsOf p.udp).row table.udp.rows slot = ok (some row) →
+      ∃ row', (udpRowsOf p.udp).row table'.udp.rows slot = ok (some row') ∧
+        UdpRxGrown (udpMemOf p.udp) row.rx row'.rx) : UdpHeadIs table' h d := by
+  obtain ⟨slot, row, _, m, rest, _, _, found, rfl⟩ := head
+  obtain ⟨es', e', read, here, tag⟩ := entry
+  obtain ⟨place, _⟩ := udp_selected found.rowOf
+  obtain ⟨row', now, grown⟩ := queue slot row place found.read
+  obtain ⟨more, met, pay, view, octets⟩ := grown _ _ _ found.view
+  obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 table'.udp.rows slot
+  obtain rfl := Library.ok_inj (again.symm.trans now)
+  refine ⟨slot, row', back, m, rest ++ more, met, pay, ⟨?_, now, access, view, found.datagram⟩, ?_⟩
+  · rw [udpRow_of_eq read, here]
+    simp only [tag, ↓reduceIte]
+    exact congrArg (fun x => ok (core.result.Result.Ok x)) (UScalar.eq_of_val_eq (by rw [place]; scalar_tac))
+  · rw [udpReadOctets, udpReadOctets, octets m List.mem_cons_self]
+
 theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}
     {d : List U8 × sockets.udp.UdpTo} (head : UdpHeadIs set.udp h d) : UdpHeadIs set'.udp h d := by
-  obtain ⟨slot, row, _, m, rest, _, _, found, rfl⟩ := head
-  obtain ⟨place, es, e, read, here, -⟩ := udp_selected found.rowOf
-  rw [place] at here
-  obtain ⟨e', ⟨es', read', here'⟩, tag, -⟩ := rows.forth h.row e ⟨es, read, here⟩
-  obtain ⟨row', now, grown⟩ := rows.queues slot row found.read
-  obtain ⟨more, met, pay, view, octets⟩ := grown _ _ _ found.view
-  obtain ⟨_, back, again, access⟩ := p.storage.udpLayer.rows.1 set'.udp.udp.rows slot
-  obtain rfl := Library.ok_inj (again.symm.trans now)
-  have named := found.rowOf
-  rw [udpRow_of_eq read, here] at named
-  refine ⟨slot, row', back, m, rest ++ more, met, pay, ⟨?_, now, access, view, found.datagram⟩, ?_⟩
-  · rw [udpRow_of_eq read', here']
-    dsimp only at named ⊢
-    rw [tag]
-    exact named
-  · rw [udpReadOctets, udpReadOctets, octets m List.mem_cons_self]
+  obtain ⟨_, _, _, _, _, _, _, found, -⟩ := id head
+  obtain ⟨place, es, e, read, here, tag⟩ := udp_selected found.rowOf
+  obtain ⟨e', ⟨es', read', here'⟩, same, -⟩ := rows.forth h.row e ⟨es, read, by rw [← place]; exact here⟩
+  exact head.grown ⟨es', e', read', here', same.trans tag⟩ fun slot row _ => rows.queues slot row
 
 /-- A minted handle whose queue has a first datagram is held. -/
 theorem ProgramOf.udp_head_held {o : Offsets} {s : Settings} {state : p.State} {g : Program} {r : Records}

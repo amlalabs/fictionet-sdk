@@ -43,7 +43,8 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
     exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) (.refl _) table
   | taken slot entry selected _ written =>
     obtain rfl := told_.2.2.2.2
-    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
+    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl)
+      (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
       (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl rfl)
         (.set g _ _ _ _)
         (fun named => { table.udp handle entry named with error := by simp [put] })
@@ -68,7 +69,8 @@ theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle
     exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) (.refl _) table
   | set slot entry selected nonzero _ written =>
     obtain rfl := told_.2.2.2.2
-    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl) (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
+    exact stands.keeps_udp saw shown rfl tells clock rfl (fun _ => rfl)
+      (Program.SameButUdpSockets.set g _ _ _ _).toSameTcp
       (table.written selected written rfl (rows_same written (congrArg (·.udp) fields) rfl rfl rfl)
         (.set g _ _ _ _)
         (fun named => { table.udp handle entry named with options := by simp [put] })
