@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.Datagrams
 
-/-! # A datagram that UDP itself does not send (#1496)
+/-! # A datagram that UDP itself does not send
 
 The report has to name the socket and the destination of the datagram it is about. -/
 

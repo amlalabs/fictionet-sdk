@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.LinkRules
 
-/-! # The count of ARP requests after the program teaches a pair (#1498)
+/-! # The count of ARP requests after the program teaches a pair
 
 A host that gives up on an address for requests it sent before the program taught the pair is refused. The count for every
 other address goes on. -/

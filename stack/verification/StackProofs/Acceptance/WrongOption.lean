@@ -2,7 +2,7 @@ import RfcFormTcpUniqStartPrefix
 import StackProofs.Acceptance.WholeStack
 import TcpProtoSpec.Satisfiable
 
-/-! # A host that sends more than the option value it says it takes (#1478)
+/-! # A host that sends more than the option value it says it takes
 
 A SYN may have an option twice, and `Offsets.option` says which value the host takes. A host that sends more than that value
 allows has no reading with it, so `ConnectionNow` is false of the connection and no duty binds it. `RecordsHold.read` refuses

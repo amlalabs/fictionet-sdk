@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.Datagrams
 
-/-! # A datagram for another socket is no answer (#1497)
+/-! # A datagram for another socket is no answer
 
 Two sockets are bound and a datagram waits for one of them. A stack that gives it to a RECEIVE on the other is refused: the
 record of UDP says for which socket the program asked, and `rfc/udp` judges the answer by that socket's port. -/
