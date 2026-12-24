@@ -1,6 +1,6 @@
+import StackProofs.Effect.Sockets.TcpLeaving
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
-import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import TcpLayer.Top.Calls.RowOver
 import TcpLayer.Top.Join.SettleOthers
@@ -31,7 +31,7 @@ def TcpLeavingLeft (tcp : sockets.TcpMemory TM TE B G C O) (table : TcpSocks) : 
 private theorem next_le {i j next : Usize} (add : i + 1#usize = ok next) (from_ : i.val ≤ j.val) (ne : j ≠ i) :
     next.val ≤ j.val := by
   have apart : j.val ≠ i.val := fun same => ne (UScalar.eq_of_val_eq same)
-  obtain ⟨_, added, value⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+  obtain ⟨_, added, value⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
   rw [Library.ok_inj (add.symm.trans added), value]
   change i.val + 1 ≤ j.val
   omega
@@ -56,7 +56,7 @@ private theorem leaving_freed {i j : Usize} {es : Slice sockets.TcpEntry} {back 
   cases there : es₀[i]? with
   | none =>
     rw [there, Option.map_none, slice_set_opt_none_getElem?] at leaves
-    exact ⟨fun here => by rw [here, there] at leaves; cases leaves, es₀, read, leaves⟩
+    exact ⟨fun here => (by rw [here, there] at leaves; cases leaves), es₀, read, leaves⟩
   | some old =>
     rw [there, Option.map_some] at leaves
     by_cases here : j = i
@@ -81,15 +81,15 @@ private theorem swept_left {rows i : Usize} (walk : StackEffect.Swept tcp rows i
     obtain ⟨_, count, inside, _⟩ := id slot
     cases Library.ok_inj (counted.symm.trans count)
     exact ⟨left, slot, fun from_ => (done (Nat.lt_of_le_of_lt from_ inside)).elim⟩
-  | stays _ add stays _ ih =>
+  | @stays i _ _ _ _ add stays _ ih =>
     obtain ⟨was, held, later⟩ := ih counted left slot
-    have ne : j ≠ _ := fun here => by cases Library.ok_inj (stays.symm.trans (here ▸ was))
+    have ne : j ≠ i := fun here => by cases Library.ok_inj (stays.symm.trans (here ▸ was))
     exact ⟨was, held, fun from_ => later (next_le add from_ ne)⟩
-  | owes _ add _ settle _ ih =>
+  | @owes i _ _ _ _ _ add _ settle _ ih =>
     rcases TcpLayerTopJoin.settle_rows laws ⟨_, counted⟩ settle with ⟨-, rfl, -⟩ | ⟨no, -⟩
     · obtain ⟨was, held, later⟩ := ih counted left slot
       refine ⟨was, held, fun from_ told => ?_⟩
-      by_cases here : j = _
+      by_cases here : j = i
       · subst here; exact (TcpTop.settle_left laws settle held).2 told
       · exact later (next_le add from_ here) told
     · cases no

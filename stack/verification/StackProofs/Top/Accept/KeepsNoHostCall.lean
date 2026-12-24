@@ -55,7 +55,8 @@ theorem ProgramOf.no_room {state : p.State} {g : Program} {r : Records} (program
     {h : sockets.TcpHandle} (none_ : h ∈ g.tcps → g.room h = []) :
     ProgramOf o s state { g with room := put g.room h [] } r := by
   refine program.frame_tcp rfl ⟨fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩, fun _ e at_ => ⟨e, at_, rfl, rfl, rfl⟩⟩
-    (TcpLayerTopJoin.HoldersKept.refl _).heldBut program.tcpPlaces { tcps := rfl, nm := rfl, shown := rfl, udps := rfl, port := rfl, bound := rfl,
+    (TcpLayerTopJoin.HoldersKept.refl _).heldBut program.tcpPlaces
+    { tcps := rfl, nm := rfl, shown := rfl, udps := rfl, port := rfl, bound := rfl,
       draft := rfl, drafted := rfl, next := rfl, udpOptions := rfl, leaving := rfl, tcpRows := rfl, udpRows := rfl,
       over := rfl, udpError := rfl, permitted := rfl, options := rfl } ?_ program.limit program.anyIp program.now
     program.addrs (program.given.frame rfl rfl rfl) program.tcpNow program.settled

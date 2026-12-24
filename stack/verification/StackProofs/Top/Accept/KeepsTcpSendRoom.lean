@@ -29,7 +29,8 @@ private theorem keeps_room {n : Nat} {m : PublicModel p} {g : Program} {r : Reco
     {handle : sockets.TcpHandle} {lent : core.result.Result (List U8) sockets.tcp.SendError}
     (said : step.call = .tcpRoom handle lent) (device : step.read = []) {held : List U8}
     (rows : SameTcpRows before.sockets (before.withTcp next).sockets)
-    (held_ : TcpLayerTopJoin.RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False) before.sockets.tcp.host next.host)
+    (held_ : TcpLayerTopJoin.RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst (fun _ => False)
+      before.sockets.tcp.host next.host)
     (places : TcpPlaces s next)
     (clock : next.now = before.sockets.tcp.now)
     (tcp : ∀ h e, TcpNamed (before.withTcp next).sockets h e →
@@ -103,7 +104,8 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have rows := sameTcpRows_of_written (before := before) wrote rfl rfl rfl
   obtain ⟨⟨count, places, isCount⟩, entries, small⟩ := stands.program.tcpPlaces.written wrote
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ⟨rows.back, rows.forth⟩
-    (stands.reached.tcp.heldBut (stands.reached.tcp_send_room_ran (timed := false) ran length)) ⟨⟨count, ?_, isCount⟩, entries, small⟩ now ?_
+    (stands.reached.tcp.heldBut (stands.reached.tcp_send_room_ran (timed := false) ran length))
+    ⟨⟨count, ?_, isCount⟩, entries, small⟩ now ?_
   · unfold sockets.tcp.TcpSockets.rows fictionet_layer_tcp.Tcp.memory at places ⊢
     simp only [lift, Std.bind_ok] at places ⊢
     exact rowsHeld.count.trans places
