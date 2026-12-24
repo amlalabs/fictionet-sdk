@@ -24,12 +24,13 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
     ∃ a s' st0 st' ev router, (ipCompletionNativeLayer mem).arrive s now (.Packet (.Ipv6 p group)) = ok (a, s') ∧
       Answered6 mem c₀ h (callNow now) s st ev (st.takenFor6 c₀ (callNow now) (wire p.val)) router st0 s' st' ∧
       st'.q.owed = st0.q.owed ∧
-      ((a = .Done ∧ ipNativeRoutedUp c₀ (routedEv ev (callNow now) (st.takenFor6 c₀ (callNow now) (wire p.val)) router) = []) ∨
-        ∃ above up, a = .Up above ∧ ReadUp6 above up ∧
-          ipNativeRoutedUp c₀ (routedEv ev (callNow now) (st.takenFor6 c₀ (callNow now) (wire p.val)) router) = [up]) := by
+      ((a = .Done ∧ (ev = .recv6 (wire p.val) group .none ∨
+          ∃ act, ev = .icmp6 (callNow now).val (wire p.val) group .none act [])) ∨
+        ∃ protocol e out act, a = .Up (.Upward (.Error protocol e)) ∧ ReadUp6 (.Upward (.Error protocol e)) (.upward out) ∧
+          ev = .icmp6 (callNow now).val (wire p.val) group out act []) := by
   rcases at_.arrive_message6 now forward group decode upper with ⟨s', st0, run, answered⟩ |
     ⟨s1, host, q, at1, redirect, message, accepted, -, quiet, ⟨time, aged, -, run⟩ | ⟨-, asks, -⟩⟩
-  · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, by rw [(routedEv_shows _ _ _ _).2.2.1]; rfl⟩⟩
+  · exact ⟨.Done, s', st0, st0, _, none, run, answered, rfl, .inl ⟨rfl, .inl rfl⟩⟩
   on_goal 2 => exact absurd asks.1 other
   obtain ⟨a, out, act, ran, step, told⟩ := v6_icmp_told mem (cfg := hostConfigTaking h.host _) (fun _ => rfl) host q
     (callNow now) group message accepted other
@@ -44,14 +45,15 @@ theorem arrive_icmp6 {c₀ : Config} {h : Hosted}
     refine absurd ?_ other
     simpa [icmpType, byteAt, slice, List.getElem?_take, List.getElem?_drop,
       show 0 < limit6 (wire p.val) - offset.val by simp [slice] at long; omega] using type
-  · rw [(routedEv_shows _ _ _ _).2.2.1]
-    cases a with
-    | Done => cases told; exact .inl ⟨rfl, rfl⟩
+  · cases a with
+    | Done => cases told; exact .inl ⟨rfl, .inr ⟨act, rfl⟩⟩
     | Up above =>
-      refine .inr ⟨above, .upward out, rfl, told, ?_⟩
-      cases out with
-      | none => rcases above with (_ | _) | _ <;> exact told.elim
-      | _ => rfl
+      rcases above with (⟨protocol, d⟩ | ⟨protocol, e⟩) | _
+      · cases out with
+        | transport => obtain ⟨up, -⟩ := step; cases act <;> first | exact up.elim | cases up
+        | _ => exact told.elim
+      · exact .inr ⟨protocol, e, out, act, rfl, told, rfl⟩
+      · exact told.elim
     | Held | Refused _ => exact told.elim
 
 end IpLayerTop
