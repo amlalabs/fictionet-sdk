@@ -86,17 +86,17 @@ theorem reached_between {p : PublicProfile} {D₁ D₂ : Type} {driver₁ : devi
 theorem kept_on {p : PublicProfile} {state : p.State} (kept : PublicTablesKept p state) {D : Type}
     (driver : device.Device D) (device : D) :
     PublicTablesKept (p.on driver) ⟨state.ifaceState, device, state.sockets⟩ :=
-  ⟨⟨kept.tcp.ready, kept.tcp.fit⟩, kept.link⟩
+  ⟨{ kept.tcp with }, kept.link⟩
 
 /-- What the TCP table holds does not read the device. -/
 theorem tcpTableKept_on {p : PublicProfile} {t : p.TcpTable} (kept : PublicTcpTableKept p t) {D : Type}
     (driver : device.Device D) : PublicTcpTableKept (p.on driver) t :=
-  ⟨kept.ready, kept.fit⟩
+  { kept with }
 
 /-- What the TCP table holds moves back to the original profile. -/
 theorem tcpTableKept_back {p : PublicProfile} {D : Type} {driver : device.Device D}
     {t : (p.on driver).TcpTable} (kept : PublicTcpTableKept (p.on driver) t) : PublicTcpTableKept p t :=
-  ⟨kept.ready, kept.fit⟩
+  { kept with }
 
 /-- One induction over `ProgramTrace`: carries `PublicReached`, `PublicTcpTableKept` and an invariant
 `Inv` across every call, moving the reached state across each call's own device and driver with no
