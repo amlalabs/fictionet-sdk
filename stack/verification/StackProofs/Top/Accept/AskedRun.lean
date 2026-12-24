@@ -51,16 +51,16 @@ theorem asked_from (s : Settings) {iface last : p.Iface} {sockets final : p.Sock
     (calls : ProgramTrace p iface sockets last final) {dev : p.D} {m : PublicModel p}
     (reached : PublicReached p ⟨iface, dev, sockets⟩ m) (table : PublicTcpTableKept p sockets.tcp)
     (medium : s.medium = m.base.medium) (mtu : s.mtu = m.base.mtu) : AskedAlong s calls :=
-  ProgramTrace.along (Inv := fun _ _ m (_ : Unit) => s.medium = m.base.medium ∧ s.mtu = m.base.mtu)
+  ProgramTrace.along (p := p) (Inv := fun _ _ m (_ : Unit) => s.medium = m.base.medium ∧ s.mtu = m.base.mtu)
     (Goal := fun calls _ _ => AskedAlong s calls)
     (fun _ _ _ => trivial)
     (fun {iface _ _ sockets _ _ _ _ _ _ call _ _ _} reached table ⟨medium, mtu⟩ ih => by
       obtain ⟨next, _, valid, there⟩ := public_call_steps call reached
       exact ⟨fun _ shown => by rw [medium, mtu]; exact asked reached shown,
-        ih there (reached.tcpTableKept table call)
+        ih (a' := ()) there (reached.tcpTableKept table call)
           ⟨medium.trans (congrArg PublicBase.medium valid.follows.base).symm,
             mtu.trans (congrArg PublicBase.mtu valid.follows.base).symm⟩⟩)
-    calls reached table ⟨medium, mtu⟩
+    calls (a := ()) reached table ⟨medium, mtu⟩
 
 /-- **Row 29 for the running stack.** A network the public constructor made, any program trace of
 public calls from it: no call asks for a frame longer than the link carries, at the start's settings. -/
