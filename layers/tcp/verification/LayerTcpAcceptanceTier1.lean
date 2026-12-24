@@ -282,7 +282,7 @@ private theorem twoListeners_first (j : Nat) (r : conn.Conn (Slice U8) (Slice as
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 4509282444338792687)
+  (pin := 10130556426207765125)
 
 
 
