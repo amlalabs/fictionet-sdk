@@ -454,7 +454,7 @@ theorem v6_reassembled_native_of_lt_576
       obtain ⟨answer, hop_ok, said⟩ := ok_of_spec (problemOf_report c e4 e6 g4 g6 unit1 dec hdec_ok)
       cases answer with
       | some prob =>
-        obtain ⟨e, -, -, reported, -, named⟩ := said
+        obtain ⟨e, -, -, reported, -, named, ipsec⟩ := said
         have hpar_ok := v6_parameter_eq_host_of_v6_len_zero mem s.host s6 now sl.cast unit1 prob hs6 hv6z
         have hrun_par : v6.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r2 }) := by
           rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
@@ -465,7 +465,7 @@ theorem v6_reassembled_native_of_lt_576
           rintro ⟨_, -, -, ends⟩
           rcases OverPadded6.not_read silent with ⟨_, _, _, other⟩ | other <;> cases ends.symm.trans other
         have refused := refused6_of_decode (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) (taken := {}) hdec_ok
-          (ipsec_of_problem hop_ok) named reported (by rw [hostConfigTaking_none]; exact haddr1)
+          ipsec named reported (by rw [hostConfigTaking_none]; exact haddr1)
           (by rw [hostConfigTaking_none]; exact silent)
         rw [hostConfigTaking_none] at refused
         exact hrefused refused hrun_par

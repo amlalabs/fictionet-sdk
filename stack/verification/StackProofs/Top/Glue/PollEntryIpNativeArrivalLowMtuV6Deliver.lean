@@ -1,3 +1,4 @@
+import IpLayer.Top.AsksEcho6
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Icmp
 
 /-! Low-MTU (`68..575`) whole-datagram IPv6 delivery (`v6_deliver_native_of_lt_576`)
@@ -223,7 +224,7 @@ theorem v6_deliver_native_of_lt_576
               exact ⟨.upward (.error pr' e'), rfl, ha_out, fun _ _ heq => by rw [heq] at ha_out; exact False.elim ha_out⟩
           | Held | Refused _ => intro ha_out _; exact False.elim ha_out
         -- Only an Echo Request waits for room.
-        obtain ⟨asks, hasks, _⟩ := v6_asks_echo_spec h at_ p h40 hle_at hend_le hsrc hdst hlim_eq
+        obtain ⟨asks, hasks, -, goesOn⟩ := asks_echo6 hdec htl
         by_cases hfull_asks : asks = true ∧ s.host.icmp.len >= s.host.icmp.count
         · obtain ⟨hasks_t, hfull⟩ := hfull_asks
           obtain ⟨settled⟩ := settle_owed_native_unaged hinv now t
@@ -281,7 +282,7 @@ theorem v6_deliver_native_of_lt_576
           exact ⟨a, h', {
             deliver_ok := by
               unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58]
-              rw [v6_goes_on hasks hfull_asks, bind_ok, ite_eq_right Bool.false_ne_true]
+              rw [goesOn hfull_asks, bind_ok, ite_eq_right Bool.false_ne_true]
               exact hk
             not_held := ha_ok
             outcome := Or.inr ⟨_, qa, _,

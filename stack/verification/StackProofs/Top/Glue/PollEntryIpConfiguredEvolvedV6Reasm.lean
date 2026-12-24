@@ -439,7 +439,7 @@ theorem v6_reassembled_taking
       obtain ⟨answer, hop_ok, said⟩ := ok_of_spec (problemOf_report c e4 e6 g4 g6 unit1 dec hdec_ok)
       cases answer with
       | some prob =>
-        obtain ⟨e, herr_host, hcle, hrep_eq, hgrp_iff, named⟩ := said
+        obtain ⟨e, herr_host, hcle, hrep_eq, hgrp_iff, named, ipsec⟩ := said
         have hv6_u1 : v6Version (wire unit1.val) = 6 := by
           rw [hfull_eq]; unfold rebuildEcn6 rebuild v6Version byteAt
           rw [List.getElem?_set_ne (by decide), List.getElem?_set_ne (by decide), List.getElem?_set_ne (by decide),
@@ -456,7 +456,7 @@ theorem v6_reassembled_taking
         · obtain ⟨hrej_or, hq'_eq⟩ := hstep_p
           by_cases silent : OverPadded6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire unit1.val)
           · obtain rfl : owe = none := reject6_unowed hrej_or
-              (unknownOption6 (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hdec_ok (ipsec_of_problem hop_ok) named).2.1
+              (unknownOption6 (decode6_error (c := c) (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) hdec_ok ipsec named).2.1
               (stops6_of_decode named herr_host hrep_eq) silent)
               fun _ _ same => by cases hrep_eq.symm.trans same; exact UScalar.hBounds _
             have idle : q' = { q with reasm := qrRest } := by rw [hq'_eq]; simp [Whole.State.owe]
@@ -483,7 +483,7 @@ theorem v6_reassembled_taking
                   table := by rw [hq'_eq]; exact hinv6_rest, sent4_eq := by rw [hq'_eq]; rfl
                   refused := fun _ _ _ _ _ _ same => by
                     cases same
-                    refine ⟨refused6_of_decode hdec_ok (ipsec_of_problem hop_ok) named hrep_eq haddr1 silent,
+                    refine ⟨refused6_of_decode hdec_ok ipsec named hrep_eq haddr1 silent,
                       fun f some_ => ?_⟩
                     have kept := hostSameCore_redirOf hcore'
                     rw [show redirOf h' = redirOf s.host from kept, hnow_eq]

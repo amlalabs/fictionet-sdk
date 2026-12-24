@@ -1,9 +1,9 @@
+import IpLayer.Top.Accepted6
 import IpLayer.Top.Fragment.Refused
 import IpLayer.Top.Unreported6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalQuiet
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHeld
 import IpLayer.Lemmas.V6.ProblemReport
-import IpLayer.Lemmas.V6.Silence
 
 /-! # An IPv6 packet whose headers are wrong, with `any_ip` on or off
 
@@ -96,13 +96,9 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   have none_accepted : ∀ protocol pos,
       ¬ Accepted6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) protocol pos := by
     intro protocol pos taken
-    cases decoded with
-    | Err refusal =>
-      exact reasm_not_acc_of_decode_err _ _ _ _ _ (wire p.val) refusal (refused refusal rfl)
-        protocol pos ((accepted6_held inv).1 taken)
-    | Ok header =>
-      obtain ⟨_, other⟩ := unrecognized header rfl
-      exact nomatch (accepted6_taking.1 taken).2.2.symm.trans other
+    obtain ⟨header, _, _, run, upper, -⟩ := accepted6_decodes p ((accepted6_held inv).1 taken)
+    obtain ⟨_, _, other⟩ := wrong header (Result.ok_injective (decode.symm.trans run))
+    cases upper.symm.trans other
   by_cases accepted : Addressed6 (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val)
   swap
   · exact .inl ⟨(native_v6_arrive_not_accepted inv now p mc accepted).1,
@@ -173,7 +169,7 @@ theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
         obtain ⟨_, other⟩ := unrecognized header rfl
         exact nomatch walk.symm.trans other
     | some problem =>
-      obtain ⟨err, has, code, report, group, named⟩ := said
+      obtain ⟨err, has, code, report, group, named, _⟩ := said
       exact .inr ⟨problem, err, named, by simpa [wire_length] using long, version, accepted, has, code, report, group, arrives⟩
 
 #print axioms native_v6_arrive_wrong

@@ -215,7 +215,7 @@ theorem host_error_of_refusal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
     exact .inl ⟨And.left there, by simp⟩
 
 /-- What `v6.problem_of` answers for what `ipv6.decode` said of the packet `p`: a Parameter Problem
-is the report of an error `p` has at this host, `hostError6` by name; with none, no error of `p` that a node must
+is the report of an error `p` has at this host, `hostError6` by name, and `p` is refused or read as far as an AH or ESP; with none, no error of `p` that a node must
 reject for asks this host for a message, unless `p` has 2^32 octets or more and the error lies
 past every pointer, or `p` breaks a receive option limit, for which it is dropped in silence. -/
 theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -225,7 +225,8 @@ theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
     v6.problem_of decoded ⦃ answer => match answer with
       | some problem => ∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e ∧
           problem.code.val ≤ 3 ∧ e.report = .parameterProblem problem.code.val problem.pointer.val ∧
-          (problem.group = true ↔ ∃ pos, e = .optionUnrecognized pos 2) ∧ hostError6 decoded = some e
+          (problem.group = true ↔ ∃ pos, e = .optionUnrecognized pos 2) ∧ hostError6 decoded = some e ∧
+          ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_
       | none => ∀ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e →
           e.mandatory = true → Unsaid e ∨ 2 ^ 32 ≤ limit6 (wire p.val) ∨
             ipv6OptionLimitAt (protocolConfig6 (hostOf c e4 e6 g4 g6)) 8 (wire p.val) ≠ none ⦄ := by
@@ -265,7 +266,7 @@ theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
         obtain ⟨err, named, report⟩ := report
         obtain rfl : _ = err := Option.some.inj named
         exact ⟨_, (ipv6HasError_hostOf c e4 e6 g4 g6 _ _).mpr (.inr ⟨long, version, whole, _, is, rfl⟩),
-          report.1, report.2.1, report.2.2, rfl⟩
+          report.1, report.2.1, report.2.2, rfl, fun _ same => by cases same; exact ⟨_, _, tail⟩⟩
       | none =>
         intro e has must
         rcases named e has with there | ⟨field, is', rfl, -⟩
@@ -297,7 +298,7 @@ theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
     | some problem =>
       rw [answer] at report
       obtain ⟨e, named, report⟩ := report
-      exact ⟨e, host_error_of_refusal c e4 e6 g4 g6 p run e named, report.1, report.2.1, report.2.2, named⟩
+      exact ⟨e, host_error_of_refusal c e4 e6 g4 g6 p run e named, report.1, report.2.1, report.2.2, named, nofun⟩
     | none =>
       intro e has must
       by_cases short : e = .truncated ∨ e = .badVersion
@@ -375,14 +376,6 @@ theorem problemOf_report (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : 
       · have inside := ipv6Walk_ipsecField Ipv6Walk.C (wire p.val) (decode_malformed_field p run).2.2.2
         exact .inr (.inl (by omega))
 
-/-- An accepted packet that earns a Parameter Problem is one read as far as an AH or ESP. -/
-theorem ipsec_of_problem {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
-    {problem : v6.Problem} (posed : v6.problem_of decoded = ok (some problem)) :
-    ∀ header, decoded = .Ok header → ∃ protocol at_, header.tail = .Ipsec protocol at_ := by
-  rintro header rfl
-  rw [IpEffect.problem_of_eq, ok.injEq] at posed
-  cases tail : header.tail <;> simp [IpEffect.problemOf, tail] at posed ⊢
-
 /-- When `v6.problem_of` answers none for a packet the decoder refuses, or reads as far as an AH or ESP, the rules
 let the host be silent about the error `hostError6` names, or the packet is cut short or of another version. -/
 theorem named_error_silent {decoded : core.result.Result fictionet_proto_ip.ipv6.Packet fictionet_proto_ip.ipv6.Error}
@@ -419,7 +412,6 @@ theorem unknown_option_not_silent :
       cases same
 
 #print axioms problemOf_report
-#print axioms ipsec_of_problem
 #print axioms named_error_silent
 #print axioms unknown_option_not_silent
 

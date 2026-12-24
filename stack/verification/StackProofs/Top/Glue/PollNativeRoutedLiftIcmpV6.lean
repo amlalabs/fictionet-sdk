@@ -23,18 +23,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The native host asks for a place exactly for an ICMPv6 message of type 128 with no error in it. -/
-theorem native_v6_asks_echo {p : Slice U8} {header : fictionet_proto_ip.ipv6.Packet} {protocol : U8} {offset : Usize}
-    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
-      ok (.Ok header)) (tail : header.tail = .Upper protocol offset) :
-    ∃ asks, v6.asks_echo header offset p = ok asks ∧
-      (asks = true ↔ byteAt (wire p.val) offset.val = 128 ∧
-        ∀ e, ¬ Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
-          (slice (wire p.val) offset.val (limit6 (wire p.val) - offset.val)) e) := by
-  obtain ⟨wf, limit, inside, source, destination, _⟩ := native_v6_decode_ok_readback p header decode
-  exact v6_asks_echo_spec header offset p (by simpa [wire_length] using wf.1) (native_v6_upper_inside decode tail).2
-    inside source destination limit
-
 /-- Reached native whole ICMPv6 result with exact IPv6 output and the original
 IPv4 route list. -/
 structure RoutedIcmpV6Post

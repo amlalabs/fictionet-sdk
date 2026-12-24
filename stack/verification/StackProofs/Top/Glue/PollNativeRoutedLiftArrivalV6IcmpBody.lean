@@ -1,3 +1,4 @@
+import IpLayer.Top.AsksEcho6
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalHost
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6
 import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
@@ -118,7 +119,7 @@ theorem native_v6_deliver_icmp_routed_taking
     · rw [← effTime]
       exact ageShape
   -- Only an Echo Request waits for room.
-  obtain ⟨asks, asking, _⟩ := native_v6_asks_echo decode tail
+  obtain ⟨asks, asking, -, goesOn⟩ := asks_echo6 decode tail
   by_cases fullAsks : asks = true ∧ s.host.icmp.len ≥ s.host.icmp.count
   · obtain ⟨asked, full⟩ := fullAsks
     obtain ⟨ring, clock, qs, drops, settle, owed, shape, models, staged, count, same, clockExact, left⟩ :=
@@ -165,7 +166,7 @@ theorem native_v6_deliver_icmp_routed_taking
     unfold v6.deliver
     rw [tail]
     simp only [lift, bind_ok, largeFalse, isIcmp, ↓reduceIte]
-    rw [v6_goes_on asking fullAsks, bind_ok, ite_eq_right Bool.false_ne_true]
+    rw [goesOn fullAsks, bind_ok, ite_eq_right Bool.false_ne_true]
     exact run
 
 /-- The same with nothing taken in. -/

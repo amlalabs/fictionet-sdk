@@ -1,3 +1,4 @@
+import IpLayer.Top.AsksEcho6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Echo
 import IpLayer.Lemmas.V6.Icmp.V6Icmp
 
@@ -521,7 +522,8 @@ theorem v6_icmp_taking
           by_cases hz : limit6 (wire p.val) - at_.val = 0
           · rw [hz] at h; simp at h
           · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
-        have := hroom (v6_asks_echo_true h40 hle hend_le hsrc hdst hlim hb hno_err)
+        obtain ⟨_, asks, echo, -⟩ := asks_echo6 hdec htail
+        have := hroom (asks.trans (congrArg ok (echo.2 ⟨hb, hno_err⟩)))
         omega
     | _ =>
       dsimp only at hmean
