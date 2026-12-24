@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.V6.Icmp.V6EchoReply
-import IpLayer.Inv.RoutedConfig
+import IpLayer.Top.Routed.Config
 import IpLayer.Top.Form.Taken
 import IpLayer.Top.Routes.Source6
 

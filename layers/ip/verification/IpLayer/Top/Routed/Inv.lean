@@ -1,5 +1,5 @@
 import IpLayer.Inv.IpInv
-import IpLayer.Inv.RoutedConfig
+import IpLayer.Top.Routed.Config
 import IpLayer.Top.Form.SelectRoute
 
 /-! # What holds of IP's state after every call, with static routes and any MTU

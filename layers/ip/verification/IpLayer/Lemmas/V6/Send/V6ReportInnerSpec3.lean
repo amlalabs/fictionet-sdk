@@ -1,4 +1,4 @@
-import IpLayer.Inv.RoutedConfig
+import IpLayer.Top.Routed.Config
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Queue.LimitTake
 import IpLayer.Lemmas.V6.Send.V6SendSpec3
