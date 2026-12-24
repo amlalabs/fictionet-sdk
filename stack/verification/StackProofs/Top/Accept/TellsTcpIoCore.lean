@@ -48,6 +48,12 @@ theorem tcpRel_of_reached (reached : PublicReached p before m) (records : Record
   rw [base.tcp, base.tcpKey, base.cookieKey, base.mtu, records.tcpLog, records.tcpEvents]
   exact reached.tcp
 
+theorem ConnectionNow.mono {o : Offsets} {nm : TcpName} {P Q : Inc fictionet_interface_datagrams.IcmpMessage →
+    List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop}
+    (now : ConnectionNow o s r nm P) (weaker : ∀ c log, P c log → Q c log) : ConnectionNow o s r nm Q := by
+  obtain ⟨cs, c, log, named, reads, at_, took, holds⟩ := now
+  exact ⟨cs, c, log, named, reads, at_, took, weaker c log holds⟩
+
 /-- Lift `TcpTop.ConnectionLog` to `ConnectionNow codeOffsets s r nm P`. -/
 theorem connectionNow_of_log {nm : TcpName} {P : Inc fictionet_interface_datagrams.IcmpMessage →
     List (TcpProtoSpec.Ev fictionet_interface_datagrams.IcmpMessage) → Prop}
@@ -229,10 +235,11 @@ theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)
         ended (proj (entries log)) = false ∧ TcpTop.userEndedLog log = false) :
     g.over handle = none := by
   by_contra hOver
+  obtain ⟨_, hOver⟩ := Option.ne_none_iff_exists'.mp hOver
   obtain ⟨cs, c, log, -, reads, now, -, hEnded⟩ := program.over handle nm hOver hasNm
   rw [tcpHost_code, codeOffsets_cookie] at reads
   obtain ⟨hNotEnded, hNotUser⟩ := openAll cs reads c log now
-  rcases hEnded with h1 | h2
+  rcases hEnded with h1 | ⟨-, h2⟩
   · rw [hNotEnded] at h1; cases h1
   · change TcpTop.userEndedLog log = true at h2
     rw [hNotUser] at h2; cases h2
@@ -257,20 +264,38 @@ theorem StandsWith.found (stands : StandsWith codeOffsets s n before m g r) {han
       before.sockets.tcp.host.rows slot = ok (some held) → held.generation = 0#u64) ∨
     ∃ nm, g.nm handle = some nm ∧ nm.row = slot ∧
       TcpTop.RowOwnsName p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm := by
-  obtain ⟨es, entry, read, here, -, inUse, says⟩ := stands.program.tcp_row minted row
+  obtain ⟨es, entry, read, here, -, inUse, connection⟩ := stands.program.tcp_row minted row
   cases opened : entry.opened with
   | some generation =>
-    rw [opened, Option.map_some] at says
-    exact .inr ⟨_, says, rfl, stands.program.row_owns stands.table says⟩
+    rw [opened, Option.map_some] at connection
+    exact .inr ⟨_, connection, rfl, stands.program.row_owns stands.table connection⟩
   | none =>
-    rw [opened, Option.map_none] at says
-    refine .inl ⟨says, fun held there => ?_⟩
+    rw [opened, Option.map_none] at connection
+    refine .inl ⟨connection, fun held there => ?_⟩
     obtain ⟨seat, at_⟩ := stands.table.seated es read slot entry here
     have kept := stands.table.named es read slot entry seat here inUse at_
     obtain ⟨_, _, _, place⟩ := at_
     obtain rfl := Option.some.inj (Library.ok_inj (place.symm.trans there))
     rw [opened] at kept
     exact kept.generation
+
+/-- The row a handle was found at. It is held for the connection the program knows for the handle, or it is CLOSED and
+the handle has none. -/
+theorem StandsWith.row_at (stands : StandsWith codeOffsets s n before m g r) {handle : sockets.TcpHandle}
+    (minted : handle.tag ≠ 0#u64) {slot : Usize}
+    (at_ : sockets.tcp.TcpSockets.row_of p.tcp before.sockets.tcp handle = ok (.Ok slot)) :
+    ∃ row, fictionet_core.layer.Rows.row
+        p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+        before.sockets.tcp.host.rows slot = ok (some row) ∧
+      (g.nm handle = none ∧ row.incarnation.state = .Closed ∨
+        g.nm handle = some ⟨slot, row.generation⟩ ∧ row.generation ≠ 0#u64 ∧ row.orphaned = false) := by
+  rcases stands.found minted at_ with ⟨none_, zero⟩ | ⟨nm, has, rfl, numbered, row, read, same, owned⟩
+  · obtain ⟨es, e, read, here, -⟩ := stands.program.tcp_row minted at_
+    obtain ⟨row, there⟩ := stands.table.seated es read slot e here
+    have place := there.choose_spec.2.2
+    exact ⟨row, place, .inl ⟨none_, (stands.reached.tcpLive.unopened slot row there (zero row place)).closed⟩⟩
+  · rw [← same] at numbered
+    exact ⟨row, read, .inr ⟨by rw [has, same], numbered, owned⟩⟩
 
 /-- `userCalls` of a single in-place TCP host call. -/
 theorem userCalls_single_inl (call : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)

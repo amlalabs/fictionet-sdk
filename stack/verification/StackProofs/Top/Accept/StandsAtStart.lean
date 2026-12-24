@@ -73,7 +73,7 @@ theorem programOf_start {o : Offsets} {start : PublicNetStart p state} {s : Sett
       tcpRows := fun row e at_ => by
         rw [start_tcp_entries_empty start at_]
         simp [sockets.TcpEntry.EMPTY]
-      over := fun _ _ h => absurd rfl h
+      over := fun _ _ h => nomatch h
       shown := fun _ h => absurd rfl h
       runs := fun _ _ h => nomatch h
       udps := fun h => ⟨fun mem => nomatch mem, fun ⟨e, named⟩ => (noUdpNamed h e named).elim⟩

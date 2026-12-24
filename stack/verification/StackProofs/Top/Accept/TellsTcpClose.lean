@@ -10,7 +10,7 @@ The `Ok ()` arms of `TellsTcp` for `.tcpAbort`, `.tcpRemove` and `.tcpRelease`.
 
 An ABORT that is taken is on the connection of the ledger, and one of a socket without a connection is
 refused (`ProgramOf.abort_taken`). One refused although the socket has a connection finds it over, or ended by the
-user on record (`StandsWith.over_abort_at`; for `release_tcp`, `StandsWith.over_end_asked`).
+user on record (`StandsWith.over_abort_at`; for `release_tcp`, `StandsWith.over_release_asked`).
 
 Arms of the clause, not the clause. -/
 
@@ -93,7 +93,7 @@ theorem tellsTcp_abort_ok (stands : StandsWith codeOffsets s n before m g r)
   refine ⟨hHeld, ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
     fun nm has => ?_, rfl⟩
   rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
-  exact stands.over_abort_at reached made log events has asked first
+  exact (stands.over_abort_at reached made log events has asked first).mono fun _ _ => Or.inl
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpRemove`. -/
 theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
@@ -118,7 +118,7 @@ theorem tellsTcp_remove_ok (stands : StandsWith codeOffsets s n before m g r)
   refine ends_of_abort (pre := []) stands.program stands.reached stands.table minted hRow made nofun said
     fun nm has => ?_
   rw [tcp_row_of_slot hRow, ← (stands.program.tcpTable.name_row has).2] at asked
-  exact stands.over_abort_at reached made log events has asked first
+  exact (stands.over_abort_at reached made log events has asked first).mono fun _ _ => Or.inl
 
 /-- The `Ok ()` arm of `TellsTcp` for `.tcpRelease`. -/
 theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r)
@@ -147,7 +147,7 @@ theorem tellsTcp_release_ok (stands : StandsWith codeOffsets s n before m g r)
       · cases mem
       · cases List.mem_singleton.mp mem; trivial) said fun nm has => by
         rcases hPref with ⟨-, hNa⟩ | ⟨_, hNa, rfl⟩ <;> cases has.symm.trans (Library.ok_inj (hNameAt.symm.trans hNa))
-        exact stands.over_end_asked reached made log events has rfl rfl
+        exact stands.over_release_asked reached made log events has rfl
     rcases hPref with ⟨rfl, hNa⟩ | ⟨nm, hNa, rfl⟩
     · rw [show g.nm handle = none from Library.ok_inj (hNameAt.symm.trans hNa)] at hEnds ⊢
       rw [List.nil_append, userCalls_abort_settle hPulls]

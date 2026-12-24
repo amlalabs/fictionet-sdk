@@ -28,8 +28,7 @@ structure TcpTableOf (o : Offsets) (s : Settings) (set : p.Sockets) (g : Program
   tcp : ∀ h e, TcpNamed set h e → TcpSocketOf set g h e
   leaving : ∀ row e, TcpEntryAt set row e → e.state = .Leaving → ∃ x ∈ g.leaving, x.1 = row
   tcpRows : ∀ row e, TcpEntryAt set row e → e.generation.val = g.tcpRows.count row
-  over : ∀ h nm, g.over h ≠ none → g.nm h = some nm →
-    ConnectionNow o s r nm fun _ log => ended (proj (entries log)) = true ∨ userEnded log = true
+  over : ∀ {how} h nm, g.over h = some how → g.nm h = some nm → ConnectionNow o s r nm fun _ log => OverAs how log
   shown : ShownReceivable o s g r
   runs : ∀ h nm, g.nm h = some nm → RunsWith (userCalls r.tcpEvents) nm (g.options h)
 
