@@ -676,3 +676,48 @@ fn settings_set_again_keep_the_wake_of_a_lookup() {
         assert_eq!((&request[12..14], request[41]), (&[8, 6][..], 2));
     }
 }
+
+/// A Redirect sends the path to 172.16.0.1 by 10.0.0.3, whose link address
+/// is not known. A SYN on that path waits for it, and a datagram to another
+/// host past the router goes in the same poll. The SYN's first hop stays
+/// 10.0.0.3, so nothing goes before the time `poll_at` names.
+#[test]
+fn poll_at_names_the_time_a_syn_waiting_for_a_redirects_router_can_go() {
+    let (mut device, peer) = pair_pipes(Medium::Ethernet);
+    let mac = [2, 0, 0, 0, 0, 1];
+    let router = [2, 0, 0, 0, 0, 2];
+    let mut net = host(&mut device, EthernetAddress(mac), 9, 1, 1);
+    let by = fictionet_net::wire::Ipv4Address::new(10, 0, 0, 2);
+    net.learn_neighbour4(by, EthernetAddress(router));
+    net.set_routes(&[fictionet_net::iface::Route::new_ipv4_gateway(by)])
+        .unwrap();
+    let far = IpAddress::v4(172, 16, 0, 1);
+    let udp = net.bind_udp(700).unwrap();
+    net.udp_mut(&udp)
+        .send_to(b"first", IpEndpoint::new(far, 9))
+        .unwrap();
+    net.poll(Instant::from_millis(1), &mut device);
+    let first = peer.rx.borrow_mut().pop_front().expect("goes by 10.0.0.2");
+
+    let mut icmp = vec![5, 1, 0, 0, 10, 0, 0, 3];
+    icmp.extend(&first[14..42]);
+    let sum = checksum(&icmp).to_be_bytes();
+    icmp[2..4].copy_from_slice(&sum);
+    let mut ip = vec![0x45, 0, 0, 56, 0, 0, 0, 0, 64, 1, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1];
+    let sum = checksum(&ip).to_be_bytes();
+    ip[10..12].copy_from_slice(&sum);
+    let redirect = [&mac[..], &router[..], &[8, 0], &ip[..], &icmp[..]].concat();
+    device.rx.borrow_mut().push_back(redirect);
+    net.poll(Instant::from_millis(2), &mut device);
+
+    let _syn = net.connect(IpEndpoint::new(far, 80), 49152).unwrap();
+    let other = IpEndpoint::new(IpAddress::v4(172, 16, 0, 9), 9);
+    net.udp_mut(&udp).send_to(b"other", other).unwrap();
+    net.poll(Instant::from_millis(5), &mut device);
+    peer.rx.borrow_mut().clear();
+
+    let named = net.poll_at(Instant::from_millis(5)).expect("the SYN waits");
+    assert!(named > Instant::from_millis(6), "{named:?}");
+    net.poll(Instant::from_millis(6), &mut device);
+    assert!(peer.rx.borrow().is_empty(), "sent before {named:?}");
+}

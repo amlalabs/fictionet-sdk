@@ -173,3 +173,24 @@ fn a_redirect_goes_when_its_path_has_another_first_hop() {
 fn a_redirect_goes_when_its_gateway_is_on_no_connected_network() {
     both!(redirect_goes_with_its_network());
 }
+
+fn redirect_stays_while_others_are_sent<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
+    // One datagram to another host past the same router.
+    let other = IpEndpoint::new(fictionet_net::wire::IpAddress::v4(192, 0, 2, 200), 5000);
+    h.sent.clear();
+    h.net.udp_mut(&u).send_to(&[9; 100], other).unwrap();
+    h.run(20);
+    let elsewhere = h.sent.iter().find(|s| s.protocol == UDP).expect("sent");
+    assert_eq!((elsewhere.station, elsewhere.dst), (R1, other.addr));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "still followed");
+}
+
+/// RFC 1122 section 3.2.2.2: "A host receiving a Redirect message MUST
+/// update its routing information accordingly."
+#[test]
+fn a_redirect_stays_while_datagrams_go_elsewhere() {
+    both!(redirect_stays_while_others_are_sent());
+}
