@@ -1,7 +1,9 @@
+import TcpLayer.Top.Calls.HostAnswers
 import TcpLayer.Top.Join.NamesSettle
 import TcpLayer.Top.Join.OpensWithin
 import TcpLayer.Top.Join.ResolutionHost
 import TcpLayer.Top.Join.RowsNumbered
+import TcpLayer.Top.Join.SettleCount
 import TcpLayer.Top.Join.SettleRel
 
 /-! # A host call changes who holds no row but the one it opens or releases
@@ -79,49 +81,6 @@ theorem NumbersKept.zero (step : NumbersKept mem opens before after) {i : Usize}
 
 /-! ## A settlement -/
 
-private theorem settle_count (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
-    (run : Tcp.settle mem before at_ = ok (did, after)) :
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows := by
-  rw [TcpEffect.Tcp.settle_eq] at run
-  obtain ⟨o, _, run⟩ := Library.bind_ok_inv run
-  cases o with
-  | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl
-  | some row =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨⟨o1, back⟩, select, run⟩ := Library.bind_ok_inv run
-        cases o1 with
-        | none =>
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact congrArg _ (laws.rows.2.2.2 _ _ _ select)
-        | some old =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact (laws.rows.2.1 _ _ _ _ select _).1
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        dsimp only at run
-        split at run
-        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; rfl
-        · obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨o1, back⟩, select, run⟩ := Library.bind_ok_inv run
-          have same := (rowsKept_flush_row_reset laws flush).2.2
-          cases o1 with
-          | none =>
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-            exact (congrArg _ (laws.rows.2.2.2 _ _ _ select)).trans same
-          | some old =>
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-            exact (laws.rows.2.1 _ _ _ _ select _).1.trans same
-
 /-- A settlement leaves every other place, and its own where it let nothing go. A place it settled has
 generation 0. -/
 theorem settle_held (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
@@ -132,7 +91,7 @@ theorem settle_held (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
   have held : ∀ {i row}, SlotSome mem after i row →
       (did = false ∧ after = before) ∨ (did = true ∧ Cleared mem at_ before after) := fun slot => by
     obtain ⟨n, count, _⟩ := slot
-    rcases settle_rows laws ⟨n, (settle_count laws run).symm.trans count⟩ run with ⟨no, same, _⟩ | ⟨yes, cleared, _⟩
+    rcases settle_rows laws ⟨n, (TcpTop.settle_keeps_count laws run).symm.trans count⟩ run with ⟨no, same, _⟩ | ⟨yes, cleared, _⟩
     · exact .inl ⟨no, same⟩
     · exact .inr ⟨yes, cleared⟩
   refine ⟨fun i row slot other => ?_, fun yes row slot => ?_⟩
@@ -172,26 +131,12 @@ private theorem RowsHeldBut.of_callRows {at_ : Usize} {call answer} (rows : Call
     exact others.heldBut (asked _ answered)
   | released asked => exact absurd asked (opening _)
 
-private theorem open_passive_named {at_ : Usize} {port : U16} {bound answer}
-    (run : Tcp.host_open_passive mem before at_ port bound = ok (answer, after)) :
+private theorem named_row {at_ : Usize} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (answers : (∃ g, answer = .Named { row := at_, generation := g }) ∨ ∃ e, answer = .Refused e) :
     ∀ who, answer = .Named who → who.row = at_ := by
-  rintro who rfl
-  cases (TcpLayerHostOpenPassive.host_open_passive_effect mem before at_ port bound _ after).mp run
+  rintro _ rfl
+  rcases answers with ⟨_, ⟨⟩⟩ | ⟨_, ⟨⟩⟩
   rfl
-
-private theorem open_active_named {now : U64} {at_ : Usize} {here there : fictionet_core.addresses.Address × U16}
-    {mtu : U32} {answer} (run : Tcp.host_open_active mem before now at_ here there mtu = ok (answer, after)) :
-    ∀ who, answer = .Named who → who.row = at_ := by
-  obtain ⟨la, lp⟩ := here
-  obtain ⟨ra, rp⟩ := there
-  rw [TcpEffect.Tcp.host_open_active_eq] at run
-  simp only [TcpEffect.open_active_on_device_eq] at run
-  repeat' (first
-    | (obtain ⟨rfl, _⟩ := Library.ok_pair_inj run; rintro _ ⟨⟩; rfl)
-    | (obtain ⟨rfl, _⟩ := Library.ok_pair_inj run; exact nofun)
-    | (have hb := Library.bind_ok_inv run; obtain ⟨_, _, run⟩ := hb); split_pairs
-    | (simp only [Aeneas.Std.uncurry_apply_pair] at run)
-    | (split at run))
 
 theorem RowsHeldBut.of_host_call (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
@@ -208,11 +153,11 @@ theorem RowsHeldBut.of_host_call (laws : TcpStorageLaws mem)
   | OpenActive row here port there remote =>
     dsimp only at run
     exact .of_callRows (call := .OpenActive row here port there remote) (callRows_host_open_active laws counted' run)
-      nofun (open_active_named run) (fun who said => asked row rfl (.inl ⟨who, said⟩))
+      nofun (named_row (TcpTop.host_open_active_answer run)) (fun who said => asked row rfl (.inl ⟨who, said⟩))
   | OpenPassive row port bound =>
     dsimp only at run
     exact .of_callRows (call := .OpenPassive row port bound) (callRows_host_open_passive laws counted' run)
-      nofun (open_passive_named run) (fun who said => asked row rfl (.inl ⟨who, said⟩))
+      nofun (named_row (TcpTop.host_open_passive_answer run)) (fun who said => asked row rfl (.inl ⟨who, said⟩))
   | SendWritten => dsimp only at run; exact (rowsKept_host_send laws run).heldBut
   | ReceiveRead => dsimp only at run; exact (rowsKept_host_receive laws run).heldBut
   | Close => dsimp only at run; exact (rowsKept_host_close laws run).heldBut

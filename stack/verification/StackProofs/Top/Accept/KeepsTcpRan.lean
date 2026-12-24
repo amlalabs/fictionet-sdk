@@ -3,7 +3,8 @@ import StackProofs.Top.Accept.ProgramOfTcpTable
 import StackProofs.Top.Accept.TcpCallsBridge
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.TcpRunsKept
-import TcpLayer.Top.Calls.HostAnswers
+import TcpLayer.Top.Calls.HostCounts
+import TcpLayer.Top.Join.SettleCount
 
 /-! # The ledger over a run of host calls on the TCP table
 
@@ -168,14 +169,14 @@ theorem tcpHostRan_keeps_count {TM B G C O : Type}
           simp only at hRun
           obtain ⟨⟨_, _⟩, hSet, hRun⟩ := Library.bind_ok_inv hRun
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact (TcpTop.settle_keeps_count laws hSet).1
+          exact TcpTop.settle_keeps_count laws hSet
         | inr u =>
           cases u
           unfold TcpLayerTopJoin.tcpHostApiWithSettleOn at hRun
           simp only at hRun
           obtain ⟨⟨_, _⟩, hPull, hRun⟩ := Library.bind_ok_inv hRun
           obtain ⟨_, rfl⟩ := Library.ok_pair_inj hRun
-          exact (TcpTop.pull_report_at_keeps_count laws hPull).1
+          exact TcpTop.pull_report_at_keeps_count laws hPull
     exact (ih hTail).trans hStep
   | rows same _ ih => exact (ih hCalls).trans same.count
   | room held _ ih => exact (ih hCalls).trans held.count

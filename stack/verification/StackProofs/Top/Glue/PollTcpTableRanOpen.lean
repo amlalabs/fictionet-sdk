@@ -503,7 +503,7 @@ theorem tcp_abort_before_open_entries {ts ts' : TcpSocks} {at_ : Usize} {calls :
   obtain rfl := Library.ok_inj hcall
   exact ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2, (tcpPlaceName at_ place.1).generation, said.1,
     by rw [← tcpPlaceName_at],
-    (TcpTop.host_call_abort_answer hSaid).1⟩
+    TcpTop.host_call_abort_answer hSaid⟩
 
 /-- `open_refused` keeps the table metadata, updates each entry by the reports pulled in
 `tcpOpenRefusedCalls`, and on `Ok nm` ends with the `Named nm` answer to `call`. -/
@@ -613,13 +613,13 @@ theorem tcp_open_passive_entries
   obtain ⟨⟨said, host⟩, called, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
   rw [called, Std.bind_ok] at named
-  have hShape := TcpTop.host_call_open_passive_answer laws called
+  have hShape := TcpTop.host_call_open_passive_answer called
   cases said with
   | Named nm =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     obtain rfl := Library.ok_inj named
     have hRow : nm.row = at_ := by
-      rcases hShape with ⟨g, hEq, _, _⟩ | ⟨_, hEq, _⟩
+      rcases hShape with ⟨g, hEq⟩ | ⟨_, hEq⟩
       · cases hEq; rfl
       · cases hEq
     exact ⟨rfl, rfl, rfl, rfl, ⟨es, read, rfl, fun _ _ h => h⟩, hRow, [], rfl, fun _ h => nomatch h⟩
@@ -633,7 +633,7 @@ theorem tcp_open_passive_entries
     | Ok nm =>
       obtain ⟨pulls, s0, s1, hCall2, rfl, hPulls⟩ := hCalls
       have hRow : nm.row = at_ := by
-        rcases TcpTop.host_call_open_passive_answer laws hCall2 with ⟨g, hEq, _, _⟩ | ⟨_, hEq, _⟩
+        rcases TcpTop.host_call_open_passive_answer hCall2 with ⟨g, hEq⟩ | ⟨_, hEq⟩
         · cases hEq; rfl
         · cases hEq
       refine ⟨hRow, (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, [])) :: pulls, rfl, ?_⟩
@@ -647,11 +647,11 @@ theorem tcp_open_passive_entries
       · exact .inr ⟨e, rfl⟩
       · rcases hCalls c mem with hP | ⟨ans, s0, s1, hCall2, hNe, rfl⟩
         · exact .inl hP
-        · rcases TcpTop.host_call_open_passive_answer laws hCall2 with ⟨g, hEq, _, _⟩ | ⟨e2, hEq, _⟩
+        · rcases TcpTop.host_call_open_passive_answer hCall2 with ⟨g, hEq⟩ | ⟨e2, hEq⟩
           · exact (hNe _ hEq).elim
           · subst hEq; exact .inr ⟨e2, rfl⟩
   | Taken | Received _ | Status _ =>
-    rcases hShape with ⟨_, hEq, _, _⟩ | ⟨_, hEq, _⟩ <;> cases hEq
+    rcases hShape with ⟨_, hEq⟩ | ⟨_, hEq⟩ <;> cases hEq
 
 /-- `listen_after_time_wait` keeps the table metadata, updates each entry by the reports pulled in
 `tcpListenAfterTimeWaitCalls`, and on `Ok nm` ends with the `Named nm` answer to `OpenPassive` on

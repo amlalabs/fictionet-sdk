@@ -90,7 +90,7 @@ private theorem tcpGiveCall_userCall {ts : TcpSocks} {nm : TcpName} {setting : T
   obtain ⟨⟨ans, host⟩, hHost, hCall⟩ := Library.bind_ok_inv hCall
   simp only [Std.uncurry_apply_pair] at hCall
   obtain rfl := Library.ok_inj hCall
-  exact ⟨ans, rfl, (TcpTop.host_call_set_answer hHost).1⟩
+  exact ⟨ans, rfl, TcpTop.host_call_set_answer hHost⟩
 
 private theorem tcpGiveCall_settingEntry {A : Type} {ts : TcpSocks} {nm : TcpName}
     {setting : TcpSetting} {call : TcpSettleCall × TcpSettleAnswer}

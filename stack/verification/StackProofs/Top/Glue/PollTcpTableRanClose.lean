@@ -520,7 +520,7 @@ theorem public_tcp_abort_ok_entries
     exact ⟨frame.2.1.trans hS, frame.2.2.1.trans hC, frame.2.2.2.1.trans hN, frame.2.2.2.2.trans hEp,
       slot, es', (tcpPlaceName slot place.1).generation, said.1, row, by rw [frame.1]; exact hRef', hLen', hAt', hOther',
       by rw [← tcpPlaceName_at],
-      (TcpTop.host_call_abort_answer hSaid).1⟩
+      TcpTop.host_call_abort_answer hSaid⟩
 
 /-- `leave` marks row `at_` as `Leaving` with tag 0, `opened := none` and `room := 0`, and leaves
 every other row and `set`, `now`, `epoch` unchanged. -/
@@ -684,7 +684,7 @@ theorem tcp_remove_entries
   obtain ⟨hS2, _, hN2, hEp2, es2, pulls, settled, rfl, hPulls, hRef2, hLen2, hAt2, hOther2⟩ :=
     tcp_free_if_settled_entries entriesLaw run restNamed hRef1
   refine ⟨hS2.trans hS1, hN2.trans hN1, hEp2.trans hEp1, es2, (tcpPlaceName at_ place.1).generation, said.1, pulls, settled,
-    by rw [← tcpPlaceName_at], (TcpTop.host_call_abort_answer hSaid).1, hPulls, hRef2, hLen2.trans hLen1, ?_, ?_⟩
+    by rw [← tcpPlaceName_at], TcpTop.host_call_abort_answer hSaid, hPulls, hRef2, hLen2.trans hLen1, ?_, ?_⟩
   · intro e hAt
     have hMid := hAt1 e hAt
     have hEnd := hAt2 _ hMid
@@ -812,7 +812,7 @@ theorem public_tcp_release_ok_entries
       obtain ⟨took, flag, step⟩ := Library.bind_ok_inv step
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj step)
       rw [hcall, Std.bind_ok] at named
-      have hRelShape := (TcpTop.host_call_release_answer hcall).1
+      have hRelShape := TcpTop.host_call_release_answer hcall
       cases said with
       | Taken =>
         cases Library.ok_inj flag

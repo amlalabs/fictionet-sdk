@@ -104,7 +104,7 @@ theorem NameShut.of_release (rel : TcpRel mem laws config key cookieKey deviceMt
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
   obtain ⟨⟨answer, _⟩, host, inner⟩ := Library.bind_ok_inv inner
   obtain ⟨-, rfl⟩ := Library.ok_pair_inj inner
-  have answers := (host_call_release_answer host).1
+  have answers := host_call_release_answer host
   intro row slot same
   cases callRows_host_call laws (rows.rows.count_ok.imp fun _ => And.left) host with
   | opened answered =>
