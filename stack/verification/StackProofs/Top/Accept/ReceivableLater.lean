@@ -98,6 +98,7 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
   refine ⟨[?event], _, held, calls, two, src, port, dst, length, ?kept⟩
   case kept =>
     rw [both]
+    change Kept (udpRules s) udpReading (r.udpRun ++ more.udpRun ++ [?event]) _
     exact
       { allowed := again
         below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (_ ++ _)]; rfl
