@@ -16,7 +16,8 @@ theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Opt
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {dev dev' : D}
     {now : time.Instant} {s : iface.InterfaceOf R MB}
     (ran : iface.InterfaceOf.new R MB driver address linkSources ports dev now = ok (some s, dev')) :
-    s.cx.addressing = iface.Addressing.NONE ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE := by
+    s.cx.addressing = iface.Addressing.NONE ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
+      s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
   unfold iface.InterfaceOf.new at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _, _⟩, _, ran⟩ := Library.bind_ok_inv ran
@@ -31,7 +32,7 @@ theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Opt
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
     cases Option.some.inj (Prod.mk.inj (Library.ok_inj ran)).1
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
 
 /-- `configure` writes the addressing it was given when the stack accepts it, and only that; when the
 stack refuses, the context stays. -/

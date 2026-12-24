@@ -4,7 +4,7 @@ import IpLayer.Lemmas.NativeApply6Owed
 
 /-! # Host and IP operations that keep the IPv6 table fit
 
-`SameSixFit` (configured IPv6 count, address limits, link MTU and tables of groups) for the clock,
+`SameSixFit` (configured IPv6 count, address limits, link MTU and `programSet`) for the clock,
 settling, link parameter, recheck, `Ip.apply6`, expiry and progress operations,
 from the native runs alone. -/
 
@@ -23,16 +23,17 @@ local macro "pop" h:ident : tactic =>
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
 
-/-- The tables of the groups the host joined, with their lengths: all that `has_group4` and `has_group6` read. -/
-def groupTables {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+/-- What the program set of IP and no protocol event writes: the tables of the groups joined, with their lengths
+(all that `has_group4` and `has_group6` read), and `any_ip`. -/
+def programSet {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  (h.groups4, h.groups4_len, h.groups6, h.groups6_len)
+  (h.groups4, h.groups4_len, h.groups6, h.groups6_len, h.config.any_ip)
 
-/-- Two IP hosts have identical configured IPv6 count, address limits, link MTU and tables of groups. -/
+/-- Two IP hosts have identical configured IPv6 count, address limits, link MTU and `programSet`. -/
 def SameSixFit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   h'.six.len = h.six.len ∧ h'.address_limits = h.address_limits ∧ h'.config.mtu = h.config.mtu ∧
-    groupTables h' = groupTables h
+    programSet h' = programSet h
 
 theorem SameSixFit.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
@@ -51,7 +52,7 @@ theorem owed_only_keeps_six_fit {R MB : Usize}
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
-    (congrArg groupTables hf :)⟩
+    (congrArg programSet hf :)⟩
 
 theorem paths_only_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
@@ -59,7 +60,7 @@ theorem paths_only_keeps_six_fit {R MB : Usize}
     (hx : x = ok h') : SameSixFit h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.six.len) hf, congrArg (·.address_limits) hf, congrArg (·.config.mtu) hf,
-    (congrArg groupTables hf :)⟩
+    (congrArg programSet hf :)⟩
 
 theorem host_tick_keeps_six_fit {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

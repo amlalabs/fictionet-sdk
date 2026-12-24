@@ -57,7 +57,7 @@ private theorem sixKeeper (start : StackEffect.StackIp R MB) : IpKeeper (SixAs s
   take_failed_v6 ran := fun held => held.trans (by
     have same := ip_take_failed_v6_keeps_now ran
     exact ⟨congrArg (·.six.len) same, congrArg Host.address_limits same, congrArg (·.config.mtu) same,
-      (congrArg groupTables same :)⟩)
+      (congrArg programSet same :)⟩)
   path_mtu_clock ran := fun held => held.trans (host_path_mtu_clock_keeps_six_fit ran)
 
 private theorem timed_changed {before timed : iface.InterfaceOf R MB} {timestamp eff : time.Instant}

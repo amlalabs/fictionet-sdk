@@ -1,0 +1,103 @@
+import StackProofs.Acceptance.Program
+import StackProofs.Effect.GivenReads
+import StackProofs.Effect.Iface.Addresses
+import StackProofs.Top.Accept.SettingsTold
+import StackProofs.Top.Glue.PollNativeGivenSetters
+import StackProofs.Top.Glue.PollPublicContextKept
+
+/-! # The addresses and routes the program knows are the lists the interface keeps
+
+The interface keeps the last list of addresses and the last list of routes it took. Only `set_ip_addrs`
+and `set_routes` write them, each its own and only when it answers yes, as `Program.after` writes the
+ledger.
+
+Nothing here is a clause of #865. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_layer_ip
+
+set_option autoImplicit false
+
+namespace StackAccept
+
+open StackGlue.Poll
+
+/-- The addresses and routes the program knows are the lists the interface keeps. -/
+structure GivenHeld (cx : iface.context.Context) (g : Program) : Prop where
+  addresses : cx.given_addrs.list = g.asked
+  routes : cx.given_routes.list = g.routes
+
+variable {p : PublicProfile}
+
+/-- **When the stack is made**, both are empty. -/
+theorem GivenHeld.start {initial : p.State} (start : PublicNetStart p initial) {g : Program} (asked : g.asked = [])
+    (routes : g.routes = []) : GivenHeld initial.ifaceState.cx g := by
+  have made := StackEffect.iface_new_addresses start.ifaceNew
+  have same : initial.ifaceState.cx = start.fresh.cx := by rw [start.iface]
+  constructor
+  · rw [same, made.2.1, asked]; simp [given.GivenAddrs.list, given.GivenAddrs.NONE]
+  · rw [same, made.2.2, routes]; simp [given.GivenRoutes.list, given.GivenRoutes.NONE]
+
+/-- The list `GivenAddrs::of` makes holds the addresses it was given. -/
+private theorem given_addrs_of_taken {cidrs : Slice given.GivenCidr} {list : given.GivenAddrs}
+    (made : given.GivenAddrs.of cidrs = ok (some list)) : list.list = cidrs.val := by
+  rcases Nat.lt_or_ge 8 cidrs.length with long | short
+  · rw [(IpGiven.given_addrs_of_spec cidrs).1 long] at made
+    have none_ : none = some list := Library.ok_inj made
+    cases none_
+  · obtain ⟨a, made', _, held⟩ := (IpGiven.given_addrs_of_spec cidrs).2 short
+    obtain rfl : a = list := Option.some.inj (Library.ok_inj (made'.symm.trans made))
+    exact held
+
+/-- **The two lists after a public call.** -/
+theorem PublicCall.given_after {before after : p.State} (call : PublicCall p before after) :
+    after.ifaceState.cx.given_addrs.list = (match shownBy call with
+        | .addresses asked true => asked
+        | _ => before.ifaceState.cx.given_addrs.list) ∧
+      after.ifaceState.cx.given_routes.list = (match shownBy call with
+        | .routes asked true => asked
+        | _ => before.ifaceState.cx.given_routes.list) := by
+  have kept := call.context_kept
+  cases call with
+  | setIpAddrs cidrs answer next ran =>
+    rcases set_ip_addrs_made ran with ⟨-, rfl, same⟩ | ⟨addrs, _, _, _, _, _, mid, listed, -, -, -, configured, same⟩
+    · exact ⟨congrArg (fun i : p.Iface => i.cx.given_addrs.list) same,
+        congrArg (fun i : p.Iface => i.cx.given_routes.list) same⟩
+    · obtain ⟨_, -, context⟩ := StackEffect.iface_configure_context configured
+      cases answer with
+      | false =>
+        have same' : next.cx = before.ifaceState.cx := (congrArg (·.cx) same).trans context
+        exact ⟨congrArg (·.given_addrs.list) same', congrArg (·.given_routes.list) same'⟩
+      | true =>
+        have addresses : next.cx.given_addrs = addrs := congrArg (fun i : p.Iface => i.cx.given_addrs) same
+        have routes : next.cx.given_routes = before.ifaceState.cx.given_routes :=
+          (congrArg (fun i : p.Iface => i.cx.given_routes) same).trans (congrArg (·.given_routes) context)
+        exact ⟨(congrArg (·.list) addresses).trans (given_addrs_of_taken listed), congrArg (·.list) routes⟩
+  | setRoutes routes answer next ran =>
+    obtain ⟨addresses, refused, taken⟩ := set_routes_given ran
+    refine ⟨congrArg (·.list) addresses, ?_⟩
+    cases answer with
+    | false => exact congrArg (·.list) (refused rfl)
+    | true => exact StackEffect.given_routes_of_taken (taken rfl)
+  | connect | drawPort =>
+    exact ⟨congrArg (·.given_addrs.list) kept, congrArg (·.given_routes.list) kept⟩
+  | _ => exact ⟨congrArg (·.given_addrs.list) kept, congrArg (·.given_routes.list) kept⟩
+
+/-- **After every public call** the two are the same again. -/
+theorem GivenHeld.step {before after : p.State} {call : PublicCall p before after} {o : Offsets} {s : Settings}
+    {r r' more : Records} {g told : Program} {step : Step} {tcpNow : Nat} (held : GivenHeld before.ifaceState.cx g)
+    (shown : StepOf call step) (tells : Tells o s r more g told step) :
+    GivenHeld after.ifaceState.cx (told.after o s step r' more tcpNow) := by
+  obtain ⟨addresses, routes⟩ := PublicCall.given_after call
+  rw [← shown.said, held.addresses] at addresses
+  rw [← shown.said, held.routes] at routes
+  have asked : told.asked = g.asked := congrArg (·.2.2.2.1) tells.settings
+  have paths : told.routes = g.routes := congrArg (·.2.2.2.2) tells.settings
+  constructor
+  · rw [addresses, ← asked]; rfl
+  · rw [routes, ← paths]; rfl
+
+#print axioms GivenHeld.start
+#print axioms GivenHeld.step
+
+end StackAccept

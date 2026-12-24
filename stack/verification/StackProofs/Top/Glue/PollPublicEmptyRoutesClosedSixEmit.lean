@@ -175,7 +175,7 @@ theorem ip_prepare_keeps_six_fit {R MB : Usize}
   have htupSame :
       let (c, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, len4, len6, groups4, groups6, _, _, _, _, _, _, _, c1, _, _, p3, _) := tup
       c1.len = s.host.six.len ∧ p3 = s.host.address_limits ∧ c.mtu = s.host.config.mtu ∧
-        (groups4, len4, groups6, len6) = groupTables s.host := by
+        (groups4, len4, groups6, len6, c.any_ip) = programSet s.host := by
     split at htup
     · split at htup
       · obtain ⟨⟨_, h1⟩, htick, htup⟩ := Library.bind_ok_inv htup

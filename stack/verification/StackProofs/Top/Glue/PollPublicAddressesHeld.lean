@@ -42,7 +42,7 @@ theorem AddressesHeld.start {p : PublicProfile} {state : p.State} (start : Publi
   have none : requested4 state.ifaceState.cx.addressing = [] := by
     rw [same, made.1]; simp [requested4, iface.Addressing.NONE]
   refine ⟨?_, by rw [none]; intro _ h; cases h⟩
-  rw [none, same, made.2]
+  rw [none, same, made.2.1]
   simp [given.GivenAddrs.list, given.GivenAddrs.NONE, IpGiven.fours]
 
 theorem AddressesHeld.step {p : PublicProfile} {before after : p.State} (held : AddressesHeld before.ifaceState.cx)

@@ -146,7 +146,7 @@ theorem v4_handle_redirect_keeps_six_fit {R MB : Usize}
     frame_steps
   rw [hr, Std.bind_ok, ok.injEq] at hEq
   exact ⟨congrArg (·.six.len) hEq, congrArg (·.address_limits) hEq, congrArg (·.config.mtu) hEq,
-    (congrArg groupTables hEq :)⟩
+    (congrArg programSet hEq :)⟩
 
 theorem v6_echo_keeps_six_fit {R MB : Usize}
     {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}
