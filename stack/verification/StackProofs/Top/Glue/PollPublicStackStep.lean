@@ -74,9 +74,9 @@ inductive StackStep (before : Stack R MB) : Stack R MB → Prop where
       (ran : tx.Stack.emit_udp_eth mem before layer plan out = ok (after, layer', out')) : StackStep before after
 
 theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep before after)
-    (ready : StackLinkCalled before) : StackLinkCalled after := by
+    (ready : LinkCalled before.link) : LinkCalled after.link := by
   cases step with
-  | untouched same => unfold StackLinkCalled; rw [same]; exact ready
+  | untouched same => rw [same]; exact ready
   | configure ran =>
     rename_i applied
     cases applied with
@@ -87,26 +87,26 @@ theorem StackStep.keeps_linkCalled {before after : Stack R MB} (step : StackStep
     exact LinkCalled.learn ready learned
   | set_receive_limit ran => exact LinkCalled.set_receive_limit ready (stack_set_receive_limit_call ran)
   | set_hardware_addr ran => exact LinkCalled.set_hardware_addr ready (stack_set_hardware_addr_call ran)
-  | deliver_frame ran => exact deliver_frame_linkCalled ran ready
-  | deliver_frame_ip ran => exact deliver_frame_ip_linkCalled ran ready
-  | deliver_frame_eth ran => exact deliver_frame_eth_linkCalled ran ready
-  | pull ran => exact pull_linkCalled ran ready
-  | poll_maintenance_now ran => exact maintenance_now_linkCalled ran ready
+  | deliver_frame ran => exact deliver_frame_keeps_link linkCalled_keeps ran ready
+  | deliver_frame_ip ran => exact deliver_frame_ip_keeps_link linkCalled_keeps ran ready
+  | deliver_frame_eth ran => exact deliver_frame_eth_keeps_link linkCalled_keeps ran ready
+  | pull ran => exact pull_keeps_link linkCalled_keeps ran ready
+  | poll_maintenance_now ran => exact maintenance_now_keeps_link linkCalled_keeps ran ready
   | poll_maintenance ran =>
     obtain ⟨timed, _, clock, maintained⟩ := poll_maintenance_now_of_poll_maintenance ran
     rw [StackEffect.advance_clock_eq] at clock
     cases (Library.ok_pair_inj clock).2
-    exact maintenance_now_linkCalled maintained ready
-  | prepare_lower ran => exact prepare_lower_linkCalled ran ready
-  | emit_lower ran => exact emit_lower_linkCalled ran ready
-  | prepare_tcp_ip ran => exact prepare_tcp_ip_linkCalled ran ready
-  | emit_tcp_ip ran => exact emit_tcp_ip_linkCalled ran ready
-  | prepare_tcp_eth ran => exact prepare_tcp_eth_linkCalled ran ready
-  | emit_tcp_eth ran => exact emit_tcp_eth_linkCalled ran ready
-  | prepare_udp_ip ran => exact prepare_udp_ip_linkCalled ran ready
-  | emit_udp_ip ran => exact emit_udp_ip_linkCalled ran ready
-  | prepare_udp_eth ran => exact prepare_udp_eth_linkCalled ran ready
-  | emit_udp_eth ran => exact emit_udp_eth_linkCalled ran ready
+    exact maintenance_now_keeps_link linkCalled_keeps maintained ready
+  | prepare_lower ran => exact prepare_lower_keeps_link linkCalled_keeps ran ready
+  | emit_lower ran => exact emit_lower_keeps_link linkCalled_keeps ran ready
+  | prepare_tcp_ip ran => exact prepare_tcp_ip_keeps_link ran ready
+  | emit_tcp_ip ran => exact emit_tcp_ip_keeps_link ran ready
+  | prepare_tcp_eth ran => exact prepare_tcp_eth_keeps_link linkCalled_keeps ran ready
+  | emit_tcp_eth ran => exact emit_tcp_eth_keeps_link linkCalled_keeps ran ready
+  | prepare_udp_ip ran => exact prepare_udp_ip_keeps_link ran ready
+  | emit_udp_ip ran => exact emit_udp_ip_keeps_link ran ready
+  | prepare_udp_eth ran => exact prepare_udp_eth_keeps_link linkCalled_keeps ran ready
+  | emit_udp_eth ran => exact emit_udp_eth_keeps_link linkCalled_keeps ran ready
 
 #print axioms StackStep.keeps_linkCalled
 

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollAppliedHeldQuiet
+import StackProofs.Top.Glue.PollLinkAddressesKept
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerIp
@@ -124,8 +125,9 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       timeRead := by rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
       owed := ⟨rfl⟩
-      called := lower_step_linkCalled run at_.lower.called
-      held := .quiet (m := m) at_.lower lower returned.lower.link.2.extract crossed.alone.linked ip.2.extract }
+      called := lower_step_keeps_link linkCalled_keeps run at_.lower.called
+      held := .quiet (m := m) at_.lower lower (lower_step_keeps_link (held4_keeps _) run rfl)
+        returned.lower.link.2.extract crossed.alone.linked ip.2.extract }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
     rfl rfl ip.2.extract returned.lower.link.2.extract ⟨le, rfl, returned.linkAt, returned.linkOnTime⟩ ipStamped
     ⟨fun sent read => by
