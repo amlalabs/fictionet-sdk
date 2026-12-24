@@ -74,10 +74,10 @@ private theorem tellsCall_onInterface {call : PublicCall p before after} (on : o
   rw [← shown.said] at on
   refine ⟨g, ⟨?_, ?_, fun _ => rfl⟩, ?_⟩ <;> generalize step.call = c at on ⊢ <;> cases c <;>
     first
-    | exact nomatch on
     | exact congrArg userCalls none_.tcps
     | exact ⟨unfit.accepted, unfit.udpCalls⟩
     | exact trivial
+    | exact nomatch on
 
 /-- The calls that call no layer and are on no socket. -/
 theorem tellsCall_interface (call : PublicCall p before after) (free : call.layerFree = true)

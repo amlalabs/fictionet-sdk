@@ -59,7 +59,8 @@ private theorem keeps_ending {next : p.TcpTable} {call : PublicCall p before (be
     exact ⟨who, is.imp (by rintro rfl; rfl) (by rintro rfl; rfl)⟩
   obtain ⟨old, was, written⟩ := TcpRowWritten.of_entries (set' := (before.withTcp next).sockets) minted row entries
     entries' length (fun j e ne at_ => by
-      rw [others j ne, tcpEntryAfterCalls_of_no_reports j e (by simp [one])]
+      rw [others j ne, tcpEntryAfterCalls_of_no_reports j e (fun c mem _ is => by
+        rw [one] at mem; cases List.mem_singleton.mp mem; cases is)]
       exact at_) epoch
   have written := written _ (here old was) rfl
   have held := (stands.program.tcps handle).mpr ⟨_, written.was⟩

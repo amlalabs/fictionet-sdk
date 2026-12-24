@@ -47,7 +47,7 @@ theorem fresh_row (program : ProgramOf o s before g r) (live : TcpTableLive p m 
     cases nm
   have live := live.ran (public_tcp_add_calls add).ran
   refine ⟨minted, new, apart, program.unheld fresh new, udp, live.ran (public_tcp_set_options_ran set), named, ?_⟩
-  rw [← Program.reported_nothing { g.withoutTcp fresh with .. }]
+  refine (Program.reported_nothing _).subst (motive := (TcpTableOf o s _ · r)) ?_
   refine of_.written written (live.heldBut_of made (List.forall_mem_nil _))
     (of_.tcpPlaces.ran made (written.places of_.tcpPlaces)) ?_ rfl of_.tcpOnce
     { kept := fun _ => ⟨written.was.2.2, was.with_options written.epoch taken⟩
