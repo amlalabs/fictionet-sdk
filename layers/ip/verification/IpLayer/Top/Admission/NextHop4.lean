@@ -150,4 +150,43 @@ theorem nextHop4_firstHop {view : IpAdmissionView} {e6 : List Cidr6} {g4 : List 
     rw [notOwn]
     simp [other]
 
+/-- The source of a message to `destination` that a step with `address` sends: one the host holds, or the address it
+takes in, on-link where the host is. -/
+def IpAdmissionView.SendsFrom4 (view : IpAdmissionView) (address : TakenAddress) (source destination : U32) : Prop :=
+  (view.holds4 source = true ∧ address.names4 (natBytes 4 source.val) = false) ∨
+    (address.v4 = some source ∧ view.takes4 source = true ∧ view.holds4 source = false ∧
+      address.connected = takenDirect4 view.addresses4 source destination)
+
+/-- `nextHop4_firstHop` for the host with any `address` the step counts as its own. -/
+theorem nextHop4_firstHop_taking {view : IpAdmissionView} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {address : TakenAddress} {source destination : U32} {tos : U8} {clock : U64} {paths : HostPaths} {hop : List UInt8}
+    (from_ : view.SendsFrom4 address source destination)
+    (held : FirstHop (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
+        (selectRoute4 view.routes4 destination clock) none) paths
+        ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+      ∃ next, hop4WithStatic view.config view.addresses4 view.redirect4
+        (selectRoute4 view.routes4 destination clock) source destination tos = some next ∧
+        hop = natBytes 4 next.val) :
+    FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
+        (selectRoute4 view.routes4 destination clock) none) address) paths
+      ⟨false, natBytes 4 source.val, natBytes 4 destination.val, tos.val⟩ hop ↔
+    ∃ next, view.nextHop4 clock source destination tos = some next ∧ hop = natBytes 4 next.val := by
+  have onLink : direct4 (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
+      (selectRoute4 view.routes4 destination clock) none) address) (natBytes 4 source.val) (natBytes 4 destination.val) =
+    direct4 (hostConfigTaking (hostConfigWithStatic (hostOf view.config view.addresses4 e6 g4 g6)
+      (selectRoute4 view.routes4 destination clock) none) (view.takenFrom4 source destination))
+      (natBytes 4 source.val) (natBytes 4 destination.val) := by
+    rcases from_ with ⟨holds, other⟩ | ⟨named, takes, holds, connected⟩
+    · have nothing : view.takenFrom4 source destination = {} := by simp [IpAdmissionView.takenFrom4, holds]
+      rw [nothing, hostConfigTaking_none]
+      unfold direct4 connected4 sameNet4
+      simp only [hostConfigTaking, other, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+      rfl
+    · obtain ⟨v4, _, v6⟩ := address
+      cases named
+      cases connected
+      simp only [IpAdmissionView.takenFrom4, takes, holds, Bool.not_false, Bool.and_self, ↓reduceIte]
+      rfl
+  exact (firstHop4_congr onLink rfl rfl).trans (nextHop4_firstHop held)
+
 end IpLayerTop

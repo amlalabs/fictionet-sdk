@@ -62,36 +62,28 @@ theorem RoutedInv.first_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
     ∃ next, (hostView c e4 e6 r4 r6 s.host).nextHop4 s.host.now from_ source tos = some next ∧
       hop = natBytes 4 next.val := by
   set view := hostView c e4 e6 r4 r6 s.host with viewIs
-  have first := nextHop4_firstHop (view := view) (e6 := e6) (g4 := g4) (g6 := g6) (source := from_)
-    (destination := source) (tos := tos) (clock := s.host.now) (paths := q.paths) (hop := hop)
-    (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed inv.paths (redirUnicast_of_host inv.redirGateway) fresh
-      (selectRoute4 r4 source s.host.now) (fun none_ => by rw [none_]; rfl) from_ source tos hop)
+  have held := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6) inv.paths
+    (redirUnicast_of_host inv.redirGateway) fresh (selectRoute4 r4 source s.host.now) (fun none_ => by rw [none_]; rfl)
+    from_ source tos hop
+  refine nextHop4_firstHop_taking (view := view) ?_ held
   rcases own with holds | named
   · -- an address held is no address taken in
-    have nothing : view.takenFrom4 from_ source = {} := by unfold IpAdmissionView.takenFrom4; rw [holds]; simp
-    rw [nothing, hostConfigTaking_none] at first
-    have other : (view.arrivesFor4 source destination).names4 (natBytes 4 from_.val) = false := by
-      rw [TakenAddress.names4]
-      cases taken : (view.arrivesFor4 source destination).v4 with
-      | none => rfl
-      | some d =>
-        simp only [Option.any_some, beq_eq_false_iff_ne, ne_eq]
-        intro equal
-        have free := ((view.arrivesFor4_named source destination).2.2 d taken).2.2.1
-        rw [← UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) equal), holds] at free
-        cases free
-    refine (firstHop4_congr (cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 source s.host.now) none)
-      (cfg' := askedHost c e4 e6 r4 g4 g6 s.host.now source (view.arrivesFor4 source destination)) ?_ rfl rfl).trans first
-    unfold direct4 connected4 sameNet4
-    simp only [hostConfigTaking, other, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  · have whole : view.arrivesFor4 source destination = view.takenFrom4 from_ source := by
-      rw [((view.arrivesFor4_named source destination).2.2 _ named).1]
-      unfold IpAdmissionView.arrivesFor4 at named ⊢
-      split
-      · rfl
-      · rename_i closed; rw [ite_eq_right closed] at named; cases named
-    rw [whole]; exact first
+    refine .inl ⟨holds, ?_⟩
+    rw [TakenAddress.names4]
+    cases taken : (view.arrivesFor4 source destination).v4 with
+    | none => rfl
+    | some d =>
+      simp only [Option.any_some, beq_eq_false_iff_ne, ne_eq]
+      intro equal
+      have free := ((view.arrivesFor4_named source destination).2.2 d taken).2.2.1
+      rw [← UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) equal), holds] at free
+      cases free
+  · obtain ⟨rfl, takes, free, -⟩ := (view.arrivesFor4_named source destination).2.2 _ named
+    refine .inr ⟨named, takes, free, ?_⟩
+    unfold IpAdmissionView.arrivesFor4 at named ⊢
+    split
+    · simp [IpAdmissionView.takenFrom4, takes, free]
+    · rename_i closed; rw [ite_eq_right closed] at named; cases named
 
 /-- Every frame of a reply without a type of service goes from the reply's source to its destination. -/
 theorem key4_of_carries4Reply {limit : Nat} {out : Ipv4Datagram} {frames : List StackBoundary.Frame}

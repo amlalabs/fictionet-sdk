@@ -7,7 +7,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, PairRefusal, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, PairRefusal, Takes};
 use fictionet_interface_datagrams::{PortUnreachable, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
@@ -200,20 +200,22 @@ fn fragment6(source: u128, next: u8, offset: u16, more: bool, data: &[u8]) -> Ve
     v6(44, source, &payload)
 }
 
-/// The first fragment of a datagram of protocol 17.
-fn fragment4(source: u32) -> Vec<u8> {
-    let mut p = vec![0u8; 28];
+/// The fragment of a datagram of `protocol` with `data` at `offset` eights:
+/// all of it at 0 with no more to come.
+fn fragment4(source: u32, protocol: u8, offset: u8, more: bool, data: &[u8]) -> Vec<u8> {
+    let mut p = vec![0u8; 20 + data.len()];
+    p[20..].copy_from_slice(data);
     let outgoing = ipv4::Outgoing {
         tos: 0,
         identification: 7,
         dont_fragment: false,
         ttl: 64,
-        protocol: 17,
+        protocol,
         source,
         destination: ME,
     };
     assert!(ipv4::write(&mut p, &outgoing));
-    p[6] = 0x20;
+    p[6..8].copy_from_slice(&[u8::from(more) << 5, offset]);
     p[10..12].copy_from_slice(&[0, 0]);
     let sum = fictionet_codec::checksum::internet(&p[..20]);
     p[10..12].copy_from_slice(&sum.to_be_bytes());
@@ -237,7 +239,8 @@ fn arrive(ip: &mut Ip<Heap>, now: u64, p: &[u8]) {
             ip.refused(now, PairRefusal::Refused(PortUnreachable { datagram: d }));
         }
         Arrival::Up(up) => ip.refused(now, PairRefusal::Neither(up)),
-        Arrival::Held => panic!("no packet of this test waits for a transport in fragments"),
+        // The transport takes what was put together.
+        Arrival::Held => ip.release(now, None),
         _ => {}
     }
 }
@@ -261,7 +264,11 @@ fn cause(ip: &mut Ip<Heap>, cause: Cause, peer: usize, now: u64) {
             ip.expire(now);
         }
         Cause::Expiry4 => {
-            arrive(ip, now - TIMEOUT, &fragment4(PEERS4[peer]));
+            arrive(
+                ip,
+                now - TIMEOUT,
+                &fragment4(PEERS4[peer], 17, 0, true, &[0; 8]),
+            );
             ip.expire(now);
         }
         Cause::ParameterProblem => arrive(ip, now, &v6(60, from, &options)),
@@ -532,4 +539,68 @@ fn an_icmpv6_error_goes_up_and_no_other_message_does() {
             Told::UnknownError,
         ]
     );
+}
+
+/// An `ICMPv4` message of `kind` whose rest, at the length of the quote of an
+/// error, is a UDP datagram of this host.
+fn message4(kind: u8) -> Vec<u8> {
+    let mut m = vec![kind, 0, 0, 0, 0, 0, 0, 0];
+    m.extend_from_slice(&fragment4(
+        PEERS4[0],
+        17,
+        0,
+        false,
+        &[0, 9, 0, 7, 0, 8, 0, 0],
+    ));
+    m[20..28].copy_from_slice(&[ME.to_be_bytes(), PEERS4[0].to_be_bytes()].concat());
+    let sum = fictionet_codec::checksum::internet(&m);
+    m[2..4].copy_from_slice(&sum.to_be_bytes());
+    m
+}
+
+/// Only a Redirect gives a message already owed a new next hop (RFC 1122
+/// section 3.2.2.2). An Echo Reply is owed by the route of the long prefix,
+/// which then expires. No other `ICMPv4` message, whole or in fragments, moves
+/// the reply to the route its destination has now.
+#[test]
+fn no_message_but_a_redirect_moves_an_owed_one() {
+    let sent_to_far = |ip: &mut Ip<Heap>, now| -> Vec<Address> {
+        let to_far = |m: &[u8]| m[16..20] == PEERS4[2].to_be_bytes();
+        owed(ip, now)
+            .into_iter()
+            .filter(|(_, m)| to_far(m))
+            .map(|(hop, _)| hop)
+            .collect()
+    };
+    let echo = message4(8);
+    let mut later = host(true);
+    arrive(
+        &mut later,
+        EXPIRY,
+        &fragment4(PEERS4[2], 1, 0, false, &echo),
+    );
+    assert_eq!(sent_to_far(&mut later, EXPIRY), [Address::v4(SHORT4)]);
+
+    for kind in (0..=255).filter(|&kind| kind != 5) {
+        for in_fragments in [false, true] {
+            let mut ip = host(true);
+            arrive(
+                &mut ip,
+                EXPIRY - 1,
+                &fragment4(PEERS4[2], 1, 0, false, &echo),
+            );
+            let m = message4(kind);
+            if in_fragments {
+                arrive(&mut ip, EXPIRY, &fragment4(PEERS4[0], 1, 0, true, &m[..8]));
+                arrive(&mut ip, EXPIRY, &fragment4(PEERS4[0], 1, 1, false, &m[8..]));
+            } else {
+                arrive(&mut ip, EXPIRY, &fragment4(PEERS4[0], 1, 0, false, &m));
+            }
+            assert_eq!(
+                sent_to_far(&mut ip, EXPIRY),
+                [Address::v4(LONG4)],
+                "type {kind}, in fragments: {in_fragments}"
+            );
+        }
+    }
 }
