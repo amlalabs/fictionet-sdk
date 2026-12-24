@@ -23,7 +23,7 @@ private theorem bare_pull_lowers {c : _root_.Link.Calls.Config} {s s' : StackDri
     (run : linkTakes.pull s now = ok (.Up x, s')) : s'.owed_up_len.val < s.owed_up_len.val := by
   obtain ⟨s2, s3, popped, timers, arp, less, same, retry, _⟩ :=
     LinkEffect.pull_owed_pops StackEffect.Tx.linkMem s now (LinkEffect.pull_up_owed StackEffect.Tx.linkMem s now run)
-  obtain ⟨advanced, _, _, inv1⟩ := bare_tick inv now
+  obtain ⟨advanced, _, _, inv1⟩ := bare_log_tick inv now
   rw [LinkEffect.advance_eq] at advanced
   rw [← Library.ok_inj advanced] at inv1
   have two : s2 = LinkEffect.advancedLink s now := by

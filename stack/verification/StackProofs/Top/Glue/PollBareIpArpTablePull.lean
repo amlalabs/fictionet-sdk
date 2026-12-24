@@ -22,7 +22,7 @@ private theorem passes {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     (if (advancedLink s now).now ≥ (advancedLink s now).arp_due then
         Link.fail_due_arp Mem (advancedLink s now) (advancedLink s now).now
       else ok (advancedLink s now)) = ok (advancedLink s now) := by
-  obtain ⟨_, _, _, ticked⟩ := bare_tick inv now
+  obtain ⟨_, _, _, ticked⟩ := bare_log_tick inv now
   constructor
   · split
     · exact bare_timers_noop ticked
