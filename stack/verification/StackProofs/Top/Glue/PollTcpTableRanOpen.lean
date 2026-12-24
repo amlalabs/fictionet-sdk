@@ -480,7 +480,7 @@ theorem tcp_abort_before_open_entries {ts ts' : TcpSocks} {at_ : Usize} {calls :
     (run : sockets.tcp_calls.TcpSockets.abort_before_open tcp ts at_ = ok ts')
     (named : tcpAbortBeforeOpenCalls tcp ts at_ = ok calls) :
     ts'.entries = ts.entries ∧ ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
-      ∃ who ans, calls = [(.inl (.Abort who, tcpNoOctets), .inl (ans, []))] ∧
+      ∃ number ans, calls = [(.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, []))] ∧
         (ans = .Taken ∨ ∃ e, ans = .Refused e) := by
   unfold sockets.tcp_calls.TcpSockets.abort_before_open at run
   obtain ⟨⟨aborted, host⟩, _, run⟩ := Library.bind_ok_inv run
@@ -501,7 +501,8 @@ theorem tcp_abort_before_open_entries {ts ts' : TcpSocks} {at_ : Usize} {calls :
   obtain ⟨place, _, hcall⟩ := Library.bind_ok_inv hcall
   obtain ⟨said, hSaid, hcall⟩ := Library.bind_ok_inv hcall
   obtain rfl := Library.ok_inj hcall
-  exact ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2, tcpPlaceName at_ place.1, said.1, rfl,
+  exact ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2, (tcpPlaceName at_ place.1).generation, said.1,
+    by rw [← tcpPlaceName_at],
     (TcpTop.host_call_abort_answer hSaid).1⟩
 
 /-- `open_refused` keeps the table metadata, updates each entry by the reports pulled in
@@ -676,13 +677,13 @@ theorem tcp_listen_after_time_wait_entries
       ∃ pre, calls = pre ++ [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Named nm, []))] ∧
         ∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
           (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
-          (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-            c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))
+          (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+            c = (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, [])))
     | .Err _ =>
       ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
         (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
-        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, []))) := by
+        (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, []))) := by
   unfold sockets.tcp_calls.TcpSockets.listen_after_time_wait at run
   unfold tcpListenAfterTimeWaitCalls at named
   obtain ⟨state, state_, run⟩ := Library.bind_ok_inv run
@@ -700,13 +701,13 @@ theorem tcp_listen_after_time_wait_entries
         ∃ pre, calls = pre ++ [(.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Named nm, []))] ∧
           ∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
             (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
-            (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-              c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))
+            (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+              c = (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, [])))
       | .Err _ =>
         ∀ c ∈ calls, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
           (∃ e, c = (.inl (.OpenPassive at_ port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
-          (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-            c = (.inl (.Abort who, tcpNoOctets), .inl (ans, []))) := by
+          (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+            c = (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, []))) := by
     intro no empty
     subst no empty
     simp only [Bool.false_eq_true, ↓reduceIte] at run
@@ -726,11 +727,11 @@ theorem tcp_listen_after_time_wait_entries
       rw [aborted, Std.bind_ok] at named
       obtain ⟨rest, restNamed, named⟩ := Library.bind_ok_inv named
       obtain rfl := Library.ok_inj named
-      obtain ⟨hE1, hS1, hC1, hN1, hEp1, who, ans, rfl, hAns⟩ := tcp_abort_before_open_entries aborted firstNamed
+      obtain ⟨hE1, hS1, hC1, hN1, hEp1, number, ans, rfl, hAns⟩ := tcp_abort_before_open_entries aborted firstNamed
       obtain ⟨hS2, hC2, hN2, hEp2, ⟨es2, hRef2, hLen2, hAt2⟩, hCalls2⟩ :=
         tcp_open_passive_entries entriesLaw laws open2 restNamed (by rw [hE1]; exact read)
       have sameEntries : ∀ j e, tcpEntryAfterCalls j e
-          (([(.inl (.Abort who, tcpNoOctets), .inl (ans, []))]) ++ rest) = tcpEntryAfterCalls j e rest := by
+          (([(.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, []))]) ++ rest) = tcpEntryAfterCalls j e rest := by
         intro j e; rfl
       cases again with
       | Ok nm =>
@@ -738,10 +739,10 @@ theorem tcp_listen_after_time_wait_entries
         obtain ⟨hRow2, pre2, rfl, hPre2⟩ := hCalls2
         refine ⟨hS2.trans hS1, hC2.trans hC1, hN2.trans hN1, hEp2.trans hEp1,
           ⟨es2, hRef2, hLen2, fun j e hAt => by rw [sameEntries]; exact hAt2 j e hAt⟩,
-          hRow2, (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) :: pre2, rfl, ?_⟩
+          hRow2, (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, [])) :: pre2, rfl, ?_⟩
         intro c hc
         rcases List.mem_cons.mp hc with rfl | mem
-        · exact .inr (.inr ⟨who, ans, hAns, rfl⟩)
+        · exact .inr (.inr ⟨number, ans, hAns, rfl⟩)
         · exact (hPre2 c mem).imp id .inl
       | Err _ =>
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
@@ -749,7 +750,7 @@ theorem tcp_listen_after_time_wait_entries
           ⟨es2, hRef2, hLen2, fun j e hAt => by rw [sameEntries]; exact hAt2 j e hAt⟩, ?_⟩
         intro c hc
         rcases List.mem_cons.mp hc with rfl | mem
-        · exact .inr (.inr ⟨who, ans, hAns, rfl⟩)
+        · exact .inr (.inr ⟨number, ans, hAns, rfl⟩)
         · exact (hCalls2 c mem).imp id .inl
     | _ => exact idle (Library.ok_inj flag).symm (Library.ok_inj named).symm
 
@@ -783,8 +784,8 @@ theorem public_tcp_listen_ok_entries
       calls = pre ++ [(.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Named nm, []))] ++ post ∧
       (∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
         (∃ e, c = (.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
-        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) ∧
+        (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])))) ∧
       (∀ c ∈ post, ∃ s ans, c = (.inl (.Set nm s, tcpNoOctets), .inl (ans, []))) ∧
       (∀ e, es[slot]? = some e → ∃ tsPre, tcpGiveChangedCalls tcp tsPre nm sockets.tcp.Settings.OPENED e.settings = ok post) := by
   have finStep : ∀ {tsPre : TcpSocks} {slot : Usize} {nm : fictionet_interface_streams.tcp.TcpName}
@@ -805,8 +806,8 @@ theorem public_tcp_listen_ok_entries
       sockets.tcp.bound_of endpoint.address = ok bound →
       (∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
         (∃ e, c = (.inl (.OpenPassive slot endpoint.port bound, tcpNoOctets), .inl (.Refused e, []))) ∨
-        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) →
+        (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])))) →
       ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
       ∃ slot' nm' bound' es' pre' post',
         sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot') ∧
@@ -823,8 +824,8 @@ theorem public_tcp_listen_ok_entries
         calls = pre' ++ [(.inl (.OpenPassive slot' endpoint.port bound', tcpNoOctets), .inl (.Named nm', []))] ++ post' ∧
         (∀ c ∈ pre', (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
           (∃ e, c = (.inl (.OpenPassive slot' endpoint.port bound', tcpNoOctets), .inl (.Refused e, []))) ∨
-          (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-            c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) ∧
+          (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+            c = (.inl (.Abort ⟨slot', number⟩, tcpNoOctets), .inl (ans, [])))) ∧
         (∀ c ∈ post', ∃ s ans, c = (.inl (.Set nm' s, tcpNoOctets), .inl (ans, []))) ∧
         (∀ e, es[slot']? = some e → ∃ tsPre, tcpGiveChangedCalls tcp tsPre nm' sockets.tcp.Settings.OPENED e.settings = ok post') := by
     intro tsPre slot nm bound esPre preAll pre post hS hC hN hEp hRefPre hLenPre hAtPre hPreEq hFin hFinCalls

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollTcpFreeUnnamedPolls
+import StackProofs.Top.Glue.PollTcpSeated
 
 /-! # The TCP row of an entry in use has the generation of the OPEN the entry keeps
 
@@ -7,7 +8,8 @@ import StackProofs.Top.Glue.PollTcpFreeUnnamedPolls
 writes it while the entry is in use, a refused OPEN numbers no row, and the stack settles the row of no
 entry in use. So the row has that generation, and 0 where the entry keeps none.
 
-`TcpRowsNumbered` puts it beside `TcpFreeUnnamed`: `add_tcp` takes a free entry, whose row has generation 0. -/
+`TcpRowsNumbered` puts it beside `TcpFreeUnnamed`: `add_tcp` takes a free entry, whose row has generation 0.
+Both speak of the row there is; `TcpSeated` says that there is one. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage StackEffect.StorageSliceVec
@@ -28,10 +30,11 @@ def TcpNamedNumbered (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : P
     ∀ (i : Usize) e row, es[i]? = some e → e.state = .Named →
       SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst ts.host i row → row.generation = e.opened.getD 0#u64
 
-/-- The generation of the TCP row of every entry that is not leaving. -/
+/-- Every entry has a TCP row, and what its generation is where the entry is not leaving. -/
 structure TcpRowsNumbered (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Prop where
   free : TcpFreeUnnamed tcp ts
   named : TcpNamedNumbered tcp ts
+  seated : TcpSeated tcp ts
 
 /-- Outside the places `but`, an entry in use after the step was in use before it and keeps the same
 generation. -/

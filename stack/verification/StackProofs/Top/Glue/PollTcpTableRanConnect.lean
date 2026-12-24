@@ -827,8 +827,8 @@ theorem public_tcp_connect_ok_entries
         .inl (.Named nm, []))] ++ post ∧
       (∀ c ∈ pre, (∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∨
         (∃ lp e, c = (.inl (.OpenActive slot source lp remote.address remote.port, tcpNoOctets), .inl (.Refused e, []))) ∨
-        (∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-          c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])))) ∧
+        (∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+          c = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])))) ∧
       (∀ c ∈ post, ∃ s ans, c = (.inl (.Set nm s, tcpNoOctets), .inl (ans, []))) ∧
       (∀ e, es[slot]? = some e → ∃ tsPre, tcpGiveChangedCalls tcp tsPre nm sockets.tcp.Settings.OPENED e.settings = ok post) := by
   unfold sockets.tcp_calls.TcpSockets.connect at run
@@ -887,13 +887,13 @@ theorem public_tcp_connect_ok_entries
         rw [aborted, Std.bind_ok] at named
         have hAb : ts1.entries = ts.entries ∧ ts1.set = ts.set ∧ ts1.count = ts.count ∧
             ts1.now = ts.now ∧ ts1.epoch = ts.epoch ∧
-            ∀ c ∈ first, ∃ who ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-              c = (.inl (.Abort who, tcpNoOctets), .inl (ans, [])) := by
+            ∀ c ∈ first, ∃ number ans, (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
+              c = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) := by
           split at aborted
           next yesAb =>
             rw [ite_eq_left yesAb] at firstNamed
-            obtain ⟨hE, hS, hC, hN, hEp, who, ans, rfl, hAns⟩ := tcp_abort_before_open_entries aborted firstNamed
-            exact ⟨hE, hS, hC, hN, hEp, fun c hc => by cases List.mem_singleton.mp hc; exact ⟨who, ans, hAns, rfl⟩⟩
+            obtain ⟨hE, hS, hC, hN, hEp, number, ans, rfl, hAns⟩ := tcp_abort_before_open_entries aborted firstNamed
+            exact ⟨hE, hS, hC, hN, hEp, fun c hc => by cases List.mem_singleton.mp hc; exact ⟨number, ans, hAns, rfl⟩⟩
           next noAb =>
             rw [ite_eq_right noAb] at firstNamed
             cases Library.ok_inj aborted

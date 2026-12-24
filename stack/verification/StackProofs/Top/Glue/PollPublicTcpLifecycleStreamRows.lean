@@ -82,6 +82,13 @@ def tcpPlaceName {B G : Type} (at_ : Usize) : Option (conn.Conn B G) → fiction
     then ⟨at_, if row.generation = 0#u64 then 1#u64 else 0#u64⟩
     else ⟨at_, row.generation⟩
 
+/-- The name is one of the place. -/
+theorem tcpPlaceName_at {B G : Type} (at_ : Usize) (place : Option (conn.Conn B G)) :
+    tcpPlaceName at_ place = ⟨at_, (tcpPlaceName at_ place).generation⟩ := by
+  cases place with
+  | none => rfl
+  | some row => simp only [tcpPlaceName]; split <;> rfl
+
 /-- `stream.Tcp.close_at` matches a `Tcp.host_call (.Close nm)` on the same
 row-agreeing table for every row state and timestamp, with the name `tcpPlaceName` gives. -/
 theorem tcp_close_at_to_host_call_named (law : RowsLawful rowOps)

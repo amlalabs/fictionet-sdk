@@ -185,7 +185,8 @@ theorem TcpTablePolled.named_rows {after : sockets.SocketSet TM UM TE B G C O UE
 theorem TcpTablePolled.rows_numbered {after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {reads : U64} (moved : TcpTablePolled tcp udp reads one after) (numbered : TcpRowsNumbered tcp one)
     (entries : TcpOpenedKept tcp (fun _ => False) one after.tcp) : TcpRowsNumbered tcp after.tcp :=
-  ⟨moved.free_unnamed laws tcpEntries numbered.free, numbered.named.rows_kept (moved.named_rows tcpEntries laws) entries⟩
+  ⟨moved.free_unnamed laws tcpEntries numbered.free, numbered.named.rows_kept (moved.named_rows tcpEntries laws) entries,
+    moved.seated tcpEntries laws numbered.seated⟩
 
 end
 
