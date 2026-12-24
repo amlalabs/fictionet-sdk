@@ -93,7 +93,7 @@ theorem ahead_of (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (L
 theorem Ahead.left_out {start : List LinkConfigEv} (ahead : Ahead c₀ (start ++ l) t) (ticks : OnlyTicks start)
     (late : TaughtLate c₀ l) (allowed : (linkConfigRfc c₀).Allowed (start ++ l)) : Ahead c₀ l t := by
   obtain ⟨cs, runs⟩ := allowed
-  obtain ⟨cs', runs', rfl | ⟨-, -, -, unused⟩⟩ := ticks_left_out ticks late runs
+  obtain ⟨cs', runs', rfl | ⟨-, -, -, unused, -⟩⟩ := ticks_left_out ticks late runs
   · exact ahead_of_run runs' (ahead _ runs)
   · refine ahead_of_run runs' fun slack deferrals => ?_
     rw [unused]

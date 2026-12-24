@@ -190,7 +190,9 @@ private theorem calls_untimed {c : _root_.Link.Calls.Config} {q q' : _root_.Link
     cases rq with
     | install a => cases step; exact ⟨⟨by split <;> rfl, by split <;> rfl, by split <;> rfl⟩, fun k =>
         apply_ite (_root_.Link.Calls.State.at · k) _ _ _⟩
-    | withdraw a => cases step; exact ⟨⟨rfl, rfl, rfl⟩, fun _ => rfl⟩
+    | withdraw a =>
+      cases step
+      exact ⟨⟨congrArg (fun replies => { q.arp with owed := replies }) (by rw [owed]; rfl), rfl, rfl⟩, fun _ => rfl⟩
   | sendRefused _ _ _ =>
     obtain ⟨why, same⟩ := step
     refine ⟨by rw [same]; exact ⟨rfl, rfl, rfl⟩, fun k => ⟨?_, by rw [same]⟩⟩
@@ -353,13 +355,14 @@ private theorem runs_untimed {start : List LinkConfigEv} (ticks : OnlyTicks star
     rw [← this]; rfl
 
 /-- **The ticks a link starts with can be left out.** The history without them is allowed, and either it ends in
-the same state, or no event had a time: there is nothing to finish, with the ticks or without, no answer is owed, and
-Neighbor Discovery stands as at the start. -/
+the same state, or no event had a time: there is nothing to finish, with the ticks or without, no answer is owed,
+Neighbor Discovery stands as at the start, and the two states differ in their clock alone. -/
 theorem ticks_left_out {start : List LinkConfigEv} (ticks : OnlyTicks start)
     (late : TaughtLate c₀ l) (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ l) cs) :
     ∃ cs', Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs' ∧
       (cs' = cs ∨ (∀ t, Finishes c₀ cs' t) ∧ (linkConfigRfc c₀).Finished (start ++ l) ∧
-        cs'.state.arp.owed = [] ∧ cs'.state.nd = (_root_.Link.Calls.State.initial c₀).nd) := by
+        cs'.state.arp.owed = [] ∧ cs'.state.nd = (_root_.Link.Calls.State.initial c₀).nd ∧
+        ∃ t, cs = { cs' with state := cs'.state.at t }) := by
   have split : (∀ e ∈ l, (linkConfigRfc c₀).time e = none) ∨ ∃ pre e post t, l = pre ++ e :: post ∧
       (∀ e ∈ pre, (linkConfigRfc c₀).time e = none) ∧ (linkConfigRfc c₀).time e = some t := by
     clear runs late
@@ -380,7 +383,7 @@ theorem ticks_left_out {start : List LinkConfigEv} (ticks : OnlyTicks start)
     exact timed (all e (List.mem_append_left _ member))
   rcases split with all | ⟨pre, e, post, t, rfl, all, timed⟩
   · obtain ⟨cs₀, t, ran, unused, rfl⟩ := runs_untimed ticks all (plain (List.append_nil l).symm all) runs
-    exact ⟨cs₀, ran, .inr ⟨unused.finishes, ⟨_, runs, (unused.clocked t).done⟩, unused.owed, unused.nd⟩⟩
+    exact ⟨cs₀, ran, .inr ⟨unused.finishes, ⟨_, runs, (unused.clocked t).done⟩, unused.owed, unused.nd, t, rfl⟩⟩
   · refine ⟨cs, ?_, .inl rfl⟩
     have none_ := plain rfl all
     clear late plain
