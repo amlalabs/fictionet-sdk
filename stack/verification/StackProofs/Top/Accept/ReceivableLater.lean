@@ -61,11 +61,15 @@ theorem ReceivableDatagram.later {s : Settings} {r more : Records} {slot : Usize
       (ordinaryIn r.udpLog ++ ordinaryIn more.udpLog) := by rw [← both]; exact grown
   obtain ⟨silent, asked, given, _⟩ := past.step kept
   obtain ⟨_, reports, _, _⟩ := past.step grown
-  rw [receive_given past kept] at given
-  have again := receive_stays kept.allowed asked (receive_given past kept) silent grown.allowed fun call here =>
-    unfit_asks unfit.ordinary _ call (Eq.mp (congrArg (call ∈ ·) reports) here)
-  refine ⟨[_], _, held, calls, two, src, port, dst, length, ?_⟩
+  have gives := receive_given past kept
+  rw [gives] at given
+  obtain ⟨event, is, again⟩ : ∃ event, event = _ ∧ (udpRules s).Allowed (r.udpRun ++ more.udpRun ++ [event]) :=
+    ⟨_, rfl, receive_stays kept.allowed asked gives silent grown.allowed fun call here =>
+      unfit_asks unfit.ordinary _ call (Eq.mp (congrArg (call ∈ ·) reports) here)⟩
+  refine ⟨[event], _, held, calls, two, src, port, dst, length, ?_⟩
+  subst is
   rw [both]
+  change Kept (udpRules s) udpReading (r.udpRun ++ more.udpRun ++ [_]) _
   exact
     { allowed := again
       below := by rw [List.flatMap_append, grown.below, tookBelow_append [] (_ ++ _)]; rfl

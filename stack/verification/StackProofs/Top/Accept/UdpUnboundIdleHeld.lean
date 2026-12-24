@@ -23,9 +23,9 @@ theorem UdpNamesHeld.handleBound (names : UdpNamesHeld before g) (program : Prog
     UdpHandleBound p.udp before.sockets.udp h := by
   intro slot row found rowAt free
   obtain ⟨⟨_, q⟩, known⟩ := Option.isSome_iff_exists.mp port
-  have name := names.selected program minted found
-  simp only [udpNames, udpNameAt, rowAt, Std.bind_ok, Option.elim_some, known, ok.injEq, Prod.mk.injEq] at name
-  exact names.nonzero _ _ _ known (name.2.symm.trans free)
+  have known_ := names.selected program minted found
+  simp only [udpNames, udpNameAt, rowAt, Std.bind_ok, Option.elim_some, known, ok.injEq, Prod.mk.injEq] at known_
+  exact names.nonzero _ _ _ known (known_.2.symm.trans free)
 
 theorem udpUnboundIdle_step {m : PublicModel p} {call : PublicCall p before after}
     (idle : UdpUnboundIdle p.udp before.sockets.udp) (reached : PublicReached p before m)

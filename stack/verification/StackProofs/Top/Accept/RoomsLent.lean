@@ -1,6 +1,7 @@
 import StackProofs.Acceptance.Tells
 import StackProofs.Top.Accept.NamedLookup
 import StackProofs.Top.Accept.ProgramOfFrame
+import StackProofs.Top.Accept.Put
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TcpRoomKept
 import StackProofs.Top.Glue.PollNetTraceReached
@@ -32,18 +33,11 @@ def RoomsLent (state : p.State) (g : Program) : Prop :=
   ∀ h, g.room h ≠ [] → h ∈ g.tcps ∧
     ∃ loan : TcpRoomLoan, loan.handle = h ∧ TcpRoomStands p.tcp p.storage.tcpLayer loan state.sockets.tcp
 
-/-- What a room holds after a write to the room of one socket. -/
-private theorem room_put {k : sockets.TcpHandle} {written : List U8} (is : told.room = put g.room k written) :
-    (h = k → told.room h = written) ∧ (h ≠ k → told.room h = g.room h) := by
-  rw [is]
-  unfold put
-  exact ⟨fun same => ite_eq_left same, fun other => ite_eq_right other⟩
-
 private theorem Relisted.room {calls : List UserCall} {row : sockets.TcpHandle} {listener : sockets.listener.Listening}
     (relisted : Relisted calls g told r row listener) (some_ : told.room h ≠ []) :
     g.room h ≠ [] ∧ (h ∈ g.tcps → h ∈ told.tcps) := by
   obtain ⟨_, nm, -, -, rfl, -⟩ := relisted
-  have := @room_put g (g.opened row nm (some listener.local)) h row []
+  have := read_of_put (x := h) (show (g.opened row nm (some listener.local)).room = put g.room row [] from rfl)
   grind [Program.opened]
 
 private theorem NextRow.room {calls : List UserCall} {listener kept : sockets.listener.Listening}
@@ -73,7 +67,7 @@ private theorem Tells.room {step : Step} (tells : Tells o s r more g told step) 
     · exact .inl (tcp.2.1 ▸ ⟨some_, id⟩)
   all_goals
     rename_i answer
-    have := @room_put g told h
+    have := @read_of_put _ _ g.room told.room (x := h)
     cases answer <;> dsimp only [TellsTcp, TellsUdp] at tcp udp <;>
       grind [Program.opened, Program.withoutTcp, Program.ending, Program.withoutUdp]
 

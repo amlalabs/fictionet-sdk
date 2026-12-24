@@ -24,13 +24,13 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem PublicNetStart.udp_unbound_idle {state : p.State} (start : PublicNetStart p state) :
+theorem _root_.StackGlue.Poll.PublicNetStart.udp_unbound_idle {state : p.State} (start : PublicNetStart p state) :
     UdpUnboundIdle p.udp state.sockets.udp := by
   obtain ⟨_, _, _, _, _, _, _, _, _, empty⟩ :=
     initial_socket_set_udp_history p.storage.udpLayer.rows p.storage.udpEntries start.udpNew start.socketsNew
   exact fun _ _ slot _ row _ rowAt _ => .inr (empty slot row rowAt).2.2.2
 
-theorem PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p} (reached : PublicReached p before m)
+theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (call : PublicCall p before after) (idle : UdpUnboundIdle p.udp before.sockets.udp)
     (bound : match shownBy call with
       | .udpSend h _ _ (.Ok _) | .udpRoom h _ _ (.Ok _) | .udpWritten h (.Ok _) =>
