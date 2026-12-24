@@ -485,14 +485,16 @@ def SipHashIsPrf (receiveBytes : Usize) (mtu : U32) : Prop :=
   IsnPrfOk (tcpLocalConfigOf receiveBytes mtu)
 
 /-- `TcpProtoSpec.EndpointConfig` matching the TCP layer defaults.
-R1 counts three retransmission timeouts. -/
+R1 counts three retransmission timeouts. R2 for a SYN is a millisecond over three minutes: it must
+"provide retransmission of the segment for at least 3 minutes" (RFC 9293 3.8.3), and a clock of whole
+milliseconds has the time of the SYN up to one early. -/
 def tcpEndpointConfig : EndpointConfig where
   rto := { alpha := 1 / 8, beta := 1 / 4, granularity := 1, initial := 1000,
            floor := 1000, cap := some 60000 }
   r1 := .timeouts 3
   r2 := some (.elapsed 180000)
   r1Syn := .timeouts 3
-  r2Syn := some (.elapsed 180000)
+  r2Syn := some (.elapsed 180001)
   keepIdle := 7200000
   keepAliveOctet := false
   pushFlags := false
