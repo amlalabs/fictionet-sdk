@@ -49,25 +49,25 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     cases turn with
     | First => exact at_.udp.rooms.tcpStep step
     | Second => exact at_.udp.rooms.udpStep p.storage.udpLayer p.storage.udpEntries step
-  obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses⟩, routes, context, changed⟩ :
+  obtain ⟨ready, sameNow, sameClock, ⟨sources, addresses⟩, called, routes, context, changed⟩ :
       LowerStackReady after.ifaceState.stack ∧ after.ifaceState.now = before.ifaceState.now ∧
       after.ifaceState.stack.last_now = before.ifaceState.stack.last_now ∧
-      UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack ∧
+      UdpSourceCacheEq before.ifaceState.stack after.ifaceState.stack ∧ IfaceLinkCalled after.ifaceState ∧
       SameInstalledRoutes before.ifaceState.stack.ip.host after.ifaceState.stack.ip.host ∧
       after.ifaceState.cx = before.ifaceState.cx ∧ after.ifaceState.changed = before.ifaceState.changed := by
     cases turn with
     | First =>
       obtain ⟨ready, sameNow, sameClock⟩ := tcp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
-      exact ⟨ready, sameNow, sameClock, tcp_step_keeps_cache step, tcp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
+      exact ⟨ready, sameNow, sameClock, tcp_step_keeps_cache step, tcp_step_linkCalled step at_.lower.called,
+        tcp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
     | Second =>
       obtain ⟨ready, sameNow, sameClock⟩ := udp_step_keeps_ready isIp p.driver p.tcp p.udp step at_.lower.ready
-      exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
-  exact ⟨{ ready, medium, marked, limit, changed, table, synced
-           addressing := by rw [context]
+      exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, udp_step_linkCalled step at_.lower.called,
+        udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
+  exact ⟨{ ready, medium, marked, limit, changed, table, synced, called, context
            sources := at_.lower.sources.of_cache_eq sources addresses
            anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
            rooms
-           deviceMtu := by rw [context]
            maxTime := by rw [sameClock]; exact at_.lower.maxTime
            timeRead := by rw [sameNow, sameClock]; exact at_.lower.timeRead
            installed := at_.lower.installed.of_same routes }, sameClock⟩

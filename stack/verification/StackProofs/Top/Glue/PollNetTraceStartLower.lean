@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAppliedHeldStart
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartTcp
 import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
@@ -146,7 +147,13 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
             unfold InstalledRoutesFrom InstalledContextRoutes
             simp only [ipEq]
             exact routes
-          owed := ⟨ipEq.symm⟩ }
+          owed := ⟨ipEq.symm⟩
+          called := start.linkCalled
+          held := by
+            have made := AppliedHeld.start start.ifaceNew
+            rw [← facts.addressingNone, ← unlimited] at made
+            rw [whole]
+            exact made.of_same }
     · refine ⟨⟨?_, ipKept, ⟨rfl, rfl⟩⟩, ipKept, tcpKept, ?_, [], [], ?_, List.Forall₂.nil, ⟨rfl, rfl⟩, .nil⟩
       · change Kept pack.r₁ _ events []
         exact linkKept

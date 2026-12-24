@@ -17,7 +17,7 @@ theorem PublicCall.drawPort_steps {p : PublicProfile} {before : p.State} {model 
   unfold iface.context.Context.draw_port at ran
   obtain ⟨⟨port, ports⟩, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
-  exact .quiet rfl (reached.sameStack rfl rfl rfl)
+  exact .quiet rfl (reached.sameStack rfl rfl rfl (reached.lower.held.same_link rfl))
 
 #print axioms PublicCall.drawPort_steps
 

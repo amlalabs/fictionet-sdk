@@ -36,6 +36,10 @@ structure LinkGiven (link : StackDriven.LinkState) (a : iface.Addressing) : Prop
   broadcasts : (link.ipv4_broadcasts.val.take link.broadcasts_len.val).map (·.bv) = directedOf (requested4 a)
   addrs6 : ∀ x, x ∈ heldAddrs6 link ↔ x ∈ (requested6 a).map Cidr6.address
 
+theorem LinkGiven.distinct {link : StackDriven.LinkState} {a : iface.Addressing} (given : LinkGiven link a) :
+    (LinkAddress4.held4 link).Nodup :=
+  given.addrs4 ▸ eraseDups_nodup _ _ le_rfl
+
 /-- What a configuration finds in a stack that calls lead to: four places for each kind of address, and the messages
 IP owes. -/
 structure TablesReady {R MB : Usize} (s : Stack R MB) : Prop where

@@ -55,6 +55,7 @@ theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Optio
       rw [← Library.ok_inj whole] at front
       simpa [liveAddrs4, requested4, iface.Addressing.NONE, Array.val_to_slice] using front
     gateway4 := by simp [liveGateway4, ip.cfgEq, initStackIpConfig, iface.Addressing.NONE, given.Routing.NONE]
+    context := .new new
     addresses := by rw [facts.addressingNone]
     routing := fun _ => by rw [facts.addressingNone]
     taken := fun ran => none_taken (by simpa only [iface.Addressing.NONE] using ran)

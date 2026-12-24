@@ -1,4 +1,4 @@
-import StackProofs.Effect.Iface.Addresses
+import StackProofs.Top.Glue.PollAddressesHeld
 import StackProofs.Top.Glue.PollConfigureGiven
 import StackProofs.Top.Glue.PollEntryIpConfiguredFields
 import StackProofs.Top.Glue.PollNativeGivenSetters
@@ -24,6 +24,7 @@ structure AppliedHeld (s : iface.InterfaceOf R MB) (a : iface.Addressing) : Prop
   link : LinkGiven s.stack.link a
   addrs4 : liveAddrs4 s.stack.ip = requested4 a
   gateway4 : liveGateway4 s.stack.ip = a.routing.gateway4
+  context : AddressesHeld s.cx
   /-- Only the routes shown may be newer. -/
   addresses : s.cx.addressing = { a with routing := s.cx.addressing.routing }
   routing : s.changed = false → s.cx.addressing.routing = a.routing
@@ -50,58 +51,72 @@ private theorem taken_again {before out before' out' : Stack R MB} {v4 : Array C
 
 variable {before after : iface.InterfaceOf R MB} {a requested : iface.Addressing}
 
-/-- Frame lemma: a step that leaves what Link and IP were given, and what the interface shows, keeps it. -/
+/-- Frame lemma: a step that leaves what Link and IP were given, and of the context moves the ports at most, keeps
+it. -/
 theorem AppliedHeld.of_same (held : AppliedHeld before a)
-    (link4 : LinkAddress4.held4 after.stack.link = LinkAddress4.held4 before.stack.link)
+    (link4 : LinkAddress4.held4 after.stack.link = LinkAddress4.held4 before.stack.link := by rfl)
     (broadcasts : after.stack.link.ipv4_broadcasts.val.take after.stack.link.broadcasts_len.val =
-      before.stack.link.ipv4_broadcasts.val.take before.stack.link.broadcasts_len.val)
-    (addrs6 : ∀ x, x ∈ heldAddrs6 after.stack.link ↔ x ∈ heldAddrs6 before.stack.link)
-    (deviceMtu : after.stack.link.device_mtu = before.stack.link.device_mtu)
-    (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip)
-    (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip)
-    (addressing : after.cx.addressing = before.cx.addressing) (changed : after.changed = before.changed) :
-    AppliedHeld after a where
+      before.stack.link.ipv4_broadcasts.val.take before.stack.link.broadcasts_len.val := by rfl)
+    (addrs6 : ∀ x, x ∈ heldAddrs6 after.stack.link ↔ x ∈ heldAddrs6 before.stack.link := by exact fun _ => .rfl)
+    (deviceMtu : after.stack.link.device_mtu = before.stack.link.device_mtu := by rfl)
+    (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip := by rfl)
+    (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip := by rfl)
+    (context : after.cx = { before.cx with ports := after.cx.ports } := by rfl)
+    (changed : after.changed = before.changed := by rfl) : AppliedHeld after a where
   link := ⟨link4.trans held.link.addrs4, by rw [broadcasts]; exact held.link.broadcasts, fun x => (addrs6 x).trans (held.link.addrs6 x)⟩
   addrs4 := addrs4.trans held.addrs4
   gateway4 := gateway4.trans held.gateway4
-  addresses := by rw [addressing]; exact held.addresses
-  routing := by rw [addressing, changed]; exact held.routing
+  context := held.context.of_same (congrArg (·.addressing) context) (congrArg (·.given_addrs) context)
+    (congrArg (·.given_routes) context)
+  addresses := by rw [context]; exact held.addresses
+  routing := by rw [context, changed]; exact held.routing
   taken := held.taken
   fits := ⟨held.fits.four, held.fits.six, by rw [deviceMtu]; exact held.fits.on⟩
 
-/-- The layers hold what an accepted configuration asked for. -/
-private theorem of_accepted {deferred : Bool}
-    (ran : NativeInterfaceConfigureRun before after requested deferred true) (ready : TablesReady before.stack)
-    (fits : FitsTables before.stack.link requested) : AppliedHeld after requested := by
-  obtain ⟨stages⟩ := Stack_configure_native_stages ran.native
+/-- Frame lemma: the same of a step that leaves Link as it was. -/
+theorem AppliedHeld.same_link (held : AppliedHeld before a) (link : after.stack.link = before.stack.link)
+    (addrs4 : liveAddrs4 after.stack.ip = liveAddrs4 before.stack.ip := by rfl)
+    (gateway4 : liveGateway4 after.stack.ip = liveGateway4 before.stack.ip := by rfl)
+    (context : after.cx = { before.cx with ports := after.cx.ports } := by rfl)
+    (changed : after.changed = before.changed := by rfl) : AppliedHeld after a :=
+  held.of_same (by rw [link]) (by rw [link]) (fun _ => by rw [link]) (by rw [link]) addrs4 gateway4 context changed
+
+/-- The layers hold what an accepted configuration asked for, once the interface shows it. -/
+private theorem of_accepted (ran : Stack.configure before.stack requested.v4 requested.n4 requested.v6 requested.n6
+      requested.routing = ok (true, after.stack)) (ready : TablesReady before.stack)
+    (fits : FitsTables before.stack.link requested) (shown : after.cx.addressing = requested)
+    (context : AddressesHeld after.cx) : AppliedHeld after requested := by
+  obtain ⟨stages⟩ := Stack_configure_native_stages ran
   obtain ⟨_, owes⟩ := ready.owed
-  have shown : after.cx.addressing = requested := congrArg (·.cx.addressing) ran.returned
   exact {
     link := stages.gives ready fits
     addrs4 := (stages.ip_holds4 ready.bounds).1.trans
       (List.take_of_length_le ((List.length_take_le _ _).trans (fits.four.trans_eq ready.four.symm)))
     gateway4 := (stack_configure_post_commit_native stages ready.bounds owes).1.gateway4Eq
+    context
     addresses := by rw [shown]
     routing := fun _ => by rw [shown]
-    taken := taken_again ran.native
-    fits := ⟨fits.four, fits.six, by rw [stack_configure_device_mtu ran.native ready.called]; exact fits.on⟩ }
+    taken := taken_again ran
+    fits := ⟨fits.four, fits.six, by rw [stack_configure_device_mtu ran ready.called]; exact fits.on⟩ }
 
-/-- **The configuration of a poll** applies what the interface shows, and is never refused. -/
-theorem AppliedHeld.routes_due (held : AppliedHeld before a) (ready : TablesReady before.stack)
-    (ran : iface.InterfaceOf.routes_due before = ok after) : AppliedHeld after before.cx.addressing := by
-  obtain ⟨accepted, run⟩ := native_interface_routes_due_of_run ran
+/-- **The configuration of a poll** is never refused, and applies what the interface shows. -/
+theorem AppliedHeld.routes_due (held : AppliedHeld before a) (ready : TablesReady before.stack) {accepted : Bool}
+    (run : NativeInterfaceConfigureRun before after before.cx.addressing true accepted) :
+    accepted = true ∧ AppliedHeld after before.cx.addressing := by
   have fits : FitsTables before.stack.link before.cx.addressing := by
     rw [held.addresses]; exact ⟨held.fits.four, held.fits.six, held.fits.on⟩
   have native := run.native
   rw [held.addresses] at native
   obtain rfl := held.taken native
-  exact of_accepted run ready fits
+  have same : after.cx = before.cx := congrArg (·.cx) run.returned
+  exact ⟨rfl, of_accepted run.native ready fits (by rw [same]) (by rw [same]; exact held.context)⟩
 
 /-- **`set_ip_addrs`**: accepted, the layers hold the addresses given. Refused, nothing changed. -/
 theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesReady before.stack)
     {cidrs : Slice given.GivenCidr} {answer : Bool}
     (ran : iface.InterfaceOf.set_ip_addrs before cidrs = ok (answer, after)) :
     AppliedHeld after (if answer then after.cx.addressing else a) := by
+  have context := held.context.set_ip_addrs ran
   rcases set_ip_addrs_made ran with ⟨-, rfl, rfl⟩ | ⟨_, v4, n4, v6, n6, routing, mid, -, -, fits, -, configured, rfl⟩
   · exact held
   have run := native_interface_configure_of_run configured
@@ -109,19 +124,18 @@ theorem AppliedHeld.set_ip_addrs (held : AppliedHeld before a) (ready : TablesRe
   | false => rw [show mid = before from run.returned]; exact held
   | true =>
     have shown : mid.cx.addressing = ⟨v4, n4, v6, n6, routing⟩ := congrArg (·.cx.addressing) run.returned
-    have now := of_accepted run ready ⟨fits.1, fits.2.1, fits.2.2⟩
-    rw [← shown] at now
-    exact { now with }
+    have native := run.native
+    rw [← shown] at native
+    exact of_accepted (requested := mid.cx.addressing) native ready (by rw [shown]; exact ⟨fits.1, fits.2.1, fits.2.2⟩) rfl context
 
 /-- **`set_routes`** changes the routes shown, for the next poll to apply. -/
-theorem AppliedHeld.set_routes (held : AppliedHeld before a) (asGiven : given.GivenAddrs.split before.cx.given_addrs =
-      ok (before.cx.addressing.v4, before.cx.addressing.n4, before.cx.addressing.v6, before.cx.addressing.n6))
-    {routes : Slice given.GivenRoute} {answer : Bool}
+theorem AppliedHeld.set_routes (held : AppliedHeld before a) {routes : Slice given.GivenRoute} {answer : Bool}
     (ran : iface.InterfaceOf.set_routes before routes = ok (answer, after)) : AppliedHeld after a := by
+  have context := held.context.set_routes ran
   rcases StackEffect.iface_set_routes_made ran with rfl | ⟨_, _, _, _, _, _, split, -, rfl⟩
   · exact held
-  cases Library.ok_inj (asGiven.symm.trans split)
-  exact { held with addresses := by rw [held.addresses], routing := fun no => nomatch no }
+  cases Library.ok_inj (held.context.asGiven.symm.trans split)
+  exact { held with context, addresses := by rw [held.addresses], routing := fun no => nomatch no }
 
 #print axioms AppliedHeld.of_same
 #print axioms AppliedHeld.routes_due

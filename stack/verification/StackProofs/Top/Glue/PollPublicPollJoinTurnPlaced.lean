@@ -258,7 +258,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
       accepted, ended := m.ended ++ ends, owed := ⟨after.ifaceState.stack.ip⟩ },
     publicStepSeen shown linkLog link ipLog ip tcpLog tcp ordinary log ends,
     publicStepSeen_follows dev nextRun nextLog, ?_, ?_, ?_, ?_, ?_, frame.limit,
-    PublicPollQuiet.of_normal frame.changed frame.addressing
+    PublicPollQuiet.of_normal frame.changed (congrArg (·.addressing) frame.context)
       (by rw [publicStepSeen_ipSteps dev]; exact ipRel.2.extract)
       (by rw [publicStepSeen_linkSteps dev]; exact linkRel.2.extract)
       (by rw [publicStepSeen_udps dev]; exact ⟨_, crossing⟩),
@@ -282,9 +282,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
     have ipNow : after.ifaceState.stack.ip.host.now.val ≤ callTime after.ifaceState.stack.last_now := by
       rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock
     constructor
-    · exact ⟨.inr ⟨linkRel.1, ipRel.1, ipNow⟩, frame.ready, frame.sources, frame.anyIpCopied,
-        frame.medium.trans at_.lower.medium, frame.marked, frame.deviceMtu.trans at_.lower.deviceMtu, frame.maxTime,
-        frame.timeRead, frame.installed, ⟨rfl⟩⟩
+    · exact frame.lower at_.lower ⟨linkRel.1, ipRel.1, ipNow⟩ linkRel.2.extract inner.records ipRel.2.extract
     · unfold PublicTcpReached; rw [synced]; exact tcpRel
     · exact ⟨PublicSourceHistory.OnRows.carrier ⟨logged, q, tagged, st⟩ frame.table aligned.source_positions,
         ⟨q, tagged, st, aligned⟩, ⟨owing, ledger, owes⟩, frame.rooms⟩

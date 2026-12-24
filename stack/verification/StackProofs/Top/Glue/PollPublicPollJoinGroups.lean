@@ -48,7 +48,8 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
     ready := ⟨at_.ready.linkDue, at_.ready.linkClock, at_.ready.ipClock⟩
     sources := ⟨at_.sources.1, at_.sources.2, at_.sources.3, at_.sources.4⟩
     installed := at_.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    owed := ⟨rfl⟩ }
+    owed := ⟨rfl⟩
+    held := at_.held.same_link rfl }
   simp only [PublicModel.configured, List.append_nil]
   rcases at_.lower with staged | aligned
   · exact .inl ⟨staged.link, staged.targetTime, next, staged.clock⟩
