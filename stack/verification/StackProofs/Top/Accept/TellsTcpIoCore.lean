@@ -126,16 +126,25 @@ theorem agree_with_shown (reached : PublicReached p before m) (records : Records
   · right; rw [hShown]; exact List.nil_prefix
   · obtain ⟨nm', hasNm', may⟩ := program.shown handle hShown
     obtain rfl : nm' = nm := Option.some.inj (hasNm'.symm.trans hasNm)
-    exact agree_of_prefixes pref (readable_prefix_of_receivable reached records base owns runs may)
+    rcases may with may | ⟨none_, -⟩
+    · exact agree_of_prefixes pref (readable_prefix_of_receivable reached records base owns runs may)
+    · obtain rfl : octets = [] := by
+        by_contra some_
+        exact none_ octets some_ (receivable_of_readable reached records base runs pref some_)
+      exact .inl List.nil_prefix
 
-/-- When `NoneWaits` holds for `g.nm handle = some nm`, `g.shown handle = []`. -/
+/-- Where nothing waits on a connection that is not over, the program was shown nothing it did not take. -/
 theorem shown_nil_of_noneWaits (program : ProgramOf codeOffsets s before g r)
     {handle : sockets.TcpHandle} {nm : TcpName} (hasNm : g.nm handle = some nm)
-    (none_ : NoneWaits codeOffsets s r nm) : g.shown handle = [] := by
+    (none_ : NoneWaits codeOffsets s r nm)
+    (going : TcpTop.StillGoing s.tcp s.tcpKey s.cookieKey s.mtu r.tcpLog nm) : g.shown handle = [] := by
   by_contra hShown
   obtain ⟨nm', hasNm', may⟩ := program.shown handle hShown
   obtain rfl : nm' = nm := Option.some.inj (hasNm'.symm.trans hasNm)
-  exact none_ (g.shown handle) hShown may
+  rcases may with may | ⟨-, cs, c, log, -, reads, now, -, over⟩
+  · exact none_ (g.shown handle) hShown may
+  · rw [tcpHost_code, codeOffsets_cookie] at reads
+    exact nomatch (going cs reads c log now).symm.trans over
 
 /-- `sockets.tcp_data.recv_error` maps every `TcpError` to a matching `RecvError` under `endOf`. -/
 theorem endOf_recv_error {e : TcpError} {re : sockets.tcp.RecvError}
@@ -204,9 +213,9 @@ theorem noneYet_of_read_refusal_none (reached : PublicReached p before m) (recor
       before.sockets.tcp.host nm = ok none) :
     NoneYet codeOffsets s r g handle nm := by
   have rel := tcpRel_of_reached reached records base
-  obtain ⟨owns, hLog⟩ := TcpTop.read_refusal_none_log rel runs empty.1 noRefusal
+  obtain ⟨owns, going, hLog⟩ := TcpTop.read_refusal_none_log rel runs empty.1 noRefusal
   have hNoneWaits := noneWaits_of_empty_readable reached records base owns runs empty
-  exact ⟨shown_nil_of_noneWaits program hasNm hNoneWaits, hNoneWaits, connectionNow_of_log hLog⟩
+  exact ⟨shown_nil_of_noneWaits program hasNm hNoneWaits going, hNoneWaits, connectionNow_of_log hLog⟩
 
 /-- If every RFC reading has `ended = false` and `userEnded = false`, then `g.over handle = none`. -/
 theorem g_over_none_of_not_ended (program : ProgramOf codeOffsets s before g r)

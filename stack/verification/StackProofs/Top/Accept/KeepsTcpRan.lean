@@ -24,10 +24,6 @@ open StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- The clause `shown` of `ProgramOf`: what was shown and not taken is what a RECEIVE may give. -/
-def ShownReceivable (o : Offsets) (s : Settings) (g : Program) (r : Records) : Prop :=
-  ∀ h, g.shown h ≠ [] → ∃ nm, g.nm h = some nm ∧ Receivable o s r nm (g.shown h)
-
 /-- Frame `ProgramOf` across a TCP call that leaves UDP's table and UDP's records untouched. -/
 theorem ProgramOf.frame_tcp_records {o : Offsets} {s : Settings} {state state' : p.State}
     {g g' : Program} {r r' : Records}

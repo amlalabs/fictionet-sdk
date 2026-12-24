@@ -88,7 +88,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     rw [same.tcpRows, generation]
     exact before.tcpRows row e at_
   over := by rw [same.over, same.nm]; exact before.over
-  shown := by rw [same.shown, same.nm]; exact before.shown
+  shown := before.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact before.runs
   udps := by
     intro h

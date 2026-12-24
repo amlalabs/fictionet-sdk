@@ -215,7 +215,7 @@ theorem ProgramOf.frame {o : Offsets} {s : Settings} {state state' : p.State} {g
   leaving := by rw [same.leaving, sockets]; exact before.leaving
   tcpRows := by rw [same.tcpRows, sockets]; exact before.tcpRows
   over := by rw [same.over, same.nm]; exact before.over
-  shown := by rw [same.shown, same.nm]; exact before.shown
+  shown := before.shown.same same.shown same.nm
   runs := by rw [same.nm, same.options]; exact before.runs
   udps := by rw [same.udps, sockets]; exact before.udps
   udpOnce := by rw [same.udps]; exact before.udpOnce
