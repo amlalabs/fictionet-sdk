@@ -5,7 +5,7 @@ import StackProofs.Top.Accept.TcpRunsWith
 import StackProofs.Top.Accept.TcpConnectEnds
 import StackProofs.Top.Accept.TcpAdded
 import StackProofs.Top.Accept.TellsTcpAdd
-import StackProofs.Top.Glue.PollTcpTableRanOpen
+import StackProofs.Top.Glue.PollTcpTableRanOpenEntries
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 import StackProofs.Top.Glue.PollTcpTableRanAccept
 import StackProofs.Top.Glue.PollReturnsTcpTable
@@ -170,7 +170,7 @@ theorem tellsTcp_listen_ok (program : ProgramOf o s before g r)
     (opens := fun _ => True) (timed := false) p.storage.tcpLayer.rows (fun _ _ => trivial) ran
   obtain rfl := Library.ok_inj (named'.symm.trans named)
   obtain ⟨_, _, _, _, slot, nm, bound, _, pre, post, hRow, _, hPort, hBound, _, _, _, _, rfl, hPre, _, hGive⟩ :=
-    public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer ran named read
+    public_tcp_listen_ok_entries p.storage.tcpEntries ran named read
   obtain ⟨selectedSlot, entry, selected⟩ :=
     match tcpEntryAt_or_refused p.storage.tcpEntries before.sockets.tcp handle with
     | .inl refused => by rw [hRow] at refused; cases Library.ok_inj refused
@@ -433,7 +433,7 @@ theorem nextRow_of_listenFresh_listening (program : ProgramOf o s before g r)
   obtain rfl := Library.ok_inj (named'.symm.trans hLisNamed)
   -- Now `listen` runs on `ts` whose entry at `slotSet` has `settings := newSet`.
   obtain ⟨_, _, _, _, slotLis, nm, bound, _, pre, post, hRowLis, _, hPort, hBound, _, _, _, _, rfl, hPre, _, hGive⟩ :=
-    public_tcp_listen_ok_entries p.storage.tcpEntries p.storage.tcpLayer listen hLisNamed hRefSet
+    public_tcp_listen_ok_entries p.storage.tcpEntries listen hLisNamed hRefSet
   have hRowLisEq : slotLis = slotSet := by
     obtain ⟨slotL, _, selL⟩ :=
       match tcpEntryAt_or_refused p.storage.tcpEntries ts h with
