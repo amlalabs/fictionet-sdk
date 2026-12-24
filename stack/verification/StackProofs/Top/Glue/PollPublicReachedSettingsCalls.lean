@@ -112,7 +112,7 @@ theorem tcpSockets_set_options_written {a b : TcpSocks} {handle options answer}
       | some _ =>
         obtain ⟨_, gave, run⟩ := Library.bind_ok_inv run
         cases (Library.ok_pair_inj run).2
-        exact tcp_give_changed_keeps_entries gave
+        exact (tcp_give_changed_keeps_entries gave).entries
 
 namespace TcpEntryFrame
 

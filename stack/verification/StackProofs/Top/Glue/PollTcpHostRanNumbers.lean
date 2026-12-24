@@ -117,7 +117,7 @@ theorem TcpHostRan.listens (ran : TcpHostRan mem laws deviceMtu opens timed now 
     obtain ⟨_, _, after⟩ := related_call live admitted ran
     exact ih after (empty.of_step laws (related_counted live) ran)
   | rows same _ ih =>
-    exact ih (TcpLayerTopJoin.openResolutionRelWithSettle_of_rowsAgree same live)
+    exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
       (empty.of_holders (RowsKept.of_reads same.count fun i => .inl (same.row i)).holders)
   | room held _ ih => exact ih (live.of_rowsHeld held) (empty.of_holders (RowsKept.of_rowsHeld held).holders)
   | sent _ place owned ran written _ ih =>
