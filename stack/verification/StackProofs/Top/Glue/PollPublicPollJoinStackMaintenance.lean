@@ -61,7 +61,7 @@ private theorem no_frame {events : List IpEv} (quiet : IpEvDeltaNoUnit events) :
       | _ => exact tail
     | _ => exact tail
 
-/-- The drain from aligned Link and IP histories, tracking normal Link and quiet IP tails. -/
+/-- The drain from aligned Link and IP histories, tracking normal Link and quiet IP tails, on the clock of the call. -/
 private theorem maintenance_drain_quiet {p : PublicProfile} {m : PublicModel p}
     {now : U64} {link last : StackEffect.DrainLink} {ip final : StackEffect.DrainIp p.R p.MB}
     {records : List MaintenanceRecord} (run : MaintenanceDrain now link ip records last final)
@@ -76,24 +76,29 @@ private theorem maintenance_drain_quiet {p : PublicProfile} {m : PublicModel p}
     ∃ le ie ihe, LinkNormalFrom m.base.link.Rel₁ m.linkLog last (ll ++ le) (lh ++ maintenanceLinkEvents records) ∧
       IpQuietFrom (IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart)
         m.ipLog final (il ++ ie) (ih ++ ihe) ∧
-      MaintenanceIpEvents records ihe ∧ final.host.now.val ≤ callTime now := by
+      MaintenanceIpEvents records ihe ∧ final.host.now.val ≤ callTime now ∧
+      Stamped m.linkRules ll now (ll ++ le) ∧ Stamped m.ipRules il now (il ++ ie) := by
   induction run generalizing ll lh il ih with
   | stop pull =>
-    obtain ⟨_, _, es, actual, reached, _⟩ := (m.base.normalLinkPack m.linkLog).m₁.pull now linkLive
+    obtain ⟨_, _, es, actual, reached, at_, on, _⟩ := (m.base.normalLinkPack m.linkLog).m₁.pull now linkLive
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
-    exact ⟨es, [], [], reached, by simpa using ipLive, .done, clock⟩
+    exact ⟨es, [], [], reached, by simpa using ipLive, .done, clock, ⟨es, rfl, at_, on⟩,
+      by rw [List.append_nil]; exact .refl _ _⟩
   | @record _ _ _ _ _ _ _ item rest pull arrive failed _ next =>
-    obtain ⟨_, _, es, actual, reached, _⟩ := (m.base.normalLinkPack m.linkLog).m₁.pull now linkLive
+    obtain ⟨_, _, es, actual, reached, at_, on, _⟩ := (m.base.normalLinkPack m.linkLog).m₁.pull now linkLive
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
     have admissible := hands _ _ item.notice ⟨ll ++ es, reached.1⟩ (by simp [Machines.Calls.pulled])
-    obtain ⟨ie, event, kind, ipNext, bound⟩ :=
+    obtain ⟨ie, event, kind, ipNext, ipFirst, bound⟩ :=
       maintenance_ip_record_quiet ipLive m.base.ipMtu clock admissible arrive failed
-    obtain ⟨le, ie', ihe, linkLast, ipLast, events, lastClock⟩ := next reached ipNext bound
-    refine ⟨es ++ le, ie ++ ie', _, ?_, ?_, .record kind events, lastClock⟩
+    obtain ⟨le, ie', ihe, linkLast, ipLast, events, lastClock, linkRest, ipRest⟩ := next reached ipNext bound
+    refine ⟨es ++ le, ie ++ ie', _, ?_, ?_, .record kind events, lastClock, ?_, ?_⟩
     · simpa only [maintenanceLinkEvents, List.flatMap_cons, List.append_assoc] using linkLast
     · simpa only [List.append_assoc, List.cons_append] using ipLast
+    · rw [← List.append_assoc]; exact .trans ⟨es, rfl, at_, on⟩ linkRest
+    · rw [← List.append_assoc]; exact ipFirst.trans ipRest
 
-/-- The lower pull from the reached histories: what Link logs is normal and what IP logs is quiet. -/
+/-- The lower pull from the reached histories: what Link logs is normal, what IP logs is quiet, and both are on the
+clock of the call. -/
 private theorem maintenance_pull_quiet {p : PublicProfile} {m : PublicModel p}
     {start after : Stack p.R p.MB} {records : List MaintenanceRecord}
     (run : MaintenancePull start records after)
@@ -106,11 +111,14 @@ private theorem maintenance_pull_quiet {p : PublicProfile} {m : PublicModel p}
         after target (m.linkLog ++ le) (m.linkEvents ++ maintenanceLinkEvents records)
         (m.ipLog ++ ie) (m.ipEvents ++ ihe) ∧
       MaintenanceIpEvents records ihe ∧
-      (∀ e ∈ le, LinkEvNormal e) ∧ (∀ e ∈ ie, IpEvQuiet e) := by
+      (∀ e ∈ le, LinkEvNormal e) ∧ (∀ e ∈ ie, IpEvQuiet e) ∧
+      Stamped m.linkRules m.linkLog start.last_now (m.linkLog ++ le) ∧
+      Stamped m.ipRules m.ipLog start.last_now (m.ipLog ++ ie) := by
   cases run with
   | idle =>
     exact ⟨m.linkTarget, [], [], [], by simpa [maintenanceLinkEvents] using live, .done,
-      (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+      (fun _ h => nomatch h), (fun _ h => nomatch h), by rw [List.append_nil]; exact .refl _ _,
+      by rw [List.append_nil]; exact .refl _ _⟩
   | @drained _ link ip _ drain =>
     rcases live with staged | aligned
     · rcases m.base.linkClock.pull_bridge staged.link staged.targetTime with idle | first
@@ -118,7 +126,8 @@ private theorem maintenance_pull_quiet {p : PublicProfile} {m : PublicModel p}
         | stop pull0 =>
           have kept := (Library.ok_pair_inj (pull0.symm.trans idle)).2
           subst kept
-          refine ⟨m.linkTarget, [], [], [], .inl ?_, .done, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+          refine ⟨m.linkTarget, [], [], [], .inl ?_, .done, (fun _ h => nomatch h), (fun _ h => nomatch h),
+            by rw [List.append_nil]; exact .refl _ _, by rw [List.append_nil]; exact .refl _ _⟩
           simp only [maintenanceLinkEvents, List.flatMap_nil, List.append_nil]
           exact ⟨staged.link, staged.targetTime, staged.ip, staged.clock⟩
         | record pull0 => cases (Library.ok_pair_inj (pull0.symm.trans idle)).1
@@ -127,15 +136,15 @@ private theorem maintenance_pull_quiet {p : PublicProfile} {m : PublicModel p}
           cases drain with
           | stop pull0 => exact .stop (first.symm.trans pull0)
           | record pull0 arrive failed next => exact .record (first.symm.trans pull0) arrive failed next
-        obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock⟩ :=
+        obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock, stamps⟩ :=
           maintenance_drain_quiet shifted hands ⟨m.base.linkClock.at_target staged.link, .refl⟩
             ⟨staged.ip, .refl⟩ staged.clock
         exact ⟨m.linkTarget, le, ie, ihe, .inr ⟨linkLast.1, ipLast.1, clock⟩, events,
-          linkLast.2.extract, ipLast.2.extract⟩
-    · obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock⟩ :=
+          linkLast.2.extract, ipLast.2.extract, stamps⟩
+    · obtain ⟨le, ie, ihe, linkLast, ipLast, events, clock, stamps⟩ :=
         maintenance_drain_quiet drain hands ⟨aligned.link, .refl⟩ ⟨aligned.ip, .refl⟩ aligned.clock
       exact ⟨m.linkTarget, le, ie, ihe, .inr ⟨linkLast.1, ipLast.1, clock⟩, events,
-        linkLast.2.extract, ipLast.2.extract⟩
+        linkLast.2.extract, ipLast.2.extract, stamps⟩
 
 /-- `poll_maintenance_now` with no transport: the pull alone. -/
 theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {changed : Bool} {after : Stack p.R p.MB}
@@ -168,7 +177,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, medium, linkLate, sources,
     maxTime, timeRead⟩ := public_maintenance_lower hands m.base.ipMtu at_.lower.lower linkTime
       (at_.lower.sourcesValid.of_cache_eq rfl rfl) at_.lower.maxTime at_.lower.timeRead native
-  obtain ⟨target, le, ie, ihe, reachedLower, events, linkNormal, ipQuiet⟩ :=
+  obtain ⟨target, le, ie, ihe, reachedLower, events, linkNormal, ipQuiet, linkStamped, ipStamped⟩ :=
     maintenance_pull_quiet pulledFree hands at_.lower.lower
   have reached := reachedLower.sync6 syncFree
   have frames : linkDeviceFrames (maintenanceLinkEvents records) = [] := maintenanceLinkEvents_no_frames records
@@ -225,6 +234,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
       timeRead, at_.lower.installed.of_same routes, ⟨rfl⟩⟩
   exact .lower_alone at_ lower' events.alone frames (syncLimit.trans pullLimit) rfl rfl ipQuiet linkNormal
+    linkStamped ipStamped
     ⟨(ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]), events.alone.units rfl⟩
 
 #print axioms MaintenanceIpEvents.alone
